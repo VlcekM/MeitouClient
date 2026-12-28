@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
@@ -17,9 +18,9 @@ internal sealed class MeitouDialogueWindow
     #region Constants & Fields
 
     /// <summary>
-    /// Logical width, portrait size, and spacing of the conversation window.
+    /// Logical width and spacing of the conversation window.
     /// </summary>
-    const float LogicalWidth = 920f, PortraitSize = 96f, Pad = 12f, HeaderHeight = 32f, ChoiceGap = 5f;
+    const float LogicalWidth = 920f, Pad = 12f, HeaderHeight = 32f, ChoiceGap = 5f;
 
     /// <summary>
     /// Last displayed NPC text (used to reset the NPC text scroll to top on new lines).
@@ -58,7 +59,8 @@ internal sealed class MeitouDialogueWindow
         var choices = player.DialogueWindow.Choices(talk);
         float w = LogicalWidth * s;
         float pad = Pad * s;
-        float portSz = PortraitSize * s;
+        // Portrait size matches the Faithful UI's dialogue portraits (FaithfulPortraitSize = 128); Meitou's hardcoded 96 made them too small (#3901).
+        float portSz = CharacterRenderer.FaithfulPortraitSize * s;
         float headH = HeaderHeight * s;
         float npcWellH = 104f * s;
         float topSectionH = MathF.Max(portSz, headH + 6f * s + npcWellH);
@@ -91,7 +93,7 @@ internal sealed class MeitouDialogueWindow
         // Top section: NPC portrait + folded parchment speaker header + spoken line well
         float topY = winR.Y + pad;
         var npcPortR = new UiRect(winR.X + pad, topY, portSz, portSz);
-        DrawPortraitFrame(canvas, portraitAtlas, portraitAtlasW, portraitAtlasH, PortraitBar.DialogueNpcCell, npcPortR, s);
+        DrawPortraitFrame(canvas, player, portraitAtlas, portraitAtlasW, portraitAtlasH, PortraitBar.DialogueNpcCell, npcPortR, s);
 
         float rightX = npcPortR.X + portSz + 12f * s;
         var headR = new UiRect(rightX, topY, rightColW, headH);
@@ -113,7 +115,7 @@ internal sealed class MeitouDialogueWindow
         // Bottom section: Player portrait + player name/money row + numbered forged choices
         float botY = divY + 8f * s;
         var playerPortR = new UiRect(winR.X + pad, botY, portSz, portSz);
-        DrawPortraitFrame(canvas, portraitAtlas, portraitAtlasW, portraitAtlasH, PortraitBar.DialoguePlayerCell, playerPortR, s);
+        DrawPortraitFrame(canvas, player, portraitAtlas, portraitAtlasW, portraitAtlasH, PortraitBar.DialoguePlayerCell, playerPortR, s);
 
         float playerRowH = 22f * s;
         DrawPlayerMeta(canvas, talk, new UiRect(rightX, botY, rightColW, playerRowH), s);
@@ -262,16 +264,13 @@ internal sealed class MeitouDialogueWindow
     /// <summary>
     /// Draws a live dialogue portrait from the shared portrait atlas cell with soft edge fade.
     /// </summary>
-    static void DrawPortraitFrame(KitCanvas canvas, SampledTexture? portraitAtlas, int atlasW, int atlasH, int cell, UiRect frameR, float s)
+    static void DrawPortraitFrame(KitCanvas canvas, PlayerInterface player, SampledTexture? portraitAtlas, int atlasW, int atlasH, int cell,
+        UiRect frameR, float s)
     {
         canvas.Renderer.Rect(frameR, UiTokens.Rgba(34, 28, 24, 0.94f), 4f * s, canvas.Tokens.PlateRim, 1f);
         if (portraitAtlas is not { } tex || atlasW <= 0 || atlasH <= 0) return;
 
-        const int cellSize = 256;
-        int cols = Math.Max(1, atlasW / cellSize);
-        int cx = (cell % cols) * cellSize;
-        int cy = (cell / cols) * cellSize;
-        var uv = new Vector4(cx / (float)atlasW, cy / (float)atlasH, (cx + cellSize) / (float)atlasW, (cy + cellSize) / (float)atlasH);
+        var uv = player.PortraitBar.PortraitUv(cell);
         var inner = new UiRect(frameR.X + 2f, frameR.Y + 2f, frameR.Width - 4f, frameR.Height - 4f);
         canvas.Renderer.Texture(tex, inner, uv, Vector4.One, 3f * s, flipV: true, bottomFade: 0.10f, sideFade: 0.08f, topFade: 0.05f);
     }

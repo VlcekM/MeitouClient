@@ -158,7 +158,7 @@ interior is shown). **Verified** in the Kenshi harness (#930's save, Hub bar): w
 inside, he does, and for about 10 game seconds after Yosuke leaves (the interior's keep-open time). Meitou: `World.ShownInteriors`, which the host
 sets from its interior view; null (headless, tests) lifts the test. No refusal tests a cage (`+0x2f8`): `Task_PickLock` (`FUN_140359160`) fires
 13 (through the cut-in `FUN_140685660`, force set) and 14 at the captive still in its cage, so a picked prisoner thanks from inside it (**Verified**,
-decompile). Meitou (`DialogueSystem.AwakeFor`): 13 and 14 pass a caged owner; every other event still refuses one; the pick's 13 goes through
+decompile). Meitou (`DialogueSystem.AwakeFor`): 11, 13 and 14 pass a caged owner; every other event still refuses one; the pick's 13 goes through
 the cut-in (`LockSystem.Picked`). Event 1 without a pending interrupt is refused when its **target** (the
 talker) is in a campaign (`FUN_1409c4b90` of the target, any phase; **Verified** by disassembly, the target in `rcx`); the owner's campaign is
 not tested, so a campaign member without one talks as any NPC. The owner's campaign has two other readers, neither refusing (**Verified** by

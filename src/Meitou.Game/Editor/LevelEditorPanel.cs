@@ -71,6 +71,34 @@ public sealed class LevelEditorServices
     /// </summary>
     public Func<string, Vector3>? FeatureScale { get; init; }
     /// <summary>
+    /// Moves, rotates and scales the map feature of a key; returns its key afterwards, null when gone.
+    /// </summary>
+    public Func<string, Vector3, Quaternion, Vector3, string?>? MoveFeature { get; init; }
+    /// <summary>
+    /// Reads the current <see cref="MapFeature"/> of a key (for undo/redo); null when gone.
+    /// </summary>
+    public Func<string, MapFeature?>? FeatureOf { get; init; }
+    /// <summary>
+    /// Places an exact <see cref="MapFeature"/> (for undo/redo) and returns its key; null outside the map.
+    /// </summary>
+    public Func<MapFeature, string?>? RestoreFeature { get; init; }
+    /// <summary>
+    /// Leaves a copy of the map feature of a key where it stands and returns the copy's key; null when gone.
+    /// </summary>
+    public Func<string, string?>? DuplicateFeature { get; init; }
+    /// <summary>
+    /// The renderer placement id and floor for outlining the selected map feature; null when none.
+    /// </summary>
+    public Func<string, (string PlacementId, float Floor)?>? FeatureOutline { get; init; }
+    /// <summary>
+    /// Local-space ghost preview parts of a level building (including interiors, layout furniture and ruined state); null when gone.
+    /// </summary>
+    public Func<string, Vector3, IReadOnlyList<PlacedMesh>?>? PreviewBuilding { get; init; }
+    /// <summary>
+    /// The world rotation of a level building matching <c>(parentId, near)</c> (for <c>PARENT</c> axis mode on interior furniture/turrets).
+    /// </summary>
+    public Func<string, Vector3, Quaternion?>? ParentRotation { get; init; }
+    /// <summary>
     /// The placed fog volumes; null on a server's client.
     /// </summary>
     internal LevelEditorFog? Fog { get; init; }
@@ -210,6 +238,16 @@ sealed class LevelEditorPanel(PlayerInterface player)
     internal LevelRoadTool RoadTool => _roadTool ??= new(player, this);
 
     /// <summary>
+    /// The undo/redo history for Terrain Features, Transform window edits and Terrain Fog, made on first use.
+    /// </summary>
+    LevelEditorHistory? _history;
+
+    /// <summary>
+    /// The level editor's undo/redo history (<c>Ctrl+Z</c>, <c>Ctrl+Y</c>, <c>Ctrl+Shift+Z</c>).
+    /// </summary>
+    internal LevelEditorHistory History => _history ??= new(player, this);
+
+    /// <summary>
     /// The width the open tool's window takes at the left of the screen, in layout pixels; 0 with none open.
     /// </summary>
     internal float ToolWidth => Records.Tool is not null ? LevelRecordWindow.WindowSize.X : Fog.Shown ? LevelFogWindow.WindowSize.X : 0;
@@ -229,11 +267,28 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// </summary>
     internal void WorldReplaced()
     {
+        History.Clear();
         Fog.Choose(null);
         Records.Close();
         Transform.Close();
         Layout.Close();
         Navigation.Close();
+    }
+
+    /// <summary>
+    /// Selection outline colour for a selected terrain feature in the level editor (warm brass-gold).
+    /// </summary>
+    static readonly Vector4 SelectedFeatureOutline = new(0.95f, 0.78f, 0.35f, 1.0f);
+
+    /// <summary>
+    /// Appends the level editor's selection outline (currently the selected terrain feature) to <paramref name="outlines"/>.
+    /// </summary>
+    internal void AddOutlines(List<(string Key, float Floor, Vector4 Colour)> outlines)
+    {
+        if (!LevelEditor || Transform.Feature is not { } featureKey) return;
+        if (Services?.FeatureOutline?.Invoke(featureKey) is not { } hit) return;
+
+        outlines.Add((hit.PlacementId, hit.Floor, SelectedFeatureOutline));
     }
 
     /// <summary>
@@ -354,6 +409,18 @@ sealed class LevelEditorPanel(PlayerInterface player)
     const float FeatureReach = 6000;
 
     /// <summary>
+    /// Handles level-editor undo/redo shortcuts (<c>Ctrl+Z</c>, <c>Ctrl+Y</c>, <c>Ctrl+Shift+Z</c>) when the editor bar is open and build mode is
+    /// not active; returns true when taken.
+    /// </summary>
+    internal bool ShortcutKey(Host.Input.Key key, bool ctrl, bool shift)
+    {
+        if (!LevelEditor || LevelBuild || !ctrl) return false;
+        if (key == Host.Input.Key.Z && !shift) return History.Undo();
+        if (key == Host.Input.Key.Y || (key == Host.Input.Key.Z && shift)) return History.Redo();
+        return false;
+    }
+
+    /// <summary>
     /// Delete with selected roads/discs, a placed town held, or the Transform window on a map feature or a layout's object, deletes it; true when it
     /// did.
     /// </summary>
@@ -363,10 +430,20 @@ sealed class LevelEditorPanel(PlayerInterface player)
         if (LevelEditor && Records.DeleteHeld()) return true;
         if (!LevelEditor) return false;
 
-        bool deleted = Transform.Piece is { } piece ? Layout.Delete(piece)
-            : Transform.Feature is { } feature && Services?.DeleteFeature?.Invoke(feature) == true;
-        if (!deleted) return false;
+        if (Transform.Piece is { } piece)
+        {
+            if (!Layout.Delete(piece)) return false;
+            player.InterfaceSounds.Sound("Building_Undo");
+            Transform.Close();
+            return true;
+        }
 
+        if (Transform.Feature is not { } feature) return false;
+
+        var before = Services?.FeatureOf?.Invoke(feature);
+        if (Services?.DeleteFeature?.Invoke(feature) != true) return false;
+
+        if (before is not null) History.RecordFeatureDeleted(feature, before);
         player.InterfaceSounds.Sound("Building_Undo");
         Transform.Close();
         return true;
@@ -526,10 +603,12 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 else player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
                 break;
             case LevelRecordWindow.TownsTool:
-                ToggleRecords(e.Widget, Loc.Mark("Town Placement"), FcsRecordType.Town);
+                if (Services?.Towns is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                else Records.Toggle(e.Widget, Loc.Mark("Town Placement"), FcsRecordType.Town);
                 break;
             case LevelRecordWindow.ItemsTool:
-                ToggleRecords(e.Widget, Loc.Mark("Items"), FcsRecordType.ItemPlacementGroup);
+                if (Services?.Layouts is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                else Records.Toggle(e.Widget, Loc.Mark("Items"), FcsRecordType.ItemPlacementGroup);
                 break;
             case "features":
                 ToggleRecords(e.Widget, Loc.Mark("Terrain Features"), FcsRecordType.MapFeatures);

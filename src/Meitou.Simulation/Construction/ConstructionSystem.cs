@@ -470,7 +470,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
             case MoveBuilding move:
-                RelocateSite(world, move, faction);
+                RelocateSite(world, move.Site, move.Position, move.Rotation, move.Floor, move.Parent, move.Outside, faction, admin: false);
+                break;
+            case DebugMoveBuilding editorMove:
+                RelocateSite(world, editorMove.Site, editorMove.Position, editorMove.Rotation, editorMove.Floor, editorMove.Parent,
+                    editorMove.Outside, faction, admin: true);
                 break;
             case DismantleStashCommand stash:
                 DismantleStash.Apply(world, _items, stash);
@@ -521,36 +525,45 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Relocates an already-placed player building or furniture piece in place (<see cref="MoveBuilding"/>), keeping its construction progress,
-    /// machine inventory and fixture locks intact while carrying any parented or mounted child sites along by the same rigid transform and updating
-    /// the host's runtime geometry, rooms, fixtures and navmesh via <see cref="BuildingRegistry.Changed"/>. A wall's short pieces, connectors and
-    /// wedges stay where they are, and a piece moves alone, as in the original's level editor (<b>Verified</b> in 1.0.68: a short dragged away
-    /// left its wall and the other shorts standing, and the wall dragged away left its shorts); the wall links round it are then made again
-    /// (<see cref="Rejoin"/>, an engine choice).
+    /// Relocates an already-placed non-level building or furniture piece in place (<see cref="MoveBuilding"/>, or <see cref="DebugMoveBuilding"/>
+    /// with <paramref name="admin"/> set), keeping its construction progress, machine inventory and fixture locks intact while carrying any parented
+    /// or mounted child sites along by the same rigid transform and updating the host's runtime geometry, rooms, fixtures and navmesh via
+    /// <see cref="BuildingRegistry.Changed"/>. A wall's short pieces, connectors and wedges stay where they are, and a piece moves alone, as in the
+    /// original's level editor (<b>Verified</b> in 1.0.68: a short dragged away left its wall and the other shorts standing, and the wall dragged
+    /// away left its shorts); the wall links round it are then made again (<see cref="Rejoin"/>, an engine choice).
     /// </summary>
-    void RelocateSite(World world, MoveBuilding move, int faction)
+    void RelocateSite(World world, string siteId, Vector3 position, Quaternion rotation, int floor, string? parent, bool outside, int faction,
+        bool admin)
     {
-        if (!float.IsFinite(move.Position.X) || !float.IsFinite(move.Position.Y) || !float.IsFinite(move.Position.Z)) return;
-        if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
-        if (site.Destroyed || site.Hibernated || site.Carried is not null || ForeignParent(world, move.Parent, move.Position, faction)) return;
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z)) return;
+        if (world.Buildings.Find(siteId) is not { LevelPlacement: null } site) return;
+        if (site.Hibernated || site.Carried is not null) return;
+        if (!admin && (site.Owner != faction || site.Destroyed || ForeignParent(world, parent, position, faction))) return;
 
-        if (Data(site.Record) is { } moveData && BlockedByRoad(world, moveData, move.Position, move.Parent is not null))
+        if (!admin)
         {
-            world.PostAbout(faction, PlacementRules.Message(PlacementFailure.TooCloseToRoad));
-            return;
+            bool clans = world.Players.Mode == PlayerMode.FreeClans;
+            var fail = Data(site.Record) is { } data
+                ? GroundBlock(world, data, position, faction, parent is not null, checkTowns: clans)
+                : PlacementFailure.None;
+            if (fail != PlacementFailure.None)
+            {
+                world.PostAbout(faction, PlacementRules.Message(fail));
+                return;
+            }
         }
 
         var oldPos = site.Position;
         var oldRot = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
-        var rot = SoundRotation(move.Rotation) ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
+        var rot = SoundRotation(rotation) ? Quaternion.Normalize(rotation) : Quaternion.Identity;
         var deltaRot = Quaternion.Normalize(rot * Quaternion.Inverse(oldRot));
 
-        RelocateOne(world, site, move.Position, rot, move.Floor, move.Parent, move.Outside);
+        RelocateOne(world, site, position, rot, floor, parent, outside);
 
         // Carry furniture, lights and turrets parented inside or mounted on this building along by the same rigid transform.
-        if (move.Position != oldPos || rot != oldRot)
+        if (position != oldPos || rot != oldRot)
         {
-            RelocateChildren(world, site.Id, oldPos, move.Position, deltaRot);
+            RelocateChildren(world, site.Id, oldPos, position, deltaRot);
             Rejoin(world.Buildings, site);
         }
 
@@ -591,13 +604,68 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         while (frontier.Count > 0)
         {
             var child = frontier.Dequeue();
-            var childPos = newRootPos + Vector3.Transform(child.Position - oldRootPos, deltaRot);
-            var childRot = SoundRotation(child.Rotation)
-                ? Quaternion.Normalize(deltaRot * Quaternion.Normalize(child.Rotation))
-                : deltaRot;
-            RelocateOne(world, child, childPos, childRot, child.Floor, child.Parent, child.Outside);
+            RelocateChild(world, child, oldRootPos, newRootPos, deltaRot, child.Parent);
             EnqueueAttached(world, child.Id, visited, frontier);
         }
+    }
+
+    /// <summary>
+    /// Rigid-transforms every non-level, uncarried child site parented to or mounted on level building <paramref name="fromKey"/> (matching either
+    /// full building keys or bare instance ids via <see cref="TownLookup.ContainerKeyOf"/>) and transitively their own children. Re-keys
+    /// <see cref="BuildSite.Parent"/> to <paramref name="toKey"/> (or <paramref name="toInstanceId"/> when bare) if the level building moved across
+    /// zones.
+    /// </summary>
+    internal static void RelocateLevelChildren(World world, string fromKey, string toKey, string fromInstanceId, string toInstanceId,
+        Vector3 oldRootPos, Vector3 newRootPos, Quaternion deltaRot)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var nested = new Queue<BuildSite>();
+        bool moved = false;
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.LevelPlacement is not null || site.Destroyed || site.Carried is not null) continue;
+            if (!string.Equals(TownLookup.ContainerKeyOf(world, site), fromKey, StringComparison.Ordinal)) continue;
+            if (!visited.Add(site.Id)) continue;
+
+            string? parent = RemapLevelParent(site.Parent, fromKey, toKey, fromInstanceId, toInstanceId);
+            RelocateChild(world, site, oldRootPos, newRootPos, deltaRot, parent);
+            EnqueueAttached(world, site.Id, visited, nested);
+            moved = true;
+        }
+
+        if (!moved) return;
+
+        while (nested.Count > 0)
+        {
+            var child = nested.Dequeue();
+            RelocateChild(world, child, oldRootPos, newRootPos, deltaRot, child.Parent);
+            EnqueueAttached(world, child.Id, visited, nested);
+        }
+
+        world.Buildings.Changed();
+    }
+
+    /// <summary>
+    /// Applies a parent building's rigid transform to one child site, updating its parent reference to <paramref name="parent"/>.
+    /// </summary>
+    static void RelocateChild(World world, BuildSite child, Vector3 oldRootPos, Vector3 newRootPos, Quaternion deltaRot, string? parent)
+    {
+        var childPos = newRootPos + Vector3.Transform(child.Position - oldRootPos, deltaRot);
+        var childRot = SoundRotation(child.Rotation)
+            ? Quaternion.Normalize(deltaRot * Quaternion.Normalize(child.Rotation))
+            : deltaRot;
+        RelocateOne(world, child, childPos, childRot, child.Floor, parent, child.Outside);
+    }
+
+    /// <summary>
+    /// Updates a child site's <see cref="BuildSite.Parent"/> when its host level building moved across zones, keeping full-key vs bare-id form.
+    /// </summary>
+    static string? RemapLevelParent(string? parent, string fromKey, string toKey, string fromInstanceId, string toInstanceId)
+    {
+        if (parent is null || string.Equals(fromKey, toKey, StringComparison.Ordinal)) return parent;
+        if (string.Equals(parent, fromKey, StringComparison.Ordinal)) return toKey;
+        if (string.Equals(parent, fromInstanceId, StringComparison.Ordinal)) return toInstanceId;
+        return parent;
     }
 
     /// <summary>
@@ -866,29 +934,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 }
 
                 if (reg.Find(rename.Site) is { LevelPlacement: null } named && named.Owner == faction)
-                {
-                    if (RenameSite.Clean(rename.Name) is var name && named.CustomName != name)
-                    {
-                        named.CustomName = name;
-                        reg.Touch();
-                    }
-                }
+                    named.CustomName = RenameSite.Clean(rename.Name);
                 else if (reg.Find(rename.Site) is { LevelPlacement: not null } rebuild && rebuild.Owner == faction)
-                {
                     world.Fixtures.RenameOwned(world, rebuild.Id, faction, rename.Name);
-                }
-                else
-                {
-                    world.Fixtures.RenameOwned(world, rename.Site, faction, rename.Name);
-                }
+                else world.Fixtures.RenameOwned(world, rename.Site, faction, rename.Name);
 
                 break;
             case SetBuildingPublic open:
                 if (reg.Find(open.Building) is { } shown && shown.Owner == faction && shown.Public != open.Public)
-                {
                     shown.Public = open.Public;
-                    reg.Touch();
-                }
 
                 break;
 
@@ -896,10 +950,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             case SetSitePublicUse use:
                 if (reg.Find(use.Site) is { } shared && shared.Owner == faction && shared.PublicUse != use.PublicUse
                     && world.Machines.Find(shared.Id) is not null)
-                {
                     shared.PublicUse = use.PublicUse;
-                    reg.Touch();
-                }
 
                 break;
 
@@ -910,36 +961,22 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             // The panel enables its name box and tick only for a town of the player's faction (FUN_140722de0).
             case RenameTown rename:
                 if (reg.FindTown(rename.Town) is { } renamed && renamed.Owner == faction
-                    && RenameTown.Clean(rename.Name) is { Length: > 0 } townName && renamed.Name != townName)
-                {
+                    && RenameTown.Clean(rename.Name) is { Length: > 0 } townName)
                     renamed.Name = townName;
-                    reg.Touch();
-                }
 
                 break;
             case SetTownPublic tick:
-                if (reg.FindTown(tick.Town) is { } outpost && outpost.Owner == faction && outpost.Public != tick.Public)
-                {
-                    outpost.Public = tick.Public;
-                    reg.Touch();
-                }
+                if (reg.FindTown(tick.Town) is { } outpost && outpost.Owner == faction) outpost.Public = tick.Public;
 
                 break;
             case SetTownTradeVisibility vis:
-                if (reg.FindTown(vis.Town) is { } tradeOutpost && tradeOutpost.Owner == faction && tradeOutpost.TradeVisibility != vis.Visibility)
-                {
+                if (reg.FindTown(vis.Town) is { } tradeOutpost && tradeOutpost.Owner == faction)
                     tradeOutpost.TradeVisibility = vis.Visibility;
-                    reg.Touch();
-                }
 
                 break;
             case SetTownAllyBuildAccess build:
-                if (Enum.IsDefined(build.Access) && reg.FindTown(build.Town) is { } buildOutpost && buildOutpost.Owner == faction
-                    && buildOutpost.AllyBuildAccess != build.Access)
-                {
+                if (Enum.IsDefined(build.Access) && reg.FindTown(build.Town) is { } buildOutpost && buildOutpost.Owner == faction)
                     buildOutpost.AllyBuildAccess = build.Access;
-                    reg.Touch();
-                }
 
                 break;
         }
@@ -958,12 +995,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             case AccessTarget.Entry when site.EntryAccess != access.Tier:
                 site.EntryAccess = access.Tier;
-                reg.Touch();
                 break;
             case AccessTarget.Use when site.UseAccess != access.Tier
                 && (world.Machines.Find(site.Id) is not null || world.Fixtures.HasBed(site.Id)):
                 site.UseAccess = access.Tier;
-                reg.Touch();
+
                 if (world.Fixtures.HasBed(site.Id))
                 {
                     InnRentals.EvictSleepers(world, site.Id,
@@ -973,7 +1009,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 break;
             case AccessTarget.Trade when site.TradeAccess != access.Tier && world.Machines.Find(site.Id) is not null:
                 site.TradeAccess = access.Tier;
-                reg.Touch();
                 world.Players.Exchange.TouchShops();
                 break;
         }
@@ -1178,14 +1213,28 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         if (allyTown is null && ForeignParent(world, plan.Parent, plan.Position, faction)) return PlacementFailure.NotOwnedBuilding;
 
+        return GroundBlock(world, data, plan.Position, faction, plan.Parent is not null, checkTowns: true);
+    }
+
+    /// <summary>
+    /// The town and road limits shared by new placements and Clans building moves. Other modes keep their road-only move check.
+    /// </summary>
+    PlacementFailure GroundBlock(World world, BuildingBuildData data, Vector3 position, int faction, bool inBuilding, bool checkTowns)
+    {
         // A carrier's open floor may be the player's own wherever it stands (Meitou, Carriers.CarrierSpaces.OpenAt): no town's ground.
-        if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return PlacementFailure.None;
+        if (world.CarrierSpaces.OpenAt(position) is not null) return PlacementFailure.None;
 
-        var at = new Vector2(plan.Position.X, plan.Position.Z);
-        var town = PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), plan.Parent is not null);
-        if (town != PlacementFailure.None) return town;
+        var at = new Vector2(position.X, position.Z);
+        if (checkTowns)
+        {
+            var town = PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), inBuilding);
+            if (town != PlacementFailure.None) return town;
+        }
 
-        return BlockedByRoad(world, data, plan.Position, plan.Parent is not null) ? PlacementFailure.TooCloseToRoad : PlacementFailure.None;
+        if (world.Settings.Server?.NoRoadBuilding != true || !PlacementRules.BlocksRoad(data, inBuilding)) return PlacementFailure.None;
+
+        var roads = world.SystemOf<PopulationSystem>()?.Data.Roads;
+        return roads?.TooCloseToRoad(at, PlacementRules.RoadBlockMargin) == true ? PlacementFailure.TooCloseToRoad : PlacementFailure.None;
     }
 
     /// <summary>
@@ -1214,7 +1263,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         foreach (var town in world.Buildings.Towns)
         {
             float distSq = DistanceXzSquared(town.Position, plan.Position);
-            if (distSq >= town.Radius * town.Radius) continue;
+            if (distSq >= town.Radius * town.Radius || world.Buildings.IsTownHibernated(town.Number)) continue;
 
             // The placing faction's own outpost always takes precedence over an overlapping allied outpost.
             if (town.Owner == faction) return null;
@@ -1225,19 +1274,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         return best;
-    }
-
-    /// <summary>
-    /// Whether the server's <c>--no-road-building</c> rule blocks <paramref name="data"/> at <paramref name="position"/>.
-    /// </summary>
-    static bool BlockedByRoad(World world, BuildingBuildData data, Vector3 position, bool inOwnedBuilding)
-    {
-        if (world.Settings.Server?.NoRoadBuilding != true) return false;
-        if (!PlacementRules.BlocksRoad(data, inOwnedBuilding)) return false;
-        if (world.CarrierSpaces.OpenAt(position) is not null) return false;
-
-        var roads = world.SystemOf<PopulationSystem>()?.Data.Roads;
-        return roads is not null && roads.TooCloseToRoad(new(position.X, position.Z), PlacementRules.RoadBlockMargin);
     }
 
     /// <summary>
@@ -1264,12 +1300,25 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             var at = new Vector2(town.Position.X, town.Position.Z);
             bool mine = town.Owner == faction;
             bool allyAllowed = !mine && world.Players.MayBuildInTown(world, town, faction);
-            towns.Add(PlacementTown.Outpost(at, town.Radius, mine) with { AllyAllowed = allyAllowed });
+            towns.Add(PlacementTown.Outpost(at, town.Radius, mine) with
+            {
+                AllyAllowed = allyAllowed,
+                ClanOutpost = world.Players.Mode == PlayerMode.FreeClans && !town.Twin,
+            });
         }
 
         towns.AddRange(_towns);
         return towns;
     }
+
+    /// <summary>
+    /// Default <see cref="BuildSite.UseAccess"/> for a building record: <see cref="AccessTier.Ally"/> for beds and skeleton repair beds,
+    /// <see cref="AccessTier.Private"/> for everything else.
+    /// </summary>
+    internal static AccessTier DefaultUseAccess(GameDatabase? db, GameRecord? building) =>
+        db is not null && building is not null && Locks.FixtureRegistry.BedFunctionOf(db, building) is not null
+            ? AccessTier.Ally
+            : AccessTier.Private;
 
     /// <summary>
     /// Adds the plan's site for <paramref name="faction"/>, in its town (<see cref="TownFor"/>): a ghost, or <paramref name="complete"/> built to its
@@ -1304,6 +1353,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             Destroyed = destroyed,
             TownBuilt = townBuilt,
             TownSiteIndex = townSiteIndex,
+            UseAccess = DefaultUseAccess(_db, _db.Find(data.Id)),
         };
         site.Complete = !destroyed && (complete || site.Target <= 0);   // a total of 0 completes at once (Verified)
         if (complete && !destroyed) site.Progress = site.Target;
@@ -1343,7 +1393,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// A reassessed town's radius: this much beyond its farthest building, at least <see cref="TownRadiusStart"/>, within [1000, 20000]
     /// (<b>Verified</b>, <c>FUN_1405488f0</c>).
     /// </summary>
-    public const float TownRadiusMargin = 200, TownRadiusStart = 1250, TownRadiusMin = 1000, TownRadiusMax = 20000;
+    public const float TownRadiusMargin = 200, TownRadiusStart = PlacementRules.OutpostStartRadius, TownRadiusMin = 1000, TownRadiusMax = 20000;
 
     /// <summary>
     /// The repair of the NO_TOWN buildings older Meitou saves carry (#1589).
@@ -1537,23 +1587,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     static Vector3? LevelTownOf(World world, string instance, Vector3 near) => NearestLevelBuilding(world, instance, near)?.Town;
 
     /// <summary>
-    /// Of the level buildings with instance id or key <paramref name="instance"/> (instance ids are unique only within a zone), the one nearest
-    /// <paramref name="near"/> (X/Z) with its town's centre; null when no town has one.
+    /// The world's <see cref="PopulationData.NearestBuilding"/>.
     /// </summary>
-    internal static (TownBuilding Building, Vector3 Town)? NearestLevelBuilding(World world, string instance, Vector3 near)
-    {
-        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return null;
-
-        (TownBuilding, Vector3)? nearest = null;
-        float best = float.MaxValue;
-        foreach (var (building, town) in data.BuildingsNamed(instance))
-        {
-            float d = DistanceXz(building.Position, near);
-            if (d < best) (best, nearest) = (d, (building, town));
-        }
-
-        return nearest;
-    }
+    internal static (TownBuilding Building, Vector3 Town)? NearestLevelBuilding(World world, string instance, Vector3 near) =>
+        world.SystemOf<PopulationSystem>()?.Data?.NearestBuilding(instance, near);
 
     /// <summary>
     /// Whether <paramref name="parent"/>, the building a plan or a moved site stands in at <paramref name="at"/>, is another player's faction's
@@ -1792,7 +1829,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// A wall's start (its position) and end (position + rotation x (0, 0, link length)), as WallLine.Ends.
     /// </summary>
-    static (Vector3 Start, Vector3 End) LinkEnds(BuildingBuildData wall, BuildSite site)
+    internal static (Vector3 Start, Vector3 End) LinkEnds(BuildingBuildData wall, BuildSite site)
     {
         var rotation = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
         return (site.Position, site.Position + Vector3.Transform(new Vector3(0, 0, wall.LinkLength), rotation));
@@ -1923,12 +1960,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var walk = world.Walkability;
         var at = site.Position;
         float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
-        bool InRoom(Vector3 spot) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(spot));
-        if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, InRoom) is { } onFloor) return onFloor;
+        var inRoom = world.Sight.InRoomOfSite(site);
+        if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, inRoom) is { } onFloor) return onFloor;
         if (!SiteReach.OutdoorGround(site)) return at;
 
         float ground = walk.GroundHeight(at.X, at.Z, at.Y);
-        return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, InRoom) ?? at;
+        return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, inRoom) ?? at;
     }
 
     /// <summary>
@@ -2153,8 +2190,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return;
         }
 
-        // On the way, or not started (a path that failed or ended short is asked for again after a wait).
-        if ((n.Flags & path) != 0) return;
+        // On the way, at a locked door on it, or not started (a path that failed or ended short is asked for again after a wait).
+        if ((n.Flags & (ushort)MoveFlags.OnItsWay) != 0) return;
         if (n.TaskTime > 0 && NoteUnreachable(world, i, cold, site)) return;
 
         n.TaskTime -= dt;
@@ -2541,7 +2578,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return true;
         }
 
-        if ((n.Flags & path) != 0) return true;
+        if ((n.Flags & (ushort)MoveFlags.OnItsWay) != 0) return true;
         if (n.TaskTime > 0)
         {
             IgnoreTarget(world, cold, door.Id);
@@ -2759,7 +2796,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         string? store = null;
         float storeGap = float.MaxValue;
         var storeRank = Items.StoragePriority.Forbidden;
-        foreach (var m in _materialStores.Near(world, world.Buildings.Revision, world.Machines.Stores, at))
+        foreach (var m in _materialStores.WithinFor(world, world.Buildings.Revision, world.Machines.Stores, at, WorkOwner(cold),
+            includeOpen: true, world.Machines.StoresRevision))
         {
             if (!m.Data.IsStorage || m.Storage is not { } inv || OwnSource(world, cold, m, at, inTown) is not { } d) continue;
 
@@ -2783,7 +2821,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         string? machine = null;
         float machineGap = float.MaxValue;
-        foreach (var m in _materialSuppliers.Near(world, world.Buildings.Revision, world.Machines.Suppliers, at))
+        foreach (var m in _materialSuppliers.WithinFor(world, world.Buildings.Revision, world.Machines.Suppliers, at, WorkOwner(cold),
+            includeOpen: true, world.Machines.SuppliersRevision))
         {
             if (m.Data.IsStorage || m.Output is not { Count: > 0 } output || output.Recipe.Item != want) continue;
             if (OwnSource(world, cold, m, at, inTown) is not { } d) continue;

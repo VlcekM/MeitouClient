@@ -99,8 +99,7 @@ public sealed partial class WwisePlayer
         {
             if (Create(node, null) is not { } instance) return;
 
-            _roots.Add(instance);
-            instance.Start();
+            StartRoot(instance);
         }
         finally
         {
@@ -139,8 +138,7 @@ public sealed partial class WwisePlayer
         {
             if (Create(node, null) is not { } instance) return;
 
-            _roots.Add(instance);
-            instance.Start();
+            StartRoot(instance);
         }
         finally
         {

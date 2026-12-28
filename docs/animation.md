@@ -29,7 +29,7 @@ forward, `mid blow drop` 6.57 s ~4 back, `back blow high` has no clip. When they
 ### Clip times between ticks
 
 Engine choice (`CharacterPoseBlending.LayerTime`): for looping clips (`AnimationLayer.Loops`), the host draws a layer's clip time from the last snapshot's towards this one's by the way round the clip (by the layer's
-length) whose advance is nearest to the game time between the two snapshots, so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
+length) whose advance is nearest to what the clip plays in the game time between the two snapshots (at its record's `play speed`; a second a second for a movement clip, `AnimationDefinition.IsStrafe` among them, or one without a speed), so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
 through 0 once per cycle); a time that did not move stands. Between two ticks that is the shorter way round. A replica's snapshots are a send apart, 10 ticks at 5x
 ([replication](replication.md#transport-and-fan-out)), where the shorter way round plays a clip backwards once it advances over half its length: **Observed** (a new game's start
 character running, its layers read every 10 ticks with the control channel's `anim-layers`) the run clips are 0.567 s long and advance 0.261 s in 10 ticks, the jog clips 0.8 s and
@@ -212,7 +212,7 @@ of definitions and gives each a weight; zero-weight ones are dropped:
   The idle draw `FUN_14051ec80` never comes back empty (**Verified**): with no record fitting it returns the first record of the idle list it was given (`+0x2c0`). The crawl idles' `-999` leg minimum is read as -101, so a leg past -101 % (a severed one; `HealthPart.Fraction` is unbounded) fits neither `crawl idle` and the pick was empty, leaving a stopped crawler in the bind pose (**Verified**: probe of the base data, no crawl idle fits a leg under -101 in any combat or stealth state). Meitou: `AnimationLibrary.CrawlIdles` then ignores the leg ranges and takes the first grounded idle that fits the rest, in data order.
 - Only for idle picks (layer upper or overlay): `being carried` / `carrying left` / `carrying right` must
   match the character, and the weapon-type flags must include the equipped weapon's type; for unarmed (type 5)
-  a clip that `has weapon L` or `R` YES gets weight 0.1 instead.
+  a clip that `has weapon L` or `R` YES gets weight 0.1 instead (hit reactions, `AnimationLibrary.Stumbles`, ignore `carrying left` / `carrying right` while keeping `being carried`, #4078).
 - Finally the weights are **normalised per layer** (each layer's weights divided by that layer's sum,
   `@ 14051cde0`).
 

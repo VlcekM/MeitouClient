@@ -203,6 +203,75 @@ public sealed class ChatTranslationTests
     }
 
     /// <summary>
+    /// A failure under the limit says which translation failed, how many times of how many and why; the one that reaches the limit says it
+    /// stopped and until when.
+    /// </summary>
+    [Fact]
+    public void A_failure_says_how_many_and_the_last_one_says_it_stopped()
+    {
+        string second = MachineTranslationSetup.FailureNotice(MachineTranslationSetup.TranslationPart.Chat, 2, "401 Unauthorized");
+        Assert.Contains("(2 of 6)", second);
+        Assert.Contains("401 Unauthorized", second);
+        Assert.StartsWith("Chat", second);
+        Assert.StartsWith("Game text", MachineTranslationSetup.FailureNotice(MachineTranslationSetup.TranslationPart.GameText, 1, "timeout"));
+
+        string last = MachineTranslationSetup.FailureNotice(MachineTranslationSetup.TranslationPart.Chat, MachineTranslators.MaxFailures, "bad key");
+        Assert.Contains("stopped after 6 failures in a row", last);
+        Assert.Contains("won't try again until you change a translation setting or restart the game", last);
+        Assert.Contains("bad key", last);
+    }
+
+    /// <summary>
+    /// A service that keeps failing reports each failure for the screen; once it gave up the settings say so in red until a setting changes,
+    /// which starts it afresh and drops what the old one reported.
+    /// </summary>
+    [Fact]
+    public async Task A_service_that_keeps_failing_is_reported_and_stops_until_its_settings_change()
+    {
+        var config = new UserConfig { ChatShowTranslations = true, MachineTranslation = "libretranslate", MachineTranslationUrl = "http://127.0.0.1:1" };
+        try
+        {
+            MachineTranslationSetup.Apply(config);
+            var chat = MachineTranslationSetup.Chat!;
+            Assert.Equal("", MachineTranslationSetup.StoppedNote());
+            for (int i = 0; i < MachineTranslators.MaxFailures; i++) await chat.Offer(i, "line " + i);
+
+            var notices = MachineTranslationSetup.TakeFailureNotices();
+            Assert.Equal(MachineTranslators.MaxFailures, notices.Count);
+            Assert.Contains("(1 of 6)", notices[0]);
+            Assert.Contains("stopped after 6 failures in a row", notices[^1]);
+            Assert.Empty(MachineTranslationSetup.TakeFailureNotices());
+            Assert.Contains("Chat translation stopped", MachineTranslationSetup.StoppedNote());
+            Assert.False(ChatTranslationChoices.OwnService);
+
+            MachineTranslationSetup.Apply(config);
+            Assert.Equal("", MachineTranslationSetup.StoppedNote());
+            Assert.True(ChatTranslationChoices.OwnService);
+        }
+        finally
+        {
+            MachineTranslationSetup.Apply(new UserConfig());
+        }
+    }
+
+    /// <summary>
+    /// A service missing its key is said in red, as a translation that stopped is.
+    /// </summary>
+    [Fact]
+    public void A_service_missing_its_key_is_said_in_red()
+    {
+        try
+        {
+            MachineTranslationSetup.Apply(new UserConfig { MachineTranslation = "azure" });
+            Assert.Equal("This service needs a key.", MachineTranslationSetup.StoppedNote());
+        }
+        finally
+        {
+            MachineTranslationSetup.Apply(new UserConfig());
+        }
+    }
+
+    /// <summary>
     /// The setup guide opens the wiki's page in the player's language where the wiki has one, else the English page.
     /// </summary>
     [Theory]

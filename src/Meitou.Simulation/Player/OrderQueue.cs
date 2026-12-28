@@ -207,6 +207,11 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     internal SquadRoute? SquadRoute { get; set; }
 
     /// <summary>
+    /// The group the character shares its route with on this move; null: none.
+    /// </summary>
+    internal Movement.GroupTravel.RouteGroup? RouteGroup { get; set; }
+
+    /// <summary>
     /// Pace shared only while running this move. Independent of the HUD's persistent speed mode.
     /// </summary>
     internal int RunGroup { get; set; } = -1;
@@ -390,6 +395,13 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// Removes the front order.
     /// </summary>
     internal void PopFront() => _entries.RemoveAt(0);
+    /// <summary>
+    /// Removes every queued order after the front one, keeping the running front order intact.
+    /// </summary>
+    internal void ClearAfterFront()
+    {
+        if (_entries.Count > 1) _entries.RemoveRange(1, _entries.Count - 1);
+    }
     /// <summary>
     /// The first order whose start ran and that names <paramref name="site"/> (null: none): the one a task handler starting a walk to the site
     /// belongs to.

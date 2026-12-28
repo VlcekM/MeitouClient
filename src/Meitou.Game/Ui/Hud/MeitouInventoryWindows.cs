@@ -912,8 +912,14 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
+    /// The most lines a layout's <c>WordWrap</c> text takes: its box is one line high, and a third would run over the items below it.
+    /// </summary>
+    const int MaxWrappedLines = 2;
+
+    /// <summary>
     /// Draws aligned text from a <see cref="UiControl"/>, choosing crisp dark parchment ink inside parchment cards, bright bone/brass ink for
-    /// section captions on rust plates, and shadowed white ink for item stack quantities.
+    /// section captions on rust plates, and shadowed white ink for item stack quantities. A layout's <c>WordWrap</c> text wider than its box takes
+    /// up to <see cref="MaxWrappedLines"/> lines, so a longer translation keeps its end; any other text is cut to one line.
     /// </summary>
     static void DrawAlignedText(KitCanvas canvas, UiControl c, bool paperInk, float s)
     {
@@ -951,12 +957,19 @@ internal sealed class MeitouInventoryWindows
 
         float pad = isItemOverlay ? 3f * s : 2f * s;
         float maxW = MathF.Max(8f, c.Bounds.Width - pad * 2f);
-        string fitted = canvas.Renderer.FitText(plain, maxW, basePx);
-        float textW = canvas.Renderer.MeasureText(fitted, basePx);
-        float textH = canvas.Renderer.LineHeight(basePx);
+        bool wraps = !isItemOverlay && c.Properties.GetValueOrDefault("WordWrap") == "true" && canvas.Renderer.MeasureText(plain, basePx) > maxW;
+        var lines = wraps ? canvas.Renderer.WrapText(plain, maxW, basePx) : null;
+        if (lines is { Count: > MaxWrappedLines })
+        {
+            string rest = string.Join(' ', lines.Skip(MaxWrappedLines - 1));
+            lines = [.. lines.Take(MaxWrappedLines - 1), canvas.Renderer.FitText(rest, maxW, basePx)];
+        }
+
+        string fitted = lines is null ? canvas.Renderer.FitText(plain, maxW, basePx) : "";
+        float lineH = canvas.Renderer.LineHeight(basePx);
+        float textH = lineH * (lines?.Count ?? 1);
 
         var padded = new UiRect(c.Bounds.X + pad, c.Bounds.Y, c.Bounds.Width - pad * 2f, c.Bounds.Height);
-        float x = UiTextLayout.LineLeft(padded, textW, align);
 
         float y = align.Contains("Bottom", StringComparison.OrdinalIgnoreCase)
             ? c.Bounds.Y + c.Bounds.Height - pad - textH
@@ -964,10 +977,15 @@ internal sealed class MeitouInventoryWindows
                 ? c.Bounds.Y + pad
                 : c.Bounds.Y + (c.Bounds.Height - textH) * 0.5f;
 
-        if (isItemOverlay)
-            canvas.Renderer.DrawText(fitted, x + 1f, y + 1f, basePx, new Vector4(0f, 0f, 0f, 0.90f));
+        for (int i = 0; i < (lines?.Count ?? 1); i++, y += lineH)
+        {
+            string line = lines?[i] ?? fitted;
+            float x = UiTextLayout.LineLeft(padded, canvas.Renderer.MeasureText(line, basePx), align);
+            if (isItemOverlay)
+                canvas.Renderer.DrawText(line, x + 1f, y + 1f, basePx, new Vector4(0f, 0f, 0f, 0.90f), shadow: true);
 
-        canvas.Renderer.DrawText(fitted, x, y, basePx, col);
+            canvas.Renderer.DrawText(line, x, y, basePx, col);
+        }
     }
 
     #endregion

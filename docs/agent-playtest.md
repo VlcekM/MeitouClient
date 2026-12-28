@@ -210,6 +210,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `quit` | `quit` |
 | `ragdoll-dump` | `ragdoll-dump [--id <c:slot.gen>]` (the first selected character's ragdoll: each body's world place and each joint's twist and swing against its limits, degrees) |
 | `relation` | `relation <faction> <other\|all> [value]` (print two factions' relation both ways, or set it both ways, -100 to 100; `player` for the player's faction) |
+| `replay` | `replay record [name] \| stop \| clip [name] \| play <path> \| leave \| seek <0..1> \| step <n> \| speed <v> \| pause \| resume \| rewind [backSec] \| live \| list \| status` ([replay](replay.md)) |
 | `research` | `research [list \| queue <tech>]` |
 | `resume` | `resume` |
 | `say` | `say <text> [--id <c:slot.gen>]` |
@@ -258,7 +259,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `wait-for` | `wait-for <key>=<value> [timeout=<s>]` |
 | `wake` | `wake [--id <c:slot.gen>]` |
 | `work` | `work <site id>` |
-| `world` | `world [--near <id\|x z>] [--radius <m>] [--kind character\|building\|all] [--limit n] \| world pick <x> <y> \| world pick --entity <id>` (pick: what a click there takes, a character, a code mod's object, a building or the ground) |
+| `world` | `world [--near <id\|x z>] [--radius <m>] [--kind character\|building\|all] [--limit n] \| world pick <x> <y> \| world pick --entity <id>` (pick: what a left click there takes: a ground item (`label`: by its name, which picks it up), a character, a code mod's object, a building or the ground) |
 
 ## 5. Observing (and what it costs)
 | Call | Size | Use |

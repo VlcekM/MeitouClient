@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meitou.Simulation.Publishing;
 
@@ -69,14 +71,16 @@ internal sealed class TalkCache
     /// </summary>
     public bool TryGet(CharacterId npc, CharacterId lead, int version, long money, CharacterId carrying, long tick, bool server, out bool canTalk)
     {
-        if (_entries.TryGetValue(npc, out var entry)
+        ref var entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, npc);
+        if (!Unsafe.IsNullRef(ref entry)
             && entry.Lead == lead
             && entry.Carrying == carrying
             && tick >= entry.SeenTick
             && tick < entry.RefreshTick
             && (entry.Version == version && entry.Money == money || server && tick < entry.StaleTick))
         {
-            if (entry.SeenTick != tick) _entries[npc] = entry with { SeenTick = tick };
+            if (entry.SeenTick != tick) entry.SeenTick = tick;
+
             canTalk = entry.CanTalk;
             return true;
         }
@@ -134,6 +138,11 @@ internal sealed class TalkCache
     (long Tick, Vector3? View, Vector3? Highlight, List<TalkFact> Facts)? _nearby;
 
     /// <summary>
+    /// The immutable view of the same facts for publishes with no pointed or inspected character.
+    /// </summary>
+    internal TalkViews? NearbyView { get; set; }
+
+    /// <summary>
     /// The facts a server gathered for <paramref name="seat"/> a few ticks ago when they still do: the circles are where they were and the seat gave
     /// no command since (another selection asks for another lead). Null: gather them.
     /// </summary>
@@ -148,7 +157,11 @@ internal sealed class TalkCache
     /// <summary>
     /// Keeps <paramref name="facts"/>, gathered at <paramref name="tick"/> round these centres.
     /// </summary>
-    public void KeepNearby(long tick, Vector3? view, Vector3? highlight, List<TalkFact> facts) => _nearby = (tick, view, highlight, facts);
+    public void KeepNearby(long tick, Vector3? view, Vector3? highlight, List<TalkFact> facts)
+    {
+        _nearby = (tick, view, highlight, facts);
+        NearbyView = null;
+    }
 
     /// <summary>
     /// Whether two circles' centres are both none or close together.

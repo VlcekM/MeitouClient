@@ -20,6 +20,7 @@ static class CharacterSurface
         vec3 surfaceSpecular(vec3 l);
         vec3 surfaceLampSpecular(vec3 l, vec3 glint);
         float hairShare = 0.0;                    // how much of the fragment is hair, beard or fur, painted ones too, whatever parts are on
+        float eyeShare = 0.0;                     // eyes: how much of the fragment is eyeball (set in main before kenshiLight)
         vec3 surfaceAlbedo = vec3(0.0);           // the fragment's albedo as it is lit (surfaceLampSpecular)
         vec3 surfaceAmbient(vec3 sky);
         float surfaceSkin();
@@ -36,9 +37,9 @@ static class CharacterSurface
     /// </summary>
     const string SunHook = """
         #ifdef LIGHTING_NO_PROBES
-        if (surfaceOn) { vec3 surfaceSky = surfaceAmbient(envDiffuse); float skinPart = surfaceSkin(); lit += surfaceSun(sun, am.a * 2.0, albedo * fresnelDiffuse, 1.0) + surfaceSky - skinPart * sun * sunGlint / ATMO_PI; ambientGlossOut += dot(surfaceSky, vec3(0.2126, 0.7152, 0.0722)); }
+        if (surfaceOn) { vec3 surfaceSky = surfaceAmbient(envDiffuse); float specMask = clamp(surfaceSkin() + eyeShare, 0.0, 1.0); lit += surfaceSun(sun, am.a * 2.0, albedo * fresnelDiffuse, 1.0) + surfaceSky - specMask * sun * sunGlint / ATMO_PI - eyeShare * envSpecular; ambientGlossOut += dot(surfaceSky, vec3(0.2126, 0.7152, 0.0722)) - eyeShare * glossTaken; }
         #else
-        if (surfaceOn) { vec3 surfaceSky = surfaceAmbient(envDiffuse); float skinPart = surfaceSkin(); lit += surfaceSun(sun, am.a * 2.0, albedo * fresnelDiffuse, 1.0 - tracedShare) + surfaceSky - skinPart * sun * sunGlint / ATMO_PI; ambientGlossOut += dot(surfaceSky, vec3(0.2126, 0.7152, 0.0722)); if (tracedShare > 0.0) tracedSunOut += surfaceSunTraced(tracedSun, albedo * fresnelDiffuse) - skinPart * tracedSun * sunGlint / ATMO_PI; }
+        if (surfaceOn) { vec3 surfaceSky = surfaceAmbient(envDiffuse); float specMask = clamp(surfaceSkin() + eyeShare, 0.0, 1.0); lit += surfaceSun(sun, am.a * 2.0, albedo * fresnelDiffuse, 1.0 - tracedShare) + surfaceSky - specMask * sun * sunGlint / ATMO_PI - eyeShare * envSpecular; ambientGlossOut += dot(surfaceSky, vec3(0.2126, 0.7152, 0.0722)) - eyeShare * glossTaken; if (tracedShare > 0.0) tracedSunOut += surfaceSunTraced(tracedSun, albedo * fresnelDiffuse) - specMask * tracedSun * sunGlint / ATMO_PI; }
         #endif
         """;
 
@@ -80,7 +81,7 @@ static class CharacterSurface
         bool strandFlipped = false;
         float strandGrain = 0.5, strandStrength = 0.0;    // hair: the texture's brightness (it shifts the lobes along the strand) and the highlight's height
         vec3 skinSunBand = vec3(0.0);                     // skin: what the table adds to the sun's N.L (skinDiffuse)
-        float eyeShare = 0.0, eyeWiden = 0.0;             // eyes: how much of the fragment is eyeball; the pixel's normal variance on the lobe's alpha squared
+        float eyeWiden = 0.0;                             // eyes: the pixel's normal variance on the cornea catchlight lobe's alpha squared
         float clothSheen = 0.0;                           // cloth: the sheen's height (PartMaterial.Sheen, never over the metal the colour map marks)
         vec3 clothTint = vec3(1.0);
         float metalShare = 0.0, metalGloss = 0.0;         // metal: how much of the fragment is bare metal, and its gloss
@@ -236,21 +237,22 @@ static class CharacterSurface
             return extra + skinSunBand * max(entry - visible, 0.0) * (1.0 - smoothstep(-0.05, 0.2, dot(skinGeometric, l))) + through * entry;
         }
 
-        // The tear film's catchlight (KenshiNative's eyes2): GGX at gloss 0.95 widened to the pixel (Tokuyoshi and Kaplanyan), F0 0.025, bounded: a lobe this sharp peaks at
-        // thousands of times its source, which is a flare.
+        // The tear film's catchlight (KenshiNative's eyes2): razor-tight GGX at cornea roughness 0.038 widened gently to the pixel, F0 0.025,
+        // bounded so direct sun and lamps read as a small crisp pinpoint without spilling a milky halo across the pupil.
         vec3 eyeLight(vec3 l)
         {
             float nl = dot(surfaceNormal, l);
             if (eyeShare <= 0.0 || nl <= 0.0) return vec3(0.0);
             vec3 h = normalize(l + surfaceView);
             float nh = clamp(dot(surfaceNormal, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
-            const float a = 0.0595 * 0.0595;
+            const float a = 0.038 * 0.038;
             float a2 = a * a + eyeWiden;
             float denom = max(nh * nh * (a2 - 1.0) + 1.0, 1e-6);
             float k = sqrt(a2) * 0.5;
             float vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
             float fresnel = 0.025 + 0.975 * pow(1.0 - lh, 5.0);
-            return vec3(eyeShare * min(nl * a2 / (ATMO_PI * denom * denom) * fresnel * vis / ATMO_PI, 4.0));
+            float scale = view.fogDistance > 0.0 ? 0.85 : 0.45;
+            return vec3(eyeShare * min(nl * a2 / (ATMO_PI * denom * denom) * fresnel * vis * scale, 3.5));
         }
 
         // What a light adds besides the game's lobes, per unit of its light (the sun's after its shadow, a lamp's radiance).
@@ -262,7 +264,7 @@ static class CharacterSurface
         vec3 surfaceLampSpecular(vec3 l, vec3 glint)
         {
             vec3 lobes = vec3(0.0), kept = vec3(0.0);
-            if (surfaceOn) { lobes = hairLight(l) + sheenLight(l); kept = eyeLight(l) + skinLight(l) + metalLight(l) - surfaceSkin() * glint; }
+            if (surfaceOn) { lobes = hairLight(l) + sheenLight(l); kept = eyeLight(l) + skinLight(l) + metalLight(l) - clamp(surfaceSkin() + eyeShare, 0.0, 1.0) * glint; }
             if (lampModel.y <= 0.5) return lobes + kept;
             vec3 taken = glint * hairShare * (1.0 - surfaceSkin());
             lobes += taken;
@@ -284,8 +286,17 @@ static class CharacterSurface
             if (strandStrength > 0.0) added += strandTint * sky * strandStrength * 0.3 * strandLobe(normalize(vec3(0.0, 1.0, 0.0) + surfaceView), (strandGrain - 0.5) * 0.4, 8.0);
             if (clothSheen > 0.0) added += clothSheen * clothTint * sky * 0.8 * edge * edge;
             if (skinFuzz > 0.0) added += skinFuzz * mix(vec3(1.0), skinAlbedo, 0.35) * sky * (edge * edge * edge) * 0.9;
-            // (No reflection of the sky on the eye here: the game's own, at the eye's gloss, is already its cornea's. Added again the eyes took 4.5 times the
-            // reflection a traced cornea has, and stayed bright in the shade.)
+            if (eyeShare > 0.0)
+            {
+                // Wet cornea environment sheen (IOR 1.376, F0 0.025): reflects the upper sky/ceiling hemisphere across the upper curve of the cornea
+                // while leaving the lower hemisphere and pupil center (r.y ~ 0) deep and clear, avoiding the uniform milky mp_specularity veil.
+                vec3 r = reflect(-surfaceView, surfaceNormal);
+                float e2 = edge * edge;
+                float eyeFresnel = 0.025 + 0.975 * (e2 * e2 * edge);
+                float upperSky = smoothstep(0.25, 0.65, r.y);
+                float lidShade = 1.0 - 0.5 * smoothstep(0.55, 0.92, surfaceNormal.y);
+                added += eyeShare * sky * eyeFresnel * (0.75 * upperSky) * lidShade;
+            }
             #ifndef CHAR_WORLD_ONLY
             if (metalShare > 0.0 && view.fogDistance < 0.0)   // the studio has no reflection of its own: the sky in the mirror direction, blurred by the gloss
             {
@@ -320,12 +331,12 @@ static class CharacterSurface
             return sun * surfaceSpecular(l) + ATMO_PI * sun * diffuseAlbedo * skinThrough(l);
         }
 
-        // How much of a body fragment is eyeball (KenshiNative's knEyeWeight): a head texel, bare (share: not painted over, and only where the race's skin is on, so no robot's
-        // lens), without the skin tone, with the island's high gloss. The curvature (the ball is a small dome) keeps it off a polished head shell: no list of races.
+        // How much of a body fragment is eyeball (KenshiNative's knEyeWeight): a head texel without the skin tone, with the island's gloss (down
+        // to human_male_head_variant5's ~0.53) and eyeball dome curvature (4.0+ on human and Shek meshes, <= 2.25 on hive shells).
         float eyeOf(float v, float tone, float headGloss, float curvature, float share)
         {
             if (v >= 0.0) return 0.0;
-            return share * (1.0 - smoothstep(0.02, 0.1, tone)) * smoothstep(0.5, 0.7, headGloss) * smoothstep(2.5, 4.5, curvature);
+            return share * (1.0 - smoothstep(0.02, 0.12, tone)) * smoothstep(0.35, 0.50, headGloss) * smoothstep(2.5, 4.0, curvature);
         }
 
         // The game's wetness in the rain (common/wet.hlsl makeWet, character.hlsl: skin takes a fifth of the absorbance), as the world's objects have it; indoors dry; and the water's

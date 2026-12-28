@@ -11,6 +11,7 @@ internal readonly record struct ChatTopic(ChatChannel Channel, ushort CustomId =
     public static readonly ChatTopic Local = new(ChatChannel.Local);
     public static readonly ChatTopic Faction = new(ChatChannel.Faction);
     public static readonly ChatTopic Coalition = new(ChatChannel.Coalition);
+    public static readonly ChatTopic Whisper = new(ChatChannel.Whisper);
 
     public bool IsCustom => Channel == ChatChannel.Custom;
 

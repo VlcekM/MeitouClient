@@ -38,7 +38,7 @@ sealed class HostInput(GameHost host)
     /// <summary>
     /// Only a single-player session can use the local save browser and local save slots.
     /// </summary>
-    internal bool CanUseLocalSaves() => host.Replica is null && !host.GameOptions.Server;
+    internal bool CanUseLocalSaves() => host.Session.HasWorld && host.Replica is null && !host.GameOptions.Server;
 
     /// <summary>
     /// What a game screen's action leaves to the loop (<see cref="TakeScreenAction"/>).
@@ -76,7 +76,11 @@ sealed class HostInput(GameHost host)
         else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);
         else if (e.Action == "main-menu") host.NewGame.MainMenuRequested = true;
         else if (e.Widget is "OptionsButton" or "ExtrasButton") return ScreenActionRest.Options;
-        else if (e.Widget == "ExitGameButton" || e.Action == "exit") return ScreenActionRest.Exit;
+        else if (e.Widget == "ExitGameButton" || e.Action == "exit")
+        {
+            host.GameOptions.TitleOnServerMods = false;   // the run ends here: no title after it
+            return ScreenActionRest.Exit;
+        }
         return ScreenActionRest.None;
     }
 
@@ -146,7 +150,7 @@ sealed class HostInput(GameHost host)
         }
 
         if (save) host.Saves.QuickSaveRequested = true;
-        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
+        if (actions.Pressed(InputAction.QuickLoad)) host.Player?.Frontend.QuickLoad(() => host.Saves.QuickLoadRequested = true);
     }
 
     /// <summary>

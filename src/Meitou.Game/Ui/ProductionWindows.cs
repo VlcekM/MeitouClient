@@ -511,8 +511,10 @@ sealed class ProductionWindows(PlayerInterface player)
         if (m is { StorageCapacity: > 0 } cap)
         {
             bool full = m.Storage?.Items.FirstOrDefault()?.Quantity >= cap.StorageCapacity;
-            string capacity = cap.StorageCapacity.ToString("N0", CultureInfo.InvariantCulture);
-            b.Text["CapacityText"] = $"Max Capacity: {capacity}" + (full ? " (Full)" : "");
+
+            // The original's two messages joined as it joins them (FUN_14014eb60, Verified): "Max Capacity:" and "Full", the second in brackets.
+            string capacity = Loc.Tr("Max Capacity:") + " " + Loc.Format("{1,num}", cap.StorageCapacity);
+            b.Text["CapacityText"] = full ? capacity + " (" + Loc.Tr("Full") + ")" : capacity;
 
             // The original paints the whole line red once the stack is full (the exact red is Unknown; read off its screenshot).
             if (full)
@@ -709,11 +711,16 @@ sealed class ProductionWindows(PlayerInterface player)
     internal static (int Width, int Height)? FurnaceSize(MachineSnapshot? m) => m is { Furnace: not null, Inputs.Count: 0 } ? m.StorageSize : null;
 
     /// <summary>
-    /// A bench's current craft: the queue's front while its progress is below 1 (docs/game/ui-screens.md "Selected building", crafting window); null:
-    /// none.
+    /// A bench's first runnable craft while its progress is below 1 (docs/game/ui-screens.md "Selected building", crafting window).
     /// </summary>
-    static (string Key, string Name, float Progress, float Hours)? CraftCurrent(CraftView craft) =>
-        craft.Queue is [var front, ..] && front.Progress < 1 ? front : null;
+    static (string Key, string Name, float Progress, float Hours)? CraftCurrent(CraftView craft)
+    {
+        int index = craft.ActiveIndex();
+        if (index < 0) return null;
+
+        var current = craft.Queue[index];
+        return current.Progress < 1 ? current : null;
+    }
 
     /// <summary>
     /// The faded picture of the item a slot expects (alpha 0.35), shown while the slot is empty.
@@ -1104,12 +1111,14 @@ sealed class ProductionWindows(PlayerInterface player)
 
     /// <summary>
     /// A crafting bench's <c>Crafting:</c> line (CraftingBuilding slot 40 <c>FUN_1402ff070</c>, section 3, after Town): the label in Title, the value in
-    /// Main: the queue front's item (a weapon's type without its model), else <c>Nothing Queued</c> with the tooltip "Nothing has been ordered for crafting.".
+    /// Main: the active craft's item (a weapon's type without its model), else <c>Nothing Queued</c> with the tooltip
+    /// "Nothing has been ordered for crafting.".
     /// </summary>
     internal static PlayerInterface.HudLine CraftingLine(CraftView craft)
     {
-        if (craft.Queue is [var front, ..])
-            return new("Crafting:", craft.FrontName ?? front.Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
+        int index = craft.ActiveIndex();
+        if (index >= 0)
+            return new("Crafting:", craft.FrontName ?? craft.Queue[index].Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
 
         return new("Crafting:", "Nothing Queued", PlayerInterface.TitleColour, PlayerInterface.MainColour,
             Tooltip: "Nothing has been ordered for crafting.");
@@ -2038,8 +2047,8 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The crafting benches the tab lists (<see cref="Simulation.WorldSnapshot.CraftStations"/>: the player's faction's, its allies' and those marked
-    /// for public use).
+    /// The crafting benches the tab lists (<see cref="Simulation.WorldSnapshot.CraftStations"/>: those the player's faction may order
+    /// crafts at).
     /// </summary>
     internal List<MachineSnapshot> CraftStations()
     {
@@ -2292,9 +2301,10 @@ sealed class ProductionWindows(PlayerInterface player)
                 ingredients.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture), PlayerInterface.MainColour));
         }
 
-        var rows = new List<PlayerInterface.HudLine> { new(Loc.Tr("State:"), Loc.Tr("In production...")) };
+        bool paused = craft.BillAt(index)?.Active == false;
+        var rows = new List<PlayerInterface.HudLine> { new(Loc.Tr("State:"), paused ? Loc.Tr("Paused") : Loc.Tr("In production...")) };
         string? status = Machine(site)?.Status switch { 0 => "Out of resources", 1 => "Output full", 3 => "Upgrade required", _ => null };
-        if (status is not null) rows.Add(new(Loc.Tr("State:"), Loc.Tr(status), ValueColour: PlayerInterface.BadColour));
+        if (!paused && status is not null) rows.Add(new(Loc.Tr("State:"), Loc.Tr(status), ValueColour: PlayerInterface.BadColour));
 
         float left = (int)(hours * (1 - progress) * 10) * 0.1f;
         rows.Add(new(Loc.Tr("ETA:"), (left == 0 ? "<" : "") + Loc.Plural("{1,num} hr", "{1,num} hrs", (int)left, left)));
@@ -2338,6 +2348,25 @@ sealed class ProductionWindows(PlayerInterface player)
         var (first, second) = BuildCraftOptionLines(site, option);
         DatapanelLines(controls, "QueueDescriptionPanel1", first);
         DatapanelLines(controls, "QueueDescriptionPanel2", second);
+    }
+
+    /// <summary>
+    /// Full item tooltip at the bill's predicted quality or weapon model.
+    /// </summary>
+    internal List<PlayerInterface.HudLine> BuildBillItemLines(string site, int index, CraftOptionView option)
+    {
+        if (option.Product is not { } product) return BuildCraftOptionLines(site, option).Right;
+
+        var smith = player.Session.CurrentSnapshot.Smiths.GetValueOrDefault(site);
+        var tip = ProductTip(option, product, smith);
+        if (option.Kind == CraftKind.Weapon && smith is not null && index < smith.Entries.Count && smith.Entries[index] is { } prediction
+            && prediction.ModelId is { } model)
+            tip = tip with { Material = model, Level = prediction.ModelLevel };
+
+        var lines = player.TooltipRuntime.ItemLines(tip).Select(PanelLine).ToList();
+        lines.AddRange(CraftCostLines(option));
+        if (smith is not null) AddSmithLines(lines, option, smith);
+        return lines;
     }
 
     /// <summary>

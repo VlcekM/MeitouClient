@@ -92,12 +92,13 @@ static class ModDataChanges
     readonly record struct PathRoot(string Full, string Token);
 
     /// <summary>
-    /// A text that changes whenever <paramref name="changes"/> would change the merged records, and is the same on every machine and in every
-    /// language for the same changes: the mod's id and a SHA-256 of every change's id, type, flags, name (only when it defines or renames the
-    /// record, so a translated name copied by <see cref="ModDataContext.Edit"/> does not count), values (floats by their bits), references and
-    /// instances, in order. Rooted paths under <paramref name="modFolder"/>, <paramref name="installRoot"/> or <paramref name="workshopRoot"/> are
-    /// rewritten to machine-independent tokens, and filename slashes normalized to <c>/</c>, so the same mod in another library or on another OS
-    /// produces the same fingerprint. Numbers are written without culture and every text with its length, so no two change sets give one text.
+    /// A text that changes whenever <paramref name="changes"/> would change more of the merged records than their shown texts, and is the same on
+    /// every machine and in every language for the same changes: the mod's id and a SHA-256 of every change's id, type, flags, values (floats by
+    /// their bits), references and instances, in order. Names and the texts a translation sets (<see cref="RecordTextFile.IsTextField"/>) are
+    /// left out: the pass runs on the translated records, so a mod that copies a record or builds on its name has them in the player's language.
+    /// Rooted paths under <paramref name="modFolder"/>, <paramref name="installRoot"/> or <paramref name="workshopRoot"/> are rewritten to
+    /// machine-independent tokens, and filename slashes normalized to <c>/</c>, so the same mod in another library or on another
+    /// OS produces the same fingerprint. Numbers are written without culture and every text with its length, so no two change sets give one text.
     /// </summary>
     public static string Fingerprint(
         string modId, IReadOnlyList<FcsRecord> changes, string? modFolder = null, string? installRoot = null, string? workshopRoot = null)
@@ -184,13 +185,16 @@ static class ModDataChanges
         Text(text.Append('R'), r.StringId);
         Number(text, r.Type);
         Number(text, r.Flags);
-        if (!r.IsModified || r.IsRenamed) Text(text.Append('N'), r.Name);
         foreach (var (k, v) in r.Bools) Number(Text(text.Append('b'), k), v ? 1 : 0);
         foreach (var (k, v) in r.Ints) Number(Text(text.Append('i'), k), v);
         foreach (var (k, v) in r.Floats) Text(Text(text.Append('f'), k), Bits(v));
         foreach (var (k, v) in r.Vector3S) Text(Text(text.Append('v'), k), Bits(v.X, v.Y, v.Z));
         foreach (var (k, v) in r.Vector4S) Text(Text(text.Append('w'), k), Bits(v.X, v.Y, v.Z, v.W));
-        foreach (var (k, v) in r.Strings) Text(Text(text.Append('s'), k), NormalizePath(v, roots, isFilename: false));
+        foreach (var (k, v) in r.Strings)
+        {
+            if (!RecordTextFile.IsTextField(k)) Text(Text(text.Append('s'), k), NormalizePath(v, roots, isFilename: false));
+        }
+
         foreach (var (k, v) in r.Filenames) Text(Text(text.Append('p'), k), NormalizePath(v, roots, isFilename: true));
         AppendReferences(text, r);
         AppendInstances(text, r);

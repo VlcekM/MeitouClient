@@ -369,7 +369,7 @@ sealed class TutorialPanel(PlayerInterface player)
     void AddTutorialLines(List<UiControl> controls, IReadOnlyList<int> active)
     {
         float scale = player.UiScale, lineHeight = MathF.Round(TutorialLineHeight * scale);
-        float width = MathF.Round(player.Width * TutorialListWidth);
+        float width = MathF.Round(player.Width * TutorialListWidth * player.InterfaceScale);
         float y = player.Height * TutorialListHeight;
         for (int k = active.Count - 1; k >= 0; k--)
         {

@@ -68,9 +68,19 @@ sealed class Servers(Store store, ILogger<Servers> log)
     const int MaxPerAddress = 8;
 
     /// <summary>
+    /// Serializes capacity checks with listing changes and cache invalidation. Never held across a network request.
+    /// </summary>
+    readonly Lock _gate = new();
+
+    /// <summary>
+    /// Bounds simultaneous UDP sockets even for requests from many addresses.
+    /// </summary>
+    readonly SemaphoreSlim _probes = new(64, 64);
+
+    /// <summary>
     /// The listed servers, each with when it answered last.
     /// </summary>
-    readonly ConcurrentDictionary<(string Host, int Port), (ServerInfo Info, DateTimeOffset At)> _listed = new();
+    readonly Dictionary<(string Host, int Port), (ServerInfo Info, DateTimeOffset At)> _listed = new();
 
     /// <summary>
     /// The addresses kept off the list (the store's, read at the start).
@@ -95,20 +105,63 @@ sealed class Servers(Store store, ILogger<Servers> log)
     {
         if (Ipv4(ip) is not { } address) return new(false, null, "ipv6");
 
-        string host = address.ToString();
-        if (_blocked.ContainsKey(host)) return new(false, null, "blocked");
-        if (!_listed.ContainsKey((host, port)) && Live().Count(s => s.Key.Host == host) >= MaxPerAddress) return new(false, null, "full");
+        if (!ServerAddresses.Public(address)) return new(false, null, "blocked");
 
-        if (await ServerPing.AskAsync(new IPEndPoint(address, port), AnswerWait, Questions, cancel) is not { } answer)
+        string host = address.ToString();
+        lock (_gate)
         {
-            _listed.TryRemove((host, port), out _);
-            return new(false, null, "unreachable");
+            if (Refusal(host, port) is { } reason) return new(false, null, reason);
         }
 
-        if (_listed.TryAdd((host, port), (answer.Info, DateTimeOffset.UtcNow))) log.LogInformation("Listed {Host}:{Port}", host, port);
-        else _listed[(host, port)] = (answer.Info, DateTimeOffset.UtcNow);
+        if (!_probes.Wait(0)) return new(false, null, "full");
 
-        return new(true, $"{host}:{port}", null);
+        ServerAnswer? answer;
+        try
+        {
+            answer = await ServerPing.AskAsync(new IPEndPoint(address, port), AnswerWait, Questions, cancel);
+        }
+        finally
+        {
+            _probes.Release();
+        }
+
+        return Record(host, port, answer);
+    }
+
+    /// <summary>
+    /// Rechecks capacity and blocks after the probe, when other announcements may have finished first.
+    /// </summary>
+    ServerListed Record(string host, int port, ServerAnswer? answer)
+    {
+        lock (_gate)
+        {
+            if (answer is null)
+            {
+                _listed.Remove((host, port));
+                return new(false, null, "unreachable");
+            }
+
+            if (Refusal(host, port) is { } reason) return new(false, null, reason);
+
+            if (!_listed.ContainsKey((host, port))) log.LogInformation("Listed {Host}:{Port}", host, port);
+            _listed[(host, port)] = (answer.Info, DateTimeOffset.UtcNow);
+
+            return new(true, $"{host}:{port}", null);
+        }
+    }
+
+    /// <summary>
+    /// Why an announcement is refused. A refresh needs no new slot.
+    /// </summary>
+    string? Refusal(string host, int port)
+    {
+        if (_blocked.ContainsKey(host)) return "blocked";
+        if (_listed.ContainsKey((host, port))) return null;
+
+        Expire();
+        if (_listed.Count >= ServerAddresses.MaxServers) return "full";
+
+        return _listed.Keys.Count(key => key.Host == host) >= MaxPerAddress ? "full" : null;
     }
 
     /// <summary>
@@ -116,7 +169,12 @@ sealed class Servers(Store store, ILogger<Servers> log)
     /// </summary>
     public void Withdraw(string ip, int port)
     {
-        if (Ipv4(ip) is { } address && _listed.TryRemove((address.ToString(), port), out _)) _built = ([], DateTimeOffset.MinValue);
+        if (Ipv4(ip) is not { } address) return;
+
+        lock (_gate)
+        {
+            if (_listed.Remove((address.ToString(), port))) _built = ([], DateTimeOffset.MinValue);
+        }
     }
 
     /// <summary>
@@ -124,32 +182,34 @@ sealed class Servers(Store store, ILogger<Servers> log)
     /// </summary>
     public byte[] List()
     {
-        var built = _built;
-        var now = DateTimeOffset.UtcNow;
-        if (now - built.At < ListAge) return built.Json;
+        lock (_gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (now - _built.At < ListAge) return _built.Json;
 
-        var rows = Live()
-            .OrderByDescending(s => s.Value.Info.Players)
-            .ThenBy(s => s.Value.Info.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(s => Row(s.Key.Host, s.Key.Port, s.Value.Info))
-            .ToList();
-        byte[] json = JsonSerializer.SerializeToUtf8Bytes(new ServerListBody(rows), ServicesJson.Default.ServerListBody);
-        _built = (json, now);
-        return json;
+            Expire();
+            var rows = _listed
+                .OrderByDescending(s => s.Value.Info.Players)
+                .ThenBy(s => s.Value.Info.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(s => Row(s.Key.Host, s.Key.Port, s.Value.Info))
+                .ToList();
+            byte[] json = JsonSerializer.SerializeToUtf8Bytes(new ServerListBody(rows), ServicesJson.Default.ServerListBody);
+            _built = (json, now);
+
+            return json;
+        }
     }
 
     /// <summary>
-    /// The servers still listed; those not heard from for <see cref="Lifetime"/> leave the list here.
+    /// Frees slots whose last answer is older than the listing lifetime.
     /// </summary>
-    List<KeyValuePair<(string Host, int Port), (ServerInfo Info, DateTimeOffset At)>> Live()
+    void Expire()
     {
         var oldest = DateTimeOffset.UtcNow - Lifetime;
         foreach (var server in _listed)
         {
-            if (server.Value.At < oldest) _listed.TryRemove(server);
+            if (server.Value.At < oldest) _listed.Remove(server.Key);
         }
-
-        return [.. _listed];
     }
 
     /// <summary>
@@ -193,12 +253,16 @@ sealed class Servers(Store store, ILogger<Servers> log)
         _blocked[host] = true;
 
         int removed = 0;
-        foreach (var server in _listed.Where(s => s.Key.Host == host))
+        lock (_gate)
         {
-            if (_listed.TryRemove(server)) removed++;
+            foreach (var key in _listed.Keys)
+            {
+                if (key.Host == host && _listed.Remove(key)) removed++;
+            }
+
+            _built = ([], DateTimeOffset.MinValue);
         }
 
-        _built = ([], DateTimeOffset.MinValue);
         log.LogInformation("Blocked {Host}, {Removed} servers removed", host, removed);
         return removed;
     }

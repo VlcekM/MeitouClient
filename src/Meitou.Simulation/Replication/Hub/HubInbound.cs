@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <see cref="HubChat"/>), and the drop of connections that closed, stalled or went quiet.
 /// </summary>
 sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
-    HubModeration moderation, HubRules rules, HubChat chat, HubChatChannels chatChannels, HubVoice voice)
+    HubModeration moderation, HubRules rules, HubChat chat, HubChatChannels chatChannels, HubVoice voice, HubTickets tickets)
 {
     #region Connections
 
@@ -42,14 +42,28 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     IReadOnlyList<HubClient> _clients = [];
 
     /// <summary>
-    /// Takes the connections that were made since the last pump; one beyond <see cref="HubSettings.MaxClients"/> is refused and closed.
+    /// Accepts a batch within the total or pending connection budget. Count unseated clients only once, on the first arrival.
     /// </summary>
     public void Accept(IListener listener, List<HubClient> clients)
     {
-        while (listener.TryAccept(out var connection))
+        int remaining = settings.MaxClients > 0 ? settings.MaxClients - clients.Count : int.MaxValue;
+        for (int i = 0; i < IListener.MaxPending && listener.TryAccept(out var connection); i++)
         {
-            if (settings.MaxClients > 0 && clients.Count >= settings.MaxClients) connection.Close("the server is full");
-            else clients.Add(new HubClient(connection));
+            if (i == 0 && settings.MaxUnseated > 0)
+            {
+                int pending = clients.Count(c => c.Seat is null);
+                remaining = Math.Min(remaining, settings.MaxUnseated - pending);
+            }
+
+            if (remaining <= 0)
+            {
+                connection.Close(HubProtocol.LoginQueueFullRefusal);
+                connection.Dispose();
+                continue;
+            }
+
+            remaining--;
+            clients.Add(new HubClient(connection));
         }
     }
 
@@ -272,6 +286,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Voice:
                 Voice(world, client);
                 break;
+            case ClientMessage.Ticket:
+                tickets.Receive(client, _clients, _reader);
+                break;
             case ClientMessage.WarningSeen:
                 WarningSeen(client);
                 break;
@@ -361,6 +378,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
+        host.PlayerProven(client);
         client.KeyId = JoinProof.IdentityOf(client.PublicKey);
         string identity = client.Connection.PeerIdentity ?? (client.IsHost && settings.LocalSteamId != 0
             ? JoinProof.SteamIdentity(settings.LocalSteamId)
@@ -396,7 +414,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         bool useQueue = !client.IsHost && !client.IsAdmin && (settings.JoinRate > 0 || settings.MaxQueue > 0);
         if (useQueue && settings.MaxQueue > 0 && QueuedCount(client) >= settings.MaxQueue)
         {
-            replies.Reject(client, "the server is full");
+            replies.Reject(client, HubProtocol.LoginQueueFullRefusal);
             return;
         }
 
@@ -480,7 +498,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     void HostAuth(HubClient client)
     {
         byte[] answer = HubProtocol.ReadAnswer(_reader);
-        if (client.Nonce is not { } nonce) client.BadMessages++;
+        if (client.Phase != ClientPhase.AwaitProof || client.Nonce is not { } nonce) client.BadMessages++;
         else host.Authenticate(client, nonce, answer);
     }
 
@@ -499,6 +517,12 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void HostRequest(World world, HubClient client)
     {
+        if (client.PlayerId is null)
+        {
+            client.BadMessages++;
+            return;
+        }
+
         var kind = (HostRequestKind)_reader.ReadByte();
         string text = _reader.ReadString() ?? "";
         host.Request(world, client, _clients, kind, text);
@@ -595,14 +619,16 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void Chat(World world, HubClient client)
     {
-        var (channel, text, customId, items) = HubProtocol.ReadChatFull(_reader);
+        if (client.Seat is not { AwaitingRules: false }) return;
+
+        var (channel, text, customId, items, recipient) = HubProtocol.ReadChatPacket(_reader);
         if (world.Settings.Server?.PlayerQuicksaves == true && HubChat.IsQuickCommand(text, out var kind))
         {
             if (chat.QuickCommandChecked(client)) host.Commands(world, client, kind);
             return;
         }
 
-        chat.Receive(world, client, _clients, channel, text, customId, items);
+        chat.Receive(world, client, _clients, channel, text, customId, items, recipient);
     }
 
     /// <summary>

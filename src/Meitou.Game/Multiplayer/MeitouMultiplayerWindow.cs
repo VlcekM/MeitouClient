@@ -692,7 +692,24 @@ internal sealed class MeitouMultiplayerWindow
         float textX = rowR.X + 12f * s;
         float captionY = rowR.Y + 8f * s;
         var captionColour = customized ? t.BrassLight : t.PaperLight;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr(rule.Caption), textW, captionPx), textX, captionY, captionPx, captionColour);
+        var baseStatus = ServerRules.BaseGameStatus(rules.Settings, rule, dialog.HostedMode);
+        float badgePx = 10f * s, badgeGap = 8f * s;
+        float badgeW = baseStatus is { } bs ? canvas.Renderer.MeasureText(bs.Label, badgePx) + 12f * s : 0f;
+        float captionMaxW = baseStatus is not null ? MathF.Max(60f * s, textW - badgeW - badgeGap) : textW;
+        string fittedCaption = canvas.Renderer.FitText(Loc.Tr(rule.Caption), captionMaxW, captionPx);
+        float drawnCaptionW = canvas.Renderer.DrawText(fittedCaption, textX, captionY, captionPx, captionColour);
+        if (baseStatus is { } status && textW > badgeW + badgeGap + 24f * s)
+        {
+            float pillH = canvas.Renderer.LineHeight(badgePx) + 4f * s;
+            float pillX = MathF.Min(textX + drawnCaptionW + badgeGap, textX + textW - badgeW);
+            float pillY = captionY + (canvas.Renderer.LineHeight(captionPx) - pillH) * 0.5f;
+            var pillR = new UiRect(pillX, pillY, badgeW, pillH);
+            var pillFill = status.Matches ? UiTokens.Rgba(26, 46, 30, 0.75f) : UiTokens.Rgba(52, 39, 24, 0.80f);
+            var pillRim = status.Matches ? t.Good with { W = 0.50f } : t.BrassLight with { W = 0.55f };
+            var pillInk = status.Matches ? t.Good : t.BrassLight;
+            canvas.Renderer.Rect(pillR, pillFill, 3f * s, pillRim, 1f * s);
+            canvas.DrawCenteredText(status.Label, pillR, badgePx, pillInk);
+        }
 
         var hintLines = canvas.Renderer.WrapText(Loc.Tr(rule.Hint), textW, hintPx);
         float hintY = captionY + canvas.Renderer.LineHeight(captionPx) + 4f * s;

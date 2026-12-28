@@ -150,7 +150,7 @@ internal sealed class RowDesires(AiSystem ai)
         ([TaskType.EatFoodOnGround], static (_, w, _, a) => Items.FeedSystem.EatDesire(w, a.Slot, a.Cold)),
         ([TaskType.CollectOutputResource], static (r, w, p, a) => r.CollectDesire(w, p, a)),
         ([TaskType.CollectOutputResourceBuildMats], static (r, _, _, a) => r.RoomDesire(a)),
-        ([TaskType.UnlockDoorHere], static (_, w, _, a) => w.Players.OfCharacter(a.Cold) is not null ? 0 : 1),
+        ([TaskType.UnlockDoorHere], static (_, w, _, a) => w.Players.Includes(a.Cold) ? 0 : 1),
         ([TaskType.BashDoor, TaskType.BashDoorHere], static (_, w, _, a) => BashDesire(w, a)),
         ([TaskType.BashGate, TaskType.SmashBuilding], static (_, w, _, a) => GateBashDesire(BashDesire(w, a), MatesBashing(w, a))),
         ([TaskType.AssaultFortificationsPreferGates], static (r, w, _, a) => r.AssaultTownDesire(w, a)),
@@ -462,8 +462,9 @@ internal sealed class RowDesires(AiSystem ai)
     /// Row 92 Collecting resource (AI slot 22 <c>FUN_1405a6860</c>, <b>Verified</b>): of a loose item 1.0 while it lies on the ground (item
     /// <c>+0xd8</c> clear); of a machine its output item (the stored one; with none stored, of a machine not of the character's faction, what it
     /// produces), 0 without one or with no room for a unit (<c>FUN_1405cb520</c>); with room 1.0 outside a town (Character vfunc <c>0x78</c>, the
-    /// status town), else 1.0 when a storage takes it (the ditch finder <c>FUN_1405a59a0</c> over the machine's output,
-    /// <see cref="Kidnap.TownDutySystem.OutputStore"/>), else 0 (0.1 for a building of function 6, which no machine is). Any other target 0.
+    /// status town), else 1.0 when a storage or another machine's input takes it (the ditch finder <c>FUN_1405a59a0</c> over the machine's output,
+    /// not the character's: <see cref="Production.FillDemand.Finds"/>), else 0 (0.1 for a building of function 6, which no machine is). Any other
+    /// target 0.
     /// </summary>
     float CollectDesire(World world, IPlanWorld? plan, in RowAsk ask)
     {
@@ -474,8 +475,8 @@ internal sealed class RowDesires(AiSystem ai)
         var at = world.Characters.Previous[ask.Slot].Position;
         if (AiSystem.HeldStatusTown(_ai.Data, world, ask.Cold, at).IsNone) return 1;
 
-        var duties = world.SystemOf<Kidnap.TownDutySystem>();
-        return ask.Squad is { } squad && duties?.OutputStore(world, squad, ask.Cold, at, record) is not null ? 1 : 0;
+        return _ai.Data.Items.Create(record, 1) is { } unit
+            && Production.FillDemand.Finds(world, _ai.Data, ask.Cold, at, unit, machine.Site, machine.Data.Id) ? 1 : 0;
     }
 
     /// <summary>

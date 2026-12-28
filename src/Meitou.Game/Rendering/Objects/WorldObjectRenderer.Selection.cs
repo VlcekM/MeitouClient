@@ -105,7 +105,7 @@ public sealed partial class WorldObjectRenderer
     void BeginSelection()
     {
         _selecting.Clear();
-        if (!_depthPass) _ghostOutlineDraws.Clear();
+        if (!_depthPass && !InReflection) _ghostOutlineDraws.Clear();
         if (_depthPass || Selected.Count == 0) return;
         _selectionDraws.Clear();
         foreach (var (key, _, _) in Selected)
@@ -113,13 +113,14 @@ public sealed partial class WorldObjectRenderer
     }
 
     /// <summary>
-    /// Records one Meitou placement ghost instance so <see cref="DrawSelectionMasks"/> can outline its silhouette in green, red, or brass.
+    /// Records one Meitou placement ghost instance so <see cref="DrawSelectionMasks"/> renders it into a dedicated post-process mask (smooth true
+    /// alpha blending + silhouette outline, bypassing scene depth, Bayer dithering and GI/AO).
     /// </summary>
     void RecordGhostOutline(GhostState state, GpuObjectMesh gpu, ObjectMaterialSet materials, int level, Matrix4x4 transform, float near,
-        Vector3 centre, float radius)
+        bool backCull, Vector3 centre, float radius)
     {
-        if (_depthPass) return;
-        _ghostOutlineDraws.Add((state, new("", gpu, materials, new LodBlend(level, level, 1f), transform, 0f, near, BackCull: false,
+        if (_depthPass || InReflection) return;
+        _ghostOutlineDraws.Add((state, new("", gpu, materials, new LodBlend(level, level, 1f), transform, 1f, near, BackCull: backCull,
             Site: false, centre, radius)));
     }
 
@@ -156,24 +157,26 @@ public sealed partial class WorldObjectRenderer
     }
 
     /// <summary>
-    /// Emits outline-only silhouette masks for Meitou build mode ghosts, grouped by state (queued brass, selected brass-light, blocked red, valid green).
+    /// Emits post-process masks for Meitou build mode ghosts and usage-node markers, grouped by state (queued brass, selected brass-light, blocked red,
+    /// valid green, usage-node marker green).
     /// </summary>
     void DrawGhostOutlineMasks(int width, int height, Matrix4x4 view, float fieldOfView, Vector3 eye, WorldRenderOptions options)
     {
-        ReadOnlySpan<(GhostState State, Vector4 Colour)> states =
+        ReadOnlySpan<(GhostState State, Vector4 Colour, int Ghost)> states =
         [
-            (GhostState.Queued, new Vector4(0.76f, 0.62f, 0.36f, 0.92f)),
-            (GhostState.QueuedSelected, new Vector4(0.96f, 0.84f, 0.52f, 1.0f)),
-            (GhostState.Invalid, new Vector4(0.95f, 0.30f, 0.24f, 1.0f)),
-            (GhostState.Valid, new Vector4(0.36f, 0.98f, 0.50f, 1.0f)),
+            (GhostState.Queued, new Vector4(0.76f, 0.62f, 0.36f, 0.92f), 0),
+            (GhostState.QueuedSelected, new Vector4(0.96f, 0.84f, 0.52f, 1.0f), 0),
+            (GhostState.Invalid, new Vector4(0.95f, 0.30f, 0.24f, 1.0f), 0),
+            (GhostState.Valid, new Vector4(0.36f, 0.98f, 0.50f, 1.0f), 0),
+            (GhostState.UseNode, new Vector4(0.30f, 0.96f, 0.44f, 0.92f), BatchKind.GhostMarker),
         ];
-        foreach (var (state, colour) in states)
+        foreach (var (state, colour, ghost) in states)
         {
             _maskDraws.Clear();
             foreach (var (s, draw) in _ghostOutlineDraws)
                 if (s == state) _maskDraws.Add(draw);
             if (_maskDraws.Count > 0)
-                DrawSelectionMask((float.MinValue, colour), width, height, view, fieldOfView, eye, options, outlineOnly: true);
+                DrawSelectionMask((float.MinValue, colour), width, height, view, fieldOfView, eye, options, outlineOnly: true, ghost: ghost);
         }
     }
 
@@ -199,13 +202,13 @@ public sealed partial class WorldObjectRenderer
     /// One mask from its buildings' draws (<see cref="_maskDraws"/>), into the next free target.
     /// </summary>
     void DrawSelectionMask((float Floor, Vector4 Colour) outline, int width, int height, Matrix4x4 view, float fieldOfView, Vector3 eye,
-        WorldRenderOptions options, bool outlineOnly = false)
+        WorldRenderOptions options, bool outlineOnly = false, int ghost = 0)
     {
         var (near, far, spheres) = SelectionPlanes(eye);
         var projection = DepthConvention.Perspective(fieldOfView, width / (float)height, near, far);
         var (colourTarget, depthTarget) = SelectionTarget(_selectionMasks.Count, width, height);
         var counters = (DrawCalls, DrawnTriangles, untexturedDraws: _untexturedDraws);
-        BatchSelection();
+        BatchSelection(ghost);
         RecordSelection(PassTargets.Of(colourTarget, depthTarget), SelectionView(view * projection, eye, outline.Floor), options);
         (DrawCalls, DrawnTriangles, _untexturedDraws) = counters;
         _selectionMasks.Add(new HoverMask(colourTarget, depthTarget, near, far, outline.Colour, spheres) { OutlineOnly = outlineOnly });
@@ -221,14 +224,14 @@ public sealed partial class WorldObjectRenderer
     /// the draws (all cut, <see cref="BatchSelection"/>) leave out: the foundations, piers and the base slab the building stands on, hidden or not,
     /// get no outline.
     /// </summary>
-    static ViewConstants SelectionView(Matrix4x4 viewProjection, Vector3 eye, float floor)
+    ViewConstants SelectionView(Matrix4x4 viewProjection, Vector3 eye, float floor)
     {
         bool cut = float.IsFinite(floor) && floor > -1e20f;
         var view = new ViewConstants
         {
             ViewProjection = EyeRelative(viewProjection, eye),
             Eye = eye,
-            LightDir = Vector3.UnitY,
+            LightDir = _lastLightDir,
             CutVolumes = cut ? 1u : 0u,
         };
         if (cut) view.CutRanges[0] = new Vector4(0, 0, float.MinValue, floor + FloorClearance);
@@ -262,11 +265,11 @@ public sealed partial class WorldObjectRenderer
     /// The mask's draws as the only batches, all cut (<see cref="SelectionView"/>), their matrices in this frame's constants (the frame's next
     /// <see cref="Draw"/> starts its own from nothing).
     /// </summary>
-    void BatchSelection()
+    void BatchSelection(int ghost = 0)
     {
         foreach (var b in _batchMap.Values) b.Count = 0;
         _active.Clear();
-        foreach (var d in _maskDraws) AddLevels(d.Gpu, d.Materials, d.Blend, d.M, d.Weight, d.Near, d.BackCull, d.Site, cut: true);
+        foreach (var d in _maskDraws) AddLevels(d.Gpu, d.Materials, d.Blend, d.M, d.Weight, d.Near, d.BackCull, d.Site, cut: true, ghost: ghost);
         UploadInstances();
     }
 

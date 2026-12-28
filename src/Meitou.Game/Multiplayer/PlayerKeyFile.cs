@@ -41,6 +41,11 @@ static class PlayerKeyFile
     }
 
     /// <summary>
+    /// The player's identity as servers and their saves know it; null while the player has no key yet, which reading this never makes.
+    /// </summary>
+    internal static string? KnownIdentity => File.Exists(Path) ? Key.Identity : null;
+
+    /// <summary>
     /// Reads the file, or makes a key and writes it when there is none.
     /// </summary>
     static PlayerKey Load()

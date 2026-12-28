@@ -155,7 +155,8 @@ sealed class UdpHost : IDisposable
     /// </summary>
     void OnConnectionRequest(ConnectionRequest request)
     {
-        if (!_accepting || (_options.MaxConnections > 0 && _manager.ConnectedPeersCount >= _options.MaxConnections))
+        bool full = _options.MaxConnections > 0 && _manager.ConnectedPeersCount >= _options.MaxConnections;
+        if (!_accepting || full || _waiting.Count >= IListener.MaxPending)
         {
             request.Reject();
             return;

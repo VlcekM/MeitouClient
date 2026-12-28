@@ -50,7 +50,8 @@ internal sealed class PlayerShopListings
     /// </summary>
     internal IReadOnlyList<PlayerShopListing> Published(World world, PopulationData? data)
     {
-        if (data is null || world.Settings.Server is null || world.Players.Exchange.Disabled) return [];
+        if (data is null || world.Settings.Server is null || world.Players.Mode != Player.PlayerMode.FreeClans
+            || world.Players.Exchange.Disabled) return [];
 
         int shops = world.Settings.Server is { SuspendAbandonedShops: true } ? world.Players.Exchange.ShopVersion : 0;
         var stamp = (world.Buildings.Version, world.Fixtures.CustomNamesRevision, world.Players.Version, shops);

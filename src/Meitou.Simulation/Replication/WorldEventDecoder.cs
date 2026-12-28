@@ -19,6 +19,11 @@ public sealed class WorldEventDecoder(IModSoundAssets? assets = null)
     const int MinEventBits = 17;
 
     /// <summary>
+    /// Bounds the decoded objects allocated by a single segment before consumers can apply their own queue limits.
+    /// </summary>
+    const int MaxEvents = 65536;
+
+    /// <summary>
     /// The reader, reused.
     /// </summary>
     readonly WireReader _reader = new() { Strict = true };
@@ -35,11 +40,17 @@ public sealed class WorldEventDecoder(IModSoundAssets? assets = null)
     {
         _reader.Reset(segment);
         int count = _reader.ReadCount(MinEventBits);
+        if (count > MaxEvents) throw new WireException("Too many world events.");
+
         _sendTick = _reader.ReadVarInt();
         var events = new List<WorldEvent>(count);
         for (int i = 0; i < count; i++)
         {
-            if (ReadEvent() is { } e) events.Add(e);
+            int before = _reader.Remaining;
+            if (ReadEvent() is not { } e) continue;
+
+            e.WireBytes = before - _reader.Remaining;
+            events.Add(e);
         }
         if (!_reader.IsAtEnd) throw new WireException("A world event segment has bytes left over.");
 

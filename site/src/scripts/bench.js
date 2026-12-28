@@ -67,6 +67,7 @@
    * The legacy kit (benchmark version 0) is always the last item.
    */
   const RANGES = [
+    { bench: 1, since: "0.54.0" },
     { bench: 1, since: "0.47.0" },
     { bench: 1, since: "0.42.0" },
     { bench: 1, since: "0.39.1" },
@@ -184,16 +185,29 @@
     });
   }
 
+  /** Read the service's newest-first pages, including older builds and imported sessions. */
+  async function sessionsFrom(base) {
+    const sessions = [];
+    let cursor = "";
+    do {
+      const page = await getJson(base + "/bench/data" + cursor);
+      for (const session of page.sessions) sessions.push(session);
+      cursor = page.next ? "?before=" + encodeURIComponent(page.next) : "";
+    } while (cursor);
+
+    return sessions;
+  }
+
   /** Targets are optional: without them the targets are ordered by when they were first benchmarked. */
   function load() {
     const base = serviceBase();
-    Promise.allSettled([getJson(base + "/bench/data"), getJson(base + "/bench/targets")]).then((res) => {
+    Promise.allSettled([sessionsFrom(base), getJson(base + "/bench/targets")]).then((res) => {
       if (res[0].status !== "fulfilled") {
         setStatus("The benchmark service can't be reached right now (" + res[0].reason.message + "). Please try again later.");
         return;
       }
       const targets = res[1].status === "fulfilled" && res[1].value ? res[1].value.targets : [];
-      init(res[0].value && res[0].value.sessions, Array.isArray(targets) ? targets : []);
+      init(res[0].value, Array.isArray(targets) ? targets : []);
     }).catch((e) => setStatus("The benchmark results couldn't be read (" + e.message + ")."));
   }
 

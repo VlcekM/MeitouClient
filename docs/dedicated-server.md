@@ -80,8 +80,15 @@ gives is skipped, so the command line wins. A switch set in the file cannot be t
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
+**Adaptive patrol spawns** default on in Clans and Co-op. When no sampled spot meets the normal player clearance, wild patrols can
+[spawn closer](simulation.md#off-screen-tier) away from cameras. Set `"adaptivePatrolSpawns": false` or pass `--adaptive-patrol-spawns off`
+to restore the fixed player distance and original camera rules.
+
 **[Local raid spawns](replication.md#server-rules)** default on in Clans and off in Co-op, following the running world's mode.
 Set `localRaidSpawns` to `true` or `false` or pass `--local-raid-spawns on` or `off` to override it. The bare flag means on.
+Servers protect offline factions by default. Set `noOfflineRaids` to `false` or pass `--no-offline-raids off` to allow attacks.
+`raidBudget` (`--raid-budget`) defaults to 20 hostile raids across all players. Marching and attacking forces count. Returning forces
+free their slots. Zero holds new starts in the queue. Lowering the limit leaves existing raids running.
 In Clans, `raidScaling` selects `"outposts"` (default), `"tier"` or `"off"` independently of where raids spawn.
 
 **Admin pause shortcut** defaults off on dedicated servers. Set `"adminPauseKey": true` or pass `--admin-pause-key on` to enable the pause binding
@@ -98,11 +105,12 @@ three ticks, about 10 updates per second near 15 TPS and 8 at 12 TPS. A lower `s
 or pass `--adaptive-send-rate off` to use only the usual send deadlines. This leaves simulation speed and pause controls unchanged.
 
 `navBackgroundRebuild` (default `true`, `--nav-background-rebuild on|off`) keeps a compatible older mesh usable until its replacement is ready.
-Only the builder version may differ. Changes to the cache format, game data, settings or zone geometry still require a matching mesh.
-Set it to `false` for immediate use of a new builder's fixes everywhere, at the cost of rebuilding on first load.
+On first load, a readable mesh must match the file format, zone coordinates and hash of buildings and terrain patches.
+Changes to the builder, settings or shared game data trigger a background refresh. Paths may follow outdated collision geometry until it finishes.
+Set it to `false` to require a current mesh on first load.
 
 Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
-`allowNonLatinNames`, `noOfflineRaids`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`allowNonLatinNames`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
@@ -113,7 +121,7 @@ Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate
 `nestRespawn`, [`relocateNests`](simulation.md#nest-respawn-meitou-only), `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `bossRegear`,
 `townGuardRespawn`, `policeRespawn`, `civilianRespawn`, `npcProsthetics`, `npcReturnHome`, `prisonerDecay`, `freeOrphanedSlaves` ([town recovery](simulation.md#town-recovery)),
 `npcGateRepair`, `npcDoorRepair`, `npcBuildingRepair`, `npcTurretRepair`, `abandonedHouseReclaim`, `abandonedBuildingDismantle`, `removeEmptyOutposts` ([infrastructure maintenance](simulation.md#infrastructure-maintenance)), `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
-`noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `chatTranslation`, `chatTranslationUrl`, `chatTranslationRegion`, `chatTranslationDailyChars`, `chatTranslationChannels`, `chatTranslationKey`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `serverPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir` ([launch options](launch-options.md)).
+`noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `chatTranslation`, `chatTranslationUrl`, `chatTranslationRegion`, `chatTranslationDailyChars`, `chatTranslationChannels`, `chatTranslationKey`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, [`logoutNearEnemies`](simulation.md#logging-off), `noSparring`, `sparringXp`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `serverPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir` ([launch options](launch-options.md)).
 
 `adminPassword`, `serverPassword`, `rconPassword`, `hostToken` and `chatTranslationKey` (strings) are file-only (no command-line flags, so they are not logged or exposed in process
 arguments); `MEITOU_ADMIN_PASSWORD`, `MEITOU_SERVER_PASSWORD`, `MEITOU_RCON_PASSWORD`, `MEITOU_HOST_TOKEN` and `MEITOU_CHAT_TRANSLATION_KEY` override them when set and non-empty. `worldSetting` (also `worldSettings`, object of
@@ -132,6 +140,45 @@ New clans inherit the starting faction?s bandit looting setting. Saved clans kee
 **Verified** (2026-12-13, a `--server --no-gpu` start in an empty working directory): the file's options applied (its `listen` and `maxPlayers` opened the
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
+
+### Server database
+
+**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances,
+custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder. World loads leave these records intact.
+
+On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
+Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched
+and receive no further updates. Keep them private and archive them after checking the import.
+
+Stop the server before copying or restoring the database. Keep backups private. Restore the database if lost, since starting
+without it can import stale JSON. Server settings, `rules.txt`, the optional bot outbox and the existing history databases stay separate.
+
+### Admin tickets and Discord
+
+**Observed** in `FeedbackPanel.AddShortcuts`. On multiplayer servers offering tickets, **Admin help** (**Tickets** for admins)
+appears beside **Feedback** during play, taking its place if Feedback is hidden. Interface settings control each button independently.
+Both default to on. The Esc menu entry remains available.
+
+**Verified** on a local hub with three logins and the Faithful UI. On a dedicated server, **Esc → Admin help** opens a private request.
+Log in as an admin with F10 for **Esc → Tickets**. Use Previous and Next to browse open tickets, then **Reply and resolve**. Players
+can read answers after reconnecting. The server keeps the latest ten tickets per login in the [server database](#server-database). [Protocol and access](replication.md#admin-tickets).
+
+**Observed** in `DiscordAlerts`. Both destinations are optional and independent. Give each a Discord incoming webhook URL for a
+staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
+
+- `ticketWebhook` (`--ticket-webhook`) sends the server name, UTC time and new ticket number. The request and answer stay on the server.
+- `moderationWebhook` (`--moderation-webhook`) sends successful bans and warnings with the player, actor, reason and ban length.
+  Web administration and RCON actions show the server as actor. Mentions and link previews are disabled.
+
+Direct webhook delivery runs in the background. The server logs failures without URLs and retries a short Discord rate limit once.
+An outage or full queue can lose a notification. Tickets and moderation still work.
+
+**Optional bot delivery** (CMP's Tinfist). Set `moderationWebhook` to `outbox` to write moderation notices under
+`multiplayer/moderation-outbox/` instead. On the trusted bot host, run
+`python3 /path/to/tinfist-alerts.py /path/to/multiplayer/moderation-outbox` once a minute with a single worker.
+Use [the relay](../server/tinfist-alerts.py) with read and delete access there. Give the bot View Channel and Send Messages in an
+admin-only channel. Set `DISCORD_BOT_TOKEN` and `DISCORD_MODERATION_CHANNEL` (channel ID) only for the relay. It skips an unset
+channel, refuses the configured status channel and removes a notice after Discord accepts it. Monitor the folder if delivery stops.
 
 ## Server plugins
 
@@ -297,7 +344,7 @@ frame thread. The web console runs the same commands:
   `identity`, `name`, `reason`, `by`, `at` and `seen` (once confirmed)
 - `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
 - `tell <player|identity> <text...>` (alias `whisper`): sends a private server message to one online player in chat and on screen (not published to the dashboard chat transcript)
-- `channels [--json] | add <name> [--default] [--no-opt-out] [--invite-only] [--password <pw>] | set <name> [--default on|off] [--opt-out on|off] [--invite-only on|off] [--password <pw>|off] | delete <name> | allow-players <on|off> | global-opt-out <on|off> | reload`: lists or manages persistent custom chat channels and Global chat opt-out (`multiplayer/channels.json`)
+- `channels [--json] | add <name> [--default] [--no-opt-out] [--invite-only] [--password <pw>] | set <name> [--default on|off] [--opt-out on|off] [--invite-only on|off] [--password <pw>|off] | delete <name> | allow-players <on|off> | global-opt-out <on|off> | reload`: lists or manages persistent custom chat channels and Global chat opt-out in the [server database](#server-database)
 - `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity>`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
 - `unstuck <player|identity> [character|--all] [--release]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns (`--release` also frees imprisoned characters, including orphaned holds whose cage is gone)
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
@@ -310,8 +357,12 @@ frame thread. The web console runs the same commands:
   member not seated since the load is listed without a name; a vacant clan says `no members`
 - `givefaction <player|identity> <clan id|name|player>`: gives a faction no present player plays to a seated player or a waiting guest, as the host's
   **Give** does ([recovery](replication.md#identity)); quote names with spaces
+- `rebind <old-player|identity> <new-player|identity> [--drop-new]`: transfers an offline or lost account's faction membership, owner/leader role,
+  squad control lists and character return-rights onto a new identity, working even when teammates are online and whether either player is seated or
+  not; `--drop-new` also removes the new account's temporary solo clan and its characters
 - `recoverowner <player|identity>`: makes a connected player the owner of their faction, as the host's **Make owner**; the old owner becomes a leader
 - `clan rename <clan id|name|player> <new name...>`: renames a player faction, under the faction tab's name rules
+- `clan add <player|identity> <clan id|name|player>`: moves or binds a player into an existing clan, even when other members of that clan are online
 - `clan kick <player|identity>`: removes a member, the owner too (another member then owns it), never the only one. A member with a seat, present
   or away, moves to a new clan as the owner's kick does it; one not seated since the load only loses their binding and joins as a new player, their
   characters staying
@@ -374,6 +425,13 @@ Seats are not saved: after a load a player is found only once they have joined a
   `--list` lists them with ids and compensations instead
 - `ruin <house id>`: makes a town house no player holds a ruin again (a reclaimed one: a clan's rebuild site goes, as
   a code mod's `SetRuined` ruins one: fixtures, item slots and their contents with it); refused while a player holds it
+- `raids` lists capacity, targets and raid ids. Queued ids change to active ids on launch.
+- `raidcatalog [filter]` lists attacker and campaign ids. Use a pair with an outpost number from `towns` in
+  `raidqueue <faction-id> <campaign-id> <town-number> [hours]`. A positive delay is in game hours. Immediate local raids use their travel countdown.
+  Normal launch conditions and capacity still apply.
+- `raidcancel <id|all>` removes requests and orders active raids to withdraw. Allow three game hours for withdrawal.
+- `raidcleanup --dry-run` previews eligible and deferred squads. `raidcleanup` retires eligible released reinforcements immediately.
+  [Automatic cleanup](simulation.md#campaigns) retries deferred squads. Older unmarked patrols are left alone.
 - `respawnvendor <town>|--all [--squads]` (`vendorRespawn` on): every shop of the town (`--all`: of every town) without its vendor skips the rest of its day
   ([vendor respawn](simulation.md#vendor-respawn-meitou-only)): a shop squad in the world gets its new vendor now, or once its town is loaded and
   its unique record free; a wiped one kept out of the world is made afresh at the town's next load.

@@ -39,7 +39,7 @@ static class HostRuledRows
     [
         "Squad size multiplier", "Global population multiplier", "Town raid events: size", "Town raid events: frequency",
         "Town attacks frequency", "Dismemberment", "Auto save", "Auto save time (minutes)", "Fast zone hopping",
-        "Raids as written", "Raids keep their progress", "Guards stop passing bodies", "Guards give up lost suspects",
+        "Raids as written", "Raids keep their progress", "Prisoners don't lead raids", "Guards stop passing bodies", "Guards give up lost suspects",
         "Release outside locked jails", "Turret gunners turn",
         "Weak punch reach", "Kick with an arm out", "Shots into buildings", "Gates stop shots", "Swamp turtle attacks", "Turret fire is a crime",
         "Bench facing", "Beds used as seats", "Sleepers lie along mod beds", "Carried squad mates are put down", "Kidnappers are fought",
@@ -50,6 +50,7 @@ static class HostRuledRows
         "Hide robot replies from organics", "Freed prisoners always thank you", "Steady slave hunger",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
         "Eat from a food store with a full bag", "Prosthetic unarmed damage bonus",
+        "Player dogs play near their squad and obey Hold", "Workers skip leftovers that don't fit",
         "Guards spare their own",
         "Attackers per target", "Harpoon limit", "Keep group speed in combat",
         "Squads keep their people", "Fights far away", "Healing far away", "Wild squads stay", "Knocked out stay", "Towns keep their schedule",

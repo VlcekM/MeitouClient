@@ -8,7 +8,7 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Native Meitou UI renderer for the remaining MyGUI-driven windows (<c>tutorials</c>, <c>feedback</c>, <c>character-trade</c>,
-/// <c>leveleditor</c>) and HUD overlays (left-edge tutorial hint strip and top-right <c>FEEDBACK</c> button).
+/// <c>leveleditor</c>) and HUD overlays (left-edge tutorial hint strip and top-right shortcuts).
 /// Renders directly from the arranged controls so every slider, morph, list, text edit, dropdown, and shortcut stays 100% intact while using
 /// unified Meitou rust plates, folded worn-parchment headers, weathered dark iron wells, forged buttons, and Kenshi tickboxes.
 /// </summary>
@@ -45,6 +45,7 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
     public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
+        or Multiplayer.TicketWindow.Screen
         || screenId == TradeWindows.CharacterTradeScreen
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
@@ -56,10 +57,15 @@ internal sealed class MeitouMyGuiScreens
         || screenId == Editor.LevelLayoutWindow.Screen;
 
     /// <summary>
-    /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right Feedback button) is rendered natively by
+    /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right shortcuts) is rendered natively by
     /// this class in Meitou UI mode.
     /// </summary>
-    public static bool HandlesOverlayControl(UiControl c) => c.Name == FeedbackPanel.FeedbackButton || IsTutorialOverlay(c);
+    public static bool HandlesOverlayControl(UiControl c) => IsShortcut(c) || IsTutorialOverlay(c);
+
+    /// <summary>
+    /// Both top-right shortcuts share the forged button style.
+    /// </summary>
+    static bool IsShortcut(UiControl c) => c.Name is FeedbackPanel.FeedbackButton or FeedbackPanel.AdminHelpButton;
 
     /// <summary>
     /// Whether <paramref name="c"/> belongs to the tutorial hint strip or popup (<see cref="DrawOverlays"/>).
@@ -74,7 +80,7 @@ internal sealed class MeitouMyGuiScreens
 
     /// <summary>
     /// Draws the left-edge tutorial hint strip and floating tutorial popup (<c>tutorial-window-*</c>) from <paramref name="controls"/> onto
-    /// <paramref name="canvas"/> with smooth slide-in and pop-in animations. The <c>FEEDBACK</c> button is <see cref="DrawFeedbackButton"/>'s.
+    /// <paramref name="canvas"/> with smooth slide-in and pop-in animations. See <see cref="DrawShortcuts"/> for the buttons.
     /// </summary>
     public bool DrawOverlays(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
     {
@@ -170,31 +176,31 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draws the top-right <c>FEEDBACK</c> button (<see cref="FeedbackPanel.AddFeedbackButton"/>) from <paramref name="controls"/>: the last of the
-    /// frontend layer, over the HUD, the title menu, the Esc menu and every dialog, wherever the classic screens show it (the Graphics settings'
-    /// hidden HUD included), as its press is taken before anything else; returns whether it was drawn.
+    /// Draw the top-right shortcuts above the other screens in the same positions used for input.
     /// </summary>
-    public bool DrawFeedbackButton(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
+    public bool DrawShortcuts(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
     {
         if (!player.UiVisible) return false;
 
-        // The frame adds the button among its last controls (PlayerInterface.AddFrameControls), so look from the end.
+        float drawScale = player.FeedbackPanel.UsesHudLayout
+            ? baseScale * player.HudComposer!.Layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId).Scale
+            : baseScale;
+        float prevScale = canvas.Scale;
+        bool drew = false;
+        canvas.Scale = drawScale;
+
         for (int i = controls.Count - 1; i >= 0; i--)
         {
             var c = controls[i];
-            if (c.Name != FeedbackPanel.FeedbackButton || MeitouPanelHelpers.TooSmall(c)) continue;
+            if (!IsShortcut(c) || MeitouPanelHelpers.TooSmall(c)) continue;
 
-            float drawScale = player.FeedbackPanel.UsesHudLayout
-                ? baseScale * player.HudComposer!.Layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId).Scale
-                : baseScale;
-            float prevScale = canvas.Scale;
-            canvas.Scale = drawScale;
             canvas.Input.CoverWith(c);
             DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: false, danger: false, drawScale);
-            canvas.Scale = prevScale;
-            return true;
+            drew = true;
         }
-        return false;
+
+        canvas.Scale = prevScale;
+        return drew;
     }
 
     /// <summary>
@@ -842,7 +848,8 @@ internal sealed class MeitouMyGuiScreens
     /// Whether <paramref name="c"/> is the focal primary confirmation button for <paramref name="screenId"/>.
     /// </summary>
     static bool IsPrimaryAction(string screenId, UiControl c) =>
-        (screenId == "editor" && c.Name.Contains("confirm", StringComparison.OrdinalIgnoreCase))
+        (screenId == Multiplayer.TicketWindow.Screen && c.Name == "SubmitTicket")
+        || (screenId == "editor" && c.Name.Contains("confirm", StringComparison.OrdinalIgnoreCase))
         || (screenId == "feedback" && c.Name.Contains("send", StringComparison.OrdinalIgnoreCase));
 
     #endregion

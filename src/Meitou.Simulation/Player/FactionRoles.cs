@@ -89,6 +89,34 @@ public sealed class FactionRoles
     }
 
     /// <summary>
+    /// Moves <paramref name="from"/>'s role (owner or leader) and squad control entries onto <paramref name="to"/>.
+    /// </summary>
+    internal void TransferMember(string from, string to)
+    {
+        if (Owner == from)
+        {
+            Owner = to;
+            _leaders.Remove(to);
+        }
+
+        int leaderAt = _leaders.IndexOf(from);
+        if (leaderAt >= 0)
+        {
+            if (Owner == to || _leaders.Contains(to)) _leaders.RemoveAt(leaderAt);
+            else _leaders[leaderAt] = to;
+        }
+
+        foreach (var list in _squads.Values)
+        {
+            int at = list.IndexOf(from);
+            if (at < 0) continue;
+
+            if (list.Contains(to)) list.RemoveAt(at);
+            else list[at] = to;
+        }
+    }
+
+    /// <summary>
     /// Puts back the roles a save held: <paramref name="owner"/> and <paramref name="leaders"/> (the owner and repeats left out).
     /// </summary>
     internal void Restore(string? owner, IEnumerable<string> leaders)

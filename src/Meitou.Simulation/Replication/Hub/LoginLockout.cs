@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -20,14 +21,35 @@ sealed class LoginLockout
     static readonly TimeSpan LockFor = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// How many addresses with wrong passwords are kept before some are forgotten (<see cref="Prune"/>), and how many are left then.
+    /// Hard limit on tracked addresses and the target after pruning inactive entries.
     /// </summary>
-    const int PruneAbove = 1024, PruneTo = 768;
+    const int Capacity = 1024, PruneTo = 768;
 
     /// <summary>
     /// The wrong passwords so far by address, the clock until which the address is locked out (0: not locked) and the clock of the last one.
     /// </summary>
     readonly Dictionary<string, (int Failures, long LockedUntil, long Last)> _failures = [];
+
+    /// <summary>
+    /// Checks the host or admin proof against its own address budget. Each role has a separate instance.
+    /// </summary>
+    public AdminAnswer Check(HubClient client, string? secret, bool host, byte[] nonce, byte[] proof)
+    {
+        if (secret is not { Length: > 0 }) return AdminAnswer.NoPassword;
+
+        string address = HubAdmins.AddressOf(client.Connection.Remote);
+        if (IsLockedOut(address)) return AdminAnswer.LockedOut;
+
+        if (JoinProof.Proves(secret, host, nonce, proof))
+        {
+            Forget(address);
+            return AdminAnswer.Granted;
+        }
+
+        CountFailure(address);
+
+        return AdminAnswer.Wrong;
+    }
 
     /// <summary>
     /// Whether <paramref name="address"/> is locked out now; a lock that ran out is forgotten with its count.
@@ -46,9 +68,15 @@ sealed class LoginLockout
     /// </summary>
     public void CountFailure(string address)
     {
-        if (_failures.Count > PruneAbove) Prune();
+        if (!_failures.TryGetValue(address, out var entry) && _failures.Count >= Capacity)
+        {
+            Prune();
 
-        int failures = (_failures.TryGetValue(address, out var entry) ? entry.Failures : 0) + 1;
+            // Only if every entry is still locked, replace the single lock nearest expiry.
+            if (_failures.Count >= Capacity) _failures.Remove(_failures.MinBy(e => e.Value.LockedUntil).Key);
+        }
+
+        int failures = entry.Failures + 1;
         long now = Stopwatch.GetTimestamp();
         long lockedUntil = failures >= MaxFailures ? now + (long)(LockFor.TotalSeconds * Stopwatch.Frequency) : 0;
         _failures[address] = (failures, lockedUntil, now);
@@ -61,15 +89,19 @@ sealed class LoginLockout
 
     /// <summary>
     /// Forgets addresses until <see cref="PruneTo"/> are left: first those whose lock ran out, then those with the fewest wrong passwords, of these
-    /// the ones whose last lies furthest back. So an address that keeps guessing keeps its count, however many others are tried from. An address
-    /// locked out now is never forgotten, whatever that leaves.
+    /// the ones whose last lies furthest back. Active locks survive this pass.
     /// </summary>
     void Prune()
     {
         long now = Stopwatch.GetTimestamp();
-        var first = _failures.Where(e => e.Value.LockedUntil <= now)
+        var first = _failures
+            .Where(e => e.Value.LockedUntil <= now)
             .OrderBy(e => e.Value.LockedUntil != 0 ? 0 : e.Value.Failures)
-            .ThenBy(e => e.Value.Last);
-        foreach (string address in first.Take(_failures.Count - PruneTo).Select(e => e.Key).ToList()) _failures.Remove(address);
+            .ThenBy(e => e.Value.Last)
+            .Take(_failures.Count - PruneTo)
+            .Select(e => e.Key)
+            .ToList();
+
+        foreach (string address in first) _failures.Remove(address);
     }
 }

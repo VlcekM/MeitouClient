@@ -1,11 +1,20 @@
 using System.Numerics;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Movement;
 
 namespace Meitou.Simulation.Locks;
 
 /// <summary>
-/// Doors closed behind a squad that closes them (<see cref="SquadConduct.CloseDoors"/>, docs/modding.md "Job choice"): a door a member opened on
-/// its way is closed once that member is through it and nobody stands at it. Engine API, not in the original.
+/// Doors closed behind those who opened them. Engine choices, not in the original.
+/// <para>
+/// For a squad that closes doors (<see cref="SquadConduct.CloseDoors"/>, docs/modding.md "Job choice"), a door a member opened on its way is closed
+/// once that member is through it and nobody stands at it; it is left open when that takes too long.
+/// </para>
+/// <para>
+/// A door opened for an inn tenant, or for a visitor leaving a base frozen for its owner's absence, is marked <see cref="Fixture.ShutBehind"/>
+/// instead. It always shuts: as soon as nobody is on the way through it, whoever else stands there. The mark stays until the door is shut and is
+/// saved with it.
+/// </para>
 /// </summary>
 internal sealed class CloseBehindDoors
 {
@@ -17,7 +26,7 @@ internal sealed class CloseBehindDoors
     const float Clear = 20;
 
     /// <summary>
-    /// How long a door waits for its opener to pass before it is left open (game seconds).
+    /// How long a door waits for its opener to pass (game seconds).
     /// </summary>
     const float WaitSeconds = 60;
 
@@ -41,9 +50,9 @@ internal sealed class CloseBehindDoors
     }
 
     /// <summary>
-    /// Notes a locked door opened for an inn tenant so it always closes (and re-locks) once the tenant passes through.
+    /// Notes who a door marked <see cref="Fixture.ShutBehind"/> was opened for, so that it waits for them.
     /// </summary>
-    public void NoteLocked(World world, Fixture door, DoorSpot spot, int slot)
+    public void NotePassing(World world, Fixture door, DoorSpot spot, int slot)
     {
         var table = world.Characters;
         if (slot < 0 || slot >= table.HighWater) return;
@@ -66,12 +75,20 @@ internal sealed class CloseBehindDoors
 
     /// <summary>
     /// Closes each noted door whose opener is through it, past <see cref="Clear"/>, with nobody else within that of the leaf; drops one no longer
-    /// open, whose opener is gone, or that waited <see cref="WaitSeconds"/>. Serial (the doors' step).
+    /// open, whose opener is gone, or that waited <see cref="WaitSeconds"/>. Then the marked doors nobody passes (<see cref="ShutMarked"/>). Serial
+    /// (the doors' step).
     /// </summary>
     public void Step(World world)
     {
-        if (_noted.Count == 0) return;
+        if (_noted.Count > 0) StepNoted(world);
+        if (world.Tick % LockSystem.WalkerEveryTicks == 0) ShutMarked(world);
+    }
 
+    /// <summary>
+    /// The noted doors' step.
+    /// </summary>
+    void StepNoted(World world)
+    {
         List<string>? done = null;
         foreach (var (id, noted) in _noted)
         {
@@ -93,11 +110,87 @@ internal sealed class CloseBehindDoors
         if (!table.TryResolveNext(noted.Opener, out int o)) return true;
         if ((world.Tick - noted.Tick) * world.TickSeconds > WaitSeconds) return true;
 
+        if (door.ShutBehind != ShutBehind.None)
+            return door.Motion == DoorMotion.Open && !StillPassing(world, door, spot, o, noted.Side) && !AnimalInside(world, door, o);
+
         var at = table.Next[o].Position;
         if (door.Motion != DoorMotion.Open || SideOf(at, spot) == noted.Side) return false;
         if (LockSystem.FromLeaf(at, spot) < Clear || AnyoneAt(world, spot)) return false;
 
         return FixtureRegistry.CloseDoor(door);
+    }
+
+    /// <summary>
+    /// Whether the character a marked door was opened for still needs it open: a tenant until it is through, a visitor only while it walks out
+    /// through it, both until they are clear of the leaf.
+    /// </summary>
+    static bool StillPassing(World world, Fixture door, DoorSpot spot, int slot, int side)
+    {
+        var table = world.Characters;
+        ref var n = ref table.Next[slot];
+        if (table.Cold(slot) is not { } c || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone) return false;
+
+        bool walking = (n.Flags & (ushort)MoveFlags.AnyPath) != 0;
+        if (SideOf(n.Position, spot) != side) return walking && LockSystem.FromLeaf(n.Position, spot) < Clear;
+        if (world.Players.InnRentals.MayPassDoor(world, door, c.Faction)) return true;
+
+        // One whose path is still being looked for is waited for too.
+        return walking && (((MoveFlags)n.Flags & MoveFlags.HasPath) == 0
+            || LockSystem.Crosses(n.Position, c.Path, n.PathCursor, spot, legs: c.Path.Length));
+    }
+
+    /// <summary>
+    /// Whether an animal of the faction of the character in <paramref name="opener"/>, up and free, is still in the building of a frozen base whose
+    /// door was opened for that character. It opens no door itself, so this one waits for it too, up to <see cref="WaitSeconds"/>.
+    /// </summary>
+    static bool AnimalInside(World world, Fixture door, int opener)
+    {
+        if (!world.Offline.Frozen(door.Owner)) return false;
+
+        var table = world.Characters;
+        int faction = table.Cold(opener)?.Faction ?? -1;
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { } c || c.Faction != faction || c.Fighter is not { IsAnimal: true }) continue;
+            if (c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone || c.IsImprisoned) continue;
+            if (world.Sight.BuildingOf(s) == door.Building) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Closes each open door marked <see cref="Fixture.ShutBehind"/> that waits for no opener and that nobody is on the way through, and takes the
+    /// mark off one that is broken or was shut by other means.
+    /// </summary>
+    void ShutMarked(World world)
+    {
+        foreach (var door in world.Fixtures.DoorFixtures)
+        {
+            if (door.ShutBehind == ShutBehind.None) continue;
+
+            if (door.DoorBroken || door.Motion == DoorMotion.Closed) door.ShutBehind = ShutBehind.None;
+            else if (door.Motion == DoorMotion.Open && !_noted.ContainsKey(door.Id) && !AnyoneLeaving(world, door)) FixtureRegistry.CloseDoor(door);
+        }
+    }
+
+    /// <summary>
+    /// Whether somebody who may pass a marked door (<see cref="LockSystem.PassesFrozen"/>) is about to walk through it.
+    /// </summary>
+    static bool AnyoneLeaving(World world, Fixture door)
+    {
+        if (world.Fixtures.DoorSpotOf(door) is not { } spot) return false;
+
+        var table = world.Characters;
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            ref var n = ref table.Next[s];
+            if (!n.Alive || ((MoveFlags)n.Flags & MoveFlags.HasPath) == 0 || MathF.Abs(n.Position.Y - spot.Foot) > LockSystem.DoorHeight) continue;
+            if (LockSystem.FromLeaf(n.Position, spot) > LockSystem.OpenReach || table.Cold(s) is not { } c || c.IsImprisoned) continue;
+            if (LockSystem.Crosses(n.Position, c.Path, n.PathCursor, spot, legs: 2) && LockSystem.PassesFrozen(world, door, s, c)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meitou.Content;
 using Meitou.Data;
@@ -85,6 +86,11 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         /// The <see cref="_clock"/> tick when this zone was last asked for.
         /// </summary>
         public long LastUsed = lastUsed;
+
+        /// <summary>
+        /// An eviction removed this entry. A ray holding its cells looks up the zone afresh on its next piece.
+        /// </summary>
+        public volatile bool Evicted;
     }
 
     /// <summary>
@@ -333,20 +339,50 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         VisitRuns(min, max, Kind.WalkableFoliage, ref visitor);
 
     /// <summary>
-    /// Hands the visitor the triangles of the buildings (<paramref name="roofs"/>: the roofs alone), then with <paramref name="features"/> the map
-    /// features', with <paramref name="foliage"/> all foliage's, or with <paramref name="walkableFoliage"/> the group-14 foliage's, as the cells'
-    /// own columns, uncopied (the line tests' path, <see cref="Combat.SolidHits"/>); false while some of them are still being gathered.
+    /// One ray's readers. Consecutive pieces usually ask for the same zones. Hold the gathered cells until the ray ends, checking for a new
+    /// gather on every piece. No result or reference to pooled data survives the ray.
     /// </summary>
-    internal bool VisitColumns<TVisitor>(Vector3 min, Vector3 max, bool roofs, bool features, bool foliage, ref TVisitor visitor,
-        bool walkableFoliage = false)
-        where TVisitor : struct, ITriangleColumnsVisitor
+    internal ref struct RayCells
     {
-        bool ready = Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor, cullHeight: true);
-        if (features) ready &= Collect(min, max, Kind.Features, ref visitor, cullHeight: true);
-        if (foliage) ready &= Collect(min, max, Kind.Foliage, ref visitor, cullHeight: true);
-        else if (walkableFoliage) ready &= Collect(min, max, Kind.WalkableFoliage, ref visitor, cullHeight: true);
+        /// <summary>
+        /// The buildings or roofs along this ray.
+        /// </summary>
+        Layer _buildings;
 
-        return ready;
+        /// <summary>
+        /// The map features along this ray.
+        /// </summary>
+        Layer _features;
+
+        /// <summary>
+        /// All foliage or just walkable foliage along this ray.
+        /// </summary>
+        Layer _foliage;
+
+        /// <summary>
+        /// Visits one piece in the same order as the point visitors. The ray uses the same geometry and collision kinds throughout.
+        /// </summary>
+        internal bool VisitColumns<TVisitor>(RagdollGeometry geometry, Vector3 min, Vector3 max, bool roofs, bool features, bool foliage,
+            bool walkableFoliage, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
+        {
+            var box = new CellBox(min, max, true);
+            bool ready = geometry.CollectLayer(box, roofs ? Kind.Roofs : Kind.Buildings, ref _buildings, ref visitor);
+            if (features) ready &= geometry.CollectLayer(box, Kind.Features, ref _features, ref visitor);
+            if (foliage) ready &= geometry.CollectLayer(box, Kind.Foliage, ref _foliage, ref visitor);
+            else if (walkableFoliage) ready &= geometry.CollectLayer(box, Kind.WalkableFoliage, ref _foliage, ref visitor);
+
+            return ready;
+        }
+
+        /// <summary>
+        /// Drops this ray's references, including on an early hit.
+        /// </summary>
+        internal void Dispose()
+        {
+            _buildings.Release();
+            _features.Release();
+            _foliage.Release();
+        }
     }
 
     /// <summary>
@@ -435,51 +471,137 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// Hands the visitor the gathered triangles of the cells between the corners, from every zone within <see cref="Reach"/> of them, starting a
-    /// gather for a zone not asked for yet; false while one of those zones is still being gathered. With <paramref name="cullHeight"/> a cell
-    /// whose triangles lie wholly above or below the corners is skipped: only for a real 3D box, since other callers (the static physics
-    /// tiles) ask with a flat one.
+    /// Bounds shared by all collision kinds for one piece. Flat physics queries take every height.
     /// </summary>
-    bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor, bool cullHeight = false)
-        where TVisitor : struct, ITriangleColumnsVisitor
+    readonly record struct CellBox(ZoneCoordinate First, ZoneCoordinate Last, int X0, int X1, int Z0, int Z1, float MinY, float MaxY)
+    {
+        /// <summary>
+        /// Includes every zone within <see cref="Reach"/> of the box since a building may reach into the next zone.
+        /// </summary>
+        internal CellBox(Vector3 min, Vector3 max, bool cullHeight)
+            : this(WorldLayout.ZoneOf(min.X - Reach, min.Z - Reach), WorldLayout.ZoneOf(max.X + Reach, max.Z + Reach),
+                ZoneCells.Cell(min.X), ZoneCells.Cell(max.X - 1e-3f), ZoneCells.Cell(min.Z), ZoneCells.Cell(max.Z - 1e-3f),
+                cullHeight ? min.Y : float.NegativeInfinity, cullHeight ? max.Y : float.PositiveInfinity)
+        {
+        }
+    }
+
+    /// <summary>
+    /// One collision kind's readers. A 32-unit piece plus the reach either side touches at most two zones on each axis. Larger queries replace
+    /// slots as they go.
+    /// </summary>
+    [InlineArray(4)]
+    struct Layer
+    {
+        /// <summary>
+        /// The first reader of the inline array.
+        /// </summary>
+        Reader _first;
+
+        /// <summary>
+        /// Releases all four slots of this collision kind.
+        /// </summary>
+        internal void Release()
+        {
+            for (int i = 0; i < 4; i++) this[i].Release();
+        }
+    }
+
+    /// <summary>
+    /// A single reader reference held while the zone and its completed gather are unchanged.
+    /// </summary>
+    struct Reader
+    {
+        /// <summary>
+        /// The zone this slot holds.
+        /// </summary>
+        ZoneCoordinate _zone;
+
+        /// <summary>
+        /// The source of the current gather for this zone.
+        /// </summary>
+        ZoneEntry? _entry;
+
+        /// <summary>
+        /// The successful gather whose cells this slot holds.
+        /// </summary>
+        Task<ZoneCells>? _task;
+
+        /// <summary>
+        /// Reuses only completed, still current cells. Pending gathers are asked again on the next piece.
+        /// </summary>
+        internal ZoneCells? Read(RagdollGeometry owner, ZoneCoordinate zone, Kind kind, ref bool ready)
+        {
+            if (_task is { } held && _zone == zone && _entry is { Evicted: false } current && ReferenceEquals(held, Volatile.Read(ref current.Task)))
+            {
+                owner.Touch(current);
+                return held.Result;
+            }
+
+            Release();
+
+            var entry = owner.Entry(zone, kind);
+            var task = Volatile.Read(ref entry.Task);
+            if (!task.IsCompletedSuccessfully)
+            {
+                ready &= !task.IsFaulted && task.IsCompleted;
+                return null;
+            }
+
+            var cells = task.Result;
+            if (!cells.TryAddRef())
+            {
+                ready = false;
+                return null;
+            }
+
+            (_zone, _entry, _task) = (zone, entry, task);
+            return cells;
+        }
+
+        /// <summary>
+        /// Returns the reader reference before reusing the slot or ending the query.
+        /// </summary>
+        internal void Release()
+        {
+            _task?.Result.Release();
+            _task = null;
+        }
+    }
+
+    /// <summary>
+    /// One flat query of the cells between the corners. The static physics tiles need all heights.
+    /// </summary>
+    bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
+    {
+        Layer layer = default;
+        try
+        {
+            return CollectLayer(new CellBox(min, max, false), kind, ref layer, ref visitor);
+        }
+        finally
+        {
+            layer.Release();
+        }
+    }
+
+    /// <summary>
+    /// Visits every zone within reach of the box, starting a gather for a zone not asked for yet. False while one is still being gathered.
+    /// </summary>
+    bool CollectLayer<TVisitor>(in CellBox box, Kind kind, ref Layer layer, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
     {
         RefreshClear();
         bool ready = true;
-        int cx0 = ZoneCells.Cell(min.X);
-        int cx1 = ZoneCells.Cell(max.X - 1e-3f);
-        int cz0 = ZoneCells.Cell(min.Z);
-        int cz1 = ZoneCells.Cell(max.Z - 1e-3f);
-        var (first, last) = ZoneSpan(min, max);
-        for (int zy = first.Y; zy <= last.Y; zy++)
+        for (int zy = box.First.Y; zy <= box.Last.Y; zy++)
         {
-            for (int zx = first.X; zx <= last.X; zx++)
+            for (int zx = box.First.X; zx <= box.Last.X; zx++)
             {
                 var zone = new ZoneCoordinate(zx, zy);
                 if (!zone.IsInsideGrid) continue;
 
-                var task = Ask(zone, kind);
-                if (!task.IsCompletedSuccessfully)
-                {
-                    ready &= !task.IsFaulted && task.IsCompleted;
-                    continue;
-                }
-
-                var cells = task.Result;
-                if (!cells.TryAddRef())
-                {
-                    ready = false;
-                    continue;
-                }
-
-                try
-                {
-                    if (cullHeight) cells.Visit(cx0, cx1, cz0, cz1, min.Y, max.Y, ref visitor);
-                    else cells.Visit(cx0, cx1, cz0, cz1, ref visitor);
-                }
-                finally
-                {
-                    cells.Release();
-                }
+                int slot = (zx & 1) + 2 * (zy & 1);
+                var cells = layer[slot].Read(this, zone, kind, ref ready);
+                cells?.Visit(box.X0, box.X1, box.Z0, box.Z1, box.MinY, box.MaxY, ref visitor);
             }
         }
 
@@ -529,28 +651,35 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// The first and last zone whose buildings may reach the box: a building's triangles are kept with the zone it is placed in and may reach into
-    /// the next one, so the zones within <see cref="Reach"/> of it.
+    /// The zone's latest gather, started on demand.
     /// </summary>
-    static (ZoneCoordinate First, ZoneCoordinate Last) ZoneSpan(Vector3 min, Vector3 max) =>
-        (WorldLayout.ZoneOf(min.X - Reach, min.Z - Reach), WorldLayout.ZoneOf(max.X + Reach, max.Z + Reach));
+    Task<ZoneCells> Ask(ZoneCoordinate zone, Kind kind) => Volatile.Read(ref Entry(zone, kind).Task);
 
     /// <summary>
     /// The zone's gather, started on a worker (done here when <see cref="Synchronous"/>) when it was not asked for yet, and marked as just used.
     /// </summary>
-    Task<ZoneCells> Ask(ZoneCoordinate zone, Kind kind)
+    ZoneEntry Entry(ZoneCoordinate zone, Kind kind)
     {
         var key = (zone, kind);
         if (_zones.TryGetValue(key, out var hit))
         {
-            long now = Volatile.Read(ref _clock);
-            if (Volatile.Read(ref hit.LastUsed) != now) Volatile.Write(ref hit.LastUsed, Interlocked.Increment(ref _clock));
-            return Volatile.Read(ref hit.Task);
+            Touch(hit);
+            return hit;
         }
 
         // A static lambda handed this geometry is one cached delegate; the method group Start was a new delegate on every ask.
-        var entry = _zones.GetOrAdd(key, static (k, geometry) => geometry.Start(k), this);
-        return Volatile.Read(ref entry.Task);
+        return _zones.GetOrAdd(key, static (k, geometry) => geometry.Start(k), this);
+    }
+
+    /// <summary>
+    /// Preserves the eviction order on every ask, including pieces that reuse the same zone reader.
+    /// </summary>
+    void Touch(ZoneEntry entry)
+    {
+        long now = Volatile.Read(ref _clock);
+        if (Volatile.Read(ref entry.LastUsed) == now) return;
+
+        Volatile.Write(ref entry.LastUsed, Interlocked.Increment(ref _clock));
     }
 
     /// <summary>
@@ -635,6 +764,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         {
             if (Volatile.Read(ref entry.Task).IsCompleted && _zones.TryRemove(zone, out var removed))
             {
+                removed.Evicted = true;
                 ReleaseTask(Volatile.Read(ref removed.Task));
                 spare--;
             }

@@ -101,12 +101,81 @@ public sealed record MoveResearch(string Research, string Target) : SimCommand;
 /// Queues a craft at a crafting bench: an option's key (<see cref="Meitou.Data.Gameplay.Construction.CraftOption.Key"/>), <paramref name="Count"/>
 /// times.
 /// </summary>
-public sealed record QueueCraft(string Site, string Option, int Count = 1) : SimCommand;
+public sealed record QueueCraft(string Site, string Option, int Count = 1) : SimCommand
+{
+    /// <summary>
+    /// Queues one persistent bill for Count units.
+    /// </summary>
+    public Guid BillId { get; init; }
+
+    /// <summary>
+    /// Optional settings when pasting a bill. New bills start with the order's count.
+    /// </summary>
+    public CraftBillSettings? BillSettings { get; init; }
+
+    /// <summary>
+    /// The rows that fit in this queue. A persistent bill takes one row regardless of its quantity.
+    /// </summary>
+    internal int RowsToAdd(int queued)
+    {
+        int rows = BillId == Guid.Empty ? Math.Max(1, Count) : 1;
+        return Math.Min(rows, ProductionSystem.MaxCraftQueue - queued);
+    }
+
+    /// <summary>
+    /// Creates the one persistent bill for this order, or null for a legacy order of separate crafts.
+    /// </summary>
+    internal CraftBill? NewBill()
+    {
+        if (BillId == Guid.Empty) return null;
+
+        var settings = BillSettings ?? new CraftBillSettings("", Math.Max(1, Count));
+        return new(BillId, settings.Normalize());
+    }
+}
+
+/// <summary>
+/// Adjusts the remaining count of the bill at Index if the displayed queue still matches.
+/// </summary>
+public sealed record AdjustCraftBill(string Site, Guid BillId, int Delta) : SimCommand;
+
+/// <summary>
+/// Updates one saved bill's settings by identity.
+/// </summary>
+public sealed record EditCraftBill(string Site, Guid BillId, CraftBillSettings Settings) : SimCommand
+{
+    /// <summary>
+    /// Keeps any production that completed after the editor's snapshot if the fixed quantity was untouched.
+    /// </summary>
+    public bool PreserveRemaining { get; init; }
+}
 
 /// <summary>
 /// Takes the craft at <paramref name="Index"/> off a bench's queue (its progress is lost, as the original).
 /// </summary>
-public sealed record CancelCraft(string Site, int Index) : SimCommand;
+public sealed record CancelCraft(string Site, int Index) : SimCommand
+{
+    /// <summary>
+    /// The queue revision shown by a grouped row; null retains the original index-only cancellation contract.
+    /// </summary>
+    public long? ExpectedRevision { get; init; }
+
+    /// <summary>
+    /// The identity to remove for a bill, independent of its current row.
+    /// </summary>
+    public Guid BillId { get; init; }
+
+    /// <summary>
+    /// Resolves a bill by identity even after a reorder. An index-only cancellation needs the displayed revision, when supplied.
+    /// </summary>
+    internal int ResolveIndex(long revision, Func<Guid, int> findBill)
+    {
+        if (BillId != Guid.Empty) return findBill(BillId);
+        if (ExpectedRevision is { } expected && expected != revision) return -1;
+
+        return Index;
+    }
+}
 
 /// <summary>
 /// Moves the bench job at From to To if the queue still has the revision and recipe keys seen when the player took the row.
@@ -114,9 +183,44 @@ public sealed record CancelCraft(string Site, int Index) : SimCommand;
 public sealed record MoveCraft(string Site, int From, int To, IReadOnlyList<string> Expected) : SimCommand
 {
     /// <summary>
+    /// How many consecutive identical jobs to move together; one retains the original single-job contract. To names a target job:
+    /// the block goes before it when moving up, after it when moving down.
+    /// </summary>
+    public int Count { get; init; } = 1;
+
+    /// <summary>
     /// The queue revision at the press. Null keeps the recipe-only check for callers using the original command signature.
     /// </summary>
     public long? ExpectedRevision { get; init; }
+
+    /// <summary>
+    /// Where the group goes after removing it, or null for a stale queue, an invalid group or a drop onto itself.
+    /// </summary>
+    internal int? InsertionIndex(long revision, IReadOnlyList<string> keys)
+    {
+        if (ExpectedRevision is { } expected && expected != revision) return null;
+        if ((uint)From >= (uint)keys.Count || (uint)To >= (uint)keys.Count) return null;
+        if (Count <= 0 || Count > keys.Count - From) return null;
+        if (To >= From && To < From + Count) return null;
+        if (!keys.SequenceEqual(Expected)) return null;
+
+        for (int i = From + 1; i < From + Count; i++)
+        {
+            if (keys[i] != keys[From]) return null;
+        }
+
+        return To < From ? To : To - Count + 1;
+    }
+
+    /// <summary>
+    /// Moves a validated group in the job list or one of its matching lists in the client view.
+    /// </summary>
+    internal void MoveRows<T>(List<T> rows, int insert)
+    {
+        var moved = rows.GetRange(From, Count);
+        rows.RemoveRange(From, Count);
+        rows.InsertRange(insert, moved);
+    }
 }
 
 /// <summary>

@@ -64,11 +64,11 @@ static class RconTargets
         var seats = world.Players.Seats;
         string member = world.Players.Logins.MemberOf(query);
         var byId = seats
-            .Where(s => string.Equals(s.PlayerId, member, StringComparison.Ordinal))
+            .Where(s => !s.Retired && string.Equals(s.PlayerId, member, StringComparison.Ordinal))
             .ToList();
         var matches = byId.Count > 0
             ? byId
-            : [.. seats.Where(s => string.Equals(s.Name, query, StringComparison.OrdinalIgnoreCase))];
+            : [.. seats.Where(s => !s.Retired && string.Equals(s.Name, query, StringComparison.OrdinalIgnoreCase))];
         var picked = matches.Where(s => !s.Away).ToList() is { Count: > 0 } present ? present : matches;
         string[] players = [.. picked.Select(s => s.PlayerId ?? s.Name).Distinct(StringComparer.Ordinal)];
 

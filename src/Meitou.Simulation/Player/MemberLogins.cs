@@ -67,6 +67,16 @@ internal sealed class MemberLogins
     }
 
     /// <summary>
+    /// Removes any alias mapping involving <paramref name="id"/> (as either alias or original member).
+    /// </summary>
+    internal void Forget(string id)
+    {
+        _members.Remove(id);
+        foreach (string key in _members.Where(pair => pair.Value == id).Select(pair => pair.Key).ToList())
+            _members.Remove(key);
+    }
+
+    /// <summary>
     /// A pair of verified credentials neither of which already belongs to a pair.
     /// </summary>
     bool CanLink(string login, string key) =>

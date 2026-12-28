@@ -65,11 +65,19 @@ static class ChatInk
     }
 
     /// <summary>
-    /// The sender's name as a line starts with it: "name: ", or "name (translated): " for a line the server translated (the name's tooltip has the
-    /// original, <see cref="TranslationTooltip"/>).
+    /// The sender's name as a line starts with it: "name: ", "name (translated): " for a translated line, or "To/From name: " for whispers.
     /// </summary>
-    public static string NameLabel(ChatEntry entry) =>
-        entry.Original is null ? entry.Sender + ": " : Loc.Tr("{1} (translated): ", entry.Sender);
+    public static string NameLabel(ChatEntry entry)
+    {
+        if (entry.Channel == ChatChannel.Whisper)
+        {
+            if (entry.IsOwn) return Loc.Tr("To {1}: ", entry.Recipient);
+
+            return entry.Original is null ? Loc.Tr("From {1}: ", entry.Sender) : Loc.Tr("From {1} (translated): ", entry.Sender);
+        }
+
+        return entry.Original is null ? entry.Sender + ": " : Loc.Tr("{1} (translated): ", entry.Sender);
+    }
 
     /// <summary>
     /// For a line the server translated (<see cref="ChatEntry.Original"/>), who translated it and the line as its sender wrote it; null otherwise.
@@ -134,6 +142,11 @@ static class ChatInk
     const string CoalitionTag = "0.831 0.651 0.353";
 
     /// <summary>
+    /// The Whisper channel's tag and soft-tinted body colour (magenta-lavender, distinct from all public channels).
+    /// </summary>
+    const string WhisperTag = "0.92 0.56 0.88", WhisperText = "0.94 0.78 0.92";
+
+    /// <summary>
     /// Rotating accent colours for custom chat channels, picked deterministically from the channel id.
     /// </summary>
     static readonly string[] CustomTags =
@@ -169,6 +182,7 @@ static class ChatInk
         ChatChannel.Faction => FactionTag,
         ChatChannel.Coalition => CoalitionTag,
         ChatChannel.Custom => CustomTags[0],
+        ChatChannel.Whisper => WhisperTag,
         _ => PlayerInterface.MainColour,
     };
 
@@ -183,6 +197,11 @@ static class ChatInk
     /// The text of a message.
     /// </summary>
     public static string Text => PlayerInterface.MainColour;
+
+    /// <summary>
+    /// The body text colour of <paramref name="entry"/>: soft lavender-pink for whispers, else <see cref="Text"/>.
+    /// </summary>
+    public static string TextOf(ChatEntry entry) => entry.Channel == ChatChannel.Whisper ? WhisperText : Text;
 
     /// <summary>
     /// The time after a line's channel letter (<see cref="Letter"/>): its arrival as "[hh:mm:ss] " on the 24-hour clock; empty for the guide's lines

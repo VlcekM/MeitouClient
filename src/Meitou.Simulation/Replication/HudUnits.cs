@@ -89,7 +89,15 @@ internal static class HudUnits
             };
         }
 
-        return new CharacterUnit { Name = "Hud", Members = ["Hud"], Write = Write, Read = Read, Copy = static (from, to) => to.Hud = from.Hud };
+        return new CharacterUnit
+        {
+            Name = "Hud",
+            Members = ["Hud"],
+            Write = Write,
+            Read = Read,
+            Copy = static (from, to) => to.Hud = from.Hud,
+            Unchanged = static (a, b) => ReferenceEquals(a.Hud, b.Hud),
+        };
     }
 
     /// <summary>
@@ -111,6 +119,9 @@ internal static class HudUnits
                 if (c.Hud is { } hud) c.Hud = with(hud, value);
             },
             Copy = static (_, _) => { },
+            Unchanged = typeof(T).IsValueType
+                ? static (a, b) => ReferenceEquals(a.Hud, b.Hud)
+                : (a, b) => ReferenceEquals(get(a.Hud ?? Blank), get(b.Hud ?? Blank)),
         };
     }
 
@@ -162,7 +173,15 @@ internal static class HudUnits
             if (c.Hud is { } hud) c.Hud = hud with { ExtendedTips = tips };
         }
 
-        return new CharacterUnit { Name = "HudTips", Members = ["Hud"], Write = Write, Read = Read, Copy = static (_, _) => { } };
+        return new CharacterUnit
+        {
+            Name = "HudTips",
+            Members = ["Hud"],
+            Write = Write,
+            Read = Read,
+            Copy = static (_, _) => { },
+            Unchanged = static (a, b) => ReferenceEquals(a.Hud?.ExtendedTips, b.Hud?.ExtendedTips),
+        };
     }
 
     /// <summary>

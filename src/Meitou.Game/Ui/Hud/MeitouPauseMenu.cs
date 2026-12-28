@@ -7,7 +7,7 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Native Meitou UI Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner: weathered dark rust plates matching the Meitou HUD
-/// and title theme while preserving Kenshi's iconic big western stamp font (<c>MailartRubberstamp-Regular.ttf</c>) for <c>PAUSED</c>.
+/// and title theme while preserving Kenshi's iconic big western stamp font, or the game's own for the language, for <c>PAUSED</c>.
 /// </summary>
 internal sealed class MeitouPauseMenu
 {
@@ -30,6 +30,7 @@ internal sealed class MeitouPauseMenu
     [
         ("SaveGameButton", "Save game", false, false),
         ("LoadGameButton", "Load game", false, false),
+        ("ReplaysButton", "Replays", false, false),
         ("NewGameButton", "New game", false, false),
         ("OptionsButton", "Options", false, false),
         ("ExitGameButton", "Exit", true, true),
@@ -40,17 +41,18 @@ internal sealed class MeitouPauseMenu
     /// </summary>
     static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] ServerItems =
     [
-        .. Items[..2],
+        .. Items[..3],
         (Multiplayer.MultiplayerLayouts.MenuButton, "", false, false),
         (Multiplayer.MultiplayerLayouts.UnstuckButton, "Unstuck", false, false),
-        .. Items[2..],
+        (Multiplayer.TicketWindow.Button, "", false, false),
+        .. Items[3..],
     ];
 
     /// <summary>
     /// Clan players can restart even with no living characters.
     /// </summary>
     static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] RestartItems =
-        [.. ServerItems[..5], ("RestartButton", "Restart", true, false), .. ServerItems[5..]];
+        [.. ServerItems[..7], ("RestartButton", "Restart", true, false), .. ServerItems[7..]];
 
     /// <summary>
     /// Current open/close animation progress (<c>0..1</c>) for the Escape menu.
@@ -216,6 +218,7 @@ internal sealed class MeitouPauseMenu
         {
             var (widget, label, danger, dividerBefore) = items[i];
             if (widget == Multiplayer.MultiplayerLayouts.MenuButton) label = player.HostMenu.MenuCaption;
+            if (widget == Multiplayer.TicketWindow.Button) label = player.Tickets.Caption;
 
             if (dividerBefore)
             {
@@ -244,6 +247,8 @@ internal sealed class MeitouPauseMenu
         var items = player.Frontend.CanRestart ? RestartItems
             : player.HostMenu.Offered ? ServerItems
             : Items;
+        if (player.HostMenu.Offered && !player.Tickets.Offered)
+            items = [.. items.Where(item => item.Widget != Multiplayer.TicketWindow.Button)];
         if (player.Frontend.CanUseLocalSaves()) return items;
 
         return [.. items.Where(item => item.Widget is not ("SaveGameButton" or "LoadGameButton" or "NewGameButton"))];

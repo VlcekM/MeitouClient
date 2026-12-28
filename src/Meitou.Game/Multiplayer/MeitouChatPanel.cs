@@ -238,7 +238,8 @@ internal sealed class MeitouChatPanel
             renderer.PushClip(view);
             var shownRows = CollectionsMarshal.AsSpan(rows);
             hoveringItem = ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, normalRowH, shoutRowH, px, view,
-                fill || popupBlocksPointer ? null : chat.ShowPlace);
+                fill || popupBlocksPointer ? null : chat.ShowPlace,
+                fill || popupBlocksPointer ? null : chat.WhisperReply);
             renderer.PopClip();
         }
 
@@ -881,7 +882,7 @@ internal sealed class MeitouChatPanel
         var renderer = canvas.Renderer;
         float pad = DropPad * s, rowH = DropRowHeight * s;
         float tagW = renderer.MeasureMonoText(OnlineTag(), px);
-        float widest = suggestions.Names.Max(n => renderer.MeasureText("@" + n, px)) + tagW;
+        float widest = suggestions.Names.Max(n => renderer.MeasureText(suggestions.Prefix + n, px)) + tagW;
         float width = MathF.Min(well.Width, MathF.Max(DropMinWidth * s, widest + pad * 4f));
         float height = suggestions.Names.Count * rowH + pad * 2f;
         float top = below ? well.Y + well.Height + Pad * s + 2f * s : well.Y - height - 2f * s;
@@ -891,15 +892,15 @@ internal sealed class MeitouChatPanel
         for (int i = 0; i < suggestions.Names.Count; i++)
         {
             var row = new UiRect(plate.X + pad, plate.Y + pad + i * rowH, plate.Width - pad * 2f, rowH);
-            DrawSuggestion(canvas, suggestions.Names[i], i == suggestions.Selected, row, px);
+            DrawSuggestion(canvas, suggestions.Prefix + suggestions.Names[i], i == suggestions.Selected, row, px);
         }
     }
 
     /// <summary>
-    /// One name of the drop-down in <paramref name="r"/>: <c>@</c> and the name, then <see cref="OnlineTag"/> in the monospace font (every name offered
-    /// is a held seat, <see cref="ChatPings.HeldSeats"/>), on a filled and rimmed row when <paramref name="selected"/>.
+    /// One name of the drop-down in <paramref name="r"/>: <paramref name="label"/>, then <see cref="OnlineTag"/> in the monospace font (every name
+    /// offered is a held seat, <see cref="ChatPings.HeldSeats"/>), on a filled and rimmed row when <paramref name="selected"/>.
     /// </summary>
-    static void DrawSuggestion(KitCanvas canvas, string name, bool selected, UiRect r, float px)
+    static void DrawSuggestion(KitCanvas canvas, string label, bool selected, UiRect r, float px)
     {
         var renderer = canvas.Renderer;
         var tokens = canvas.Tokens;
@@ -909,7 +910,7 @@ internal sealed class MeitouChatPanel
         string tag = OnlineTag();
         float tagW = renderer.MeasureMonoText(tag, px);
         float y = r.Y + (r.Height - renderer.LineHeight(px)) * 0.5f;
-        string text = renderer.FitText("@" + name, r.Width - inset * 2f - tagW, px);
+        string text = renderer.FitText(label, r.Width - inset * 2f - tagW, px);
         float nameW = renderer.DrawText(text, r.X + inset, y, px, selected ? tokens.PaperLight : tokens.GreyedBright);
 
         renderer.DrawMonoText(tag, r.X + inset + nameW, y, px, ChatRows.Ink(ChatInk.Time));

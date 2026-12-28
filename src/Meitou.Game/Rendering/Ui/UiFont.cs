@@ -838,9 +838,9 @@ internal sealed unsafe class UiFont : IDisposable
 
     /// <summary>
     /// The colour a colour glyph (<see cref="Glyph.Colour"/>) is drawn with in text of <paramref name="text"/>: its own colours at the text's
-    /// opacity, except under a dark text colour (a shadow or an outline drawn behind the text), whose silhouette it is drawn as.
+    /// opacity, or <paramref name="text"/> itself when <paramref name="shadow"/> is set (a drop shadow drawn behind the text).
     /// </summary>
-    public static Vector4 ColourGlyphTint(Vector4 text) => MathF.Max(text.X, MathF.Max(text.Y, text.Z)) < 0.25f ? text : new(1, 1, 1, text.W);
+    public static Vector4 ColourGlyphTint(Vector4 text, bool shadow = false) => shadow ? text : new(1, 1, 1, text.W);
 
     /// <summary>
     /// Frees the FreeType sizes and the GPU textures.

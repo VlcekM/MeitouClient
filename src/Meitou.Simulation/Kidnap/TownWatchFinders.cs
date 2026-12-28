@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation.Aggro;
@@ -36,7 +35,36 @@ internal sealed class TownWatchFinders(PopulationData data)
     /// <summary>
     /// The function key of each BUILDING record the ransack finder weighed (<see cref="FunctionKeyOf"/>); derived from the data, not hashed.
     /// </summary>
-    readonly ConcurrentDictionary<string, int> _functionKeys = new(StringComparer.Ordinal);
+    readonly Dictionary<string, int> _functionKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Serializes the first ransack search for a town. Workers only read the published lists.
+    /// </summary>
+    readonly Lock _houseLock = new();
+
+    /// <summary>
+    /// Standing houses of the placed towns the workers ransack this round.
+    /// </summary>
+    readonly Dictionary<int, List<(string Key, Vector3 At)>> _placedHouses = [];
+
+    /// <summary>
+    /// Outpost houses in registry order, replaced when a site changes, moves, or joins a different town.
+    /// </summary>
+    readonly Dictionary<int, List<(string Key, Vector3 At)>> _outpostHouses = [];
+
+    /// <summary>
+    /// The world and building layout represented by <see cref="_outpostHouses"/>.
+    /// </summary>
+    (long World, long Layout) _houseStamp;
+
+    /// <summary>
+    /// Resolves the senses and drops the previous round's placed houses before the workers look.
+    /// </summary>
+    internal void PrepareRound(World world)
+    {
+        Aggro(world);
+        _placedHouses.Clear();
+    }
 
     /// <summary>
     /// The shoo's stranger (goals 158 / 283): the stranger finder (<see cref="AiSystem.Stranger"/>, the one the states 108 / 141 ask) on the squad's
@@ -62,12 +90,18 @@ internal sealed class TownWatchFinders(PopulationData data)
     /// an attacker (<see cref="LockSystem.GateEntry"/>: bash it, row 123 / 290, or pass an unlocked one, row 122). Null: none, also when the squad's
     /// town has no house (the finder does not fall back to another town then).
     /// </summary>
-    public (string Key, Vector3 At, string? Door)? RansackTarget(World world, Squad squad, int slot, LockSystem? locks)
+    public (string Key, Vector3 At, string? Door)? RansackTarget(World world, Squad squad, int slot, LockSystem? locks) =>
+        FindTarget(world, squad, slot, locks, readOnly: false);
+
+    /// <summary>
+    /// The ransack search, sharing the town's houses during a server's read-only proposals.
+    /// </summary>
+    internal (string Key, Vector3 At, string? Door)? FindTarget(World world, Squad squad, int slot, LockSystem? locks, bool readOnly)
     {
         var town = SquadTown(world, squad, slot);
         if (town.IsNone) return null;
 
-        var rooms = WaysIn(world, slot, Houses(world, town), locks);
+        var rooms = WaysIn(world, slot, Houses(world, town, readOnly), locks);
         if (rooms.Count == 0) return null;
 
         var roll = Rng.Hash(world.Seed, (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick, RngPurpose.Slow, RansackSalt);
@@ -101,29 +135,70 @@ internal sealed class TownWatchFinders(PopulationData data)
     /// is not a WallBuilding; the mask's bits are the function keys the factory <c>FUN_14057cc70</c> files each building under). Complete and
     /// standing are an engine choice: the finder has no such test, and Meitou gives an unfinished or ruined building no doors.
     /// </summary>
-    List<(string Key, Vector3 At)> Houses(World world, CampaignTown town)
+    List<(string Key, Vector3 At)> Houses(World world, CampaignTown town, bool readOnly)
     {
-        var houses = new List<(string, Vector3)>();
-        if (town.Site >= 0)
+        // Engine choice: a nest's huts are left out. A house of no outpost has the number 0 too, so it must not be compared.
+        if (town.Site < 0) return town.PlayerTown > 0 ? OutpostHouses(world, town.PlayerTown) : [];
+        if (!readOnly) return PlacedHouses(world, town.Site);
+
+        lock (_houseLock)
         {
-            foreach (var x in data.Sites[town.Site].Buildings)
-            {
-                if (IsHouse(x) && !world.Fixtures.IsDestroyed(x)) houses.Add((x.Key, x.Position));
-            }
+            if (_placedHouses.TryGetValue(town.Site, out var houses)) return houses;
+
+            houses = PlacedHouses(world, town.Site);
+            _placedHouses.Add(town.Site, houses);
 
             return houses;
         }
+    }
 
-        // Engine choice: a nest's huts are left out. A house of no outpost has the number 0 too, so it must not be compared.
-        if (town.PlayerTown <= 0) return houses;
-
-        foreach (var site in world.Buildings.All)
+    /// <summary>
+    /// The placed town's houses still standing, in the town's building order.
+    /// </summary>
+    List<(string Key, Vector3 At)> PlacedHouses(World world, int site)
+    {
+        var houses = new List<(string, Vector3)>();
+        foreach (var x in data.Sites[site].Buildings)
         {
-            if (!site.Complete || site.Destroyed || FunctionKeyOf(site.Record) != Construction.TownRefit.Shell) continue;
-            if (site.Town == town.PlayerTown) houses.Add((site.Id, site.Position));
+            if (IsHouse(x) && !world.Fixtures.IsDestroyed(x)) houses.Add((x.Key, x.Position));
         }
 
         return houses;
+    }
+
+    /// <summary>
+    /// All squads ransacking an outpost see the same houses. Each member still plans its own way in and rolls its own target.
+    /// </summary>
+    List<(string Key, Vector3 At)> OutpostHouses(World world, int number)
+    {
+        lock (_houseLock)
+        {
+            var stamp = (world.Epoch, world.Buildings.LayoutRevision);
+            if (_houseStamp != stamp)
+            {
+                IndexHouses(world);
+                _houseStamp = stamp;
+            }
+
+            return _outpostHouses.GetValueOrDefault(number) ?? [];
+        }
+    }
+
+    /// <summary>
+    /// Indexes standing, completed shells under their own town handle.
+    /// </summary>
+    void IndexHouses(World world)
+    {
+        _outpostHouses.Clear();
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Town <= 0 || !site.Complete || site.Destroyed) continue;
+            if (FunctionKeyOf(site.Record) != Construction.TownRefit.Shell) continue;
+
+            if (!_outpostHouses.TryGetValue(site.Town, out var houses)) _outpostHouses.Add(site.Town, houses = []);
+
+            houses.Add((site.Id, site.Position));
+        }
     }
 
     /// <summary>
@@ -141,7 +216,10 @@ internal sealed class TownWatchFinders(PopulationData data)
         if (_functionKeys.TryGetValue(record, out int key)) return key;
 
         var building = data.Db.Find(record) is { Type: Data.Fcs.FcsRecordType.Building } r ? BuildingBuildData.From(r) : null;
-        return _functionKeys.GetOrAdd(record, Construction.ConstructionSystem.FunctionKey(data.Db, building, record));
+        key = Construction.ConstructionSystem.FunctionKey(data.Db, building, record);
+        _functionKeys.Add(record, key);
+
+        return key;
     }
 
     /// <summary>

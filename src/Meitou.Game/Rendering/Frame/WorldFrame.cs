@@ -33,9 +33,9 @@ static partial class WorldFrame
     #region Scene loading
 
     /// <summary>
-    /// Heightmap step of the whole-world height grid behind the loaded region (2049² samples, 144 units apart).
+    /// Heightmap step of the whole-world height grid behind the loaded region (4097² samples, 72 units apart).
     /// </summary>
-    public const int CoarseStep = 8;
+    public const int CoarseStep = 4;
 
     /// <summary>
     /// How long <see cref="WorldGpu.Areas"/> holds its highest count before it may fall.
@@ -506,6 +506,11 @@ static partial class WorldFrame
         LargeFoliageRangeSlider = "Large foliage range (F6 Meitou)",
         ImpostorDistanceSlider = "Impostor distance (F7 Meitou)",
         LargeImpostorDistanceSlider = "Large impostor distance (F7 Meitou)",
+        ImpostorVegetationSwitch = "Impostor vegetation",
+        ImpostorRocksSwitch = "Impostor rocks",
+        ImpostorRuinsSwitch = "Impostor ruins",
+        ImpostorDebrisSwitch = "Impostor debris",
+        ImpostorResourcesSwitch = "Impostor resources",
         MediumFoliageRangeSlider = "Medium foliage range",
         SmallFoliageRangeSlider = "Small foliage range",
         GrassDistanceSlider = "Grass draw distance x",
@@ -1385,6 +1390,7 @@ static partial class WorldFrame
         {
             toggles.Add(GrassCover(farGrass));
             toggles.Add(NearTreeFade(farGrass));
+            AddImpostorGroupToggles(toggles, farGrass);
         }
         if (g.Surfaces is { } wetWorld)
         {
@@ -1458,6 +1464,24 @@ static partial class WorldFrame
 
         // The traced sun shadows' grass, a plain on / off row; it acts while the sun is traced.
         toggles.Add(new Toggle(TracedGrassSwitch, () => post.Options.TracedGrass, v => post.Options.TracedGrass = v));
+    }
+
+    /// <summary>
+    /// Per-group impostor toggles (<see cref="Impostors.ImpostorGroup"/>), plain on / off rows; they act while Far impostors is on.
+    /// </summary>
+    internal static void AddImpostorGroupToggles(List<Toggle> toggles, FoliageRenderer foliage)
+    {
+        var groups = foliage.ImpostorGroups;
+        var rows = new[]
+        {
+            (ImpostorVegetationSwitch, Impostors.ImpostorGroup.Vegetation),
+            (ImpostorRocksSwitch, Impostors.ImpostorGroup.Rocks),
+            (ImpostorRuinsSwitch, Impostors.ImpostorGroup.Ruins),
+            (ImpostorDebrisSwitch, Impostors.ImpostorGroup.Debris),
+            (ImpostorResourcesSwitch, Impostors.ImpostorGroup.Resources),
+        };
+        foreach (var (label, group) in rows)
+            toggles.Add(new Toggle(label, () => groups.Enabled(group), v => groups.SetEnabled(group, v)));
     }
 
     /// <summary>

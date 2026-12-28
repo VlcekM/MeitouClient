@@ -326,23 +326,39 @@ sealed class LevelFogWindow(PlayerInterface player, LevelEditorPanel panel)
                 Choose(int.Parse(e.Text, CultureInfo.InvariantCulture));
                 break;
             case (AddButton, _):
-                Choose(fog.Add(TypeOrder[_type]));
-                player.FaithfulScreens.SetScroll(Screen, List, float.MaxValue);   // the new one is the last: the list keeps the offset in its range
+                RecordFogEdit(fog, () =>
+                {
+                    Choose(fog.Add(TypeOrder[_type]));
+                    player.FaithfulScreens.SetScroll(Screen, List, float.MaxValue);   // the new one is the last: the list keeps the offset in its range
+                });
                 break;
             case (RemoveButton, _) when _chosen is { } index && Chosen is not null:
-                Choose(null);
-                fog.Remove(index);
+                RecordFogEdit(fog, () =>
+                {
+                    Choose(null);
+                    fog.Remove(index);
+                });
                 break;
             case (HandleButton, _) when Chosen is { } volume:
                 Take((_handle + 1) % LevelEditorFog.Handles(volume.Type));
                 break;
             case (NameBox, NameSubmit) when Chosen is { } named:
-                fog.Set(_chosen!.Value, named with { Name = e.Text });
+                RecordFogEdit(fog, () => fog.Set(_chosen!.Value, named with { Name = e.Text }));
                 break;
             case (_, "scroll") or (_, ValueSubmit):
                 ValueAction(fog, e);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Runs a fog volume edit and records the before/after volume list in <see cref="LevelEditorPanel.History"/>.
+    /// </summary>
+    void RecordFogEdit(LevelEditorFog fog, Action edit, bool merge = false)
+    {
+        IReadOnlyList<FogFeature> before = [.. fog.Volumes];
+        edit();
+        panel.History.RecordFogChanged(before, [.. fog.Volumes], merge);
     }
 
     /// <summary>
@@ -360,7 +376,7 @@ sealed class LevelFogWindow(PlayerInterface player, LevelEditorPanel panel)
         if (!slider && !float.TryParse(e.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out to)) return;
         if (!float.IsFinite(to)) return;
 
-        fog.Set(_chosen!.Value, value.With(volume, Math.Clamp(to, value.Min, value.Max)));
+        RecordFogEdit(fog, () => fog.Set(_chosen!.Value, value.With(volume, Math.Clamp(to, value.Min, value.Max))), merge: slider);
     }
 
     /// <summary>

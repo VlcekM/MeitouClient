@@ -72,7 +72,8 @@ public sealed partial class PostProcess
             return;
         }
 
-        Sized(ref _terrainResolve, InternalFormat.Rgba32F, "post terrain resolve");
+        var resolveFormat = Terrain.GroundRelief.DisplaceActive ? InternalFormat.Rgba32F : InternalFormat.R32F;
+        Sized(ref _terrainResolve, resolveFormat, "post terrain resolve");
         if (GroundSideWanted)
             Sized(ref _groundSide, (_width + 1) / 2, (_height + 1) / 2, InternalFormat.R16F, "post ground side", storage: true);
         else ReleaseGroundSide();
@@ -99,8 +100,10 @@ public sealed partial class PostProcess
         (prepass, colour, reliefTargets, inputs) = (null!, null!, null, default);
         if (!TerrainResolve || _sceneColour is not { } sceneColour || _sceneDepth is not { } sceneDepth) return false;
 
-        var held = Sized(ref _terrainResolve, InternalFormat.Rgba32F, "post terrain resolve");
-        inputs = new TerrainResolveIndices(Bound(ref _terrainResolveBound, held), Bound(ref _terrainDepthBound, sceneDepth), 0, 0);
+        bool depthOnly = !Terrain.GroundRelief.DisplaceActive;
+        var held = Sized(ref _terrainResolve, depthOnly ? InternalFormat.R32F : InternalFormat.Rgba32F, "post terrain resolve");
+        inputs = new TerrainResolveIndices(Bound(ref _terrainResolveBound, held), Bound(ref _terrainDepthBound, sceneDepth), 0, 0,
+            DepthOnly: depthOnly);
         if (GroundSideWanted && _groundSide is { } groundSide) inputs = inputs with { GroundSide = Bound(ref _groundSideBound, groundSide) };
         prepass = PassTargets.Of(held.Texture, sceneDepth.Texture);
         colour = PassTargets.Of(sceneColour.Texture, null, GiAlbedoTarget, TracedTermTarget).WithLampLight(_linearLight?.Current);
@@ -161,7 +164,7 @@ public sealed partial class PostProcess
         CloseSegment();
         var pass = _groundSidePass ??= new Gi.GroundSidePass(Gpu);
         pass.Run(GroundSideScene!, depth.Texture, terrain.Texture, output.Texture, _width, _height, output.Width, output.Height,
-            GroundSideFar, SceneToEye, _eyeNow);
+            GroundSideFar, SceneToEye, _eyeNow, depthOnly: terrain.Format == InternalFormat.R32F);
         CloseSegment();
     }
 
@@ -191,7 +194,7 @@ public sealed partial class PostProcess
     /// </summary>
     Target2D Sized(ref Target2D? target, int width, int height, InternalFormat format, string name, bool storage = false)
     {
-        if (target is not null && target.Width == width && target.Height == height) return target;
+        if (target is not null && target.Width == width && target.Height == height && target.Format == format) return target;
 
         target?.Texture.Dispose();   // released after the frames in flight
         using var batch = Gpu.Uploads.Begin();
@@ -220,4 +223,5 @@ public sealed partial class PostProcess
 /// The bindless indices the terrain's resolve reads (<see cref="IWorldPostChain.TerrainResolveTargets"/>): the prepass's target, the scene's depth, the
 /// relief pass's two targets (0 without the pass) and the ground side's distances (0 without them; <see cref="PostProcess.RunGroundSide"/>).
 /// </summary>
-internal readonly record struct TerrainResolveIndices(uint G, uint Depth, uint ReliefA, uint ReliefB, uint GroundSide = 0);
+internal readonly record struct TerrainResolveIndices(uint G, uint Depth, uint ReliefA, uint ReliefB, uint GroundSide = 0,
+    bool DepthOnly = false);

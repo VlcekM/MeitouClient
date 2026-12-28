@@ -63,6 +63,9 @@ static class LampShadowShaders
         float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
         // The lamps' model lampLight is called with (LampShaders' lampModel): the game's lamps, or linear and tuned.
         vec4 lampKernelModel() { return vec4(uLampNorm, uLampLinear > 0.0 ? 1.0 : 0.0, uLampLinear, 0.0); }
+        vec3 lampFilletFace = vec3(0.0), lampFilletGround = vec3(0.0);
+        float lampFilletShare = 0.0;
+        #define LAMP_FACE_SHARE(l) (dot(lampFilletFace, lampFilletFace) > 0.5 ? lampBandFace(lampFilletFace, lampFilletGround, l, lampFilletShare) : 1.0)
         // The surface target's bits of a receiver: a fragment the resolve lights (bit 8), or a character (bit 19, AtmosphereShaders' kenshiLight).
         #define LAMP_RECEIVER 524544u
         // Hair: bit 21 of what is no character receiver and no metal (CharacterShaders). Grass and foliage: bit 22 of the same (kenshiLight).
@@ -183,7 +186,7 @@ static class LampShadowShaders
         // the source itself is left out; another lamp's housing and mast by distance.
         float lampSkipOf(int lamp, uint emitter)
         {
-            return emitter != 0u ? max({{LampTiles.EmitterSources.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}} * texelFetch(uLightData, ivec2(5, lamp), 0).x, 1.0) : LAMP_NEAR_SKIP;
+            return emitter != 0u ? max({{LampTiles.EmitterSources.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}} * texelFetch(uLightData, ivec2(5, lamp), 0).x, 0.5) : LAMP_NEAR_SKIP;
         }
         // The receiver is a character (bit 19): its rays leave as the traced sun's do on a body.
         bool lampBody = false;
@@ -273,9 +276,10 @@ static class LampShadowShaders
             lampTaken = 1.0 - left;
             return nearest > 0.0 ? max(nearest, 1e-3) : 0.0;
         }
-        // The drawn triangle's plane from the depth (the neighbours of the smaller step), facing like n: the ray leaves off it, not off the normal map's bumps, whose
-        // pixel-to-pixel turns moved the origins and frayed the shadows' edges.
-        vec3 lampPlane(ivec2 px, vec3 at, vec3 n)
+        // The drawn triangle's plane from the depth (the neighbours of the smaller step), facing like n (or towards the eye on a ground-blend fillet,
+        // whose stored shading normal tilts up toward the ground): the ray leaves off it, not off the normal map's bumps, whose pixel-to-pixel turns
+        // moved the origins and frayed the shadows' edges.
+        vec3 lampPlane(ivec2 px, vec3 at, vec3 n, bool fillet)
         {
             vec3 q[4];
             ivec2 o[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
@@ -290,7 +294,7 @@ static class LampShadowShaders
             float len = length(g);
             if (!(len > 1e-8)) return n;
             g /= len;
-            return dot(g, n) < 0.0 ? -g : g;
+            return dot(g, fillet ? uGiEye - at : n) < 0.0 ? -g : g;
         }
         """;
 
@@ -327,7 +331,11 @@ static class LampShadowShaders
             vec3 world = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             vec3 diffuse = vec3(0.0), specular = vec3(0.0), v = normalize(uGiEye - world);
-            rankPlane = lampPlant ? n : lampPlane(px, world, n);
+            bool fillet = (surface.w & (2147483648u | 524288u)) == 2147483648u;
+            rankPlane = lampPlant ? n : lampPlane(px, world, n, fillet);
+            lampFilletFace = fillet ? rankPlane : vec3(0.0);
+            lampFilletGround = n;
+            lampFilletShare = fillet ? float(surface.z >> 24) / 255.0 : 0.0;
             lampModel = lampKernelModel();
             lampLight(world, n, v, 1.0, 1.0, diffuse, specular);
             // No lamp lights it (turned away from them all, or out of their reach): no receiver either. Read as unblocked, a caster's side turned from the lamp lit the
@@ -769,7 +777,11 @@ static class LampShadowShaders
                     lampGrass = length(lp.xyz - uGiEye) < uRayMask.y + lp.w;
                     vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
                     vec3 diffuse = vec3(0.0), specular = vec3(0.0);
-                    rankPlane = lampPlant ? n : lampPlane(px, world, n);
+                    bool fillet = (surface.w & (2147483648u | 524288u)) == 2147483648u;
+                    rankPlane = lampPlant ? n : lampPlane(px, world, n, fillet);
+                    lampFilletFace = fillet ? rankPlane : vec3(0.0);
+                    lampFilletGround = n;
+                    lampFilletShare = fillet ? float(surface.z >> 24) / 255.0 : 0.0;
                     lampModel = lampKernelModel();
                     lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
                     if (dot(oneLight, vec3(1.0)) > 0.0)
@@ -873,7 +885,7 @@ static class LampShadowShaders
     static string RoundLight(bool half) => Shared(true, half) + $$"""
         bool lampBody = false, lampHair = false;
         // The drawn triangle's plane from the depth, as the rays' kernel's (BlockerRays).
-        vec3 lampPlane(ivec2 px, vec3 at, vec3 n)
+        vec3 lampPlane(ivec2 px, vec3 at, vec3 n, bool fillet)
         {
             vec3 q[4];
             ivec2 o[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
@@ -888,7 +900,7 @@ static class LampShadowShaders
             float len = length(g);
             if (!(len > 1e-8)) return n;
             g /= len;
-            return dot(g, n) < 0.0 ? -g : g;
+            return dot(g, fillet ? uGiEye - at : n) < 0.0 ? -g : g;
         }
         void main()
         {
@@ -948,7 +960,11 @@ static class LampShadowShaders
                     {
                         world = positionAt(px, z);
                         n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-                        rankPlane = kind == 3u ? n : lampPlane(px, world, n);
+                        bool fillet = (surface.w & (2147483648u | 524288u)) == 2147483648u;
+                        rankPlane = kind == 3u ? n : lampPlane(px, world, n, fillet);
+                        lampFilletFace = fillet ? rankPlane : vec3(0.0);
+                        lampFilletGround = n;
+                        lampFilletShare = fillet ? float(surface.z >> 24) / 255.0 : 0.0;
                         // The lamp's specular as the fragment took it; skin stores no gloss (a middling one, its lamps' shares alone are read), while non-skin
                         // characters pack their gloss and metal specular colour so metallic highlights are rebuilt in their own hue.
                         float gloss = lampGlossOf(surface);
@@ -1144,7 +1160,8 @@ static class LampShadowShaders
             {
                 vec3 world = positionAt(px, z);
                 vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-                vec3 plane = lampPlane(px, world, n);
+                bool fillet = (surface.w & (2147483648u | 524288u)) == 2147483648u;
+                vec3 plane = lampPlane(px, world, n, fillet);
                 vec4 p = texelFetch(uLightData, ivec2(0, lamp), 0);
                 vec3 toLamp = p.xyz - world;
                 float d = length(toLamp);

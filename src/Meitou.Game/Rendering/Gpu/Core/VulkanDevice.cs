@@ -845,6 +845,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// take the monitor exclusively (<see cref="VulkanPresenter"/>).
     /// </summary>
     public bool HasFullScreenExclusive { get; private set; }
+    /// <summary>
+    /// VK_EXT_hdr_metadata is on (with a surface): the swapchain and AMD's frame-generation layer can pass HDR10 mastering luminance bounds.
+    /// </summary>
+    public bool HasHdrMetadata { get; private set; }
     // What the native renderer API needs (docs/renderer-native.md 1, owner decision 1): enabled when present; GpuFeatures refuses to
     // start without the required ones.
     /// <summary>
@@ -1028,7 +1032,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             throw new ArgumentOutOfRangeException(nameof(o), "FramesInFlight must be 2..3");
         }
 
-        RequireMacLoader();
+        RequireLoader();
         var d = new VulkanDevice(o);
 
         try
@@ -1044,20 +1048,23 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
-    /// Reports a missing macOS loader before either GLFW or Silk.NET tries to use Vulkan. A probe releases its own library reference.
+    /// Reports a missing Vulkan loader before either GLFW or Silk.NET tries to use Vulkan: a graphics driver brings it on Windows. A probe releases
+    /// its own library reference.
     /// </summary>
-    internal static void RequireMacLoader()
+    internal static void RequireLoader()
     {
-        if (!OperatingSystem.IsMacOS()) return;
+        string name = OperatingSystem.IsMacOS() ? "libvulkan.1.dylib" : OperatingSystem.IsWindows() ? "vulkan-1.dll" : "libvulkan.so.1";
 
-        // macOS finds this loader through DYLD_LIBRARY_PATH, which SIP-restricted launchers (nohup among them) can strip. Check before GLFW
-        // turns a missing loader into its generic "doesn't support Vulkan" error, or Silk.NET fails deeper in startup.
-        if (NativeLibrary.TryLoad("libvulkan.1.dylib", out nint library))
+        // Check before GLFW turns a missing loader into its generic "doesn't support Vulkan" error, or Silk.NET fails deeper in startup.
+        if (NativeLibrary.TryLoad(name, out nint library))
         {
             NativeLibrary.Free(library);
             return;
         }
 
+        if (!OperatingSystem.IsMacOS()) throw new NoUsableGpuException($"The Vulkan loader ({name}) was not found; install or update the GPU driver");
+
+        // macOS finds this loader through DYLD_LIBRARY_PATH, which SIP-restricted launchers (nohup among them) can strip.
         throw new MoltenVkMissingException("The Vulkan loader (libvulkan.1.dylib) was not found.",
             " If both are installed, start through the Meitou launcher or set DYLD_LIBRARY_PATH to their folder (/usr/local/lib on Intel, "
             + "/opt/homebrew/lib on Apple silicon). Restricted launchers such as nohup can strip that variable. "
@@ -1181,9 +1188,9 @@ public sealed unsafe class VulkanDevice : IDisposable
         bool layerSettings = ValidationEnabled && (_options.SyncValidation || _options.GpuValidation)
             && InstanceExtensionAvailable("VK_EXT_layer_settings", ValidationLayer);
 
-        // A loader without a driver offers no surface either: named as that, not as the extension missing from the ones asked for.
-        if (OperatingSystem.IsMacOS() && _options.CreateSurface is not null && !InstanceExtensionAvailable("VK_KHR_surface"))
-            throw new MoltenVkMissingException(NoMacDriver);
+        // A loader without a driver offers no surface either (Observed on macOS and Windows): named as that, not as the extension missing from the
+        // ones asked for.
+        if (_options.CreateSurface is not null && !InstanceExtensionAvailable("VK_KHR_surface")) throw NoDriver("it offers no VK_KHR_surface");
 
         // Opt in when the Mac loader advertises portability enumeration; requesting it from a loader without it fails instance creation.
         var extensions = VulkanInstanceExtensions.Select(_options, OperatingSystem.IsMacOS(), OperatingSystem.IsWindows(), debugExt,
@@ -1304,12 +1311,18 @@ public sealed unsafe class VulkanDevice : IDisposable
             VulkanException.Check(r, "vkCreateInstance");
             return;
         }
-        if (OperatingSystem.IsMacOS()) throw new MoltenVkMissingException(NoMacDriver);
-
-        const string message = "vkCreateInstance failed: ErrorIncompatibleDriver (the Vulkan loader found no graphics driver that accepts a "
-            + "Vulkan 1.3 instance; install or reinstall the GPU driver)";
-        throw new VulkanException(message, r);
+        throw NoDriver("vkCreateInstance failed: ErrorIncompatibleDriver");
     }
+
+    /// <summary>
+    /// What a loader without a driver it can use throws, so the player is told of the driver (<c>Program.ExplainNoGpu</c>) and not shown a crash;
+    /// <paramref name="sign"/> is how it showed.
+    /// </summary>
+    static VulkanException NoDriver(string sign) =>
+        OperatingSystem.IsMacOS()
+            ? new MoltenVkMissingException(NoMacDriver)
+            : new NoUsableGpuException($"The Vulkan loader found no graphics driver that accepts a Vulkan 1.3 instance ({sign}); "
+                + "install or reinstall the GPU driver");
 
     /// <summary>
     /// The validation messenger: warnings and errors reach <see cref="DebugCallback"/>.
@@ -1399,23 +1412,32 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
-    /// The instance's physical devices in the driver's order; throws when there are none.
+    /// The instance's physical devices in the driver's order; throws when there are none. They are asked for at once and again with more room while
+    /// the answer is Incomplete: a number asked for first need not hold for the second question.
     /// </summary>
     PhysicalDevice[] PhysicalDevices()
     {
-        uint n = 0;
-        Vk.EnumeratePhysicalDevices(Instance, &n, null);
-
-        if (n == 0) throw new NoUsableGpuException([]);
-
-        var devices = new PhysicalDevice[n];
-
-        fixed (PhysicalDevice* pd = devices)
+        var devices = new PhysicalDevice[16];
+        while (true)
         {
-            Vk.EnumeratePhysicalDevices(Instance, &n, pd);
-        }
+            uint n = (uint)devices.Length;
+            Result result;
+            fixed (PhysicalDevice* pd = devices)
+            {
+                result = Vk.EnumeratePhysicalDevices(Instance, &n, pd);
+            }
 
-        return devices;
+            if (result == Result.Incomplete && n == devices.Length)
+            {
+                devices = new PhysicalDevice[devices.Length * 2];
+                continue;
+            }
+
+            if (result is not (Result.Success or Result.Incomplete)) throw new NoUsableGpuException($"vkEnumeratePhysicalDevices failed: {result}");
+            if (n == 0) throw new NoUsableGpuException([]);
+
+            return devices[..(int)n];
+        }
     }
 
     /// <summary>
@@ -1676,6 +1698,8 @@ public sealed unsafe class VulkanDevice : IDisposable
         upscaler.AddExtensions(names);
         HasFullScreenExclusive = HasSwapchain && _surfaceCapabilities2 && have.Contains("VK_EXT_full_screen_exclusive");
         if (HasFullScreenExclusive) names.Add("VK_EXT_full_screen_exclusive");
+        HasHdrMetadata = HasSwapchain && have.Contains("VK_EXT_hdr_metadata");
+        if (HasHdrMetadata) names.Add("VK_EXT_hdr_metadata");
         var fams = PickQueueFamilies(pd);
         f2.PNext = chain;
         var (graphicsQueues, computeQueues) = CreateDevice(pd, &f2, names, fams);

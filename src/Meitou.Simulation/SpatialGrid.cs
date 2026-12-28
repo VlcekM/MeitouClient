@@ -388,7 +388,7 @@ public sealed class SpatialGrid
     /// <summary>
     /// The centre and squared radius of a <see cref="QueryWithin"/>.
     /// </summary>
-    readonly record struct Disc(float X, float Z, float Radius2);
+    internal readonly record struct Disc(float X, float Z, float Radius2);
 
     /// <summary>
     /// The entries of column <paramref name="cx"/> in the rows of <paramref name="cells"/>, as runs in visiting order. The cells of one
@@ -441,7 +441,7 @@ public sealed class SpatialGrid
         {
             int count = Math.Min(ColumnBits.Word, run.To - at);
 
-            for (ulong hits = Within(at, count, disc); hits != 0; hits &= hits - 1)
+            for (ulong hits = Within(_x, _z, at, count, disc); hits != 0; hits &= hits - 1)
                 visit(_slots[at + BitOperations.TrailingZeroCount(hits)], ref state);
         }
     }
@@ -456,7 +456,7 @@ public sealed class SpatialGrid
         {
             int count = Math.Min(ColumnBits.Word, run.To - at);
 
-            for (ulong hits = Within(at, count, disc); hits != 0; hits &= hits - 1)
+            for (ulong hits = Within(_x, _z, at, count, disc); hits != 0; hits &= hits - 1)
                 if (!visit(_slots[at + BitOperations.TrailingZeroCount(hits)], ref state)) return false;
         }
 
@@ -465,18 +465,29 @@ public sealed class SpatialGrid
 
     /// <summary>
     /// The mask of the <paramref name="count"/> entries from <paramref name="at"/> (at most <see cref="ColumnBits.Word"/>) that are not beyond
-    /// <paramref name="disc"/>: bit i is entry <paramref name="at"/> + i. Eight entries a step where the CPU has 256-bit vectors, four with
+    /// <paramref name="disc"/>: bit i is entry <paramref name="at"/> + i. Sixteen entries a step with 512-bit vectors, eight with 256-bit, four with
     /// 128-bit ones (ARM64), one at a time for the rest; each lane does the scalar test's subtractions, multiplications, addition and
     /// compare in its order (no fused multiply-add), so the mask is the same on every CPU.
     /// </summary>
-    ulong Within(int at, int count, Disc disc)
+    internal static ulong Within(float[] xs, float[] zs, int at, int count, Disc disc)
     {
         ulong beyond = 0;
         int i = 0;
-        ref float x = ref MemoryMarshal.GetArrayDataReference(_x);
-        ref float z = ref MemoryMarshal.GetArrayDataReference(_z);
+        ref float x = ref MemoryMarshal.GetArrayDataReference(xs);
+        ref float z = ref MemoryMarshal.GetArrayDataReference(zs);
 
-        // The same test at two widths: a platform split.
+        // The same test at three widths: a platform split. Short runs still use the narrower vectors.
+        if (Vector512.IsHardwareAccelerated && count >= Vector512<float>.Count)
+        {
+            var (cx, cz, r2) = (Vector512.Create(disc.X), Vector512.Create(disc.Z), Vector512.Create(disc.Radius2));
+            for (; i + Vector512<float>.Count <= count; i += Vector512<float>.Count)
+            {
+                var dx = Vector512.LoadUnsafe(ref x, (nuint)(at + i)) - cx;
+                var dz = Vector512.LoadUnsafe(ref z, (nuint)(at + i)) - cz;
+                beyond |= Vector512.GreaterThan(dx * dx + dz * dz, r2).ExtractMostSignificantBits() << i;
+            }
+        }
+
         if (Vector256.IsHardwareAccelerated)
         {
             var (cx, cz, r2) = (Vector256.Create(disc.X), Vector256.Create(disc.Z), Vector256.Create(disc.Radius2));
@@ -499,7 +510,7 @@ public sealed class SpatialGrid
         }
 
         for (; i < count; i++)
-            if (Beyond(_x[at + i], _z[at + i], disc)) beyond |= 1UL << i;
+            if (Beyond(xs[at + i], zs[at + i], disc)) beyond |= 1UL << i;
 
         return ~beyond & ColumnBits.Low(count);
     }

@@ -84,7 +84,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// The read-only commands of those groups, which <see cref="Audit"/> does not record.
     /// </summary>
-    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings", "clans", "coalitions", "looks"];
+    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings", "clans", "coalitions", "looks", "raids", "raidcatalog"];
 
     /// <summary>
     /// Records a cheat or world edit that was carried out (the web console's history, docs/dedicated-server.md "History"); null: none.
@@ -147,7 +147,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         if (TryCheat(cmd, args, out string cheated))
         {
             bool failed = cheated.StartsWith("error", StringComparison.Ordinal) || cheated.StartsWith("usage", StringComparison.Ordinal);
-            if (!failed && !Queries.Contains(cmd) && host.LocalWorld is { } world) Audit?.Invoke(world, trimmed);
+            bool preview = cmd == "raidcleanup" && args.Contains("--dry-run");
+            if (!failed && !preview && !Queries.Contains(cmd) && host.LocalWorld is { } world) Audit?.Invoke(world, trimmed);
             reply(cheated);
             return;
         }

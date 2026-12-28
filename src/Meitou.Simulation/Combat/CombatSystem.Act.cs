@@ -347,12 +347,21 @@ public sealed partial class CombatSystem
         bool crawling = cold.Medical.Crawling;
         bool atTreatment = FirstAid.FirstAidSystem.AtTreatment(cold, (CharacterTask)next[i].Task);
         bool stood = s.Crawl && !crawling && !atTreatment && !s.Down && !cold.Medical.Incapacitated && !cold.Medical.Prone && cold.CarriedBy.IsNone;
-        if (stood)
+        bool rises = stood && cold.GetUpWait == GetUpWait.None;
+        if (rises)
         {
             cold.BodyEvents |= BodyEvents.StoodUp;
             BodyOrders.NoteEvent();
         }
-        float standClip = stood ? GetUpSeconds(world, i, cold, now) : 0;
+
+        // One a standing order stood has its 65 queued and gets up when that starts, unless an order cleared it since (BodyOrders.StandByOrder). The
+        // tick it stood on only shows the posture, so the animation has seen the wait.
+        if (!stood && cold.GetUpWait == GetUpWait.Due)
+        {
+            cold.GetUpWait = GetUpWait.None;
+            rises = !cold.Medical.Incapacitated && !cold.Medical.Prone && cold.CarriedBy.IsNone && Combat.BodyOrders.QueuesGetUp(cold);
+        }
+        float standClip = rises ? GetUpSeconds(world, i, cold, now) : 0;
         if (standClip > 0)
         {
             cold.GettingUpUntil = now + (int)MathF.Ceiling(standClip / dt);
@@ -365,6 +374,7 @@ public sealed partial class CombatSystem
         s.Down = cold.Medical.Incapacitated;
         if (s.Down)
         {
+            cold.GetUpWait = GetUpWait.None;
             cold.GettingUpUntil = 0;
             cold.StaggeredUntil = 0;
             s.AttackTech = -1;
@@ -434,11 +444,12 @@ public sealed partial class CombatSystem
         var table = world.Characters;
         var prev = table.Previous;
 
-        // Waking while sneaking it stays low (posture 1, docs/game/ragdolls.md "Staying low"); otherwise it stands. The serial pass gives the wake
-        // order (BodyOrders).
+        // Waking while sneaking it stays low (posture 1, docs/game/ragdolls.md "Staying low"); otherwise it stands, as an animal always does (the
+        // wake branch computes no posture for one, FUN_1405d00b0): staying low would leave it only the crippled repertoire, without the animals' own
+        // Staying close 289. The serial pass gives the wake order (BodyOrders).
         if (s.Down && !cold.Medical!.Incapacitated)
         {
-            cold.Medical.StayingLow = cold.Medical.WokenLow ?? Orders.Has(cold, CharacterOrders.Sneak);
+            cold.Medical.StayingLow = !CharacterFacts.Animal(cold) && (cold.Medical.WokenLow ?? Orders.Has(cold, CharacterOrders.Sneak));
             cold.Medical.WokenLow = null;
             cold.BodyEvents |= BodyEvents.Woke;
             BodyOrders.NoteEvent();
@@ -1589,10 +1600,14 @@ public sealed partial class CombatSystem
     int TimedSlots(World world, int target) => BossSlots(world, target) ?? Math.Clamp(AttackSlots, 1, MaxAttackSlots);
 
     /// <summary>
-    /// The attack slots the server gives <paramref name="target"/> as a boss; null for anyone else.
+    /// The attack slots the server gives <paramref name="target"/> as a boss; null for anyone else or when boss slots follow the game's normal
+    /// count (<c>0</c>).
     /// </summary>
     static int? BossSlots(World world, int target) =>
-        world.Settings.Server is { } server && world.IsNpcBoss(target) ? Math.Clamp(server.BossAttackSlots, 1, MaxAttackSlots) : null;
+        world.Settings.Server is { } server && world.IsNpcBoss(target)
+        && server.BossAttackSlotsFor(world.Players.Mode) is > 0 and int slots
+            ? Math.Clamp(slots, 1, MaxAttackSlots)
+            : null;
 
     /// <summary>
     /// Whether <paramref name="i"/> gets, or already holds, one of its target's attack slots (docs/game/combat.md "Attack slots and circling",

@@ -25,13 +25,21 @@ public static partial class SaveZoneBuilder
     /// resolves the targets: an entry whose target is no BUILDING (undefined, or a record of the zone file) is left out, as the original does not
     /// make it.
     /// </summary>
-    public static SaveZone? FromLevel(ZoneCoordinate zone, GameDatabase? levelZone, ZoneLevelInfo? info, GameDatabase gameData)
+    public static SaveZone? FromLevel(ZoneCoordinate zone, GameDatabase? levelZone, ZoneLevelInfo? info, GameDatabase gameData) =>
+        FromLevel(zone, levelZone, info, gameData, null);
+
+    /// <summary>
+    /// <see cref="FromLevel(ZoneCoordinate, GameDatabase, ZoneLevelInfo, GameDatabase)"/> with <paramref name="targets"/>, the BUILDINGs a replaced
+    /// town has in the level's places by instance id ("" for none; <see cref="TownSwaps"/>).
+    /// </summary>
+    public static SaveZone? FromLevel(ZoneCoordinate zone, GameDatabase? levelZone, ZoneLevelInfo? info, GameDatabase gameData,
+        IReadOnlyDictionary<string, string>? targets)
     {
         if (levelZone?.Find(WorldLevelData.BuildingListId) is not { } levelList) return null;
 
         var file = new SaveFile();
         var list = NewList();
-        var entries = new LevelEntries(file, list, Math.Max(info?.NextId ?? 0, 0));
+        var entries = new LevelEntries(file, list, Math.Max(info?.NextId ?? 0, 0), targets);
         entries.Slots.UnionWith(info?.Slots ?? []);
         entries.Add(levelZone, levelList, gameData);
         if (!list.Instances.Any(i => !i.IsRemoved)) return null;
@@ -52,14 +60,23 @@ public static partial class SaveZoneBuilder
     /// state whose handle slot a state of the file holds is written without its handle (the building is then named by its level handle, as one
     /// with no saved state is). Returns the instance ids of the buildings added.
     /// </summary>
-    public static IReadOnlyList<string> Complete(SaveZone zone, GameDatabase? levelZone, GameDatabase gameData)
+    public static IReadOnlyList<string> Complete(SaveZone zone, GameDatabase? levelZone, GameDatabase gameData) =>
+        Complete(zone, levelZone, gameData, null);
+
+    /// <summary>
+    /// <see cref="Complete(SaveZone, GameDatabase, GameDatabase)"/> with <paramref name="targets"/>, the BUILDINGs a replaced town has in the level's
+    /// places by instance id ("" for none; <see cref="TownSwaps"/>): an entry that names another goes with its state and is written afresh.
+    /// </summary>
+    public static IReadOnlyList<string> Complete(SaveZone zone, GameDatabase? levelZone, GameDatabase gameData,
+        IReadOnlyDictionary<string, string>? targets)
     {
         if (levelZone?.Find(WorldLevelData.BuildingListId) is not { } levelList) return [];
 
         var file = zone.File;
         var list = zone.BuildingList ?? NewList();
         int lastId = file.Records.Count == 0 ? Math.Max(file.Data.NextId, 0) : Math.Max(file.Data.NextId, file.Records.Max(r => r.Id));
-        var entries = new LevelEntries(file, list, lastId);
+        var entries = new LevelEntries(file, list, lastId, targets);
+        entries.DropSwapped(gameData);
         entries.KeepFile(zone.ContainerId);
         entries.Add(levelZone, levelList, gameData);
         if (entries.Added.Count == 0) return [];
@@ -86,8 +103,13 @@ public static partial class SaveZoneBuilder
     /// <summary>
     /// The level's entries going into one zone file's building list, with the states they add to the file.
     /// </summary>
-    sealed class LevelEntries(SaveFile file, FcsRecord list, int lastId)
+    sealed class LevelEntries(SaveFile file, FcsRecord list, int lastId, IReadOnlyDictionary<string, string>? targets)
     {
+        /// <summary>
+        /// The entries <see cref="DropSwapped"/> took out: written afresh whatever <see cref="Missing"/> says.
+        /// </summary>
+        readonly HashSet<string> _dropped = new(StringComparer.Ordinal);
+
         /// <summary>
         /// The instance ids the list named before <see cref="Add"/>: their entries stay as they are.
         /// </summary>
@@ -130,6 +152,59 @@ public static partial class SaveZoneBuilder
         public int TakeId() => ++LastId;
 
         /// <summary>
+        /// Takes out the entries that name another BUILDING than stands there now, with their states and inventories and the objects inside them:
+        /// each building's own entry is written afresh, a removal's with an empty target. One naming a BUILDING <paramref name="gameData"/> lacks
+        /// (a removed mod's) stays, so the mod's return brings it back.
+        /// </summary>
+        public void DropSwapped(GameDatabase gameData)
+        {
+            if (targets is null) return;
+
+            var old = list.Instances
+                .Where(i => targets.TryGetValue(i.Id, out string? now) && now != i.Target)
+                .Where(i => i.Target.Length == 0 || gameData.Find(i.Target) is not null)
+                .ToList();
+            if (old.Count == 0) return;
+
+            _dropped.UnionWith(old.Select(i => i.Id));
+            var states = file.Records
+                .Where(r => r.RecordType is FcsRecordType.GamestateBuilding or FcsRecordType.InventoryState)
+                .ToLookup(r => r.StringId, StringComparer.Ordinal);
+            IEnumerable<FcsRecord> StatesOf(FcsInstance i) => i.States.SelectMany(id => states[id]);
+
+            var houses = old
+                .SelectMany(StatesOf)
+                .Select(s => Hand.Read(s, "handle"))
+                .Where(h => !h.IsNull)
+                .Select(h => (h.C, h.I))
+                .ToHashSet();
+            bool Inside(FcsRecord s) => s.Bools.GetValueOrDefault("is inside building") && Hand.Read(s, "isInsideBuilding") is { IsNull: false } house
+                && houses.Contains((house.C, house.I));
+
+            old.AddRange(list.Instances.Where(i => !_dropped.Contains(i.Id) && StatesOf(i).Any(Inside)));
+            RemoveEntries(old, [.. old.SelectMany(StatesOf)]);
+        }
+
+        /// <summary>
+        /// Removes entries of the list with their states and the items of their inventories.
+        /// </summary>
+        void RemoveEntries(List<FcsInstance> entries, HashSet<FcsRecord> states)
+        {
+            foreach (var inventory in states.Where(s => s.RecordType == FcsRecordType.InventoryState))
+                SaveInventory.Replace(file, inventory, [], _ => "");
+
+            var gone = entries.ToHashSet();
+            list.Instances.RemoveAll(gone.Contains);
+            file.Records.RemoveAll(states.Contains);
+            file.InvalidateRecordNumberCache();
+        }
+
+        /// <summary>
+        /// The BUILDING of a level entry: the one a replaced town has there, else the level's; "" for a removal.
+        /// </summary>
+        string TargetOf(string id, GameInstance instance) => targets?.GetValueOrDefault(id) ?? instance.Target;
+
+        /// <summary>
         /// Notes what the file holds already: the list's entries, the records' ids and the slots of the building states in the zone's container.
         /// </summary>
         public void KeepFile(int container)
@@ -147,7 +222,7 @@ public static partial class SaveZoneBuilder
 
         /// <summary>
         /// Adds every level entry the list does not name: a removal as an empty-target entry, a building with its state; into a file the save
-        /// had, only the buildings <see cref="StandsAlone"/> passes.
+        /// had, only the buildings it is <see cref="Missing"/>.
         /// </summary>
         public void Add(GameDatabase levelZone, GameRecord levelList, GameDatabase gameData)
         {
@@ -160,15 +235,17 @@ public static partial class SaveZoneBuilder
             foreach (var (id, instance) in levelList.Instances)
             {
                 if (_listed.Contains(id)) continue;
-                if (_completing && !StandsAlone(levelZone, instance)) continue;
 
-                if (instance.IsCleared)
+                string target = TargetOf(id, instance);
+                if (_completing && !_dropped.Contains(id) && !Missing(levelZone, instance, target)) continue;
+
+                if (target.Length == 0)
                 {
                     list.Instances.Add(new FcsInstance { Id = id, Target = "" });
                     continue;
                 }
 
-                if (gameData.Find(instance.Target) is not { Type: FcsRecordType.Building } building) continue;
+                if (gameData.Find(target) is not { Type: FcsRecordType.Building } building) continue;
 
                 list.Instances.Add(Entry(levelZone, id, instance, building, handles));
                 Added.Add(id);
@@ -176,16 +253,17 @@ public static partial class SaveZoneBuilder
         }
 
         /// <summary>
-        /// Whether a level entry places a building that has a level state and stands inside no building.
+        /// Whether a file the save had lacks a level entry it should have: one of a building that stands inside no building and has a level state, or
+        /// that a swap made another (<paramref name="target"/>).
         /// </summary>
-        static bool StandsAlone(GameDatabase levelZone, GameInstance instance)
+        static bool Missing(GameDatabase levelZone, GameInstance instance, string target)
         {
-            if (instance.IsCleared) return false;
-
             var state = instance.States
                 .Select(levelZone.Find)
                 .FirstOrDefault(s => s?.Type == FcsRecordType.GamestateBuilding);
-            return state is not null && !state.GetBool("is inside building");
+            if (state?.GetBool("is inside building") == true) return false;
+
+            return target != instance.Target || state is not null && !instance.IsCleared;
         }
 
         /// <summary>
@@ -194,7 +272,7 @@ public static partial class SaveZoneBuilder
         /// </summary>
         FcsInstance Entry(GameDatabase levelZone, string id, GameInstance instance, GameRecord building, HashSet<(int I, int S)> handles)
         {
-            var entry = new FcsInstance { Id = id, Target = instance.Target, Position = instance.Position, Rotation = instance.Rotation };
+            var entry = new FcsInstance { Id = id, Target = building.StringId, Position = instance.Position, Rotation = instance.Rotation };
             string? stateId = null;
             foreach (var sid in instance.States.Distinct(StringComparer.Ordinal))
             {
@@ -203,7 +281,13 @@ public static partial class SaveZoneBuilder
                 else if (state?.Type == FcsRecordType.GamestateBuilding && stateId is null) stateId = sid;
             }
 
-            if (stateId is not null && _written.Add(stateId)) file.Records.Add(State(levelZone.Find(stateId)!, building, handles));
+            if (stateId is not null && _written.Add(stateId))
+            {
+                var record = State(levelZone.Find(stateId)!, building, handles);
+                if (building.StringId != instance.Target) record.Strings["name"] = building.Name;   // the level state has the other one's
+                file.Records.Add(record);
+            }
+
             if (stateId is not null) entry.States.Add(stateId);
             return entry;
         }

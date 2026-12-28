@@ -350,8 +350,8 @@ msgstr "Техника затенения окружения"
 msgid "Ambient occlusion type"
 msgstr "Тип затенения окружения"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "Изображение HDR10 для HDR-дисплея (сначала включите HDR в Windows). Не работает с генерацией кадров."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "Изображение HDR10 для HDR-дисплея (сначала включите HDR в Windows)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "Животное в клетке или на столбе дышит, оглядывается и ложится, когда его вырубают. В оригинальной игре оно стоит там неподвижно, так как позы клетки рассчитаны только на людей."
@@ -1217,6 +1217,12 @@ msgstr "1 игрок - {1}"
 
 msgid "{1} players - {2}"
 msgstr "Игроков {1} - {2}"
+
+msgid "Admin help button"
+msgstr "Кнопка \"Помощь админа\""
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "Показывать кнопку \"Помощь админа\" в сетевой игре."
 
 msgid "Feedback button"
 msgstr "Кнопка отзыва"
@@ -4841,6 +4847,12 @@ msgstr "Набеги сохраняют прогресс"
 
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "Набег, идущий в момент сохранения, продолжается с того же места при загрузке этого сохранения. Игра начинает текущий этап заново при каждой загрузке, поэтому его ожидания и сроки начинаются снова."
+
+msgid "Prisoners don't lead raids"
+msgstr "Пленники не возглавляют набеги"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "Когда фракция собирает набег, предводитель, находящийся в плену, пропускается, и набег ведёт следующий, кто на свободе. В оригинальной игре пленник ведёт его прямо из клетки, поэтому набег появляется вокруг этой клетки, даже внутри ваших стен."
 
 msgid "Guards stop passing bodies"
 msgstr "Стражники перестают передавать тела"
@@ -10351,6 +10363,9 @@ msgstr "Громкость гула и скрежета работающих м�
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou нужна видеокарта с Vulkan 1.3, но подходящей не нашлось. Обновите драйвер видеокарты; на некоторых старых видеокартах Meitou не запустится. В log.txt перечислены все графические устройства и причины, по которым они не подошли."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "На ноутбуке с двумя графическими чипами обновите и драйвер того, что встроен в процессор (AMD или Intel): из-за старого драйвера игра может не найти ни одного из них."
+
 msgid "Research town buildings"
 msgstr "Городские постройки через исследования"
 
@@ -10527,6 +10542,21 @@ msgstr "Устройство ввода"
 
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "Микрофон для голосового чата в мультиплеере. Автоматически: системное устройство ввода по умолчанию."
+
+msgid "Same as game"
+msgstr "Как в игре"
+
+msgid "Voice output device"
+msgstr "Устройство вывода голоса"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "Дополнительные отдельные динамики или наушники для голосового чата в мультиплеере. Как в игре: воспроизводить через основное Устройство вывода."
+
+msgid "Indoor voice muffling"
+msgstr "Приглушение голоса в зданиях"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "Насколько приглушается голосовой чат через стены зданий (внутри и снаружи или в разных зданиях). 0%: выкл."
 
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "На сервере: удерживайте, чтобы говорить в голосовой чат по близости (режим «Нажми и говори»)."
@@ -13414,6 +13444,18 @@ msgstr "Бонус безоружного урона протезов"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Установленные протезы добавляют свой бонус безоружного урона к атакам боевыми искусствами. В игре эта характеристика отображается в подсказке предмета, но никогда не применяется."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "Собаки игрока играют рядом с отрядом и слушаются СТОЯТЬ"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "Ваши собаки, играя с отрубленной конечностью, бегают недалеко вокруг ближайшего члена отряда, а с приказом СТОЯТЬ не трогают конечности. В оригинальной игре они убегают с конечностью далеко, какие бы приказы ни получили."
+
+msgid "Workers skip leftovers that don't fit"
+msgstr "Работники пропускают остатки, которые не помещаются"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "Если верстак заполнен, а для оставшегося ингредиента у работника нет места, он оставляет его и забирает готовый предмет, и работа продолжается. В оригинальной игре он снова и снова пытается взять остаток, и верстак простаивает."
+
 msgid "Reset controls"
 msgstr "Сбросить управление"
 
@@ -15910,3 +15952,576 @@ msgstr "Введите пароль для {1}."
 
 msgid "[Password] {1}"
 msgstr "[Пароль] {1}"
+
+msgid "Translation stopped"
+msgstr "Перевод остановлен"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "Ошибка перевода чата ({1} из {2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "Ошибка перевода текста игры ({1} из {2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "Перевод чата и текста игры остановлен после {1} ошибок подряд."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "Перевод чата остановлен после {1} ошибок подряд."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "Перевод текста игры остановлен после {1} ошибок подряд."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "Новых попыток не будет, пока вы не измените настройку перевода или не перезапустите игру."
+
+msgid "Target {1,num}"
+msgstr "Цель: {1,num}"
+
+msgid "Bill name"
+msgstr "Название заказа"
+
+msgid "Added by"
+msgstr "Добавлено"
+
+msgid "Base game"
+msgstr "Базовая игра"
+
+msgid "In stock: {1,num}"
+msgstr "В запасе: {1,num}"
+
+msgid "Required tech level"
+msgstr "Требуемый уровень технологий"
+
+msgid "Item research"
+msgstr "Исследование предмета"
+
+msgid "Model research"
+msgstr "Исследование модели"
+
+msgid "Craft a fixed amount"
+msgstr "Изготовить заданное количество"
+
+msgid "Craft until in stock"
+msgstr "Изготавливать до нужного запаса"
+
+msgid "Unpause at"
+msgstr "Возобновить при"
+
+msgid "Bill total ({1,num})"
+msgstr "Итого по заказу ({1,num})"
+
+
+msgid "Other stations"
+msgstr "Другие станки"
+
+msgid "Queue: {1,num}"
+msgstr "Очередь: {1,num}"
+
+msgid "Whisper"
+msgstr "Шёпот"
+
+msgid "That player is not online."
+msgstr "Этот игрок не в сети."
+
+msgid "You cannot whisper yourself."
+msgstr "Нельзя шептать самому себе."
+
+msgid "To {1}: "
+msgstr "Для {1}: "
+
+msgid "From {1}: "
+msgstr "От {1}: "
+
+msgid "From {1} (translated): "
+msgstr "От {1} (переведено): "
+
+msgid "Usage: /w player message"
+msgstr "Использование: /w игрок сообщение"
+
+msgid "No one has whispered you yet."
+msgstr "Вам ещё никто не шептал."
+
+msgid "Usage: /r message"
+msgstr "Использование: /r сообщение"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "Для чата фракции нужен другой игрок в вашей фракции."
+
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /l, /f, /c переключают на Общий, Локальный, Фракцию или Коалицию (добавьте текст для отправки)."
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w игрок сообщение отправляет личное сообщение игроку; /r сообщение отвечает на последний шёпот."
+
+msgid "Base game: {1}"
+msgstr "Базовая игра: {1}"
+
+msgid "Blank"
+msgstr "Пусто"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "Максимальное число бойцов ближнего боя, атакующих босса одновременно (0: как в игре)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "Переключить слои карты и категории меток (свои, пользовательские метки, пинги, дороги)."
+
+
+msgid "Server queue"
+msgstr "Очередь на сервер"
+
+msgid "Position {1} of {2}"
+msgstr "Позиция {1} из {2}"
+
+msgid "Server is full"
+msgstr "Сервер переполнен"
+
+msgid "Login queue is full"
+msgstr "Очередь входа переполнена"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "Сервер переполнен. Ожидание свободного места..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "Сервер занят. Ожидание подключения..."
+
+msgid "Waiting in the login queue..."
+msgstr "Ожидание в очереди входа..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "Ожидание свободного места (повтор через {1} с)..."
+
+msgid "Checking for an open slot..."
+msgstr "Проверка наличия свободного места..."
+
+msgid "Time in queue: {1}"
+msgstr "Время в очереди: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "Вы точно уверены?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "Вы точно уверены, что хотите начать клан заново? Это действие нельзя отменить."
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "Это сетевая игра в режиме «Кланы». Если загрузить её здесь, вы будете играть за её первую фракцию, а не за свою; ваша остаётся в сохранении. Чтобы продолжить за свою фракцию, выберите это сохранение в главном меню при создании сетевой игры и нажмите «Создать»."
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "Не удалось сохранить размещённую игру при остановке её сервера."
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "Не удалось сохранить размещённую игру при остановке её сервера. Её последнее сохранение: {1}."
+
+msgid "Logout near enemies (seconds)"
+msgstr "Выход рядом с врагами (секунды)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "Сколько игровых секунд враг, который просто стоит рядом, удерживает персонажа в мире после выхода его игрока (0: пока враг рядом)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} остановился с ошибкой (код выхода {2}), не успев записать журнал"
+
+msgid "Meitou could not start"
+msgstr "Не удалось запустить Meitou"
+
+msgid "Open Windows Update"
+msgstr "Открыть Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Этой версии Meitou нужно обновление Windows, которого, похоже, не хватает. Установите более новую версию Meitou или все обновления, которые предлагает Windows, и перезагрузите компьютер."
+msgid "Highlight toggles"
+msgstr "Подсветка переключением"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Одно нажатие клавиши подсветки освещает вывески, обводит персонажей и подписывает предметы на земле до следующего нажатия, а не только пока она удерживается. Для кражи, грабежа и взлома замков клавишу по-прежнему нужно удерживать."
+
+msgid "Impostor vegetation"
+msgstr "Импостеры: растительность"
+
+msgid "Impostor rocks"
+msgstr "Импостеры: камни"
+
+msgid "Impostor ruins"
+msgstr "Импостеры: руины"
+
+msgid "Impostor debris"
+msgstr "Импостеры: обломки"
+
+msgid "Impostor resources"
+msgstr "Импостеры: ресурсы"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Отрисовывать далёкие деревья, растения и кусты как запечённые билборды. Выкл.: оставлять полные 3D-модели растительности."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Отрисовывать далёкие камни и скалы как запечённые билборды. Выкл.: оставлять полные 3D-модели камней."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Отрисовывать далёкие разрушенные постройки как запечённые билборды. Выкл.: оставлять полные 3D-модели руин."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Отрисовывать далёкие обломки, остовы и мелкий декор как запечённые билборды. Выкл.: оставлять полные 3D-модели обломков."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Отрисовывать далёкие залежи ресурсов как запечённые билборды. Выкл.: оставлять полные 3D-модели ресурсов."
+
+msgid "Groups keep to one route"
+msgstr "Группы идут одним маршрутом"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "Персонажи, которые получили один приказ и стоят рядом, весь путь идут общим маршрутом и меняют его вместе. В игре каждый вскоре находит свой, и группа может разделиться у препятствия."
+
+msgid "Groups wait for slow members"
+msgstr "Группы ждут медленных"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "При скорости группы идущие впереди замедляются, пока кто-то отстаёт. В игре того, кто медленно разгоняется, например гарру, бросают позади. Работает, только если включено \"Группы идут одним маршрутом\"."
+
+msgid "Everyone starts and turns alike"
+msgstr "Все разгоняются и поворачивают одинаково"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Все, включая животных и другие фракции, разгоняются и поворачивают так же быстро, как человек. В игре крупные животные разгоняются намного дольше и широко заносятся на поворотах."
+
+msgid "Check the way ahead"
+msgstr "Проверять путь впереди"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "Путь впереди проверяется для самого крупного члена группы, поэтому слишком узкий проход находится раньше, чем группа до него дойдёт."
+
+msgid "Distance checked ahead"
+msgstr "Дальность проверки впереди"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "Как далеко впереди головы группы проверяется её путь."
+
+msgid "Places checked at once"
+msgstr "Мест проверяется сразу"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "Сколько мест на этом расстоянии проверяется одновременно. Чем их больше, тем раньше находится преграда."
+
+msgid "Remember dead ends"
+msgstr "Запоминать тупики"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "Найденные группой тупики обходятся и в следующих походах и хранятся в ваших сохранениях."
+
+msgid "Slow down from a gap of"
+msgstr "Замедляться при разрыве от"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "Разрыв со следующим персонажем позади, при котором идущий впереди начинает замедляться."
+
+msgid "Full speed again at a gap of"
+msgstr "Снова полная скорость при разрыве"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "Разрыв со следующим персонажем позади, при котором идущий впереди перестаёт замедляться."
+
+msgid "Largest slowdown"
+msgstr "Наибольшее замедление"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "Насколько идущий впереди может быть медленнее предельной скорости самого медленного члена группы. При 100% он останавливается и ждёт."
+
+msgid "Largest slowdown at a gap of"
+msgstr "Наибольшее замедление при разрыве"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "Разрыв со следующим персонажем позади, при котором замедление наибольшее."
+
+msgid "{1} saved replay(s)"
+msgstr "Сохранено повторов: {1}"
+
+msgid "Back to live"
+msgstr "Вернуться в игру"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "Не удалось открыть папку повторов: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "Здесь нельзя записать повтор."
+
+msgid "Confirm delete"
+msgstr "Подтвердить"
+
+msgid "Could not delete replay: {1}"
+msgstr "Не удалось удалить повтор: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "Не удалось открыть повтор: {1}"
+
+msgid "Free cam"
+msgstr "Свободная камера"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "Игровые секунды в кольцевом буфере мгновенного повтора."
+
+msgid "Instant replay"
+msgstr "Мгновенный повтор"
+
+msgid "Instant replay (live)"
+msgstr "Мгновенный повтор (в игре)"
+
+msgid "Instant replay buffer is empty."
+msgstr "Буфер мгновенного повтора пуст."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "Буфер повтора: {1} с"
+
+msgid "Instant replay length"
+msgstr "Длительность мгновенного повтора"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "Хранит кольцевой буфер повтора в памяти во время игры, позволяя отматывать время в фоторежиме и сохранять клипы в любой момент."
+
+msgid "Loop"
+msgstr "Цикл"
+
+msgid "Loop cleared"
+msgstr "Цикл сброшен"
+
+msgid "Loop end set"
+msgstr "Конец цикла задан"
+
+msgid "Loop start set"
+msgstr "Начало цикла задано"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "Сохранённых повторов пока нет. Запишите игру или сохраните клип мгновенного повтора."
+
+msgid "Pause"
+msgstr "Пауза"
+
+msgid "Play"
+msgstr "Играть"
+
+msgid "Record replay"
+msgstr "Запись"
+
+msgid "Recording replay..."
+msgstr "Идёт запись повтора..."
+
+msgid "Renamed replay to {1}"
+msgstr "Повтор переименован в {1}"
+
+msgid "Replay"
+msgstr "Повтор"
+
+msgid "Replay deleted."
+msgstr "Повтор удалён."
+
+msgid "Replay file has no frames."
+msgstr "Файл повтора не содержит кадров."
+
+msgid "Replay file not found."
+msgstr "Файл повтора не найден."
+
+msgid "Replay timeline"
+msgstr "Шкала повтора"
+
+msgid "Replays"
+msgstr "Повторы"
+
+msgid "REPLAYS"
+msgstr "ПОВТОРЫ"
+
+msgid "Save clip"
+msgstr "Сохранить клип"
+
+msgid "Save Instant Replay"
+msgstr "Сохранить мгновенный повтор"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "Сохраняет буфер мгновенного повтора в файл .mrep (можно переназначить)."
+
+msgid "Saved clip: {1}"
+msgstr "Клип сохранён: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "Повтор сохранён: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr "Начинает или останавливает запись файла повтора .mrep (можно переназначить)."
+
+msgid "Stop recording"
+msgstr "Стоп записи"
+
+msgid "Strategy"
+msgstr "Стратегия"
+
+msgid "Toggle Replay Record"
+msgstr "Переключить запись повтора"
+
+msgid "Watch replay"
+msgstr "Смотреть"
+
+msgid "Watching a replay"
+msgstr "Смотрит повтор"
+
+msgid "Live rewind"
+msgstr "Перемотка в реальном времени"
+
+msgid "Rewind live"
+msgstr "Перемотать"
+
+msgid "Search replays..."
+msgstr "Поиск повторов..."
+
+msgid "Newest"
+msgstr "Новые"
+
+msgid "Longest"
+msgstr "Длинные"
+
+msgid "No preview"
+msgstr "Нет превью"
+
+msgid "Recorded"
+msgstr "Записано"
+
+msgid "Duration"
+msgstr "Длительность"
+
+msgid "In-game"
+msgstr "В игре"
+
+msgid "File size"
+msgstr "Размер файла"
+
+msgid "{1} clips"
+msgstr "Клипов: {1}"
+
+msgid "No matching replays."
+msgstr "Подходящих повторов нет."
+
+msgid "No replays saved yet."
+msgstr "Сохранённых повторов пока нет."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "Сохранённых повторов пока нет. Начните запись или сохраните мгновенный клип во время игры."
+
+msgid "{1} chars"
+msgstr "{1} перс."
+
+msgid "Day {1}  {2}"
+msgstr "День {1}  {2}"
+
+msgid "Single-player"
+msgstr "Одиночная игра"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "Войти или выйти из режима перемотки повтора с полным интерфейсом игры (назначаемая клавиша)."
+
+msgid "Set start"
+msgstr "Задать начало"
+
+msgid "Set end"
+msgstr "Задать конец"
+
+msgid "Clip"
+msgstr "Клип"
+
+msgid "Position"
+msgstr "Позиция"
+
+msgid "Visibility"
+msgstr "Видимость"
+
+msgid "Scene"
+msgstr "Сцена"
+
+msgid "Active light"
+msgstr "Активный свет"
+
+msgid "Subject & pose"
+msgstr "Персонаж и поза"
+
+msgid "Position & facing"
+msgstr "Позиция и поворот"
+
+msgid "Filter & grading"
+msgstr "Фильтр и цвет"
+
+msgid "Leave game & watch?"
+msgstr "Выйти из игры и смотреть?"
+
+msgid "Disconnect & watch?"
+msgstr "Отключиться и смотреть?"
+
+msgid "You will leave the multiplayer server."
+msgstr "Вы покинете многопользовательский сервер."
+
+msgid "Close this replay before modifying it."
+msgstr "Закройте этот повтор перед изменением."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "Выйдите из режима повтора, чтобы сохранять или загружать."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "Несовместимая версия повтора ({1}, текущая {2})."
+
+msgid "Could not decode replay: {1}"
+msgstr "Не удалось декодировать повтор: {1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "Не удалось прочитать данные сохранения мода ({1}); исходный файл сохранён без изменений."
+
+msgid "Tickets ({1})"
+msgstr "Заявки ({1})"
+
+msgid "Admin help"
+msgstr "Помощь админа"
+
+msgid "Ticket update failed. Please try again."
+msgstr "Не удалось обновить заявку. Попробуйте ещё раз."
+
+msgid "Reply and resolve"
+msgstr "Ответить и закрыть"
+
+msgid "Send ticket"
+msgstr "Отправить заявку"
+
+msgid "New ticket"
+msgstr "Новая заявка"
+
+msgid "No open tickets"
+msgstr "Нет открытых заявок"
+
+msgid "Resolved"
+msgstr "Решено"
+
+msgid "Admin reply"
+msgstr "Ответ администратора"
+
+msgid "What do you need help with?"
+msgstr "С чем вам нужна помощь?"
+
+msgid "Admin help •"
+msgstr "Помощь админа •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "Персонаж приостановлен"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "Ваш персонаж приостановлен, пока сервер перестраивает навигационную сетку. Пожалуйста, подождите."
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "Ваш персонаж приостановлен, пока строится навигационная сетка. Пожалуйста, подождите."
+
+
+msgid "Gizmo axis"
+msgstr "Ось гизмо"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "Сколько катов форпост платит в день на уровнях 0, 1, 2 и 3: четыре целых числа через запятую (0: нисколько)."
+
+msgid "Offline upkeep"
+msgstr "Содержание не в сети"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Клан без игроков в сети тоже платит ежедневное содержание домов и форпостов."

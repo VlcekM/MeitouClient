@@ -279,7 +279,7 @@ public sealed class ChatChannelsTests
             using var listener = new LoopbackListener();
             using var hub = new ReplicationHub(listener, new HubSettings { ChannelsFile = file });
 
-            string reply = hub.ChatChannelsRcon("add Trade --default");
+            string reply = hub.ChatChannelsRcon("add Market --default");
             Assert.Contains("Failed", reply);
             Assert.Equal(broken, File.ReadAllText(file));
         }

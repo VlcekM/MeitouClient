@@ -412,7 +412,7 @@ sealed class DevConsoleHost(GameHost host)
         Add("money", "money [<delta>]", "add (or with a minus take away) cats; never below 0; without a number, print the purse (on a server: an admin's, for "
             + "their faction)", ConsoleMoney);
 
-        Add("heal", "heal", "heal the inspected character (else the first selected)", ConsoleHeal);
+        Add("heal", "heal", "heal the inspected character (else the selected characters)", ConsoleHeal);
 
         Add("resuscitate", "resuscitate", "bring the inspected or selected dead character back to life", ConsoleResuscitate);
 

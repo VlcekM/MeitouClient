@@ -42,6 +42,7 @@ static partial class TerrainShaders
         uniform vec2 uFineCells;
         uniform float uFineBand;           // world units over which the region fades into the coarse grid
         uniform bool uHasFine;
+        uniform vec3 uEye;
 
         """;
 
@@ -63,7 +64,16 @@ static partial class TerrainShaders
         {
             if (!uHasFine) return 0.0;
             vec2 d = min(p - uFineRect.xy, uFineRect.zw - p);
-            return clamp(min(d.x, d.y) / uFineBand, 0.0, 1.0);
+            float box = clamp(min(d.x, d.y) / max(uFineBand, 1.0), 0.0, 1.0);
+        #ifndef FINE_NO_RADIAL
+            // Camera-centred radial fade strictly inside the minimum recenter margin (0.5 - RecentreFraction = 0.375) so recentering uFineRect
+            // never pops cliff normals or creates forward/backward hysteresis.
+            float outer = min(uFineRect.z - uFineRect.x, uFineRect.w - uFineRect.y) * 0.34;
+            float radial = clamp((outer - length(p - uEye.xz)) / max(uFineBand, 1.0), 0.0, 1.0);
+            return min(box, radial);
+        #else
+            return box;
+        #endif
         }
         float terrainHeight(vec2 p)
         {
@@ -2237,11 +2247,50 @@ static partial class TerrainShaders
         }
 
         #ifdef TERRAIN_SIMPLE
-        // The simple material (TerrainSimpleShading): biome b's surface for weak GPUs: the base layer and the strongest of grass, slope and dirt
-        // (with those close to it), the road, the cliff's stronger projection (both where they are close); no normal maps.
         // Engine choice: how far below the strongest a layer (or a cliff projection) still shows; a wider margin nears
         // the full material and its cost.
         const float SIMPLE_MARGIN = 0.25;
+
+        // The same for a biome, as wide as the border between two of them, which few pixels lie on: a narrower strip still reads as a line.
+        const float SIMPLE_BIOME_MARGIN = 1.0;
+
+        // What is left of a layer's or a biome's weight beside the strongest one's: all of the strongest, fading out over the margin below
+        // it. With the strongest alone the ground jumped to another look along a hard line where two of them are equally strong.
+        float simpleWeight(float weight, float strongest, float margin)
+        {
+            return weight * clamp((weight - strongest) / margin + 1.0, 0.0, 1.0);
+        }
+
+        // The two biomes a pixel shows (next: 255 none, share: its part of the two), and the resident and still loading biomes' shares together.
+        struct SimpleBlend { uint best; uint next; float share; float resident; float loading; };
+
+        // The pixel's strongest biome (its blend slots, blendSlot; best 255 when none is resident) and the second beside it (simpleWeight).
+        // Two are enough (engine choice): the material is the cost, and a third counts only at a corner where three biomes meet.
+        SimpleBlend simpleBlend(uvec4 slots, uint slot4, vec4 weights, float rest)
+        {
+            SimpleBlend g = SimpleBlend(255u, 255u, 0.0, 0.0, 0.0);
+            float bestW = 0.0, nextW = 0.0;
+            for (int k = 0; k < 5; k++)
+            {
+                uint b; float wk;
+                blendSlot(k, slots, slot4, weights, rest, b, wk);
+                if (b == 254u && wk > 0.0) g.loading += wk;
+                if (b >= 254u || wk <= 0.0) continue;
+                g.resident += wk;
+                if (wk > bestW)
+                {
+                    g.next = g.best; nextW = bestW;
+                    g.best = b; bestW = wk;
+                }
+                else if (wk > nextW) { g.next = b; nextW = wk; }
+            }
+            nextW = simpleWeight(nextW, bestW, SIMPLE_BIOME_MARGIN);
+            g.share = nextW > 0.0 ? nextW / (bestW + nextW) : 0.0;
+            return g;
+        }
+
+        // The simple material (TerrainSimpleShading): biome b's surface for weak GPUs: the base layer and the strongest of grass, slope and dirt
+        // (with those close to it), the road, the cliff's stronger projection (both where they are close); no normal maps.
         Surface biomeSimple(int b, vec3 n, float slope, vec4 map, vec4 colour, float distance, ReliefOut relief)
         {
             vec4 layersA = P(b, 0), layersB = P(b, 1), nearA = P(b, 13), nearB = P(b, 14);
@@ -2256,14 +2305,13 @@ static partial class TerrainShaders
             base.p += relief.ground * sB.xy;
             s.albedo = layerDiffuse(base, nearA.x, layersA.x) * colour;
 
-            // The strongest of the three overlay-or-slope layers, at its own weight, and those close to it, each fading out over SIMPLE_MARGIN:
-            // with the strongest alone the ground jumped to another layer along a hard line where two of them are equally strong.
+            // The strongest of the three overlay-or-slope layers, at its own weight, and those close to it (simpleWeight).
             float strongest = max(map.r, max(w.x, map.b));
             if (far < 1.0 && strongest > 0.0)
             {
-                float wg = map.r * clamp((map.r - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
-                float ws = w.x * clamp((w.x - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
-                float wd = map.b * clamp((map.b - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
+                float wg = simpleWeight(map.r, strongest, SIMPLE_MARGIN);
+                float ws = simpleWeight(w.x, strongest, SIMPLE_MARGIN);
+                float wd = simpleWeight(map.b, strongest, SIMPLE_MARGIN);
                 if (wg > 0.0)
                 {
                     GradCoord c = groundCoord(sB.zw); c.p += relief.ground * sB.zw;
@@ -2309,6 +2357,22 @@ static partial class TerrainShaders
             absorb = mix(absorb, ab1.y, map.a);
             s.absorb = w.y != 0.0 ? mix(absorb, ab0.z, w.y) : absorb;
             s.cliff = w.y;
+            return s;
+        }
+
+        // The simple material of a pixel's two biomes (simpleBlend), the second worked out only where it shows.
+        Surface groundSimple(SimpleBlend g, vec3 n, float slope, vec4 map, vec4 colour, float distance, ReliefOut relief)
+        {
+            Surface s = biomeSimple(int(g.best), n, slope, map, colour, distance, relief);
+            if (g.share > 0.0)
+            {
+                Surface t = biomeSimple(int(g.next), n, slope, map, colour, distance, relief);
+                s.albedo = mix(s.albedo, t.albedo, g.share);
+                s.normal = mix(s.normal, t.normal, g.share);
+                s.absorb = mix(s.absorb, t.absorb, g.share);
+                s.shade = mix(s.shade, t.shade, g.share);
+                s.cliff = mix(s.cliff, t.cliff, g.share);
+            }
             return s;
         }
         #endif
@@ -2653,7 +2717,11 @@ static partial class TerrainShaders
                     if (single >= 0)
                     {
                         // A map feature has one biome for its whole surface (the game builds its material for the biome at its origin).
+                        #ifdef TERRAIN_SIMPLE
+                        Surface s = biomeSimple(single, n, slope, map, colour, distance, relief);
+                        #else
                         Surface s = biome(single, n, slope, map, colour, distance, relief);
+                        #endif
                         sumA = s.albedo; sumN = s.normal; sumAbsorb = s.absorb; sumShade = s.shade; sumCliff = s.cliff; total = 1.0;
                         #if !defined(MATERIAL_BAKE) && !defined(RELIEF_PASS) && !defined(TERRAIN_NO_FEATURES)
                         if (uFeature && rockGroundBlend > 1.0 / 255.0)
@@ -2684,6 +2752,9 @@ static partial class TerrainShaders
                             uint gSlot4 = texelFetch(uCells, ivec2(gCell.x * 2 + 1, gCell.y), 0).r;
                             vec4 gWeights = textureLod(uBlendMap, gWorld01, 0.0);
                             float gRest = max(0.0, 1.0 - dot(gWeights, vec4(1.0)));
+                            #ifdef TERRAIN_SIMPLE
+                            SimpleBlend gBlend = simpleBlend(gSlots, gSlot4, gWeights, gRest);
+                            #endif
 
                             for (int read = 0; read < 3; read++)
                             {
@@ -2698,17 +2769,9 @@ static partial class TerrainShaders
                                 texDx.xz *= widen;
                                 texDy.xz *= widen;
                                 #ifdef TERRAIN_SIMPLE
-                                uint gBest = 255u;
-                                float gBestW = 0.0;
-                                for (int gk = 0; gk < 5; gk++)
+                                if (gBlend.best < 254u)
                                 {
-                                    uint gb; float gwk;
-                                    blendSlot(gk, gSlots, gSlot4, gWeights, gRest, gb, gwk);
-                                    if (gb < 254u && gwk > gBestW) { gBest = gb; gBestW = gwk; }
-                                }
-                                if (gBest < 254u)
-                                {
-                                    Surface gs = biomeSimple(int(gBest), rockGroundDispN, gSlope, gMap, gColour, distance, gRelief);
+                                    Surface gs = groundSimple(gBlend, rockGroundDispN, gSlope, gMap, gColour, distance, gRelief);
                                     gA += gs.albedo * share; gN += gs.normal * share; gAbs += gs.absorb * share; gSh += gs.shade * share; gTot += share;
                                 }
                                 #else
@@ -2745,28 +2808,19 @@ static partial class TerrainShaders
                     #ifdef TERRAIN_SIMPLE
                     else
                     {
-                        // The simple material (TerrainSimpleShading): only the pixel's dominant biome is shaded.
-                        // It stands for every resident biome's share, so the loading ones' share (pending) is weighed as in the full blend.
-                        uint best = 255u;
-                        float bestW = 0.0, resident = 0.0;
-                        for (int k = 0; k < 5; k++)
+                        // The simple material (TerrainSimpleShading): the pixel's strongest biome and the next one close to it.
+                        // They stand for every resident biome's share, so the loading ones' (pending) weighs as in the full blend.
+                        SimpleBlend g = simpleBlend(slots, slot4, weights, rest);
+                        pending = g.loading;
+                        if (g.best < 254u)
                         {
-                            uint b; float wk;
-                            blendSlot(k, slots, slot4, weights, rest, b, wk);
-                            if (b == 254u && wk > 0.0) pending += wk;
-                            if (b >= 254u || wk <= 0.0) continue;
-                            resident += wk;
-                            if (wk > bestW) { best = b; bestW = wk; }
-                        }
-                        if (best < 254u)
-                        {
-                            Surface s = biomeSimple(int(best), n, slope, map, colour, distance, relief);
-                            sumA = s.albedo * resident;
-                            sumN = s.normal * resident;
-                            sumAbsorb = s.absorb * resident;
-                            sumShade = s.shade * resident;
-                            sumCliff = s.cliff * resident;
-                            total = resident;
+                            Surface s = groundSimple(g, n, slope, map, colour, distance, relief);
+                            sumA = s.albedo * g.resident;
+                            sumN = s.normal * g.resident;
+                            sumAbsorb = s.absorb * g.resident;
+                            sumShade = s.shade * g.resident;
+                            sumCliff = s.cliff * g.resident;
+                            total = g.resident;
                         }
                     }
                     #else
@@ -2791,7 +2845,11 @@ static partial class TerrainShaders
                     uint fallback = slot4 < 254u ? slot4 : slots.x;
                     if (total <= 0.0 && pending <= 0.0 && fallback < 254u)
                     {
+                        #ifdef TERRAIN_SIMPLE
+                        Surface s = biomeSimple(int(fallback), n, slope, map, colour, distance, ReliefOut(vec2(0.0), vec2(0.0), vec2(0.0), 1.0));
+                        #else
                         Surface s = biome(int(fallback), n, slope, map, colour, distance, ReliefOut(vec2(0.0), vec2(0.0), vec2(0.0), 1.0));
+                        #endif
                         sumA = s.albedo; sumN = s.normal; sumAbsorb = s.absorb; sumShade = s.shade; sumCliff = s.cliff; total = 1.0;
                     }
                     if (total > 0.0) { albedo = sumA / total; sumN /= total; absorbance = sumAbsorb / total; reliefShade = mix(1.0, sumShade / total, nearWeight); cliffWeight = (sumCliff / total) * nearWeight; bakeTangent = sumN.rgb * 2.0 - 1.0; bakeTangent = dot(bakeTangent, bakeTangent) > 1e-8 ? normalize(bakeTangent) : vec3(0.0, 0.0, 1.0); }
@@ -2830,6 +2888,8 @@ static partial class TerrainShaders
                         groundBandNormals(shadingNormal, rockBaseN, rockGroundSmooth, rockGroundBlendN, rockIndirectShare,
                             groundFilletTurn(rockBaseN, rockGroundSmooth, toSun, haveSun) * rockBandRise, n, atmoIndirectNormal);
                         atmoFilletShare = rockIndirectShare;
+                        atmoBandFace = rockBaseN;
+                        atmoBandGround = rockGroundSmooth;
                     }
                     #endif
                 }
@@ -3430,13 +3490,21 @@ static partial class TerrainShaders
     /// undisplaced point less the drawn one (what the material's coordinates need back) and the fragment's depth (0 stays where no patch drew).
     /// With <see cref="TerrainPrepassDepth"/> the stored depth is that same value, written by the fragment.
     /// </summary>
-    public static string PrepassResolveFragmentNative(bool interiorCut = false)
+    public static string PrepassResolveFragmentNative(bool interiorCut = false) =>
+        PrepassResolveFragmentNative(interiorCut, depthOnly: false);
+
+    /// <summary>
+    /// <see cref="PrepassResolveFragmentNative(bool)"/>; <paramref name="depthOnly"/> writes only <c>gl_FragCoord.z</c> into red (for an
+    /// <c>R32F</c> target when displacement is off and <c>vNormal - vWorld</c> is zero everywhere).
+    /// </summary>
+    internal static string PrepassResolveFragmentNative(bool interiorCut, bool depthOnly)
     {
         // The resolve keeps a pixel whose stored depth equals the z kept here (resolvePoint): the fragment's z written as the depth makes the two
         // one value, where the rasteriser's own depth may round another way.
         string ownDepth = TerrainPrepassDepth.Enabled ? "    gl_FragDepth = gl_FragCoord.z;\n" : "";
+        string value = depthOnly ? "vec4(gl_FragCoord.z, 0.0, 0.0, 0.0)" : "vec4(vNormal - vWorld, gl_FragCoord.z)";
         string text = "#version 330 core\nin vec3 vWorld;\nin vec3 vNormal;\nout vec4 fragColour;\nvoid main()\n{\n"
-            + "    fragColour = vec4(vNormal - vWorld, gl_FragCoord.z);\n" + ownDepth + "}\n";
+            + $"    fragColour = {value};\n" + ownDepth + "}\n";
 
         return Native(interiorCut ? InteriorMaskRenderer.WithCut(text) : text);
     }
@@ -3490,11 +3558,19 @@ static partial class TerrainShaders
         {
             shift = vec3(0.0); depth = 0.0;
             if (q.x < 0 || q.y < 0 || q.x >= resolveSize.x || q.y >= resolveSize.y) return vec3(0.0);
+            #ifdef RESOLVE_DEPTH_ONLY
+            float g = texelFetch(uResolveG, q, 0).r;
+            if (g == 0.0) return vec3(0.0);
+            float d = texelFetch(uResolveDepth, q, 0).r;
+            if (d != g) return vec3(0.0);
+            depth = d;
+            #else
             vec4 g = texelFetch(uResolveG, q, 0);
             if (g.w == 0.0) return vec3(0.0);
             float d = texelFetch(uResolveDepth, q, 0).r;
             if (d != g.w) return vec3(0.0);
             shift = g.xyz; depth = d;
+            #endif
             return resolveUnprojectAt(base, d);
         }
         // The step to the next pixel along an axis: to the nearer of the two neighbours that still show a patch (the other may lie across an outline), else the pixel's own depth aside.
@@ -3518,10 +3594,17 @@ static partial class TerrainShaders
     /// </summary>
     const string ResolvePrelude = """
         ivec2 resolvePixel = ivec2(gl_FragCoord.xy);
+            #ifdef RESOLVE_DEPTH_ONLY
+            float resolveG0 = texelFetch(uResolveG, resolvePixel, 0).r;
+            if (resolveG0 == 0.0) discard;   // no patch drew here
+            float resolveDepth = texelFetch(uResolveDepth, resolvePixel, 0).r;
+            if (resolveDepth != resolveG0) discard;   // something nearer was drawn over the patch
+            #else
             vec4 resolveG0 = texelFetch(uResolveG, resolvePixel, 0);
             if (resolveG0.w == 0.0) discard;   // no patch drew here
             float resolveDepth = texelFetch(uResolveDepth, resolvePixel, 0).r;
             if (resolveDepth != resolveG0.w) discard;   // something nearer was drawn over the patch
+            #endif
             resolveSize = textureSize(uResolveDepth, 0);
             vec2 resolveInvSize2 = 2.0 / vec2(resolveSize);
             vec2 resolveClip = (vec2(resolvePixel) + 0.5) * resolveInvSize2 - 1.0;
@@ -3534,7 +3617,11 @@ static partial class TerrainShaders
             resolveColX = uResolveInverse[0] * resolveInvSize2.x;
             resolveColY = uResolveInverse[1] * resolveStepY;
             resolveBase = uResolveInverse[0] * resolveClip.x + uResolveInverse[1] * resolveClip.y + uResolveInverse[3];
+            #ifdef RESOLVE_DEPTH_ONLY
+            vec3 resolveShift = vec3(0.0);
+            #else
             vec3 resolveShift = resolveG0.xyz;
+            #endif
             vec3 resolveAt = resolveUnprojectAt(resolveBase, resolveDepth);
             vWorld = uEye + resolveAt;
             vNormal = vWorld + resolveShift;
@@ -3575,7 +3662,7 @@ static partial class TerrainShaders
     /// <see cref="Frame.LightingMode"/>.
     /// </summary>
     internal static string ResolveFragmentNative(bool march, bool? normalMaps, int? reliefQuality, bool trails, ResolvePart part, bool simple,
-        Frame.LightingMode lighting, bool reliefRead, bool rowsDown, bool feedback = false, bool puddles = true)
+        Frame.LightingMode lighting, bool reliefRead, bool rowsDown, bool feedback = false, bool puddles = true, bool depthOnly = false)
     {
         bool far = part == ResolvePart.Far;
         string f = ResolvedFragment(simple, lighting);
@@ -3585,6 +3672,7 @@ static partial class TerrainShaders
         if (rowsDown) native = Defined(native, "RESOLVE_ROWS_DOWN");
         if (feedback) native = Defined(native, "TERRAIN_FEEDBACK");
         if (!puddles) native = Defined(native, "TERRAIN_NO_PUDDLES");
+        if (depthOnly) native = Defined(native, "RESOLVE_DEPTH_ONLY");
 
         return Gi.GiResolveShaders.WithAlbedo(native);
     }
@@ -3600,13 +3688,15 @@ static partial class TerrainShaders
     /// <summary>
     /// <see cref="ReliefFragmentNative(int, bool, bool, bool, bool)"/> with an explicit <see cref="Frame.LightingMode"/>.
     /// </summary>
-    internal static string ReliefFragmentNative(int reliefQuality, bool trails, bool simple, Frame.LightingMode lighting, bool rowsDown)
+    internal static string ReliefFragmentNative(int reliefQuality, bool trails, bool simple, Frame.LightingMode lighting, bool rowsDown,
+        bool depthOnly = false)
     {
         string f = ResolvedFragment(simple, lighting);
         f = ResolvePatch(f, "out vec4 fragColour;", "layout(location = 0) out vec4 fragColour;\n        layout(location = 1) out vec4 reliefSecond;");
         f = ResolvePatch(f, "// RESOLVE_PART", ReliefReachTest);
         string feature = OfFeature(Native(Trailed(Baked(Marched(f, true)), trails)), false);
         string native = Defined(Variant(feature, normalMaps: false, reliefQuality), "RELIEF_PASS");
+        if (depthOnly) native = Defined(native, "RESOLVE_DEPTH_ONLY");
 
         return rowsDown ? Defined(native, "RESOLVE_ROWS_DOWN") : native;
     }
@@ -3654,7 +3744,9 @@ static partial class TerrainShaders
     /// <summary>
     /// The split's test in the resolve's prelude (<see cref="ResolvePart"/>): the far side leaves a pixel out exactly where the march's own test
     /// (<c>uParallax > 0.0 &amp;&amp; distance &lt; uParallaxEnd</c>) holds; the near side keeps a unit more, so the two programs' rounding leaves
-    /// no pixel to neither. The near side is drawn last: where both shade a pixel, the full program's colour stays.
+    /// no pixel to neither. The near side is drawn last: where both shade a pixel, the full program's colour stays. Uses plain <c>discard;</c>
+    /// rather than <c>{ discard; return; }</c>, because an early return after demote here triggers <c>VK_ERROR_DEVICE_LOST</c> on NVIDIA Vulkan
+    /// drivers (#4114).
     /// </summary>
     static string ResolvePartTest(bool far) =>
         $"bool resolveNear = uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd + {(far ? "0.0" : "1.0")};\n"
@@ -3673,7 +3765,10 @@ static partial class TerrainShaders
         f = ResolvePatch(f, "texWorld = uHeightNormals ? vNormal : vWorld;", ResolvePrelude);
         f = ResolvePatch(f, "texDx = dFdxCoarse(texWorld);", "texDx = resolveWorldDx + resolveShiftDx;");
         f = ResolvePatch(f, "texDy = dFdyCoarse(texWorld);", "texDy = resolveWorldDy + resolveShiftDy;");
-        f = ResolvePatch(f, "cross(dFdx(world), dFdy(world))", "cross(resolveWorldDx, resolveWorldDy)");
+        // Both places that take the shadow plane: kenshiLight's (msPlane) and kenshiShadowMeitou's fallback.
+        f = ResolvePatchAll(f, "cross(dFdx(world), dFdy(world))", "cross(resolveWorldDx, resolveWorldDy)");
+        f = ResolvePatch(f, "max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz)))",
+            "max(length(resolveWorldDx.xz), length(resolveWorldDy.xz))");
         f = ResolvePatch(f, "vec2 w = fwidth(vWorld.xz);", "vec2 w = abs(resolveWorldDx.xz) + abs(resolveWorldDy.xz);");
         return f;
     }
@@ -3718,6 +3813,20 @@ static partial class TerrainShaders
         }
 
         return text.Remove(at, from.Length).Insert(at, to);
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> with every <paramref name="from"/> replaced by <paramref name="to"/>; throws when it is not there.
+    /// </summary>
+    static string ResolvePatchAll(string text, string from, string to)
+    {
+        if (!text.Contains(from, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"TerrainShaders.ResolveFragmentNative: '{from}' not found in the terrain fragment shader; update the patch.");
+        }
+
+        return text.Replace(from, to, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -3865,7 +3974,7 @@ static partial class TerrainShaders
             return text.Remove(at, from.Length).Insert(at, to);
         }
         string f = Marched(Fragment, false);
-        f = f.Insert(f.IndexOf('\n') + 1, "#define MATERIAL_BAKE\n");
+        f = f.Insert(f.IndexOf('\n') + 1, "#define MATERIAL_BAKE\n#define FINE_NO_RADIAL\n");
         f = Patch(f, "nearWeight *= 1.0 - smoothstep(uFarStart, uFarEnd, distance);", "nearWeight = 1.0;");
         f = Patch(f, "in vec3 vWorld;", "vec3 vWorld;");
         f = Patch(f, "in vec3 vNormal;", "vec3 vNormal;");

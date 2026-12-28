@@ -1,0 +1,175 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Meitou.Game.Multiplayer;
+using Meitou.Simulation.Replication.Hub;
+using Microsoft.Data.Sqlite;
+
+namespace Meitou.Game.Administration;
+
+/// <summary>
+/// Owns the administration connection on the hub thread. A schema version marks a completed legacy import.
+/// </summary>
+internal sealed class ServerDatabase : IServerStore, IDisposable
+{
+    /// <summary>
+    /// The only connection used by this server for administration.
+    /// </summary>
+    readonly SqliteConnection _connection;
+
+    /// <summary>
+    /// Last external revision read for moderation.
+    /// </summary>
+    long _revision = -1;
+
+    /// <summary>
+    /// Opens the store before admitting players. Never start with empty moderation on an import failure.
+    /// </summary>
+    internal ServerDatabase()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ServerFiles.Database)!);
+        _connection = new(new SqliteConnectionStringBuilder
+        {
+            DataSource = ServerFiles.Database,
+            Pooling = false,
+            DefaultTimeout = 1,
+        }.ToString());
+
+        try
+        {
+            _connection.Open();
+            Write(Initialize);
+        }
+        catch
+        {
+            _connection.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Import all three files in the schema transaction, so the next start can retry after a repair.
+    /// </summary>
+    static void Initialize(ServerTables tables)
+    {
+        long version = tables.Number("PRAGMA user_version");
+        if (version == 1) return;
+        if (version != 0) throw new IOException("Unsupported server.sqlite3 version.");
+
+        var tickets = Legacy<List<SupportTicket>>(ServerFiles.Tickets);
+        var moderation = Legacy<ModerationFile.Content>(ServerFiles.Moderation, ModerationFile.Options);
+        var channels = Legacy<ChatChannelsFile.Content>(ServerFiles.Channels, ChatChannelsFile.Options);
+
+        if (!TicketStore.Valid(tickets)) throw new IOException("Invalid tickets.json.");
+        if (moderation.Bans is null || moderation.Mutes is null || moderation.Warnings is null || moderation.RulesAccepted is null)
+            throw new IOException("Missing lists in moderation.json.");
+
+        tables.Create();
+        foreach (var ticket in tickets) tables.InsertTicket(ticket);
+
+        tables.Moderate(new(), moderation);
+        tables.SaveChannels(channels);
+        tables.Execute("PRAGMA user_version = 1");
+    }
+
+    /// <summary>
+    /// Only an absent file means a new server.
+    /// </summary>
+    static T Legacy<T>(string path, JsonSerializerOptions? options = null) where T : class, new()
+    {
+        try
+        {
+            using var input = File.OpenRead(path);
+            var strict = new JsonSerializerOptions(options ?? JsonSerializerOptions.Default)
+            {
+                PropertyNameCaseInsensitive = true,
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+                AllowDuplicateProperties = false,
+            };
+            return JsonSerializer.Deserialize<T>(input, strict) ?? throw new JsonException();
+        }
+        catch (FileNotFoundException)
+        {
+            return new();
+        }
+        catch (JsonException e)
+        {
+            throw new IOException($"Invalid {Path.GetFileName(path)} at {e.Path}.", e);
+        }
+    }
+
+    /// <summary>
+    /// Ordered inbox for the ticket cache.
+    /// </summary>
+    public List<SupportTicket> Tickets() => Run(t => t.Tickets());
+
+    /// <summary>
+    /// Keep pruning and ticket changes atomic.
+    /// </summary>
+    public void SaveTicket(SupportTicket ticket, int? removed) => Write(t => t.ChangeTicket(ticket, removed));
+
+    /// <summary>
+    /// SQLite changes data_version only for commits by another connection.
+    /// </summary>
+    public ModerationFile.Content? RefreshModeration()
+    {
+        long revision = Run(t => t.Number("PRAGMA data_version"));
+        if (revision == _revision) return null;
+
+        var content = Run(t => t.Moderation(), snapshot: true);
+        _revision = revision;
+        return content;
+    }
+
+    /// <summary>
+    /// Persist the moderation delta.
+    /// </summary>
+    public void SaveModeration(ModerationFile.Content before, ModerationFile.Content after) => Write(t => t.Moderate(before, after));
+
+    /// <summary>
+    /// Read channel settings and rosters together.
+    /// </summary>
+    public ChatChannelsFile.Content Channels() => Run(t => t.Channels(), snapshot: true);
+
+    /// <summary>
+    /// Commit a snapshot on a channel mutation.
+    /// </summary>
+    public void SaveChannels(ChatChannelsFile.Content channels) => Write(t => t.SaveChannels(channels));
+
+    /// <summary>
+    /// Convert provider errors to the hub's persistence failure contract.
+    /// </summary>
+    T Run<T>(Func<ServerTables, T> action, bool snapshot = false, bool write = false)
+    {
+        try
+        {
+            if (!snapshot && !write) return action(new(_connection));
+
+            using var transaction = _connection.BeginTransaction(deferred: !write);
+            var result = action(new(_connection, transaction));
+            transaction.Commit();
+            return result;
+        }
+        catch (Exception e) when (e is SqliteException or InvalidCastException or OverflowException or FormatException
+            or InvalidOperationException or ArgumentException)
+        {
+            throw new IOException(e.Message, e);
+        }
+    }
+
+    /// <summary>
+    /// Every mutation owns its transaction, including all related row deletions.
+    /// </summary>
+    void Write(Action<ServerTables> action)
+    {
+        Run(t =>
+        {
+            action(t);
+            return true;
+        }, write: true);
+    }
+
+    /// <summary>
+    /// Release the file at server shutdown.
+    /// </summary>
+    public void Dispose() => _connection.Dispose();
+}

@@ -25,7 +25,7 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
     /// <summary>
     /// The unique states and the player's faction a query reads (see <see cref="Refresh"/>).
     /// </summary>
-    volatile Snapshot _current = new(new Dictionary<string, (UniqueState, bool)>(StringComparer.Ordinal), -1);
+    volatile Snapshot _current = new(new Dictionary<string, (UniqueState, bool, int)>(StringComparer.Ordinal), -1);
     /// <summary>
     /// The <see cref="UniqueCharacters.Version"/> <see cref="_current"/> was taken at (-1: never).
     /// </summary>
@@ -40,26 +40,35 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
     volatile WorldVariables? _variables;
 
     /// <summary>
-    /// The unique states (state and player flag by record id), the player's faction and the code mods' values (null: none), as taken by
+    /// The unique states and responsible factions, the first player, the player mode and any code mod overrides, as taken by
     /// <see cref="Refresh"/>.
     /// </summary>
-    sealed record Snapshot(IReadOnlyDictionary<string, (UniqueState State, bool Player)> Uniques, int Player,
-        IReadOnlyDictionary<string, bool>? Mods = null);
+    sealed record Snapshot(IReadOnlyDictionary<string, (UniqueState State, bool Player, int Responsible)> Uniques, int Player,
+        bool Clans = false, IReadOnlyDictionary<string, bool>? Mods = null);
 
     /// <summary>
     /// Takes the unique table's states, the player's faction and the code mods' world state values (serial phase), and the world's variables, which
     /// are read live; cheap when nothing changed.
     /// </summary>
-    public void Refresh(UniqueCharacters uniques, int playerFaction, ModWorldStates? mods = null, WorldVariables? variables = null)
+    public void Refresh(UniqueCharacters uniques, int playerFaction, ModWorldStates? mods = null, WorldVariables? variables = null) =>
+        Refresh(uniques, playerFaction, mods, variables, false);
+
+    /// <summary>
+    /// The live population also supplies the player mode, which can change without a unique changing.
+    /// </summary>
+    internal void Refresh(UniqueCharacters uniques, int playerFaction, ModWorldStates? mods, WorldVariables? variables, bool clans)
     {
         _variables = variables;
         long modVersion = mods?.Version ?? 0;
-        if (uniques.Version == _version && _current.Player == playerFaction && modVersion == _modVersion) return;
+        var now = _current;
+        if (uniques.Version == _version && now.Player == playerFaction && now.Clans == clans && modVersion == _modVersion)
+            return;
+
         _version = uniques.Version;
         _modVersion = modVersion;
-        var copy = new Dictionary<string, (UniqueState, bool)>(uniques.Count, StringComparer.Ordinal);
-        foreach (var (id, e) in uniques.All) copy[id] = (e.State, e.Player);
-        _current = new Snapshot(copy, playerFaction, mods is { Count: > 0 } ? mods.Copy() : null);
+        var copy = new Dictionary<string, (UniqueState, bool, int)>(uniques.Count, StringComparer.Ordinal);
+        foreach (var (id, e) in uniques.All) copy[id] = (e.State, e.Player, e.ResponsibleFaction);
+        _current = new Snapshot(copy, playerFaction, clans, mods is { Count: > 0 } ? mods.Copy() : null);
     }
 
     /// <summary>
@@ -84,34 +93,73 @@ public sealed class WorldStates(GameDatabase db, FactionRelations relations) : I
     public bool IsTrue(string worldStateId) => IsTrue(worldStateId, -1);
 
     /// <summary>
-    /// The state's answer with <c>player ally</c> and <c>player enemy</c> asked of <paramref name="playerFaction"/> (-1: the first player's).
+    /// A named player supplies relations and, in Clans, the unique outcomes counted for that faction. An unscoped query sees the shared world.
     /// </summary>
     public bool IsTrue(string worldStateId, int playerFaction)
     {
         if (Find(worldStateId) is not { } s) return false;
+
         var now = _current;
+
         // A code mod's value, while it has set one, is the answer (docs/modding.md "World states").
         if (now.Mods is { } mods && mods.TryGetValue(worldStateId, out bool set)) return set;
-        (UniqueState State, bool Player) Of(string character) => now.Uniques.TryGetValue(character, out var e) ? e : (UniqueState.Alive, false);
+
+        int clan = now.Clans ? playerFaction : -1;
+        int player = playerFaction >= 0 ? playerFaction : now.Player;
+        return NpcsHold(now, s, clan) && RelationsHold(s, player) && VariablesHold(s);
+    }
+
+    /// <summary>
+    /// Apply attribution before the record's comparisons, including a campaign or line requiring the whole state to be false.
+    /// </summary>
+    static bool NpcsHold(Snapshot now, WorldEventStateData s, int clan)
+    {
         foreach (var (character, wanted) in s.NpcIs)
         {
-            var (state, player) = Of(character);
+            var (state, player) = UniqueFor(now, character, clan, s.PlayerInvolvement);
             if ((int)state != wanted) return false;
             if (s.PlayerInvolvement && wanted != 1 && !player) return false;
         }
+
         foreach (var (character, unwanted) in s.NpcIsNot)
         {
-            var (state, player) = Of(character);
+            var (state, player) = UniqueFor(now, character, clan, s.PlayerInvolvement);
             if ((int)state == unwanted) return false;
             if (s.PlayerInvolvement && unwanted == 1 && !player) return false;
         }
-        int p = playerFaction >= 0 ? playerFaction : now.Player;
-        if (s.PlayerAlly.Count + s.PlayerEnemy.Count > 0 && !relations.Knows(p)) return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Another clan's action leaves the NPC in its initial state for this clan's dialogue and visits. A condition requiring player involvement
+    /// also needs a known culprit for an inverted alive check. Ordinary NPC-only events remain global.
+    /// </summary>
+    static (UniqueState State, bool Player) UniqueFor(Snapshot now, string character, int clan, bool requiresPlayer)
+    {
+        if (!now.Uniques.TryGetValue(character, out var e)) return (UniqueState.Alive, false);
+        if (clan < 0) return (e.State, e.Player);
+
+        bool involved = e.Player && e.Responsible == clan;
+        if (!involved && (e.Player || requiresPlayer)) return (UniqueState.Alive, false);
+
+        return (e.State, involved);
+    }
+
+    /// <summary>
+    /// The human faction's alliances and enemies in the shared relations table.
+    /// </summary>
+    bool RelationsHold(WorldEventStateData s, int player)
+    {
+        if (s.PlayerAlly.Count + s.PlayerEnemy.Count > 0 && !relations.Knows(player)) return false;
+
         foreach (var (faction, ally) in s.PlayerAlly)
-            if (relations.IndexOf(faction) is var f and >= 0 && relations.IsAlly(f, p) != ally) return false;
+            if (relations.IndexOf(faction) is var f and >= 0 && relations.IsAlly(f, player) != ally) return false;
+
         foreach (var (faction, enemy) in s.PlayerEnemy)
-            if (relations.IndexOf(faction) is var f and >= 0 && relations.IsHostile(f, p) != enemy) return false;
-        return VariablesHold(s);
+            if (relations.IndexOf(faction) is var f and >= 0 && relations.IsHostile(f, player) != enemy) return false;
+
+        return true;
     }
 
     /// <summary>

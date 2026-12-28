@@ -543,9 +543,11 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         {
             if (entry.Structure is null) continue;
             bool interiorChanged = entry.Gathered >= 0 && entry.GatheredInterior != c.Interior;
-            if (!CharacterLightShaders.ShouldGather(c.Key, _frame, entry.Gathered, c.Anchor, entry.GatheredAnchor, c.Radius, c.Distance, skin,
-                    interiorChanged))
+            if (!CharacterLightShaders.ShouldGather(c.Key, _frame, entry.Gathered, c.Anchor, entry.GatheredAnchor,
+                    c.LightRadius, c.LightDistance, skin, interiorChanged))
+            {
                 continue;
+            }
             float blend = CharacterLightShaders.BlendFactor(_frame, entry.Gathered, _frameSeconds,
                 Vector3.DistanceSquared(c.Anchor, entry.GatheredAnchor), interiorChanged);
             if (AddLightJobs(c, entry, blend))

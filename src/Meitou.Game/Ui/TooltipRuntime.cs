@@ -119,7 +119,8 @@ sealed class TooltipRuntime(PlayerInterface player)
         UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
         if (hud.HoveredItem is { } item)
         {
-            ShowItemTooltip(controls, ItemTip.Of(item), TooltipKind.Floating, hovered, NativeObstacles(controls, hud, top, hovered));
+            ShowItemTooltip(controls, ItemTip.Of(item), TooltipKind.Floating, hovered, NativeObstacles(controls, hud, top, hovered),
+                hud.HoveredItemIcon);
             return;
         }
 
@@ -185,13 +186,15 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// The hovered item's tooltip, and with Item comparison the matching worn item beside it and the number-row differences.
     /// </summary>
-    void ShowItemTooltip(List<UiControl> controls, ItemTip item, TooltipKind kind, UiRect? panel, IReadOnlyList<UiRect>? avoidRects)
+    void ShowItemTooltip(List<UiControl> controls, ItemTip item, TooltipKind kind, UiRect? panel, IReadOnlyList<UiRect>? avoidRects,
+        bool showIcon = false)
     {
         ItemTip? wornTip = ItemComparison.Match(player, this, item) is { } match ? ItemTip.Of(match.Worn) : null;
         var lines = ItemLines(item);
+        var icon = showIcon ? player.ItemCells.TryResolveIcon(item.Record, item.Material, item.Colour) : null;
         if (wornTip is null)
         {
-            PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects);
+            PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects, icon: icon);
             return;
         }
 
@@ -203,9 +206,10 @@ sealed class TooltipRuntime(PlayerInterface player)
             ItemComparison.AddDeltas(lines, wornLines, prices);
         }
 
-        var first = PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects);
+        var first = PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects, icon: icon);
         wornLines.Insert(0, ItemComparison.EquippedHeading());
-        PlaceTooltip(controls, wornLines, TooltipKind.Inventory, first, "tooltip-compare");
+        var wornIcon = showIcon ? player.ItemCells.TryResolveIcon(wornTip.Record, wornTip.Material, wornTip.Colour) : null;
+        PlaceTooltip(controls, wornLines, TooltipKind.Inventory, first, "tooltip-compare", icon: wornIcon);
     }
 
     /// <summary>
@@ -379,10 +383,11 @@ sealed class TooltipRuntime(PlayerInterface player)
     };
 
     /// <summary>
-    /// Lays the tooltip out with the painter's measuring and adds its panel and text to <paramref name="controls"/>.
+    /// Lays the tooltip out with the painter's measuring and adds its panel, optional header icon, and text to <paramref name="controls"/>.
     /// </summary>
     internal UiRect PlaceTooltip(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
-        string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null, IReadOnlyList<UiRect>? avoidRects = null)
+        string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null, IReadOnlyList<UiRect>? avoidRects = null,
+        (Dictionary<string, string> Image, int Width, int Height)? icon = null)
     {
         if (!player.CanMeasureUiText) return default;
 
@@ -402,14 +407,27 @@ sealed class TooltipRuntime(PlayerInterface player)
             lines = [.. lines.Select(Translate)];
 
         bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady();
+        var iconSize = icon is { Width: > 0, Height: > 0 } resolved ? new Vector2(resolved.Width, resolved.Height) : default;
         var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
-            compact: meitou, avoidRects: avoidRects);
+            compact: meitou, avoidRects: avoidRects, iconSize: iconSize);
         var panel = layout.Panel;
         float scale = player.UiScale;
 
         AddTooltipPanel(controls, kind, meitou, panel, prefix, scale);
+        if (icon is { } tipIcon && layout.IconArea is { Width: > 0f, Height: > 0f } iconArea)
+            AddTooltipIcon(controls, prefix, iconArea, tipIcon);
+
         AddTooltipRows(controls, lines, layout, prefix, meitou, minimum, valueColours);
         return panel;
+    }
+
+    /// <summary>
+    /// Adds the tooltip's header item icon aspect-fitted and centred inside <paramref name="area"/>.
+    /// </summary>
+    static void AddTooltipIcon(List<UiControl> controls, string prefix, UiRect area, (Dictionary<string, string> Image, int Width, int Height) icon)
+    {
+        var box = Hud.MeitouPanelHelpers.FitAspect(area, icon.Width, icon.Height);
+        controls.Add(new($"{prefix}-icon", "ImageBox", box, "", "", "", true, icon.Image, Vector4.Zero, Pickable: false));
     }
 
     /// <summary>
@@ -598,7 +616,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// </summary>
     UiRect HudTooltipAnchor() =>
         player.FaithfulHud.Find("TooltipPanel") is { } panel
-            ? panel.Position.RelativeTo(new(0, 0, player.Width, player.Height), true)
+            ? player.HudPanelRect(panel)
             : new(0.319792f * player.Width, 0.712963f * player.Height, 0.208333f * player.Width, 0.0666667f * player.Height);
 
     #endregion
@@ -1063,7 +1081,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         public string CrafterPlayers { get; init; } = "";
 
         /// <summary>
-        /// The item's <c>unique</c> flag: the [Unique] marker row.
+        /// The item's <c>unique</c> flag: the [Unique] marker row of a general item.
         /// </summary>
         public bool Unique { get; init; }
 
@@ -1134,6 +1152,11 @@ sealed class TooltipRuntime(PlayerInterface player)
         public string Section { get; init; } = "";
 
         /// <summary>
+        /// The item's <c>color sid</c> (<see cref="InventoryItemView.Colour"/>; "" none).
+        /// </summary>
+        public string Colour { get; init; } = "";
+
+        /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
         /// </summary>
         public static ItemTip NameOnly(string record, string material, string name, int quantity) =>
@@ -1161,6 +1184,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 Height = v.Height,
                 Rotated = v.Rotated,
                 Section = v.Section,
+                Colour = v.Colour,
             };
 
         /// <summary>
@@ -1459,7 +1483,11 @@ sealed class TooltipRuntime(PlayerInterface player)
             : t.Quantity > 0 ? t.Weight / t.Quantity
             : t.Weight;
 
-        AddKindMarkers(lines, t, record, function);
+        // The original prints Unique in the general item class's function alone (FUN_1407ae130, its one use); the classes with a function of their
+        // own (weapon, armour, crossbow, prosthetic, bag, blueprint) never say it, though their items can hold the flag.
+        bool ownTooltip = research is not null || type is Data.Fcs.FcsRecordType.Weapon or Data.Fcs.FcsRecordType.Armour
+            or Data.Fcs.FcsRecordType.Crossbow or Data.Fcs.FcsRecordType.LimbReplacement or Data.Fcs.FcsRecordType.Container;
+        AddKindMarkers(lines, t, record, function, showUnique: t.Unique && !ownTooltip);
         AddStolenRows(lines, t);
         AddAmmunitionRows(lines, t, function);
 
@@ -1584,13 +1612,13 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// The kind markers, and a food's nutrition and ingredients.
     /// </summary>
-    void AddKindMarkers(List<TooltipLine> lines, ItemTip t, GameRecord? record, int function)
+    void AddKindMarkers(List<TooltipLine> lines, ItemTip t, GameRecord? record, int function, bool showUnique)
     {
         // The kind markers in the original's order (FUN_1407ae130): Ammunition, Research Artifact (the record's artifact flag), Unique (the item's
         // flag; both Special, #14ffdc), Book, Food.
         if (function == 16) lines.Add(new("[Ammunition]", "", TooltipTone.Main));
         if (record?.GetBool("artifact") == true) lines.Add(new("[Research Artifact]", "", TooltipTone.Cyan));
-        if (t.Unique) lines.Add(new("[Unique]", "", TooltipTone.Cyan));
+        if (showUnique) lines.Add(new("[Unique]", "", TooltipTone.Cyan));
         if (function == 13) lines.Add(new("[Book]", "", TooltipTone.Main));
 
         if (function is 3 or 15)

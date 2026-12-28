@@ -25,7 +25,7 @@ public sealed partial class PopulationSystem
     {
         FoldCamp(world, camp);
         world.NestBuildings.Set(camp, layout, owner, centre, record, furniture);
-        foreach (var piece in layout.Pieces) world.Fixtures.RegisterNestBuilding(world, _data, piece, owner, site, camp >= 0 ? camp : -1);
+        world.Fixtures.RegisterCamp(world, _data, layout.Pieces, owner, site, camp >= 0 ? camp : -1);
         if (fresh && layout.Drops.Exists(static d => d.Fresh) && world.NestBuildings.Stock(camp))
             LayItems(world, camp, layout.Drops.FindAll(static d => d.Fresh), owner, centre, site);
     }

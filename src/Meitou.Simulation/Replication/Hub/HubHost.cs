@@ -20,6 +20,11 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubModeration mod
     #region Authority
 
     /// <summary>
+    /// Wrong host tokens by address, independent of join and admin passwords.
+    /// </summary>
+    readonly LoginLockout _lockout = new();
+
+    /// <summary>
     /// What the host's saves and loads go through (set by the game).
     /// </summary>
     public IHubHostActions? Actions { get; set; }
@@ -35,11 +40,16 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubModeration mod
     /// </summary>
     public void Authenticate(HubClient client, byte[] nonce, byte[] answer)
     {
-        bool granted = settings.HostToken is { Length: > 0 } expected && JoinProof.Proves(expected, host: true, nonce, answer);
-        client.IsHost = granted;
-        if (granted) (client.IsAdmin, Left) = (true, false);   // the host owns the server: its connection may cheat as an admin's
+        client.HostTokenProven = _lockout.Check(client, settings.HostToken, host: true, nonce, answer) == AdminAnswer.Granted;
+        replies.HostGrant(client, client.HostTokenProven);
+    }
 
-        replies.HostGrant(client, granted);
+    /// <summary>
+    /// Grants authority only after both proofs have succeeded.
+    /// </summary>
+    public void PlayerProven(HubClient client)
+    {
+        if (client.HostTokenProven) (client.IsHost, client.IsAdmin, Left) = (true, true, false);
     }
 
     /// <summary>

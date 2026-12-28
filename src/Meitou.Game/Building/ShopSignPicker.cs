@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Ui;
@@ -141,20 +142,21 @@ sealed class ShopSignPicker(PlayerInterface player)
     /// <summary>
     /// The sign spot of the counter's building as the world published it; null when it has none (or the counter is not the player's shop counter).
     /// </summary>
-    ShopSignPlacement? Spot() => _counter is { } counter ? SpotOf(player.Session.CurrentSnapshot, counter) : null;
+    ShopSignPlacement? Spot() => _counter is { } counter ? SpotOf(player, counter) : null;
 
     /// <summary>
     /// The sign spot of shop counter <paramref name="counter"/>'s building; null when the counter is not a complete one of the viewer's or its
     /// building has no sign spot. What the counter's panel offers the Shop sign button by.
     /// </summary>
-    internal static ShopSignPlacement? SpotOf(Simulation.WorldSnapshot snapshot, string counter)
+    internal static ShopSignPlacement? SpotOf(PlayerInterface player, string counter)
     {
+        var snapshot = player.Session.CurrentSnapshot;
         if (snapshot.Buildings.FirstOrDefault(s => s.Id == counter) is not { Complete: true, Parent: { } parent } site) return null;
         if (site.Owner != snapshot.Viewer.Faction) return null;
 
-        var zone = WorldLayout.ZoneOf(site.Position.X, site.Position.Z);
-        string building = PlayerShops.BuildingOf(parent, zone, snapshot.Buildings.Any(s => s.Id == parent));
-        return snapshot.ShopSigns.FirstOrDefault(s => s.Building == building);
+        // The signs name a town house by its key, the counter by its instance id.
+        string? house = player.PopulationOf?.Invoke()?.NearestBuilding(parent, site.Position)?.Building.Key;
+        return snapshot.ShopSigns.FirstOrDefault(s => s.Building == parent || s.Building == house);
     }
 
     /// <summary>

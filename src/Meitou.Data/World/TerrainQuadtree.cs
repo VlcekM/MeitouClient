@@ -11,6 +11,11 @@ namespace Meitou.Data.World;
 public sealed class TerrainHeightBounds
 {
     /// <summary>
+    /// Maximum level-0 cells per side (keeps the float min/max pyramid bounded when the coarse height grid is finer).
+    /// </summary>
+    const int MaxCells = 2048;
+
+    /// <summary>
     /// Per level, the lowest and highest height of each cell (row = +Z).
     /// </summary>
     readonly float[][] _min, _max;
@@ -18,25 +23,17 @@ public sealed class TerrainHeightBounds
     /// <param name="coarse">(<paramref name="size"/>)² raw samples covering the world, size = 2^n + 1 (row = +Z).</param>
     public TerrainHeightBounds(ushort[] coarse, int size, HeightWindow? fine = null)
     {
-        int cells = size - 1;
-        if (cells < 1 || (cells & (cells - 1)) != 0 || coarse.Length != size * size)
+        int sourceCells = size - 1;
+        if (sourceCells < 1 || (sourceCells & (sourceCells - 1)) != 0 || coarse.Length != size * size)
             throw new ArgumentException($"Coarse grid must be (2^n + 1)², got {coarse.Length} samples for size {size}.");
+
+        int cells = Math.Min(sourceCells, MaxCells), stride = sourceCells / cells;
         Cells = cells;
         CellSize = (double)WorldLayout.WorldSize / cells;
         int levels = (int)Math.Log2(cells) + 1;
         _min = new float[levels][];
         _max = new float[levels][];
-        var mn = new float[cells * cells];
-        var mx = new float[cells * cells];
-        for (int z = 0; z < cells; z++)
-            for (int x = 0; x < cells; x++)
-            {
-                ushort a = coarse[z * size + x], b = coarse[z * size + x + 1], c = coarse[(z + 1) * size + x], d = coarse[(z + 1) * size + x + 1];
-                mn[z * cells + x] = WorldLayout.RawToHeight(Math.Min(Math.Min(a, b), Math.Min(c, d)));
-                mx[z * cells + x] = WorldLayout.RawToHeight(Math.Max(Math.Max(a, b), Math.Max(c, d)));
-            }
-        _min[0] = mn;
-        _max[0] = mx;
+        (_min[0], _max[0]) = BuildLevel0(coarse, size, cells, stride);
         for (int l = 1; l < levels; l++)
         {
             _min[l] = new float[(cells >> l) * (cells >> l)];
@@ -44,6 +41,38 @@ public sealed class TerrainHeightBounds
         }
         if (fine is not null) Apply(Measure(fine), rebuildAll: false);
         Rebuild(0, 0, cells - 1, cells - 1);
+    }
+
+    /// <summary>
+    /// Conservative level-0 height bounds over each cell, folding <paramref name="stride"/> × <paramref name="stride"/> coarse cells into one.
+    /// </summary>
+    static (float[] Min, float[] Max) BuildLevel0(ushort[] coarse, int size, int cells, int stride)
+    {
+        var mn = new float[cells * cells];
+        var mx = new float[cells * cells];
+        for (int z = 0; z < cells; z++)
+        {
+            int sz0 = z * stride, sz1 = sz0 + stride;
+            for (int x = 0; x < cells; x++)
+            {
+                int sx0 = x * stride, sx1 = sx0 + stride;
+                ushort lo = ushort.MaxValue, hi = 0;
+                for (int sz = sz0; sz <= sz1; sz++)
+                {
+                    int row = sz * size;
+                    for (int sx = sx0; sx <= sx1; sx++)
+                    {
+                        ushort v = coarse[row + sx];
+                        if (v < lo) lo = v;
+                        if (v > hi) hi = v;
+                    }
+                }
+                int k = z * cells + x;
+                mn[k] = WorldLayout.RawToHeight(lo);
+                mx[k] = WorldLayout.RawToHeight(hi);
+            }
+        }
+        return (mn, mx);
     }
 
     /// <summary>

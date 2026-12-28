@@ -243,8 +243,9 @@ sealed class PlotsTab(PlayerInterface player)
         float row = 26 * player.UiScale;
 
         var summary = Summarize(snapshot);
-        AddLines(controls, ListPanel, BuildListLines(properties, selected, summary), row);
-        if (_ledgerPage >= 0 && player.Chat.OnServer) AddLedger(controls, snapshot, row);
+        bool clans = ClansMode(player, snapshot);
+        AddLines(controls, ListPanel, BuildListLines(properties, selected, summary, clans), row);
+        if (_ledgerPage >= 0 && clans) AddLedger(controls, snapshot, row);
         else AddLines(controls, DetailPanel, BuildDetailLines(snapshot, selected, summary.Raids), row);
     }
 
@@ -317,16 +318,15 @@ sealed class PlotsTab(PlayerInterface player)
     /// Builds the list lines for the left faithful panel.
     /// </summary>
     List<PlayerInterface.HudLine> BuildListLines(IReadOnlyList<FactionPropertyEntry> properties,
-        FactionPropertyEntry? selected, Summary summary)
+        FactionPropertyEntry? selected, Summary summary, bool clans)
     {
-        bool onServer = player.Chat.OnServer;
         var lines = new List<PlayerInterface.HudLine>
         {
             new("---" + Loc.Tr("Properties") + "---", "", PlayerInterface.GreyColour),
             new(Loc.Tr("Owned"), summary.OwnedCount.ToString(CultureInfo.InvariantCulture)),
         };
 
-        if (onServer)
+        if (clans)
         {
             lines.Add(new(Loc.Tr("Rented"), summary.RentedCount.ToString(CultureInfo.InvariantCulture)));
             if (summary.Raids is { } raids)
@@ -357,7 +357,7 @@ sealed class PlotsTab(PlayerInterface player)
 
         if (properties.Count == 0)
         {
-            string hint = onServer
+            string hint = clans
                 ? Loc.Tr("Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here.")
                 : Loc.Tr("Buy a town house or build an outpost to manage it here.");
             lines.Add(new(Loc.Tr("No properties yet"), "", PlayerInterface.GreyColour));
@@ -522,10 +522,16 @@ sealed class PlotsTab(PlayerInterface player)
                 lines.Add(new(Loc.Tr("Open to public"), entry.Public ? Loc.Tr("Public") : Loc.Tr("Private"),
                     Action: TogglePublicAction, ButtonWidth: 0.36f) { Switched = entry.Public });
             }
-            else
+            else if (ClansMode(player, snapshot))
             {
                 lines.Add(new(Loc.Tr("Access"), BuildingSelection.AccessTierLabel(entry.EntryAccess),
                     Action: CycleAccessAction, ButtonWidth: 0.36f));
+            }
+            else
+            {
+                bool isPublic = entry.EntryAccess == AccessTier.Public;
+                lines.Add(new(Loc.Tr("Open to public"), isPublic ? Loc.Tr("Public") : Loc.Tr("Private"),
+                    Action: CycleAccessAction, ButtonWidth: 0.36f) { Switched = isPublic });
             }
         }
 
@@ -816,16 +822,22 @@ sealed class PlotsTab(PlayerInterface player)
         && (entry.IsListed || ClanSection.LeadsFaction(snapshot) || snapshot.Rules.Landlords);
 
     /// <summary>
+    /// Whether the session is running in Clans multiplayer mode (shows renting, fee ledger, market visibility and four-tier access).
+    /// </summary>
+    internal static bool ClansMode(PlayerInterface player, WorldSnapshot snapshot) =>
+        player.Chat.OnServer && snapshot.Viewer.Mode == PlayerMode.FreeClans;
+
+    /// <summary>
     /// Whether outpost ally-building controls apply to <paramref name="entry"/>.
     /// </summary>
     internal static bool ShowOutpostAllyBuild(PlayerInterface player, WorldSnapshot snapshot, FactionPropertyEntry entry) =>
-        entry.Kind == FactionPropertyKind.Outpost && player.Chat.OnServer && snapshot.Viewer.Mode == PlayerMode.FreeClans;
+        entry.Kind == FactionPropertyKind.Outpost && ClansMode(player, snapshot);
 
     /// <summary>
     /// Whether outpost market-visibility controls apply to <paramref name="entry"/>.
     /// </summary>
     internal static bool ShowOutpostTradeVis(PlayerInterface player, WorldSnapshot snapshot, FactionPropertyEntry entry) =>
-        entry.Kind == FactionPropertyKind.Outpost && player.Chat.OnServer && !snapshot.Viewer.NoPlayerShops;
+        entry.Kind == FactionPropertyKind.Outpost && ClansMode(player, snapshot) && !snapshot.Viewer.NoPlayerShops;
 
     /// <summary>
     /// Opens the remote rename dialog for an outpost or building/plot.
@@ -872,17 +884,19 @@ sealed class PlotsTab(PlayerInterface player)
     }
 
     /// <summary>
-    /// Cycles a house or plot's four-tier entry access (used by the faithful UI button).
+    /// Cycles a house or plot's entry access (four tiers in Clans mode; Public/Private toggle in single player and Co-op).
     /// </summary>
     static void CycleAccess(PlayerInterface player, FactionPropertyEntry entry)
     {
-        var next = entry.EntryAccess switch
-        {
-            AccessTier.Private => AccessTier.Ally,
-            AccessTier.Ally => AccessTier.Coalition,
-            AccessTier.Coalition => AccessTier.Public,
-            _ => AccessTier.Private,
-        };
+        var next = ClansMode(player, player.Session.CurrentSnapshot)
+            ? entry.EntryAccess switch
+            {
+                AccessTier.Private => AccessTier.Ally,
+                AccessTier.Ally => AccessTier.Coalition,
+                AccessTier.Coalition => AccessTier.Public,
+                _ => AccessTier.Private,
+            }
+            : entry.EntryAccess == AccessTier.Public ? AccessTier.Private : AccessTier.Public;
         SetAccess(player, entry, next);
     }
 

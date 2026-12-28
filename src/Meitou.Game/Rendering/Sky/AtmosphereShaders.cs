@@ -187,12 +187,27 @@ static class AtmosphereShaders
         uniform vec4 uLightGrid;      // the lamps (docs/render-lights.md): the grid's corner x, z, its cell size, cells per side (0: no lamps)
         uniform vec4 uLightModel;     // Sky.LightModel: x 1 the normalised sun and lamp specular, y 1 linear lighting, z the lamps' response in it, w 1 while the lamps are written apart
         uniform sampler2D uLightCells, uLightIndex, uLightData, uLampTiles;
-        {{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
+        {{LampShaders.Defines}}
+        #if defined(LIGHTING_NO_PROBES) || defined(LIGHTING_LEAN)
+        #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) 1.0
+        #else
+        {{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
         #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) lampTileVisibility(lamp, toLamp, d, n)
+        #endif
         // An interior surface (giInterior, set by kenshiLight before the lamps): its room's lamps reach it WorldLamps.RoomInteriorSlack past the
         // room's footprint.
         float lampRoomSlack = 0.0;
         #define LAMP_ROOM_SLACK lampRoomSlack
+        // How much of a fillet pixel's indirect light is the ground's, the rest the face's (tobIndirectShare): the radiance cache takes the
+        // two apart and mixes them by it (GiCacheShaders texelSurface), and lampBandFace gates lamps behind the geometric face. In bits 24-31 of
+        // the surface target's z.
+        float atmoFilletShare = 1.0;
+        #if !defined(NO_GROUND_BLEND) && !defined(TERRAIN_NO_FEATURES)
+        // The unwelded geometric face normal and smooth ground normal of a terrain-object ground blend pixel (zero outside the band): stops lamps
+        // on the far side of a wall or boulder from leaking through the band's upward-tilted ground normal.
+        vec3 atmoBandFace = vec3(0.0), atmoBandGround = vec3(0.0);
+        #define LAMP_FACE_SHARE(l) (dot(atmoBandFace, atmoBandFace) > 0.5 ? lampBandFace(atmoBandFace, atmoBandGround, l, atmoFilletShare) : 1.0)
+        #endif
         {{LampShaders.Lighting}}
 
         // ---- the weather's surfaces (docs/formats/weather.md "Rain and wetness", "Dust") ----
@@ -386,7 +401,7 @@ static class AtmosphereShaders
         // one for the outline) less hollow, how far the ground really lies under what is round it (TerrainShaders wetHollow, and the relief's troughs
         // where the ground is displaced): a dip fills first and deepest, a rise stays dry. The water's level rises with the weather's wetness (none under 0.2; at 1 about a third of level ground, less on
         // ground that takes the rain in, absorbance). None on slopes over about 10 degrees. In a puddle the ground shows darker through the water, the
-        // surface is level and shines (gloss 0.95), ringed by the rain's impacts while it rains and by the feet that step in it (wetSteps; WetPuddles is this
+        // surface shines (gloss 0.95), ringed by the rain's impacts while it rains and by the feet that step in it (wetSteps; WetPuddles is this
         // rule on the CPU, which finds those feet); round it a rim of soaked ground. world: the fragment;
         // level: the ground's own normal; pixel: the ground a pixel covers (the fine outline and the rings go where it is over 30 cm and 15 cm);
         // shown: how much of the puddles shows here (they go with the distance: the weather is where the camera is, not across the map).
@@ -421,15 +436,16 @@ static class AtmosphereShaders
             if (water <= 0.0) return 0.0;
             surface.a = mix(surface.a, 0.95, water * water);
             atmoPuddle = true;
-            vec3 up = vec3(0.0, 1.0, 0.0);
+            // The fill follows the ground's slope. A horizontal mirror stretches reflections on inclines.
+            vec3 up = level;
             float fine = 1.0 - smoothstep(0.6, 1.5, pixel);
             if (fine > 0.0)
             {
                 vec2 s = wetSteps(world.xz) * 0.5 * fine;
                 if (rain > 0.0) s += wetRings(world.xz + uWorldOrigin.xy) * 0.35 * rain * fine;
-                up = normalize(vec3(-s.x, 1.0, -s.y));
+                up = normalize(level + vec3(-s.x, 0.0, -s.y));
             }
-            n = normalize(mix(n, up, smoothstep(0.0, 0.5, water)));   // level before it shines: a bumpy mirror along the edge outlined every puddle in white glints
+            n = normalize(mix(n, up, smoothstep(0.0, 0.5, water)));   // smooth before it shines: a bumpy mirror along the edge outlined every puddle in white glints
             return water;
         }
         // objects.hlsl / triplanar.hlsl: how far a surface is covered by dust (0..1). n: its normal, gloss: the diffuse alpha before `specular mult`, amount: dustAmount.x (.y inside).
@@ -670,7 +686,7 @@ static class AtmosphereShaders
         // (UNORM, as the icons). l: towards the light, v: towards the eye.
         // hdr (Meitou's stage and the portraits, CharacterRenderer.Look and PortraitKeyView): unclamped, for the preview resolve's tone map.
         // diffuseNl: the sun's diffuse term in place of the clamped N.L (the Meitou skin, CharacterShaders.skinDiffuse).
-        vec3 rttLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr, vec3 diffuseNl, float key)
+        vec3 rttLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr, vec3 diffuseNl, float key, float specKeep)
         {
             const float PI = 3.14159265;
             vec3 specColour = mix(vec3(0.04), albedo, atmoMetalness);   // metalness as in kenshiLight (rtt.hlsl)
@@ -693,10 +709,10 @@ static class AtmosphereShaders
                 vec4 r = textureLod(uAtmoSpecular, dominant, (1.0 - gloss) * 7.0);
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * r.rgb * r.a * 10.0;
             }
-            vec3 lit = (albedo * (sunDiffuse + envDiffuse) + sunSpecular + envSpecular) * 0.5;
+            vec3 lit = (albedo * (sunDiffuse + envDiffuse) + (sunSpecular + envSpecular) * specKeep) * 0.5;
             return hdr ? lit : clamp(lit, 0.0, 1.0);
         }
-        vec3 stageLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr) { return rttLight(albedo, n, v, l, gloss, hdr, vec3(clamp(dot(n, l), 0.0, 1.0)), 0.6); }
+        vec3 stageLight(vec3 albedo, vec3 n, vec3 v, vec3 l, float gloss, bool hdr) { return rttLight(albedo, n, v, l, gloss, hdr, vec3(clamp(dot(n, l), 0.0, 1.0)), 0.6, 1.0); }
         // What a lit fragment writes to the GI resolve's surface target (GiResolveShaders.WithAlbedo; RGBA32UI, 0: no probes here), set by kenshiLight:
         // x, y the shading normal's octahedral position (16 bits each), z sqrt(albedo) red | green << 8 (| a fillet's drop << 16 and share << 24,
         // atmoFilletDrop), w blue | takes the probes << 8 | interior << 9 | gloss << 10
@@ -717,9 +733,6 @@ static class AtmosphereShaders
         // (GiCacheShaders texelSurface). In bits 16-23 of the surface target's z in eighths (0..31.875 units): a fillet pixel keeps no metal's
         // specular there, the band is sand.
         float atmoFilletDrop = 0.0;
-        // How much of a fillet pixel's indirect light is the ground's, the rest the face's (tobIndirectShare): the radiance cache takes the
-        // two apart and mixes them by it (GiCacheShaders texelSurface). In bits 24-31 of the surface target's z.
-        float atmoFilletShare = 1.0;
         // The sun term the traced sun's pass adds where its rays reach (location 2, GiResolveShaders.WithAlbedo), before the haze, and the kind of surface, set before kenshiLight:
         // 0 solid, 1 grass, 2 foliage cards, 3 characters; below 0: stays with the cascades (impostors, whose quad is not their surface).
         vec3 tracedSunOut = vec3(0.0);

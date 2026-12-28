@@ -337,13 +337,13 @@ town not owned by the player that has a building in a zone made for the first ti
    has a non-zero SQUAD_TEMPLATE `item artifacts base value` (for items) or `gear artifacts base value` (gear), ordered by that value, highest first. With none at all the list
    is kept.
 2. Each unit of each entry is made as an item at the entry's level (a weapon of the entry's maker and model) and flagged unique (`FUN_1400b8710` sets `+0x12a`, the
-   tooltip's `[Unique]`: plain AI Cores and Catun No.1 weapons show it too, #344); the list is emptied. Items are ordered by value,
+   tooltip's `[Unique]` on a general item: plain AI Cores show it too, #344; a Catun No.1 weapon holds the flag and shows nothing); the list is emptied. Items are ordered by value,
    highest first.
 3. A new `mt19937(11667085)`: each item, items then gear, goes to a building picked by `uniform_int` among the first ones whose base value is at least the item's; with none it is
    destroyed (debug log "[Town] Artifact '<name>' has no building to be put in. Value: <v>").
 4. In each building given items, its containers are its interior objects of function 2, 9 or 13 with an inventory: each one's first section is emptied (items destroyed, unique ones
    too), and they are ordered by their lock's level, highest first. The building's items, highest value first, go one by one into a container picked by `uniform_int` among the
-   first 1, 2, 4, ... (doubling per item, at most all); one that does not fit tries the others in an order shuffled (MSVC 2010 `random_shuffle`) by a copy of the generator taken
+   first 1, 2, 4, ... (doubling per item, at most all); one its list or type refuses ([Storage](buildings-production.md)) or that does not fit tries the others in an order shuffled (MSVC 2010 `random_shuffle`) by a copy of the generator taken
    after step 3. Then each container holding something is locked. What is placed nowhere is destroyed.
 
 Ties (equal base values, item values or lock levels) and the order in which the buildings draw follow memory addresses.
@@ -906,7 +906,8 @@ Roll convention: a `rand()` draw in [0, 1) against the chance p; the thief gets 
   handle after it, "Stolen from: Barman"; the bar's loose items name him before any theft). The hand is the residents hand of the building the goods
   stand in, so goods out of a building nobody lives in (**Observed**: a town mine) stay ownerless and are never fenced ([carry-loot](carry-loot.md#stolen-ownership)). Meitou
   (`CrimeSystem.GoodsMark`) names the leader of that building's resident squad, unmarked with none; a loose item of a building's slot (`CrimeSystem.OwnerMark`) the leader of its
-  resident squad of the owning faction, else the faction alone, which no owner early-out applies to and the home-town test reads as another town. The trader's town is `AiSystem.TownAt`, the owner's home town its squad's `Town`. Saved as the robbed character's handle in
+  resident squad of the owning faction, else the faction alone, which no owner early-out applies to and the home-town test reads as another town. The trader's town is its status town (`AiSystem.HeldStatusTown`: a trader in a bar past its town's radius is in the town), the owner's home
+  town its squad's `Town`, for a homeless squad the home the population gave it (`PopulationSystem.KeptHomeTown`). Saved as the robbed character's handle in
   `ownedby` (the null handle when that character is not saved) and the robbed faction's id in Meitou's `meitou stolen from` (any mark; the only trace of a faction-only one or of
   a robbed character the save does not hold). Loading marks an item whose `ownedby` names a character of another faction than its holder's as stolen from that faction, and from
   the character once it is in the world (`SavedPopulation.NoteOwners`); else one whose `meitou stolen from` names another faction, from that faction.

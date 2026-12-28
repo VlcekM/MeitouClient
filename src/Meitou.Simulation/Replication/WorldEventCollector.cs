@@ -6,9 +6,9 @@ namespace Meitou.Simulation.Replication;
 
 /// <summary>
 /// A server world's collector of what the host drains from the world's queues in a single player's game (docs/replication.md "World events"):
-/// it plugs its own queues into the world for the streams somebody wants, and at the end of each tick (and when a send is made, for what was
-/// posted between ticks) empties them into one immutable list of <see cref="WorldEvent"/>s stamped with their tick, each with its place and its
-/// audience, kept in <see cref="Log"/>. Nothing else may drain those queues of a world that has a collector: the host's own sink reads the log
+/// it plugs its own queues into the world for the streams somebody wants, and at the end of each tick (and in a paused step and when a send is
+/// made, for what was posted between ticks) empties them into one immutable list of <see cref="WorldEvent"/>s stamped with their tick, each with
+/// its place and its audience, kept in <see cref="Log"/>. Nothing else may drain those queues of a world that has a collector: the host's own sink reads the log
 /// instead (<c>Meitou.Game.Host.WorldSessionEvents</c>). Display only: nothing in the simulation reads the events, so they cannot change a run.
 /// </summary>
 public sealed class WorldEventCollector
@@ -24,6 +24,11 @@ public sealed class WorldEventCollector
     /// The streams the server's own host wants (<see cref="LocalWanted"/>).
     /// </summary>
     int _localWanted;
+
+    /// <summary>
+    /// The streams an active replay recorder wants (<see cref="ReplayWanted"/>).
+    /// </summary>
+    int _replayWanted;
 
     /// <summary>
     /// The world's sound queue while sounds are wanted.
@@ -104,11 +109,24 @@ public sealed class WorldEventCollector
     }
 
     /// <summary>
+    /// The streams an active replay recorder wants (independent of connected clients and the local host).
+    /// </summary>
+    public EventStreams ReplayWanted
+    {
+        get => (EventStreams)Volatile.Read(ref _replayWanted);
+        set
+        {
+            Volatile.Write(ref _replayWanted, (int)value);
+            Plug();
+        }
+    }
+
+    /// <summary>
     /// Plugs the queues of the wanted streams into the world and unplugs the others, which are emptied.
     /// </summary>
     void Plug()
     {
-        var wanted = Wanted | LocalWanted;
+        var wanted = Wanted | LocalWanted | ReplayWanted;
         World.Sounds = Choose(wanted, EventStreams.Sounds, _sounds);
         World.BloodMarks = Choose(wanted, EventStreams.Blood | EventStreams.Bursts, _blood);
         World.BlockSparks = Choose(wanted, EventStreams.Sparks, _sparks);
@@ -192,8 +210,8 @@ public sealed class WorldEventCollector
     internal void EndTick(World world) => Collect(world, world.Tick + 1);
 
     /// <summary>
-    /// Serial, between ticks (a send is being made): what was posted since the last tick ended (a mod's sound, a message of a paused game),
-    /// stamped with the tick the world shows now.
+    /// Serial, between ticks (a paused step, or a send is being made): what was posted since the last tick ended (a mod's sound, a message
+    /// of a paused game), stamped with the tick the world shows now.
     /// </summary>
     public void Sweep() => Collect(World, World.Tick);
 
@@ -305,7 +323,7 @@ public sealed class WorldEventCollector
     /// </summary>
     void DrainBlood(long stamp, List<WorldEvent> into)
     {
-        bool all = ((Wanted | LocalWanted) & EventStreams.Blood) != 0;
+        bool all = ((Wanted | LocalWanted | ReplayWanted) & EventStreams.Blood) != 0;
         while (_blood.TryDequeue(out var mark))
         {
             if (all || mark.Kind == BloodMarkKind.Explosion) into.Add(new BloodWorldEvent(stamp, in mark));

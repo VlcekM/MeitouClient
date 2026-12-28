@@ -438,9 +438,7 @@ static class PropertyTransfers
         {
             if (site.Owner != from || world.Players.Locked(site.Id)) continue;
 
-            site.Owner = to;
-            world.Players.Exchange.ForgetSite(site);
-            world.Fixtures.GiveFixtures(site.Id, to);
+            GiveSite(world, site, to);
             extraIds.Add(site.Id);
             movedExtras = true;
         }
@@ -457,8 +455,9 @@ static class PropertyTransfers
 
     /// <summary>
     /// Gives everything <paramref name="scope"/> includes to <paramref name="to"/> in one step: the sites, their fixtures and the rocks change
-    /// owner, a house's own fixtures and item slots, an outpost keeps its number and drops its save instance; the giver's open windows on them close,
-    /// a home among them is looked for again, and the other offers of it are void.
+    /// owner, a house's own fixtures, item slots and any leftover sites standing in or on a house or plot (<see cref="GiveContents"/>), an outpost
+    /// keeps its number and drops its save instance; the giver's open windows on them close, a home among them is looked for again, and the other
+    /// offers of it are void.
     /// </summary>
     internal static void Give(World world, PropertyScope scope, int to)
     {
@@ -474,10 +473,7 @@ static class PropertyTransfers
                 site.ExpiryGameHours = 0;
             }
 
-            site.Owner = to;
-            world.Players.Reclaims.ForgetDeed(site.Id);
-            world.Players.Exchange.ForgetSite(site);
-            world.Fixtures.GiveFixtures(site.Id, to);
+            GiveSite(world, site, to);
         }
 
         foreach (var rock in scope.Rocks) rock.Owner = to;
@@ -486,10 +482,40 @@ static class PropertyTransfers
             world.Players.Reclaims.ForgetDeed(scope.Property.Building);
             world.Fixtures.GiveHouse(world, scope.Property.Building, to);
         }
+        if (scope.Property.IsHouse || scope.Property.IsPlot) GiveContents(world, scope.Property.Building, to);
         scope.Town?.GiveTo(to);
 
         ForgetHomes(world, ids);
         world.Buildings.Changed();
+    }
+
+    /// <summary>
+    /// Gives every site standing in or on house or plot <paramref name="building"/> to <paramref name="buyer"/>, whoever owned it: a city or
+    /// player transferring a house includes what an earlier owner left in it (docs/simulation.md "Town house purchases", "Property transfer").
+    /// </summary>
+    internal static void GiveContents(World world, string building, int buyer)
+    {
+        var sites = PropertyScope.ContentsOf(world, building).Where(s => s.Owner != buyer).ToList();
+        if (sites.Count == 0) return;
+
+        var ids = sites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (int owner in sites.Select(s => s.Owner).Distinct()) CloseWindows(world, owner, ids);
+        foreach (var site in sites) GiveSite(world, site, buyer);
+
+        ForgetHomes(world, ids);
+        world.Buildings.Changed();
+    }
+
+    /// <summary>
+    /// The one way a site given away changes its owner; never set <see cref="BuildSite.Owner"/> alone there: its fixtures go along, and a deed or an
+    /// offer of it is void. The caller closes the giver's windows and has the homes looked for again.
+    /// </summary>
+    static void GiveSite(World world, BuildSite site, int to)
+    {
+        site.Owner = to;
+        world.Players.Reclaims.ForgetDeed(site.Id);
+        world.Players.Exchange.ForgetSite(site);
+        world.Fixtures.GiveFixtures(site.Id, to);
     }
 
     /// <summary>

@@ -33,6 +33,12 @@ sealed class NewGameLaunch(GameHost host)
         if (!MainMenuRequested) return;
 
         MainMenuRequested = false;
+        if (host.Replays.InLiveRewind) host.Replays.ExitLiveRewind();
+        if (host.Replays.InStandaloneReplay)
+        {
+            host.Replays.Leave();
+            return;
+        }
         if (host.Replica is not null)
         {
             host.Servers.Leave(notice: null);

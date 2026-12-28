@@ -90,14 +90,29 @@ internal sealed class ReplicaCharacters
     bool _hostileToAll = true;
 
     /// <summary>
+    /// Whether every faction is hostile to the replica's faction.
+    /// </summary>
+    internal bool HostileToAll => _hostileToAll;
+
+    /// <summary>
     /// The faction's relation row.
     /// </summary>
     bool[] _hostileRow = [];
 
     /// <summary>
+    /// The faction's relation row.
+    /// </summary>
+    internal bool[] HostileRow => _hostileRow;
+
+    /// <summary>
     /// The seat's knock-out member.
     /// </summary>
     CharacterId _knockOut = CharacterId.None;
+
+    /// <summary>
+    /// The seat's knock-out member.
+    /// </summary>
+    internal CharacterId KnockOut => _knockOut;
 
     /// <summary>
     /// Counts the changes of the derived members' inputs: a composed character made before one is made again.

@@ -129,6 +129,11 @@ public sealed class InnRentals
     internal long TenantRevision { get; private set; }
 
     /// <summary>
+    /// Moves whenever inn rates, chest links, or inn leases change.
+    /// </summary>
+    internal long Revision { get; private set; }
+
+    /// <summary>
     /// The primary rentable site id for <paramref name="site"/>: its linked bed when it is a linked chest, else <paramref name="site"/>.
     /// </summary>
     public string PrimaryOf(string site) => _links.TryGetValue(site, out var bed) ? bed : site;
@@ -248,25 +253,6 @@ public sealed class InnRentals
     }
 
     /// <summary>
-    /// Whether <paramref name="door"/> serves at least one online (unfrozen) inn tenant, so offline protection must not freeze the door.
-    /// </summary>
-    internal bool DoorHasOnlineTenant(World world, Fixture door)
-    {
-        if (_leases.Count == 0) return false;
-
-        var gateTown = GateOutpostOf(world, door.Building);
-        foreach (var (primary, lease) in _leases)
-        {
-            if (world.Offline.Frozen(lease.Tenant)) continue;
-            if (world.Buildings.Find(primary) is not { } site) continue;
-            if (HostBuildingOf(world, site) == door.Building) return true;
-            if (gateTown is not null && TownLookup.MemberKey(world.Buildings, site) == gateTown.Number) return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// The outpost whose gate <paramref name="building"/> is (owned by the outpost's owner), or null when <paramref name="building"/> is no gate.
     /// </summary>
     static PlayerTown? GateOutpostOf(World world, string building)
@@ -343,12 +329,13 @@ public sealed class InnRentals
 
         if (command.Rent <= 0)
         {
-            _rates.Remove(site.Id);
+            if (_rates.Remove(site.Id)) Revision++;
             return;
         }
 
         if (command.Rent > HouseMarket.MaxPrice) return;
         _rates[site.Id] = command.Rent;
+        Revision++;
     }
 
     /// <summary>
@@ -365,7 +352,11 @@ public sealed class InnRentals
 
         if (string.IsNullOrEmpty(command.Bed))
         {
-            if (_links.Remove(chest.Id)) TenantRevision++;
+            if (_links.Remove(chest.Id))
+            {
+                TenantRevision++;
+                Revision++;
+            }
             return;
         }
 
@@ -385,6 +376,7 @@ public sealed class InnRentals
         _rates.Remove(chest.Id);
         _links[chest.Id] = bed.Id;
         TenantRevision++;
+        Revision++;
     }
 
     /// <summary>
@@ -417,6 +409,7 @@ public sealed class InnRentals
             rent, HouseLeases.BillingHours(world) + PeriodHours, false, -1);
         _leases[primary] = lease;
         TenantRevision++;
+        Revision++;
         EvictSleeper(world, primary, tenant.Index);
         CloseOtherContainers(world, primary, tenant.Index);
         Tell(world, lease, Loc.Tr("{1} rented for c.{2,num} a day.", name, rent));
@@ -440,6 +433,7 @@ public sealed class InnRentals
 
         float notice = world.ReclaimNoticeHours;
         _leases[primary] = lease with { EndsAt = world.GameHours + notice };
+        Revision++;
         Tell(world, lease, Loc.Tr("The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then.", lease.Name, notice));
     }
 
@@ -458,14 +452,22 @@ public sealed class InnRentals
 
         foreach (var site in _rates.Keys.ToList())
         {
-            if (world.Buildings.Find(site) is not { } found || found.Owner == faction) _rates.Remove(site);
+            if (world.Buildings.Find(site) is not { } found || found.Owner == faction)
+            {
+                _rates.Remove(site);
+                Revision++;
+            }
         }
 
         foreach (var (chest, _) in _links.ToList())
         {
             if (world.Buildings.Find(chest) is { } found && found.Owner != faction) continue;
 
-            if (_links.Remove(chest)) TenantRevision++;
+            if (_links.Remove(chest))
+            {
+                TenantRevision++;
+                Revision++;
+            }
         }
     }
 
@@ -528,6 +530,7 @@ public sealed class InnRentals
         if (HouseLeases.NeedsClockReset(world, lease.Due))
         {
             _leases[primary] = lease with { Due = HouseLeases.BillingHours(world) + PeriodHours, Warned = false };
+            Revision++;
             return;
         }
 
@@ -544,6 +547,7 @@ public sealed class InnRentals
         if (HouseLeases.SkipOfflineCharge(world, tenant, lease.Warned))
         {
             _leases[primary] = lease with { Due = HouseLeases.NextDueAfter(lease.Due, now) };
+            Revision++;
             return;
         }
 
@@ -560,6 +564,7 @@ public sealed class InnRentals
                 world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
                     Trading.EconomySource.InnRental, lease.Rent, tenant.Index, landlord.Index));
             _leases[primary] = lease with { Due = lease.Due + PeriodHours, Warned = false };
+            Revision++;
             return;
         }
 
@@ -573,6 +578,7 @@ public sealed class InnRentals
         if (lease.Warned) return;
 
         _leases[primary] = lease with { Warned = true };
+        Revision++;
         Tell(world, lease, Loc.Tr("The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid.",
             lease.Rent, lease.Name, grace));
     }
@@ -584,6 +590,7 @@ public sealed class InnRentals
     {
         _leases.Remove(primary);
         TenantRevision++;
+        Revision++;
         if (refund) Refund(world, lease);
         EvictSleeper(world, primary, lease.Landlord);
         CloseOtherContainers(world, primary, lease.Landlord);
@@ -606,7 +613,11 @@ public sealed class InnRentals
             }
         }
 
-        if (_removeScratch.Count > 0) TenantRevision++;
+        if (_removeScratch.Count > 0)
+        {
+            TenantRevision++;
+            Revision++;
+        }
         for (int i = 0; i < _removeScratch.Count; i++) _links.Remove(_removeScratch[i]);
         _removeScratch.Clear();
     }
@@ -626,6 +637,7 @@ public sealed class InnRentals
             }
         }
 
+        if (_removeScratch.Count > 0) Revision++;
         for (int i = 0; i < _removeScratch.Count; i++) _rates.Remove(_removeScratch[i]);
         _removeScratch.Clear();
     }
@@ -904,6 +916,7 @@ public sealed class InnRentals
 
         _links.Clear();
         TenantRevision++;
+        Revision++;
         foreach (var link in links)
         {
             if (link.Chest.Length > 0 && link.Bed.Length > 0 && link.Chest != link.Bed) _links[link.Chest] = link.Bed;

@@ -13,13 +13,13 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
 {
     static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "all", "global", "local", "faction", "coalition", "server",
+        "all", "global", "local", "faction", "coalition", "whisper", "server",
     };
 
     const int ActionBurst = 20;
     static readonly TimeSpan ActionRefill = TimeSpan.FromSeconds(1);
 
-    readonly ChatChannelsFile _file = new(settings.ChannelsFile);
+    readonly ChatChannelsFile _file = new(settings.ChannelsFile, settings.Store);
     readonly Dictionary<string, (double Left, long At)> _actionRates = [];
     readonly WireWriter _writer = new(512);
 
@@ -386,7 +386,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             return;
         }
 
-        var target = FindSeatedByName(clients, targetName);
+        var target = HubChat.FindSeatedByName(clients, targetName);
         if (target?.PlayerId is not { } targetId || target.Seat is not { } targetSeat)
         {
             SendNotice(client, ChatChannelNoticeKind.PlayerNotFound, ch.Name, targetName.Trim());
@@ -434,7 +434,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             return;
         }
 
-        var target = FindSeatedByName(clients, targetName);
+        var target = HubChat.FindSeatedByName(clients, targetName);
         if (target?.PlayerId is not { } targetId || target.Seat is not { } targetSeat)
         {
             SendNotice(client, ChatChannelNoticeKind.PlayerNotFound, ch.Name, targetName.Trim());
@@ -591,15 +591,6 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
     static bool CanManage(HubClient client, string identity, ChatChannelState ch) =>
         client.IsAdmin || (!ch.AdminChannel && ch.OwnerId == identity && !ch.Kicked.Contains(identity));
 
-    static HubClient? FindSeatedByName(IReadOnlyList<HubClient> clients, string targetName)
-    {
-        string trimmed = targetName.Trim();
-        if (trimmed.Length == 0) return null;
-
-        var matches = HubChat.Seated(clients).Where(c => c.Seat!.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase)).ToList();
-        return matches.Count == 1 ? matches[0] : null;
-    }
-
     /// <summary>
     /// Validates and normalizes a custom chat channel name: collapsed single spaces, 1 to <see cref="HubProtocol.MaxChannelNameChars"/> chars,
     /// contains a letter or digit, no quotes, backslashes, or leading command/mention/shout markers, and not a reserved built-in channel name.
@@ -733,7 +724,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             case "global-opt-out":
                 return RconSwitch(clients, tokens, allowPlayers: false);
             case "reload":
-                if (!_file.Reload()) return "error: Failed to reload channels.json.";
+                if (!_file.Reload()) return "error: Failed to reload chat channels.";
                 BroadcastRosters(clients);
                 return $"Reloaded {_file.Channels.Count} channel(s).";
             default:
@@ -830,7 +821,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
         if (!_file.Save())
         {
             _file.RemoveInMemory(ch);
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);
@@ -886,7 +877,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             ch.InviteOnly = oldInvite;
             if (clearedOptOuts is not null) foreach (string id in clearedOptOuts) ch.OptedOut.Add(id);
             ch.RestorePassword(oldSalt, oldHash);
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);
@@ -903,7 +894,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
         if (!_file.Save())
         {
             _file.AddInMemory(ch);
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);
@@ -924,7 +915,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
         {
             if (allowPlayers) _file.AllowPlayerChannels = old;
             else _file.AllowGlobalOptOut = old;
-            return "error: Failed to save channels.json.";
+            return "error: Failed to save chat channels.";
         }
 
         BroadcastRosters(clients);

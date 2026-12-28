@@ -147,6 +147,12 @@ sealed unsafe class NativeFrame : IDisposable
     public GpuSetLayout[] SetLayouts { get; }
 
     /// <summary>
+    /// Whether callers switching between programs created from this <see cref="NativeFrame"/> must rebind set 0/1 and push constants on every
+    /// program change (false on Vulkan where all programs share compatible layouts; true on Metal).
+    /// </summary>
+    public bool NeedsPerProgramBind => !_ctx.SharedNativeFrameLayout;
+
+    /// <summary>
     /// A native program with the model's layout, then the consumer's <paramref name="own"/> sets (set 2 and up), and the shared push-constant range
     /// (<see cref="NativeShaders.PushBytes"/>).
     /// </summary>

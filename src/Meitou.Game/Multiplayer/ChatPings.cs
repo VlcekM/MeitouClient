@@ -79,9 +79,9 @@ sealed class ChatPings
     }
 
     /// <summary>
-    /// Whether <paramref name="entry"/> rings: it names this player and pings are on, or its sender is an admin.
+    /// Whether <paramref name="entry"/> rings: it names this player or is an incoming whisper and pings are on, or its sender is an admin.
     /// </summary>
-    bool Rings(ChatEntry entry) => entry.NamesMe && (Enabled || entry.IsAdmin);
+    bool Rings(ChatEntry entry) => (entry.NamesMe || (entry.Channel == ChatChannel.Whisper && !entry.IsOwn)) && (Enabled || entry.IsAdmin);
 
     #endregion
 

@@ -107,6 +107,11 @@ public enum ClientMessage : byte
     ChatTranslation = 17,
 
     /// <summary>
+    /// Read, submit or answer a private support ticket.
+    /// </summary>
+    Ticket = 18,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -482,6 +487,11 @@ public enum ServerMessage : byte
     ChatTranslated = 18,
 
     /// <summary>
+    /// One private support ticket and the recipient's navigation state.
+    /// </summary>
+    Ticket = 19,
+
+    /// <summary>
     /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
     /// </summary>
     HostGrant = 33,
@@ -526,6 +536,11 @@ public enum ChatChannel : byte
     /// A persistent administrator-created or player-created custom channel (<see cref="ChatLine.CustomChannelId"/>).
     /// </summary>
     Custom = 4,
+
+    /// <summary>
+    /// A private message delivered only to the sender and the named recipient (<see cref="ChatLine.Recipient"/>).
+    /// </summary>
+    Whisper = 6,
 }
 
 /// <summary>
@@ -562,6 +577,16 @@ public enum ChatRefusal : byte
     /// The sender has opted out of or is not a member of the channel.
     /// </summary>
     NotInChannel = 6,
+
+    /// <summary>
+    /// The whisper recipient is not seated on the server (or the name is ambiguous).
+    /// </summary>
+    PlayerNotFound = 7,
+
+    /// <summary>
+    /// The sender tried to whisper themselves.
+    /// </summary>
+    CannotWhisperSelf = 8,
 }
 
 /// <summary>
@@ -738,6 +763,11 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// The display name of a <see cref="ChatChannel.Custom"/> line's channel (empty for built-in channels).
     /// </summary>
     public string CustomChannelName { get; init; } = "";
+
+    /// <summary>
+    /// The recipient's seat name on a <see cref="ChatChannel.Whisper"/> line (empty for other channels).
+    /// </summary>
+    public string Recipient { get; init; } = "";
 
     /// <summary>
     /// Item links embedded in <see cref="Text"/>, sorted by <see cref="ChatItemLink.Start"/> and non-overlapping.
@@ -998,8 +1028,33 @@ public static class HubProtocol
     /// Version 138 adds chat translation: <see cref="ChatLine.Id"/>, <see cref="ClientMessage.ChatTranslation"/>,
     /// <see cref="ServerMessage.ChatTranslated"/> and <see cref="ChatServerFlags.Translation"/>.
     /// Version 139 replaces the allowlist with an optional server join password (<see cref="ClientMessage.PasswordAuth"/>).
+    /// Version 140 adds crafting bills: <see cref="Production.AdjustCraftBill"/>, <see cref="Production.EditCraftBill"/>, a bill's id and settings
+    /// on <see cref="Production.QueueCraft"/>, grouped <see cref="Production.MoveCraft"/> and <see cref="Production.CancelCraft"/>, and the bills and
+    /// settlement stock in each bench's craft view.
+    /// Version 141 added the global trading chat channel (removed in 146).
+    /// Version 142 adds private whispers (<see cref="ChatChannel.Whisper"/>, <see cref="ChatLine.Recipient"/>,
+    /// <see cref="ChatRefusal.PlayerNotFound"/>, <see cref="ChatRefusal.CannotWhisperSelf"/>).
+    /// Version 143 adds the buildings of replaced towns: <see cref="Locks.RuinedBuilding.Swapped"/>, <see cref="Locks.RuinedBuilding.Gone"/> and
+    /// <see cref="Meitou.Data.World.BuildingPlacement.FurnitureOwner"/>.
+    /// Version 144 adds private support tickets.
+    /// Version 145 adds the zone-dormant flag (<see cref="CharacterSnapshot.Dormant"/>).
+    /// Version 146 removes the global Trade chat channel.
+    /// Version 147 adds <see cref="Construction.DebugMoveBuilding"/>, <see cref="Ground.DebugSetMapFeatureZones"/>,
+    /// <see cref="Ground.DebugSetFogVolumes"/>, <see cref="WorldSnapshot.MapFeatureEdits"/> and <see cref="WorldSnapshot.FogVolumeEdits"/> for
+    /// multiplayer level editor building moves, terrain features and terrain fog.
+    /// Version 148: which strings in lists and tuples may be null is as their members say, not as the first codec built had it.
     /// </summary>
-    public const int Version = 139;
+    public const int Version = 148;
+
+    /// <summary>
+    /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.
+    /// </summary>
+    public const string ServerFullRefusal = "the server is full";
+
+    /// <summary>
+    /// Refusal reason when too many players are logging in at once, on a server with or without a player limit.
+    /// </summary>
+    public const string LoginQueueFullRefusal = "the login queue is full";
 
     /// <summary>
     /// Refusal reason when a server requires a join password and the client sent none.
@@ -1379,12 +1434,21 @@ public static class HubProtocol
     /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
     /// <see cref="ChatChannel.Custom"/> and optional <paramref name="items"/>.
     /// </summary>
-    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items)
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items) =>
+        WriteChat(writer, channel, text, customChannelId, items, "");
+
+    /// <summary>
+    /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
+    /// <see cref="ChatChannel.Custom"/>, <paramref name="recipient"/> for <see cref="ChatChannel.Whisper"/>, and optional <paramref name="items"/>.
+    /// </summary>
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items,
+        string recipient)
     {
         writer.WriteByte((byte)ClientMessage.Chat);
         writer.WriteByte((byte)channel);
         writer.WriteString(text);
         if (channel == ChatChannel.Custom) writer.WriteVarUInt(customChannelId);
+        else if (channel == ChatChannel.Whisper) writer.WriteString(Truncate(recipient, MaxChatItemFieldChars));
         WriteChatItemLinks(writer, items);
     }
 
@@ -1393,7 +1457,7 @@ public static class HubProtocol
     /// </summary>
     public static (ChatChannel Channel, string Text) ReadChat(WireReader reader)
     {
-        var (channel, text, _, _) = ReadChatFull(reader);
+        var (channel, text, _, _, _) = ReadChatPacket(reader);
         return (channel, text);
     }
 
@@ -1402,7 +1466,7 @@ public static class HubProtocol
     /// </summary>
     public static (ChatChannel Channel, string Text, ushort CustomChannelId) ReadChatMessage(WireReader reader)
     {
-        var (channel, text, customId, _) = ReadChatFull(reader);
+        var (channel, text, customId, _, _) = ReadChatPacket(reader);
         return (channel, text, customId);
     }
 
@@ -1411,9 +1475,20 @@ public static class HubProtocol
     /// </summary>
     public static (ChatChannel Channel, string Text, ushort CustomChannelId, IReadOnlyList<ChatItemLink> Items) ReadChatFull(WireReader reader)
     {
+        var (channel, text, customId, items, _) = ReadChatPacket(reader);
+        return (channel, text, customId, items);
+    }
+
+    /// <summary>
+    /// Reads a chat message (the kind byte already taken), including custom channel id, whisper recipient, and any embedded item links.
+    /// </summary>
+    public static (ChatChannel Channel, string Text, ushort CustomChannelId, IReadOnlyList<ChatItemLink> Items, string Recipient) ReadChatPacket(
+        WireReader reader)
+    {
         var channel = (ChatChannel)reader.ReadByte();
         string text = reader.ReadString() ?? "";
         ushort customId = 0;
+        string recipient = "";
         if (channel == ChatChannel.Custom)
         {
             ulong raw = reader.ReadVarUInt();
@@ -1421,9 +1496,13 @@ public static class HubProtocol
 
             customId = (ushort)raw;
         }
+        else if (channel == ChatChannel.Whisper)
+        {
+            recipient = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+        }
 
         var items = ReadChatItemLinks(reader);
-        return (channel, text, customId, items);
+        return (channel, text, customId, items, recipient);
     }
 
     /// <summary>
@@ -1442,6 +1521,10 @@ public static class HubProtocol
         {
             writer.WriteVarUInt(line.CustomChannelId);
             writer.WriteString(Truncate(line.CustomChannelName, MaxChannelNameChars));
+        }
+        else if (line.Channel == ChatChannel.Whisper)
+        {
+            writer.WriteString(Truncate(line.Recipient, MaxChatItemFieldChars));
         }
 
         WriteChatItemLinks(writer, line.Items);
@@ -1465,7 +1548,7 @@ public static class HubProtocol
         };
         var speaker = reader.ReadCharacterId();
         ushort customId = 0;
-        string customName = "";
+        string customName = "", recipient = "";
         if (channel == ChatChannel.Custom)
         {
             ulong raw = reader.ReadVarUInt();
@@ -1474,12 +1557,24 @@ public static class HubProtocol
             customId = (ushort)raw;
             customName = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
         }
+        else if (channel == ChatChannel.Whisper)
+        {
+            recipient = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+        }
 
         var items = ReadChatItemLinks(reader);
         ulong id = reader.ReadVarUInt();
         if (id > uint.MaxValue) throw new WireException("Invalid chat line id.");
 
-        return line with { Speaker = speaker, CustomChannelId = customId, CustomChannelName = customName, Items = items, Id = (uint)id };
+        return line with
+        {
+            Speaker = speaker,
+            CustomChannelId = customId,
+            CustomChannelName = customName,
+            Recipient = recipient,
+            Items = items,
+            Id = (uint)id,
+        };
     }
 
     /// <summary>

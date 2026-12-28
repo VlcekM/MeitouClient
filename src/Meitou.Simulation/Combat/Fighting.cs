@@ -167,21 +167,21 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var level = next[t].Position + tv * MathF.Min(lead, CombatTuning.AimLeadSeconds) - n.Position;
         bool behind = lead > 0 && tv.X * level.X + tv.Z * level.Z > 0;
 
-        // A crossbowman walks only while closing in (out of range or the line of fire blocked); aiming and reloading it stands.
-        bool shooting = st.Ranged && st.RangedState != (byte)RangedStates.Closing;
-        bool holding = HoldsBack(cold, st, n.Position, next, t);
+        // A crossbowman walks only while closing in (out of range or the line of fire blocked), and never on Hold, whoever picked the target
+        // (FUN_140438c70 reads CharStats +0x12b before it takes state 1, Verified); aiming and reloading it stands.
+        bool shooting = st.Ranged && (st.RangedState != (byte)RangedStates.Closing || Orders.Has(cold, CharacterOrders.Hold));
 
         // In its footwork, or leading a fleeing target, with a clear line to the target, the fight steering moves it (docs/game/combat.md "Fight
         // steering"): its state sets the band, no paths.
-        if (Steer(world, i, ref n, cold, st, t, holding, lead)) return;
+        if (Steer(world, i, ref n, cold, st, t, lead)) return;
 
         float stand = CombatTuning.StandGap(st.Reach, cold.Fighter?.WeaponLength ?? 0, cold.CombatRunning);
         bool inReach = !st.Ranged && !behind && aimGap <= stand && CombatTuning.Gap(n.Position, aim, cold, tc) <= endReach
             && !CombatSystem.OtherFloor(world, i, n.Position, t, next[t].Position) // a target on the floor below is walked to by the stairs (#292)
             && !CombatSystem.PathChasing(cold, t); // one behind bars or a wall is walked round to (#439)
-        if (st.Down || st.AttackTech >= 0 || st.ReactTech >= 0 || world.Tick < st.StunUntil || shooting || inReach || holding)
+        if (st.Down || st.AttackTech >= 0 || st.ReactTech >= 0 || world.Tick < st.StunUntil || shooting || inReach)
         {
-            // In reach, mid-swing, defending, or staggered (the hit reaction carries it), or holding position: stand and fight.
+            // In reach, mid-swing, defending, or staggered (the hit reaction carries it): stand and fight.
             if ((n.Flags & PathFlags) != 0) DropPath(ref n, cold);
 
             return;
@@ -239,22 +239,12 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
             : 0;
 
     /// <summary>
-    /// On Hold it walks only to a target within the post test's reach of the hold point (80, 140 when the target is in a fight and heads for it;
-    /// Orders.HoldFar), else it stands (engine reading). The player's own attack target (orders 5 and 61) is walked to wherever it is: the original's
-    /// chooser returns that focused target without the post test (docs/game/combat.md "Target selection"), and the fight's decision reads Hold only
-    /// to skip a path chase in one case, never to stand still ("Leaving a fight"); a crossbowman's closing in reads Hold (docs/game/combat.md), so it
-    /// still holds back. True when it holds back from target <paramref name="t"/>.
+    /// Whether the fighter's Hold order keeps it from going after target <paramref name="t"/>: the player's own attack target (orders 5 and 61) is
+    /// walked to all the same (the movement update <c>FUN_14065ffa0</c> skips its Hold test when the band target is the fight's focused one, and the
+    /// path chase asks for a fight without one, <c>FUN_14060c8b0</c>, <b>Verified</b>).
     /// </summary>
-    bool HoldsBack(CharacterCold cold, in CombatSlot st, Vector3 here, Span<CharacterHot> next, int t)
-    {
-        if (!Orders.Holding(cold)) return false;
-        if (st.Picked && !st.Ranged && st.TaskSlot == t && st.TaskGeneration == next[t].Generation) return false;
-
-        bool targetFights = combat.StateOf(new CharacterId(t, next[t].Generation)).TargetSlot >= 0;
-        float far = Orders.HoldFar(here, next[t].Position, next[t].Yaw, targetFights);
-
-        return Vector3.DistanceSquared(Orders.HoldPointOf(cold, here), next[t].Position) > far * far;
-    }
+    static bool HoldsFrom(CharacterCold cold, in CombatSlot st, Span<CharacterHot> next, int t) =>
+        Orders.Has(cold, CharacterOrders.Hold) && !(st.Picked && st.TaskSlot == t && st.TaskGeneration == next[t].Generation);
 
     /// <summary>
     /// Whether the path the chaser holds, its request answered, was asked for the target's present place and ends short of a swing
@@ -359,11 +349,13 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
 
     /// <summary>
     /// Hands fighter <paramref name="i"/> to the fight steering (<see cref="CombatSteering"/>) when it is in its footwork or leads a fleeing target
-    /// by <paramref name="lead"/> seconds (<see cref="Lead"/>), melee, not holding and not down, and the line to its target is clear
+    /// by <paramref name="lead"/> seconds (<see cref="Lead"/>), melee and not down, and the line to its target is clear
     /// (<see cref="OnPathChase"/>): its paths are dropped and its fight state sets the band (<c>combatMovementOffensive</c>'s callers,
-    /// docs/game/combat.md "Fight steering"). A stumble holds it still (engine choice: the hit reaction carries it). False: it walks paths.
+    /// docs/game/combat.md "Fight steering"). A stumble holds it still (engine choice: the hit reaction carries it). A holder on its
+    /// feet whose target is more than <see cref="CombatSteering.HoldWalkIn"/> away, and any holder behind a blocked line, stands where it is
+    /// (<see cref="Stand"/>). False: it walks paths.
     /// </summary>
-    bool Steer(World world, int i, ref CharacterHot n, CharacterCold cold, in CombatSlot st, int t, bool holding, float lead)
+    bool Steer(World world, int i, ref CharacterHot n, CharacterCold cold, in CombatSlot st, int t, float lead)
     {
         var steer = cold.Steer ??= new SteerState();
         bool was = steer.Active;
@@ -374,10 +366,17 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         // FUN_14065e240; any active relocating layer, including dodges, sets it too, FUN_1405b5c30; and CombatClassAI::blockState FUN_14060a190
         // returns before combatMovementOffensive FUN_1402ae900 while dodging; CharMovement update FUN_14065ffa0 then moves it by the clip's root
         // motion only), so it stands in its place (CombatSystem.FaceTechnique turns it).
-        if (st.Ranged || holding || st.Down || st.AttackTech >= 0 || combat.IsDodge(st.ReactTech)) return false;
+        if (st.Ranged || st.Down || st.AttackTech >= 0 || combat.IsDodge(st.ReactTech)) return false;
 
         int band = BandTarget(world, in st, t);
-        if (OnPathChase(world, i, cold, steer, t, band)) return false;
+        bool holds = HoldsFrom(cold, in st, world.Characters.Next, t);
+        if (OnPathChase(world, i, steer, t, band, holds)) return holds && Stand(ref n, cold);   // on Hold no path chase (FUN_14060c8b0)
+
+        // The steering's caller gives it no seek on Hold for a target out of its reach (FUN_14065ffa0, Verified): the enemy comes to it. One that
+        // crawls or stays low is not asked for Hold there and goes on.
+        if (holds && Bodies.CharacterFacts.PostureZero(cold)
+            && Vector3.DistanceSquared(n.Position, world.Characters.Next[band].Position) > HoldWalkIn2)
+            return Stand(ref n, cold);
 
         // A runner on a clear line runs its path to the target, unless it leads a fleeing one: that it steers at (CharMovement mode 1 in every
         // state but the path chase, FUN_1402af1e0 seeking the lead point).
@@ -395,14 +394,30 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     }
 
     /// <summary>
+    /// The square of <see cref="CombatSteering.HoldWalkIn"/>.
+    /// </summary>
+    const float HoldWalkIn2 = CombatSteering.HoldWalkIn * CombatSteering.HoldWalkIn;
+
+    /// <summary>
+    /// The fighter waits where it stands for its target to come: its path is dropped and nothing steers it. True. Engine reading: the original's
+    /// steering without a seek still takes half the crowd's push (<c>FUN_1402af1e0</c>), which its dead zone nearly always swallows.
+    /// </summary>
+    static bool Stand(ref CharacterHot n, CharacterCold cold)
+    {
+        if ((n.Flags & PathFlags) != 0) DropPath(ref n, cold);
+        return true;
+    }
+
+    /// <summary>
     /// Whether the fighter is on a path chase after <paramref name="t"/> (<see cref="SteerState.ChaseTarget"/>, the original's states 10/11): the
     /// line to it (<see cref="CombatSystem.SteersAt"/>) is blocked, or a chase's timer still runs. The line is tested every tick on a chase
     /// (CombatClassAI update <c>FUN_14060d6a0</c>, in the chase states), else about every <see cref="RepathSeconds"/> as the fighter decides again,
     /// a runner too: a chaser never asks to join its target's fighters (the combat system's deciding step), so guards running in from outdoors or
     /// another floor do not fill the list while one beside the target waits (#776). A blocked line met at a new pick or in the footwork starts a
-    /// chase of at least <see cref="PathChaseSeconds"/> (<c>FUN_14060c8b0</c>, timer +0x14c), a holder's not.
+    /// chase of at least <see cref="PathChaseSeconds"/> (<c>FUN_14060c8b0</c>, timer +0x14c), one that
+    /// <paramref name="holds"/> its place (<see cref="HoldsFrom"/>) not.
     /// </summary>
-    bool OnPathChase(World world, int i, CharacterCold cold, SteerState steer, int t, int band)
+    bool OnPathChase(World world, int i, SteerState steer, int t, int band, bool holds)
     {
         bool chasing = steer.ChaseTarget == t;
         int gen = world.Characters.Previous[t].Generation;
@@ -411,7 +426,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         {
             bool clear = combat.SteersAt(world, i, t);
             if (!clear && !chasing)
-                steer.PathUntil = Orders.Holding(cold) ? 0 : world.Tick + (long)MathF.Ceiling(PathChaseSeconds / world.TickSeconds);
+                steer.PathUntil = holds ? 0 : world.Tick + (long)MathF.Ceiling(PathChaseSeconds / world.TickSeconds);
 
             // the band tested for, so a runner, which sets no band, tests again only on its cadence
             steer.LineClear = clear;
@@ -698,6 +713,16 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     readonly List<int> _activeAlerts = [];
 
     /// <summary>
+    /// The squads asked since <see cref="_asked"/> was last cleared, each with the slot left out of its asking (<see cref="WholeSquad"/>: none is).
+    /// </summary>
+    readonly Dictionary<int, int> _asked = [];
+
+    /// <summary>
+    /// The value in <see cref="_asked"/> of a squad whose every member was asked.
+    /// </summary>
+    const int WholeSquad = -1;
+
+    /// <summary>
     /// The answer to being attacked (<c>AI::underMeleeAttack</c>, <see cref="Alert"/>): each attack that alerts its target this pass, then the
     /// protectors those alerts ask to think (<see cref="AskProtectors"/>).
     /// </summary>
@@ -751,6 +776,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             Alert(world, a, t, !st.Ranged);
         }
 
+        _asked.Clear();
         foreach (int a in _fresh) AskProtectors(world, table, a, _alertSlot[a]);
     }
 
@@ -819,6 +845,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     internal void TurretShot(World world, int gunner, int target)
     {
         Alert(world, gunner, target, melee: false);
+        _asked.Clear();
         AskProtectors(world, world.Characters, gunner, target);
     }
 
@@ -832,6 +859,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     {
         var table = world.Characters;
         Alert(world, attacker, target, melee: true);
+        _asked.Clear();
         AskProtectors(world, table, attacker, target);
         var aggro = world.SystemOf<AggroSystem>();
         if (aggro is null || table.Cold(target) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
@@ -904,20 +932,43 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     /// (<see cref="Ai.AiMind.Replan"/>; a replan trigger, engine stand-in for the original's), whatever their goals: their protect goals then decide
     /// in the chooser (AiSystem.Fights.cs). Others that sense the fight (15, 288) weigh it at their next think. Not those fighting already.
     /// </summary>
-    static void AskProtectors(World world, CharacterTable table, int attacker, int attacked)
+    void AskProtectors(World world, CharacterTable table, int attacker, int attacked)
     {
-        void Mates(int slot)
-        {
-            if (table.Cold(slot) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
+        AskMates(world, table, attacked);
+        AskMates(world, table, attacker);
+    }
 
-            foreach (var m in squad.Members)
-            {
-                if (m.Slot != slot && table.TryResolveNext(m, out int s) && table.Cold(s) is { InCombat: false, Ai: { } mind }) mind.Replan = true;
-            }
+    /// <summary>
+    /// Asks the squad mates of <paramref name="slot"/> to think, walking each squad once in a pass: another alert in the same squad only adds the
+    /// one the first left out (a battle's squads of thousands were walked again for each alert).
+    /// </summary>
+    void AskMates(World world, CharacterTable table, int slot)
+    {
+        if (table.Cold(slot) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
+
+        if (_asked.TryGetValue(id, out int leftOut))
+        {
+            if (leftOut == WholeSquad || leftOut == slot) return;
+
+            AskToThink(table, leftOut);
+            _asked[id] = WholeSquad;
+            return;
         }
 
-        Mates(attacked);
-        Mates(attacker);
+        foreach (var m in squad.Members)
+        {
+            if (m.Slot != slot && table.TryResolveNext(m, out int s)) AskToThink(table, s);
+        }
+
+        _asked[id] = slot;
+    }
+
+    /// <summary>
+    /// Asks the character in <paramref name="slot"/> to think at the next tick, unless it fights already or has no mind.
+    /// </summary>
+    static void AskToThink(CharacterTable table, int slot)
+    {
+        if (table.Cold(slot) is { InCombat: false, Ai: { } mind }) mind.Replan = true;
     }
 
     #endregion

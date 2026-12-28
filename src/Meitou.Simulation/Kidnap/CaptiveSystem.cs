@@ -250,6 +250,10 @@ public sealed class CaptiveJob
     /// </summary>
     public float NextBark { get; set; }
     /// <summary>
+    /// The second of the phase at which an eaten captive cries out again.
+    /// </summary>
+    public float NextCry { get; set; }
+    /// <summary>
     /// The chooser's goal whose act-out the job is (<see cref="CaptiveGoals"/>).
     /// </summary>
     internal TaskType Goal { get; init; }
@@ -293,6 +297,7 @@ public sealed class CaptiveJob
         h.Add(Walks);
         h.Add(Blows);
         h.Add(NextBark);
+        if (NextCry != 0) h.Add(NextCry);
         if (Beats != 0) h.Add(Beats);
         if (Ordered) h.Add(0x4F726472);
         if (Reach is { } reach) h.Add(reach);
@@ -1300,7 +1305,6 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
                     {
                         j.NextBark = j.Time + Settings.BarkSeconds;
                         world.Defer(new Dialogue.DialogueEvent(j.Worker, j.Captive, EatingSounds) { Tick = world.Tick + 1 });
-                        world.Defer(new Dialogue.DialogueEvent(j.Captive, j.Worker, ScreamingTorture) { Tick = world.Tick + 1 });
                     }
 
                     return Eat(world, j, c, cc, dt) ? Over(world, j, true) : true;
@@ -1470,15 +1474,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// The meals of 230 and 233 (<c>AI::findCorpse_onGround</c> <c>FUN_1408cfde0</c> / <c>AI::findDeadOrKOBody_onGround</c> <c>FUN_1408ce680</c>,
     /// docs/game/ai-tasks.md), the nearest within the eater's sight (engine reading of its sensed list): 230 a dead body of a <c>carriable</c> race
     /// lying down, for an animal eater not a robot and not of its own race; 233 a dead or downed one not of an allied faction, not a robot and not of
-    /// the eater's race. Not carried, not caged, and no other job's. -1: none. <paramref name="bodies"/>: the slots to test, ascending
-    /// (every slot <see cref="LooseBody"/> passes); null: every slot. The nearer wins, and the higher slot of two as near.
+    /// the eater's race. Not carried, not caged, and no other job's. -1: none. <see cref="CaptiveGoals.Bodies"/> supplies the slots to test in
+    /// ascending order during a look. The nearer wins, and the higher slot of two as near.
     /// </summary>
-    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead, IReadOnlyList<int>? bodies = null)
+    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight), best = range * range;
         bool animal = cold.Fighter is { IsAnimal: true } || cold.Appearance?.Animal is not null;
+        var bodies = Goals.Bodies(world, at, range);
         int found = -1;
         int count = bodies?.Count ?? table.HighWater;
         for (int k = 0; k < count; k++)
@@ -1601,16 +1606,20 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
-    /// Gives each eater of <see cref="_risers"/> still in the world order 35 on its meal (serial, after the job loop).
+    /// Gives each eater of <see cref="_risers"/> still in the world order 35 on its meal (serial, after the job loop), refreshing the eater's sense
+    /// of the rising meal first so <see cref="FleeSystem"/> does not see a stale KO count and drop the run on the same tick.
     /// </summary>
     void OrderRunsFromRisers(World world)
     {
         if (_risers.Count == 0) return;
 
         var flee = world.SystemOf<FleeSystem>();
+        var aggro = world.SystemOf<AggroSystem>();
         foreach (var (eater, meal) in _risers)
         {
-            if (flee is not null && world.Characters.TryResolveNext(eater, out int s)) flee.GiveRun(world, s, meal);
+            if (flee is null || !world.Characters.TryResolveNext(eater, out int s)) continue;
+            if (aggro is not null && world.Characters.TryResolveNext(meal, out int m)) aggro.SenseStanding(world, s, m);
+            flee.GiveRun(world, s, meal);
         }
 
         _risers.Clear();
@@ -1631,24 +1640,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         int owner = world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
         if (!EatsCropsOf(data.Relations, cold.Faction, owner)) return null;
 
-        List<string>? farms = null;
-        foreach (var m in world.Machines.Steppable)
-        {
-            if (m.Farm is not { } farm || !Production.ProductionSystem.HasFood(farm)) continue;
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site || site.Town != town.PlayerTown || IsFarmEaten(m.Site)) continue;
+        if (Goals.Farms(world, town.PlayerTown) is not { Count: > 0 } farms) return null;
 
-            (farms ??= []).Add(m.Site);
-        }
-
-        if (farms is null) return null;
-        return farms[Rng.Int(Rng.Hash(world.Seed, (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick, RngPurpose.Slow, CropSalt),
-                farms.Count)];
+        ulong key = (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick;
+        return farms[Rng.Int(Rng.Hash(world.Seed, key, RngPurpose.Slow, CropSalt), farms.Count)];
     }
 
     /// <summary>
     /// Whether a crop-eating job is at the farm <paramref name="site"/> already.
     /// </summary>
-    bool IsFarmEaten(string site)
+    internal bool IsFarmEaten(string site)
     {
         foreach (var job in _jobs)
         {
@@ -1753,18 +1754,33 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         bool wasDead = medical.Dead;
         var events = new List<MedicalEvent>();
 
-        // A meal still awake gains toughness XP: the generic continuous entry with amount 10 (FUN_1404356f0 calls FUN_1408c6430(stats, dt, 10, 21);
-        // Observed). Engine choice: "awake" for the
-        // original's unnamed conscious test (vfunc 0x358).
-        if (cc.Stats is { } stats && !medical.Incapacitated)
-            _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, world.FrameSeconds(dt), EatToughnessXp, ExperienceSource.Injury);
+        // A living meal that is conscious or getting up cries event 11 at its eater and gains toughness XP, the generic continuous entry with amount
+        // 10 (FUN_1404356f0: vfunc 0x358 isLiterallyUnconciousNotPretending false, or +0x278; Verified). So one knocked out screams at the bite that
+        // finds it getting up, and one playing dead at the first. The original fires it at every bite and its dialogue refuses it while a line shows; the wait stands for that (engine
+        // choice).
+        if (!medical.Dead && !medical.OutCold)
+        {
+            if (j.Time >= j.NextCry)
+            {
+                j.NextCry = j.Time + Settings.BarkSeconds;
+                world.Defer(new Dialogue.DialogueEvent(j.Captive, j.Worker, ScreamingTorture) { Tick = world.Tick + 1 });
+            }
+
+            if (cc.Stats is { } stats)
+                _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, world.FrameSeconds(dt), EatToughnessXp, ExperienceSource.Injury);
+        }
 
         float rate = MedicalState.EatRate(cc.Stats?.Toughness ?? 0, cc.Stats?.Scale ?? 1);
         bool vampiric = table.TryResolveNext(j.Worker, out int w) && table.Cold(w)?.Race is { Vampiric: true };
 
-        // Each bite also sets playerWantsMeToGetUp (Character +0xec, FUN_140650370, Verified): a victim lying on, playing dead, gets up (staying low
-        // when sneaking, docs/game/ragdolls.md "Staying low").
-        if (medical.PlayingDead) medical.StandUp(Orders.Has(cc, CharacterOrders.Sneak));
+        // Each bite also sets playerWantsMeToGetUp (Character +0xec, FUN_140650370, Verified): queued for BodySystem's next tick so waking runs
+        // before CombatSystem.BeforeAct, AnimationSystem.Act, CaptiveSystem.SlowWorld and RagdollSystem.SlowWorld instead of mid-SlowWorld.
+        if (medical.Unconscious && !medical.Dead)
+        {
+            bool stayLow = Orders.Has(cc, CharacterOrders.Sneak);
+            if (world.SystemOf<BodySystem>() is not null) medical.RequestStandUp(stayLow);
+            else if (medical.PlayingDead) medical.StandUp(stayLow);
+        }
         HealthObservers.Before(world, c);
         bool eaten = medical.BeingEaten(rate, dt, ctx, data.BodyOptions.Dismemberment != Dismemberment.Never, events, vampiric);
         HealthObservers.After(world, c, HealthChangeKind.Eaten);

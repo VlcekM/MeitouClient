@@ -426,9 +426,9 @@ static class BuildingLodShaders
                 vec3 ghostView = normalize(uEye - vWorld);
                 float ghostRim = pow(1.0 - max(dot(n, ghostView), 0.0), 2.1);
                 if (uFlatColour.x > -1.5)
-                    colour = colour * 1.08 + vec3(0.11) + vec3(0.26) * ghostRim;
+                    colour = colour * 1.02 + vec3(0.03) + vec3(0.18) * ghostRim;
                 else if (uFlatColour.x > -2.5)
-                    colour = colour * 0.94 + vec3(0.14, 0.02, 0.01) + vec3(0.32, 0.05, 0.03) * ghostRim;
+                    colour = colour * 0.94 + vec3(0.12, 0.02, 0.01) + vec3(0.28, 0.04, 0.02) * ghostRim;
                 else
                 {
                     float luma = dot(colour, vec3(0.299, 0.587, 0.114));

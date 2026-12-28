@@ -330,8 +330,14 @@ shows the first failing message in this order (**Verified** unless marked):
   building it may be built in (ghost `+0x8b`): `FUN_1404dba40` clears the town, so furniture goes into a bought town house.
   Meitou (`PlacementRules.TownBlock`): the level's towns and the outposts made in play (an outpost of another faction counts
   as type 1, the template's); its containing-town lookup reads every town, the original's only those its zone grid lists in
-  the 3 x 3 zones round the ghost. In multiplayer, when the ghost lies strictly inside the player's own nearer outpost's
-  radius, another player faction's wider outpost does not override it via the containing-town check (level towns still block).
+  the 3 x 3 zones round the ghost.
+- **Clans** (Meitou, `PlacementRules.ClanBlockRadius` and `Nearest`). New placements and building moves check active player-built
+  outposts separately from level towns. Strictly inside one or more outposts, the nearest containing centre decides access
+  (first in town order on ties). Own and [permitted allied](../simulation.md#coalitions-and-n-to-n-wars) territory takes precedence over exterior
+  buffers. Outside all outposts, every other clan's outpost blocks a `creates player town` building within
+  `max(2000, radius + 1.5 × min(radius, 1250))` of its centre. This keeps the initial 3125-unit limit and caps the extra clearance
+  at 187.5 m. Other buildings stop at the actual radius. An inaccessible clan outpost cannot mask a level town. Placed town twins
+  keep the level rules. Furniture and nodes in an allowed building keep their exemption.
 - **Building in a building** (**Verified** by decompile, `FUN_1404d69c0`): every footprint node must stand in the same
   building, and that building's owner (Building slot `+0x58`; none means the FACTION `nofac`, "No Faction") is a player
   faction (`+0x250`), or the ghost is not `creates player town` and the building is destroyed (slot `+0x330`, `+0x1a1`,
@@ -637,9 +643,11 @@ It runs once a frame while the held building has sockets, and not at all for any
 ### Town range ring
 
 Meitou only (the original draws no town range): when `Show town limits` is on (default, Interface settings and Meitou UI build mode),
-each player outpost in build mode and the town shown by the hovered bottom-right town panel draw their radius
+each own or permitted allied outpost in build mode and the town shown by the hovered bottom-right town panel draw their radius
 ([centre and radius](#placement), "Centre, radius and placement-time merge") as a white circle on the ground with a 6-unit inward-fading
-ground strip and a 20-unit tall vertical white gradient wall fading to transparent at the top. When `Show town limits` is off, build mode
+ground strip and a 20-unit tall vertical white gradient wall fading to transparent at the top. In Clans, placing or moving a building adds a red band
+at each nearby foreign outpost's [placement limit](#placement) for that building, including the outer buffer of a permitted ally.
+When `Show town limits` is off, build mode
 keeps the red band (10 units wide inside the radius) while holding a building. Both are drawn fainter where the scene hides them
 (`TownRangeRing`, rebuilt when the shown towns change).
 
@@ -1084,7 +1092,16 @@ building, 300 on a stool or a partition, 120 on a fence).
   instead, id `<town id>.STOCK`, with every field of the record and its instances (snap nodes, use nodes, lights), a new price and, where it
   referred to another copied building, that building's copy (the Hive doorway plugs' `snaps to` the hut). A house's price is set against the player's houses by walkable floor area (Small Shack 5 Building
   Material, Storm House 16, Longhouse 24, L-House 35, Snailhouse 40); furniture, cages and machines copy the price of the player's piece of the same
-  use. Records are never changed, so towns and their sale prices stay as the game has them.
+  use. Records are never changed, so towns and their sale prices stay as the game has them, except tier V defensive wall and gate scale:
+  **Verified** (`gamedata.base` and all 701 vanilla `*.zone` files), `Defensive Wall V` (`2940-Walls2.mod`), its Short/Connector/Wedge subsections
+  (`3017/3020/3021-walls.mod`), and `Defensive Gate V` (`2935-Walls2.mod`) keep the same `link length` as tiers III and IV (300, 47, 255;
+  `Wall5.mesh` Z length 300.0, `Wall5_Section1.mesh` 47.5 vs `Wall4.mesh` 304.8, `Wall4_Section01.mesh` 47.6) and appear in 0 of 701 zone files, but
+  leave `scale` at 1 instead of 0.85 (tiers III, IV and `Defensive Wall Ramp V` all use 0.85). Upgrading IV to V in place at scale 1 stretches each
+  segment 45 units into the next and Z-fights (#4050). `StockBuildings` sets their `scale` to 0.85 when it lists them and leaves records claimed
+  by a mod's research or given another scale untouched. Lines built as tier V before v0.54.0 have their pieces 300 apart, so each changed record keeps
+  a copy at scale 1 (`<id>.FULLSIZE`, in no research or menu; ramps snap to it too) and `FullSizeWalls` loads those walls as it: a wall whose end meets the
+  next one only at full size, the wall that continues it, and the short pieces, connectors and wedges at its joints (#4113). A save names the game's
+  own record, with the size in a [Meitou key](../formats/save.md).
 - A building some research already lists, from a data file or a code mod's data phase, is left to that mod: nothing more lists it, nor anything of the
   table that refers to it unless that is a mod's unlock too; its copy is still made, so a save holding one keeps it.
 - Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades leave
@@ -1100,7 +1117,9 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
 - **Lists.** The functionality's `item crafts` (v0 = finished items the output holds), `armour crafts`, `weapon crafts`
   (MATERIAL_SPECS_WEAPON models), `crossbow crafts`, `backpack crafts`, `robotics crafts`. For weapon types and model selection see below.
   The model's level is the `PLAYER_WEAPONS` manufacturer's `weapon models` v0 (Rusted Junk 5 ... Edge Type 3 80). `tech level` does not cap what comes out: the
-  finish (`FUN_1402bcac0`) hands the factory only the record, the quality and the model (**Verified**, disassembly; #1069).
+  finish (`FUN_1402bcac0`) hands the factory only the record, the quality and the model (**Verified**, disassembly; #1069). Nor does it limit
+  the list or the queue: the list (`FUN_1402bbd20`) asks only for the research, and the bench's field (+0x490, set to 100 by the constructor `FUN_1402be8e0`,
+  to `tech level` by `FUN_1402b9aa0`) is never read (**Verified**, disassembly), so a mod's bench makes researched models above it (#3956).
 - **Output section** (**Verified**, `FUN_1402b9aa0` code read): `out` is max `inventory footprint width` x max `inventory
   footprint height` (each taken on its own, at least 1) over the records of the item, armour, crossbow, backpack and robotics
   lists; a bench with `weapon crafts` adds every WEAPON record of the database. Meitou: `CraftBench.OutputWidth` / `OutputHeight`.
@@ -1137,6 +1156,8 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
     listed item lies in a section with no ingredient.
   - **Take** (row 92 at the bench, `FUN_14033cd10`): the first listed record the town wants (slot 5, [NPC town machines](#npc-town-machines)) up to that count, else 1 of
     the last the character has room for, a unit at a time into its inventory. Row 92's desire (`FUN_1405a6860`) needs room for the first listed record, its state 82 room for the item being made (slot `0x550`); with no storage for them the operator keeps them ([Blocked output](#blocked-output)).
+    A wanted record it has no room for ends the take: the task fails (`+0x26d`) and is planned again the same way, so the operator stays at the full bench.
+    Meitou passes such a record over (`TakeWanted`; Fixes setting "Workers skip leftovers that don't fit", [optional fixes](../optional-fixes.md)).
   - **Source** (`FUN_14059d000`): a bench is a fill source of a listed record only while `out` holds an item (slot `0x558` `FUN_1402b5140`, the
     `out` section's units), so leftovers alone are no source; storage haulers (124) and machine fills then take them there.
   - **Carried leftovers** are no output of the bench (state 89 asks for the craft's item, slot `0x550` `FUN_1402b5610`), so the operator keeps them
@@ -1195,6 +1216,22 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
 - **UI:** overview CraftTab (`CraftingStationsList`, `QueueItemsPanel`, `CraftQueue`, `QueueRepeat` "Repeat Queue",
   `QueueDescriptionPanel1/2`); the building window's `CraftingPanel` (`CraftingName`, `QueueButton` "QUEUE..."); its rows and slot ghosts: [Selected building](ui-screens.md#selected-building); the description of a hovered queue entry (State, ETA, Current Smith, Predicted Result, Material Costs, Critical Success Chance): [Craft tab](ui-screens.md#craft-tab).
 - Example: Weapon Smith 2033, functionality 2035 (stat 7, tech level 25, consumes Iron Plates 5/100).
+
+### Meitou crafting bills
+
+The Meitou Crafting overview queues one bill per recipe click. A fixed bill starts at one unit, decrements on successful production, and stays
+in its queue position at zero. A stock bill pauses at its target and resumes below the target, or at or below its optional unpause threshold.
+The bench works the first runnable row and shows its output and progress. When none can run, operators stop and haulers stop fetching inputs.
+Stock counts use the selected bench's settlement and owner, including machine inputs, storage and
+finished output, indoors and out (a bench or storage in a building belongs to the building's outpost).
+An isolated bench uses its own premises. Character inventories and items on the ground are excluded.
+
+**Details** edits the bill and lists the output's unlocks, record source and ingredient quantities. Its output previews show armour on a compatible
+body or other items in their ground pose, alongside the inventory icon. The scrollable per-item and bill-total ingredient lists share inventory icons.
+Bill totals multiply recipe costs and craft hours by the remaining fixed quantity or the current deficit to the stock target.
+**Copy** and **Paste** on the overview
+duplicate the selected bill's settings to a compatible bench and assign a new GUID. Saves store the GUID, settings and stock latch in indexed
+`meitou bill ...` fields beside the existing queue fields. Legacy entries and the Faithful crafting overview retain their original queue behavior.
 
 ## Farming
 
@@ -1480,7 +1517,7 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
   batteries drain by what was drawn (`FUN_1402978d0`) and the town enters battery mode; with a surplus it leaves it and
   the batteries charge from it, each at most its rate: in stored order each battery takes min(surplus left / batteries still to come, its rate), the count falling by one for every battery, switched off or full ones included (**Verified**, `FUN_14092cd60`; the switch byte `vfunc 0x228` and "rate 0 when full" are engine readings, **Observed**). Factor = granted / demand (1 with no demand), x health
   (`vfunc_109`); production, crafting, research and farm growth are scaled by it.
-- **One town per call** (**Verified**, `FUN_14092d850`): the world's per-frame update collects every eligible town (`vfunc 0x270` == 0) and calls `vfunc 0x2b8` (the frame above) on the one at a static cursor (`DAT_14213543c`, incremented first, wrapped to 0 at the count) per call; the other towns keep their last grants. The call rate is not decoded. Meitou `ProductionSystem.ShareOneTown`: one grid town per production pass in ascending number (an engine choice for the cadence); batteries of every town still integrate their last grant each pass. Its grids are the player towns, the NPC towns a player machine resolves to and the NPC towns whose houses' layouts hold a battery bank ([NPC town machines](#npc-town-machines)), each NPC frame with its town's generators and draws.
+- **One town per call** (**Verified**, `FUN_14092d850`): the world's per-frame update collects every eligible town (`vfunc 0x270` == 0) and calls `vfunc 0x2b8` (the frame above) on the one at a static cursor (`DAT_14213543c`, incremented first, wrapped to 0 at the count) per call; the other towns keep their last grants. The call rate is not decoded. Meitou `ProductionSystem.ShareTowns`: one grid town per production pass in ascending number, and with more than 30 of them as many as it takes for each to have its turn once in 30 ticks, so a lamp switched on in one of a server's hundreds of bases lights up within a second (an engine choice for the cadence); batteries of every town still integrate their last grant each pass. Its grids are the player towns, the NPC towns a player machine resolves to and the NPC towns whose houses' layouts hold a battery bank ([NPC town machines](#npc-town-machines)), each NPC frame with its town's generators and draws.
 - **Fuel** (`vfunc_183` on generators): inputs drawn as a producer's, x the load (`GeneratorBuilding::vfunc_167`):
   output / rated x (battery charging + consumer demand) / all generators' output, at most 1 (the panel's `Fuel Consumption` row).
 - **Battery store** (`vfunc_27`): += flow / rate x dt, clamped to 0..capacity. A new battery holds 0 (the GeneratorBuilding setup `FUN_14029e460`
@@ -1623,7 +1660,8 @@ type to equal `itemtype limit` (and the item in `limit inventory` when listed); 
 code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives type 7 "any" unless `itemtype limit` is WEAPON
 (Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
-it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player). 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
+it with them. A town's container of either function has the same section, so a ruin's copper alloy storage takes nothing but its plates, from the player or from the
+[artifact](economy.md#artifacts) distribution (whose add is the section's, `FUN_14074c8b0`, **Verified**). Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player); for a container fixture `ContainerAccess.Takes`. 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
 `0x300`), so a function 13 store answers by its own slot `0x4a0` `FUN_140296ee0`, the inventory's section test and room (`FUN_14074afa0`): it takes
 stolen goods of any type a player could put in (**Verified**, decompile; `MachineData.TakesLoot`, [184](ai-tasks.md)).
 
@@ -1690,7 +1728,7 @@ stolen goods of any type a player could put in (**Verified**, decompile; `Machin
   evaluates 89 on the machine target (`ProductionSystem.CarriesOutputOf` and a storage of `TownDutySystem.OutputStore`, the ditch's search for the output's stacks), so a worker of 189,
   NPC or player-faction, plans 113 and the ditch step 93 (`AiSystem.RunsDitchStep`, the Ditch errand) before operating again. A player's operate job is not planned: its
   operator hauls through `ProductionSystem.StartHaul` (with Auto haul), which takes carried output to a storage only after it took a full output or while the output stays
-  full (engine choice, #388), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484; room for a unit is enough at a crafting bench, whose operator keeps the finished item, [Blocked output](#blocked-output), and at any other machine with "Workers carry what no storage takes", [hauling](#hauling)). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
+  full (engine choice, #388), and from a target with too little room straight on to the next one that takes the rest (#4040), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484; room for a unit is enough at a crafting bench, whose operator keeps the finished item, [Blocked output](#blocked-output), and at any other machine with "Workers carry what no storage takes", [hauling](#hauling)). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
 - **Made with the zone** (**Verified**, decompile: the building factory `FUN_14057cc70` switches on the functionality's `function`, 1 and 4 constructing through the ProductionBuilding
   constructor `FUN_1402a3750`, a farm through `FUN_1400e8420`): every building of a loaded zone is made as the class of its functionality, so every NPC mine, well, refinery and farm has its
   sections and progress from the start, loaded from its saved GAMESTATE_BUILDING and INVENTORY_STATE ([production](#production) save keys; **Observed** in two saves: NPC quarry mines with
@@ -1723,7 +1761,8 @@ not the source and not of its record, each that the StorageBuilding cast (vfunc 
 -1 with room) when that is its first input; a storage (its entry 0 is empty) or a machine whose input of it comes later makes the count 5 at
 once (the inventory-room test `FUN_14074afa0` on the entry before). One more when the item is food (`item function` 3) and the character carries
 none (slot `0x2f0`, `FUN_1405972d0`: functions 3 and 15). A crafting bench source (class 6) with nothing wanted gives 1 of the last record the
-character has room for (no Meitou finder yields a bench). Meitou `FillDemand.Count` (no distance bound; town data absent: every machine) serves
+character has room for (no Meitou finder yields a bench). Meitou `FillDemand.Count` (no distance bound; town data absent: every machine; a storage the
+[storage rules](../modding.md) forbid the character to put the item in is no candidate, engine choice) serves
 the NPC fetch at a storage, a "Hauling to" job's fetch for a machine, automatic or worked by hand (`ProductionSystem.FetchTownWants`, a storage or
 a producer's output; engine choice: for one worked by hand a storage gives only the record the trip is for, #1230), and a worker's 92 at a
 producer (its own or a fetch source: `TakeOutput`, once per task, `AiSystem.CollectDone`) alike, so an NPC mine's worker takes 5 of a full output
@@ -1795,7 +1834,7 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
 - **Storage pick** (**Verified**, `FUN_14059acd0`, also called by the 242 ditch finder `FUN_1405a59a0`): the candidates are the current town's
   buildings (the nearest-allies query, mask `0x4002436`) with a StorageBuilding cast (vfunc `0x2f8`: self, `FUN_1400f6da0`, for `StorageBuilding` and
   the production classes; null, `FUN_1402adb10`, for `Building`, `UseableStuff`, doors, turrets, lights, gates, walls and research benches;
-  **Verified**, vtables), complete, of the character's faction, other than the served
+  **Verified**, vtables), complete, of the character's faction (or, for a character `FUN_140856bc0` holds for, of a player's; storages and machines alike), other than the served
   machine (the third argument; the ditch finder passes its target's) and of another record (vfunc `0x18`), whose slot `0x4a0`
   takes the item; the nearest to the character by squared 3D distance wins, within the AI's range-mode bound (ROAM_FAR 4.246733e7). Slot `0x4a0`
   by class (**Verified**, decompile): a storage `FUN_1402988c0` (type limit and `limit inventory`, the AI rule under **Storage**); a plain `UseableStuff` (function 13, the factory `FUN_14057cc70`'s default class) `FUN_140296ee0`, its inventory's room for the record, which only

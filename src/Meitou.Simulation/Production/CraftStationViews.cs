@@ -18,9 +18,9 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     #region The stations
 
     /// <summary>
-    /// A standing station: its machine's site id and its site, with all that says who lists it and under which name.
+    /// A standing station: its machine's site id and its site, with all that says who lists it, its town, and under which name.
     /// </summary>
-    readonly record struct Station(string Machine, BuildSite Site, string Name, string Record, int Owner, AccessTier Tier, int Tenant);
+    readonly record struct Station(string Machine, BuildSite Site, string Name, string Record, int Owner, AccessTier Tier, int Tenant, int Town);
 
     /// <summary>
     /// The batch <see cref="_stations"/> was found in (0: outside any, so found again at the next call).
@@ -75,7 +75,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
             if (standing(world, m) is not { } site) continue;
 
             var station = new Station(m.Site, site, site.Name, site.Record, site.Owner, site.UseAccess,
-                world.Players.InnRentals.TenantOfSite(site.Id));
+                world.Players.InnRentals.TenantOfSite(site.Id), TownLookup.MemberKey(world.Buildings, site));
             if (count >= same || _stations[count] != station)
             {
                 CutAt(count);
@@ -125,7 +125,8 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     {
         if (_views[i] is { } made) return made;
 
-        var view = new CraftStationView(_stations[i].Machine, nameOf(_stations[i].Site));
+        var station = _stations[i];
+        var view = new CraftStationView(station.Machine, nameOf(station.Site)) { Town = station.Town };
         _views[i] = view;
         return view;
     }
@@ -151,7 +152,8 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
     static (List<int> Places, List<CraftStationView> Views)? s_picked;
 
     /// <summary>
-    /// The stations <paramref name="faction"/> lists: its own, its allies' and those marked for public use (<see cref="BuildSite.PublicUse"/>).
+    /// The stations <paramref name="faction"/> lists: those it may order crafts at (its own, an NPC ally's and another clan's whose access is open to
+    /// it, <see cref="ProductionSystem.MayCraftAt(World, PlayerFaction, int, AccessTier, int)"/>).
     /// </summary>
     public IReadOnlyList<CraftStationView> Of(World world, PlayerFaction faction)
     {
@@ -179,8 +181,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Produc
 
         foreach (var (group, members) in _groups)
         {
-            bool listed = world.Players.MayUseSite(faction.Index, group.Owner, group.Tier, group.Tenant) || production.IsFriendlyOwner(world, faction, group.Owner);
-            if (listed) places.AddRange(members);
+            if (production.MayCraftAt(world, faction, group.Owner, group.Tier, group.Tenant)) places.AddRange(members);
         }
 
         places.Sort();

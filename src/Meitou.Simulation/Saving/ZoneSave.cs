@@ -35,7 +35,9 @@ public static class ZoneSave
         var made = new List<ZoneCoordinate>();
         if (levels is null) return made;
 
-        var ordered = visited.OrderBy(z => z.X).ThenBy(z => z.Y).ToArray();
+        // The files of a replaced town's zones name its buildings, also one not visited since the load.
+        var swapped = data.SwapTargets();
+        var ordered = visited.Union(swapped.Keys.Where(game.Zones.ContainsKey)).OrderBy(z => z.X).ThenBy(z => z.Y).ToArray();
         if (ordered.Length == 0) return made;
 
         var existing = new SaveZone?[ordered.Length];
@@ -48,15 +50,16 @@ public static class ZoneSave
         {
             var z = ordered[i];
             levels.Zones.TryGetValue(z, out var db);
+            var targets = swapped.GetValueOrDefault(z);
             if (existing[i] is { } saved)
             {
-                var ids = SaveZoneBuilder.Complete(saved, db, data.Db);
+                var ids = SaveZoneBuilder.Complete(saved, db, data.Db, targets);
                 if (ids.Count > 0) completed[i] = ids;
                 return;
             }
 
             levels.ZoneInfo.TryGetValue(z, out var info);
-            created[i] = SaveZoneBuilder.FromLevel(z, db, info, data.Db);
+            created[i] = SaveZoneBuilder.FromLevel(z, db, info, data.Db, targets);
         }
 
         if (parallelFor is not null && ordered.Length >= 2) parallelFor(ordered.Length, BuildOne);

@@ -46,5 +46,5 @@ sealed class StatsTextScroll(PlayerInterface player)
     /// <summary>
     /// The wheel over the panel while its bar shows: 50 pixels a step (up shows earlier lines); false elsewhere, and always while the lines fit.
     /// </summary>
-    internal bool Wheel(Vector2 p, float steps) => player.ScrollBars.ViewWheel(Panel, p, steps, 50 * player.UiScale);
+    internal bool Wheel(Vector2 p, float steps) => player.ScrollBars.ViewWheel(Panel, p, steps, 50 * player.HudUiScale);
 }

@@ -37,6 +37,7 @@ a "not now" to be possible:
   no changes to core systems.
 - A new code hook for mods - if proposing one, please do explain why it shouldn't be done thru harmony patching. Hate to be a killjoy, but each code hook
   adds more API surface and complexity - the enemy of any long-running project.
+- General performance work
 
 Not accepted at the moment:
 
@@ -44,8 +45,6 @@ Not accepted at the moment:
   review and fit them into the overall design right now 🙁. Keep them on
   your fork and we can revisit later.
 - Larger refactors - Meitou is a huge project and Kenshi is one hell of a beast, keeping track of everything is already a daunting task.
-- General performance work. Making things run fast is the most fun part of the puzzle for me, and having someone else do the fun parts would kill the motivation for me unfortunately.
-  But we do accept contributions for stuff like Linux or macOS/Metal specific performance.
 
 ## Before you start
 
@@ -75,6 +74,7 @@ A new code hook for mods, or a change to an existing one, should meet all of the
 - If applicable, compare to base game Kenshi behavior so we can compare faithfulness (and bugfixes of original behavior should be kept behind a "fixes" settings page toggle)
 - Reviews happen in batches, usually at weekends. A slow reply is not a no.
 - Please do include screenshots of your changes - especially if making a UI change
+- Please do include a performance before/after including GPU and CPU traces - on your machine is fine
 
 ## Credit
 

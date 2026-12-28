@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Content;
 using Meitou.Localisation;
 using Meitou.Translation;
@@ -95,11 +96,14 @@ static class MachineTranslationSetup
 
         string language = LanguageOf(config);
         Allowance = AllowanceOf(kind, config);
+        int generation = Interlocked.Increment(ref s_generation);
         Chat = new ChatLineTranslation(translator, language, Allowance);
+        Chat.Failed += (failures, error) => Report(generation, TranslationPart.Chat, failures, error);
         Console.WriteLine($"machine translation: chat through {TranslatorSettings.NameOf(kind)} into {language}");
         if (!config.MachineTranslationGameText) return;
 
         Running = new ShownTranslation(translator, language, KeptFile(kind, language), Allowance);
+        Running.Failed += (failures, error) => Report(generation, TranslationPart.GameText, failures, error);
         Running.Start();
         Console.WriteLine($"machine translation: game text into {language}, {Running.Known} translations kept");
     }
@@ -115,6 +119,8 @@ static class MachineTranslationSetup
         Chat = null;
         Allowance = null;
         Problem = "";
+        Interlocked.Increment(ref s_generation);
+        ReportedFailures.Clear();
     }
 
     /// <summary>
@@ -126,6 +132,99 @@ static class MachineTranslationSetup
     /// Whether the day's limit is reached: the game text's translation holds texts back, or the shared allowance has nothing left (chat alone).
     /// </summary>
     internal static bool LimitReached => Running is { LimitReached: true } || Allowance is { PerDay: > 0 } day && day.Left() == 0;
+
+    #region Failures
+
+    /// <summary>
+    /// What a failure was translating.
+    /// </summary>
+    internal enum TranslationPart
+    {
+        /// <summary>
+        /// Other players' chat.
+        /// </summary>
+        Chat,
+
+        /// <summary>
+        /// The game's own text.
+        /// </summary>
+        GameText,
+    }
+
+    /// <summary>
+    /// The failures the translations reported since the game's thread last took them: what failed, the failures in a row, the error.
+    /// </summary>
+    static readonly ConcurrentQueue<(TranslationPart Part, int Failures, string Error)> ReportedFailures = new();
+
+    /// <summary>
+    /// Which start of the translations is current: a failure an earlier one reports after <see cref="Apply"/> replaced it is dropped.
+    /// </summary>
+    static int s_generation;
+
+    /// <summary>
+    /// Queues a failure of the translations of <paramref name="generation"/> for the game's thread, if they are still the current ones.
+    /// </summary>
+    static void Report(int generation, TranslationPart part, int failures, string error)
+    {
+        if (generation == Volatile.Read(ref s_generation)) ReportedFailures.Enqueue((part, failures, error));
+    }
+
+    /// <summary>
+    /// The on-screen messages for the failures since the last call, one each (game's thread): a failure counted against the limit, or, at
+    /// the limit, that the translation stopped until its settings change or the game restarts.
+    /// </summary>
+    internal static List<string> TakeFailureNotices()
+    {
+        List<string> notices = [];
+        while (ReportedFailures.TryDequeue(out var failure)) notices.Add(FailureNotice(failure.Part, failure.Failures, failure.Error));
+
+        return notices;
+    }
+
+    /// <summary>
+    /// The message for <paramref name="part"/>'s failure number <paramref name="failures"/> in a row, with the service's <paramref name="error"/>.
+    /// </summary>
+    internal static string FailureNotice(TranslationPart part, int failures, string error)
+    {
+        if (failures >= MachineTranslators.MaxFailures)
+            return Stopped(part == TranslationPart.Chat, part == TranslationPart.GameText) + " " + Loc.Tr("Last error: {1}", error);
+
+        return part == TranslationPart.Chat
+            ? Loc.Tr("Chat translation failed ({1} of {2}): {3}", failures, MachineTranslators.MaxFailures, error)
+            : Loc.Tr("Game text translation failed ({1} of {2}): {3}", failures, MachineTranslators.MaxFailures, error);
+    }
+
+    /// <summary>
+    /// What the settings say in red while a translation does not work ("" while all do): a service missing its key, or a translation that
+    /// gave up after <see cref="MachineTranslators.MaxFailures"/> failures in a row, with the last error.
+    /// </summary>
+    internal static string StoppedNote()
+    {
+        if (Problem.Length > 0) return Problem;
+
+        bool chat = Chat is { Stopped: true }, gameText = Running is { Stopped: true };
+        if (!chat && !gameText) return "";
+
+        string note = Stopped(chat, gameText);
+        string? error = chat && !gameText ? Chat?.LastError : gameText && !chat ? Running?.LastError : LastError;
+        return error is not null ? note + " " + Loc.Tr("Last error: {1}", error) : note;
+    }
+
+    /// <summary>
+    /// That the chat's translation (<paramref name="chat"/>), the game text's (<paramref name="gameText"/>) or both stopped after
+    /// <see cref="MachineTranslators.MaxFailures"/> failures in a row, and until when.
+    /// </summary>
+    static string Stopped(bool chat, bool gameText)
+    {
+        int max = MachineTranslators.MaxFailures;
+        string stopped = chat && gameText ? Loc.Tr("Chat and game text translation stopped after {1} failures in a row.", max)
+            : chat ? Loc.Tr("Chat translation stopped after {1} failures in a row.", max)
+            : Loc.Tr("Game text translation stopped after {1} failures in a row.", max);
+
+        return stopped + " " + Loc.Tr("It won't try again until you change a translation setting or restart the game.");
+    }
+
+    #endregion
 
     /// <summary>
     /// The service's last error, either translation's; null for none.

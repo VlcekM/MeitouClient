@@ -48,7 +48,12 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
     /// </summary>
     internal void Step(World world)
     {
-        if (world.Settings.Server is not { } rules || rules.NpcProstheticsHours <= 0 && rules.NpcReturnHomeHours <= 0) return;
+        if (world.Settings.Server is not { } rules) return;
+
+        var mode = world.Players.Mode;
+        float prosthetics = rules.NpcProstheticsFor(mode);
+        float returnHome = rules.NpcReturnHomeFor(mode);
+        if (prosthetics <= 0 && returnHome <= 0) return;
 
         var table = world.Characters;
         for (int i = 0; i < table.Next.Length; i++)
@@ -56,8 +61,8 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
             if (!table.Next[i].Alive || table.Cold(i) is not { Medical.Dead: false, Animal: null } cold) continue;
             if (!NpcRedress.IsNpc(world, cold)) continue;
 
-            bool pending = Prosthetics(world, cold, rules.NpcProstheticsHours);
-            if (Stranded(world, i, cold, rules.NpcReturnHomeHours)) continue;
+            bool pending = Prosthetics(world, cold, prosthetics);
+            if (Stranded(world, i, cold, returnHome)) continue;
             if (!pending) cold.Recovery = null;
             else cold.Recovery!.Stranded = -1;
         }

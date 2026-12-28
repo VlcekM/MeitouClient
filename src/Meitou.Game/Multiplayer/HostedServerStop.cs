@@ -70,12 +70,14 @@ sealed class HostedServerStop(GameHost host)
 
     /// <summary>
     /// The hosted save: the save the game was last loaded from when it is in Meitou's save folder, else (a new game, an original Kenshi save, which is
-    /// never written) a new save there named after the time.
+    /// never written, or an autosave or quicksave, which the next game played writes over) a new save there named after the time.
     /// </summary>
     string Folder()
     {
         string root = QuickSave.DefaultRoot;
-        if (host.Saves.LoadedFolder is { } loaded && SaveCatalog.IsUnder(root, loaded)) return loaded;
+        if (host.Saves.LoadedFolder is { } loaded && SaveCatalog.IsUnder(root, loaded)
+            && !QuickSave.IsGameNamed(Path.GetFileName(Path.TrimEndingDirectorySeparator(loaded))))
+            return loaded;
 
         return SaveCatalog.SlotFolder(root, HostedName(DateTime.Now.ToString(StampFormat, CultureInfo.InvariantCulture)));
     }

@@ -140,6 +140,11 @@ public sealed partial class CombatSystem
             dSlot.Engaged = false;
         if (outcome is BlowOutcome.Hit or BlowOutcome.Blocked) _alerted.Remove(a, table.IdOf(d));
 
+        // Every blow that reaches a character, blocked and dodged ones too, makes its squad take the attacker for an enemy, also a blow aimed at
+        // another (FUN_1404394f0 calls FUN_1406744a0 with 4 before it looks at the outcome). One a mod's filter cancelled does not (engine choice).
+        if (outcome != BlowOutcome.Missed && world.Players.Sparring.Opponent(a) != d)
+            world.SystemOf<Dialogue.DialogueSystem>()?.TagEnemy(world, d, a);
+
         switch (outcome)
         {
             case BlowOutcome.Missed:
@@ -437,9 +442,11 @@ public sealed partial class CombatSystem
 
             // With its fight off the call also ends the victim's sneaking (FUN_140999f00 from FUN_1404394f0, Verified): a staggered knock-out's
             // attacker stands up, until the order's restart sneaks again (#1792).
+            // It puts the attacker on the victim's engaged list too (FUN_140666e20), whomever the blow was aimed at.
             if (fightOff)
             {
                 dc.Orders &= ~Player.CharacterOrders.Sneak;
+                PushAlerted(world, d, a);
                 RetaliationSystem.FightOffAttacked(world, d, a);
             }
         }
@@ -451,7 +458,8 @@ public sealed partial class CombatSystem
         if (medical.Incapacitated) dc.DefeatedBy = table.IdOf(a);
 
         // A unique killed: dead in the registry, with the player flag when the killer is the player's (the body pass would mark it dead without).
-        if (death && world.Uniques.RecordOf(world.Characters.IdOf(d)) is { } unique) world.Uniques.Died(unique, ac.IsPlayer, dc.Faction);
+        if (death && world.Uniques.RecordOf(world.Characters.IdOf(d)) is { } unique)
+            world.Uniques.Died(unique, ac.IsPlayer, dc.Faction, ac.Faction);
     }
 
     /// <summary>
@@ -468,7 +476,8 @@ public sealed partial class CombatSystem
         if (!table.TryResolveNext(dc.DefeatedBy, out int a) || a == d || table.Cold(a) is not { } ac) return;
 
         deeds.Died(world, a, d);
-        if (ac.IsPlayer && world.Uniques.RecordOf(death.Victim) is { } unique) world.Uniques.Died(unique, true, dc.Faction);
+        if (ac.IsPlayer && world.Uniques.RecordOf(death.Victim) is { } unique)
+            world.Uniques.Died(unique, true, dc.Faction, ac.Faction);
     }
 
     /// <summary>

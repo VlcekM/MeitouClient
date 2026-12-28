@@ -3220,7 +3220,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         PackageClass.Contract => package.Signal switch
         {
             12 or 15 => 1,
-            13 or 14 => 2,
+            UntilExSlaveSignal or UntilOutOfDangerSignal => 2,
             _ => 4,
         },
         _ => 4,
@@ -4314,7 +4314,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         ref var n = ref world.Characters.Next[slot];
         if (n.Task == (byte)CharacterTask.GoTo && Vector2.DistanceSquared(n.Goal, to) < 1
-            && ((n.Flags & (ushort)MoveFlags.AnyPath) != 0 || world.Characters.Cold(slot)?.DoorWay is not null))
+            && (n.Flags & (ushort)MoveFlags.OnItsWay) != 0)
         {
             n.Mode = mode;
             return;
@@ -4772,10 +4772,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (board.BarWaits) _rules.RetryTable(board);
 
         // A contract that ended: its leader says the package's contract end talk to the employer (event 30, FUN_14026a110).
-        if (board.TakeEnded() is { Package.ContractEndTalk: { } talk, Target: var employer } && !squad.Leader.IsNone)
+        if (board.TakeEnded() is { Package: { ContractEndTalk: { } talk } ended, Target: var employer } && !squad.Leader.IsNone)
         {
             world.Defer(new Dialogue.DialogueEvent(squad.Leader, employer, Dialogue.DialogueSystem.ContractJobEnded, talk)
-                { Tick = world.Tick + 1 });
+                { Tick = world.Tick + 1, EndedContract = ended.Id });
         }
 
         board.Crowd.Clear();
@@ -5417,7 +5417,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // keeps its residents' record (#1567: a Mercenary guild squad's template on Blister Hill's bar refused its beds).
         if (given && home is not null && template is not null)
         {
-            if (NeedsNote(world, home.Key, template)) world.Fixtures.NoteAssigned(home.Key, template);
+            if (world.Fixtures.RecordOf(home.Key) is { Template: { } stamped } && squad.Town >= 0
+                && world.Fixtures.IsHousemateOf(data, squad.Town, home.Key, stamped, template))
+            {
+                // Repair saves written before 2963fbb90 where a housemate squad overwrote its host resident's designation and template (#3447).
+                world.Fixtures.NoteMade(home.Key, template);
+                world.Fixtures.NoteAssigned(home.Key, template);
+            }
+            else if (NeedsNote(world, home.Key, template)) world.Fixtures.NoteAssigned(home.Key, template);
             else world.Fixtures.NoteHoused(home.Key, template);
         }
 
@@ -5918,6 +5925,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             PackageClass.Refugee => _system.RefugeeFinished(_world, _squad, board),
             PackageClass.WarBase or PackageClass.WarAssault or PackageClass.WarAssaultCannibal => _system.OutOfCampaign(_world, _squad),
             PackageClass.CampaignDefend => _system.CampaignDefendFinished(_world, board),
+            PackageClass.Contract when board.Contract == package && package.Signal == UntilExSlaveSignal => SlavesAreFree(_world, _squad),
+            PackageClass.Contract when board.Contract == package && package.Signal == UntilOutOfDangerSignal =>
+                _system.OutOfDanger(_world, _squad, board),
             _ => false,
         };
 

@@ -221,6 +221,16 @@ public sealed class CraftJob(CraftRecipe recipe)
     /// The recipe of the craft.
     /// </summary>
     public CraftRecipe Recipe { get; } = recipe;
+
+    /// <summary>
+    /// Player settings and persistent identity. Null identifies a legacy single craft.
+    /// </summary>
+    public CraftBill? Bill { get; set; }
+
+    /// <summary>
+    /// Whether this entry currently needs production.
+    /// </summary>
+    public bool Runnable => Bill?.Active ?? true;
     /// <summary>
     /// The bench option the craft is of.
     /// </summary>
@@ -248,6 +258,16 @@ public sealed class CraftState
     /// The queued crafts, the one worked first.
     /// </summary>
     public List<CraftJob> Queue { get; } = [];
+
+    /// <summary>
+    /// First runnable queue entry, skipping completed bills without moving them.
+    /// </summary>
+    public CraftJob? NextCraft => Queue.Find(job => job.Runnable);
+
+    /// <summary>
+    /// Published settlement inventory for bill ingredient and stock counts.
+    /// </summary>
+    internal IReadOnlyDictionary<string, int> BillStock { get; set; } = new Dictionary<string, int>();
     /// <summary>
     /// Changes when jobs are added, removed or reordered, even when their recipes are identical. Not saved; guards a pending UI drag.
     /// </summary>
@@ -433,6 +453,11 @@ public sealed class Machine : IPowerDraw
         !input.Idle && (unstocked ? input.Rate > 0 && input.Count == 0 : input.Count < input.Recipe.Capacity);
 
     /// <summary>
+    /// Whether <paramref name="input"/> is spent (<c>FUN_140298b70</c>, <b>Verified</b>): rated, holds no item and its level is 0.001 or less.
+    /// </summary>
+    public static bool IsEmptyInput(InputSlot input) => input.Rate > 0 && input.Count == 0 && input.Level <= 0.001f;
+
+    /// <summary>
     /// <c>machineHasEmptyInputs</c> (slot 149 <c>FUN_140298b70</c>, <b>Verified</b>): some rated input holds no item and its level is spent (0.001
     /// or less).
     /// </summary>
@@ -441,7 +466,7 @@ public sealed class Machine : IPowerDraw
         get
         {
             foreach (var input in Inputs)
-                if (input.Rate > 0 && input.Count == 0 && input.Level <= 0.001f) return true;
+                if (IsEmptyInput(input)) return true;
             return false;
         }
     }
@@ -751,7 +776,21 @@ public sealed class Machine : IPowerDraw
             h.Add(c.Queue.Count);
             h.Add(c.Repeat ? 1 : 0);
             h.Add(c.Done.Count);
-            foreach (var j in c.Queue) { h.Add(Rng.StableHash(j.Option.Key)); h.Add(j.Progress); h.Add(j.Critical); }
+            foreach (var j in c.Queue)
+            {
+                h.Add(Rng.StableHash(j.Option.Key));
+                h.Add(j.Progress);
+                h.Add(j.Critical);
+                if (j.Bill is { } bill)
+                {
+                    h.Add(Rng.StableHash(bill.Id.ToString("N")));
+                    h.Add(Rng.StableHash(bill.Settings.Name));
+                    h.Add(bill.Settings.Remaining);
+                    h.Add(bill.Settings.StockTarget ?? -1);
+                    h.Add(bill.Settings.ResumeAt ?? -1);
+                    h.Add(bill.StockPaused ? 1 : 0);
+                }
+            }
             foreach (var d in c.Done) { h.Add(Rng.StableHash(d.Record)); h.Add(d.Quantity); h.Add(d.Quality); }
 
             // Remembered levels of items no section holds (the held ones are in Inputs), sorted: a loaded map also lists the held ones.
@@ -894,6 +933,21 @@ public sealed class MachineRegistry
     long _publishedZonesAt = -1;
 
     /// <summary>
+    /// Cached set of item records made or crafted by non-town-work suppliers, keyed by <see cref="SuppliersRevision"/>.
+    /// </summary>
+    sealed record MadeRecordsCache(long Revision, HashSet<string> Records);
+
+    /// <summary>
+    /// Current <see cref="MadeRecordsCache"/> built lazily for <see cref="PlayerSupplierMakes"/>.
+    /// </summary>
+    volatile MadeRecordsCache? _madeRecords;
+
+    /// <summary>
+    /// Serializes lazy rebuilds of <see cref="_madeRecords"/> across parallel decision-look workers.
+    /// </summary>
+    readonly Lock _madeRecordsGate = new();
+
+    /// <summary>
     /// The <see cref="Stores"/> by gatherer's search area.
     /// </summary>
     readonly Locks.TownAreaIndex<Machine> _storesByArea = new(static m => m.Position);
@@ -970,6 +1024,40 @@ public sealed class MachineRegistry
     internal IReadOnlyList<Machine> CraftStations => _craftStations;
 
     /// <summary>
+    /// Whether any non-storage, non-town-work machine makes or crafts <paramref name="record"/>. Thread-safe during look rounds.
+    /// </summary>
+    internal bool PlayerSupplierMakes(string record)
+    {
+        long rev = SuppliersRevision;
+        var cache = _madeRecords;
+        if (cache is null || cache.Revision != rev)
+        {
+            lock (_madeRecordsGate)
+            {
+                cache = _madeRecords;
+                if (cache is null || cache.Revision != rev)
+                {
+                    var records = new HashSet<string>(StringComparer.Ordinal);
+                    for (int i = 0; i < _suppliers.Count; i++)
+                    {
+                        var s = _suppliers[i];
+                        if (ProductionSystem.IsTownWork(s.Site)) continue;
+                        if (s.Output is { } output) records.Add(output.Recipe.Item);
+                        if (s.Data.Craft is { } craft)
+                        {
+                            for (int c = 0; c < craft.Options.Count; c++) records.Add(craft.Options[c].Item);
+                        }
+                    }
+
+                    _madeRecords = cache = new MadeRecordsCache(rev, records);
+                }
+            }
+        }
+
+        return cache.Records.Contains(record);
+    }
+
+    /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
     /// </summary>
     public Machine? Find(string site) => _bySite.GetValueOrDefault(site);
@@ -993,6 +1081,31 @@ public sealed class MachineRegistry
     /// down.
     /// </summary>
     internal long Revision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever a machine is removed or the registry is cleared, so site-to-machine creation scans skip machine additions.
+    /// </summary>
+    internal long Removals { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="Seats"/> membership changes.
+    /// </summary>
+    internal long SeatsRevision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="Stores"/> membership changes.
+    /// </summary>
+    internal long StoresRevision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="Suppliers"/> membership changes.
+    /// </summary>
+    internal long SuppliersRevision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever <see cref="PutTargets"/> membership changes.
+    /// </summary>
+    internal long PutTargetsRevision { get; private set; }
 
     /// <summary>
     /// Bumped whenever a machine moves (<see cref="Machine.MoveTo"/>): what a cache of the machines' places compares with <see cref="Revision"/>.
@@ -1076,6 +1189,7 @@ public sealed class MachineRegistry
         _all.Add(machine);
         _bySite[machine.Site] = machine;
         AddToKinds(machine);
+        BumpKindRevisions(machine);
         NoteSetChange();
         RecountPriorities();
         Touch();
@@ -1101,6 +1215,7 @@ public sealed class MachineRegistry
         }
         _bySite[machine.Site] = machine;
         CollectKinds();
+        BumpAllKindRevisions();
         NoteSetChange();
         RecountPriorities();
         Touch();
@@ -1125,6 +1240,8 @@ public sealed class MachineRegistry
             for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = i;
         }
         CollectKinds();
+        BumpKindRevisions(m);
+        Removals++;
         NoteSetChange();
         RecountPriorities();
         Touch();
@@ -1140,9 +1257,33 @@ public sealed class MachineRegistry
         _all.Clear();
         ClearKinds();
         _bySite.Clear();
+        BumpAllKindRevisions();
+        Removals++;
         NoteSetChange();
         AnyStoragePriority = false;
         Touch();
+    }
+
+    /// <summary>
+    /// Bumps the per-kind revisions matching <paramref name="m"/>.
+    /// </summary>
+    void BumpKindRevisions(Machine m)
+    {
+        if (m.Data.IsSeat) SeatsRevision++;
+        if (m.IsStore) StoresRevision++;
+        if (m.IsSupplier) SuppliersRevision++;
+        if (m.IsPutTarget) PutTargetsRevision++;
+    }
+
+    /// <summary>
+    /// Bumps every per-kind revision after a bulk change or replacement.
+    /// </summary>
+    void BumpAllKindRevisions()
+    {
+        SeatsRevision++;
+        StoresRevision++;
+        SuppliersRevision++;
+        PutTargetsRevision++;
     }
 
     /// <summary>

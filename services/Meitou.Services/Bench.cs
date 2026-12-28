@@ -203,17 +203,26 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     BenchCache? _cache;
 
     /// <summary>
-    /// <c>GET /bench/data</c> as UTF-8 JSON (<see cref="BenchFeed"/>): every session, newest first, read again when older than
+    /// One page of <c>GET /bench/data</c> as UTF-8 JSON. Only the newest page is cached, for
     /// <see cref="CacheFor"/>.
     /// </summary>
-    public async Task<byte[]> Data()
+    public async Task<byte[]> Data(long? before, CancellationToken cancel)
     {
-        if (Cached() is { } cached) return cached;
+        if (before is null && Cached() is { } cached) return cached;
 
-        await _rebuild.WaitAsync();
+        await _rebuild.WaitAsync(cancel);
         try
         {
-            return Cached() ?? await Rebuild();
+            if (before is null && Cached() is { } fresh) return fresh;
+
+            var at = DateTimeOffset.UtcNow;
+            using var output = new MemoryStream();
+            await BenchFeed.Write(store.BenchSessions(before, cancel), output);
+
+            byte[] json = output.ToArray();
+            if (before is null) _cache = new BenchCache(json, at);
+
+            return json;
         }
         finally
         {
@@ -234,20 +243,6 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     /// The cached sessions while fresh, else null.
     /// </summary>
     byte[]? Cached() => _cache is { } c && DateTimeOffset.UtcNow - c.At < CacheFor ? c.Json : null;
-
-    /// <summary>
-    /// Reads and writes the sessions again and caches them.
-    /// </summary>
-    async Task<byte[]> Rebuild()
-    {
-        var at = DateTimeOffset.UtcNow;
-        using var output = new MemoryStream();
-        await BenchFeed.Write(store.BenchSessions(), output);
-
-        byte[] json = output.ToArray();
-        _cache = new BenchCache(json, at);
-        return json;
-    }
 
     #endregion
 

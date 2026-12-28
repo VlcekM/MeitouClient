@@ -206,6 +206,8 @@ public sealed partial class MedicalState
     {
         get
         {
+            if (_changes is { LimbBits: >= 0 } known) return known.LimbBits;
+
             int bits = 0, seen = 0;
             foreach (var p in _parts)
             {
@@ -214,6 +216,9 @@ public sealed partial class MedicalState
                 seen |= 1 << k;
                 bits |= ((int)p.Limb & 3) << (2 * k);
             }
+
+            if (_changes is { } changes) changes.LimbBits = bits;
+
             return bits;
         }
     }

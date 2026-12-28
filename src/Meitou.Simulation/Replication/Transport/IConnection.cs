@@ -120,6 +120,11 @@ public interface IConnection : IDisposable
 public interface IListener : IDisposable
 {
     /// <summary>
+    /// The most accepted connections waiting for a hub pump, including peers that have already disconnected.
+    /// </summary>
+    internal const int MaxPending = 128;
+
+    /// <summary>
     /// Where clients connect (a port, or "loopback").
     /// </summary>
     string Endpoint { get; }

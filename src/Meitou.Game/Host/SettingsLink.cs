@@ -26,6 +26,7 @@ static class SettingsLink
         menu.AudioDeviceChanged = host.Sound.AudioDeviceChanged;
         menu.AudioInputDevices = host.Sound.AudioInputDevices;
         menu.AudioInputDeviceChanged = host.Sound.AudioInputDeviceChanged;
+        menu.VoiceOutputDeviceChanged = host.Sound.VoiceOutputDeviceChanged;
         menu.SkinRaceList = host.Scene.Database is { } raceDb ? CharacterRenderer.PersonRaces(raceDb) : [];
         menu.SkinRacesChanged = () => { if (host.ActiveCharacters is { } chars) chars.SkinRaces = host.Config.SkinRaces; };
         menu.CameraRotateSpeedChanged = speed => ApplyCameraRotateSpeed(host, speed);
@@ -86,6 +87,10 @@ static class SettingsLink
         [nameof(UserConfig.AnimalsPickUp)] = host =>
             EachSystem<Simulation.Player.PlayerSystem>(host, players => players.AnimalsPickUp = host.Config.AnimalsPickUp),
         [nameof(UserConfig.GroundItemLimit)] = host => host.Session.GroundItemLimit = host.Config.GroundItemLimit,   // from the next drop on
+        [nameof(UserConfig.GroupTravel)] = host =>
+        {
+            if (host.LocalWorld is { } world) world.GroupTravel = host.Config.GroupTravel;
+        },
     };
 
     /// <summary>

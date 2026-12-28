@@ -86,6 +86,10 @@ public sealed class AudioSystem : IDisposable
     /// </summary>
     readonly AudioOutput _output;
     /// <summary>
+    /// Routes <see cref="Voice"/> either into <see cref="_output"/> or onto an optional dedicated output device.
+    /// </summary>
+    readonly VoiceOutputRoute _voiceRoute;
+    /// <summary>
     /// Whether the game is paused (<see cref="SetPaused"/>), so the pause and resume events are posted only on a change.
     /// </summary>
     bool _paused;
@@ -128,6 +132,11 @@ public sealed class AudioSystem : IDisposable
     public void UseOutputDevice(string? device) => _output.UseDevice(device);
 
     /// <summary>
+    /// Routes proximity voice playback to <paramref name="device"/> from <see cref="OutputDevices"/>; null: route through the main output.
+    /// </summary>
+    public void UseVoiceOutputDevice(string? device) => _voiceRoute.UseDevice(device);
+
+    /// <summary>
     /// The options last applied (<see cref="Apply"/>).
     /// </summary>
     public AudioSettings Settings { get; private set; }
@@ -135,10 +144,11 @@ public sealed class AudioSystem : IDisposable
     /// <summary>
     /// Wires the parts made by <see cref="TryCreate(GameInstall, AudioSettings, out string?)"/> and loads the ambience's start banks.
     /// </summary>
-    AudioSystem(WwisePlayer player, VoiceMixer voice, AudioOutput output, MusicDirector music, AudioSettings settings)
+    AudioSystem(WwisePlayer player, VoiceMixer voice, VoiceOutputRoute voiceRoute, AudioOutput output, MusicDirector music, AudioSettings settings)
     {
         Player = player;
         Voice = voice;
+        _voiceRoute = voiceRoute;
         this._output = output;
         Music = music;
         Settings = settings;
@@ -164,7 +174,14 @@ public sealed class AudioSystem : IDisposable
     /// As <see cref="TryCreate(GameInstall, AudioSettings, out string?)"/>, playing on the output <paramref name="device"/>
     /// (<see cref="OutputDevices"/>' names; null or one not there: the system default).
     /// </summary>
-    public static AudioSystem? TryCreate(GameInstall install, AudioSettings settings, string? device, out string? error)
+    public static AudioSystem? TryCreate(GameInstall install, AudioSettings settings, string? device, out string? error) =>
+        TryCreate(install, settings, device, null, out error);
+
+    /// <summary>
+    /// As <see cref="TryCreate(GameInstall, AudioSettings, string?, out string?)"/>, optionally routing proximity voice chat to a separate output
+    /// <paramref name="voiceDevice"/> (null: same output as the game).
+    /// </summary>
+    public static AudioSystem? TryCreate(GameInstall install, AudioSettings settings, string? device, string? voiceDevice, out string? error)
     {
         var exe = install.Executable;
         var library = WwiseCodebookLibrary.Load(exe);
@@ -175,20 +192,23 @@ public sealed class AudioSystem : IDisposable
         }
         var player = new WwisePlayer(library, Path.Combine(install.DataDirectory, "audio"), SampleRate, ReKenshiFile.ModSoundBanks(install));
         var voice = new VoiceMixer(SampleRate);
+        var voiceRoute = new VoiceOutputRoute(voice, SampleRate);
         var music = new MusicDirector(player, settings.MusicFrequency, settings.Music);
         var output = AudioOutput.TryOpen(SampleRate, (mix, frames) =>
         {
             player.Mix(mix, frames);
-            voice.Mix(mix, frames);
+            voiceRoute.MixMain(mix, frames);
         }, device, out error);
         if (output is null)
         {
+            voiceRoute.Dispose();
             voice.Dispose();
             player.Dispose();
             return null;
         }
-        var system = new AudioSystem(player, voice, output, music, settings);
+        var system = new AudioSystem(player, voice, voiceRoute, output, music, settings);
         system.Apply(settings);
+        if (!string.IsNullOrEmpty(voiceDevice)) system.UseVoiceOutputDevice(voiceDevice);
         return system;
     }
 
@@ -319,12 +339,110 @@ public sealed class AudioSystem : IDisposable
         float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
 
     /// <summary>
-    /// Closes the output device, then the voice mixer and the player.
+    /// Closes the output devices, then the voice mixer and the player.
     /// </summary>
     public void Dispose()
     {
+        _voiceRoute.Dispose();
         _output.Dispose();
         Voice.Dispose();
         Player.Dispose();
+    }
+
+    /// <summary>
+    /// Routes <see cref="VoiceMixer"/> either into the main game <see cref="AudioOutput"/> or onto a dedicated secondary <see cref="AudioOutput"/>
+    /// without ever mixing concurrently on both threads.
+    /// </summary>
+    sealed class VoiceOutputRoute(VoiceMixer voice, int sampleRate) : IDisposable
+    {
+        /// <summary>
+        /// Serialises opening, reopening and closing <see cref="_output"/>.
+        /// </summary>
+        readonly Lock _outputLock = new();
+        /// <summary>
+        /// Prevents overlapping <see cref="VoiceMixer.Mix"/> calls while handing off between the main and separate output threads.
+        /// </summary>
+        readonly Lock _mixLock = new();
+        /// <summary>
+        /// Secondary OpenAL output when voice is routed separately; null when routed through the main game output.
+        /// </summary>
+        AudioOutput? _output;
+        /// <summary>
+        /// True while <see cref="_output"/> owns <see cref="VoiceMixer.Mix"/> instead of the main output.
+        /// </summary>
+        volatile bool _separate;
+
+        /// <summary>
+        /// Mixes voice into the main game output when no separate voice output is active.
+        /// </summary>
+        public void MixMain(float[] mix, int frames)
+        {
+            if (_separate) return;
+
+            lock (_mixLock) voice.Mix(mix, frames);
+        }
+
+        /// <summary>
+        /// Mixes voice into the dedicated voice output while active.
+        /// </summary>
+        void MixSeparate(float[] mix, int frames)
+        {
+            if (!_separate) return;
+
+            lock (_mixLock) voice.Mix(mix, frames);
+        }
+
+        /// <summary>
+        /// Routes voice to <paramref name="device"/> (null or empty: back to the main game output).
+        /// </summary>
+        public void UseDevice(string? device)
+        {
+            if (string.IsNullOrEmpty(device)) device = null;
+
+            lock (_outputLock)
+            {
+                if (device is null)
+                {
+                    _separate = false;
+                    var old = _output;
+                    _output = null;
+                    old?.Dispose();
+                    return;
+                }
+
+                if (_output is not null)
+                {
+                    _output.UseDevice(device);
+                    return;
+                }
+
+                var created = AudioOutput.TryOpen(sampleRate, MixSeparate, device, "voice output", "Meitou voice audio",
+                    enumerateInputs: false, requireThreadLocal: true, out string? error);
+                if (created is null)
+                {
+                    Console.Error.WriteLine($"audio     voice output unavailable: {error}");
+                    return;
+                }
+
+                _output = created;
+                _separate = true;
+            }
+        }
+
+        /// <summary>
+        /// Closes any secondary voice output device.
+        /// </summary>
+        public void Dispose()
+        {
+            AudioOutput? output;
+            lock (_outputLock)
+            {
+                _separate = false;
+                output = _output;
+                _output = null;
+            }
+
+            output?.Dispose();
+        }
     }
 }

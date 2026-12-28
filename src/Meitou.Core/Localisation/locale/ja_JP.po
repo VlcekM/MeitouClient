@@ -350,8 +350,8 @@ msgstr "アンビエントオクルージョンの手法"
 msgid "Ambient occlusion type"
 msgstr "アンビエントオクルージョンの種類"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "HDR ディスプレイ用の HDR10 映像（先に Windows で HDR をオンに）。フレーム生成とは併用不可。"
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "HDR ディスプレイ用の HDR10 映像（先に Windows で HDR をオンに）。"
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "檻や柱の動物は呼吸し、周りを見回し、気絶すると横たわります。ゲームでは檻のポーズが人間専用のため、そこで固まって立っています。"
@@ -1217,6 +1217,12 @@ msgstr "プレイヤー1人 - {1}"
 
 msgid "{1} players - {2}"
 msgstr "プレイヤー{1}人 - {2}"
+
+msgid "Admin help button"
+msgstr "「管理者に相談」ボタン"
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "マルチプレイで「管理者に相談」ボタンを表示します。"
 
 msgid "Feedback button"
 msgstr "フィードバックボタン"
@@ -4837,6 +4843,12 @@ msgstr "襲撃が進行状況を保つ"
 
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "セーブ時に進行中の襲撃は、そのセーブを読み込むと元の場所から続きます。ゲームは読み込むたびに現在の段階をやり直すため、待ち時間と制限時間が最初から始まります。"
+
+msgid "Prisoners don't lead raids"
+msgstr "囚人は襲撃を率いない"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "派閥が襲撃の部隊を集めるとき、囚われているリーダーは飛ばされ、次の自由なリーダーが率います。ゲームでは囚人が檻の中から率いるため、壁の内側であっても、襲撃はその檻の周りに現れます。"
 
 msgid "Guards stop passing bodies"
 msgstr "看守が体を回し合わなくなる"
@@ -10343,6 +10355,9 @@ msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitouには Vulkan 1.3 対応のグラフィックカードが必要ですが、使えるものが見つかりませんでした。グラフィックカードのドライバーを更新してください。古いカードでは Meitou を実行できない場合があります。log.txt に各グラフィックデバイスと、それが使われなかった理由が記録されています。"
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "グラフィックチップを2つ搭載したノートパソコンでは、プロセッサー内蔵のもの（AMD または Intel）のドライバーも更新してください。古いドライバーのせいで、どちらも見つからないことがあります。"
+
 msgid "Research town buildings"
 msgstr "町の建物を研究可能に"
 
@@ -10519,6 +10534,21 @@ msgstr "入力デバイス"
 
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "マルチプレイの近接ボイスチャットに使うマイク。自動: システムの既定の入力。"
+
+msgid "Same as game"
+msgstr "ゲームと同じ"
+
+msgid "Voice output device"
+msgstr "ボイス出力デバイス"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "マルチプレイの近接ボイスチャット用の別スピーカーまたはヘッドホン（任意）。ゲームと同じ: メインの出力デバイスから再生。"
+
+msgid "Indoor voice muffling"
+msgstr "屋内の音声こもり"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "建物の壁越し（屋内と屋外、または別の建物同士）に近接ボイスチャットがどの程度こもるか。0%: オフ。"
 
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "サーバー上: 長押しで近接ボイスチャットに発言します（プッシュ・トゥ・トーク）。"
@@ -13398,6 +13428,18 @@ msgstr "義肢の素手ダメージボーナス"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "装着した義肢の素手ダメージボーナスを武術攻撃に加算します。元のゲームではアイテムのツールチップに表示されるだけで、実際には適用されません。"
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "味方の犬は部隊の近くで遊び、待機に従う"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "味方の犬は切断された手足で遊ぶとき、最も近い仲間の周りを短い距離だけ走り、待機の命令中は手足に手を出しません。原作では、どんな命令を受けていても手足をくわえて遠くまで走り去ります。"
+
+msgid "Workers skip leftovers that don't fit"
+msgstr "作業者は入らない残り材料を飛ばす"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "作業台が満杯のとき、荷物に空きがなく持てない残り材料はそのままにして、代わりに完成品を取り出し、作業を続けます。原作では残り材料を取ろうとし続け、作業台が止まったままになります。"
+
 msgid "Reset controls"
 msgstr "操作設定をリセット"
 
@@ -15894,3 +15936,576 @@ msgstr "{1} のパスワードを入力してください。"
 
 msgid "[Password] {1}"
 msgstr "[パスワード] {1}"
+
+msgid "Translation stopped"
+msgstr "翻訳停止中"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "チャットの翻訳に失敗しました ({1}/{2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "ゲームのテキストの翻訳に失敗しました ({1}/{2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "チャットとゲームのテキストの翻訳は、{1}回続けて失敗したため停止しました。"
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "チャットの翻訳は、{1}回続けて失敗したため停止しました。"
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "ゲームのテキストの翻訳は、{1}回続けて失敗したため停止しました。"
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "翻訳の設定を変えるかゲームを再起動するまで、再試行しません。"
+
+msgid "Target {1,num}"
+msgstr "目標 {1,num}"
+
+msgid "Bill name"
+msgstr "製作指示名"
+
+msgid "Added by"
+msgstr "追加元"
+
+msgid "Base game"
+msgstr "基本ゲーム"
+
+msgid "In stock: {1,num}"
+msgstr "在庫：{1,num}"
+
+msgid "Required tech level"
+msgstr "必要技術レベル"
+
+msgid "Item research"
+msgstr "アイテムの研究"
+
+msgid "Model research"
+msgstr "モデルの研究"
+
+msgid "Craft a fixed amount"
+msgstr "指定数を製作"
+
+msgid "Craft until in stock"
+msgstr "目標在庫まで製作"
+
+msgid "Unpause at"
+msgstr "再開する在庫数"
+
+msgid "Bill total ({1,num})"
+msgstr "製作指示の合計（{1,num}）"
+
+
+msgid "Other stations"
+msgstr "その他の作業台"
+
+msgid "Queue: {1,num}"
+msgstr "キュー: {1,num}"
+
+msgid "Whisper"
+msgstr "ささやき"
+
+msgid "That player is not online."
+msgstr "そのプレイヤーはオンラインではありません。"
+
+msgid "You cannot whisper yourself."
+msgstr "自分自身にささやくことはできません。"
+
+msgid "To {1}: "
+msgstr "{1}へ: "
+
+msgid "From {1}: "
+msgstr "{1}から: "
+
+msgid "From {1} (translated): "
+msgstr "{1}から (翻訳済み): "
+
+msgid "Usage: /w player message"
+msgstr "使い方: /w プレイヤー名 メッセージ"
+
+msgid "No one has whispered you yet."
+msgstr "まだ誰からもささやきを受け取っていません。"
+
+msgid "Usage: /r message"
+msgstr "使い方: /r メッセージ"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "派閥チャットを使うには同じ派閥に他のプレイヤーが必要です。"
+
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a)、/l、/f、/c でグローバル・ローカル・派閥・同盟チャットに切り替えます（文章を続けると直接送信）。"
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w プレイヤー名 メッセージ で個別にささやきます。/r メッセージ で最後のささやきに返信します。"
+
+msgid "Base game: {1}"
+msgstr "ベースゲーム: {1}"
+
+msgid "Blank"
+msgstr "空白"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "1体のボスを同時に近接攻撃できる最大人数（0: 通常と同じ）。"
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "マップのレイヤーとピン表示を切り替えます（自勢力、カスタムピン、ピン通知、道路）。"
+
+
+msgid "Server queue"
+msgstr "サーバー待機列"
+
+msgid "Position {1} of {2}"
+msgstr "{2}人中 {1}番目"
+
+msgid "Server is full"
+msgstr "サーバーが満員です"
+
+msgid "Login queue is full"
+msgstr "ログイン待機列が満員です"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "サーバーが満員です。空き枠を待っています..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "サーバーが混雑しています。参加を待っています..."
+
+msgid "Waiting in the login queue..."
+msgstr "ログイン待機列で待機しています..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "空き枠を待っています（{1}秒後に再試行）..."
+
+msgid "Checking for an open slot..."
+msgstr "空き枠を確認しています..."
+
+msgid "Time in queue: {1}"
+msgstr "待機時間: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "本当によろしいですか？"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "本当にクランをやり直しますか？この操作は元に戻せません。"
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "これはマルチプレイのクランのゲームです。ここでロードすると、自分の勢力ではなく最初の勢力でプレイします。自分の勢力はセーブに残っています。自分の勢力で続けるには、メインメニューからホストしてください。"
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "ホストしたゲームは、サーバーの停止時にセーブできませんでした。"
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "ホストしたゲームは、サーバーの停止時にセーブできませんでした。最後のセーブは{1}です。"
+
+msgid "Logout near enemies (seconds)"
+msgstr "敵の近くでのログアウト（秒）"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "プレイヤーが抜けた後、近くにいるだけの敵がキャラクターをワールドに留めるゲーム内秒数（0：近くにいる間ずっと）。"
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} はログを書き込む前にエラーで停止しました（終了コード {2}）"
+
+msgid "Meitou could not start"
+msgstr "Meitou を起動できませんでした"
+
+msgid "Open Windows Update"
+msgstr "Windows Update を開く"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "このバージョンの Meitou に必要な Windows の更新プログラムが入っていないようです。新しいバージョンの Meitou をインストールするか、Windows の更新プログラムをすべてインストールしてパソコンを再起動してください。"
+msgid "Highlight toggles"
+msgstr "ハイライトを切り替え"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "ハイライトキーを押し続ける代わりに、一度押すと次に押すまで看板を照らし、キャラクターを縁取り、地面のアイテムに名前を表示します。盗み、略奪、鍵開けには引き続きキーを押し続ける必要があります。"
+
+msgid "Impostor vegetation"
+msgstr "インポスター：植生"
+
+msgid "Impostor rocks"
+msgstr "インポスター：岩"
+
+msgid "Impostor ruins"
+msgstr "インポスター：遺跡"
+
+msgid "Impostor debris"
+msgstr "インポスター：瓦礫"
+
+msgid "Impostor resources"
+msgstr "インポスター：資源"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "遠くの木や植物、茂みをベイク済みビルボードで描画します。オフ：植生の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "遠くの岩や地形構造をベイク済みビルボードで描画します。オフ：岩の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "遠くの廃墟建物をベイク済みビルボードで描画します。オフ：遺跡の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "遠くの瓦礫や残骸、背景小物をベイク済みビルボードで描画します。オフ：瓦礫の完全な3Dメッシュを維持します。"
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "遠くの採掘可能な資源ノードをベイク済みビルボードで描画します。オフ：資源の完全な3Dメッシュを維持します。"
+
+msgid "Groups keep to one route"
+msgstr "グループは同じ道を進む"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "同じ命令で近くから出発したキャラクターは、最後まで一つの道を共有し、道を変えるときも一緒に変えます。ゲームではすぐに各自が別の道を探すため、障害物の前でグループが分かれることがあります。"
+
+msgid "Groups wait for slow members"
+msgstr "グループは遅い仲間を待つ"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "グループ速度では、誰かが遅れている間、前のキャラクターが速度を落とします。ゲームではガルのように動き出しの遅い者は置いていかれます。「グループは同じ道を進む」がオンのときだけ働きます。"
+
+msgid "Everyone starts and turns alike"
+msgstr "全員が同じように加速し曲がる"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "動物や他の勢力も含め、全員が人間と同じ速さで加速し、向きを変えます。ゲームでは大型の動物は走り出すまでにずっと時間がかかり、角を大きく膨らんで曲がります。"
+
+msgid "Check the way ahead"
+msgstr "進む先を確認する"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "グループで最も大きい仲間が通れるかを先に試すため、狭すぎる隙間は着く前に見つかります。"
+
+msgid "Distance checked ahead"
+msgstr "先を確認する距離"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "グループの先頭からどこまで先の道を試すかです。"
+
+msgid "Places checked at once"
+msgstr "同時に確認する地点の数"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "その距離のうち何か所を同時に試すかです。多いほど行き止まりが早く見つかります。"
+
+msgid "Remember dead ends"
+msgstr "行き止まりを覚える"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "グループが見つけた行き止まりは、その後の移動でも避け、セーブにも残ります。"
+
+msgid "Slow down from a gap of"
+msgstr "減速を始める間隔"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速を始めます。"
+
+msgid "Full speed again at a gap of"
+msgstr "元の速度に戻る間隔"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速をやめます。"
+
+msgid "Largest slowdown"
+msgstr "最大の減速"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "前のキャラクターが、最も遅い仲間の最高速度よりどれだけ遅くなれるかです。100%では止まって待ちます。"
+
+msgid "Largest slowdown at a gap of"
+msgstr "減速が最大になる間隔"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると、減速が最大になります。"
+
+msgid "{1} saved replay(s)"
+msgstr "保存済みリプレイ {1} 件"
+
+msgid "Back to live"
+msgstr "ライブへ戻る"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "リプレイフォルダを開けません: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "ここではリプレイを録画できません。"
+
+msgid "Confirm delete"
+msgstr "削除を確認"
+
+msgid "Could not delete replay: {1}"
+msgstr "リプレイを削除できませんでした: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "リプレイを開けませんでした: {1}"
+
+msgid "Free cam"
+msgstr "フリーカメラ"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "インスタントリプレイバッファに保持するゲーム内秒数。"
+
+msgid "Instant replay"
+msgstr "インスタントリプレイ"
+
+msgid "Instant replay (live)"
+msgstr "インスタントリプレイ（ライブ）"
+
+msgid "Instant replay buffer is empty."
+msgstr "インスタントリプレイバッファは空です。"
+
+msgid "Instant replay buffer: {1} s"
+msgstr "インスタントリプレイ: {1} 秒"
+
+msgid "Instant replay length"
+msgstr "インスタントリプレイ長"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "プレイ中にリプレイバッファをメモリへ常時保持し、フォトモードからいつでも巻き戻しやクリップ保存を行えます。"
+
+msgid "Loop"
+msgstr "ループ"
+
+msgid "Loop cleared"
+msgstr "ループ解除"
+
+msgid "Loop end set"
+msgstr "ループ終了点を設定"
+
+msgid "Loop start set"
+msgstr "ループ開始点を設定"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "保存されたリプレイはまだありません。プレイ中に録画するか、インスタントリプレイのクリップを保存してください。"
+
+msgid "Pause"
+msgstr "一時停止"
+
+msgid "Play"
+msgstr "再生"
+
+msgid "Record replay"
+msgstr "録画開始"
+
+msgid "Recording replay..."
+msgstr "リプレイ録画中..."
+
+msgid "Renamed replay to {1}"
+msgstr "リプレイ名を「{1}」に変更しました"
+
+msgid "Replay"
+msgstr "リプレイ"
+
+msgid "Replay deleted."
+msgstr "リプレイを削除しました。"
+
+msgid "Replay file has no frames."
+msgstr "リプレイファイルにフレームがありません。"
+
+msgid "Replay file not found."
+msgstr "リプレイファイルが見つかりません。"
+
+msgid "Replay timeline"
+msgstr "リプレイタイムライン"
+
+msgid "Replays"
+msgstr "リプレイ"
+
+msgid "REPLAYS"
+msgstr "リプレイ"
+
+msgid "Save clip"
+msgstr "クリップ保存"
+
+msgid "Save Instant Replay"
+msgstr "インスタントリプレイを保存"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "インスタントリプレイバッファを .mrep クリップとして保存します（キー変更可）。"
+
+msgid "Saved clip: {1}"
+msgstr "クリップを保存しました: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "リプレイを保存しました: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr ".mrep リプレイの録画を開始または停止します（キー変更可）。"
+
+msgid "Stop recording"
+msgstr "録画停止"
+
+msgid "Strategy"
+msgstr "ストラテジー"
+
+msgid "Toggle Replay Record"
+msgstr "リプレイ録画切替"
+
+msgid "Watch replay"
+msgstr "リプレイを見る"
+
+msgid "Watching a replay"
+msgstr "リプレイ視聴中"
+
+msgid "Live rewind"
+msgstr "ライブ巻き戻し"
+
+msgid "Rewind live"
+msgstr "ライブ巻き戻し"
+
+msgid "Search replays..."
+msgstr "リプレイを検索..."
+
+msgid "Newest"
+msgstr "新着順"
+
+msgid "Longest"
+msgstr "長い順"
+
+msgid "No preview"
+msgstr "プレビューなし"
+
+msgid "Recorded"
+msgstr "録画日時"
+
+msgid "Duration"
+msgstr "再生時間"
+
+msgid "In-game"
+msgstr "ゲーム内時間"
+
+msgid "File size"
+msgstr "ファイルサイズ"
+
+msgid "{1} clips"
+msgstr "{1} 件のクリップ"
+
+msgid "No matching replays."
+msgstr "一致するリプレイがありません。"
+
+msgid "No replays saved yet."
+msgstr "保存されたリプレイはまだありません。"
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "保存されたリプレイはまだありません。プレイ中に録画を開始するか、インスタントリプレイを保存してください。"
+
+msgid "{1} chars"
+msgstr "{1} 人"
+
+msgid "Day {1}  {2}"
+msgstr "{1}日目  {2}"
+
+msgid "Single-player"
+msgstr "シングルプレイ"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "通常のUIを表示したまま直前のプレイを巻き戻せるリプレイモードを切り替えます（変更可能）。"
+
+msgid "Set start"
+msgstr "開始を設定"
+
+msgid "Set end"
+msgstr "終了を設定"
+
+msgid "Clip"
+msgstr "クリップ"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Visibility"
+msgstr "表示"
+
+msgid "Scene"
+msgstr "シーン"
+
+msgid "Active light"
+msgstr "選択中のライト"
+
+msgid "Subject & pose"
+msgstr "人物とポーズ"
+
+msgid "Position & facing"
+msgstr "位置と向き"
+
+msgid "Filter & grading"
+msgstr "フィルターと色調"
+
+msgid "Leave game & watch?"
+msgstr "ゲームを終了して再生？"
+
+msgid "Disconnect & watch?"
+msgstr "切断して再生？"
+
+msgid "You will leave the multiplayer server."
+msgstr "マルチプレイサーバーから切断します。"
+
+msgid "Close this replay before modifying it."
+msgstr "編集する前にこのリプレイを閉じてください。"
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "セーブやロードを行うにはリプレイモードを終了してください。"
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "リプレイのバージョンに互換性がありません（{1}、現在 {2}）。"
+
+msgid "Could not decode replay: {1}"
+msgstr "リプレイをデコードできませんでした：{1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "MODのセーブデータを読み込めませんでした（{1}）。元のファイルは変更せずに保持されます。"
+
+msgid "Tickets ({1})"
+msgstr "問い合わせ（{1}）"
+
+msgid "Admin help"
+msgstr "管理者に相談"
+
+msgid "Ticket update failed. Please try again."
+msgstr "問い合わせを更新できませんでした。もう一度お試しください。"
+
+msgid "Reply and resolve"
+msgstr "返信して解決済みにする"
+
+msgid "Send ticket"
+msgstr "送信"
+
+msgid "New ticket"
+msgstr "新規問い合わせ"
+
+msgid "No open tickets"
+msgstr "未解決の問い合わせはありません"
+
+msgid "Resolved"
+msgstr "解決済み"
+
+msgid "Admin reply"
+msgstr "管理者からの返信"
+
+msgid "What do you need help with?"
+msgstr "どのようなことでお困りですか？"
+
+msgid "Admin help •"
+msgstr "管理者に相談 •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "キャラクター休止中"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "サーバーがナビメッシュを再構築しているため、キャラクターは一時停止しています。しばらくお待ちください。"
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "ナビメッシュを構築しているため、キャラクターは一時停止しています。しばらくお待ちください。"
+
+
+msgid "Gizmo axis"
+msgstr "ギズモ軸"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "拠点がティア0、1、2、3で毎日支払うキャットです。整数4つを半角カンマで区切って入力します（0：なし）。"
+
+msgid "Offline upkeep"
+msgstr "オフライン中の維持費"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "オンラインのプレイヤーがいないクランも、家と拠点の毎日の維持費を支払います。"

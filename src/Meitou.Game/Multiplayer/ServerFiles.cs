@@ -9,9 +9,24 @@ namespace Meitou.Game.Multiplayer;
 static class ServerFiles
 {
     /// <summary>
+    /// Dedicated server state beside its legacy imports and independent of world saves.
+    /// </summary>
+    internal static string Database => DataFolder.Folder("multiplayer", "server.sqlite3");
+
+    /// <summary>
     /// The moderation file.
     /// </summary>
     internal static string Moderation => DataFolder.Folder("multiplayer", "moderation.json");
+
+    /// <summary>
+    /// Legacy ticket history for the initial database import.
+    /// </summary>
+    internal static string Tickets => DataFolder.Folder("multiplayer", "tickets.json");
+
+    /// <summary>
+    /// Pending moderation messages for a locally managed bot.
+    /// </summary>
+    internal static string ModerationOutbox => DataFolder.Folder("multiplayer", "moderation-outbox");
 
     /// <summary>
     /// The join rules file.

@@ -210,11 +210,11 @@ public sealed partial class DialogueSystem
     /// talking or caged; what it was saying is dropped without the end step (no counter), as the original overwrites the state (a character in the
     /// open player conversation is still refused: engine choice). <paramref name="checkRoot"/>: the root itself must first pass the line check, its
     /// <c>repetition limit</c> included, as the arrival banter's <c>scoreCustomDialog</c> (<c>FUN_14067e060</c>) runs it on the DIALOGUE.
-    /// <paramref name="side"/>: <see cref="Conversation.Side"/>.
+    /// <paramref name="side"/>: <see cref="Conversation.Side"/>. <paramref name="ended"/>: <see cref="DialogueEvent.EndedContract"/>.
     /// </summary>
     internal bool StartBubbles(
         World world, CharacterId npc, CharacterId whom, DialogueNode root, int ev, bool now = true, bool force = false, bool checkRoot = false,
-        PlayerFaction? side = null)
+        PlayerFaction? side = null, string? ended = null)
     {
         if (!world.Characters.TryResolveNext(npc, out int n)) return false;
         if (force)
@@ -223,7 +223,7 @@ public sealed partial class DialogueSystem
             DropBubbles(npc);
         }
         else if (!Awake(world.Characters, n) || BubbleOf(npc)) return false;
-        var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root, Side = side };
+        var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root, Side = side, EndedContract = ended };
         IReadOnlyList<DialogueNode> from = checkRoot ? [root] : root.Children;
         if (Pick(world, c, from) is not { } first) return false;
 
@@ -303,11 +303,12 @@ public sealed partial class DialogueSystem
     /// picker who opened it and 14 at one whose roll failed, are said from inside the cage: <c>Task_PickLock</c> fires them at the captive still held
     /// (<c>FUN_140359160</c>), and <c>FUN_140684990</c> and its cut-in <c>FUN_140685660</c> test only the dead and out-cold bytes (<c>+0x5bc</c>,
     /// <c>+0x5b9</c>), so a picked prisoner's thanks is said (Espher's <c>Vault break</c>, whose AI change gets him out of the cage and runs his
-    /// escape; <b>Verified</b>, decompile).
+    /// escape; <b>Verified</b>, decompile). So is event 11: a captive killed, eaten or racked screams from its cage.
     /// </summary>
     static bool AwakeFor(CharacterTable table, int slot, int ev, bool awakeAtSource)
     {
-        if (ev is UnlockMyCageOrShackles or UnlockMyCageAttempt) return CanSpeak(table, slot, awakeAtSource);
+        if (ev is UnlockMyCageOrShackles or UnlockMyCageAttempt or Kidnap.CaptiveSystem.ScreamingTorture)
+            return CanSpeak(table, slot, awakeAtSource);
 
         return awakeAtSource ? table.Cold(slot) is { IsImprisoned: false } : Awake(table, slot);
     }
@@ -592,8 +593,16 @@ public sealed partial class DialogueSystem
                 continue;
             }
 
+            // One a standing order stood gets up only once its 65 starts; an order that cleared it leaves no start to fire at.
+            bool waits = medical.Standing && c.GetUpWait != Combat.GetUpWait.None;
+            if (waits && !Combat.BodyOrders.QueuesGetUp(c))
+            {
+                ClearDown(i);
+                continue;
+            }
+
             var id = table.IdOf(i);
-            if (!medical.Standing)
+            if (!medical.Standing || waits)
             {
                 _downGen[i] = id.Generation;
                 _downSlots[write++] = i;

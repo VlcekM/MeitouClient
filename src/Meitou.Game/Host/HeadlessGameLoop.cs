@@ -498,12 +498,20 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     void UpdateWorldFeeds()
     {
-        if (host.TitleScreen.TitleVisible) return;
+        if (host.TitleScreen.TitleVisible)
+        {
+            host.Player.Highlight.Reset();
+            return;
+        }
         if (host.Player.CharacterEditor.EditorOpen)
         {
             host.Modding.UpdateModsEditorFrame();
             return;
         }
+
+        host.Player.AltHeld = host.Input.HighlightHeld();
+        bool highlightAllowed = !host.Transitions.Covered && host.Player.UiVisible && !host.Session.Camera.IsFree;
+        host.Player.Highlight.Update(host.Player.AltHeld, host.Config.HighlightToggles, highlightAllowed);
 
         bool unwatched = IsUnwatchedServer;
         if (!unwatched)

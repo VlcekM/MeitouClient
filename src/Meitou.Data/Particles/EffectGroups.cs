@@ -714,6 +714,11 @@ public sealed class BurstEffectGroup(PuSystemDef system, int seed, EffectWorld w
         RemoveDone();
     }
 
+    /// <summary>
+    /// Drops all active burst units immediately (e.g. when seeking/rewinding in Replay Mode).
+    /// </summary>
+    public void Clear() => _units.Clear();
+
     public override void BeginWarm(float seconds, in EffectCamera camera, WeatherEffectInput weather) { }
 }
 

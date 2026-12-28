@@ -57,7 +57,7 @@ sealed class SquadWages(PopulationData data)
         int wage = WageOf(world, squad);
         if (wage > 0 && !server.DailyNpcWages) return;
 
-        int budget = wage > 0 ? wage : server.NpcShoppingAllowance;
+        int budget = wage > 0 ? wage : server.NpcShoppingAllowanceFor(world.Players.Mode);
         if (budget <= 0) return;
 
         // A newly made squad reaching a shop before the next trade check must not get paid again at that check.

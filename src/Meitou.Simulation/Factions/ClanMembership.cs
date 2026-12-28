@@ -686,15 +686,23 @@ static class ClanMembership
     /// players its squad is delegated to (<see cref="FactionRoles.ControllersOf"/>) while any of them is still a member of the faction; else any seat
     /// of the faction that may control it, which is every seat for an open squad and the owner alone for a squad denied to all. The owner does not
     /// count for a squad delegated to current members: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction,
-    /// which nobody leaves alone.
+    /// which nobody leaves alone. A departure pass supplies <paramref name="playedByFaction"/> to check just the faction's present seats.
     /// </summary>
-    internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false)
+    internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false, Dictionary<int, List<PlayerSeat>>? playedByFaction = null)
     {
         if (world.Players.OfCharacter(cold) is not { } faction) return true;
 
-        foreach (var seat in world.Players.Seats)
+        var seats = world.Players.Seats;
+        if (playedByFaction is not null)
         {
-            if (seat.Faction != faction || !IsPlayed(world, seat)) continue;
+            if (!playedByFaction.TryGetValue(faction.Index, out var present)) return false;
+            seats = present;
+        }
+
+        for (int i = 0; i < seats.Count; i++)
+        {
+            var seat = seats[i];
+            if (playedByFaction is null && (seat.Faction != faction || !IsPlayed(world, seat))) continue;
             if (readyOnly && seat.LoadingView is not null) continue;
             if (Commands(world, seat, cold.SquadId)) return true;
         }

@@ -60,13 +60,14 @@ sealed class AnnouncementCuts
 
     /// <summary>
     /// <paramref name="speaker"/> starts an announcement targeting <paramref name="side"/> (null for an announcement not aimed at a human faction):
-    /// records a cut for the targeted faction (or, on a server without a played target, every human faction with a present seat camera in range)
-    /// unless <paramref name="speaker"/> was already that faction's last announcer on the same game day.
+    /// records a cut for it; on a server for every human faction the announcement is for
+    /// (<see cref="Population.PopulationSystem.IsAnnouncedTo"/>; all of them when it is aimed at none) with a present seat's camera in range. None for
+    /// a faction whose last announcer was <paramref name="speaker"/> on the same game day.
     /// </summary>
     public void Started(World world, CharacterId speaker, PlayerFaction? side)
     {
         long day = (long)Math.Floor(world.GameHours / 24);
-        if (world.Settings.Server is null || side is not null)
+        if (world.Settings.Server is null)
         {
             Record(side?.Ordinal ?? 0, speaker, day);
             return;
@@ -80,6 +81,7 @@ sealed class AnnouncementCuts
         foreach (var seat in world.Players.Seats)
         {
             if (seat.Id == 0 || seat.Away || !seat.Faction.Exists) continue;
+            if (side is not null && !Population.PopulationSystem.IsAnnouncedTo(world, side.Index, seat.Faction.Index)) continue;
             if ((population?.FocusOf(seat.Id) ?? seat.ViewPosition) is not { } cam) continue;
 
             float dx = pos.X - cam.X;

@@ -437,7 +437,8 @@ static class Program
 
     /// <summary>
     /// Runs the game; its exit code, or, when a replica's server connection ended it, the title with the reason (<see cref="GameHost.ReplicaEndReason"/>,
-    /// exit code 3 where the title is not started).
+    /// exit code 3 where the title is not started) or one whose join was given up on the server's mods
+    /// (<see cref="Multiplayer.ServerSessions.TitleArguments"/>).
     /// </summary>
     static int RunGame(GameHost host)
     {
@@ -452,6 +453,8 @@ static class Program
         {
             return ExplainNoGpu(host, e);
         }
+
+        if (host.Servers.TitleArguments is { } title) return Multiplayer.GameRelaunch.StartTitle(title) ? 0 : exitCode;
 
         return host.ReplicaEndReason is { } reason
             ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(host.GameOptions, host.WorldOptions, 3, reason)
@@ -470,7 +473,9 @@ static class Program
         {
             splash.Dispose();
             GameConsole.ShowErrorBox(Loc.Tr("Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's "
-                + "driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."));
+                + "driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped.")
+                + "\n\n" + Loc.Tr("On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep "
+                    + "the game from finding either."));
         }
 
         return 1;

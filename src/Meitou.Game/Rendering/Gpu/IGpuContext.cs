@@ -254,6 +254,13 @@ public interface IGpuContext
     bool RecordsSecondaries { get; }
 
     /// <summary>
+    /// Whether programs created against the same <see cref="Frame.NativeFrame"/> share compatible descriptor-set (set 0, set 1) and
+    /// push-constant layouts across program switches without rebinding per program (true on Vulkan; false on Metal where argument buffers
+    /// are packed per program's active resources).
+    /// </summary>
+    bool SharedNativeFrameLayout => false;
+
+    /// <summary>
     /// Closes a guest segment (<see cref="BeginGuest"/>).
     /// </summary>
     void EndGuest(IGpuCommandList cmd);

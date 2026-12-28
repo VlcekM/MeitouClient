@@ -36,10 +36,10 @@ public static class SiteReach
     }
 
     /// <summary>
-    /// Within <paramref name="reach"/>, or twice it when the character has no path (it has stopped).
+    /// Within <paramref name="reach"/>, or twice it when the character has stopped (<see cref="MoveFlags.OnItsWay"/>).
     /// </summary>
     public static bool Within(in CharacterHot n, float gap, float reach) =>
-        gap < reach || ((n.Flags & (ushort)MoveFlags.AnyPath) == 0 && gap < 2 * reach);
+        gap < reach || ((n.Flags & (ushort)MoveFlags.OnItsWay) == 0 && gap < 2 * reach);
 
     /// <summary>
     /// The height difference below which a worker has arrived at a building when it is not on the building's floor (<c>AI::isWithinChoppingRange</c>,

@@ -284,8 +284,7 @@ public sealed class UdpConnection : IConnection
         if (method != DeliveryMethod.ReliableOrdered) return;
 
         if (bytes.Length > IConnection.MaxMessageBytes) Close($"message of {bytes.Length} bytes");
-        else if (_inbound.Bytes > _options.MaxInboundBytes) Close("receive queue full");
-        else _inbound.TryWrite(bytes);
+        else if (_inbound.Bytes > _options.MaxInboundBytes || !_inbound.TryWrite(bytes)) Close("receive queue full");
     }
 
     /// <summary>

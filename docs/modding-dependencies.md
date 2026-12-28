@@ -173,6 +173,8 @@ static void UseVisitors(ModContext c) => c.Dependency<VisitorsMod>("settlement.v
   a version changed (a downgrade or a major update called out), a different order, a new mod. The save always loads. A record that cannot
   be read (newer format, damaged, an id listed twice) is logged and skipped; the comparison never throws out of the load.
 - `meitou-tools mod-check --mod a --mod b`: the folders load in the order given, under the same rules.
+- A rejected outer mod sidecar is kept byte-for-byte for that world instead of saving new progress for its mod, including owned world states;
+  the successful load warns the player and the read failure is logged ([persistence contract](modding.md#registration-surface)).
 
 ## Evidence
 

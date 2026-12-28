@@ -218,6 +218,8 @@ public sealed partial class PopulationSystem
 
         foreach (var p in _platoonBuffer)
         {
+            if (RaidRetirement.Due(world, p) && RetireRaidSquad(world, p, world.Grid, false)) continue;
+
             switch (p.State)
             {
                 case PlatoonState.Unloaded:
@@ -241,6 +243,35 @@ public sealed partial class PopulationSystem
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The operator may skip the post-release wait. Preview uses the same eligibility and mod vetoes.
+    /// </summary>
+    internal (int Eligible, int Deferred) CleanupRaids(World world, bool preview)
+    {
+        int eligible = 0, deferred = 0;
+
+        // An operator may run before the first tick. Take one position index for the entire sweep.
+        var grid = world.NextGrid();
+        foreach (var p in world.Platoons.All.Where(RaidRetirement.Released).ToArray())
+        {
+            if (RetireRaidSquad(world, p, grid, preview)) eligible++;
+            else deferred++;
+        }
+
+        return (eligible, deferred);
+    }
+
+    /// <summary>
+    /// Remove through the regular platoon path so inventories, the save and removal observers agree.
+    /// </summary>
+    bool RetireRaidSquad(World world, Platoon p, SpatialGrid grid, bool preview)
+    {
+        if (OriginalKeeps(p) || !RaidRetirement.Safe(world, _data, p, grid) || DespawnVetoed(world, p)) return false;
+
+        if (!preview) Despawn(world, p);
+        return true;
     }
 
     /// <summary>
@@ -1608,9 +1639,10 @@ public sealed partial class PopulationSystem
         var customizers = CustomizersOf(world);
         long tick = world.Tick;
         int siteIndex = p.Origin;
+        var states = StatesOf(p);
         if (_work is null)
         {
-            var built = BuildRoamer(p.TemplateId, p.Faction, p.Key, seed, position, p.MemberCap, overrides, siteIndex, customizers, tick);
+            var built = BuildRoamer(p.TemplateId, p.Faction, p.Key, seed, position, p.MemberCap, overrides, siteIndex, customizers, tick, states);
             FinishRoamer(world, new BuiltRoamer(id, built));
         }
         else
@@ -1620,20 +1652,23 @@ public sealed partial class PopulationSystem
             ulong key = p.Key;
             int cap = p.MemberCap;
             QueueRoamer(id, () => new BuiltRoamer(id,
-                BuildRoamer(template, faction, key, seed, position, cap, overrides, siteIndex, customizers, tick)));
+                BuildRoamer(template, faction, key, seed, position, cap, overrides, siteIndex, customizers, tick, states)));
         }
     }
 
     /// <summary>
     /// Null when the template is gone or plans no one now (e.g. a save's platoon whose members are all dead or unique). A code mod's spawn
     /// keeps its member cap (<paramref name="cap"/>, 0: none) and look overrides (<paramref name="spawnOverrides"/>).
+    /// <paramref name="states"/>: the world states it is gated by (null: the shared ones).
     /// </summary>
     BuiltSquad? BuildRoamer(string templateId, int faction, ulong key, ulong seed, Vector2 position, int cap = 0,
-        SpawnOptions? spawnOverrides = null, int siteIndex = -1, SpawnCustomizers? customizers = null, long tick = 0)
+        SpawnOptions? spawnOverrides = null, int siteIndex = -1, SpawnCustomizers? customizers = null, long tick = 0,
+        IWorldStates? states = null)
     {
         if (_data.Db.Find(templateId) is not { } record) return null;
         var townFaction = faction >= 0 ? _data.FactionRecord(faction) : null;
-        return BuildOne(SquadTemplate.From(record), faction, townFaction, key, seed, position, cap, spawnOverrides, siteIndex, customizers, tick);
+        return BuildOne(SquadTemplate.From(record), faction, townFaction, key, seed, position, cap, spawnOverrides, siteIndex, customizers, tick,
+            states: states);
     }
 
     /// <summary>

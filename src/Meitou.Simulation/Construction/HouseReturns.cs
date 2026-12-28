@@ -38,10 +38,11 @@ internal static class HouseReturns
             return new HouseReturnTerms(town.Owner, town.Number, 0);
         }
 
-        if (rules.TownHouseBuybackPercent is not (> 0 and <= 100)) return null;
+        float buyback = rules.TownHouseBuybackFor(world.Players.Mode);
+        if (buyback is not (> 0 and <= 100)) return null;
         if (world.Fixtures.CityPrice(world, data, key, seller) is not { } city) return null;
 
-        long price = (long)decimal.Floor(city.Price * (decimal)rules.TownHouseBuybackPercent / 100m);
+        long price = (long)decimal.Floor(city.Price * (decimal)buyback / 100m);
         return price > 0 ? new HouseReturnTerms(city.City, 0, price) : null;
     }
 

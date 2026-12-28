@@ -881,7 +881,7 @@ sealed class Deal(PlayerFaction first, PlayerFaction second)
         var undo = new Stack<ArrangeSnapshot>();
         var changed = new HashSet<CharacterId>();
         if (Left.Withdraw(world, undo, changed) is { } left && Right.Withdraw(world, undo, changed) is { } right
-            && Right.Receive(world, left, undo) && Left.Receive(world, right, undo))
+            && Right.Receive(world, left, undo, changed) && Left.Receive(world, right, undo, changed))
         {
             foreach (var id in changed)
             {
@@ -1533,8 +1533,10 @@ sealed class Offer(PlayerFaction owner)
 
     /// <summary>
     /// Places each offered stack with one eligible character. A failed add can have filled some cells or merged charges, so undo it before retrying.
+    /// Records in <paramref name="changed"/> any recipient who equipped an item directly into a free slot.
     /// </summary>
-    internal bool Receive(World world, List<(CharacterId Holder, ItemInstance Goods)> goods, Stack<ArrangeSnapshot> undo)
+    internal bool Receive(World world, List<(CharacterId Holder, ItemInstance Goods)> goods, Stack<ArrangeSnapshot> undo,
+        HashSet<CharacterId> changed)
     {
         if (goods.Count == 0) return true;
 
@@ -1542,16 +1544,18 @@ sealed class Offer(PlayerFaction owner)
 
         foreach (var (holder, item) in goods)
         {
-            if (!candidates.Any(id => TryReceive(world, id, holder, item, undo))) return false;
+            if (!candidates.Any(id => TryReceive(world, id, holder, item, undo, changed))) return false;
         }
 
         return true;
     }
 
     /// <summary>
-    /// Tries one recipient, preserving the original goods for the next candidate if only part fits.
+    /// Tries one recipient, preserving the original goods for the next candidate if only part fits. Falls back to a free matching equipment or bag
+    /// slot when no grid has room (<see cref="InventoryCommands.AddOrEquip"/>).
     /// </summary>
-    bool TryReceive(World world, CharacterId id, CharacterId holder, ItemInstance item, Stack<ArrangeSnapshot> undo)
+    bool TryReceive(World world, CharacterId id, CharacterId holder, ItemInstance item, Stack<ArrangeSnapshot> undo,
+        HashSet<CharacterId> changed)
     {
         if (_members.ContainsKey(id) || !InTradeRange(world, id, holder)) return false;
 
@@ -1560,12 +1564,13 @@ sealed class Offer(PlayerFaction owner)
 
         var before = Snapshot(bag);
 
-        if (!bag.Add(item.Copy()))
+        if (!InventoryCommands.AddOrEquip(bag, item.Copy(), cold, out bool worn))
         {
             before.Restore();
             return false;
         }
 
+        if (worn) changed.Add(id);
         undo.Push(before);
 
         return true;
@@ -2109,6 +2114,16 @@ sealed class Counter(PlayerFaction owner)
     internal static IEnumerable<ItemInstance> Goods(Inventory bag) => bag.Items.Where(i => i.Section == "main" && i.Contents is null && i.Quantity > 0);
 
     /// <summary>
+    /// What a character can put on a counter: the <see cref="Goods"/> of its inventory, then those in its worn backpack.
+    /// </summary>
+    internal static IEnumerable<ItemInstance> CarriedGoods(Inventory bag)
+    {
+        var pack = bag.Backpack?.Contents?.Items ?? [];
+
+        return Goods(bag).Concat(pack.Where(i => i.Contents is null && i.Quantity > 0 && !i.LockedOn && !i.Death));
+    }
+
+    /// <summary>
     /// Single unit without a previous merchant's receipt.
     /// </summary>
     internal static ItemInstance Unit(ItemInstance item)
@@ -2175,7 +2190,7 @@ sealed class Counter(PlayerFaction owner)
             var stockGradeCounts = CountByRecordGrade(stocks);
             var localItems = stocks
                 .SelectMany(s => Goods(s.Grid))
-                .Concat(bags.SelectMany(Goods))
+                .Concat(bags.SelectMany(CarriedGoods))
                 .DistinctBy(ItemRecordGrade)
                 .OrderBy(item => item.ShownName(), StringComparer.OrdinalIgnoreCase)
                 .ThenByDescending(item => ShopQuality.GradeOf(item.Type, item.GearLevel))
@@ -2279,7 +2294,7 @@ sealed class Counter(PlayerFaction owner)
         }
 
         var sellable = new List<(ItemInstance Item, BuyOrderKey OrderKey, BuyOrder Bid, int EffectiveCount, sbyte Grade, string Name)>();
-        foreach (var item in bags.SelectMany(Goods))
+        foreach (var item in bags.SelectMany(CarriedGoods))
         {
             if (!TryMatchOrder(item, now, expiryDays, hideUnfunded, out var orderKey, out var bid, out int effectiveCount)) continue;
 
@@ -2459,11 +2474,12 @@ sealed class Counter(PlayerFaction owner)
 
             near = true;
             var source = buy ? stock : bag;
-            if (!Goods(source).Contains(item)) continue;
+            if (!(buy ? Goods(stock) : CarriedGoods(bag)).Contains(item)) continue;
 
+            bool worn = false;
             if (buy)
             {
-                if (!bag.Add(Unit(item)))
+                if (!InventoryCommands.AddOrEquip(bag, Unit(item), cold, out worn))
                 {
                     full = true;
                     continue;
@@ -2476,6 +2492,8 @@ sealed class Counter(PlayerFaction owner)
             }
 
             source.RemoveOne(item);
+            if (worn && world.SystemOf<PopulationSystem>()?.Data is { } data)
+                CharacterRefresh.Refresh(data, cold, CharacterRefreshKind.Equipment);
             return null;
         }
 

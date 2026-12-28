@@ -174,7 +174,27 @@ public sealed class BuildingFootprints
     }
 
     /// <summary>
-    /// The level data's buildings by zone, made again when <see cref="WorldLevelData.EditRevision"/> moved on since the last call.
+    /// The placements that take a level one's place (<see cref="Swap"/>).
+    /// </summary>
+    IReadOnlyList<BuildingPlacement> _swapped = [];
+
+    /// <summary>
+    /// The buildings a replaced town has in other ones' places (<see cref="TownSwaps"/>), by key; one of no BUILDING takes the level's away.
+    /// </summary>
+    public void Swap(IReadOnlyList<BuildingPlacement> swapped)
+    {
+        lock (_indexGate)
+        {
+            if (_swapped.Count == 0 && swapped.Count == 0) return;
+
+            _swapped = swapped;
+            _indexed = null;
+        }
+    }
+
+    /// <summary>
+    /// The level data's buildings by zone, with the swapped ones, made again when <see cref="WorldLevelData.EditRevision"/> moved on since the last
+    /// call.
     /// </summary>
     Dictionary<ZoneCoordinate, List<BuildingPlacement>> Index()
     {
@@ -184,8 +204,9 @@ public sealed class BuildingFootprints
             if (_indexed is { } known && known.Revision == revision) return known.Map;
             var map = new Dictionary<ZoneCoordinate, List<BuildingPlacement>>();
             if (_levels is not null)
-                foreach (var b in _levels.Buildings())
+                foreach (var b in BuildingPlacements.Overlay(_levels.Buildings(), _swapped))
                 {
+                    if (b.BuildingId.Length == 0) continue;
                     if (!map.TryGetValue(b.Zone, out var list)) map[b.Zone] = list = [];
                     list.Add(b);
                 }

@@ -1,8 +1,8 @@
 namespace Meitou.Simulation;
 
 /// <summary>
-/// A slow-world look that runs as a server's look round (<see cref="LookRound{T}"/>): what one character's turn proposes and how the proposal is
-/// granted. The serial look of a single player's world is the same two steps for each character in turn.
+/// A slow-world look that runs as a look round (<see cref="LookRound{T}"/>): what one character's turn proposes and how the proposal is
+/// granted. A serial look takes the same two steps for each character in turn.
 /// </summary>
 /// <typeparam name="T">The proposal: what one character's look found.</typeparam>
 internal interface IRoundLook<T> where T : struct
@@ -20,15 +20,22 @@ internal interface IRoundLook<T> where T : struct
 }
 
 /// <summary>
-/// A server's look round (docs/simulation.md "Look rounds"; <b>Engine</b>): the characters that take a turn of a slow-world look propose on the
+/// A look round (docs/simulation.md "Look rounds"; <b>Engine</b>): the characters that take a turn of a slow-world look propose on the
 /// workers, each reading only the state at the start of the pass and writing one proposal into its own entry; then the proposals are granted on the
-/// tick thread in slot order. Proposals are made before any is granted whatever the thread count, so the result is the same at any count. A single
-/// player's world does not use it (<see cref="Applies"/>): its looks run one character after the other, as the original's do.
+/// tick thread in slot order. Proposals are made before any is granted whatever the thread count, so the result is the same at any count.
 /// </summary>
 /// <typeparam name="T">The proposal: what one character's look found.</typeparam>
-internal sealed class LookRound<T>(int slotsPerJob = 8, int parallelFrom = 2) where T : struct
+/// <param name="slotsPerJob">Number of turns per worker job.</param>
+/// <param name="parallelFrom">Minimum number of jobs to run on workers.</param>
+/// <param name="independent">The finders return the same picks as a serial look. No proposal depends on an earlier grant.</param>
+internal sealed class LookRound<T>(int slotsPerJob = 8, int parallelFrom = 2, bool independent = false) where T : struct
 {
     #region Round
+
+    /// <summary>
+    /// Below this population keep single-player looks inline to avoid dispatching short passes.
+    /// </summary>
+    const int CrowdFrom = 1024;
 
     /// <summary>
     /// Turns per job. A round with a costly finder can fan out at fewer turns while keeping the same grant order.
@@ -66,10 +73,10 @@ internal sealed class LookRound<T>(int slotsPerJob = 8, int parallelFrom = 2) wh
     Action<int>? _proposeBlock;
 
     /// <summary>
-    /// Whether <paramref name="world"/>'s looks run as rounds: a server's world (<see cref="WorldSettings.Server"/> set), always; never a single
-    /// player's, whose results this leaves unchanged.
+    /// Servers always use rounds. In single player only independent finders in large populations can share the work.
     /// </summary>
-    public bool Applies(World world) => world.Settings.Server is not null;
+    public bool Applies(World world) =>
+        world.Settings.Server is not null || independent && world.Settings.Threads > 1 && world.Characters.Count >= CrowdFrom;
 
     /// <summary>
     /// Starts gathering the turns of a round.

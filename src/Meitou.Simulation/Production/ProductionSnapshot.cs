@@ -140,7 +140,7 @@ public enum MachinePanel : byte
 }
 
 /// <summary>
-/// A crafting bench as the host shows it: the queue (the first is being made), the repeat toggle and the finished items waiting in its output.
+/// A crafting bench as the host shows it, including completed and paused bills and the finished items waiting in its output.
 /// </summary>
 public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Progress, float Hours)> Queue, bool Repeat,
     IReadOnlyList<InventoryItemView> Done)
@@ -151,6 +151,47 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     public long QueueRevision { get; init; }
 
     /// <summary>
+    /// Remaining quantities indexed by queue position. Null entries are legacy crafts.
+    /// </summary>
+    public IReadOnlyList<CraftBill?> Bills { get; init; } = [];
+
+    /// <summary>
+    /// Quantities of each item stored in this bench's settlement.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> BaseStock { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>
+    /// The bill at the queue index, if this row represents a bill.
+    /// </summary>
+    public CraftBill? BillAt(int index) => (uint)index < (uint)Bills.Count ? Bills[index] : null;
+
+    /// <summary>
+    /// The row the bench works on, mirroring <see cref="CraftState.NextCraft"/>. Legacy crafts always run. Returns -1 when the bench is idle.
+    /// </summary>
+    internal int ActiveIndex()
+    {
+        for (int i = 0; i < Queue.Count; i++)
+        {
+            if (BillAt(i)?.Active != false) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Finds a persistent bill after a queue change, or returns -1 if it is gone.
+    /// </summary>
+    internal int BillIndex(Guid id)
+    {
+        for (int i = 0; i < Bills.Count; i++)
+        {
+            if (Bills[i]?.Id == id) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// The output section's width in cells (<c>CraftBench.OutputWidth</c>).
     /// </summary>
     public int OutputWidth { get; init; } = 1;
@@ -159,15 +200,15 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
     /// </summary>
     public int OutputHeight { get; init; } = 1;
     /// <summary>
-    /// The footprint width in cells of the item the queue's front makes (1 with an empty queue).
+    /// The footprint width in cells of the active craft's item (1 when idle).
     /// </summary>
     public int FrontWidth { get; init; } = 1;
     /// <summary>
-    /// The footprint height in cells of the item the queue's front makes (1 with an empty queue).
+    /// The footprint height in cells of the active craft's item (1 when idle).
     /// </summary>
     public int FrontHeight { get; init; } = 1;
     /// <summary>
-    /// The name of the item the queue's front makes, a weapon's without its model (<c>CraftRecipe.ItemName</c>); null with an empty queue.
+    /// The name of the active craft's item, a weapon's without its model (<c>CraftRecipe.ItemName</c>). Null when idle.
     /// </summary>
     public string? FrontName { get; init; }
 }
@@ -175,7 +216,13 @@ public sealed record CraftView(IReadOnlyList<(string Key, string Name, float Pro
 /// <summary>
 /// A station of the overview's Craft tab (<see cref="ProductionSystem.CraftStationsView"/>): its machine's site and the name it shows.
 /// </summary>
-public readonly record struct CraftStationView(string Site, string Name);
+public readonly record struct CraftStationView(string Site, string Name)
+{
+    /// <summary>
+    /// The <see cref="Construction.PlayerTown.Number"/> of the player town its building belongs to (<see cref="OutpostSnapshot.Number"/>); 0 for none.
+    /// </summary>
+    public int Town { get; init; }
+}
 
 /// <summary>
 /// Something a bench can craft, with its hours and inputs per item, and whether research and the bench level allow it now.
@@ -183,6 +230,26 @@ public readonly record struct CraftStationView(string Site, string Name);
 public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, int Level, float Hours,
     IReadOnlyList<(string Name, float PerItem)> Inputs, bool Unlocked)
 {
+    /// <summary>
+    /// Item record ids matching <see cref="Inputs"/> in order.
+    /// </summary>
+    public IReadOnlyList<string> IngredientRecords { get; init; } = [];
+
+    /// <summary>
+    /// Research entries that unlock the item, as (name, tech level).
+    /// </summary>
+    public IReadOnlyList<(string Name, int Level)> ItemResearch { get; init; } = [];
+
+    /// <summary>
+    /// Research entries that unlock the weapon model, as (name, tech level).
+    /// </summary>
+    public IReadOnlyList<(string Name, int Level)> ModelResearch { get; init; } = [];
+
+    /// <summary>
+    /// Mod name that defined the item, or null for base game content.
+    /// </summary>
+    public string? AddedBy { get; init; }
+
     /// <summary>
     /// The item a hovered ITEMS row describes (<c>FUN_1402b79b0</c>, <b>Verified</b>, decompile): made by the item factory as the craft would make
     /// it, armour at the quality of level 40 (Standard), a weapon of the option's model; null when the record is missing.
@@ -213,7 +280,18 @@ public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, in
 /// <paramref name="ModelChanged"/> when it differs from the queued one and <paramref name="MaterialCost"/> the weapon's <c>material cost</c>;
 /// <paramref name="Critical"/> the shown critical chance in percent (-1: no row).
 /// </summary>
-public readonly record struct CraftPrediction(int Quality, string? Model, bool ModelChanged, int MaterialCost, int Critical);
+public readonly record struct CraftPrediction(int Quality, string? Model, bool ModelChanged, int MaterialCost, int Critical)
+{
+    /// <summary>
+    /// Predicted weapon model record id, when crafting a weapon.
+    /// </summary>
+    public string? ModelId { get; init; }
+
+    /// <summary>
+    /// Predicted weapon model level, when crafting a weapon.
+    /// </summary>
+    public int ModelLevel { get; init; }
+}
 
 /// <summary>
 /// A crafting bench's current smith (<see cref="Machine.Smith"/>): his name, his effective level of the bench's stat, the stat multiplier's penalty
@@ -619,11 +697,13 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             c.Repeat, [.. c.Done.Select((item, index) => InventoryItemView.Of(index, item) with { Section = "out", X = 0, Y = 0 })])
         {
             QueueRevision = c.QueueRevision,
+            Bills = [.. c.Queue.Select(job => job.Bill)],
+            BaseStock = c.BillStock,
             OutputWidth = m.Data.Craft?.OutputWidth ?? 1,
             OutputHeight = m.Data.Craft?.OutputHeight ?? 1,
-            FrontWidth = c.Queue is [var front, ..] ? items.Info(front.Option.Item)?.Width ?? 1 : 1,
-            FrontHeight = c.Queue is [var first, ..] ? items.Info(first.Option.Item)?.Height ?? 1 : 1,
-            FrontName = c.Queue is [var made, ..] ? made.Recipe.ItemName(items.Db) : null,
+            FrontWidth = c.NextCraft is { } front ? items.Info(front.Option.Item)?.Width ?? 1 : 1,
+            FrontHeight = c.NextCraft is { } first ? items.Info(first.Option.Item)?.Height ?? 1 : 1,
+            FrontName = c.NextCraft is { } made ? made.Recipe.ItemName(items.Db) : null,
         }
         : null;
 }

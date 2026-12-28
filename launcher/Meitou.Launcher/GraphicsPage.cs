@@ -1571,8 +1571,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Runs the game's hardware probe (<see cref="SettingsPresets.Detect"/>) and saves the preset it picks, with DLSS frame generation on where the
-    /// card runs it (<see cref="TurnOnFrameGeneration"/>); false when it could not (no version that
+    /// Runs the game's hardware probe (<see cref="SettingsPresets.Detect"/>) and saves the preset it picks, with DLSS or FSR 4 frame generation on
+    /// where the card runs it (<see cref="TurnOnFrameGeneration"/>); false when it could not (no version that
     /// detects, the settings locked or the game running, a failed probe), with the reason in <see cref="_detected"/>.
     /// </summary>
     async Task<bool> DetectPresetAsync()
@@ -1597,7 +1597,7 @@ public sealed partial class MainWindow
         try
         {
             await RunProbeAsync(exe, flag, file);
-            var (preset, summary, frameGeneration) = await GameProbe.ReadPresetAsync(file);
+            var (preset, summary, dlssFrameGeneration, fsr4FrameGeneration) = await GameProbe.ReadPresetAsync(file);
             if (preset is null || !p.Names.Contains(preset))
                 throw new InvalidDataException("the game reported no preset");
             // Read again: the file may have changed while the probe ran.
@@ -1605,7 +1605,8 @@ public sealed partial class MainWindow
             _schemaVersion = schema.SettingsVersion;
             ReadSettings(schema);
             ChoosePreset(p, preset);
-            if (frameGeneration) TurnOnFrameGeneration();
+            if (dlssFrameGeneration) TurnOnFrameGeneration(1f);   // DLSS (the game's FrameGenerationVendor)
+            else if (fsr4FrameGeneration) TurnOnFrameGeneration(2f);   // FSR 4
             SaveGame();
             _detected = Tr("Detected: {1}", summary);
             Status(_detected);
@@ -1634,15 +1635,16 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Turns DLSS frame generation on, unless frame generation was ever saved: on or off, that choice is kept.
+    /// Turns frame generation on for <paramref name="vendor"/> (1 DLSS, 2 FSR 4), unless frame generation was ever saved: on or off, that choice is
+    /// kept.
     /// </summary>
-    void TurnOnFrameGeneration()
+    void TurnOnFrameGeneration(float vendor)
     {
         const string key = "frameGeneration";
         if (_game.GetBool(key) is not null) return;
 
         _game.Set(key, true);
-        _game.Set("frameGenerationVendor", 1f);   // DLSS (the game's FrameGenerationVendor)
+        _game.Set("frameGenerationVendor", vendor);
     }
 
     /// <summary>

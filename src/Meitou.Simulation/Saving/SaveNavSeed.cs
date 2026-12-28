@@ -151,14 +151,61 @@ public static class SaveNavSeed
 
             if (site.Buildings.Count == 0) continue;
 
-            var buildings = site.BootedBuildings();
+            var stock = SwappedStock(data, site, effectiveTown, hasReplacement, save, townStates, states, playerIndex,
+                list => HomesIn(data, site, effectiveTown, townFaction, list, PlayerOwned(data, list, states, playerIndex), guests, playerIndex));
+            var buildings = stock?.Standing ?? site.BootedBuildings();
+            var swapped = SwappedKeys(site, stock, placements);
             var relaid = CollectSaveLayouts(data, buildings, states, savedZones, resident, playerIndex);
             var ruins = CollectSaveRuins(data, buildings, states, playerIndex);
             if (hasReplacement)
                 ApplyReplacementRuins(data, site, effectiveTown, townFaction, buildings, states, guests, playerIndex, playerId, relaid, ruins);
 
-            EmitSiteOverlays(data, levels, townFaction, playerIndex, playerId, buildings, states, relaid, ruins, buildCache, functions, placements);
+            EmitSiteOverlays(data, levels, townFaction, playerIndex, playerId, buildings, states, relaid, ruins, swapped, buildCache, functions,
+                placements);
         }
+    }
+
+    /// <summary>
+    /// The buildings of a town whose faction swapped them (<see cref="FixtureRegistry.SwapsFromSave"/>), and the saved states of others in their
+    /// places left out of <paramref name="states"/>; null for a town that has the boot's.
+    /// </summary>
+    static TownStock? SwappedStock(PopulationData data, TownSite site, TownData town, bool replaced, SaveGame save,
+        Dictionary<string, FcsRecord> townStates, Dictionary<string, FcsRecord> states, int playerIndex, HousedTemplates homes)
+    {
+        if (data.Swaps is not { } swaps || !townStates.TryGetValue(site.InstanceId, out var state)) return null;
+
+        bool unknown = !replaced && state.Strings.GetValueOrDefault("replacementTown") is { Length: > 0 };
+        var unswapped = FixtureRegistry.UnswappedIn(save, state);
+        if (unknown || !replaced && unswapped != UnswappedZones.None) return null;
+
+        var booted = swaps.Booted(site.InstanceId, site.BootedBuildings());
+        var stock = swaps.Loaded(site.ForSwaps with { Town = town }, booted, save.Zones, unswapped,
+            b => IsPlayerSaved(data, b, states, playerIndex), homes);
+        if (ReferenceEquals(stock, booted)) return null;
+
+        foreach (var b in stock.Standing)
+            if (TownSwaps.Outdated(b, save.Zones)) states.Remove(b.Key);
+
+        return stock;
+    }
+
+    /// <summary>
+    /// The keys of <paramref name="stock"/>'s buildings that are not the boot's or are furnished otherwise; those of the boot's that are gone go
+    /// into <paramref name="placements"/> as placements of no building.
+    /// </summary>
+    static HashSet<string> SwappedKeys(TownSite site, TownStock? stock, Dictionary<string, BuildingPlacement> placements)
+    {
+        var swapped = new HashSet<string>(StringComparer.Ordinal);
+        if (stock is null) return swapped;
+
+        var booted = site.BootedBuildings().ToDictionary(b => b.Key, StringComparer.Ordinal);
+        foreach (var b in stock.Standing)
+            if (booted.GetValueOrDefault(b.Key)?.BuildingId != b.BuildingId || b.Resolved?.Placement.FurnitureOwner is not null) swapped.Add(b.Key);
+
+        foreach (var (key, b) in stock.Gone)
+            if (booted.ContainsKey(key) && new RuinedBuilding(b, false) { Gone = true }.Shown() is { } nothing) placements[key] = nothing;
+
+        return swapped;
     }
 
     /// <summary>
@@ -257,6 +304,30 @@ public static class SaveNavSeed
     }
 
     /// <summary>
+    /// The keys of the <paramref name="buildings"/> a human faction owns in the save.
+    /// </summary>
+    static HashSet<string> PlayerOwned(PopulationData data, IReadOnlyList<TownBuilding> buildings, Dictionary<string, FcsRecord> states,
+        int playerIndex) =>
+        buildings
+            .Where(b => IsPlayerSaved(data, b, states, playerIndex))
+            .Select(b => b.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The templates the residents of <paramref name="town"/> are housed by in <paramref name="buildings"/>, by building key, matching
+    /// <see cref="FixtureRegistry.HomesIn"/>.
+    /// </summary>
+    static Dictionary<string, SquadTemplate> HomesIn(PopulationData data, TownSite site, TownData town, int townFaction,
+        IReadOnlyList<TownBuilding> buildings, HashSet<string> playerOwned, GuestResidents guests, int playerIndex)
+    {
+        var faction = townFaction >= 0 && townFaction < data.Factions.Count ? data.FactionRecord(townFaction) : null;
+        string? playerId = data.PlayerFaction >= 0 && data.PlayerFaction < data.Factions.Count ? data.FactionRecord(data.PlayerFaction).Id : null;
+        var admit = ResidentAdmit(townFaction, playerIndex, guests, site.Index, data);
+
+        return ResidentRuins.HomeTemplates(data.Db, town, faction, buildings, playerId, playerOwned, admit);
+    }
+
+    /// <summary>
     /// Applies a replaced town's resident layout and ruin overrides into <paramref name="relaid"/> and <paramref name="ruins"/>, matching
     /// <see cref="FixtureRegistry.ApplyTownRuins"/>.
     /// </summary>
@@ -273,14 +344,8 @@ public static class SaveNavSeed
         Dictionary<string, (string Interior, string Exterior)> relaid,
         Dictionary<string, bool> ruins)
     {
-        var faction = townFaction >= 0 && townFaction < data.Factions.Count ? data.FactionRecord(townFaction) : null;
-        string? dataPlayerId = data.PlayerFaction >= 0 && data.PlayerFaction < data.Factions.Count ? data.FactionRecord(data.PlayerFaction).Id : null;
-        var playerOwned = buildings
-            .Where(b => IsPlayerSaved(data, b, states, playerIndex))
-            .Select(b => b.Key)
-            .ToHashSet(StringComparer.Ordinal);
-        var admit = ResidentAdmit(townFaction, playerIndex, guests, site.Index, data);
-        var homes = ResidentRuins.HomeTemplates(data.Db, effectiveTown, faction, buildings, dataPlayerId, playerOwned, admit);
+        var playerOwned = PlayerOwned(data, buildings, states, playerIndex);
+        var homes = HomesIn(data, site, effectiveTown, townFaction, buildings, playerOwned, guests, playerIndex);
 
         foreach (var b in buildings)
         {
@@ -319,6 +384,7 @@ public static class SaveNavSeed
         Dictionary<string, FcsRecord> states,
         Dictionary<string, (string Interior, string Exterior)> relaid,
         Dictionary<string, bool> ruins,
+        HashSet<string> swapped,
         Dictionary<string, BuildingBuildData?> buildCache,
         Dictionary<string, GameRecord?> functions,
         Dictionary<string, BuildingPlacement> placements)
@@ -333,15 +399,16 @@ public static class SaveNavSeed
                     buildCache, functions, placements))
                 continue;
 
-            if (!hasRuin && !hasRelay) continue;
+            bool another = swapped.Contains(b.Key);
+            if (!hasRuin && !hasRelay && !another) continue;
             if (b.Resolved is not { } resolved) continue;
 
             var build = BuildDataOf(data.Db, resolved.Record.StringId, buildCache);
-            if (build is null || build.PathMode == 0) continue;
+            if (!another && (build is null || build.PathMode == 0)) continue;
 
             bool savedDestroyed = FixtureRegistry.SavedDestroyed(b, saved, playerId);
             bool destroyed = hasRuin ? ruinDestroyed : savedDestroyed;
-            bool listed = destroyed != b.Destroyed || hasRelay || destroyed != savedDestroyed;
+            bool listed = destroyed != b.Destroyed || hasRelay || destroyed != savedDestroyed || another;
             if (!listed) continue;
 
             var placement = ApplyLayout(resolved.Placement, hasRelay, layout);

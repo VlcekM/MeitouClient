@@ -117,6 +117,12 @@ public sealed record WorldLight(
     public bool OpenFire { get; init; }
 
     /// <summary>
+    /// The light belongs to a standalone fixture building (an open fire or a <see cref="WorldLights.LightFunction"/> building with no interior
+    /// layout/walls), whose own placement geometry can be excluded from its lamp shadow rays instead of using a wide near-skip.
+    /// </summary>
+    public bool OwnFixture { get; init; }
+
+    /// <summary>
     /// The floor view's hold on a layout object's light, as on its meshes and flame (<see cref="PlacedEffect.Layout"/>); null for a building's own.
     /// </summary>
     public LayoutObjectView? Layout { get; init; }
@@ -294,8 +300,9 @@ public static class WorldLights
     {
         var rule = indoors ? WorldLightRule.WhenBuildingOn : WorldLightRule.Night;
         int floor = p.Holder.Type == FcsRecordType.BuildingPart ? p.Holder.GetInt("building floor") : 0;
+        bool ownFixture = p.Owner.GetReferences("interior").Count == 0 && (p.OpenFire || p.Function == LightFunction);
         return FromRecord(p.Light, p.Position, p.Direction, p.Power, rule, p.PlacementId, p.Owner.StringId, interior, floor, powerOn)
-            with { OpenFire = p.OpenFire };
+            with { OpenFire = p.OpenFire, OwnFixture = ownFixture };
     }
 
     /// <summary>

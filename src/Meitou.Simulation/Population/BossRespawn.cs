@@ -491,20 +491,17 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// <summary>
     /// Despawns and respawns the placed loot (<see cref="Items.ItemSlots.ResetBuilding"/>) and stock containers
     /// (<see cref="Trading.TradeSystem.ResetBossHome"/>) of a respawned boss's home building, skipping player-owned, ruined, emptied or active
-    /// shop buildings and buildings a player is inside or has a container open in.
+    /// shop buildings and buildings with an open container.
     /// </summary>
     internal void ResetLoot(World world, int site, TownBuilding? home)
     {
         if (site < 0 || site >= data.Sites.Count || home is null) return;
         if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return;
         if (world.Fixtures.PropertyOwner(home.Key) is { } owner && data.IsPlayerFaction(world, owner)) return;
-        if (world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return;
-
-        var trade = world.SystemOf<Trading.TradeSystem>();
-        if (trade?.PlayerAt(world, home.Key) == true) return;
+        if (Trading.TradeSystem.StockInUse(world, home.Key)) return;
 
         world.ItemSlots.ResetBuilding(world, data, home);
-        trade?.ResetBossHome(world, site, home);
+        world.SystemOf<Trading.TradeSystem>()?.ResetBossHome(world, site, home);
     }
 
     /// <summary>

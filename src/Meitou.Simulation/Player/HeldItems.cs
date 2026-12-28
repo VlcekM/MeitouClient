@@ -699,6 +699,8 @@ sealed class HeldItems(PopulationData? data)
                 && InventoryCommands.MainClosed(target.Owner)) refusal = "";   // a live animal's grid (the original leaves it out of the window)
         if (refusal is null && target.Machine is { Data.IsStorage: true } storage && !storage.Data.TakesByHand(item.Record, item.Type))
             refusal = "Invalid container type.";
+        if (refusal is null && target.Container is { } container && !ContainerAccess.Takes(world, data?.Db, into.Site, container, item))
+            refusal = "Invalid container type.";
         if (refusal is null && InventoryCommands.LimbSlotOf(target.Section) is >= 0 and var limbSlot)
             refusal = LimbRefusal(target, item, limbSlot);
         return refusal;
@@ -1006,13 +1008,9 @@ sealed class HeldItems(PopulationData? data)
         (item.Death, item.Mark) = (false, HeldItemTheft.MarkFor(world, seat, held, taker, overwrite: true));
         // A whole stack that fits goes in as the item itself, its quantity unchanged: only the result tells it apart from nothing fitting. A live
         // animal's shut grid takes nothing (InventoryCommands.MainClosed), only its worn bag does: food given to a bagless dog is "No room for that
-        // item." in the original.
-        bool all = into.Add(item, mainShut: InventoryCommands.MainClosed(taker));
-
-        // Engine choice, as a pick-up: what no grid takes goes into a free slot that takes it (a polearm fits no grid, only the back slot).
-        bool worn = !all && item.Quantity == before
-                && (InventoryCommands.TryEquip(into, item, taker) || InventoryCommands.TryWearBag(into, item, taker));
-        all |= worn;
+        // item." in the original. Engine choice, as a pick-up: what no grid takes goes into a free slot that takes it (a polearm fits no grid, only
+        // the back slot).
+        bool all = InventoryCommands.AddOrEquip(into, item, taker, out bool worn);
         if (!all && item.Quantity == before)
         {
             (item.Death, item.Mark) = (death, mark);

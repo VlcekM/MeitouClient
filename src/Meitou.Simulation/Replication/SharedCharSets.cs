@@ -14,12 +14,18 @@ internal sealed class SharedCharSets(UnitTable table, WireTables tables)
     readonly ConcurrentDictionary<IReadOnlyList<CharacterSnapshot>, Lazy<CharSet>> _sets = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// Encoded per-character blobs shared across faction lists in this send that differ in membership while sharing most snapshot objects.
+    /// </summary>
+    readonly ConcurrentDictionary<CharacterSnapshot, byte[]> _blobs = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
     /// The set of <paramref name="characters"/>; <paramref name="previous"/> is the asking stream's of the send before. Any thread.
     /// </summary>
     public CharSet Of(IReadOnlyList<CharacterSnapshot> characters, CharSet? previous)
     {
         if (characters.Count == 0) return CharSet.Empty(table);
 
-        return _sets.GetOrAdd(characters, list => new Lazy<CharSet>(() => CharSetEncoder.Encode(table, tables, list, previous))).Value;
+        return _sets.GetOrAdd(characters, list => new Lazy<CharSet>(() =>
+            CharSetEncoder.Encode(table, tables, list, previous, sharedBlobs: _blobs))).Value;
     }
 }

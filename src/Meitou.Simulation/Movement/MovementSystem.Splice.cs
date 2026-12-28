@@ -56,12 +56,12 @@ public sealed partial class MovementSystem
     /// (<see cref="CharacterCold.SpliceTo"/>): the terrain grid's legs are up to thousands of units long, and its corner before such a leg can stand
     /// in a pocket of the navmesh, from which the next splice turned the walker back.
     /// </summary>
-    static void AskSplice(ref CharacterHot n, CharacterCold cold, IReadOnlySet<ZoneCoordinate>? zones = null)
+    internal static void AskSplice(ref CharacterHot n, CharacterCold cold, IReadOnlySet<ZoneCoordinate>? zones = null)
     {
         if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0 || n.PathCursor >= cold.Path.Length)
             return;
 
-        if (cold.PathGoal != n.Goal)
+        if (cold.PathGoal != LegGoal(n, cold))
         {
             cold.SplicePath = null;
             n.Flags |= (ushort)MoveFlags.NeedPath;
@@ -74,7 +74,7 @@ public sealed partial class MovementSystem
         cold.SplicePath = cold.Path;
         cold.SpliceEnd = Math.Max(reach, crossing);
         cold.SpliceTo = crossing > reach ? null : onLeg;
-        cold.SpliceGoal = n.Goal;
+        cold.SpliceGoal = cold.PathGoal;
         n.Flags |= (ushort)MoveFlags.NeedPath;
     }
 
@@ -126,9 +126,9 @@ public sealed partial class MovementSystem
     /// <summary>
     /// The point a splice asked for goes to (one on a leg at the terrain grid's height, the caller's to set on the ground); null when the request is for the whole way (no splice, or the path or goal changed since).
     /// </summary>
-    static Vector3? SpliceTarget(in CharacterHot n, CharacterCold cold)
+    internal static Vector3? SpliceTarget(in CharacterHot n, CharacterCold cold)
     {
-        if (cold.SplicePath is not { } path || !ReferenceEquals(path, cold.Path) || cold.SpliceGoal != n.Goal)
+        if (cold.SplicePath is not { } path || !ReferenceEquals(path, cold.Path) || cold.SpliceGoal != LegGoal(n, cold))
             return null;
 
         // The point on a leg is still ahead while the walker heads for that leg's end.
@@ -175,7 +175,7 @@ public sealed partial class MovementSystem
             : cold.PathExact == int.MaxValue ? int.MaxValue
             : added + Math.Max(cold.PathExact - (end + 1), 0);
 
-        if (head.Exact > 1) cold.ProvisionalBlocked = 0;
+        if (LeadsOn(head)) cold.ProvisionalBlocked = 0;
 
         n.PathCursor = Join(walk, n.Position, head.Points[0], cold.Path);
         cold.PathAskAhead = AskAheadFrom(cold.PathStart, cold.Path, cold.PathExact);

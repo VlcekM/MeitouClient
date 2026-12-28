@@ -199,6 +199,20 @@ public sealed class Platoon
     /// </summary>
     public CampaignInstance? Campaign { get; set; }
     /// <summary>
+    /// The human faction whose world states its squad was planned with, when it was made for a campaign against that faction; -1 for any other
+    /// platoon, one a campaign drafted too, whose squad is made by the shared states. Saved with the campaign's platoons
+    /// (<see cref="Saving.WarSave"/>).
+    /// </summary>
+    public int PlannedAgainst { get; set; } = -1;
+    /// <summary>
+    /// Created to fill a server raid's ranks, eligible for retirement after release.
+    /// </summary>
+    internal bool RaidReinforcement { get; set; }
+    /// <summary>
+    /// Game hour the squad left its campaign. Negative until first release.
+    /// </summary>
+    internal double RaidReleaseHour { get; set; } = -1;
+    /// <summary>
     /// The platoon's intact flag (+0x100, <c>FUN_1407ac7b0</c>): the squad-intact rule, refreshed while loaded and kept as it was at unload; saved as
     /// <c>intact</c> (<b>Verified</b>, <c>FUN_1407ed0f0</c>). Hashed while false.
     /// </summary>
@@ -660,6 +674,13 @@ public sealed class PlatoonRegistry
             h.Add(p.UnloadAtTick);
             if (p.Held) h.Add(0x48656C64);   // only when held, so worlds without code mods hash as before
             if (p.Guest) h.Add(0x47756573);   // only for a guest, so worlds without town overrides hash as before
+
+            if (p.RaidReinforcement)
+            {
+                h.Add(0x52616964);
+                h.Add(p.RaidReleaseHour);
+            }
+
             HashMod(ref h, p);
             if (p.Job != Ai.PlatoonJob.None || p.Point is not null)
             {
@@ -701,6 +722,7 @@ public sealed class PlatoonRegistry
                 h.Add(campaign.Id);
                 h.Add(p.CampaignGoal ?? default);
             }
+            if (p.PlannedAgainst >= 0) h.Add(p.PlannedAgainst);   // only a squad made against a human faction, likewise
             if (p.Saved is { } saved)
             {
                 // Only for a save's platoons, so worlds without them hash as before.

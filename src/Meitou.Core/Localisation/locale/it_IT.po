@@ -350,8 +350,8 @@ msgstr "Tecnica di occlusione ambientale"
 msgid "Ambient occlusion type"
 msgstr "Tipo di occlusione ambientale"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "Un'immagine HDR10 per uno schermo HDR (attiva prima l'HDR in Windows). Non con la generazione di fotogrammi."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "Un'immagine HDR10 per uno schermo HDR (attiva prima l'HDR in Windows)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "Un animale in una gabbia o su un palo respira, si guarda intorno e si sdraia quando è svenuto. Nel gioco resta immobile, perché le pose della gabbia sono solo per le persone."
@@ -1217,6 +1217,12 @@ msgstr "1 giocatore - {1}"
 
 msgid "{1} players - {2}"
 msgstr "{1} giocatori - {2}"
+
+msgid "Admin help button"
+msgstr "Pulsante \"Aiuto admin\""
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "Mostra il pulsante \"Aiuto admin\" in multigiocatore."
 
 msgid "Feedback button"
 msgstr "Pulsante feedback"
@@ -4839,6 +4845,12 @@ msgstr "Le incursioni mantengono i progressi"
 
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "Un'incursione in corso al salvataggio riprende da dove era quando quel salvataggio viene caricato. Il gioco ricomincia la fase attuale a ogni caricamento, così le sue attese e i suoi limiti di tempo ripartono da capo."
+
+msgid "Prisoners don't lead raids"
+msgstr "I prigionieri non guidano incursioni"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "Quando una fazione raduna un'incursione, un capo tenuto prigioniero viene saltato e la guida il prossimo che è libero. Nel gioco il prigioniero la guida dalla gabbia, quindi l'incursione appare intorno a quella gabbia, anche dentro le tue mura."
 
 msgid "Guards stop passing bodies"
 msgstr "Le guardie smettono di passarsi i corpi"
@@ -10347,6 +10359,9 @@ msgstr "Volume del ronzio e della macinatura dei macchinari in funzione: trivell
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou ha bisogno di una scheda grafica con Vulkan 1.3 e non ne ha trovata nessuna utilizzabile. Aggiorna il driver della scheda grafica; alcune schede più vecchie non possono eseguire Meitou. log.txt elenca ogni dispositivo grafico e il motivo per cui è stato scartato."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "Su un portatile con due chip grafici, aggiorna anche il driver di quello nel processore (AMD o Intel): con uno vecchio il gioco potrebbe non trovare nessuno dei due."
+
 msgid "Research town buildings"
 msgstr "Edifici di città ricercabili"
 
@@ -10523,6 +10538,21 @@ msgstr "Dispositivo di ingresso"
 
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "Il microfono usato per la chat vocale di prossimità in multigiocatore. Automatico: l'ingresso predefinito di sistema."
+
+msgid "Same as game"
+msgstr "Come il gioco"
+
+msgid "Voice output device"
+msgstr "Dispositivo di uscita vocale"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "Altoparlanti o cuffie separati opzionali per la chat vocale di prossimità in multigiocatore. Come il gioco: riproduci tramite il Dispositivo di uscita principale."
+
+msgid "Indoor voice muffling"
+msgstr "Attenuazione voce in interni"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "Quanto viene ovattata la chat vocale di prossimità attraverso le pareti degli edifici (interno/esterno o edifici diversi). 0%: disattivata."
 
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "Su un server: tieni premuto per parlare nella chat vocale di prossimità (modalità premi per parlare)."
@@ -13406,6 +13436,18 @@ msgstr "Bonus danno senz'armi delle protesi"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "Le protesi installate aggiungono il loro bonus al danno senz'armi agli attacchi di arti marziali. Nel gioco il valore è mostrato nel tooltip dell'oggetto ma non viene mai applicato."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "I tuoi cani giocano vicino alla squadra e rispettano MANTIENI"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "I tuoi cani corrono per brevi tratti attorno al compagno più vicino quando giocano con un arto mozzato, e con l'ordine MANTIENI lasciano stare gli arti. Nel gioco corrono lontano con l'arto, qualunque siano i loro ordini."
+
+msgid "Workers skip leftovers that don't fit"
+msgstr "I lavoratori lasciano gli avanzi che non ci stanno"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "A un banco pieno, un lavoratore senza spazio per un ingrediente avanzato lo lascia lì e prende l'oggetto finito, così il lavoro prosegue. Nel gioco continua a provare con l'avanzo e il banco resta fermo."
+
 msgid "Reset controls"
 msgstr "Ripristina comandi"
 
@@ -15902,3 +15944,576 @@ msgstr "Inserisci la password per {1}."
 
 msgid "[Password] {1}"
 msgstr "[Password] {1}"
+
+msgid "Translation stopped"
+msgstr "Traduzione interrotta"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "Traduzione della chat non riuscita ({1} di {2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "Traduzione del testo del gioco non riuscita ({1} di {2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "La traduzione della chat e del testo del gioco si è interrotta dopo {1} errori di fila."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "La traduzione della chat si è interrotta dopo {1} errori di fila."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "La traduzione del testo del gioco si è interrotta dopo {1} errori di fila."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "Non riproverà finché non cambi un'impostazione di traduzione o non riavvii il gioco."
+
+msgid "Target {1,num}"
+msgstr "Obiettivo: {1,num}"
+
+msgid "Bill name"
+msgstr "Nome dell’ordine"
+
+msgid "Added by"
+msgstr "Aggiunto da"
+
+msgid "Base game"
+msgstr "Gioco base"
+
+msgid "In stock: {1,num}"
+msgstr "In magazzino: {1,num}"
+
+msgid "Required tech level"
+msgstr "Livello tecnologico richiesto"
+
+msgid "Item research"
+msgstr "Ricerca dell’oggetto"
+
+msgid "Model research"
+msgstr "Ricerca del modello"
+
+msgid "Craft a fixed amount"
+msgstr "Fabbrica una quantità fissa"
+
+msgid "Craft until in stock"
+msgstr "Fabbrica fino alla scorta prevista"
+
+msgid "Unpause at"
+msgstr "Riprendi a"
+
+msgid "Bill total ({1,num})"
+msgstr "Totale ordine ({1,num})"
+
+
+msgid "Other stations"
+msgstr "Altre postazioni"
+
+msgid "Queue: {1,num}"
+msgstr "Coda: {1,num}"
+
+msgid "Whisper"
+msgstr "Sussurro"
+
+msgid "That player is not online."
+msgstr "Quel giocatore non è online."
+
+msgid "You cannot whisper yourself."
+msgstr "Non puoi sussurrare a te stesso."
+
+msgid "To {1}: "
+msgstr "A {1}: "
+
+msgid "From {1}: "
+msgstr "Da {1}: "
+
+msgid "From {1} (translated): "
+msgstr "Da {1} (tradotto): "
+
+msgid "Usage: /w player message"
+msgstr "Uso: /w giocatore messaggio"
+
+msgid "No one has whispered you yet."
+msgstr "Nessuno ti ha ancora sussurrato."
+
+msgid "Usage: /r message"
+msgstr "Uso: /r messaggio"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "La chat di fazione richiede un altro giocatore nella tua fazione."
+
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /l, /f, /c passano a Globale, Locale, Fazione o Coalizione (aggiungi testo per inviare subito)."
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w giocatore messaggio sussurra in privato a un giocatore; /r messaggio risponde all'ultimo sussurro."
+
+msgid "Base game: {1}"
+msgstr "Gioco base: {1}"
+
+msgid "Blank"
+msgstr "Vuoto"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "Numero massimo di attaccanti in mischia che possono attaccare un boss contemporaneamente (0: come nel gioco)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "Attiva o disattiva i livelli della mappa e le categorie di segnaposto (propri, segnaposto personalizzati, ping, strade)."
+
+
+msgid "Server queue"
+msgstr "Coda del server"
+
+msgid "Position {1} of {2}"
+msgstr "Posizione {1} di {2}"
+
+msgid "Server is full"
+msgstr "Il server è pieno"
+
+msgid "Login queue is full"
+msgstr "La coda di accesso è piena"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "Il server è pieno. In attesa di un posto libero..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "Il server è occupato. In attesa di entrare..."
+
+msgid "Waiting in the login queue..."
+msgstr "In attesa nella coda di accesso..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "In attesa di un posto (nuovo tentativo tra {1}s)..."
+
+msgid "Checking for an open slot..."
+msgstr "Controllo disponibilità posti..."
+
+msgid "Time in queue: {1}"
+msgstr "Tempo in coda: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "Sei davvero sicuro?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "Sei davvero sicuro di voler riavviare il tuo clan? Questa azione non può essere annullata."
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "Questa è una partita multigiocatore a Clan. Caricandola qui giochi con la sua prima fazione e non con la tua, che resta nel salvataggio. Per continuare con la tua fazione, ospitala dal menu principale."
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo server."
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "Non è stato possibile salvare la partita ospitata all'arresto del suo server. Il suo ultimo salvataggio è {1}."
+
+msgid "Logout near enemies (seconds)"
+msgstr "Uscita vicino ai nemici (secondi)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "Per quanti secondi di gioco un nemico che è soltanto vicino trattiene un personaggio nel mondo dopo l'uscita del suo giocatore (0: finché resta vicino)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} si è fermato con un errore (codice di uscita {2}) prima di poter scrivere un registro"
+
+msgid "Meitou could not start"
+msgstr "Meitou non è riuscito ad avviarsi"
+
+msgid "Open Windows Update"
+msgstr "Apri Windows Update"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "Questa versione di Meitou ha bisogno di un aggiornamento di Windows che sembra mancare. Installa una versione più recente di Meitou, oppure installa tutti gli aggiornamenti proposti da Windows e riavvia il computer."
+msgid "Highlight toggles"
+msgstr "Evidenziazione a interruttore"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "Una pressione del tasto di evidenziazione illumina le insegne, contorna i personaggi ed etichetta gli oggetti a terra fino alla pressione successiva, invece che finché lo tieni premuto. Rubare, saccheggiare e scassinare serrature richiedono ancora il tasto premuto."
+
+msgid "Impostor vegetation"
+msgstr "Impostor vegetazione"
+
+msgid "Impostor rocks"
+msgstr "Impostor rocce"
+
+msgid "Impostor ruins"
+msgstr "Impostor rovine"
+
+msgid "Impostor debris"
+msgstr "Impostor detriti"
+
+msgid "Impostor resources"
+msgstr "Impostor risorse"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "Disegna alberi, piante e cespugli lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete della vegetazione."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "Disegna rocce e formazioni naturali lontane come billboard precalcolati. Disattivato: mantiene le mesh 3D complete delle rocce."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "Disegna edifici in rovina lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete delle rovine."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "Disegna detriti, relitti e dettagli lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete dei detriti."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "Disegna i giacimenti di risorse lontani come billboard precalcolati. Disattivato: mantiene le mesh 3D complete delle risorse."
+
+msgid "Groups keep to one route"
+msgstr "I gruppi seguono un solo percorso"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "I personaggi che partono vicini con lo stesso ordine condividono un percorso fino alla fine e lo cambiano insieme. Nel gioco ognuno trova presto il proprio, e un gruppo può dividersi davanti a un ostacolo."
+
+msgid "Groups wait for slow members"
+msgstr "I gruppi aspettano i più lenti"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "Alla velocità di gruppo, i personaggi davanti rallentano finché qualcuno resta indietro. Nel gioco chi parte piano, come un garru, viene lasciato indietro. Funziona solo se \"I gruppi seguono un solo percorso\" è attivo."
+
+msgid "Everyone starts and turns alike"
+msgstr "Tutti partono e girano allo stesso modo"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Tutti, compresi gli animali e le altre fazioni, accelerano e girano rapidi come un umano. Nel gioco gli animali grandi ci mettono molto di più a partire e prendono le curve larghe."
+
+msgid "Check the way ahead"
+msgstr "Controlla la strada davanti"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "La strada davanti viene provata per il membro più grande del gruppo, così un varco troppo stretto si scopre prima di arrivarci."
+
+msgid "Distance checked ahead"
+msgstr "Distanza controllata in anticipo"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "Fin dove viene provata la strada davanti alla testa del gruppo."
+
+msgid "Places checked at once"
+msgstr "Punti controllati insieme"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "Quanti punti di quella distanza vengono provati allo stesso tempo. Con più punti un blocco si trova prima."
+
+msgid "Remember dead ends"
+msgstr "Ricorda i vicoli ciechi"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "I vicoli ciechi trovati da un gruppo vengono evitati anche nei viaggi successivi e conservati nei tuoi salvataggi."
+
+msgid "Slow down from a gap of"
+msgstr "Rallenta da un distacco di"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "Il distacco dal personaggio successivo, dietro, a cui si comincia a rallentare."
+
+msgid "Full speed again at a gap of"
+msgstr "Di nuovo a piena velocità con un distacco di"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "Il distacco dal personaggio successivo, dietro, a cui si smette di rallentare."
+
+msgid "Largest slowdown"
+msgstr "Rallentamento massimo"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "Di quanto un personaggio davanti può scendere sotto la velocità massima del membro più lento. Al 100% si ferma e aspetta."
+
+msgid "Largest slowdown at a gap of"
+msgstr "Rallentamento massimo con un distacco di"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "Il distacco dal personaggio successivo, dietro, a cui il rallentamento è massimo."
+
+msgid "{1} saved replay(s)"
+msgstr "{1} replay salvato/i"
+
+msgid "Back to live"
+msgstr "Torna dal vivo"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "Impossibile aprire la cartella dei replay: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "Impossibile registrare un replay qui."
+
+msgid "Confirm delete"
+msgstr "Conferma"
+
+msgid "Could not delete replay: {1}"
+msgstr "Impossibile eliminare il replay: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "Impossibile aprire il replay: {1}"
+
+msgid "Free cam"
+msgstr "Camera libera"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "Secondi di gioco conservati nel buffer del replay istantaneo."
+
+msgid "Instant replay"
+msgstr "Replay istantaneo"
+
+msgid "Instant replay (live)"
+msgstr "Replay istantaneo (dal vivo)"
+
+msgid "Instant replay buffer is empty."
+msgstr "Il buffer del replay istantaneo è vuoto."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "Buffer istantaneo: {1} s"
+
+msgid "Instant replay length"
+msgstr "Durata replay istantaneo"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "Mantiene un buffer di replay in memoria durante il gioco per riavvolgere in modalità Foto e salvare clip in qualsiasi momento."
+
+msgid "Loop"
+msgstr "Ripeti"
+
+msgid "Loop cleared"
+msgstr "Loop azzerato"
+
+msgid "Loop end set"
+msgstr "Fine loop impostata"
+
+msgid "Loop start set"
+msgstr "Inizio loop impostato"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "Nessun replay salvato. Registra durante una partita o salva una clip dal replay istantaneo."
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Play"
+msgstr "Riproduci"
+
+msgid "Record replay"
+msgstr "Registra"
+
+msgid "Recording replay..."
+msgstr "Registrazione replay..."
+
+msgid "Renamed replay to {1}"
+msgstr "Replay rinominato in {1}"
+
+msgid "Replay"
+msgstr "Replay"
+
+msgid "Replay deleted."
+msgstr "Replay eliminato."
+
+msgid "Replay file has no frames."
+msgstr "Il file replay non contiene fotogrammi."
+
+msgid "Replay file not found."
+msgstr "File replay non trovato."
+
+msgid "Replay timeline"
+msgstr "Timeline replay"
+
+msgid "Replays"
+msgstr "Replay"
+
+msgid "REPLAYS"
+msgstr "REPLAY"
+
+msgid "Save clip"
+msgstr "Salva clip"
+
+msgid "Save Instant Replay"
+msgstr "Salva replay istantaneo"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "Salva il buffer del replay istantaneo in un file .mrep (riassegna)."
+
+msgid "Saved clip: {1}"
+msgstr "Clip salvata: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "Replay salvato: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr "Avvia o ferma la registrazione di un file replay .mrep (riassegna)."
+
+msgid "Stop recording"
+msgstr "Ferma registrazione"
+
+msgid "Strategy"
+msgstr "Strategia"
+
+msgid "Toggle Replay Record"
+msgstr "Attiva/disattiva registrazione replay"
+
+msgid "Watch replay"
+msgstr "Guarda replay"
+
+msgid "Watching a replay"
+msgstr "Guarda un replay"
+
+msgid "Live rewind"
+msgstr "Riavvolgimento live"
+
+msgid "Rewind live"
+msgstr "Riavvolgi"
+
+msgid "Search replays..."
+msgstr "Cerca replay..."
+
+msgid "Newest"
+msgstr "Più recenti"
+
+msgid "Longest"
+msgstr "Più lunghi"
+
+msgid "No preview"
+msgstr "Nessuna anteprima"
+
+msgid "Recorded"
+msgstr "Registrato"
+
+msgid "Duration"
+msgstr "Durata"
+
+msgid "In-game"
+msgstr "Nel gioco"
+
+msgid "File size"
+msgstr "Dimensione"
+
+msgid "{1} clips"
+msgstr "{1} clip"
+
+msgid "No matching replays."
+msgstr "Nessun replay corrispondente."
+
+msgid "No replays saved yet."
+msgstr "Nessun replay salvato."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "Nessun replay salvato. Avvia una registrazione o salva una clip da una partita in corso."
+
+msgid "{1} chars"
+msgstr "{1} pers."
+
+msgid "Day {1}  {2}"
+msgstr "Giorno {1}  {2}"
+
+msgid "Single-player"
+msgstr "Giocatore singolo"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "Entra o esci dalla modalità Replay live per scorrere il gioco recente con l'interfaccia completa (riassegnabile)."
+
+msgid "Set start"
+msgstr "Imposta inizio"
+
+msgid "Set end"
+msgstr "Imposta fine"
+
+msgid "Clip"
+msgstr "Clip"
+
+msgid "Position"
+msgstr "Posizione"
+
+msgid "Visibility"
+msgstr "Visibilità"
+
+msgid "Scene"
+msgstr "Scena"
+
+msgid "Active light"
+msgstr "Luce attiva"
+
+msgid "Subject & pose"
+msgstr "Soggetto e posa"
+
+msgid "Position & facing"
+msgstr "Posizione e orientamento"
+
+msgid "Filter & grading"
+msgstr "Filtro e colore"
+
+msgid "Leave game & watch?"
+msgstr "Esci e guarda?"
+
+msgid "Disconnect & watch?"
+msgstr "Disconnetti e guarda?"
+
+msgid "You will leave the multiplayer server."
+msgstr "Lascerai il server multigiocatore."
+
+msgid "Close this replay before modifying it."
+msgstr "Chiudi questo replay prima di modificarlo."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "Esci prima dalla modalità Replay per salvare o caricare."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "Versione replay incompatibile ({1}, attuale {2})."
+
+msgid "Could not decode replay: {1}"
+msgstr "Impossibile decodificare il replay: {1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "Impossibile leggere i dati salvati della mod ({1}); il file originale viene mantenuto invariato."
+
+msgid "Tickets ({1})"
+msgstr "Richieste ({1})"
+
+msgid "Admin help"
+msgstr "Aiuto admin"
+
+msgid "Ticket update failed. Please try again."
+msgstr "Impossibile aggiornare la richiesta. Riprova."
+
+msgid "Reply and resolve"
+msgstr "Rispondi e chiudi"
+
+msgid "Send ticket"
+msgstr "Invia richiesta"
+
+msgid "New ticket"
+msgstr "Nuova richiesta"
+
+msgid "No open tickets"
+msgstr "Nessuna richiesta aperta"
+
+msgid "Resolved"
+msgstr "Risolta"
+
+msgid "Admin reply"
+msgstr "Risposta dell’amministratore"
+
+msgid "What do you need help with?"
+msgstr "Come possiamo aiutarti?"
+
+msgid "Admin help •"
+msgstr "Aiuto admin •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "Personaggio inattivo"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "Il tuo personaggio è inattivo mentre il server ricostruisce la navmesh. Attendi."
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "Il tuo personaggio è inattivo mentre la navmesh viene creata. Attendi."
+
+
+msgid "Gizmo axis"
+msgstr "Asse del gizmo"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "I cat che un avamposto paga ogni giorno ai livelli 0, 1, 2 e 3: quattro numeri interi separati da virgole (0: nessuno)."
+
+msgid "Offline upkeep"
+msgstr "Manutenzione offline"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "Anche un clan senza giocatori online paga la manutenzione giornaliera di case e avamposti."

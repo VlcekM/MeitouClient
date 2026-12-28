@@ -58,16 +58,22 @@ internal sealed class CharacterUnit
     public Func<CharacterSnapshot, bool>? IsDefault { get; init; }
 
     /// <summary>
+    /// Optional fast-path comparator between the current snapshot and the previous send's snapshot for the same character: when it returns true,
+    /// <see cref="CharSetEncoder"/> copies the previously framed unit bytes directly instead of re-encoding.
+    /// </summary>
+    public Func<CharacterSnapshot, CharacterSnapshot, bool>? Unchanged { get; init; }
+
+    /// <summary>
     /// How to send this unit against the last state the recipient holds. Null sends the whole unit even in a change record.
     /// </summary>
     public UnitDelta? Delta { get; init; }
 
     /// <summary>
     /// A unit of one member, written by its generic codec, with an optional <paramref name="isDefault"/> fast-path predicate matching the default
-    /// <see cref="CharacterSnapshot"/>'s bytes.
+    /// <see cref="CharacterSnapshot"/>'s bytes and an optional <paramref name="unchanged"/> comparator against the previous send's snapshot.
     /// </summary>
     public static CharacterUnit Value<T>(string name, Func<CharacterSnapshot, T> get, Action<CharacterSnapshot, T> set,
-        Func<CharacterSnapshot, bool>? isDefault = null)
+        Func<CharacterSnapshot, bool>? isDefault = null, Func<CharacterSnapshot, CharacterSnapshot, bool>? unchanged = null)
     {
         var codec = WireCodecs.For<T>();
 
@@ -79,6 +85,7 @@ internal sealed class CharacterUnit
             Read = (r, c, _) => set(c, codec.Read(r)),
             Copy = (from, to) => set(to, get(from)),
             IsDefault = isDefault,
+            Unchanged = unchanged,
         };
     }
 
@@ -97,6 +104,7 @@ internal sealed class CharacterUnit
             Read = (r, c, _) => set(c, r.ReadBit() ? codec.Read(r) : null),
             Copy = (from, to) => set(to, get(from)),
             IsDefault = c => get(c) is null,
+            Unchanged = (a, b) => ReferenceEquals(get(a), get(b)),
         };
     }
 

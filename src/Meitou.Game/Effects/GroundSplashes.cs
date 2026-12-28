@@ -174,6 +174,11 @@ sealed class GroundSplashes(GameHost host)
     }
 
     /// <summary>
+    /// Clears active character splash trackers (e.g. on replay seek/rewind).
+    /// </summary>
+    internal void Reset() => _splashers.Clear();
+
+    /// <summary>
     /// Once a frame, after the wave field's bodies (<see cref="WaterWakes.UpdateWakes"/>): the ground events the characters' dominant clips passed
     /// since the last frame.
     /// </summary>
@@ -287,7 +292,7 @@ sealed class GroundSplashes(GameHost host)
             var layer = c.Animations[k];
             if (ClipGround(c, layer.Definition, worked) is not { } events) continue;
 
-            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, tick);
+            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, tick, library);
             float fraction = Math.Clamp(CharacterAudio.ClipFraction(time, layer.Length, library.Definitions[layer.Definition].Loop), 0, 1);
             AdvanceClip(s, layer.Definition, events, fraction, k == dominant);
         }

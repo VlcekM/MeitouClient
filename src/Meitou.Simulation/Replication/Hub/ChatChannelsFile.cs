@@ -7,7 +7,7 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// A persistent custom chat channel record as stored in <c>multiplayer/channels.json</c> (docs/replication.md "Chat").
+/// A persistent custom chat channel record (docs/replication.md "Chat").
 /// </summary>
 sealed class SavedChatChannel
 {
@@ -151,12 +151,12 @@ sealed class ChatChannelState
 }
 
 /// <summary>
-/// Persistent JSON storage for custom chat channels and Global chat opt-outs (docs/replication.md "Chat"). Loaded once at hub start and explicitly
+/// Persistent storage for custom chat channels and Global chat opt-outs (docs/replication.md "Chat"). Loaded once at hub start and explicitly
 /// on operator reload so chat message delivery never touches disk. Writes atomically only on mutations; refuses to overwrite an unreadable file.
 /// </summary>
 sealed class ChatChannelsFile
 {
-    sealed class Content
+    internal sealed class Content
     {
         public ushort NextId { get; set; } = 1;
         public bool? AllowPlayerChannels { get; set; }
@@ -165,7 +165,12 @@ sealed class ChatChannelsFile
         public List<SavedChatChannel> Channels { get; set; } = [];
     }
 
-    static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    internal static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>
+    /// Dedicated storage, absent for standalone JSON files.
+    /// </summary>
+    readonly IServerStore? _store;
 
     readonly string? _path;
     ushort _nextId = 1;
@@ -179,8 +184,9 @@ sealed class ChatChannelsFile
     public Dictionary<string, ChatChannelState> ByName { get; } = new(StringComparer.OrdinalIgnoreCase);
     public bool Unreadable => _unreadable;
 
-    public ChatChannelsFile(string? path)
+    public ChatChannelsFile(string? path, IServerStore? store = null)
     {
+        _store = store;
         _path = path;
         Reload();
     }
@@ -188,7 +194,7 @@ sealed class ChatChannelsFile
     public bool Reload()
     {
         if (_path is null) return true;
-        if (!File.Exists(_path))
+        if (_store is null && !File.Exists(_path))
         {
             Clear();
             _unreadable = false;
@@ -197,7 +203,8 @@ sealed class ChatChannelsFile
 
         try
         {
-            var read = JsonSerializer.Deserialize<Content>(File.ReadAllText(_path), Options) ?? throw new JsonException("the file is empty");
+            var read = _store?.Channels() ?? JsonSerializer.Deserialize<Content>(File.ReadAllText(_path), Options)
+                ?? throw new JsonException("the file is empty");
             Clear();
             _nextId = read.NextId == 0 ? (ushort)1 : read.NextId;
             AllowPlayerChannels = read.AllowPlayerChannels;
@@ -273,6 +280,12 @@ sealed class ChatChannelsFile
         };
         try
         {
+            if (_store is not null)
+            {
+                _store.SaveChannels(content);
+                return true;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
             AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(content, Options));
             return true;

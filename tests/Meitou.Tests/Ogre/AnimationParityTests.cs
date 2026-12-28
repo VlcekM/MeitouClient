@@ -364,4 +364,40 @@ public sealed class AnimationParityTests
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    /// <summary>
+    /// Carrying another character does not suppress hit-reaction stumbles, while being carried still does (#4078).
+    /// </summary>
+    [Fact]
+    public void Stumbles_match_when_carrying_left_or_right_but_not_when_being_carried()
+    {
+        var stumble = Record("10-anim.mod", "mid blow light", FcsRecordType.Animation);
+        stumble.Strings["anim name"] = "mid blow light";
+        stumble.Strings["layer"] = "all";
+        stumble.Bools["is action"] = true;
+        stumble.Bools["big stumble"] = false;
+        stumble.Bools["unarmed"] = true;
+        stumble.Ints["is combat mode"] = 2;
+        stumble.Ints["stealth mode"] = 2;
+        stumble.Ints["has weapon L"] = 2;
+        stumble.Ints["has weapon R"] = 2;
+        stumble.Ints["stumble from"] = 0;
+        stumble.References["stumbles"] = [new FcsReference("chest-1", 0, 0, 0)];
+
+        var db = new GameDatabase();
+        db.Apply(File(stumble), "test.mod");
+        var library = AnimationLibrary.FromDatabase(db);
+        var into = new List<(int Index, float Weight)>();
+
+        library.Stumbles("chest-1", big: false, side: 0, new AnimationStance { Combat = true, CarryingLeft = true }, playing: -1, into);
+        Assert.Single(into);
+
+        into.Clear();
+        library.Stumbles("chest-1", big: false, side: 0, new AnimationStance { Combat = true, CarryingRight = true }, playing: -1, into);
+        Assert.Single(into);
+
+        into.Clear();
+        library.Stumbles("chest-1", big: false, side: 0, new AnimationStance { Combat = true, BeingCarried = true }, playing: -1, into);
+        Assert.Empty(into);
+    }
 }

@@ -1,0 +1,34 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace Meitou.Online;
+
+/// <summary>
+/// Limits shared by the public listing service and its readers. Direct connections and LAN discovery can still use private addresses.
+/// </summary>
+static class ServerAddresses
+{
+    /// <summary>
+    /// The most entries published or read.
+    /// </summary>
+    public const int MaxServers = 2000;
+
+    /// <summary>
+    /// Special-use IPv4 blocks (IANA IPv4 Special-Purpose Address Registry), multicast and reserved space.
+    /// Exclude whole protocol-assignment blocks, including their anycast exceptions, from game server probes.
+    /// </summary>
+    static readonly IPNetwork[] Excluded =
+    [
+        IPNetwork.Parse("0.0.0.0/8"), IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("100.64.0.0/10"), IPNetwork.Parse("127.0.0.0/8"),
+        IPNetwork.Parse("169.254.0.0/16"), IPNetwork.Parse("172.16.0.0/12"), IPNetwork.Parse("192.0.0.0/24"), IPNetwork.Parse("192.0.2.0/24"),
+        IPNetwork.Parse("192.31.196.0/24"), IPNetwork.Parse("192.52.193.0/24"), IPNetwork.Parse("192.88.99.0/24"), IPNetwork.Parse("192.168.0.0/16"),
+        IPNetwork.Parse("192.175.48.0/24"), IPNetwork.Parse("198.18.0.0/15"), IPNetwork.Parse("198.51.100.0/24"), IPNetwork.Parse("203.0.113.0/24"),
+        IPNetwork.Parse("224.0.0.0/4"), IPNetwork.Parse("240.0.0.0/4"),
+    ];
+
+    /// <summary>
+    /// Whether a public listing may send a UDP query to this address.
+    /// </summary>
+    public static bool Public(IPAddress address) =>
+        address.AddressFamily == AddressFamily.InterNetwork && !Excluded.Any(network => network.Contains(address));
+}

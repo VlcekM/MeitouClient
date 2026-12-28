@@ -37,10 +37,13 @@ static class ServerConfigFile
     [
         (WorldSettingOption, true), ("--listen", true), ("--listen-bind", true), ("--transport", true), ("--player-mode", true), ("--max-players", true),
         ("--join-rate", true), ("--max-queue", true),
+        ("--ticket-webhook", true), ("--moderation-webhook", true),
         ("--public", false), ("--server-name", true), ("--public-port", true),
         ("--pause-when-empty", false), ("--admin-pause-key", true),
         ("--release-normal-speed", true), ("--slowshift", true), ("--adaptive-send-rate", true),
-        ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--no-offline-break-ins", true), ("--local-raid-spawns", true),
+        ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", true),
+        ("--adaptive-patrol-spawns", true),
+        ("--raid-budget", true), ("--no-offline-break-ins", true), ("--local-raid-spawns", true),
         ("--raid-scaling", true), ("--no-offline-war", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
         ("--local-hidden-slots", false), ("--shared-hidden-slots", false), ("--dye-all-gear", true),
@@ -82,7 +85,7 @@ static class ServerConfigFile
         ("--chat-translation-daily-chars", true), ("--chat-translation-channels", true),
         ("--no-voice", false), ("--voice-radius", true),
         ("--characters-per-player", true), ("--coop-faction-size", true), ("--coop-squad-size", true), ("--coop-max-squads", true),
-        ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--war-open-reinforcements", false), ("--no-sparring", false), ("--sparring-xp", true),
+        ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--logout-near-enemies", true), ("--war-open-reinforcements", false), ("--no-sparring", false), ("--sparring-xp", true),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),
         ("--plugins-dir", true),
@@ -296,7 +299,8 @@ static class ServerConfigFile
         string option = entry.Option;
 
         bool onOff = option is "--free-orphaned-slaves" or "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key"
-            or "--npc-door-repair" or "--remove-empty-outposts" or "--local-raid-spawns" or "--no-offline-break-ins"
+            or "--npc-door-repair" or "--remove-empty-outposts" or "--local-raid-spawns"
+            or "--adaptive-patrol-spawns" or "--no-offline-raids" or "--no-offline-break-ins"
             or "--nav-background-rebuild";
         if (onOff && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];

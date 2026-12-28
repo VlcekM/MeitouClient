@@ -44,7 +44,7 @@ New-Item -ItemType Directory -Force $stage, $Cache | Out-Null
 $numeric = if ($Version -match '^\d+(\.\d+){1,3}') { $Matches[0] } else { "0.0.0" }
 # meitou-tools joins them for modders: mod-check runs a save with code mods and compares the runs (docs/modding.md "Determinism check").
 # The game goes last: the viewer and meitou-tools reference it and bring copies of its runtimeconfig and deps, which its own publish then replaces.
-$commit = git -C $root rev-parse --short HEAD
+$commit = git -C $root rev-parse --short=9 HEAD
 if ($LASTEXITCODE -ne 0 -or -not $commit) { $commit = "unknown commit" }
 $projects = @("tools/Meitou.ModelViewer/Meitou.ModelViewer.csproj", "tools/Meitou.Tools/Meitou.Tools.csproj", "src/Meitou.Game/Meitou.Game.csproj")
 if ($LegacyMac) {

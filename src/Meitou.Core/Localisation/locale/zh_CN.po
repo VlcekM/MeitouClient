@@ -1945,6 +1945,12 @@ msgstr "1名玩家 - {1}"
 msgid "{1} players - {2}"
 msgstr "{1}名玩家 - {2}"
 
+msgid "Admin help button"
+msgstr "联系管理员按钮"
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "在多人游戏中显示\"联系管理员”按钮。"
+
 msgid "Feedback button"
 msgstr "反馈按钮"
 
@@ -5065,8 +5071,8 @@ msgstr "白色亮度"
 msgid "Peak brightness"
 msgstr "峰值亮度"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "用于 HDR 显示器的 HDR10 画面（请先在 Windows 中开启 HDR）。不能与帧生成同时使用。"
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "用于 HDR 显示器的 HDR10 画面（请先在 Windows 中开启 HDR）。"
 
 msgid "Brightness of white, in nits. Automatic matches the Windows desktop."
 msgstr "白色的亮度，单位为尼特。自动则与 Windows 桌面一致。"
@@ -5682,6 +5688,12 @@ msgstr "袭击保留进度"
 
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "保存时正在进行的袭击，在载入该存档时会从原处继续。原版游戏每次载入都会重新开始当前阶段，因此其等待和时限会重新计时。"
+
+msgid "Prisoners don't lead raids"
+msgstr "囚犯不会率领袭击"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "派系集结袭击队时，会跳过被囚禁的首领，由下一位自由的首领率领。游戏中囚犯会在笼子里率领袭击，因此袭击队会出现在笼子周围，甚至在你的围墙之内。"
 
 msgid "Guards stop passing bodies"
 msgstr "守卫不再互相传递人体"
@@ -11153,6 +11165,9 @@ msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou 需要支持 Vulkan 1.3 的显卡，但没有找到可用的显卡。请更新显卡驱动；部分较旧的显卡无法运行 Meitou。log.txt 列出了每个图形设备及其未被使用的原因。"
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "如果是有两个显示芯片的笔记本电脑，也请更新处理器内置显卡（AMD 或 Intel）的驱动：旧驱动可能让游戏两个都找不到。"
+
 msgid "Research town buildings"
 msgstr "城镇建筑可研究"
 
@@ -11329,6 +11344,21 @@ msgstr "输入设备"
 
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "用于多人近距离语音聊天的麦克风。自动：使用系统默认输入设备。"
+
+msgid "Same as game"
+msgstr "与游戏相同"
+
+msgid "Voice output device"
+msgstr "语音输出设备"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "可选用于多人近距离语音聊天的独立扬声器或耳机。与游戏相同：通过主输出设备播放。"
+
+msgid "Indoor voice muffling"
+msgstr "室内语音隔墙闷音"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "隔着建筑墙壁时（室内与室外，或不同建筑之间）近距离语音聊天的闷音程度。0%：关闭。"
 
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "在服务器上：按住以在近距离语音聊天中发言（按键说话模式）。"
@@ -14205,6 +14235,18 @@ msgstr "义肢徒手伤害加成"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "装配的义肢会将其徒手伤害加成计入武术攻击。原版游戏中该属性会显示在物品提示里，但从未生效。"
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "玩家的狗在小队附近玩耍并遵守原地命令"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "你的狗玩断肢时，只在最近的队友周围短距离奔跑；处于“原地”命令时不会去碰断肢。原版游戏中，无论有什么命令，它们都会叼着断肢跑得很远。"
+
+msgid "Workers skip leftovers that don't fit"
+msgstr "工人跳过装不下的剩余材料"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "工作台已满时，如果工人的背包装不下剩余的材料，就把它留在原处，改为取走成品，让工作继续。原版游戏中，工人会一直去拿剩余材料，工作台因此停工。"
+
 msgid "Reset controls"
 msgstr "重置控制"
 
@@ -16698,3 +16740,570 @@ msgstr "请输入 {1} 的密码。"
 
 msgid "[Password] {1}"
 msgstr "[密码] {1}"
+
+msgid "Translation stopped"
+msgstr "翻译已停止"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "聊天翻译失败（{1}/{2}）：{3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "游戏文本翻译失败（{1}/{2}）：{3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "聊天和游戏文本翻译连续失败 {1} 次，已停止。"
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "聊天翻译连续失败 {1} 次，已停止。"
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "游戏文本翻译连续失败 {1} 次，已停止。"
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "在你更改翻译设置或重启游戏之前，不会再次尝试。"
+
+msgid "Target {1,num}"
+msgstr "目标 {1,num}"
+
+msgid "Bill name"
+msgstr "制作指令名称"
+
+msgid "Added by"
+msgstr "添加来源"
+
+msgid "Base game"
+msgstr "基础游戏"
+
+msgid "In stock: {1,num}"
+msgstr "库存：{1,num}"
+
+msgid "Required tech level"
+msgstr "所需科技等级"
+
+msgid "Item research"
+msgstr "物品研究"
+
+msgid "Model research"
+msgstr "型号研究"
+
+msgid "Craft a fixed amount"
+msgstr "制作固定数量"
+
+msgid "Craft until in stock"
+msgstr "制作至目标库存"
+
+msgid "Unpause at"
+msgstr "恢复时的库存量"
+
+msgid "Bill total ({1,num})"
+msgstr "制作指令合计（{1,num}）"
+
+
+msgid "Other stations"
+msgstr "其他工作台"
+
+msgid "Queue: {1,num}"
+msgstr "队列：{1,num}"
+
+msgid "Whisper"
+msgstr "私聊"
+
+msgid "That player is not online."
+msgstr "该玩家不在线。"
+
+msgid "You cannot whisper yourself."
+msgstr "你不能私聊自己。"
+
+msgid "To {1}: "
+msgstr "发送给 {1}: "
+
+msgid "From {1}: "
+msgstr "来自 {1}: "
+
+msgid "From {1} (translated): "
+msgstr "来自 {1} (已翻译): "
+
+msgid "Usage: /w player message"
+msgstr "用法: /w 玩家名 消息"
+
+msgid "No one has whispered you yet."
+msgstr "还没有人私聊过你。"
+
+msgid "Usage: /r message"
+msgstr "用法: /r 消息"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "派系频道需要同派系中有其他玩家。"
+
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a)、/l、/f、/c 切换至全局、本地、派系或联盟频道（后接内容可直接发送）。"
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w 玩家名 消息 向玩家发送私聊；/r 消息 回复上一条私聊。"
+
+msgid "Base game: {1}"
+msgstr "原版游戏：{1}"
+
+msgid "Blank"
+msgstr "留空"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "可同时近战攻击一名首领的最大人数（0：与原版相同）。"
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "切换地图图层和标记类别（己方、自定义标记、战术信号、道路）。"
+
+
+msgid "Server queue"
+msgstr "服务器队列"
+
+msgid "Position {1} of {2}"
+msgstr "第 {1} 位，共 {2} 人"
+
+msgid "Server is full"
+msgstr "服务器已满"
+
+msgid "Login queue is full"
+msgstr "登录队列已满"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "服务器已满，正在等待空位..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "服务器繁忙，正在等待加入..."
+
+msgid "Waiting in the login queue..."
+msgstr "正在登录队列中等待..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "正在等待空位（{1}秒后重试）..."
+
+msgid "Checking for an open slot..."
+msgstr "正在检查空位..."
+
+msgid "Time in queue: {1}"
+msgstr "排队时间：{1}"
+
+
+msgid "Are you really sure?"
+msgstr "你真的确定吗？"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "你真的确定要重新开始你的氏族吗？此操作无法撤销。"
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "这是氏族模式的多人游戏。在这里读取时，你扮演的是其中的第一个派系，而不是你自己的派系；你的派系仍保留在存档中。要继续用自己的派系游玩，请从主菜单主持该游戏。"
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "主持的游戏在服务器停止时未能保存。"
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "主持的游戏在服务器停止时未能保存。它最后的存档是 {1}。"
+
+msgid "Logout near enemies (seconds)"
+msgstr "在敌人附近登出（秒）"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "玩家离开后，仅仅站在附近的敌人会让角色在世界中停留多少游戏秒（0：只要敌人还在附近）。"
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1} 在写入日志之前出错停止（退出码 {2}）"
+
+msgid "Meitou could not start"
+msgstr "Meitou 无法启动"
+
+msgid "Open Windows Update"
+msgstr "打开 Windows 更新"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "此版本的 Meitou 需要一个似乎缺失的 Windows 更新。请安装更新版本的 Meitou，或安装 Windows 提供的所有更新并重启电脑。"
+msgid "Highlight toggles"
+msgstr "切换高亮"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "按一次高亮键即可点亮招牌、描边角色并标出地上的物品，直到再次按下，而不必一直按住。偷窃、搜刮和撬锁仍需按住该键。"
+
+msgid "Impostor vegetation"
+msgstr "远景替身：植被"
+
+msgid "Impostor rocks"
+msgstr "远景替身：岩石"
+
+msgid "Impostor ruins"
+msgstr "远景替身：遗迹"
+
+msgid "Impostor debris"
+msgstr "远景替身：残骸"
+
+msgid "Impostor resources"
+msgstr "远景替身：资源"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "将远处的树木、植物和灌木绘制为预烘焙公告板。关闭：保留完整的 3D 植被网格。"
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "将远处的岩石和自然地貌绘制为预烘焙公告板。关闭：保留完整的 3D 岩石网格。"
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "将远处的废墟建筑网格绘制为预烘焙公告板。关闭：保留完整的 3D 遗迹网格。"
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "将远处的残骸、碎片和场景杂物绘制为预烘焙公告板。关闭：保留完整的 3D 残骸网格。"
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "将远处可开采的资源节点绘制为预烘焙公告板。关闭：保留完整的 3D 资源网格。"
+
+msgid "Groups keep to one route"
+msgstr "队伍走同一条路线"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "接到同一命令且出发时彼此靠近的角色会全程共用一条路线，改道时也一起改。原版中每个人很快会各自寻路，队伍可能在障碍物前走散。"
+
+msgid "Groups wait for slow members"
+msgstr "队伍等待较慢的成员"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "使用队伍速度时，只要有人落后，前面的角色就会放慢。原版中像驮兽这样起步慢的成员会被甩在后面。仅在开启“队伍走同一条路线”时有效。"
+
+msgid "Everyone starts and turns alike"
+msgstr "所有人起步和转向一致"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "包括动物和其他派系在内，所有人都像人类一样快地加速和转向。原版中大型动物起步要慢得多，转弯时也绕得很大。"
+
+msgid "Check the way ahead"
+msgstr "检查前方道路"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "会按队伍中体型最大的成员预先测试前方道路，过窄的缺口在队伍到达之前就能发现。"
+
+msgid "Distance checked ahead"
+msgstr "前方检查距离"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "在队伍最前方的角色之前多远的道路会被测试。"
+
+msgid "Places checked at once"
+msgstr "同时检查的地点数"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "在这段距离内同时测试多少个地点。数量越多，越早发现阻挡。"
+
+msgid "Remember dead ends"
+msgstr "记住死路"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "队伍发现的死路在以后的行程中也会避开，并保存在存档中。"
+
+msgid "Slow down from a gap of"
+msgstr "开始放慢的间距"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "与后面最近一名角色的间距达到此值时开始放慢。"
+
+msgid "Full speed again at a gap of"
+msgstr "恢复全速的间距"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "与后面最近一名角色的间距缩小到此值时不再放慢。"
+
+msgid "Largest slowdown"
+msgstr "最大减速"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "前面的角色最多可以比最慢成员的最高速度慢多少。为 100% 时会停下等待。"
+
+msgid "Largest slowdown at a gap of"
+msgstr "减速最大时的间距"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "与后面最近一名角色的间距达到此值时减速最大。"
+
+msgid "{1} saved replay(s)"
+msgstr "已保存 {1} 个回放"
+
+msgid "Back to live"
+msgstr "返回实时"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "无法打开回放文件夹：{1}"
+
+msgid "Cannot record a replay here."
+msgstr "当前无法录制回放。"
+
+msgid "Confirm delete"
+msgstr "确认删除"
+
+msgid "Could not delete replay: {1}"
+msgstr "无法删除回放：{1}"
+
+msgid "Could not open replay: {1}"
+msgstr "无法打开回放：{1}"
+
+msgid "Free cam"
+msgstr "自由镜头"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "即时回放环形缓冲区保留的游戏内秒数。"
+
+msgid "Instant replay"
+msgstr "即时回放"
+
+msgid "Instant replay (live)"
+msgstr "即时回放（实时）"
+
+msgid "Instant replay buffer is empty."
+msgstr "即时回放缓冲区为空。"
+
+msgid "Instant replay buffer: {1} s"
+msgstr "即时回放缓冲：{1} 秒"
+
+msgid "Instant replay length"
+msgstr "即时回放时长"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "游玩时在内存中保留循环回放缓冲，随时可在拍照模式中回溯时间并保存片段。"
+
+msgid "Loop"
+msgstr "循环"
+
+msgid "Loop cleared"
+msgstr "已清除循环"
+
+msgid "Loop end set"
+msgstr "已设循环终点"
+
+msgid "Loop start set"
+msgstr "已设循环起点"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "暂无已保存的回放。可在游戏中录制或保存即时回放片段。"
+
+msgid "Record replay"
+msgstr "开始录制"
+
+msgid "Recording replay..."
+msgstr "正在录制回放..."
+
+msgid "Renamed replay to {1}"
+msgstr "已将回放重命名为 {1}"
+
+msgid "Replay"
+msgstr "回放"
+
+msgid "Replay deleted."
+msgstr "回放已删除。"
+
+msgid "Replay file has no frames."
+msgstr "回放文件不包含任何帧。"
+
+msgid "Replay file not found."
+msgstr "未找到回放文件。"
+
+msgid "Replay timeline"
+msgstr "回放时间轴"
+
+msgid "Replays"
+msgstr "回放"
+
+msgid "REPLAYS"
+msgstr "回放"
+
+msgid "Save clip"
+msgstr "保存片段"
+
+msgid "Save Instant Replay"
+msgstr "保存即时回放"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "将即时回放缓冲保存为 .mrep 片段文件（可自定义按键）。"
+
+msgid "Saved clip: {1}"
+msgstr "已保存片段：{1}"
+
+msgid "Saved replay: {1}"
+msgstr "已保存回放：{1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr "开始或停止录制 .mrep 回放文件（可自定义按键）。"
+
+msgid "Stop recording"
+msgstr "停止录制"
+
+msgid "Strategy"
+msgstr "策略镜头"
+
+msgid "Toggle Replay Record"
+msgstr "切换回放录制"
+
+msgid "Watch replay"
+msgstr "观看回放"
+
+msgid "Watching a replay"
+msgstr "正在观看回放"
+
+msgid "Live rewind"
+msgstr "实时回放"
+
+msgid "Rewind live"
+msgstr "实时回看"
+
+msgid "Search replays..."
+msgstr "搜索回放..."
+
+msgid "Newest"
+msgstr "最新"
+
+msgid "Longest"
+msgstr "最长"
+
+msgid "No preview"
+msgstr "无预览图"
+
+msgid "Recorded"
+msgstr "录制时间"
+
+msgid "Duration"
+msgstr "时长"
+
+msgid "In-game"
+msgstr "游戏内时间"
+
+msgid "File size"
+msgstr "文件大小"
+
+msgid "{1} clips"
+msgstr "{1} 个片段"
+
+msgid "No matching replays."
+msgstr "没有匹配的回放。"
+
+msgid "No replays saved yet."
+msgstr "尚未保存任何回放。"
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "尚未保存任何回放。请在游戏中开始录制或保存即时回放片段。"
+
+msgid "{1} chars"
+msgstr "{1} 个角色"
+
+msgid "Day {1}  {2}"
+msgstr "第 {1} 天  {2}"
+
+msgid "Single-player"
+msgstr "单人游戏"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "进入或退出实时回放模式，保留完整游戏界面来拖动回看近期画面（可自定义按键）。"
+
+msgid "Set start"
+msgstr "设为起点"
+
+msgid "Set end"
+msgstr "设为终点"
+
+msgid "Clip"
+msgstr "片段"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Visibility"
+msgstr "可见性"
+
+msgid "Scene"
+msgstr "场景"
+
+msgid "Active light"
+msgstr "当前灯光"
+
+msgid "Subject & pose"
+msgstr "角色与姿势"
+
+msgid "Position & facing"
+msgstr "位置与朝向"
+
+msgid "Filter & grading"
+msgstr "滤镜与调色"
+
+msgid "Leave game & watch?"
+msgstr "离开游戏并观看？"
+
+msgid "Disconnect & watch?"
+msgstr "断开连接并观看？"
+
+msgid "You will leave the multiplayer server."
+msgstr "你将离开多人服务器。"
+
+msgid "Close this replay before modifying it."
+msgstr "修改前请先关闭此回放。"
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "请先退出回放模式再保存或读取。"
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "回放版本不兼容（{1}，当前 {2}）。"
+
+msgid "Could not decode replay: {1}"
+msgstr "无法解码回放：{1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "无法读取模组存档数据（{1}）；原文件保持不变。"
+
+msgid "Tickets ({1})"
+msgstr "工单（{1}）"
+
+msgid "Admin help"
+msgstr "联系管理员"
+
+msgid "Ticket update failed. Please try again."
+msgstr "工单更新失败，请重试。"
+
+msgid "Reply and resolve"
+msgstr "回复并解决"
+
+msgid "Send ticket"
+msgstr "提交工单"
+
+msgid "New ticket"
+msgstr "新建工单"
+
+msgid "No open tickets"
+msgstr "暂无待处理工单"
+
+msgid "Resolved"
+msgstr "已解决"
+
+msgid "Admin reply"
+msgstr "管理员回复"
+
+msgid "What do you need help with?"
+msgstr "你需要什么帮助？"
+
+msgid "Admin help •"
+msgstr "联系管理员 •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "角色已暂停"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "服务器正在重建导航网格，您的角色暂时处于休眠状态，请稍候。"
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍候。"
+
+
+msgid "Gizmo axis"
+msgstr "操作轴方向"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "前哨在 0、1、2、3 级时每天缴纳的开币：四个整数，用英文逗号分隔（0：无）。"
+
+msgid "Offline upkeep"
+msgstr "离线维护费"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "没有玩家在线的氏族也要缴纳其房产和前哨的每日维护费。"

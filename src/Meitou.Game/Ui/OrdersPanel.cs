@@ -228,7 +228,7 @@ sealed class OrdersPanel(PlayerInterface player)
     {
         if (!player.ScrollBars.InventoryViews.TryGetValue("JobsPanel", out var view) || !view.View.Contains(p.X, p.Y)) return false;
 
-        float line = 24 * player.UiScale;
+        float line = 24 * player.HudUiScale;
         float scroll = player.ScrollBars.InventoryScroll.GetValueOrDefault("JobsPanel");
         player.ScrollBars.InventoryScroll["JobsPanel"] = Math.Clamp(scroll - steps * line, 0, view.Maximum);
         return true;
@@ -258,6 +258,7 @@ sealed class OrdersPanel(PlayerInterface player)
         float gap = 3 * player.UiScale;
         var view = panel.Bounds with { Width = Math.Max(0, panel.Bounds.Width - barWidth - gap) };
         player.ScrollBars.InventoryViews["JobsPanel"] = (view, maximum);
+        player.ScrollBars.ViewSteps["JobsPanel"] = 24 * player.UiScale;
         NarrowJobRows(controls, view, barWidth, gap);
 
         var track = new UiRect(panel.Bounds.X + panel.Bounds.Width - barWidth, panel.Bounds.Y, barWidth, panel.Bounds.Height);
@@ -380,7 +381,7 @@ sealed class OrdersPanel(PlayerInterface player)
     /// <summary>
     /// The row layout's text, optional Haul to storage reach button, and X at <paramref name="row"/>: the layout is 300 x 20 px and sized to the
     /// row, so the text keeps its 10 px left and 35 px right margins (plus the reach button when shown) and the X (Right VStretch) stays 30 px wide
-    /// at the right end, a pixel short of the row's height. The text is the Main colour (the original's <c>#afa68b</c> prefix).
+    /// at the right end, a pixel short of the row's height; at an interface scale under 100% all of them shrink with the row. The text is the Main colour (the original's <c>#afa68b</c> prefix).
     /// </summary>
     List<UiControl> JobRowParts(UiControl row, bool dimmed, HaulReach? reach)
     {
@@ -388,10 +389,11 @@ sealed class OrdersPanel(PlayerInterface player)
         var b = new UiBindings();
         float reachWidth = reach is not null ? MathF.Round(54f * player.UiScale) : 0f;
         float reachReserve = reachWidth > 0 ? reachWidth + 4f : 0f;
+        float left = MathF.Round(10 * player.HudScale), margins = MathF.Round(45 * player.HudScale), remove = MathF.Round(30 * player.HudScale);
         var root = OrdersRowLayout!.Roots.FirstOrDefault();
         if (root is not null) b.Positions[root.Name] = new(0, 0, box.Width, box.Height);
-        b.Positions["OrderText"] = new(10, 0, Math.Max(0, box.Width - 45 - reachReserve), box.Height);
-        b.Positions["RemoveButton"] = new(box.Width - 30, 0, 30, Math.Max(0, box.Height - 1));
+        b.Positions["OrderText"] = new(left, 0, Math.Max(0, box.Width - margins - reachReserve), box.Height);
+        b.Positions["RemoveButton"] = new(box.Width - remove, 0, remove, Math.Max(0, box.Height - 1));
         b.Text["OrderText"] = row.Caption;
         b.Properties["OrderText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.MainColour };
 
@@ -403,22 +405,22 @@ sealed class OrdersPanel(PlayerInterface player)
             var clip = c.Clip is { } inner
                 ? (inner with { X = inner.X + box.X, Y = inner.Y + box.Y }).Intersect(row.Clip ?? box)
                 : row.Clip;
-            bool remove = c.Name == "RemoveButton";
+            bool removes = c.Name == "RemoveButton";
             parts.Add(c with
             {
                 Name = $"{row.Name}-{c.Name}",
                 Bounds = c.Bounds with { X = c.Bounds.X + box.X, Y = c.Bounds.Y + box.Y },
                 Clip = clip,
-                Action = remove ? "meitou:job-remove" : c.Action,
+                Action = removes ? "meitou:job-remove" : c.Action,
                 Argument = row.Argument,
-                Pickable = remove,
+                Pickable = removes,
                 Properties = Dimmed(c.Properties, dimmed),
             });
         }
 
         if (reach is { } current)
         {
-            var bounds = new UiRect(box.X + box.Width - 30f - reachReserve, box.Y, reachWidth, Math.Max(0f, box.Height - 1f));
+            var bounds = new UiRect(box.X + box.Width - remove - reachReserve, box.Y, reachWidth, Math.Max(0f, box.Height - 1f));
             var properties = new Dictionary<string, string>(UiTooltips.TextProperties(SquadAiTab.JobHaulReachTip(current)), StringComparer.Ordinal)
             {
                 ["TextAlign"] = "Center",

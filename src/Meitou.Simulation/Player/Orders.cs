@@ -437,7 +437,7 @@ public static class Orders
                     // The jobs switch or every job off: decided again.
                     if ((set.Order & (CharacterOrders.Jobs | CharacterOrders.AllJobsOff)) != 0) DecisionSystem.Request(cold);
                     // Sneak off stands one staying low (setStandingOrder 4).
-                    if ((set.Order & CharacterOrders.Sneak) != 0 && !on.Value && cold.Medical is { } low) low.StayingLow = false;
+                    if ((set.Order & CharacterOrders.Sneak) != 0 && !on.Value) StandUp(world, slot, cold);
                     // Turning Hold on holds where the character stands (setStandingOrder 12: hold point = position).
                     if ((set.Order & CharacterOrders.Hold) != 0) cold.HoldPoint = on.Value ? table.Next[slot].Position : null;
                 }
@@ -465,7 +465,7 @@ public static class Orders
                     // groups it with the rest of the selection.
                     if (cold.Medical is { StayingLow: true, Crawling: false } low && low.Prone)
                     {
-                        low.StayingLow = false;
+                        StandUp(world, slot, cold);
                         if (mode == SpeedMode.Group) cold.SpeedGroup = GroupKey(seat, ref group);
                         continue;
                     }
@@ -493,6 +493,15 @@ public static class Orders
                         staying.StandingUp = true;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Stands one staying low up on a standing order (<see cref="Combat.BodyOrders.StandByOrder"/>).
+    /// </summary>
+    static void StandUp(World world, int slot, CharacterCold cold)
+    {
+        if (world.SystemOf<Combat.CombatSystem>() is { } combat) combat.BodyOrders.StandByOrder(world, slot, cold);
+        else if (cold.Medical is { } medical) medical.StayingLow = false;
     }
 
     /// <summary>

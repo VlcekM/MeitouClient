@@ -216,6 +216,18 @@ public sealed record MachineData
             : InventoryTakes(ItemTypeLimit, type);
 
     /// <summary>
+    /// <see cref="TakesByHand(string, FcsRecordType)"/> of a building read from its record alone: a town's container, which is no machine, or a
+    /// building the interface shows.
+    /// </summary>
+    public static bool TakesByHand(GameDatabase db, GameRecord building, string item, FcsRecordType type)
+    {
+        var limits = Limits(db, building);
+        return limits.Count > 0
+            ? limits.Any(r => r.TargetStringId == item)
+            : InventoryTakes((FcsRecordType)building.GetInt("itemtype limit", (int)FcsRecordType.Item), type);
+    }
+
+    /// <summary>
     /// Whether a building's inventory section takes an item of <paramref name="type"/> (<c>FUN_14074ad80</c>, <b>Verified</b>): its section is type 7
     /// "any" unless the building's <c>itemtype limit</c> is WEAPON (<c>FUN_140554530</c>; Meitou reads that as the item being a weapon).
     /// </summary>

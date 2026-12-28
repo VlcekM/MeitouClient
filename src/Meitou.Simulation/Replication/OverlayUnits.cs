@@ -70,15 +70,18 @@ internal static class OverlayUnits
     static CharacterUnit[] SeatMembers() =>
     [
         CharacterUnit.Value("ShackleLevel", static c => c.ShackleLevel, static (c, v) => c.ShackleLevel = v, static c => c.ShackleLevel == 0),
-        CharacterUnit.Value("ClosedSlots", static c => c.ClosedSlots, static (c, v) => c.ClosedSlots = v, static c => c.ClosedSlots.Count == 0),
-        CharacterUnit.Value("HiddenSlots", static c => c.HiddenSlots, static (c, v) => c.HiddenSlots = v, static c => c.HiddenSlots.Count == 0),
+        CharacterUnit.Value("ClosedSlots", static c => c.ClosedSlots, static (c, v) => c.ClosedSlots = v, static c => c.ClosedSlots.Count == 0,
+            static (a, b) => ReferenceEquals(a.ClosedSlots, b.ClosedSlots)),
+        CharacterUnit.Value("HiddenSlots", static c => c.HiddenSlots, static (c, v) => c.HiddenSlots = v, static c => c.HiddenSlots.Count == 0,
+            static (a, b) => ReferenceEquals(a.HiddenSlots, b.HiddenSlots)),
         CharacterUnit.Value("HeadgearHair", static c => c.HeadgearHair, static (c, v) => c.HeadgearHair = v,
             static c => c.HeadgearHair == HeadgearHairMode.Default),
         CharacterUnit.Reference("ItemGrid", static c => c.ItemGrid, static (c, v) => c.ItemGrid = v),
         CharacterUnit.Value("StealthKoChance", static c => c.StealthKoChance, static (c, v) => c.StealthKoChance = v,
             static c => c.StealthKoChance is null),
         CharacterUnit.Value("KidnapChance", static c => c.KidnapChance, static (c, v) => c.KidnapChance = v, static c => c.KidnapChance is null),
-        CharacterUnit.Value("Activity", static c => c.Activity, static (c, v) => c.Activity = v, static c => c.Activity is null),
+        CharacterUnit.Value("Activity", static c => c.Activity, static (c, v) => c.Activity = v, static c => c.Activity is null,
+            static (a, b) => ReferenceEquals(a.Activity, b.Activity)),
     ];
 
     /// <summary>
@@ -94,21 +97,44 @@ internal static class OverlayUnits
     /// </summary>
     static CharacterUnit[] DetailMembers() =>
     [
-        CharacterUnit.Value("Path", static c => c.Path, static (c, v) => c.Path = v, static c => c.Path.Count == 0),
+        CharacterUnit.Value("Path", static c => c.Path, static (c, v) => c.Path = v, static c => c.Path.Count == 0,
+            static (a, b) => ReferenceEquals(a.Path, b.Path)),
         CharacterUnit.Value("PathExact", static c => c.PathExact, static (c, v) => c.PathExact = v, static c => c.PathExact == int.MaxValue),
         ElementUnits.Of("Bounties", static c => c.Bounties, static (c, v) => c.Bounties = v),
-        CharacterUnit.Value("Disguise", static c => c.Disguise, static (c, v) => c.Disguise = v, static c => c.Disguise is null),
-        CharacterUnit.Value("Status", static c => c.Status, static (c, v) => c.Status = v, static c => c.Status is null),
+        CharacterUnit.Value("Disguise", static c => c.Disguise, static (c, v) => c.Disguise = v, static c => c.Disguise is null, SameDisguise),
+        CharacterUnit.Value("Status", static c => c.Status, static (c, v) => c.Status = v, static c => c.Status is null,
+            static (a, b) => a.Status == b.Status),
         ElementUnits.Of("AllSkills", static c => c.AllSkills, static (c, v) => c.AllSkills = v),
         ElementUnits.Of("StoredSkills", static c => c.StoredSkills, static (c, v) => c.StoredSkills = v),
         CharacterUnit.Value("SkillXpMultipliers", static c => c.SkillXpMultipliers, static (c, v) => c.SkillXpMultipliers = v,
-            static c => c.SkillXpMultipliers.Count == 0),
+            static c => c.SkillXpMultipliers.Count == 0, static (a, b) => ReferenceEquals(a.SkillXpMultipliers, b.SkillXpMultipliers)),
         ElementUnits.Of("HealthParts", static c => c.HealthParts, static (c, v) => c.HealthParts = v, patchRows: true),
-        CharacterUnit.Value("Meters", static c => c.Meters, static (c, v) => c.Meters = v, static c => c.Meters.Count == 0),
-        CharacterUnit.Value("ModSkills", static c => c.ModSkills, static (c, v) => c.ModSkills = v, static c => c.ModSkills.Count == 0),
-        CharacterUnit.Value("Effects", static c => c.Effects, static (c, v) => c.Effects = v, static c => c.Effects.Count == 0),
-        CharacterUnit.Value("RangedLine", static c => c.RangedLine, static (c, v) => c.RangedLine = v, static c => c.RangedLine is null),
+        CharacterUnit.Value("Meters", static c => c.Meters, static (c, v) => c.Meters = v, static c => c.Meters.Count == 0,
+            static (a, b) => ReferenceEquals(a.Meters, b.Meters)),
+        CharacterUnit.Value("ModSkills", static c => c.ModSkills, static (c, v) => c.ModSkills = v, static c => c.ModSkills.Count == 0,
+            static (a, b) => ReferenceEquals(a.ModSkills, b.ModSkills)),
+        CharacterUnit.Value("Effects", static c => c.Effects, static (c, v) => c.Effects = v, static c => c.Effects.Count == 0,
+            static (a, b) => ReferenceEquals(a.Effects, b.Effects)),
+        CharacterUnit.Value("RangedLine", static c => c.RangedLine, static (c, v) => c.RangedLine = v, static c => c.RangedLine is null,
+            SameRangedLine),
         CharacterUnit.Value("BedRecoveryRate", static c => c.BedRecoveryRate, static (c, v) => c.BedRecoveryRate = v,
             static c => c.BedRecoveryRate is null),
     ];
+
+    /// <summary>
+    /// Bit-exact equality for <see cref="CharacterSnapshot.Disguise"/> (distinguishing -0f from +0f).
+    /// </summary>
+    static bool SameDisguise(CharacterSnapshot a, CharacterSnapshot b) =>
+        a.Disguise == b.Disguise
+        && (a.Disguise is not { } da
+            || BitConverter.SingleToInt32Bits(da.Level) == BitConverter.SingleToInt32Bits(b.Disguise!.Value.Level)
+            && BitConverter.SingleToInt32Bits(da.Blown) == BitConverter.SingleToInt32Bits(b.Disguise.Value.Blown));
+
+    /// <summary>
+    /// Bit-exact equality for <see cref="CharacterSnapshot.RangedLine"/> (distinguishing -0f from +0f).
+    /// </summary>
+    static bool SameRangedLine(CharacterSnapshot a, CharacterSnapshot b) =>
+        a.RangedLine == b.RangedLine
+        && (a.RangedLine is not { } ra
+            || BitConverter.SingleToInt32Bits(ra.ReloadLeft) == BitConverter.SingleToInt32Bits(b.RangedLine!.Value.ReloadLeft));
 }

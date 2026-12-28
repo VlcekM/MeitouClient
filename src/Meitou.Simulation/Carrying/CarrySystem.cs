@@ -355,9 +355,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     float ArrivalReach(World world, in CharacterHot walker, CharacterCold body) => ReachOf(world, body, Stopped(walker));
 
     /// <summary>
-    /// Whether the walker at <paramref name="walker"/> follows no path (the original's not moving of its arrival tests).
+    /// Whether the walker at <paramref name="walker"/> is no longer on its way (the original's not moving of its arrival tests).
     /// </summary>
-    static bool Stopped(in CharacterHot walker) => (walker.Flags & (ushort)MoveFlags.AnyPath) == 0;
+    static bool Stopped(in CharacterHot walker) => (walker.Flags & (ushort)MoveFlags.OnItsWay) == 0;
 
     /// <summary>
     /// How near a looter must come to the character it loots or opens: <see cref="ArrivalReach"/>; for one of the player's own standing in a cage, at
@@ -998,7 +998,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         bool provisional = (n.Flags & (ushort)MoveFlags.HasPath) != 0 && cold.PathExact < cold.Path.Length;
         if (!provisional) return false;
 
-        var end = cold.PathExact > 0 ? cold.Path[cold.PathExact - 1] : n.Position;
+        var end = MovementSystem.PathEnd(cold, n);
         return Vector2.Distance(new Vector2(end.X, end.Z), n.Goal) > reach;
     }
 
@@ -1080,14 +1080,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (task == CharacterTask.PutDown && world.Characters.TryResolveNext(cold.Carrying, out int body))
             Unlink(world, slot, body, drop: false);
         if (task == CharacterTask.Loot) CloseHeldWindow(world, slot, cold);
-        if (task == CharacterTask.StealthKo && cold.KnockoutMissed
-            && world.Characters.TryResolveNext(cold.CarryTarget, out int koTarget)
-            && world.Characters.Cold(koTarget) is { Medical.Incapacitated: false } victim && CanBeSwungAt(victim))
-            Missed(world, slot, koTarget, world.Characters.IdOf(slot), cold.CarryTarget);
         cold.CarryTarget = CharacterId.None;
         cold.LiftTime = -1;
-        cold.KnockoutExtra = 0;
-        cold.KnockoutMissed = false;
         cold.LootFlags = LootStart.None;
         cold.AdminLift = false;
         cold.ConsentedLift = false;
@@ -1111,8 +1105,6 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         n.TaskTime = 0;
         cold.CarryTarget = target;
         cold.LiftTime = -1;
-        cold.KnockoutExtra = 0;
-        cold.KnockoutMissed = false;
         cold.PathFailed = false;   // a failure from before is not this walk's (LiftWalkFails, LootWalkFails)
         cold.Kidnapping = false;
         cold.Snatching = false;
@@ -1143,8 +1135,6 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var cold = world.Characters.Cold(slot)!;
         cold.CarryTarget = CharacterId.None;
         cold.LiftTime = -1;
-        cold.KnockoutExtra = 0;
-        cold.KnockoutMissed = false;
         cold.LootFlags = LootStart.None;
     }
     #endregion
@@ -1161,7 +1151,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var next = table.Next;
         float dt = world.TickSeconds;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.TaskSlots(CharacterTask.PickUp, CharacterTask.Loot))
         {
             ref var n = ref next[i];
             if (!n.Alive || n.Task is not ((byte)CharacterTask.PickUp or (byte)CharacterTask.Loot)) continue;
@@ -1291,7 +1281,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// involving a player-faction character must be mutual; a one-sided link on a player character is stale and dropped instead of teleporting it
     /// (#1300).
     /// </summary>
-    void RestoreSavedLinks(World world)
+    internal void RestoreSavedLinks(World world)
     {
         var table = world.Characters;
         var arrivals = (table.Spawns, world.Offline.Changes);

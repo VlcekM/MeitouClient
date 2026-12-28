@@ -51,7 +51,7 @@ sealed class TitleMenu(PlayerInterface player)
     internal static readonly (string Widget, string Caption)[] TitleCaptions =
     [
         ("ContinueButton", "Continue"), ("NewGameButton", "New game"), ("LoadGameButton", "Load game"), ("ImportGameButton", "Import game"),
-        (Multiplayer.MultiplayerLayouts.TitleButton, "Multiplayer (experimental)"), ("OptionsButton", "Options"),
+        (Multiplayer.MultiplayerLayouts.TitleButton, "Multiplayer (experimental)"), ("ReplaysButton", "Replays"), ("OptionsButton", "Options"),
         ("ExtrasButton", "Extras"), ("CreditsButton", "Credits"), ("ExitButton", "Exit"),
     ];
 
@@ -60,8 +60,8 @@ sealed class TitleMenu(PlayerInterface player)
     /// </summary>
     internal static readonly (string Widget, string Caption)[] MenuCaptions =
     [
-        ("NewGameButton", "New game"), ("SaveGameButton", "Save game"), ("LoadGameButton", "Load game"), ("OptionsButton", "Options"),
-        ("ExitGameButton", "Exit"), ("ResumeButton", "Resume"),
+        ("NewGameButton", "New game"), ("SaveGameButton", "Save game"), ("LoadGameButton", "Load game"), ("ReplaysButton", "Replays"),
+        ("OptionsButton", "Options"), ("ExitGameButton", "Exit"), ("ResumeButton", "Resume"),
     ];
 
     /// <summary>
@@ -73,6 +73,7 @@ sealed class TitleMenu(PlayerInterface player)
         ("NewGameButton", "NEW GAME", new(108, 88, 33, 37)), ("LoadGameButton", "LOAD GAME", new(222, 90, 32, 23)),
         ("ImportGameButton", "IMPORT GAME", new(73, 88, 32, 32)),   // pic_PointerPickupItem
         (Multiplayer.MultiplayerLayouts.TitleButton, "MULTIPLAYER (EXPERIMENTAL)", new(165, 0, 31, 36)),
+        ("ReplaysButton", "REPLAYS", new(80, 120, 38, 32)),
         ("OptionsButton", "OPTIONS", new(146, 88, 34, 37)), ("ExtrasButton", "EXTRAS", new(108, 88, 33, 37)),
         ("CreditsButton", "CREDITS", new(49, 0, 44, 36)),
         ("ExitButton", "EXIT", new(202, 126, 30, 36)),
@@ -418,7 +419,7 @@ sealed class TitleMenu(PlayerInterface player)
             SaveSlotInfo? info = null;
             try
             {
-                info = SaveCatalog.ReadInfo(slot);
+                info = SaveCatalog.ReadInfo(slot, Multiplayer.PlayerKeyFile.KnownIdentity);
             }
             catch (Exception e) when (SaveCatalog.IsReadError(e))
             {

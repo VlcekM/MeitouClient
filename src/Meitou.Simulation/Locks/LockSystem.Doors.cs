@@ -119,7 +119,7 @@ public sealed partial class LockSystem
                     var doors = PlayerDoors(world, toggle.Building, faction);
                     if (doors.Count == 0 && Construction.TownLookup.HeldGateTown(world, toggle.Building, faction) is { } town)
                         doors = PlayerDoors(world, toggle.Building, town.Owner);
-                    if (doors.Count == 0) break;
+                    if (doors.Count == 0 || world.Offline.Frozen(doors[0].Owner)) break;
 
                     // Meitou: a door still moving counts by where it is heading and turns back (the original's open and close act only from closed /
                     // open, so a slow gate ignored the button for seconds).
@@ -133,6 +133,7 @@ public sealed partial class LockSystem
                             continue;
                         }
 
+                        d.ShutBehind = ShutBehind.None;   // opened on purpose: it stays open
                         if (d.Lock is { EffectivelyLocked: true } l)
                         {
                             l.Locked = false;
@@ -457,19 +458,20 @@ public sealed partial class LockSystem
         // Task_OpenDoor's start clears the owner's house flag whatever the door's state (FUN_140337000, Verified); its update then fails at a lock.
         NoteDoorOpened(world, door, c.Faction);
         if (open) return;
-        if (door.Lock is { EffectivelyLocked: true } lockState)
+        bool locked = door.Lock is { EffectivelyLocked: true };
+        if (locked && !world.Players.InnRentals.MayPassDoor(world, door, c.Faction))
         {
-            if (world.Players.InnRentals.MayPassDoor(world, door, c.Faction))
-            {
-                door.WantsLock = true;
-                lockState.Locked = false;
-                world.Fixtures.Touch(door);
-                FixtureRegistry.OpenDoor(door);
-                if (world.Fixtures.DoorSpotOf(door) is { } spot) _closeBehind.NoteLocked(world, door, spot, s);
-            }
-            else if (c.IsPlayer) Say(world, c, "It's locked.");
+            if (c.IsPlayer) Say(world, c, "It's locked.");
+            return;
         }
-        else FixtureRegistry.OpenDoor(door);
+
+        if (locked || world.Offline.Frozen(door.Owner))
+        {
+            world.Fixtures.LetPass(door);
+            if (world.Fixtures.DoorSpotOf(door) is { } spot) _closeBehind.NotePassing(world, door, spot, s);
+        }
+
+        FixtureRegistry.OpenDoor(door);
     }
 
     /// <summary>
@@ -494,7 +496,7 @@ public sealed partial class LockSystem
     void Doors(World world)
     {
         SyncPlayerBuildings(world);
-        world.Fixtures.StepDoors(world.TickSeconds, world.Offline, world);
+        world.Fixtures.StepDoors(world.TickSeconds);
         HoldAtLeaves(world);
         DoorWalkers(world);
         if (world.Tick % WalkerEveryTicks == 0) OpenForWalkers(world);
@@ -592,9 +594,9 @@ public sealed partial class LockSystem
         /// </summary>
         public int OpenerSlot;
         /// <summary>
-        /// Whether a locked inn door was unlocked for a tenant and must close (and re-lock) behind it.
+        /// Whether the door shuts behind the walker that opened it: a locked door opened for an inn tenant, or any door of a frozen base.
         /// </summary>
-        public bool RelockBehind;
+        public bool ShutsBehind;
         /// <summary>
         /// The walkers whose next path leg crosses the door while it is locked (null: none).
         /// </summary>
@@ -657,8 +659,7 @@ public sealed partial class LockSystem
     {
         if (f.OpenForEntry) return;
 
-        bool frozen = world.Offline.Frozen(f.Owner);
-        if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || world.Fixtures.DoorSpotOf(f) is not { } spot) return;
+        if (world.Fixtures.DoorSpotOf(f) is not { } spot) return;
 
         var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };
         world.Grid.Query(spot.Centre.X, spot.Centre.Z, OpenReach + spot.HalfWidth, ref scan, ScanWalker);
@@ -666,12 +667,20 @@ public sealed partial class LockSystem
         if (scan.Opened)
         {
             NoteDoorOpened(world, f, scan.OpenerFaction);
-            if (scan.RelockBehind) _closeBehind.NoteLocked(world, f, spot, scan.OpenerSlot);
+            if (scan.ShutsBehind) _closeBehind.NotePassing(world, f, spot, scan.OpenerSlot);
             else _closeBehind.Note(world, f, spot, scan.OpenerSlot);
         }
 
         if (scan.Stopped is { } stopped) AtLockedDoor(world, f, stopped);
     }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> may go through a door of a base frozen for its owner's absence: an inn tenant both ways,
+    /// anyone else only out of the building it stands in, so nobody is shut in a house until the owner comes back (engine choice). A gate has no
+    /// inside, so it lets only tenants through.
+    /// </summary>
+    internal static bool PassesFrozen(World world, Fixture door, int slot, CharacterCold c) =>
+        world.Players.InnRentals.MayPassDoor(world, door, c.Faction) || world.Sight.BuildingOf(slot) == door.Building;
 
     /// <summary>
     /// Checks a nearby walker against the leaf. The opening rows 72 and 74 share the same repertoire (0x41), which excludes animals.
@@ -689,13 +698,13 @@ public sealed partial class LockSystem
         float away = FromLeaf(n.Position, s.Spot);
         if (away > OpenReach || !TaskStart.Eligible(s.World, c, TaskType.OpenDoor)) return;
 
-        bool innTenant = s.World.Players.InnRentals.MayPassDoor(s.World, s.Door, c.Faction);
-        if (s.World.Offline.Frozen(s.Door.Owner) && !innTenant) return;
+        bool frozen = s.World.Offline.Frozen(s.Door.Owner);
+        bool passes = frozen ? PassesFrozen(s.World, s.Door, slot, c) : s.World.Players.InnRentals.MayPassDoor(s.World, s.Door, c.Faction);
+        if (frozen && !passes) return;
 
         // Task_OpenDoor fails at a locked door for anyone, the owner too (docs/game/locks.md "Doors").
-        var lockState = s.Door.Lock;
-        bool locked = lockState is { EffectivelyLocked: true };
-        if (locked && !innTenant)
+        bool locked = s.Door.Lock is { EffectivelyLocked: true };
+        if (locked && !passes)
         {
             if (away > LockedReach || !Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 1)) return;
 
@@ -705,15 +714,10 @@ public sealed partial class LockSystem
 
         if (!Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 2)) return;
 
-        if (locked)
-        {
-            s.Door.WantsLock = true;
-            lockState!.Locked = false;
-            s.World.Fixtures.Touch(s.Door);
-        }
+        if (locked || frozen) s.World.Fixtures.LetPass(s.Door);
 
         s.Opened = FixtureRegistry.OpenDoor(s.Door) || s.Door.Motion == DoorMotion.Opening;
-        if (s.Opened) (s.OpenerFaction, s.OpenerSlot, s.RelockBehind) = (c.Faction, slot, locked);
+        if (s.Opened) (s.OpenerFaction, s.OpenerSlot, s.ShutsBehind) = (c.Faction, slot, locked || frozen);
     }
 
     /// <summary>
@@ -971,7 +975,7 @@ public sealed partial class LockSystem
     /// Whether one of the next <paramref name="legs"/> legs of a path (from the walker to its next point, then on) crosses the leaf's plane within
     /// its width plus <see cref="DoorSlack"/>, in X/Z.
     /// </summary>
-    static bool Crosses(Vector3 at, Vector3[] path, int cursor, DoorSpot door, int legs)
+    internal static bool Crosses(Vector3 at, Vector3[] path, int cursor, DoorSpot door, int legs)
     {
         var c = new Vector2(door.Centre.X, door.Centre.Z);
         var normal = new Vector2(door.Normal.X, door.Normal.Z);

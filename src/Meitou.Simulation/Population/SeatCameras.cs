@@ -94,6 +94,11 @@ sealed class SeatCameras
     public bool InView(ZoneCoordinate zone) => _viewZones.Contains(zone);
 
     /// <summary>
+    /// Freeze the current camera exclusions for sector builds on the population worker.
+    /// </summary>
+    internal HashSet<ZoneCoordinate> CopyViewZones() => new(_viewZones);
+
+    /// <summary>
     /// Adds the 3 x 3 block round each counting camera but seat <paramref name="exceptSeat"/>'s to <paramref name="zones"/>, each block centred as the
     /// original's is (it moves once its camera strays <see cref="ZoneActivation.RecentreDistance"/> from the centre).
     /// </summary>

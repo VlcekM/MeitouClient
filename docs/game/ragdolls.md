@@ -32,7 +32,7 @@ the file allows).
   (`param_3` x `DAT_14167e8d8`) is on the scaled dt.
 - Meitou: Bepu does not check its inputs, and one body with a NaN or infinite pose, velocity or inverse inertia corrupts its memory (a later step crashes
   in the island sleeper or the tree refit; **Verified** by a stress run of Bepu 2.4.0). `RagdollSystem.DropUnfinite` checks every body just before and just
-  after each step and removes a ragdoll with such a body that tick (logged once per character); a step makes bounds only at the start of the next, so
+  after each step (a frozen one only once until something moves it: a step leaves it as it is) and removes a ragdoll with such a body that tick (logged once per character); a step makes bounds only at the start of the next, so
   that is before any are made from it. A file shape of zero size (no finite inertia) is simulated as a sphere of the body's reach, at least 0.05.
 
 ## Collision groups
@@ -187,7 +187,10 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
 - Standing (not WHOLE): crippled (vfunc 0x360) gives 2; otherwise 1 is kept, anything else becomes 0, and 1 becomes 0
   too while `_isLiterallyUnderMeleeAttackRightNowForSure` (`+0x2b0`). So the forced crawl ends a voluntary one.
 - Standing orders: run, jog, walk, group speed (0, 1, 2, 16) on a posture-1 uncrippled character set 0 instead (the speed arrows do not step while anyone selected is in posture 1, **Verified** `FUN_1407f3a20`, [ui-screens](ui-screens.md)); stealth
-  off (4) sets 0 and ends sneaking. A theft witness (`ImStealingDoYouNotice`) in posture 1 or 3 gets 0.
+  off (4) sets 0 and ends sneaking. The setter writes the posture at once and only pushes 65 with the clear flag (**Verified** `FUN_1405caa50`,
+  `FUN_1405c7e20`): 65 starts at the character's next AI update (`FUN_1405d00b0`, on its periodic turn), and a player order given before that clears
+  the queue, so the character goes off with no get-up clip and no hold (**Observed**, video in #3877: upright within 0.2 s). Meitou:
+  `BodyOrders.StandByOrder`, `CharacterCold.GetUpWait`. A theft witness (`ImStealingDoYouNotice`) in posture 1 or 3 gets 0.
 - Effects are those of posture ≠ 0: grounded clips, prone techniques only, stealth ×2, sight ×0.5, target-score terms; the crippled task repertoire 0x40, which the
   posture setter `FUN_1405c7e20` sets for posture 1 and 2 only (**Verified**; [planner](ai-tasks.md#planner)); run
   speed S = 7 (5 with a leg down, [pathfinding](pathfinding.md#speed-and-orders)).
@@ -322,7 +325,9 @@ pose exists only as pinned kinematic bones.
   holds the tail), `flesh_insect.phs`, `cage_beast.phs` and `hu_m_ragdoll_nolimits.phs` one actor each, `beakthing.phs` five; `hu_m_ragdoll`'s has both -1.
 - **Verified** (decompile of AnimationClass slot 10 `FUN_1405b9a10`): the ragdoll object (`FUN_1407e4ed0`) is made only when the character has none and deleted only when its
   part mask becomes 0; a carry request or a set-down adds or removes a bit while the body stays a ragdoll, so the world side stays where the ragdoll began and a carried
-  skimmer's tail stays behind there.
+  skimmer's tail stays behind there. **Observed** (original 1.0.68, #4008's save, a carried cage beast, whose `Bip01 Tail2` is joined to the world): where the carry began it
+  hangs limp and still; walked away from there, it thrashes without end in the arms of a carrier who stands still. A carried Garru (`pack_beast.phs`, no such joint) walked away
+  hangs limp and still. Meitou does the same with the cage beast.
 - Meitou (`RagdollDefinition.WorldJoints`, `RagdollSystem.SideOf`): the world side is a kinematic body with no shape at the character's placement (position and turn) when the
   ragdoll came into the scene, raised with the body by the start lift; it stays through mask changes, freezing and carrying until the ragdoll leaves the scene.
   **Observed** (#1705's save headless with ragdolls, a skimmer knocked out where it slept on a slope): without the joint the free tail started under the ground and its two

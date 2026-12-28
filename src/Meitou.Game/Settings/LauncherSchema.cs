@@ -88,7 +88,7 @@ static class LauncherSchema
             ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 5 },   // anti-aliasing at DLSS
             Renderer = VulkanRenderer,
         },
-        Graphics(WorldFrame.FsrVersionSlider, 0, UpscaleOptions.FsrVersions.Length - 1, 1, 2) with   // at FSR 3.1, the options' default
+        Graphics(WorldFrame.FsrVersionSlider, 0, UpscaleOptions.FsrVersions.Length - 1, 1, 0) with   // at Auto, the options' default
         {
             Labels = [.. UpscaleOptions.FsrVersions.Select(f => f.Name)],
             ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 4 },   // anti-aliasing at FSR
@@ -357,6 +357,11 @@ static class LauncherSchema
         yield return Switch(WorldFrame.TracedGrassSwitch, "Off", "On", true) with { ShownWhen = SunTraced() };
         yield return Switch(WorldFrame.GrassCoverSwitch, "Off", "Meitou: on", true);
         yield return Switch(WorldFrame.NearTreeFadeSwitch, "Off", "Meitou: on", true);
+        yield return Switch(WorldFrame.ImpostorVegetationSwitch, "Off", "On", true);
+        yield return Switch(WorldFrame.ImpostorRocksSwitch, "Off", "On", true);
+        yield return Switch(WorldFrame.ImpostorRuinsSwitch, "Off", "On", true);
+        yield return Switch(WorldFrame.ImpostorDebrisSwitch, "Off", "On", true);
+        yield return Switch(WorldFrame.ImpostorResourcesSwitch, "Off", "On", true);
         yield return Switch(WorldFrame.WetWorldSwitch, "Off", "On", true);
         // An optional effect, in neither look: plain Off / On (Toggle.Optional).
         yield return Switch(WorldFrame.BloomSwitch, "Off", "On", false);
@@ -412,7 +417,7 @@ static class LauncherSchema
     ];
 
     /// <summary>
-    /// HDR output (docs/render-post.md "HDR output"): the switch, read at start-up, and the picture's white and the display's peak in nits.
+    /// HDR output (docs/render-post.md "HDR output"): the switch (followed while the game runs) and the picture's white and the display's peak in nits.
     /// </summary>
     static SettingDescription[] HdrSettings(UserConfig defaults) =>
     [

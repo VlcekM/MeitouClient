@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Rendering.Upscalers;
 using Meitou.Game.Settings;
 using Meitou.Threading;
 #if MEITOU_METAL
@@ -18,10 +19,11 @@ static class HardwareProbe
 {
     /// <summary>
     /// What was found and the preset for it; <see cref="Summary"/> is the line the launcher shows. <see cref="Software"/>: the device is a software
-    /// renderer (the CPU draws, docs/renderer-native.md "Which GPU"). <see cref="DlssFrameGeneration"/>: <see cref="RunsDlssFrameGeneration"/>.
+    /// renderer (the CPU draws, docs/renderer-native.md "Which GPU"). <see cref="DlssFrameGeneration"/>: <see cref="RunsDlssFrameGeneration"/>;
+    /// <see cref="Fsr4FrameGeneration"/>: <see cref="RunsFsr4FrameGeneration"/>.
     /// </summary>
     public sealed record Report(string Preset, string Summary, string Gpu, bool Integrated, long VideoMemoryMb,
-        long MemoryMb, int Cores, string? Problem, bool Software = false, bool DlssFrameGeneration = false);
+        long MemoryMb, int Cores, string? Problem, bool Software = false, bool DlssFrameGeneration = false, bool Fsr4FrameGeneration = false);
 
     /// <summary>
     /// The preset for the hardware. A judgement, not measured, but for the classes the tiers are meant for (<see cref="QualityTiers.LowPreset"/>):
@@ -124,6 +126,24 @@ static class HardwareProbe
     }
 
     /// <summary>
+    /// Whether <paramref name="device"/> can run FSR 4 ML frame generation (docs/render-post.md "FSR 4 frame generation"): an AMD GPU with the
+    /// required Vulkan features enabled and a 4.x ML provider offered by the library.
+    /// </summary>
+    static bool RunsFsr4FrameGeneration(VulkanDevice device)
+    {
+        if (device.IsSoftware || !device.HasFsr4FrameGenerationFeatures) return false;
+
+        try
+        {
+            return FrameGeneration.TryLoadMl(device, out _, out _, out _);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// A Radeon's tier by its model ("AMD Radeon RX 460 Graphics"), matching the classes the tiers are meant for; null for any other name (the
     /// video memory decides).
     /// </summary>
@@ -173,7 +193,7 @@ static class HardwareProbe
         bool integrated = appleSilicon;
         long videoMemoryMb = appleSilicon ? memoryMb : 0;
         string? problem = null;
-        bool software = false;
+        bool software = false, fsr4FrameGeneration = false;
         try
         {
             var options = new VulkanDeviceOptions { Validation = false, Gpu = GpuChoice.Asked(null, UserConfig.Load(readOnly: true).Gpu) };
@@ -182,6 +202,7 @@ static class HardwareProbe
             software = device.IsSoftware;
             integrated = device.IsIntegrated;
             videoMemoryMb = (long)(device.DeviceLocalBytes() >> 20);
+            fsr4FrameGeneration = RunsFsr4FrameGeneration(device);
         }
         catch (Exception e)
         {
@@ -199,7 +220,8 @@ static class HardwareProbe
             : integrated ? $"{gpu} (integrated)"
             : $"{gpu} ({videoMemoryMb / 1024.0:0.#} GB video memory)";
         string summary = $"{what}, {memoryMb / 1024.0:0.#} GB memory, {cores} threads: {preset}";
-        return new(preset, summary, gpu, integrated, videoMemoryMb, memoryMb, cores, problem, software, RunsDlssFrameGeneration(gpu));
+        return new(preset, summary, gpu, integrated, videoMemoryMb, memoryMb, cores, problem, software, RunsDlssFrameGeneration(gpu),
+            fsr4FrameGeneration);
     }
 
     /// <summary>

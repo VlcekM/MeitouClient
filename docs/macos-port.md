@@ -21,7 +21,7 @@ How the window of both starts, goes full screen and stays responsive: [The windo
   is Vulkan only.
 - For Vulkan: `brew install molten-vk vulkan-loader`; export `DYLD_LIBRARY_PATH` to the loader folder (`/usr/local/lib` on Intel, `/opt/homebrew/lib` on
   Apple silicon; dlopen's default path lacks it). SIP-restricted launchers such as `nohup` strip that variable.
-- Without the loader or a driver the game logs how to install both and exits with code 1 (`MoltenVkMissingException`). `RequireMacLoader` looks for
+- Without the loader or a driver the game logs how to install both and exits with code 1 (`MoltenVkMissingException`). `RequireLoader` looks for
   the loader before GLFW's window or a headless device. **Verified** with each hidden: a loader without a driver (Homebrew's 1.4.363) offers no
   `VK_KHR_surface`, and without a window its `vkCreateInstance` answers `ErrorIncompatibleDriver`.
 - `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=1` is needed (lifts Metal's 16-sampler cap for regular descriptor sets).

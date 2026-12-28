@@ -122,6 +122,14 @@ drop-in replacement that runs original content and mods unchanged.
   switch is in the shared catalogue (`Enhancements`), so the Faithful look turns it off on both backends, unless it only saves work
   (`LookPresets.PerformanceSwitches`). `LauncherSchemaTests` fails on a setting placed on neither axis ([native-ui](docs/native-ui.md), "Quality").
 
+## Optional fixes
+
+- Never change intentional original behaviour or vanilla bugs unconditionally: verify whether the original game behaves the same way before
+  changing it, gate any divergence behind a `Fixes` setting (`WorldSwitch` / `UserConfig` with `Remaster: true` so Faithful turns it off),
+  and document both the original behaviour and the fix in [optional-fixes](docs/optional-fixes.md).
+- Reserve plain bug fixes (and plain "Fixed ..." changelog wording) for Meitou's own regressions against the original; in `CHANGELOG.md`,
+  describe optional fixes as optional settings so players know Faithful mode keeps the original behaviour.
+
 ## Player-facing text
 
 - Meitou's own texts go through `Loc.Tr` (placeholders `{1}`, never concatenation or `$"..."`) and need a translation in every built-in

@@ -124,9 +124,9 @@ internal sealed class NavMeshService : IDisposable
     Thread? _occupiedWorker;
 
     /// <summary>
-    /// The shared game data part of every cache stamp, computed once off the simulation thread.
+    /// The shared stamp for the builder, settings and game data, computed once off the simulation thread.
     /// </summary>
-    readonly Lazy<uint> _contentHash;
+    readonly Lazy<uint> _cacheStamp;
 
     /// <summary>
     /// Dedicated servers can use compatible older files until this worker replaces them.
@@ -179,7 +179,7 @@ internal sealed class NavMeshService : IDisposable
         Cache = cache ?? new NavMeshCache();
         _solver = new ZoneKeptSolver(Settings);
         _collisions = CollisionCache.For(install);
-        _contentHash = new Lazy<uint>(() => NavMeshCache.ContentHash(install, db, levels));
+        _cacheStamp = new Lazy<uint>(() => NavMeshCache.Stamp(Settings, NavMeshCache.ContentHash(install, db, levels)));
         _worker = StartWorker(occupiedOnly: false);
     }
 
@@ -194,23 +194,31 @@ internal sealed class NavMeshService : IDisposable
     public NavBuildSettings Settings { get; }
 
     /// <summary>
-    /// A loading screen covers the game (the host sets it): a zone's tiles are built on every core but one. Uncovered, on a quarter of them: the tile
-    /// builds run on the shared pool at normal priority and allocate gigabytes a zone, and on every core they starved the simulation and the render
-    /// thread for 100-200 ms frames.
+    /// A loading screen covers the game (the host sets it). In play, limit tile builds on the dedicated scheduler: using all cores starved the
+    /// simulation and the render thread for 100-200 ms frames.
     /// </summary>
     public bool Covered { get; set; } = true;
 
     /// <summary>
-    /// <see cref="Settings"/> with a quarter of the cores while not <see cref="Covered"/> and the settings leave the thread count to the build.
+    /// In play a build gets a quarter of the CPUs. A missing player mesh on a server can use a third, leaving room for the second build and
+    /// simulation. Under hybrid pinning only increase the share if the background CPUs have room for it.
     /// </summary>
-    NavBuildSettings BuildSettings
+    NavBuildSettings BuildSettings(ZoneCoordinate zone)
     {
-        get
-        {
-            if (Covered || Settings.Threads > 0) return Settings;
+        if (Covered || Settings.Threads > 0) return Settings;
 
-            return Settings with { Threads = Math.Max(1, Environment.ProcessorCount / 4) };
+        int cores = Environment.ProcessorCount;
+        int threads = Math.Max(1, cores / 4);
+        if (_queue.MissingPlayerMesh(zone, Walkability.World))
+        {
+            int boost = cores / 3;
+            if (Platform.LinuxAffinity.BackgroundCpuCount is { } available)
+                boost = Math.Min(boost, _queue.HasOtherRequests ? available / 2 : available - 1);
+
+            threads = Math.Max(threads, boost);
         }
+
+        return Settings with { Threads = threads };
     }
 
     /// <summary>
@@ -234,9 +242,9 @@ internal sealed class NavMeshService : IDisposable
     public event Action<NavZoneReady>? ZoneReady;
 
     /// <summary>
-    /// Enables older builder stamps before the first load. The refresh itself starts after the host has set up the world and ranked its zones.
+    /// Allows a stale shared stamp on initial loads. The refresh itself starts after the host has set up the world and ranked its zones.
     /// </summary>
-    public void EnableBackgroundRebuild() => _refresh ??= new NavCacheRefresh(this, _queue, _contentHash);
+    public void EnableBackgroundRebuild() => _refresh ??= new NavCacheRefresh(this, _queue, _cacheStamp);
 
     /// <summary>
     /// Queues a zone (once); the task completes when its mesh is published.
@@ -288,6 +296,11 @@ internal sealed class NavMeshService : IDisposable
     /// The zones those characters reach soon (<see cref="NavBuildQueue.Soon"/>).
     /// </summary>
     public IReadOnlyCollection<ZoneCoordinate> ReachedSoon => _queue.Soon;
+
+    /// <summary>
+    /// Whether a player is waiting for a queued or active zone load before they can move.
+    /// </summary>
+    public bool PlayersWaiting => _queue.PlayersWaiting(Walkability.World);
 
     /// <summary>
     /// Builds a zone again although its mesh is loaded (the buildings round it changed, <see cref="NavRuntimeBuildings"/>): the new mesh replaces the
@@ -447,12 +460,12 @@ internal sealed class NavMeshService : IDisposable
     {
         Platform.LinuxAffinity.PinCurrentToBackground();
         using var gatherer = CreateGatherer();
-        uint settingsHash = NavMeshCache.Stamp(Settings, _contentHash.Value);
+        uint stamp = _cacheStamp.Value;
         while (_queue.Take(Walkability, occupiedOnly) is { } zone)
         {
             try
             {
-                if (_pending.TryGetValue(zone, out var started)) ProcessZone(gatherer, settingsHash, zone, started);
+                if (_pending.TryGetValue(zone, out var started)) ProcessZone(gatherer, stamp, zone, started);
             }
             finally
             {
@@ -465,14 +478,14 @@ internal sealed class NavMeshService : IDisposable
     /// Loads <paramref name="zone"/> from cache or builds and caches it, publishes it under <see cref="_publishLock"/>, completes
     /// <paramref name="started"/> and queues a follow-up rebuild if its buildings changed mid-build.
     /// </summary>
-    void ProcessZone(ZoneGeometryGatherer gatherer, uint settingsHash, ZoneCoordinate zone, TaskCompletionSource<NavZoneReady> started)
+    void ProcessZone(ZoneGeometryGatherer gatherer, uint stamp, ZoneCoordinate zone, TaskCompletionSource<NavZoneReady> started)
     {
         var watch = Stopwatch.StartNew();
 
         try
         {
             int rebuildVersion = _rebuilds.GetValueOrDefault(zone);
-            var (mesh, origin) = LoadOrBuild(gatherer, settingsHash, zone);
+            var (mesh, origin) = LoadOrBuild(gatherer, stamp, zone);
 
             if (PublishZone(gatherer, zone, started, mesh) is not { } polygons) return;
 
@@ -525,12 +538,12 @@ internal sealed class NavMeshService : IDisposable
     /// The zone's mesh from the cache (not for a <see cref="RebuildFresh"/>), else gathered, built and saved to the cache, with where it came from;
     /// each step noted for <see cref="StepOf"/>.
     /// </summary>
-    (ZoneNavMesh Mesh, NavMeshOrigin Origin) LoadOrBuild(ZoneGeometryGatherer gatherer, uint settingsHash, ZoneCoordinate zone)
+    (ZoneNavMesh Mesh, NavMeshOrigin Origin) LoadOrBuild(ZoneGeometryGatherer gatherer, uint stamp, ZoneCoordinate zone)
     {
         uint hash = gatherer.BuildingHash(zone);
         bool fresh = _fresh.TryRemove(zone, out _);
-        var older = fresh || Walkability.World.Contains(zone) ? null : _refresh?.Older;
-        var cached = fresh ? null : Cache.TryLoad(zone.X, zone.Y, hash, settingsHash, older);
+        bool allowStale = _refresh is not null && !Walkability.World.Contains(zone);
+        var cached = fresh ? null : Cache.TryLoad(zone.X, zone.Y, hash, stamp, allowStale);
         if (cached is not null) return (cached, NavMeshOrigin.Cache);
 
         _queue.Enter(zone, NavBuildStep.Gathering);
@@ -542,7 +555,7 @@ internal sealed class NavMeshService : IDisposable
         _queue.Enter(zone, NavBuildStep.Saving);
         try
         {
-            Cache.Save(mesh, hash, settingsHash);
+            Cache.Save(mesh, hash, stamp);
         }
         catch (IOException)
         {
@@ -559,11 +572,12 @@ internal sealed class NavMeshService : IDisposable
     /// </summary>
     ZoneNavMesh BuildMesh(ZoneGeometryGatherer gatherer, ZoneGeometry geometry, ZoneCoordinate zone)
     {
+        var settings = BuildSettings(zone);
         if (_tileStates.Capacity == 0 || !_rebuilds.ContainsKey(zone))
-            return NavMeshPipeline.BuildZone(gatherer, geometry, BuildSettings, out _);
+            return NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _);
 
         var reuse = new NavTileReuse { Previous = _tileStates.Get(zone) };
-        var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, BuildSettings, out _, reuse);
+        var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _, reuse);
         if (reuse.Result is { } state) _tileStates.Put(zone, state);
 
         return mesh;

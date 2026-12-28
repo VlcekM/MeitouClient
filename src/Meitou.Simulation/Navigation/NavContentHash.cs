@@ -95,8 +95,8 @@ internal sealed class NavContentHash
     }
 
     /// <summary>
-    /// Every collision file (<c>.xml</c>) a record names, as the install resolves it (the file it finds, a mod's or the base game's), in one
-    /// order whatever the records' order; one that resolves to nothing by its record path.
+    /// Every collision file (<c>.xml</c>) a record names, as the install resolves it (the file it finds, a mod's or the base game's), and the cooked
+    /// file beside it, in one order whatever the records' order; one that resolves to nothing by its record path.
     /// </summary>
     void AddCollisionFiles(GameInstall install, GameDatabase db)
     {
@@ -112,6 +112,7 @@ internal sealed class NavContentHash
 
             Add(file);
             Stamp(file);
+            if (CollisionPaths.CookedBeside(file) is { } cooked) Stamp(cooked);
         }
     }
 

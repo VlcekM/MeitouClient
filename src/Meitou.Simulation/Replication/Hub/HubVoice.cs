@@ -198,10 +198,10 @@ sealed class HubVoice(HubSettings settings, HubModeration moderation, HubChat ch
     VoiceRoute? MakeRoute(World world, HubClient client, IReadOnlyList<HubClient> clients)
     {
         if (!settings.VoiceEnabled || settings.VoiceRadius <= 0) return null;
-        if (client.Phase != ClientPhase.Active || client.Seat is not { } seat || client.PlayerId is not { } identity) return null;
+        if (client.Phase != ClientPhase.Active || client.Seat is not { AwaitingRules: false } seat || client.PlayerId is not { } identity) return null;
         if (moderation.IsMuted(identity) || Speaker(world, seat) is not { } speaker) return null;
 
-        bool enforceFaction = world.Players.Mode == PlayerMode.FreeClans && world.Settings.Server?.ForceCameraLeash == true;
+        bool enforceFaction = world.Players.Mode == PlayerMode.FreeClans && world.Settings.Server?.ForceCameraLeashFor(world.Players.Mode) == true;
         if (enforceFaction) FillNearFactions(world, speaker.Position, settings.VoiceRadius);
 
         float radiusSq = settings.VoiceRadius * settings.VoiceRadius;

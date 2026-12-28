@@ -631,6 +631,7 @@ sealed class CharacterFeed(GameHost host)
             foreach (var (id, cell) in host.Player.RecordPortraits.Live)
                 characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(id), cell, host.Player.PortraitBar.PortraitSerial(id)));
             RecordLooks.AddRequests(characters);
+            host.ItemIconFiles.CraftPreviews.AddRequest(characters);
             if (host.Player.CharacterEditor.EditorOpen)
             {
                 foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
@@ -824,6 +825,7 @@ sealed class CharacterFeed(GameHost host)
             {
                 RecordLooks.AddInstances(list, fill.Eye);
                 host.FactionDyePreview.AddInstances(list, fill.Eye);
+                host.ItemIconFiles.CraftPreviews.AddInstance(list, fill.Eye);
             }
         }
         else if (host.Player.UiVisible && !host.Player.TitleOpen)
@@ -1057,7 +1059,7 @@ sealed class CharacterFeed(GameHost host)
         ref var kept = ref CharacterPoseBlending.Slot(ref _posesBySlot, c.Id.Slot);
         if (kept is null || kept.Length != drawn) kept = new CharacterPose[drawn];
 
-        CharacterPoseBlending.BlendLayers(before, c, alpha, kept, seconds);
+        CharacterPoseBlending.BlendLayers(before, c, alpha, kept, seconds, host.AnimationLibrary);
         if (head is { } turned) kept[layers] = turned;
         return kept;
     }

@@ -652,8 +652,8 @@ Meitou: [simulation, captives](../simulation.md#captives).
   character's weapon attack (`FUN_1408868b0`, the race multipliers included) lands through the target's take-hit virtual and the target says event 11 SCREAMING_TORTURE. When the
   target is dead the character's town gets a new kill time, now + uniform[1, 15) h. 134 needs a drawn weapon.
 - **Eat** (`Task_EatPrisoner`, 220): walks to within 20 of the target (XZ); a robot target ends it. A target not in a cage (`+0x2f8` ≠ 2) that is getting up (`+0x278`) takes one bite and the eater is ordered 35 Running away from it (clear; **Verified**, `FUN_140353c50`). The walk is not this update: row 220's list B holds state 1 (at the target), so the plan walks there first as row 1 Moving and the 35 comes only once it eats (**Verified**, row 220 and `FUN_140353c50`; Meitou's walk is the same). Otherwise each update: faces it, plays `eat`, says event 52 EATING_SOMETHING_SOUNDS,
-  and calls the target's being-eaten virtual with 1.0 (`FUN_1404356f0`; every bite, first thing, the medical update `FUN_140650370` writes -1 into the KO timer `+0xa0` and sets Character `+0xec` `playerWantsMeToGetUp`, **Verified** decompile: a knocked-out victim wakes at the next medical update unless a vital part, the blood or a hunger knock-out holds it down, and one playing dead gets up; Meitou: `MedicalState.BeingEaten` writes the timer, `CaptiveSystem.Eat` the get-up): unless dead, and while vfunc `0x358` is false (read as "conscious") or its byte `+0x4f` is set, the
-  target says event 11 and gains toughness XP (`FUN_1408c6430(stats, dt, 10, 21)`: the continuous entry, [character-stats](character-stats.md#levelling-xp), amount 10, stat 21 Toughness), then the
+  and calls the target's being-eaten virtual with 1.0 (`FUN_1404356f0`; every bite, first thing, the medical update `FUN_140650370` writes -1 into the KO timer `+0xa0` and sets Character `+0xec` `playerWantsMeToGetUp`, **Verified** decompile: a knocked-out victim wakes at the next medical update unless a vital part, the blood or a hunger knock-out holds it down, and one playing dead gets up; Meitou: `MedicalState.BeingEaten` writes the timer, `CaptiveSystem.Eat` the get-up): unless dead, and while vfunc `0x358` `isLiterallyUnconciousNotPretending` is false or it is getting up (`+0x278`), the
+  target says event 11 to the eater (**Verified**, `FUN_1404356f0`; so one knocked out screams at the bite that finds it getting up, which also sends the eater running; Meitou: `CaptiveSystem.Eat`) and gains toughness XP (`FUN_1408c6430(stats, dt, 10, 21)`: the continuous entry, [character-stats](character-stats.md#levelling-xp), amount 10, stat 21 Toughness), then the
   medical update `FUN_140650370`: rate = 1 x lerp(2, 0.4, toughness x stat scale x 0.01) per second (x5 instead when medical `+0x164`); parts from the last down:
   the first with h - 1.1 s > -M loses rate x dt from flesh and from the treated pool and the update ends; a limb part (arm or leg) is handled only when its limb slot reads original (`FUN_1400cd450` 0; a stump, prosthetic or crushed limb is skipped, **Verified**); a limb with nothing left to bite has its whole limb slot cut (`FUN_14064edc0`, no per-part severance flag, and with its item flag 0: no severed limb item drops, **Verified**) when the global `DAT_142133504`
   is set (Meitou: `MedicalState.BeingEaten`); with nothing left, a counter `+0x15c` rises, and past 5 the character dies ("eaten"; "{1} has been eaten alive." for the player's). A robot is never eaten; the first update with nothing left to bite, when the eaten character's faction has the player flag `+0x250`, posts a type 0xc message to the global event list `DAT_1421346d8`. The end
@@ -933,7 +933,10 @@ there (`FUN_14060f570` answers false), so for 180 Man the gate the byte changes 
   107), else 1.0 / 0. 92 Collecting resource (slot 22 `FUN_1405a6860`): a loose item 1.0 while on the ground (`+0xd8`); a building with a storage its
   first stored item, or with none and of another faction its first produced one, 0 without; 0 with no room for it (`FUN_1405cb520`); 1.0 out of a
   town (Character vfunc `0x78`, status `+0x88`); in one the ditch finder `FUN_1405a59a0` over that building's output (1.0 found, else 0; 0.1 for
-  building function 6). 247 (slot 23 `FUN_14059a110`): 1.0 with room for the target item's (or the building's first stored) record. 112 / 281
+  building function 6): it reads the building's records, not what the character carries, and its [storage pick](buildings-production.md#hauling)
+  takes a machine's input too, so a farm short of water makes a well worth a trip (Meitou `FillDemand.Finds`, with the pick's owner test; engine
+  choice: a building the storage rules forbid the character to put the item in does not count).
+  247 (slot 23 `FUN_14059a110`): 1.0 with room for the target item's (or the building's first stored) record. 112 / 281
   (`FUN_1405a1140`) 0 unless carrying. 152 Operating automatic machine (slot 21 `FUN_14059df00`): 1.0 when the building takes the character as an
   operator (vfunc `0x500` `FUN_1400f7c90`: one already, or under `max operators`; never at an automatic machine, whose raw `max operators` 0 lets
   `tryOperate` take nobody), its output is full (slot 175), or the item of one of its inputs with room (slot `0x568` `FUN_140299b60`) is carried
@@ -1363,8 +1366,12 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   Robotics needs `!39` (its own melee threat within 40), which 13 provides, so a robotics job under a threat within 40 plans a fight, as 45 does. The desire `FUN_140998410` drops to
   0.01 / 0.05 near enemies but stays above 0. So a medic job yields mid-fight only to step 4: Self preservation against its own attacker, 15 for a fighting ally.
 - **A blow aimed at another** (a technique's extra hits in its zone) puts the hitter on no threats list: Self preservation's desire (`FUN_140599d20`) reads the senses' threats
-  (AI +0x80 / +0x88 = SensoryData +0x58 / +0x60: characters whose intended target is the looker, positive aggression, within 181.7) and the +0x2b0 flag built from them; the hit's
-  `underMeleeAttack` (`FUN_140999f00`) only replans (**Observed**). Such a medic fights only through 15.
+  (AI +0x80 / +0x88 = SensoryData +0x58 / +0x60: characters whose intended target is the looker, positive aggression, within 181.7) and the +0x2b0 flag built from them. The take-hit
+  (`FUN_1404394f0`) makes the hitter an enemy all the same (**Verified**): the victim's squad tags it TEMP ENEMY (`FUN_1406744a0`, 4) whatever the blow's outcome, and a landed blow on a victim
+  whose fight is off sends `underMeleeAttack` (`FUN_140999f00`, its last flag clear), which puts the hitter on the victim's engaged list (`FUN_140666e20`) and replans. So the medic desire
+  drops as near any enemy and the attack goals see one: a victim with 16 attacks the hitter, and 15 of an ally counts it on the victim's engaged list. A victim with neither goal to use (a lone
+  traveller of `Wandering from town to town`: 15, 58 and 39) goes back to its first aid until the hitter aims at it (32, above).
+  Meitou: `CombatSystem.ApplyBlow` (the tag; not in a sparring match, nor for a hit a mod's filter cancelled: engine choices) and `CombatSystem.BlowConsequences` (the list and the replan).
 
 ### Order givers
 
@@ -1491,7 +1498,9 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   entries (mask 4, 0x208) within 1.3 x the home town's radius (`FUN_140926d50`, factor `DAT_14169bb40` = 1.3, read-only; ground-plane squared distance, strict; a
   NEST_MARKER home contains nobody), or outside it in the looker's own building (**Observed**: the enemy's and the looker's building hands match, the looker's not null; the
   looker indoors), skipping a slave whose owner's faction is an ally (a slave of a neutral or enemy owner is a target); with no home town it is
-  `FUN_14059fa70` (the same mask and tests, no circle). Meitou: the squad's town (`Blackboard.Town`), else its nest (a NEST town, 1250 x mult, round the nest centre; a save's wild squads have none), and `TownData.Radius`. 21 ATTACK_ENEMIES_AND_NEUTRALS
+  `FUN_14059fa70` (the same mask, no circle, but only an entry seen or heard now, and with the area test `FUN_140599f30`). With a home town the finder does not ask
+  whether the enemy is seen or heard now (**Verified**; Meitou `AggroSystem.Pick`), so a guard goes on after one it lost sight of until the entry decays. The running goal is scored with this finder as well, so a chase out of the circle ends
+  ([leaving a fight](combat.md#leaving-a-fight)). Meitou: the squad's town (`Blackboard.Town`), else its nest (a NEST town, 1250 x mult, round the nest centre; a save's wild squads have none), and `TownData.Radius`. 21 ATTACK_ENEMIES_AND_NEUTRALS
   (`FUN_14059f720`) takes mask 6 (neutral or enemy, 0x308) and drops a faction the looker's coexists with (one way, neutrals too); `FUN_1408569a0`
   (leave alone, also in `FUN_14059fa70`) then drops, for a looker whose faction has no player flag (`+0x250`), whose squad holds no TEMP_ENEMY on the target
   (`FUN_140678960` tag 4) and whose faction is not hostile to the target's (relation above -30, `FUN_1406b25d0`), a target with diplomatic status (`FUN_140796240` flag 0: NPC class 5,

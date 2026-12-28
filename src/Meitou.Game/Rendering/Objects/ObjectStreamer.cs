@@ -66,6 +66,12 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         public long CasterChanged;
 
         /// <summary>
+        /// Whether this instance is a real world object (false for placement ghosts, offscreen icon props and stage props, which must stay out of
+        /// GI ray tracing and surface queries).
+        /// </summary>
+        public bool InWorld = true;
+
+        /// <summary>
         /// World bounding sphere (the placement point and a guess until resolved).
         /// </summary>
         public Vector3 Centre;
@@ -1074,11 +1080,13 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     public Zone Loose { get; } = new() { Coordinate = new ZoneCoordinate(-2, -2) };
 
     /// <summary>
-    /// A new instance in <see cref="Loose"/> (resolved by <see cref="ScanLoose"/> once its mesh is resident).
+    /// A new instance in <see cref="Loose"/> (resolved by <see cref="ScanLoose"/> once its mesh is resident). Set <paramref name="inWorld"/> to
+    /// false for non-world previews (ghosts, offscreen icons, stage props) so GI and surface queries ignore them.
     /// </summary>
-    public Instance MakeLoose(PlacedMesh placed)
+    public Instance MakeLoose(PlacedMesh placed, bool inWorld = true)
     {
         var inst = Make(placed, stand: false, Loose);
+        inst.InWorld = inWorld;
         Loose.Real.Add(inst);
         return inst;
     }

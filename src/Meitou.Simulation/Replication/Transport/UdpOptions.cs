@@ -50,7 +50,7 @@ public sealed record UdpOptions
     /// <summary>
     /// The connections a listener accepts at once; 0 or less: no limit. A request over it is refused.
     /// </summary>
-    public int MaxConnections { get; init; }
+    public int MaxConnections { get; init; } = Hub.HubSettings.ConnectionLimit;
 
     /// <summary>
     /// Whether a link probes its path's MTU (up to 1432 bytes a datagram) after it starts at 1024; off keeps 1024.

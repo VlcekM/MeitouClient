@@ -108,9 +108,9 @@ internal static unsafe class FfxApi
     internal const uint StateCommon = 1, StateUnorderedAccess = 2, UsageUav = 2, TypeTexture2D = 2;
 
     /// <summary>
-    /// FfxApiSurfaceFormat values (the swapchain's colour formats and the engine's).
+    /// FfxApiSurfaceFormat values (ffx_api_types.h; the swapchain's colour formats and the engine's).
     /// </summary>
-    internal const uint FormatR8G8B8A8Unorm = 10, FormatB8G8R8A8Unorm = 14;
+    internal const uint FormatR8G8B8A8Unorm = 10, FormatB8G8R8A8Unorm = 14, FormatR10G10B10A2Unorm = 17;
 
     /// <summary>
     /// The FfxApiSurfaceFormat of an engine format (0, unknown, for one not listed).
@@ -122,6 +122,7 @@ internal static unsafe class FfxApi
         InternalFormat.Rg16F => 18,
         InternalFormat.R32F => 28,
         InternalFormat.Rgba8 => FormatR8G8B8A8Unorm,
+        InternalFormat.Rgb10A2 => FormatR10G10B10A2Unorm,
         InternalFormat.R8 => 25,
         InternalFormat.R11FG11FB10F => 16,
         _ => 0,

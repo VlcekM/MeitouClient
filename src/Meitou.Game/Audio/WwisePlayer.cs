@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Audio;
 
 namespace Meitou.Game.Audio;
@@ -288,6 +289,14 @@ public sealed partial class WwisePlayer : IDisposable
     /// </summary>
     readonly List<Instance> _roots = [];
     /// <summary>
+    /// The same roots in posting order by game object. Only the mixer touches this index, even when the host reuses an object id.
+    /// </summary>
+    readonly Dictionary<ulong, List<Instance>> _rootsByObject = [];
+    /// <summary>
+    /// Lists returned by objects whose last root ended.
+    /// </summary>
+    readonly Stack<List<Instance>> _freeRoots = [];
+    /// <summary>
     /// Every sound instance with a voice, mixed each block.
     /// </summary>
     readonly List<SoundInstance> _sounds = [];
@@ -384,9 +393,25 @@ public sealed partial class WwisePlayer : IDisposable
     public void Mix(float[] mix, int frames)
     {
         _blockStart = _runTime = _time;
-        while (_commands.TryDequeue(out var command)) command();
+
+        // A busy battle can keep posting while this block starts. Leave those commands for the next block so voices still advance and expire.
+        int pending = _commands.Count;
+        while (pending-- > 0 && _commands.TryDequeue(out var command)) command();
+
         double dt = (double)frames / _outputRate;
         _time += dt;
+        AdvanceActions(dt);
+        AdvanceRoots(dt);
+        FinishSounds(mix, frames);
+        SelectVoices();
+        MixVoices(mix, frames);
+    }
+
+    /// <summary>
+    /// Advances the fades and runs this block's delayed actions at their start times.
+    /// </summary>
+    void AdvanceActions(double dt)
+    {
         _volumeOffsets.Advance(dt);
         _pitchOffsets.Advance(dt);
         _lowPassOffsets.Advance(dt);
@@ -400,22 +425,83 @@ public sealed partial class WwisePlayer : IDisposable
                 Run(action, gameObject, playing, gain);
             }
         _runTime = _blockStart;
-        for (int i = _roots.Count - 1; i >= 0; i--)
+    }
+
+    /// <summary>
+    /// Registers the root before it starts so even its first child sees its parent's play.
+    /// </summary>
+    void StartRoot(Instance instance)
+    {
+        if (!_rootsByObject.TryGetValue(instance.GameObject, out var roots))
         {
-            _roots[i].Advance(dt);
-            if (_roots[i].Done) _roots.RemoveAt(i);
+            if (!_freeRoots.TryPop(out roots)) roots = [];
+            _rootsByObject.Add(instance.GameObject, roots);
         }
-        int voices = 0, music = 0;
+
+        roots.Add(instance);
+        _roots.Add(instance);
+        instance.Start();
+    }
+
+    /// <summary>
+    /// The plays on one object, in the same order as the global list (also the tie break at a playback limit).
+    /// </summary>
+    ReadOnlySpan<Instance> RootsOf(ulong id) =>
+        CollectionsMarshal.AsSpan(_rootsByObject.GetValueOrDefault(id));
+
+    /// <summary>
+    /// Advances newest first. Compact the global list once after a burst of sounds ends.
+    /// </summary>
+    void AdvanceRoots(double dt)
+    {
+        for (int i = _roots.Count - 1; i >= 0; i--)
+            _roots[i].Advance(dt);
+
+        _playing.Clear();
+        _roots.RemoveAll(RemoveEnded);
+    }
+
+    /// <summary>
+    /// Retires a finished root from both lists.
+    /// </summary>
+    bool RemoveEnded(Instance root)
+    {
+        if (!root.Done) return false;
+
+        var roots = _rootsByObject[root.GameObject];
+        roots.Remove(root);
+        if (roots.Count == 0)
+        {
+            _rootsByObject.Remove(root.GameObject);
+            _freeRoots.Push(roots);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Fades and releases ended sounds newest first, then compacts the list once.
+    /// </summary>
+    void FinishSounds(float[] mix, int frames)
+    {
         for (int i = _sounds.Count - 1; i >= 0; i--)
-            if (_sounds[i].Done)
-            {
-                // Cut off between two samples, a sound still heard would click: it leaves the mix as one the cap silences does.
-                if (_sounds[i].Heard) _sounds[i].FadeOut(mix, frames);
-                _sounds[i].Dispose();
-                _sounds.RemoveAt(i);
-            }
-        // The voice cap (Meitou's rule, docs/audio.md "Voice cap"): past VoiceCap sounds, only the loudest at the listener are mixed; the rest keep
-        // their place silently.
+        {
+            var sound = _sounds[i];
+            if (!sound.Done) continue;
+
+            // Cut off between two samples, a sound still heard would click: it leaves the mix as one the cap silences does.
+            if (sound.Heard) sound.FadeOut(mix, frames);
+            sound.Dispose();
+        }
+
+        _sounds.RemoveAll(static sound => sound.Done);
+    }
+
+    /// <summary>
+    /// The voice cap (Meitou's rule, docs/audio.md "Voice cap"): only the loudest at the listener are mixed. The rest keep their place silently.
+    /// </summary>
+    void SelectVoices()
+    {
         int cap = VoiceCap, cappable = 0;
         if (_loudness.Length < _sounds.Count) (_loudness, _order) = (new float[_sounds.Count * 2], new int[_sounds.Count * 2]);
         for (int i = 0; i < _sounds.Count; i++)
@@ -433,6 +519,14 @@ public sealed partial class WwisePlayer : IDisposable
             Array.Sort(_loudness, _order, 0, cappable);
             for (int k = cap; k < cappable; k++) _silenced.Add(_order[k]);
         }
+    }
+
+    /// <summary>
+    /// Mixes the selected voices and advances the rest.
+    /// </summary>
+    void MixVoices(float[] mix, int frames)
+    {
+        int voices = 0, music = 0;
         for (int i = 0; i < _sounds.Count; i++)
         {
             var s = _sounds[i];
@@ -522,27 +616,11 @@ public sealed partial class WwisePlayer : IDisposable
         switch (action.Kind)
         {
             case WwiseActionKind.Play:
-                _postingObject = gameObject;
-                _postingPlay = playing;
-                _postingGain = gain;
-                try
-                {
-                    if (_objects.TryGetValue(action.Target, out var node) && Create(node, null) is { } instance)
-                    {
-                        instance.FadeIn(fade);
-                        _roots.Add(instance);
-                        instance.Start();
-                    }
-                }
-                finally
-                {
-                    _postingObject = 0;
-                    _postingPlay = 0;
-                    _postingGain = 1;
-                }
+                PlayNode(action.Target, gameObject, playing, gain, fade);
                 break;
             case WwiseActionKind.Stop:
-                foreach (var r in _roots) r.StopMatching(action.Target, fade, ObjectScoped(action) ? gameObject : null);
+                ReadOnlySpan<Instance> roots = ObjectScoped(action) ? RootsOf(gameObject) : CollectionsMarshal.AsSpan(_roots);
+                foreach (var r in roots) r.StopMatching(action.Target, fade);
                 break;
             case WwiseActionKind.SetState:
                 ChangeState(action.GroupId, action.StateId);
@@ -574,6 +652,31 @@ public sealed partial class WwisePlayer : IDisposable
             case WwiseActionKind.BypassFx:
                 if (action.TargetIsBus) ApplyBypass(action.Target, action.Bypass, action.BypassMask);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Starts an event's play with its object, playing id and gain available to the new tree.
+    /// </summary>
+    void PlayNode(uint target, ulong gameObject, uint playing, float gain, float fade)
+    {
+        if (!_objects.TryGetValue(target, out var node)) return;
+
+        _postingObject = gameObject;
+        _postingPlay = playing;
+        _postingGain = gain;
+        try
+        {
+            if (Create(node, null) is not { } instance) return;
+
+            instance.FadeIn(fade);
+            StartRoot(instance);
+        }
+        finally
+        {
+            _postingObject = 0;
+            _postingPlay = 0;
+            _postingGain = 1;
         }
     }
 
@@ -630,12 +733,16 @@ public sealed partial class WwisePlayer : IDisposable
     /// </summary>
     IEnumerable<WwiseObject> Chain(WwiseObject node)
     {
-        for (var o = node; o is not null;)
-        {
-            yield return o;
-            uint parent = NodeOf(o)?.ParentId ?? 0;
-            o = parent != 0 && _objects.TryGetValue(parent, out var p) ? p : null;
-        }
+        for (var o = node; o is not null; o = ParentOf(o)) yield return o;
+    }
+
+    /// <summary>
+    /// The next object up the bank hierarchy, if loaded.
+    /// </summary>
+    WwiseObject? ParentOf(WwiseObject node)
+    {
+        uint id = NodeOf(node)?.ParentId ?? 0;
+        return id != 0 ? _objects.GetValueOrDefault(id) : null;
     }
 
     /// <summary>
@@ -665,6 +772,11 @@ public sealed partial class WwisePlayer : IDisposable
     const byte OverridesParentLimit = 0x08;
 
     /// <summary>
+    /// Topmost plays counted for a limit. Collecting them never starts a child.
+    /// </summary>
+    readonly List<Instance> _playing = [];
+
+    /// <summary>
     /// Applies the playback limits of <paramref name="node"/> and its parents to a new play of it under <paramref name="parent"/> (docs/audio.md
     /// "Playback limits"). A limit the parent already plays inside is not a new play there. False when a full limit turns the play away; a full
     /// limit that stops the oldest stops as many as make room.
@@ -672,17 +784,17 @@ public sealed partial class WwisePlayer : IDisposable
     bool AdmitPlay(WwiseObject node, Instance? parent)
     {
         ulong gameObject = parent?.GameObject ?? _postingObject;
-        foreach (var limited in Chain(node))
+        for (var limited = node; limited is not null; limited = ParentOf(limited))
         {
             if (LimitOf(limited) is not { } max) continue;
             if (parent is not null && IsUnder(parent.Node, limited.Id)) continue;
 
-            var playing = new List<Instance>();
-            foreach (var r in _roots) r.CollectPlays(limited.Id, gameObject, playing);
-            if (playing.Count < max) continue;
+            _playing.Clear();
+            foreach (var r in RootsOf(gameObject)) r.CollectPlays(limited.Id, _playing);
+            if (_playing.Count < max) continue;
             if ((NodeOf(limited)!.AdvancedBits & KillNewest) != 0) return false;
 
-            foreach (var oldest in playing.OrderBy(i => i.StartTime).Take(playing.Count - max + 1)) oldest.End();
+            EndOldest(_playing.Count - max + 1);
         }
 
         return true;
@@ -691,7 +803,33 @@ public sealed partial class WwisePlayer : IDisposable
     /// <summary>
     /// Whether <paramref name="node"/> is the bank object <paramref name="id"/> or under it.
     /// </summary>
-    bool IsUnder(WwiseObject node, uint id) => Chain(node).Any(n => n.Id == id);
+    bool IsUnder(WwiseObject node, uint id)
+    {
+        for (var o = node; o is not null; o = ParentOf(o))
+            if (o.Id == id) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Makes room in start order, leaving ties in posting order. At the limit one play has to go and a single scan suffices.
+    /// </summary>
+    void EndOldest(int count)
+    {
+        if (count == 1)
+        {
+            var first = _playing[0];
+            foreach (var play in _playing)
+                if (play.StartTime < first.StartTime) first = play;
+
+            first.End();
+            return;
+        }
+
+        var oldest = _playing.OrderBy(i => i.StartTime)
+            .Take(count);
+        foreach (var play in oldest) play.End();
+    }
 
     /// <summary>
     /// The playback limit a node applies per game object; null when it has none Meitou applies: no limit, one inherited from its parent (bit 3 clear
@@ -869,36 +1007,36 @@ public sealed partial class WwisePlayer : IDisposable
         }
 
         /// <summary>
-        /// Adds to <paramref name="into"/> the plays of the bank object <paramref name="limited"/> on <paramref name="gameObject"/> in this tree
+        /// Adds to <paramref name="into"/> the plays of the bank object <paramref name="limited"/> in this tree
         /// that are not stopping: each topmost instance whose node is it or under it.
         /// </summary>
-        public void CollectPlays(uint limited, ulong gameObject, List<Instance> into, bool stopping = false)
+        public void CollectPlays(uint limited, List<Instance> into)
         {
-            if (Done || GameObject != gameObject) return;
+            if (Done || _stopping) return;
 
-            stopping |= _stopping;
             if (_player.IsUnder(Node, limited))
             {
-                if (!stopping) into.Add(this);
+                into.Add(this);
                 return;
             }
 
-            foreach (var c in _children) c.CollectPlays(limited, gameObject, into, stopping);
+            foreach (var c in _children) c.CollectPlays(limited, into);
         }
 
         /// <summary>
-        /// Stops this instance if its node or a parent node is <paramref name="target"/>, otherwise looks among the children; with
-        /// <paramref name="onlyObject"/> only instances playing on that game object.
+        /// Stops this instance if its node or a parent node is <paramref name="target"/>, otherwise looks among the children.
         /// </summary>
-        public void StopMatching(uint target, float seconds, ulong? onlyObject = null)
+        public void StopMatching(uint target, float seconds)
         {
-            if (Done || onlyObject is { } only && only != GameObject) return;
-            if (_player.Chain(Node).Any(n => n.Id == target))
+            if (Done) return;
+
+            if (_player.IsUnder(Node, target))
             {
                 Stop(seconds);
                 return;
             }
-            foreach (var c in _children) c.StopMatching(target, seconds, onlyObject);
+
+            foreach (var c in _children) c.StopMatching(target, seconds);
         }
 
         /// <summary>

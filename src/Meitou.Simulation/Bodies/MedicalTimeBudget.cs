@@ -237,12 +237,14 @@ public sealed class MedicalTimeBudget
     }
 
     /// <summary>
-    /// A periodic update (<c>threadedUpdatePeriodic</c>, <c>FUN_1405d00b0</c>): the top speed's step, and the movement XP the next body step trains.
+    /// A periodic update (<c>threadedUpdatePeriodic</c>, <c>FUN_1405d00b0</c>): the top speed's step, the movement XP the next body step trains, and
+    /// the start of a waiting get-up order.
     /// </summary>
     static void PeriodicTurn(CharacterCold cold)
     {
         TopSpeedDelay.PeriodicTurn(cold);
         cold.PeriodicDue = true;
+        if (cold.GetUpWait == Combat.GetUpWait.Waiting) cold.GetUpWait = Combat.GetUpWait.Due;
     }
 
     /// <summary>

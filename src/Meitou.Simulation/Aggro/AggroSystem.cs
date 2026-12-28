@@ -863,7 +863,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// <summary>
         /// The characters in a fight this tick (<see cref="VisitFighters"/>); null for a forced sense.
         /// </summary>
-        public List<int>? FighterSlots;
+        public LookCensus? Census;
         /// <summary>
         /// This look also gathers beyond <see cref="GatherNear"/> (<see cref="FarLooks"/>), and the gather is in that far pass.
         /// </summary>
@@ -1110,7 +1110,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         scan.PlayerSlots = _census.PlayerSlotsOf(cold.Faction);
         scan.ClanKin = ClanKin(world);
         scan.SharedBudget = world.Settings.Server?.SharedPerLook ?? int.MaxValue;
-        scan.FighterSlots = _census.FighterSlots;
+        scan.Census = _census;
         scan.Spots = _slots[i].Spots;
         scan.Heard = _slots[i].Heard;
         scan.Sightings = effects is null ? null : s_sightings ??= [];
@@ -1215,9 +1215,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         s.Gathered = 0;
         s.FarPass = false;
 
-        // The grid passes over those beyond the query's radius from the eye on the ground plane, whom Visit turns away before it changes
-        // anything: the near pass keeps only those within GatherNear, the far pass those within the range or NoiseFar, and the range is
-        // never negative (LookScan's outdoor sight is at least 0), so the larger of the two squared is the far query's radius squared.
+        // The range is on the ground plane (X/Z), as the original's gather over the grid (FUN_1409ff210, Verified). QueryWithinWhile tests
+        // the last tick's positions against the outer radius of each pass. The range is never negative (LookScan's outdoor sight is at
+        // least 0), so the larger of its square and NoiseFar's is the far query's radius squared.
         s.World.Grid.QueryWithinWhile(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
         if (!s.Far || s.Gathered >= GatherCap) return;
 
@@ -1306,7 +1306,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // A full block may refuse it (SenseBlock.Cap, an engine choice): then there is no new entry to update. The witness function's
         // reaction forces this sense again (React → AttackTarget → Witness → Threaten), which without the entry recursed until the stack overflowed.
-        if (!Insert(b, b.LowerBound(target), entry, world.Tick, world.Characters.Previous[looker].Position)) return;
+        if (!Insert(scan, b.LowerBound(target), entry)) return;
 
         // The new entry's perception update runs the witness function (FUN_140858f40 → FUN_1408580d0 → FUN_140854d10).
         world.SystemOf<Crime.CrimeSystem>()?.Sensed(world, looker, target);
@@ -1371,6 +1371,56 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         float d2 = Vector3.DistanceSquared(table.Next[target].Position, table.Next[looker].Position);
         if (d2 < b.NearestEnemy) b.NearestEnemy = d2;
+    }
+
+    /// <summary>
+    /// Refreshes <paramref name="looker"/>'s sense entry for <paramref name="target"/> once <paramref name="target"/> is no longer down (standing in
+    /// for the original's AI update running its sense pass right before <c>checkOrders</c>, <c>FUN_1405112b0</c>): clears a stale
+    /// <see cref="SenseTag.Ko"/> tag left over from when the target was unconscious and updates the counts so order 35 Running away does not see
+    /// <see cref="SenseBlock.Enemies"/> at 0 and pop immediately on a rising meal. Serial phases only.
+    /// </summary>
+    internal void SenseStanding(World world, int looker, int target)
+    {
+        var table = world.Characters;
+        var prev = table.Previous;
+        if (looker == target || (uint)looker >= (uint)_slots.Length || (uint)target >= (uint)table.HighWater || _slots[looker].Generation < 0
+            || !prev[looker].Alive || !prev[target].Alive || table.Cold(looker) is not { Medical: not null } cold
+            || table.Cold(target) is not { } tc || CharacterFacts.Down(tc) || tc.Medical is { Dead: true })
+            return;
+
+        if (Fades(world, looker, cold, world.Every(Settings.ScanEveryTicks))) return;
+
+        var b = _slots[looker].Senses;
+        int gen = prev[target].Generation;
+        int k = b is null ? -1 : b.IndexOf(target, gen);
+        if (k < 0)
+        {
+            Force(world, looker, target);
+            return;
+        }
+
+        var e = b!.EntryList[k];
+        if ((e.Tags & SenseTag.Ko) == 0) return;
+
+        var war = cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { War.IsSet: true } assaulting ? assaulting.War : WarTargets.None;
+        LookScan(out var scan, world, looker, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), null);
+        scan.FullTags = true;
+
+        bool wasAlly = (e.Tags & SenseTag.Ally) != 0;
+        var at = prev[target].Position;
+        e.Seen = true;
+        e.Tick = world.Tick;
+        e.Place = at;
+        e.Tags = TagOf(ref scan, ref e, target, tc, at);
+        b.EntryList[k] = e;
+        Count(ref scan, e, tc);
+
+        if (wasAlly && b.AlliesDown > 0) b.AlliesDown--;
+        if ((e.Tags & SenseTag.Ally) != 0)
+        {
+            if (tc.Medical is { Incapacitated: false, Prone: false, Dead: false }) b.Allies++;
+            else b.AlliesDown++;
+        }
     }
 
     /// <summary>
@@ -1512,13 +1562,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.Gathered >= cap) return false;
         if (slot == s.Self) return true;
 
-        ref readonly var other = ref s.Table.Previous[slot];
-
-        // The range is on the ground plane (X/Z), as the original's gather over the grid (<c>FUN_1409ff210</c>, Verified).
-        float d2 = Vector2.DistanceSquared(new Vector2(other.Position.X, other.Position.Z), new Vector2(s.Eye.X, s.Eye.Z));
-        if (s.FarPass ? d2 <= GatherNear * GatherNear || d2 > s.Range * s.Range && d2 > NoiseFar * NoiseFar
-            : d2 > GatherNear * GatherNear)
-            return true;
+        // Only the far pass has an inner radius. Skip the neighbours the near pass already covered.
+        if (s.FarPass)
+        {
+            var p = s.Table.Previous[slot].Position;
+            float d2 = Vector2.DistanceSquared(new Vector2(p.X, p.Z), new Vector2(s.Eye.X, s.Eye.Z));
+            if (d2 <= GatherNear * GatherNear) return true;
+        }
 
         var list = s.Block.EntryList;
         int at = s.Block.LowerBound(slot);
@@ -1527,10 +1577,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         s.Gathered++;
         if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return s.Gathered < cap;
 
-        var e = new SenseEntry { Target = slot, Generation = other.Generation };
+        var e = new SenseEntry { Target = slot, Generation = s.Table.Previous[slot].Generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        Insert(s.Block, at, e, (long)s.Tick, s.Eye);
+        Insert(s, at, e);
         if (s.NewEnemy < 0 && IsEnemy(e)) s.NewEnemy = slot;
         return s.Gathered < cap;
     }
@@ -1540,7 +1590,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// gather's quota (engine choice), since the block keeps <see cref="SenseBlock.Cap"/> entries whatever is sensed. One up to that size is visited
     /// whole. A battle of thousands otherwise sensed every one of them at every look.
     /// </summary>
-    const int CrowdFrom = 256, CrowdVisits = 64;
+    internal const int CrowdFrom = 256;
+
+    /// <summary>
+    /// How many of a crowd a look visits.
+    /// </summary>
+    const int CrowdVisits = 64;
 
     /// <summary>
     /// The worker thread's selection of the nearest in a crowd (made on its first use).
@@ -1637,7 +1692,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var e = new SenseEntry { Target = slot, Generation = generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
-        bool kept = Insert(s.Block, at, e, (long)s.Tick, s.Eye, kin);
+        bool kept = Insert(s, at, e, kin);
         enemy = IsEnemy(e);
         if (s.NewEnemy < 0 && enemy) s.NewEnemy = slot;
 
@@ -1674,30 +1729,34 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The fights of a look: every character in a fight within the look's reach (the sight range, or the noise reach) is sensed at each look outside
-    /// the gather's quota and may take the place of a bystander's entry in a full block, an enemy also an ally's (<see cref="Room"/>). The original's
-    /// sensed map has no bound (<b>Verified</b>), and the goals that join other people's fights (34, 15, 288, 143's attacker test, the attack on sight
-    /// of a fighter) read the fighter and its victim in it; with Meitou's caps both could be missed among the first strangers of a crowd. The looker's
-    /// own squad mates were visited as kin already.
+    /// the gather's quota and may take the place of a bystander's entry in a full block, an enemy also that of an ally past the allies' share
+    /// (<see cref="Room"/>). The original's sensed map has no bound (<b>Verified</b>), and the goals that join other people's fights (34, 15, 288, 143's
+    /// attacker test, the attack on sight of a fighter) read the fighter and its victim in it; with Meitou's caps both could be missed among the
+    /// first strangers of a crowd. The looker's own squad mates were visited as kin already.
     /// </summary>
     static void VisitFighters(ref Scan s)
     {
-        if (s.FighterSlots is not { Count: > 0 } fighters) return;
+        if (s.Census?.FighterSlots is not { Count: > 0 } fighters) return;
 
         var prev = s.Table.Previous;
         float reach = MathF.Max(s.Range, NoiseFar), r2 = reach * reach;
-        bool onlyEnemies = false;
+
+        // The squared distance from which a full block refuses an enemy that does not fight the looker, and one of the looker's faction.
+        float enemies = float.MaxValue, own = float.MaxValue;
 
         var visited = fighters.Count > CrowdFrom ? NearestFighters(ref s, fighters, r2) : CollectionsMarshal.AsSpan(fighters);
         foreach (int slot in visited)
         {
-            if (Vector3.DistanceSquared(prev[slot].Position, s.Eye) > r2 || s.Table.Cold(slot) is not { } c) continue;
-            if (s.Squad >= 0 && c.SquadId == s.Squad || onlyEnemies && c.Faction == s.Faction) continue;
+            float d2 = Vector3.DistanceSquared(prev[slot].Position, s.Eye);
+            if (d2 > r2 || s.Table.Cold(slot) is not { } c || s.Squad >= 0 && c.SquadId == s.Squad) continue;
+
+            bool mine = c.Faction == s.Faction;
+            if (d2 >= (mine ? own : enemies) && !Opposes(s, slot, prev[slot].Generation)) continue;
             if (!VisitKin(ref s, slot, prev[slot].Generation, out bool enemy)) continue;
 
-            // Refused: an enemy finds the block full of standing enemies, so no one else has room; after anyone else only an enemy may still get
-            // in, and the looker's own faction never is one.
-            if (enemy) break;
-            onlyEnemies = true;
+            // Refused: a farther one of the same side finds no room either (Room), so the rest of a battle is passed by on its distance.
+            if (enemy) enemies = MathF.Min(enemies, d2);
+            else if (mine) own = MathF.Min(own, d2);
         }
     }
 
@@ -1730,29 +1789,50 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // From the looker's own opponent on, and round, as the squad's search does.
         int first = Math.Max(0, fighters.BinarySearch(s.FightTarget));
-        for (int k = 0; k < fighters.Count; k++)
-        {
-            int at = first + k, slot = fighters[at < fighters.Count ? at : at - fighters.Count];
-            float d2 = Vector3.DistanceSquared(new Vector3(x[slot], y[slot], z[slot]), s.Eye);
-            if (d2 > reach2 || crowd.Beyond(d2) || s.Squad >= 0 && squads[slot] == s.Squad) continue;
-
-            if (!against.Contains(slot)) crowd.Add(slot, d2);
-        }
+        AddFighters(ref s, crowd, against, reach2, first, fighters.Count);
+        AddFighters(ref s, crowd, against, reach2, 0, first);
 
         return crowd.Nearest();
     }
 
     /// <summary>
-    /// Puts a new entry at <paramref name="at"/>; with the block full another entry makes room (<see cref="Room"/>), else the new one is not kept.
-    /// <paramref name="eye"/>: the looker's position, which the room's choice measures the entries from.
+    /// Rejects fighters in groups on horizontal distance alone. A hit still takes the full distance test and tie break in the original order.
     /// </summary>
-    static bool Insert(SenseBlock b, int at, in SenseEntry e, long tick, Vector3 eye, bool kin = false)
+    static void AddFighters(ref Scan s, NearestSlots crowd, HashSet<int> against, float reach2, int first, int end)
     {
-        var list = b.EntryList;
+        var census = s.Census!;
+        var x = s.Table.PreviousX;
+        var y = s.Table.PreviousY;
+        var z = s.Table.PreviousZ;
+        var squads = s.Table.SquadColumn;
+
+        for (int at = first; at < end; at += ColumnBits.Word)
+        {
+            int count = Math.Min(ColumnBits.Word, end - at);
+            ulong hits = census.FightersIn(at, count, s.Eye, MathF.Min(reach2, crowd.Limit));
+            for (; hits != 0; hits &= hits - 1)
+            {
+                int slot = census.FighterSlots[at + BitOperations.TrailingZeroCount(hits)];
+                if (s.Squad >= 0 && squads[slot] == s.Squad) continue;
+
+                float d2 = Vector3.DistanceSquared(new Vector3(x[slot], y[slot], z[slot]), s.Eye);
+                if (d2 > reach2 || crowd.Beyond(d2) || against.Contains(slot)) continue;
+
+                crowd.Add(slot, d2);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Puts a new entry at <paramref name="at"/>; with the block full another entry makes room (<see cref="Room"/>), else the new one is not kept.
+    /// </summary>
+    static bool Insert(in Scan s, int at, in SenseEntry e, bool kin = false)
+    {
+        var list = s.Block.EntryList;
 
         if (list.Count >= SenseBlock.Cap)
         {
-            int room = Room(list, e, tick, eye, kin);
+            int room = Room(s, e, kin);
             if (room < 0) return false;
 
             Replace(list, room, at, e);
@@ -1784,24 +1864,65 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// The entry a new one replaces in a full block (engine choice, docs/game/perception.md "Senses"): the one sensed longest ago (before
-    /// <paramref name="tick"/>); with every entry sensed at this look, for a kin or enemy entry the farthest bystander (a neutral stranger, or a
-    /// knocked-out character that is no ally), then for an enemy the farthest ally and for a kin the farthest ally farther than itself. -1: none.
+    /// The entry a new one replaces in a full block (engine choice, docs/game/perception.md "Senses"): the one sensed longest ago (before this
+    /// look); with every entry sensed at it, for a kin or enemy entry the farthest bystander (a neutral stranger, or a knocked-out character that is
+    /// no ally); with only allies and standing enemies left, by the allies' share (<see cref="AllyShare"/>). Past it the farthest ally makes room for
+    /// an enemy; up to it the allies stay, and the farthest enemy makes room for an ally, or for an enemy nearer than itself. A kin never takes the
+    /// place of an ally nearer than itself. The looker's own opponents (<see cref="Opposes"/>) keep their places among the enemies, and a new one
+    /// takes a farther place too. -1: none.
     /// A squad of more than <see cref="SenseBlock.Cap"/> would otherwise fill its mates' blocks with one another and never sense the enemy it
     /// fights; and in a battle the enemies would push out the nearest squad mates while far allies and downed enemies kept their places, so nobody
-    /// came to a mate's fight (#2041).
+    /// came to a mate's fight (#2041), or in a crowd of them every squad mate (#3950).
     /// </summary>
-    static int Room(List<SenseEntry> list, in SenseEntry e, long tick, Vector3 eye, bool kin)
+    static int Room(in Scan s, in SenseEntry e, bool kin)
     {
-        int room = Oldest(list, tick);
+        var list = s.Block.EntryList;
+        int room = Oldest(list, (long)s.Tick);
         bool enemy = IsEnemy(e);
         if (room >= 0 || !kin && !enemy) return room;
 
-        room = Farthest(list, eye, allies: false, beyond: -1);
-        if (room >= 0) return room;
+        // The farthest bystander, ally and enemy that is no opponent, with their squared distances, and how many allies there are: one pass, as in a
+        // battle each look asks this for dozens.
+        int bystander = -1, ally = -1, foe = -1, allies = 0;
+        float bystanderAt = -1, allyAt = -1, foeAt = -1;
+        var entries = CollectionsMarshal.AsSpan(list);
+        for (int k = 0; k < entries.Length; k++)
+        {
+            ref readonly var entry = ref entries[k];
+            float d2 = Vector3.DistanceSquared(entry.Place, s.Eye);
+            if ((entry.Tags & SenseTag.Ally) != 0)
+            {
+                allies++;
+                if (d2 > allyAt) (ally, allyAt) = (k, d2);
+            }
+            else if (!IsEnemy(entry))
+            {
+                if (d2 > bystanderAt) (bystander, bystanderAt) = (k, d2);
+            }
+            else if (d2 > foeAt && !Opposes(s, entry.Target, entry.Generation)) (foe, foeAt) = (k, d2);
+        }
 
-        return Farthest(list, eye, allies: true, beyond: enemy ? -1 : Vector3.DistanceSquared(e.Place, eye));
+        if (bystander >= 0) return bystander;
+
+        float distance = Vector3.DistanceSquared(e.Place, s.Eye);
+        if (enemy) return allies > AllyShare ? ally : foeAt > distance || Opposes(s, e.Target, e.Generation) ? foe : -1;
+
+        bool mate = (e.Tags & SenseTag.Ally) != 0;
+        if (mate && allies < AllyShare && foe >= 0) return foe;
+
+        return (mate || allies > AllyShare) && allyAt > distance ? ally : -1;
     }
+
+    /// <summary>
+    /// The entries a full block keeps for allies while enemies would fill it (engine choice: half of it, so neither side crowds the other out).
+    /// </summary>
+    const int AllyShare = SenseBlock.Cap / 2;
+
+    /// <summary>
+    /// Whether a character fights the looker or is whom the looker fights, as of the last tick.
+    /// </summary>
+    static bool Opposes(in Scan s, int slot, int generation) =>
+        slot == s.FightTarget || s.Fights?.TargetOf(slot, generation) is { } target && target.Slot == s.Self;
 
     /// <summary>
     /// Whether an entry is tagged ENEMY and not knocked out.
@@ -1822,32 +1943,6 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         return oldest;
-    }
-
-    /// <summary>
-    /// The index of the entry farthest from <paramref name="eye"/> (by where it was last sensed) among the allies, or with <paramref name="allies"/>
-    /// false the bystanders (no ally and no enemy that stands: a neutral stranger, or anyone knocked out who is no ally), whose squared distance is
-    /// above <paramref name="beyond"/>; -1 when there is none.
-    /// </summary>
-    static int Farthest(List<SenseEntry> list, Vector3 eye, bool allies, float beyond)
-    {
-        var entries = CollectionsMarshal.AsSpan(list);
-        int farthest = -1;
-        float best = beyond;
-        for (int k = 0; k < entries.Length; k++)
-        {
-            ref readonly var entry = ref entries[k];
-            bool ally = (entry.Tags & SenseTag.Ally) != 0;
-            if (allies ? !ally : ally || IsEnemy(entry)) continue;
-
-            float d2 = Vector3.DistanceSquared(entry.Place, eye);
-            if (d2 <= best) continue;
-
-            farthest = k;
-            best = d2;
-        }
-
-        return farthest;
     }
 
     #endregion
@@ -2346,21 +2441,38 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The attack on sight (goal 16's finder <c>FUN_14059f3a0</c> and the stances' finders, docs/game/ai-tasks.md "Combat goals"): of the entries
-    /// seen or heard at this look, the best by the target score (<see cref="Candidate"/>), ties to the lower slot.
+    /// seen or heard at this look, the best by the target score (<see cref="Candidate"/>), ties to the lower slot. 144 with a home town takes the
+    /// enemies it only remembers too (<c>FUN_14059fd70</c> tests neither seen nor heard, <b>Verified</b>); without one it does not
+    /// (<c>FUN_14059fa70</c>, <b>Verified</b>).
     /// </summary>
     static void Pick(ref Scan s)
     {
+        bool remembers = s.Finder == FoeFinder.Territory && s.Home.R2 != 0;
         var list = s.Block.EntryList;
         for (int k = 0; k < list.Count; k++)
-            if (list[k].Now && s.Table.Cold(list[k].Target) is { } c) Candidate(ref s, list[k].Target, c);
+        {
+            var e = list[k];
+            if ((e.Now || remembers && Remembered(ref s, e)) && s.Table.Cold(e.Target) is { } c) Candidate(ref s, e.Target, c);
+        }
+    }
+
+    /// <summary>
+    /// Whether an entry not sensed at this look still stands for an enemy the looker knows of: tagged enemy, not down or imprisoned (the finder's
+    /// mask 4, 0x208), its character still there.
+    /// </summary>
+    static bool Remembered(ref Scan s, in SenseEntry e)
+    {
+        var prev = s.Table.Previous;
+        return (e.Tags & (SenseTag.Enemy | SenseTag.Ko | SenseTag.Imprisoned)) == SenseTag.Enemy
+            && (uint)e.Target < (uint)prev.Length && prev[e.Target].Alive && prev[e.Target].Generation == e.Generation;
     }
 
     /// <summary>
     /// The finder of an attack goal of an NPC the AI runs (16, 21, 144, 34; docs/game/ai-tasks.md "Combat goals"), for its chooser
     /// (<see cref="Ai.AiSystem"/>): of the characters its last look saw or heard (a player squad's shared sightings among them,
-    /// <see cref="SharedSightings"/>), the best by the target score that the goal's own test takes (<see cref="Candidate"/> with the goal's stance:
-    /// relations, tags, the post and path tests; 144 its home circle, 34 an attacker of an ally in its town). <see cref="CharacterId.None"/> (the
-    /// factor 0) when there is none, when the look picks no fights (<see cref="AggroSettings.AttackOnSight"/> off) or the looker cannot pick one (a
+    /// <see cref="SharedSightings"/>; 144 with a home town and 34 those it still remembers as well), the best by the target score that the goal's
+    /// own test takes (<see cref="Candidate"/> with the goal's stance: relations, tags, the post and path tests; 144 its home circle, 34 an attacker
+    /// of an ally in its town). <see cref="CharacterId.None"/> (the factor 0) when there is none, when the look picks no fights (<see cref="AggroSettings.AttackOnSight"/> off) or the looker cannot pick one (a
     /// slave, no relations, no fighter). A pure read of the last looks and fights: any thread in the think.
     /// </summary>
     public CharacterId FindFoe(World world, int slot, FoeFinder finder, IReadOnlyDictionary<int, int>? pending = null)

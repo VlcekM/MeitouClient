@@ -167,7 +167,7 @@ public sealed partial class ProductionSystem
         float gap = Gap(n.Position, spot.At);
         if (gap <= DirectSpotReach) return true;
 
-        if (cold.PathFailed || !cold.OperateWalkSent || (n.Flags & (ushort)MoveFlags.AnyPath) != 0) return false;
+        if (cold.PathFailed || !cold.OperateWalkSent || (n.Flags & (ushort)MoveFlags.OnItsWay) != 0) return false;
 
         var goal = new Vector2(spot.At.X, spot.At.Z);
         return Vector2.DistanceSquared(n.Goal, goal) < WalkGoalMatchSq && gap < m.Data.UseRange * 2;

@@ -72,6 +72,16 @@ public sealed class PlayerRoster
     bool _actViewActive;
 
     /// <summary>
+    /// Moves whenever any human faction's <see cref="PlayerFaction.Dissolved"/> flag changes.
+    /// </summary>
+    internal long DissolvedRevision { get; private set; }
+
+    /// <summary>
+    /// Marks that a human faction's dissolved state changed.
+    /// </summary>
+    internal void NoteDissolved() => DissolvedRevision++;
+
+    /// <summary>
     /// The roster of <paramref name="first"/>'s seat and faction.
     /// </summary>
     internal PlayerRoster(PlayerState first)
@@ -527,16 +537,23 @@ public sealed class PlayerRoster
         || IsPlayed(ownerFaction) && Relations is { } rel && rel.IsTacticalAlly(actorFaction, ownerFaction);
 
     /// <summary>
+    /// Ally access advertised to clients and used for placement. Freezing the owner suspends permission without changing the saved setting.
+    /// </summary>
+    internal Construction.OutpostBuildAccess BuildAccess(World world, Construction.PlayerTown town) =>
+        town.AllyBuildAccess != Construction.OutpostBuildAccess.Off && IsPlayed(town.Owner) && !world.Offline.Frozen(town.Owner)
+            ? town.AllyBuildAccess
+            : Construction.OutpostBuildAccess.Off;
+
+    /// <summary>
     /// Whether faction <paramref name="actorFaction"/> may build inside outpost <paramref name="town"/>: its own, or another played human faction's
     /// unfrozen outpost whose <see cref="Construction.PlayerTown.AllyBuildAccess"/> permits permanent treaty allies or coalition mates.
     /// </summary>
     internal bool MayBuildInTown(World world, Construction.PlayerTown town, int actorFaction)
     {
         if (town.Owner == actorFaction) return true;
-        if (town.AllyBuildAccess == Construction.OutpostBuildAccess.Off) return false;
-        if (!IsPlayed(town.Owner) || world.Offline.Frozen(town.Owner) || Relations is not { } rel) return false;
+        if (Relations is not { } rel) return false;
 
-        return town.AllyBuildAccess switch
+        return BuildAccess(world, town) switch
         {
             Construction.OutpostBuildAccess.Ally => rel.Treaty(actorFaction, town.Owner) == Data.Gameplay.FactionTreaty.Allied,
             Construction.OutpostBuildAccess.Coalition => rel.IsTacticalAlly(actorFaction, town.Owner),
@@ -924,6 +941,20 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Replaces <paramref name="oldPlayerId"/>'s binding with <paramref name="newPlayerId"/> on <paramref name="faction"/> without touching
+    /// <see cref="PlayerFaction.Roles"/> (used when transferring an account's membership and roles together).
+    /// </summary>
+    internal void ReplaceBinding(string oldPlayerId, string newPlayerId, PlayerFaction faction)
+    {
+        _bindings.RemoveAll(b => b.PlayerId == newPlayerId);
+        int at = _bindings.FindIndex(b => b.PlayerId == oldPlayerId);
+        if (at < 0) _bindings.Add((newPlayerId, faction));
+        else _bindings[at] = (newPlayerId, faction);
+
+        Membership++;
+    }
+
+    /// <summary>
     /// Forgets the binding of <paramref name="playerId"/> and their role in that faction: they next join as a new player.
     /// </summary>
     internal void Unbind(string playerId)
@@ -964,6 +995,7 @@ public sealed class PlayerRoster
         var index = new SeatIndex(Membership, [], []);
         foreach (var seat in _seats)
         {
+            if (seat.Retired) continue;
             if (!index.ByFaction.TryGetValue(seat.Faction, out var playing)) index.ByFaction[seat.Faction] = playing = [];
 
             playing.Add(seat);

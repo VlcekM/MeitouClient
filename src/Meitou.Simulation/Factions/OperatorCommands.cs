@@ -44,3 +44,16 @@ public enum OperatorCoalitionAction : byte
 /// Acts on the coalition of the player faction <paramref name="Faction"/> (its place in the world's faction list).
 /// </summary>
 public sealed record OperatorCoalitionCommand(OperatorCoalitionAction Action, int Faction) : OperatorFactionCommand;
+
+/// <summary>
+/// Transfers the offline or lost account <paramref name="OldMember"/> (its faction binding, owner/leader role, squad control lists and character
+/// return-rights) to <paramref name="NewMember"/>. When <paramref name="DropNew"/> is true and <paramref name="NewMember"/> was the sole member of
+/// a temporary clan, removes that clan's characters and dissolves it silently.
+/// </summary>
+public sealed record OperatorRebindCommand(string OldMember, string NewMember, bool DropNew = false) : OperatorFactionCommand;
+
+/// <summary>
+/// Moves or binds the player <paramref name="Member"/> into the player faction with record id <paramref name="FactionId"/>, even when other
+/// members of that faction are online.
+/// </summary>
+public sealed record OperatorAddMemberCommand(string Member, string FactionId) : OperatorFactionCommand;

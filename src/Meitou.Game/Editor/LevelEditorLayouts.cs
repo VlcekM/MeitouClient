@@ -337,10 +337,13 @@ sealed class LevelEditorLayouts(GameHost host, LevelEditorHost editor)
     /// </summary>
     internal LevelTransform? Inspect(string key)
     {
-        if (PieceOf(key) is not { } piece) return null;
+        if (Find(Parse(key).Building) is not { } building || Pieces(building).FirstOrDefault(p => p.Key == key) is not { } piece) return null;
 
         var state = piece.Id.StartsWith('~') ? LevelObjectState.New : LevelObjectState.None;
-        return new(piece.Record.Name, piece.Record.StringId, piece.Position, piece.Rotation, state, CanRevert: false);
+        return new(piece.Record.Name, piece.Record.StringId, piece.Position, piece.Rotation, state, CanRevert: false)
+        {
+            ParentRotation = building.Placement.Rotation,
+        };
     }
 
     #endregion

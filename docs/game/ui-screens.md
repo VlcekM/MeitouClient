@@ -110,6 +110,8 @@ against French 1440-line screenshots. Every caption the code sets is the catalog
   French): its Exit asks "Are you sure you want to exit?" with Yes / No; Meitou's asks main menu, quit or cancel. Meitou widens the message box
   when a button's caption is wider than its text region (`MessageBoxFit`, both UI modes); captions that fit keep the layout's size. A large
   box (`Confirmation.Large`, Meitou's own warnings) is twice the layout's size in the Faithful UI and 720 wide with bigger text in the Meitou UI.
+  Meitou's own buttons (HOST MENU, UNSTUCK, RESTART) take the file's button size and distance, and the panel is as high as the shown buttons
+  need (`MultiplayerLayouts.PlaceMenuButtons`, engine choice).
 - **Escape on the title** (**Verified**, key handler `FUN_14082b010`, key code 1, when no message box or edit box takes it): `FUN_140914a90` closes the start, load and import windows
   and the save-progress window; only when it closed none of them is the quit flag set (the same flag the Exit button sets, no confirmation). Hiding the credits panel
   (done last in that function) is not counted, so Escape with only the credits showing hides them and quits. Meitou: `PlayerInterface.EscapeKey`, with the title the only open screen; with a window
@@ -303,6 +305,11 @@ character's `portrait serial` `s` (an unsigned int):
 
 The camera keeps a fixed Y yaw axis.
 
+Nothing fits the picture to the body, so a race with a large `portrait offset z` and a short `portrait distance` (Swamp Turtle 30, Iron Spider and
+Crab 35, Gorillo 40, Cage Beast 45, all at distance 10; Beak Thing 21) has its head in the picture for few serials only: the camera turns about a point
+far in front of the head. **Observed** (original 1.0.68, a test start with 20 animals): three of three Cage Beasts, one of two Gorillos and one of two
+Beak Things have an empty portrait, the other Beak Thing shows a dark dot, five Swamp Turtles a piece of shell or a leg (#4008).
+
 **Where the serial comes from** (**Verified**):
 - A new character gets `(int)(random[0,1) × 4e9)` (`FUN_1406223f0`, Character `+0x664`).
 - Loading reads GAMESTATE_CHARACTER `portrait_serial` (`CharacterAnimal::vfunc_18`), or takes the handle's serial when the key is missing.
@@ -393,8 +400,8 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
   px high, 4 rows, tops 2, 21, 40 and 58. Checked against the original at 1920x1080 (a Grain Silo selected in a paused outpost, then its operator):
   the cap tops of Workers / Efficiency / Max efficiency are at y 943, 964, 985, of the five stats labels at 941, 962, 983, 1005, 1026, of State /
   Goal / Encumbrance / Farming at 836, 855, 874, 892, and Meitou's Faithful interface draws the labels of the three lists on the same rows and in
-  the same columns. Meitou: `DatapanelRows` (`HudPanels.PanelRows`; the screen's lines are 1080 x the interface scale, so the Interface scale
-  setting keeps the row count); the Meitou interface draws the same rows in its own text look ([fonts](../formats/mygui.md)), whose glyphs are
+  the same columns. Meitou: `DatapanelRows` (`HudPanels.PanelRows`; the screen's lines are 1080 x the HUD's interface scale, `PlayerInterface.HudScale`,
+  so the Interface scale setting keeps the row count); the Meitou interface draws the same rows in its own text look ([fonts](../formats/mygui.md)), whose glyphs are
   narrower (Max efficiency: 96 px for 101) and whose centred captions can stand a pixel lower.
 - Text panel lines across (**Verified**, 2026-12-06): every part is a share of the width W of the DatapanelGUI's canvas, the `PanelEmpty` that
   `FUN_1406fb740` makes inside the panel's `Kenshi_ScrollViewEmpty`, cut to whole pixels. A panel made without the scroll flag (`+0x59`, the
@@ -444,7 +451,7 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
   ([Craft tab](#craft-tab)): once a line passes the bottom, the ScrollView's vertical bar shows. Meitou (`StatsTextScroll`): `StatsText` only, its
   lines (a character's stats lines then the code mods' lines, or a building's lines then the mods' buttons) one list: while they overflow, the bar
   (20 px at 1080 lines, `Kenshi_ScrollBarV`'s parts) at the panel's right, the rows laid across the rest and cut to the panel; arrows 16 px, a track
-  click a page, the thumb, and the wheel over the panel 50 px, at the interface scale ([ScrollView](../formats/mygui.md#widget-runtime-2026-10-20)).
+  click a page, the thumb, and the wheel over the panel 50 px, at the HUD's interface scale ([ScrollView](../formats/mygui.md#widget-runtime-2026-10-20)).
 - Text ink and UI mods: in the base game the text colour of `Kenshi_TextboxStandardText`, `Kenshi_EditBoxStandardText`, `Kenshi_TextboxStandardText_Large`
   and the `SimpleText` part of `Kenshi_GenericTextBoxSkin`, `...FlatSkin` and `...FlatSmallSkin` is #140806, the palette's Secondary (**Verified**, read from
   `data/gui/templates/kenshi_templates.xml` and `skins/kenshi_skins.xml`). The "Palette UI" mods (Dracula, Catppuccin, Tokyo Night, ...) recolour these
@@ -707,6 +714,7 @@ the original has no other player's outposts), the other factions' outposts where
   through: `OutpostNameEditBox` in `Kenshi_MainPanel.layout` sets no `MaxTextLength`, **Verified** against the layout); the tick sends `SetTownPublic`; both only for the player's own outposts
   (`PlayerTown.Public`, saved as `public`), and a placed town of the player's faction through its twin
   ([player-faction towns](factions-squads-towns.md#player-faction-towns)). A public outpost is a wandering trader's destination as a public placed town is, and keeps it for its stay.
+  The Interface scale setting places the panel by `TownPanel.PanelRect` ([settings](../formats/settings.md)).
   Code mods' lines (engine extension, [modding](../modding.md#registration-surface)) go below Battery charge, the panel growing upward by a row each (its lower edge stays; its own rows move up with its top).
 
 ### Biome banner
@@ -2083,7 +2091,8 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
 - **Item rows** (**Observed**, `FUN_1407ae130`; weapon `FUN_1407b2a20`, armour `FUN_1407a1650`): the name, ` (N)` after it for a stack (Title); `Buyback`; a kind marker `[Ammunition]` (item function 16), `[Research Artifact]`,
   `[Unique]`, `[Book]` (13), `[Food]` (3), in that order (**Verified**, `FUN_1407ae130`). `[Research Artifact]` is the ITEM record's bool `artifact` (read by the item constructor
   `FUN_14075faf0`) and `[Unique]` the item's own flag (`+0x12a`, loaded from the save's `unique`, `FUN_140761550`, written by `FUN_1407609e0`); both in the `Special` colour (static string
-  `DAT_141f493b0`, the tenth tag string, **Observed**: #14ffdc), independent of the item function (Meitou: `ItemInstance.Unique` to the tooltip, `Cyan`). For function 15: `Possibly Edible`
+  `DAT_141f493b0`, the tenth tag string, **Observed**: #14ffdc), independent of the item function (Meitou: `ItemInstance.Unique` to the tooltip, `Cyan`). `[Unique]` is written there alone (the text's one use in the exe, **Verified**):
+  a weapon, armour, crossbow, prosthetic, bag or blueprint has its own function and never shows it, flagged or not (#3981). For function 15: `Possibly Edible`
   (Good), `-Only for:` (Title, label and value; **Verified**) and then, as for food, `Nutrition` and `Ingredients` (the function-3 block's shared tail has no function test, **Verified**
   `FUN_1407ae130`). `-Only for:` lists the RACE records (type 7; the loop's order is the record store's, **Observed**) whose `special food` list holds the item (`FUN_14042ed30`), a race group
   whose races are all listed named once (the group's name, at its first listed race) and otherwise each race by its name, joined by ", ", with one line break inserted before the first name that
@@ -2114,7 +2123,7 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
   +0x129), else "Warning: Once this item is locked in place it cannot be removed!" (#59231a). Its second tooltip function (`FUN_1408a9d60`) returns
   at once, so shackles have no `[Skills]` rows, separate description or crafter block. Meitou: `TooltipRuntime.AddLockRows` from the item's
   `ItemLockView`.
-- **Meitou item rows:** name and stack count, armour's `Faction Uniform:` row (`ItemInstance.Uniform`), `Buyback` while moving the item back would undo a transfer of the open trade (` ({1,num})` after it with those units when the stack holds more), the grade line right under it (a weapon's model name in the `ItemGrade` colour of its `level`'s grade, armour's / crossbow's / prosthetic's `{n} Grade`; a brief tooltip puts the model before the name instead), the kind markers (`[Ammunition]`, `[Research Artifact]`, `[Unique]`, `[Book]`, `[Food]`, `Possibly Edible` with `-Only for:`), food's and special food's `Nutrition` and `Ingredients`, `Stolen from:` with the robbed character's name while that character is in the world, the faction's for a mark naming only a faction (standing for the original's non-character owner), else `Stolen` (a storage's and container's items marked for the owner faction, `HeldItemTheft.OwnerOf`), for a weapon the class, `Cutting damage`, `Blunt damage` (the
+- **Meitou item rows:** name and stack count, armour's `Faction Uniform:` row (`ItemInstance.Uniform`), `Buyback` while moving the item back would undo a transfer of the open trade (` ({1,num})` after it with those units when the stack holds more), the grade line right under it (a weapon's model name in the `ItemGrade` colour of its `level`'s grade, armour's / crossbow's / prosthetic's `{n} Grade`; a brief tooltip puts the model before the name instead), the kind markers (`[Ammunition]`, `[Research Artifact]`, `[Unique]` on a general item only, `[Book]`, `[Food]`, `Possibly Edible` with `-Only for:`), food's and special food's `Nutrition` and `Ingredients`, `Stolen from:` with the robbed character's name while that character is in the world, the faction's for a mark naming only a faction (standing for the original's non-character owner), else `Stolen` (a storage's and container's items marked for the owner faction, `HeldItemTheft.OwnerOf`), for a weapon the class, `Cutting damage`, `Blunt damage` (the
   stats' multipliers as two decimals, **Observed** reading), `Blood loss` (the record's bleed multiplier), the signed percent rows (`Armour penetration`, `Damage vs`), the attack, defence and indoors modifiers and the weight in whole kg;
   for armour the weight class; for a prosthetic (`FUN_1407a9080`, **Verified**) its grade (from its `level`), `-Max HP`, `-----STATS-----`, a row per stat multiplier not 1 at that level as int((m - 1) x 100) `+N%` / `N%`, `-Unarmed damage bonus` when not 0 and a `----------------` rule (Buyback and Stolen marks sit after the grade); the weight; `Value` and `Sell value` with the mark-up while trading (none on a buyback price, an exact refund), outside a trade the prices with no trader (no town or culture factor); `Avg. Price` for a trade item and, while trading, its `Price mark-up`; `Charges` and `Quality`
   as above (quality whenever it is not 1: a new ITEM carries its record's `quality`, **Verified** `FUN_14075faf0` line "quality" read for record type ITEM, default 100 for the other kinds; base-game ITEMs are 1 except 20-100 on some tools and kits); last, every non-armour item's description, and a weapon's model, manufacturer or crafter rows (the model's colour by the six weapon level bands above; Meitou has five grade colours, Specialist and Masterwork share the last); then, Meitou's own, a blank row and the mods line (GreyBright, `RecordModsText`, `GameDatabase.ModsOf`, load order, not the core files or translations): `Mod: {1}` for a record a mod made, `Mod: {1}, changed by: {2}` when other mods change it too, `Base game, changed by: {1}` for a core-file record mods change (a string id ends in its maker's file: `549-gamedata.base` Samurai Boots, which Expanded Vanilla Armor changes, is base game); none for an untouched base-game record. Interface > Show mod information (`UserConfig.ShowModInformation`, on by default) hides that line. Interface > Item comparison (`UserConfig.ItemComparison`, off by default): hovering an unequipped wearable item whose matching slot is filled shows a second tooltip of that worn item headed `Equipped`. Interface > Comparison deltas (`UserConfig.ItemComparisonDeltas`, on by default) adds the signed difference on each shared number row (`1.20 (+0.15)`), from the stats the rows are built from; green when the hovered item is better for that row, red when worse, no colour on price rows; a price difference shows only when both tooltips use the same prices (plain, or both marked up); weight, accuracy deviation, reload time and required skill treat a lower number as better; indoors bonus and indoors penalty compare as one row; a difference takes the finer of the two rows' decimals and a zero one is left off; a weapon compares the back weapon when it fits the back upright and the back holds one, otherwise the hip weapon when it fits the hip; loot, stock and storage compare against the inventory owner, a viewer's own inventory against that window's character; hovering an item the character already wears shows no comparison, in the trade window too. With the option off, item tooltips and their mod lines stay as they are. **Not shown (Unknown data or format):**

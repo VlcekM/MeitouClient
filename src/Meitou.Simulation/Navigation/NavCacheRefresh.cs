@@ -5,17 +5,12 @@ namespace Meitou.Simulation.Navigation;
 /// <summary>
 /// A dedicated server's gradual replacement of compatible older navmeshes. Readers keep using the old file until the new one is complete.
 /// </summary>
-internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queue, Lazy<uint> content)
+internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queue, Lazy<uint> currentStamp)
 {
     /// <summary>
-    /// Pause between builds, in addition to limiting each build to one tile at a time.
+    /// Pause between builds. While players wait for missing meshes, check once a second for a lull.
     /// </summary>
     const int PauseMilliseconds = 1000;
-
-    /// <summary>
-    /// The compatible stamps, shared with both load workers and first computed on a background thread.
-    /// </summary>
-    readonly Lazy<HashSet<uint>> _older = new(() => NavMeshCache.OlderStamps(service.Settings, content.Value));
 
     /// <summary>
     /// Interrupts the pause and prevents starting further work during shutdown.
@@ -26,11 +21,6 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
     /// The one pass over the cache, started on the first server ranking.
     /// </summary>
     Thread? _worker;
-
-    /// <summary>
-    /// Accepted only on initial loads. Rebuilding an already loaded mesh always requires the current stamp.
-    /// </summary>
-    public IReadOnlySet<uint> Older => _older.Value;
 
     /// <summary>
     /// Starts once, even when called every frame.
@@ -73,6 +63,8 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
             int refreshed = 0;
             while (remaining.Count > 0 && !_stop.Wait(PauseMilliseconds))
             {
+                if (service.PlayersWaiting) continue;
+
                 var zone = queue.NextRefresh(remaining, service.Walkability.World);
                 if (Refresh(gatherer, zone)) refreshed++;
             }
@@ -86,7 +78,7 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
     }
 
     /// <summary>
-    /// Finds older files without loading their meshes or consuming the server's live zone budget.
+    /// Finds stale files without loading their meshes or consuming the server's live zone budget.
     /// </summary>
     List<ZoneCoordinate> Candidates()
     {
@@ -96,7 +88,7 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
             for (int x = 0; x < WorldLayout.ZoneCount; x++)
             {
                 var zone = new ZoneCoordinate(x, y);
-                if (service.Cache.IsOlder(zone, Older, out _)) zones.Add(zone);
+                if (service.Cache.IsStale(zone, currentStamp.Value, out _)) zones.Add(zone);
             }
         }
 
@@ -110,7 +102,7 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
     {
         try
         {
-            if (!service.Cache.IsOlder(zone, Older, out uint hash) || gatherer.BuildingHash(zone) != hash) return false;
+            if (!service.Cache.IsStale(zone, currentStamp.Value, out uint hash) || gatherer.BuildingHash(zone) != hash) return false;
 
             var geometry = gatherer.Gather(zone, buildingHash: hash);
             var settings = service.Settings with { Threads = 1 };
@@ -136,9 +128,9 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
 
         try
         {
-            if (!service.Cache.IsOlder(zone, Older, out uint stored) || stored != hash) return false;
+            if (!service.Cache.IsStale(zone, currentStamp.Value, out uint stored) || stored != hash) return false;
 
-            service.Cache.Save(mesh, hash, NavMeshCache.Stamp(service.Settings, content.Value));
+            service.Cache.Save(mesh, hash, currentStamp.Value);
             service.ReloadIfLive(zone);
 
             return true;

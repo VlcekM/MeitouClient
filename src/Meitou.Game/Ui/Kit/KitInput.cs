@@ -165,6 +165,7 @@ internal sealed class KitInput
         {
             _hoveredTooltip = value;
             _hoveredItem = null;
+            _hoveredItemIcon = false;
         }
     }
 
@@ -183,6 +184,11 @@ internal sealed class KitInput
     /// a surface covering it, wrote <see cref="HoveredTooltip"/>.
     /// </summary>
     InventoryItemView? _hoveredItem;
+
+    /// <summary>
+    /// Whether the hovered item's tooltip should show the item's icon (<see cref="SetItemTooltip"/>).
+    /// </summary>
+    bool _hoveredItemIcon;
 
     /// <summary>
     /// Currently keyboard-focused widget ID (0 if none).
@@ -461,6 +467,11 @@ internal sealed class KitInput
     public InventoryItemView? FrameItem { get; private set; }
 
     /// <summary>
+    /// Whether <see cref="FrameItem"/>'s tooltip should include the item's icon.
+    /// </summary>
+    public bool FrameItemIcon { get; private set; }
+
+    /// <summary>
     /// The one way to record a surface painted at <paramref name="rect"/> in paint order: over the pointer it becomes the top surface, and the
     /// hover tooltip of whatever was painted before it there no longer shows. Hit areas call it when registered; faithful controls painted in
     /// between call <see cref="CoverWith(UiControl)"/>.
@@ -513,6 +524,7 @@ internal sealed class KitInput
         FrameTooltip = HoveredTooltip;
         FrameTooltipRect = HoveredRect;
         FrameItem = _hoveredItem;
+        FrameItemIcon = _hoveredItemIcon;
     }
 
     #endregion
@@ -711,14 +723,15 @@ internal sealed class KitInput
     /// <summary>
     /// The one way for a native widget to show an item's full tooltip, the one its inventory cell shows: while the pointer hovers
     /// <paramref name="rect"/>, <paramref name="item"/>'s tooltip, with <paramref name="text"/> as its plain tooltip text (<see cref="FrameItem"/>);
-    /// nothing for a widget naming no item.
+    /// nothing for a widget naming no item. With <paramref name="showIcon"/>, the tooltip also shows the item's icon above its name.
     /// </summary>
-    public void SetItemTooltip(UiRect rect, string text, InventoryItemView? item)
+    public void SetItemTooltip(UiRect rect, string text, InventoryItemView? item, bool showIcon = false)
     {
         if (item is null || text.Length == 0 || !Hovers(rect)) return;
 
         SetTooltip(rect, text);
         _hoveredItem = item;
+        _hoveredItemIcon = showIcon;
     }
 
     /// <summary>

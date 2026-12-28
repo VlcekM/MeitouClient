@@ -321,6 +321,8 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
             return true;
         }
 
+        if (LevelEditorFeatures.IsFeature(key) && panel.Services?.FeatureOf?.Invoke(key) is { } placed)
+            panel.History.RecordFeaturePlaced(key, placed);
         player.InterfaceSounds.Sound("Building_Confirm");
         if (!keep) LetGo();
         panel.Transform.Show(key);

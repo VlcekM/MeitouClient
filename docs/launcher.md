@@ -76,9 +76,11 @@ Settings → Interface scale adjusts the launcher from 75% to 150% of the deskto
   (**Verified** for win-x64: `MeitouLauncher-<v>-win-x64-full.nupkg`, `releases.win-x64.json`, `assets.win-x64.json`,
   `RELEASES-win-x64`), so all four go on one `launcher-v<version>` release; the job fails on a name clash.
 - `Program.Main` calls `VelopackApp.Build().Run()` first. `LauncherUpdater` uses `ExplicitChannel = <rid>` and a `GithubSource`
-  whose `GetReleases` returns only `launcher-v*` releases from the launcher's own cached list. Velopack's stock listing reads just
+  whose `GetReleases` returns only the newest `launcher-v*` release with this channel's feed (`releases.<channel>.json`), from the
+  launcher's own cached list. Velopack's stock listing reads just
   the newest 10 releases (`per_page=10`, page 1; **Verified** in its source 2026-10-19), which game releases would crowd out;
-  its `GitBase` merges the feed of every release given and skips releases without one.
+  its `GitBase` downloads and merges the feed of every release given, one after another (one failed download fails the check), and
+  skips releases without one. Only full packages are published; a delta chain would need the feeds between two versions too.
 - Checked each time the release list loads. Installed by Setup or AppImage (`UpdateManager.IsInstalled`): at startup the launcher
   downloads and applies a newer version and restarts into it (Settings toggle, `AutoUpdateLauncher`, default on); when off or failed, the title bar and Settings offer "Update launcher to
   <v>" / "Update to <v>" to retry. Launchers up to 1.0.4 only offer the buttons. Run from anywhere else (a build, a copied folder):
@@ -168,8 +170,12 @@ launcher's `vulkan/` folder (both names for the Vulkan loader and a link to Molt
 ([macos-port](macos-port.md#running)). When the loader or MoltenVK is not installed, Play opens a dialog with Homebrew's command to copy, and a
 benchmark stops with the same text (`MacSupport.VulkanMissing`). Keeping the loader in its own folder avoids putting all of Homebrew's
 `libjpeg`/`libpng` on the game's dyld path. **Metal** gets neither.
-Play refuses while the game it started still runs. A game that exits with a non-zero code is reported in the status line with its
-`log.txt` path.
+Play refuses while the game it started still runs. A game that exits with a non-zero code is reported in the status line, with its
+`log.txt` path when that run wrote one. On Windows, exit code -2146233082 (`COR_E_EXECUTIONENGINE`) without a log is .NET refusing to start:
+an executable marked for hardware-enforced stack protection (CET) needs certain Windows updates on a processor that has it
+(`Thread::StaticInitialize` in .NET's `threads.cpp`; .NET writes the reason only to a console). A build with `CETCompat` off
+(`Directory.Build.props`) is not marked and starts there; 0.53.0 and older are marked. For a marked version a dialog says to install a newer
+one or update Windows, and a benchmark stops with the same text (`GameExit`).
 
 ### Renderer on macOS
 
@@ -323,8 +329,9 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   the technique choices among them: each stands for tier switches) saves Custom, so the game keeps that change. No saved preset shows High without saved graphics, else Custom.
 - Detect (when `presets.detect` names the game's option, `--recommend-preset <file>`) runs the played version's game, which makes a
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
-  videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
-  `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on when no `frameGeneration` is
+  videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration, fsr4FrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
+  `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on, and `fsr4FrameGeneration`
+  (an AMD GPU with FSR 4 ML frame-generation features and a 4.x provider) turns FSR 4 frame generation on when no `frameGeneration` is
   saved yet; a saved on or off is kept. The Vulkan frame-generation provider slider offers FSR 3 (0), DLSS (1) and FSR 4 (2),
   with its independent on/off switch, as in the game's Display settings ([optional ML runtime](render-post.md#fsr-4-frame-generation)).
   Without Vulkan (a Metal-only

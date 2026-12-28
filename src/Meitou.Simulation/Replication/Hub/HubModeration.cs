@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Net;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -40,7 +43,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     /// <summary>
     /// The bans, mutes and warnings.
     /// </summary>
-    readonly ModerationFile _file = new(settings.ModerationFile);
+    readonly ModerationFile _file = new(settings.ModerationFile, settings.Store);
 
     /// <summary>
     /// Identities that were kicked, and the time (UTC) until which each is refused.
@@ -198,11 +201,39 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         var ban = new BanRecord(playerId, NameOf(world, clients, playerId), OneLine(reason, MaxReason), actor.Identity, actor.Name, now, until, ip);
         if (!_file.Ban(ban)) return HostResult.NoModerationFile;
 
+        settings.Notify?.Invoke(new(now, 0, ban.Name, actor.Name, ban.Reason, minutes));
         DisconnectBan(clients, actor, playerId, ip, BanRefusal(ban));
         string length = until is null ? "for good" : string.Create(CultureInfo.InvariantCulture, $"for {minutes} minutes");
         string who = ip is not null ? $"{JoinProof.Short(playerId)}, ip {ip}" : JoinProof.Short(playerId);
         Console.WriteLine($"hub       {actor.Name} banned {ban.Name} ({who}) {length}: {ban.Reason}");
+        if (until is null) CleanUpPermabannedFaction(world, playerId, now);
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Immediately reclaims town houses by eminent domain and removes player-built buildings for a Free Clans faction when every member of that
+    /// faction is permanently banned (leaving shared clans with unbanned members untouched).
+    /// </summary>
+    void CleanUpPermabannedFaction(World world, string playerId, DateTime now)
+    {
+        if (world.Players.Mode != PlayerMode.FreeClans) return;
+
+        var faction = world.Players.FactionOfPlayer(playerId)
+            ?? world.Players.Seats.FirstOrDefault(s => s.Id > 0 && !s.Retired && s.PlayerId == playerId)?.Faction;
+        if (faction is null || !faction.Exists || faction.Dissolved) return;
+
+        bool hostPlays = ClanMembership.IsPlayed(world, world.Players.Seats[0]);
+        var members = world.Players.MembersOf(faction, hostPlays);
+        if (members.Count == 0 || !members.All(id => _file.BanOf(id, now) is { Until: null })) return;
+
+        int houses = world.SystemOf<PopulationSystem>()?.Data is { } data
+            ? world.Players.Reclaims.ReclaimBannedFactionNow(world, data, faction)
+            : 0;
+        int buildings = world.SystemOf<ConstructionSystem>()?.OperatorDismantleBulk(world, faction, centre: null, radius: null).Buildings ?? 0;
+        if (houses == 0 && buildings == 0) return;
+
+        string name = FactionName(world, faction);
+        Console.WriteLine($"hub       cleaned up permanently banned faction {name}: reclaimed {houses} town houses, removed {buildings} player buildings");
     }
 
     /// <summary>
@@ -342,6 +373,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         var draft = new WarningRecord(0, playerId, NameOf(world, clients, playerId), reason, actor.Identity, actor.Name, DateTime.UtcNow, null);
         if (_file.Warn(draft) is not { } warning) return HostResult.NoModerationFile;
 
+        settings.Notify?.Invoke(new(warning.At, 0, warning.Name, actor.Name, warning.Reason));
         foreach (var client in Playing(clients, playerId)) replies.Warn(client, Shown(warning));
         Console.WriteLine($"hub       {actor.Name} warned {warning.Name} ({JoinProof.Short(playerId)}): {warning.Reason}");
         return HostResult.Ok;
@@ -466,7 +498,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     public List<HostPlayer> Players(World world, IReadOnlyList<HubClient> clients)
     {
         var players = new List<HostPlayer>();
-        foreach (var seat in world.Players.Seats.Where(s => s.Id >= 1))
+        foreach (var seat in world.Players.Seats.Where(s => s.Id >= 1 && !s.Retired))
         {
             var holder = clients.FirstOrDefault(c => c.Seat == seat);
             string login = holder?.PlayerId ?? seat.PlayerId ?? "";

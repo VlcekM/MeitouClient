@@ -344,7 +344,7 @@ public sealed record WorldRules
     internal static WorldRules Of(World world, BodyOptions? body) => new()
     {
         Seed = world.Seed,
-        ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
+        ForceCameraLeash = world.Settings.Server?.ForceCameraLeashFor(world.Players.Mode) == true,
         AdminPauseKey = world.Settings.Server?.AdminPauseKey != false,
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
         NoRoadBuilding = world.Settings.Server?.NoRoadBuilding == true,
@@ -399,7 +399,7 @@ public sealed record WorldRules
         Landlords = world.Landlords,
         TownPropertyUpkeepPercent = world.Settings.Server?.TownPropertyUpkeepFor(world.Players.Mode) ?? 0,
         OutpostUpkeep = OutpostPrices.For(world),
-        TownHouseBuybackPercent = world.Settings.Server?.TownHouseBuybackPercent ?? 0,
+        TownHouseBuybackPercent = world.Settings.Server?.TownHouseBuybackFor(world.Players.Mode) ?? 0,
         RaidScaling = Population.RaidStrength.Rule(world),
         LogoutSeconds = world.Settings.Server?.LogoutSeconds ?? 0,
         CharactersPerPlayer = world.Settings.Server?.CharactersPerPlayer ?? 0,

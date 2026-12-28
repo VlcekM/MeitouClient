@@ -43,6 +43,11 @@ public static partial class LinuxAffinity
     public static int? RecommendedSimThreads => s_enabled ? s_plan?.PhysicalPCores : null;
 
     /// <summary>
+    /// Logical CPUs available to the background workers under hybrid pinning, or null when their affinity is unrestricted.
+    /// </summary>
+    public static int? BackgroundCpuCount => s_enabled ? s_plan?.BackgroundCpus.Length : null;
+
+    /// <summary>
     /// Whether hybrid core pinning is active on this host.
     /// </summary>
     public static bool Active => s_enabled && s_plan is not null;

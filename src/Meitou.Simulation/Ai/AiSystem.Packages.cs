@@ -449,6 +449,11 @@ public sealed partial class AiSystem
     internal const int HiredAllySignal = 12, DefendBaseSignal = 15;
 
     /// <summary>
+    /// The AI signals of <c>Contract_UntilExSlave</c> and <c>Contract_UntilOutOfDanger</c> (freed slaves that follow their rescuer).
+    /// </summary>
+    internal const int UntilExSlaveSignal = 13, UntilOutOfDangerSignal = 14;
+
+    /// <summary>
     /// The AI signal of <c>Campaign_DefendPlayerBase</c>, the campaign's base defence (its start and mission are the timed defence's).
     /// </summary>
     internal const int CampaignDefendSignal = 31;
@@ -498,7 +503,8 @@ public sealed partial class AiSystem
     /// </summary>
     void TagMissionTarget(World world, Squad squad, Blackboard board)
     {
-        if (board.Contract?.Signal is not (HiredAllySignal or 14 or DefendBaseSignal) || board.Contract is not { } contract) return;
+        if (board.Contract is not { Signal: HiredAllySignal or UntilOutOfDangerSignal or DefendBaseSignal } contract) return;
+
         if (contract.Signal == DefendBaseSignal && board.ContractTown.IsNone)
         {
             ContractStart(world, squad, board, contract);
@@ -507,6 +513,56 @@ public sealed partial class AiSystem
 
         if (Memory is null || board.MissionTarget.IsNone) return;
         Memory.Flag(world, squad.Id, board.MissionTarget, Dialogue.MemoryTag.TempAlly);
+    }
+
+    /// <summary>
+    /// <c>Contract_UntilExSlave</c>'s finished test (<c>FUN_140288b20</c>, <b>Verified</b>): no member is a slave or an escaped one (slave states 1
+    /// and 2) or in combat mode. It reads no hours.
+    /// </summary>
+    static bool SlavesAreFree(World world, Squad squad)
+    {
+        var table = world.Characters;
+        var combat = world.SystemOf<Combat.CombatSystem>();
+        foreach (var id in squad.Members)
+        {
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
+            if (cold.SlaveState is 1 or 2 || combat?.IsInCombatMode(table, id, cold, melee: true, ranged: true) == true) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// <c>Contract_UntilOutOfDanger</c>'s finished test (<c>FUN_140289870</c>, <b>Verified</b>): not before the contract's hours have passed.
+    /// Then, in a town of the player's faction, at once. In a town of any other faction only when that is an ally of the squad's. Last, no
+    /// member may be in combat mode, sense an enemy or a threat to its allies, or, in a town, be a slave (slave state above 0) of the town's
+    /// faction, or a kept slave (1) of nobody.
+    /// </summary>
+    bool OutOfDanger(World world, Squad squad, Blackboard board)
+    {
+        if (world.GameHours <= board.ContractEnd) return false;
+
+        bool inTown = !board.InTown.IsNone;
+        int owner = inTown ? board.InTown.Owner(world, data) : -1;
+        if (inTown)
+        {
+            if (world.Players.IsPlayed(owner)) return true;
+
+            var relations = data.Relations;
+            if (!relations.Knows(owner) || !relations.Knows(squad.Faction) || !relations.IsAlly(owner, squad.Faction)) return false;
+        }
+
+        var table = world.Characters;
+        var combat = world.SystemOf<Combat.CombatSystem>();
+        foreach (var id in squad.Members)
+        {
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
+            if (combat?.IsInCombatMode(table, id, cold, melee: true, ranged: true) == true) return false;
+            if (CharacterFacts.Senses(world, slot) is { } senses && (senses.Enemies > 0 || senses.ThreatToAllies > 0)) return false;
+            if (inTown && cold.SlaveState > 0 && (cold.SlaveOwner == owner || cold is { SlaveState: 1, SlaveOwner: < 0 })) return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -1287,8 +1343,13 @@ public sealed partial class AiSystem
     /// hostile campaign runs (<c>FUN_1407f2e80</c>, the same call as the defence's phase-1 victory;
     /// <see cref="PopulationSystem.HostileAgainstPlayer"/>).
     /// </summary>
-    internal bool CampaignDefendFinished(World world, Blackboard board) =>
-        world.GameHours > board.ContractEnd && world.SystemOf<PopulationSystem>()?.HostileAgainstPlayer(world) != true;
+    internal bool CampaignDefendFinished(World world, Blackboard board)
+    {
+        if (world.GameHours <= board.ContractEnd) return false;
+
+        int owner = board.ContractTown.Owner(world, data);
+        return world.SystemOf<PopulationSystem>()?.HostileAgainstPlayer(world, owner) != true;
+    }
 
     /// <summary>
     /// The start <c>Campaign_DefendPlayerBase</c> shares with <c>Contract_DefendPlayerBase</c> (<c>FUN_14028a170</c>, <b>Verified</b>): the player
@@ -1299,7 +1360,12 @@ public sealed partial class AiSystem
     internal void CampaignDefendStart(World world, Squad squad, Blackboard board)
     {
         var at = LeaderPosition(world, squad) ?? squad.Position;
-        board.ContractTown = NearestPlayerTown(world, Flat(at), EmployerFaction(world, board))?.Town ?? CampaignTown.None;
+        int? owner = EmployerFaction(world, board);
+
+        if (world.Players.Mode == Player.PlayerMode.FreeClans && PlatoonOf(world, squad)?.Campaign is { } campaign)
+            owner = campaign.Enemy;
+
+        board.ContractTown = NearestPlayerTown(world, Flat(at), owner)?.Town ?? CampaignTown.None;
         board.Destination = board.ContractTown;
         board.AimMissionAtTown();
     }

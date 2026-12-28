@@ -27,9 +27,10 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     GpuTexture? _mask, _scratch, _filtered, _planes;
 
     /// <summary>
-    /// The two mask passes', planes, filter and sun-map kernels (made on first use).
+    /// The mask classify/trace, planes, filter and sun-map kernels (made on first use).
     /// </summary>
-    (MetalProgram Program, GpuComputePipeline Pipeline) _quarterPass, _fillPass, _planesPass, _filterPass, _volumePass;
+    (MetalProgram Program, GpuComputePipeline Pipeline) _resetPass, _argumentsPass, _quarterPass,
+        _fillClassifyPass, _fillPass, _fillGrassPass, _planesPass, _filterPass, _volumePass;
 
     /// <summary>
     /// Whether the kernels were made.
@@ -37,9 +38,19 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     bool _made;
 
     /// <summary>
-    /// The filter's empty list of cells (it filters the whole picture).
+    /// The filter's empty list of cells (it filters the whole picture), and the compacted worklist control buffer (32 bytes).
     /// </summary>
-    MTLBuffer _noLists;
+    MTLBuffer _noLists, _control;
+
+    /// <summary>
+    /// Compacted pixel/block worklist for <see cref="TracedSunShaders"/>; resized when render pixel count grows.
+    /// </summary>
+    MTLBuffer _work;
+
+    /// <summary>
+    /// Pixel capacity currently allocated in <see cref="_work"/>.
+    /// </summary>
+    int _workCapacity;
 
     /// <summary>
     /// The nearest clamped sampler every input is read with.
@@ -136,11 +147,13 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// The two mask passes: a quarter of the pixels into the scratch, the whole picture from it into the mask.
+    /// The mask passes: trace a quarter of the pixels directly into the scratch, then classify and trace the remaining pixels (and grass-only
+    /// pixels) into the mask.
     /// </summary>
     void Trace(MetalCommandList cmd, MetalGiScene scene, GpuTexture depth, GpuTexture surface, GpuTexture term, in Matrix4x4 inverse, Vector3 eye,
         Vector3 toSun, float pixelSlope, int width, int height)
     {
+        EnsureWork(width, height);
         var p = new MaskParams
         {
             Inverse = inverse,
@@ -152,33 +165,91 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
             Fine = scene.FineTerrainSquare,
             Mid = scene.MidTerrainSquare,
         };
-        MaskPass(cmd, _quarterPass, scene, (depth, surface, term), p, _scratch!, null);
-        cmd.Dispatch((uint)((width + 15) / 16), (uint)((height + 15) / 16));
-        MaskPass(cmd, _fillPass, scene, (depth, surface, term), p, _mask!, _scratch);
+        var threads32 = new MTLSize { width = 32, height = 1, depth = 1 };
+
+        ControlPass(cmd, _resetPass);
+        QuarterPass(cmd, scene, depth, surface, term, p, _scratch!);
+        cmd.Dispatch((uint)((width + 15) / 16), (uint)((height + 7) / 8));
+
+        FillClassifyPass(cmd, depth, surface, term, _scratch!, p, _mask!);
         cmd.Dispatch((uint)((width + 7) / 8), (uint)((height + 7) / 8));
+        ControlPass(cmd, _argumentsPass);
+        cmd.EndCompute();
+        TracePass(cmd, _fillPass, scene, depth, surface, p, _mask!, 4, threads32);
+        TracePass(cmd, _fillGrassPass, scene, depth, surface, p, _mask!, 20, threads32);
     }
 
     /// <summary>
-    /// Binds a mask kernel into <paramref name="output"/>: depth, surface, term, the scene and its records, what the first pass found
-    /// (<paramref name="quarter"/>, the second's) and the cut-out maps through the bindless table.
+    /// Dispatches a 1-thread control kernel (<see cref="_resetPass"/> or <see cref="_argumentsPass"/>) over <see cref="_control"/>.
     /// </summary>
-    void MaskPass(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) pass, MetalGiScene scene,
-        (GpuTexture Depth, GpuTexture Surface, GpuTexture Term) inputs, in MaskParams p, GpuTexture output, GpuTexture? quarter)
+    void ControlPass(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) pass)
+    {
+        cmd.BindPipeline(pass.Pipeline);
+        cmd.ComputeEncoder().SetBuffer(_control, 0, 9);
+        cmd.Dispatch(1);
+    }
+
+    /// <summary>
+    /// Binds the direct 8 x 4 <see cref="_quarterPass"/> into <paramref name="output"/>.
+    /// </summary>
+    void QuarterPass(MetalCommandList cmd, MetalGiScene scene, GpuTexture depth, GpuTexture surface, GpuTexture term, in MaskParams p,
+        GpuTexture output)
+    {
+        cmd.BindPipeline(_quarterPass.Pipeline);
+        var e = cmd.ComputeEncoder();
+        var program = _quarterPass.Program;
+        BindSampled(e, program, 0, depth);
+        BindSampled(e, program, 1, surface);
+        BindSampled(e, program, 2, term);
+        e.SetTexture(ctx.TextureAt(output), 3);
+        e.SetAccelerationStructure(scene.Top!.Value, 4);
+        e.SetBuffer(scene.Records, 0, 5);
+        SetConstants(e, p, 6);
+        e.SetBuffer(scene.Records, 0, 7);
+        cmd.BindBindlessTable(new GpuProgram(program.Info.Index, program.Info), Frame.NativeShaders.BindlessSet, GpuBindPoint.Compute);
+        cmd.UseResources(scene.Resident, scene.Resident.Length);
+    }
+
+    /// <summary>
+    /// Binds <see cref="_fillClassifyPass"/> into <paramref name="output"/>.
+    /// </summary>
+    void FillClassifyPass(MetalCommandList cmd, GpuTexture depth, GpuTexture surface, GpuTexture term, GpuTexture quarter, in MaskParams p,
+        GpuTexture output)
+    {
+        cmd.BindPipeline(_fillClassifyPass.Pipeline);
+        var e = cmd.ComputeEncoder();
+        var program = _fillClassifyPass.Program;
+        BindSampled(e, program, 0, depth);
+        BindSampled(e, program, 1, surface);
+        BindSampled(e, program, 2, term);
+        e.SetTexture(ctx.TextureAt(output), 3);
+        SetConstants(e, p, 6);
+        BindSampled(e, program, 8, quarter);
+        e.SetBuffer(_control, 0, 9);
+        e.SetBuffer(_work, 0, 10);
+    }
+
+    /// <summary>
+    /// Binds and indirectly dispatches a 32-wide compacted trace kernel (<see cref="_fillPass"/> or <see cref="_fillGrassPass"/>).
+    /// </summary>
+    void TracePass(MetalCommandList cmd, (MetalProgram Program, GpuComputePipeline Pipeline) pass, MetalGiScene scene, GpuTexture depth,
+        GpuTexture surface, in MaskParams p, GpuTexture output, ulong argsOffset, MTLSize threads)
     {
         cmd.BindPipeline(pass.Pipeline);
         var e = cmd.ComputeEncoder();
         var program = pass.Program;
-        BindSampled(e, program, 0, inputs.Depth);
-        BindSampled(e, program, 1, inputs.Surface);
-        BindSampled(e, program, 2, inputs.Term);
-        if (quarter is not null) BindSampled(e, program, 8, quarter);
+        BindSampled(e, program, 0, depth);
+        BindSampled(e, program, 1, surface);
         e.SetTexture(ctx.TextureAt(output), 3);
         e.SetAccelerationStructure(scene.Top!.Value, 4);
         e.SetBuffer(scene.Records, 0, 5);
         SetConstants(e, p, 6);
         e.SetBuffer(scene.Records, 0, 7);   // in the grass map's place, never read without a map
+        e.SetBuffer(_control, 0, 9);
+        e.SetBuffer(_work, 0, 10);
         cmd.BindBindlessTable(new GpuProgram(program.Info.Index, program.Info), Frame.NativeShaders.BindlessSet, GpuBindPoint.Compute);
         cmd.UseResources(scene.Resident, scene.Resident.Length);
+        e.DispatchThreadgroups(_control, argsOffset, threads);
     }
 
     /// <summary>
@@ -276,12 +347,34 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
         if (_made) return;
 
         _made = true;
+        _resetPass = Compute(TracedSunShaders.Reset, "metal traced sun reset");
+        _argumentsPass = Compute(TracedSunShaders.Arguments, "metal traced sun arguments");
         _quarterPass = Compute(TracedSunShaders.Quarter, "metal traced sun quarter");
+        _fillClassifyPass = Compute(TracedSunShaders.FillClassify, "metal traced sun fill classify");
         _fillPass = Compute(TracedSunShaders.Fill, "metal traced sun fill");
+        _fillGrassPass = Compute(TracedSunShaders.FillGrass, "metal traced sun fill grass");
         _planesPass = Compute(PenumbraFilter.PlanesSource, "metal penumbra planes");
         _filterPass = Compute(PenumbraFilter.Source, "metal penumbra filter");
         _volumePass = Compute(TracedSunVolume.Source, "metal traced sun volume");
         _noLists = ctx.Device.NewBuffer(16, MTLResourceOptions.ResourceStorageModePrivate);
+        _control = ctx.Device.NewBuffer(32, MTLResourceOptions.ResourceStorageModePrivate);
+    }
+
+    /// <summary>
+    /// Ensures <see cref="_work"/> holds at least <paramref name="width"/> x <paramref name="height"/> packed coordinates.
+    /// </summary>
+    void EnsureWork(int width, int height)
+    {
+        int pixels = Math.Max(width * height, 1);
+        if (_workCapacity >= pixels) return;
+
+        if (_workCapacity > 0)
+        {
+            var old = _work;
+            ctx.DeferDelete(() => old.Dispose());
+        }
+        _work = ctx.Device.NewBuffer((ulong)pixels * sizeof(uint), MTLResourceOptions.ResourceStorageModePrivate);
+        _workCapacity = pixels;
     }
 
     /// <summary>
@@ -357,7 +450,12 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     {
         Release();
         if (_planes is { } planes) ctx.ReleaseTexture(planes);
-        if (_made) _noLists.Dispose();
+        if (_workCapacity > 0) _work.Dispose();
+        if (_made)
+        {
+            _noLists.Dispose();
+            _control.Dispose();
+        }
     }
 
     #endregion

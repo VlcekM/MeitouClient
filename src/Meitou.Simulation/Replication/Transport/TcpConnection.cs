@@ -54,6 +54,11 @@ public sealed class TcpConnection : IConnection
     static readonly TimeSpan ThrottlePoll = TimeSpan.FromMilliseconds(2);
 
     /// <summary>
+    /// Time to finish one message after its first byte, even if a peer keeps sending small pieces.
+    /// </summary>
+    static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// The connected socket.
     /// </summary>
     readonly Socket _socket;
@@ -266,18 +271,18 @@ public sealed class TcpConnection : IConnection
     async Task ReadLoop()
     {
         var header = new byte[HeaderBytes];
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         try
         {
             while (!_stop.IsCancellationRequested)
             {
-                await ReadExactly(header).ConfigureAwait(false);
-                int length = BinaryPrimitives.ReadInt32LittleEndian(header);
-                if ((uint)length > IConnection.MaxMessageBytes) throw new InvalidDataException($"message of {length} bytes");
-
                 await WaitForRoom().ConfigureAwait(false);
-                var message = PooledMessage.Rent(length);
-                await ReadExactly(message.Fill).ConfigureAwait(false);
-                if (!_inbound.TryAdopt(message)) message.Dispose();
+                int read = await Receive(header, _stop.Token).ConfigureAwait(false);
+                deadline.CancelAfter(ReadTimeout);
+                if (read < HeaderBytes) await ReadExactly(header.AsMemory(read), deadline.Token).ConfigureAwait(false);
+
+                await ReadMessage(BinaryPrimitives.ReadInt32LittleEndian(header), deadline.Token).ConfigureAwait(false);
+                deadline.CancelAfter(Timeout.InfiniteTimeSpan);
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -290,17 +295,46 @@ public sealed class TcpConnection : IConnection
     }
 
     /// <summary>
+    /// Gives ownership to the queue only on success. A partial read, cancellation or closed queue returns the rental here.
+    /// </summary>
+    async Task ReadMessage(int length, CancellationToken cancel)
+    {
+        if ((uint)length > IConnection.MaxMessageBytes) throw new InvalidDataException($"message of {length} bytes");
+
+        var message = PooledMessage.Rent(length);
+        try
+        {
+            await ReadExactly(message.Fill, cancel).ConfigureAwait(false);
+            if (!_inbound.TryAdopt(message)) throw new InvalidDataException("receive queue full");
+
+            message = default;
+        }
+        finally
+        {
+            message.Dispose();
+        }
+    }
+
+    /// <summary>
     /// Fills <paramref name="buffer"/> from the socket; the peer closing first is an <see cref="EndOfStreamException"/>.
     /// </summary>
-    async Task ReadExactly(Memory<byte> buffer)
+    async Task ReadExactly(Memory<byte> buffer, CancellationToken cancel)
     {
         while (buffer.Length > 0)
         {
-            int n = await _socket.ReceiveAsync(buffer, SocketFlags.None, _stop.Token).ConfigureAwait(false);
-            if (n == 0) throw new EndOfStreamException("closed by the peer");
-
+            int n = await Receive(buffer, cancel).ConfigureAwait(false);
             buffer = buffer[n..];
         }
+    }
+
+    /// <summary>
+    /// Receives the next bytes or signals that the peer closed its end.
+    /// </summary>
+    async ValueTask<int> Receive(Memory<byte> buffer, CancellationToken cancel)
+    {
+        int n = await _socket.ReceiveAsync(buffer, SocketFlags.None, cancel).ConfigureAwait(false);
+
+        return n > 0 ? n : throw new EndOfStreamException("closed by the peer");
     }
 
     /// <summary>

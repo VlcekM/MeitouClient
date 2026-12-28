@@ -87,6 +87,12 @@ sealed class PhotoMode
     Meitou.Simulation.Session.SimulationClock.SpeedState _clock;
 
     /// <summary>
+    /// Whether photo mode was entered from a live session (not already inside Replay Mode), so leaving during live rewind restores <see cref="_clock"/>
+    /// onto the stashed live session.
+    /// </summary>
+    bool _enteredLive;
+
+    /// <summary>
     /// The photo camera's fly controls (a new set on each entering).
     /// </summary>
     PhotoControls _controls = new();
@@ -389,6 +395,7 @@ sealed class PhotoMode
         UseGameTime();
         (Grid, Frame, _pictureSize) = (PhotoGrid.Thirds, PhotoFrame.Off, 0);
         (_dialogue, _nearTreeFade, _gameSpeed, _sharpZone, _focusSpot) = (false, false, 1, 0, new Vector2(0.5f));
+        if (_host.Replays.ActiveSession is { } replay) replay.Speed = 1;
         (_filter, _filterStrength, _saturation, _contrast, _temperature, _tint) = (FilterLook.None, 1, 1, 1, 0, 0);
         Lights.Clear();
         _controls.FlySpeed = 300;
@@ -434,7 +441,7 @@ sealed class PhotoMode
             Choices: ["off", "on"], Group: CameraGroup),
         new("live", "Simulation", 0, 1, () => Running ? 1 : 0, SetLive, v => v >= 0.5f ? "running" : "paused", Choices: ["paused", "running"],
             Group: TimeGroup),
-        new("gamespeed", "Game speed", MinGameSpeed, MaxGameSpeed, () => _gameSpeed, SetGameSpeed, v => $"x{v:0.##}", Log: true, Group: TimeGroup),
+        new("gamespeed", "Game speed", MinGameSpeed, MaxGameSpeed, () => GameSpeedNow, SetGameSpeed, v => $"x{v:0.##}", Log: true, Group: TimeGroup),
         .. PoseParams(),
         .. LightParams(),
         .. LookParams(),
@@ -536,7 +543,7 @@ sealed class PhotoMode
                 Enabled: () => Chosen() && Poses.SelectedIsPerson, Group: PoseGroup),
             new("weapon", "Weapon", 0, 3, () => Poses.Weapon, v => Poses.Weapon = Math.Clamp((int)MathF.Round(v), 0, 3), v => "",
                 Choices: ["own", "sheathed", "drawn", "hidden"], Enabled: Chosen, Group: PoseGroup),
-            new("hidden", "Character", 0, 1, () => Poses.Hidden ? 1 : 0, v => Poses.Hidden = v >= 0.5f, v => v >= 0.5f ? "hidden" : "shown",
+            new("hidden", "Selected", 0, 1, () => Poses.Hidden ? 1 : 0, v => Poses.Hidden = v >= 0.5f, v => v >= 0.5f ? "hidden" : "shown",
                 Choices: ["shown", "hidden"], Enabled: Chosen, Group: PoseGroup),
             new("others", "Others", 0, 1, () => Poses.OthersHidden ? 1 : 0, v => Poses.OthersHidden = v >= 0.5f, v => v >= 0.5f ? "hidden" : "shown",
                 Choices: ["shown", "hidden"], Group: PoseGroup),
@@ -545,29 +552,91 @@ sealed class PhotoMode
 
     /// <summary>
     /// The mode lets the simulation run: its own speed, not <see cref="Meitou.Simulation.Session.SimulationClock.IsPaused"/>, which also holds the
-    /// game's requested pause.
+    /// game's requested pause. In a replay, whether the replay is playing.
     /// </summary>
-    bool Running => _host.Session.Simulation.Speed > 0;
+    bool Running => _host.Replays.ActiveSession is { } replay ? replay.Playing : _host.Session.Simulation.Speed > 0;
 
     /// <summary>
-    /// Lets the simulation run (so a pose can be chosen) or pauses it again.
+    /// Current game/replay speed shown by the <c>Game speed</c> slider: live-reads <see cref="Replays.ReplaySession.Speed"/> during Replay Mode so
+    /// the Photo Mode slider and the top replay bar stay strictly synchronized.
+    /// </summary>
+    float GameSpeedNow => _host.Replays.ActiveSession is { } replay ? (float)replay.Speed : _gameSpeed;
+
+    /// <summary>
+    /// Lets the simulation (or active replay) run or pauses it again.
     /// </summary>
     void SetLive(float value)
     {
+        bool run = value >= 0.5f;
+        if (_host.Replays.ActiveSession is { } replay)
+        {
+            if (run && replay.CurrentFrame >= (replay.LoopOutFrame ?? (replay.FrameCount - 1)))
+                replay.SeekToFrame(replay.LoopInFrame ?? 0);
+            replay.Playing = run;
+            return;
+        }
+
         var clock = _host.Session.Simulation;
-        clock.SetSpeed(value >= 0.5f ? _gameSpeed : 0);
+        clock.SetSpeed(run ? _gameSpeed : 0);
     }
 
     /// <summary>
-    /// The speed the simulation runs at while the mode lets it run: slow motion below 1 (to pick the instant of a strike), the game's fast speeds
-    /// above. Steps of a hundredth, and 1 exactly within five hundredths of it.
+    /// The speed the simulation (or active replay) runs at while running: slow motion below 1 (to pick the instant of a strike), the game's fast
+    /// speeds above. Steps of a hundredth, and 1 exactly within three hundredths of it (matching <see cref="Replays.ReplaySession.Speed"/>).
     /// </summary>
     void SetGameSpeed(float value)
     {
         float speed = Math.Clamp(MathF.Round(value * 100) / 100, MinGameSpeed, MaxGameSpeed);
-        _gameSpeed = MathF.Abs(speed - 1) <= 0.05f ? 1 : speed;
+        _gameSpeed = MathF.Abs(speed - 1) <= 0.03f ? 1 : speed;
+
+        if (_host.Replays.ActiveSession is { } replay)
+        {
+            replay.Speed = _gameSpeed;
+            return;
+        }
 
         if (Running) _host.Session.Simulation.SetSpeed(_gameSpeed);
+    }
+
+    /// <summary>
+    /// Whether the Time tab has a replay timeline to scrub (either an active replay session or buffered instant-replay frames in RAM).
+    /// </summary>
+    internal bool HasReplayTimeline => _host.Replays.InReplay || _host.Replays.HasBufferedFrames;
+
+    /// <summary>
+    /// Scrubs the replay timeline to normalized fraction <paramref name="t"/> (<c>0..1</c>); if currently at LIVE in a live session with a rolling
+    /// buffer, enters live Photo Mode rewind automatically.
+    /// </summary>
+    internal void ScrubReplay(float t)
+    {
+        if (!_host.Replays.InReplay && !_host.Replays.EnterLiveRewind()) return;
+        if (_host.Replays.ActiveSession is not { } replay) return;
+
+        replay.ScrubToFraction(t);
+    }
+
+    /// <summary>
+    /// Steps the replay backward or forward by <paramref name="deltaFrames"/> ticks (entering live rewind automatically when stepping back from LIVE).
+    /// </summary>
+    internal void StepReplay(int deltaFrames)
+    {
+        if (!_host.Replays.InReplay)
+        {
+            if (deltaFrames >= 0 || !_host.Replays.EnterLiveRewind()) return;
+        }
+
+        _host.Replays.ActiveSession?.StepFrames(deltaFrames);
+    }
+
+    /// <summary>
+    /// Exits live Photo Mode rewind and returns to the live paused game.
+    /// </summary>
+    internal void ReturnToLive()
+    {
+        if (!_host.Replays.InLiveRewind) return;
+
+        _host.Replays.ExitLiveRewind();
+        Say(Loc.Tr("Back to live"));
     }
 
     #endregion
@@ -591,13 +660,20 @@ sealed class PhotoMode
         _interfaceWasHidden = _host.AgentChannel.HiddenByPlayer;
         _fieldOfView = cam.FieldOfView;
         _clock = clock.SaveSpeeds();
+        _enteredLive = !_host.Replays.InReplay;
 
         rig.TakeOver(new CameraState(cam.Eye, cam.Forward, Vector3.UnitY, cam.Target, cam.Yaw, cam.Pitch, cam.Distance, true), strategy: false);
         _controls = rig.Free.Photo = new PhotoControls();
         var options = _host.WorldOptions.Post;
         (_entryFieldOfView, _entryDof, _entryAperture) = (cam.FieldOfView, options.DepthOfField, options.DofAperture);
+        double? replaySpeed = _host.Replays.ActiveSession?.Speed;
         Reset();
         Remembered();
+        if (replaySpeed is { } keptSpeed && _host.Replays.ActiveSession is { } activeReplay)
+        {
+            activeReplay.Speed = keptSpeed;
+            _gameSpeed = (float)keptSpeed;
+        }
 
         _host.Player.Follow = null;
         _host.AgentChannel.HiddenByPlayer = true;
@@ -610,7 +686,7 @@ sealed class PhotoMode
     }
 
     /// <summary>
-    /// Ends photo mode and puts everything back as <see cref="Enter"/> found it.
+    /// Ends photo mode and puts everything back as <see cref="Enter"/> found it (staying in Replay Mode if currently viewing or rewinding a replay).
     /// </summary>
     public void Leave()
     {
@@ -619,12 +695,14 @@ sealed class PhotoMode
         Typing = null;
 
         Remember();   // before the lens and the clock go back
+
         var clock = _host.Session.Simulation;
         _host.Session.Camera.Free.Photo = null;
         _host.Session.Camera.Free.Roll = 0;
         _host.Session.Camera.Restore(_rig);
         _host.Camera.FieldOfView = _fieldOfView;
-        clock.RestoreSpeeds(_clock);
+        if (!_host.Replays.InReplay) clock.RestoreSpeeds(_clock);
+        else if (_enteredLive && _host.Replays.InLiveRewind) _host.Replays.RestoreStashedLiveClock(_clock);
         _host.Player.Follow = _follow;
         _host.AgentChannel.HiddenByPlayer = _interfaceWasHidden;
         End();
@@ -638,6 +716,8 @@ sealed class PhotoMode
     public void Abandon()
     {
         if (!Active) return;
+
+        if (_host.Replays.InLiveRewind) _host.Replays.ExitLiveRewind();
 
         _host.Session.Camera.Free.Photo = null;
         _host.Session.Camera.Free.Roll = 0;
@@ -769,6 +849,8 @@ sealed class PhotoMode
         else if (key == Key.V) _host.Session.Camera.Free.Roll = 0;
         else if (key is Key.Tab or Key.H) PanelShown = !PanelShown;
         else if (key == Key.G) Grid = (PhotoGrid)(((int)Grid + 1) % 5);
+        else if (key == Key.Comma && HasReplayTimeline) StepReplay(-1);
+        else if (key == Key.Period && HasReplayTimeline) StepReplay(1);
         else if (PauseDown(key, held)) { }
         else if (FliesCamera(key)) _host.Session.Input.SetKey(key, true);
         return true;
@@ -1506,6 +1588,9 @@ sealed class PhotoMode
             case "pose":
                 PoseCommand(args, con);
                 break;
+            case "replay":
+                ReplayCommand(args, con);
+                break;
 
             // The chosen light: placed at the eye, another chosen, or pressed and dragged between two pixels as the pointer would (its mark).
             case "light":
@@ -1801,6 +1886,41 @@ sealed class PhotoMode
         if (args.Count > 2 && args[2].Equals("up", StringComparison.OrdinalIgnoreCase)) _host.Session.Input.SetKey(key, false);
         else KeyDown(key);
         con.Print($"{key} {(args.Count > 2 ? "up" : "down")}");
+    }
+
+    /// <summary>
+    /// <c>photo replay scrub &lt;0..1&gt; | step &lt;n&gt; | live | save [name] | status</c>: controls the replay timeline inside photo mode.
+    /// </summary>
+    void ReplayCommand(IReadOnlyList<string> args, DevConsole con)
+    {
+        string verb = args.Count > 1 ? args[1].ToLowerInvariant() : "status";
+        switch (verb)
+        {
+            case "scrub" when args.Count == 3 && float.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float t):
+                ScrubReplay(t);
+                break;
+            case "step" when args.Count == 3 && int.TryParse(args[2], out int delta):
+                StepReplay(delta);
+                break;
+            case "live":
+                ReturnToLive();
+                break;
+            case "save":
+                string? name = args.Count > 2 ? string.Join(' ', args.Skip(2)) : null;
+                string? saved = _host.Replays.SaveInstantReplay(name);
+                con.Print(saved is null ? "no frames to save" : $"saved {saved}");
+                return;
+            case "status":
+                break;
+            default:
+                con.Error("usage: photo replay scrub <0..1> | step <n> | live | save [name] | status");
+                return;
+        }
+
+        if (_host.Replays.ActiveSession is { } r)
+            con.Print(FormattableString.Invariant($"replay frame {r.CurrentFrame}/{r.FrameCount} ({r.PlayheadSeconds:0.00}/{r.DurationSeconds:0.00} s, liveRewind={r.IsLiveRewind})"));
+        else
+            con.Print(FormattableString.Invariant($"live (buffered {_host.Replays.BufferedFrameCount} frames, {_host.Replays.BufferedDurationSeconds:0.0} s)"));
     }
 
     /// <summary>

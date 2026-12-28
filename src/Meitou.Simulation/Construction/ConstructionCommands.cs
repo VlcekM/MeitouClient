@@ -203,6 +203,13 @@ public sealed record MoveBuilding(string Site, Vector3 Position, Quaternion Rota
     bool Outside = false) : SimCommand;
 
 /// <summary>
+/// Level editor's move of any non-level site (including town-owned, other-faction or ruined sites placed in the editor, bypassing road-block and
+/// ownership checks).
+/// </summary>
+public sealed record DebugMoveBuilding(string Site, Vector3 Position, Quaternion Rotation, int Floor = 0, string? Parent = null,
+    bool Outside = false) : SimCommand;
+
+/// <summary>
 /// Level editor's Confirm inside a player outpost or player-owned building (docs/game/level-editor.md): creates each plan as an already-complete
 /// player-owned site without research, material or town-block checks and without sending builders.
 /// </summary>

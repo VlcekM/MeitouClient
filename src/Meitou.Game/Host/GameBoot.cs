@@ -272,6 +272,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         WorldSwitch.ApplyAll(host.Config, host.LocalSession.World);
         host.FrameRunner.SyncAutoSlowshift();
         host.LocalSession.GroundItemLimit = host.Config.GroundItemLimit;
+        host.LocalSession.World.GroupTravel = host.Config.GroupTravel;
         host.LocalSession.World.ActionLog = host.ActionLogs.Log;
         if (host.ServerHub?.Economy is { } economy)
         {
@@ -499,6 +500,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.FixFloaterRange = host.Config.FixFloaterRange;
         host.Player.FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow;
         host.Player.FeedbackButtonInPlay = host.Config.FeedbackButton;
+        host.Player.AdminHelpButtonInPlay = host.Config.AdminHelpButton;
         host.Player.FeedbackCheckActivity = host.Config.FeedbackCheckActivity;
         host.Player.MemoryWarning.GuardActive = () => host.Gpu?.Guard?.Active == true;
         host.Player.MemoryWarning.Enabled = host.Config.MemoryWarning;
@@ -700,6 +702,11 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// </summary>
     void LoadStartSave(bool interactive)
     {
+        if (host.GameOptions.Replay is { } replayPath)
+        {
+            host.Replays.OpenFile(replayPath);
+            return;
+        }
         if (host.StartSave is not { } save || host.GameOptions.Load is not { } folder) return;
 
         host.Saves.ReadingFolder = folder;

@@ -1095,10 +1095,12 @@ public sealed class SightMap
     }
 
     /// <summary>
-    /// The room key for <paramref name="site"/>'s parent: a town building's full key or a player building's site id.
+    /// The room key for <paramref name="site"/>'s parent (<see cref="Construction.TownLookup.HostKeyOf"/>): a town building's full key or a player
+    /// building's site id. The house can be of the zone beside the site's own (#4175: furniture in a house on a zone border).
     /// </summary>
     string ParentKey(Construction.BuildSite site, string parent) =>
-        parent.Contains(':') || _siteRooms.ContainsKey(parent) ? parent : BuildingKey.Of(site.Zone, parent);
+        _world is { } world ? Construction.TownLookup.HostKeyOf(world, site, parent)
+        : parent.Contains(':') || _siteRooms.ContainsKey(parent) ? parent : BuildingKey.Of(site.Zone, parent);
 
     /// <summary>
     /// The room of <paramref name="parent"/>, a building <paramref name="site"/> stands in or on, by its key (<see cref="ParentKey"/>); -1 when
@@ -1205,10 +1207,23 @@ public sealed class SightMap
     /// </summary>
     public bool InRoomOfSite(Construction.BuildSite site, int place)
     {
-        if (!Construction.SiteReach.InBuilding(site)) return place < 0 || place == PlaceAt(site.Position);
+        bool inside = Construction.SiteReach.InBuilding(site);
+        return InRoom(inside, inside ? RoomOfSite(site) : PlaceAt(site.Position), place);
+    }
 
-        int room = RoomOfSite(site);
-        return room < 0 || place == room;
+    /// <summary>
+    /// The rule of <see cref="InRoomOfSite(Construction.BuildSite, int)"/> for a site in the place <paramref name="own"/>, in a building or not.
+    /// </summary>
+    static bool InRoom(bool inside, int own, int place) => place == own || (inside ? own : place) < 0;
+
+    /// <summary>
+    /// <see cref="InRoomOfSite(Construction.BuildSite, int)"/> for a search over many spots: the site's room is looked up once, not per spot.
+    /// </summary>
+    internal Func<Vector3, bool> InRoomOfSite(Construction.BuildSite site)
+    {
+        bool inside = Construction.SiteReach.InBuilding(site);
+        int own = inside ? RoomOfSite(site) : PlaceAt(site.Position);
+        return inside && own < 0 ? static _ => true : spot => InRoom(inside, own, PlaceAt(spot));
     }
 
     /// <summary>
@@ -1411,7 +1426,7 @@ public sealed class SightMap
     /// The places rule of the sight test (<c>FUN_140857b10</c>): looker and target share a place (outdoors, or one building), or either stands on
     /// top.
     /// </summary>
-    bool SharePlace(int looker, int target)
+    internal bool SharePlace(int looker, int target)
     {
         int lp = Known(looker) ? _place[looker] : -1, tp = Known(target) ? _place[target] : -1;
         bool lTop = Known(looker) && _onTop[looker], tTop = Known(target) && _onTop[target];

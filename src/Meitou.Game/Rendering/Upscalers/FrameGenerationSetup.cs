@@ -34,10 +34,9 @@ static class FrameGenerationSetup
     /// <summary>
     /// The active provider and version, or that the requested one is unavailable (the log says why).
     /// </summary>
-    internal static string FrameGenerationState(VulkanDisplay display, IFrameGenerator? generator, FrameGenerationMethod now, bool hdr)
+    internal static string FrameGenerationState(VulkanDisplay display, IFrameGenerator? generator, FrameGenerationMethod now)
     {
         if (now == FrameGenerationMethod.Off) return Loc.Tr("off");
-        if (hdr) return Loc.Tr("off while the HDR output is on");
 
         var actual = display.ActiveFrameGeneration;
         string provider = Loc.Tr(FrameGenerationName(actual));

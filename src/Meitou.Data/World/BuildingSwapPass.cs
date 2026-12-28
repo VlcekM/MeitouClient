@@ -43,6 +43,7 @@ public static class BuildingSwapPass
                 if (owner is null) continue;
                 owners[BuildingKey.Of(zone, instance.Id)] = owner;
                 if (swaps.Replacement(owner, instance.Target, Roll($"{zone.X}.{zone.Y}:{instance.Id}")) is not { } answer) continue;
+                levels.SwappedFrom.TryAdd(BuildingKey.Of(zone, instance.Id), instance.Target);
                 instance.Target = answer;
                 changed++;
             }

@@ -38,6 +38,11 @@ public abstract class WorldEvent
     public long Tick { get; }
 
     /// <summary>
+    /// Encoded size assigned by the decoder for queue accounting, zero for locally produced events.
+    /// </summary>
+    internal int WireBytes { get; set; }
+
+    /// <summary>
     /// Who the event is for.
     /// </summary>
     public EventAudience Audience { get; }

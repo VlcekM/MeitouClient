@@ -256,7 +256,7 @@ public sealed partial class LockSystem
     /// </summary>
     Fixture? GateOnTheWay(World world, int s)
     {
-        if (Regions is null || FreeWalker(world, s) is not { PathFailed: true } c) return null;
+        if (Regions is null || FreeWalker(world, s) is not { PathFailed: true, IsPlayer: false } c) return null;
 
         ref var n = ref world.Characters.Next[s];
         bool onFloor = c.GoalHeightAt == n.Goal && !float.IsNaN(c.GoalHeight);
@@ -272,23 +272,25 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// The door of the shut house of its own that an NPC walks into, or onto (a post on its roof is in the house too, as the original's location has
-    /// it): 59 DESTINATION_IS_ACCESSIBLE in every walk row's list B puts 78 Unlocking door ahead of the walk, so the original goes to the house's
-    /// door first, wherever it comes from (<b>Verified</b>, docs/game/locks.md "Locked doors on the way"). A path into a shut house ends at the
-    /// reachable point nearest the goal, which need not be at its door (for a bed upstairs, the town wall beside it), or is not found at all. Null in
-    /// the house or on its roof already (<see cref="ShutIn"/>), at a door not its own (one that would break in does so where its path ends at the
-    /// door, <see cref="AtLockedDoor"/>), while a round works the house, while its owner is frozen offline, or behind a shut gate, which comes first
-    /// (90, <see cref="NotBlocked"/>, in the same list B; <see cref="GateOnTheWay"/>).
+    /// The door of the shut house of its own that a character walks into, the player's too, or onto (a post on its roof is in the house too, as the
+    /// original's location has it): 59 DESTINATION_IS_ACCESSIBLE in every walk row's list B puts 78 Unlocking door ahead of the walk, so the original
+    /// goes to the house's door first, wherever it comes from (<b>Verified</b>, docs/game/locks.md "Locked doors on the way"). A path into a shut
+    /// house ends at the reachable point nearest the goal, which need not be at its door (for a bed upstairs, the town wall beside it), or is not
+    /// found at all. Null in the house or on its roof already (<see cref="ShutIn"/>), at a door not its own (one that would break in does so where
+    /// its path ends at the door, <see cref="AtLockedDoor"/>), shut in another house without a way out (<see cref="CanLeave"/>), while a round works
+    /// the house, while its owner is frozen offline, or behind a shut gate, which comes first (90, <see cref="NotBlocked"/>, in the same list B;
+    /// <see cref="GateOnTheWay"/>). <paramref name="asks"/>: it asks for its path now, whatever task walks it (a job's own walk).
     /// </summary>
-    Fixture? HouseOnTheWay(World world, int s)
+    Fixture? HouseOnTheWay(World world, int s, bool asks = false)
     {
         ref var n = ref world.Characters.Next[s];
-        if (FreeWalker(world, s) is not { } c || !c.PathFailed && (n.Flags & (ushort)MoveFlags.AnyPath) == 0) return null;
+        if (FreeWalker(world, s, asks) is not { } c || !c.PathFailed && (n.Flags & (ushort)MoveFlags.AnyPath) == 0) return null;
 
         bool onFloor = c.GoalHeightAt == n.Goal && !float.IsNaN(c.GoalHeight);
         float y = onFloor ? c.GoalHeight : world.Walkability.GroundHeight(n.Goal.X, n.Goal.Y, n.Position.Y);
         if (DestinationAccess.BuildingAt(world, new Vector3(n.Goal.X, y, n.Goal.Y)) is not { } building) return null;
         if (building == world.Sight.LocationBuildingOf(s) || !world.Fixtures.IsShut(building) || Targeted(building)) return null;
+        if (!CanLeave(world, s, n.Goal)) return null;
         if (MainDoor(world, building) is not { IsGate: false } door || world.Offline.Frozen(door.Owner)) return null;
         if (WayThrough(world, s, building, door) != DoorWayKind.Unlock || world.Fixtures.DoorSpotOf(door) is not { } spot) return null;
 
@@ -297,13 +299,15 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// The NPC in slot <paramref name="s"/> when it walks and could work a door on its way: not a patroller (<see cref="Patrols"/>), not in a fight,
-    /// no round's worker, and of a kind that opens doors. Null for anyone else.
+    /// The character in slot <paramref name="s"/> when it walks and could work a door on its way: not a patroller (<see cref="Patrols"/>), not in a
+    /// fight, no round's worker, and of a kind that opens doors. Null for anyone else. <paramref name="anyTask"/>: any walk with an aim
+    /// (not a fight's, nor a wanderer's, whose goal is a random point), not a move alone.
     /// </summary>
-    CharacterCold? FreeWalker(World world, int s)
+    CharacterCold? FreeWalker(World world, int s, bool anyTask = false)
     {
-        if (world.Characters.Next[s].Task != (byte)CharacterTask.GoTo) return null;
-        if (world.Characters.Cold(s) is not { IsPlayer: false, InCombat: false } c || Patrols(c)) return null;
+        byte task = world.Characters.Next[s].Task;
+        if (task != (byte)CharacterTask.GoTo && (!anyTask || task is (byte)CharacterTask.Attack or (byte)CharacterTask.Wander)) return null;
+        if (world.Characters.Cold(s) is not { InCombat: false } c || Patrols(c)) return null;
 
         return Busy(world.Characters.IdOf(s)) || !TaskStart.Eligible(world, c, TaskType.OpenDoor) ? null : c;
     }

@@ -8,6 +8,7 @@ using Meitou.Game.Effects;
 using Meitou.Game.Settings;
 using Meitou.Game.Ui;
 using Meitou.Modding;
+using Meitou.Simulation.Movement.GroupTravel;
 
 namespace Meitou.Game.Host;
 
@@ -192,6 +193,11 @@ sealed class UserConfig
     /// Default voice activation threshold (<see cref="VoiceThreshold"/>).
     /// </summary>
     public const float DefaultVoiceThreshold = 0.12f;
+
+    /// <summary>
+    /// Default indoor/outdoor voice muffling strength (<see cref="VoiceInteriorMuffle"/>): 30% (slight muffling across building walls).
+    /// </summary>
+    public const float DefaultVoiceInteriorMuffle = 0.30f;
     /// <summary>
     /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
     /// overhead name tags show in multiplayer (0 hides them).
@@ -245,7 +251,7 @@ sealed class UserConfig
     public bool FrameGeneration { get; set; }
 
     /// <summary>
-    /// HDR10 output where the display offers it (read at start-up; not with frame generation; docs/render-post.md "HDR output"). Off by default.
+    /// HDR10 output where the display offers it (followed while the game runs; docs/render-post.md "HDR output"). Off by default.
     /// </summary>
     [BenchmarkNeutral]
     public bool Hdr { get; set; }
@@ -608,6 +614,10 @@ sealed class UserConfig
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
     /// <summary>
+    /// Show the Admin help shortcut during play on multiplayer servers that offer tickets.
+    /// </summary>
+    public bool AdminHelpButton { get; set; } = true;
+    /// <summary>
     /// Check the player's submitted GitHub feedback issues for new comments or state changes on the main menu (Interface settings, default on;
     /// <see cref="FeedbackActivity"/>).
     /// </summary>
@@ -738,6 +748,15 @@ sealed class UserConfig
     /// Seconds a character flight (and each squad tour hop, numpad /) takes.
     /// </summary>
     public float CharacterFlightSeconds { get; set; } = DefaultFlightSeconds;
+    /// <summary>
+    /// Keeps a rolling instant-replay buffer in RAM during single-player and multiplayer play so Photo Mode can scrub back and clips can be saved
+    /// on demand (Advanced settings; on by default).
+    /// </summary>
+    public bool InstantReplay { get; set; } = true;
+    /// <summary>
+    /// Length of the rolling instant-replay buffer in game seconds (30 .. 300, default 120).
+    /// </summary>
+    public float InstantReplaySeconds { get; set; } = 120;
     /// <summary>
     /// Full screen (the Display page's Full screen row, Alt+Enter): borderless, or with <see cref="ExclusiveFullScreen"/> at a video mode of its
     /// own; <c>--windowed</c> starts in a window for one run.
@@ -1213,6 +1232,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixFreedThanks { get; set; } = true;
     /// <summary>
+    /// A leader who is held prisoner is passed over when his faction gathers a raid (Fixes settings,
+    /// <see cref="Simulation.World.CaptiveLeaderFix"/>; off: he leads it from his cage and it appears round him, as in the game;
+    /// docs/optional-fixes.md "A raid led by a prisoner").
+    /// </summary>
+    [WorldSetting]
+    public bool FixCaptiveLeader { get; set; } = true;
+    /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
     /// docs/optional-fixes.md "Slave hunger flickers at the floor").
@@ -1260,6 +1286,20 @@ sealed class UserConfig
     /// </summary>
     [WorldSetting]
     public bool FixLimbUnarmedDamage { get; set; } = true;
+    /// <summary>
+    /// The player's dogs play with severed limbs near their squad and leave them alone on Hold (Fixes settings,
+    /// <see cref="Simulation.World.DogPlayLeashFix"/>; off: they run off far with a limb whatever their orders, as in the game;
+    /// docs/optional-fixes.md "Dogs run off with limbs").
+    /// </summary>
+    [WorldSetting]
+    public bool FixDogPlayLeash { get; set; } = true;
+    /// <summary>
+    /// A worker emptying a full bench passes over a leftover ingredient its pack has no room for (Fixes settings,
+    /// <see cref="Simulation.World.LeftoverSkipFix"/>; off: it keeps going for the leftover and the bench stands still, as in the game;
+    /// docs/optional-fixes.md "A leftover that does not fit stops a bench").
+    /// </summary>
+    [WorldSetting]
+    public bool FixLeftoverSkip { get; set; } = true;
     /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
@@ -1531,6 +1571,11 @@ sealed class UserConfig
     /// </summary>
     public float HighlightReach { get; set; } = Simulation.Player.PlayerSeat.DefaultHighlightReach;
     /// <summary>
+    /// A press of the Highlight key shows its view (lit signs, character outlines, ground item labels) until the next press, instead of while it
+    /// is held (Advanced settings; Meitou only, default off). Orders still read the held key.
+    /// </summary>
+    public bool HighlightToggles { get; set; }
+    /// <summary>
     /// Outline and tint the selected building, and the one under the cursor, the same way, except while its interior is shown (Advanced settings;
     /// Meitou only).
     /// </summary>
@@ -1672,6 +1717,11 @@ sealed class UserConfig
     [WorldSetting]
     public int GroundItemLimit { get; set; } = Simulation.Items.GroundItems.DefaultLimit;
     /// <summary>
+    /// How the player's characters travel together (Fixes settings; <see cref="World.GroupTravel"/>, docs/game/group-travel.md).
+    /// </summary>
+    [WorldSetting]
+    public GroupTravelRules GroupTravel { get; set; } = new();
+    /// <summary>
     /// The <c>--sandbox</c> debug panel at the top right is folded to its button (a down arrow); a click on the button toggles it.
     /// </summary>
     public bool SandboxPanelCollapsed { get; set; }
@@ -1701,6 +1751,12 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public string? VoiceInputDevice { get; set; }
     /// <summary>
+    /// Optional separate sound output for proximity voice chat, by OpenAL's name for it (Audio settings, docs/audio.md "Output device");
+    /// null (default) routes voice chat through the main game output (<see cref="AudioDevice"/>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? VoiceOutputDevice { get; set; }
+    /// <summary>
     /// Proximity voice playback volume (0..2 = 0%..200%, default 100%; Audio settings).
     /// </summary>
     [BenchmarkNeutral]
@@ -1715,6 +1771,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float VoiceThreshold { get; set; } = DefaultVoiceThreshold;
+    /// <summary>
+    /// Indoor/outdoor voice muffling strength (0..1 = 0%..100%, default 30%; 0% disables muffling; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceInteriorMuffle { get; set; } = DefaultVoiceInteriorMuffle;
     /// <summary>
     /// The original's Gameplay options (Gameplay settings); null until first used, then taken from the install's settings.cfg.
     /// </summary>
@@ -1757,6 +1818,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public FeedbackSettings? Feedback { get; set; }
+    /// <summary>
+    /// The world map's filter checkboxes, as last set; null until the player changes one.
+    /// </summary>
+    [BenchmarkNeutral]
+    public MapFilterSettings? MapFilters { get; set; }
     /// <summary>
     /// What the Multiplayer window remembers: the name, port, mode and save of the Host page and the servers joined; null until it first opens.
     /// </summary>
@@ -2108,6 +2174,29 @@ sealed class UserConfig
     }
 
     /// <summary>
+    /// Writes only which save was written last into the file as it is now: a hosted server's (<c>--stop-with-host</c>), whose other settings are its
+    /// host's game's to keep. The Host page selects that save the next time.
+    /// </summary>
+    internal void SaveHostedMarks()
+    {
+        if (ReadOnly || !File.Exists(Path) || Read(Path, out _) is not { } file) return;
+
+        file.Path = Path;
+        file.AutosaveIndex = AutosaveIndex;
+        if (ContinueSave is { Length: > 0 } folder) file.NoteHostedSave(folder);
+        file.Save();
+    }
+
+    /// <summary>
+    /// The save in <paramref name="folder"/> is what the hosted game goes on from: Continue's and the Host page's.
+    /// </summary>
+    internal void NoteHostedSave(string folder)
+    {
+        ContinueSave = folder;
+        if (Multiplayer is { } hosting) hosting.Save = folder;
+    }
+
+    /// <summary>
     /// Reads the file key by key: a value this release cannot read (a newer release changed its type, a hand edit) is dropped and takes its
     /// default, the rest are kept. Before anything is dropped the file is copied aside, as the next save writes over it.
     /// </summary>
@@ -2442,6 +2531,7 @@ sealed class UserConfig
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];
+        GroupTravel = (GroupTravel ?? new()).Bounded();
         AttackSlots = Math.Clamp(AttackSlots, FaithfulAttackSlots, Simulation.Combat.CombatSystem.MaxAttackSlots);
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;

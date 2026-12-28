@@ -10,17 +10,13 @@ namespace Meitou.Simulation.Replication.Hub;
 /// new one is put in by the host's own session command (<see cref="SeatJoinCommand"/>, which the world applies in its next inputs phase) and seated
 /// once the roster has it. Seat 0 is never given. A player beyond <see cref="HubSettings.MaxPlayers"/> is refused.
 /// </summary>
-sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration moderation, HubRules rules, HubChatChannels chatChannels)
+sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration moderation, HubRules rules, HubChatChannels chatChannels,
+    HubTickets tickets)
 {
     /// <summary>
     /// The most characters of the player's name a join's clan name takes.
     /// </summary>
     const int MaxClanName = 32;
-
-    /// <summary>
-    /// The refusal of a player beyond <see cref="HubSettings.MaxPlayers"/>.
-    /// </summary>
-    const string FullRefusal = "the server is full";
 
     /// <summary>
     /// The capped admission rate (players per second) used while the server is under sustained tick load.
@@ -115,7 +111,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             {
                 if (settings.MaxQueue <= 0)
                 {
-                    replies.Reject(client, FullRefusal);
+                    replies.Reject(client, HubProtocol.ServerFullRefusal);
                     firstWaiting++;
                     continue;
                 }
@@ -174,7 +170,16 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         client.MemberId = players.Logins.Resolve(players, login, client.KeyId);
         if (Full(client, clients))
         {
-            replies.Reject(client, FullRefusal);
+            if (settings.MaxQueue > 0 && QueuedCount(clients, client) < settings.MaxQueue)
+            {
+                client.MemberId = null;
+                client.Phase = ClientPhase.Queued;
+                client.LastQueueSent = null;
+                client.LastQueueSentAt = 0;
+                return false;
+            }
+
+            replies.Reject(client, HubProtocol.ServerFullRefusal);
             return false;
         }
 
@@ -202,6 +207,21 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             .Distinct()
             .Count();
         return players >= settings.MaxPlayers;
+    }
+
+    /// <summary>
+    /// Counts other open connections currently waiting in <see cref="ClientPhase.Queued"/>.
+    /// </summary>
+    static int QueuedCount(IReadOnlyList<HubClient> clients, HubClient excluding)
+    {
+        int count = 0;
+        for (int i = 0; i < clients.Count; i++)
+        {
+            var other = clients[i];
+            if (other != excluding && other.Phase == ClientPhase.Queued && other.Connection.IsOpen) count++;
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -305,6 +325,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         if (!string.IsNullOrWhiteSpace(settings.Motd)) replies.Greet(client, settings.Motd);
         rules.Remind(client);
         moderation.Remind(client);
+        tickets.Refresh(client);
         return !awaitingRules;
     }
 

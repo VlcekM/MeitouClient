@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Meitou.Data;
 using Meitou.Data.World;
 using Meitou.Simulation.Replication;
@@ -7,14 +6,14 @@ namespace Meitou.Game.Host.Replica;
 
 /// <summary>
 /// The records a server's frames name, as a replica finds them: the game data's, and the building states of the level data (a zone's own records, which
-/// the world's ruins and town buildings point at). Found states are kept; any thread.
+/// the world's ruins and town buildings point at). The index contains only local records and is read from any thread.
 /// </summary>
 sealed class WorldRecords(GameDatabase database, WorldLevelData levels) : IWireRecords
 {
     /// <summary>
-    /// The level states found so far (null: none by that id).
+    /// The first local record per id in zone order. Unknown ids never grow the index.
     /// </summary>
-    readonly ConcurrentDictionary<string, GameRecord?> _states = new(StringComparer.Ordinal);
+    readonly Dictionary<string, GameRecord> _states = Index(levels);
 
     /// <summary>
     /// The crops of the game data's FARM_DATA records (a farm crosses the wire as the id of its crop).
@@ -22,21 +21,22 @@ sealed class WorldRecords(GameDatabase database, WorldLevelData levels) : IWireR
     readonly DatabaseRecords _database = new(database);
 
     /// <inheritdoc/>
-    public GameRecord? Find(string stringId) => database.Find(stringId) ?? _states.GetOrAdd(stringId, FindState);
+    public GameRecord? Find(string stringId) => database.Find(stringId) ?? _states.GetValueOrDefault(stringId);
 
     /// <inheritdoc/>
     public Meitou.Data.Gameplay.Construction.FarmData? FindFarm(string stringId) => _database.FindFarm(stringId);
 
     /// <summary>
-    /// The state with the string id <paramref name="stringId"/> in some zone's records, or null.
+    /// Indexes the zones once, preserving the first match when zone-local ids repeat.
     /// </summary>
-    GameRecord? FindState(string stringId)
+    static Dictionary<string, GameRecord> Index(WorldLevelData levels)
     {
+        var states = new Dictionary<string, GameRecord>(StringComparer.Ordinal);
         foreach (var zone in levels.Zones.Values)
         {
-            if (zone.Find(stringId) is { } found) return found;
+            foreach (var (id, record) in zone.Records) states.TryAdd(id, record);
         }
 
-        return null;
+        return states;
     }
 }

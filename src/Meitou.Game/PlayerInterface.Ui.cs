@@ -204,6 +204,12 @@ sealed partial class PlayerInterface
     internal const string EditorScreen = "editor";
 
     /// <summary>
+    /// The share of the screen's width from which a panel of the HUD's bottom belongs to its right group: the floor, speed, time, shortcut and orders
+    /// panels (Kenshi_MainPanel.layout) lie past it, the information, medical and squad panels before it.
+    /// </summary>
+    const float RightHudPanels = 0.66f;
+
+    /// <summary>
     /// The original layouts the faithful mode opens as screens: id, layout file, modal.
     /// </summary>
     internal static readonly (string Id, string File, bool Modal)[] FaithfulScreenFiles =
@@ -293,6 +299,7 @@ sealed partial class PlayerInterface
             AdvancedOptions.WithAdvancedPanel(Multiplayer.MultiplayerLayouts.Dialog(), advancedLayout), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
+        FaithfulScreens.Register(Multiplayer.TicketWindow.Screen, Multiplayer.MultiplayerLayouts.Tickets(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.WarningScreen, Multiplayer.MultiplayerLayouts.Warning(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.RulesScreen, Multiplayer.MultiplayerLayouts.ServerRules(), modal: true);
@@ -946,8 +953,9 @@ sealed partial class PlayerInterface
     {
         // The original sizes the HUD's template parts by height / 1080 (Observed: the squad tabs' 37 px HeaderPlace at 1440 lines,
         // docs/game/ui-screens.md).
-        var b = new UiBindings { TemplateScale = UiScale };
+        var b = new UiBindings { TemplateScale = HudUiScale };
         PresizeBindings(b);
+        PlaceHudPanels(b);
         var lead = Lead();
         BindStatusTexts(b, lead);
         BindShortcutButtons(b);
@@ -967,6 +975,48 @@ sealed partial class PlayerInterface
         BindDisabledButtons(b);
         TooltipRuntime.BindTooltips(b);
         return b;
+    }
+
+    /// <summary>
+    /// The HUD's panels at an interface scale under 100% (engine choice; the original sizes them by the screen alone): each its share smaller,
+    /// towards the corner its group lies in (<see cref="HudPanelRect"/>).
+    /// </summary>
+    void PlaceHudPanels(UiBindings b)
+    {
+        if (HudScale == 1) return;
+
+        foreach (var root in FaithfulHud.Roots)
+            foreach (var panel in root.Children)
+            {
+                var at = HudPanelRect(panel);
+                if (panel.Name.Length > 0) b.Positions[panel.Name] = at;
+                else b.RelativePositions[panel] = new(at.X / Width, at.Y / Height, at.Width / Width, at.Height / Height);
+            }
+    }
+
+    /// <summary>
+    /// Where a panel of the classic HUD's layout lies, at <see cref="HudScale"/> (engine choice): those of the screen's upper half shrink towards the
+    /// middle of its top, those from <see cref="RightHudPanels"/> of its width on towards its bottom right corner, the others towards its bottom left
+    /// corner. In whole pixels.
+    /// </summary>
+    internal UiRect HudPanelRect(MyGuiWidget panel)
+    {
+        var at = panel.Position.RelativeTo(new(0, 0, Width, Height), panel.RealPosition);
+        float s = HudScale;
+        if (UiMode != UiMode.Faithful || s == 1) return at;
+
+        bool top = at.Y + at.Height < Height / 2f;
+        float x = top ? Width / 2f : at.X >= Width * RightHudPanels ? Width : 0, y = top ? 0 : Height;
+        return WholePixels(new(x + (at.X - x) * s, y + (at.Y - y) * s, at.Width * s, at.Height * s));
+    }
+
+    /// <summary>
+    /// <paramref name="r"/> with each edge on the nearest whole pixel, so panels that touch still do.
+    /// </summary>
+    internal static UiRect WholePixels(UiRect r)
+    {
+        float left = MathF.Round(r.X), top = MathF.Round(r.Y);
+        return new(left, top, MathF.Round(r.X + r.Width) - left, MathF.Round(r.Y + r.Height) - top);
     }
 
     /// <summary>
@@ -1094,6 +1144,12 @@ sealed partial class PlayerInterface
             return;
         }
 
+        if (Ui.Hud.HudBanners.HasDormantCharacter(this))
+        {
+            b.Text["LoadingPanel"] = Ui.Hud.HudBanners.DormantDetail(Session);
+            return;
+        }
+
         b.Hidden.Add("LoadingPanel");
     }
 
@@ -1123,7 +1179,7 @@ sealed partial class PlayerInterface
     {
         if (FaithfulHud?.Find("InformationPanel") is not { } info || FaithfulHud.Find("ExtendingPanel") is not { } extending) return null;
 
-        var infoRect = info.Position.RelativeTo(new(0, 0, Width, Height), true);
+        var infoRect = HudPanelRect(info);
         var rect = extending.Position.RelativeTo(infoRect, true);
         return collapsed ? rect with { Y = infoRect.Y + infoRect.Height - rect.Height } : rect;
     }
@@ -1374,8 +1430,7 @@ sealed partial class PlayerInterface
     List<UiControl> ArrangeBase(bool hud)
     {
         bool faithfulHud = hud && !NativeMeitouHud;
-        var b = faithfulHud ? BindUi() : new UiBindings();
-        var controls = faithfulHud ? ArrangeHud(b) : [];
+        var (b, controls) = faithfulHud ? ArrangeHudPanels() : (new UiBindings(), []);
         ILookup<UiOverlayLayer, UiControl>? layers = null;
         _modOverlayOverHudEnd = 0;
 
@@ -1398,18 +1453,12 @@ sealed partial class PlayerInterface
         }
 
         PortraitBar.SquadBarRow = 0;
-        if (faithfulHud && FindControl(controls, "SquadPanel") is { } squadPanel)
+        if (faithfulHud)
         {
-            PortraitBar.AddSquadPortraits(controls, squadPanel.Bounds);
-            PortraitBar.AddOtherSelectorsNote(controls, squadPanel.Bounds);
+            AddHudContents(controls);
+            if (HudScale != InterfaceScale) MarkHudScale(controls, layers);
         }
-        if (faithfulHud) SquadTabAlerts.AddTabImages(controls);
-        if (faithfulHud) HudPanels.AddHudText(controls);
-        if (faithfulHud) AddSpeedVoteCounts(controls);
-        if (faithfulHud) OrdersPanel.AddJobScrollBar(controls);
-        if (faithfulHud) OrdersPanel.AddJobRowParts(controls);
-        if (faithfulHud) OrdersPanel.ModButtons.AddContent(controls);
-        if (faithfulHud) AddModScreenControls(UiScreens.Hud, controls);
+
         AddScreens(controls, hud);
         if (layers is not null) AddPopupOverlays(controls, [.. layers[UiOverlayLayer.Popup]]);
 
@@ -1420,6 +1469,63 @@ sealed partial class PlayerInterface
 
         // Last: the portraits the overlay, the screens' extension controls and the screen overrides ask for share the atlas cells.
         return [.. RecordPortraits.Resolve(controls)];
+    }
+
+    /// <summary>
+    /// The classic HUD's layout, bound and arranged at <see cref="HudScale"/>.
+    /// </summary>
+    (UiBindings Bindings, List<UiControl> Controls) ArrangeHudPanels()
+    {
+        ArrangingHud = true;
+        try
+        {
+            var b = BindUi();
+            return (b, ArrangeHud(b));
+        }
+        finally
+        {
+            ArrangingHud = false;
+        }
+    }
+
+    /// <summary>
+    /// What the classic interface's HUD panels hold beside their layout, at <see cref="HudScale"/>: the squad's portraits and tabs, the lead's texts,
+    /// the job list, the mods' controls.
+    /// </summary>
+    void AddHudContents(List<UiControl> controls)
+    {
+        ArrangingHud = true;
+        try
+        {
+            if (FindControl(controls, "SquadPanel") is { } squadPanel)
+            {
+                PortraitBar.AddSquadPortraits(controls, squadPanel.Bounds);
+                PortraitBar.AddOtherSelectorsNote(controls, squadPanel.Bounds);
+            }
+
+            SquadTabAlerts.AddTabImages(controls);
+            HudPanels.AddHudText(controls);
+            AddSpeedVoteCounts(controls);
+            OrdersPanel.AddJobScrollBar(controls);
+            OrdersPanel.AddJobRowParts(controls);
+            OrdersPanel.ModButtons.AddContent(controls);
+            AddModScreenControls(UiScreens.Hud, controls);
+        }
+        finally
+        {
+            ArrangingHud = false;
+        }
+    }
+
+    /// <summary>
+    /// Has every control of the classic HUD painted at <see cref="HudScale"/>; the mods' own contributions (<paramref name="layers"/>) are laid out,
+    /// and painted, at the setting's scale. Runs only over 100%, once an arrangement (about 21 microseconds for 400 controls).
+    /// </summary>
+    void MarkHudScale(List<UiControl> controls, ILookup<UiOverlayLayer, UiControl>? layers)
+    {
+        var mods = new HashSet<UiControl>(layers?.SelectMany(l => l) ?? [], ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < controls.Count; i++)
+            if (!mods.Contains(controls[i])) controls[i] = controls[i] with { InterfaceScale = HudScale };
     }
 
     /// <summary>
@@ -1540,7 +1646,7 @@ sealed partial class PlayerInterface
         PointerPanel.AddPointerRefill(controls);
         ContextMenuWindow.AddContextMenu(controls);
         if (!NativeMeitouHud) ChatPanel.AddPopup(controls);
-        FeedbackPanel.AddFeedbackButton(controls);
+        FeedbackPanel.AddShortcuts(controls);
         MemoryWarning.AddMemoryWarning(controls);
     }
 
@@ -2313,6 +2419,7 @@ sealed partial class PlayerInterface
             return true;
         }
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
+        if (!ModalOpen && !UiEditing && !FaithfulScreens.HasKeyboardFocus && LevelEditorPanel.ShortcutKey(key, ctrl, shift)) return true;
         if (!EscapeForWindowsOnTop(key) && ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
 

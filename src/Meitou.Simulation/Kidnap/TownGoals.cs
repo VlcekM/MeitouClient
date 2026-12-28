@@ -109,6 +109,12 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         /// 216's building.
         /// </summary>
         public WatchPick? Raid;
+
+        /// <summary>
+        /// A look that found nothing only has to forget a previous pick.
+        /// </summary>
+        public readonly bool Empty => Intruder is null && Guest is null && Corpse is null && Disposal is null && Load is null
+            && Food is null && Loot is null && Stash is null && Prisoner is null && Stranger is null && Raid is null;
     }
 
     /// <summary>
@@ -224,8 +230,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     readonly SortedDictionary<int, WatchPick> _raids = [];
 
     /// <summary>
-    /// The slots a look has run for since their picks were last forgotten: the only ones that may hold a pick, so forgetting any other is a flag test
-    /// (the look forgets every slot it does not serve, every tick).
+    /// Slots whose last look kept at least one pick. Forgetting any other slot is a flag test.
     /// </summary>
     bool[] _looked = [];
 
@@ -245,7 +250,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     long _prunedRemovals = -1;
 
     /// <summary>
-    /// Notes that the slot's look runs, so its picks are dropped when it is forgotten.
+    /// Notes that the slot's look found something, so its picks are dropped when it is forgotten.
     /// </summary>
     void MarkLooked(int slot)
     {
@@ -553,11 +558,15 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
 
         // 243 and 131 search the blackboard's target town (SquadTown.Target), else the current one, else the 3 x 3 zone cells round the member
         // (FUN_1408cb650).
-        var foodTown = Ai.SquadTown.Target(world, me.Squad.Ai) is { IsNone: false } target ? target : me.Town;
-        if (me.Weighs(BitAquireFoodAtHomebase))
-            look.Food = StorePickOf(me.Id, owner.FoodPick(world, slot, cold, me.At, me.Town, foodTown));
+        if (me.Weighs(BitAquireFoodAtHomebase | BitLootFoodAndStuff))
+        {
+            var foodTown = Ai.SquadTown.Target(world, me.Squad.Ai) is { IsNone: false } target ? target : me.Town;
+            if (me.Weighs(BitAquireFoodAtHomebase))
+                look.Food = StorePickOf(me.Id, owner.FoodPick(world, slot, cold, me.At, me.Town, foodTown));
 
-        if (me.Weighs(BitLootFoodAndStuff)) look.Loot = StorePickOf(me.Id, owner.LootPick(world, cold, me.At, foodTown));
+            if (me.Weighs(BitLootFoodAndStuff))
+                look.Loot = StorePickOf(me.Id, owner.LootPick(world, cold, me.At, foodTown));
+        }
 
         bool stash = !me.Town.IsNone && me.Weighs(BitPutLootInStorage)
             && MayRegister(me, me.ReadOnly && owner.StashRegistered(world, me.Squad, me.Town), ref look);
@@ -587,17 +596,16 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     void FindWatches(in Looker me, ref TownLook look)
     {
         var (world, slot) = (me.World, me.Slot);
-        bool mine = !me.Town.IsNone && owner.MyTown(world, me.Squad, me.Town);
-        bool confiscates = mine && me.Weighs(BitLootStolenGoods)
+        bool confiscates = me.Weighs(BitLootStolenGoods) && !me.Town.IsNone && owner.MyTown(world, me.Squad, me.Town)
             && MayRegister(me, me.ReadOnly && TownDutySystem.SiteRegistered(world, me.Town), ref look);
-        if (confiscates && owner.Contraband(world, me.Town, me.Cold) is ({ } cage, var prisoner))
+        if (confiscates && owner.Contraband(world, me.Town, me.Cold, me.ReadOnly) is ({ } cage, var prisoner))
             look.Prisoner = new WatchPick(me.Id, prisoner, cage.Position, cage.Id, null);
 
         bool shoos = me.Weighs(BitShooStrangers | BitShooStrangersPrivate);
         var stranger = shoos ? owner.Stranger(world, slot, me.Squad) : CharacterId.None;
         if (!stranger.IsNone) look.Stranger = new WatchPick(me.Id, stranger, world.Characters.Next[stranger.Slot].Position, null, null);
 
-        if (me.Weighs(BitRunAroundTown) && owner.RansackTarget(world, me.Squad, slot) is var (key, raid, door))
+        if (me.Weighs(BitRunAroundTown) && owner.RansackTarget(world, me.Squad, slot, me.ReadOnly) is var (key, raid, door))
             look.Raid = new WatchPick(me.Id, CharacterId.None, raid, key, door);
     }
 
@@ -606,6 +614,12 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// </summary>
     void Keep(int slot, in TownLook look)
     {
+        if (look.Empty)
+        {
+            Forget(slot);
+            return;
+        }
+
         MarkLooked(slot);
         Set(_intruders, slot, look.Intruder);
         Set(_guests, slot, look.Guest);

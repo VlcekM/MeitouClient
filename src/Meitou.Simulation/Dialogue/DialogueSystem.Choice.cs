@@ -170,8 +170,13 @@ public sealed partial class DialogueSystem
         var tc = Cold(world, other);
         if (!SpeakerPasses(world, c, node, me, ms, mc, tc, other)) return false;
         if (node.TargetCarryingCharacter.Count > 0 && !CarrierFound(world, c, node, me, other)) return false;
-        int side = tc is { IsPlayer: true } ? tc.Faction : mc.IsPlayer ? mc.Faction : PlayerSide(world, c).Index;
-        if (!WorldStatesHold(node, side)) return false;
+
+        if (node.WorldStates.Count > 0)
+        {
+            var side = world.Players.OfCharacter(tc) ?? world.Players.OfCharacter(mc) ?? ConversationFaction(world, c);
+            if (!WorldStatesHold(node, side?.Index ?? -1)) return false;
+        }
+
         if ((node.TargetHasItemFunction != 0 || node.TargetHasItem.Count > 0) && !ItemsFound(world, c, node, me, other)) return false;
         if (node.TargetRace.Count > 0 && !(tc?.Race is { } targetRace && _dialogue.RaceMatches(targetRace.StringId, node.TargetRace))
             && !RaceFound(world, c, node, me, other, retarget))
@@ -182,8 +187,7 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// The line's <c>world state</c> list. <paramref name="playerFaction"/> is the human faction the talk is with (-1: none), whose allies and
-    /// enemies the states are about: in a world of several players each is judged by its own relations (Meitou), not the first player's.
+    /// Check the line for its human audience, or against the shared world when no human is involved.
     /// </summary>
     bool WorldStatesHold(DialogueNode node, int playerFaction)
     {

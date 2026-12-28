@@ -350,8 +350,8 @@ msgstr "앰비언트 오클루전 기법"
 msgid "Ambient occlusion type"
 msgstr "앰비언트 오클루전 종류"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first). Not with frame generation."
-msgstr "HDR 디스플레이용 HDR10 화면(먼저 Windows에서 HDR을 켜세요). 프레임 생성과 함께 쓸 수 없습니다."
+msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgstr "HDR 디스플레이용 HDR10 화면(먼저 Windows에서 HDR을 켜세요)."
 
 msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
 msgstr "우리 안이나 기둥의 동물은 숨 쉬고 주위를 둘러보며 기절하면 눕습니다. 게임에서는 우리 자세가 사람 전용이라 거기서 굳은 채 서 있습니다."
@@ -1217,6 +1217,12 @@ msgstr "플레이어 1명 - {1}"
 
 msgid "{1} players - {2}"
 msgstr "플레이어 {1}명 - {2}"
+
+msgid "Admin help button"
+msgstr "관리자에게 문의 버튼"
+
+msgid "Show the Admin help button in multiplayer."
+msgstr "멀티플레이에서 관리자에게 문의 버튼을 표시합니다."
 
 msgid "Feedback button"
 msgstr "피드백 버튼"
@@ -4837,6 +4843,12 @@ msgstr "습격이 진행 상황을 유지"
 
 msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
 msgstr "저장할 때 진행 중이던 습격은 그 저장을 불러오면 있던 곳에서 이어집니다. 게임은 불러올 때마다 현재 단계를 처음부터 다시 시작하므로 대기 시간과 제한 시간이 다시 시작됩니다."
+
+msgid "Prisoners don't lead raids"
+msgstr "포로는 습격을 이끌지 않음"
+
+msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgstr "세력이 습격대를 모을 때 포로로 잡힌 지도자는 건너뛰고 다음으로 자유로운 지도자가 이끕니다. 게임에서는 포로가 우리 안에서 습격을 이끌기 때문에, 당신의 성벽 안이라도 습격대가 그 우리 주위에 나타납니다."
 
 msgid "Guards stop passing bodies"
 msgstr "경비병이 몸을 주고받지 않음"
@@ -10343,6 +10355,9 @@ msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드�
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou는 Vulkan 1.3을 지원하는 그래픽 카드가 필요하지만 사용할 수 있는 카드를 찾지 못했습니다. 그래픽 카드 드라이버를 업데이트하세요. 일부 오래된 카드에서는 Meitou를 실행할 수 없습니다. log.txt에 각 그래픽 장치와 사용되지 않은 이유가 기록되어 있습니다."
 
+msgid "On a laptop with two graphics chips, also update the driver of the one in the processor (AMD or Intel): an old one can keep the game from finding either."
+msgstr "그래픽 칩이 두 개인 노트북에서는 프로세서에 내장된 칩(AMD 또는 Intel)의 드라이버도 업데이트하세요. 드라이버가 오래되면 게임이 둘 다 찾지 못할 수 있습니다."
+
 msgid "Research town buildings"
 msgstr "마을 건물 연구 가능"
 
@@ -10519,6 +10534,21 @@ msgstr "입력 장치"
 
 msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
 msgstr "멀티플레이 근접 음성 채팅에 사용할 마이크입니다. 자동: 시스템 기본 입력 장치."
+
+msgid "Same as game"
+msgstr "게임과 동일"
+
+msgid "Voice output device"
+msgstr "음성 출력 장치"
+
+msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgstr "멀티플레이 근접 음성 채팅에 사용할 별도의 스피커 또는 헤드폰입니다(선택 사항). 게임과 동일: 기본 출력 장치로 재생합니다."
+
+msgid "Indoor voice muffling"
+msgstr "실내 음성 차폐"
+
+msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgstr "건물 벽 너머(실내와 실외 또는 서로 다른 건물)에서 근접 음성 채팅이 얼마나 먹먹하게 들릴지 조절합니다. 0%: 끔."
 
 msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
 msgstr "서버에서: 누르고 있으면 근접 음성 채팅으로 말합니다 (눌러서 말하기 모드)."
@@ -13398,6 +13428,18 @@ msgstr "의체 맨손 피해 보너스"
 msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
 msgstr "장착한 의체의 맨손 피해 보너스를 무술 공격에 더합니다. 원본 게임에서는 아이템 툴팁에만 표시되고 실제로는 적용되지 않습니다."
 
+msgid "Player dogs play near their squad and obey Hold"
+msgstr "플레이어의 개가 부대 근처에서 놀고 대기를 따름"
+
+msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgstr "플레이어의 개가 잘린 팔다리를 가지고 놀 때 가장 가까운 부대원 주위를 짧게 달리며, 대기 명령 중에는 팔다리를 건드리지 않습니다. 원작에서는 어떤 명령을 받았든 팔다리를 물고 멀리 달려갑니다."
+
+msgid "Workers skip leftovers that don't fit"
+msgstr "작업자가 넣을 수 없는 남은 재료를 건너뜀"
+
+msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgstr "작업대가 가득 찼을 때 남은 재료를 넣을 자리가 없는 작업자는 그 재료를 두고 완성품을 꺼내 작업을 이어 갑니다. 원작에서는 남은 재료만 계속 집으려 해서 작업대가 멈춰 있습니다."
+
 msgid "Reset controls"
 msgstr "조작 초기화"
 
@@ -15894,3 +15936,576 @@ msgstr "{1}의 비밀번호를 입력하세요."
 
 msgid "[Password] {1}"
 msgstr "[비밀번호] {1}"
+
+msgid "Translation stopped"
+msgstr "번역 중지됨"
+
+msgid "Chat translation failed ({1} of {2}): {3}"
+msgstr "채팅 번역 실패 ({1}/{2}): {3}"
+
+msgid "Game text translation failed ({1} of {2}): {3}"
+msgstr "게임 텍스트 번역 실패 ({1}/{2}): {3}"
+
+msgid "Chat and game text translation stopped after {1} failures in a row."
+msgstr "채팅과 게임 텍스트 번역이 {1}번 연속 실패하여 중지되었습니다."
+
+msgid "Chat translation stopped after {1} failures in a row."
+msgstr "채팅 번역이 {1}번 연속 실패하여 중지되었습니다."
+
+msgid "Game text translation stopped after {1} failures in a row."
+msgstr "게임 텍스트 번역이 {1}번 연속 실패하여 중지되었습니다."
+
+msgid "It won't try again until you change a translation setting or restart the game."
+msgstr "번역 설정을 바꾸거나 게임을 다시 시작하기 전까지는 다시 시도하지 않습니다."
+
+msgid "Target {1,num}"
+msgstr "목표 {1,num}"
+
+msgid "Bill name"
+msgstr "제작 지시 이름"
+
+msgid "Added by"
+msgstr "추가 출처"
+
+msgid "Base game"
+msgstr "기본 게임"
+
+msgid "In stock: {1,num}"
+msgstr "재고: {1,num}"
+
+msgid "Required tech level"
+msgstr "필요 기술 레벨"
+
+msgid "Item research"
+msgstr "아이템 연구"
+
+msgid "Model research"
+msgstr "모델 연구"
+
+msgid "Craft a fixed amount"
+msgstr "지정 수량 제작"
+
+msgid "Craft until in stock"
+msgstr "목표 재고까지 제작"
+
+msgid "Unpause at"
+msgstr "재개할 재고 수량"
+
+msgid "Bill total ({1,num})"
+msgstr "제작 지시 합계 ({1,num})"
+
+
+msgid "Other stations"
+msgstr "기타 작업대"
+
+msgid "Queue: {1,num}"
+msgstr "대기열: {1,num}"
+
+msgid "Whisper"
+msgstr "귓속말"
+
+msgid "That player is not online."
+msgstr "해당 플레이어는 온라인이 아닙니다."
+
+msgid "You cannot whisper yourself."
+msgstr "자기 자신에게는 귓속말을 보낼 수 없습니다."
+
+msgid "To {1}: "
+msgstr "{1}에게: "
+
+msgid "From {1}: "
+msgstr "{1}(으)로부터: "
+
+msgid "From {1} (translated): "
+msgstr "{1}(으)로부터 (번역됨): "
+
+msgid "Usage: /w player message"
+msgstr "사용법: /w 플레이어 메시지"
+
+msgid "No one has whispered you yet."
+msgstr "아직 귓속말을 보낸 사람이 없습니다."
+
+msgid "Usage: /r message"
+msgstr "사용법: /r 메시지"
+
+msgid "Faction chat requires another player in your faction."
+msgstr "세력 채팅은 같은 세력에 다른 플레이어가 있어야 합니다."
+
+msgid "/g (/a), /l, /f, /c switch to Global, Local, Faction, or Coalition chat (add text to send directly)."
+msgstr "/g (/a), /l, /f, /c로 전체, 지역, 세력, 연합 채팅으로 전환합니다(내용을 함께 입력하면 바로 전송)."
+
+msgid "/w player message whispers a player privately; /r message replies to the last whisper."
+msgstr "/w 플레이어 메시지 로 귓속말을 보냅니다. /r 메시지 로 마지막 귓속말에 답장합니다."
+
+msgid "Base game: {1}"
+msgstr "기본 게임: {1}"
+
+msgid "Blank"
+msgstr "비어 있음"
+
+msgid "Maximum number of melee attackers who can attack a boss at once (0: as in the game)."
+msgstr "보스 한 명을 동시에 근접 공격할 수 있는 최대 인원 (0: 기본 게임과 동일)."
+
+msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
+msgstr "지도 레이어 및 핀 분류를 전환합니다(내 캐릭터, 사용자 핀, 핑, 도로)."
+
+
+msgid "Server queue"
+msgstr "서버 대기열"
+
+msgid "Position {1} of {2}"
+msgstr "{2}명 중 {1}번째"
+
+msgid "Server is full"
+msgstr "서버가 가득 찼습니다"
+
+msgid "Login queue is full"
+msgstr "로그인 대기열이 가득 찼습니다"
+
+msgid "The server is full. Waiting for a slot to open..."
+msgstr "서버가 가득 찼습니다. 빈 자리를 기다리는 중..."
+
+msgid "The server is busy. Waiting to join..."
+msgstr "서버가 혼잡합니다. 접속을 기다리는 중..."
+
+msgid "Waiting in the login queue..."
+msgstr "로그인 대기열에서 대기 중..."
+
+msgid "Waiting for a slot (retrying in {1}s)..."
+msgstr "빈 자리를 기다리는 중 ({1}초 후 재시도)..."
+
+msgid "Checking for an open slot..."
+msgstr "빈 자리를 확인하는 중..."
+
+msgid "Time in queue: {1}"
+msgstr "대기 시간: {1}"
+
+
+msgid "Are you really sure?"
+msgstr "정말 확실합니까?"
+
+msgid "Are you really sure you want to restart your clan? This cannot be undone."
+msgstr "정말로 클랜을 다시 시작하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "This is a multiplayer Clans game. Loading it here plays its first faction, not your own, which stays in the save. To go on with your faction, host it from the main menu."
+msgstr "이것은 멀티플레이 클랜 게임입니다. 여기서 불러오면 자신의 세력이 아니라 첫 번째 세력으로 플레이합니다. 자신의 세력은 저장 파일에 남아 있습니다. 자신의 세력으로 계속하려면 메인 메뉴에서 호스트하세요."
+
+msgid "The hosted game could not be saved when its server stopped."
+msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못했습니다."
+
+msgid "The hosted game could not be saved when its server stopped. Its last save is {1}."
+msgstr "호스트한 게임의 서버가 멈출 때 게임을 저장하지 못했습니다. 마지막 저장은 {1}입니다."
+
+msgid "Logout near enemies (seconds)"
+msgstr "적 근처에서 로그아웃(초)"
+
+msgid "How many game seconds an enemy that only stands near keeps a character in the world after its player left (0: as long as it is near)."
+msgstr "플레이어가 나간 뒤, 근처에 서 있기만 하는 적이 캐릭터를 월드에 붙잡아 두는 게임 시간(초)입니다(0: 근처에 있는 동안 계속)."
+
+msgid "Meitou {1} stopped with an error (exit code {2}) before it could write a log"
+msgstr "Meitou {1}이(가) 로그를 쓰기 전에 오류로 중지되었습니다(종료 코드 {2})"
+
+msgid "Meitou could not start"
+msgstr "Meitou를 시작하지 못했습니다"
+
+msgid "Open Windows Update"
+msgstr "Windows 업데이트 열기"
+
+msgid "This version of Meitou needs a Windows update that seems to be missing. Install a newer version of Meitou, or install every update Windows offers and restart the computer."
+msgstr "이 버전의 Meitou에 필요한 Windows 업데이트가 없는 것 같습니다. 더 최신 버전의 Meitou를 설치하거나, Windows에서 제공하는 업데이트를 모두 설치하고 컴퓨터를 다시 시작하세요."
+msgid "Highlight toggles"
+msgstr "강조 전환"
+
+msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgstr "강조 키를 누르고 있는 대신 한 번 누르면 다음에 누를 때까지 간판을 밝히고 캐릭터 윤곽선을 그리며 바닥의 아이템에 이름을 표시합니다. 훔치기, 약탈, 자물쇠 따기는 여전히 키를 누르고 있어야 합니다."
+
+msgid "Impostor vegetation"
+msgstr "임포스터: 식생"
+
+msgid "Impostor rocks"
+msgstr "임포스터: 바위"
+
+msgid "Impostor ruins"
+msgstr "임포스터: 유적"
+
+msgid "Impostor debris"
+msgstr "임포스터: 잔해"
+
+msgid "Impostor resources"
+msgstr "임포스터: 자원"
+
+msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgstr "먼 나무, 식물, 수풀을 베이크된 빌보드로 그립니다. 끄기: 전체 3D 식생 메시를 유지합니다."
+
+msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgstr "먼 바위와 자연 지형을 베이크된 빌보드로 그립니다. 끄기: 전체 3D 바위 메시를 유지합니다."
+
+msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgstr "먼 폐허 건물 메시를 베이크된 빌보드로 그립니다. 끄기: 전체 3D 유적 메시를 유지합니다."
+
+msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgstr "먼 잔해, 파편 및 배경 소품을 베이크된 빌보드로 그립니다. 끄기: 전체 3D 잔해 메시를 유지합니다."
+
+msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgstr "먼 채굴 가능한 자원 노드를 베이크된 빌보드로 그립니다. 끄기: 전체 3D 자원 메시를 유지합니다."
+
+msgid "Groups keep to one route"
+msgstr "그룹이 한 경로로 이동"
+
+msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgstr "같은 명령을 받고 서로 가까이에서 출발한 캐릭터들은 끝까지 하나의 경로를 함께 쓰고, 바꿀 때도 함께 바꿉니다. 게임에서는 곧 각자 다른 경로를 찾기 때문에 장애물 앞에서 그룹이 갈라질 수 있습니다."
+
+msgid "Groups wait for slow members"
+msgstr "그룹이 느린 일행을 기다림"
+
+msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgstr "그룹 속도에서는 누군가 뒤처지는 동안 앞의 캐릭터가 속도를 늦춥니다. 게임에서는 가루처럼 출발이 느린 일행은 뒤에 남겨집니다. \"그룹이 한 경로로 이동\"이 켜져 있을 때만 작동합니다."
+
+msgid "Everyone starts and turns alike"
+msgstr "모두 똑같이 가속하고 회전"
+
+msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "동물과 다른 세력을 포함해 모두가 인간만큼 빠르게 가속하고 방향을 바꿉니다. 게임에서는 큰 동물이 속도를 내는 데 훨씬 오래 걸리고 모퉁이를 크게 돕니다."
+
+msgid "Check the way ahead"
+msgstr "앞길 확인"
+
+msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgstr "그룹에서 가장 큰 일행이 지나갈 수 있는지 앞길을 미리 시험하므로, 너무 좁은 틈은 도착하기 전에 발견됩니다."
+
+msgid "Distance checked ahead"
+msgstr "미리 확인하는 거리"
+
+msgid "How far ahead of the group's front its way is tested."
+msgstr "그룹 선두에서 얼마나 앞까지 길을 시험하는지입니다."
+
+msgid "Places checked at once"
+msgstr "동시에 확인하는 지점 수"
+
+msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgstr "그 거리에서 몇 곳을 동시에 시험하는지입니다. 많을수록 막힌 곳을 더 빨리 찾습니다."
+
+msgid "Remember dead ends"
+msgstr "막다른 길 기억"
+
+msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgstr "그룹이 찾은 막다른 길은 이후 이동에서도 피하며 세이브에도 저장됩니다."
+
+msgid "Slow down from a gap of"
+msgstr "속도를 늦추기 시작하는 간격"
+
+msgid "The gap to the next character behind at which one starts to slow down."
+msgstr "바로 뒤 캐릭터와의 간격이 이만큼 되면 속도를 늦추기 시작합니다."
+
+msgid "Full speed again at a gap of"
+msgstr "다시 제 속도를 내는 간격"
+
+msgid "The gap to the next character behind at which one stops slowing down."
+msgstr "바로 뒤 캐릭터와의 간격이 이만큼 되면 더 이상 속도를 늦추지 않습니다."
+
+msgid "Largest slowdown"
+msgstr "최대 감속"
+
+msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgstr "앞의 캐릭터가 가장 느린 일행의 최고 속도보다 얼마나 느려질 수 있는지입니다. 100%면 멈춰서 기다립니다."
+
+msgid "Largest slowdown at a gap of"
+msgstr "감속이 최대가 되는 간격"
+
+msgid "The gap to the next character behind at which the slowdown is largest."
+msgstr "바로 뒤 캐릭터와의 간격이 이만큼 되면 감속이 최대가 됩니다."
+
+msgid "{1} saved replay(s)"
+msgstr "저장된 리플레이 {1}개"
+
+msgid "Back to live"
+msgstr "실시간으로"
+
+msgid "Cannot open replays folder: {1}"
+msgstr "리플레이 폴더를 열 수 없습니다: {1}"
+
+msgid "Cannot record a replay here."
+msgstr "여기서는 리플레이를 녹화할 수 없습니다."
+
+msgid "Confirm delete"
+msgstr "삭제 확인"
+
+msgid "Could not delete replay: {1}"
+msgstr "리플레이를 삭제할 수 없습니다: {1}"
+
+msgid "Could not open replay: {1}"
+msgstr "리플레이를 열 수 없습니다: {1}"
+
+msgid "Free cam"
+msgstr "자유 카메라"
+
+msgid "Game seconds kept in the rolling instant-replay buffer."
+msgstr "즉시 리플레이 버퍼에 보관할 게임 내 시간(초)입니다."
+
+msgid "Instant replay"
+msgstr "즉시 리플레이"
+
+msgid "Instant replay (live)"
+msgstr "즉시 리플레이 (실시간)"
+
+msgid "Instant replay buffer is empty."
+msgstr "즉시 리플레이 버퍼가 비어 있습니다."
+
+msgid "Instant replay buffer: {1} s"
+msgstr "즉시 리플레이 버퍼: {1}초"
+
+msgid "Instant replay length"
+msgstr "즉시 리플레이 길이"
+
+msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgstr "플레이 중 메모리에 리플레이 버퍼를 유지하여 포토 모드에서 언제든 되감기 및 클립 저장을 할 수 있습니다."
+
+msgid "Loop"
+msgstr "반복"
+
+msgid "Loop cleared"
+msgstr "반복 해제됨"
+
+msgid "Loop end set"
+msgstr "반복 끝 설정됨"
+
+msgid "Loop start set"
+msgstr "반복 시작 설정됨"
+
+msgid "No saved replays yet. Record during gameplay or save an instant replay clip."
+msgstr "저장된 리플레이가 없습니다. 플레이 중 녹화하거나 즉시 리플레이 클립을 저장하세요."
+
+msgid "Pause"
+msgstr "일시정지"
+
+msgid "Play"
+msgstr "재생"
+
+msgid "Record replay"
+msgstr "녹화 시작"
+
+msgid "Recording replay..."
+msgstr "리플레이 녹화 중..."
+
+msgid "Renamed replay to {1}"
+msgstr "리플레이 이름을 {1}(으)로 변경했습니다"
+
+msgid "Replay"
+msgstr "리플레이"
+
+msgid "Replay deleted."
+msgstr "리플레이가 삭제되었습니다."
+
+msgid "Replay file has no frames."
+msgstr "리플레이 파일에 프레임이 없습니다."
+
+msgid "Replay file not found."
+msgstr "리플레이 파일을 찾을 수 없습니다."
+
+msgid "Replay timeline"
+msgstr "리플레이 타임라인"
+
+msgid "Replays"
+msgstr "리플레이"
+
+msgid "REPLAYS"
+msgstr "리플레이"
+
+msgid "Save clip"
+msgstr "클립 저장"
+
+msgid "Save Instant Replay"
+msgstr "즉시 리플레이 저장"
+
+msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgstr "즉시 리플레이 버퍼를 .mrep 클립 파일로 저장합니다 (키 변경 가능)."
+
+msgid "Saved clip: {1}"
+msgstr "클립 저장됨: {1}"
+
+msgid "Saved replay: {1}"
+msgstr "리플레이 저장됨: {1}"
+
+msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgstr ".mrep 리플레이 파일 녹화를 시작하거나 중지합니다 (키 변경 가능)."
+
+msgid "Stop recording"
+msgstr "녹화 중지"
+
+msgid "Strategy"
+msgstr "전략"
+
+msgid "Toggle Replay Record"
+msgstr "리플레이 녹화 전환"
+
+msgid "Watch replay"
+msgstr "리플레이 보기"
+
+msgid "Watching a replay"
+msgstr "리플레이 시청 중"
+
+msgid "Live rewind"
+msgstr "실시간 되감기"
+
+msgid "Rewind live"
+msgstr "실시간 되감기"
+
+msgid "Search replays..."
+msgstr "리플레이 검색..."
+
+msgid "Newest"
+msgstr "최신순"
+
+msgid "Longest"
+msgstr "긴 순서"
+
+msgid "No preview"
+msgstr "미리보기 없음"
+
+msgid "Recorded"
+msgstr "녹화 일시"
+
+msgid "Duration"
+msgstr "재생 시간"
+
+msgid "In-game"
+msgstr "게임 시간"
+
+msgid "File size"
+msgstr "파일 크기"
+
+msgid "{1} clips"
+msgstr "클립 {1}개"
+
+msgid "No matching replays."
+msgstr "일치하는 리플레이가 없습니다."
+
+msgid "No replays saved yet."
+msgstr "저장된 리플레이가 없습니다."
+
+msgid "No replays saved yet. Start recording or save an instant-replay clip from a live game."
+msgstr "저장된 리플레이가 없습니다. 게임 플레이 중 녹화를 시작하거나 즉시 리플레이 클립을 저장하세요."
+
+msgid "{1} chars"
+msgstr "{1}명"
+
+msgid "Day {1}  {2}"
+msgstr "{1}일차  {2}"
+
+msgid "Single-player"
+msgstr "싱글플레이"
+
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgstr "전체 게임 UI를 유지한 채 최근 플레이를 되감는 리플레이 모드를 켜거나 끕니다 (변경 가능)."
+
+msgid "Set start"
+msgstr "시작 설정"
+
+msgid "Set end"
+msgstr "끝 설정"
+
+msgid "Clip"
+msgstr "클립"
+
+msgid "Position"
+msgstr "위치"
+
+msgid "Visibility"
+msgstr "표시"
+
+msgid "Scene"
+msgstr "장면"
+
+msgid "Active light"
+msgstr "활성 조명"
+
+msgid "Subject & pose"
+msgstr "대상 및 포즈"
+
+msgid "Position & facing"
+msgstr "위치 및 방향"
+
+msgid "Filter & grading"
+msgstr "필터 및 색보정"
+
+msgid "Leave game & watch?"
+msgstr "게임을 나가고 시청?"
+
+msgid "Disconnect & watch?"
+msgstr "연결을 끊고 시청?"
+
+msgid "You will leave the multiplayer server."
+msgstr "멀티플레이 서버에서 나가게 됩니다."
+
+msgid "Close this replay before modifying it."
+msgstr "수정하기 전에 이 리플레이를 닫으세요."
+
+msgid "Exit Replay Mode first to save or load."
+msgstr "저장하거나 불러오려면 먼저 리플레이 모드를 종료하세요."
+
+msgid "Incompatible replay version ({1}, current {2})."
+msgstr "호환되지 않는 리플레이 버전({1}, 현재 {2})입니다."
+
+msgid "Could not decode replay: {1}"
+msgstr "리플레이를 디코딩할 수 없습니다: {1}"
+
+msgid "Mod save data could not be read ({1}); the original file is kept unchanged."
+msgstr "모드 저장 데이터를 읽을 수 없습니다({1}). 원본 파일은 변경되지 않은 채로 유지됩니다."
+
+msgid "Tickets ({1})"
+msgstr "문의 ({1})"
+
+msgid "Admin help"
+msgstr "관리자에게 문의"
+
+msgid "Ticket update failed. Please try again."
+msgstr "문의를 업데이트하지 못했습니다. 다시 시도하세요."
+
+msgid "Reply and resolve"
+msgstr "답변 후 처리 완료"
+
+msgid "Send ticket"
+msgstr "문의 보내기"
+
+msgid "New ticket"
+msgstr "새 문의"
+
+msgid "No open tickets"
+msgstr "처리할 문의가 없습니다"
+
+msgid "Resolved"
+msgstr "처리 완료"
+
+msgid "Admin reply"
+msgstr "관리자 답변"
+
+msgid "What do you need help with?"
+msgstr "어떤 도움이 필요하신가요?"
+
+msgid "Admin help •"
+msgstr "관리자에게 문의 •"
+
+msgid "#{1} · {2} · {3}"
+msgstr "#{1} · {2} · {3}"
+
+msgid "Character dormant"
+msgstr "캐릭터 대기 중"
+
+msgid "Your character is dormant while the server rebuilds the navmesh. Please wait."
+msgstr "서버가 내비메시를 다시 생성하는 동안 캐릭터가 대기 상태입니다. 잠시 기다려 주세요."
+
+msgid "Your character is dormant while the navmesh is being built. Please wait."
+msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다. 잠시 기다려 주세요."
+
+
+msgid "Gizmo axis"
+msgstr "기즈모 축"
+
+msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
+msgstr "전초기지가 0, 1, 2, 3등급에서 매일 내는 캣입니다. 정수 4개를 쉼표로 구분하세요(0: 없음)."
+
+msgid "Offline upkeep"
+msgstr "오프라인 유지비"
+
+msgid "A clan with no player online pays the daily upkeep of its houses and outposts too."
+msgstr "접속한 플레이어가 없는 클랜도 집과 전초기지의 일일 유지비를 냅니다."

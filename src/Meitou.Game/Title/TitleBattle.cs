@@ -69,6 +69,11 @@ sealed class TitleBattle : IDisposable
     readonly AshlandsSwarm? _swarm;
 
     /// <summary>
+    /// The clips the fighters' layers name.
+    /// </summary>
+    readonly AnimationLibrary _library;
+
+    /// <summary>
     /// Number of fighters sharing a centre.
     /// </summary>
     readonly int _groupSize;
@@ -124,6 +129,7 @@ sealed class TitleBattle : IDisposable
         AnimationLengths lengths, AnimationLibrary library, Side defenders, Side attackers, AmbushCast? ambush, AshlandsSwarm? swarm)
     {
         _swarm = swarm;
+        _library = library;
         _centres = swarm?.Centres ?? centres;
         _groupSize = swarm is null ? 2 : AshlandsSwarm.GroupSize;
         _scale = swarm is null ? DisplayScale : 2.85f;
@@ -282,7 +288,7 @@ sealed class TitleBattle : IDisposable
 
         float yaw = Simulation.Session.Interp.LerpAngle(before.Yaw, c.Yaw, alpha) + spin;
         var poses = new CharacterPose[CharacterPoseBlending.DrawnLayerCount(before, c)];
-        CharacterPoseBlending.BlendLayers(before, c, alpha, poses, (float)_world.TickSeconds);
+        CharacterPoseBlending.BlendLayers(before, c, alpha, poses, (float)_world.TickSeconds, _library);
         list.Add(Instance(i, c, position, yaw, poses));
     }
 

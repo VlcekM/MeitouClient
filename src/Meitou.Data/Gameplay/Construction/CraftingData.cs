@@ -78,8 +78,8 @@ public sealed record CraftRecipe(CraftOption Option, string Name, float Hours, I
 }
 
 /// <summary>
-/// A crafting bench (function 10, <c>CraftingBuilding</c>; docs/game/buildings-production.md "Crafting"): its crafts lists, the <c>tech level</c>
-/// that caps the level of what it makes, its input sections (<c>consumes</c>) and whether they override the items' own ingredients.
+/// A crafting bench (function 10, <c>CraftingBuilding</c>; docs/game/buildings-production.md "Crafting"): its crafts lists, the <c>tech level</c>,
+/// its input sections (<c>consumes</c>) and whether they override the items' own ingredients.
 /// </summary>
 public sealed record CraftBench
 {
@@ -123,7 +123,8 @@ public sealed record CraftBench
     public IReadOnlyList<WeaponModelEntry> MakerModels { get; init; } = [];
 
     /// <summary>
-    /// <c>tech level</c> (0: no cap, read as 100).
+    /// <c>tech level</c> (0 is read as 100). It limits no craft: the original's bench stores it (<c>+0x490</c>, <c>FUN_1402b9aa0</c>) and never reads
+    /// it (<b>Verified</b>, disassembly), so a mod's bench makes models above it (#3956).
     /// </summary>
     public int TechLevel { get; init; } = 100;
 

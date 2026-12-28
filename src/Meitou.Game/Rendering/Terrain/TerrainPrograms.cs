@@ -28,19 +28,20 @@ sealed class TerrainPrograms : IDisposable
     /// normal maps, the part, whether the relief pass marched for it and whether rain puddles are compiled in.
     /// </summary>
     readonly Dictionary<(bool March, int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting, bool Normal, TerrainShaders.ResolvePart Part,
-        bool ReliefRead, bool Puddles), TerrainProgram> _resolvePrograms = [];
+        bool ReliefRead, bool Puddles, bool DepthOnly), TerrainProgram> _resolvePrograms = [];
 
     /// <summary>
-    /// The relief pass's programs (TerrainRenderer.Resolve) by relief quality, trails, the simple material and the lighting mode.
+    /// The relief pass's programs (TerrainRenderer.Resolve) by relief quality, trails, the simple material, the lighting mode and whether the
+    /// resolve target holds depth alone.
     /// </summary>
-    readonly Dictionary<(int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting), TerrainProgram> _reliefPrograms = [];
+    readonly Dictionary<(int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting, bool DepthOnly), TerrainProgram> _reliefPrograms = [];
 
     /// <summary>
     /// The colour set and switches <see cref="PrecompileResolve"/> last compiled for: the resolve calls it every frame, and building every resolve
     /// program's source again each time cost 7 ms of render thread and 66 MB of allocation a frame (RTX 4090), 15 ms on a laptop.
     /// </summary>
-    (bool March, int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting, bool NormalMaps, bool ReliefTargets, bool Puddles)?
-        _precompiledResolve;
+    (bool March, int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting, bool NormalMaps, bool ReliefTargets, bool Puddles,
+        bool DepthOnly)? _precompiledResolve;
 
     /// <summary>
     /// Makes the depth and prepass programs, the colour set for the current relief, and the tessellated variants where the device has tessellation.
@@ -58,6 +59,10 @@ sealed class TerrainPrograms : IDisposable
             "terrain resolve prepass");
         PatchPrepassResolveCut = new TerrainProgram(gpu, sets, TerrainShaders.PatchVertexNative(),
             TerrainShaders.PrepassResolveFragmentNative(interiorCut: true), "terrain resolve prepass interior cut");
+        PatchPrepassResolveDepth = new TerrainProgram(gpu, sets, TerrainShaders.PatchVertexNative(),
+            TerrainShaders.PrepassResolveFragmentNative(interiorCut: false, depthOnly: true), "terrain resolve prepass depth");
+        PatchPrepassResolveDepthCut = new TerrainProgram(gpu, sets, TerrainShaders.PatchVertexNative(),
+            TerrainShaders.PrepassResolveFragmentNative(interiorCut: true, depthOnly: true), "terrain resolve prepass depth interior cut");
 
         // The ground displacement (GroundRelief): the colour and prepass programs tessellated, for the patches near the eye (the same stages in both,
         // so the late colour's depth test meets the prepass's depths).
@@ -111,6 +116,16 @@ sealed class TerrainPrograms : IDisposable
     /// <see cref="PatchPrepassResolve"/> with the interior cut.
     /// </summary>
     public TerrainProgram PatchPrepassResolveCut { get; }
+
+    /// <summary>
+    /// <see cref="PatchPrepassResolve"/> writing depth alone into an <c>R32F</c> target (when displacement is off).
+    /// </summary>
+    public TerrainProgram PatchPrepassResolveDepth { get; }
+
+    /// <summary>
+    /// <see cref="PatchPrepassResolveDepth"/> with the interior cut.
+    /// </summary>
+    public TerrainProgram PatchPrepassResolveDepthCut { get; }
 
     /// <summary>
     /// <see cref="PatchPrepassResolve"/> tessellated (null without tessellation shaders).
@@ -299,14 +314,15 @@ sealed class TerrainPrograms : IDisposable
     /// puddles are active (<c>TERRAIN_NO_PUDDLES</c> compiles them out in dry weather or with puddles off).
     /// </summary>
     public TerrainProgram ResolveProgram(bool normalMaps, TerrainShaders.ResolvePart part = TerrainShaders.ResolvePart.Whole, bool reliefRead = false,
-        bool puddles = true)
+        bool puddles = true, bool depthOnly = false)
     {
-        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, part, reliefRead, puddles);
+        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, part, reliefRead, puddles,
+            depthOnly);
         if (_resolvePrograms.TryGetValue(key, out var p)) return p;
 
         bool? normal = normalMaps ? null : false;
         var fragment = TerrainShaders.ResolveFragmentNative(key.March, normal, key.Quality, key.Trails, part, key.Simple, key.Lighting, reliefRead,
-            rowsDown: !_gpu.RenderTargetsBottomUp, feedback: _gpu.HasFragmentStoresAndAtomics, puddles: puddles);
+            rowsDown: !_gpu.RenderTargetsBottomUp, feedback: _gpu.HasFragmentStoresAndAtomics, puddles: puddles, depthOnly: depthOnly);
         string name = part switch
         {
             TerrainShaders.ResolvePart.Near => "terrain resolve near",
@@ -319,12 +335,13 @@ sealed class TerrainPrograms : IDisposable
     /// <summary>
     /// The relief pass's program for the colour set in use (<see cref="ColourKey"/>, its march on), made the first time.
     /// </summary>
-    public TerrainProgram ReliefProgram()
+    public TerrainProgram ReliefProgram(bool depthOnly = false)
     {
-        var key = (ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting);
+        var key = (ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, depthOnly);
         if (_reliefPrograms.TryGetValue(key, out var p)) return p;
 
-        var fragment = TerrainShaders.ReliefFragmentNative(key.Quality, key.Trails, key.Simple, key.Lighting, rowsDown: !_gpu.RenderTargetsBottomUp);
+        var fragment = TerrainShaders.ReliefFragmentNative(key.Quality, key.Trails, key.Simple, key.Lighting, rowsDown: !_gpu.RenderTargetsBottomUp,
+            depthOnly: depthOnly);
         return _reliefPrograms[key] = new TerrainProgram(_gpu, _sets, TerrainShaders.ResolveVertexNative(), fragment, "terrain relief pass");
     }
 
@@ -401,24 +418,25 @@ sealed class TerrainPrograms : IDisposable
     /// stage sources to <paramref name="plain"/> and <paramref name="tess"/>.
     /// </summary>
     internal static void CollectActive(IGpuContext gpu, bool march, int quality, bool trails, bool simple, Frame.LightingMode lighting,
-        bool normalMaps, bool reliefTargets, List<(string, string)> plain, List<(string, string, string, string)> tess, bool wetWorld = false)
+        bool normalMaps, bool reliefTargets, List<(string, string)> plain, List<(string, string, string, string)> tess, bool wetWorld = false,
+        bool depthOnly = false)
     {
         quality = Math.Clamp(quality, 0, 2);
         AddColourStages(gpu.HasTessellation, march, quality, simple, lighting, plain, tess);
         if (trails) AddTrailedStages(gpu.HasTessellation, march, quality, simple, lighting, plain, tess);
-        AddResolveStages(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, puddles: false, plain);
-        if (wetWorld) AddResolveStages(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, puddles: true, plain);
+        AddResolveStages(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, puddles: false, depthOnly, plain);
+        if (wetWorld) AddResolveStages(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, puddles: true, depthOnly, plain);
     }
 
     /// <summary>
     /// Compiles the SPIR-V of the active settings' colour, trails, resolve and relief programs in parallel ahead of the first drawn frame.
     /// </summary>
     internal static void PrecompileActive(IGpuContext gpu, bool march, int quality, bool trails, bool simple, Frame.LightingMode lighting,
-        bool normalMaps, bool reliefTargets, bool wetWorld = false)
+        bool normalMaps, bool reliefTargets, bool wetWorld = false, bool depthOnly = false)
     {
         var plain = new List<(string, string)>();
         var tess = new List<(string, string, string, string)>();
-        CollectActive(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, plain, tess, wetWorld);
+        CollectActive(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, plain, tess, wetWorld, depthOnly);
         gpu.Shaders.PrecompileNative(plain);
         if (tess.Count > 0) gpu.Shaders.PrecompileNativeTessellated(tess);
     }
@@ -427,19 +445,20 @@ sealed class TerrainPrograms : IDisposable
     /// Compiles the SPIR-V of every resolve (and relief) program for the active colour set in parallel before <see cref="ResolveProgram"/> runs,
     /// including both dry and wet-puddle variants when <paramref name="wetWorld"/> is enabled so rain never compiles shaders mid-gameplay.
     /// </summary>
-    internal void PrecompileResolve(bool normalMaps, bool reliefTargets, bool wetWorld)
+    internal void PrecompileResolve(bool normalMaps, bool reliefTargets, bool wetWorld, bool depthOnly = false)
     {
-        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, reliefTargets, wetWorld);
+        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, reliefTargets, wetWorld,
+            depthOnly);
         if (_precompiledResolve == key) return;
 
         _precompiledResolve = key;
         var plain = new List<(string, string)>();
         AddResolveStages(_gpu, ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, reliefTargets,
-            puddles: false, plain);
+            puddles: false, depthOnly, plain);
         if (wetWorld)
         {
             AddResolveStages(_gpu, ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps,
-                reliefTargets, puddles: true, plain);
+                reliefTargets, puddles: true, depthOnly, plain);
         }
         _gpu.Shaders.PrecompileNative(plain);
     }
@@ -480,12 +499,16 @@ sealed class TerrainPrograms : IDisposable
         string prepassCutFs = TerrainShaders.PrepassFragmentNative(interiorCut: true);
         string resolvePreFs = TerrainShaders.PrepassResolveFragmentNative();
         string resolvePreCutFs = TerrainShaders.PrepassResolveFragmentNative(interiorCut: true);
+        string resolvePreDepthFs = TerrainShaders.PrepassResolveFragmentNative(interiorCut: false, depthOnly: true);
+        string resolvePreDepthCutFs = TerrainShaders.PrepassResolveFragmentNative(interiorCut: true, depthOnly: true);
 
         plain.Add((patchVs, depthFs));
         plain.Add((patchVs, prepassFs));
         plain.Add((patchVs, prepassCutFs));
         plain.Add((patchVs, resolvePreFs));
         plain.Add((patchVs, resolvePreCutFs));
+        plain.Add((patchVs, resolvePreDepthFs));
+        plain.Add((patchVs, resolvePreDepthCutFs));
         plain.Add((TerrainShaders.MeshInstancedDepthVertexNative(), depthFs));
 
         if (!hasTess) return;
@@ -570,7 +593,7 @@ sealed class TerrainPrograms : IDisposable
     /// Appends the resolve and relief pass stage sources used by <see cref="ResolveProgram"/> and <see cref="ReliefProgram"/>.
     /// </summary>
     static void AddResolveStages(IGpuContext gpu, bool march, int quality, bool trails, bool simple, Frame.LightingMode lighting, bool normalMaps,
-        bool reliefTargets, bool puddles, List<(string, string)> plain)
+        bool reliefTargets, bool puddles, bool depthOnly, List<(string, string)> plain)
     {
         string vs = TerrainShaders.ResolveVertexNative();
         bool rowsDown = !gpu.RenderTargetsBottomUp;
@@ -579,17 +602,17 @@ sealed class TerrainPrograms : IDisposable
         bool reliefRead = march && reliefTargets;
 
         if (reliefRead)
-            plain.Add((vs, TerrainShaders.ReliefFragmentNative(quality, trails, simple, lighting, rowsDown: rowsDown)));
+            plain.Add((vs, TerrainShaders.ReliefFragmentNative(quality, trails, simple, lighting, rowsDown: rowsDown, depthOnly: depthOnly)));
 
         plain.Add((vs, TerrainShaders.ResolveFragmentNative(march, normal, quality, trails, TerrainShaders.ResolvePart.Whole, simple, lighting,
-            reliefRead, rowsDown: rowsDown, feedback: feedback, puddles: puddles)));
+            reliefRead, rowsDown: rowsDown, feedback: feedback, puddles: puddles, depthOnly: depthOnly)));
 
         if (!march || !TerrainResolveSplit.Enabled) return;
 
         plain.Add((vs, TerrainShaders.ResolveFragmentNative(march, normal, quality, trails, TerrainShaders.ResolvePart.Far, simple, lighting,
-            reliefRead: false, rowsDown: rowsDown, feedback: feedback, puddles: puddles)));
+            reliefRead: false, rowsDown: rowsDown, feedback: feedback, puddles: puddles, depthOnly: depthOnly)));
         plain.Add((vs, TerrainShaders.ResolveFragmentNative(march, normal, quality, trails, TerrainShaders.ResolvePart.Near, simple, lighting,
-            reliefRead, rowsDown: rowsDown, feedback: feedback, puddles: puddles)));
+            reliefRead, rowsDown: rowsDown, feedback: feedback, puddles: puddles, depthOnly: depthOnly)));
     }
 
     /// <summary>
@@ -597,7 +620,9 @@ sealed class TerrainPrograms : IDisposable
     /// </summary>
     public void Dispose()
     {
-        foreach (var p in new[] { PatchDepth, PatchPrepass, PatchPrepassCut, MeshDepth, PatchPrepassResolve, PatchPrepassResolveCut }) p.Dispose();
+        foreach (var p in new[] { PatchDepth, PatchPrepass, PatchPrepassCut, MeshDepth, PatchPrepassResolve, PatchPrepassResolveCut,
+            PatchPrepassResolveDepth, PatchPrepassResolveDepthCut })
+            p.Dispose();
         PatchPrepassResolveTess?.Dispose();
         PatchPrepassResolveCutTess?.Dispose();
         foreach (var p in _resolvePrograms.Values) p.Dispose();

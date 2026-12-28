@@ -77,6 +77,7 @@ sealed class DiscordPresence : IDisposable
     {
         if (host.Transitions.ActiveSceneLoad is not null) return (Loc.Tr("Loading"), null);
         if (host.TitleScreen.TitleVisible) return (Loc.Tr("Main menu"), null);
+        if (host.Replays.InStandaloneReplay) return (Loc.Tr("Watching a replay"), host.Replays.ActiveSession?.Metadata.Name);
         if (host.Player.CharacterEditor.EditorOpen) return (Loc.Tr("Character creation"), null);
 
         string day = Loc.Tr("Day {1}", host.Session.Clock.Day);

@@ -122,17 +122,21 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   SAVE MOD writes them over the mod's own `leveldata/leveldata.level`. Buildings already drawn keep their town's material, and trees stay as they
   grew, until the game is started again. **Observed** (headless, Sho-Battai): a Barrier Tower placed, moved, saved, loaded, and there after a restart
   with the mod; 83 of the town's 169 buildings went to it; Admag moved there from its own place; Sho-Battai deleted by a save.
-- **TERRAIN FEATURES** (`LevelRecordWindow`, `LevelEditorFeatures`): the list, the filter and the clicks are the original's; Ctrl is the modifier. A
+- **TERRAIN FEATURES** (`LevelRecordWindow`, `LevelEditorFeatures`, `WorldMapFeatures`): the list, the filter and the clicks are the original's; Ctrl is the modifier. A
   right click, Esc or a click on the picked row lets go of the record. A click on a feature (by its collision, unless a building is nearer) opens the
-  [Transform window](#moving) on it, Delete removes it. The edits stand in the running game's one copy of the file (`MapFeatureFile.Shared`): the zone is
-  laid out again and the navmesh of it and the zones round it built again. Meitou keeps them in the game save (`meitou-level-edits/features.dat`, the
-  changed zones) and SAVE MOD writes the whole file to `<mod>/newland/land/textures/features.dat`, where the game reads a mod's; `data/` stays as it is.
-  The game reads one such file, the last mod's. **Observed** (headless, Sho-Battai): a rock placed, moved 80 along X, saved, loaded and picked again;
-  saved into an active mod and there after a restart.
-- **TERRAIN FOG** (`LevelFogWindow`, `LevelEditorFog`) is the original's; a new volume shows at once on both backends (`FogVolumes.SetFeatures`). The
-  whole file is kept in the game save (`meitou-level-edits/fogfeatures.dat`) and SAVE MOD writes it beside the mod's `features.dat`. **Verified**: the
-  base game's file written back is the same byte for byte. **Observed** (headless, Sho-Battai): a volume of each type added, changed, deleted, and
-  back after a save and load. The Metal side is untested.
+  [Transform window](#moving) on it, Delete removes it. Edits commit via `DebugSetMapFeatureZones` into `World.MapFeatures`, replicate across
+  multiplayer to every client and dedicated server (`WorldSnapshot.MapFeatureEdits`, synchronized into `MapFeatureFile.Shared` by
+  `BuildingSync.UpdateMapFeatures`), and lay out the zone and rebuild the navmesh around it on both backends. Meitou keeps them in the game save
+  (`meitou-level-edits/features.dat`, the changed zones, loaded by `SaveLoader` in singleplayer and multiplayer alike) and SAVE MOD writes the whole
+  file to `<mod>/newland/land/textures/features.dat`, where the game reads a mod's; `data/` stays as it is. The game reads one such file, the last
+  mod's. **Observed** (headless, Sho-Battai): a rock placed, moved 80 along X, saved, loaded and picked again; saved into an active mod and there
+  after a restart.
+- **TERRAIN FOG** (`LevelFogWindow`, `LevelEditorFog`, `WorldFogVolumes`) is the original's; edits commit via `DebugSetFogVolumes` into
+  `World.FogVolumes`, replicate across multiplayer to every client (`WorldSnapshot.FogVolumeEdits`, synchronized by `BuildingSync.UpdateFogVolumes`),
+  and show at once on both backends (`FogVolumes.SetFeatures`). Handle drags preview live locally and commit once on release. The whole file is kept in
+  the game save (`meitou-level-edits/fogfeatures.dat`, loaded by `SaveLoader` in singleplayer and multiplayer alike) and SAVE MOD writes it beside the
+  mod's `features.dat`. **Verified**: the base game's file written back is the same byte for byte. **Observed** (headless, Sho-Battai): a volume of
+  each type added, changed, deleted, and back after a save and load. The Metal side is untested.
 - **NAVMESH TOOLS** (`LevelNavigationWindow`, `LevelRoadTool`, `LevelEditorRoads`, `LevelRoadEdits`, `RoadDraft`, `RoadBrush`) follows the original's
   NavMesh and Roads tabs; unreachable seed-point modes are omitted. "Regenerate sector" calls `NavSystem.RebuildZoneFresh` for the zone under the
   camera. Road edits commit live to `WorldLevelData.Level`, `NavmeshWalkability.Roads` and the simulation (`DebugSetRoads`), are stored with town
@@ -189,16 +193,18 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   launcher has the mod active (Meitou never edits `mods.cfg`), so SAVE MOD alone does not bring the building back on a plain reload. **Observed** in play: not yet.
 - Level data is shared with worker threads: an edit is merged on the main thread while zones may be read elsewhere (editor only).
 - **Moving and rotating with the build gizmo** (Meitou UI's `BuildGizmo` in the editor's BUILDINGS tool): the Actions plate splits the gizmo control
-  into `Move` (X/Y/Z arrows, XZ centre dot, horizontal yaw ring) and `Rotate` (Pitch X, Yaw Y and Roll Z rings). A placed player building (houses,
-  towers, walls, gates, half-built sites, furniture) or a session-placed level building is selected with a click, dragged with the handles or nudged
-  with `+`/`-` (height), `<`/`>` (yaw) and `[`/`]` (pitch), and undone / redone with Ctrl+Z / Ctrl+Y. A player building carries its parented
-  furniture and turrets and updates its room, doors, fixtures and turret mounts (`ConstructionSystem.RelocateSite`); a level building moves through the
-  Transform window's path ([Moving](#moving)). A wall's short piece, connector or wedge is selected and moved by itself, and a wall moves without its
-  pieces, as in the original (**Verified** in 1.0.68 on a Defensive Wall IV line of a wall and three shorts: a click on a short opened the Transform
-  window on that short, a short dragged away left the wall and the other shorts standing, and the wall dragged away left its shorts). The gizmo's
-  delete button and a right-click clear a piece by itself too; a wall still goes with the pieces attached to it. After a move the wall links round
-  it are made again by the rule a load uses (`ConstructionSystem.Rejoin`, engine choice), so a piece moved away no longer takes its old wall's
-  work, orders or removal.
+  into `Move` (X/Y/Z arrows, XZ centre dot, horizontal yaw ring) and `Rotate` (Pitch X, Yaw Y and Roll Z rings), paired with a `Global` / `Local`
+  axis selector that aligns both translation arrows and rotation rings to world/grid axes or the selected object's own orientation. A placed player
+  building (houses, towers, walls, gates, half-built sites, furniture), a session-placed level building, or (for admins in the level editor, including
+  multiplayer) any town-owned, other-faction or ruined non-level site is selected with a click, dragged with the handles or nudged with `+`/`-`
+  (height), `<`/`>` (yaw) and `[`/`]` (pitch), and undone / redone with Ctrl+Z / Ctrl+Y. A player building carries its parented furniture and turrets
+  and updates its room, doors, fixtures and turret mounts (`ConstructionSystem.RelocateSite` via `MoveBuilding`, or `DebugMoveBuilding` for
+  level-editor admins); a level building moves through the Transform window's path ([Moving](#moving)). A wall's short piece, connector or wedge is
+  selected and moved by itself, and a wall moves without its pieces, as in the original (**Verified** in 1.0.68 on a Defensive Wall IV line of a wall
+  and three shorts: a click on a short opened the Transform window on that short, a short dragged away left the wall and the other shorts standing,
+  and the wall dragged away left its shorts). The gizmo's delete button and a right-click clear a piece by itself too; a wall still goes with the
+  pieces attached to it. After a move the wall links round it are made again by the rule a load uses (`ConstructionSystem.Rejoin`, engine choice),
+  so a piece moved away no longer takes its old wall's work, orders or removal.
 - Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: undo after CONFIRM, floors, residents
   for a building placed in a running town (see Simulation side).
 
@@ -229,11 +235,21 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
 
 `LevelTransformWindow` (window, gizmo, ghost) and `LevelEditorMoves` (the edits). The gizmo is photo mode's (`TransformGizmo`).
 
-- The window follows the original: a click on a level building, a building placed in the session, or a movable player-built site (houses, towers,
-  walls and individual wall pieces, gates, half-built sites, furniture) with no tool on opens it; the state line, the buttons,
-  the tooltips and the precision are the original's. Meitou's orientation values are yaw, pitch and roll in degrees, applied roll first, then pitch,
-  then yaw; RESET in ORIENTATION mode turns the building to no rotation. A player-built site moves through `MoveBuilding`
-  (`ConstructionSystem.RelocateSite`, carrying its parented furniture and turrets and rejoining wall links, with no mod-layer state or REVERT button)
+- The window follows the original: a click on a level building, a building placed in the session, or a movable non-level site (houses, towers,
+  walls and individual wall pieces, gates, half-built sites, furniture; plus town-owned, other-faction and ruined sites for admins, including in
+  multiplayer) with no tool on opens it; the state line, the buttons, the tooltips and the precision are the original's. Parented objects (interior
+  layout pieces, furniture/turrets inside or mounted on a building, parented level buildings) cycle `GLOBAL` -> `LOCAL` -> `PARENT` (aligning the
+  gizmo to the parent building's rotation). Map features also add a `SCALE` mode (`POSITION` -> `ORIENTATION` -> `SCALE`, drawn with box end caps
+  and a centre square to distinguish it from position arrows, clamping XYZ scale to `0.05..100`, with Shift uniform-scaling on arrow drag and RESET
+  returning to `1, 1, 1`, beyond vanilla), a warm gold selection outline on the selected feature (including `TERRAIN`-mode features, on both backends;
+  Metal untested), `NEW` / `CHANGED` state and `REVERT` back to the base `features.dat` pose. Drag and placement ghost previews in Meitou UI bypass
+  the scene depth/GI pass and composite via `DrawGhostOutlineMasks` + `HoverOutlineRenderer` with smooth true alpha blending (`58%` visible, `22%`
+  softly tinted through occluding geometry, plus silhouette outline on both backends; no Bayer dithering or GI/AO artifacts) and include building
+  interiors, layout furniture, child furniture/turrets, and ruined meshes when destroyed. Meitou's orientation values are yaw, pitch
+  and roll in degrees, applied roll first, then pitch, then yaw; RESET in ORIENTATION mode turns the building to no rotation. `Ctrl+Z` / `Ctrl+Y` /
+  `Ctrl+Shift+Z` (`LevelEditorHistory`) undo and redo Terrain Features (place, duplicate, move/rotate/scale, delete), Transform window moves/reverts
+  and Terrain Fog edits. A non-level site moves through `MoveBuilding` (or `DebugMoveBuilding` for level-editor admins:
+  `ConstructionSystem.RelocateSite`, carrying its parented furniture and turrets and rejoining wall links, with no mod-layer state or REVERT button)
   and stays synced with live snapshots in both Faithful and Meitou UIs.
 - A drag shows the building's ghost where it goes; the building moves on the release (the user's choice over moving it live), as does Enter in a box,
   RESET and REVERT.
@@ -252,8 +268,11 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
   the chosen mod's place in the load order (after every layer while it is not active).
 - Clearing a moved building clears it where the level data had it. A world replaced takes the moves back out of the level data, as the other edits.
 - The window is a panel: Esc passes it by and closes the bar (and the window with it); its X closes it, and the next click on a building opens it.
-- Unlike the original, the furniture of the building's layouts moves with it (the renderer lays them out with the building). **Observed** in the run
-  below: a building whose parts have variants is laid out from its position, so the moved stall showed another variant (awning and barrels).
+- Unlike the original, the furniture of the building's layouts moves with it (the renderer lays them out with the building), and moving a level
+  building in `TownEdits.Place` also carries its resident nest camp (`NestBuildings.MoveHome`: camp pieces, debris meshes, loot drops, home
+  furniture spots and re-registered camp fixtures) and any player-built sites parented to or mounted on it
+  (`ConstructionSystem.RelocateLevelChildren`), with all of them included in the drag ghost (`LevelEditorMoves.PreviewParts`). **Observed** in the
+  run below: a building whose parts have variants is laid out from its position, so the moved stall showed another variant (awning and barrels).
 - **Observed** (headless run, a new game's start in The Hub, camera over a market stall): a drag on the X arrow moved it 25 along X with its ghost
   shown during the drag, state CHANGED and REVERT shown; RESET twice stood it on the ground (Y 1536.8 to 1536.3) both times; REVERT put it back with
   the state empty; a drag on the green ring turned it (yaw 137.7 to 72.5); a save and load put the move back. The Bar there (1 door, 3 beds, 14

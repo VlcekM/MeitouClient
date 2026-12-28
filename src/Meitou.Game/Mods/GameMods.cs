@@ -720,6 +720,15 @@ sealed class GameMods(GameHost host)
     {
         try
         {
+            if (Mods is { } mods && host.Session is WorldSession session)
+            {
+                foreach (string mod in mods.RejectedSaveMods(session.World))
+                {
+                    Notice(Loc.Tr("Mod save data could not be read ({1}); the original file is kept unchanged.",
+                        Data.Save.SaveFolder.ModDataName(mod)));
+                }
+            }
+
             NoticeModChangesSince(save);
         }
         catch (Exception e)

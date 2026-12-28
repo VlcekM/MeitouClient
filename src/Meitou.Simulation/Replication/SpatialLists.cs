@@ -35,6 +35,11 @@ internal sealed class SpatialLists
     IReadOnlyDictionary<int, long>? _machineZoneRevisions;
 
     /// <summary>
+    /// Frozen per-zone building revisions when this send's spatial lists were built.
+    /// </summary>
+    IReadOnlyDictionary<int, long>? _buildingZoneRevisions;
+
+    /// <summary>
     /// Releases retained snapshot object references and per-zone revision maps once a newer send has encoded against this one.
     /// </summary>
     internal void DetachSources()
@@ -43,6 +48,7 @@ internal sealed class SpatialLists
         Array.Clear(_gates);
         _groundZoneRevisions = null;
         _machineZoneRevisions = null;
+        _buildingZoneRevisions = null;
         ByZone.Clear();
     }
 
@@ -59,6 +65,7 @@ internal sealed class SpatialLists
         {
             _groundZoneRevisions = parts.GroundZoneRevisions,
             _machineZoneRevisions = parts.MachineZoneRevisions,
+            _buildingZoneRevisions = parts.BuildingZoneRevisions,
         };
 
         foreach (var spatial in SpatialMembers.All)
@@ -77,11 +84,44 @@ internal sealed class SpatialLists
                 && previous._machineZoneRevisions is { } prevMachRevs && made._machineZoneRevisions is { } curMachRevs
                 && value is IReadOnlyList<Production.MachineSnapshot> machines)
                 made.SplitMachines(parts, previous, spatial, machines, prevMachRevs, curMachRevs, parallelFor);
+            else if (member.Name == nameof(WorldSnapshot.Buildings) && previous is not null && MemberEncoder.TrustReferences
+                && previous._buildingZoneRevisions is { } prevBldRevs && made._buildingZoneRevisions is { } curBldRevs
+                && value is IReadOnlyList<Construction.BuildingSnapshot> buildings)
+                made.SplitBuildings(parts, previous, spatial, buildings, prevBldRevs, curBldRevs, parallelFor);
             else
                 made.Split(parts, previous, spatial, value, parallelFor);
         }
 
         return made;
+    }
+
+    /// <summary>
+    /// Incremental spatial split for <see cref="WorldSnapshot.Buildings"/>: carries unchanged building zones by reference and re-encodes only zones
+    /// whose published building revision moved.
+    /// </summary>
+    void SplitBuildings(ReplicationParts parts, SpatialLists previous, SpatialMember spatial, IReadOnlyList<Construction.BuildingSnapshot> buildings,
+        IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
+    {
+        int ordinal = spatial.Ordinal;
+        var dirty = new HashSet<int>();
+        foreach (var (zone, rev) in curRevs)
+            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
+        foreach (var (zone, lists) in previous.ByZone)
+            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
+
+        if (dirty.Count == 0) return;
+
+        var groups = new Dictionary<int, List<object>>(dirty.Count);
+        var places = parts.BuildingZonePlaces;
+        foreach (int zone in dirty)
+        {
+            if (buildings.Count == 0 || !places.TryGetValue(zone, out var indices)) continue;
+
+            var group = groups[zone] = new List<object>(indices.Count);
+            foreach (int i in indices) group.Add(buildings[i]);
+        }
+
+        EncodeZones(previous, spatial, [.. dirty], groups, parallelFor);
     }
 
     /// <summary>

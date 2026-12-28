@@ -201,6 +201,18 @@ sealed class MultiplayerDialog(PlayerInterface player)
     public void Open() => WithUsername(OpenWindow);
 
     /// <summary>
+    /// Opens the Host page with the save in <paramref name="folder"/> selected, in place of the load or import window.
+    /// </summary>
+    internal void OpenHost(string folder) => WithUsername(() =>
+    {
+        player.FaithfulScreens.Close("load");
+        player.FaithfulScreens.Close("import");
+        OpenWindow();
+        _page = MultiplayerPage.Host;
+        Select(folder);
+    });
+
+    /// <summary>
     /// Runs the requested action only after both first-visit prompts succeed. Cancelling either leaves the player at the title.
     /// </summary>
     internal void WithUsername(Action ready)
@@ -843,17 +855,20 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the server takes every rule of the Server rules page; false, with the rule and its range shown, for a number it would refuse (the
-    /// server would only stop with an exit code).
+    /// Whether the server takes every rule of the Server rules page; false, with the rule and what it takes shown, for a value it would refuse
+    /// (the server would only stop with an exit code).
     /// </summary>
     bool CheckRules()
     {
         if (ServerRules.Invalid(Settings, HostedMode) is not { } rule) return true;
 
+        string caption = Loc.Tr(rule.Caption);
         string min = rule.Min.ToString("0.##", CultureInfo.InvariantCulture), max = rule.Max.ToString("0.##", CultureInfo.InvariantCulture);
         Rules.Select(rule.Key);
         _page = MultiplayerPage.Host;
-        SetStatus(Loc.Tr("{1} is a number from {2} to {3}.", Loc.Tr(rule.Caption), min, max), true);
+        SetStatus(rule.Kind == ServerRuleKind.Number
+            ? Loc.Tr("{1} is a number from {2} to {3}.", caption, min, max)
+            : Loc.Tr("{1}: {2}", caption, Loc.Tr(rule.Hint)), true);
         return false;
     }
 
@@ -924,6 +939,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Settings.ChooseName(name);
         return true;
     }
+
+    /// <summary>
+    /// Clears the footer status line (for example after cancelling a queued join).
+    /// </summary>
+    internal void ClearStatus() => SetStatus("", false);
 
     /// <summary>
     /// The step of a join or a server that is starting, once a frame while the window is open (whichever UI draws it): a join or server that failed is

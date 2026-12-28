@@ -99,9 +99,10 @@ sealed class ClanSection(PlayerInterface player)
     internal void Shop(string site) => player.Exchange.Open(-1, site);
 
     /// <summary>
-    /// Whether the section shows: the session has more than one player.
+    /// Whether the section shows: Clans mode with more than one player.
     /// </summary>
-    internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
+    internal static bool Shown(WorldSnapshot snapshot) =>
+        snapshot.Viewer.Mode == PlayerMode.FreeClans && snapshot.Players.Count >= 2;
 
     /// <summary>
     /// Whether the Leave faction picker is currently shown in place of the regular Clan tab.
@@ -425,7 +426,8 @@ sealed class ClanSection(PlayerInterface player)
     {
         string caption = alone ? "Invite to Faction" : Loc.Tr("Invite {1} to Faction", PlayerLabel(seat));
         string action = ActionPrefix + "invite:" + seat.Seat.ToString(CultureInfo.InvariantCulture);
-        return player.ContextMenuWindow.Available(caption, () => Press(action, ""), InviteExpiry(snapshot, seat.Seat) <= snapshot.Tick);
+        return ContextMenuWindow.Faction(
+            player.ContextMenuWindow.Available(caption, () => Press(action, ""), InviteExpiry(snapshot, seat.Seat) <= snapshot.Tick));
     }
 
     /// <summary>

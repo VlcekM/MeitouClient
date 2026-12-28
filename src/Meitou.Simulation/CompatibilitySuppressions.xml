@@ -3,26 +3,6 @@
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Meitou.Simulation.Replication.Protocol.HostRequestKind.Allow</Target>
-    <Left>R:\nuget\packages\meitou.references/0.51.0/assemblies/net11.0/ref/Meitou.Simulation.dll</Left>
-    <Right>obj\Debug\net11.0\Meitou.Simulation.dll</Right>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>F:Meitou.Simulation.Replication.Protocol.HostResult.NoAllowlist</Target>
-    <Left>R:\nuget\packages\meitou.references/0.51.0/assemblies/net11.0/ref/Meitou.Simulation.dll</Left>
-    <Right>obj\Debug\net11.0\Meitou.Simulation.dll</Right>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Meitou.Simulation.Replication.Hub.HubSettings.get_AllowlistFile</Target>
-    <Left>R:\nuget\packages\meitou.references/0.51.0/assemblies/net11.0/ref/Meitou.Simulation.dll</Left>
-    <Right>obj\Debug\net11.0\Meitou.Simulation.dll</Right>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Meitou.Simulation.Replication.Hub.HubSettings.set_AllowlistFile(System.String)</Target>
-    <Left>R:\nuget\packages\meitou.references/0.51.0/assemblies/net11.0/ref/Meitou.Simulation.dll</Left>
-    <Right>obj\Debug\net11.0\Meitou.Simulation.dll</Right>
+    <Target>F:Meitou.Simulation.Replication.Protocol.ChatChannel.Trade</Target>
   </Suppression>
 </Suppressions>

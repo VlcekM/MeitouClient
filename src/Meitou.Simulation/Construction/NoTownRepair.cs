@@ -74,6 +74,7 @@ sealed class NoTownRepair
         site.Town = town;
         site.ForeignTown = null;
         site.InNoTown = false;
+        world.Buildings.TouchTown();
 
         if (world.Buildings.FindTown(town) is { } outpost && !_pending.Contains(outpost)) _pending.Add(outpost);
     }

@@ -189,17 +189,15 @@ public sealed partial class World
     /// The facts of one publish every viewer's fills share (<see cref="Fill"/>).
     /// </summary>
     /// <param name="Aggro">The senses: the threat to each character and the stealth KO's spotted test.</param>
-    /// <param name="Highlight">The camera focus the held Highlight key outlines round (<see cref="PlayerState.HighlightCentre"/>), null: not held.</param>
     /// <param name="Talk">The dialogue system, for the trader flag.</param>
     /// <param name="Combat">The fights.</param>
     /// <param name="BodyConstants">The body system's constants.</param>
     /// <param name="Population">The population data.</param>
-    /// <param name="ExtraBloodLoss">The body parts' extra blood loss factor (1 without a body system).</param>
     /// <param name="ModJobs">The code mods' job types and their names (<see cref="SimulationExtensions.JobTypes"/>; null: none), for the Goal
     /// line.</param>
     /// <param name="Player">The player system (for unstuck progress bars; null when absent).</param>
     internal readonly record struct PublishFacts(AggroSystem? Aggro, Dialogue.DialogueSystem? Talk, Combat.CombatSystem? Combat,
-        GameConstants? BodyConstants, PopulationData? Population, float ExtraBloodLoss,
+        GameConstants? BodyConstants, PopulationData? Population,
         IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs, PlayerSystem? Player);
 
     /// <summary>
@@ -213,6 +211,7 @@ public sealed partial class World
     /// <param name="OwnerSlot">The inventory window's default character (<see cref="InventoryOwnerSlot"/>; -1: none).</param>
     /// <param name="Trade">The trade the viewer's snapshot shows, for the inventory of its held customer.</param>
     /// <param name="AllSelectedGrids">Every selected character gets its grid (<see cref="PlayerState.AllSelectedGrids"/>).</param>
+    /// <param name="Highlight">The camera focus outlined by the Highlight key (<see cref="PlayerState.HighlightCentre"/>), null when released.</param>
     /// <param name="Talk">What the context menu and pointer ask about the NPCs the viewer shows (<see cref="TalkViews"/>), asked once here: the fills
     /// only read it.</param>
     internal readonly record struct ViewerFacts(PlayerState Viewer, int KoSlot, int LeadSlot, CharacterId Pointed, int OwnerSlot,
@@ -256,23 +255,21 @@ public sealed partial class World
     internal void Publish(TickProfile? prof = null, bool farShared = false, bool views = true)
     {
         RepeatedPublish = _lastPublishedTick == Tick;
-        var table = Characters;
-        var state = table.Previous;
+        int count = Characters.HighWater;
         var viewer = Player;
         _production?.EnsureDoorBuildings(this);
         var facts = SharedFacts();
         var buffer = Array.Find(_snapshotRing, b => b != _shownBuffer && b != _previousBuffer && b != _olderBuffer)!;
 
-        if (buffer.Slots.Length < state.Length)
+        if (buffer.Slots.Length < count)
         {
-            Array.Resize(ref buffer.Slots, state.Length);
-            Array.Resize(ref buffer.Own, state.Length);
-            Array.Resize(ref buffer.Spare, state.Length);
+            Array.Resize(ref buffer.Slots, count);
+            Array.Resize(ref buffer.Own, count);
+            Array.Resize(ref buffer.Spare, count);
         }
 
-        var slots = buffer.Slots;
-        _publishedJobs.Reserve(state.Length);
-        _publishedBolts.Reserve(state.Length);
+        _publishedJobs.Reserve(count);
+        _publishedBolts.Reserve(count);
         bool publicOnly = PublicOnlyPublish;
         ViewerFacts viewerFacts = default;
         if (!publicOnly)
@@ -294,15 +291,37 @@ public sealed partial class World
         _publishedFocusZone = _production?.FocusZone(this);
         Movement.LookTargets.Gather(this, _looks);
 
+        var list = PublishCharacters(buffer, count, facts, viewerFacts, publicOnly, farShared);
+        prof?.Part("publish characters");   // F12, in a tick only (a paused publish has no lap to measure from)
+
+        (_olderBuffer, _previousBuffer, _shownBuffer) = (_previousBuffer, _shownBuffer, buffer);
+        PreviousSnapshot = Snapshot;
+        Snapshot = !views ? MotionOf(list)
+            : publicOnly ? PublicViewsOf(list, facts.Population)
+            : SnapshotOf(list, in facts, in viewerFacts);
+        (_publishedFacts, _publishedParts) = (facts, null);
+        _lastPublishedTick = Tick;
+        Volatile.Write(ref _publishSerial, _publishSerial + 1);
+        prof?.Part("publish views");
+    }
+
+    /// <summary>
+    /// Fills the current slots in parallel and collects the shown characters in slot order.
+    /// </summary>
+    List<CharacterSnapshot> PublishCharacters(SnapshotBuffer buffer, int count, PublishFacts facts, ViewerFacts viewerFacts,
+        bool publicOnly, bool farShared)
+    {
+        var slots = buffer.Slots;
+
         // A character the far cadence skipped since the last publish has not changed: the last publish's object stands for it again
         // (docs/simulation.md "Far cadence").
         var kept = farShared ? _shownBuffer?.Slots : null;
         long lastPublished = _lastPublishedTick;
-        ParallelFor((state.Length + PublishChunk - 1) / PublishChunk, chunk =>
+        ParallelFor((count + PublishChunk - 1) / PublishChunk, chunk =>
         {
-            var state = table.Previous;
+            var state = Characters.Previous;
 
-            for (int i = chunk * PublishChunk, end = Math.Min(state.Length, i + PublishChunk); i < end; i++)
+            for (int i = chunk * PublishChunk, end = Math.Min(count, i + PublishChunk); i < end; i++)
             {
                 if (!Shown(state, i))
                 {
@@ -311,7 +330,8 @@ public sealed partial class World
                 }
 
                 if (kept is not null && !Steps(i) && lastPublished >= 0 && _steps.SteppedBefore(i, lastPublished)
-                    && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
+                    && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation)
+                    && last.Dormant == state[i].Dormant)
                 {
                     slots[i] = last;
                     continue;
@@ -322,20 +342,15 @@ public sealed partial class World
             }
         });
 
+        // The workers cleared every hidden slot, so collection need not read the character table again.
         var list = buffer.List;
         list.Clear();
-        for (int i = 0; i < state.Length; i++)
-            if (Shown(state, i)) list.Add(slots[i]!);
+        for (int i = 0; i < count; i++)
+        {
+            if (slots[i] is { } shown) list.Add(shown);
+        }
 
-        prof?.Part("publish characters");   // F12, in a tick only (a paused publish has no lap to measure from)
-
-        (_olderBuffer, _previousBuffer, _shownBuffer) = (_previousBuffer, _shownBuffer, buffer);
-        PreviousSnapshot = Snapshot;
-        Snapshot = !views ? MotionOf(list) : publicOnly ? PublicViewsOf(list, facts.Population) : SnapshotOf(list, in facts, in viewerFacts);
-        (_publishedFacts, _publishedParts) = (facts, null);
-        _lastPublishedTick = Tick;
-        Volatile.Write(ref _publishSerial, _publishSerial + 1);
-        prof?.Part("publish views");
+        return list;
     }
 
     /// <summary>
@@ -345,10 +360,9 @@ public sealed partial class World
     {
         var bodies = SystemOf<BodySystem>();
         var population = SystemOf<PopulationSystem>()?.Data;
-        float extraBloodLoss = bodies?.Constants.ExtraBloodLossFromBodyparts ?? 1;
 
         return new PublishFacts(SystemOf<AggroSystem>(), SystemOf<Dialogue.DialogueSystem>(), SystemOf<Combat.CombatSystem>(), bodies?.Constants,
-            population, extraBloodLoss, Extensions()?.JobTypes, SystemOf<PlayerSystem>());
+            population, Extensions()?.JobTypes, SystemOf<PlayerSystem>());
     }
 
     /// <summary>
@@ -517,6 +531,11 @@ public sealed partial class World
             MapOrigin = GroundViews.MapOrigin,
             MapOriginShiftSeq = GroundViews.MapOriginShiftSeq,
             MapOriginCameraOffset = GroundViews.MapOriginCameraOffset,
+            MapFeatureEdits = GroundViews.MapFeatureEdits,
+            MapFeatureEditsRevision = GroundViews.MapFeatureEditsRevision,
+            FogVolumeEdits = GroundViews.FogVolumeEdits,
+            FogVolumeEditsActive = GroundViews.FogVolumeEditsActive,
+            FogVolumeEditsRevision = GroundViews.FogVolumeEditsRevision,
             LevelBuildings = LevelViews.States(population),
             LevelBuildingsRevision = LevelViews.Revision,
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
@@ -747,7 +766,7 @@ public sealed partial class World
             selections.Add(new SeatSelection(seat.Id, [.. seat.Selection]) { PlayerName = seat.PlayerName });
         }
 
-        return selections is null ? [] : selections;
+        return selections is null ? [] : FactionViews.KeepSeatSelections(faction.Index, selections);
     }
 
     /// <summary>
@@ -911,6 +930,7 @@ public sealed partial class World
         var population = SystemOf<PopulationSystem>()?.Data;
         _production?.PrepareFactionViewBatch(this, factions, maxOrdinal);
         MarketViews.PrepareBatch(this, population);
+        PropertyViews.PrepareBatch(this);
     }
 
     /// <summary>
@@ -1005,7 +1025,7 @@ public sealed partial class World
     /// <see cref="ParallelFor(int, Action{int})"/>.
     /// </summary>
     SquadView[] PublishSquads(IEnumerable<Squad> led, PlayerFaction faction) =>
-        [.. led.Select(s => PublishSquad(s, faction))];
+        FactionViews.KeepLedSquads(faction.Index, [.. led.Select(s => PublishSquad(s, faction))]);
 
     /// <summary>
     /// Only seat numbers enter the snapshot. An offline member keeps the right to leave with their characters after reconnecting.
@@ -1238,6 +1258,7 @@ public sealed partial class World
         s.SquadId = cold?.SquadId ?? -1;
         s.IsSquadLeader = cold is { SquadId: >= 0 } && Squads.Find(cold.SquadId) is { Members.Count: > 1 } squad
             && PopulationSystem.ActingLeaderOf(this, squad) == id;
+        s.Dormant = state[i].Dormant;
         s.IsPlayer = cold?.IsPlayer ?? false;
         bool withoutTalk = true;
         s.IsTrader = talk?.Trades(this, i, out withoutTalk)
@@ -1257,8 +1278,10 @@ public sealed partial class World
         var population = f.Population;
         int i = v.Id.Slot;
 
-        s.LimbBits = cold?.Medical?.LimbBits ?? 0;
-        s.BloodAmounts = cold?.Medical?.ShownBlood ?? 0UL;
+        var medical = cold?.Medical;
+        var summary = medical?.Summary ?? default;
+        s.LimbBits = medical?.LimbBits ?? 0;
+        s.BloodAmounts = summary.Blood;
         s.Knockdown = cold?.Knockdown ?? default;
         s.RagdollInfo = cold?.RagdollView;
         s.Slave = cold is { SlaveState: >= 1 and <= 3 }
@@ -1269,7 +1292,7 @@ public sealed partial class World
         s.NoLootGuilt = cold is { } guilt
             && (guilt.NpcClass is FundamentalType.Bandit or FundamentalType.Slave || population is { Factions: { } fl }
                 && (uint)guilt.Faction < (uint)fl.Count && fl[guilt.Faction].NotReal);
-        s.Body = cold?.Medical is { } med && cold.Race is { } race ? BodyOf(cold, med, race, state[i].Task, f.ExtraBloodLoss) : null;
+        s.Body = medical is not null && cold?.Race is { } race ? BodyOf(cold, medical, race, state[i].Task, in summary) : null;
     }
 
     /// <summary>
@@ -2216,15 +2239,34 @@ public sealed partial class World
         float strengthMult = cold.Medical?.StatMultiplier(StatsEnumerated.Strength) ?? 1;
         var stats = constants is null ? null : cold.Stats;
         var carry = stats?.CarryModifiersOrNull;
-        return new InventoryView(grid.Width, grid.Height, grid.Backpack?.Contents?.Width ?? 0, grid.Backpack?.Contents?.Height ?? 0,
-            ItemsOf(grid, cold.Faction, population, steal, withoutDeath: Items.InventoryCommands.MainClosed(cold)))
+        int bagW = grid.Backpack?.Contents?.Width ?? 0;
+        int bagH = grid.Backpack?.Contents?.Height ?? 0;
+        float totalWeight = constants is null ? items : Encumbrance.CarriedWeight(constants, items, carrying);
+        float? carryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry, stats.Terms);
+        float burden = stats is null || items <= 0 && !carrying
+            ? 1
+            : Encumbrance.Factor(constants!, items, carrying, stats.Strength, strengthMult, carry, stats.Terms);
+        bool withoutDeath = Items.InventoryCommands.MainClosed(cold);
+        bool cacheable = steal is null && viewer.Held is null;
+        var cached = cacheable ? cold.CachedInventoryView : null;
+        bool scalarsMatch = cached is not null
+            && cached.Width == grid.Width && cached.Height == grid.Height
+            && cached.BagWidth == bagW && cached.BagHeight == bagH
+            && cached.TotalWeight.Equals(totalWeight)
+            && Nullable.Equals(cached.CarryCapacity, carryCapacity)
+            && cached.Burden.Equals(burden);
+
+        var shownItems = ItemsOf(grid, cold.Faction, population, steal, withoutDeath, scalarsMatch ? cached!.Items : null);
+        if (scalarsMatch && ReferenceEquals(shownItems, cached!.Items)) return cached;
+
+        var view = new InventoryView(grid.Width, grid.Height, bagW, bagH, shownItems)
         {
-            TotalWeight = constants is null ? items : Encumbrance.CarriedWeight(constants, items, carrying),
-            CarryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry, stats.Terms),
-            Burden = stats is null || items <= 0 && !carrying
-                ? 1
-                : Encumbrance.Factor(constants!, items, carrying, stats.Strength, strengthMult, carry, stats.Terms),
+            TotalWeight = totalWeight,
+            CarryCapacity = carryCapacity,
+            Burden = burden,
         };
+        if (cacheable) cold.CachedInventoryView = view;
+        return view;
     }
 
     /// <summary>
@@ -2247,12 +2289,12 @@ public sealed partial class World
 
     /// <summary>
     /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none);
-    /// <paramref name="withoutDeath"/>: none of the main grid's death items.
+    /// <paramref name="withoutDeath"/>: none of the main grid's death items. Reuses <paramref name="previous"/> when every item matches.
     /// </summary>
     IReadOnlyList<InventoryItemView> ItemsOf(Items.Inventory grid, int faction, PopulationData? population,
-        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false)
+        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false, IReadOnlyList<InventoryItemView>? previous = null)
     {
-        if (grid.Items.Count == 0) return Array.Empty<InventoryItemView>();
+        if (grid.Items.Count == 0) return previous is { Count: 0 } ? previous : Array.Empty<InventoryItemView>();
 
         var views = s_itemViews ??= [];
         views.Clear();
@@ -2262,6 +2304,21 @@ public sealed partial class World
             {
                 if (withoutDeath && shown.Item is { Death: true, Section: "main" }) continue;
                 views.Add(ItemViewOf(shown.Index, shown.Item, faction, population, steal));
+            }
+
+            if (previous is not null && previous.Count == views.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < views.Count; i++)
+                {
+                    if (!views[i].Equals(previous[i]))
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+
+                if (same) return previous;
             }
 
             return views.Count == 0 ? Array.Empty<InventoryItemView>() : Array.AsReadOnly(views.ToArray());
@@ -2405,7 +2462,7 @@ public sealed partial class World
     /// <summary>
     /// The body status of a character: blood, worst part, hunger, its care and whether it needs first aid or repairs.
     /// </summary>
-    static BodyStatus BodyOf(CharacterCold cold, MedicalState med, RaceData race, byte task, float extraBloodLoss)
+    static BodyStatus BodyOf(CharacterCold cold, MedicalState med, RaceData race, byte task, in MedicalState.PartSummary summary)
     {
         // The quick right click's tests (FUN_1407fb410): the organic need score above 0.01 is first aid (order 25), else the robot one is robot
         // repair (60).
@@ -2414,12 +2471,12 @@ public sealed partial class World
         bool organic = organicNeed > MedicalState.AidNeedFloor;
         bool robotNeed = robotScore > MedicalState.AidNeedFloor;
         bool robot = !organic && robotNeed;
-        return new(med.Blood / capacity, med.WorstPart, med.Hunger, med.Unconscious, med.Dead, organic || robot,
+        return new(med.Blood / capacity, summary.Worst, med.Hunger, med.Unconscious, med.Dead, organic || robot,
             task == (byte)CharacterTask.Treat ? CareKind.Treating : task == (byte)CharacterTask.Rest ? CareKind.Resting : CareKind.None,
             cold.MedicJob, cold.RescueJob,
             med.NeedsSplint(race, 50), med.KoTimer, med.PlayingDead, med is { StayingLow: true, Prone: true, Crawling: false }, robot)
         { NeedsOrganicAid = organic, NeedsRepairs = robotNeed, BeingEaten = med.EatenCountdown > 0, Coma = med.Coma, Crawling = med.Crawling,
-            RightArmDisabled = !med.ArmWorks(left: false), Bleeding = cold.WaterState == 0 ? med.Bleeding : 0 };
+            RightArmDisabled = summary.Aggregates.RightArmDisabled, Bleeding = cold.WaterState == 0 ? med.Bleeding : 0 };
     }
 
     #endregion

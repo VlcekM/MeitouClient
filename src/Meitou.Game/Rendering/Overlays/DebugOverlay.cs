@@ -664,7 +664,13 @@ public sealed unsafe class DebugOverlay : IDisposable
     /// <summary>
     /// <see cref="Text"/> drawn <paramref name="scale"/> times the font's size.
     /// </summary>
-    public float TextScaled(string s, float x, float top, Vector4 colour, float scale)
+    public float TextScaled(string s, float x, float top, Vector4 colour, float scale) => TextScaled(s, x, top, colour, scale, shadow: false);
+
+    /// <summary>
+    /// <see cref="Text"/> drawn <paramref name="scale"/> times the font's size; pass <paramref name="shadow"/> for a drop-shadow pass so colour
+    /// glyphs (emoji) draw as a silhouette in <paramref name="colour"/>.
+    /// </summary>
+    public float TextScaled(string s, float x, float top, Vector4 colour, float scale, bool shadow)
     {
         if (_imageBatch is not null) throw new InvalidOperationException("Flush UI images before queuing text.");
         var key = (s, x, top, scale, colour);
@@ -682,7 +688,7 @@ public sealed unsafe class DebugOverlay : IDisposable
             }
             ui.Ensure(s);
             if (ui.Generation != _cacheGeneration) DropCachedGeometry(ui.Generation);
-            return UiText(ui, key);
+            return UiText(ui, key, shadow);
         }
 
         // The stb faces are immutable. Bound the cache even for scrolling text and continuously changing counters.
@@ -745,7 +751,7 @@ public sealed unsafe class DebugOverlay : IDisposable
     /// <summary>
     /// Queues the glyph quads of a UI-font line (every glyph exists: <see cref="UiFont.Ensure"/> ran) and caches them.
     /// </summary>
-    float UiText(UiFont ui, (string Text, float X, float Top, float Scale, Vector4 Colour) key)
+    float UiText(UiFont ui, (string Text, float X, float Top, float Scale, Vector4 Colour) key, bool shadow)
     {
         var (s, x, top, scale, colour) = key;
         int first = _batch.Count, generation = ui.Generation;
@@ -767,7 +773,7 @@ public sealed unsafe class DebugOverlay : IDisposable
             var g = ui.Lookup(codePoint, phase);
             if (g.PixelWidth > 0)
             {
-                GlyphQuad(ui, g, gx, gy, scale, colour);
+                GlyphQuad(ui, g, gx, gy, scale, colour, shadow);
                 colourGlyphs |= g.Colour;
             }
             x += g.Advance * scale;
@@ -783,14 +789,14 @@ public sealed unsafe class DebugOverlay : IDisposable
     /// Queues the quad of UI-font glyph <paramref name="g"/> drawn from (<paramref name="x"/>, <paramref name="baseline"/>): a colour glyph (an
     /// emoji) as an image of the font's colour atlas, keeping its colours (<see cref="UiFont.ColourGlyphTint"/>).
     /// </summary>
-    void GlyphQuad(UiFont ui, in UiFont.Glyph g, float x, float baseline, float scale, Vector4 colour)
+    void GlyphQuad(UiFont ui, in UiFont.Glyph g, float x, float baseline, float scale, Vector4 colour, bool shadow)
     {
         // The atlas can have been replaced by the lookup of a glyph the line needed after all (it was too full): it is read for each glyph.
         var (texture, side) = ui.AtlasOf(g);
         NoteAtlas(texture, g.Colour);
 
         var uv = g.Uv(side);
-        var tint = g.Colour ? UiFont.ColourGlyphTint(colour) : colour;
+        var tint = g.Colour ? UiFont.ColourGlyphTint(colour, shadow) : colour;
         Quad(x + g.OffsetX * scale, baseline + g.OffsetY * scale, x + (g.OffsetX + g.Width) * scale, baseline + (g.OffsetY + g.Height) * scale,
             uv.X, uv.Y, uv.Z, uv.W, tint);
     }

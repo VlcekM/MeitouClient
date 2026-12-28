@@ -283,10 +283,17 @@ sealed class HostMenuWindow(PlayerInterface player)
             b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = Mode == mode ? "true" : "false" };
         }
 
-        // Mutual war is between clans: co-op has one faction, so its switch waits for the clans mode.
-        b.Text["MutualWarButton"] = FrontendScreens.UpperCaption("Mutual war");
-        if (MutualWarOffered) Enable(b, "MutualWarButton");
-        b.Properties["MutualWarButton"] = new Dictionary<string, string> { ["StateSelected"] = MutualWar ? "true" : "false" };
+        // Mutual war is between clans: hide its switch in co-op.
+        if (MutualWarOffered)
+        {
+            b.Text["MutualWarButton"] = FrontendScreens.UpperCaption("Mutual war");
+            Enable(b, "MutualWarButton");
+            b.Properties["MutualWarButton"] = new Dictionary<string, string> { ["StateSelected"] = MutualWar ? "true" : "false" };
+        }
+        else
+        {
+            b.Hidden.Add("MutualWarButton");
+        }
     }
 
     /// <summary>

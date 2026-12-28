@@ -128,7 +128,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly string? _fontPath;
 
     /// <summary>
-    /// Resolved path to Kenshi's display stamp/cowboy banner font (<c>MailartRubberstamp-Regular.ttf</c>); null if unavailable.
+    /// Resolved path to the active language's display banner font (<see cref="BannerFontFile"/>); null if unavailable.
     /// </summary>
     readonly string? _bannerFontPath;
 
@@ -144,7 +144,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly Dictionary<int, UiFont> _fonts = [];
 
     /// <summary>
-    /// Cached display banner <see cref="UiFont"/> instances (<c>MailartRubberstamp-Regular.ttf</c>) by integer pixel height.
+    /// Cached display banner <see cref="UiFont"/> instances (the language's banner font) by integer pixel height.
     /// </summary>
     readonly Dictionary<int, UiFont> _bannerFonts = [];
 
@@ -310,7 +310,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _shader = new MeitouUiShader(gpu);
         Atlas = new MeitouAtlas(gpu, resources, resolve, preloadedAtlas);
         _fontPath = resolve(UiPainter.StandardFontFile);
-        _bannerFontPath = resolve("MailartRubberstamp-Regular.ttf");
+        _bannerFontPath = BannerFontFile(resources, resolve);
         _monoFontPath = Overlays.DebugOverlay.SystemMonoFont(".ttf");
     }
 
@@ -650,6 +650,22 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws a radio ring and its selected dot from the same pixel-aligned square.
+    /// </summary>
+    public void RadioIndicator(UiRect r, Vector4 colour, bool selected)
+    {
+        float diameter = MathF.Max(1f, MathF.Round(MathF.Min(r.Width, r.Height)));
+        float x = MathF.Round(r.X + (r.Width - diameter) * 0.5f + _offset.X) - _offset.X;
+        float y = MathF.Round(r.Y + (r.Height - diameter) * 0.5f + _offset.Y) - _offset.Y;
+        Rect(new UiRect(x, y, diameter, diameter), Vector4.Zero, diameter * 0.5f, colour);
+        if (!selected || diameter < 3f) return;
+
+        float inset = Math.Clamp(MathF.Round(diameter * (3f / 14f)), 1f, (diameter - 1f) * 0.5f);
+        float dot = diameter - 2f * inset;
+        Rect(new UiRect(x + inset, y + inset, dot, dot), colour, dot * 0.5f);
+    }
+
+    /// <summary>
     /// Draws a vertical linear gradient rounded rectangle from <paramref name="top"/> to <paramref name="bottom"/>.
     /// </summary>
     public void GradientRect(UiRect r, Vector4 top, Vector4 bottom, float radius = 0f)
@@ -905,14 +921,16 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
 
     /// <summary>
     /// Draws single-line text using <see cref="UiFont"/> at <paramref name="pixelSize"/> with optional <paramref name="letterSpacing"/>.
+    /// Pass <paramref name="shadow"/> for a drop-shadow pass so colour glyphs (emoji) draw as a silhouette in <paramref name="colour"/>.
     /// </summary>
-    public float DrawText(string text, float x, float y, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool uppercase = false)
+    public float DrawText(string text, float x, float y, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool uppercase = false,
+        bool shadow = false)
     {
         if (string.IsNullOrEmpty(text) || colour.W <= 0.001f || _opacity <= 0.001f) return 0f;
         var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return 0f;
 
-        return DrawGlyphs(font, scale, text, x, y + font.Baseline * scale, colour, letterSpacing, uppercase);
+        return DrawGlyphs(font, scale, text, x, y + font.Baseline * scale, colour, letterSpacing, uppercase, shadow);
     }
 
     /// <summary>
@@ -947,7 +965,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// Draws <paramref name="text"/> in <paramref name="font"/> drawn at <paramref name="scale"/> from <paramref name="x"/> on
     /// <paramref name="baseline"/>; returns its advance.
     /// </summary>
-    float DrawGlyphs(UiFont font, float scale, string text, float x, float baseline, Vector4 colour, float letterSpacing, bool uppercase)
+    float DrawGlyphs(UiFont font, float scale, string text, float x, float baseline, Vector4 colour, float letterSpacing, bool uppercase,
+        bool shadow = false)
     {
         font.CheckFallbacks();
         font.Prepare();
@@ -976,7 +995,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
 
             if (g.PixelWidth > 0 && g.Colour)
             {
-                EmitColourGlyph(font, g, gx, gy, scale, colour);
+                EmitColourGlyph(font, g, gx, gy, scale, colour, shadow);
             }
             else if (g.PixelWidth > 0)
             {
@@ -994,9 +1013,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws centered display text using Kenshi's western stamp banner font (<c>MailartRubberstamp-Regular.ttf</c>, falling back to the standard
-    /// UI font if absent) at <paramref name="pixelSize"/> with optional stamped drop shadow. Pass <paramref name="uppercase"/> as false to keep
-    /// the font's built-in small caps for mixed-case titles (such as biome names).
+    /// Draws centered display text using Kenshi's banner font (<see cref="BannerFontFile"/>, falling back to the standard UI font if absent) at
+    /// <paramref name="pixelSize"/> with optional stamped drop shadow. Pass <paramref name="uppercase"/> as false to keep the font's built-in
+    /// small caps for mixed-case titles (such as biome names).
     /// </summary>
     public void DrawBannerText(string text, UiRect bounds, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool shadow = true,
         bool uppercase = true)
@@ -1026,8 +1045,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float baseline = bounds.Y + (bounds.Height - glyphH) * 0.5f + font.Baseline * scale;
 
         if (shadow)
-            DrawBannerRun(font, shown, startX + 2f, baseline + 2.5f, scale, letterSpacing, new Vector4(0f, 0f, 0f, colour.W * 0.65f));
-        DrawBannerRun(font, shown, startX, baseline, scale, letterSpacing, colour);
+            DrawBannerRun(font, shown, startX + 2f, baseline + 2.5f, scale, letterSpacing, new Vector4(0f, 0f, 0f, colour.W * 0.65f), shadow: true);
+        DrawBannerRun(font, shown, startX, baseline, scale, letterSpacing, colour, shadow: false);
     }
 
     /// <summary>
@@ -1282,7 +1301,17 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
-    /// Gets or creates a cached display banner <see cref="UiFont"/> (<c>MailartRubberstamp-Regular.ttf</c>), falling back to the primary font.
+    /// The file of the game's banner font resource, which a language's own <c>kenshi_fonts.xml</c> names (the western stamp face
+    /// <c>MailartRubberstamp-Regular.ttf</c> has no Cyrillic, so Russian brings <c>Mount.ttf</c>), else the stamp face; null when neither is there.
+    /// </summary>
+    static string? BannerFontFile(MyGuiResources resources, Func<string, string?> resolve)
+    {
+        var spec = resources.Resources.TryGetValue("Kenshi_BannerTextFont", out var resource) ? MyGuiTrueTypeFont.Read(resource) : null;
+        return (spec is null ? null : resolve(spec.Source)) ?? resolve("MailartRubberstamp-Regular.ttf");
+    }
+
+    /// <summary>
+    /// Gets or creates a cached display banner <see cref="UiFont"/> (<see cref="BannerFontFile"/>), falling back to the primary font.
     /// </summary>
     (UiFont? Font, float Scale) ResolveBannerFont(float pixelSize)
     {
@@ -1319,7 +1348,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// <summary>
     /// Emits glyphs for a single <see cref="DrawBannerText"/> pass at (<paramref name="x"/>, <paramref name="baseline"/>).
     /// </summary>
-    void DrawBannerRun(UiFont font, string text, float x, float baseline, float scale, float letterSpacing, Vector4 colour)
+    void DrawBannerRun(UiFont font, string text, float x, float baseline, float scale, float letterSpacing, Vector4 colour, bool shadow)
     {
         int prev = -1;
         foreach (var rune in MyGuiText.Runes(text))
@@ -1331,7 +1360,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             var g = font.Lookup(cp, 0);
             if (g.PixelWidth > 0 && g.Colour)
             {
-                EmitColourGlyph(font, g, x, baseline, scale, colour);
+                EmitColourGlyph(font, g, x, baseline, scale, colour, shadow);
             }
             else if (g.PixelWidth > 0)
             {
@@ -1346,14 +1375,15 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
 
     /// <summary>
     /// Draws colour glyph <paramref name="g"/> (an emoji) of <paramref name="font"/> with its pen at <paramref name="x"/> on
-    /// <paramref name="baseline"/>, from the font's colour atlas as a sprite, so it keeps its colours in text of <paramref name="colour"/>.
+    /// <paramref name="baseline"/>, from the font's colour atlas as a sprite, so it keeps its colours in text of <paramref name="colour"/>
+    /// unless <paramref name="shadow"/> asks for a silhouette.
     /// </summary>
-    void EmitColourGlyph(UiFont font, in UiFont.Glyph g, float x, float baseline, float scale, Vector4 colour)
+    void EmitColourGlyph(UiFont font, in UiFont.Glyph g, float x, float baseline, float scale, Vector4 colour, bool shadow)
     {
         var (texture, side) = font.AtlasOf(g);
         var uv = g.Uv(side);
         var rect = new UiRect(x + g.OffsetX * scale, baseline + g.OffsetY * scale, g.Width * scale, g.Height * scale);
-        EmitSpriteQuad(texture, rect, uv.X, uv.Y, uv.Z, uv.W, UiFont.ColourGlyphTint(colour), 0f, null, 0f);
+        EmitSpriteQuad(texture, rect, uv.X, uv.Y, uv.Z, uv.W, UiFont.ColourGlyphTint(colour, shadow), 0f, null, 0f);
     }
 
     /// <summary>

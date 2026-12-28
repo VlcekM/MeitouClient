@@ -9,8 +9,9 @@ namespace Meitou.Data.Gameplay.Construction;
 /// and more), each listed in a research of the game's own tree that unlocks the player's buildings of its size or use. Where the game's record carries
 /// a price in line with the player's buildings, the record itself is listed, so its upgrade chain still works; where its price is a placeholder no player
 /// ever paid (50 Building Material on a hut, 300 on a partition) or it needs a name, a built-in copy with a new price is listed instead. The game's
-/// records are not changed, so towns, their prices for sale and their names stay as the game has them, and the World's <c>StockBuildings</c> switch
-/// (off by default) decides whether the build menu offers any of them.
+/// records are not changed except for tier V defensive wall and gate scale (<see cref="FixTierFiveWalls"/>), so towns, their prices for sale and
+/// their names stay as the game has them, and the World's <c>StockBuildings</c> switch (off by default) decides whether the build menu offers any of
+/// them.
 /// <para>
 /// A building that any research already lists, from any data file or code mod's data phase, is left wholly to that mod: it is listed in no further
 /// research (a copy is still made, so a save that holds one built keeps it). The pass runs after every data file and every code mod's data phase
@@ -25,6 +26,11 @@ public static class StockBuildings
     /// What a copy's string id adds to the town record's.
     /// </summary>
     public const string IdSuffix = ".STOCK";
+
+    /// <summary>
+    /// What the full-size copy of a tier V wall record adds to its string id (<see cref="FullSizeOf"/>).
+    /// </summary>
+    const string FullSizeSuffix = ".FULLSIZE";
 
     /// <summary>
     /// <see cref="Entry.Materials"/> of an entry that keeps the town record's own price.
@@ -304,11 +310,42 @@ public static class StockBuildings
     /// <summary>
     /// Whether <paramref name="id"/> is a copy this pass made in <paramref name="db"/>: a record only Meitou has, unlike the town records it lists.
     /// </summary>
-    public static bool IsCopy(GameDatabase db, string id) => CopyIds.Contains(id) && db.BuiltInRecords.Contains(id);
+    public static bool IsCopy(GameDatabase db, string id) =>
+        (CopyIds.Contains(id) || id.EndsWith(FullSizeSuffix, StringComparison.Ordinal)) && db.BuiltInRecords.Contains(id);
+
+    /// <summary>
+    /// The full-size copy of the tier V wall, wall piece or gate <paramref name="id"/>, for the ones built before v0.54.0 gave tier V its smaller
+    /// scale; null for any other record, or one <see cref="FixTierFiveWalls"/> left alone.
+    /// </summary>
+    public static GameRecord? FullSizeOf(GameDatabase db, string id) =>
+        db.BuiltInRecords.Contains(id + FullSizeSuffix) ? db.Find(id + FullSizeSuffix) : null;
+
+    /// <summary>
+    /// The game's own record behind a full-size copy, which is what a save names; any other id as it is.
+    /// </summary>
+    public static string WithoutFullSize(string id) =>
+        id.EndsWith(FullSizeSuffix, StringComparison.Ordinal) ? id[..^FullSizeSuffix.Length] : id;
 
     #endregion
 
     #region Adding
+
+    /// <summary>
+    /// Defensive Wall V (<c>gamedata.base</c>): <c>link length</c> 300 and mesh length 300 match tiers III/IV (scale 0.85), but <c>scale</c> is left
+    /// at 1 in the unused stock record.
+    /// </summary>
+    const string DefensiveWallV = "2940-Walls2.mod";
+
+    /// <summary>
+    /// Defensive Gate V (<c>gamedata.base</c>): <c>link length</c> 255 matches tiers III/IV (scale 0.85), but <c>scale</c> is left at 1 in the
+    /// unused stock record.
+    /// </summary>
+    const string DefensiveGateV = "2935-Walls2.mod";
+
+    /// <summary>
+    /// The scale shared by Defensive Wall/Gate III, IV and Ramp III-V.
+    /// </summary>
+    const float TierFiveWallScale = 0.85f;
 
     /// <summary>
     /// Adds a copy of each copied table building to <paramref name="db"/> and lists each table building, copy or town record, in its research's
@@ -337,6 +374,54 @@ public static class StockBuildings
         {
             db.AddBuiltIn(record);
             if (!claimed.Contains(record.StringId)) db.MarkBuiltIn(record.StringId);
+        }
+
+        FixTierFiveWalls(db, listed);
+    }
+
+    /// <summary>
+    /// Sets <c>scale</c> to <see cref="TierFiveWallScale"/> on the listed tier V defensive wall (with its subsections: Short, Connector, Wedge) and
+    /// gate when they still carry the unfinished stock value 1. Tiers III, IV and Ramp V all use 0.85 with the same <c>link length</c> (300, 47, 255)
+    /// and unscaled mesh length, so upgrading IV to V at scale 1 stretches each segment 45 units past its slot and overlaps the next segment (#4050).
+    /// No vanilla zone file places these records; records claimed by a mod's research, and any whose <c>scale</c> a mod set, are untouched. Each
+    /// changed record keeps a copy at scale 1, listed nowhere, for the walls already built at that size (#4113).
+    /// </summary>
+    static void FixTierFiveWalls(GameDatabase db, HashSet<string> listed)
+    {
+        var records = new HashSet<GameRecord>(ReferenceEqualityComparer.Instance);
+        if (listed.Contains(DefensiveWallV) && db.Find(DefensiveWallV) is { Type: FcsRecordType.Building } wall)
+        {
+            records.Add(wall);
+            foreach (var sub in wall.GetReferences("wall subsections"))
+                if (db.Find(sub.TargetStringId) is { Type: FcsRecordType.Building } piece) records.Add(piece);
+        }
+
+        if (listed.Contains(DefensiveGateV) && db.Find(DefensiveGateV) is { Type: FcsRecordType.Building } gate) records.Add(gate);
+
+        records.RemoveWhere(r => MathF.Abs(r.GetFloat("scale") - 1f) >= 1e-4f);
+        AddFullSize(db, records);
+        foreach (var record in records) record.FloatTable["scale"] = TierFiveWallScale;
+    }
+
+    /// <summary>
+    /// Adds the full-size copies of <paramref name="records"/>, referring to each other as the records do. What snaps to one of the records (the
+    /// ramps) also snaps to its copy.
+    /// </summary>
+    static void AddFullSize(GameDatabase db, HashSet<GameRecord> records)
+    {
+        var copies = records.ToDictionary(r => r.StringId, r => r.StringId + FullSizeSuffix, StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            var copy = Clone(record, copies[record.StringId], null);
+            Retarget(copy, copies);
+            db.AddBuiltIn(copy);
+            db.MarkBuiltIn(copy.StringId);
+        }
+
+        foreach (var building in db.OfType(FcsRecordType.Building).ToList())
+        {
+            foreach (var target in building.GetReferences("snaps to").ToList())
+                if (copies.TryGetValue(target.TargetStringId, out string? copy)) building.ReferenceList("snaps to")[copy] = target.Values;
         }
     }
 
@@ -429,11 +514,21 @@ public static class StockBuildings
     /// </summary>
     static GameRecord Copy(GameDatabase db, GameRecord town, Entry entry)
     {
-        var copy = new GameRecord(entry.Id, FcsRecordType.Building, entry.Name?.Invoke() ?? town.BaseName, town.DefinedBy);
-        if (entry.Name is null && town.Name != town.BaseName) copy.Translate(town.Name);
-
-        GameDatabase.CopyFields(town, copy);
+        var copy = Clone(town, entry.Id, entry.Name?.Invoke());
         Price(db, town, entry, copy);
+        return copy;
+    }
+
+    /// <summary>
+    /// A record with every field, reference and instance of the building <paramref name="record"/> under the string id <paramref name="id"/>, named
+    /// <paramref name="name"/> (null: as the building, translated as it is).
+    /// </summary>
+    static GameRecord Clone(GameRecord record, string id, string? name)
+    {
+        var copy = new GameRecord(id, FcsRecordType.Building, name ?? record.BaseName, record.DefinedBy);
+        if (name is null && record.Name != record.BaseName) copy.Translate(record.Name);
+
+        GameDatabase.CopyFields(record, copy);
         return copy;
     }
 

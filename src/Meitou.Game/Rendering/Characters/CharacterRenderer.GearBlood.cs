@@ -399,6 +399,15 @@ internal sealed partial class CharacterRenderer
         _weaponBlood[key] = new WeaponBlood { Amount = amount, Wet = wet, Colour = colour, Back = back, Restored = true };
 
     /// <summary>
+    /// Clears all cached weapon blood and worn gear blood stains (e.g. when rewinding a replay).
+    /// </summary>
+    public void ClearGearBlood()
+    {
+        _weaponBlood.Clear();
+        _wornStain.Clear();
+    }
+
+    /// <summary>
     /// Puts the blood of a part that takes it into its draw row: a worn item gets the body's amounts in the matrix's w (as the body does), a
     /// weapon's blade its colour and amounts (in the low 16 bits of the w of rows 0 to 2: a glow takes the high byte) and the flag for them.
     /// </summary>

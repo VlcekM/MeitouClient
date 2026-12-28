@@ -34,7 +34,8 @@ public class ServerQueryTests
         Assert.True(ServerQuery.TryReadReply(answer, nonce, out var read));
         Assert.Equal(Sample with { Name = new string('é', 48) }, read);
         Assert.False(ServerQuery.TryReadReply(answer, nonce + 1, out _));
-        Assert.False(ServerQuery.TryReadReply(answer.AsSpan(0, answer.Length - 1), nonce, out _));
+        // The trailing flags byte is optional for older servers, so drop two bytes to truncate the required mods hash.
+        Assert.False(ServerQuery.TryReadReply(answer.AsSpan(0, answer.Length - 2), nonce, out _));
         Assert.False(ServerQuery.TryReadReply(question, nonce, out _));
         Assert.False(ServerQuery.TryReadReply([.. answer, .. new byte[ServerQuery.PayloadBytes]], nonce, out _));
 

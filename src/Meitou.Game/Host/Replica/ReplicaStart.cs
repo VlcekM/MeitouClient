@@ -54,9 +54,21 @@ static class ReplicaStart
         db = dataPhase.LoadData();
         var records = new WorldRecords(db, WorldLevelData.Load(install));
         string? hostToken = Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable);
-        var attempt = Open(install, db, records, game, hostToken, CancellationToken.None);
+        game.JoinPassword ??= Relaunch.TakeJoinPassword();
+        bool interactive = !world.Headless && !world.NoGpu && world.Screenshot is null && !game.NoPopulation;
+        bool queuedForTitle = false;
+        using var cancel = new CancellationTokenSource();
+        var attempt = Open(install, db, records, game, hostToken, cancel.Token, status =>
+        {
+            if (!interactive || status is not { Reason: QueueReason.Full or QueueReason.Busy }) return;
+
+            queuedForTitle = true;
+            cancel.Cancel();
+        });
         if (attempt.Connection is null)
         {
+            if (interactive && (queuedForTitle || attempt.ServerFull || attempt.PasswordRefused)) return DeferToTitle(game, world);
+
             Failure = attempt.Failure;
             return attempt.Refusal is { } refusal ? RefusedForMods(refusal, game, world) : attempt.ExitCode;
         }
@@ -136,12 +148,25 @@ static class ReplicaStart
         var serverMods = connection.ServerManifest;
         bool rejected = connection.State == LinkState.Rejected;
         string? rejectReason = connection.RejectReason;
+        bool RefusedAs(string reason) => rejected && string.Equals(rejectReason, reason, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.Link.CloseReason, reason, StringComparison.OrdinalIgnoreCase);
+
+        bool loginQueueFull = RefusedAs(HubProtocol.LoginQueueFullRefusal);
+        bool serverFull = loginQueueFull || RefusedAs(HubProtocol.ServerFullRefusal);
         connection.Dispose();
         var refusal = serverMods is null
             ? null
-            : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, Relaunch.JoinOptions(game), playerId, install);
+            : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, Relaunch.JoinOptions(game), playerId, install) is { } differs
+            ? differs with { Password = game.JoinPassword }
+            : null;
         refusal?.Log();
-        return new(null, failure, 3, refusal) { Rejected = rejected, RejectReason = rejectReason };
+        return new(null, failure, 3, refusal)
+        {
+            Rejected = rejected,
+            RejectReason = rejectReason,
+            ServerFull = serverFull,
+            LoginQueueFull = loginQueueFull,
+        };
     }
 
     /// <summary>
@@ -221,7 +246,25 @@ static class ReplicaStart
         ModParityPrompt.Set(refusal, fromTitle: false);
         (world.X, world.Z, world.Town, world.Zone) = (Title.TitleComposition.Focus.X, Title.TitleComposition.Focus.Z, null, null);
         game.BootsToTitle = world.Screenshot is null;
+        game.TitleOnServerMods = ModParityPrompt.OnSessionList();
         game.Connect = null;
+        return null;
+    }
+
+    /// <summary>
+    /// Hands an interactive startup join over to the title screen, which joins again with this run's mods: a full or queued one, so the player sees the
+    /// join queue UI instead of an error box or a windowless wait, and one refused for the server's password, which the title asks for. A join given
+    /// up there on a server's mods starts the title again on the player's own (<see cref="GameOptions.TitleOnServerMods"/>).
+    /// </summary>
+    static int? DeferToTitle(GameOptions game, WorldOptions world)
+    {
+        game.PendingJoin = game.Join is { } join ? Multiplayer.JoinInput.FromInvite(join) : new(Relaunch.JoinOptions(game), game.Connect!);
+        (world.X, world.Z, world.Town, world.Zone) = (Title.TitleComposition.Focus.X, Title.TitleComposition.Focus.Z, null, null);
+        game.BootsToTitle = true;
+        game.TitleOnServerMods = ModParityPrompt.OnSessionList();
+        game.Connect = null;
+        game.Join = null;
+        game.Transport = null;
         return null;
     }
 
@@ -330,4 +373,19 @@ sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int
     /// Raw reject reason from the server when <see cref="Rejected"/> is true; null otherwise.
     /// </summary>
     public string? RejectReason { get; init; }
+
+    /// <summary>
+    /// Whether the server refused this client for its password: none given, or the wrong one.
+    /// </summary>
+    public bool PasswordRefused => Rejected && RejectReason is HubProtocol.PasswordRequiredRefusal or HubProtocol.WrongPasswordRefusal;
+
+    /// <summary>
+    /// Whether the server rejected or closed the connection because it, or its login queue, is full.
+    /// </summary>
+    public bool ServerFull { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="ServerFull"/> is about the login queue only.
+    /// </summary>
+    public bool LoginQueueFull { get; init; }
 }

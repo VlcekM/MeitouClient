@@ -193,6 +193,7 @@ public sealed class ReplicaConnection : IDisposable
         _link.ChatChannelNoticeReceived += _channelNotices.Enqueue;
         _link.VoiceReceived += packet => Volatile.Read(ref _onVoice)?.Invoke(packet);
         _link.WarningReceived += _warnings.Enqueue;
+        _link.TicketReceived += _tickets.Enqueue;
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -680,6 +681,16 @@ public sealed class ReplicaConnection : IDisposable
         _link.SendCustomChat(channelId, text, items);
 
     /// <summary>
+    /// Sends a private whisper to the player named <paramref name="recipient"/>.
+    /// </summary>
+    public bool SendWhisper(string recipient, string text) => _link.SendWhisper(recipient, text);
+
+    /// <summary>
+    /// Sends a private whisper to the player named <paramref name="recipient"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendWhisper(string recipient, string text, IReadOnlyList<ChatItemLink>? items) => _link.SendWhisper(recipient, text, items);
+
+    /// <summary>
     /// Sends the player's chat translation choices: the language they read chat in and what they allow (docs/replication.md "Chat translation").
     /// </summary>
     public bool SendChatTranslation(string language, ChatTranslationChoice choice) => _link.SendChatTranslation(language, choice);
@@ -704,6 +715,25 @@ public sealed class ReplicaConnection : IDisposable
     /// Takes the oldest queued custom chat channel notice (game's thread); false when there is none.
     /// </summary>
     public bool TryTakeChannelNotice(out ChatChannelNotice? notice) => _channelNotices.TryDequeue(out notice);
+
+    #endregion
+
+    #region Tickets
+
+    /// <summary>
+    /// Private inbox changes from the receive thread.
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<TicketPage> _tickets = new();
+
+    /// <summary>
+    /// Takes the next change on the game thread.
+    /// </summary>
+    internal bool TryTakeTicket(out TicketPage? page) => _tickets.TryDequeue(out page);
+
+    /// <summary>
+    /// Sends one operation to the dedicated server.
+    /// </summary>
+    internal bool SendTicket(TicketAction action, int id, string text = "") => _link.SendTicket(action, id, text);
 
     #endregion
 

@@ -38,11 +38,6 @@ public static class ServerList
     const string Endpoint = MeitouService.Url + "/servers";
 
     /// <summary>
-    /// The most servers read from one answer.
-    /// </summary>
-    const int MaxServers = 2000;
-
-    /// <summary>
     /// The longest version, mode or hash kept.
     /// </summary>
     const int MaxToken = 64;
@@ -70,7 +65,7 @@ public static class ServerList
 
         foreach (var row in rows.EnumerateArray())
         {
-            if (servers.Count >= MaxServers) break;
+            if (servers.Count >= ServerAddresses.MaxServers) break;
             if (ReadEntry(row) is { } entry) servers.Add(entry);
         }
 
@@ -86,7 +81,7 @@ public static class ServerList
 
         string host = Text(row, "host");
         int port = Number(row, "port");
-        bool reachable = IPAddress.TryParse(host, out var address) && address.AddressFamily == AddressFamily.InterNetwork && port is > 0 and < 65536;
+        bool reachable = IPAddress.TryParse(host, out var address) && ServerAddresses.Public(address) && port is > 0 and < 65536;
         if (!reachable) return null;
 
         bool passwordRequired = row.TryGetProperty("passwordRequired", out var pw) && pw.ValueKind == JsonValueKind.True;

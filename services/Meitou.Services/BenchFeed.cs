@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Meitou.Services;
 
 /// <summary>
-/// <c>GET /bench/data</c>: every session cut to what the benchmarks page draws, written one row at a time. A run keeps its summary metrics and
+/// <c>GET /bench/data</c>: a page of sessions cut to what the benchmarks page draws, written one row at a time. A run keeps its summary metrics and
 /// the build, hardware and resolution the page shows; the per-stage timings, which are most of a stored run, stay in the database.
 /// </summary>
 static class BenchFeed
@@ -14,15 +14,42 @@ static class BenchFeed
     static readonly string[] RunFields = ["scenario", "startedAt", "resolution", "game", "hardware"];
 
     /// <summary>
-    /// Writes <c>{sessions: [...]}</c> from <paramref name="sessions"/> as JSON to <paramref name="output"/>.
+    /// The most sessions in a page.
+    /// </summary>
+    public const int PageSize = 1000;
+
+    /// <summary>
+    /// Finish the page after the row that reaches this many bytes, even if it has fewer than <see cref="PageSize"/> rows.
+    /// </summary>
+    const int PageBytes = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// Writes a page with the last included id as a continuation only when more sessions follow.
     /// </summary>
     public static async Task Write(IAsyncEnumerable<BenchSessionText> sessions, Stream output)
     {
         await using var w = new Utf8JsonWriter(output);
         w.WriteStartObject();
         w.WriteStartArray("sessions");
-        await foreach (var s in sessions) WriteSession(w, s);
+
+        int count = 0;
+        long last = 0;
+        bool more = false;
+        await foreach (var session in sessions)
+        {
+            if (count >= PageSize || w.BytesCommitted + w.BytesPending >= PageBytes)
+            {
+                more = true;
+                break;
+            }
+
+            WriteSession(w, session);
+            last = session.Id;
+            count++;
+        }
+
         w.WriteEndArray();
+        if (more) w.WriteString("next", last.ToString(System.Globalization.CultureInfo.InvariantCulture));
         w.WriteEndObject();
     }
 

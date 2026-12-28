@@ -492,7 +492,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
         var goal = new Vector2(bed.Position.X, bed.Position.Z);
         float d = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), goal);
-        bool walking = ((MoveFlags)n.Flags & MoveFlags.AnyPath) != 0;
+        bool walking = ((MoveFlags)n.Flags & MoveFlags.OnItsWay) != 0;
         bool onTask = carrying ? n.Task == (byte)CharacterTask.GoTo || !walking && n.Task == (byte)CharacterTask.Idle
                 : n.Task == (byte)CharacterTask.Sleep;
         if (!onTask || walking && Vector2.Distance(n.Goal, goal) > Settings.Slack) return false;   // another order
@@ -658,6 +658,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                 }
             }
         }
+
+        if (templateId is not null && bed.Site >= 0)
+            templateId = world.Fixtures.HostResidentOf(data, bed.Site, bed.Building, templateId);
 
         if (templateId is null || data.Db.Find(templateId) is not { } template || !template.GetBool("public beds")
                 && (record?.Designation ?? template.GetInt("building designation")) != BarDesignation)

@@ -224,8 +224,8 @@ internal sealed class OverviewPlotsTab
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
-        bool onServer = player.Chat.OnServer;
         var snapshot = player.Session.CurrentSnapshot;
+        bool onServer = PlotsTab.ClansMode(player, snapshot);
         var all = snapshot.FactionProperties;
         var summary = PlotsTab.Summarize(snapshot);
 
@@ -538,7 +538,7 @@ internal sealed class OverviewPlotsTab
         var titleCol = selected || hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(entry.Name, nameW, titlePx), cols.NameX, titleY, titlePx, titleCol);
 
-        string subtitle = BuildRowSubtitle(player, entry);
+        string subtitle = BuildRowSubtitle(player, entry, onServer);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(subtitle, nameW, subPx), cols.NameX, subY, subPx, canvas.Tokens.GreyedBright);
 
         // Type pill badge.
@@ -889,7 +889,7 @@ internal sealed class OverviewPlotsTab
                     PlotsTab.ToggleOutpostPublic(player, entry);
                 y += tickRowH + 8f * s;
             }
-            else
+            else if (PlotsTab.ClansMode(player, snapshot))
             {
                 float ddRowH = 26f * s;
                 float ddW = 132f * s;
@@ -899,6 +899,17 @@ internal sealed class OverviewPlotsTab
                     BuildingSelection.AccessTierOptions(), (int)entry.EntryAccess,
                     picked => PlotsTab.SetAccess(player, entry, (AccessTier)picked), fontSize: 11f);
                 y += ddRowH + 8f * s;
+            }
+            else
+            {
+                float tickRowH = 24f * s;
+                float tickW = 22f * s, tickH = 21f * s;
+                bool isPublic = entry.EntryAccess == AccessTier.Public;
+                canvas.Renderer.DrawText(Loc.Tr("Open to public"), x, y + (tickRowH - canvas.Renderer.LineHeight(12f * s)) * 0.5f,
+                    12f * s, canvas.Tokens.Main);
+                if (canvas.TickBox(KitMotion.Id(BaseId + 0x301u), new UiRect(x + w - tickW, y + 1f * s, tickW, tickH), isPublic))
+                    PlotsTab.SetAccess(player, entry, isPublic ? AccessTier.Private : AccessTier.Public);
+                y += tickRowH + 8f * s;
             }
         }
 
@@ -1149,7 +1160,7 @@ internal sealed class OverviewPlotsTab
     /// <summary>
     /// Builds a concise secondary line for a property row.
     /// </summary>
-    static string BuildRowSubtitle(PlayerInterface player, FactionPropertyEntry entry)
+    static string BuildRowSubtitle(PlayerInterface player, FactionPropertyEntry entry, bool clans)
     {
         if (entry.Role == FactionPropertyRole.Rented && entry.OtherFaction >= 0)
             return Loc.Tr("Rented from {1}:", player.ShownFactionName(entry.OtherFaction) ?? "").TrimEnd(':');
@@ -1166,7 +1177,12 @@ internal sealed class OverviewPlotsTab
                 : Loc.Tr("For sale") + " · " + Loc.Tr("c.{1,num}", entry.ListedPrice);
 
         if (entry.CanManageAccess)
-            return entry.TypeName + " · " + BuildingSelection.AccessTierLabel(entry.EntryAccess);
+        {
+            string access = clans
+                ? BuildingSelection.AccessTierLabel(entry.EntryAccess)
+                : entry.EntryAccess == AccessTier.Public ? Loc.Tr("Public") : Loc.Tr("Private");
+            return entry.TypeName + " · " + access;
+        }
 
         return entry.TypeName;
     }

@@ -295,7 +295,7 @@ public sealed class BuildingLayouts
     /// </summary>
     public IEnumerable<LayoutItem> Items(GameRecord layout, BuildingPlacement placement)
     {
-        if (_swaps is null || _swapOwners is null || !_swapOwners.TryGetValue(placement.Key, out var owner)) return Items(layout);
+        if (_swaps is null || (placement.FurnitureOwner ?? _swapOwners?.GetValueOrDefault(placement.Key)) is not { } owner) return Items(layout);
         return Swapped(Items(layout), owner, placement.Key);
     }
 

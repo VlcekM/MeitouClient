@@ -86,6 +86,7 @@ sealed class Store(NpgsqlDataSource db)
                 data jsonb not null,
                 summary text
             );
+            create index if not exists bench_session_order on bench_session (at, id);
             create index if not exists bench_session_key on bench_session (sender, target, scenario, tier, version, platform);
             create table if not exists schema_migration (
                 name text primary key,
@@ -366,16 +367,22 @@ sealed class Store(NpgsqlDataSource db)
     }
 
     /// <summary>
-    /// Every benchmark session without its sender and summary, newest first, read one row at a time with its JSON columns as text.
+    /// One page, newest first. The extra row tells the writer whether it needs to return a cursor.
     /// </summary>
-    public async IAsyncEnumerable<BenchSessionText> BenchSessions()
+    public async IAsyncEnumerable<BenchSessionText> BenchSessions(long? before,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)
     {
-        await using var cmd = db.CreateCommand("""
+        const string select = """
             select id, at, handle, machine::text, platform, scenario, target, tier, version, legacy, data::text
-            from bench_session order by at desc, id desc
-            """);
-        await using var r = await cmd.ExecuteReaderAsync();
-        while (await r.ReadAsync()) yield return ReadBenchSession(r);
+            from bench_session
+            """;
+        const string older = " where (at, id) < (select at, id from bench_session where id = $2)";
+        await using var cmd = db.CreateCommand(select + (before.HasValue ? older : "") + " order by at desc, id desc limit $1");
+        cmd.Parameters.Add(new() { Value = BenchFeed.PageSize + 1 });
+        if (before is { } cursor) cmd.Parameters.Add(new() { Value = cursor });
+
+        await using var r = await cmd.ExecuteReaderAsync(cancel);
+        while (await r.ReadAsync(cancel)) yield return ReadBenchSession(r);
     }
 
     /// <summary>

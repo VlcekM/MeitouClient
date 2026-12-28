@@ -24,18 +24,23 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     public HubChatChannels? ChatChannels { get; set; }
 
     /// <summary>
+    /// Refreshes the private inbox when the connection's privileges change.
+    /// </summary>
+    public HubTickets? Tickets { get; init; }
+
+    /// <summary>
     /// A login: the connection becomes an admin's when <paramref name="proof"/> proves the server's password for its challenge
     /// <paramref name="nonce"/>; the client is told how it ended. The server's log says who logged in or gave a wrong password; the refusals without
     /// a check (no password set, locked out) are not logged, so a client repeating them cannot flood it.
     /// </summary>
     public void Authenticate(HubClient client, byte[] nonce, byte[] proof, IReadOnlyList<HubClient> clients)
     {
-        var answer = Check(client, nonce, proof);
+        var answer = _lockout.Check(client, settings.AdminPassword, host: false, nonce, proof);
         if (answer == AdminAnswer.Granted) client.IsAdmin = true;
 
         if (answer is AdminAnswer.Granted or AdminAnswer.Wrong) Console.WriteLine($"hub       admin login by {client.LogName}: {answer}");
         replies.AdminGrant(client, answer);
-        if (answer == AdminAnswer.Granted) ChatChannels?.SendRoster(client, clients);
+        if (answer == AdminAnswer.Granted) RefreshRole(client, clients);
     }
 
     /// <summary>
@@ -63,7 +68,16 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
         }
 
         replies.AdminGrant(client, AdminAnswer.LoggedOut);
-        if (changed) ChatChannels?.SendRoster(client, clients);
+        if (changed) RefreshRole(client, clients);
+    }
+
+    /// <summary>
+    /// Updates both views scoped to the client's current role.
+    /// </summary>
+    void RefreshRole(HubClient client, IReadOnlyList<HubClient> clients)
+    {
+        ChatChannels?.SendRoster(client, clients);
+        Tickets?.Refresh(client);
     }
 
     /// <summary>
@@ -76,27 +90,6 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
 
         bool clansPause = request.Paused && world.Players.Mode == PlayerMode.FreeClans;
         if (request.Forced || clansPause) seat.TimeRequest = null;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="proof"/> proves the password for the challenge <paramref name="nonce"/>, counting a wrong one against the client's
-    /// address.
-    /// </summary>
-    AdminAnswer Check(HubClient client, byte[] nonce, byte[] proof)
-    {
-        if (settings.AdminPassword is not { Length: > 0 } expected) return AdminAnswer.NoPassword;
-
-        string address = AddressOf(client.Connection.Remote);
-        if (_lockout.IsLockedOut(address)) return AdminAnswer.LockedOut;
-
-        if (JoinProof.Proves(expected, host: false, nonce, proof))
-        {
-            _lockout.Forget(address);
-            return AdminAnswer.Granted;
-        }
-
-        _lockout.CountFailure(address);
-        return AdminAnswer.Wrong;
     }
 
     /// <summary>

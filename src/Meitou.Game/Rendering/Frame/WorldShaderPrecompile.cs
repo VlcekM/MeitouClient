@@ -47,11 +47,13 @@ static class WorldShaderPrecompile
     static void PrimeLighting(WorldGpu world)
     {
         bool probesOn = world.Probes is { Enabled: true, Shade: true } || world.ProbeGi is { Enabled: true, Shade: true };
-        bool traced = world.PostChain is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true } && world.Gi is not null;
+        bool traced = world.PostChain is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true }
+                      && (world.Gi is not null || world.ProbeGi is not null);
         bool probesIdle = !probesOn && !traced;
         LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
         LeanLighting.Active = LeanLighting.Enabled && probesIdle && world.Shadow is not { Enabled: true };
         LeanLighting.ShadowMeitou = LeanLighting.Enabled && world.Shadow is { Enabled: true } s ? s.Meitou : null;
+        LeanLighting.TracedSun = LeanLighting.Enabled && traced;
         LeanLighting.SimpleShadows = world.Shadow is { Enabled: true, Meitou: false, SimpleFilter: true };
         LeanLighting.NoWetWorld = LeanLighting.Enabled && world.Surfaces is not { WetWorld: true };
     }
@@ -97,20 +99,25 @@ static class WorldShaderPrecompile
         if (world.Foliage is not null)
         {
             string fvs = FoliageShaders.MeshVertexNative();
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: true, lighting)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting)));
-            native.Add((fvs, FoliageShaders.MeshPrepassNative(false)));
-            native.Add((fvs, FoliageShaders.MeshPrepassNative(true)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting, leafCard: true)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: true, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting, leafCard: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: false, lighting, leafCard: true)));
+            native.Add((FoliageShaders.MeshPrepassVertexNative(false), FoliageShaders.MeshPrepassNative()));
+            native.Add((FoliageShaders.MeshPrepassVertexNative(true), FoliageShaders.MeshPrepassLeafNative()));
+            native.Add((FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative()));
             if (fb)
             {
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting, leafCard: true)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting, leafCard: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting, leafCard: true)));
             }
 
-            if (LeanLighting.FilterMode is var filter && filter != LightingMode.Full)
-                native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(filter)));
+            if (lighting != LightingMode.Full)
+                native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(lighting)));
 
             string ivs = ImpostorShaders.VertexNative();
             LightingMode impostorLighting = LeanLighting.ModeFor(usesWetWorld: false);
@@ -208,6 +215,7 @@ static class WorldShaderPrecompile
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Touch, cap));
             compute.Add(GiCacheShaders.Arguments);
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32), cap));
+            compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32, sunMap: true), cap));
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Smooth, cap));
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Gather, cap));
             compute.Add(GiResolveShaders.Denoise);
@@ -222,8 +230,12 @@ static class WorldShaderPrecompile
         if (GroundBandShaders.Enabled) compute.Add(GroundSidePass.Trace);
 
         // Traced sun, grass/character ray builders, penumbra filter and lamp shadows.
+        compute.Add(TracedSunShaders.Reset);
+        compute.Add(TracedSunShaders.Arguments);
         compute.Add(TracedSunShaders.Quarter);
+        compute.Add(TracedSunShaders.FillClassify);
         compute.Add(TracedSunShaders.Fill);
+        compute.Add(TracedSunShaders.FillGrass);
         compute.Add(TracedSunVolume.Source);
         compute.Add(TracedGrass.Expand);
         compute.Add(TracedGrass.MarkSource);
@@ -253,32 +265,43 @@ static class WorldShaderPrecompile
     }
 
     /// <summary>
-    /// Appends the active Vulkan post-processing shaders (GTAO, SSR, shafts, fog rate, layers, particles, bloom, velocity, exposure, composite).
+    /// Appends the active Vulkan post-processing shaders (only those enabled by the current <see cref="PostOptions"/>).
     /// </summary>
     static void CollectPost(WorldGpu world, List<string> compute, List<(string, string)> legacy)
     {
         if (world.Post is null) return;
 
+        var o = world.Post.Options;
         string vs = PostProcessShaders.Vertex;
         compute.Add(HizShaders.Base);
         compute.Add(HizShaders.Reduce);
-        compute.Add(MergedShaders.Velocity);
+        if (o.Upscale.Temporal) compute.Add(MergedShaders.Velocity);
         compute.Add(MergedShaders.Exposure);
-        compute.Add(LightShaftShaders.Scan);
 
-        legacy.Add((vs, GtaoShaders.Pack(true)));
-        legacy.Add((vs, GtaoShaders.DepthLevel));
-        legacy.Add((vs, GtaoShaders.Gather(true)));
-        legacy.Add((vs, GtaoShaders.Blur));
-        legacy.Add((vs, GtaoShaders.Apply));
-        legacy.Add((vs, GtaoShaders.ApplyTracedSun));
-        legacy.Add((vs, SsrShaders.March));
-        legacy.Add((vs, SsrShaders.Shade));
-        legacy.Add((vs, SsrShaders.Apply));
-        legacy.Add((vs, LightShaftShaders.Inject));
-        legacy.Add((vs, LightShaftShaders.InjectClouded));
-        legacy.Add((vs, LightShaftShaders.Resolve));
-        legacy.Add((vs, LinearLightPass.Merge));
+        if (o.Ssao && o.Gtao)
+        {
+            legacy.Add((vs, GtaoShaders.Pack(true)));
+            legacy.Add((vs, GtaoShaders.DepthLevel));
+            legacy.Add((vs, GtaoShaders.Gather(true)));
+            legacy.Add((vs, GtaoShaders.Blur));
+            legacy.Add((vs, GtaoShaders.Apply));
+            if (o.TracedSun) legacy.Add((vs, GtaoShaders.ApplyTracedSun));
+        }
+        if (o.Ssr)
+        {
+            legacy.Add((vs, SsrShaders.March));
+            legacy.Add((vs, SsrShaders.Shade));
+            legacy.Add((vs, SsrShaders.Apply));
+        }
+        if (o.LightShafts)
+        {
+            compute.Add(LightShaftShaders.Scan);
+            legacy.Add((vs, LightShaftShaders.Inject));
+            legacy.Add((vs, LightShaftShaders.InjectClouded));
+            legacy.Add((vs, LightShaftShaders.Resolve));
+        }
+        if (Sky.LightModel.Linear) legacy.Add((vs, LinearLightPass.Merge));
+
         legacy.Add((vs, PostProcessShaders.FogRateDistance));
         legacy.Add((vs, PostProcessShaders.FogRate));
         legacy.Add((vs, PostProcessShaders.LayersHalf));
@@ -291,9 +314,12 @@ static class WorldShaderPrecompile
         legacy.Add((vs, PostProcessShaders.FogShadowHalf));
         legacy.Add((vs, PostProcessShaders.LateFogShadow));
         legacy.Add((vs, PostProcessShaders.LateFogShadowAdd));
-        legacy.Add((vs, PostProcessShaders.BloomPrefilter));
-        legacy.Add((vs, PostProcessShaders.BloomDown));
-        legacy.Add((vs, PostProcessShaders.BloomUp));
+        if (o.Bloom)
+        {
+            legacy.Add((vs, PostProcessShaders.BloomPrefilter));
+            legacy.Add((vs, PostProcessShaders.BloomDown));
+            legacy.Add((vs, PostProcessShaders.BloomUp));
+        }
         legacy.Add((vs, PostProcessShaders.Composite));
     }
 }
