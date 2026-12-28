@@ -215,12 +215,19 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
+    /// How long the access pass of a released prisoner lasts, in game hours (<c>DAT_1416c18b0</c>, 60 minutes; <b>Verified</b>).
+    /// </summary>
+    internal const double AccessPassHours = 1;
+
+    /// <summary>
     /// The start of Task_ReleasePrisoner (<c>FUN_1403570a0</c>, Verified): the prisoner is marked freed (status <c>+0xea</c>, set unconditionally;
     /// the status update drops it outside every town, <see cref="Crime.ArrestSystem"/>), released, then a releaser of a faction that books bounties
     /// tells it it may go (event 46 from the releaser), else a releaser of the player's faction is thanked (event 13 from the prisoner); in those two
     /// cases the prisoner gets order 133 (<see cref="FreedPrisoner"/>). With <see cref="World.FreedSlaveFix"/> (Meitou fix) an NPC slave a
     /// player-faction releaser frees stops obeying its owner and becomes an escaped slave (a player-faction slave has no thanks-and-escape dialogue and keeps its
-    /// Obedient Slave job).
+    /// Obedient Slave job). The prisoner's squad drops its TEMP_ENEMY tags on everyone (<c>FUN_140671e70</c>), the
+    /// releaser's squad drops every short-term tag on the prisoner (<c>FUN_1406787d0</c>), and every releaser gives the prisoner an access pass
+    /// (<see cref="CharacterCold.AccessPassUntil"/>).
     /// </summary>
     internal static bool FreeBy(World world, CharacterId releaser, int faction, CharacterId prisoner, CrimeSystem? crimes) =>
         FreeBy(world, releaser, faction, prisoner, crimes, CrimeEndReason.Released);
@@ -234,6 +241,8 @@ public sealed partial class LockSystem
         if (!world.Fixtures.Release(world, prisoner, faction, crimes, jailer: true, reason)) return false;
         world.Fixtures.NoteHeld(world, prisoner, HeldCause.Released, releaser);
 
+        if (world.Characters.Cold(p) is { } released) released.AccessPassUntil = world.GameHours + AccessPassHours;
+
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
         StayFreeIfSlave(world, faction, prisoner, talk);
 
@@ -244,7 +253,9 @@ public sealed partial class LockSystem
         if (world.Characters.TryResolveNext(releaser, out int r) && talk is not null)
         {
             talk.Forgive(world, p, releaser);   // the prisoner forgives the releaser (FUN_14067aca0, both orders)
+            if (world.Characters.Cold(p) is { SquadId: >= 0 } freed) talk.Memory.ClearShortOfAll(freed.SquadId, Dialogue.MemoryTag.TempEnemy);
             if (books) talk.Forgive(world, r, prisoner);
+            if (world.Characters.Cold(r) is { SquadId: >= 0 } guard) talk.Memory.ClearShort(guard.SquadId, prisoner);
         }
 
         if (books)

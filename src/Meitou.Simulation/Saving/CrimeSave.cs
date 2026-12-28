@@ -10,7 +10,8 @@ namespace Meitou.Simulation.Saving;
 /// <c>disguiseblown</c> (float game seconds left, status <c>+0x110</c>, <see cref="CharacterCold.RecentlyWanted"/>). Older Meitou saves wrote
 /// <c>meitou escaped</c> and <c>meitou recently wanted</c>: they are read when the original's key is missing and dropped on save. Meitou's own
 /// <c>meitou kidnapped</c> (bool, <see cref="CharacterCold.Kidnapped"/>) and <c>meitou recognition</c> (float 0..1, the bounty recognition
-/// meter <see cref="CharacterCold.Recognition"/>) are written only while set and removed otherwise. The bounty ledger, the held state and the
+/// meter <see cref="CharacterCold.Recognition"/>) and <c>meitou access pass</c> (float, the game hour it runs out,
+/// <see cref="CharacterCold.AccessPassUntil"/>; the original does not save it) are written only while set and removed otherwise. The bounty ledger, the held state and the
 /// sentence have their own savers (<see cref="BountySave"/>, <see cref="HeldSave"/>).
 /// </summary>
 public static class CrimeSave
@@ -20,7 +21,7 @@ public static class CrimeSave
     /// used.
     /// </summary>
     public const string EscapedKey = "escap", KidnapVictimKey = "kidn", FreedKey = "tn", RecentlyWantedKey = "disguiseblown",
-        KidnappedKey = "meitou kidnapped", RecognitionKey = "meitou recognition", OldEscapedKey = "meitou escaped",
+        KidnappedKey = "meitou kidnapped", RecognitionKey = "meitou recognition", AccessPassKey = "meitou access pass", OldEscapedKey = "meitou escaped",
         OldRecentlyWantedKey = "meitou recently wanted";
 
     /// <summary>
@@ -39,6 +40,7 @@ public static class CrimeSave
             : state.Floats.GetValueOrDefault(OldRecentlyWantedKey);
         cold.RecentlyWanted = MathF.Max(0, recently);
         cold.Recognition = Math.Clamp(state.Floats.GetValueOrDefault(RecognitionKey), 0, 1);
+        cold.AccessPassUntil = MathF.Max(0, state.Floats.GetValueOrDefault(AccessPassKey));
     }
 
     /// <summary>
@@ -64,5 +66,10 @@ public static class CrimeSave
             state.Floats[RecognitionKey] = cold.Recognition;
         else
             state.Floats.Remove(RecognitionKey);
+
+        if (cold.AccessPassUntil > 0)
+            state.Floats[AccessPassKey] = (float)cold.AccessPassUntil;
+        else
+            state.Floats.Remove(AccessPassKey);
     }
 }

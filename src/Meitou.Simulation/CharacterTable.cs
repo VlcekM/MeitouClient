@@ -2191,6 +2191,14 @@ public sealed class CharacterCold
     public bool Freed { get; set; }
 
     /// <summary>
+    /// When the access pass a released prisoner holds runs out, in game hours (the bounty manager's <c>+0x50</c>, Character <c>+0x140</c>; 0: none):
+    /// <c>Task_ReleasePrisoner</c> gives one of <see cref="Locks.LockSystem.AccessPassHours"/>, and until then nobody calls it a trespasser
+    /// (<see cref="Crime.CrimeSystem.Trespasses"/>). Saved as <c>meitou access pass</c> (<see cref="Saving.CrimeSave"/>; the original
+    /// does not save it); hashed while set.
+    /// </summary>
+    public double AccessPassUntil { get; set; }
+
+    /// <summary>
     /// The town the character is in for its status (the original's status <c>+0x88</c>, <see cref="Ai.AiSystem.StatusTownAt"/>): kept up by
     /// <see cref="Crime.ArrestSystem"/> before the status tests (<see cref="Freed"/>, the slave escape). Runtime only, not saved and not hashed: none
     /// at load (whether the original's is set before a loaded character's first update is <b>Unknown</b>).
@@ -4023,6 +4031,11 @@ public sealed class CharacterTable
         }
         if (k.KidnapVictim) hasher.Add(0x4B696476);
         if (k.Freed) hasher.Add(0x46726564);
+        if (k.AccessPassUntil > 0)
+        {
+            hasher.Add(0x50617373);
+            hasher.Add(k.AccessPassUntil);
+        }
         if (k.Ordered) hasher.Add(0x4F72646E);
         if (k.SlaveState != 0)
         {

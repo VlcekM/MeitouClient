@@ -124,12 +124,12 @@ static class SightCrimes
     /// <summary>
     /// <c>FUN_140852240</c>: a target standing in the looker's own town (ownerships <c>+0x30</c> against the target's status town <c>+0x88</c>)
     /// inside its walls (<c>amInsideTownWalls</c>, the gate code not 0; unknown counts), when that town is not public (<c>Town::isPublic</c>,
-    /// TOWN <c>is public</c>), the target is no slave (state 1), does not look like one to the looker (<c>FUN_1405a6bb0</c>) and is not caged. Any
-    /// target, not only the player's.
+    /// TOWN <c>is public</c>), the target is no slave (state 1), does not look like one to the looker (<c>FUN_1405a6bb0</c>), is not caged and holds
+    /// no live access pass (<see cref="CrimeSystem.HoldsAccessPass"/>). Any target, not only the player's.
     /// </summary>
     static bool TownIntruder(World world, PopulationData data, int w, CharacterCold lc, int t, CharacterCold tc)
     {
-        if (lc.SquadId < 0 || world.Squads.Find(lc.SquadId) is not { } squad) return false;
+        if (CrimeSystem.HoldsAccessPass(world, tc) || lc.SquadId < 0 || world.Squads.Find(lc.SquadId) is not { } squad) return false;
 
         if (Ai.SquadTown.OwnedHome(world, squad) is not { } home || home.Site < 0 || home.Site >= data.Sites.Count || TownOf(world, data, t, tc) != home) return false;
         if (TownTwins.PublicOf(world.Buildings.Towns, data, data.Sites[home.Site])) return false;
@@ -141,13 +141,15 @@ static class SightCrimes
 
     /// <summary>
     /// <c>FUN_1408525c0</c>: a player character standing in the looker's home building (ownerships <c>+0x38</c>), not chained to the looker, not
-    /// regarded as friendly, no animal and in no bed or cage (<c>+0x2f8</c> 0), when the home is not public (Building vfunc <c>0x290</c>).
+    /// regarded as friendly, no animal, in no bed or cage (<c>+0x2f8</c> 0) and without a live access pass, when the home is not public (Building
+    /// vfunc <c>0x290</c>).
     /// </summary>
     static bool HomeIntruder(World world, DialogueSystem talk, int w, CharacterCold lc, int t, CharacterCold tc)
     {
         if (lc.SquadId < 0 || world.Squads.Find(lc.SquadId) is not { } squad || CrimeSystem.HomeKey(squad) is not { } home) return false;
         if (world.Sight.BuildingOf(t) != home || CrimeSystem.ChainedTo(world, world.Characters.IdOf(w), tc)) return false;
         if (talk.RegardsFriendly(world, w, t) || SquadRegistry.IsAnimal(tc) || tc.InSomething != HeldState.None) return false;
+        if (CrimeSystem.HoldsAccessPass(world, tc)) return false;
 
         return SightSystem.OfPlayerFaction(world, tc) && !world.Fixtures.IsPublic(home);
     }
