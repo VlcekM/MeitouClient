@@ -35,6 +35,23 @@ public static class RecordTextFile
     public const string WordSwapsKey = "word swaps";
 
     /// <summary>
+    /// The string fields a translation sets besides a dialogue line's or word list's numbered texts (docs/formats/localisation.md "Data
+    /// translation").
+    /// </summary>
+    static readonly HashSet<string> TextFields = new(StringComparer.Ordinal)
+    {
+        "Description", "description", "building category", "building group", "category", "inventory content name", "building name", "string",
+        "company description", "unexplored name", "display name",
+    };
+
+    /// <summary>
+    /// Whether the string field <paramref name="key"/> holds text a translation replaces: a numbered text (<c>text0</c>, <c>text1</c>, ...) or one of
+    /// <see cref="TextFields"/>.
+    /// </summary>
+    public static bool IsTextField(string key) =>
+        TextFields.Contains(key) || (key.StartsWith("text", StringComparison.Ordinal) && int.TryParse(key.AsSpan(4), out _));
+
+    /// <summary>
     /// Reads the file at <paramref name="path"/>. Throws <see cref="JsonException"/> on text that is not such an object.
     /// </summary>
     public static Contents Read(string path)
