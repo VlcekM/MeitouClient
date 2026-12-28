@@ -39,6 +39,16 @@ sealed class BuildingSync(GameHost host)
     long _buildingsRevision = -1;
 
     /// <summary>
+    /// The world epoch and revision of <see cref="WorldSnapshot.MapFeatureEdits"/> last synchronized into <see cref="MapFeatureFile.Shared"/>.
+    /// </summary>
+    long _mapFeaturesWorld, _mapFeaturesRevision = -1;
+
+    /// <summary>
+    /// The world epoch and revision of <see cref="WorldSnapshot.FogVolumeEdits"/> last synchronized into <see cref="Editor.LevelEditorFog"/>.
+    /// </summary>
+    long _fogWorld, _fogRevision = -1;
+
+    /// <summary>
     /// The camp buildings last shown. Each client sees its own zones, which can change without a new server revision.
     /// </summary>
     IReadOnlyList<BuildingSnapshot>? _nestBuildings;
@@ -109,6 +119,8 @@ sealed class BuildingSync(GameHost host)
         host.TownChanges.UpdateRuins(snapshot);
         host.TownChanges.UpdateEmptiedHouses(snapshot);
         UpdateFoliageTowns(snapshot);
+        UpdateMapFeatures(snapshot);
+        UpdateFogVolumes(snapshot);
         if (snapshot.VisibleBuildingsRevision != _buildingsRevision || !ReferenceEquals(snapshot.NestBuildings, _nestBuildings))
         {
             DiffBuildings(snapshot);
@@ -137,6 +149,36 @@ sealed class BuildingSync(GameHost host)
         foreach (var site in snapshot.Buildings)
             if (!site.Complete && !site.Destroyed && !site.Hibernated) _constructionLook[site.Id] = ConstructionLook(site);
         objects.Construction = _constructionLook.Count == 0 ? null : _constructionLook;
+    }
+
+    /// <summary>
+    /// Synchronizes <see cref="MapFeatureFile.Shared"/> with <see cref="WorldSnapshot.MapFeatureEdits"/> whenever the world epoch or map feature
+    /// revision changes, notifying the object renderer and navmesh only for zones whose feature lists actually changed.
+    /// </summary>
+    void UpdateMapFeatures(WorldSnapshot snapshot)
+    {
+        if (_mapFeaturesWorld == host.Session.Epoch && snapshot.MapFeatureEditsRevision == _mapFeaturesRevision) return;
+
+        _mapFeaturesWorld = host.Session.Epoch;
+        _mapFeaturesRevision = snapshot.MapFeatureEditsRevision;
+        foreach (var zone in MapFeatureFile.Shared(host.Install).SyncEdits(snapshot.MapFeatureEdits))
+        {
+            host.ObjectSpace?.FeaturesChanged(zone);
+            host.Nav?.FeaturesChanged(zone);
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes <see cref="Editor.LevelEditorFog"/> with <see cref="WorldSnapshot.FogVolumeEdits"/> whenever the world epoch or fog revision
+    /// changes.
+    /// </summary>
+    void UpdateFogVolumes(WorldSnapshot snapshot)
+    {
+        if (_fogWorld == host.Session.Epoch && snapshot.FogVolumeEditsRevision == _fogRevision) return;
+
+        _fogWorld = host.Session.Epoch;
+        _fogRevision = snapshot.FogVolumeEditsRevision;
+        host.LevelEditorHost.Fog.SyncFromSnapshot(snapshot.FogVolumeEditsActive ? snapshot.FogVolumeEdits : null);
     }
 
     /// <summary>
@@ -322,10 +364,11 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
-    /// A nest debris mesh's runtime placement id: its mesh and position to a tenth.
+    /// A nest debris mesh's runtime placement id: its mesh, position and yaw.
     /// </summary>
     static string NestMeshId(NestMesh m) =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"nestmesh:{m.Mesh}@{m.Position.X:F1},{m.Position.Z:F1}");
+        string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"nestmesh:{m.Mesh}@{m.Position.X:F1},{m.Position.Y:F1},{m.Position.Z:F1}@{m.Yaw:F2}");
 
     /// <summary>
     /// A building's lamps are lit while it is complete (docs/game/buildings-production.md "Construction tick": completing switches its lights on).
@@ -522,6 +565,7 @@ sealed class BuildingSync(GameHost host)
             Description = id => BuildDescription(db, id),
             Parts = ghostParts.AtOrigin,
             PartsAtPosition = ghostParts.AtPosition,
+            PreviewPartsAtPosition = ghostParts.PreviewAtPosition,
             UseNodeMarkers = id => markers.TryGetValue(id, out var cached) ? cached
                 : markers[id] = db.Find(id) is { } record ? UseNodeMarkerLayout.Markers(db, record) : [],
             IconFile = icons.Find,
@@ -1490,6 +1534,27 @@ sealed class BuildingSync(GameHost host)
             cache.LastSeed = seed;
             cache.LastParts = shared;
             return shared;
+        }
+
+        /// <summary>
+        /// Cached preview part lists (including interiors when intact, or ruined meshes when destroyed), keyed by <c>(id, destroyed)</c>.
+        /// </summary>
+        readonly Dictionary<(string Id, bool Destroyed), IReadOnlyList<PlacedMesh>> _previewOrigin = [];
+
+        /// <summary>
+        /// Preview parts of <paramref name="id"/> at the origin with interior meshes (when intact) or ruined meshes (when <paramref name="destroyed"/>
+        /// is true), laid out with the fixed origin seed so moving the ghost does not flicker between random part variants (such as farm fence posts).
+        /// </summary>
+        public IReadOnlyList<PlacedMesh> PreviewAtPosition(string id, Vector3 position, bool destroyed)
+        {
+            var key = (id, destroyed);
+            if (_previewOrigin.TryGetValue(key, out var cached)) return cached;
+            if (db.Find(id) is not { } record) return [];
+
+            var laid = WorldObjectLayout.Building(db, record, "ghost:" + id, Vector3.Zero, Quaternion.Identity,
+                new BuildingState(destroyed) { WithInterior = !destroyed });
+            laid.RemoveAll(m => m.RenderHidden);
+            return _previewOrigin[key] = laid;
         }
 
         /// <summary>

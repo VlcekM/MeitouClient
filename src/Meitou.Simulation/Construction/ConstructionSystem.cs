@@ -470,7 +470,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
             case MoveBuilding move:
-                RelocateSite(world, move, faction);
+                RelocateSite(world, move.Site, move.Position, move.Rotation, move.Floor, move.Parent, move.Outside, faction, admin: false);
+                break;
+            case DebugMoveBuilding editorMove:
+                RelocateSite(world, editorMove.Site, editorMove.Position, editorMove.Rotation, editorMove.Floor, editorMove.Parent,
+                    editorMove.Outside, faction, admin: true);
                 break;
             case DismantleStashCommand stash:
                 DismantleStash.Apply(world, _items, stash);
@@ -521,40 +525,45 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Relocates an already-placed player building or furniture piece in place (<see cref="MoveBuilding"/>), keeping its construction progress,
-    /// machine inventory and fixture locks intact while carrying any parented or mounted child sites along by the same rigid transform and updating
-    /// the host's runtime geometry, rooms, fixtures and navmesh via <see cref="BuildingRegistry.Changed"/>. A wall's short pieces, connectors and
-    /// wedges stay where they are, and a piece moves alone, as in the original's level editor (<b>Verified</b> in 1.0.68: a short dragged away
-    /// left its wall and the other shorts standing, and the wall dragged away left its shorts); the wall links round it are then made again
-    /// (<see cref="Rejoin"/>, an engine choice).
+    /// Relocates an already-placed non-level building or furniture piece in place (<see cref="MoveBuilding"/>, or <see cref="DebugMoveBuilding"/>
+    /// with <paramref name="admin"/> set), keeping its construction progress, machine inventory and fixture locks intact while carrying any parented
+    /// or mounted child sites along by the same rigid transform and updating the host's runtime geometry, rooms, fixtures and navmesh via
+    /// <see cref="BuildingRegistry.Changed"/>. A wall's short pieces, connectors and wedges stay where they are, and a piece moves alone, as in the
+    /// original's level editor (<b>Verified</b> in 1.0.68: a short dragged away left its wall and the other shorts standing, and the wall dragged
+    /// away left its shorts); the wall links round it are then made again (<see cref="Rejoin"/>, an engine choice).
     /// </summary>
-    void RelocateSite(World world, MoveBuilding move, int faction)
+    void RelocateSite(World world, string siteId, Vector3 position, Quaternion rotation, int floor, string? parent, bool outside, int faction,
+        bool admin)
     {
-        if (!float.IsFinite(move.Position.X) || !float.IsFinite(move.Position.Y) || !float.IsFinite(move.Position.Z)) return;
-        if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
-        if (site.Destroyed || site.Hibernated || site.Carried is not null || ForeignParent(world, move.Parent, move.Position, faction)) return;
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z)) return;
+        if (world.Buildings.Find(siteId) is not { LevelPlacement: null } site) return;
+        if (site.Hibernated || site.Carried is not null) return;
+        if (!admin && (site.Owner != faction || site.Destroyed || ForeignParent(world, parent, position, faction))) return;
 
-        bool clans = world.Players.Mode == PlayerMode.FreeClans;
-        var fail = Data(site.Record) is { } data
-            ? GroundBlock(world, data, move.Position, faction, move.Parent is not null, checkTowns: clans)
-            : PlacementFailure.None;
-        if (fail != PlacementFailure.None)
+        if (!admin)
         {
-            world.PostAbout(faction, PlacementRules.Message(fail));
-            return;
+            bool clans = world.Players.Mode == PlayerMode.FreeClans;
+            var fail = Data(site.Record) is { } data
+                ? GroundBlock(world, data, position, faction, parent is not null, checkTowns: clans)
+                : PlacementFailure.None;
+            if (fail != PlacementFailure.None)
+            {
+                world.PostAbout(faction, PlacementRules.Message(fail));
+                return;
+            }
         }
 
         var oldPos = site.Position;
         var oldRot = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
-        var rot = SoundRotation(move.Rotation) ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
+        var rot = SoundRotation(rotation) ? Quaternion.Normalize(rotation) : Quaternion.Identity;
         var deltaRot = Quaternion.Normalize(rot * Quaternion.Inverse(oldRot));
 
-        RelocateOne(world, site, move.Position, rot, move.Floor, move.Parent, move.Outside);
+        RelocateOne(world, site, position, rot, floor, parent, outside);
 
         // Carry furniture, lights and turrets parented inside or mounted on this building along by the same rigid transform.
-        if (move.Position != oldPos || rot != oldRot)
+        if (position != oldPos || rot != oldRot)
         {
-            RelocateChildren(world, site.Id, oldPos, move.Position, deltaRot);
+            RelocateChildren(world, site.Id, oldPos, position, deltaRot);
             Rejoin(world.Buildings, site);
         }
 
@@ -595,13 +604,68 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         while (frontier.Count > 0)
         {
             var child = frontier.Dequeue();
-            var childPos = newRootPos + Vector3.Transform(child.Position - oldRootPos, deltaRot);
-            var childRot = SoundRotation(child.Rotation)
-                ? Quaternion.Normalize(deltaRot * Quaternion.Normalize(child.Rotation))
-                : deltaRot;
-            RelocateOne(world, child, childPos, childRot, child.Floor, child.Parent, child.Outside);
+            RelocateChild(world, child, oldRootPos, newRootPos, deltaRot, child.Parent);
             EnqueueAttached(world, child.Id, visited, frontier);
         }
+    }
+
+    /// <summary>
+    /// Rigid-transforms every non-level, uncarried child site parented to or mounted on level building <paramref name="fromKey"/> (matching either
+    /// full building keys or bare instance ids via <see cref="TownLookup.ContainerKeyOf"/>) and transitively their own children. Re-keys
+    /// <see cref="BuildSite.Parent"/> to <paramref name="toKey"/> (or <paramref name="toInstanceId"/> when bare) if the level building moved across
+    /// zones.
+    /// </summary>
+    internal static void RelocateLevelChildren(World world, string fromKey, string toKey, string fromInstanceId, string toInstanceId,
+        Vector3 oldRootPos, Vector3 newRootPos, Quaternion deltaRot)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var nested = new Queue<BuildSite>();
+        bool moved = false;
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.LevelPlacement is not null || site.Destroyed || site.Carried is not null) continue;
+            if (!string.Equals(TownLookup.ContainerKeyOf(world, site), fromKey, StringComparison.Ordinal)) continue;
+            if (!visited.Add(site.Id)) continue;
+
+            string? parent = RemapLevelParent(site.Parent, fromKey, toKey, fromInstanceId, toInstanceId);
+            RelocateChild(world, site, oldRootPos, newRootPos, deltaRot, parent);
+            EnqueueAttached(world, site.Id, visited, nested);
+            moved = true;
+        }
+
+        if (!moved) return;
+
+        while (nested.Count > 0)
+        {
+            var child = nested.Dequeue();
+            RelocateChild(world, child, oldRootPos, newRootPos, deltaRot, child.Parent);
+            EnqueueAttached(world, child.Id, visited, nested);
+        }
+
+        world.Buildings.Changed();
+    }
+
+    /// <summary>
+    /// Applies a parent building's rigid transform to one child site, updating its parent reference to <paramref name="parent"/>.
+    /// </summary>
+    static void RelocateChild(World world, BuildSite child, Vector3 oldRootPos, Vector3 newRootPos, Quaternion deltaRot, string? parent)
+    {
+        var childPos = newRootPos + Vector3.Transform(child.Position - oldRootPos, deltaRot);
+        var childRot = SoundRotation(child.Rotation)
+            ? Quaternion.Normalize(deltaRot * Quaternion.Normalize(child.Rotation))
+            : deltaRot;
+        RelocateOne(world, child, childPos, childRot, child.Floor, parent, child.Outside);
+    }
+
+    /// <summary>
+    /// Updates a child site's <see cref="BuildSite.Parent"/> when its host level building moved across zones, keeping full-key vs bare-id form.
+    /// </summary>
+    static string? RemapLevelParent(string? parent, string fromKey, string toKey, string fromInstanceId, string toInstanceId)
+    {
+        if (parent is null || string.Equals(fromKey, toKey, StringComparison.Ordinal)) return parent;
+        if (string.Equals(parent, fromKey, StringComparison.Ordinal)) return toKey;
+        if (string.Equals(parent, fromInstanceId, StringComparison.Ordinal)) return toInstanceId;
+        return parent;
     }
 
     /// <summary>

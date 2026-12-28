@@ -2419,6 +2419,7 @@ sealed partial class PlayerInterface
             return true;
         }
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
+        if (!ModalOpen && !UiEditing && !FaithfulScreens.HasKeyboardFocus && LevelEditorPanel.ShortcutKey(key, ctrl, shift)) return true;
         if (!EscapeForWindowsOnTop(key) && ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
 

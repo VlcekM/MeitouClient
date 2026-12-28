@@ -234,6 +234,10 @@ public static class SaveLoader
             loaded.Notes.Add($"{SaveFolder.TerrainPatchesName} could not be read; the ground is as the world was made.");
         if (!world.Maps.Load(save.MapPatches))
             loaded.Notes.Add($"{SaveFolder.MapPatchesName} could not be read; the maps are as the world was made.");
+        if (!world.MapFeatures.Load(save.LevelEditorFiles.GetValueOrDefault("features.dat")))
+            loaded.Notes.Add("meitou-level-edits/features.dat could not be read; map features are as the world was made.");
+        if (!world.FogVolumes.Load(save.LevelEditorFiles.GetValueOrDefault("fogfeatures.dat")))
+            loaded.Notes.Add("meitou-level-edits/fogfeatures.dat could not be read; fog volumes are as the world was made.");
     }
 
     /// <summary>

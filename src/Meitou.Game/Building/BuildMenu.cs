@@ -175,6 +175,16 @@ public sealed class BuildServices
     /// </summary>
     public IReadOnlyList<PlacedMesh> PartsAt(string id, Vector3 position) => PartsAtPosition is { } at ? at(id, position) : Parts(id);
     /// <summary>
+    /// Optional lookup for a BUILDING's ghost preview parts laid out at the origin with interiors (when intact) or in its ruined state.
+    /// </summary>
+    public Func<string, Vector3, bool, IReadOnlyList<PlacedMesh>>? PreviewPartsAtPosition { get; init; }
+    /// <summary>
+    /// A BUILDING's ghost preview parts at <paramref name="position"/>, including interior parts when intact or ruined meshes when
+    /// <paramref name="destroyed"/> is true (falls back to <see cref="PartsAt"/>).
+    /// </summary>
+    public IReadOnlyList<PlacedMesh> PreviewPartsAt(string id, Vector3 position, bool destroyed = false) =>
+        PreviewPartsAtPosition is { } at ? at(id, position, destroyed) : PartsAt(id, position);
+    /// <summary>
     /// A BUILDING's usage node markers laid out at the origin with no rotation (<see cref="UseNodeMarkerLayout"/>; the same list for the same
     /// record).
     /// </summary>

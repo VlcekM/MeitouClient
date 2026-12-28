@@ -1039,8 +1039,11 @@ public static class HubProtocol
     /// Version 144 adds private support tickets.
     /// Version 145 adds the zone-dormant flag (<see cref="CharacterSnapshot.Dormant"/>).
     /// Version 146 removes the global Trade chat channel.
+    /// Version 147 adds <see cref="Construction.DebugMoveBuilding"/>, <see cref="Ground.DebugSetMapFeatureZones"/>,
+    /// <see cref="Ground.DebugSetFogVolumes"/>, <see cref="WorldSnapshot.MapFeatureEdits"/> and <see cref="WorldSnapshot.FogVolumeEdits"/> for
+    /// multiplayer level editor building moves, terrain features and terrain fog.
     /// </summary>
-    public const int Version = 146;
+    public const int Version = 147;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.

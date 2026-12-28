@@ -16490,3 +16490,7 @@ msgstr "サーバーがナビメッシュを再構築しているため、キャ
 
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "ナビメッシュを構築しているため、キャラクターは一時停止しています。しばらくお待ちください。"
+
+
+msgid "Gizmo axis"
+msgstr "ギズモ軸"

@@ -16506,3 +16506,7 @@ msgstr "Ваш персонаж приостановлен, пока серве�
 
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "Ваш персонаж приостановлен, пока строится навигационная сетка. Пожалуйста, подождите."
+
+
+msgid "Gizmo axis"
+msgstr "Ось гизмо"

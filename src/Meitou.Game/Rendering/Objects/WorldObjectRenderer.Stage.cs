@@ -43,7 +43,7 @@ public sealed unsafe partial class WorldObjectRenderer
         if (prop == _stageProp) return;
         if (_stageInstance is not null) _streamer.DropLoose(_stageInstance);
         _stageProp = prop;
-        _stageInstance = prop is null ? null : _streamer.MakeLoose(prop);
+        _stageInstance = prop is null ? null : _streamer.MakeLoose(prop, inWorld: false);
     }
 
     /// <summary>

@@ -16905,3 +16905,7 @@ msgstr "Seu personagem está inativo enquanto o servidor reconstrói a navmesh. 
 
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "Seu personagem está inativo enquanto a navmesh está sendo gerada. Aguarde."
+
+
+msgid "Gizmo axis"
+msgstr "Eixo do gizmo"

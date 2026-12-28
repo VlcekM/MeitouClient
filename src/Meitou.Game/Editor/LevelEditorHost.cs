@@ -190,30 +190,53 @@ sealed class LevelEditorHost(GameHost host)
         Fix = host.Replica is null ? Fixes.Run : null,
         Inspect = InspectObject,
         Move = MoveObject,
-        PlaceRecord = host.Replica is null ? (_, record, at) => Features.Place(record, at) : null,
+        PlaceRecord = (_, record, at) => Features.Place(record, at),
         RecordParts = Features.Parts,
-        PickFeature = host.Replica is null ? Features.Pick : null,
+        PickFeature = Features.Pick,
         CopyFeature = Features.Copy,
         DeleteFeature = Features.Delete,
         FeatureScale = Features.ScaleOf,
-        Fog = host.Replica is null ? Fog : null,
+        MoveFeature = (key, pos, rot, scale) => Features.Move(key, pos, rot, scale),
+        FeatureOf = Features.SnapshotOf,
+        RestoreFeature = Features.PlaceExact,
+        DuplicateFeature = Features.Duplicate,
+        FeatureOutline = Features.OutlineOf,
+        PreviewBuilding = (key, to) => host.Replica is null ? Moves.PreviewParts(key, to) : null,
+        ParentRotation = ParentRotationOf,
+        Fog = Fog,
         Towns = host.Replica is null ? Towns : null,
         Layouts = host.Replica is null ? Layouts : null,
         Roads = host.Replica is null ? Roads : null,
-        Revert = key => host.Replica is null ? Moves.Revert(key) : null,
+        Revert = key => LevelEditorFeatures.IsFeature(key) ? Features.Revert(key) : host.Replica is null ? Moves.Revert(key) : null,
         Ground = (x, z) => host.ActiveGround(x, z),
     };
+
+    /// <summary>
+    /// The world rotation of a level building matching <paramref name="parentId"/> near <paramref name="near"/> (for <c>PARENT</c> axis mode on
+    /// furniture inside purchased or town buildings); null when none matches.
+    /// </summary>
+    System.Numerics.Quaternion? ParentRotationOf(string parentId, System.Numerics.Vector3 near)
+    {
+        if (host.Scene.Objects is not { } objects) return null;
+
+        var byKey = LevelBuildingsByKey(objects);
+        if (byKey.TryGetValue(parentId, out var direct)) return direct.Rotation;
+
+        var zone = WorldLayout.ZoneOf(near.X, near.Z);
+        return byKey.TryGetValue(BuildingKey.Of(zone, parentId), out var inZone) ? inZone.Rotation : null;
+    }
 
     /// <summary>
     /// A building, map feature or fog handle for the Transform window; null when there is none.
     /// </summary>
     LevelTransform? InspectObject(string key)
     {
-        if (host.Replica is not null) return null;
+        if (LevelEditorFeatures.IsFeature(key)) return Features.Inspect(key);
         if (LevelEditorFog.IsFog(key)) return Fog.Inspect();
+        if (host.Replica is not null) return null;
         if (LevelEditorLayouts.IsPiece(key)) return Layouts.Inspect(key);
 
-        return LevelEditorFeatures.IsFeature(key) ? Features.Inspect(key) : Moves.Inspect(key);
+        return Moves.Inspect(key);
     }
 
     /// <summary>
@@ -221,11 +244,12 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     string? MoveObject(string key, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation)
     {
-        if (host.Replica is not null) return null;
+        if (LevelEditorFeatures.IsFeature(key)) return Features.Move(key, position, rotation);
         if (LevelEditorFog.IsFog(key)) return Fog.Move(position, rotation) ? key : null;
+        if (host.Replica is not null) return null;
         if (LevelEditorLayouts.IsPiece(key)) return Layouts.Move(key, position, rotation) ? key : null;
 
-        return LevelEditorFeatures.IsFeature(key) ? Features.Move(key, position, rotation) : Moves.Move(key, position, rotation);
+        return Moves.Move(key, position, rotation);
     }
 
     /// <summary>
@@ -269,9 +293,9 @@ sealed class LevelEditorHost(GameHost host)
             }
             Moves.Forget(objects, townBuilder);
             Fixes.Forget(objects);
-            Features.Forget();
         }
-        Fog.Forget();
+        Features.ClearKeys();
+        Fog.ClearHandle();
         foreach (var cleared in LevelEdits.Cleared) host.ObjectSpace?.SetCleared(cleared, false);
         LevelEdits.Forget();
     }
@@ -317,29 +341,32 @@ sealed class LevelEditorHost(GameHost host)
     }
 
     /// <summary>
-    /// The edits a loaded game save holds, the zones' and the other files', put back once the host has met the new world.
+    /// The edits a loaded game save holds, the zones' and the other files', put back once the host has met the new world. Map feature and fog
+    /// overrides are loaded by <c>SaveLoader</c> into <c>World</c> and synchronized through <c>BuildingSync</c>.
     /// </summary>
     internal void ReplayPending()
     {
         if (PendingLevelEdits is { Count: > 0 } edits) ReplayLevelEdits(edits);
-        if (PendingEditorFiles?.GetValueOrDefault(LevelEditorFeatures.FileName) is { } features) Features.Replay(features);
-        if (PendingEditorFiles?.GetValueOrDefault(LevelEditorFog.FileName) is { } fog) Fog.Replay(fog);
         PendingLevelEdits = null;
         PendingEditorFiles = null;
     }
 
     /// <summary>
     /// Puts the session's edits into a game save being captured (the world they belong to is the one saved); a save of a session with none holds
-    /// none.
+    /// none. Preserves <c>features.dat</c> and <c>fogfeatures.dat</c> written from <c>World</c> by <c>SaveCapture</c>.
     /// </summary>
     internal void WriteLevelEdits(SaveGame game)
     {
+        var savedFeatures = game.LevelEditorFiles.GetValueOrDefault(LevelEditorFeatures.FileName);
+        var savedFog = game.LevelEditorFiles.GetValueOrDefault(LevelEditorFog.FileName);
         game.LevelEdits.Clear();
         game.LevelEditorFiles.Clear();
+        if (savedFeatures is not null) game.LevelEditorFiles[LevelEditorFeatures.FileName] = savedFeatures;
+        if (savedFog is not null) game.LevelEditorFiles[LevelEditorFog.FileName] = savedFog;
         if (_levelEditsWorld != host.Session.Epoch || host.Scene.Objects is not { } objects) return;
 
-        if (Features.Edited) game.LevelEditorFiles[LevelEditorFeatures.FileName] = Features.Snapshot();
-        if (Fog.Edited) game.LevelEditorFiles[LevelEditorFog.FileName] = Fog.Snapshot();
+        if (savedFeatures is null && Features.Edited) game.LevelEditorFiles[LevelEditorFeatures.FileName] = Features.Snapshot();
+        if (savedFog is null && Fog.Edited) game.LevelEditorFiles[LevelEditorFog.FileName] = Fog.Snapshot();
         if (Towns.Edited || Roads.Edited) game.LevelEditorFiles[LevelEditorTowns.FileName] = WriteLevelData(null);
         if (Layouts.Edits.HasWorking) game.LevelEditorFiles[LevelEditorLayouts.FileName] = Layouts.Edits.Write();
         if (LevelEdits.IsEmpty) return;

@@ -1359,6 +1359,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Ground.WorldMaps Maps { get; } = new();
     /// <summary>
+    /// The map feature zone overrides in force (level editor Terrain Features, docs/game/level-editor.md), set by
+    /// <see cref="Ground.DebugSetMapFeatureZones"/> and kept with the save.
+    /// </summary>
+    public Ground.WorldMapFeatures MapFeatures { get; } = new();
+    /// <summary>
+    /// The placed fog volume overrides in force (level editor Terrain Fog, docs/game/level-editor.md), set by
+    /// <see cref="Ground.DebugSetFogVolumes"/> and kept with the save.
+    /// </summary>
+    public Ground.WorldFogVolumes FogVolumes { get; } = new();
+    /// <summary>
     /// The values code mods set on their world states (docs/modding.md "World states"), to read; null until the first, so a world without one is the
     /// game's. Values are set only through the claimed <see cref="ModWorldState"/> handles.
     /// </summary>
@@ -2098,6 +2108,8 @@ public sealed partial class World : IDisposable
         Terrain.Take(due);
         Terrain.MoveStanding(Characters, before);
         Maps.Take(due);
+        MapFeatures.Take(due);
+        FogVolumes.Take(due);
     }
 
     /// <summary>
@@ -2829,6 +2841,12 @@ public sealed partial class World : IDisposable
 
         // only once a map patch is in force
         ("map patches", static (World w, ref StateHasher h) => { if (w.Maps.Any) w.Maps.Hash(ref h); }),
+
+        // only once a map feature zone is edited
+        ("map features", static (World w, ref StateHasher h) => { if (w.MapFeatures.Any) w.MapFeatures.Hash(ref h); }),
+
+        // only once fog volumes are edited
+        ("fog volumes", static (World w, ref StateHasher h) => { if (w.FogVolumes.Any) w.FogVolumes.Hash(ref h); }),
 
         // only while a code mod's world state has a value
         ("mod states", static (World w, ref StateHasher h) => w.HashModStates(ref h)),

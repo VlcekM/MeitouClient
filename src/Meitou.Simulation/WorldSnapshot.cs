@@ -2003,6 +2003,33 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public (double X, double Z) MapOriginCameraOffset { get; init; }
     /// <summary>
+    /// The map feature zone overrides in force (<see cref="Ground.WorldMapFeatures.Edits"/>), replicated from the level editor's Terrain Features
+    /// tool; the same list while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.MapFeatureZoneEdit> MapFeatureEdits { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="MapFeatureEdits"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long MapFeatureEditsRevision { get; init; }
+    /// <summary>
+    /// The fog volume overrides in force (<see cref="Ground.WorldFogVolumes.Edits"/>), replicated from the level editor's Terrain Fog tool; empty
+    /// while unedited (<see cref="FogVolumeEditsActive"/> distinguishes an empty override from unedited).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.FogFeature> FogVolumeEdits { get; init; } = [];
+    /// <summary>
+    /// Whether <see cref="FogVolumeEdits"/> overrides the install's <c>fogfeatures.dat</c>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool FogVolumeEditsActive { get; init; }
+    /// <summary>
+    /// How often <see cref="FogVolumeEdits"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long FogVolumeEditsRevision { get; init; }
+    /// <summary>
     /// The state of every town building of the level data: its town, owner, destroyed flag and the name a save or town override gave it
     /// (<see cref="Publishing.LevelBuildingState"/>); the same list while unchanged.
     /// </summary>

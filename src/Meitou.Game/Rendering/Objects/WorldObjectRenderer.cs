@@ -747,8 +747,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             {
                 DropGhost(slot);
                 slot.Parts = parts;
-                slot.Base = [.. parts.Where(p => !p.Interior)];
-                foreach (var p in slot.Base) slot.Instances.Add(_streamer.MakeLoose(p));
+                slot.Base = [.. parts.Where(p => !p.RenderHidden)];
+                foreach (var p in slot.Base) slot.Instances.Add(_streamer.MakeLoose(p, inWorld: false));
             }
             slot.State = state;
             for (int i = 0; i < slot.Instances.Count; i++)
@@ -757,6 +757,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 var inst = slot.Instances[i];
                 inst.Placed = slot.Base[i] with { Transform = transform };
                 inst.Transform = transform;
+                if (inst.Gpu is null && inst.Mesh.Status == ObjectMesh.State.Resident && Resolve(inst))
+                    _streamer.Loose.Unresolved.Remove(inst);
                 inst.Centre = inst.Gpu is { } gpu ? Vector3.Transform(gpu.Centre, transform) : transform.Translation;
             }
         }
@@ -775,14 +777,24 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// The ghosts' instances into the batches at their LOD levels, tinted by their state (or drawn in normal colours with white highlight + outline
-    /// masks when <see cref="MeitouGhosts"/> is set); an instance whose mesh was unloaded waits for it again.
+    /// Sun direction of the last main-view colour pass, reused by <see cref="DrawSelectionMasks"/> so post-process ghost previews match scene lighting.
+    /// </summary>
+    Vector3 _lastLightDir = Vector3.UnitY;
+
+    /// <summary>
+    /// The ghosts' instances into the batches at their LOD levels (Faithful mode), or directly into the post-process ghost mask
+    /// (<see cref="RecordGhostOutline"/>) when <see cref="MeitouGhosts"/> is set so Meitou ghosts and usage-node markers render with smooth true
+    /// alpha blending after GI, AO and upscaling without writing dithered depth into the scene.
     /// </summary>
     void DrawGhosts(Vector3 eye, Vector4[] frustum, long now)
     {
+        if (InReflection) return;
+
         bool meitou = MeitouGhosts;
         foreach (var slot in _ghostSlots)
         {
+            if (HasPendingGhostPart(slot)) continue;
+
             int tint = slot.State switch
             {
                 GhostState.Valid => BatchKind.Ghost,
@@ -790,9 +802,6 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 GhostState.UseNode => BatchKind.GhostMarker,
                 _ => BatchKind.GhostQueued,
             };
-            bool marker = slot.State == GhostState.UseNode;
-            bool queued = slot.State is GhostState.Queued or GhostState.QueuedSelected;
-            float coverage = meitou && !marker ? (queued ? 0.82f : 1.0f) : 0.65f;
             foreach (var inst in slot.Instances)
             {
                 if (inst.Gpu is not { } gpu) continue;
@@ -807,11 +816,27 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 DrawnInstances++;
                 int level = Math.Max(gpu.Curve.Select(Math.Max(value, 0) * LodBias), gpu.MinLevel);
 
-                Add(gpu, inst.Materials!, level, inst.Transform, 0, coverage, value, ghost: tint);
-                if (meitou && !marker)
-                    RecordGhostOutline(slot.State, gpu, inst.Materials!, level, inst.Transform, value, inst.Centre, inst.Radius);
+                if (meitou)
+                {
+                    RecordGhostOutline(slot.State, gpu, inst.Materials!, level, inst.Transform, value, BackCulled(inst.Placed), inst.Centre,
+                        inst.Radius);
+                    continue;
+                }
+
+                Add(gpu, inst.Materials!, level, inst.Transform, 0, 0.65f, value, ghost: tint);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether any loadable part of <paramref name="slot"/> has not finished resolving yet (prevents partial interior debris from flashing before
+    /// its building shell resolves).
+    /// </summary>
+    static bool HasPendingGhostPart(GhostSlot slot)
+    {
+        foreach (var inst in slot.Instances)
+            if (inst.Gpu is null && inst.Mesh.Status != ObjectMesh.State.Failed) return true;
+        return false;
     }
 
     /// <summary>
@@ -1528,8 +1553,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                     into.Add(inst);
 
         // The loose instances: the farms' plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
+        // Placement ghosts, offscreen icon props and stage props have InWorld = false so GI and traced shadows ignore them.
         foreach (var inst in _streamer.Loose.Real)
-            if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre, eye) - inst.Radius <= range
+            if (inst.InWorld && inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre, eye) - inst.Radius <= range
                 && !LeftOutOfRays(inst.Placed) && !Arriving(inst)) into.Add(inst);
     }
 
@@ -1557,7 +1583,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     static void AddStanding(List<ObjectStreamer.Instance> instances, Vector3 at, float reach, List<Vector4> spheres)
     {
         foreach (var inst in instances)
-            if (inst.Gpu is not null && Vector3.Distance(inst.Centre, at) - inst.Radius <= reach) spheres.Add(new Vector4(inst.Centre, inst.Radius));
+            if (inst.InWorld && inst.Gpu is not null && Vector3.Distance(inst.Centre, at) - inst.Radius <= reach)
+                spheres.Add(new Vector4(inst.Centre, inst.Radius));
     }
 
     /// <summary>
@@ -2502,6 +2529,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         if (Moving.Count > 0 && !_landmarksOnly && _casters != DepthCasters.Still) DrawMoving(real, eye, frustum, options, now);
 
         // The placement ghost (Build mode): its parts at the cursor, dithered and tinted green or red; not in a shadow or the landmarks-only pass.
+        if (!_depthPass && !InReflection) _lastLightDir = light;
         if (_ghostsDrawn && !_depthPass && !_landmarksOnly) DrawGhosts(eye, frustum, now);
         if (!NoDistant && !_landmarksOnly && still) DrawTowns(eye, frustum, now);
 
@@ -2688,6 +2716,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         if (inst.TerrainMode && options.Textures)
         {
+            // Selected TERRAIN-mode map features (level editor) also feed the selection mask so they show an outline.
+            if (!_depthPass && _selecting.Count > 0 && inst.Materials is { } materials && SelectingKey(inst.Placed) is { } selectedTerrainKey)
+            {
+                var blend = gpu.Curve.Blend(lodValue * LodBias);
+                if (gpu.MinLevel > 0) blend = new LodBlend(Math.Max(blend.Lower, gpu.MinLevel), Math.Max(blend.Upper, gpu.MinLevel), blend.T);
+                _selectionDraws.Add(new(selectedTerrainKey, gpu, materials, blend, inst.Transform, w, value, BackCulled(inst.Placed), false,
+                    inst.Centre, inst.Radius));
+            }
+
             // The terrain shader's path: one draw each, no fading, the level the game would pick.
             int level = gpu.Curve.Select(lodValue * LodBias);
             var g = gpu.Manual[level] ?? gpu;
@@ -2797,15 +2834,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// w).
     /// </summary>
     void AddLevels(GpuObjectMesh gpu, ObjectMaterialSet materials, LodBlend blend, Matrix4x4 m, float weight, float near, bool backCull, bool site,
-        bool highlight = false, bool cut = false)
+        bool highlight = false, bool cut = false, int ghost = 0)
     {
         if (!blend.IsBlending)
         {
-            Add(gpu, materials, blend.Lower, m, 0, weight >= 0.999f ? 2 : weight, near, backCull, site, highlight: highlight, cut: cut);
+            Add(gpu, materials, blend.Lower, m, 0, weight >= 0.999f ? 2 : weight, near, backCull, site, highlight: highlight, cut: cut, ghost: ghost);
             return;
         }
-        Add(gpu, materials, blend.Upper, m, 0, blend.T * weight, near, backCull, site, highlight: highlight, cut: cut);
-        Add(gpu, materials, blend.Lower, m, blend.T * weight, weight, near, backCull, site, highlight: highlight, cut: cut);
+        Add(gpu, materials, blend.Upper, m, 0, blend.T * weight, near, backCull, site, highlight: highlight, cut: cut, ghost: ghost);
+        Add(gpu, materials, blend.Lower, m, blend.T * weight, weight, near, backCull, site, highlight: highlight, cut: cut, ghost: ghost);
     }
 
     /// <summary>
@@ -3189,7 +3226,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 else
                 {
                     var pm = b.Materials.Parts[Math.Min(i, b.Materials.Parts.Length - 1)];
-                    Material(ref d, gp, pm, options);
+                    Material(ref d, gp, pm, options, untextured: b.Ghost == 4);
 
                     // The placement ghost: usage-node markers (4) always use the flat green tint (no surface texture); Faithful mode tints via positive
                     // RGB; Meitou mode uses negative-x sentinel modes for normal colours + white sheen.
@@ -3211,7 +3248,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                     }
 
                     // A part whose diffuse map is not resident yet is drawn plain grey (pop-in the benchmark counts).
-                    if (!_depthPass && options.Textures && d.Diffuse == 0 && pm.WantsDiffuse) _untexturedDraws++;
+                    if (!_depthPass && options.Textures && b.Ghost != 4 && d.Diffuse == 0 && pm.WantsDiffuse) _untexturedDraws++;
                     bool dithered = d.Push.AlphaSource == (int)AlphaSource.Opacity;
                     d.TwoSided = pm.Material is { DoubleSided: true };
                     d.Solid = !_depthPass && !b.Fading && !b.Cut && d.Push.AlphaThreshold == 0f && !dithered;
@@ -3262,12 +3299,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
     /// <summary>
     /// A part's material into a draw: the texture keys the options and the part's vertex streams allow, and the push block's material fields.
+    /// Set <paramref name="untextured"/> for usage-node markers so their placeholder missing-texture diffuse is ignored.
     /// </summary>
-    static void Material(ref ObjDraw d, GpuObjectPart gp, ObjectPartMaterial pm, WorldRenderOptions options)
+    static void Material(ref ObjDraw d, GpuObjectPart gp, ObjectPartMaterial pm, WorldRenderOptions options, bool untextured = false)
     {
         var m = pm.Material;
         uint diffuse = pm.Diffuse;
-        bool textured = options.Textures && diffuse != 0;
+        bool textured = !untextured && options.Textures && diffuse != 0;
         uint normalId = textured ? pm.Normal : 0;
         bool normal = options.NormalMaps && textured && normalId != 0 && gp.HasTangents;
         uint diffuse2 = textured ? pm.Diffuse2 : 0;

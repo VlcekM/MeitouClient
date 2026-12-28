@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation.Ground;
 
 namespace Meitou.Game.Editor;
 
@@ -73,6 +74,16 @@ sealed class LevelEditorFog(GameHost host, LevelEditorHost editor)
     }
 
     /// <summary>
+    /// Replaces the whole list of volumes (used by undo/redo) and commits it to the simulation.
+    /// </summary>
+    internal void ReplaceAll(IReadOnlyList<FogFeature> volumes)
+    {
+        editor.LevelEditsFollowWorld();
+        _volumes = [.. volumes];
+        Changed();
+    }
+
+    /// <summary>
     /// The type's name in the original's type box (it calls the beam a cylinder).
     /// </summary>
     internal static string TypeName(FogFeatureType type) => type switch
@@ -83,12 +94,13 @@ sealed class LevelEditorFog(GameHost host, LevelEditorHost editor)
     };
 
     /// <summary>
-    /// The picture takes the volumes as they are now.
+    /// Updates the picture locally and enqueues <see cref="DebugSetFogVolumes"/> so saves and multiplayer clients stay authoritative.
     /// </summary>
     void Changed()
     {
         Edited = true;
         Show();
+        host.Session.Enqueue(new DebugSetFogVolumes([.. Loaded]) { Tick = host.Session.CommandTick });
     }
 
     /// <summary>
@@ -160,22 +172,46 @@ sealed class LevelEditorFog(GameHost host, LevelEditorHost editor)
     }
 
     /// <summary>
-    /// Stands the handle taken elsewhere: the sphere's centre, the cylinder's end, or the block's face, which turns with it (its outside is the
-    /// handle's up); false when there is none.
+    /// Moves the active handle live during a gizmo drag without sending a network command on every pointer step.
+    /// </summary>
+    internal bool PreviewMove(Vector3 position, Quaternion rotation)
+    {
+        if (!ApplyHandle(position, rotation)) return false;
+
+        Edited = true;
+        Show();
+        return true;
+    }
+
+    /// <summary>
+    /// Stands the handle taken elsewhere and commits the change to the simulation: the sphere's centre, the cylinder's end, or the block's face,
+    /// which turns with it (its outside is the handle's up); false when there is none.
     /// </summary>
     internal bool Move(Vector3 position, Quaternion rotation)
+    {
+        if (!ApplyHandle(position, rotation)) return false;
+
+        Changed();
+        return true;
+    }
+
+    /// <summary>
+    /// Applies <paramref name="position"/> and <paramref name="rotation"/> to the active handle's volume in <see cref="Loaded"/>.
+    /// </summary>
+    bool ApplyHandle(Vector3 position, Quaternion rotation)
     {
         if (_handle is not { } h || h.Volume >= Loaded.Count) return false;
 
         var v = Loaded[h.Volume];
         _handle = h with { Position = position, Rotation = rotation };
-        Set(h.Volume, v.Type switch
+        editor.LevelEditsFollowWorld();
+        Loaded[h.Volume] = v.Type switch
         {
             FogFeatureType.Block => v with { Planes = [.. v.Planes.Select((p, k) => k == h.Number ? FaceAt(position, rotation) : p)] },
             FogFeatureType.Beam when h.Number == 1 => v with { End = position },
             FogFeatureType.Beam => v with { Position = position },
             _ => v with { Position = position, End = position },
-        });
+        };
         return true;
     }
 
@@ -223,6 +259,53 @@ sealed class LevelEditorFog(GameHost host, LevelEditorHost editor)
     /// The whole fog file with the edits, for the game save and the saved mod.
     /// </summary>
     internal byte[] Snapshot() => FogFeatures.Write(Loaded);
+
+    /// <summary>
+    /// Drops the active handle when the world changes (the volume list itself is synchronized from the snapshot by <c>BuildingSync</c>).
+    /// </summary>
+    internal void ClearHandle() => _handle = null;
+
+    /// <summary>
+    /// Synchronizes the active fog volumes with <see cref="Simulation.WorldSnapshot.FogVolumeEdits"/> (null restores the install's file).
+    /// </summary>
+    internal void SyncFromSnapshot(IReadOnlyList<FogFeature>? volumes)
+    {
+        if (volumes is null)
+        {
+            _handle = null;
+            if (!Edited && _volumes is null) return;
+
+            _volumes = null;
+            Edited = false;
+            Show();
+            return;
+        }
+
+        if (_volumes is not null && VolumesEqual(_volumes, volumes)) return;
+
+        _volumes = [.. volumes];
+        Edited = true;
+        if (_handle is { } h && h.Volume >= _volumes.Count) _handle = null;
+        Show();
+    }
+
+    /// <summary>
+    /// Whether two volume lists hold the same fog volumes in the same order (comparing block planes by value).
+    /// </summary>
+    static bool VolumesEqual(IReadOnlyList<FogFeature> a, IReadOnlyList<FogFeature> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            var x = a[i];
+            var y = b[i];
+            if (x.Name != y.Name || x.Type != y.Type || x.Colour != y.Colour || x.Alpha != y.Alpha || x.Distance != y.Distance || x.Edge != y.Edge
+                || x.Position != y.Position || x.End != y.End || x.Radius != y.Radius || !x.Planes.AsSpan().SequenceEqual(y.Planes))
+                return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// A world replaced: the volumes are the file's again.
