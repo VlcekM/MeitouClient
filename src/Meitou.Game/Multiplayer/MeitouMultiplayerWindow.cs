@@ -461,21 +461,24 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// Character and squad limits for the selected mode: Co-op total faction, squad size and max squads, or Clans characters per player.
+    /// Character and squad limits for the selected mode: Clans' characters per player or Co-op's total faction size, then squad size and max squads
+    /// in both modes.
     /// </summary>
     static void DrawCharacterCaps(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
     {
+        float gap = 10f * s;
+        float colW = (r.Width - gap * 2f) / 3f;
         if (dialog.HostedMode == "clans")
         {
             DrawBox(canvas, dialog, IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox, Loc.Tr("Characters per player"),
-                Simulation.ServerScaling.DefaultCharactersPerPlayer.ToString(CultureInfo.InvariantCulture), r with { Width = 180f * s }, s);
-            return;
+                Simulation.ServerScaling.DefaultCharactersPerPlayer.ToString(CultureInfo.InvariantCulture), r with { Width = colW }, s);
+        }
+        else
+        {
+            DrawBox(canvas, dialog, IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox, Loc.Tr("Max faction size"),
+                Simulation.ServerScaling.DefaultCoopMaxFactionSize.ToString(CultureInfo.InvariantCulture), r with { Width = colW }, s);
         }
 
-        float gap = 10f * s;
-        float colW = (r.Width - gap * 2f) / 3f;
-        DrawBox(canvas, dialog, IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox, Loc.Tr("Max faction size"),
-            Simulation.ServerScaling.DefaultCoopMaxFactionSize.ToString(CultureInfo.InvariantCulture), r with { Width = colW }, s);
         DrawBox(canvas, dialog, IdCoopSquadSize, MultiplayerDialog.CoopSquadSizeBox, Loc.Tr("Max squad size"),
             Simulation.ServerScaling.DefaultCoopMaxSquadSize.ToString(CultureInfo.InvariantCulture), r with { X = r.X + colW + gap, Width = colW }, s);
         DrawBox(canvas, dialog, IdCoopMaxSquads, MultiplayerDialog.CoopMaxSquadsBox, Loc.Tr("Max squads"),

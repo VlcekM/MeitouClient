@@ -136,7 +136,7 @@ sealed class SquadPanel(PlayerInterface player)
 
     /// <summary>
     /// The most members one player squad may hold, as the squads screens show it
-    /// (<see cref="SquadManagement.SquadSizeCap(ServerScaling?, PlayerMode, int)"/>): on a Co-op server
+    /// (<see cref="SquadManagement.SquadSizeCap(ServerScaling?, PlayerMode, int)"/>): on a server in Clans or Co-op mode
     /// <see cref="ServerScaling.CoopMaxSquadSize"/>, else the world's <c>max squad size</c>.
     /// </summary>
     internal int SquadSizeCap(WorldSnapshot snapshot)

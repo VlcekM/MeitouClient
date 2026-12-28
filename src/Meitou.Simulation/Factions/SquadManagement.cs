@@ -283,32 +283,39 @@ public static class SquadManagement
         server is { } rules ? rules.CharacterCap(seats) : maxFactionSize;
 
     /// <summary>
-    /// The most members one player squad may hold in <paramref name="world"/>: <see cref="ServerScaling.CoopMaxSquadSize"/> on a Co-op server, else
-    /// <paramref name="maxSquadSize"/>.
+    /// The most members one player squad may hold in <paramref name="world"/>: <see cref="ServerScaling.CoopMaxSquadSize"/> on a server in both Clans
+    /// and Co-op modes, else <paramref name="maxSquadSize"/>.
     /// </summary>
     public static int SquadSizeCap(World world, int maxSquadSize) =>
         SquadSizeCap(world.Settings.Server, world.Players.Mode, maxSquadSize);
 
     /// <summary>
-    /// The most members one player squad may hold under <paramref name="server"/> and <paramref name="mode"/>:
-    /// <see cref="ServerScaling.CoopMaxSquadSize"/> on a Co-op server, else <paramref name="maxSquadSize"/>.
+    /// The most members one player squad may hold under <paramref name="server"/>: <see cref="ServerScaling.CoopMaxSquadSize"/> in both Clans and
+    /// Co-op modes, else <paramref name="maxSquadSize"/>; <paramref name="mode"/> is kept for API compatibility and does not narrow the server's
+    /// limit.
     /// </summary>
-    public static int SquadSizeCap(ServerScaling? server, PlayerMode mode, int maxSquadSize) =>
-        server is { } rules && mode == PlayerMode.SharedCoop ? rules.CoopMaxSquadSize : maxSquadSize;
+    public static int SquadSizeCap(ServerScaling? server, PlayerMode mode, int maxSquadSize)
+    {
+        _ = mode;
+        return server is { } rules ? rules.CoopMaxSquadSize : maxSquadSize;
+    }
 
     /// <summary>
-    /// The most squads a player faction may create in <paramref name="world"/>: <see cref="ServerScaling.CoopMaxSquads"/> on a Co-op server, else
-    /// <paramref name="maxSquads"/>.
+    /// The most squads a player faction may create in <paramref name="world"/>: <see cref="ServerScaling.CoopMaxSquads"/> on a server in both Clans
+    /// and Co-op modes, else <paramref name="maxSquads"/>.
     /// </summary>
     public static int MaxSquadsCap(World world, int maxSquads) =>
         MaxSquadsCap(world.Settings.Server, world.Players.Mode, maxSquads);
 
     /// <summary>
-    /// The most squads a player faction may create under <paramref name="server"/> and <paramref name="mode"/>:
-    /// <see cref="ServerScaling.CoopMaxSquads"/> on a Co-op server, else <paramref name="maxSquads"/>.
+    /// The most squads a player faction may create under <paramref name="server"/>: <see cref="ServerScaling.CoopMaxSquads"/> in both Clans and Co-op
+    /// modes, else <paramref name="maxSquads"/>; <paramref name="mode"/> is kept for API compatibility and does not narrow the server's limit.
     /// </summary>
-    public static int MaxSquadsCap(ServerScaling? server, PlayerMode mode, int maxSquads) =>
-        server is { } rules && mode == PlayerMode.SharedCoop ? rules.CoopMaxSquads : maxSquads;
+    public static int MaxSquadsCap(ServerScaling? server, PlayerMode mode, int maxSquads)
+    {
+        _ = mode;
+        return server is { } rules ? rules.CoopMaxSquads : maxSquads;
+    }
 
     /// <summary>
     /// A new, empty squad of the player's faction at <paramref name="at"/>, of the SQUAD_TEMPLATE "blank squad" (the original's <c>FUN_1407f4420</c>

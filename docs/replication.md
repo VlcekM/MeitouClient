@@ -1051,6 +1051,7 @@ Version 136 adds `DebugClearItems` for admin removal of dropped ground items.
 Version 137 adds `ChatItemLink` payloads on chat messages (`ChatLine.Items`) and `HeldItemView.Tooltip`.
 Version 138 adds [chat translation](#chat-translation): `ChatLine.Id`, `ChatLine.MayTranslate`, `ClientMessage.ChatTranslation` (17),
 `ServerMessage.ChatTranslated` (18) and `ChatServerFlags.Translation`.
+Version 148 makes `WorldRules.CoopMaxSquadSize` and `WorldRules.CoopMaxSquads` apply in Clans mode as well as Co-op.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1785,9 +1786,11 @@ Whatever the rules, the characters of players who are not there leave the world 
   town ([house cap](simulation.md#house-cap)); disabled in Co-op and single player; server only, not in `WorldRules`: a refused purchase posts why.
 - `charactersPerPlayer` (`--characters-per-player <n>`, 1-2048, default 10) is the character cap each human player adds to their faction in
   Clans mode (`ServerScaling.CharactersPerPlayer`, `WorldRules.CharactersPerPlayer`, protocol 55; also on the Host game page).
-- `coopFactionSize`, `coopSquadSize`, `coopMaxSquads` (`--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`, 1-2048, defaults
-  30 / 20 / 10) set the shared faction's character cap, squad size and max squads in Co-op mode (`ServerScaling.CoopMaxFactionSize` /
-  `CoopMaxSquadSize` / `CoopMaxSquads`, replicated in `WorldRules`, protocol 55; also on the Host game page).
+- `coopFactionSize` (`--coop-faction-size <n>`, 1-2048, default 30) is the shared faction's total character cap in Co-op mode
+  (`ServerScaling.CoopMaxFactionSize`, `WorldRules.CoopMaxFactionSize`, protocol 55; on the Host game page in Co-op mode).
+- `coopSquadSize`, `coopMaxSquads` (`--coop-squad-size`, `--coop-max-squads`, 1-2048, defaults 20 / 10) are the maximum members in one squad and
+  the maximum squads a human faction may create in both Clans and Co-op modes (`ServerScaling.CoopMaxSquadSize` / `CoopMaxSquads`, replicated in
+  `WorldRules`, protocol 55, applying in Clans since protocol 148; the names are kept for compatibility; also on the Host game page in both modes).
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.

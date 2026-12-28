@@ -323,12 +323,12 @@ public sealed record WorldRules
     public int CoopMaxFactionSize { get; init; }
 
     /// <summary>
-    /// Server squad member limit in Co-op mode (<see cref="ServerScaling.CoopMaxSquadSize"/>); 0 when not on a server.
+    /// Server squad member limit in both Clans and Co-op modes (<see cref="ServerScaling.CoopMaxSquadSize"/>); 0 when not on a server.
     /// </summary>
     public int CoopMaxSquadSize { get; init; }
 
     /// <summary>
-    /// Server squad count limit in Co-op mode (<see cref="ServerScaling.CoopMaxSquads"/>); 0 when not on a server.
+    /// Server squad count limit in both Clans and Co-op modes (<see cref="ServerScaling.CoopMaxSquads"/>); 0 when not on a server.
     /// </summary>
     public int CoopMaxSquads { get; init; }
 

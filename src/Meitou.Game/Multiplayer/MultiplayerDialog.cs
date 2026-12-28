@@ -67,12 +67,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
     ];
 
     /// <summary>
-    /// The character/squad limit widgets shown only in Co-op mode, and only in Clans mode.
+    /// The faction-cap widgets shown only in Co-op mode and only in Clans mode; the squad size and max squads boxes are shown in both.
     /// </summary>
-    static readonly string[] CoopCapWidgets =
-    [
-        "lbCoopFactionSize", CoopFactionSizeBox, "lbCoopSquadSize", CoopSquadSizeBox, "lbCoopMaxSquads", CoopMaxSquadsBox,
-    ], ClansCapWidgets = ["lbCharsPerPlayer", CharsPerPlayerBox];
+    static readonly string[] CoopFactionCapWidgets = ["lbCoopFactionSize", CoopFactionSizeBox],
+        ClansFactionCapWidgets = ["lbCharsPerPlayer", CharsPerPlayerBox];
 
     /// <summary>
     /// The widgets of the start choice, shown while the Host page has the new game row selected.
@@ -539,11 +537,12 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Shows only the character/squad cap boxes of the selected mode (Co-op faction/squad limits, or Clans characters per player).
+    /// Shows the first-column character cap box of the selected mode (Co-op's total faction size, or Clans' characters per player); the squad
+    /// size and max squads boxes are shown in both modes.
     /// </summary>
     void BindCaps(UiBindings b)
     {
-        foreach (string name in HostedMode == "clans" ? CoopCapWidgets : ClansCapWidgets) b.Hidden.Add(name);
+        foreach (string name in HostedMode == "clans" ? CoopFactionCapWidgets : ClansFactionCapWidgets) b.Hidden.Add(name);
     }
 
     /// <summary>
