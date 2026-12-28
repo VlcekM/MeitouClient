@@ -9,6 +9,11 @@ namespace Meitou.Simulation.Replication;
 internal sealed class StreamState : ReplicationStream
 {
     /// <summary>
+    /// The faction this seat's private overlay was captured for. Ignored for non-seat streams.
+    /// </summary>
+    internal int SeatFaction { get; init; } = -1;
+
+    /// <summary>
     /// Shared empty character delta bytes (zero leaves, zero records).
     /// </summary>
     static readonly byte[] EmptyCharacters = [0, 0];

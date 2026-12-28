@@ -90,6 +90,11 @@ public sealed partial class World
     internal Replication.FactionPartCache FactionParts { get; } = new();
 
     /// <summary>
+    /// Reusable grouping of the seats requesting each character during replication.
+    /// </summary>
+    internal Replication.SeatFillIndex SeatFills { get; } = new();
+
+    /// <summary>
     /// Applies the interface's commands between ticks while paused, without advancing time or running simulation phases:
     /// selection, order toggles, job lists, crafting and research queues, squads, inventory, open-shop transactions, building and town settings,
     /// the terrain and map patches (<see cref="Ground.SetTerrainPatch"/>, <see cref="Ground.SetMapPatch"/>), the script mods' changes

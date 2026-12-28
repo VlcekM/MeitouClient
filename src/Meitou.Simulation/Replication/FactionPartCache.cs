@@ -47,9 +47,9 @@ internal sealed class FactionPartCache
 
     /// <summary>
     /// The places of the machines a faction is shown, as of one <see cref="MachineOwnership"/> and one <see cref="ProductionSystem.AlliesStamp"/>,
-    /// together with its friendly owner indices and whether it sees any open-access machines.
+    /// together with the owners whose non-public machines it can see.
     /// </summary>
-    sealed record FriendlyPlaces(MachineOwnership Of, (long, int) Allies, int[] Places, int[] FriendlyOwners, bool HasOpen);
+    sealed record FriendlyPlaces(MachineOwnership Of, (long, int) Allies, int[] Places, int[] VisibleOwners);
 
     /// <summary>
     /// Indices of machines whose view changed in the latest <see cref="NoteMachines"/> pass.
@@ -57,17 +57,17 @@ internal sealed class FactionPartCache
     readonly List<int> _changedIndices = [];
 
     /// <summary>
-    /// Changed machine indices grouped by owner faction for the latest <see cref="NoteMachines"/> pass.
+    /// Changed non-public machine indices grouped by owner faction for the latest <see cref="NoteMachines"/> pass.
     /// </summary>
     readonly Dictionary<int, List<int>> _changedByOwner = [];
 
     /// <summary>
-    /// Changed machine indices with non-private access for the latest <see cref="NoteMachines"/> pass.
+    /// Changed public machine indices for the latest <see cref="NoteMachines"/> pass.
     /// </summary>
-    readonly List<int> _changedOpen = [];
+    readonly List<int> _changedPublic = [];
 
     /// <summary>
-    /// Whether <see cref="_changedByOwner"/> and <see cref="_changedOpen"/> were indexed against the active <see cref="MachineOwnership"/>.
+    /// Whether <see cref="_changedByOwner"/> and <see cref="_changedPublic"/> were indexed against the active <see cref="MachineOwnership"/>.
     /// </summary>
     MachineOwnership? _changedOwners;
 
@@ -146,18 +146,17 @@ internal sealed class FactionPartCache
 
         var picked = s_picked ??= [];
         picked.Clear();
-        var friendlyOwners = s_owners ??= [];
-        friendlyOwners.Clear();
+        var visibleOwners = s_owners ??= [];
+        visibleOwners.Clear();
 
         foreach (var (owner, places) in owners.ByOwner)
         {
             if (!production.IsFriendlyOwner(world, faction, owner)) continue;
 
-            friendlyOwners.Add(owner);
+            visibleOwners.Add(owner);
             picked.AddRange(places);
         }
 
-        bool hasOpen = owners.PublicPlaces.Length > 0;
         for (int i = 0; i < owners.Open.Count; i++)
         {
             var group = owners.Open[i];
@@ -165,11 +164,11 @@ internal sealed class FactionPartCache
             if (relations?.AllowsAccess(group.Tier, faction.Index, group.Owner) != true) continue;
 
             picked.AddRange(group.Places);
-            hasOpen = true;
+            if (!visibleOwners.Contains(group.Owner)) visibleOwners.Add(group.Owner);
         }
 
         int[] finalPlaces = IncludePublicPlaces(picked, owners.PublicPlaces, kept);
-        var found = new FriendlyPlaces(owners, allies, finalPlaces, [.. friendlyOwners], hasOpen);
+        var found = new FriendlyPlaces(owners, allies, finalPlaces, [.. visibleOwners]);
         _places[faction.Index] = found;
 
         return found;
@@ -186,26 +185,9 @@ internal sealed class FactionPartCache
         }
 
         if (publicPlaces.Length > 0) picked.AddRange(publicPlaces);
-        picked.Sort();
-        DeduplicateSorted(picked);
+        SortedIndices.SortUnique(picked);
 
         return kept is not null && SameIntList(kept.Places, picked) ? kept.Places : [.. picked];
-    }
-
-    /// <summary>
-    /// Removes consecutive duplicate values from an ascending list in place.
-    /// </summary>
-    static void DeduplicateSorted(List<int> list)
-    {
-        if (list.Count < 2) return;
-
-        int kept = 1;
-        for (int i = 1; i < list.Count; i++)
-        {
-            if (list[i] != list[kept - 1]) list[kept++] = list[i];
-        }
-
-        if (kept < list.Count) list.RemoveRange(kept, list.Count - kept);
     }
 
     /// <summary>
@@ -257,7 +239,7 @@ internal sealed class FactionPartCache
     void IndexChanged(MachineOwnership owners)
     {
         foreach (var list in _changedByOwner.Values) list.Clear();
-        _changedOpen.Clear();
+        _changedPublic.Clear();
         _changedOwners = owners;
         if (_changedIndices.Count == 0 || owners.Owners.Length == 0) return;
 
@@ -267,11 +249,15 @@ internal sealed class FactionPartCache
             int idx = _changedIndices[k];
             if (idx >= limit) continue;
 
+            if (owners.Tiers[idx] == AccessTier.Public)
+            {
+                _changedPublic.Add(idx);
+                continue;
+            }
+
             int owner = owners.Owners[idx];
             if (!_changedByOwner.TryGetValue(owner, out var list)) _changedByOwner[owner] = list = [];
             list.Add(idx);
-
-            if (owners.Tiers[idx] != AccessTier.Private) _changedOpen.Add(idx);
         }
     }
 
@@ -288,7 +274,11 @@ internal sealed class FactionPartCache
 
         var (machines, number, _) = _published;
         if (!_machines.TryGetValue(faction.Index, out var last)) return new MachinePicks(machines, places);
-        if (last.Number == number - 1 && last.Machines is MachinePicks picks && picks.IsAt(places)) return Continued(picks, friendly, owners);
+        if (last.Machines is MachinePicks picks && picks.IsAt(places))
+        {
+            if (last.Number == number) return picks;
+            if (last.Number == number - 1) return Continued(picks, friendly, owners);
+        }
 
         return SameViews(last.Machines, machines, places) ? last.Machines : new MachinePicks(machines, places);
     }
@@ -321,40 +311,38 @@ internal sealed class FactionPartCache
     }
 
     /// <summary>
-    /// Counts how many changed machine places could belong to <paramref name="friendly"/> (its friendly owners plus open-access changes).
+    /// Counts how many changed machine places could belong to <paramref name="friendly"/> (visible owners plus public changes).
     /// </summary>
     int CandidateCount(FriendlyPlaces friendly)
     {
-        int total = friendly.HasOpen ? _changedOpen.Count : 0;
-        int[] friendlyOwners = friendly.FriendlyOwners;
-        for (int o = 0; o < friendlyOwners.Length; o++)
+        int total = _changedPublic.Count;
+        int[] visibleOwners = friendly.VisibleOwners;
+        for (int o = 0; o < visibleOwners.Length; o++)
         {
-            if (_changedByOwner.TryGetValue(friendlyOwners[o], out var list)) total += list.Count;
+            if (_changedByOwner.TryGetValue(visibleOwners[o], out var list)) total += list.Count;
         }
 
         return total;
     }
 
     /// <summary>
-    /// Maps changed machine places owned by <paramref name="friendly"/>'s friendly owners or open-access groups into sorted indices of
-    /// <paramref name="places"/>.
+    /// Maps changes at visible owners and public machines into sorted indices of <paramref name="places"/>. Looking up exact places drops
+    /// changes to machines of a visible owner that are restricted to a higher tier.
     /// </summary>
     void CollectChangedPlaces(int[] places, FriendlyPlaces friendly, List<int> changed)
     {
-        int[] friendlyOwners = friendly.FriendlyOwners;
-        for (int o = 0; o < friendlyOwners.Length; o++)
+        int[] visibleOwners = friendly.VisibleOwners;
+        for (int o = 0; o < visibleOwners.Length; o++)
         {
-            if (!_changedByOwner.TryGetValue(friendlyOwners[o], out var list) || list.Count == 0) continue;
+            if (!_changedByOwner.TryGetValue(visibleOwners[o], out var list) || list.Count == 0) continue;
 
             AddMatchingPlaces(places, list, changed);
         }
 
-        if (friendly.HasOpen && _changedOpen.Count > 0) AddMatchingPlaces(places, _changedOpen, changed);
+        if (_changedPublic.Count > 0) AddMatchingPlaces(places, _changedPublic, changed);
 
-        if (changed.Count <= 1) return;
-
-        changed.Sort();
-        DeduplicateSorted(changed);
+        // Each candidate belongs to exactly one bucket.
+        if (changed.Count > 1) changed.Sort();
     }
 
     /// <summary>

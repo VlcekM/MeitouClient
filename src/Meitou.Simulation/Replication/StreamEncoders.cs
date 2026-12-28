@@ -75,13 +75,12 @@ internal static class StreamEncoders
     /// seats select or inspect (<see cref="ReplicationCapture.DetailsOf"/>). <paramref name="singledOut"/> holds the sets of the characters singled
     /// out that this send's faction streams share.
     /// </summary>
-    public static StreamState Faction(ReplicationCapture capture, int faction, WireTables tables, StreamState? previous, SharedCharSets singledOut,
-        ConcurrentDictionary<object, byte[]>? sharedMachines = null)
+    public static StreamState Faction(ReplicationCapture capture, int faction, FactionPart part, WireTables tables, StreamState? previous,
+        SharedCharSets singledOut, ConcurrentDictionary<object, byte[]>? sharedMachines = null)
     {
-        var part = capture.Factions[faction];
         var characters = capture.Masks.VisibleTo(faction, part.Characters);
         var details = capture.Masks.VisibleTo(faction, capture.DetailsOf(faction));
-        var revealed = capture.RevealedTo(faction);
+        var revealed = capture.Masks.RevealedTo(faction);
 
         int hostileIndex = WorldMembers.Faction.Count;
         var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part, previous, hostileIndex)]);
@@ -174,7 +173,7 @@ internal static class StreamEncoders
         members.Values[extras + 1] = part.KoAttacker;
 
         CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, characters, previous?.Sets[0], reuseUnits: true)];
-        return new StreamState(members, sets, [], null, false, previous);
+        return new StreamState(members, sets, [], null, false, previous) { SeatFaction = part.FactionIndex };
     }
 
     /// <summary>

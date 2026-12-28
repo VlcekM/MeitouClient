@@ -100,30 +100,9 @@ sealed class SlotMailbox
 
         if (into.Count == 0) return false;
 
-        if (!sorted)
-        {
-            into.Sort();
-            hasDuplicates = true;
-        }
+        if (!sorted) SortedIndices.SortUnique(into);
+        else if (hasDuplicates) SortedIndices.DeduplicateSorted(into);
 
-        if (hasDuplicates) DeduplicateSorted(into);
         return true;
-    }
-
-    /// <summary>
-    /// Compacts a sorted list in place, removing adjacent duplicate slots.
-    /// </summary>
-    static void DeduplicateSorted(List<int> sorted)
-    {
-        int write = 1;
-        for (int read = 1; read < sorted.Count; read++)
-        {
-            if (sorted[read] == sorted[write - 1]) continue;
-
-            if (write != read) sorted[write] = sorted[read];
-            write++;
-        }
-
-        if (write < sorted.Count) sorted.RemoveRange(write, sorted.Count - write);
     }
 }

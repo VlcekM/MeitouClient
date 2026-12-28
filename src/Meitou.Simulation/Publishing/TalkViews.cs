@@ -66,9 +66,9 @@ internal sealed class TalkViews
     TalkViews(TalkFact[] facts, PointedVerbFacts? verbs) => (_facts, Verbs) = (facts, verbs);
 
     /// <summary>
-    /// The characters the facts are about: the NPCs with at least one non-neutral talk or friendly fact.
+    /// The published facts of NPCs with at least one non-neutral talk or friendly fact.
     /// </summary>
-    public IEnumerable<CharacterId> Characters => _facts.Select(static f => f.Character);
+    internal ReadOnlySpan<TalkFact> Facts => _facts;
 
     /// <summary>
     /// The facts about <paramref name="id"/>; null when it has only neutral (false) facts.
@@ -337,14 +337,15 @@ internal sealed class TalkViews
     /// </summary>
     static List<int> SelectedHumans(World world, Player.PlayerState viewer)
     {
-        var slots = new SortedSet<int>();
+        var slots = new List<int>(viewer.Selection.Count);
 
         foreach (var id in viewer.Selection)
         {
             if (world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { IsPlayer: true }) slots.Add(slot);
         }
 
-        return [.. slots];
+        SortedIndices.SortUnique(slots);
+        return slots;
     }
 
     /// <summary>
@@ -355,12 +356,21 @@ internal sealed class TalkViews
         var table = world.Characters;
         var slots = new List<int>();
 
-        foreach (int slot in table.Slots(ColdColumn.Player))
+        if (viewer.Faction >= 0 && world.SeatCensus?.TryGetValue(viewer.Seat.Faction, out var census) == true && census.Slots is { } candidates)
         {
-            if (table.Previous[slot].Alive && table.Cold(slot) is { IsPlayer: true } c && c.Faction == viewer.Faction) slots.Add(slot);
+            foreach (int slot in candidates) Take(slot);
+        }
+        else
+        {
+            foreach (int slot in table.Slots(ColdColumn.Player)) Take(slot);
         }
 
         return slots;
+
+        void Take(int slot)
+        {
+            if (table.Previous[slot].Alive && table.Cold(slot) is { IsPlayer: true } c && c.Faction == viewer.Faction) slots.Add(slot);
+        }
     }
 
     /// <summary>

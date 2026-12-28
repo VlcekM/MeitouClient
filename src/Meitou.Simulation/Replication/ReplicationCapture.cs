@@ -32,22 +32,27 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The sneaking characters and who may see them.
     /// </summary>
-    public StealthMasks Masks { get; }
+    readonly Lazy<StealthMasks> _masks;
+
+    /// <summary>
+    /// Visibility indexes built by the encoder from the captured sides and spotters.
+    /// </summary>
+    public StealthMasks Masks => _masks.Value;
 
     /// <summary>
     /// The part of each faction in play, by faction index.
     /// </summary>
-    public IReadOnlyDictionary<int, FactionPart> Factions { get; }
+    public (int Index, FactionPart Part)[] Factions { get; }
 
     /// <summary>
     /// The part of each seat in play, by seat id.
     /// </summary>
-    public IReadOnlyDictionary<int, SeatPart> Seats { get; }
+    public (int Id, SeatPart Part)[] Seats { get; }
 
     /// <summary>
     /// Seat membership by faction frozen on the world thread for the encoder.
     /// </summary>
-    readonly ILookup<int, SeatPart> _detailSeats;
+    readonly Lazy<ILookup<int, SeatPart>> _detailSeats;
 
     /// <summary>
     /// The world, weakly: a send of another world is not a previous one.
@@ -72,16 +77,17 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The capture of <paramref name="world"/>'s last publish.
     /// </summary>
-    ReplicationCapture(World world, ReplicationParts parts, StealthMasks masks, Dictionary<int, FactionPart> factions,
-        Dictionary<int, SeatPart> seats)
+    ReplicationCapture(World world, ReplicationParts parts, IReadOnlyList<StealthMasks.Sneaker> sneakers,
+        (int Index, FactionPart Part)[] factions, (int Id, SeatPart Part)[] seats)
     {
         _world = world;
         Parts = parts;
-        Masks = masks;
+        _masks = new(() => sneakers.Count == 0 ? StealthMasks.None : new StealthMasks(sneakers));
         Factions = factions;
         Seats = seats;
 
-        _detailSeats = parts.DetailSeats();
+        var details = parts.DetailSeats();
+        _detailSeats = new(() => details.ToLookup(static p => p.FactionIndex));
     }
 
     /// <summary>
@@ -94,8 +100,8 @@ internal sealed class ReplicationCapture
         var seats = SeatsOf(world, wanted);
 
         parts.Freeze();
-        parts.CountFactions(seats.Select(static s => s.Faction));
         var factions = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToArray();
+        parts.CountFactions(factions);
 
         world.BeginWorkerBurst();
         try
@@ -108,9 +114,11 @@ internal sealed class ReplicationCapture
             world.EndWorkerBurst();
         }
 
-        var factionParts = factions.ToDictionary(static f => f.Index, parts.FactionOf);
-        var seatParts = new Dictionary<int, SeatPart>(seats.Count);
-        foreach (var seat in seats) seatParts[seat.Id] = parts.SeatOf(seat);
+        var factionParts = new (int, FactionPart)[factions.Length];
+        for (int i = 0; i < factions.Length; i++) factionParts[i] = (factions[i].Index, parts.FactionOf(factions[i]));
+
+        var seatParts = new (int, SeatPart)[seats.Count];
+        for (int i = 0; i < seats.Count; i++) seatParts[i] = (seats[i].Id, parts.SeatOf(seats[i]));
 
         return new ReplicationCapture(world, parts, StealthMasks.Find(parts), factionParts, seatParts)
         {
@@ -127,26 +135,23 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The seats a send is made for: <paramref name="wanted"/> (null: every seat but the host's).
     /// </summary>
-    static List<PlayerSeat> SeatsOf(World world, IReadOnlyCollection<int>? wanted) =>
-        world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
+    static List<PlayerSeat> SeatsOf(World world, IReadOnlyCollection<int>? wanted)
+    {
+        var all = world.Players.Seats;
+        var seats = new List<PlayerSeat>(wanted?.Count ?? all.Count);
+        for (int i = 0; i < all.Count; i++)
+        {
+            var seat = all[i];
+            if (wanted is null ? seat.Id != 0 : wanted.Contains(seat.Id)) seats.Add(seat);
+        }
+
+        return seats;
+    }
 
     /// <summary>
     /// The selected and inspected characters of a captured faction. Runs beside the next tick.
     /// </summary>
-    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction) => ReplicationParts.CollectDetails(_detailSeats[faction]);
-
-    /// <summary>
-    /// The sneakers a faction may see: its side's whole, the ones only spotted without what is the sneaker's side's to know.
-    /// </summary>
-    internal IReadOnlyList<CharacterSnapshot> RevealedTo(int faction)
-    {
-        if (!Masks.IsSeer(faction)) return [];
-
-        var list = new List<CharacterSnapshot>();
-        foreach (var (sneaker, ownSide) in Masks.SeenEntriesBy(faction)) list.Add(ownSide ? sneaker.Character : sneaker.StrippedSnapshot());
-
-        return list;
-    }
+    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction) => ReplicationParts.CollectDetails(_detailSeats.Value[faction]);
 
     /// <summary>
     /// The keys of the zones round the characters of <paramref name="faction"/> (the 3 x 3 block of each zone one of its squads' members stands in).

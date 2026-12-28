@@ -54,10 +54,7 @@ sealed class HubQueries(HubReplies replies, HubHost host)
     /// </summary>
     static string? FactionName(World world, PopulationData? data, int faction)
     {
-        foreach (var human in world.Players.Factions)
-        {
-            if (human.Index == faction && human.FactionName is { } renamed) return renamed;
-        }
+        if (world.Players.Of(faction)?.FactionName is { } renamed) return renamed;
 
         return data is { } d && d.Relations.Knows(faction) ? d.FactionRecord(faction).Name : null;
     }

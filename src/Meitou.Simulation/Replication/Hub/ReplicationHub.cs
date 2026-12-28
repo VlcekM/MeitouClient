@@ -192,6 +192,11 @@ public sealed class ReplicationHub : IDisposable
     #region Frame
 
     /// <summary>
+    /// Reports the dedicated host's completed frame work in seconds, excluding the limiter, for the next send decision.
+    /// </summary>
+    internal void ObserveLoopWork(double seconds) => _sender.ObserveLoopWork(seconds);
+
+    /// <summary>
     /// One loop frame, on the tick thread, after the world's ticks: the clients' messages and joins, then the send when one is due. Does nothing for
     /// a world that is not a server's.
     /// </summary>

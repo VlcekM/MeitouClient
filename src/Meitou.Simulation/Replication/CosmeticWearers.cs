@@ -23,6 +23,11 @@ internal sealed class CosmeticWearers
     public IReadOnlyList<CharacterSnapshot> ToStrangers { get; }
 
     /// <summary>
+    /// The view to strangers by slot, so a faction can check its exceptions without scanning every wearer.
+    /// </summary>
+    readonly Dictionary<int, CharacterSnapshot> _sharedBySlot = [];
+
+    /// <summary>
     /// The copies made so far, by their public snapshot and what they show: the factions that see a character alike share one.
     /// </summary>
     readonly ConcurrentDictionary<(CharacterSnapshot Source, World.FactionValues Values), CharacterSnapshot> _views = new(2, 64);
@@ -58,7 +63,9 @@ internal sealed class CosmeticWearers
 
             NoteWhoDiffers(world, human, cold, sources.Count, in facts);
             sources.Add(human);
-            toStrangers.Add(View(human, world.ForStranger(human)));
+            var view = View(human, world.ForStranger(human));
+            toStrangers.Add(view);
+            _sharedBySlot.Add(human.Id.Slot, view);
         }
 
         (Sources, ToStrangers) = (sources, toStrangers);
@@ -69,6 +76,11 @@ internal sealed class CosmeticWearers
     /// </summary>
     public static CharacterCold? WearerOf(World world, CharacterSnapshot human) =>
         human.Faction >= 0 && world.Characters.Cold(human.Id.Slot) is { OwnAppearance: not null } cold ? cold : null;
+
+    /// <summary>
+    /// The copy shared by strangers, or null for a character outside the shared list.
+    /// </summary>
+    public CharacterSnapshot? SharedAt(int slot) => _sharedBySlot.GetValueOrDefault(slot);
 
     /// <summary>
     /// The copy of <paramref name="source"/> that shows <paramref name="values"/>. Any thread.
@@ -98,7 +110,7 @@ internal sealed class CosmeticWearers
     }
 
     /// <summary>
-    /// Fills <paramref name="into"/> with the places in <see cref="Sources"/>, ascending, of the wearers <paramref name="faction"/> may see
+    /// Fills <paramref name="into"/> with the places in <see cref="Sources"/> of the wearers <paramref name="faction"/> may see
     /// otherwise than a stranger does (one may come twice). <paramref name="hostileToAll"/> and <paramref name="hostileRow"/> are its relations
     /// (<see cref="FactionPart.HostileRow"/>).
     /// </summary>
@@ -112,7 +124,5 @@ internal sealed class CosmeticWearers
         {
             if (SnapshotDerive.IsHostile(hostileToAll, hostileRow, wearers)) into.AddRange(places);
         }
-
-        into.Sort();
     }
 }

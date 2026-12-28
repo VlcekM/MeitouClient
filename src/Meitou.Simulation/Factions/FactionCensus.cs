@@ -36,6 +36,11 @@ internal sealed class FactionCensus
     public int Capped { get; private set; }
 
     /// <summary>
+    /// The faction's player slots present in either state when this batch groups them for map and tutorial views.
+    /// </summary>
+    internal IReadOnlyList<int>? Slots { get; private set; }
+
+    /// <summary>
     /// The census of <paramref name="factions"/>, by faction. When supplied, fills <paramref name="slots"/> for these factions and their
     /// tactical allies, including allies without a seat in this send.
     /// </summary>
@@ -45,7 +50,12 @@ internal sealed class FactionCensus
         var counted = factions.Distinct().ToDictionary(static f => f, static _ => new FactionCensus());
 
         CountSquads(world, counted);
-        if (slots is not null) PrepareSlots(world, counted.Keys, slots);
+        if (slots is not null)
+        {
+            PrepareSlots(world, counted.Keys, slots);
+            foreach (var (faction, census) in counted) census.Slots = slots[faction.Index];
+        }
+
         CountHeads(world, counted, slots);
 
         return counted;

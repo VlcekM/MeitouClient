@@ -174,7 +174,8 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     {
         var seat = client.Seat;
         var connection = client.Connection;
-        if (seat is null || !connection.IsOpen) return;
+        int faction = client.FactionIndex;
+        if (seat is null || !connection.IsOpen || !send.Holds(seat.Id, faction)) return;
 
         if (!MayServe(client, catchUp))
         {
@@ -183,7 +184,10 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
             return;
         }
 
-        bool reset = client.TakeResync() || (client.Base is { } held && held.Epoch != send.Epoch);
+        bool changed = client.HasGlobal && (client.BaselineFaction != faction || client.BaselineSeat != seat.Id);
+        if (changed) client.HeldEvents.Clear();
+
+        bool reset = client.TakeResync() || changed || (client.Base is { } held && held.Epoch != send.Epoch);
         if (reset) Restart(client);
 
         if (events is not null) client.HeldEvents.Add(events);
@@ -191,10 +195,18 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
         var frame = worker.Frame;
         frame.Begin(reset ? FrameFlags.Reset : FrameFlags.None, send.Epoch, send.Tick);
         WriteGlobal(client, send, frame);
-        WriteFaction(client, send, frame);
+        WriteFaction(client, faction, send, frame);
         WriteSeat(client, seat.Id, send, frame);
-        WriteZones(client, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
-        WriteEvents(client, seat.Id, worker);
+        WriteZones(client, faction, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
+        WriteEvents(client, faction, seat.Id, worker);
+
+        // A seat transfer during the encode must not consume the new faction's resync or enqueue a mix of private streams.
+        if (client.Seat != seat || client.FactionIndex != faction)
+        {
+            client.HeldEvents.Clear();
+            ForceResync(client);
+            return;
+        }
 
         bool sent = Queue(client, send, frame.Message);
         client.Lag.Observe(client, send, seat.Id, sent);
@@ -320,9 +332,8 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     /// <summary>
     /// The faction overlay: a keyframe when the client holds none of this faction, else its delta from the client's last send when not empty.
     /// </summary>
-    static void WriteFaction(HubClient client, ReplicationSend send, FrameBuilder frame)
+    static void WriteFaction(HubClient client, int faction, ReplicationSend send, FrameBuilder frame)
     {
-        int faction = client.FactionIndex;
         if (faction < 0) return;
 
         bool keyframe = client.BaselineFaction != faction;
@@ -346,7 +357,7 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     /// The events the client wants of the sends since its last frame (<see cref="HubClient.HeldEvents"/>, this one's last), in the zones it sees
     /// or addressed to it: a segment for each send, in order (none when it wants no stream).
     /// </summary>
-    void WriteEvents(HubClient client, int seat, Worker worker)
+    void WriteEvents(HubClient client, int faction, int seat, Worker worker)
     {
         if (client.WantedStreams == EventStreams.None) return;
         if (!client.HeldEvents.Exists(static send => send.Events.Count > 0)) return;
@@ -357,7 +368,7 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
             if (!worker.Buildings.Contains(key)) worker.EventZones.Add(ZoneKeys.ZoneOf(key));
         }
 
-        var viewer = new EventViewer(client.FactionIndex, seat, client.WantedStreams, worker.EventZones);
+        var viewer = new EventViewer(faction, seat, client.WantedStreams, worker.EventZones);
 
         foreach (var events in client.HeldEvents)
         {
@@ -374,10 +385,10 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     /// takes in, then a keyframe for each it does not hold (or holds no baseline of, after a restart, or one its last send lacks) and a delta from its
     /// last send (when not empty) for each it does.
     /// </summary>
-    static void WriteZones(HubClient client, System.Numerics.Vector3? view, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
+    static void WriteZones(HubClient client, int faction, System.Numerics.Vector3? view, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
     {
         int? camera = view is { } at ? ZoneKeys.KeyAt(at.X, at.Z) : null;
-        var own = send.OwnZones(client.FactionIndex);
+        var own = send.OwnZones(faction);
         worker.Wanted.Clear();
         if (camera is { } centre) worker.Wanted.UnionWith(ZoneKeys.Around(centre));
 
