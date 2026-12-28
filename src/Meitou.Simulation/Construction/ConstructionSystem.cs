@@ -2165,7 +2165,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var reg = world.Buildings;
         var site = Root(reg, reg.Find(id));
         if (site is null || !Able(cold)
-            || (n.Task != (byte)CharacterTask.Dismantle && (!site.NeedsWork || !MayBeBuilt(site, world.Players.MayRepair(WorkOwner(cold), site.Owner)))))
+            || (n.Task == (byte)CharacterTask.Dismantle
+                ? !CanDismantleSite(world, site, cold)
+                : !site.NeedsWork || !MayBeBuilt(site, world.Players.MayRepair(WorkOwner(cold), site.Owner))))
         {
             End(world, i);
             return;
@@ -3173,7 +3175,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void DismantleStep(World world, int slot, CharacterCold cold, BuildSite site, float dt)
     {
-        if (world.Offline.Frozen(site.Owner) || !CanDismantleSite(world, site, cold)) return;
+        if (world.Offline.Frozen(site.Owner)) return;
+        if (!CanDismantleSite(world, site, cold))
+        {
+            End(world, slot);
+            return;
+        }
 
         if (site.Complete)
         {
