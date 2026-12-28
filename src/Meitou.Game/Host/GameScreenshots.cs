@@ -52,12 +52,6 @@ static class GameScreenshots
     }
 
     /// <summary>
-    /// The next screenshot's path: a timestamped PNG in <see cref="PicturesFolder"/> where applicable, otherwise <c>_screens/screenshot_&lt;n&gt;.png</c>
-    /// in <paramref name="root"/> with <c>screens.cfg</c>'s <c>count</c> raised.
-    /// </summary>
-    public static string Next(string root) => PicturesFolder() is { } folder ? TimestampedPath(folder) : NextInInstall(root);
-
-    /// <summary>
     /// Creates the parent folder of <paramref name="path"/> and writes RGBA8 <paramref name="pixels"/> as a PNG.
     /// </summary>
     public static void WritePng(string path, int width, int height, byte[] pixels)
@@ -118,7 +112,7 @@ static class GameScreenshots
     static string NextInInstall(string root)
     {
         string config = Path.Combine(root, ConfigFile);
-        var lines = File.Exists(config) ? File.ReadAllLines(config).ToList() : [];
+        var lines = ReadConfigLines(config);
         int number = (short)AtoI(Get(lines, "count")) + 1;
         Set(lines, "count", number.ToString(CultureInfo.InvariantCulture));
         try
@@ -138,17 +132,23 @@ static class GameScreenshots
     /// The <c>multiplier</c> key of <paramref name="root"/>'s <c>screens.cfg</c> (<c>atoi</c>, 1 when absent or below 2): the shot is n times the
     /// window in each direction.
     /// </summary>
-    public static int Multiplier(string root)
+    public static int Multiplier(string root) =>
+        Math.Max(1, AtoI(Get(ReadConfigLines(Path.Combine(root, ConfigFile)), "multiplier")));
+
+    /// <summary>
+    /// Reads <paramref name="config"/>'s lines, returning an empty list when the file is missing or cannot be read.
+    /// </summary>
+    static List<string> ReadConfigLines(string config)
     {
-        string config = Path.Combine(root, ConfigFile);
-        if (!File.Exists(config)) return 1;
+        if (!File.Exists(config)) return [];
+
         try
         {
-            return Math.Max(1, AtoI(Get(File.ReadAllLines(config).ToList(), "multiplier")));
+            return File.ReadAllLines(config).ToList();
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return 1;
+            return [];
         }
     }
 

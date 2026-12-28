@@ -2703,7 +2703,7 @@ sealed class GameLoop(GameHost host)
             host.AgentChannel.SaveControlShot(_display.Context, picture, size.X, size.Y, topDown: topDown);
         }
         else if (shot && GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
-            SaveSupersampled(_display.Context, multiplier, size.X, size.Y);
+            SaveTiles(_display.Context, multiplier, size.X, size.Y);
         else if (shot) SaveScreenshot(_display.Context, picture, size.X, size.Y, topDown: topDown);
         if (shot) host.Player.EndScreenshot();
         host.CharacterEditor.SaveStudioShot(_display.Context);
@@ -2816,17 +2816,12 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> n (docs/game/ui-input.md "Screenshots"): the world alone, no interface, n x n tiles
-    /// of window size, each drawn with the camera frustum offset to it (<see cref="ViewWindow"/>) and blitted into one picture n times the window in
-    /// each direction, as the original does. Screen-space effects therefore keep the window's pixel scale. Each tile is drawn <see cref="TileGuard"/>
-    /// pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at the tile's border; its temporal
-    /// history is dropped and warmed up again. The exposure of the live view is pinned for the whole shot, as the original zeroes the adaptation
-    /// rate.
-    /// </summary>
-    void SaveSupersampled(GpuContext context, int n, int width, int height) => SaveTiles(context, n, width, height);
-
-    /// <summary>
-    /// Draws and saves the tiled shot (<see cref="SaveSupersampled"/>) via <see cref="GameScreenshots.Save(string, Action{string})"/>.
+    /// Draws and saves the tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> n (docs/game/ui-input.md "Screenshots"): the world alone, no
+    /// interface, n x n tiles of window size, each drawn with the camera frustum offset to it (<see cref="ViewWindow"/>) and blitted into one
+    /// picture n times the window in each direction, as the original does. Screen-space effects therefore keep the window's pixel scale. Each tile
+    /// is drawn <see cref="TileGuard"/> pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at
+    /// the tile's border; its temporal history is dropped and warmed up again. The exposure of the live view is pinned for the whole shot, as the
+    /// original zeroes the adaptation rate. Saved via <see cref="GameScreenshots.Save(string, Action{string})"/>.
     /// </summary>
     void SaveTiles(GpuContext context, int n, int width, int height)
     {
