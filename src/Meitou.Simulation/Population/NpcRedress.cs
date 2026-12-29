@@ -16,9 +16,10 @@ namespace Meitou.Simulation.Population;
 internal sealed class NpcRedress(PopulationSystem population, PopulationData data, CharacterAssembly assembly)
 {
     /// <summary>
-    /// How near a player's character keeps an NPC waiting, so gear does not appear before its eyes.
+    /// How near a player's character keeps an NPC waiting, so gear does not appear before its eyes, nor an expired bar recruit vanish
+    /// (<see cref="BarRecruitRespawn"/>).
     /// </summary>
-    const float NearRange = 300;
+    internal const float NearRange = 300;
 
     /// <summary>
     /// The most gear rolls one redress makes: a roll can leave a section empty (a "no item" entry of the record's list).

@@ -556,10 +556,21 @@ public sealed class DialogueSet
     /// Whether a line under any of the set's dialogues has the effect <paramref name="action"/> (conditions not checked): the debug menu's Recruit
     /// row asks it for <see cref="DialogueActions.JoinSquadWithEdit"/> and <see cref="DialogueActions.JoinSquadFast"/>.
     /// </summary>
-    public bool HasEffect(int action)
+    public bool HasEffect(int action) => HasLine(n => n.Effects.Any(e => e.Action == action));
+
+    /// <summary>
+    /// Whether a line under any of the set's dialogues hires the speaker's squad for a time (<see cref="DialogueNode.AiContract"/>, conditions not
+    /// checked), as a mercenary captain's does.
+    /// </summary>
+    public bool OffersContract() => HasLine(static n => n.AiContract is not null);
+
+    /// <summary>
+    /// Whether <paramref name="test"/> holds for a line under any of the set's dialogues.
+    /// </summary>
+    bool HasLine(Func<DialogueNode, bool> test)
     {
         var seen = new HashSet<DialogueNode>();
-        bool Walk(DialogueNode n) => seen.Add(n) && (n.Effects.Any(e => e.Action == action) || n.Children.Any(Walk));
+        bool Walk(DialogueNode n) => seen.Add(n) && (test(n) || n.Children.Any(Walk));
         return ByEvent.Values.Any(nodes => nodes.Any(Walk));
     }
 }
