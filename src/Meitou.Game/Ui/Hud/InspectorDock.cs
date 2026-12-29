@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Ui;
 using Meitou.Game.Building;
 using Meitou.Game.Host;
@@ -179,6 +180,11 @@ internal sealed class InspectorDock
     /// The building the bars show (<see cref="ShowSubject"/>): its instance and the world.
     /// </summary>
     KitMotion.ShownSubject<(string Instance, long World)> _shownBuilding;
+
+    /// <summary>
+    /// The skill the drawer's skill cell shows (null: none in use), so its bar takes a newly shown skill's progress at once.
+    /// </summary>
+    KitMotion.ShownSubject<StatsEnumerated?> _shownSkill;
 
     /// <summary>
     /// Stable retained-slice ID for the left inspector dock.
@@ -450,11 +456,13 @@ internal sealed class InspectorDock
 
     /// <summary>
     /// Draws the current skill's cell: its level, the bar filled by the trained level's progress (as the stat rows' hairlines) and the left column's
-    /// Skill line tooltip.
+    /// Skill line tooltip. A character that stops at a waypoint uses no skill for a moment, which empties the cell; running on, the bar shows the
+    /// progress it had at once instead of filling up from nothing.
     /// </summary>
-    static void DrawSkillXpCell(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect r, float s)
+    void DrawSkillXpCell(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect r, float s)
     {
         ulong id = KitMotion.Id(0x110u, 3);
+        using var snap = canvas.Motion.SnapBars(_shownSkill.Show(lead.Hud?.Skill?.Stat));
         if (lead.Hud?.Skill is not { } skill)
         {
             DrawXpCell(canvas, id, r, Loc.Tr("Combat XP"), "-", 0f, s);

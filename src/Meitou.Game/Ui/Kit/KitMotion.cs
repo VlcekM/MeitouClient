@@ -135,23 +135,24 @@ internal sealed class KitMotion
     /// <summary>
     /// The bars drawn inside the returned scope take their figures at once when <paramref name="fresh"/> (a character, building or outpost newly
     /// shown, <see cref="ShownSubject{T}"/>), rather than easing with a damage trail from what the same rows showed before (#2346). Hover
-    /// glows, drawers and other eased values keep easing.
+    /// glows, drawers and other eased values keep easing. A scope inside another keeps the outer one's choice.
     /// </summary>
     public SnapScope SnapBars(bool fresh)
     {
-        _snapBars = fresh;
-        return new SnapScope(this);
+        bool outer = _snapBars;
+        _snapBars = outer || fresh;
+        return new SnapScope(this, outer);
     }
 
     /// <summary>
-    /// Ends <see cref="SnapBars"/> when disposed, also when drawing throws.
+    /// Ends <see cref="SnapBars"/> when disposed, also when drawing throws; <paramref name="outer"/> is what held before it.
     /// </summary>
-    public readonly ref struct SnapScope(KitMotion motion)
+    public readonly ref struct SnapScope(KitMotion motion, bool outer)
     {
         /// <summary>
-        /// Lets bars ease again.
+        /// Goes back to what held before: bars ease again outside every scope.
         /// </summary>
-        public void Dispose() => motion._snapBars = false;
+        public void Dispose() => motion._snapBars = outer;
     }
 
     /// <summary>
