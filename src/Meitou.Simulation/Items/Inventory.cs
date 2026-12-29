@@ -82,11 +82,14 @@ public sealed class Inventory(int width, int height)
     }
 
     /// <summary>
-    /// First cell where a w x h footprint fits among the items of <paramref name="section"/>, or false. A cell some item overlaps skips on past
-    /// that item's right edge: every cell before it overlaps the item too, so the first free cell is the same.
+    /// First cell where a w x h footprint fits among the items of <paramref name="section"/>, row by row from the top, left to right, or false. A
+    /// grid too large for <see cref="FindMasked"/> (a trader's window) is walked cell by cell: one some item overlaps skips on past that item's
+    /// right edge, as every cell before it overlaps the item too.
     /// </summary>
     public bool FindCell(string section, int w, int h, out int x, out int y)
     {
+        if (Width is > 0 and <= 64 && Height is > 0 and <= MaskedRows && w > 0 && h > 0) return FindMasked(section, w, h, out x, out y);
+
         for (y = 0; y + h <= Height; y++)
         {
             for (x = 0; x + w <= Width;)
@@ -96,6 +99,55 @@ public sealed class Inventory(int width, int height)
 
                 x = Math.Max(blocked, x + 1);
             }
+        }
+
+        x = y = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// The most rows <see cref="FindMasked"/> keeps on the stack.
+    /// </summary>
+    const int MaskedRows = 128;
+
+    /// <summary>
+    /// <see cref="FindCell"/> over a bit per taken cell, one word per row, so a full storage refuses an item after one pass over its items: the
+    /// storage searches ask every storage in range.
+    /// </summary>
+    bool FindMasked(string section, int w, int h, out int x, out int y)
+    {
+        Span<ulong> taken = stackalloc ulong[Height];
+        taken.Clear();
+        foreach (var i in Items)
+        {
+            if (i.Section != section) continue;
+
+            int left = Math.Max(i.X, 0), right = Math.Min(i.X + i.Width, Width);
+            if (left >= right) continue;
+
+            ulong cells = ulong.MaxValue >> 64 - (right - left) << left;
+            int end = Math.Min(i.Y + i.Height, Height);
+            for (int row = Math.Max(i.Y, 0); row < end; row++) taken[row] |= cells;
+        }
+
+        for (y = 0; y + h <= Height; y++)
+        {
+            ulong used = 0;
+            for (int row = y; row < y + h; row++) used |= taken[row];
+
+            // A bit stays set where a run of free cells as long as the footprint starts.
+            ulong free = ~used & ulong.MaxValue >> 64 - Width;
+            for (int run = 1; run < w && free != 0;)
+            {
+                int step = Math.Min(run, w - run);
+                free &= step < 64 ? free >> step : 0;
+                run += step;
+            }
+
+            if (free == 0) continue;
+
+            x = System.Numerics.BitOperations.TrailingZeroCount(free);
+            return true;
         }
 
         x = y = 0;
