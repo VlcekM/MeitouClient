@@ -537,7 +537,7 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// </summary>
     void ConnectWorldMap(PlayerInterface ui)
     {
-        ui.WorldMap.MapTowns = () => host.PopData?.Sites ?? [];
+        ui.WorldMap.MapTowns = host.BuildingSync.ShownTowns;
         ui.WorldMap.MapRoads = () => host.PopData?.Roads ?? host.Nav?.Walkability.Roads;
         ui.WorldMap.MapWeather = () => host.ActiveWeather?.World;
         ui.WorldMap.MapFactionOf = MapFactionOf;

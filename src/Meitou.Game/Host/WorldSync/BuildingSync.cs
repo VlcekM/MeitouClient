@@ -705,6 +705,36 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
+    /// The snapshot's towns <see cref="GameHost.PopData"/> last took its versions from on a replica (<see cref="ShownTowns"/>).
+    /// </summary>
+    (PopulationData? Data, IReadOnlyList<SiteView>? Sites) _versionsTaken;
+
+    /// <summary>
+    /// The placed towns as the shown world has them (the map's). A replica's population data is the boot's, whose towns are never replaced, so it
+    /// first takes the version of every town the server's snapshot names, whenever that list changed (#4358: a town that changed hands kept its
+    /// old name, owner and color on a client's map).
+    /// </summary>
+    internal IReadOnlyList<TownSite> ShownTowns()
+    {
+        if (host.PopData is not { } data) return [];
+
+        var sites = host.Session.CurrentSnapshot.Sites;
+        if (LivePopData is not null || _versionsTaken == (data, sites)) return data.Sites;
+
+        if (host.Scene.Database is not { } db) return data.Sites;
+
+        for (int i = 0; i < sites.Count && i < data.Sites.Count; i++)
+        {
+            var version = sites[i].ReplacementIn(db);
+            var known = data.Sites[i];
+            if (known.Replacement?.Id != version?.Id || version is not null && known.Town.Faction != version.Faction) data.SetReplacement(i, version);
+        }
+
+        _versionsTaken = (data, sites);
+        return data.Sites;
+    }
+
+    /// <summary>
     /// The build mode's placement services: the ground, the collision footprints round and along a ghost, the floors it can stand on and the
     /// mine and farm readout.
     /// </summary>
