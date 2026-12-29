@@ -375,6 +375,11 @@ sealed class LevelEditorFeatures(GameHost host, LevelEditorHost editor)
     internal byte[] Whole() => File.Write();
 
     /// <summary>
+    /// The same over the file the mod has (<paramref name="earlier"/>, null: none).
+    /// </summary>
+    internal byte[] WholeOver(byte[]? earlier) => File.WriteOver(earlier);
+
+    /// <summary>
     /// Drops the session's selection keys when the world changes (the shared feature file itself is synchronized from the snapshot by
     /// <c>BuildingSync</c>).
     /// </summary>

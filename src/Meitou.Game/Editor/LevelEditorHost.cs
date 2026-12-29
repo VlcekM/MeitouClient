@@ -120,13 +120,32 @@ sealed class LevelEditorHost(GameHost host)
     internal LevelEditorRoads Roads => _roads ??= new(host, this);
 
     /// <summary>
-    /// The population data of the next world: the game's with the towns, roads and layouts of the save it is loaded from (null: a new game). The
-    /// running world keeps its own.
+    /// The population data of the next world: the game's with the towns, roads and layouts of the save it is loaded from (null: a new game) and those
+    /// Save Mod wrote. The running world keeps its own.
     /// </summary>
-    internal PopulationData ForNextWorld(PopulationData data, SaveGame? save) =>
-        Layouts.ForNextWorld(
-            Roads.ForNextWorld(Towns.ForNextWorld(data, save?.LevelEditorFiles), save?.LevelEditorFiles),
-            save?.LevelEdits, save?.LevelEditorFiles);
+    internal PopulationData ForNextWorld(PopulationData data, SaveGame? save)
+    {
+        var files = FilesOf(save?.LevelEditorFiles);
+        return Layouts.ForNextWorld(Roads.ForNextWorld(Towns.ForNextWorld(data, files), files), ZonesOf(save?.LevelEdits), files);
+    }
+
+    /// <summary>
+    /// The zone files whose edits a world loaded from <paramref name="save"/> (null: none) starts with: those Save Mod wrote into an active mod since
+    /// the game started, then the save's own.
+    /// </summary>
+    List<KeyValuePair<ZoneCoordinate, byte[]>> ZonesOf(IReadOnlyDictionary<ZoneCoordinate, byte[]>? save) =>
+        [.. Mod.SavedZones, .. save ?? new Dictionary<ZoneCoordinate, byte[]>()];
+
+    /// <summary>
+    /// The editor's other files a world loaded from <paramref name="save"/> (null: none) starts with: the save's, and when it has no towns and roads
+    /// those Save Mod wrote into an active mod since the game started.
+    /// </summary>
+    IReadOnlyDictionary<string, byte[]>? FilesOf(IReadOnlyDictionary<string, byte[]>? save)
+    {
+        if (Mod.SavedLevelFile is not { } saved || save?.ContainsKey(LevelEditorTowns.FileName) == true) return save;
+
+        return new Dictionary<string, byte[]>(save ?? new Dictionary<string, byte[]>(), StringComparer.Ordinal) { [LevelEditorTowns.FileName] = saved };
+    }
 
     /// <summary>
     /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu. On a server replica, only admins
@@ -254,8 +273,8 @@ sealed class LevelEditorHost(GameHost host)
     /// <summary>
     /// A loaded save or a new game replaces the world: the edits of the old one are taken out of the level data, the renderer, the navmesh and the
     /// town lists again (their runtime placements go with <see cref="BuildingSync.ForgetBuildings"/>). Run by <see
-    /// cref="BuildingSync.UpdateBuildings"/> as soon as the world is another, and by every editor action; then <see cref="ReplayLevelEdits"/> puts
-    /// back the loaded save's own.
+    /// cref="BuildingSync.UpdateBuildings"/> as soon as the world is another, and by every editor action; then <see cref="ReplayPending"/> puts
+    /// back those saved into an active mod and the loaded save's own.
     /// </summary>
     internal void LevelEditsFollowWorld()
     {
@@ -263,13 +282,17 @@ sealed class LevelEditorHost(GameHost host)
         _levelEditsWorld = host.Session.Epoch;
         host.Player.LevelEditorPanel.WorldReplaced();
 
-        // First of all: the buildings put back below go to the towns the new world has.
-        var levelFile = PendingEditorFiles?.GetValueOrDefault(LevelEditorTowns.FileName);
+        Mod.WorldReplaced(savesOwnTowns: PendingEditorFiles?.ContainsKey(LevelEditorTowns.FileName) == true);
+
+        // First of all: the buildings put back below go to the towns the new world has. A server's world comes with its own edits.
+        bool local = host.Replica is null;
+        var files = local ? FilesOf(PendingEditorFiles) : null;
+        var levelFile = files?.GetValueOrDefault(LevelEditorTowns.FileName);
         Towns.FollowWorld(levelFile);
         Roads.FollowWorld(levelFile);
 
         // Then the layouts, whose names the buildings put back below are laid out by.
-        Layouts.FollowWorld(PendingLevelEdits, PendingEditorFiles?.GetValueOrDefault(LevelEditorLayouts.FileName));
+        Layouts.FollowWorld(local ? ZonesOf(PendingLevelEdits) : [], files?.GetValueOrDefault(LevelEditorLayouts.FileName));
 
         // The level data (and the town lists of the shared population data) outlive the world: take the edits back out of them.
         if (host.Scene.Objects is { } objects)
@@ -307,12 +330,13 @@ sealed class LevelEditorHost(GameHost host)
             : new TownBuildingBuilder(database, objects.Levels, objects.Layouts, (x, z) => host.ActiveGround((float)x, (float)z));
 
     /// <summary>
-    /// The edits a game save holds (<see cref="SaveGame.LevelEdits"/>), applied to the world just loaded as the live edits were: Called once the host
-    /// has met the new world (<see cref="BuildingSync.UpdateBuildings"/>). Placed buildings join the level data, the renderer, the navmesh, the
-    /// lights and the town simulation as a placement does, cleared ones are cleared as a click does; both go among <see cref="LevelEdits"/> again, so
-    /// the next save and Save Mod hold them. A building the level data has already (the mod written by Save Mod is active) is only noted.
+    /// The edits a game save holds (<see cref="SaveGame.LevelEdits"/>) or Save Mod wrote (<paramref name="source"/> names it in the log), applied to
+    /// the world just loaded as the live edits were: called once the host has met the new world (<see cref="ReplayPending"/>). Placed buildings join
+    /// the level data, the renderer, the navmesh, the lights and the town simulation as a placement does, cleared ones are cleared as a click does;
+    /// both go among <see cref="LevelEdits"/> again, so the next save and Save Mod hold them. A building the level data has already (the mod written
+    /// by Save Mod is active) is a level building like any other: only a move of it is noted.
     /// </summary>
-    internal void ReplayLevelEdits(IReadOnlyDictionary<ZoneCoordinate, byte[]> files)
+    internal void ReplayLevelEdits(IReadOnlyDictionary<ZoneCoordinate, byte[]> files, string source = "the save")
     {
         if (host.Scene.Objects is not { } objects || files.Count == 0) return;
         LevelEditsFollowWorld();
@@ -323,11 +347,16 @@ sealed class LevelEditorHost(GameHost host)
             var (adds, clearKeys, moves) = LevelEdits.ReadEdits(zone, bytes);
             foreach (var placement in adds)
             {
-                bool known = LevelBuildingsByKey(objects).TryGetValue(placement.Key, out var existing) && existing.BuildingId == placement.BuildingId;
+                if (LevelBuildingsByKey(objects).TryGetValue(placement.Key, out var existing) && existing.BuildingId == placement.BuildingId)
+                {
+                    bool stays = existing.Position == placement.Position && existing.Rotation == placement.Rotation;
+                    if (!stays && Moves.Replay(placement)) moved++;
+                    continue;
+                }
+
                 LevelEdits.Restore(placement);
-                if (!known)
-                    ApplyPlaced(objects, placement,
-                        host.BuildingSync.BuildData().TryGetValue(placement.BuildingId, out var data) ? data.PathMode : 2, townBuilder);
+                ApplyPlaced(objects, placement,
+                    host.BuildingSync.BuildData().TryGetValue(placement.BuildingId, out var data) ? data.PathMode : 2, townBuilder);
                 placed++;
             }
             foreach (string key in clearKeys)
@@ -336,15 +365,17 @@ sealed class LevelEditorHost(GameHost host)
                 if (Moves.Replay(move)) moved++;
             Fixes.Replay(objects, zone, bytes);
         }
-        Console.WriteLine($"level     replayed {placed} placed, {cleared} cleared and {moved} moved buildings from the save");
+        Console.WriteLine($"level     replayed {placed} placed, {cleared} cleared and {moved} moved buildings from {source}");
     }
 
     /// <summary>
-    /// The edits a loaded game save holds, the zones' and the other files', put back once the host has met the new world. Map feature and fog
+    /// The edits Save Mod wrote into an active mod since the game started (a restart would read them) and those a loaded game save holds, the zones'
+    /// and the other files', put back once the host has met the new world. Map feature and fog
     /// overrides are loaded by <c>SaveLoader</c> into <c>World</c> and synchronized through <c>BuildingSync</c>.
     /// </summary>
     internal void ReplayPending()
     {
+        if (host.Replica is null) ReplayLevelEdits(Mod.SavedZones, "the saved mod");
         if (PendingLevelEdits is { Count: > 0 } edits) ReplayLevelEdits(edits);
         PendingLevelEdits = null;
         PendingEditorFiles = null;
@@ -370,9 +401,14 @@ sealed class LevelEditorHost(GameHost host)
         if (Layouts.Edits.HasWorking) game.LevelEditorFiles[LevelEditorLayouts.FileName] = Layouts.Edits.Write();
         if (LevelEdits.IsEmpty) return;
 
-        foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database))
+        foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, RecordName, host.Scene.Database, layoutName: name => name))
             game.LevelEdits[zone] = bytes;
     }
+
+    /// <summary>
+    /// The name of a building's record, as its state holds it.
+    /// </summary>
+    internal string RecordName(string id) => host.Scene.Database?.Find(id)?.Name ?? id;
 
     /// <summary>
     /// Writes edited towns and roads together into one <c>leveldata.level</c> over <paramref name="earlier"/> (a mod's own; null: none).
@@ -441,6 +477,7 @@ sealed class LevelEditorHost(GameHost host)
             }
 
             townBuilder ??= MakeTownBuilder(objects);
+            Mod.CountUsedIds(objects.Levels, WorldLayout.ZoneOf(ghost.Position.X, ghost.Position.Z));
             var placement = LevelEdits.Add(ghost.Building.Id, ghost.Position, ghost.Rotation,
                 host.ActiveGround(ghost.Position.X, ghost.Position.Z), objects.Levels, PlaceInterior, PlaceExterior, BuildingIdTaken);
             ApplyPlaced(objects, placement, ghost.Building.PathMode, townBuilder);

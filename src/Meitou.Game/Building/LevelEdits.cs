@@ -347,28 +347,31 @@ public sealed class LevelEdits
     }
 
     /// <summary>
-    /// Writes one <c>zone.X.Y.zone</c> per zone with an edit into <paramref name="folder"/> (the mod's <c>leveldata/</c>), merged over what an
-    /// earlier save left there: a placed building is a <c>0-buildinglist</c> entry with its GAMESTATE_BUILDING state, a cleared one an entry of the
+    /// Writes one <c>zone.X.Y.zone</c> per zone with an edit into <paramref name="folder"/> (the mod's <c>leveldata/</c>), merged over what the
+    /// mod has there: a placed building is a <c>0-buildinglist</c> entry with its GAMESTATE_BUILDING state, a cleared one an entry of the
     /// same id with no target (the merge rule that removes an instance, docs/formats/zones.md). The zone's slot list
     /// (<see cref="ZoneLevelInfo.Slots"/>) is written as the trailer, because a layer without one empties it. Returns the zones written.
     /// </summary>
     public IReadOnlyList<ZoneCoordinate> Save(string folder, WorldLevelData levels, Func<string, string> recordName) =>
-        Save(folder, levels, recordName, null);
+        Save(folder, levels, recordName, null, new LevelModFiles());
 
     /// <summary>
     /// <see cref="Save(string, WorldLevelData, Func{string, string})"/> with the states of finished, switched-on buildings of their records in
-    /// <paramref name="db"/> (<see cref="State"/>).
+    /// <paramref name="db"/> (<see cref="State"/>), over what the mod had before the saves <paramref name="files"/> knows; a zone one of them wrote
+    /// is written again when its edits were taken back since.
     /// </summary>
-    internal IReadOnlyList<ZoneCoordinate> Save(string folder, WorldLevelData levels, Func<string, string> recordName, GameDatabase? db)
+    internal IReadOnlyList<ZoneCoordinate> Save(string folder, WorldLevelData levels, Func<string, string> recordName, GameDatabase? db,
+        LevelModFiles files)
     {
         Directory.CreateDirectory(folder);
-        var zones = EditedZones();
+        List<ZoneCoordinate> zones = [.. EditedZones().Union(files.ZonesIn(folder))];
         foreach (var zone in zones)
         {
             string path = Path.Combine(folder, zone.FileName);
-            var data = File.Exists(path) ? LevelFile.ReadFile(path).Data : new FcsFile { FileType = FcsFileType.V15 };
-            File.WriteAllBytes(path, ZoneBytes(zone, data, levels, recordName, db, EditedLayouts.BaseName));
+            var data = files.Under(path) ?? new FcsFile { FileType = FcsFileType.V15 };
+            files.Write(path, ZoneBytes(zone, data, levels, recordName, db, EditedLayouts.BaseName));
         }
+
         return zones;
     }
 
@@ -377,18 +380,19 @@ public sealed class LevelEdits
     /// stores (docs/game/level-editor.md "In the game save").
     /// </summary>
     public SortedDictionary<ZoneCoordinate, byte[]> Snapshot(WorldLevelData levels, Func<string, string> recordName) =>
-        Snapshot(levels, recordName, null);
+        Snapshot(levels, recordName, null, layoutName: name => name);
 
     /// <summary>
     /// <see cref="Snapshot(WorldLevelData, Func{string, string})"/> with the states of finished, switched-on buildings of their records in
-    /// <paramref name="db"/> (<see cref="State"/>).
+    /// <paramref name="db"/> (<see cref="State"/>); <paramref name="layoutName"/> gives the name a building's layout has in the files.
     /// </summary>
-    internal SortedDictionary<ZoneCoordinate, byte[]> Snapshot(WorldLevelData levels, Func<string, string> recordName, GameDatabase? db)
+    internal SortedDictionary<ZoneCoordinate, byte[]> Snapshot(WorldLevelData levels, Func<string, string> recordName, GameDatabase? db,
+        Func<string, string> layoutName)
     {
         var order = Comparer<ZoneCoordinate>.Create((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
         var files = new SortedDictionary<ZoneCoordinate, byte[]>(order);
         foreach (var zone in EditedZones())
-            files[zone] = ZoneBytes(zone, new FcsFile { FileType = FcsFileType.V15 }, levels, recordName, db, layoutName: name => name);
+            files[zone] = ZoneBytes(zone, new FcsFile { FileType = FcsFileType.V15 }, levels, recordName, db, layoutName);
 
         return files;
     }

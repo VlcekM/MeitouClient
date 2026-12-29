@@ -124,6 +124,19 @@ public sealed class MapFeatureFile
     }
 
     /// <summary>
+    /// The file on disk was written since it was read, as <paramref name="saved"/> (<see cref="Write()"/>): an edit taken back gives its zone what
+    /// the file has now.
+    /// </summary>
+    public void Rebase(byte[] saved)
+    {
+        var read = Read(saved);
+        lock (_before)
+        {
+            foreach (var zone in _before.Keys.ToList()) _before[zone] = [.. read.In(zone)];
+        }
+    }
+
+    /// <summary>
     /// Whether a zone was edited.
     /// </summary>
     public bool Edited
@@ -135,6 +148,33 @@ public sealed class MapFeatureFile
     /// The whole file with the edits, as the game reads and writes it (<c>FUN_14039b740</c>).
     /// </summary>
     public byte[] Write() => Write(_ => true);
+
+    /// <summary>
+    /// The edits over another file of the same form, <paramref name="earlier"/> (null: none): what a mod has beside them, in an edited zone too,
+    /// stays there. The whole file with the edits (<see cref="Write()"/>) when there is no other or it cannot be read.
+    /// </summary>
+    public byte[] WriteOver(byte[]? earlier)
+    {
+        if (earlier is null || Read(earlier) is not { Zones.Count: > 0 } file) return Write();
+
+        lock (_before)
+        {
+            foreach (var (zone, original) in _before) file.Set(zone, Merge(original, Zones[IndexOf(zone)], [.. file.In(zone)]));
+        }
+
+        return file.Write();
+    }
+
+    /// <summary>
+    /// A zone's features of another file (<paramref name="earlier"/>) with the change from <paramref name="original"/> to <paramref name="edited"/>:
+    /// without those taken away, with those that came.
+    /// </summary>
+    static IEnumerable<MapFeature> Merge(List<MapFeature> original, List<MapFeature> edited, List<MapFeature> earlier)
+    {
+        var kept = earlier.Where(f => !original.Contains(f) || edited.Contains(f));
+        var came = edited.Where(f => !original.Contains(f) && !earlier.Contains(f));
+        return kept.Concat(came);
+    }
 
     /// <summary>
     /// The edited zones alone in the file's own form (the other zones have no block): what a game save holds (<see cref="Apply"/> reads it).
