@@ -101,6 +101,11 @@ internal static class SeedSalts
     /// </summary>
     public const ulong PlayerScatter = 6000;
     /// <summary>
+    /// Counter base (under <see cref="RngPurpose.Spawn"/>, keyed by the character's id) of a start character's stats under the server's
+    /// <see cref="Population.StartStats"/> (the stat's number is added).
+    /// </summary>
+    public const ulong PlayerStartStats = 0x57A2900UL;
+    /// <summary>
     /// Counters (under <see cref="RngPurpose.Spawn"/>, keyed by the character's id) of a new NPC's bounty roll and its fuzz
     /// (<see cref="Crime.SpawnBounties"/>).
     /// </summary>

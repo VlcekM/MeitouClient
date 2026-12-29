@@ -76,7 +76,7 @@ static class ServerConfigFile
         ("--abandoned-house-reclaim", true),
         ("--abandoned-building-dismantle", true),
         ("--remove-empty-outposts", true),
-        ("--spawn-towns", true),
+        ("--spawn-towns", true), ("--start-stats", true),
         ("--reclaim-notice", true), ("--no-landlords", false), ("--no-road-building", false), ("--no-meitou-chat-highlight", false),
         ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--no-boss-assassination", false),
         ("--no-player-shops", false), ("--no-feedback-saves", false), ("--player-quicksaves", false), ("--max-houses-per-town", true),

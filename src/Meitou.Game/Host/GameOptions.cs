@@ -432,6 +432,12 @@ sealed class GameOptions
     public string? SpawnTowns { get; set; }
 
     /// <summary>
+    /// The stats of the players' start characters, one level or a range (<c>--start-stats</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.StartStats"/>); null keeps the game start's own.
+    /// </summary>
+    public Simulation.Population.StartStats? StartStats { get; set; }
+
+    /// <summary>
     /// No landlords: houses of outposts are not sold or given on their own, nobody reclaims a house by eminent domain and nothing is rented out
     /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
@@ -1249,6 +1255,7 @@ sealed class GameOptions
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --spawn-towns <list>       with --server: extra starting towns by comma-separated name or record id (default none)
+          --start-stats <n|n-n>      with --server: every stat of a new player's characters starts at that level, 1-100, or is rolled in that range (default: the game start's)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-road-building         with --server: blocks placing or moving exterior buildings within 25 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
@@ -1882,6 +1889,9 @@ sealed class GameOptions
             case "--spawn-towns":
                 g.SpawnTowns = Next();
                 break;
+            case "--start-stats":
+                g.StartStats = ParseStartStats(Next());
+                break;
             case "--no-landlords":
                 g.NoLandlords = true;
                 break;
@@ -2337,6 +2347,13 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The level or range of <c>--start-stats</c> <paramref name="value"/> (<see cref="Simulation.Population.StartStats.Parse"/>).
+    /// </summary>
+    static Simulation.Population.StartStats ParseStartStats(string value) =>
+        Simulation.Population.StartStats.Parse(value)
+        ?? throw new ArgumentException("--start-stats must be a level from 1 to 100 or a range of them, e.g. 15 or 10-20");
+
+    /// <summary>
     /// The rate of <c>--join-rate</c> <paramref name="value"/>: 0 (unlimited) or up to <see cref="Simulation.Replication.Hub.HubSettings.MostJoinRate"/>.
     /// </summary>
     static double ParseJoinRate(string value)
@@ -2439,6 +2456,7 @@ sealed class GameOptions
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
             SpawnTowns = SpawnTowns,
+            StartStats = StartStats,
             NoLandlords = NoLandlords,
             NoRoadBuilding = NoRoadBuilding,
             MaxHousesPerTown = MaxHousesPerTown,

@@ -155,6 +155,10 @@ The comma-separated list adds to the game start's town. Use names or TOWN record
 placements are skipped. Forced positions and starts without a town stay unchanged. In either multiplayer mode, choose a town
 from the alphabetical dropdown in character creation before confirming the squad. Reconnecting to an existing squad keeps its position.
 
+`"startStats": "15"` starts every stat of a new player's characters at 15; `"10-20"` rolls each stat from 10 to 20 (levels 1 to 100). The race
+and look chosen in character creation keep them. Animals, recruits, characters already in the game and the levels a custom start sets itself
+are unchanged. Omit it for the game start's own stats.
+
 New clans inherit the starting faction?s bandit looting setting. Saved clans keep their own value.
 
 ```json
