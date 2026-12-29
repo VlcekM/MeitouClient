@@ -180,6 +180,23 @@ public sealed class InputState
     public bool IsPointerHeld(MouseButton button) => _pointerHeld[(int)button];
 
     /// <summary>
+    /// Whether a mouse button bound to <paramref name="action"/> is physically down (<paramref name="unbound"/> while the action has no binding),
+    /// also when the interface took its press.
+    /// </summary>
+    internal bool IsPointerHeld(InputBindings bindings, InputAction action, MouseButton unbound)
+    {
+        var bound = bindings.Get(action);
+        if (bound.Count == 0) return IsPointerHeld(unbound);
+
+        foreach (var b in bound)
+        {
+            if (b.IsMouse && IsPointerHeld(b.Button)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Adds mouse movement since the last report.
     /// </summary>
     public void AddMouseDelta(float dx, float dy) => _pending.MouseDelta += new Vector2(dx, dy);

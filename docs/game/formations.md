@@ -7,7 +7,7 @@ squad formations** (`UserConfig.SquadFormations`). Neither is in the original ga
 
 ## Formation drag
 
-With two or more characters selected, hold the right mouse button on open ground (nothing else took the press) and drag sideways: the dragged
+With two or more characters selected, hold the right mouse button (the one the Command action is bound to) on open ground (nothing else took the press) and drag sideways: the dragged
 line is the formation's front, and the characters walk to stand along it. A longer drag spaces them further apart. Shift queues it as it queues
 a move. Off while Instant move is on. The drag takes the right press in place of steering (the move order that follows the pointer while the
 button is held, `PlayerInterface.Steer`): with Formation drag on, two or more characters no longer steer, one still does
