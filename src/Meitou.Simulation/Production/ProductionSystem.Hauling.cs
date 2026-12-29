@@ -156,7 +156,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
     /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
-    /// (engine choice: the original's operate job fetches nothing). Without room for a unit of it, carried output goes to a storage first (unless
+    /// (docs/game/buildings-production.md "Hauling"). Without room for a unit of it, carried output goes to a storage first (unless
     /// <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the fetch picks something up instead of looping empty-handed. True when
     /// the character set off.
     /// </summary>

@@ -1880,7 +1880,11 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   **Engine**: another human faction's storage marked for [public use](../simulation.md#public-use) is a candidate of the player's finders (the
   operator's output and fetch, 242 and its kept trip, a builder making room, a 124 job's machine source) only as the active job's `PermaJob.HaulReach`
   (or, when unset or outside a list job, the faction's Haul to storage) takes it (`PlayerRoster.StoreReachOf`).
-- **Observed** (the original 1.0.68, no mods, 2026-11-23): an operator's job 87 at an empty machine fetches nothing. A Copper Alloy Bench with
+- **Observed** (the original 1.0.65, live, no mods; 2 runs): an operator with a job 87 and no backpack at an empty Grog Machine, water in a Water Tank and Wheatstraw in its storage outside the house: he fetched 2
+  Water, put them in, fetched 2 Wheatstraw, put them in and worked. With the house door locked he stayed Aimless. Given one Water by hand he put it in, also a second one while the machine held one, and also with no Wheatstraw
+  anywhere, then stood Aimless. Meitou: a carried item an input has room for counts as supplied (`ProductionSystem.Unsupplied`, `CarriesFill`): 2 Water leave no room for Wheatstraw, and a job blocked for that put
+  the water back, trip after trip (#4436).
+- **Observed** (the original 1.0.68, no mods, 2026-11-23): at a bench an operator's job 87 fetched nothing. A Copper Alloy Bench with
   its Copper input emptied by hand and a General Storage Chest in the same room holding Iron Plates (listed first) and 11 Copper: the operator,
   with jobs on and nothing else to do, stayed Aimless beside the bench for two game hours and never went to the chest.
 - **Sources of 124** (**Verified**, decompile): 124 needs state 67 at its storage, which row 94 Try filling machine achieves (its list A), so the
@@ -1913,8 +1917,8 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   ([no room](#material-delivery), the original's plan failing) runs anyway with its squad's Ditch items on and a storage the 242 finder finds
   within 1200 (`ProductionSystem.CanMakeRoom`, `MakeRoomRange`, the loose-item reach): it ditches as a step of that job
   (`ProductionSystem.MakeRoom`), then fetches. Off, as the original: the job is passed over until something makes room.
-- Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling". As the original's operator fetches nothing, no
-  124 job of its own takes such a fetch over there; with Auto haul the same test leaves out an item the character's running operate work takes
+- Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling". With Auto haul the same test
+  of a 124 job leaves out an item the character's running operate work takes
   while an input of that machine has room for it (`ProductionSystem.ForMachine`, engine choice, #3428): a hauling job higher in the list than
   the machine's put each fetch straight back into the storage, and the machine never got any.
 
