@@ -4102,7 +4102,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// It is flagged for a site not the player's (the stealing test <c>FUN_140711740</c>), an imprisoned character, or a source standing in a town
     /// that restricts (<see cref="ItemMoveReach.Restricts"/>); then <see cref="ProductionSettings.TransferReach"/> of the footprint or
     /// <see cref="ContainerAccess.TradingRange"/> of the position, so a small storage is never stricter than the original (#505; engine reading of
-    /// the original's same place and floor, 60 or the bounds radius + 40). <paramref name="quiet"/> leaves the message out.
+    /// the original's same place and floor, 60 or the bounds radius + 40). A site rented out to another faction as an inn unit takes and gives
+    /// nothing, its landlord's own hands included (<see cref="InnRentals.IsBlockedFor"/>). <paramref name="quiet"/> leaves the message out.
     /// </summary>
     bool Near(World world, CharacterId who, BuildSite site, bool fromSite, out CharacterCold cold, bool quiet = false)
     {
@@ -4110,6 +4111,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var table = world.Characters;
         if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { IsPlayer: true } c || c.Inventory is null) return false;
         cold = c;
+        if (world.Players.InnRentals.IsBlockedFor(site.Id, c.Faction))
+        {
+            if (!quiet) world.PostAbout(c, Loc.Tr("That storage is rented to another faction."));
+            return false;
+        }
 
         var at = table.Next[slot].Position;
         float centre = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
@@ -4314,8 +4320,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The complete machine at <paramref name="site"/> when <paramref name="who"/> (one of the player's characters) may move items in and out of it
-    /// from where it stands, the site's or the character's being the source (<paramref name="fromSite"/>); posts "Out of trading range." when it is
-    /// too far, unless <paramref name="quiet"/>. For the held item (<see cref="PlayerState.Held"/>).
+    /// from where it stands, the site's or the character's being the source (<paramref name="fromSite"/>); posts why not (too far, rented out to
+    /// another faction) unless <paramref name="quiet"/>. For the held item (<see cref="PlayerState.Held"/>).
     /// </summary>
     internal Machine? Reach(World world, CharacterId who, string site, bool fromSite, out CharacterCold? cold, bool quiet = false)
     {
@@ -4344,8 +4350,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (Site(world, put.Site) is not { Complete: true } site || Ensure(world, site) is not { } m
-            || !Near(world, put.Character, site, fromSite: false, out var cold)
-            || world.Players.InnRentals.IsBlockedFor(site.Id, cold.Faction))
+            || !Near(world, put.Character, site, fromSite: false, out var cold))
             return;
 
         var root = cold.Inventory!;
@@ -4418,8 +4423,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (Site(world, take.Site) is not { Complete: true } site || world.Machines.Find(take.Site) is not { } m
-            || !Near(world, take.Character, site, fromSite: true, out var cold)
-            || world.Players.InnRentals.IsBlockedFor(site.Id, cold.Faction))
+            || !Near(world, take.Character, site, fromSite: true, out var cold))
             return;
         var goods = TownGoods(take.Site);
         int owner = goods?.Owner ?? site.Owner;

@@ -3041,9 +3041,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var at = !float.IsNaN(end.Y) && walk.FloorNear(end.X, end.Z, end.Y, FloorSlack) is { } floor ? floor
             : new Vector3(end.X, float.IsNaN(end.Y) ? walk.GroundHeight(end.X, end.Z) : end.Y, end.Z);
 
-        // Only onto walkable ground: a spot it could not walk to either is left to the walk and its give-up rule. The serial step puts it
-        // there (after the movement, which steps from the last tick's place), and it thinks again on the next tick, from the spot.
-        if (!walk.IsWalkable(at.X, at.Z, at.Y)) return false;
+        // Only onto walkable ground and never past another's locked door: a spot it could not walk to either is left to the walk and its give-up
+        // rule, and a lock to the walk that opens it. The serial step puts it there (after the movement, which steps from the last tick's place),
+        // and it thinks again on the next tick, from the spot.
+        if (!walk.IsWalkable(at.X, at.Z, at.Y) || LockedOut(world, slot, at)) return false;
 
         mind.PlaceAt = at;
         mind.Version = -1;
@@ -3052,6 +3053,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         Become(world, slot, CharacterTask.Idle);
         return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> lies in a building the character is not in whose locked doors are not its own to unlock
+    /// (<see cref="Locks.LockSystem.WayThrough"/>).
+    /// </summary>
+    static bool LockedOut(World world, int slot, Vector3 at) =>
+        DestinationAccess.BuildingAt(world, at) is { } inside && inside != world.Sight.LocationBuildingOf(slot) && world.Fixtures.IsShut(inside)
+        && world.SystemOf<Locks.LockSystem>()?.WayThrough(world, slot, inside) != Locks.LockSystem.DoorWayKind.Unlock;
 
     /// <summary>
     /// The goal's own act-out by its behaviour (docs/game/ai-tasks.md): the task it maps to, the walk to its spot and what it does there.
@@ -4013,14 +4022,22 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The sites a town squad of <paramref name="faction"/> lives in (<see cref="Squad.TownOwn"/>), in the worker's scratch set.
+    /// The sites a town squad of <paramref name="faction"/> lives in (<see cref="Squad.TownOwn"/>), in the worker's scratch set. A slaver's slaves
+    /// are no residents (<c>Town::_setMainResident</c> is given the <c>residents</c> templates only, <b>Verified</b>; the original's saves list no
+    /// Outlaw among the <c>factions here</c> of its towns with pens, <b>Observed</b>), nor is a captive split off its squad
+    /// (<see cref="PopulationSystem.SplitOff"/>), so one freed there is not at home and leaves (#4344).
     /// </summary>
     static HashSet<int> HousedSites(World world, int faction)
     {
         var sites = s_housedScratch ??= [];
         sites.Clear();
         foreach (var squad in world.Squads.All)
-            if (squad.Faction == faction && squad.TownOwn) sites.Add(squad.Town);
+        {
+            if (squad.Faction != faction || !squad.TownOwn || squad.SlaveCreated) continue;
+            if (world.Platoons.Find(squad.PlatoonId) is { } p && (p.SlaveCreated || PopulationSystem.SplitOff(p))) continue;
+
+            sites.Add(squad.Town);
+        }
 
         return sites;
     }

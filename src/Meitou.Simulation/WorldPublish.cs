@@ -1055,6 +1055,7 @@ public sealed partial class World
             Controllers = ControllersOf(squad, faction),
             OfflineControllers = OfflineControllersOf(squad, faction),
             OwnerSteppedBack = faction.Roles.OwnerSteppedBack(squad.Id),
+            OwnersOwn = faction.Roles.ControllersOf(squad.Id) is not null && Factions.ClanMembership.IsOwnersOwn(this, faction, squad.Id),
             JoinedWithSeats = joined,
         };
     }

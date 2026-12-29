@@ -415,9 +415,21 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// Whether selecting site <paramref name="site"/> opens its window: a rock's natural site, a building site of the viewer's faction, or one marked
     /// for public use (Meitou's, docs/simulation.md "Public use"). Another clan's private one opens only through its Inventory order, which mutual war
-    /// may refuse (the original's owner test, <c>FUN_1405504a0</c>; #2438).
+    /// may refuse (the original's owner test, <c>FUN_1405504a0</c>; #2438). None rented out to another faction as an inn unit, its landlord's own
+    /// included.
     /// </summary>
-    bool OpensOnSelection(string site) => ProductionSystem.IsNatural(site) || IsPlayerSite(site) || IsPublicUse(site);
+    bool OpensOnSelection(string site) =>
+        !RentedToOther(site) && (ProductionSystem.IsNatural(site) || IsPlayerSite(site) || IsPublicUse(site));
+
+    /// <summary>
+    /// Whether the inspected site <paramref name="site"/> is leased to another faction than the viewer's
+    /// (<see cref="Simulation.WorldSnapshot.InspectedInnRental"/>).
+    /// </summary>
+    bool RentedToOther(string site)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        return snapshot.InspectedInnRental is { Tenant: >= 0 } rental && rental.Site == site && rental.Tenant != snapshot.Viewer.Faction;
+    }
 
     /// <summary>
     /// Whether site <paramref name="site"/> is accessible to the viewer's faction under <see cref="Simulation.Construction.BuildSite.UseAccess"/>.

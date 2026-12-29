@@ -50,13 +50,15 @@ static class LeaveCheck
 
     /// <summary>
     /// Whether <paramref name="player"/> commands <paramref name="squad"/> of its faction, as the server's <see cref="ClanMembership.Commands"/>: a
-    /// squad delegated to members follows them even without its owner; one with no delegate left is its owner's.
+    /// squad delegated to members follows them even without its owner, and its owner too when it is the owner's own; one with no delegate left is its
+    /// owner's.
     /// </summary>
     static bool Commands(SquadView squad, SeatListing player)
     {
         if (squad.Controllers is not { } controllers || controllers.Contains(player.Seat)) return true;
+        if (player.Role != FactionRole.Owner) return false;
 
-        return controllers.Count == 0 && squad.OfflineControllers == 0 && player.Role == FactionRole.Owner;
+        return squad.OwnersOwn || controllers.Count == 0 && squad.OfflineControllers == 0;
     }
 
     /// <summary>

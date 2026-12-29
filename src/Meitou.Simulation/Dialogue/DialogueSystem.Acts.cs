@@ -342,16 +342,19 @@ public sealed partial class DialogueSystem
     /// squad of its faction made where it stands, which takes a copy of the old squad's memory; nothing when it is alone already. The split first
     /// destroys its perma-jobs, so a slave stops obeying its master (job 187, <see cref="Kidnap.ObedientSlave.Disobey"/>): a freed prisoner's "I'm
     /// free..." line leaves it to its own lists. The new squad is made from the old one's template (<c>FUN_1407f4420</c>, <b>Verified</b>). Engine: the
-    /// new NPC squad keeps the old one's home radius, no town, and the AI makes it a fresh mind.
+    /// new NPC squad keeps the old one's home radius, no town, and the AI makes it a fresh mind. A slave of a pen that was taken
+    /// apart gets its own squad too (<see cref="Population.PopulationSystem.OfSplitPen"/>, engine choice): the original keeps a pen's slaves
+    /// together and splits one off here, and saves of older versions hold pens taken apart, whose freed slaves stood there forever (#4344).
     /// </summary>
     internal void Separate(World world, CharacterId who)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(who, out int s) || table.Cold(s) is not { SquadId: >= 0 } c || world.Squads.Find(c.SquadId) is not { } old
-            || old.Members.Count <= 1)
-        {
+        if (!table.TryResolveNext(who, out int s) || table.Cold(s) is not { SquadId: >= 0 } c || world.Squads.Find(c.SquadId) is not { } old)
             return;
-        }
+
+        var population = world.SystemOf<Population.PopulationSystem>();
+        if (old.Members.Count <= 1 && population?.OfSplitPen(world, old) != true) return;
+
         Kidnap.ObedientSlave.Disobey(world, c);
         var at = table.Next[s].Position;
         Squad squad;
@@ -374,6 +377,7 @@ public sealed partial class DialogueSystem
         squad.Members.Add(who);
         if (squad.Leader.IsNone) squad.Leader = who;
         if (!c.IsPlayer) TaskStart.Stand(table, s);
+        population?.RemoveEmptied(world, old);
     }
 
     /// <summary>

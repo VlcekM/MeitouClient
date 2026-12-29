@@ -1335,8 +1335,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// house), or a container that is not locked inside the town. Its id and where the member walks. With <paramref name="owner"/> (a player-faction
     /// character's 243) only stores of that faction; for an <paramref name="animal"/> raw food counts too and a store inside another building is
     /// skipped (the finder's animal tests). A store the storage filters refuse <paramref name="asker"/> is skipped
-    /// (<see cref="Items.IStorageFilter"/>); of the rest, the one of the highest take priority wins (<see cref="Items.IStoragePriority"/>, engine
-    /// API), the nearest among equals.
+    /// (<see cref="Items.IStorageFilter"/>), and with an owner one rented out to another faction (<see cref="Construction.InnRentals"/>); of the rest,
+    /// the one of the highest take priority wins (<see cref="Items.IStoragePriority"/>, engine API), the nearest among equals.
     /// </summary>
     (string Id, Vector2 Spot)? Store(World world, Vector3 at, CampaignTown town, int looter = -1, int owner = -1, bool animal = false,
             RaceData? race = null, CharacterCold? asker = null)
@@ -1389,7 +1389,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         void Consider(string id, Vector3 position)
         {
-            if (asker?.IsUnreachable(id, world.Tick) == true) return;
+            if (asker?.IsUnreachable(id, world.Tick) == true || owner >= 0 && world.Players.InnRentals.IsBlockedFor(id, owner)) return;
 
             var spot = Flat(position);
             float d = Vector2.DistanceSquared(here, spot);
@@ -2477,6 +2477,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         ref var gn = ref table.Next[g];
         if (d.Target is not { } id || StoreInventory(world, id) is not { } store || gc.Inventory is not { } into)
             return End(world, d);
+        if (gc.IsPlayer && world.Players.InnRentals.IsBlockedFor(id, gc.Faction)) return Lost(world, d, g, TargetKey(d));
 
         if (AtStore(world, gn, id))
         {

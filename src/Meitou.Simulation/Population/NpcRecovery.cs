@@ -125,7 +125,8 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// Watch only residents outside twice their home radius. Orders, work and movement restart the wait.
+    /// Watch only residents outside twice their home radius of both the town's centre and their own building, which can stand far outside the town's
+    /// circle (Black Desert City's robotics shop). Orders, work and movement restart the wait.
     /// </summary>
     bool Stranded(World world, int slot, CharacterCold cold, float hours)
     {
@@ -135,7 +136,9 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
         if (world.Squads.Find(cold.SquadId) is not { TownOwn: true, HomeRadius: > 0 } squad || (uint)squad.Town >= (uint)data.Sites.Count) return false;
 
         var at = new Vector2(hot.Position.X, hot.Position.Z);
-        if (Vector2.DistanceSquared(at, squad.HomeCentre) <= 4 * squad.HomeRadius * squad.HomeRadius) return false;
+        float near = 4 * squad.HomeRadius * squad.HomeRadius;
+        if (Vector2.DistanceSquared(at, squad.HomeCentre) <= near) return false;
+        if (Crime.CrimeSystem.HomeOf(squad) is { } home && Vector2.DistanceSquared(at, new Vector2(home.Position.X, home.Position.Z)) <= near) return false;
 
         var state = cold.Recovery ??= new();
         if (state.Stranded < 0 || Vector2.DistanceSquared(at, state.Anchor) > 25)
@@ -147,11 +150,11 @@ internal sealed class NpcRecovery(PopulationSystem population, PopulationData da
         if (world.GameHours - state.Stranded < hours) return true;
 
         var site = data.Sites[squad.Town];
-        var home = population.Place(site, world.Seed, Rng.Key(cold.Id), world.Walkability);
-        if (!world.Walkability.IsWalkable(home.X, home.Y)) return true;
+        var spot = population.Place(site, world.Seed, Rng.Key(cold.Id), world.Walkability);
+        if (!world.Walkability.IsWalkable(spot.X, spot.Y)) return true;
 
         TaskStart.Stand(world.Characters, slot);
-        hot.Position = new Vector3(home.X, world.Walkability.GroundHeight(home.X, home.Y, site.Position.Y), home.Y);
+        hot.Position = new Vector3(spot.X, world.Walkability.GroundHeight(spot.X, spot.Y, site.Position.Y), spot.Y);
         hot.Velocity = Vector3.Zero;
         return false;
     }

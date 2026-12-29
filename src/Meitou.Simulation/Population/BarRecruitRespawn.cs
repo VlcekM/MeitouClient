@@ -27,6 +27,10 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     /// </summary>
     readonly Dictionary<string, bool> _hasUnique = new(StringComparer.Ordinal);
     /// <summary>
+    /// Cached <see cref="IsMercenary"/> by squad template (immutable game data).
+    /// </summary>
+    readonly Dictionary<string, bool> _mercenary = new(StringComparer.Ordinal);
+    /// <summary>
     /// The bar squad templates read so far, by record id (immutable game data).
     /// </summary>
     readonly Dictionary<string, SquadTemplate> _templates = new(StringComparer.Ordinal);
@@ -89,14 +93,15 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
 
     /// <summary>
     /// Stamps unhired generic bar recruits in <paramref name="site"/> on first sight and despawns any that remain unhired and idle after
-    /// <paramref name="despawnHours"/> game hours so their slot opens for replenishment.
+    /// <paramref name="despawnHours"/> game hours so their slot opens for replenishment. One with a player's character near waits, so nobody
+    /// vanishes before a player's eyes or out of a talk.
     /// </summary>
     void DespawnExpired(World world, TownSite site, List<RecordLink> barEntries, double despawnHours)
     {
         Dictionary<string, SquadTemplate>? generic = null;
         foreach (var entry in barEntries)
         {
-            if (data.Db.Find(entry.Id) is not { } record || !IsGenericBarTemplate(record)) continue;
+            if (data.Db.Find(entry.Id) is not { } record || !IsGenericBarTemplate(record) || IsMercenary(record)) continue;
 
             (generic ??= new(StringComparer.Ordinal))[record.StringId] = TemplateOf(record);
         }
@@ -124,6 +129,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
 
                 if (world.GameHours - cold.BarRecruitSince < despawnHours) continue;
                 if (!NpcRedress.Ready(cold) || !cold.Carrying.IsNone) continue;
+                if (PopulationSystem.PlayerNear(world, table.Next[slot].Position, NpcRedress.NearRange)) continue;
 
                 population.DespawnBarRecruit(world, site.Index, squad, id, PlatoonOf(site.Index, squad.Id));
                 despawned++;
@@ -143,6 +149,18 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
         if (template.NumRandomChars > 0 && template.ChooseFrom.Count > 0 && !template.ChooseFrom.Any(e => e.Id == cold.RecordId)) return false;
 
         return CanRecruit(cold.RecordId, squad.TemplateId, isLeader);
+    }
+
+    /// <summary>
+    /// Whether squad template <paramref name="record"/> is a mercenary band: its leader's talk hires the whole squad for a time
+    /// (<see cref="Data.Gameplay.Dialogue.DialogueSet.OffersContract"/>).
+    /// </summary>
+    bool IsMercenary(GameRecord record)
+    {
+        if (_mercenary.TryGetValue(record.StringId, out bool cached)) return cached;
+
+        return _mercenary[record.StringId] = TemplateOf(record).Leader is { } leader
+            && data.Dialogue.SetFor(leader.Id, record.StringId, true, false, false).OffersContract();
     }
 
     /// <summary>

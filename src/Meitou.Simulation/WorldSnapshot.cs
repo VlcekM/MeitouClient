@@ -2333,6 +2333,12 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     public bool OwnerSteppedBack { get; init; }
 
     /// <summary>
+    /// Whether a squad with a control list is the faction owner's own, so it stays in the world while the owner plays, whoever else may control it
+    /// (<see cref="Factions.ClanMembership.IsOwnersOwn"/>); false for one open to all.
+    /// </summary>
+    public bool OwnersOwn { get; init; }
+
+    /// <summary>
     /// Whose each member is (brought on joining, or the faction's from before anyone joined it), in member order. Zero for unclaimed, -1 for the
     /// host's or those of a player without a seat, null when none are claimed.
     /// </summary>
