@@ -314,15 +314,22 @@ public sealed class Blackboard
     public RelaxWithLeader RelaxWithLeader { get; } = new();
 
     /// <summary>
-    /// How many members act out each goal type (the crowding count of the original's <c>TaskInfo</c>), as counted on the last package cadence.
+    /// How many members act out each goal type (the crowding count of the original's <c>TaskInfo</c>), as last counted
+    /// (<see cref="AiSystem.CountCrowd"/>).
     /// </summary>
     public Dictionary<TaskType, int> Crowd { get; } = [];
 
     /// <summary>
-    /// Each member's current goal as the original's <c>TaskInfo</c> entry holds it (character, goal type, goal target), as counted on the last
-    /// package cadence.
+    /// Each member's current goal as the original's <c>TaskInfo</c> entry holds it (character, goal type, goal target), counted with
+    /// <see cref="Crowd"/>.
     /// </summary>
     public List<CrowdEntry> CrowdEntries { get; } = [];
+
+    /// <summary>
+    /// A member took or left a goal whose score falls with the crowd (<see cref="TaskProfile.Crowd"/>) since the last count. Set by the parallel
+    /// think, only ever to true; the serial step of the same tick counts again and clears it (not hashed).
+    /// </summary>
+    internal bool CrowdMoved { get; set; }
 
     /// <summary>
     /// The crowding count of a goal for <paramref name="asker"/> (<c>FUN_140268f30</c>, docs/game/ai-tasks.md "Scoring"): the other members whose
@@ -1261,10 +1268,16 @@ public sealed class AiMind
         set
         {
             if (ReferenceEquals(field, value)) return;
+            if (Squad.Ai is { } board && (Crowds(field) || Crowds(value))) board.CrowdMoved = true;
             field = value;
             PostChanged?.Invoke(ColdColumn.FollowMeDirty);
         }
     }
+
+    /// <summary>
+    /// Whether a goal's score falls with each squad mate on it.
+    /// </summary>
+    static bool Crowds(AiGoal? goal) => goal is not null && TaskProfiles.Of(goal.Task.Type).Crowd != 1;
 
     /// <summary>
     /// The current goal's held score: the type it was scored for and the score its last think gave it after the desire filters' held-score asks
