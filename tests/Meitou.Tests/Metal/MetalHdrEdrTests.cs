@@ -2,8 +2,10 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Post;
 #if MEITOU_METAL
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Metal;
+using Meitou.Game.Rendering.Overlays;
 using SharpMetal.Metal;
 using SharpMetal.ObjectiveCCore;
 #endif
@@ -108,6 +110,42 @@ public class MetalHdrEdrTests
         {
             texture.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="MetalContext.ClearTarget"/> clears a newly allocated lossless-compressed 64×64 <see cref="InternalFormat.Rgba16F"/>
+    /// target before an alpha-blended <see cref="LoadOp.Load"/> <see cref="DebugOverlay"/> draw (without the clear, Apple Silicon compressed
+    /// private <c>RGBA16Float</c> textures start as <c>(NaN, 0, NaN, NaN)</c> and leave only the green channel).
+    /// </summary>
+    [Fact]
+    [Slow]
+    public void ClearTargetPreventsCompressedRgba16FNaNPoisonDuringOverlayBlend()
+    {
+        ObjectiveC.LinkMetal();
+        var device = MTLDevice.CreateSystemDefaultDevice();
+        Assert.SkipWhen(device.NativePtr == IntPtr.Zero, "No Metal GPU device available.");
+
+        var queue = device.NewCommandQueue();
+        using var ctx = new MetalContext(device, queue, MTLPixelFormat.RGBA16Float);
+        using var overlay = DebugOverlay.TryCreate(ctx);
+        Assert.SkipWhen(overlay is null, "No system monospace font available for DebugOverlay.");
+
+        using var target = ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, 64, 64,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "hdr clear target test"));
+
+        ctx.BeginHeadlessFrame();
+        ctx.ClearTarget(target);
+        overlay.Target = target;
+        overlay.Rect(0, 0, 64, 64, new Vector4(0.8f, 0.4f, 0.2f, 1f));
+        overlay.Flush(64, 64);
+        ctx.EndHeadlessFrame();
+
+        byte[] rgba8 = ctx.Readback(target);
+        int center = (32 * 64 + 32) * 4;
+        Assert.True(rgba8[center] > 190, $"Expected R > 190, got {rgba8[center]}");
+        Assert.True(rgba8[center + 1] > 90, $"Expected G > 90, got {rgba8[center + 1]}");
+        Assert.True(rgba8[center + 2] > 40, $"Expected B > 40, got {rgba8[center + 2]}");
+        Assert.Equal(255, rgba8[center + 3]);
     }
 #endif
 }
