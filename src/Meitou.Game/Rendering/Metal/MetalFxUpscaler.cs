@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using SharpMetal.Metal;
 using SharpMetal.MetalFX;
 using SharpMetal.ObjectiveCCore;
+using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Post;
 
 namespace Meitou.Game.Rendering.Metal;
@@ -88,7 +89,7 @@ public sealed class MetalFxUpscaler : IUpscaler
         s.JitterOffsetX = i.JitterPixels.X;
         s.JitterOffsetY = -i.JitterPixels.Y;
         s.PreExposure = 1;
-        s.IsDepthReversed = false;
+        s.IsDepthReversed = DepthConvention.Reversed;
         s.Reset = i.Reset;
         try
         {

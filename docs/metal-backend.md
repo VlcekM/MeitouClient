@@ -611,7 +611,7 @@ context is Vulkan; the reflection pass and Meitou water are seam-neutral. Metal 
 `WorldFrame.Draw` now runs through that interface and owns the shared frame: weather and sky preparation, streaming,
 shadows, the scene host, the post-chain scene effects (fog volumes, shafts, SSAO), particles, the post chain,
 and the finished-picture overlays. Metal's local scene/post loop is gone; its host keeps the title staging, the
-interface and the present. Both backends draw the scene over one depth (Vulkan reversed, Metal conventional:
+interface and the present. Both backends draw the scene over one reversed 32-bit float depth (
 [renderer-native](renderer-native.md) "Depth"); Metal's GI is its own probe path ([render-gi](render-gi.md#metal)). The shared draw runs the reflection pass and low-resolution particles on both backends.
 
 **Combat feedback and deterministic stills (2026-10-22).** `SetUpBlood` takes `IGpuContext`; Metal checks the blood
@@ -996,8 +996,8 @@ other composite passes stay as the options set them. Where the picture is as lar
   `UpscaleShaders.Taa` (into a display-size RGBA16F history pair); the scene projection is jittered with
   `Jitter.Apply` and `PostTaa.Offset` (the phase count follows render/display scale), the depth target is `DepthTarget
   | Sampled`. TAA resets on the first frame, a resize and a camera cut (>5000 units), and MetalFX resets on the same
-  cut. The velocity pass reads the one scene depth through `DepthConvention.Glsl` (conventional on Metal: no
-  `MEITOU_DEPTH_REVERSED` define), the shared `SunMotionTracker`, and flips the depth lookup for top-down targets (`uFlipDepthY`).
+  cut. The velocity pass reads the one scene depth through `DepthConvention.Glsl` (reversed on Metal:
+  `MEITOU_DEPTH_REVERSED` defined), the shared `SunMotionTracker`, and flips the depth lookup for top-down targets (`uFlipDepthY`).
   Weather-particle coverage is written into TAA's motion alpha only (full- and low-resolution particles). MetalFX
   gets no particle coverage: full-size rain/dust in its reactive mask made distant objects shimmer. The grass and
   characters write their own motion through `IWorldPostChain.ObjectMotion`.
@@ -1141,7 +1141,6 @@ screenshot of 1920x1080, `mouse` and `click` answered, 30 fps, and 90 fps with `
   `MetalFxUpscaler` is the temporal scaler at the 0.77/0.67/0.59/0.50/0.40 presets; `MetalFxSpatialUpscaler` covers
   the explicit 0.50/0.40 alternatives. 0.40 is the floor; 0.33 crashed before the first frame on this device and is
   clamped/rejected. Native is the fallback when MetalFX is unavailable. The FSR path stays for Vulkan.
-- **Scene depth**: Metal stays conventional (`MetalContext` sets `DepthConvention.Reversed = false`; its compilers add no
-  `MEITOU_DEPTH_REVERSED`). The chain's edits for the one-depth interface (`MetalPostChain.BeginScene`, `PostTaa`/`PostComposite`
-  without far-depth or clip-convention uniforms) work (**Observed**, 2026-11-15, the owner's macOS build). Going reversed later:
-  `Reversed = true`, the define in `MetalShaders`/`MetalSky`, the chain's depth clears ([renderer-native](renderer-native.md) "Depth").
+- **Scene depth**: Metal uses reversed 32-bit float scene depth matching Vulkan (`DepthConvention.Reversed = true`; `MetalShaders` and
+  `MetalSky` set `DepthReversed = true`, `MetalFxUpscaler` sets `IsDepthReversed = DepthConvention.Reversed`; [renderer-native](renderer-native.md) "Depth").
+  Shadow maps, studio/portrait previews, icons and bakes keep their own conventional depth.

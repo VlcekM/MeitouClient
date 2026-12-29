@@ -4,17 +4,16 @@ using Meitou.Game.Rendering.Gpu;
 namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
-/// The scene depth's convention, in one place (docs/renderer-native.md): clip depth is 0..1 on both backends (no GL mapping), and on
-/// Vulkan the scene depth is reversed (cleared to 0, the near plane at 1, compared with GREATER/GEQUAL, far = the view distance), which
-/// keeps a 32-bit float buffer's precision even from a few units out to the horizon. Metal stays conventional (cleared to 1, near at 0).
+/// The scene depth's convention, in one place (docs/renderer-native.md): clip depth is 0..1 on both backends (no GL mapping), and on both
+/// Vulkan and Metal the scene depth is reversed (cleared to 0, the near plane at 1, compared with GREATER/GEQUAL, far = the view distance),
+/// which keeps a 32-bit float buffer's precision even from a few units out to the horizon.
 /// Only scene targets follow it (the scene, the reflection, the hover mask, the markers and the depths derived from the scene's);
 /// shadow maps, previews, icons and bakes keep their own conventional depth. <see cref="Glsl"/> is the shaders' twin.
 /// </summary>
 public static class DepthConvention
 {
     /// <summary>
-    /// Whether the scene depth is reversed. True by default (this process's backend is Vulkan); only <c>MetalContext</c>'s constructor
-    /// sets it false, in the macOS process. Nothing else may set it.
+    /// Whether the scene depth is reversed. True by default on both Vulkan and Metal.
     /// </summary>
     public static bool Reversed { get; set; } = true;
 

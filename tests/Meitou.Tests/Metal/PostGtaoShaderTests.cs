@@ -20,6 +20,7 @@ public class PostGtaoShaderTests
         UseDiskCache = false,
         UseMemoryCache = false,
         HalfPrecision = false,
+        DepthReversed = true,
     });
 
     /// <summary>
@@ -31,6 +32,7 @@ public class PostGtaoShaderTests
         UseDiskCache = false,
         UseMemoryCache = false,
         HalfPrecision = true,
+        DepthReversed = true,
     });
 
     /// <summary>

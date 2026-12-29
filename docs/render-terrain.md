@@ -293,10 +293,10 @@ Meitou (`TerrainRenderer.Resolve`, `IWorldPostChain.TerrainResolveTargets`: `Pos
   High, paused, zoom 31 and 300): against the patches' second pass, about 100 of 8.3 M pixels differ by more than 3 %. The split's near rectangle
   (`NearScissor`, the scissor of the relief pass and the near program) counts its rows from the top there too: counted from the bottom, a zoomed-out view
   (where the split runs) showed the sky through the near ground, bounded by the march's distance (**Observed**, 20 characters in open desert at (36282, -50663), 10:18, zoom 689; whole at 300 to 2000 after).
-- **Prepass depth** (`TerrainPrepassDepth`; on macOS by default, Metal and MoltenVK alike; `MEITOU_TERRAIN_PREPASS_DEPTH=0` or `1` forces it off or on, for comparing): the
-  prepass's fragment writes its z as the depth too (`gl_FragDepth`), so the resolve's test (the stored depth equal to the z kept in the target) compares one value; that pass
-  gives up its early depth test. **Why**: neither API promises the fragment's z bit-equal to the depth the rasteriser stores, and a pixel where they differ is left out of the
-  resolve, showing the fog colour the scene was cleared to. **Observed** (a player's report from a Mac, v0.24.2, the ground at (-51282, 2573) seen from boom 10, pitch 39, 10:58):
+- **Prepass depth** (`TerrainPrepassDepth`; off by default; `MEITOU_TERRAIN_PREPASS_DEPTH=0` or `1` forces it off or on, for comparing): the resolve compares the stored depth
+  against the prepass's kept z within 2 ULPs (`resolveDepthMatches`, `2.4e-7 * z` under reversed float depth), tolerating 1-ULP rasteriser/fragment rounding differences without
+  writing `gl_FragDepth` so Early-Z and Apple Silicon hardware HSR stay active in the prepass. Setting `MEITOU_TERRAIN_PREPASS_DEPTH=1` restores the explicit `gl_FragDepth` write
+  (which previously defaulted on for macOS to work around 1-ULP near-ground fog pinholes). **Observed** (a player's report from a Mac, v0.24.2, the ground at (-51282, 2573) seen from boom 10, pitch 39, 10:58):
   light dots over the ground, 5.9 % of the pixels brighter than their surroundings, the same cell repeating every 60.7 pixels of the 1440-row picture along both axes;
   on Vulkan (RTX 4070) the same save and camera show none. **Observed** (RTX 4070, Vulkan, that view, displacement off, the relief pass on):
   with the kept z one float step off on one pixel in 31, the same light dots (5.2 % of the pixels, 0.4 % without); with the depth written too, 0.4 %; without that fault the
