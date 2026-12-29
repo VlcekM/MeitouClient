@@ -88,27 +88,42 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
     ]);
 
     /// <summary>
-    /// Creates a headless device explicitly targeting <paramref name="gpu"/>, or returns null when Vulkan cannot initialize.
+    /// Probes whether the runner offers a device matching <paramref name="predicate"/> without enabling
+    /// <see cref="VulkanDeviceOptions.PipelineExecutableProperties"/> so capture-init failures never turn into skips.
     /// </summary>
-    static VulkanDevice? TryCreate(string gpu, bool execProps, bool rayTracing = true, string? cachePath = null)
+    static bool ProbeDevice(string gpu, bool rayTracing, Func<VulkanDevice, bool> predicate)
     {
         try
         {
-            return VulkanDevice.Create(new VulkanDeviceOptions
+            using var probe = VulkanDevice.Create(new VulkanDeviceOptions
             {
                 Validation = null,
                 Gpu = gpu,
                 RayTracing = rayTracing,
-                PipelineExecutableProperties = execProps,
-                PipelineCachePath = cachePath,
+                PipelineExecutableProperties = false,
             });
+            return predicate(probe);
         }
         catch (Exception e) when (e is VulkanException or NoUsableGpuException or DllNotFoundException or EntryPointNotFoundException
             or Silk.NET.Core.Loader.SymbolLoadingException)
         {
-            return null;
+            return false;
         }
     }
+
+    /// <summary>
+    /// Creates a headless device with <see cref="VulkanDeviceOptions.PipelineExecutableProperties"/> enabled; lets initialization failures fail
+    /// the test directly.
+    /// </summary>
+    static VulkanDevice CreateCaptureDevice(string gpu, bool rayTracing = true, string? cachePath = null) =>
+        VulkanDevice.Create(new VulkanDeviceOptions
+        {
+            Validation = null,
+            Gpu = gpu,
+            RayTracing = rayTracing,
+            PipelineExecutableProperties = true,
+            PipelineCachePath = cachePath,
+        });
 
     /// <summary>
     /// Builds representative real compute and native graphics pipelines against <paramref name="ctx"/>.
@@ -154,14 +169,16 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
     [Slow]
     public void Radv_captures_exact_aco_metrics_with_zero_spills_on_hot_shaders()
     {
-        using var device = TryCreate("RADV", execProps: true, rayTracing: true);
-        Assert.SkipWhen(device is null || !device.IsRadv || !device.HasPipelineExecutableProperties,
-            "No RADV device with VK_KHR_pipeline_executable_properties available");
+        bool available = ProbeDevice("RADV", rayTracing: true, d => d.IsRadv && d.OffersPipelineExecutableProperties);
+        Assert.SkipWhen(!available, "No RADV device offering VK_KHR_pipeline_executable_properties available");
 
-        using (var ctx = new GpuContext(device!))
+        using var device = CreateCaptureDevice("RADV", rayTracing: true);
+        Assert.True(device.IsRadv && device.HasPipelineExecutableProperties);
+
+        using (var ctx = new GpuContext(device))
         using (var frame = new NativeFrame(ctx))
         {
-            BuildRepresentativePipelines(ctx, frame, includeRayQuery: device!.HasRayQuery);
+            BuildRepresentativePipelines(ctx, frame, includeRayQuery: device.HasRayQuery);
             var metrics = ctx.Pipelines.ExecutableMetrics;
             Assert.NotNull(metrics);
 
@@ -174,6 +191,7 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
             Assert.Equal(device.HasRayQuery ? 7 : 4, report.Pipelines.Count);
             foreach (var pipeline in report.Pipelines)
             {
+                Assert.False(string.IsNullOrEmpty(pipeline.Variant));
                 Assert.Equal(PipelineExecutableMetrics.MonolithicMode, pipeline.CompilationMode);
                 Assert.NotEmpty(pipeline.Executables);
                 foreach (var exec in pipeline.Executables)
@@ -191,7 +209,7 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
             }
         }
 
-        Assert.True(device!.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", device.ValidationLog));
+        Assert.True(device.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", device.ValidationLog));
     }
 
     /// <summary>
@@ -201,16 +219,18 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
     [Slow]
     public void Pipeline_cache_path_is_isolated_when_executable_properties_enabled()
     {
+        bool available = ProbeDevice("RADV", rayTracing: false, d => d.IsRadv && d.OffersPipelineExecutableProperties);
+        Assert.SkipWhen(!available, "No RADV device offering VK_KHR_pipeline_executable_properties available");
+
         string dir = Path.Combine(Path.GetTempPath(), $"meitou-exec-cache-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
             string missingPath = Path.Combine(dir, "missing-cache.bin");
-            using (var d = TryCreate("RADV", execProps: true, rayTracing: false, cachePath: missingPath))
+            using (var d = CreateCaptureDevice("RADV", rayTracing: false, cachePath: missingPath))
             {
-                Assert.SkipWhen(d is null || !d.IsRadv || !d.HasPipelineExecutableProperties,
-                    "No RADV device with VK_KHR_pipeline_executable_properties available");
-                using var ctx = new GpuContext(d!);
+                Assert.True(d.IsRadv && d.HasPipelineExecutableProperties);
+                using var ctx = new GpuContext(d);
                 var cull = ctx.Shaders.Compute(FoliageShaders.CullCompute, "foliage cull");
                 ctx.Pipelines.Get(new ComputePipelineDesc(cull, "foliage cull"));
             }
@@ -220,11 +240,10 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
             string existingPath = Path.Combine(dir, "existing-cache.bin");
             byte[] sentinel = [.. Enumerable.Range(0, 64).Select(i => (byte)(i ^ 0x5A))];
             File.WriteAllBytes(existingPath, sentinel);
-            using (var d = TryCreate("RADV", execProps: true, rayTracing: false, cachePath: existingPath))
+            using (var d = CreateCaptureDevice("RADV", rayTracing: false, cachePath: existingPath))
             {
-                Assert.SkipWhen(d is null || !d.IsRadv || !d.HasPipelineExecutableProperties,
-                    "No RADV device with VK_KHR_pipeline_executable_properties available");
-                using var ctx = new GpuContext(d!);
+                Assert.True(d.IsRadv && d.HasPipelineExecutableProperties);
+                using var ctx = new GpuContext(d);
                 var cull = ctx.Shaders.Compute(FoliageShaders.CullCompute, "foliage cull");
                 ctx.Pipelines.Get(new ComputePipelineDesc(cull, "foliage cull"));
             }
@@ -244,11 +263,13 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
     [Slow]
     public void Nvidia_preserves_raw_stats_without_populating_aco_metrics()
     {
-        using var device = TryCreate("NVIDIA", execProps: true, rayTracing: false);
-        Assert.SkipWhen(device is null || !device.IsNvidiaDriver || !device.HasPipelineExecutableProperties,
-            "No NVIDIA device with VK_KHR_pipeline_executable_properties available");
+        bool available = ProbeDevice("NVIDIA", rayTracing: false, d => d.IsNvidiaDriver && d.OffersPipelineExecutableProperties);
+        Assert.SkipWhen(!available, "No NVIDIA device offering VK_KHR_pipeline_executable_properties available");
 
-        using var ctx = new GpuContext(device!);
+        using var device = CreateCaptureDevice("NVIDIA", rayTracing: false);
+        Assert.True(device.IsNvidiaDriver && device.HasPipelineExecutableProperties);
+
+        using var ctx = new GpuContext(device);
         var cull = ctx.Shaders.Compute(FoliageShaders.CullCompute, "foliage cull");
         ctx.Pipelines.Get(new ComputePipelineDesc(cull, "foliage cull"));
         var report = ctx.Pipelines.ExecutableMetrics!.Snapshot();
@@ -271,9 +292,11 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
     [Slow]
     public void Llvmpipe_falls_back_cleanly_without_executable_properties()
     {
-        using var device = TryCreate("llvmpipe", execProps: true, rayTracing: false);
-        Assert.SkipWhen(device is null || !device.IsSoftware, "No llvmpipe software device available");
-        Assert.SkipWhen(device!.HasPipelineExecutableProperties, "This llvmpipe build now advertises VK_KHR_pipeline_executable_properties");
+        bool available = ProbeDevice("llvmpipe", rayTracing: false, d => d.IsSoftware && !d.OffersPipelineExecutableProperties);
+        Assert.SkipWhen(!available, "No llvmpipe software device lacking VK_KHR_pipeline_executable_properties available");
+
+        using var device = CreateCaptureDevice("llvmpipe", rayTracing: false);
+        Assert.False(device.HasPipelineExecutableProperties);
 
         using var ctx = new GpuContext(device);
         Assert.Null(ctx.Pipelines.ExecutableMetrics);

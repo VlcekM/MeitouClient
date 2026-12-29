@@ -1,5 +1,7 @@
 using System.Text;
 using Meitou.Game.Rendering.Bench;
+using Meitou.Game.Rendering.Display;
+using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
 
@@ -252,6 +254,222 @@ public sealed class PipelineExecutableMetricsUnitTests
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
+
+    /// <summary>
+    /// Verifies <see cref="PipelineExecutableMetrics.InvalidateSidecar"/> removes stale sidecars and atomic <see cref="PipelineExecutableMetrics.Save"/>
+    /// overwrites cleanly with zero leftover <c>.tmp</c> files.
+    /// </summary>
+    [Fact]
+    public void Sidecar_invalidation_and_atomic_save_leave_no_stale_or_temp_files()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"meitou-exec-atomic-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string benchPath = Path.Combine(dir, "run.json");
+            string sidecar = PipelineExecutableMetrics.SidecarPath(benchPath);
+
+            PipelineExecutableMetrics.InvalidateSidecar(benchPath);
+            Assert.False(File.Exists(sidecar));
+
+            var first = MakeRadvReport("AMD Radeon 610M", "radv Mesa 26.3.3", spilledVgprs: 0, subgroups: 8, latency: 1000);
+            PipelineExecutableMetrics.Save(first, sidecar);
+            Assert.True(File.Exists(sidecar));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+
+            var second = MakeRadvReport("AMD Radeon 610M", "radv Mesa 26.3.3", spilledVgprs: 0, subgroups: 10, latency: 900);
+            PipelineExecutableMetrics.Save(second, sidecar);
+            Assert.Equal(10UL, PipelineExecutableMetrics.Load(sidecar).Pipelines[0].Executables[0].Aco!.SubgroupsPerSimd);
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+
+            PipelineExecutableMetrics.InvalidateSidecar(benchPath);
+            Assert.False(File.Exists(sidecar));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies distinct graphics pipeline state variants sharing the same display label and program keep separate records regardless of
+    /// insertion order and match independently in diffs.
+    /// </summary>
+    [Fact]
+    public void Variant_identity_keeps_distinct_pipelines_sharing_a_label_and_sorts_deterministically()
+    {
+        var baseDesc = new GraphicsPipelineDesc(
+            default,
+            new VertexLayout(new VertexInput(0, InternalFormat.Rgb32F, 12, false)),
+            PrimitiveType.Triangles,
+            new AttachmentFormats(InternalFormat.Rgba16F, InternalFormat.DepthComponent32F),
+            BlendState.Off,
+            DrawState.Rgba,
+            PolygonKind.Fill,
+            AlphaToCoverage: false,
+            DepthClamp: false,
+            "objects");
+        var blendedDesc = baseDesc with { Blend = new BlendState(true, BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha) };
+        string vBase = PipelineExecutableMetrics.GraphicsVariantKey(in baseDesc, fragmentOverride: false);
+        string vBlend = PipelineExecutableMetrics.GraphicsVariantKey(in blendedDesc, fragmentOverride: false);
+        string vOverride = PipelineExecutableMetrics.GraphicsVariantKey(in baseDesc, fragmentOverride: true);
+
+        Assert.NotEqual(vBase, vBlend);
+        Assert.NotEqual(vBase, vOverride);
+        Assert.Equal("sg=auto", PipelineExecutableMetrics.ComputeVariantKey(0));
+        Assert.Equal("sg=32", PipelineExecutableMetrics.ComputeVariantKey(32));
+
+        var recA = MakeRadvRecord("objects", vBase, latency: 100);
+        var recB = MakeRadvRecord("objects", vBlend, latency: 200);
+        var reportForward = new PipelineExecutableReport { DeviceName = "RADV", DriverName = "Mesa", IsRadv = true, Pipelines = [recA, recB] };
+        var reportReverse = new PipelineExecutableReport { DeviceName = "RADV", DriverName = "Mesa", IsRadv = true, Pipelines = [recB, recA] };
+
+        using var sumForward = new StringWriter();
+        PipelineExecutableMetrics.PrintSummary(reportForward, sumForward);
+        string sumText = sumForward.ToString();
+        Assert.Contains($"[{vBase}]", sumText, StringComparison.Ordinal);
+        Assert.Contains($"[{vBlend}]", sumText, StringComparison.Ordinal);
+
+        var recBChanged = MakeRadvRecord("objects", vBlend, latency: 250);
+        var reportChanged = new PipelineExecutableReport { DeviceName = "RADV", DriverName = "Mesa", IsRadv = true, Pipelines = [recA, recBChanged] };
+        using var diffOut = new StringWriter();
+        PipelineExecutableMetrics.PrintDiff(reportForward, reportChanged, diffOut);
+        string diffText = diffOut.ToString();
+        Assert.Contains("1 changed, 1 unchanged, 0 added, 0 removed", diffText, StringComparison.Ordinal);
+        Assert.Contains("200->250", diffText, StringComparison.Ordinal);
+
+        Assert.Equal(
+            reportForward.Pipelines.Select(p => p.Variant).Order(StringComparer.Ordinal),
+            reportReverse.Pipelines.Select(p => p.Variant).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// Verifies non-RADV diffs take the union of executable keys and raw counter names so additions and removals are never silently dropped.
+    /// </summary>
+    [Fact]
+    public void Non_radv_diff_reports_added_removed_and_changed_executables_and_counters()
+    {
+        var reportA = new PipelineExecutableReport
+        {
+            DeviceName = "NVIDIA",
+            DriverName = "620.85.02",
+            IsNvidia = true,
+            Pipelines =
+            [
+                MakeRawRecord("shared", "ComputeBit", [Stat("Register Count", 40), Stat("Old Counter", 7)]),
+                MakeRawRecord("removed-pipe", "ComputeBit", [Stat("Register Count", 32)]),
+            ],
+        };
+        var reportB = new PipelineExecutableReport
+        {
+            DeviceName = "NVIDIA",
+            DriverName = "620.85.02",
+            IsNvidia = true,
+            Pipelines =
+            [
+                MakeRawRecord("shared", "ComputeBit", [Stat("Register Count", 48), Stat("New Counter", 9)]),
+                MakeRawRecord("added-pipe", "ComputeBit", [Stat("Register Count", 64)]),
+            ],
+        };
+
+        using var diffOut = new StringWriter();
+        PipelineExecutableMetrics.PrintDiff(reportA, reportB, diffOut);
+        string text = diffOut.ToString();
+        Assert.Contains("+ added-pipe [CS", text, StringComparison.Ordinal);
+        Assert.Contains("- removed-pipe [CS", text, StringComparison.Ordinal);
+        Assert.Contains("Register Count: 40 -> 48", text, StringComparison.Ordinal);
+        Assert.Contains("-Old Counter=7", text, StringComparison.Ordinal);
+        Assert.Contains("+New Counter=9", text, StringComparison.Ordinal);
+        Assert.Contains("1 changed, 0 unchanged, 1 added, 1 removed", text, StringComparison.Ordinal);
+
+        var disjointA = new PipelineExecutableReport
+        {
+            DeviceName = "NVIDIA", DriverName = "620.85.02", IsNvidia = true,
+            Pipelines = [MakeRawRecord("only-a", "ComputeBit", [Stat("Register Count", 32)])],
+        };
+        var disjointB = new PipelineExecutableReport
+        {
+            DeviceName = "NVIDIA", DriverName = "620.85.02", IsNvidia = true,
+            Pipelines = [MakeRawRecord("only-b", "ComputeBit", [Stat("Register Count", 64)])],
+        };
+        using var disjointOut = new StringWriter();
+        PipelineExecutableMetrics.PrintDiff(disjointA, disjointB, disjointOut);
+        Assert.Contains("0 changed, 0 unchanged, 1 added, 1 removed", disjointOut.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="VulkanDisplay.TryFlushPipelineStats"/> reports file-write failures to stderr without throwing so teardown always runs.
+    /// </summary>
+    [Fact]
+    public void Try_flush_pipeline_stats_handles_unwritable_path_without_throwing()
+    {
+        string existingDir = Path.Combine(Path.GetTempPath(), $"meitou-exec-dir-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(existingDir);
+        try
+        {
+            var report = MakeRadvReport("AMD Radeon 610M", "radv Mesa 26.3.3", spilledVgprs: 0, subgroups: 8, latency: 1000);
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            bool ok = VulkanDisplay.TryFlushPipelineStats(report, existingDir, printSummary: true, stdout, stderr);
+            Assert.False(ok);
+            Assert.Contains("failed to write pipeline stats", stderr.ToString(), StringComparison.Ordinal);
+            Assert.Contains("AMD Radeon 610M", stdout.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(existingDir)) Directory.Delete(existingDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Creates one RADV pipeline record with a chosen variant and latency.
+    /// </summary>
+    static PipelineExecutableRecord MakeRadvRecord(string name, string variant, ulong latency)
+    {
+        var raw = FullRadvRawStats(latency: latency);
+        return new PipelineExecutableRecord
+        {
+            Name = name,
+            Program = name,
+            Kind = "graphics",
+            Variant = variant,
+            CompilationMode = PipelineExecutableMetrics.MonolithicMode,
+            Executables =
+            [
+                new PipelineExecutableEntry
+                {
+                    Stages = "FragmentBit",
+                    Name = "fragment",
+                    SubgroupSize = 64,
+                    Aco = PipelineExecutableMetrics.ParseRadvStats(raw, isRadv: true),
+                    RawStats = raw,
+                },
+            ],
+        };
+    }
+
+    /// <summary>
+    /// Creates one non-RADV pipeline record carrying raw vendor statistics.
+    /// </summary>
+    static PipelineExecutableRecord MakeRawRecord(string name, string stages, List<PipelineRawStatistic> rawStats) => new()
+    {
+        Name = name,
+        Program = name,
+        Kind = "compute",
+        Variant = "sg=auto",
+        CompilationMode = PipelineExecutableMetrics.MonolithicMode,
+        Executables =
+        [
+            new PipelineExecutableEntry
+            {
+                Stages = stages,
+                Name = "CS",
+                SubgroupSize = 32,
+                Aco = null,
+                RawStats = rawStats,
+            },
+        ],
+    };
 
     /// <summary>
     /// Creates a minimal RADV report with one compute executable for diff tests.

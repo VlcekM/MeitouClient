@@ -666,7 +666,8 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
             Console.WriteLine($"pipeline  {label}: compute");
             p = PipelineFactory.CreateCompute(_device, vp.ComputeModule, vp.Layout, vp.RequiredSubgroupSize);
             _compute[desc] = p;
-            _executableMetrics?.Record(p, label, vp.Name, "compute", PipelineExecutableMetrics.MonolithicMode);
+            _executableMetrics?.Record(p, label, vp.Name, "compute", PipelineExecutableMetrics.MonolithicMode,
+                PipelineExecutableMetrics.ComputeVariantKey(vp.RequiredSubgroupSize));
             return new GpuComputePipeline(desc, p.Handle);
         }
     }
@@ -724,7 +725,8 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         var metrics = _executableMetrics is null
             ? null
             : PipelineExecutableMetrics.Capture(_device, handle, Named(d.Name, p.Name), p.Name, "graphics",
-                PipelineExecutableMetrics.MonolithicMode);
+                PipelineExecutableMetrics.MonolithicMode,
+                PipelineExecutableMetrics.GraphicsVariantKey(in d, fragmentOverride: fragment.Handle != 0));
         return (handle, metrics);
     }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -62,6 +63,11 @@ public sealed class PipelineExecutableRecord
     /// Source shader program name.
     /// </summary>
     public string Program { get; set; } = "";
+
+    /// <summary>
+    /// Deterministic state/variant identifier separating distinct pipelines that share the same label and program (empty when unspecified).
+    /// </summary>
+    public string Variant { get; set; } = "";
 
     /// <summary>
     /// Pipeline kind: <c>"graphics"</c> or <c>"compute"</c>.
@@ -338,9 +344,10 @@ public sealed unsafe class PipelineExecutableMetrics
     readonly object _gate = new();
 
     /// <summary>
-    /// Latest captured record per <c>(Kind, Name, Program)</c> so later LTO replacements update in place.
+    /// Latest captured record per <c>(Kind, Name, Program, Variant)</c> so distinct state variants never overwrite each other while later LTO
+    /// replacements update their matching variant in place.
     /// </summary>
-    readonly Dictionary<(string Kind, string Name, string Program), PipelineExecutableRecord> _records = [];
+    readonly Dictionary<(string Kind, string Name, string Program, string Variant), PipelineExecutableRecord> _records = [];
 
     #endregion
 
@@ -384,21 +391,21 @@ public sealed unsafe class PipelineExecutableMetrics
     }
 
     /// <summary>
-    /// Adds or replaces <paramref name="record"/> under its <c>(Kind, Name, Program)</c> key.
+    /// Adds or replaces <paramref name="record"/> under its <c>(Kind, Name, Program, Variant)</c> key.
     /// </summary>
     public void Add(PipelineExecutableRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        lock (_gate) _records[(record.Kind, record.Name, record.Program)] = record;
+        lock (_gate) _records[(record.Kind, record.Name, record.Program, record.Variant)] = record;
     }
 
     /// <summary>
     /// Captures metrics from <paramref name="pipeline"/> and stores the record when supported.
     /// </summary>
     public PipelineExecutableRecord? Record(Pipeline pipeline, string name, string program, string kind,
-        string compilationMode = MonolithicMode)
+        string compilationMode = MonolithicMode, string variant = "")
     {
-        var record = Capture(_device, pipeline, name, program, kind, compilationMode);
+        var record = Capture(_device, pipeline, name, program, kind, compilationMode, variant);
         if (record is not null) Add(record);
         return record;
     }
@@ -415,6 +422,7 @@ public sealed unsafe class PipelineExecutableMetrics
                 .OrderBy(r => r.Kind, StringComparer.Ordinal)
                 .ThenBy(r => r.Name, StringComparer.Ordinal)
                 .ThenBy(r => r.Program, StringComparer.Ordinal)
+                .ThenBy(r => r.Variant, StringComparer.Ordinal)
                 .ToList();
         }
 
@@ -434,11 +442,34 @@ public sealed unsafe class PipelineExecutableMetrics
     #region Vulkan capture and parsing
 
     /// <summary>
+    /// Builds a deterministic, cross-process-stable variant key covering every equality-relevant field of <paramref name="desc"/> plus
+    /// <paramref name="fragmentOverride"/>.
+    /// </summary>
+    internal static string GraphicsVariantKey(in GraphicsPipelineDesc desc, bool fragmentOverride = false)
+    {
+        var t = desc.Targets;
+        var b = desc.Blend;
+        string canonical = string.Create(CultureInfo.InvariantCulture,
+            $"v={desc.Vertex}|topo={desc.Topology}|c={t.Colour}|e1={t.Extra}|e2={t.Extra2}|e3={t.Extra3}|d={t.Depth}|s={t.Samples}" +
+            $"|vrs={t.ShadingRate}|be={b.Enable}|bs={b.Src}|bd={b.Dst}|bc={b.ColourOp}|ba={b.AlphaOp}|bas={b.AlphaSrc}|bad={b.AlphaDst}" +
+            $"|mask={desc.ColourMask}|poly={desc.Polygon}|a2c={desc.AlphaToCoverage}|dc={desc.DepthClamp}|fo={fragmentOverride}");
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)).AsSpan(0, 4)).ToLowerInvariant();
+        string suffix = fragmentOverride ? "/frag-override" : "";
+        return $"{t.Colour}+{t.Depth}/s{t.Samples}{suffix}#{hash}";
+    }
+
+    /// <summary>
+    /// Builds a deterministic variant key for a compute pipeline's required subgroup size.
+    /// </summary>
+    internal static string ComputeVariantKey(uint requiredSubgroupSize) =>
+        requiredSubgroupSize == 0 ? "sg=auto" : string.Create(CultureInfo.InvariantCulture, $"sg={requiredSubgroupSize}");
+
+    /// <summary>
     /// Queries <c>VK_KHR_pipeline_executable_properties</c> for <paramref name="pipeline"/>; returns null when the device lacks the extension or
     /// the handle is empty. Safe to call outside locks.
     /// </summary>
     public static PipelineExecutableRecord? Capture(VulkanDevice device, Pipeline pipeline, string name, string program, string kind,
-        string compilationMode = MonolithicMode)
+        string compilationMode = MonolithicMode, string variant = "")
     {
         var ext = device.PipelineExecutableProperties;
         if (!device.HasPipelineExecutableProperties || ext is null || pipeline.Handle == 0) return null;
@@ -461,6 +492,7 @@ public sealed unsafe class PipelineExecutableMetrics
             Name = name,
             Program = program,
             Kind = kind,
+            Variant = variant,
             CompilationMode = compilationMode,
             Executables = new List<PipelineExecutableEntry>((int)execCount),
         };
@@ -631,7 +663,17 @@ public sealed unsafe class PipelineExecutableMetrics
     public static string SidecarPath(string benchJsonPath) => Path.ChangeExtension(benchJsonPath, null) + ".shaders.json";
 
     /// <summary>
-    /// Saves <paramref name="report"/> as indented JSON, creating parent directories if needed.
+    /// Deletes any stale sidecar file beside <paramref name="benchJsonPath"/> before writing a new benchmark result.
+    /// </summary>
+    public static void InvalidateSidecar(string benchJsonPath)
+    {
+        string sidecar = SidecarPath(benchJsonPath);
+        if (File.Exists(sidecar)) File.Delete(sidecar);
+    }
+
+    /// <summary>
+    /// Saves <paramref name="report"/> atomically as indented JSON (temp file + rename in the destination directory), creating parent directories
+    /// if needed and deleting the temp file on failure.
     /// </summary>
     public static void Save(PipelineExecutableReport report, string path)
     {
@@ -640,7 +682,33 @@ public sealed unsafe class PipelineExecutableMetrics
         string full = Path.GetFullPath(path);
         string? dir = Path.GetDirectoryName(full);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllText(full, JsonSerializer.Serialize(report, JsonOptions));
+
+        string json = JsonSerializer.Serialize(report, JsonOptions);
+        string tmp = $"{full}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, full, overwrite: true);
+        }
+        catch
+        {
+            TryDeleteTemp(tmp);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Best-effort cleanup of an uncommitted temporary report file.
+    /// </summary>
+    static void TryDeleteTemp(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>
@@ -678,14 +746,15 @@ public sealed unsafe class PipelineExecutableMetrics
             .ThenBy(r => r.Label, StringComparer.Ordinal)
             .ToList();
 
-        w.WriteLine($"{"pipeline",-34}{"stage",-9}{"sg",3}{"SGPR",6}{"VGPR(pre)",11}{"LDS",7}{"waves",6}{"sp/scr",9}{"code",8}{"instr",7}{"latency",9}");
+        int col = Math.Max(34, sorted.Max(r => r.Label.Length) + 2);
+        w.WriteLine($"{"pipeline".PadRight(col)}{"stage",-9}{"sg",3}{"SGPR",6}{"VGPR(pre)",11}{"LDS",7}{"waves",6}{"sp/scr",9}{"code",8}{"instr",7}{"latency",9}");
         foreach (var row in sorted)
         {
             var a = row.Aco;
             string vgpr = $"{Num(a.Vgprs)}({Num(a.PreSchedVgprs)})";
             string spillText = $"{a.SpilledSgprs ?? 0}/{a.SpilledVgprs ?? 0}/{a.ScratchSize ?? 0}";
             string mark = a.HasSpills ? " !" : "";
-            w.WriteLine($"{ShortLabel(row.Label, 34),-34}{ShortStage(row.Exec.Stages),-9}{row.Exec.SubgroupSize,3}{Num(a.Sgprs),6}" +
+            w.WriteLine($"{row.Label.PadRight(col)}{ShortStage(row.Exec.Stages),-9}{row.Exec.SubgroupSize,3}{Num(a.Sgprs),6}" +
                 $"{vgpr,11}{Num(a.LdsSize),7}{Num(a.SubgroupsPerSimd),6}{spillText,9}{Num(a.CodeSize),8}{Num(a.Instructions),7}" +
                 $"{Num(a.Latency),9}{mark}");
         }
@@ -710,12 +779,16 @@ public sealed unsafe class PipelineExecutableMetrics
 
         var mapA = IndexExecutables(a);
         var mapB = IndexExecutables(b);
-        var common = mapA.Keys.Where(mapB.ContainsKey).OrderBy(k => k.Name, StringComparer.Ordinal)
-            .ThenBy(k => k.Stages, StringComparer.Ordinal).ToList();
+        var multiVariants = MultiVariantNames(a.Pipelines.Concat(b.Pipelines));
+        var common = mapA.Keys.Where(mapB.ContainsKey)
+            .OrderBy(k => k.Name, StringComparer.Ordinal)
+            .ThenBy(k => k.Variant, StringComparer.Ordinal)
+            .ThenBy(k => k.Stages, StringComparer.Ordinal)
+            .ToList();
         int added = mapB.Keys.Count(k => !mapA.ContainsKey(k));
         int removed = mapA.Keys.Count(k => !mapB.ContainsKey(k));
         int unchanged = 0;
-        var changed = new List<string>();
+        var changed = new List<(string Label, string Stages, AcoExecutableStats A, AcoExecutableStats B)>();
 
         foreach (var key in common)
         {
@@ -723,31 +796,34 @@ public sealed unsafe class PipelineExecutableMetrics
             var sb = mapB[key].Aco;
             if (sa is null || sb is null) continue;
 
-            string? line = FormatRadvDiffLine(key, sa, sb);
-            if (line is null) unchanged++;
-            else changed.Add(line);
+            if (!RadvDiffChanged(sa, sb)) unchanged++;
+            else changed.Add((DisplayLabel(key.Kind, key.Name, key.Variant, multiVariants), key.Stages, sa, sb));
         }
 
         if (changed.Count > 0)
         {
-            w.WriteLine($"{"pipeline",-34}{"stage",-9}{"SGPR",10}{"VGPR",10}{"LDS",10}{"waves",9}{"sp/scr",11}{"code",12}{"latency",14}");
-            foreach (string line in changed) w.WriteLine(line);
+            int col = Math.Max(34, changed.Max(c => c.Label.Length) + 2);
+            w.WriteLine($"{"pipeline".PadRight(col)}{"stage",-9}{"SGPR",10}{"VGPR",10}{"LDS",10}{"waves",9}{"sp/scr",11}{"code",12}{"latency",14}");
+            foreach (var item in changed)
+                w.WriteLine(FormatRadvDiffLine(item.Label, item.Stages, item.A, item.B, col));
         }
 
         w.WriteLine($"shaders   {changed.Count} changed, {unchanged} unchanged, {added} added, {removed} removed");
     }
 
     /// <summary>
-    /// Formats one RADV executable diff line, or returns null when no tracked metric changed.
+    /// Whether any tracked RADV metric differs between <paramref name="a"/> and <paramref name="b"/>.
     /// </summary>
-    static string? FormatRadvDiffLine((string Kind, string Name, string Program, string Stages, string ExecName) key,
-        AcoExecutableStats a, AcoExecutableStats b)
-    {
-        bool any = a.Sgprs != b.Sgprs || a.Vgprs != b.Vgprs || a.LdsSize != b.LdsSize || a.SubgroupsPerSimd != b.SubgroupsPerSimd
-            || a.SpilledSgprs != b.SpilledSgprs || a.SpilledVgprs != b.SpilledVgprs || a.ScratchSize != b.ScratchSize
-            || a.CodeSize != b.CodeSize || a.Latency != b.Latency;
-        if (!any) return null;
+    static bool RadvDiffChanged(AcoExecutableStats a, AcoExecutableStats b) =>
+        a.Sgprs != b.Sgprs || a.Vgprs != b.Vgprs || a.LdsSize != b.LdsSize || a.SubgroupsPerSimd != b.SubgroupsPerSimd
+        || a.SpilledSgprs != b.SpilledSgprs || a.SpilledVgprs != b.SpilledVgprs || a.ScratchSize != b.ScratchSize
+        || a.CodeSize != b.CodeSize || a.Latency != b.Latency;
 
+    /// <summary>
+    /// Formats one RADV executable diff line aligned to <paramref name="labelWidth"/>.
+    /// </summary>
+    static string FormatRadvDiffLine(string label, string stages, AcoExecutableStats a, AcoExecutableStats b, int labelWidth)
+    {
         bool spillUp = (b.SpilledSgprs ?? 0) > (a.SpilledSgprs ?? 0)
             || (b.SpilledVgprs ?? 0) > (a.SpilledVgprs ?? 0)
             || (b.ScratchSize ?? 0) > (a.ScratchSize ?? 0);
@@ -757,7 +833,7 @@ public sealed unsafe class PipelineExecutableMetrics
         if (wavesDown) flags.Append(" ! WAVES-");
 
         string spillText = $"{a.SpilledSgprs ?? 0}/{a.SpilledVgprs ?? 0}->{b.SpilledSgprs ?? 0}/{b.SpilledVgprs ?? 0}";
-        return $"{ShortLabel(key.Name, 34),-34}{ShortStage(key.Stages),-9}{Pair(a.Sgprs, b.Sgprs),10}{Pair(a.Vgprs, b.Vgprs),10}" +
+        return $"{label.PadRight(labelWidth)}{ShortStage(stages),-9}{Pair(a.Sgprs, b.Sgprs),10}{Pair(a.Vgprs, b.Vgprs),10}" +
             $"{Pair(a.LdsSize, b.LdsSize),10}{Pair(a.SubgroupsPerSimd, b.SubgroupsPerSimd),9}{spillText,11}" +
             $"{Pair(a.CodeSize, b.CodeSize),12}{Pair(a.Latency, b.Latency),14}{flags}";
     }
@@ -767,54 +843,109 @@ public sealed unsafe class PipelineExecutableMetrics
     /// </summary>
     static void PrintNonRadvSummary(PipelineExecutableReport report, TextWriter w)
     {
+        var multiVariants = MultiVariantNames(report.Pipelines);
         w.WriteLine("shaders   non-RADV driver: typed ACO metrics omitted; showing raw driver statistics verbatim");
         foreach (var p in report.Pipelines)
         {
+            string label = DisplayLabel(p.Kind, p.Name, p.Variant, multiVariants);
             foreach (var e in p.Executables)
-            {
-                string raw = string.Join(", ", e.RawStats.Select(s => $"{s.Name}={s.Value}"));
-                w.WriteLine($"  {p.Name} [{ShortStage(e.Stages)} sg={e.SubgroupSize}]: {raw}");
-            }
+                w.WriteLine($"  {label} [{ShortStage(e.Stages)} sg={e.SubgroupSize}]: {FormatRawStats(e.RawStats)}");
         }
     }
 
     /// <summary>
-    /// Diff output when at least one side is not RADV (compares raw statistics verbatim by name).
+    /// Diff output when at least one side is not RADV, taking the union of executable keys and raw statistic names so additions and removals are
+    /// reported explicitly alongside value changes.
     /// </summary>
     static void PrintNonRadvDiff(PipelineExecutableReport a, PipelineExecutableReport b, TextWriter w)
     {
         w.WriteLine("shaders   non-RADV driver on one or both sides: comparing raw driver statistics verbatim");
         var mapA = IndexExecutables(a);
         var mapB = IndexExecutables(b);
+        var multiVariants = MultiVariantNames(a.Pipelines.Concat(b.Pipelines));
+        var keys = mapA.Keys.Union(mapB.Keys)
+            .OrderBy(k => k.Name, StringComparer.Ordinal)
+            .ThenBy(k => k.Variant, StringComparer.Ordinal)
+            .ThenBy(k => k.Stages, StringComparer.Ordinal)
+            .ThenBy(k => k.ExecName, StringComparer.Ordinal)
+            .ToList();
         int changed = 0;
-        foreach (var key in mapA.Keys.Where(mapB.ContainsKey).OrderBy(k => k.Name, StringComparer.Ordinal)
-            .ThenBy(k => k.Stages, StringComparer.Ordinal))
+        int unchanged = 0;
+        int added = 0;
+        int removed = 0;
+
+        foreach (var key in keys)
         {
-            var rawA = mapA[key].RawStats.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
-            var rawB = mapB[key].RawStats.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
-            var diffs = rawA.Keys.Where(rawB.ContainsKey)
-                .Where(n => rawA[n] != rawB[n])
-                .Select(n => $"{n}: {rawA[n]} -> {rawB[n]}")
-                .ToList();
-            if (diffs.Count == 0) continue;
+            string label = DisplayLabel(key.Kind, key.Name, key.Variant, multiVariants);
+            bool hasA = mapA.TryGetValue(key, out var execA);
+            bool hasB = mapB.TryGetValue(key, out var execB);
+            if (!hasA)
+            {
+                added++;
+                w.WriteLine($"  + {label} [{ShortStage(key.Stages)} sg={execB!.SubgroupSize}]: {FormatRawStats(execB.RawStats)}");
+                continue;
+            }
+
+            if (!hasB)
+            {
+                removed++;
+                w.WriteLine($"  - {label} [{ShortStage(key.Stages)} sg={execA!.SubgroupSize}]: {FormatRawStats(execA.RawStats)}");
+                continue;
+            }
+
+            var diffs = DiffRawStats(execA!.RawStats, execB!.RawStats);
+            if (diffs.Count == 0)
+            {
+                unchanged++;
+                continue;
+            }
+
             changed++;
-            w.WriteLine($"  {key.Name} [{ShortStage(key.Stages)}]: {string.Join(", ", diffs)}");
+            w.WriteLine($"  {label} [{ShortStage(key.Stages)}]: {string.Join(", ", diffs)}");
         }
 
-        w.WriteLine($"shaders   {changed} executable(s) with raw stat differences");
+        w.WriteLine($"shaders   {changed} changed, {unchanged} unchanged, {added} added, {removed} removed");
     }
+
+    /// <summary>
+    /// Computes per-counter additions, removals and value changes across the union of raw statistic names.
+    /// </summary>
+    static List<string> DiffRawStats(IReadOnlyList<PipelineRawStatistic> statsA, IReadOnlyList<PipelineRawStatistic> statsB)
+    {
+        var rawA = statsA.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
+        var rawB = statsB.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
+        var diffs = new List<string>();
+        foreach (string name in rawA.Keys.Union(rawB.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            bool inA = rawA.TryGetValue(name, out var valA);
+            bool inB = rawB.TryGetValue(name, out var valB);
+            if (!inA) diffs.Add($"+{name}={valB}");
+            else if (!inB) diffs.Add($"-{name}={valA}");
+            else if (valA != valB) diffs.Add($"{name}: {valA} -> {valB}");
+        }
+
+        return diffs;
+    }
+
+    /// <summary>
+    /// Formats a list of raw statistics as comma-separated <c>name=value</c> pairs.
+    /// </summary>
+    static string FormatRawStats(IReadOnlyList<PipelineRawStatistic> stats) =>
+        string.Join(", ", stats.Select(s => $"{s.Name}={s.Value}"));
 
     /// <summary>
     /// Flattens every executable in a RADV report that carries typed ACO metrics.
     /// </summary>
     static List<(string Label, PipelineExecutableEntry Exec, AcoExecutableStats Aco)> FlattenRadv(PipelineExecutableReport report)
     {
+        var multiVariants = MultiVariantNames(report.Pipelines);
         var list = new List<(string, PipelineExecutableEntry, AcoExecutableStats)>();
         foreach (var p in report.Pipelines)
         {
+            string label = DisplayLabel(p.Kind, p.Name, p.Variant, multiVariants);
             foreach (var e in p.Executables)
             {
-                if (e.Aco is { } aco) list.Add((p.Name, e, aco));
+                if (e.Aco is { } aco) list.Add((label, e, aco));
             }
         }
 
@@ -822,19 +953,41 @@ public sealed unsafe class PipelineExecutableMetrics
     }
 
     /// <summary>
-    /// Indexes executables by pipeline and stage identity for cross-report diffing.
+    /// Indexes executables by pipeline, variant and stage identity for cross-report diffing.
     /// </summary>
-    static Dictionary<(string Kind, string Name, string Program, string Stages, string ExecName), PipelineExecutableEntry> IndexExecutables(
-        PipelineExecutableReport report)
+    static Dictionary<(string Kind, string Name, string Program, string Variant, string Stages, string ExecName), PipelineExecutableEntry>
+        IndexExecutables(PipelineExecutableReport report)
     {
-        var map = new Dictionary<(string, string, string, string, string), PipelineExecutableEntry>();
+        var map = new Dictionary<(string, string, string, string, string, string), PipelineExecutableEntry>();
         foreach (var p in report.Pipelines)
         {
-            foreach (var e in p.Executables) map[(p.Kind, p.Name, p.Program, e.Stages, e.Name)] = e;
+            foreach (var e in p.Executables) map[(p.Kind, p.Name, p.Program, p.Variant, e.Stages, e.Name)] = e;
         }
 
         return map;
     }
+
+    /// <summary>
+    /// Finds <c>(Kind, Name)</c> pairs that appear with more than one distinct variant so labels can be disambiguated cleanly.
+    /// </summary>
+    static HashSet<(string Kind, string Name)> MultiVariantNames(IEnumerable<PipelineExecutableRecord> pipelines)
+    {
+        var seen = new Dictionary<(string Kind, string Name), HashSet<string>>();
+        foreach (var p in pipelines)
+        {
+            if (!seen.TryGetValue((p.Kind, p.Name), out var variants))
+                seen[(p.Kind, p.Name)] = variants = new HashSet<string>(StringComparer.Ordinal);
+            variants.Add(p.Variant);
+        }
+
+        return seen.Where(kv => kv.Value.Count > 1).Select(kv => kv.Key).ToHashSet();
+    }
+
+    /// <summary>
+    /// Formats a pipeline display label, appending its variant when multiple variants share the same name.
+    /// </summary>
+    static string DisplayLabel(string kind, string name, string variant, HashSet<(string Kind, string Name)> multiVariants) =>
+        variant.Length > 0 && multiVariants.Contains((kind, name)) ? $"{name} [{variant}]" : name;
 
     /// <summary>
     /// Shortens a Vulkan stage flag string for tabular output.
@@ -849,11 +1002,6 @@ public sealed unsafe class PipelineExecutableMetrics
         "GeometryBit" => "GS",
         _ => stages.Replace("Bit", "", StringComparison.Ordinal),
     };
-
-    /// <summary>
-    /// Truncates long pipeline names to fit summary columns cleanly.
-    /// </summary>
-    static string ShortLabel(string label, int max) => label.Length <= max ? label : label[..(max - 1)] + "…";
 
     /// <summary>
     /// Formats a nullable unsigned metric or <c>"-"</c>.

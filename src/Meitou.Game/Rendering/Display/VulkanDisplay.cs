@@ -125,7 +125,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
             Validation = validation == true,
             SyncValidation = sync,
             GpuValidation = gpu,
-            PipelineCachePath = _capturePipelineStats ? null : PipelineCacheFile(),
+            PipelineCachePath = PipelineCacheFile(),
             PipelineFaultFolder = PipelineFaultFolder(),
             TriangleMeasurements = TriangleMeasurements,
             PipelineExecutableProperties = _capturePipelineStats,
@@ -434,32 +434,56 @@ public sealed unsafe class VulkanDisplay : IDisposable
 
     /// <summary>
     /// Disposes the presenter and the context, waits for the frames in flight, then releases Streamline, NGX, the device and the window; reports the
-    /// validation errors when there were any or the layer was asked for.
+    /// validation errors when there were any or the layer was asked for. Diagnostic shader-stats I/O runs before teardown and never interrupts it.
     /// </summary>
     public void Dispose()
     {
-        if (_capturePipelineStats && Context.Pipelines.ExecutableMetrics is { } metrics)
+        try
         {
-            var report = metrics.Snapshot();
-            if (!string.IsNullOrEmpty(_pipelineStatsEnvPath))
+            if (_capturePipelineStats && Context.Pipelines.ExecutableMetrics is { } metrics)
             {
-                PipelineExecutableMetrics.Save(report, _pipelineStatsEnvPath);
-                Console.WriteLine($"saved     {_pipelineStatsEnvPath} (VK_KHR_pipeline_executable_properties)");
+                TryFlushPipelineStats(metrics.Snapshot(), _pipelineStatsEnvPath, _pipelineStatsEnv && !ShaderStatsReported,
+                    Console.Out, Console.Error);
             }
+        }
+        finally
+        {
+            _presenter?.Dispose();
+            Context.Dispose();
+            Device.Frames.WaitAll();   // what was released after the frames in flight
+            Streamline?.Dispose();
+            Ngx?.Dispose();
+            if (Device.ValidationErrors > 0)
+                Console.WriteLine($"vulkan validation: {Device.ValidationErrors} errors\n{string.Join("\n", Device.ValidationLog.Take(20))}");
+            else if (_validationRequested) Console.WriteLine("vulkan validation: 0 errors");
+            Device.Dispose();
+            Window?.Dispose();
+        }
+    }
 
-            if (_pipelineStatsEnv && !ShaderStatsReported) PipelineExecutableMetrics.PrintSummary(report, Console.Out);
+    /// <summary>
+    /// Writes and/or prints captured pipeline executable metrics without letting file-system errors abort teardown or mask an unwinding exception.
+    /// </summary>
+    internal static bool TryFlushPipelineStats(PipelineExecutableReport report, string? outputPath, bool printSummary, TextWriter stdout,
+        TextWriter stderr)
+    {
+        bool ok = true;
+        if (!string.IsNullOrEmpty(outputPath))
+        {
+            try
+            {
+                PipelineExecutableMetrics.Save(report, outputPath);
+                stdout.WriteLine($"saved     {outputPath} (VK_KHR_pipeline_executable_properties)");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                stderr.WriteLine($"shaders   failed to write pipeline stats to '{outputPath}': {e.Message}");
+                ok = false;
+            }
         }
 
-        _presenter?.Dispose();
-        Context.Dispose();
-        Device.Frames.WaitAll();   // what was released after the frames in flight
-        Streamline?.Dispose();
-        Ngx?.Dispose();
-        if (Device.ValidationErrors > 0)
-            Console.WriteLine($"vulkan validation: {Device.ValidationErrors} errors\n{string.Join("\n", Device.ValidationLog.Take(20))}");
-        else if (_validationRequested) Console.WriteLine("vulkan validation: 0 errors");
-        Device.Dispose();
-        Window?.Dispose();
+        if (printSummary) PipelineExecutableMetrics.PrintSummary(report, stdout);
+        return ok;
     }
 
     /// <summary>

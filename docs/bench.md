@@ -74,11 +74,18 @@ identify subpixel work that draw counts conceal.
 Details: [renderer-native.md](renderer-native.md), [render-shafts.md](render-shafts.md),
 [render-distance-benchmark.md](render-distance-benchmark.md).
 
-`--bench-shader-stats` (or `MEITOU_PIPELINE_STATS=1` / `<file.json>`) captures in-process `VK_KHR_pipeline_executable_properties`
-metrics (`PipelineExecutableMetrics`) as pipelines are created. In `BenchSession` it writes a `<bench-out-stem>.shaders.json` sidecar and
-prints a summary sorted by spills, occupancy, VGPRs and code size without changing `BenchmarkSpec.Fingerprint`, `result.json` or
-`frames.csv`. `--bench-compare a.json b.json` diffs matching `.shaders.json` sidecars when both exist, warning on GPU/driver mismatches and
-flagging spill increases (`! SPILL`) or occupancy drops (`! WAVES-`).
+Shader metrics via `VK_KHR_pipeline_executable_properties` (`PipelineExecutableMetrics`) have three separate capture modes, all preserving
+`BenchmarkSpec.Fingerprint`, `result.json` and `frames.csv`:
+- `--bench-shader-stats` (with `--bench-frames`): deletes any prior `<bench-out-stem>.shaders.json` sidecar before saving the new benchmark
+  result, prints a summary sorted by spills, occupancy, VGPRs and code size, and atomically publishes `<bench-out-stem>.shaders.json` for
+  `--bench-compare`.
+- `MEITOU_PIPELINE_STATS=1`: captures metrics in any Vulkan run and prints a summary on `VulkanDisplay.Dispose()`; writes no sidecar.
+- `MEITOU_PIPELINE_STATS=<file.json>`: captures metrics in any Vulkan run, atomically writes JSON to `<file.json>`, and prints a summary on
+  `VulkanDisplay.Dispose()`; does not write the automatic `<bench-out-stem>.shaders.json` sidecar.
+
+`--bench-compare a.json b.json` diffs matching `.shaders.json` sidecars when both exist, warning on GPU/driver mismatches, matching pipelines
+by deterministic state variant as well as label, reporting added/removed executables and counters across the union on non-RADV drivers, and
+flagging spill increases (`! SPILL`) or occupancy drops (`! WAVES-`) on RADV.
 - **Verified** (RADV Mesa 26.3.3, `AMD Radeon 610M`, `PipelineExecutableMetricsTests`): captures 26 exact `uint64` ACO stats per executable:
   `Driver pipeline hash`, `SGPRs`, `VGPRs`, `Pre-Sched SGPRs`, `Pre-Sched VGPRs`, `Spilled SGPRs`, `Spilled VGPRs`, `Code size`,
   `LDS size` (bytes/workgroup), `Scratch size` (bytes/subgroup), `Subgroups per SIMD`, `Combined inputs`, `Combined outputs`, `Hash` (CRC32),

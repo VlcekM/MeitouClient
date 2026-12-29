@@ -518,6 +518,7 @@ sealed class BenchSession
                 Path.ChangeExtension(outFile, null), Frame);
         }
 
+        PipelineExecutableMetrics.InvalidateSidecar(outFile);
         result.Print(Console.Out);
         result.Save(outFile);
         Console.WriteLine($"saved     {outFile}");

@@ -717,6 +717,11 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool HasPipelineStatistics { get; private set; }
     /// <summary>
+    /// The device offers <c>VK_KHR_pipeline_executable_properties</c>, whether or not <see cref="VulkanDeviceOptions.PipelineExecutableProperties"/>
+    /// asked for it.
+    /// </summary>
+    public bool OffersPipelineExecutableProperties { get; private set; }
+    /// <summary>
     /// VK_KHR_pipeline_executable_properties is on (<see cref="VulkanDeviceOptions.PipelineExecutableProperties"/> and the device has it).
     /// </summary>
     public bool HasPipelineExecutableProperties { get; private set; }
@@ -1635,7 +1640,8 @@ public sealed unsafe class VulkanDevice : IDisposable
         bool extVid = have.Contains("VK_EXT_vertex_input_dynamic_state");
         bool extPush = have.Contains("VK_KHR_push_descriptor");
         bool extBary = have.Contains("VK_KHR_fragment_shader_barycentric");
-        bool extExecProps = _options.PipelineExecutableProperties && have.Contains("VK_KHR_pipeline_executable_properties");
+        OffersPipelineExecutableProperties = have.Contains("VK_KHR_pipeline_executable_properties");
+        bool extExecProps = _options.PipelineExecutableProperties && OffersPipelineExecutableProperties;
         OffersRayQuery = have.Contains("VK_KHR_acceleration_structure") && have.Contains("VK_KHR_ray_query")
             && have.Contains("VK_KHR_deferred_host_operations");
         bool extRay = _options.RayTracing && OffersRayQuery;
