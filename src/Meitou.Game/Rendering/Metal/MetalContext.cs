@@ -40,15 +40,19 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         }
 
         fragment float4 present_fragment(float4 position [[position]], constant float4& target [[buffer(1)]],
-            texture2d<float> source, sampler source_sampler)
+            constant float4& hdr [[buffer(2)]], texture2d<float> source, sampler source_sampler)
         {
             // No flip: the engine's GL-style shaders land right side up in the backbuffer on Metal (the NDC points up as GL's
             // does), so row for row is the picture (the Vulkan path's blit flips instead - its backbuffer is upside down).
             // Divide by the drawable, not the source: on a scaled display the drawable is larger than the framebuffer the
             // scene and HUD are drawn into, and dividing by the source there showed only its top-left part. The target is the
             // picture's rectangle in the drawable (x, y, width, height): the whole drawable, or a letterboxed part of it.
+            // In HDR (Extended Linear sRGB) the backbuffer holds gamma-2.2 values up to uHdrPeak and UI in [0..1]; decode
+            // gamma 2.2 into linear light and scale SDR reference white by hdr.y (paperScale).
             float2 uv = (position.xy - target.xy) / target.zw;
-            return source.sample(source_sampler, uv);
+            float4 c = source.sample(source_sampler, uv);
+            if (hdr.x > 0.5) return float4(pow(max(c.rgb, 0.0), float3(2.2)) * hdr.y, 1.0);
+            return c;
         }
         """;
 
@@ -133,9 +137,9 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// </summary>
     readonly MTLCommandQueue _queue;
     /// <summary>
-    /// The drawable's pixel format (the present pipeline's colour attachment).
+    /// The drawable's pixel format (the present pipeline's colour attachment), updated when HDR toggles.
     /// </summary>
-    readonly MTLPixelFormat _presentFormat;
+    MTLPixelFormat _presentFormat;
     /// <summary>
     /// The largest MSAA sample count the device supports (from the constructor's probe).
     /// </summary>
@@ -1325,16 +1329,48 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     }
 
     /// <summary>
+    /// Whether the display is presenting HDR (Extended Linear sRGB).
+    /// </summary>
+    bool HdrActive => _display?.HdrActive ?? false;
+
+    /// <summary>
+    /// The pixel format for <see cref="_backbuffer"/> and <see cref="_picture"/>: RGBA16F in HDR to hold highlights above 1, else RGBA8.
+    /// </summary>
+    InternalFormat BackbufferFormat => HdrActive ? InternalFormat.Rgba16F : InternalFormat.Rgba8;
+
+    /// <summary>
+    /// Linear SDR reference-white scale passed to the HDR present pass (1.0 matches macOS system SDR white; manual paper white scales by
+    /// <c>HdrPaperNits / 200</c>). Set each frame by the host.
+    /// </summary>
+    public float HdrPaperScale { get; set; } = 1f;
+
+    /// <summary>
+    /// Rebuilds the present pipeline when the display layer's pixel format changed (SDR ↔ HDR). Call outside a frame after <see cref="Finish"/>.
+    /// </summary>
+    public void SyncPresentFormat()
+    {
+        if (_display is null) return;
+
+        var format = _display.Layer.PixelFormat;
+        if (format == _presentFormat) return;
+
+        _presentFormat = format;
+        _presentPipeline.Dispose();
+        _presentPipeline = MakePresentPipeline();
+    }
+
+    /// <summary>
     /// The backbuffer at the window's size, the scene's depth and GI albedo at the render size, and the picture when it is stretched (re-made when
     /// either changed).
     /// </summary>
     void EnsureTargets(int width, int height)
     {
-        if (_backbuffer is not { } target || target.Desc.Width != width || target.Desc.Height != height)
+        var format = BackbufferFormat;
+        if (_backbuffer is not { } target || target.Desc.Width != width || target.Desc.Height != height || target.Desc.Format != format)
         {
-            Console.WriteLine($"metal     backbuffer {width}x{height}");
+            Console.WriteLine($"metal     backbuffer {width}x{height} ({format})");
             _backbuffer?.Dispose();
-            _backbuffer = CreateTexture(new TextureDesc(InternalFormat.Rgba8, width, height,
+            _backbuffer = CreateTexture(new TextureDesc(format, width, height,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "backbuffer"));
         }
 
@@ -1370,11 +1406,12 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             return;
         }
 
-        if (_picture is { } current && current.Desc.Width == SceneWidth && current.Desc.Height == SceneHeight) return;
+        var format = BackbufferFormat;
+        if (_picture is { } current && current.Desc.Width == SceneWidth && current.Desc.Height == SceneHeight && current.Desc.Format == format) return;
 
-        Console.WriteLine($"metal     picture {SceneWidth}x{SceneHeight} stretched to {width}x{height}");
+        Console.WriteLine($"metal     picture {SceneWidth}x{SceneHeight} ({format}) stretched to {width}x{height}");
         _picture?.Dispose();
-        _picture = CreateTexture(new TextureDesc(InternalFormat.Rgba8, SceneWidth, SceneHeight,
+        _picture = CreateTexture(new TextureDesc(format, SceneWidth, SceneHeight,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "picture"));
     }
 
@@ -1583,6 +1620,8 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         encoder.SetViewport(new MTLViewport { originX = x, originY = y, width = width, height = height, znear = 0, zfar = 1 });
         var target = stackalloc float[4] { x, y, width, height };
         encoder.SetFragmentBytes((nint)target, 16, 1);
+        var hdr = stackalloc float[4] { HdrActive ? 1f : 0f, HdrPaperScale, 0f, 0f };
+        encoder.SetFragmentBytes((nint)hdr, 16, 2);
         encoder.DrawPrimitives(MTLPrimitiveType.Triangle, 0, 3);
         encoder.EndEncoding();
     }
@@ -2223,9 +2262,18 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
 
     /// <summary>
     /// A texture's level 0 as RGBA bytes, read back through a blit (a texture is not CPU-mappable, even in shared storage): the
-    /// display's and tests' picture check. Rows in the texture's own order.
+    /// display's and tests' picture check. Rows in the texture's own order; an RGBA16F HDR target is clamped to [0, 1] and quantized to 8-bit UNORM.
     /// </summary>
-    public byte[] Readback(GpuTexture texture) => Readback(texture, 4);
+    public byte[] Readback(GpuTexture texture)
+    {
+        if (texture.Desc.Format == InternalFormat.Rgba16F)
+        {
+            byte[] raw = Readback(texture, 8);
+            return Rendering.Frame.FramebufferCapture.ConvertHalfRgba(MemoryMarshal.Cast<byte, Half>(raw));
+        }
+
+        return Readback(texture, 4);
+    }
 
     /// <summary>
     /// Closes the frame's autorelease pool and releases the blit and clear pipelines, every retired and deferred resource, the bindless table,

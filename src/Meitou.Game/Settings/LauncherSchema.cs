@@ -569,7 +569,7 @@ static class LauncherSchema
                 Step = 1, Suffix = " fps", OffBelow = 1, OffText = "Unlimited",
             },
             .. (!OperatingSystem.IsMacOS() ? FrameGenerationSettings(defaults) : []),
-            .. (!OperatingSystem.IsMacOS() ? HdrSettings(defaults) : []),
+            .. HdrSettings(defaults),
             new()
             {
                 Key = Key(nameof(UserConfig.TickAhead)), Kind = SettingKind.Slider, Name = "World tick alongside drawing",

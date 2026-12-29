@@ -179,6 +179,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _runFullScreen;
 
     /// <summary>
+    /// Live HDR output tracking: what the run wants (CLI override until the user toggles <see cref="UserConfig.Hdr"/>) and the last config value seen.
+    /// </summary>
+    bool _hdrWanted, _hdrConfigSeen;
+
+    /// <summary>
     /// A headless run's frame limit unless <c>--fps-limit</c> gives one, as the Vulkan loop's.
     /// </summary>
     const int HeadlessFpsLimit = 30;
@@ -302,11 +307,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _savedVSync = _display.VSync;
 
         _runFullScreen = StartsFullScreen();
+        _hdrConfigSeen = host.Config.Hdr;
+        _hdrWanted = !_headless && (host.GameOptions.Hdr ?? host.Config.Hdr);
         if (_headless) ShowNothing();
         else
         {
             _windowFocused = !host.WorldOptions.Background;
             _display.MacWindow.Show(host.WorldOptions.Background, _runFullScreen);
+            if (_hdrWanted)
+            {
+                _display.RefreshEdrHeadroom(force: true);
+                if (_display.WantHdrActive(true)) _display.ApplyHdr(true);
+            }
         }
         WindowKeepAlive.Use(KeepWindowAlive);
         if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null && !_headless) _display.MacWindow.LoadProgress = LoadFraction;
@@ -3182,6 +3194,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         // A live resize can leave the window without pixels for a moment: wait for the next frame instead of spinning
         // the main thread (the window would stop responding to its own resize).
+        FollowHdrMode();
         bool began = _ctx.BeginFrame();
         if (!began)
         {
@@ -3197,6 +3210,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         host.AgentChannel.FrameDrawn();
         (_shotFrame, host.ScreenshotRequested) = (host.ScreenshotRequested, false);
+        ApplyHdrTone();
         _bench.FrameBegun();
         if (!_bench.Active) host.DebugMenu.Profiler?.BeginFrame();   // the play benchmark runs the stage clock itself
         SettleBeforeDraw();
@@ -3265,6 +3279,47 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_headless) return double.PositiveInfinity;
 
         return _bench.Active ? BackgroundPacing.BenchmarkPresentPeriod(_display.MacWindow.InBackground, _display.MacWindow.RefreshRate) : 0;
+    }
+
+    /// <summary>
+    /// Follows the HDR output setting and the screen's EDR headroom between frames, switching the Metal layer between SDR and Extended Linear sRGB
+    /// without a restart.
+    /// </summary>
+    void FollowHdrMode()
+    {
+        bool configChanged = host.Config.Hdr != _hdrConfigSeen;
+        if (configChanged)
+        {
+            _hdrConfigSeen = host.Config.Hdr;
+            _hdrWanted = !_headless && host.Config.Hdr;
+        }
+
+        if (_headless) return;
+
+        _display.RefreshEdrHeadroom(force: configChanged);
+        bool targetHdr = _display.WantHdrActive(_hdrWanted);
+        if (targetHdr == _display.HdrActive) return;
+
+        _ctx.Finish();
+        _display.ApplyHdr(targetHdr);
+        _ctx.SyncPresentFormat();
+    }
+
+    /// <summary>
+    /// Sets this frame's composite highlight ceiling and present white scale for EDR output; player screenshots keep the SDR composite.
+    /// </summary>
+    void ApplyHdrTone()
+    {
+        if (!_display.HdrActive)
+        {
+            _postChain.Options.HdrPeak = 0f;
+            _ctx.HdrPaperScale = 1f;
+            return;
+        }
+
+        var (hdrPeak, paperScale) = PostOptions.EdrToneFor(_display.EdrHeadroom, host.Config.HdrPeakNits, host.Config.HdrPaperNits);
+        _postChain.Options.HdrPeak = _shotFrame ? 0f : hdrPeak;
+        _ctx.HdrPaperScale = paperScale;
     }
 
     /// <summary>
@@ -4189,10 +4244,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     GpuTexture SnapshotWorld(GpuTexture source)
     {
-        if (_worldSnapshot is not { } snap || snap.Desc.Width != source.Desc.Width || snap.Desc.Height != source.Desc.Height)
+        if (_worldSnapshot is not { } snap || snap.Desc.Width != source.Desc.Width || snap.Desc.Height != source.Desc.Height
+            || snap.Desc.Format != source.Desc.Format)
         {
             _worldSnapshot?.Dispose();
-            _worldSnapshot = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, source.Desc.Width, source.Desc.Height,
+            _worldSnapshot = _ctx.CreateTexture(new TextureDesc(source.Desc.Format, source.Desc.Width, source.Desc.Height,
                 Use: TextureUse.TransferDst | TextureUse.Sampled, Name: "world snapshot"));
         }
 

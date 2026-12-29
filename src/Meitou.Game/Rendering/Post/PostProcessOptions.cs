@@ -438,6 +438,23 @@ public sealed class PostOptions
     public static float HdrPeakFor(float peakNits, float paperNits) => MathF.Pow(MathF.Max(peakNits / paperNits, 1), 1 / 2.2f);
 
     /// <summary>
+    /// The composite's <see cref="HdrPeak"/> and the present pass's linear SDR white scale for macOS Extended Linear sRGB (where 1.0 is the
+    /// system's SDR white and <paramref name="headroom"/> is the screen's live EDR ceiling).
+    /// </summary>
+    internal static (float HdrPeak, float PaperScale) EdrToneFor(float headroom, float peakNits, float paperNits)
+    {
+        float liveHeadroom = MathF.Max(headroom, 1f);
+        bool manualPaper = paperNits >= Host.UserConfig.HdrPaperAuto;
+        float effectivePaper = manualPaper ? paperNits : 200f;
+        float paperScale = manualPaper ? Math.Clamp(paperNits / 200f, 0.25f, liveHeadroom) : 1f;
+        float maxRatio = MathF.Max(liveHeadroom / paperScale, 1f);
+        float requestedRatio = MathF.Max(peakNits / effectivePaper, 1f);
+        float ratio = MathF.Min(maxRatio, requestedRatio);
+        float hdrPeak = ratio > 1.001f ? MathF.Pow(ratio, 1f / 2.2f) : 0f;
+        return (hdrPeak, paperScale);
+    }
+
+    /// <summary>
     /// The Meitou <c>vignette</c> switch (docs/render-post.md "Vignette and film grain"), off by default even in the Meitou look; photo mode's
     /// Look tab sets this same switch.
     /// </summary>

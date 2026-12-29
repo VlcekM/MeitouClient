@@ -1132,6 +1132,12 @@ and at 182 with the pacing, a window in front and full screen at 185; at High fu
 full-screen run that had lost the direct scan-out sat at 16.7 ms a frame through its lighter half. Two drawables instead of three also lift the
 cap (161 fps at Low) but left 46 to 71 frames over 33 ms a run at High against 1 to 3.
 
+### HDR output (EDR)
+
+Native macOS HDR uses Extended Dynamic Range on `CAMetalLayer` (`MetalDisplay.ApplyHdr`): when `HDR output` (`--hdr` or `UserConfig.Hdr`) is enabled outside `--headless` and `NSWindow.screen` reports `maximumPotentialExtendedDynamicRangeColorComponentValue > 1.0`, the layer switches after `MetalContext.Finish()` to `RGBA16Float`, `wantsExtendedDynamicRangeContent = true`, and CoreGraphics `kCGColorSpaceExtendedLinearSRGB` (falling back cleanly to SDR `BGRA8Unorm` on SDR displays or `--headless`). Live headroom (`maximumExtendedDynamicRangeColorComponentValue`) is polled at ~1 Hz so display-brightness changes and dragging the window between XDR and SDR screens are followed without restarting.
+
+`PostComposite` binds `uHdrPeak` and switches `_ldr`, `_ldrFxaa`, and mod picture passes to `Rgba16F` when `HdrPeak > 1`. `MetalContext` allocates `_backbuffer` and `_picture` as `Rgba16F` storing gamma-2.2 values (`[0..uHdrPeak]` for the world, `[0..1]` for overlays blended directly on the backbuffer with no extra UI pass); `PresentMsl` decodes `pow(max(c.rgb, 0.0), 2.2) * paperScale` into Extended Linear sRGB (`PostOptions.EdrToneFor`, clamping the highlight ceiling to the live EDR headroom and placing Automatic paper white at `1.0`). Player screenshots zero `HdrPeak` for the SDR composite, `MetalGameLoop.SnapshotWorld` matches `source.Desc.Format`, and `MetalContext.Readback` converts `Rgba16F` via `FramebufferCapture.ConvertHalfRgba`.
+
 ### Headless
 
 `--headless` on Metal is the game loop with its window never shown: the window is made hidden and sized so that its picture is `--size` in pixels

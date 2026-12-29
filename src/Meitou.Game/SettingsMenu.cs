@@ -1499,8 +1499,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             result.Add(new("Frame generation", FrameGenerationHint(), Choice: new(() => FrameGenerationChoices, () => (int)Config.FrameGenerationMethod,
                 i => Config.FrameGenerationMethod = (FrameGenerationMethod)i), Raw: "frameGeneration"));
-            AddHdrRows(result);
         }
+
+        AddHdrRows(result);
 
         result.RemoveAll(e => !ShownNow(e));
         result = [.. result.OrderBy(e => RowOrder(e.Raw ?? ""))];

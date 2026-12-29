@@ -58,7 +58,7 @@ sealed class PostComposite : IDisposable
     /// The composite program's uniforms.
     /// </summary>
     readonly UniformHandle _exposure, _useAo, _dither, _auto, _tone, _toneMix, _toneCurve, _grade, _saturation, _contrast, _gradeCurve, _night,
-        _balance, _sceneSize;
+        _balance, _sceneSize, _hdrPeak;
     /// <summary>
     /// The composite program's fire light: its sampler, whether there is any and the jitter it was drawn with.
     /// </summary>
@@ -297,6 +297,7 @@ sealed class PostComposite : IDisposable
         _night = c.Uniform("uNight");
         _balance = c.Uniform("uBalance");
         _sceneSize = c.Uniform("uSceneSize");
+        _hdrPeak = c.Uniform("uHdrPeak");
         (_filterR, _filterG, _filterB, _filterContrast) = (c.Uniform("uFilterR"), c.Uniform("uFilterG"), c.Uniform("uFilterB"),
             c.Uniform("uFilterContrast"));
         (_vignette, _grain) = (c.Uniform("uVignette"), c.Uniform("uGrain"));
@@ -412,12 +413,14 @@ sealed class PostComposite : IDisposable
     {
         EnsureDisplay(target.Desc.Width, target.Desc.Height);
         MakeTargets(o, temporal);
+        bool hdr = o.HdrPeak > 1;
+        var pictureFormat = hdr ? InternalFormat.Rgba16F : InternalFormat.Rgba8;
         var view = new PostPassView(inputs.HaveScene ? depth : null, null, inputs.Eye, inputs.View, inputs.FieldOfView, inputs.Aspect,
-            inputs.Near, inputs.Far, inputs.HaveScene, Hdr: false);
+            inputs.Near, inputs.Far, inputs.HaveScene, Hdr: hdr);
         scene = RunScenePasses(cmd, scene, o, view);
         RunLuminance(cmd, scene);
         RunAdaptation(cmd, band, shade, PostProcess.Rate(o));
-        if (BeginModPasses(PostStage.Picture, o, view, target.Desc.Width, target.Desc.Height, InternalFormat.Rgba8) == 0)
+        if (BeginModPasses(PostStage.Picture, o, view, target.Desc.Width, target.Desc.Height, pictureFormat) == 0)
         {
             DrawPicture(cmd, scene, depth, target, o, inputs, temporal);
             return;
@@ -542,6 +545,7 @@ sealed class PostComposite : IDisposable
         p.Set(_night, Math.Clamp(o.NightGradeAmount, 0, 1));
         p.Set(_balance, o.Balance);
         p.Set(_sceneSize, 0f, 0f);
+        p.Set(_hdrPeak, o.HdrPeak);
         SetFireLight(p);
         SetLook(p, o, haveScene, compositeTarget);
         Fullscreen(cmd, _composite, compositeTarget, compositeTarget.Desc.Width, compositeTarget.Desc.Height);
@@ -1155,17 +1159,26 @@ sealed class PostComposite : IDisposable
         }
         if (_displayWidth <= 0 || _displayHeight <= 0) return;
 
+        // The pictures between the composite and the target carry the highlights in HDR output.
+        var ldrFormat = o.HdrPeak > 1 ? InternalFormat.Rgba16F : InternalFormat.Rgba8;
+        if ((_ldr is not null && _ldr.Desc.Format != ldrFormat) || (_ldrFxaa is not null && _ldrFxaa.Desc.Format != ldrFormat))
+        {
+            _ldr?.Dispose();
+            _ldrFxaa?.Dispose();
+            _ldr = _ldrFxaa = null;
+        }
+
         // LDR and FXAA targets only exist when the composite actually needs them: a temporal upscaler bypasses both, and SMAA is not allocated
         // unless it is the selected anti-aliasing path. This keeps MetalFX from carrying ~60 MiB of never-bound display-size textures.
         bool wantLdr = o.HeatHaze || (!temporal && (o.Fxaa || o.Smaa));
         if (wantLdr && _ldr is null)
         {
-            _ldr = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, _displayWidth, _displayHeight,
+            _ldr = _ctx.CreateTexture(new TextureDesc(ldrFormat, _displayWidth, _displayHeight,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ldr"));
         }
         if (wantLdr && !temporal && (o.Fxaa || o.Smaa) && _ldrFxaa is null)
         {
-            _ldrFxaa = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, _displayWidth, _displayHeight,
+            _ldrFxaa = _ctx.CreateTexture(new TextureDesc(ldrFormat, _displayWidth, _displayHeight,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ldr fxaa"));
         }
         if (!temporal && o.Smaa) _smaaLookup.Ensure();
