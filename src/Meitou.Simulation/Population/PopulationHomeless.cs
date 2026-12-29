@@ -879,10 +879,11 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// A town's patrol waypoint (<c>Town::getPositionOutsideTownGates(200)</c>): the first of its gate set (<c>is gateway</c>), in list order, that
-    /// is a gate with a door (not a ruin) outside the town walls (gate code 0, or unknown) or another wall with <c>interior</c> references, moved
-    /// <see cref="TownExit.Offset"/> on as <see cref="TownExit"/> moves it; the town's position when there is none (<see cref="TownExit.Of(World,
-    /// PopulationData, IGateRegions?, CampaignTown, Dictionary{string, Meitou.Data.GameRecord?})"/>: a placed town's or one a player built).
+    /// A town's patrol waypoint (Town vfunc <c>0x38</c>): the first of its gate set (<c>is gateway</c>), in list order, that is a gate with a door
+    /// (not a ruin) outside the town walls (gate code 0, or unknown) or another wall with <c>interior</c> references, moved
+    /// <see cref="TownExit.Offset"/> on as <see cref="TownExit"/> moves it; the town's position when none is; without gates past the door at the
+    /// town's centre (<see cref="TownExit.Of(World, PopulationData, IGateRegions?, CampaignTown, Dictionary{string, Meitou.Data.GameRecord?})"/>: a
+    /// placed town's or one a player built).
     /// </summary>
     Vector2 OutsideTown(World world, CampaignTown town)
     {
