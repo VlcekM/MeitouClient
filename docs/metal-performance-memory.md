@@ -240,6 +240,12 @@ showed no buildings or trees. With the releases: 0.46 GB after the same moves, a
 - At safe points only (loading screen, return/teleport): set
   `GCSettings.LargeObjectHeapCompactionMode = CompactOnce` before a forced compacting collection; test
   `DOTNET_GCConserveMemory` / `DOTNET_GCRetainVM` in Release.
+- Start loading finishes under the opaque loading screen (`MetalStartFinish`): waits for `WorldGpu.BuildingEffects` and
+  `WorldLamps.LoadingTask`, hands building effects to `ParticleRenderer` so texture decodes start early, settles the
+  start view's objects, foliage and characters inside loading frames, then runs `WorldFrame.FinishLoading` (GPU drain,
+  one LOH-compacting Gen2 collection and `GCLatencyMode.SustainedLowLatency`, matching Vulkan) and seeds the 60 s
+  `TrimManagedHeap` cooldown. `TrimManagedHeap` never compacts while `LoadingScreen.Exiting` is true, so the fade-out
+  reveal into play cannot take a stop-the-world LOH compaction.
 - Keep the upstream pooled-buffer changes, but distinguish their lower allocation/GC-pause benefit from peak RSS.
 - Avoid per-frame managed allocations in the Metal host; they add GC pressure without showing in the FPS average.
 

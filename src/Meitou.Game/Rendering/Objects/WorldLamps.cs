@@ -71,6 +71,11 @@ internal sealed class WorldLamps : IDisposable
     readonly Task<WorldLight[]> _loading;
 
     /// <summary>
+    /// The background task reading the world's lamps, so loading completion can wait on it under the loading screen.
+    /// </summary>
+    internal Task LoadingTask => _loading;
+
+    /// <summary>
     /// The lamps binned each frame: the world's (once loaded), and the list with the placed buildings' (rebuilt when they change).
     /// </summary>
     WorldLight[]? _world, _lamps;

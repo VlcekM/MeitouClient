@@ -265,6 +265,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.AgentChannel.InitControl();
 
         PrepareStills();
+        if (!MetalStartFinish.Run(host, _ctx, _window, _worldGpu, _objects, _foliage, _characters, _still,
+                OpenSettleFrame, CloseSettleFrame, MarkStartTrimmed))
+            return 0;
         EndStartLoading();
         RunLoop();
 
@@ -340,6 +343,24 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (!_settleFrameOpen) Thread.Sleep(5);
         }
         _waitFrameStamp = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Closes the loading frame <see cref="OpenSettleFrame"/> opened, if it is still open.
+    /// </summary>
+    void CloseSettleFrame()
+    {
+        if (_settleFrameOpen) host.Loader.CloseLoadingFrame();
+        _settleFrameOpen = false;
+    }
+
+    /// <summary>
+    /// Seeds the idle-trim timer after the post-load compaction so <see cref="TrimManagedHeap"/> waits a full cooldown once the loop starts.
+    /// </summary>
+    void MarkStartTrimmed()
+    {
+        _lastManagedTrim = 0;
+        _streamingIdleSince = 0;
     }
 
     /// <summary>
@@ -3986,7 +4007,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // larger one. Only where a loading screen or a menu covers the pause; in play a background collection, which does not move live arrays.
         // Neither the heap's size (it counts the garbage gen2 holds) nor a background collection's survivors (they count what was allocated while
         // it ran) tells the live data, so no size makes the pause worth it in play.
-        bool compact = host.TitleScreen.TitleVisible || _settings?.Modal == true || host.Transitions.ActiveSceneLoad is not null || host.Loader.Screen?.Exiting == true;
+        bool compact = host.TitleScreen.TitleVisible || _settings?.Modal == true || host.Transitions.ActiveSceneLoad is not null;
         if (compact)
         {
             GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
