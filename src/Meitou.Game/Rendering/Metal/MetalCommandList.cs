@@ -163,6 +163,17 @@ public sealed class MetalCommandList : IGpuCommandList
     readonly float[] _fragmentSamplerBias = new float[64];
 
     /// <summary>
+    /// The bindless fragment LOD bias last pushed to <see cref="MslTranslator.LodBiasBinding"/> on the current render encoder, and whether it has
+    /// been bound yet.
+    /// </summary>
+    float _fragmentLodBias;
+
+    /// <summary>
+    /// See <see cref="_fragmentLodBias"/>.
+    /// </summary>
+    bool _fragmentLodBiasSet;
+
+    /// <summary>
     /// Made by the context (the frame's) or an upload batch (its own command buffer, its blit shared).
     /// </summary>
     internal MetalCommandList(MetalContext ctx, string name, MTLCommandBuffer command, MTLBlitCommandEncoder? sharedBlit = null)
@@ -285,6 +296,7 @@ public sealed class MetalCommandList : IGpuCommandList
         Array.Clear(_fragmentTextureState);
         Array.Clear(_fragmentSamplerState);
         Array.Clear(_fragmentSamplerBias);
+        _fragmentLodBiasSet = false;
         _pushSent.Clear();
     }
 
@@ -882,6 +894,20 @@ public sealed class MetalCommandList : IGpuCommandList
                 BindVertexBuffer(MslTranslator.TableBinding, vertex, 0);
             if (_ctx.BindlessTable.BufferFor(backend.FragmentTable, slot) is { } fragment)
                 BindFragmentBuffer(MslTranslator.TableBinding, fragment, 0);
+
+            // Push the upscaler's bindless LOD bias once per render encoder (or when it changes): later pipelines in the same segment
+            // share this bindless bind without calling BindBindlessTable again, and slot 29 is reserved solely for LodBiasBinding.
+            float bias = _ctx.LodBias;
+            if (!CacheEncoderState || !_fragmentLodBiasSet || _fragmentLodBias != bias)
+            {
+                unsafe
+                {
+                    var values = stackalloc float[2] { bias, MathF.Pow(2f, bias) };
+                    _render.SetFragmentBytes((nint)values, 8, MslTranslator.LodBiasBinding);
+                }
+
+                (_fragmentLodBias, _fragmentLodBiasSet) = (bias, true);
+            }
         }
 
         var bindless = _ctx.BindlessTable;

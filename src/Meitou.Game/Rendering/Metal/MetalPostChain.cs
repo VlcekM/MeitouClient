@@ -1016,6 +1016,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         _composite.Draw(cmd, resolved, _ctx.Depth, target, Options, AutoExposure ?? (0f, 0f), Inputs, temporal: !_noTaa(),
             shade: ShadeExposure);
         _ctx.EndNative(cmd);
+        _ctx.LodBias = 0f;
     }
 
     /// <summary>
