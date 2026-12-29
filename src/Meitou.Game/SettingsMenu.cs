@@ -931,7 +931,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (label is "VSync" or "Full screen" or MetalUseUpscalingSlider or MetalPresetSlider or MetalRenderScaleSlider or MetalRenderResolutionSlider
                 or MetalRetinaResolutionSlider or MetalUiResolutionSlider
             || WorldFrame.UpscalerSliders.Contains(label)
-            || label is WorldFrame.DlssPresetSlider or WorldFrame.FsrVersionSlider or WorldFrame.SmaaQualitySlider
+            || label is WorldFrame.DlssPresetSlider or WorldFrame.FsrVersionSlider or WorldFrame.Fsr4VariantSlider or WorldFrame.SmaaQualitySlider
             || label == WorldFrame.FilteringSlider
             || label is WorldFrame.TextureQualitySlider or WorldFrame.CharacterTextureQualitySlider
                 or WorldFrame.TerrainTextureQualitySlider or WorldFrame.ObjectTextureQualitySlider) return "Display";
