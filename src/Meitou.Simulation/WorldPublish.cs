@@ -575,7 +575,7 @@ public sealed partial class World
             EmptiedHousesRevision = Fixtures.EmptiedRevision,
             GroundItems = GroundItems.Published(),
             GroundItemsRevision = GroundItems.Revision,
-            Doors = Fixtures.PublishedDoors(),
+            Doors = Fixtures.PublishedDoors(this),
             Containers = _slowContainers.Of(this, () => Fixtures.ContainerSpots),
             TheftContainers = _theftContainers.Of(this),
             Beds = Fixtures.BedSpots,

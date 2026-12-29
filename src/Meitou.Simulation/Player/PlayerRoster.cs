@@ -523,16 +523,38 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
-    /// Whether faction <paramref name="actorFaction"/> may enter <paramref name="site"/> under <see cref="BuildSite.EntryAccess"/>.
+    /// Whether the locked <paramref name="door"/> of another faction lets <paramref name="faction"/> through, shutting and locking again behind it:
+    /// an inn tenant (<see cref="Construction.InnRentals.MayPassDoor"/>), or one the owner lets into the building (<see cref="LetIn"/>).
     /// </summary>
-    internal bool MayEnterSite(int actorFaction, Construction.BuildSite site)
-    {
-        if (actorFaction == site.Owner) return true;
-        if (site.EntryAccess == Data.Gameplay.AccessTier.Private) return false;
-        if (site.EntryAccess == Data.Gameplay.AccessTier.Public) return true;
+    internal bool MayPassDoor(World world, Locks.Fixture door, int faction) =>
+        InnRentals.MayPassDoor(world, door, faction) || LetIn(world, door.Building, faction);
 
-        return Relations is { } rel && rel.AllowsAccess(site.EntryAccess, actorFaction, site.Owner);
+    /// <summary>
+    /// Whether <paramref name="faction"/> may walk into and out of the locked <paramref name="building"/> of another faction: a tenant in it, or one
+    /// its owner lets in (<see cref="LetIn"/>).
+    /// </summary>
+    internal bool EntersLocked(World world, string building, int faction) =>
+        InnRentals.HasTenantInBuilding(world, building, faction) || LetIn(world, building, faction);
+
+    /// <summary>
+    /// Whether the entry tier the owner chose for <paramref name="building"/> (<see cref="EntryTierOf"/>) names <paramref name="faction"/>: Ally or
+    /// Coalition. A public building's lock holds for everyone, and a frozen owner's (<see cref="OfflineProtection.Frozen"/>) lets no ally in.
+    /// </summary>
+    bool LetIn(World world, string building, int faction)
+    {
+        int owner = world.Fixtures.DoorOwner(building);
+        if (faction < 0 || owner == faction || !IsPlayed(owner) || Relations is not { } rel || world.Offline.Frozen(owner)) return false;
+
+        var tier = EntryTierOf(world, building);
+        return tier is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition && rel.AllowsAccess(tier.Value, faction, owner);
     }
+
+    /// <summary>
+    /// The one way to read whom the owner of <paramref name="building"/> lets in, never <see cref="Construction.BuildSite.EntryAccess"/> alone: a
+    /// built one's own tier, else a town building's (<see cref="Locks.FixtureRegistry.AccessOf"/>; null: none set).
+    /// </summary>
+    internal Data.Gameplay.AccessTier? EntryTierOf(World world, string building) =>
+        world.Buildings.Find(building)?.EntryAccess ?? world.Fixtures.AccessOf(building);
 
     /// <summary>
     /// Whether faction <paramref name="actorFaction"/> may repair a building, door or gate owned by <paramref name="ownerFaction"/>: its own, or

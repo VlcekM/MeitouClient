@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Game.Building;
@@ -564,14 +565,27 @@ sealed class FurnitureUse(PlayerInterface player)
 
     /// <summary>
     /// The pointer over a door: <c>spanner</c> for a broken one (<c>FUN_1407fc6e0</c>), <c>lock</c> for the player's own locked one, <c>lockpick</c>
-    /// for another faction's, else <c>door</c>.
+    /// for another faction's, else <c>door</c>, also for a locked one that lets the viewer through (<see cref="DoorLetsIn"/>, engine).
     /// </summary>
     internal string DoorPointer((DoorPick Door, bool Locked) pick) =>
-        DoorBroken(pick.Door) ? "spanner" : !pick.Locked ? "door" : pick.Door.Owner == player.Viewer.Faction ? "lock" : "lockpick";
+        DoorBroken(pick.Door) ? "spanner" : !pick.Locked || DoorLetsIn(pick.Door) ? "door" : pick.Door.Owner == player.Viewer.Faction ? "lock" : "lockpick";
+
+    /// <summary>
+    /// Whether <paramref name="door"/> is another faction's locked door whose owner lets the viewer's faction in: the entry tier Ally or Coalition
+    /// (<see cref="Meitou.Simulation.Locks.DoorView.Entry"/>; the simulation's rule is <c>PlayerRoster.MayPassDoor</c>).
+    /// </summary>
+    internal bool DoorLetsIn(DoorPick door)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        return door.Owner != player.Viewer.Faction
+            && snapshot.Doors.GetValueOrDefault((door.Building, door.Door)).Entry is (AccessTier.Ally or AccessTier.Coalition) and { } tier
+            && DiplomacySection.AllowsAccess(snapshot, tier, door.Owner);
+    }
 
     /// <summary>
     /// A right press on a door (true, with a selection): another faction's locked door opens its context menu
-    /// (<see cref="ContextMenuWindow.DoorVerbs"/>) at once unless Shift is held (<c>FUN_140800250</c>, <b>Verified</b>); any other door, released
+    /// (<see cref="ContextMenuWindow.DoorVerbs"/>) at once unless Shift is held (<c>FUN_140800250</c>, <b>Verified</b>) or it lets the viewer in
+    /// (<see cref="DoorLetsIn"/>, engine); any other door, released
     /// quickly, gives the door order, where Alt picks another faction's locked lock, held, the menu (titled "Door": the door's own name is not
     /// published, engine choice).
     /// </summary>
@@ -580,7 +594,7 @@ sealed class FurnitureUse(PlayerInterface player)
         if (player.SelectedIds().Count == 0 || PickDoor(p) is not { } pick) return false;
 
         if (!player.InventoryWindows.PressShift && pick.Locked && !DoorBroken(pick.Door) && pick.Door.Owner != player.Viewer.Faction
-            && player.ContextMenuWindow.Menu(Loc.Tr("Door"), p, player.ContextMenuWindow.DoorVerbs(pick)) is { } now)
+            && !DoorLetsIn(pick.Door) && player.ContextMenuWindow.Menu(Loc.Tr("Door"), p, player.ContextMenuWindow.DoorVerbs(pick)) is { } now)
         {
             player.ContextMenuWindow.OpenMenu = now;
             return true;

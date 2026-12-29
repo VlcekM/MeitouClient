@@ -855,7 +855,7 @@ public sealed partial class FixtureRegistry
     /// The doors of the player's buildings and every other door that is not plainly closed, unlocked and whole (open, moving, locked, set to lock,
     /// broken or damaged), for the snapshot; a new dictionary only when one of them changed.
     /// </summary>
-    internal IReadOnlyDictionary<(string Building, int Door), DoorView> PublishedDoors()
+    internal IReadOnlyDictionary<(string Building, int Door), DoorView> PublishedDoors(World world)
     {
         _doorList ??= [.. _all.Where(f => f.Kind == FixtureKind.Door)];
         ulong key = 0x446F6F72 ^ (ulong)_doorList.Count;
@@ -865,7 +865,7 @@ public sealed partial class FixtureRegistry
             if (f.Kind != FixtureKind.Door || !Shown(f)) continue;
             key = Rng.Mix(key ^ (ulong)i) ^ BitConverter.SingleToUInt32Bits(f.OpenAmount) ^ ((ulong)f.Motion << 32)
                     ^ (f.Lock is { EffectivelyLocked: true } ? 1UL << 40 : 0) ^ (f.WantsLock ? 1UL << 41 : 0) ^ (f.DoorBroken ? 1UL << 42 : 0)
-                    ^ (Damaged(f) ? 1UL << 43 : 0);
+                    ^ (Damaged(f) ? 1UL << 43 : 0) ^ (EntryOf(world, f) is { } tier ? (ulong)(tier + 1) << 44 : 0);
         }
 
         if (key == _publishedDoorsKey) return _publishedDoors;
@@ -875,7 +875,10 @@ public sealed partial class FixtureRegistry
             if (Shown(f))
             {
                 doorViews[(f.Building, f.DoorIndex)] = new DoorView(f.OpenAmount, f.Motion, f.Lock is { EffectivelyLocked: true }, f.WantsLock,
-                        f.DoorBroken, DoorSpotOf(f)?.Centre ?? f.Position, f.RecordId, f.Lock?.Level ?? 0, Damaged(f));
+                        f.DoorBroken, DoorSpotOf(f)?.Centre ?? f.Position, f.RecordId, f.Lock?.Level ?? 0, Damaged(f))
+                {
+                    Entry = EntryOf(world, f),
+                };
             }
         }
 
@@ -884,6 +887,11 @@ public sealed partial class FixtureRegistry
 
         static bool Shown(Fixture f) => f.Site < 0 || f.OpenAmount > 0 || f.Motion != DoorMotion.Closed || f.WantsLock || f.DoorBroken
                 || f.Lock is { EffectivelyLocked: true } || Damaged(f);
+
+        static Data.Gameplay.AccessTier? EntryOf(World world, Fixture f) =>
+            f.Lock is { EffectivelyLocked: true } && world.Players.IsPlayed(f.Owner) && !world.Offline.Frozen(f.Owner)
+                ? world.Players.EntryTierOf(world, f.Building)
+                : null;
 
         // Below its whole progress and not broken: a bash blow, or a repair not yet finished (#1571).
         static bool Damaged(Fixture f) => !f.DoorBroken && f.DoorProgress < 1;
@@ -2970,11 +2978,11 @@ public sealed partial class FixtureRegistry
     public bool Reachable(World world, Fixture f, int faction) => !ClosedTo(world, f.Building, faction) && !WalksFail(world, f, faction);
 
     /// <summary>
-    /// Whether <paramref name="building"/> is shut (<see cref="IsShut"/>) by doors that <paramref name="faction"/> neither owns nor may use as a
-    /// tenant in it.
+    /// Whether <paramref name="building"/> is shut (<see cref="IsShut"/>) by doors that <paramref name="faction"/> neither owns nor may pass
+    /// (<see cref="Player.PlayerRoster.EntersLocked"/>).
     /// </summary>
     bool ClosedTo(World world, string building, int faction) =>
-        IsShut(building) && DoorOwner(building) != faction && !world.Players.InnRentals.HasTenantInBuilding(world, building, faction);
+        IsShut(building) && DoorOwner(building) != faction && !world.Players.EntersLocked(world, building, faction);
 
     /// <summary>
     /// Whether a walk of <paramref name="faction"/> to the fixture is known to fail now (<see cref="MarkUnreachable"/>).

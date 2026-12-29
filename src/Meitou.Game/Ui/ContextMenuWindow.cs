@@ -1106,7 +1106,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
     /// <summary>
     /// A door (the original's door branch): unlocked, the player's own gets Lock (77), every one Open (72) or Close (73); locked, the player's Unlock
-    /// (140), another faction's Pick Lock (76). Lock and Unlock are task orders on this one door
+    /// (140), another faction's Pick Lock (76), and first Open when it lets the viewer in (<see cref="FurnitureUse.DoorLetsIn"/>, engine). Lock and Unlock are task orders on this one door
     /// (<see cref="Meitou.Simulation.Locks.DoorLockOrder"/>: the nearest selected character walks there and works 3.3 s); the panel's buttons toggle
     /// the building. A locked one also has Use Tools, Use Strength and Smash (285, 286, 226: <see cref="Meitou.Simulation.Locks.ForceLockOrder"/>).
     /// The player's broken door has Repair (95) alone; a damaged one Repair first, then the rest.
@@ -1151,6 +1151,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
                 verbs.Add(("Unlock", () => player.Say(new DoorLockOrder([], door.Id, false) { Tick = player.Session.CommandTick })));
             else
             {
+                if (player.Furniture.DoorLetsIn(door))
+                    verbs.Add(("Open", () => player.Say(new DoorOrder([], door.Id) { Tick = player.Session.CommandTick })));
+
                 int level = player.Session.CurrentSnapshot.Doors.GetValueOrDefault((door.Building, door.Door)).Level;
                 verbs.Add((PickLockCaption(door.Position, level, true),
                     () => player.Say(new DoorOrder([], door.Id, true) { Tick = player.Session.CommandTick })));

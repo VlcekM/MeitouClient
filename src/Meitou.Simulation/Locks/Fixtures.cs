@@ -217,8 +217,8 @@ public enum DoorMotion : byte
 }
 
 /// <summary>
-/// What becomes of a door opened for somebody who only passes it, a visitor leaving a frozen base or an inn tenant, once they are through
-/// (<see cref="CloseBehindDoors"/>). Engine choice, not in the original.
+/// What becomes of a door opened for somebody who only passes it, a visitor leaving a frozen base, an inn tenant or an ally the owner lets in, once
+/// they are through (<see cref="CloseBehindDoors"/>). Engine choice, not in the original.
 /// </summary>
 public enum ShutBehind : byte
 {
@@ -743,6 +743,12 @@ public sealed class Fixture
 public readonly record struct DoorView(float Open, DoorMotion Motion, bool Locked, bool WantsLock, bool Broken = false, Vector3 Position = default,
         string Record = "", int Level = 0, bool Damaged = false)
 {
+    /// <summary>
+    /// For a locked door of a played faction, whom the owner lets into its building (<see cref="Player.PlayerRoster.EntryTierOf"/>): the menu of
+    /// one it names has Open beside Pick Lock. Null for any other door.
+    /// </summary>
+    public Data.Gameplay.AccessTier? Entry { get; init; }
+
     /// <summary>
     /// The signature before <c>Damaged</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>

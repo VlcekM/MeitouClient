@@ -3055,12 +3055,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> lies in a building the character is not in whose locked doors are not its own to unlock
+    /// Whether <paramref name="at"/> lies in a building the character is not in whose locked doors are neither its own to unlock nor let it through
     /// (<see cref="Locks.LockSystem.WayThrough"/>).
     /// </summary>
     static bool LockedOut(World world, int slot, Vector3 at) =>
         DestinationAccess.BuildingAt(world, at) is { } inside && inside != world.Sight.LocationBuildingOf(slot) && world.Fixtures.IsShut(inside)
-        && world.SystemOf<Locks.LockSystem>()?.WayThrough(world, slot, inside) != Locks.LockSystem.DoorWayKind.Unlock;
+        && (world.SystemOf<Locks.LockSystem>()?.WayThrough(world, slot, inside) is not { } way || !Locks.LockSystem.Admits(way));
 
     /// <summary>
     /// The goal's own act-out by its behaviour (docs/game/ai-tasks.md): the task it maps to, the walk to its spot and what it does there.

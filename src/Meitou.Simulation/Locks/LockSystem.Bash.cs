@@ -519,7 +519,16 @@ public sealed partial class LockSystem
         /// 285 Cutting lock: the lock cut through with a tool, then the door opened (on the way in).
         /// </summary>
         Cut,
+        /// <summary>
+        /// Another faction's door that lets it through (<see cref="Player.PlayerRoster.MayPassDoor"/>): opened, shut and locked again behind it.
+        /// </summary>
+        Pass,
     }
+
+    /// <summary>
+    /// Whether the way <paramref name="kind"/> needs no break-in: the walker's own door, or one that lets it through.
+    /// </summary>
+    internal static bool Admits(DoorWayKind kind) => kind is DoorWayKind.Unlock or DoorWayKind.Pass;
 
     /// <summary>
     /// <see cref="CharacterCold.BashTime"/> of a walker sent through its door that has not walked to it yet.
@@ -531,6 +540,7 @@ public sealed partial class LockSystem
     /// out of the building it stands in (<see cref="WayOut"/>), else into it (<see cref="WayIn"/>, through <paramref name="door"/>, else its main
     /// door). <paramref name="order"/>: the walk is a player's order being planned (<see cref="Restricted"/>). None for a member of an AI-run
     /// squad living in an outpost on a walk of the AI's, through a building of the player's (<see cref="SquadAutonomy.KeepsPlayerLocks"/>).
+    /// One the door lets through (<see cref="Player.PlayerRoster.MayPassDoor"/>) works no lock (engine choice).
     /// </summary>
     internal DoorWayKind WayThrough(World world, int s, string building, Fixture? door = null, bool order = false)
     {
@@ -542,9 +552,12 @@ public sealed partial class LockSystem
         if (!order && SquadAutonomy.KeepsPlayerLocks(c) && world.Fixtures.OwnedByHuman(world, building))
             return DoorWayKind.None;
 
+        door ??= MainDoor(world, building);
+        if (door is not null && world.Players.MayPassDoor(world, door, c.Faction)) return DoorWayKind.Pass;
+
         if (world.Sight.BuildingOf(s) == building) return WayOut(world, c, building, at);
 
-        return WayIn(world, c, building, at, door ?? MainDoor(world, building), order);
+        return WayIn(world, c, building, at, door, order);
     }
 
     /// <summary>
@@ -620,7 +633,7 @@ public sealed partial class LockSystem
         if (world.Sight.BuildingOf(s) is not { } building || !IsShutTo(world, c, building) || world.Sight.Covers(building, to.X, to.Y))
             return true;
 
-        return c.IsImprisoned || world.Players.InnRentals.HasTenantInBuilding(world, building, c.Faction)
+        return c.IsImprisoned || world.Players.EntersLocked(world, building, c.Faction)
             || WayThrough(world, s, building) != DoorWayKind.None;
     }
 
@@ -637,7 +650,7 @@ public sealed partial class LockSystem
         string building = world.Sight.PlaceKey(place);
         var c = world.Characters.Cold(s)!;
         if (building == world.Sight.BuildingOf(s) || !IsShutTo(world, c, building)) return true;
-        if (world.Players.InnRentals.HasTenantInBuilding(world, building, c.Faction)) return true;
+        if (world.Players.EntersLocked(world, building, c.Faction)) return true;
         return WayThrough(world, s, building, order: true) != DoorWayKind.None;
     }
 
@@ -740,6 +753,7 @@ public sealed partial class LockSystem
             DoorWayKind.Bash => inside ? TaskType.BashDoorHere : TaskType.BashDoor,
             DoorWayKind.Pick => TaskType.PickLock,
             DoorWayKind.Cut => TaskType.CutLock,
+            DoorWayKind.Pass => TaskType.OpenDoor,
             _ => TaskType.None,
         };
     }
@@ -805,6 +819,11 @@ public sealed partial class LockSystem
                 break;
             case DoorWayKind.Cut:
                 CutOnTheWay(world, s, c, door);
+                break;
+            case DoorWayKind.Pass:
+                LetThrough(world, door, s);
+                OpenBy(world, door, c.Faction);
+                WalkOn(world.Characters, s, c);
                 break;
             default:
                 FailDoorWay(world, s, c);

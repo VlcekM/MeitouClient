@@ -346,7 +346,9 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   through a locked door (no unlock, bash, pick or cut) and stops there; 60 still gives it the way out of a building it stands in.
   **Observed** (headless, vanilla Sho-Battai, 30,000 ticks): before, the UC town racists' boss on patrol worked the shut shop 43.11:16's lock
   from outside at night for 1,900 ticks, was booked for Burglary and the garrison fought his squad; after, no such booking or fight. **Observed** (headless, #885 save and a fresh Mourn): before, a Tech Hunter patroller unlocked Mourn's Ancient Lab gate, which then stood open, and the Great White Gorillo fought the guards and left; after, the gate
-  stayed locked for 40,000 ticks. Unlike the patroller, 157 Static town guard (and 38 / 268) has a way in: its `31` atNode comes from 31 Staying close, whose list B
+  stayed locked for 40,000 ticks. A locked door or gate of a player's that is open to the walker's faction (its `AccessTier`,
+  [simulation](../simulation.md)) is a way in and out like an own one (engine choice: the original has one player's faction): the walker opens it
+  and it locks again behind (`LockSystem.Admits`, `CloseBehindDoors`). Unlike the patroller, 157 Static town guard (and 38 / 268) has a way in: its `31` atNode comes from 31 Staying close, whose list B
   has 59 (**Verified**, row table), so a guard whose drawn post is inside a locked building works its way in like any NPC (#1313). A picker or cutter puts a weapon in
   hand away first ([weapon away](#lockpicking-task_picklock-76-task_picklock_shackles-201)). An NPC's planned goal whose destination is behind
   locked doors does not plan (59 in the main planner, `PlanContext.Accessible`: its own unlock, a bash, a cut or a pick, as `WayIn` gives; an
