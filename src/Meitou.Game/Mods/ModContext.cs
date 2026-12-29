@@ -952,6 +952,22 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Registers a read-only JSON telemetry provider for dedicated-server status / web dashboard feeds (strictly read-only; never mutates simulation).
+    /// </summary>
+    public void AddTelemetryProvider(string key, Func<object?> snapshot)
+    {
+        CheckOpen();
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        string clean = key.Trim();
+        if (clean.Length > ModTelemetryRegistry.MaxKeyLength)
+            throw new ArgumentException($"Telemetry key exceeds {ModTelemetryRegistry.MaxKeyLength} characters.", nameof(key));
+
+        Pending.TelemetryProviders.Add((clean, snapshot));
+    }
+
+    /// <summary>
     /// The mod's hook in the game's lighting shaders (docs/modding.md "Lighting hooks"): its switch and the parameters its GLSL reads, set while
     /// the game runs. Null when the manifest declares no <c>lighting</c>, or the game left the hook out (its file is missing or does not pass
     /// the checks: the log says why).
