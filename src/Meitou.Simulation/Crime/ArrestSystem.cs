@@ -1544,7 +1544,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     }
 
     /// <summary>
-    /// Chooses the cage (the original's finder; other arrests' cages are reserved) and walks there; none: the captive is dropped.
+    /// Chooses the cage (the original's finder; other arrests' cages are reserved) and walks there in the mode of the move start
+    /// (<see cref="MoveStart.Start"/>: a guard that ran to the lift runs on, one that lifted where it stood jogs); none: the captive is dropped.
     /// </summary>
     bool ToCage(World world, Arrest a, int g)
     {
@@ -1552,7 +1553,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (cage is null) return Drop(world, a, g);
         a.Cage = cage.Id;
         var at = FixtureRegistry.CageApproach(world, g, cage);
-        TaskStart.Walk(world, g, at, SpeedMode.Free, TaskType.FindCageAndPutIn, TaskSource.Order);
+        TaskStart.Walk(world, g, at, MoveStart.Start(world.Characters.Cold(g)!), TaskType.FindCageAndPutIn, TaskSource.Order);
         return true;
     }
 

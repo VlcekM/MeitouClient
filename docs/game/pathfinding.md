@@ -132,7 +132,10 @@ load, `DialogueSystem.Recruit`, action 23, `MoveStart.Start` (the move-task star
 `MoveStart.EnterBuilding` (156's: the AI's walk into the home building and 216's run into the building it ransacks) and `MoveStart.HuntSmell` (176's). The
 walks that take the move start: one with no mode of its own (`TaskStart.StartOwn`, `MovementSystem`'s walk start: the AI's and the orders' walks), the order 67
 (`EngineOrders`), and the approaches of first aid, lifting and smashing (row 67), production, construction, looting, the lock, cage, shackle and bed tasks, a gate's
-bashing, an item's pick-up, the arrest's walk to a cage and a food, loot, stash, fetch or ditch run (`TownDutySystem.ErrandMode`; row 1). A stealth knock-out's
+bashing, an item's pick-up, the arrest's walk to a cage (`ArrestSystem.ToCage`) and a food, loot, stash, fetch or ditch run (`TownDutySystem.ErrandMode`; row 1).
+A lift writes the mode only when it walks to the body (`CarrySystem.Schedule`): **Observed** (original 1.0.65 through the harness, Stack's guards arresting a player
+character, orders 240 then 112, 8 runs): a guard that ran up to the body (act 67) carries it in mode 2 at its top speed, 77 to 82; one that lifts where it stood (act 240
+straight after 4) stays in mode 0, and 112's walk raises it to mode 1, cap 55, speed 55 (top speeds 78 to 85). A stealth knock-out's
 approach reads `RunSpeed` itself (`Task_StealthKO` drives the mover). `MovementSystem.PathSpeed` raises an NPC carrier's walk, applies the force speed and asks the
 helper's threat test on every tick of a walk, for a player character too (`MoveThreat`): a walk or a jog runs while it holds, the walker's own mode is not written and a
 group walker keeps its group's cap. The test is not asked of a fight's movement, a follower, the engine's wander, a travel (the functor's cap is its pace,

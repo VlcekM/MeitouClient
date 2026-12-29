@@ -1115,7 +1115,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The act-out's start of a pick-up, a loot or a stealth knock-out (serial phases): the character stands, then walks to the target.
+    /// The act-out's start of a pick-up, a loot or a stealth knock-out (serial phases): the character stands, then walks to the target. A lifter
+    /// already in reach has no walk, so its plan has no row 67 Running and its mover keeps its mode (docs/game/pathfinding.md "Force speed").
     /// </summary>
     static void Approach(World world, int slot, CharacterId target, CharacterTask task)
     {
@@ -1124,7 +1125,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
         table.SetTask(slot, task);
-        n.Mode = ApproachMode(cold, task == CharacterTask.PickUp);
+        if (task != CharacterTask.PickUp) n.Mode = ApproachMode(cold, lifting: false);   // a lift's run begins with its walk (Schedule)
         n.TaskTime = 0;
         cold.CarryTarget = target;
         cold.LiftTime = -1;
