@@ -133,13 +133,15 @@ sealed class WorldFrameRunner(GameHost host)
     }
 
     /// <summary>
-    /// The stage and the portraits finished as the world is (a change of the options redraws the portraits).
+    /// The stage and the portraits finished as the world is (a change of the options redraws the portraits). Shared by Vulkan and Metal.
     /// </summary>
-    void SyncPreviewLook()
+    internal void SyncPreviewLook()
     {
         if (host.Gpu.Characters is not { } previews) return;
 
         previews.Look = PreviewLook.Of(host.WorldOptions.Post);
+        if (host.Player is null) return;
+
         previews.SquadPortraitDistanceScale = host.Player.NativeMeitouHud
             && string.Equals(host.Player.HudComposer?.Config?.HudSquadPortraitEdge, "overflow", StringComparison.OrdinalIgnoreCase)
             ? 1.28f : 1f;

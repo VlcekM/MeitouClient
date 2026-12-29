@@ -942,7 +942,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         host.BootHost.CreateSession(_worldGpu.Terrain.HeightAt, walkability, systems, constants);
-        host.Render.Grid = host.Sandbox.IsSandbox;
+        host.Render.Grid = host.Battle.IsFlat;
         if (host.GameOptions.GraphicsStudio is not null)
         {
             Scenarios.GraphicsStudio.Setup(host);
@@ -1045,13 +1045,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void PlaceStartCamera()
     {
         // The content test modes, in the Vulkan boot's order: a sandbox on the flat floor, the duel on its measured
-        // spot, then a simulated crowd round the start. The duel restarts a world, so it needs the HUD's player state.
+        // spot, the battle, then a simulated crowd round the start. The duel restarts a world, so it needs the HUD's player state.
         if (host.Sandbox.IsSandbox && host.Population is not null) _startTarget = host.Sandbox.SandboxSpawn();
         else if (host.Duel.IsDuel && host.Population is not null)
         {
             if (_hud is not null) _startTarget = host.Duel.DuelStart();
             else Console.Error.WriteLine("duel      skipped: the Metal host has no interface/player state");
         }
+        else if (host.Battle.IsBattle && host.Population is not null) _startTarget = host.Battle.BattleStart();
         if (!host.Sandbox.IsSandbox && host.Sandbox.Crowd > 0 && host.Population is not null) host.Sandbox.SpawnCrowd(_startTarget, host.Sandbox.Crowd);
         var startRig = host.Session.Camera;
         startRig.Place(new Vector2(_startTarget.X, _startTarget.Z), (host.WorldOptions.Yaw ?? 30) * MathF.PI / 180,
@@ -3149,20 +3150,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The world draws into the picture: the backbuffer, or while it is stretched a target of the render size.
         var picture = _ctx.Picture;
         var worldSize = new Vector2D<int>(picture.Desc.Width, picture.Desc.Height);
-        // The editor's scene: in the Meitou UI the bar, drawn by the world pass below from the editor's camera (CharacterEditorHost); else the
-        // original's stage, the character and its platform drawn into the stage texture the interface shows over the world.
-        var editorBarFrame = _hud is { CharacterEditor.EditorOpen: true } ? host.CharacterEditor.Bar.BeginEditorBar(worldSize.X, worldSize.Y) : null;
-        PrepareDrawInputs(highlighting);
-        // The frame's inputs, as WorldFrame.Draw prepares them: the weather at the camera, the atmosphere's tables for the sun and the
-        // eye's height, the fog distance the light ends at, and the view distance that keeps the haze complete before the far plane.
-        bool titleLook = _hud is not null && host.TitleScreen.TitleVisible;
-        float hour = editorBarFrame is not null ? EditorBarScene.EditorBarHour
-            : host.Transitions.PresentationHour ?? (titleLook ? host.TitleScreen.TitleHour : host.FrameRunner.ShownHourOfDay());
         var aspect = size.X / (float)Math.Max(size.Y, 1);
         var eye = host.Camera.Eye;
         var view = host.Camera.View;
-        DrawSharedFrame(worldSize, now, titleLook, hour);
-        if (editorBarFrame is { } barFrame) host.CharacterEditor.Bar.EndEditorBar(barFrame, worldSize.X, worldSize.Y);
+        DrawWorldOrSky(picture, worldSize, now, highlighting);
         host.Saves.ScreenshotCaptureAvailable = !_still;
         var shown = ShowPicture(picture);
         // Capture the clean world before DrawOverlays paints HUD, Save Dialog, ReplayBar and cursor onto shown.
@@ -3255,9 +3246,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void ShowLoadBar()
     {
-        // The original's background-loading bar follows the interface's mode, as on Vulkan; the Metal host keeps the same shared bar.
+        // The original's background-loading bar follows the interface's mode, as on Vulkan; behind the Faithful title nothing is drawn, so nothing
+        // loads and the waiting requests must not hold an empty bar up.
         bool faithfulUi = _hud?.UiMode == Meitou.Data.Ui.UiMode.Faithful;
-        host.Loader.LoadBar.Update(faithfulUi ? host.Loader.PendingLoads() : 0);
+        bool titleHidesWorld = _hud is not null && host.Transitions.TitleHidesWorld;
+        host.Loader.LoadBar.Update(faithfulUi && !titleHidesWorld ? host.Loader.PendingLoads() : 0);
         if (_hud is not null) _hud.LoadBar = host.Loader.LoadBar;
         if (host.Loader.Screen is not null) (host.Loader.Screen.LoadBar, host.Loader.Screen.Faithful) = (host.Loader.LoadBar, faithfulUi);
     }
@@ -3281,6 +3274,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
+    /// Whether the loading screen is sliding away over a ready scene (no active load, warm-up or sky arrival).
+    /// </summary>
+    bool Revealing() =>
+        host.Loader.Screen is { Exiting: true } && host.Transitions.ActiveSceneLoad is null && !host.Transitions.Warming
+            && host.Transitions.SkyArrival is null;
+
+    /// <summary>
+    /// Whether the HUD is visible this frame (hidden by F7, <c>--no-population</c> or a scene cover other than the final reveal).
+    /// </summary>
+    bool UiShown() =>
+        !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation && (!host.Transitions.Covered || Revealing());
+
+    /// <summary>
     /// The simulation, the camera and the world's state for this frame (the Highlight key's state).
     /// </summary>
     bool AdvanceWorld(double dt)
@@ -3288,10 +3294,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is not null)
         {
             // F7 and the agent channel's `hud hide` hide the interface, as on Vulkan; --no-population has none to show.
-            _hud.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
+            _hud.UiVisible = UiShown();
             host.Session.StorageLevelsApply = _hud.UiMode == Meitou.Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
         }
         AdvanceSession(dt);
+        if (_hud is not null) _hud.UiVisible = UiShown();   // a scene load or sky arrival begun in AdvanceSession hides the HUD on this frame
         FollowWithCamera(dt);
         _bench.Lap(3);
         // The pointer's Ctrl/Alt modifiers and the Highlight key (Alt): labels on the ground items near the focus, signs and the hover
@@ -3336,12 +3343,15 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         // The duel restarts between ticks when Backspace asks or its measured lap ends; its sun then holds at the lap's hour.
         if (_hud is not null) host.Duel.DuelFrame(false);
+        host.Battle.BattleFrame();
         AdvanceTicks(dt);
 
         if (_hud is not null) host.FrameRunner.StepSessionRequests(dt);
 
         host.Transitions.StepSceneLoad();
         host.Replays.StepFrame();
+        host.AnimSeconds += dt;
+        host.AnimClock = true;
         host.Transitions.AdvanceSkyArrival(dt);
         _bench.Lap(2);
     }
@@ -3373,6 +3383,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void FollowWithCamera(double dt)
     {
+        host.AgentWorld.ControlCameraMoveTick();   // a timed `camera ... --over` move, before the camera is drawn
+
         // The squad tour and character flights hold the camera while they fly; otherwise the rig owns the view.
         if (_photo is { Active: true } && (host.Transitions.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
         if (!_tourHolds) host.CameraSync.ApplyCamera(host.Session.CameraAt());
@@ -3394,9 +3406,15 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _photo?.Apply();   // the roll, lens, exposure and hour for this frame's draw, over the camera the rig just placed
         if (_tour.Active && !_tour.Advance(dt, host.Camera, TourPosition)) EndTour();
         host.Gpu.Ahead = _tour.ArrivalEye(TourPosition) ?? host.Transitions.LoadAhead;
-        if (_hud is not null)
-            host.Gpu.Kept = host.Config.KeepTexturesAtCharacters
-                ? [.. _hud.PortraitBar.SquadBarMembers().Select(c => TourPosition(c.Id)).OfType<Vector3>()] : [];
+        host.Session.ViewEye = _tourHolds ? host.Camera.Eye : null;   // the simulation's far cadence follows the flying camera, not the rig it left
+        host.Gpu.CameraFlying = _tour.Moving;   // the far shadow cascades wait for the landing (docs/render-shadows.md "Flights")
+        host.Gpu.Kept = _hud is null || !host.Config.KeepTexturesAtCharacters ? []
+            : host.Config.KeepTexturesAtAllSquads
+                ? [.. host.Session.CurrentSnapshot.PlayerSquads.SelectMany(s => s.Members).Select(TourPosition).OfType<Vector3>()]
+            : [.. _hud.PortraitBar.SquadBarMembers().Select(c => TourPosition(c.Id)).OfType<Vector3>()];
+        // A load's destination is a kept point too: the grass walk follows the eye and the kept points only, so its pages can be made during the
+        // climb.
+        if (host.Transitions.LoadAhead is { } destination) host.Gpu.Kept = [.. host.Gpu.Kept, destination];
         if (!_tourHolds && _hud is not null)
         {
             host.Sandbox.SandboxFollowCamera();
@@ -3593,9 +3611,85 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The shared frame draw, with the title's staged look put back after it.
+    /// Draws the world, the loading sky at the stars of a sky arrival while its scene loads, or the Faithful title's stage over black; skips the
+    /// world while an opaque scene load covers the frame.
+    /// </summary>
+    void DrawWorldOrSky(GpuTexture picture, Vector2D<int> worldSize, double now, bool highlighting)
+    {
+        bool covered = _startCovered || host.Transitions.Covered;
+        bool sceneLoading = host.Transitions.ActiveSceneLoad is not null;
+        // Under the cover the streams take bigger shares of a frame, until the warm-up's content is ready.
+        bool streamsCovered = covered && !(host.Transitions.Warming && host.Transitions.ReadySeconds > 0);
+        if (_characters is not null) _characters.Covered = streamsCovered;
+        if (_foliage is not null) _foliage.Covered = streamsCovered;
+        if (_objects is not null) _objects.Covered = streamsCovered;
+        if (host.Nav is not null) host.Nav.Covered = covered;
+
+        bool titleHidesWorld = _hud is not null && host.Transitions.TitleHidesWorld;
+        if (sceneLoading && host.Transitions.SkyArrival is { AtStars: true })
+        {
+            WorldFrame.DrawLoadingSky(host.Gpu, host.Scene, host.Camera, worldSize.X, worldSize.Y,
+                host.Transitions.PresentationHour ?? 0, (float)host.AnimSeconds, host.WorldOptions.FogDistance);
+            return;
+        }
+
+        if (titleHidesWorld)
+        {
+            ClearPicture(picture, worldSize);
+            host.FrameRunner.DrawTitleStage(worldSize.X, worldSize.Y);
+            return;
+        }
+
+        if (sceneLoading && host.Transitions.SkyArrival is null)
+        {
+            ClearPicture(picture, worldSize);
+            return;
+        }
+
+        // The editor's scene: in the Meitou UI the bar, drawn by the world pass below from the editor's camera (CharacterEditorHost); else the
+        // original's stage, the character and its platform drawn into the stage texture the interface shows over the world.
+        var editorBarFrame = _hud is { CharacterEditor.EditorOpen: true }
+            ? host.CharacterEditor.Bar.BeginEditorBar(worldSize.X, worldSize.Y) : null;
+        PrepareDrawInputs(highlighting);
+        bool titleLook = _hud is not null && host.TitleScreen.TitleVisible;
+        float hour = editorBarFrame is not null ? EditorBarScene.EditorBarHour
+            : host.Transitions.PresentationHour ?? (titleLook ? host.TitleScreen.TitleHour : host.FrameRunner.ShownHourOfDay());
+        DrawSharedFrame(worldSize, now, titleLook, hour);
+        if (editorBarFrame is { } barFrame) host.CharacterEditor.Bar.EndEditorBar(barFrame, worldSize.X, worldSize.Y);
+    }
+
+    /// <summary>
+    /// Black in place of the world, for a frame the interface or an opaque loading screen covers whole
+    /// (<see cref="SceneTransitions.TitleHidesWorld"/>).
+    /// </summary>
+    void ClearPicture(GpuTexture picture, Vector2D<int> size)
+    {
+        var cmd = _ctx.BeginNative("backbuffer clear");
+        cmd.BeginRendering(new RenderingDesc(new RenderTarget(picture.Attachment(), LoadOp.Clear, default), default, size.X, size.Y));
+        cmd.EndRendering();
+        _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// The shared frame draw, with the mods' graphics overrides and the title's staged look put back after it.
     /// </summary>
     void DrawSharedFrame(Vector2D<int> size, double now, bool titleLook, float hour)
+    {
+        host.Modding.ApplyGraphicsOverrides();
+        try
+        {
+            DrawSharedFrameBody(size, now, titleLook, hour);
+        }
+        finally
+        {
+            host.Modding.RestoreGraphicsOverrides();
+        }
+    }
+
+    /// <summary>
+    /// The shared frame's world draw body, run inside the mods' graphics overrides.
+    /// </summary>
+    void DrawSharedFrameBody(Vector2D<int> size, double now, bool titleLook, float hour)
     {
         // The title stages the world as the poster: clear morning light, the sun right of the view, the moons full and the ruin
         // beside the logo. Save the gameplay values and put them back after the world pass.
@@ -3620,7 +3714,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The title's animation runs on real time; the world's (and the editor bar's) on the shown game time, still while paused, as on Vulkan.
         float time = titleLook ? (float)now / 600f : host.FrameRunner.ShownGameTime();
 
-        if (host.FrameRunner.TickAhead) host.Session.BeginTickAhead();
+        bool tickAhead = host.FrameRunner.TickAhead;
+        if (tickAhead) host.Session.BeginTickAhead();
         try
         {
             // Photo mode draws its own hour; the weather schedule keeps the game's.
@@ -3629,7 +3724,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         finally
         {
-            if (host.FrameRunner.TickAhead) host.FrameRunner.JoinTickAhead();
+            if (tickAhead) host.FrameRunner.JoinTickAhead();
+            host.FrameRunner.TickAhead = false;
             if (titleLook)
             {
                 host.Scene.Clock = savedClock;
@@ -3645,6 +3741,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 _fogVolumes.HidePlaced = savedHidePlaced;
             }
         }
+        if (tickAhead) host.News.NoteAheadTick();
     }
 
     /// <summary>
@@ -3690,25 +3787,20 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The frame's clocks and effects (the world's, or the title's) and the characters' look before the shared draw.
+    /// The frame's clocks and effects (the world's, the editor's or the title's) and the characters' look before the shared draw.
     /// </summary>
     void PrepareSharedDraw(bool titleLook)
     {
         if (titleLook) PrepareTitleEffects();
+        else if (_hud is { CharacterEditor.EditorOpen: true })
+        {
+            host.Modding.UpdateModsEditorFrame();
+            host.Interiors.ClearSurfaceHide();
+            host.CustomStartPreview.SyncFrame();
+        }
         else host.FrameRunner.PrepareWorldFrame(host.CameraSync.ViewAspect);
 
-        if (_characters is not null)
-        {
-            _characters.Look = Meitou.Game.Rendering.Characters.PreviewLook.Of(host.WorldOptions.Post);
-            if (_hud is not null)
-            {
-                _characters.SquadPortraitDistanceScale = _hud.NativeMeitouHud
-                    && string.Equals(_hud.HudComposer?.Config?.HudSquadPortraitEdge, "overflow", StringComparison.OrdinalIgnoreCase)
-                    ? 1.28f : 1f;
-                _hud.PortraitBar.PortraitSize = Meitou.Game.Rendering.Characters.CharacterRenderer.PortraitSizeFor(_characters.Look);
-                host.ItemIconFiles.SyncIconLook();
-            }
-        }
+        host.FrameRunner.SyncPreviewLook();
     }
 
     /// <summary>
@@ -3720,14 +3812,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         overlay.Target = target;
         // One overlay pass: the HUD, the direct HUD lines and the stats/settings text would otherwise each load/store the whole backbuffer.
         DrawOverlayPass(overlay, size, dt, eye, view, aspect, feedbackShot, pointerMouse, pointerAt);
-        // F12's chart flushes the overlay itself: after the pass, never in a saved picture.
-        if (!feedbackShot && !_shotFrame) DrawProfiler(target, size);
-        // The scene changes use the same Kenshi loading screen as Vulkan; it covers the world until the sky arrival is done.
-        bool covered = _startCovered || host.Transitions.ActiveSceneLoad is not null || host.Loader.Screen is { Exiting: true };
+        // F12's chart flushes the overlay itself: after the pass, never in a saved picture or over a cover.
+        if (!feedbackShot && !_shotFrame && (!host.Transitions.Covered || Revealing())) DrawProfiler(target, size);
+        // The loading screen over the frame while covered (with the sky arrival: only once it is at the stars, or exiting), else it frees its
+        // pictures once gone.
+        bool covered = _startCovered || host.Transitions.Covered;
         if (host.Loader.Screen is not null && covered)
         {
             overlay.Target = target;
-            host.Loader.Screen.Draw(size.X, size.Y);
+            if (host.Transitions.SkyArrival is null) host.Loader.Screen.Draw(size.X, size.Y);
+            else if (host.Loader.Screen.Exiting
+                    || host.Transitions.SkyArrival is { AtStars: true, Arriving: false }
+                        && host.Transitions.ActiveSceneLoad?.Clock.Elapsed.TotalSeconds >= 2)
+                host.Loader.Screen.Draw(size.X, size.Y, background: false);
         }
         else host.Loader.Screen?.ReleaseWhenGone();
     }
@@ -3753,13 +3850,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// One overlay pass: the HUD, the stats and settings text and the pointer.
+    /// One overlay pass: the sky arrival fade, the HUD, the stats and settings text and the pointer.
     /// </summary>
     void DrawOverlayPass(DebugOverlay overlay, Vector2D<int> size, double dt, Vector3 eye, Matrix4x4 view, float aspect, bool feedbackShot,
         Silk.NET.Input.IMouse? pointerMouse, Vector2 pointerAt)
     {
         // Disposing the pass draws its runs; Reset empties it for the frame.
         using var overlayPass = (_overlayPass ??= overlay.BeginPass(size.X, size.Y)).Reset(size.X, size.Y);
+        // The sky arrival's fade to and from black, over the world and under everything else.
+        if (host.Transitions.SkyArrival is { Fade: > 0 } fading)
+        {
+            overlay.Rect(0, 0, size.X, size.Y, new Vector4(0, 0, 0, fading.Fade));
+            overlay.Flush(size.X, size.Y, null, overlayPass);
+        }
         if (_hud is not null)
         {
             _hud.Width = size.X;
@@ -3767,8 +3870,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud.Eye = eye;
             _hud.ViewProjection = view * host.Camera.Projection(aspect, host.Camera.Near, host.Camera.ViewDistance);
             // The move order under a held right button follows the cursor once a frame, as the Vulkan host's Steer does.
-            host.Input.UpdateSharedPress();
-            _hud.Steer();
+            if (!host.Transitions.Covered && _settings?.Modal != true)
+            {
+                host.Input.UpdateSharedPress();
+                _hud.Steer();
+            }
 
             // The world draws the marker, so it fades with the interface hidden (F7) too.
             _hud.MoveMarker.FadeMarker();
@@ -3776,11 +3882,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             {
                 _hud.Draw(overlay, size.X, size.Y, overlayPass);
                 if (host.Sandbox.IsSandbox && !host.GameOptions.UiShowcase) host.Sandbox.DrawSandbox(overlay, size.X, size.Y);
+                if (host.Battle.IsBattle && !host.GameOptions.UiShowcase) host.Battle.DrawBattleCounter(overlay, size.X, size.Y, overlayPass);
             }
             else if (host.AgentChannel.InterfaceHidden && !host.Transitions.Covered && !host.GameOptions.NoPopulation)
                 _hud.DrawSpeechOnly(overlay, size.X, size.Y, overlayPass, speech: _photo is { Active: true });
         }
-        bool wrote = DrawDebugText(overlay, overlayPass, size, dt, feedbackShot);
+        bool wrote = (!host.Transitions.Covered || Revealing()) && DrawDebugText(overlay, overlayPass, size, dt, feedbackShot);
         if (DrawPhotoMode(overlay, overlayPass, size, feedbackShot)) wrote = true;
         if (!host.Transitions.Covered)
         {
