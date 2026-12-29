@@ -691,7 +691,8 @@ public sealed partial class World
         };
 
     /// <summary>
-    /// Live world map character pins of all living characters belonging to <paramref name="faction"/>'s coalition mates or permanent allies.
+    /// Live world map character pins of all living characters belonging to <paramref name="faction"/>'s coalition mates or permanent allies, but
+    /// not of those out of the world with their player offline (<see cref="Shown"/>).
     /// Runs on a worker in a send's capture (<see cref="ScanFaction"/>): reads only, no cache, no mod, no
     /// <see cref="ParallelFor(int, Action{int})"/>.
     /// </summary>
@@ -714,7 +715,7 @@ public sealed partial class World
                 for (int k = 0; k < slots.Count; k++)
                 {
                     int s = slots[k];
-                    if (!current[s].Alive || table.Cold(s) is not { IsPlayer: true } cold) continue;
+                    if (!Shown(current, s) || table.Cold(s) is not { IsPlayer: true } cold) continue;
 
                     pips ??= [];
                     var pos = current[s].Position;
@@ -730,7 +731,7 @@ public sealed partial class World
 
         foreach (int s in table.Slots(ColdColumn.Player))
         {
-            if (!current[s].Alive || table.Cold(s) is not { IsPlayer: true } cold) continue;
+            if (!Shown(current, s) || table.Cold(s) is not { IsPlayer: true } cold) continue;
             if (cold.Faction == faction.Index) continue;
 
             bool isCoal = relations.IsCoalitionMate(faction.Index, cold.Faction);
