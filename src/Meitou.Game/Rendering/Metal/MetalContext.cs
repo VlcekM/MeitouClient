@@ -706,9 +706,9 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         if (needsViews) usage |= MTLTextureUsage.PixelFormatView;
 
         d.Usage = usage;
-        d.ResourceOptions = memoryless
-            ? MTLResourceOptions.ResourceStorageModeMemoryless
-            : gpuOnly ? MTLResourceOptions.ResourceStorageModePrivate : MTLResourceOptions.ResourceStorageModeShared;
+
+        // StorageMode already sets the storage bits on MTLTextureDescriptor; do not overwrite it with ResourceOptions because SharpMetal 1.1.0 maps
+        // MTLResourceOptions.ResourceStorageModeMemoryless to 0x20 (Private) instead of 0x30 (3 << 4), silently turning memoryless targets Private.
         var image = Device.NewTexture(d);
         d.Dispose();
         if (desc.Name.Length > 0) image.Label = (NSString)desc.Name;
