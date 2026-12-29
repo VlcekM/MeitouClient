@@ -1091,8 +1091,9 @@ public static class HubProtocol
     /// Version 158 adds <see cref="Session.ClockMode.Hold"/>.
     /// Version 159 adds the squads that stay while the faction's owner plays (<see cref="SquadView.OwnersOwn"/>).
     /// Version 160 adds whom a locked door's owner lets in (<see cref="Locks.DoorView.Entry"/>).
+    /// Version 161 adds per-resource Hub contributor leaderboards (<see cref="Progression.ProgressionView.Leaderboard"/>).
     /// </summary>
-    public const int Version = 160;
+    public const int Version = 161;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

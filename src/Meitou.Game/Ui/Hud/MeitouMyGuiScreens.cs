@@ -45,7 +45,7 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
     public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
-        or Multiplayer.TicketWindow.Screen or Multiplayer.HubWindow.Screen
+        or Multiplayer.TicketWindow.Screen
         || screenId == TradeWindows.CharacterTradeScreen
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
@@ -197,7 +197,7 @@ internal sealed class MeitouMyGuiScreens
 
             canvas.Input.CoverWith(c);
             bool hub = c.Name == Multiplayer.HubWindow.Banner;
-            canvas.Scale = hub ? baseScale : drawScale;
+            canvas.Scale = hub ? player.HubWindow.BannerScale() : drawScale;
             DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: hub, danger: false, canvas.Scale);
             drew = true;
         }

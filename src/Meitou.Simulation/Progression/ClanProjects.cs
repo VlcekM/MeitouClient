@@ -193,6 +193,7 @@ sealed class ClanProjects
             {
                 Awards = awards,
                 AdminHubTier = hub && rules!.AdminHubTier && _works.Available,
+                Leaderboard = hub ? _works.Leaderboard : [],
             };
         }
 

@@ -292,6 +292,11 @@ sealed class WorldMap(PlayerInterface player)
         var from = _mapPickFrom;
         _mapPickFrom = null;
         if (from is not { } start || Vector2.Distance(start, p) > MapPickSlop * MathF.Max(1, UiScale) || !OverMap(p)) return;
+        if (HitTestHubBadge(p))
+        {
+            player.HubWindow.Open(leaderboard: true);
+            return;
+        }
         if (TryPickAt(p) || !FaithfulPinsEnabled(IsMultiplayer(player.Session.CurrentSnapshot))) return;
 
         if (shift && WorldAt(p) is { } world) PromptNewPin(world);
@@ -1050,6 +1055,13 @@ sealed class WorldMap(PlayerInterface player)
     void PopulateFrame(ref MapFrame frame, WorldSnapshot snapshot)
     {
         AddPlaces(ref frame, snapshot);
+        if (frame.Icons is null && TryGetHubMapBadge(frame.Bounds, snapshot, out var hubBadge, out var hubView) && hubView is not null)
+        {
+            string hubTip = TooltipRuntime.TitleTag + Loc.Tr("Hub contributions")
+                + "\n" + TooltipRuntime.MainTag + Loc.Tr("Tier {1}", hubView.Tier) + " (" + hubView.Tier + "/5)"
+                + "\n" + TooltipRuntime.MainTag + Loc.Tr("Contributing clans {1}", hubView.Contributors);
+            AddMarker(ref frame, "map-hub-project", "Town", hubBadge, new Vector4(0.95f, 0.78f, 0.35f, 1f), tooltip: hubTip);
+        }
         AddModMarkers(ref frame, snapshot);
         if (ShowCustomPins)
         {
@@ -2222,6 +2234,58 @@ sealed class WorldMap(PlayerInterface player)
 
         return list;
     }
+
+    /// <summary>
+    /// Last screen-space hit rectangle of the special clickable Hub restoration badge on the world map (empty when hidden).
+    /// </summary>
+    UiRect _hubBadgeBounds;
+
+    /// <summary>
+    /// Computes the screen-space bounds of the clickable Hub restoration map badge when the Hub project is active, recording it for hit testing.
+    /// </summary>
+    internal bool TryGetHubMapBadge(UiRect imageBounds, WorldSnapshot snapshot, out UiRect badgeBounds,
+        out Simulation.Progression.ProgressionView? projects)
+    {
+        badgeBounds = default;
+        projects = player.Viewer.Projects;
+        if (projects is not { Hub: true })
+        {
+            _hubBadgeBounds = default;
+            return false;
+        }
+
+        Vector3 hubPos = default;
+        bool found = false;
+        for (int i = 0; i < snapshot.Sites.Count; i++)
+        {
+            if (snapshot.Sites[i].Id == Simulation.Progression.HubWorks.Hub)
+            {
+                hubPos = snapshot.Sites[i].Position;
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            _hubBadgeBounds = default;
+            return false;
+        }
+
+        var center = MapScreen2D(imageBounds, new Vector2(hubPos.X, hubPos.Z));
+        float ui = UiScale;
+        float sz = 28f * ui;
+        float offset = 15f * ui;
+        badgeBounds = new UiRect(center.X + offset - sz * 0.5f, center.Y - offset - sz * 0.5f, sz, sz);
+        _hubBadgeBounds = badgeBounds;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="screenPoint"/> hits the Hub restoration map badge.
+    /// </summary>
+    internal bool HitTestHubBadge(Vector2 screenPoint) =>
+        player.Viewer.Projects is { Hub: true } && _hubBadgeBounds.Width > 0f && _hubBadgeBounds.Contains(screenPoint.X, screenPoint.Y);
 
     /// <summary>
     /// Returns the custom user pin whose map icon contains <paramref name="screenPoint"/>, or null if none.

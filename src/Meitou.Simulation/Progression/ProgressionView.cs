@@ -43,6 +43,16 @@ public sealed record ProjectOrder(ProjectAction Action, int Value, int Selection
 public sealed record ProjectCost(string Id, string Name, int Paid, int Target);
 
 /// <summary>
+/// One clan's cumulative donated total for a Hub resource.
+/// </summary>
+public sealed record ContributorRank(string Clan, long Amount);
+
+/// <summary>
+/// Ranked contributor list for a single Hub resource (<see cref="Id"/>: <c>"cats"</c> or item record ID).
+/// </summary>
+public sealed record ResourceLeaderboard(string Id, string Name, IReadOnlyList<ContributorRank> Ranks);
+
+/// <summary>
 /// Independent paid terms. Only the selected badge can renew.
 /// </summary>
 public readonly record struct BadgeTerms(long Inquisitor, long Noble, long Unbroken)
@@ -85,6 +95,11 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     /// Permanent awards for the viewer's server identity.
     /// </summary>
     public int Awards { get; init; }
+
+    /// <summary>
+    /// Per-resource contributor leaderboards, ordered by resource and then descending contribution amount.
+    /// </summary>
+    public IReadOnlyList<ResourceLeaderboard> Leaderboard { get; init; } = [];
 
     /// <summary>
     /// Deadline of the selected badge. Awards and plain chat have no deadline.

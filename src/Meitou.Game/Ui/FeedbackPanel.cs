@@ -369,7 +369,7 @@ sealed class FeedbackPanel(PlayerInterface player)
         }
         else b.Hidden.Add(AdminHelpButton);
 
-        if (hub) player.HubWindow.BindBanner(b);
+        if (hub) player.HubWindow.BindBanner(b, controls);
         else b.Hidden.Add(Multiplayer.HubWindow.Banner);
 
         controls.AddRange(MyGuiPresentation.Arrange(ButtonLayout, player.Width, player.Height, b, player.UiResources.Layers));

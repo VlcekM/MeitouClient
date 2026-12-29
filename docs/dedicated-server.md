@@ -182,11 +182,11 @@ and a string for a switch ended the start with exit code 2; with `--stop-with-ho
   "adminHubTier": false,
   "chatTitles": true,
   "hubCosts": {
-    "1": { "cats": 100000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000 },
-    "2": { "cats": 250000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000 },
-    "3": { "cats": 450000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000 },
-    "4": { "cats": 750000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000 },
-    "5": { "cats": 1450000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000 }
+    "1": { "cats": 5000000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000, "584-gamedata.base": 800, "579-gamedata.base": 250, "42160-gamedata.base": 150, "42164-gamedata.base": 100, "1514-gamedata.base": 250 },
+    "2": { "cats": 12500000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000, "584-gamedata.base": 1200, "579-gamedata.base": 450, "42160-gamedata.base": 300, "42164-gamedata.base": 200, "1514-gamedata.base": 400 },
+    "3": { "cats": 22500000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000, "584-gamedata.base": 1600, "579-gamedata.base": 700, "42160-gamedata.base": 500, "42164-gamedata.base": 350, "1514-gamedata.base": 600 },
+    "4": { "cats": 37500000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000, "584-gamedata.base": 2100, "579-gamedata.base": 1000, "42160-gamedata.base": 750, "42164-gamedata.base": 550, "1514-gamedata.base": 850 },
+    "5": { "cats": 72500000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000, "584-gamedata.base": 2800, "579-gamedata.base": 1400, "42160-gamedata.base": 1100, "42164-gamedata.base": 800, "1514-gamedata.base": 1200 }
   }
 }
 ```
@@ -196,8 +196,10 @@ inventory record IDs from the active load order, including mods. Use up to 64 no
 For example, `"hubCosts": {"2":{"42159-gamedata.base":500}}` charges just 500 Iron Plates at tier II.
 Unfinished quotas keep delivered counts by ID. Funded construction keeps its deadline. Completed tiers stay complete.
 
-**Verified** by looking up the records in the base game load order with `GameDatabase`. Building Materials use `580-gamedata.base`,
-Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
+**Verified** by looking up the records in the base game load order (`gamedata.base` and `rebirth.mod`). Building Materials use
+`580-gamedata.base`, Iron Plates use `42159-gamedata.base`, Fabrics use `584-gamedata.base`, Steel Bars use `579-gamedata.base`,
+Copper Alloy Plates use `42160-gamedata.base`, Electrical Components use `42164-gamedata.base`, Fuel uses `1514-gamedata.base`,
+CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 - F10 → Tools → `/hub` lets an admin cycle tiers 0–5 with Left and Right. Changes affect the shared town and persist in saves.
   Each tier keeps its own contributions and remaining construction time. Lowering a tier preserves purchased homes.

@@ -86,17 +86,85 @@ sealed class HubWindow(PlayerInterface player)
         && player.MaySelect(character) && Inside(character.Position);
 
     /// <summary>
-    /// Keep the parchment shortcut just above the lower right command panel.
+    /// Whether the restoration board is open.
     /// </summary>
-    internal void BindBanner(UiBindings b)
+    internal bool IsOpen => player.FaithfulScreens.IsOpen(Screen);
+
+    /// <summary>
+    /// Live Hub progression view when the server has the Hub project enabled.
+    /// </summary>
+    internal ProgressionView? View => player.Viewer.Projects is { Hub: true } view ? view : null;
+
+    /// <summary>
+    /// First selected living player character standing inside The Hub, or null.
+    /// </summary>
+    internal CharacterSnapshot? SelectedCarrier() => player.Selected().FirstOrDefault(Carrier);
+
+    /// <summary>
+    /// Whether the player can spend clan Cats on the restoration board.
+    /// </summary>
+    internal bool CanSpendCats() => ClanSection.LeadsFaction(player.Session.CurrentSnapshot);
+
+    /// <summary>
+    /// Place the Hub shortcut cleanly above the outpost/town panel (or command dock) so it never overlaps them.
+    /// </summary>
+    internal void BindBanner(UiBindings b, IReadOnlyList<UiControl> controls)
     {
-        float s = player.UiScale;
-        float width = Math.Min(305 * s, player.Width * 0.4f);
-        float height = 43 * s;
-        Bounds = new(player.Width - width - 18 * s, player.Height * 0.665f - height, width, height);
+        Bounds = ResolveBannerBounds(controls);
         b.Positions[Banner] = Bounds;
         b.Text[Banner] = Loc.Tr("Hub contributions") + "   " + player.Viewer.Projects!.Tier + "/5";
         b.Actions[Banner] = Banner;
+    }
+
+    /// <summary>
+    /// Computes the non-overlapping screen rectangle for the Hub shortcut above the active right-edge dock or town panel.
+    /// </summary>
+    UiRect ResolveBannerBounds(IReadOnlyList<UiControl> controls)
+    {
+        float s = BannerScale();
+        float gap = 8f * s;
+        float margin = 8f * s;
+        float height = 36f * s;
+        float defaultW = MathF.Min(266f * s, player.Width * 0.4f);
+
+        UiRect anchor = default;
+        if (player.NativeMeitouHud && player.HudComposer is { } hud)
+        {
+            if (hud.OutpostBounds is { Width: > 0f, Height: > 0f } outpost) anchor = outpost;
+            else if (hud.CommandBounds is { Width: > 0f, Height: > 0f } command) anchor = command;
+        }
+        else if (controls.FirstOrDefault(c => c.Name == "TownPanel") is { Bounds: { Width: > 0f, Height: > 0f } town })
+        {
+            anchor = town;
+        }
+
+        if (anchor.Width > 0f && anchor.Height > 0f)
+        {
+            float width = Math.Clamp(anchor.Width, MathF.Min(240f * s, player.Width * 0.4f), MathF.Min(305f * s, player.Width * 0.45f));
+            float x = Math.Clamp(anchor.X + anchor.Width - width, margin, MathF.Max(margin, player.Width - width - margin));
+            float y = anchor.Y - height - gap;
+            if (y < margin)
+            {
+                float leftX = anchor.X - width - gap;
+                if (leftX >= margin) return new(leftX, Math.Clamp(anchor.Y, margin, MathF.Max(margin, player.Height - height - margin)), width, height);
+                y = margin;
+            }
+
+            return new(x, y, width, height);
+        }
+
+        return new(player.Width - defaultW - 16f * s, player.Height * 0.665f - height, defaultW, height);
+    }
+
+    /// <summary>
+    /// Effective UI scale for the Hub shortcut, matching the Outpost dock in Meitou HUD mode.
+    /// </summary>
+    internal float BannerScale()
+    {
+        if (!player.NativeMeitouHud || player.HudComposer is not { } hud) return player.UiScale;
+
+        float baseScale = Ui.Hud.HudComposer.ComputeBaseScale(player.Width, player.Height, player.InterfaceScale);
+        return baseScale * hud.Layout.GetOrCreate(Ui.Hud.HudLayoutConfig.OutpostId).Scale;
     }
 
     #endregion
@@ -124,13 +192,19 @@ sealed class HubWindow(PlayerInterface player)
     internal static string Button(int row, int choice) => "Give" + row + "_" + choice;
 
     /// <summary>
-    /// Enter on the first page from the banner or /hub.
+    /// Whether the next open (or active native board) should focus the contributor leaderboard tab (set by the world map icon).
     /// </summary>
-    internal void Open()
+    internal bool OpenOnLeaderboard { get; set; }
+
+    /// <summary>
+    /// Enter on the first page from the banner, /hub, or the world map's Hub emblem.
+    /// </summary>
+    internal void Open(bool leaderboard = false)
     {
         if (player.Viewer.Projects is not { Hub: true }) return;
 
         _start = 0;
+        OpenOnLeaderboard = leaderboard;
         player.FaithfulScreens.Open(Screen);
         player.UpdateMenuPause();
     }
@@ -138,11 +212,23 @@ sealed class HubWindow(PlayerInterface player)
     /// <summary>
     /// Release the modal and discard any outstanding offers.
     /// </summary>
-    void Close()
+    internal void Close()
     {
         _offers.Clear();
         player.FaithfulScreens.Close(Screen);
         player.UpdateMenuPause();
+    }
+
+    /// <summary>
+    /// Prompts for confirmation and submits a single Hub contribution order.
+    /// </summary>
+    internal void ConfirmGive(ProjectCost cost, int amount, CharacterSnapshot actor, int tier)
+    {
+        if (amount <= 0 || cost.Paid >= cost.Target) return;
+
+        var order = new ProjectOrder(ProjectAction.Give, amount, tier, cost.Id, actor.Id, 0) { Tick = player.Session.CommandTick };
+        string body = Loc.Tr("Donate up to {1} × {2}?", amount, Resource(cost));
+        player.Confirm(Loc.Tr("Hub contributions"), body, () => player.Say(order with { Tick = player.Session.CommandTick }));
     }
 
     /// <summary>
@@ -206,7 +292,7 @@ sealed class HubWindow(PlayerInterface player)
             return;
         }
 
-        b.Text["HubCarrier"] = view.Due > 0 ? Loc.Tr("Construction ends {1}", ProjectMenu.Deadline(view.Due)) : Loc.Tr("Completed");
+        b.Text["HubCarrier"] = view.Due > 0 ? Loc.Tr("Construction ends {1}", TitlesWindow.Deadline(view.Due)) : Loc.Tr("Completed");
         for (int row = 0; row < PageSize; row++)
         {
             int tier = row + 1;
@@ -217,18 +303,47 @@ sealed class HubWindow(PlayerInterface player)
     /// <summary>
     /// Planned cumulative numbers match the population and construction rules.
     /// </summary>
-    static string Benefits(int tier) => Loc.Tr("Tier {1} · Guards {2} · Homes {3} · Merchants {4}",
+    internal static string Benefits(int tier) => Loc.Tr("Tier {1} · Guards {2} · Homes {3} · Merchants {4}",
         tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), HubDistrict.Merchants(tier));
 
     /// <summary>
-    /// Localized record names for both the bill and confirmation.
+    /// Localized record names for both the bill, confirmation and leaderboard.
     /// </summary>
-    static string Resource(ProjectCost cost) => cost.Id == "cats" ? Loc.Tr("Cats") : Localisation.ShownText.Record(cost.Id, cost.Name);
+    internal static string Resource(ProjectCost cost) => ResourceName(cost.Id, cost.Name);
+
+    /// <summary>
+    /// Localized display name for a Hub resource ID (<c>"cats"</c> or FCS item record ID).
+    /// </summary>
+    internal static string ResourceName(string id, string fallback) =>
+        id == "cats" ? Loc.Tr("Cats") : Localisation.ShownText.Record(id, fallback);
 
     /// <summary>
     /// Group large balances using the player's number format.
     /// </summary>
-    static string Number(long amount) => amount.ToString("N0", CultureInfo.CurrentCulture);
+    internal static string Number(long amount) => amount.ToString("N0", CultureInfo.CurrentCulture);
+
+    /// <summary>
+    /// Fills <paramref name="amounts"/> with the distinct quick donation quantities for <paramref name="cost"/> and returns how many were written.
+    /// </summary>
+    internal static int FillChoices(ProjectCost cost, long money, bool enabled, Span<int> amounts)
+    {
+        bool cats = cost.Id == "cats";
+        int left = Math.Max(0, cost.Target - cost.Paid);
+        if (cats && enabled) left = (int)Math.Clamp(money, 0, left);
+        if (left == 0) return 0;
+
+        int count = 0;
+        int step = cats ? 1000 : 1;
+        for (int i = 0; i < Choices && count < amounts.Length; i++, step *= 10)
+        {
+            int amount = i == Choices - 1 ? left : step;
+            if (i < Choices - 1 && amount >= left) continue;
+
+            amounts[count++] = amount;
+        }
+
+        return count;
+    }
 
     /// <summary>
     /// Hide navigation that would take the player off the bill.

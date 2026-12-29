@@ -1554,7 +1554,7 @@ sealed partial class PlayerInterface
                 or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
-                or Multiplayer.TitlesWindow.Screen
+                or Multiplayer.TitlesWindow.Screen or Multiplayer.HubWindow.Screen
                 or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen
                 or Multiplayer.MultiplayerLayouts.RulesScreen or Building.ShopSignPicker.ScreenId
                 or DevTools.DebugRelationsLayout.Screen

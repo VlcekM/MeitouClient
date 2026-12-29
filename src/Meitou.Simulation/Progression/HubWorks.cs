@@ -43,6 +43,16 @@ sealed class HubWorks
     internal ProjectCost[] Costs { get; private set; } = [];
 
     /// <summary>
+    /// Per-resource contributor leaderboards shared by all viewers. Replaced only on a payment or initial load.
+    /// </summary>
+    internal ResourceLeaderboard[] Leaderboard { get; private set; } = [];
+
+    /// <summary>
+    /// Whether <see cref="Leaderboard"/> needs to be rebuilt from <see cref="ProjectLedger.Contributions"/>.
+    /// </summary>
+    bool _leaderboardDirty = true;
+
+    /// <summary>
     /// Earliest time to replace lost residents.
     /// </summary>
     long _nextStaffing;
@@ -150,7 +160,10 @@ sealed class HubWorks
                 .Select(x => new ProjectCost(x.Key, population.Data.Db.Find(x.Key)?.Name ?? x.Key, state.Paid.GetValueOrDefault(x.Key), x.Value))
                 .ToArray();
             if (state.Due == 0 && Costs.All(c => c.Paid >= c.Target)) state.Due = now + 86400;
+            _leaderboardDirty = true;
         }
+
+        if (_leaderboardDirty) RebuildLeaderboard(world, population, state);
 
         if (state.Tier == 0) return;
 
@@ -342,10 +355,75 @@ sealed class HubWorks
         state.Paid[cost.Id] = cost.Paid + amount;
         string name = cost.Id == "cats" ? Loc.Tr("Cats") : ShownText.Record(cost.Id, cost.Name);
         world.Post(seat.Faction, Loc.Tr("The Hub received {1} × {2}.", amount, name));
-        state.Contributors.Add(seat.Faction.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        string clanKey = seat.Faction.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        state.Contributors.Add(clanKey);
+        if (!string.IsNullOrWhiteSpace(seat.Faction.FactionName))
+            state.ContributorNames[clanKey] = seat.Faction.FactionName;
+        if (!state.Contributions.TryGetValue(cost.Id, out var byClan))
+            state.Contributions[cost.Id] = byClan = [];
+        byClan[clanKey] = byClan.GetValueOrDefault(clanKey) + amount;
+        _leaderboardDirty = true;
         Costs = (ProjectCost[])Costs.Clone();
         Costs[index] = cost with { Paid = cost.Paid + amount };
+        RebuildLeaderboard(world, population, state);
         if (Costs.All(c => c.Paid >= c.Target)) state.Due = now + 86400;
+    }
+
+    /// <summary>
+    /// Rebuilds the cached per-resource contributor leaderboard from <paramref name="state"/>, using live faction names when available.
+    /// </summary>
+    void RebuildLeaderboard(World world, PopulationSystem population, ProjectLedger state)
+    {
+        _leaderboardDirty = false;
+        if (state.Contributions.Count == 0 && Costs.Length == 0)
+        {
+            Leaderboard = [];
+            return;
+        }
+
+        // Map live faction ordinals to their current names so renames show up immediately.
+        var liveNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var faction in world.Players.Factions)
+        {
+            if (string.IsNullOrWhiteSpace(faction.FactionName)) continue;
+            string key = faction.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            liveNames[key] = faction.FactionName;
+        }
+
+        // Preserve active bill order first, then append any historical resources from earlier bills.
+        var orderedIds = new List<string>(Costs.Length + state.Contributions.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var cost in Costs)
+            if (seen.Add(cost.Id)) orderedIds.Add(cost.Id);
+        foreach (var id in state.Contributions.Keys)
+            if (seen.Add(id)) orderedIds.Add(id);
+
+        var boards = new List<ResourceLeaderboard>(orderedIds.Count);
+        foreach (string id in orderedIds)
+        {
+            string resName = id == "cats" ? "cats" : population.Data.Db.Find(id)?.Name ?? id;
+            if (!state.Contributions.TryGetValue(id, out var byClan) || byClan.Count == 0)
+            {
+                boards.Add(new(id, resName, []));
+                continue;
+            }
+
+            var ranks = byClan
+                .Where(kv => kv.Value > 0)
+                .Select(kv => new ContributorRank(
+                    liveNames.TryGetValue(kv.Key, out var live) ? live
+                        : state.ContributorNames.TryGetValue(kv.Key, out var saved) ? saved
+                        : "#" + kv.Key,
+                    kv.Value))
+                .OrderByDescending(r => r.Amount)
+                .ThenBy(r => r.Clan, StringComparer.OrdinalIgnoreCase)
+                .Take(50)
+                .ToArray();
+
+            boards.Add(new(id, resName, ranks));
+        }
+
+        Leaderboard = [.. boards];
     }
 
     /// <summary>

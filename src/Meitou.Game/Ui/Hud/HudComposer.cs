@@ -149,6 +149,7 @@ internal sealed class HudComposer : IDisposable
     /// The chat titles dialog (<c>/titles</c>), drawn natively.
     /// </summary>
     readonly Multiplayer.MeitouTitlesWindow _titlesWindow = new();
+    readonly Multiplayer.MeitouHubWindow _hubWindow = new();
 
     /// <summary>
     /// Unified Clans MOTD &amp; onboarding guide window, drawn natively.
@@ -361,6 +362,16 @@ internal sealed class HudComposer : IDisposable
     /// Left screen-X edge of the native Character Editor's right panel (0 when closed), so the top-right Feedback button stays clear of it.
     /// </summary>
     public float CharacterEditorRightPanelLeft => _characterEditor.LastRightPanelLeft;
+
+    /// <summary>
+    /// Live screen-space bounds of the Outpost dock from the last frame (empty when hidden).
+    /// </summary>
+    public UiRect OutpostBounds => _outpost.LastBounds;
+
+    /// <summary>
+    /// Live screen-space bounds of the right-hand Command dock from the last frame (empty when hidden).
+    /// </summary>
+    public UiRect CommandBounds => _command.LastBounds;
 
     #endregion
 
@@ -809,7 +820,7 @@ internal sealed class HudComposer : IDisposable
                 || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
                 || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
                 || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || queueOpen || player.HostMenu.IsOpen
-                || player.Players.IsOpen || player.TitlesWindow.IsOpen || player.Motd.IsOpen || player.Warning.IsOpen || player.RulesPrompt.IsOpen || messageOpen);
+                || player.Players.IsOpen || player.TitlesWindow.IsOpen || player.HubWindow.IsOpen || player.Motd.IsOpen || player.Warning.IsOpen || player.RulesPrompt.IsOpen || messageOpen);
         _frontendDialogActive = hasDialog;
 
         _canvas.Tokens = ThemeTokens;
@@ -836,6 +847,7 @@ internal sealed class HudComposer : IDisposable
         bool drewHostMenu = _hostMenuWindow.Draw(_canvas, player, width, height);
         bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewTitles = _titlesWindow.Draw(_canvas, player, width, height);
+        bool drewHub = !feedback.HiddenInShot(Multiplayer.HubWindow.Screen) && _hubWindow.Draw(_canvas, player, width, height);
         bool drewMotd = !feedback.HiddenInShot(Multiplayer.MultiplayerLayouts.MotdScreen) && _motdWindow.Draw(_canvas, player, width, height);
         bool drewRules = !feedback.HiddenInShot(Multiplayer.MultiplayerLayouts.RulesScreen) && _rulesWindow.Draw(_canvas, player, width, height);
         bool drewWarning = _warningWindow.Draw(_canvas, player, width, height);
@@ -846,7 +858,7 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = prevBlocked;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewJoinQueue || drewHostMenu || drewPlayers || drewTitles || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewShortcuts;
+            || drewJoinQueue || drewHostMenu || drewPlayers || drewTitles || drewHub || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewShortcuts;
         if (flush && drewAny)
             _renderer.Flush(target);
     }
@@ -1110,6 +1122,7 @@ internal sealed class HudComposer : IDisposable
             if (player.HostMenu.IsOpen && _hostMenuWindow.HandleKey(player, _input, key)) return true;
             if (player.Players.IsOpen && _playersWindow.HandleKey(player, _input, key)) return true;
             if (player.TitlesWindow.IsOpen && _titlesWindow.HandleKey(player, key)) return true;
+            if (player.HubWindow.IsOpen && _hubWindow.HandleKey(player, key)) return true;
             if (player.Motd.IsOpen && _motdWindow.HandleKey(player, key)) return true;
             if (player.RulesPrompt.IsOpen && _rulesWindow.HandleKey(player, _input, key)) return true;
             if (player.Warning.IsOpen && _warningWindow.HandleKey(player, _input, key)) return true;
