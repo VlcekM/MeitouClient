@@ -5,9 +5,9 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// CHARACTER `wages` (Character::giveBirth, Verified; GameWorld::dailyUpdates 0x140786900 is an empty ret and Character::dailyUpdate 0x1405d2790
-/// has no callers in 1.0.68): a non-player character with wages of 1 or more sets its squad's money to them once when made (the last waged member
-/// wins). "When made" is the first pass that sees the squad, except squads already present at this system's first pass and squads restored from a
+/// CHARACTER `wages` (Character::giveBirth; GameWorld::dailyUpdates 0x140786900 is an empty ret and Character::dailyUpdate 0x1405d2790 has no
+/// callers in 1.0.68): a new squad's money is the wages of its last member made, none when that one has none (docs/game/economy.md "Wages").
+/// "When made" is the first pass that sees the squad, except squads already present at this system's first pass and squads restored from a
 /// save or from out of the world (Squad.Restored: giveBirth skips wages for saved characters, so a loaded game keeps its saved purses). Running
 /// before the shop's first fill lets vendor money overwrite guard wages without clobbering existing shops on day rollovers (#2574).
 /// </summary>
@@ -41,7 +41,8 @@ sealed class SquadWages(PopulationData data)
             bool appeared = _paidSquads.Add(squad.Id);
             if (first || !appeared || squad.Restored) continue;
 
-            int pay = WageOf(world, squad);
+            // No wages leave a new squad's purse as it is: empty, or what a code mod spawned it with (SpawnOptions.Money).
+            int pay = WageOf(world, squad, lastOnly: true);
             if (pay > 0) squad.Money = pay;
         }
     }
@@ -54,7 +55,7 @@ sealed class SquadWages(PopulationData data)
         int today = ShoppingList.DayOf(world.GameHours);
         if (squad.Purse.ShoppingDay == today) return;
 
-        int wage = WageOf(world, squad);
+        int wage = WageOf(world, squad, lastOnly: false);
         if (wage > 0 && !server.DailyNpcWages) return;
 
         int budget = wage > 0 ? wage : server.NpcShoppingAllowanceFor(world.Players.Mode);
@@ -66,9 +67,10 @@ sealed class SquadWages(PopulationData data)
     }
 
     /// <summary>
-    /// The last non-player member whose CHARACTER record specifies positive wages sets the squad's pay.
+    /// The wages of the squad's last non-player member, animals included (<paramref name="lastOnly"/>), or of the last one that has any: what the
+    /// server's <c>dailyNpcWages</c> restores. 0 without.
     /// </summary>
-    int WageOf(World world, Squad squad)
+    int WageOf(World world, Squad squad, bool lastOnly)
     {
         var table = world.Characters;
         for (int i = squad.Members.Count - 1; i >= 0; i--)
@@ -83,7 +85,7 @@ sealed class SquadWages(PopulationData data)
                 _wages[c.RecordId] = pay;
             }
 
-            if (pay > 0) return pay;
+            if (pay > 0 || lastOnly) return pay;
         }
 
         return 0;
