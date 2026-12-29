@@ -1127,6 +1127,11 @@ internal sealed class HudComposer : IDisposable
 
         if (key == Key.Escape && _buildWindow.TryCancelGizmoDrag()) return true;
         if (key == Key.Escape && ModHost.CloseTopPanelOnEscape()) return true;
+        if (key == Key.Escape && !_input.CapturesKeyboard && _lastPlayer is { } escChat && escChat.Chat.ChannelsPopupOpen)
+        {
+            escChat.Chat.ChannelsPopupOpen = false;
+            return true;
+        }
         if (key == Key.Escape && !_input.CapturesKeyboard && _lastPlayer is { } escPlayer
             && escPlayer.FaithfulScreens.OpenIds is [.., DevTools.DebugRelationsLayout.Screen])
         {

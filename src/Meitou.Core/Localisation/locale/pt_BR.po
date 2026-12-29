@@ -17604,3 +17604,15 @@ msgstr "Entregue {1}/10 recrutas aos Comerciantes de Escravos."
 
 msgid "One-time charter: {1} Cats"
 msgstr "Carta Ãºnica: {1} Cats"
+
+msgid "Create channel"
+msgstr "Criar canal"
+
+msgid "Channel name"
+msgstr "Nome do canal"
+
+msgid "Password (optional)"
+msgstr "Senha (opcional)"
+
+msgid "Invite-only"
+msgstr "Somente por convite"

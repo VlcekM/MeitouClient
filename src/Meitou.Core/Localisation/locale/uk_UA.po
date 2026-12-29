@@ -17193,3 +17193,15 @@ msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚Ð¸ {1}/10 Ñ€ÐµÐºÑ€ÑƒÑ‚Ñ�
 
 msgid "One-time charter: {1} Cats"
 msgstr "Ð Ð°Ð·Ð¾Ð²Ð° Ð³Ñ€Ð°Ð¼Ð¾Ñ‚Ð°: {1} ÐºÐ°Ñ‚."
+
+msgid "Create channel"
+msgstr "Створити канал"
+
+msgid "Channel name"
+msgstr "Назва каналу"
+
+msgid "Password (optional)"
+msgstr "Пароль (необов'язково)"
+
+msgid "Invite-only"
+msgstr "Лише за запрошенням"

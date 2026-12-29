@@ -17197,3 +17197,15 @@ msgstr "Donner {1}/10 recrues aux Marchands d'esclaves."
 
 msgid "One-time charter: {1} Cats"
 msgstr "Charte unique : {1} Cats"
+
+msgid "Create channel"
+msgstr "Créer un canal"
+
+msgid "Channel name"
+msgstr "Nom du canal"
+
+msgid "Password (optional)"
+msgstr "Mot de passe (facultatif)"
+
+msgid "Invite-only"
+msgstr "Sur invitation uniquement"

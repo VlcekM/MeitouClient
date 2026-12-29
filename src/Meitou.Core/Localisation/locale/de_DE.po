@@ -17198,3 +17198,15 @@ msgstr "{1}/10 Rekruten den SklavenhÃ¤ndlern Ã¼berlassen."
 
 msgid "One-time charter: {1} Cats"
 msgstr "Einmalige Urkunde: {1} Cats"
+
+msgid "Create channel"
+msgstr "Kanal erstellen"
+
+msgid "Channel name"
+msgstr "Kanalname"
+
+msgid "Password (optional)"
+msgstr "Passwort (optional)"
+
+msgid "Invite-only"
+msgstr "Nur auf Einladung"

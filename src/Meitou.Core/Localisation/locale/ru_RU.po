@@ -17205,3 +17205,15 @@ msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚ÑŒ {1}/10 Ñ€ÐµÐºÑ€ÑƒÑ‚Ð�
 
 msgid "One-time charter: {1} Cats"
 msgstr "Ð Ð°Ð·Ð¾Ð²Ð°Ñ Ð³Ñ€Ð°Ð¼Ð¾Ñ‚Ð°: {1} ÐºÐ°Ñ‚."
+
+msgid "Create channel"
+msgstr "Создать канал"
+
+msgid "Channel name"
+msgstr "Название канала"
+
+msgid "Password (optional)"
+msgstr "Пароль (необязательно)"
+
+msgid "Invite-only"
+msgstr "Только по приглашению"

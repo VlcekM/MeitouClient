@@ -980,6 +980,22 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// Overload of <see cref="PromptText"/> whose middle button also receives the typed text.
+    /// </summary>
+    internal void PromptText(string title, string hint, string placeholder, string initial, int maxLength, Action<string> confirm,
+        string ok, string cancel, (string Caption, Action<string> Act) middle, Title.MessagePalette? palette = null, bool masked = false)
+    {
+        var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength, palette, masked);
+        Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, (middle.Caption, () => middle.Act(input.Text)), cancel)
+        {
+            TextInput = input,
+        };
+        FaithfulScreens.Open("message");
+        FaithfulScreens.SetText("message", Title.MessageTextInput.Box, initial);
+        UpdateMenuPause();
+    }
+
+    /// <summary>
     /// A single scrollable message box listing clickable links (<see cref="Title.MessageLinkList"/>); clicking a link opens it in the browser
     /// without closing the box, and <paramref name="ok"/> closes it.
     /// </summary>

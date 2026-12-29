@@ -17197,3 +17197,15 @@ msgstr "Cedi {1}/10 reclute ai Mercanti di schiavi."
 
 msgid "One-time charter: {1} Cats"
 msgstr "Patente una tantum: {1} Cats"
+
+msgid "Create channel"
+msgstr "Crea canale"
+
+msgid "Channel name"
+msgstr "Nome canale"
+
+msgid "Password (optional)"
+msgstr "Password (opzionale)"
+
+msgid "Invite-only"
+msgstr "Solo su invito"

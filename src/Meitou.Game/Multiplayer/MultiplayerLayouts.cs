@@ -380,6 +380,7 @@ static class MultiplayerLayouts
             Button(FaithfulChatPanel.CustomTabPrefix + "4", 0.02, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.CustomTabPrefix + "5", 0.02, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.ChannelsButton, 0.65, 0.03, 0.08, 0.14),
+            Button(FaithfulChatPanel.TitlesButton, 0.65, 0.03, 0.08, 0.14),
             Button(FaithfulChatPanel.MuteVoiceToggle, 0.74, 0.03, 0.17, 0.14),
             Button(FaithfulChatPanel.ToggleButton, 0.92, 0.03, 0.06, 0.14));
         string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.19, 0.94, 0.61, "TextAlign", "Left Bottom", "WordWrap", "true");
@@ -416,6 +417,7 @@ static class MultiplayerLayouts
             popupItems.Append(Button(FaithfulChatPanel.PopupActPrefix + i, 0.72, y, 0.24, 0.082));
         }
         popupItems.Append(Button(FaithfulChatPanel.PopupPrev, 0.04, 0.89, 0.24, 0.08));
+        popupItems.Append(Button(FaithfulChatPanel.PopupCreate, 0.30, 0.89, 0.40, 0.08));
         popupItems.Append(Button(FaithfulChatPanel.PopupNext, 0.72, 0.89, 0.24, 0.08));
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">

@@ -17987,3 +17987,15 @@ msgstr "å‘å¥´éš¶è´©å­äº¤å‡º {1}/10 åæ–°å…µ
 
 msgid "One-time charter: {1} Cats"
 msgstr "ä¸€æ¬¡æ€§ç‰¹è®¸è´¹ï¼š{1} å–€ç‰¹"
+
+msgid "Create channel"
+msgstr "创建频道"
+
+msgid "Channel name"
+msgstr "频道名称"
+
+msgid "Password (optional)"
+msgstr "密码（可选）"
+
+msgid "Invite-only"
+msgstr "仅限邀请"

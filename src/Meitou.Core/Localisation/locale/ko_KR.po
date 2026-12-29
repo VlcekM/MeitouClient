@@ -17189,3 +17189,15 @@ msgstr "ë…¸ì˜ˆ ìƒì¸ì—ê²Œ ì‹ ë³‘ {1}/10ëª… ì�
 
 msgid "One-time charter: {1} Cats"
 msgstr "1íšŒì„± ì¹™í—ˆìž¥: {1} Cats"
+
+msgid "Create channel"
+msgstr "채널 만들기"
+
+msgid "Channel name"
+msgstr "채널 이름"
+
+msgid "Password (optional)"
+msgstr "비밀번호 (선택)"
+
+msgid "Invite-only"
+msgstr "초대 전용"

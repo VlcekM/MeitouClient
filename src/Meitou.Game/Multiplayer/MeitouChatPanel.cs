@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.Ui;
+using Meitou.Game.Title;
 using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
+using Meitou.Simulation.Progression;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -33,14 +35,21 @@ internal sealed class MeitouChatPanel
     const uint VoiceMuteId = 0xC4C8u;
 
     /// <summary>
-    /// Scoped widget IDs for the public channels popup list, its top-bar toggle button, and the chat collapse toggle button.
+    /// Scoped widget IDs for the public channels popup list, its top-bar toggle button, the chat collapse toggle button, and the titles button.
     /// </summary>
-    const uint PopupScope = 0xC4C9u, ChannelsBtnId = 0xC4CAu, CollapseBtnId = 0xC4CBu;
+    const uint PopupScope = 0xC4C9u, ChannelsBtnId = 0xC4CAu, CollapseBtnId = 0xC4CBu, TitlesBtnId = 0xC4CCu;
+
+    /// <summary>
+    /// Stable widget IDs for the inline channel-creation controls inside the channels popup.
+    /// </summary>
+    static readonly ulong CreateNameId = KitMotion.Id(PopupScope, 200), CreatePasswordId = KitMotion.Id(PopupScope, 201),
+        CreateInviteId = KitMotion.Id(PopupScope, 202), CreateSubmitId = KitMotion.Id(PopupScope, 203);
 
     /// <summary>
     /// Channel popup layout in logical pixels.
     /// </summary>
-    const float PopupWidth = 290f, PopupRowH = 26f, PopupHeaderH = 26f, PopupPad = 6f, PopupMaxVisible = 8f;
+    const float PopupWidth = 290f, PopupRowH = 26f, PopupHeaderH = 26f, PopupPad = 6f, PopupMaxVisible = 8f,
+        CreateInputH = 24f, CreateRowGap = 5f;
 
     /// <summary>
     /// Bounds of the last drawn channels toggle button and open popup so clicks outside both dismiss it cleanly.
@@ -48,6 +57,12 @@ internal sealed class MeitouChatPanel
     UiRect _lastPlusRect, _lastPopupRect;
     bool _lastPopupFromTop;
     float _lastPopupScale = 1f;
+
+    /// <summary>
+    /// Draft fields for creating a channel inside the channels popup.
+    /// </summary>
+    string _createName = "", _createPassword = "";
+    bool _createInviteOnly;
 
     /// <summary>
     /// Reusable scratch lists for <see cref="DrawChannelTabs"/> to avoid per-frame allocations.
@@ -130,7 +145,8 @@ internal sealed class MeitouChatPanel
         var box = Box(placement, viewportW, viewportH, baseScale);
         LastBounds = box;
         if (chat.Log.Lines.Count == 0 && chat.ViewTopic is null && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview
-            && !player.Voice.ServerEnabled && chat.Roster.Channels.Count == 0 && !chat.AllowGlobalOptOut)
+            && !player.Voice.ServerEnabled && chat.Roster.Channels.Count == 0 && !chat.AllowGlobalOptOut
+            && !chat.CanCreateChannels && player.TitlesWindow.View is null)
         {
             ClearItemHoverPause(chat);
             return;
@@ -151,7 +167,7 @@ internal sealed class MeitouChatPanel
             ClearItemHoverPause(chat);
             LastBounds = LastDropBounds = DrawCollapsedPill(canvas, chat, box, _lastPopupScale, fromTop, fromRight, holdingItem);
         }
-        else DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, _lastPopupScale, editPreview, fromTop, holdingItem);
+        else DrawPanel(canvas, player.Voice, player.TitlesWindow, chat, chat.VisibleLines, box, _lastPopupScale, editPreview, fromTop, holdingItem);
         canvas.Renderer.PopOpacity();
     }
 
@@ -183,8 +199,8 @@ internal sealed class MeitouChatPanel
     /// preview), the rows (while typing the whole scrollback, scrolled back and with a scrollbar when it overflows; else the newest that fit) and the
     /// typing well.
     /// </summary>
-    void DrawPanel(KitCanvas canvas, VoiceChat voice, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill, bool fromTop,
-        bool holdingItem)
+    void DrawPanel(KitCanvas canvas, VoiceChat voice, TitlesWindow titles, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s,
+        bool fill, bool fromTop, bool holdingItem)
     {
         var renderer = canvas.Renderer;
         float px = FontSize * s, pad = Pad * s, lineGap = LineGap * s;
@@ -221,6 +237,7 @@ internal sealed class MeitouChatPanel
         var tabBar = new UiRect(panel.X + pad, panel.Y + pad, box.Width - pad * 2f, TabHeight * s);
         var tabsArea = !fill ? DrawCollapseButton(canvas, chat, tabBar, s, interactive: barInteractive) : tabBar;
         if (voice.ServerEnabled) tabsArea = DrawVoiceMuteToggle(canvas, voice, tabsArea, s, interactive: barInteractive);
+        if (titles.View is { } titlesView) tabsArea = DrawTitlesButton(canvas, chat, titles, titlesView, tabsArea, s, interactive: barInteractive);
         var (tabsOnly, plusR) = SplitChannelsButton(tabsArea, s);
         _lastPlusRect = plusR;
         bool clicked = DrawChannelTabs(canvas, chat, chat.ViewTopic, tabsOnly, s, interactive: barInteractive, registerHitArea: !fill,
@@ -272,6 +289,7 @@ internal sealed class MeitouChatPanel
         var chat = player.Chat;
         if (!chat.OnServer || !chat.Shown || !chat.ChannelsPopupOpen || _lastPlusRect.Width <= 0f)
         {
+            if (canvas.Input.EditingId == CreateNameId || canvas.Input.EditingId == CreatePasswordId) canvas.Input.CancelEdit();
             _lastPopupRect = default;
             return false;
         }
@@ -353,6 +371,49 @@ internal sealed class MeitouChatPanel
         var ink = hovered ? tokens.PaperLight : tokens.GreyedBright;
         canvas.Renderer.Rect(btnR, fill, 3f * s, rim);
         canvas.DrawCenteredText("-", btnR, TabFontSize * s, ink);
+        return new UiRect(bar.X, bar.Y, MathF.Max(0f, bar.Width - btnW - gap), bar.Height);
+    }
+
+    /// <summary>
+    /// Draws a compact chat-titles icon button on the right end of <paramref name="bar"/> when titles are enabled on the server, returning the
+    /// remaining area for channel tabs.
+    /// </summary>
+    static UiRect DrawTitlesButton(KitCanvas canvas, ChatBox chat, TitlesWindow titles, ProgressionView view, UiRect bar, float s,
+        bool interactive)
+    {
+        float btnW = 24f * s, gap = TabGap * s;
+        if (bar.Width < btnW + 60f * s) return bar;
+
+        var btnR = new UiRect(bar.X + bar.Width - btnW, bar.Y, btnW, bar.Height);
+        bool hovered = false;
+        if (interactive)
+        {
+            canvas.Input.RegisterHitArea(btnR);
+            var (isHovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(TitlesBtnId), btnR, Loc.Tr("Titles"));
+            hovered = isHovered;
+            if (clicked)
+            {
+                chat.ChannelsPopupOpen = false;
+                titles.Open();
+            }
+        }
+
+        var tokens = canvas.Tokens;
+        bool active = titles.IsOpen;
+        bool hasBadge = view.Badge != 0;
+        byte style = ChatBadge.Style(view.Badge, view.Ink);
+        var badgeInk = hasBadge ? ChatRows.Ink(ChatInk.BadgeInk(style)) : tokens.GreyedBright;
+        var fill = active
+            ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.25f) with { W = 0.92f }
+            : hovered
+                ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.20f) with { W = 0.85f }
+                : tokens.WellFill with { W = 0.65f };
+        var rim = active || hovered ? tokens.BrassLight with { W = 0.80f } : tokens.PlateRim with { W = 0.50f };
+        var ink = hasBadge ? badgeInk : hovered || active ? tokens.PaperLight : tokens.GreyedBright;
+        string glyph = ChatInk.Insignia(hasBadge ? view.Badge : ChatBadge.Veteran).Trim();
+
+        canvas.Renderer.Rect(btnR, fill, 3f * s, rim);
+        canvas.DrawCenteredText(glyph, btnR, (TabFontSize + 1f) * s, ink);
         return new UiRect(bar.X, bar.Y, MathF.Max(0f, bar.Width - btnW - gap), bar.Height);
     }
 
@@ -596,11 +657,18 @@ internal sealed class MeitouChatPanel
         float pad = PopupPad * s, headerH = PopupHeaderH * s, rowH = PopupRowH * s;
         float width = MathF.Min(PopupWidth * s, MathF.Max(180f * s, viewportW - 12f * s));
 
+        if (canvas.Input.CommittedEditId == CreateNameId)
+            _createName = ClampText(canvas.Input.CommittedEditText, HubProtocol.MaxChannelNameChars);
+        else if (canvas.Input.CommittedEditId == CreatePasswordId)
+            _createPassword = ClampText(canvas.Input.CommittedEditText, HubProtocol.MaxChannelPasswordChars);
+
         bool showGlobal = chat.AllowGlobalOptOut || !chat.GlobalJoined;
+        bool canCreate = chat.CanCreateChannels;
         int rowCount = (showGlobal ? 1 : 0) + chat.Roster.Channels.Count;
         int visibleRows = Math.Clamp(rowCount == 0 ? 1 : rowCount, 1, (int)PopupMaxVisible);
         float listH = visibleRows * rowH;
-        float height = headerH + listH + pad * 3f;
+        float createH = canCreate ? CreateSectionHeight(s) : 0f;
+        float height = headerH + listH + createH + pad * (canCreate ? 4f : 3f);
 
         float x = Math.Clamp(anchor.X + anchor.Width - width, 6f * s, MathF.Max(6f * s, viewportW - width - 6f * s));
         float y = fromTop ? anchor.Y + anchor.Height + 4f * s : anchor.Y - height - 4f * s;
@@ -655,9 +723,93 @@ internal sealed class MeitouChatPanel
             if (contentH > listH) canvas.Scrollbar(KitMotion.Id(PopupScope, 999), listR, contentH, listR.Height, insetRight: 1f, padY: 2f);
         }
 
+        if (canCreate)
+        {
+            var createR = new UiRect(popup.X + pad, listR.Y + listR.Height + pad, popup.Width - pad * 2f, createH);
+            DrawCreateChannelSection(canvas, chat, createR, px, s);
+        }
+
         if (canvas.Input.LeftJustPressed && !canvas.Input.Hovers(popup) && !canvas.Input.Hovers(_lastPlusRect))
             chat.ChannelsPopupOpen = false;
     }
+
+    /// <summary>
+    /// Total height of the inline channel-creation section inside the channels popup.
+    /// </summary>
+    static float CreateSectionHeight(float s) => (CreateInputH * 3f + CreateRowGap * 3f + 4f) * s;
+
+    /// <summary>
+    /// Draws the inline channel-creation form (name, optional password, invite-only toggle, and Create button) at the bottom of the channels popup.
+    /// </summary>
+    void DrawCreateChannelSection(KitCanvas canvas, ChatBox chat, UiRect area, float px, float s)
+    {
+        var renderer = canvas.Renderer;
+        var tokens = canvas.Tokens;
+        float inputH = CreateInputH * s, gap = CreateRowGap * s;
+
+        renderer.Rect(new UiRect(area.X, area.Y, area.Width, MathF.Max(1f, s)), tokens.PlateRim with { W = 0.6f });
+        float y = area.Y + gap + 2f * s;
+
+        var nameR = new UiRect(area.X, y, area.Width, inputH);
+        _createName = ClampText(
+            MeitouDialogWidgets.DrawTextInput(canvas, CreateNameId, nameR, _createName, Loc.Tr("Channel name"), s, fontSize: TabFontSize),
+            HubProtocol.MaxChannelNameChars);
+        y += inputH + gap;
+
+        var passR = new UiRect(area.X, y, area.Width, inputH);
+        _createPassword = ClampText(
+            MeitouDialogWidgets.DrawTextInput(canvas, CreatePasswordId, passR, _createPassword, Loc.Tr("Password (optional)"), s,
+                fontSize: TabFontSize, masked: true),
+            HubProtocol.MaxChannelPasswordChars);
+        y += inputH + gap;
+
+        float btnW = 72f * s;
+        var inviteR = new UiRect(area.X, y, MathF.Max(40f, area.Width - btnW - gap), inputH);
+        var (invHov, _, invClick, _, _) = canvas.Input.Interact(CreateInviteId, inviteR);
+        if (invClick) _createInviteOnly = !_createInviteOnly;
+
+        float boxSz = 14f * s;
+        var boxR = new UiRect(inviteR.X + 2f * s, inviteR.Y + (inviteR.Height - boxSz) * 0.5f, boxSz, boxSz);
+        MeitouDialogWidgets.DrawCheckboxVisual(canvas, boxR, _createInviteOnly, invHov, s);
+        float textX = boxR.X + boxSz + 6f * s;
+        float textY = inviteR.Y + (inviteR.Height - renderer.LineHeight(px)) * 0.5f;
+        renderer.DrawText(renderer.FitText(Loc.Tr("Invite-only"), MathF.Max(10f, inviteR.Width - (textX - inviteR.X)), px), textX, textY, px,
+            invHov || _createInviteOnly ? tokens.PaperLight : tokens.GreyedBright);
+
+        bool ready = _createName.Trim().Length > 0;
+        var submitR = new UiRect(area.X + area.Width - btnW, y, btnW, inputH);
+        bool subHov = false, subClick = false;
+        if (ready)
+        {
+            var (hovered, _, clicked, _, _) = canvas.Input.Interact(CreateSubmitId, submitR);
+            subHov = hovered;
+            subClick = clicked;
+        }
+        var subFill = !ready
+            ? tokens.WellFill with { W = 0.45f }
+            : subHov
+                ? Vector4.Lerp(tokens.Plate, tokens.BrassLight, 0.28f) with { W = 0.92f }
+                : tokens.WellFill with { W = 0.78f };
+        var subRim = ready && subHov ? tokens.BrassLight : tokens.PlateRim with { W = ready ? 0.75f : 0.40f };
+        var subInk = !ready ? tokens.Greyed : subHov ? tokens.PaperLight : tokens.GreyedBright;
+        renderer.Rect(submitR, subFill, 3f * s, subRim);
+        canvas.DrawCenteredText(Loc.Tr("Create"), submitR, px * 0.95f, subInk);
+
+        if (ready && subClick && chat.CreateChannel(_createName, _createPassword, _createInviteOnly))
+        {
+            _createName = "";
+            _createPassword = "";
+            _createInviteOnly = false;
+            canvas.Input.CancelEdit();
+            chat.ChannelsPopupOpen = false;
+            _lastPopupRect = default;
+        }
+    }
+
+    /// <summary>
+    /// Truncates <paramref name="text"/> to at most <paramref name="maxLength"/> UTF-16 characters.
+    /// </summary>
+    static string ClampText(string text, int maxLength) => text.Length > maxLength ? text[..maxLength] : text;
 
     static void DrawPopupRow(KitCanvas canvas, ChatBox chat, UiRect r, int index, bool isGlobal, ChatChannelView? ch, float px, float s)
     {

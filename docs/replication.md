@@ -2021,7 +2021,9 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   - **UI and commands**: both `MeitouChatPanel` and `FaithfulChatPanel` pack joined tabs cleanly with a `+` button (showing overflow count and
     unread ping mark) that opens the popup list of public, joined, invited, and opt-outable channels (password-protected and invite-only channels
     stay hidden from non-members and non-admins until invited or joined via slash command; owners still see channels they manage) with `Join`,
-    `Leave`, and `Hide` buttons. Custom speech bubbles use the channel's tab color. When `--player-chat-channels` is enabled, a non-admin running
+    `Leave`, and `Hide` buttons. When the player can create channels (admin or `--player-chat-channels`), the popup also exposes channel creation
+    (`MeitouChatPanel`: inline name, optional password, and invite-only toggle; `FaithfulChatPanel`: `Create` button opening a prompt for public or
+    invite-only creation; created channels never set `defaultJoined`). Custom speech bubbles use the channel's tab color. When `--player-chat-channels` is enabled, a non-admin running
     `/join` on an unknown channel creates it as a personal channel. Slash
     commands handle `/channels [list]`, `/join` (`/j`), `/leave` (`/part`, `/hide`, `/optout`), `/create` (`/ccreate`), `/delete` (`/cdelete`),
     `/invite` (`/cinvite`), `/kick` (`/ckick`), `/password` (`/cpass`), and `/channel <invite|default|optout> <name> <on|off>`. RCON `channels`
@@ -2050,7 +2052,8 @@ F10 → Tools → `/titles...`, or with `/granttitle <title> <player>` and `/rev
 Commands accept `inquisitor`, `noble`, `unbroken`, `veteran`, or `distinguished-veteran` with a unique connected name or explicit player identity.
 The server checks admin rights, the Clans mode and `chatTitles`.
 Awards are free, bound to the identity in this world's save and independent of clan membership. Granting leaves the current
-selection alone; revoking clears any active lease or selection of that badge. `/titles` (or `/title`) opens a cancellable modal dialog
+selection alone; revoking clears any active lease or selection of that badge. `/titles` (or `/title`), or the compact insignia button on the chat
+panel's top bar (in both `MeitouChatPanel` and `FaithfulChatPanel` when `chatTitles` is enabled), opens a cancellable modal dialog
 (`TitlesWindow` / `MeitouTitlesWindow`) listing only currently available titles and active-badge controls above the faction unlock requirements
 (distinguishing finished steps from remaining ones). Hovering the badge or name explains the title and name color in either HUD.
 
