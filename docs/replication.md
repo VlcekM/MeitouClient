@@ -712,7 +712,7 @@ events are fed to `ReplicaSessionEvents` stamped with the frame's tick (`FeedDer
 | `Sound` Blocked, `BlockSpark` | `CombatSystem.ApplyBlocked` on the server. A visible block only ends the replica's wait for hit evidence. | yes |
 | `Sound` Hit | a blow's strike frame within reach (`max(AttackDistance, 3) + 7`, up to 3 candidate victims) followed by a hit reaction: a stumble clip layer (a definition with `Stumbles`), a rise of `BloodAmounts`, or damage; each piece of evidence is used once; a stumble with no blow seen is `hit-from-stumble` | no |
 | `Sound` Down | `Body.Unconscious` or `Dead` turning on | no |
-| `Blood` pool, smear, drip | a bleeding character (`BodyStatus.Bleeding`, new, from `Medical.Bleeding`; 0 while submerged) with the race's blood colour (`DerivedRaces`, per `CharacterAppearance`); pools and smears only from one down or low, drips from the others; smears only while it moves (a staggering or down character counts as still: root motion moves it with a velocity of 0) | no |
+| `Blood` pool, smear, drip | a bleeding character (`BodyStatus.Bleeding`, new, from `Medical.Bleeding`; 0 while submerged and once dead: the medical update that draws the blood skips the dead, `FUN_1405c7d40`, **Verified**) with the race's blood colour (`DerivedRaces`, per `CharacterAppearance`); pools and smears only from one down or low, drips from the others; smears only while it moves (a staggering or down character counts as still: root motion moves it with a velocity of 0) | no |
 | `Blood` splash | a hit reaction | no |
 | `Blood` explosion marks | a bomb's burst cannot be told from the state | yes (`Bursts` stream) |
 | `Floater` (damage, XP, `Ate {1}`...), `CombatHit` | the exact numbers are the server's | yes |

@@ -2478,7 +2478,7 @@ public sealed partial class World
             cold.MedicJob, cold.RescueJob,
             med.NeedsSplint(race, 50), med.KoTimer, med.PlayingDead, med is { StayingLow: true, Prone: true, Crawling: false }, robot)
         { NeedsOrganicAid = organic, NeedsRepairs = robotNeed, BeingEaten = med.EatenCountdown > 0, Coma = med.Coma, Crawling = med.Crawling,
-            RightArmDisabled = summary.Aggregates.RightArmDisabled, Bleeding = cold.WaterState == 0 ? med.Bleeding : 0 };
+            RightArmDisabled = summary.Aggregates.RightArmDisabled, Bleeding = cold.WaterState == 0 && !med.Dead ? med.Bleeding : 0 };
     }
 
     #endregion

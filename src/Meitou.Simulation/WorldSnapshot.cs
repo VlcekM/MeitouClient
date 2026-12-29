@@ -103,8 +103,8 @@ public readonly record struct BodyStatus(float Blood, float WorstPart, float Hun
     /// </summary>
     public bool RightArmDisabled { get; init; }
     /// <summary>
-    /// How fast the character bleeds (<see cref="Bodies.MedicalState.Bleeding"/>), 0 in the water: what a replica makes the blood on the ground of
-    /// (<c>BodySystem.BloodTrail</c> reads the same value, docs/replication.md "Derived effects").
+    /// How fast the character bleeds (<see cref="Bodies.MedicalState.Bleeding"/>), 0 in the water and once dead: what a replica makes the
+    /// blood on the ground of (<c>BodySystem.BloodTrail</c> reads the same value, docs/replication.md "Derived effects").
     /// </summary>
     public float Bleeding { get; init; }
 }
