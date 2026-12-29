@@ -224,6 +224,12 @@ sealed class GameSettings
     }
 
     /// <summary>
+    /// Removes any stale <c>multiplayer.gateways</c> mapping for <paramref name="endpoint"/> when joining it directly.
+    /// </summary>
+    public bool ClearMultiplayerGateway(string endpoint) =>
+        _root["multiplayer"] is JsonObject mp && mp["gateways"] is JsonObject gateways && gateways.Remove(endpoint);
+
+    /// <summary>
     /// Removes a top-level key, so the game takes its default.
     /// </summary>
     public void Remove(string key) => _root.Remove(key);

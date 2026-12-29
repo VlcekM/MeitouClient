@@ -600,7 +600,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Gives the Servers page the window's HTTP client, the version Play starts and the game's start on a server.
+    /// Gives the Servers page the version Play starts and the game's start on a server.
     /// </summary>
     void AttachServers() => ServersPage.Attach(new ServersHost(() => PlayVersion, (join, mods) => StartGame(false, join, mods)));
 

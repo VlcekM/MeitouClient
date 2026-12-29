@@ -288,10 +288,28 @@ public sealed class ServerScan(HttpClient http)
     async ValueTask Ask(CancellationTokenSource run, ServerEntry entry, int index, ServerGateways gateways, CancellationToken cancel)
     {
         var address = new IPEndPoint(IPAddress.Parse(entry.Host), entry.Port);
-        var direct = ServerPing.AskAsync(address, AnswerWait, Questions, cancel);
+        using var directCancel = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var direct = ServerPing.AskAsync(address, AnswerWait, Questions, directCancel.Token);
         var gateway = await gateways.AskAsync(entry, cancel).ConfigureAwait(false);
 
-        var answer = gateway?.Answer ?? await direct.ConfigureAwait(false);
+        ServerAnswer? answer;
+        if (gateway is { } found)
+        {
+            await directCancel.CancelAsync().ConfigureAwait(false);
+            answer = found.Answer;
+            try
+            {
+                await direct.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+            {
+            }
+        }
+        else
+        {
+            answer = await direct.ConfigureAwait(false);
+        }
+
         entry = entry with { Gateway = gateway?.Host };
         var server = answer is null
             ? new ScannedServer(entry, entry.Info, ScannedServer.NoAnswer)

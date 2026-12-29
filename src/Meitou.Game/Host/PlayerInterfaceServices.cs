@@ -234,7 +234,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         int scheme = address.IndexOf("://", StringComparison.Ordinal);
         string prefix = scheme < 0 ? "" : address[..(scheme + 3)];
 
-        return host.Config.Multiplayer?.Gateways.GetValueOrDefault(address[prefix.Length..]) is { } listed ? prefix + listed : address;
+        return host.Config.Multiplayer?.Gateways?.GetValueOrDefault(address[prefix.Length..]) is { } listed ? prefix + listed : address;
     }
 
     /// <summary>

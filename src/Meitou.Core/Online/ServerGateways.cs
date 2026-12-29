@@ -92,9 +92,13 @@ sealed class ServerGateways(IReadOnlyList<ServerEntry> servers, TimeSpan answerW
     }
 
     /// <summary>
-    /// Whether <paramref name="answer"/> is of the server the directory asked as <paramref name="listed"/>: its name, build and mods, which stay
-    /// while a server runs.
+    /// Whether <paramref name="answer"/> is of the server the directory asked as <paramref name="listed"/>: its name, build, protocol, mode and
+    /// mods, which stay while a server runs.
     /// </summary>
     static bool Describes(ServerInfo listed, ServerInfo answer) =>
-        listed.Name == answer.Name && listed.Version == answer.Version && listed.ModsHash == answer.ModsHash;
+        listed.Name == answer.Name
+        && listed.Version == answer.Version
+        && listed.Protocol == answer.Protocol
+        && listed.Mode == answer.Mode
+        && listed.ModsHash == answer.ModsHash;
 }

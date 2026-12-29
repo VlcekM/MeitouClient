@@ -168,10 +168,10 @@ public sealed class ServersPage : UserControl
     /// </summary>
     static void RememberGateway(ServerEntry entry)
     {
-        if (entry.Gateway is null) return;
-
         var settings = GameSettings.Load();
-        settings.SetMultiplayerGateway(entry.JoinEndpoint, entry.Endpoint);
+        if (entry.Gateway is not null) settings.SetMultiplayerGateway(entry.JoinEndpoint, entry.Endpoint);
+        else if (!settings.ClearMultiplayerGateway(entry.Endpoint)) return;
+
         settings.Save(settings.Version ?? 1);
     }
 
