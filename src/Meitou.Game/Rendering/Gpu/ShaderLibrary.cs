@@ -166,7 +166,7 @@ internal sealed unsafe class VulkanProgram : IDisposable
     /// Wraps the layouts and makes a shader module for each stage the program has.
     /// </summary>
     internal VulkanProgram(VulkanDevice device, ProgramInfo info, DescriptorSetLayout[] setLayouts, DescriptorSetLayout[] ownedSetLayouts,
-        PipelineLayout layout, bool pushDescriptors, ShaderStageFlags pushConstantStages, uint requiredSubgroupSize = 0)
+        PipelineLayout layout, bool pushDescriptors, ShaderStageFlags pushConstantStages, uint requiredSubgroupSize = 0, string specialization = "")
     {
         this._device = device;
         Info = info;
@@ -176,6 +176,7 @@ internal sealed unsafe class VulkanProgram : IDisposable
         PushDescriptors = pushDescriptors;
         PushConstantStages = pushConstantStages;
         RequiredSubgroupSize = requiredSubgroupSize;
+        Specialization = specialization;
         if (info.VertexCode is not null) VertexModule = CreateModule(info.VertexCode);
         if (info.FragmentCode is not null) FragmentModule = CreateModule(info.FragmentCode);
         FragmentDiscards = info.FragmentCode is { } fragmentCode && SpirvDiscards(fragmentCode);
@@ -239,6 +240,10 @@ internal sealed unsafe class VulkanProgram : IDisposable
     /// The required full subgroup size of a compute program's pipeline (0: driver's choice).
     /// </summary>
     public uint RequiredSubgroupSize { get; }
+    /// <summary>
+    /// Logical compile-time specialization key distinguishing shader variants that share <see cref="Name"/> (empty when unspecialized).
+    /// </summary>
+    public string Specialization { get; }
     #endregion
 
     #region Modules
@@ -517,7 +522,15 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
     /// A compute program: set 0 from the reflection (uniform and storage blocks, samplers; pushed when it fits), other sets from
     /// <paramref name="extraSets"/> (sets 1.., not owned), push constants as the shader declares them.
     /// </summary>
-    public GpuProgram Compute(string glsl, string name, params GpuSetLayout[] extraSets)
+    public GpuProgram Compute(string glsl, string name, params GpuSetLayout[] extraSets) =>
+        Compute(glsl, name, specialization: "", extraSets);
+
+    /// <summary>
+    /// A compute program with a logical <paramref name="specialization"/> key for metrics identity: set 0 from the reflection (uniform and storage
+    /// blocks, samplers; pushed when it fits), other sets from <paramref name="extraSets"/> (sets 1.., not owned), push constants as the shader
+    /// declares them.
+    /// </summary>
+    internal GpuProgram Compute(string glsl, string name, string specialization, params GpuSetLayout[] extraSets)
     {
         var code = Compiler.CompileCompute(glsl);
         var r = SpirvReflection.Parse(code);
@@ -569,7 +582,8 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
             PushConstantBytes = pc,
             NeutralSets = [GpuSetLayout.Written([]), .. extraSets]
         };
-        _programs.Add(new VulkanProgram(_device, info, sets, [set0], layout, push, pc > 0 ? ShaderStageFlags.ComputeBit : 0));
+        _programs.Add(new VulkanProgram(_device, info, sets, [set0], layout, push, pc > 0 ? ShaderStageFlags.ComputeBit : 0,
+            requiredSubgroupSize: 0, specialization: specialization));
         return new GpuProgram(info.Index, info);
     }
 
@@ -585,7 +599,15 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
     /// <paramref name="requiredSubgroupSize"/> invocations (0: driver's choice).
     /// </summary>
     internal GpuProgram Compute(string glsl, string name, ReadOnlySpan<(uint Binding, DescriptorType Type)> set0, uint requiredSubgroupSize,
-        params GpuSetLayout[] extraSets)
+        params GpuSetLayout[] extraSets) =>
+        Compute(glsl, name, set0, requiredSubgroupSize, specialization: "", extraSets);
+
+    /// <summary>
+    /// A compute program whose set 0 is given (<paramref name="set0"/>, always pushed), requiring full subgroups of
+    /// <paramref name="requiredSubgroupSize"/> invocations (0: driver's choice), tagged with a logical <paramref name="specialization"/> key.
+    /// </summary>
+    internal GpuProgram Compute(string glsl, string name, ReadOnlySpan<(uint Binding, DescriptorType Type)> set0, uint requiredSubgroupSize,
+        string specialization, params GpuSetLayout[] extraSets)
     {
         if (!_device.HasPushDescriptor) throw new NotSupportedException($"{name}: needs push descriptors");
         var code = Compiler.CompileCompute(glsl);
@@ -608,7 +630,7 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
             NeutralSets = [GpuSetLayout.Written([]), .. extraSets]
         };
         _programs.Add(new VulkanProgram(_device, info, sets, [layout0], layout, true, pc > 0 ? ShaderStageFlags.ComputeBit : 0,
-            requiredSubgroupSize));
+            requiredSubgroupSize, specialization));
         return new GpuProgram(info.Index, info);
     }
 

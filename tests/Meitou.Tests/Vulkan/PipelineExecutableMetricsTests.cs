@@ -133,9 +133,17 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
         if (includeRayQuery)
         {
             uint req32 = ctx.Device.HasWave32Subgroups ? 32u : 0u;
-            var giCacheSrc = GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate: true, clouds: false, subgroup32: true, sunMap: true), 1 << 18);
-            var giCache = ctx.Shaders.Compute(giCacheSrc, "gi cache trace", GiCacheSet0, req32, GpuSetLayout.Bindless);
-            ctx.Pipelines.Get(new ComputePipelineDesc(giCache, "gi cache trace"));
+            var giCacheSunMapSrc = GiCacheShaders.ForCapacity(
+                GiCacheShaders.Trace(relocate: true, clouds: false, subgroup32: true, sunMap: true), GiCache.Capacity);
+            var giCacheSunMap = ctx.Shaders.Compute(giCacheSunMapSrc, "gi cache trace", GiCacheSet0, req32,
+                GiCache.TraceSpecialization(relocate: true, clouds: false, sunMap: true, GiCache.Capacity), GpuSetLayout.Bindless);
+            ctx.Pipelines.Get(new ComputePipelineDesc(giCacheSunMap, "gi cache trace"));
+
+            var giCachePlainSrc = GiCacheShaders.ForCapacity(
+                GiCacheShaders.Trace(relocate: false, clouds: false, subgroup32: true, sunMap: false), GiCache.Capacity);
+            var giCachePlain = ctx.Shaders.Compute(giCachePlainSrc, "gi cache trace", GiCacheSet0[..^1], req32,
+                GiCache.TraceSpecialization(relocate: false, clouds: false, sunMap: false, GiCache.Capacity), GpuSetLayout.Bindless);
+            ctx.Pipelines.Get(new ComputePipelineDesc(giCachePlain, "gi cache trace"));
 
             var charGather = ctx.Shaders.Compute(CharacterLightShaders.GatherFor(subgroup32: true), "gi character surfels", CharGatherSet0,
                 req32, GpuSetLayout.Bindless);
@@ -188,7 +196,21 @@ public sealed class PipelineExecutableMetricsTests(ITestOutputHelper output)
             output.WriteLine($"ValidationEnabled={device.ValidationEnabled} HasRayQuery={device.HasRayQuery}");
             output.WriteLine(summary.ToString());
 
-            Assert.Equal(device.HasRayQuery ? 7 : 4, report.Pipelines.Count);
+            Assert.Equal(device.HasRayQuery ? 8 : 4, report.Pipelines.Count);
+            if (device.HasRayQuery)
+            {
+                uint req32 = ctx.Device.HasWave32Subgroups ? 32u : 0u;
+                var traces = report.Pipelines.Where(p => p.Name == "gi cache trace").ToList();
+                Assert.Equal(2, traces.Count);
+                Assert.Equal(
+                    PipelineExecutableMetrics.ComputeVariantKey(req32,
+                        GiCache.TraceSpecialization(relocate: false, clouds: false, sunMap: false, GiCache.Capacity)),
+                    traces[0].Variant);
+                Assert.Equal(
+                    PipelineExecutableMetrics.ComputeVariantKey(req32,
+                        GiCache.TraceSpecialization(relocate: true, clouds: false, sunMap: true, GiCache.Capacity)),
+                    traces[1].Variant);
+            }
             foreach (var pipeline in report.Pipelines)
             {
                 Assert.False(string.IsNullOrEmpty(pipeline.Variant));

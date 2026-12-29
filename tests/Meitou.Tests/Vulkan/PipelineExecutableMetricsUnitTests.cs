@@ -2,8 +2,10 @@ using System.Text;
 using Meitou.Game.Rendering.Bench;
 using Meitou.Game.Rendering.Display;
 using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Gi;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Silk.NET.Vulkan;
 
 namespace Meitou.Tests.Vulkan;
 
@@ -256,8 +258,8 @@ public sealed class PipelineExecutableMetricsUnitTests
     }
 
     /// <summary>
-    /// Verifies <see cref="PipelineExecutableMetrics.InvalidateSidecar"/> removes stale sidecars and atomic <see cref="PipelineExecutableMetrics.Save"/>
-    /// overwrites cleanly with zero leftover <c>.tmp</c> files.
+    /// Verifies <see cref="PipelineExecutableMetrics.InvalidateSidecar"/> removes stale sidecars and atomic
+    /// <see cref="PipelineExecutableMetrics.Save"/> overwrites cleanly with zero leftover <c>.tmp</c> files.
     /// </summary>
     [Fact]
     public void Sidecar_invalidation_and_atomic_save_leave_no_stale_or_temp_files()
@@ -318,6 +320,56 @@ public sealed class PipelineExecutableMetricsUnitTests
         Assert.NotEqual(vBase, vOverride);
         Assert.Equal("sg=auto", PipelineExecutableMetrics.ComputeVariantKey(0));
         Assert.Equal("sg=32", PipelineExecutableMetrics.ComputeVariantKey(32));
+
+        string giCacheBase = PipelineExecutableMetrics.ComputeVariantKey(32,
+            GiCache.TraceSpecialization(relocate: false, clouds: false, sunMap: false, GiCache.Capacity));
+        string giCacheFull = PipelineExecutableMetrics.ComputeVariantKey(32,
+            GiCache.TraceSpecialization(relocate: true, clouds: true, sunMap: true, GiCache.Capacity));
+        string giCacheHalf = PipelineExecutableMetrics.ComputeVariantKey(32,
+            GiCache.TraceSpecialization(relocate: false, clouds: false, sunMap: false, GiCache.Capacity / 2));
+        Assert.NotEqual(giCacheBase, giCacheFull);
+        Assert.NotEqual(giCacheBase, giCacheHalf);
+
+        string giProbeBase = PipelineExecutableMetrics.ComputeVariantKey(0, GiProbes.ProbeTraceSpecialization(false, false));
+        string giProbeFull = PipelineExecutableMetrics.ComputeVariantKey(0, GiProbes.ProbeTraceSpecialization(true, true));
+        Assert.NotEqual(giProbeBase, giProbeFull);
+
+        var giSunOff = MakeRadvReport("RADV", "Mesa", spilledVgprs: 0, subgroups: 8, latency: 100);
+        giSunOff.Pipelines[0].Variant = giCacheBase;
+        var giSunOn = MakeRadvReport("RADV", "Mesa", spilledVgprs: 0, subgroups: 8, latency: 200);
+        giSunOn.Pipelines[0].Variant = giCacheFull;
+        var giSunOnChanged = MakeRadvReport("RADV", "Mesa", spilledVgprs: 0, subgroups: 8, latency: 250);
+        giSunOnChanged.Pipelines[0].Variant = giCacheFull;
+
+        using var giMismatchDiff = new StringWriter();
+        PipelineExecutableMetrics.PrintDiff(giSunOff, giSunOn, giMismatchDiff);
+        Assert.Contains("0 changed, 0 unchanged, 1 added, 1 removed", giMismatchDiff.ToString(), StringComparison.Ordinal);
+
+        using var giSameVariantDiff = new StringWriter();
+        PipelineExecutableMetrics.PrintDiff(giSunOn, giSunOnChanged, giSameVariantDiff);
+        Assert.Contains("1 changed, 0 unchanged, 0 added, 0 removed", giSameVariantDiff.ToString(), StringComparison.Ordinal);
+
+        var recordShort = typeof(PipelineExecutableMetrics).GetMethod(
+            nameof(PipelineExecutableMetrics.Record),
+            [typeof(Pipeline), typeof(string), typeof(string), typeof(string), typeof(string)]);
+        var recordLong = typeof(PipelineExecutableMetrics).GetMethod(
+            nameof(PipelineExecutableMetrics.Record),
+            [typeof(Pipeline), typeof(string), typeof(string), typeof(string), typeof(string), typeof(string)]);
+        Assert.NotNull(recordShort);
+        Assert.True(recordShort.GetParameters()[4].IsOptional);
+        Assert.NotNull(recordLong);
+        Assert.False(recordLong.GetParameters()[5].IsOptional);
+
+        var captureShort = typeof(PipelineExecutableMetrics).GetMethod(
+            nameof(PipelineExecutableMetrics.Capture),
+            [typeof(VulkanDevice), typeof(Pipeline), typeof(string), typeof(string), typeof(string), typeof(string)]);
+        var captureLong = typeof(PipelineExecutableMetrics).GetMethod(
+            nameof(PipelineExecutableMetrics.Capture),
+            [typeof(VulkanDevice), typeof(Pipeline), typeof(string), typeof(string), typeof(string), typeof(string), typeof(string)]);
+        Assert.NotNull(captureShort);
+        Assert.True(captureShort.GetParameters()[5].IsOptional);
+        Assert.NotNull(captureLong);
+        Assert.False(captureLong.GetParameters()[6].IsOptional);
 
         var recA = MakeRadvRecord("objects", vBase, latency: 100);
         var recB = MakeRadvRecord("objects", vBlend, latency: 200);

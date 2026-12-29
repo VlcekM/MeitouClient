@@ -403,7 +403,14 @@ public sealed unsafe class PipelineExecutableMetrics
     /// Captures metrics from <paramref name="pipeline"/> and stores the record when supported.
     /// </summary>
     public PipelineExecutableRecord? Record(Pipeline pipeline, string name, string program, string kind,
-        string compilationMode = MonolithicMode, string variant = "")
+        string compilationMode = MonolithicMode) =>
+        Record(pipeline, name, program, kind, compilationMode, "");
+
+    /// <summary>
+    /// Captures metrics from <paramref name="pipeline"/> under <paramref name="variant"/> and stores the record when supported.
+    /// </summary>
+    public PipelineExecutableRecord? Record(Pipeline pipeline, string name, string program, string kind,
+        string compilationMode, string variant)
     {
         var record = Capture(_device, pipeline, name, program, kind, compilationMode, variant);
         if (record is not null) Add(record);
@@ -459,17 +466,30 @@ public sealed unsafe class PipelineExecutableMetrics
     }
 
     /// <summary>
-    /// Builds a deterministic variant key for a compute pipeline's required subgroup size.
+    /// Builds a deterministic variant key for a compute pipeline from its required subgroup size and optional logical shader specialization.
     /// </summary>
-    internal static string ComputeVariantKey(uint requiredSubgroupSize) =>
-        requiredSubgroupSize == 0 ? "sg=auto" : string.Create(CultureInfo.InvariantCulture, $"sg={requiredSubgroupSize}");
+    internal static string ComputeVariantKey(uint requiredSubgroupSize, string? specialization = null)
+    {
+        string sg = requiredSubgroupSize == 0
+            ? "sg=auto"
+            : string.Create(CultureInfo.InvariantCulture, $"sg={requiredSubgroupSize}");
+        return string.IsNullOrWhiteSpace(specialization) ? sg : $"{sg},{specialization.Trim()}";
+    }
 
     /// <summary>
     /// Queries <c>VK_KHR_pipeline_executable_properties</c> for <paramref name="pipeline"/>; returns null when the device lacks the extension or
     /// the handle is empty. Safe to call outside locks.
     /// </summary>
     public static PipelineExecutableRecord? Capture(VulkanDevice device, Pipeline pipeline, string name, string program, string kind,
-        string compilationMode = MonolithicMode, string variant = "")
+        string compilationMode = MonolithicMode) =>
+        Capture(device, pipeline, name, program, kind, compilationMode, "");
+
+    /// <summary>
+    /// Queries <c>VK_KHR_pipeline_executable_properties</c> for <paramref name="pipeline"/> under <paramref name="variant"/>; returns null when
+    /// the device lacks the extension or the handle is empty. Safe to call outside locks.
+    /// </summary>
+    public static PipelineExecutableRecord? Capture(VulkanDevice device, Pipeline pipeline, string name, string program, string kind,
+        string compilationMode, string variant)
     {
         var ext = device.PipelineExecutableProperties;
         if (!device.HasPipelineExecutableProperties || ext is null || pipeline.Handle == 0) return null;
@@ -747,7 +767,8 @@ public sealed unsafe class PipelineExecutableMetrics
             .ToList();
 
         int col = Math.Max(34, sorted.Max(r => r.Label.Length) + 2);
-        w.WriteLine($"{"pipeline".PadRight(col)}{"stage",-9}{"sg",3}{"SGPR",6}{"VGPR(pre)",11}{"LDS",7}{"waves",6}{"sp/scr",9}{"code",8}{"instr",7}{"latency",9}");
+        w.WriteLine($"{"pipeline".PadRight(col)}{"stage",-9}{"sg",3}{"SGPR",6}{"VGPR(pre)",11}{"LDS",7}{"waves",6}" +
+            $"{"sp/scr",9}{"code",8}{"instr",7}{"latency",9}");
         foreach (var row in sorted)
         {
             var a = row.Aco;

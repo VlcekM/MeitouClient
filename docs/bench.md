@@ -84,8 +84,8 @@ Shader metrics via `VK_KHR_pipeline_executable_properties` (`PipelineExecutableM
   `VulkanDisplay.Dispose()`; does not write the automatic `<bench-out-stem>.shaders.json` sidecar.
 
 `--bench-compare a.json b.json` diffs matching `.shaders.json` sidecars when both exist, warning on GPU/driver mismatches, matching pipelines
-by deterministic state variant as well as label, reporting added/removed executables and counters across the union on non-RADV drivers, and
-flagging spill increases (`! SPILL`) or occupancy drops (`! WAVES-`) on RADV.
+by deterministic state/specialization variant as well as label, reporting added/removed executables and counters across the union on non-RADV
+drivers, and flagging spill increases (`! SPILL`) or occupancy drops (`! WAVES-`) on RADV.
 - **Verified** (RADV Mesa 26.3.3, `AMD Radeon 610M`, `PipelineExecutableMetricsTests`): captures 26 exact `uint64` ACO stats per executable:
   `Driver pipeline hash`, `SGPRs`, `VGPRs`, `Pre-Sched SGPRs`, `Pre-Sched VGPRs`, `Spilled SGPRs`, `Spilled VGPRs`, `Code size`,
   `LDS size` (bytes/workgroup), `Scratch size` (bytes/subgroup), `Subgroups per SIMD`, `Combined inputs`, `Combined outputs`, `Hash` (CRC32),

@@ -667,7 +667,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
             p = PipelineFactory.CreateCompute(_device, vp.ComputeModule, vp.Layout, vp.RequiredSubgroupSize);
             _compute[desc] = p;
             _executableMetrics?.Record(p, label, vp.Name, "compute", PipelineExecutableMetrics.MonolithicMode,
-                PipelineExecutableMetrics.ComputeVariantKey(vp.RequiredSubgroupSize));
+                PipelineExecutableMetrics.ComputeVariantKey(vp.RequiredSubgroupSize, vp.Specialization));
             return new GpuComputePipeline(desc, p.Handle);
         }
     }
