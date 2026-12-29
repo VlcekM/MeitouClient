@@ -199,10 +199,9 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     {
         if (!HubDistrict.IsPublic(building)) return _displaced.Contains(building);
 
-        string key = building.InstanceId;
-        if (int.TryParse(key.AsSpan(HubDistrict.Prefix.Length), out int tier)) return tier > selected;
+        if (HubDistrict.HallTier(building) is { } tier) return tier > selected;
 
-        return !_wanted.Contains(key);
+        return !_wanted.Contains(building.InstanceId);
     }
 
     /// <summary>

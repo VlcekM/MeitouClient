@@ -20,7 +20,7 @@ sealed class HubWorks
     /// <summary>
     /// Mercenary gate guard template.
     /// </summary>
-    const string Watch = "1300-gamedata.base";
+    internal const string Watch = "1300-gamedata.base";
 
     /// <summary>
     /// Active location, absent with a world override.
@@ -48,25 +48,19 @@ sealed class HubWorks
     long _nextStaffing;
 
     /// <summary>
-    /// Provisioner, medicine and tools in tier order.
+    /// Two resident traders whose supplies also enter the other shops' restocks.
     /// </summary>
-    static readonly string[] Shops = ["62819-rebirth.mod", "40549-rebirth.mod", "44855-rebirth.mod"];
+    internal const string Hospital = "40549-rebirth.mod", Mechanical = "44855-rebirth.mod";
+
+    /// <summary>
+    /// Extra supply lists for tiers III to V. Specialist stock stays with the individual merchants.
+    /// </summary>
+    static readonly string[] ExtraStock = ["62819-rebirth.mod", Hospital, Mechanical];
 
     /// <summary>
     /// Last staffed tier. A newly unlocked tier can muster immediately.
     /// </summary>
     int _staffed;
-
-    /// <summary>
-    /// Who occupies a tier's public building.
-    /// </summary>
-    internal static string Tenant(int tier) => tier switch
-    {
-        1 or 2 => Watch,
-        // The materials list belongs to a roaming caravan. Use a resident trader with the Shop AI behind the counter.
-        3 => "1174-gamedata.base",
-        _ => Shops[tier - 3],
-    };
 
     /// <summary>
     /// Recreate the permanent buildings before saved platoons resolve their homes.
@@ -175,7 +169,7 @@ sealed class HubWorks
 
         _nextStaffing = now + 3600;
         Muster(world, population, _site, state.Tier);
-        Merchants(world, population, _site, state.Tier);
+        Merchants(world, population, _site);
         HubPedestrians.Populate(world, population, _site);
     }
 
@@ -211,9 +205,10 @@ sealed class HubWorks
 
         int target = ProgressionView.Guards(tier);
         int needed = target - population.LivingResidents(world, site, Watch);
-        for (int post = 1; post <= 2 && needed > 0; post++)
+        foreach (var home in _district.Halls)
         {
-            if (_district.Hall(post) is not { } home || world.Fixtures.IsDestroyed(home)) continue;
+            if (needed <= 0) break;
+            if (home.IsShop || world.Fixtures.IsDestroyed(home)) continue;
             int missing = 6 - population.LivingResidents(world, site, Watch, home.Key);
             if (missing <= 0) continue;
 
@@ -264,12 +259,13 @@ sealed class HubWorks
     /// <summary>
     /// Staff each specialist's own furnished shop. Its counters and containers hold the trade stock.
     /// </summary>
-    void Merchants(World world, PopulationSystem population, TownSite site, int tier)
+    void Merchants(World world, PopulationSystem population, TownSite site)
     {
-        for (int i = 3; i <= tier; i++)
+        foreach (var home in _district.Halls)
         {
-            if (_district.Hall(i) is not { } home || world.Fixtures.IsDestroyed(home)) continue;
-            string id = Tenant(i);
+            if (!home.IsShop || world.Fixtures.IsDestroyed(home)) continue;
+
+            string id = home.ResidentsTemplate;
             if (population.Data.Db.Find(id) is not { } record) continue;
             var shop = SquadTemplate.From(record);
             if (!shop.HasShop || shop.IsUnique || shop.Leader is null) continue;
@@ -296,7 +292,7 @@ sealed class HubWorks
     {
         if (!Serves(site) || world.SystemOf<PopulationSystem>() is not { } population) return template;
         var vendors = template.Vendors.ToList();
-        foreach (string id in Shops.Take(tier - 2))
+        foreach (string id in ExtraStock.Take(tier - 2))
         {
             if (id != template.Id && population.Data.Db.Find(id) is { } shop) vendors.AddRange(SquadTemplate.From(shop).Vendors);
         }

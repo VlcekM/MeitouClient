@@ -920,8 +920,7 @@ public sealed partial class PopulationSystem
             if (home is null) return template == watch;
             if (Progression.HubPedestrians.StreetTier(home) is { } street) return street > tier;
 
-            return Progression.HubDistrict.IsPublic(home)
-                && int.TryParse(home.InstanceId.AsSpan(Progression.HubDistrict.Prefix.Length), out int post) && post > tier;
+            return Progression.HubDistrict.HallTier(home) > tier;
         }
     }
 

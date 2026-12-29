@@ -220,14 +220,17 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
   the paths' [terrain](game/terrain-patches.md) and [road paint](game/map-patches.md) patches.
 - Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
   Tiers III–V also broaden the next shop restock.
+- **Verified** against the game’s squad records and `interiors.level`, then by trading and checking stock across
+  midnight on a Clans server with daily restocks. The travel and ranger shops use Storm Houses with distinct signs.
+  The weapon and armour traders use their own furnished L-Houses. All four shops are outside the housing ledger.
 
-| Tier | Project guards | Civilian walkers | Project homes | Cats per vendor (extra) | Public building |
-|---|---:|---:|---:|---:|---|
-| I | 48 | 12 | 40 | 10,000 | Watchtower |
-| II | 96 | 24 | 80 | 20,000 | Barracks |
-| III | 156 | 36 | 120 | 30,000 | Materials shop |
-| IV | 228 | 48 | 160 | 40,000 | Hospital |
-| V | 300 | 60 | 200 | 50,000 | Mechanical shop |
+| Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
+|---|---:|---:|---:|---:|---:|---|
+| I | 48 | 12 | 40 | 1 | 10,000 | Watchtower, travel shop at the northern pass |
+| II | 96 | 24 | 80 | 2 | 20,000 | Barracks and weapon shop by the old gate |
+| III | 156 | 36 | 120 | 3 | 30,000 | Materials shop |
+| IV | 228 | 48 | 160 | 5 | 40,000 | Hospital and ridge armour shop |
+| V | 300 | 60 | 200 | 7 | 50,000 | Mechanical shop, ranger shop in the lower basin |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.

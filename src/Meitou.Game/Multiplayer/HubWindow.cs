@@ -218,7 +218,7 @@ sealed class HubWindow(PlayerInterface player)
     /// Planned cumulative numbers match the population and construction rules.
     /// </summary>
     static string Benefits(int tier) => Loc.Tr("Tier {1} · Guards {2} · Homes {3} · Merchants {4}",
-        tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), Math.Max(0, tier - 2));
+        tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), HubDistrict.Merchants(tier));
 
     /// <summary>
     /// Localized record names for both the bill and confirmation.

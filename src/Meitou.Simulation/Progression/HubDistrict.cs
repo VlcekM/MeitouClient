@@ -1,4 +1,6 @@
 using System.Numerics;
+using Meitou.Data;
+using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
@@ -32,10 +34,9 @@ sealed class HubDistrict
         Shell = "4030-TwoStorey.mod", Station = "4078-D-TwoStorey.mod";
 
     /// <summary>
-    /// Plots without an interior use the town house market. Furnished buildings belong to the town permanently.
+    /// The position of a building and any earlier location recorded on a deed.
     /// </summary>
-    readonly record struct Plot(int X, int Z, float Yaw, string Model = Storm, (int X, int Z)? Legacy = null,
-        string Interior = "", string Exterior = "");
+    readonly record struct Plot(int X, int Z, float Yaw, string Model = Storm, (int X, int Z)? Legacy = null);
 
     /// <summary>
     /// Cardinal rotations in radians. Bughouse and L-House entrances face local +X, the other houses face +Z.
@@ -43,12 +44,43 @@ sealed class HubDistrict
     const float Quarter = MathF.PI / 2, Half = MathF.PI;
 
     /// <summary>
+    /// A furnished public building and its resident squad. Each has its own counters, stock and saved home key.
+    /// </summary>
+    readonly record struct HallPlan(int Tier, string Tenant, Plot Lot, string Interior, string Exterior)
+    {
+        /// <summary>
+        /// Only the two guard posts lack a merchant.
+        /// </summary>
+        internal bool IsShop => Tenant != HubWorks.Watch;
+    }
+
+    /// <summary>
+    /// The one-based index is the saved building number. Append new shops even when their doors open early in the project.
+    /// </summary>
+    static readonly HallPlan[] Plans =
+    [
+        new(1, HubWorks.Watch, new(825, -245, Quarter, Tower), "Barracks", "Banners"),
+        new(2, HubWorks.Watch, new(1160, 564, Half, Long), "Barracks", "Barracks"),
+
+        // The materials list belongs to a roaming caravan. Use a resident trader with the Shop AI behind the counter.
+        new(3, "1174-gamedata.base", new(1440, -260, 0), "General Shop", "Trader Sign"),
+        new(4, HubWorks.Hospital, new(1730, -218, 0), "Hospital", "Hospital Sign"),
+        new(5, HubWorks.Mechanical, new(2020, 95, Half), "Mechanical Shop", "Mechanical Sign"),
+
+        // Northern pass, old gate approach, ridge lane and lower basin.
+        new(1, "64655-rebirth.mod", new(480, -1110, 0), "General Shop", "Travel Sign"),
+        new(2, "2239-gamedata.base", new(530, -470, -Quarter, Corner), "Weapon Shop", "Weapon Sign"),
+        new(4, "2245-gamedata.base", new(1170, 1080, Half, Corner), "Armor Shop", "Armor Sign"),
+        new(5, "95787-rebirth.mod", new(-3075, 1020, Quarter), "General Shop", "Crossbow Sign"),
+    ];
+
+    /// <summary>
     /// Ledger generations. Each holds all five tiers, starting with the original hall and five homes per tier.
     /// </summary>
     const int OriginalBlock = 6, AdditionalBlock = 16, HillsideBlock = 19;
 
     /// <summary>
-    /// Sale properties per tier, excluding the public building and any restored ruins.
+    /// Sale properties per tier, excluding public buildings and any restored ruins.
     /// </summary>
     internal const int HomesPerTier = OriginalBlock - 1 + AdditionalBlock + HillsideBlock;
 
@@ -58,7 +90,6 @@ sealed class HubDistrict
     static readonly Plot[][] Plots =
     [
         [
-            new(825, -245, Quarter, Tower, null, "Barracks", "Banners"),
             new(835, -480, Quarter, Legacy: (882, -455)),
             new(815, 65, Quarter, Legacy: (840, -72)),
             new(815, 280, Quarter, Legacy: (823, 160)),
@@ -109,7 +140,6 @@ sealed class HubDistrict
             new(230, 1720, Half),
         ],
         [
-            new(1160, 564, Half, Long, null, "Barracks", "Barracks"),
             new(1115, -480, -Quarter, Legacy: (1140, -448)),
             new(1115, -255, -Quarter, Legacy: (1160, -257)),
             new(1090, 77, -Quarter, Legacy: (1110, -83)),
@@ -160,7 +190,6 @@ sealed class HubDistrict
             new(1760, -1720, 0, Tower),
         ],
         [
-            new(1440, -260, 0, Storm, null, "General Shop", "Trader Sign"),
             new(1410, -480, -Quarter, Legacy: (1430, -450)),
             new(1410, 80, Half, Legacy: (1280, -42)),
             new(1497, 305, -Quarter, Legacy: (1445, 219)),
@@ -210,7 +239,6 @@ sealed class HubDistrict
             new(-1870, 540, Half, Tower),
         ],
         [
-            new(1730, -218, 0, Storm, null, "Hospital", "Hospital Sign"),
             new(1710, -478, 0, Corner, Legacy: (1690, -450)),
             new(-1960, -1760, 0, Long, Legacy: (1730, -255)),
             new(1740, 90, Quarter, Legacy: (1810, 160)),
@@ -263,7 +291,6 @@ sealed class HubDistrict
             new(2430, -420, Half, Tower),
         ],
         [
-            new(2020, 95, Half, Storm, null, "Mechanical Shop", "Mechanical Sign"),
             new(2040, -455, Half, Corner, Legacy: (1940, -450)),
             new(2020, -208, 0, Legacy: (1970, -255)),
             new(2058, 415, -Quarter, Step, Legacy: (1990, 100)),
@@ -320,6 +347,8 @@ sealed class HubDistrict
     /// </summary>
     static int Slot(int block, int index)
     {
+        // Each tier's first slot stays reserved for its original hall, now listed separately from housing.
+        index++;
         int first = 0;
         foreach (int width in (ReadOnlySpan<int>)[OriginalBlock, AdditionalBlock, HillsideBlock])
         {
@@ -338,14 +367,36 @@ sealed class HubDistrict
     int _applied;
 
     /// <summary>
-    /// Public buildings by tier, used as squad homes.
+    /// Public buildings by plan index, used as squad homes.
     /// </summary>
-    readonly TownBuilding?[] _halls = new TownBuilding?[6];
+    readonly TownBuilding?[] _halls = new TownBuilding?[Plans.Length];
 
     /// <summary>
-    /// A vendor or watch squad's assigned building.
+    /// Installed buildings available to the watch and merchants.
     /// </summary>
-    internal TownBuilding? Hall(int tier) => _halls[tier];
+    internal IEnumerable<TownBuilding> Halls => _halls.OfType<TownBuilding>();
+
+    /// <summary>
+    /// Planned cumulative merchant count for the contribution dialog.
+    /// </summary>
+    internal static int Merchants(int tier)
+    {
+        int count = 0;
+        foreach (var plan in Plans)
+            if (plan.Tier <= tier && plan.IsShop) count++;
+
+        return count;
+    }
+
+    /// <summary>
+    /// Retire each building and its occupants together when the project drops below its opening tier.
+    /// </summary>
+    internal static int? HallTier(TownBuilding building)
+    {
+        if (!IsPublic(building) || !int.TryParse(building.InstanceId.AsSpan(Prefix.Length), out int number)) return null;
+
+        return number > 0 && number <= Plans.Length ? Plans[number - 1].Tier : null;
+    }
 
     /// <summary>
     /// Public plots never enter the house market.
@@ -385,7 +436,9 @@ sealed class HubDistrict
 
         if (state.Tier < _applied) WithdrawPlots(world, site, construction, state);
 
-        var buildings = LayPlots(world, site, swaps, construction, state);
+        var buildings = LayHalls(world, site, swaps, data.Db, state.Tier);
+        if (construction is not null) LayHomes(world, site, swaps, construction, state);
+
         var streets = new HubStreets(world, site, swaps, buildings, state.Tier);
         if (state.Tier > 0)
         {
@@ -433,12 +486,14 @@ sealed class HubDistrict
     /// </summary>
     void WithdrawPlots(World world, TownSite site, ConstructionSystem? construction, ProjectLedger state)
     {
-        Array.Clear(_halls, state.Tier + 1, _halls.Length - state.Tier - 1);
+        for (int i = 0; i < Plans.Length; i++)
+            if (Plans[i].Tier > state.Tier) _halls[i] = null;
+
         if (construction is null) return;
 
         for (int block = state.Tier; block < _applied; block++)
         {
-            for (int i = 1; i < Plots[block].Length; i++)
+            for (int i = 0; i < Plots[block].Length; i++)
                 WithdrawPlot(world, site, construction, state, block, i);
         }
     }
@@ -476,27 +531,33 @@ sealed class HubDistrict
     }
 
     /// <summary>
-    /// Public buildings are recreated on load. The original housing slots may still contain smaller houses from an earlier save.
+    /// Recreate public buildings on load and add the newly opened ones as the project grows.
     /// </summary>
-    List<TownBuilding> LayPlots(World world, TownSite site, TownSwaps swaps, ConstructionSystem? construction, ProjectLedger state)
+    List<TownBuilding> LayHalls(World world, TownSite site, TownSwaps swaps, GameDatabase db, int tier)
     {
         var buildings = new List<TownBuilding>();
-        for (int block = 0; block < state.Tier; block++)
+        for (int i = 0; i < Plans.Length; i++)
         {
-            int tier = block + 1;
-            var plots = Plots[block];
-            if (_halls[tier] is null && MakeHall(world, swaps, site, tier, plots[0]) is { } hall)
-            {
-                _halls[tier] = hall;
-                buildings.Add(hall);
-            }
+            if (Plans[i].Tier > tier || _halls[i] is not null) continue;
+            if (MakeHall(world, swaps, site, db, i) is not { } hall) continue;
 
-            if (construction is null) continue;
-            for (int i = 1; i < plots.Length; i++)
-                LayHome(world, site, swaps, construction, state, block, i);
+            _halls[i] = hall;
+            buildings.Add(hall);
         }
 
         return buildings;
+    }
+
+    /// <summary>
+    /// The original housing slots may still contain smaller houses from an earlier save.
+    /// </summary>
+    void LayHomes(World world, TownSite site, TownSwaps swaps, ConstructionSystem construction, ProjectLedger state)
+    {
+        for (int block = 0; block < state.Tier; block++)
+        {
+            for (int i = 0; i < Plots[block].Length; i++)
+                LayHome(world, site, swaps, construction, state, block, i);
+        }
     }
 
     /// <summary>
@@ -549,29 +610,32 @@ sealed class HubDistrict
     /// <summary>
     /// Stable zone keys let a saved squad find its home again. Exclude these plots from the default resident assignment.
     /// </summary>
-    static TownBuilding? MakeHall(World world, TownSwaps swaps, TownSite site, int tier, Plot plot)
+    static TownBuilding? MakeHall(World world, TownSwaps swaps, TownSite site, GameDatabase db, int index)
     {
+        var plan = Plans[index];
+        var plot = plan.Lot;
         var at = SiteOf(swaps, site.Position, plot);
         if (!Clear(world, site, at)) return null;
 
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plot.Yaw);
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
-        var placement = new BuildingPlacement(zone, Prefix + tier, plot.Model, new(at.X, 0, at.Z), rotation, null, at.Y)
+        var placement = new BuildingPlacement(zone, Prefix + (index + 1), plot.Model, new(at.X, 0, at.Z), rotation, null, at.Y)
         {
-            InteriorLayout = plot.Interior,
-            ExteriorLayout = plot.Exterior,
+            InteriorLayout = plan.Interior,
+            ExteriorLayout = plan.Exterior,
             DestroyedOverride = false,
         };
         if (swaps.Addition(site.InstanceId, placement, site.Town.Radius) is not { } building) return null;
 
-        string template = HubWorks.Tenant(tier);
         return building with
         {
             CanHouse = false,
-            IsShop = tier >= 3,
-            InteriorLayout = plot.Interior,
-            ResidentsTemplate = template,
-            Naming = new("", template),
+            IsShop = plan.IsShop,
+            InteriorLayout = plan.Interior,
+            ResidentsTemplate = plan.Tenant,
+            Naming = plan.IsShop && db.Find(plan.Tenant) is { } record
+                ? ResidentRuins.Naming(SquadTemplate.From(record), building.LevelNaming)
+                : new("", plan.Tenant),
         };
     }
 }
