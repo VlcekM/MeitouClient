@@ -69,6 +69,11 @@ public sealed record ModHostOptions(
     /// (a replica has no world); a host without a session (the headless server) leaves it null and they use <see cref="World"/>.
     /// </summary>
     public Func<Game.Host.ISessionView?>? Session { get; init; }
+
+    /// <summary>
+    /// Resolved path to the active Kenshi installation's <c>data\</c> directory (null in headless or data-free tests).
+    /// </summary>
+    public string? KenshiDataDir { get; init; }
 }
 
 /// <summary>
@@ -358,6 +363,13 @@ public sealed class ModHost
     /// Every mod's display-side camera modifiers (docs/modding.md "Camera modifiers"), in priority order.
     /// </summary>
     internal ModCameraModifiers CameraModifiers => _registry.CameraModifiers;
+
+    /// <summary>
+    /// Collects read-only JSON telemetry from all registered mod telemetry providers (bounded and exception-isolated).
+    /// </summary>
+    public string CollectTelemetryJson(int maxBytesPerProvider = ModTelemetryRegistry.DefaultMaxBytesPerProvider,
+        int maxTotalBytes = ModTelemetryRegistry.DefaultMaxTotalBytes) =>
+        _registry.Telemetry.CollectJson(maxBytesPerProvider, maxTotalBytes);
 
     /// <summary>
     /// Every mod's shot sound filters (docs/modding.md "Shot sounds"), in load order.
@@ -1080,7 +1092,7 @@ public sealed class ModHost
     void Initialize(LoadedMod mod, ModHostOptions options)
     {
         var context = new ModContext(mod, _registry, options.Data, options.Population, options.World, options.SavedSettings?.Invoke(mod.Manifest.Id),
-            options.Session);
+            options.Session, options.KenshiDataDir);
         Game.Rendering.Sky.LightingHooks.Switch(context.Id, true);
         try
         {

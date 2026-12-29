@@ -432,6 +432,12 @@ sealed class GameOptions
     public string? SpawnTowns { get; set; }
 
     /// <summary>
+    /// The stats of the players' start characters, one level or a range (<c>--start-stats</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.StartStats"/>); null keeps the game start's own.
+    /// </summary>
+    public Simulation.Population.StartStats? StartStats { get; set; }
+
+    /// <summary>
     /// No landlords: houses of outposts are not sold or given on their own, nobody reclaims a house by eminent domain and nothing is rented out
     /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
@@ -807,6 +813,11 @@ sealed class GameOptions
     /// Allows new faction and building names in any script.
     /// </summary>
     public bool AllowNonLatinNames;
+
+    /// <summary>
+    /// Records anonymous fights, knockouts, deaths and goods taken between players (<c>--combat-data</c>; <see cref="Host.CombatData"/>).
+    /// </summary>
+    public bool CombatData;
 
     /// <summary>
     /// Optional dedicated administration HTTP port.
@@ -1187,6 +1198,7 @@ sealed class GameOptions
           --slowshift <on|off|always> dedicated server: use 15 ticks per game second under load (on, default), never (off) or always
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks under pressure on the 15 TPS budget (default on)
+          --combat-data              dedicated server: record anonymous fights, knockouts, deaths and goods taken between players (docs/dedicated-server.md "Combat data")
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --clan-progression <on|off>  Enable Clans progression (default off).
@@ -1249,6 +1261,7 @@ sealed class GameOptions
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --spawn-towns <list>       with --server: extra starting towns by comma-separated name or record id (default none)
+          --start-stats <n|n-n>      with --server: every stat of a new player's characters starts at that level, 1-100, or is rolled in that range (default: the game start's)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-road-building         with --server: blocks placing or moving exterior buildings within 25 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
@@ -1507,6 +1520,9 @@ sealed class GameOptions
 
         if (g.NavZoneBudget is not null && (!g.Server || g.StopWithHost))
             throw new ArgumentException("--nav-zone-budget requires a dedicated server");
+
+        if (g.CombatData && (g.Listen is null || g.StopWithHost))
+            throw new ArgumentException("--combat-data requires a dedicated server with --listen");
 
         if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
         if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
@@ -1882,6 +1898,9 @@ sealed class GameOptions
             case "--spawn-towns":
                 g.SpawnTowns = Next();
                 break;
+            case "--start-stats":
+                g.StartStats = ParseStartStats(Next());
+                break;
             case "--no-landlords":
                 g.NoLandlords = true;
                 break;
@@ -2049,6 +2068,9 @@ sealed class GameOptions
                 break;
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
+                break;
+            case "--combat-data":
+                g.CombatData = true;
                 break;
             case "--admin-port":
                 g.AdminPort = int.Parse(Next(), CultureInfo.InvariantCulture);
@@ -2337,6 +2359,13 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The level or range of <c>--start-stats</c> <paramref name="value"/> (<see cref="Simulation.Population.StartStats.Parse"/>).
+    /// </summary>
+    static Simulation.Population.StartStats ParseStartStats(string value) =>
+        Simulation.Population.StartStats.Parse(value)
+        ?? throw new ArgumentException("--start-stats must be a level from 1 to 100 or a range of them, e.g. 15 or 10-20");
+
+    /// <summary>
     /// The rate of <c>--join-rate</c> <paramref name="value"/>: 0 (unlimited) or up to <see cref="Simulation.Replication.Hub.HubSettings.MostJoinRate"/>.
     /// </summary>
     static double ParseJoinRate(string value)
@@ -2439,6 +2468,7 @@ sealed class GameOptions
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
             SpawnTowns = SpawnTowns,
+            StartStats = StartStats,
             NoLandlords = NoLandlords,
             NoRoadBuilding = NoRoadBuilding,
             MaxHousesPerTown = MaxHousesPerTown,

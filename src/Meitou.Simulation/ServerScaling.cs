@@ -906,6 +906,11 @@ public sealed record ServerScaling
     public string? SpawnTowns { get; init; }
 
     /// <summary>
+    /// The stats of the players' start characters, one level or a range (<c>--start-stats</c>); null keeps the game start's own.
+    /// </summary>
+    public Population.StartStats? StartStats { get; init; }
+
+    /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
     /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
     /// default.

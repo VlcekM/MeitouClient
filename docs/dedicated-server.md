@@ -134,7 +134,7 @@ across heap sizes. Omit it for automatic sizing. Zones still needed by players o
 
 Keys: [`clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCosts`](#clans-progression), `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
 `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
-`allowNonLatinNames`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`allowNonLatinNames`, `combatData`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
@@ -154,6 +154,10 @@ arguments); `MEITOU_ADMIN_PASSWORD`, `MEITOU_SERVER_PASSWORD`, `MEITOU_RCON_PASS
 The comma-separated list adds to the game start's town. Use names or TOWN record IDs. Missing, ambiguous and duplicate
 placements are skipped. Forced positions and starts without a town stay unchanged. In either multiplayer mode, choose a town
 from the alphabetical dropdown in character creation before confirming the squad. Reconnecting to an existing squad keeps its position.
+
+`"startStats": "15"` starts every stat of a new player's characters at 15; `"10-20"` rolls each stat from 10 to 20 (levels 1 to 100). The race
+and look chosen in character creation keep them. Animals, recruits, characters already in the game and the levels a custom start sets itself
+are unchanged. Omit it for the game start's own stats.
 
 New clans inherit the starting faction?s bandit looting setting. Saved clans keep their own value.
 
@@ -436,6 +440,32 @@ even with web administration disabled. History spans restarts and saves with no 
 
 The server copies positions between ticks and skips missed intervals. A background writer drains up to 12 pending snapshots
 on graceful shutdown. A full queue or storage error drops samples and logs a warning.
+
+## Combat data
+
+`"combatData": true` in `meitou.server.json` (or `--combat-data`) records what happens between players' characters, for balancing and heatmaps
+of an event. Off by default. Each run writes a CSV file, `combat-data/combat-0001.csv` and up, in the server data folder.
+
+| Column | Holds |
+|---|---|
+| `seconds` | Real seconds since the server started recording |
+| `event` | `fight_start`, `fight_end`, `knockout`, `up`, `death` or `goods_taken` |
+| `attacker`, `attacker_clan` | Numbers in order of appearance; `0` an NPC or animal, empty when nobody is known. The taker for `goods_taken` |
+| `victim`, `victim_clan` | The player's character it happened to; the clan alone for goods out of a container or machine |
+| `x`, `z` | World position |
+| `attacker_group`, `victim_group` | Conscious characters of that clan within 100 m (`fight_start`, `knockout`, `death`) |
+| `item`, `units` | Item record and count of `goods_taken` |
+
+- The file holds no names, player or save identities, addresses, chat or dates. Numbers last for one run; a character
+  gets a new one after a load.
+- A fight is two characters of different clans. It starts at the first landed blow and ends after 30 game seconds without one. `fight_end`
+  carries the time and place of the last blow, so sort by `seconds`. A load or shutdown leaves open fights without an end.
+- A knockout names who last hit the character within 30 game seconds. A death without a killer (bleeding out) names that person, else whoever
+  knocked the character out.
+- Goods come from `IGoodsTakenObserver` ([modding](modding.md)): items taken by hand, not the take-all loot or money.
+
+Writes queue off the simulation thread. All files together stay under 64 MiB: at the limit, or on a storage error, recording stops with a line
+in the log.
 
 ## RCON
 

@@ -28,9 +28,9 @@ sealed class GameMods(GameHost host)
     /// </summary>
     internal LuaMods? Lua;
     /// <summary>
-    /// What the worlds are built with when only Lua mods add to them (their step); null otherwise.
+    /// What the worlds are built with when only the game's own systems add to them (<see cref="AddWorldSystem"/>); null otherwise.
     /// </summary>
-    SimulationExtensions? _luaOnly;
+    SimulationExtensions? _ownOnly;
     /// <summary>
     /// The notices of the mods whose settings Meitou took into its own features at this start (<see cref="BuiltInMods.Adopt"/>).
     /// </summary>
@@ -260,7 +260,7 @@ sealed class GameMods(GameHost host)
             .ToHashSet(StringComparer.Ordinal);
         LuaSettingsStore luaSettings = new(host.Config, KeepLuaSettings, NoteSettingsChanged);
         Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced, luaSettings);
-        AddLuaStep();
+        AddOwnSystems();
     }
 
     /// <summary>
@@ -269,19 +269,29 @@ sealed class GameMods(GameHost host)
     internal void FlushLuaSettings() => Lua?.Settings.Flush();
 
     /// <summary>
-    /// What every world is built with: the code mods' additions and the Lua mods' step; null when neither adds anything.
+    /// What every world is built with: the code mods' additions and the game's own systems; null when neither adds anything.
     /// </summary>
-    internal SimulationExtensions? WorldExtensions => Mods?.Simulation ?? _luaOnly;
+    internal SimulationExtensions? WorldExtensions => Mods?.Simulation ?? _ownOnly;
 
     /// <summary>
-    /// The Lua mods' step joins every world built from now on, beside the code mods' systems (docs/simulation.md "Lua in the tick").
+    /// The Lua mods' step (docs/simulation.md "Lua in the tick") and the server's combat recorder (<c>--combat-data</c>).
     /// </summary>
-    void AddLuaStep()
+    void AddOwnSystems()
     {
-        if (Lua is null) return;
+        if (Lua is not null) AddWorldSystem(Lua.System);
+        if (!host.GameOptions.CombatData || CombatDataFile.OpenDefault() is not { } file) return;
 
-        if (Mods is not null) Mods.AddWorldSystem(Lua.System);
-        else (_luaOnly = new()).Systems.Add(Lua.System);
+        host.CombatData = new CombatData(file);
+        AddWorldSystem(host.CombatData.System);
+    }
+
+    /// <summary>
+    /// The system joins every world built from now on, beside the code mods' systems.
+    /// </summary>
+    void AddWorldSystem(SystemFactory system)
+    {
+        if (Mods is not null) Mods.AddWorldSystem(system);
+        else (_ownOnly ??= new()).Systems.Add(system);
     }
 
     /// <summary>
@@ -402,7 +412,11 @@ sealed class GameMods(GameHost host)
     /// </summary>
     ModHostOptions Options(IReadOnlyList<Content.ModInfo> enabled, Data.GameDatabase db, PopulationData data,
         IReadOnlyList<Content.ModInfo>? disabled = null) =>
-        new(enabled, db, data, () => (host.Session as WorldSession)?.World, SavedSettings, RunningVersion(), disabled) { Session = () => host.Session };
+        new(enabled, db, data, () => (host.Session as WorldSession)?.World, SavedSettings, RunningVersion(), disabled)
+        {
+            Session = () => host.Session,
+            KenshiDataDir = host.Install.DataDirectory,
+        };
 
     /// <summary>
     /// The player's saved settings of a mod by its id, or null.

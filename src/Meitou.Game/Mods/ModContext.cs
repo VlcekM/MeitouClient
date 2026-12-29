@@ -43,7 +43,7 @@ public sealed class ModContext
     /// Made by the host for one mod before its <see cref="IMod.Initialize"/>; its random purpose comes from the manifest id.
     /// </summary>
     internal ModContext(LoadedMod mod, ModRegistry registry, GameDatabase data, PopulationData population, Func<World?> world,
-        IReadOnlyDictionary<string, string>? savedSettings = null, Func<Game.Host.ISessionView?>? session = null)
+        IReadOnlyDictionary<string, string>? savedSettings = null, Func<Game.Host.ISessionView?>? session = null, string? kenshiDataDir = null)
     {
         Mod = mod;
         this._registry = registry;
@@ -52,6 +52,7 @@ public sealed class ModContext
         this._savedSettings = savedSettings;
         Data = data;
         Population = population;
+        KenshiDataDir = kenshiDataDir;
         RngPurpose = (RngPurpose)(uint)(Rng.StableHash(mod.Manifest.Id) | 0x8000_0000UL);
     }
 
@@ -82,6 +83,11 @@ public sealed class ModContext
     /// The mod's folder (where its <c>.mod</c> file and code are).
     /// </summary>
     public string Folder => Mod.Info.Folder;
+
+    /// <summary>
+    /// Resolved read-only path to the active Kenshi installation's <c>data\</c> directory (null in headless or data-free tests).
+    /// </summary>
+    public string? KenshiDataDir { get; }
     /// <summary>
     /// The mod's code manifest.
     /// </summary>
@@ -943,6 +949,22 @@ public sealed class ModContext
         CheckNotServerOnly(nameof(AddCameraModifier));
         ArgumentNullException.ThrowIfNull(modifier);
         Pending.CameraModifiers.Add(modifier);
+    }
+
+    /// <summary>
+    /// Registers a read-only JSON telemetry provider for dedicated-server status / web dashboard feeds (strictly read-only; never mutates simulation).
+    /// </summary>
+    public void AddTelemetryProvider(string key, Func<object?> snapshot)
+    {
+        CheckOpen();
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        string clean = key.Trim();
+        if (clean.Length > ModTelemetryRegistry.MaxKeyLength)
+            throw new ArgumentException($"Telemetry key exceeds {ModTelemetryRegistry.MaxKeyLength} characters.", nameof(key));
+
+        Pending.TelemetryProviders.Add((clean, snapshot));
     }
 
     /// <summary>
