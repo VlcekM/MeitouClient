@@ -311,7 +311,7 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// Whether any leg part is amputated or crushed (no prosthetic fitted): such a character cannot leave a bed on its own (#3692).
+    /// Whether any leg part is amputated or crushed (no prosthetic fitted): such a character leaves a bed only on an order (#3692, #4313).
     /// </summary>
     public bool MissingLeg
     {
