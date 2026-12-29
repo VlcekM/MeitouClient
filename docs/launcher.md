@@ -614,8 +614,8 @@ the names, what happens to workshop and local mods; Cancel / Remove) comes first
 and game exit. A newer join shows the server and player count, refreshed every 30 seconds while active. Clicking checks again before
 using [Join](#servers). An unanswered query shows *Unavailable* and leaves Continue available to retry. History records connection
 attempts, not confirmed seats. For a local save it starts the played version with
-`--load <folder>` and the save's CAMERA mod order (the button's tooltip says so) in a separate `--mods-cfg <data folder>/continue-mods.cfg`. Missing installed mods,
-no mod list, an unreadable save or conflicting start arguments stop the launch with a status message.
+`--load <folder>` and the player's current mod list; when the save's CAMERA mod list differs from the active mods or their order,
+a prompt lists what changed and asks before continuing. A missing save or conflicting start arguments stop the launch with a status message.
 
 ## News
 
@@ -661,7 +661,7 @@ marked. Join remembers the join time and starts the played version with `+connec
 count opens the load order. For nonzero counts the launcher asks the server for it (`ClientMessage.ModList`, which every build from protocol 105
 on answers whatever the launcher's own protocol; an older server's list is *Unavailable*) and checks
 the returned manifest against the scan. Join uses the server order via `--mods-cfg` and the [multiplayer session list](replication.md#mod-parity),
-empty for vanilla. If the manifest is unavailable the game handles parity. Join and Continue preserve the regular selection and ask
+empty for vanilla. If the manifest is unavailable the game handles parity. Join preserves the regular selection and asks
 before enabling disabled C# mods.
 
 ## Benchmark

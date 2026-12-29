@@ -17999,3 +17999,18 @@ msgstr "密码（可选）"
 
 msgid "Invite-only"
 msgstr "仅限邀请"
+
+msgid "Different mods"
+msgstr "不同的模组"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "“{1}”保存时使用的模组与当前模组列表不同。"
+
+msgid "Not enabled now: {1}"
+msgstr "当前未启用：{1}"
+
+msgid "Enabled since: {1}"
+msgstr "之后新启用：{1}"
+
+msgid "The load order has changed."
+msgstr "加载顺序已更改。"

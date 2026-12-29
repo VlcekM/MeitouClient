@@ -17205,3 +17205,18 @@ msgstr "Пароль (необов'язково)"
 
 msgid "Invite-only"
 msgstr "Лише за запрошенням"
+
+msgid "Different mods"
+msgstr "Інші моди"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "Збереження «{1}» було зроблено з іншими модами, відмінними від поточного списку."
+
+msgid "Not enabled now: {1}"
+msgstr "Зараз не увімкнені: {1}"
+
+msgid "Enabled since: {1}"
+msgstr "Увімкнені пізніше: {1}"
+
+msgid "The load order has changed."
+msgstr "Порядок завантаження змінився."

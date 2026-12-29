@@ -17201,3 +17201,18 @@ msgstr "パスワード（任意）"
 
 msgid "Invite-only"
 msgstr "招待制"
+
+msgid "Different mods"
+msgstr "異なるMOD"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "「{1}」は現在のMODリストとは異なるMODで保存されています。"
+
+msgid "Not enabled now: {1}"
+msgstr "現在無効: {1}"
+
+msgid "Enabled since: {1}"
+msgstr "以降に有効化: {1}"
+
+msgid "The load order has changed."
+msgstr "ロード順が変更されています。"

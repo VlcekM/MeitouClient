@@ -17209,3 +17209,18 @@ msgstr "Mot de passe (facultatif)"
 
 msgid "Invite-only"
 msgstr "Sur invitation uniquement"
+
+msgid "Different mods"
+msgstr "Mods différents"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "« {1} » a été sauvegardée avec des mods différents de votre liste actuelle."
+
+msgid "Not enabled now: {1}"
+msgstr "Non activés maintenant : {1}"
+
+msgid "Enabled since: {1}"
+msgstr "Activés depuis : {1}"
+
+msgid "The load order has changed."
+msgstr "L'ordre de chargement a changé."
