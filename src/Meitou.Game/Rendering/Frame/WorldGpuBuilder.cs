@@ -405,6 +405,7 @@ static class WorldGpuBuilder
         {
             ObjectDistance = o.ObjectDistanceFor(o.MeitouReach),
             LandmarkDistance = landmarks,
+            LandmarksFar = o.MeitouReach,
             DistantRange = o.DistantZones * WorldLayout.ZoneSize,
             NoDistant = o.DistantZones <= 0,
             LoadBudget = loadBudget,

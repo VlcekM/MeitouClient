@@ -30,7 +30,8 @@ Hub, TAA off): Faithful matches the build without the switch within run-to-run n
 object meshes 98 → 50 MB. About 115 ns per vertex on the decode thread.
 
 Faithful uses researched object/part distances; Meitou `reach` extends size-aware ranges and
-distant landmarks/towns. Distant town stand-ins fade separately from real parts. Source/manual
+distant landmarks/towns. With `reach` off landmarks stop at the object distance whatever the landmark slider was left at
+(`WorldObjectRenderer.LandmarksFar`). Distant town stand-ins fade separately from real parts. Source/manual
 and generated levels use projected demand with stable transitions. Do not treat a shorter part
 range as an accidental renderer limit: it can be original fidelity. Visibility/depth/shadow/
 reflection and streaming residency need consistent bounds.
