@@ -1906,7 +1906,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on the container's own floor
     /// (<see cref="Perception.SightMap.OnFloorOf"/>) in its room, also for one stacked on other furniture, else that floor beside the furniture that
-    /// covers the nodes; for one without use nodes, that floor beside its marker (#4416); failing those, a node on any floor within
+    /// covers the nodes; for one without use nodes, that floor beside its position (#4416); failing those, a node on any floor within
     /// <see cref="WorkHeight"/> of it there, else its position; null for no container. The original walks to <c>getPositionMarker</c>
     /// (docs/game/buildings-production.md "Work distance"). Never walk to a container's position: it lies in the container's collision, its floor
     /// point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
@@ -1931,15 +1931,18 @@ public sealed partial class FixtureRegistry
                 : null;
         }
 
-        // The furniture under it can cover every spot: the first floor going outward, as far as it is reached from there.
+        // The furniture under it can cover every spot: the first floor going outward, a step at a time (engine choice), from which the container is
+        // still in use range.
         float reach = MathF.Min(StillReachFactor * MathF.Max(box.UseRange, ContainerAccess.ContainerReach), ContainerAccess.TradingRange);
         var origin = new Vector2(box.Position.X, box.Position.Z);
         Vector3? Outward(Vector2 at, Vector2 way)
         {
             for (float step = 5; step < reach; step += 5)
             {
-                var spot = at + way * step;
-                if (Vector2.Distance(spot, origin) <= ContainerAccess.TradingRange && OnItsFloor(spot) is { } floor) return floor;
+                if (OnItsFloor(at + way * step) is not { } floor) continue;
+
+                var stand = new Vector2(floor.X, floor.Z);
+                if (Vector2.Distance(stand, at) < reach && Vector2.Distance(stand, origin) <= ContainerAccess.TradingRange) return floor;
             }
 
             return null;
@@ -1951,18 +1954,17 @@ public sealed partial class FixtureRegistry
             return way.Length() < 1 ? null : Outward(new(node.X, node.Z), Vector2.Normalize(way));
         }
 
-        // Without a use node the original measures from the building's marker: the floor beside it nearest the walker.
-        Vector3? AroundMarker()
+        // Without a use node its reach is measured from its position: of the floors found in eight directions (engine choice), the one nearest the
+        // walker.
+        Vector3? Around()
         {
             if (db.Find(box.RecordId) is { } record && UseNodes(db, record) is not null) return null;
-
-            var marker = box.Marker ?? box.Position;
 
             Vector3? best = null;
             for (int i = 0; i < 8; i++)
             {
-                var way = new Vector2(MathF.Cos(i * MathF.PI / 4), MathF.Sin(i * MathF.PI / 4));
-                if (Outward(new(marker.X, marker.Z), way) is { } floor
+                var way = new Vector2(StrictMathF.Cos(i * MathF.PI / 4), StrictMathF.Sin(i * MathF.PI / 4));
+                if (Outward(origin, way) is { } floor
                     && (best is not { } b || Vector3.DistanceSquared(floor, from) < Vector3.DistanceSquared(b, from)))
                 {
                     best = floor;
@@ -1973,7 +1975,7 @@ public sealed partial class FixtureRegistry
         }
 
         return NodeNear(db, box, from, node => OnItsFloor(new(node.X, node.Z))) ?? NodeNear(db, box, from, Beside) ?? NodeNear(db, box, from, Stand)
-                ?? AroundMarker() ?? box.Position;
+                ?? Around() ?? box.Position;
     }
 
     /// <summary>

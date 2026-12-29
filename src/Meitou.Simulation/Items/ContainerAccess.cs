@@ -301,20 +301,20 @@ public static class ContainerAccess
 
     /// <summary>
     /// Whether the character <paramref name="n"/>, in the room of container <paramref name="site"/>
-    /// (<see cref="Locks.FixtureRegistry.InStoreRoom"/>), is in its use range of its use node nearest the character, or of its marker without one
-    /// (<see cref="Locks.Fixture.Marker"/>), doubled once it has stopped, as
-    /// at a machine: the original's <c>AI::isWithinChoppingRange</c> measures to <c>getPositionMarker</c>, whatever stands on the node
+    /// (<see cref="Locks.FixtureRegistry.InStoreRoom"/>; outdoors for one outdoors), is in its use range of its use node nearest the character, or of
+    /// its position without one, doubled once it has stopped, as at a machine: the original's <c>AI::isWithinChoppingRange</c> measures to <c>getPositionMarker</c>, whatever stands on the node
     /// (docs/game/buildings-production.md "Work distance"). A basket with other furniture over all its nodes is opened from beside that furniture
     /// (#4406).
     /// </summary>
-    static bool AtUseNode(World world, string? site, in CharacterHot n)
+    internal static bool AtUseNode(World world, string? site, in CharacterHot n)
     {
         if (site is null || world.Fixtures.Find(site) is not { } box || world.SystemOf<Population.PopulationSystem>()?.Data is not { } data)
             return false;
-        var marker = Locks.FixtureRegistry.NodeNear(data.Db, box, n.Position, static node => node) ?? box.Marker ?? box.Position;
+        var marker = Locks.FixtureRegistry.NodeNear(data.Db, box, n.Position, static node => node) ?? box.Position;
 
         return Construction.SiteReach.Within(n, Vector2.Distance(Flat(n.Position), Flat(marker)), MathF.Max(box.UseRange, ContainerReach))
-            && Locks.FixtureRegistry.InStoreRoom(world, box, n.Position);
+            && Locks.FixtureRegistry.InStoreRoom(world, box, n.Position)
+            && (world.Sight.BuildingOfFixture(world, box) is not null || world.Sight.OnFloorOf(world, box, n.Position));
     }
 
     /// <summary>
@@ -329,7 +329,7 @@ public static class ContainerAccess
     /// Where a walk to the container <paramref name="site"/> ends (<see cref="Locks.FixtureRegistry.WalkSpot"/>); null for a ground bag or without
     /// data.
     /// </summary>
-    static Vector3? WalkSpot(World world, string? site, Vector3 from) =>
+    internal static Vector3? WalkSpot(World world, string? site, Vector3 from) =>
         site is not null && world.SystemOf<Population.PopulationSystem>()?.Data is { } data
             ? Locks.FixtureRegistry.WalkSpot(world, data.Db, site, from)
             : null;

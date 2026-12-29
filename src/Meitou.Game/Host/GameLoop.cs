@@ -178,6 +178,22 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     X11PointerGrab? _altClickGrab;
     /// <summary>
+    /// The last <see cref="OverAltClickTarget"/>.
+    /// </summary>
+    bool _altClickOver;
+    /// <summary>
+    /// Where the pointer was when it was last picked for the grab.
+    /// </summary>
+    Vector2 _altClickAt;
+    /// <summary>
+    /// The real time (seconds) of that pick.
+    /// </summary>
+    double _altClickTime = double.NegativeInfinity;
+    /// <summary>
+    /// The real seconds a pick for the grab holds under a still pointer, as the pointer's own (<c>PointerView.RepickSeconds</c>).
+    /// </summary>
+    const double AltClickRepickSeconds = 0.1;
+    /// <summary>
     /// The headless run's clipboard (no keyboard to hold one).
     /// </summary>
     string? _headlessClipboard;
@@ -1684,7 +1700,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnMouseMove(Silk.NET.Input.IMouse m, Vector2 p)
     {
-        UpdateAltClickGrab(m, Pixels(p));
+        UpdateAltClickGrab(m, _altClickOver);
         if (_orbitAnchor is not null)
         {
             // Locked: p is GLFW's virtual position, only its movement counts, and not under a loading screen or the interface (as below).
@@ -1810,7 +1826,7 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.BenchLap(5);
         if (_display.BeginFrame(size.X, size.Y)) DrawFrame(size, pointer, takeFile);
         else host.AgentChannel.FrameNotDrawn();
-        if (pointer.Mouse is { } mouse) UpdateAltClickGrab(mouse, pointer.At);
+        if (pointer.Mouse is { } mouse) UpdateAltClickGrab(mouse, _altClickOver = OverAltClickTarget(pointer.At));
         UpdateStats(dt);
         _totalFrames++;
         if (host.GameOptions.QuitAfter is { } quitAfter && now >= quitAfter)
@@ -2077,7 +2093,7 @@ sealed class GameLoop(GameHost host)
     /// over anything the click acts on (an item label, a chest, a door, #4417), in full screen over everything, where there is no window to drag.
     /// The grab stays until the button is up again, so the normal release handler finishes the press.
     /// </summary>
-    void UpdateAltClickGrab(Silk.NET.Input.IMouse mouse, Vector2 at)
+    void UpdateAltClickGrab(Silk.NET.Input.IMouse mouse, bool overTarget)
     {
         if (_altClickGrab is not { } grab) return;
 
@@ -2085,15 +2101,24 @@ sealed class GameLoop(GameHost host)
             && _orbitAnchor is null && !host.Input.MouseLook() && _panel?.Modal != true && !host.Player.ModalOpen && !host.Player.TitleOpen
             && AltClickHeld();
         bool pressed = mouse.SupportedButtons.Any(mouse.IsButtonPressed);
-        grab.Update(enabled && (pressed ? grab.Active : FullScreenOn() || OverAltClickTarget(at)));
+        grab.Update(enabled && (pressed ? grab.Active : FullScreenOn() || overTarget));
     }
 
     /// <summary>
-    /// The pointer is over an item label or an object of the world, not over the interface.
+    /// The pointer is over an item label or an object of the world, not over the interface: asked once a frame, and picked again under a still
+    /// pointer only every <see cref="AltClickRepickSeconds"/>. False without a grab to take (not on X11), without Alt and in full screen, where the
+    /// grab needs no target.
     /// </summary>
     bool OverAltClickTarget(Vector2 at)
     {
-        if (_panel?.Contains(at) == true || _cinema.Contains(at) || host.Player.OverHud(at)) return false;
+        if (_altClickGrab is null || !_windowFocused || host.Transitions.Covered || FullScreenOn() || !AltClickHeld()) return false;
+
+        double now = host.RealTime.Elapsed.TotalSeconds;
+        if (at == _altClickAt && now - _altClickTime < AltClickRepickSeconds) return _altClickOver;
+
+        (_altClickAt, _altClickTime) = (at, now);
+        if (_panel?.Contains(at) == true || _cinema.Contains(at) || host.ReplaysDialog.IsOpen || host.Replays.Bar.Contains(at) || host.Player.OverHud(at))
+            return false;
 
         var labels = host.Player.GroundItemPicks;
         return labels.HighlightFocus is not null && labels.LabelAt(at) is not null || host.Player.Picking.PickAt(at).Kind != WorldPicking.Picked.None;

@@ -426,9 +426,9 @@ pointer (`PointerView.PointedItem`, `GroundItemPicks.AddItemLabels`), with the l
 The original drops the name as soon as the mouse is on neither, and leaves a gap between a small item and its name (4 units over its middle). In it another item under the mouse takes over. Meitou keeps the
 name there too, over the item's width down to its middle, unless a character is met (`GroundItemPicks.KeptNameAt`, engine choice). Saved pictures show no label; on the Metal build one still shows the hovered item's.
 
-**Observed** ([#1505](https://github.com/VlcekM/MeitouClient/issues/1505)): Cinnamon's Alt-drag shortcut intercepts the click.
-**Verified** (Meitou on Xvfb with a Cinnamon-style XInput2 button grab): while Alt and Highlight are held, Meitou temporarily grabs the pointer
-over a clickable item label on X11. The click picks up the item and the window manager receives clicks away from labels.
+**Observed** ([#1505](https://github.com/VlcekM/MeitouClient/issues/1505)): Cinnamon's Alt-drag shortcut intercepts the click. Alt + right click on a locked chest or door is lost the same way ([#4417](https://github.com/VlcekM/MeitouClient/issues/4417)).
+**Verified** (Meitou on Xvfb with a Cinnamon-style XInput2 button grab, and Xfce's window manager): while Alt and Highlight are held, Meitou temporarily grabs the pointer
+over a clickable item label or object on X11, in full screen over everything (`GameLoop.UpdateAltClickGrab`). The click picks up the item or picks the lock, and the window manager receives clicks on the ground and the interface of a windowed game.
 
 **Observed** (decompile: ctor `FUN_1401649e0`, hover `FUN_140162950`, colour `FUN_1401628e0` / `FUN_1401625c0`, colour load `FUN_140162e60`) colours, plate = root tint, text = `ItemNameText`:
 

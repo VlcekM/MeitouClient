@@ -203,7 +203,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
                 var container = world.Fixtures.Find(request.Site!)!;
                 c.Shackles = null;
                 c.PickingLock = container.Id;
-                MovementSystem.GoToFloor(world, slot, container.Position, MoveStart.Start(c));
+                MovementSystem.GoToFloor(world, slot, LockPoint(world, container, table.Next[slot].Position), MoveStart.Start(c));
                 break;
             case TaskType.PickLockOnShackles or TaskType.CutShackles or TaskType.BruteForceShackles or TaskType.None:
                 c.PickingLock = null;
@@ -308,6 +308,20 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         else (walker.ForcingLock, walker.Force) = (fixture.Id, force);
 
         if (walker.IsImprisoned) return;
-        MovementSystem.GoToFloor(world, slot, WorkPoint(world, fixture, at), MoveStart.Start(walker));
+        var goal = fixture.Kind == FixtureKind.Container ? LockPoint(world, fixture, table.Next[slot].Position) : WorkPoint(world, fixture, at);
+        MovementSystem.GoToFloor(world, slot, goal, MoveStart.Start(walker));
+    }
+
+    /// <summary>
+    /// Where a walk from <paramref name="from"/> to the lock of <paramref name="container"/> ends: where a walk to open it does
+    /// (<see cref="Items.ContainerAccess.WalkSpot"/>), so on its own floor under a gallery (#4416), when its lock is in reach there
+    /// (<see cref="WorkSpot"/>); else its position.
+    /// </summary>
+    static Vector3 LockPoint(World world, Fixture container, Vector3 from)
+    {
+        var (at, reach) = WorkSpot(world, container, Flat(from));
+        return Items.ContainerAccess.WalkSpot(world, container.Id, from) is { } spot && Vector2.Distance(Flat(spot), at) <= reach
+            ? spot
+            : container.Position;
     }
 }
