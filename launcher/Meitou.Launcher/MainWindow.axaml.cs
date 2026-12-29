@@ -477,6 +477,7 @@ public sealed partial class MainWindow : Window
         ShowReleases();
         BenchmarkPage.LanguageChanged();
         ServersPage.LanguageChanged();
+        _ = RefreshContinueAsync();
 
         // Refilling the box inside its own SelectionChanged throws (Avalonia's selection is still committing), so it waits for the next turn.
         Dispatcher.UIThread.Post(() => PopulateLanguageOptions(_install));

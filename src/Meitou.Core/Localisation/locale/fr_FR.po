@@ -3447,6 +3447,9 @@ msgstr "Reprendre la liste de mods et l'ordre de chargement avec lesquels une sa
 msgid "Take the mods and their load order from this save:"
 msgstr "Reprendre les mods et leur ordre de chargement de cette sauvegarde :"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Démarre avec les mods et l'ordre de chargement enregistrés dans la sauvegarde."
+
 msgid "Tech level:"
 msgstr "Niveau technologique :"
 

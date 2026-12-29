@@ -2996,6 +2996,9 @@ msgstr "套用某个存档创建时的模组列表与加载顺序"
 msgid "Take the mods and their load order from this save:"
 msgstr "从这个存档套用模组及其加载顺序："
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "使用存档中保存的模组及其加载顺序启动。"
+
 msgid "Mods of the save '{1}' applied."
 msgstr "已套用存档「{1}」的模组。"
 

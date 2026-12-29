@@ -3441,6 +3441,9 @@ msgstr "Die Modliste und Ladereihenfolge übernehmen, mit der ein Spielstand ers
 msgid "Take the mods and their load order from this save:"
 msgstr "Die Mods und ihre Ladereihenfolge aus diesem Spielstand übernehmen:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Startet mit den Mods und der Ladereihenfolge, die im Spielstand gespeichert sind."
+
 msgid "Tech level:"
 msgstr "Techstufe:"
 

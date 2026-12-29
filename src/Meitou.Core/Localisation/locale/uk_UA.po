@@ -3434,6 +3434,9 @@ msgstr "Узяти список модів і порядок завантаже�
 msgid "Take the mods and their load order from this save:"
 msgstr "Узяти моди та їхній порядок завантаження з цього збереження:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Запускає гру з модами та порядком завантаження, записаними у збереженні."
+
 msgid "Tech level:"
 msgstr "Технологічний рівень:"
 

@@ -3447,6 +3447,9 @@ msgstr "저장 파일을 만들 때 쓰인 모드 목록과 로드 순서 가져
 msgid "Take the mods and their load order from this save:"
 msgstr "이 저장 파일에서 모드와 로드 순서 가져오기:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "저장 파일에 기록된 모드와 로드 순서로 시작합니다."
+
 msgid "Tech level:"
 msgstr "기술 수준:"
 

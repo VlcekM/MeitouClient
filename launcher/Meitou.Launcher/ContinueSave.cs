@@ -96,7 +96,8 @@ public sealed partial class MainWindow
         if (slot is null) return;
 
         ContinueSaveText.Text = slot.Name;
-        ToolTip.SetTip(ContinueButton, slot.Name + Environment.NewLine + slot.ModifiedUtc.ToLocalTime().ToString("g"));
+        ToolTip.SetTip(ContinueButton, string.Join(Environment.NewLine, slot.Name, slot.ModifiedUtc.ToLocalTime().ToString("g"),
+            Tr("Starts with the mods and the load order stored in the save.")));
     }
 
     /// <summary>
