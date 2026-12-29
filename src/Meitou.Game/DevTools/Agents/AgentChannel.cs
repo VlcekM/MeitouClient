@@ -993,9 +993,11 @@ sealed class AgentChannel(GameHost host)
             return;
         }
 
-        if (args[0] is "hub" or "titles" && host.Player.Viewer.Projects is { } projects)
+        if (args[0] is "hub" or "titles" or "title" && host.Player.Viewer.Projects is { } projects)
         {
-            new Multiplayer.ProjectMenu(host.Player, projects).Open("/" + args[0]);
+            if (args[0] == "hub" && projects.Hub) host.Player.HubWindow.Open();
+            else if (args[0] is "titles" or "title" && projects.Titles) host.Player.TitlesWindow.Open();
+            else host.Player.Chat.Log.Notice(Loc.Tr("Disabled"));
             PrintData(con, JsonSerializer.Serialize(projects));
             return;
         }

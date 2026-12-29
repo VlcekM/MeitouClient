@@ -2050,7 +2050,9 @@ F10 → Tools → `/titles...`, or with `/granttitle <title> <player>` and `/rev
 Commands accept `inquisitor`, `noble`, `unbroken`, `veteran`, or `distinguished-veteran` with a unique connected name or explicit player identity.
 The server checks admin rights, the Clans mode and `chatTitles`.
 Awards are free, bound to the identity in this world's save and independent of clan membership. Granting leaves the current
-selection alone; revoking clears any active lease or selection of that badge. Pick or hide a title in `/titles`. Hovering the badge or name explains the title and name color in either HUD.
+selection alone; revoking clears any active lease or selection of that badge. `/titles` (or `/title`) opens a cancellable modal dialog
+(`TitlesWindow` / `MeitouTitlesWindow`) listing only currently available titles and active-badge controls above the faction unlock requirements
+(distinguishing finished steps from remaining ones). Hovering the badge or name explains the title and name color in either HUD.
 
 `/titles` rents each faction badge for 24 hours per member and clan. Leaders spend clan funds. Switch freely between paid badges.
 Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time

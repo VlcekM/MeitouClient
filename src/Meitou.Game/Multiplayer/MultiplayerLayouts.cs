@@ -189,6 +189,31 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
+    /// Chat titles modal dialog: available titles and active-badge controls above the unlock requirements.
+    /// </summary>
+    public static MyGuiLayout Titles()
+    {
+        var controls = new System.Text.StringBuilder();
+        controls.Append(Label("TitlesAvailableHeading", 0.04, 0.085, 0.92, 0.045));
+        controls.Append(Label("TitlesEmpty", 0.04, 0.14, 0.92, 0.06, "Center", wrap: false));
+        for (int i = 0; i < TitlesWindow.MaxOptions; i++)
+            controls.Append(Button(TitlesWindow.OptionButton(i), 0.04, 0.135 + i * 0.062, 0.92, 0.056));
+
+        controls.Append(Label("TitlesColorLabel", 0.04, 0.455, 0.22, 0.05));
+        for (int i = 0; i < TitlesWindow.ColorCount; i++)
+            controls.Append(Button(TitlesWindow.ColorButton(i), 0.27 + i * 0.115, 0.452, 0.105, 0.052));
+
+        controls.Append(Button("TitleRenew", 0.04, 0.515, 0.48, 0.055));
+        controls.Append(Button("TitleHide", 0.54, 0.515, 0.42, 0.055));
+
+        controls.Append(Label("TitlesReqHeading", 0.04, 0.585, 0.92, 0.045));
+        controls.Append(Label("TitlesRequirements", 0.04, 0.635, 0.92, 0.24, "Left Top"));
+        controls.Append(Button("TitleDonate", 0.04, 0.89, 0.34, 0.075));
+        controls.Append(Button("CloseButton", 0.74, 0.89, 0.22, 0.075));
+        return MyGuiReader.ParseLayout(Window(0.50, 0.72, controls.ToString()));
+    }
+
+    /// <summary>
     /// Shared support form. The request and answer use the space occupied by the editor in compose mode.
     /// </summary>
     public static MyGuiLayout Tickets() => MyGuiReader.ParseLayout(Window(0.60, 0.68, string.Concat(

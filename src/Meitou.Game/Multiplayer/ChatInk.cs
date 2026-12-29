@@ -105,7 +105,7 @@ static class ChatInk
     /// </summary>
     static string BadgeTooltip(ChatEntry entry, int badge)
     {
-        string title = ProjectMenu.Name(badge);
+        string title = TitlesWindow.Name(badge);
         bool award = ChatBadge.IsAward(badge);
         string reason = award ? Loc.Tr("Awarded by a server admin.") : Loc.Tr("Rented faction title.");
         if (entry.IsAdmin && !entry.PlainAdminName || entry.HasMeitou || NameOf(entry) == Name) return title + "\n" + reason;

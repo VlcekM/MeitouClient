@@ -1253,9 +1253,12 @@ sealed class ChatBox(PlayerInterface player)
                 }
                 return true;
             case "/hub":
-            case "/titles":
-                if (player.Viewer.Projects is { } view) new ProjectMenu(player, view).Open(cmd);
+                if (player.Viewer.Projects is { Hub: true }) player.HubWindow.Open();
                 else Log.Notice(Loc.Tr("Disabled"));
+                return true;
+            case "/titles":
+            case "/title":
+                player.TitlesWindow.Open();
                 return true;
             case "/players":
                 player.Players.Open();

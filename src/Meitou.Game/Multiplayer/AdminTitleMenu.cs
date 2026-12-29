@@ -84,7 +84,7 @@ sealed class AdminTitleMenu(PlayerInterface player, ReplicaConnection? connectio
     {
         foreach (int badge in ChatBadge.All)
         {
-            string label = ChatInk.Insignia(badge) + ProjectMenu.Name(badge);
+            string label = ChatInk.Insignia(badge) + TitlesWindow.Name(badge);
             var row = (label, (Action)(() => PickAction(target, badge, page)));
             if (ChatBadge.IsAward(badge))
                 _rows.Add(Ui.ContextMenuWindow.Inked(row, ChatRows.Ink(ChatInk.BadgeInk((byte)badge))));
@@ -101,7 +101,7 @@ sealed class AdminTitleMenu(PlayerInterface player, ReplicaConnection? connectio
     /// </summary>
     void PickAction(Target target, int badge, int page)
     {
-        string title = ProjectMenu.Name(badge);
+        string title = TitlesWindow.Name(badge);
         _rows.Add((Loc.Tr("Add") + "  ·  " + title, () => Send(HostRequestKind.GrantTitle, badge, target)));
         _rows.Add((Loc.Tr("Remove") + "  ·  " + title, () => Send(HostRequestKind.RevokeTitle, badge, target)));
         _rows.Add((Loc.Tr("Previous"), () => PickTitle(target, page)));
@@ -119,10 +119,11 @@ sealed class AdminTitleMenu(PlayerInterface player, ReplicaConnection? connectio
     }
 
     /// <summary>
-    /// Opens the context menu centred above the middle of the screen.
+    /// Opens the context menu centred above the middle of the screen with an explicit Close row.
     /// </summary>
     void Show(string title)
     {
+        _rows.Add((Loc.Tr("Close"), () => { }));
         var at = new System.Numerics.Vector2(Math.Max(0, player.Width / 2 - 206), player.Height / 4);
         player.ContextMenuWindow.OpenMenu = new(title, at, [.. _rows]) { MinimumWidth = 390 };
         _rows.Clear();
