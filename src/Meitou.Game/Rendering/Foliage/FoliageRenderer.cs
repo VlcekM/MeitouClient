@@ -2956,6 +2956,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         bool reuseWork = gpu && _depthPass && _gpuWorkFrame == Gpu.Frame.Number && _gpuWorkEye == eye && _gpuWorkRange == maxRange
                          && _gpuWorkTexel == (_lodCoarse ? _lodTexel : 0)
                          && (zoneBox ? ReferenceEquals(_gpuWorkPlanes, frustum) : _gpuWorkPlanes is null);
+
+        // Before the work list: its chunks take this view's deviations, the ones ShowBatches leaves levels out by (LevelErrors).
+        _lodView = gpu ? CurrentLodView(eye.Y) : default;
         if (gpu)
         {
             if (!reuseWork)
@@ -2976,7 +2979,6 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             (_gpuWorkFrame, _gpuWorkEye, _gpuWorkRange, _gpuWorkTexel, _gpuWorkPlanes) = _depthPass ? (Gpu.Frame.Number, eye, maxRange,
                     _lodCoarse ? _lodTexel : 0, zoneBox ? frustum : null) : (-1, default, 0, 0, null);
         }
-        _lodView = gpu ? CurrentLodView(eye.Y) : default;
         if (gpu) ShowBatches(eye);
         return cachedDepth;
     }
