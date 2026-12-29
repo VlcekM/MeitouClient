@@ -402,7 +402,11 @@ sealed class GameMods(GameHost host)
     /// </summary>
     ModHostOptions Options(IReadOnlyList<Content.ModInfo> enabled, Data.GameDatabase db, PopulationData data,
         IReadOnlyList<Content.ModInfo>? disabled = null) =>
-        new(enabled, db, data, () => (host.Session as WorldSession)?.World, SavedSettings, RunningVersion(), disabled) { Session = () => host.Session };
+        new(enabled, db, data, () => (host.Session as WorldSession)?.World, SavedSettings, RunningVersion(), disabled)
+        {
+            Session = () => host.Session,
+            KenshiDataDir = host.Install.DataDirectory,
+        };
 
     /// <summary>
     /// The player's saved settings of a mod by its id, or null.
