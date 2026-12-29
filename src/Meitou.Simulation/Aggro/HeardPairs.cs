@@ -57,42 +57,28 @@ sealed class HeardPairs
     /// </summary>
     public int Capacity => _pairs.Capacity;
 
-    /// <summary>
-    /// The pair at <paramref name="index"/> (<see cref="Find"/>), until the next <see cref="Add"/> or <see cref="Prune"/>.
-    /// </summary>
-    public HeardPair this[int index]
-    {
-        get => _pairs[index];
-        set => _pairs[index] = value;
-    }
-
     #endregion
 
     #region Pairs
 
     /// <summary>
-    /// The index of the pair of <paramref name="target"/> (its generation); -1 when none.
+    /// Finds or starts the target's pair in one lookup, resetting any stale generation. Finish writing it before another lookup, prune or sort.
     /// </summary>
-    public int Find(int target, int generation)
+    public ref HeardPair GetOrStart(int target, int generation)
     {
         int k = PlaceOf(target);
-        return k >= 0 && _pairs[k].Generation == generation ? k : -1;
-    }
-
-    /// <summary>
-    /// Adds a pair, over a stale one of the same slot.
-    /// </summary>
-    public void Add(in HeardPair pair)
-    {
-        int k = PlaceOf(pair.Target);
-        if (k >= 0)
+        if (k < 0)
         {
-            _pairs[k] = pair;
-            return;
+            // Merge before appending so the new pair stays at the end until the caller has written it.
+            if (_pairs.Count - _ordered >= MostNew) Settle();
+            k = _pairs.Count;
+            _pairs.Add(default);
         }
+        else if (_pairs[k].Generation == generation) return ref CollectionsMarshal.AsSpan(_pairs)[k];
 
-        _pairs.Add(pair);
-        if (_pairs.Count - _ordered >= MostNew) Settle();
+        ref var pair = ref CollectionsMarshal.AsSpan(_pairs)[k];
+        pair = new HeardPair { Target = target, Generation = generation, Checked = -1 };
+        return ref pair;
     }
 
     /// <summary>

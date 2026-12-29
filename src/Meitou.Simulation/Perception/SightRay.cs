@@ -47,10 +47,16 @@ static class SightRay
     /// through its walls (#1262). The original also casts it for a target that is down or in a few other states, and skips it for a looker whose
     /// squad has no current town while the target's has one; Meitou leaves those out.
     /// </summary>
-    public static bool Applies(World world, CharacterCold looker, int targetSlot, CharacterCold target, Vector3 targetAt)
+    public static bool Applies(World world, CharacterCold looker, int targetSlot, CharacterCold target, Vector3 targetAt) =>
+        AppliesToPair(world, world.Players.OfCharacter(looker), world.Players.WithWhom(world, looker), targetSlot, target, targetAt);
+
+    /// <summary>
+    /// The ray test with the looker's own and contracted sides already resolved for a whole look.
+    /// </summary>
+    internal static bool AppliesToPair(World world, PlayerFaction? own, PlayerFaction? withSide, int targetSlot, CharacterCold target, Vector3 targetAt)
     {
-        if (world.Players.OfCharacter(looker) is { } side && side == world.Players.OfCharacter(target)) return false;
-        if (world.Players.Includes(target) || world.Players.WithHuman(world, looker) || (target.Orders & CharacterOrders.Sneak) != 0) return true;
+        if (world.Players.OfCharacter(target) is { } side) return side != own;
+        if (withSide is not null || (target.Orders & CharacterOrders.Sneak) != 0) return true;
 
         return world.View is not null && MedicalClock.InView(world, targetSlot, target, targetAt);
     }
