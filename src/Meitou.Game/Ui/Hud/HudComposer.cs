@@ -310,7 +310,12 @@ internal sealed class HudComposer : IDisposable
     /// <summary>
     /// Whether a native kit widget, inline editor, or build gizmo drag is currently capturing pointer or keyboard input.
     /// </summary>
-    public bool CapturesPointer => _input.CapturesPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
+    public bool CapturesPointer => HoldsPointer || _input.CapturesPointer;
+
+    /// <summary>
+    /// <see cref="CapturesPointer"/> without a text box that only has the keyboard: a press beside it is the world's.
+    /// </summary>
+    internal bool HoldsPointer => _input.HoldsPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
 
     /// <summary>
     /// Whether an inline editable label (e.g. Outpost name) currently has keyboard focus.

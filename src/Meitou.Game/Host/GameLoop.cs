@@ -1541,7 +1541,7 @@ sealed class GameLoop(GameHost host)
         }
 
         host.Player.UiVisible = PanelLive() && !host.GameOptions.NoPopulation;
-        bool select = physical is { } pressed && host.Input.PlayerButton(pressed) == EngineButton.Left;   // the Select button, whichever it is bound to
+        bool select = physical is { } pressed && host.Input.InterfaceButton(pressed) == EngineButton.Left;   // the interface's left button
         if (PanelLive() && physical is { } settingsButton && _panel?.MouseDown(at, settingsButton) == true)
         {
             _panelDrag = true;
@@ -1565,8 +1565,9 @@ sealed class GameLoop(GameHost host)
             // Ctrl and Highlight (Alt) with the right button: pick up / put down and loot (docs/game/ui-input.md, Meitou's carry bindings).
             bool ctrl = Held(SilkKey.ControlLeft, SilkKey.ControlRight);
             bool alt = host.Input.HighlightHeld();
-            if (host.Input.SharedPointerDown(button, at, _shiftDown, ctrl, alt)) return;
-            if (host.Player.MouseDown(host.Input.PlayerButton(button), at, _shiftDown, ctrl, alt)) return;
+            var seen = host.Input.PressedButton(button, at);
+            if (host.Input.SharedPointerDown(button, seen, at, _shiftDown, ctrl, alt)) return;
+            if (host.Player.MouseDown(seen, at, _shiftDown, ctrl, alt)) return;
             host.Session.Input.SetMouseButton(button, true);
         }
     }
@@ -1681,12 +1682,12 @@ sealed class GameLoop(GameHost host)
         }
 
         bool cinemaDrag = _cinema.MouseUp();
-        bool selectUp = physical is { } lifted && host.Input.PlayerButton(lifted) == EngineButton.Left;
+        bool selectUp = physical is { } lifted && host.Input.InterfaceButton(lifted) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
         bool suppressPlayerUp = host.Transitions.Covered || cinemaDrag || pickerRelease || _panelDrag || _debugMenuClick
             || _panel?.Modal == true;
         if (physical is { } released && !host.Input.SharedPointerUp(released, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
-            host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
+            host.Player.MouseUp(host.Input.ReleasedButton(released), at, _shiftDown);
         _debugMenuClick = false;
         _panel?.MouseUp(at, physical);
         _panelDrag = false;

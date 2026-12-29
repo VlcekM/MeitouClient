@@ -288,7 +288,12 @@ internal sealed class KitInput
     /// <summary>
     /// True while a widget is capturing pointer drag, scrollbar drag, or inline text editing.
     /// </summary>
-    public bool CapturesPointer => ActiveId != 0 || _scrollDragId != 0 || EditingId != 0;
+    public bool CapturesPointer => HoldsPointer || EditingId != 0;
+
+    /// <summary>
+    /// True while a widget's press or scrollbar drag holds the pointer; a text box with the focus alone does not (a press beside it is the world's).
+    /// </summary>
+    internal bool HoldsPointer => ActiveId != 0 || _scrollDragId != 0;
 
     /// <summary>
     /// True while an inline editable label has keyboard focus.

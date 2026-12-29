@@ -2135,9 +2135,14 @@ sealed partial class PlayerInterface
     /// <summary>
     /// Whether the interface takes the pointer: a screen or drag that captures it, or an item lifted.
     /// </summary>
-    public bool UiCapturesPointer => UiVisible && (FaithfulScreens.CapturesPointer || WorldMap.MapDrag is not null
+    public bool UiCapturesPointer => UiHoldsPointer || (UiVisible && NativeMeitouHud && HudComposer!.CapturesPointer);
+
+    /// <summary>
+    /// <see cref="UiCapturesPointer"/> without a text box of the Meitou HUD that only has the keyboard: a press beside it is the world's.
+    /// </summary>
+    internal bool UiHoldsPointer => UiVisible && (FaithfulScreens.CapturesPointer || WorldMap.MapDrag is not null
         || InventoryWindows.LiftPress is not null || ScrollBars.ScrollDrag is not null || Production.QueueCapturesPointer
-        || _uiHost.CapturesPointer || (NativeMeitouHud && HudComposer!.CapturesPointer));
+        || _uiHost.CapturesPointer || (NativeMeitouHud && HudComposer!.HoldsPointer));
 
     /// <summary>
     /// A modal screen (the Esc menu, a message box) is up: the pointer is the interface's, even in the free camera.

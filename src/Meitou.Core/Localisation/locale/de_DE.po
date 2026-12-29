@@ -3078,8 +3078,8 @@ msgstr "Wähle eine Version, um ihre Hinweise zu lesen."
 msgid "Select all"
 msgstr "Alle auswählen"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Figuren auswählen und die Oberfläche bedienen (die linke Taste des Spiels). Eine andere Belegung verschiebt die anderen Tasten mit."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Figuren in der Welt auswählen. Die Oberfläche behält immer die linke Maustaste."
 
 msgid "Select none"
 msgstr "Keine auswählen"

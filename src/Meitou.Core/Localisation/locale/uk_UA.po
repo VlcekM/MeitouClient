@@ -3065,8 +3065,8 @@ msgstr "Виберіть випуск, щоб прочитати його нот
 msgid "Select all"
 msgstr "Вибрати все"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Вибирати персонажів і натискати інтерфейс (ліва кнопка гри). Якщо призначити її деінде, інші кнопки зсунуться."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Вибір персонажів у світі. Інтерфейс завжди натискається лівою кнопкою миші."
 
 msgid "Select none"
 msgstr "Зняти вибір"
