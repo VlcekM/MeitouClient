@@ -7,6 +7,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Crime;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -1903,10 +1904,12 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on a floor within
-    /// <see cref="WorkHeight"/> of the container in its room (the original walks to <c>getPositionMarker</c>, docs/game/buildings-production.md
-    /// "Work distance"), else its position; null for no container. Never walk to a container's position: it lies in the container's collision, its
-    /// floor point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
+    /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on the container's own floor
+    /// (<see cref="Perception.SightMap.OnFloorOf"/>) in its room, also for one stacked on other furniture, else that floor beside the furniture that
+    /// covers the nodes; for one without use nodes, that floor beside its marker (#4416); failing those, a node on any floor within
+    /// <see cref="WorkHeight"/> of it there, else its position; null for no container. The original walks to <c>getPositionMarker</c>
+    /// (docs/game/buildings-production.md "Work distance"). Never walk to a container's position: it lies in the container's collision, its floor
+    /// point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
     /// </summary>
     internal static Vector3? WalkSpot(World world, GameDatabase db, string id, Vector3 from)
     {
@@ -1915,7 +1918,62 @@ public sealed partial class FixtureRegistry
         Vector3? Stand(Vector3 node) =>
             world.Walkability.FloorNear(node.X, node.Z, box.Position.Y, WorkHeight) is { } floor && InStoreRoom(world, box, floor) ? floor : null;
 
-        return NodeNear(db, box, from, Stand) ?? box.Position;
+        // On top of a tall chest the box can be nearer the level above than its own floor.
+        const float stacked = ContainerAccess.StackedHeight;
+        Vector3? OnItsFloor(Vector2 at)
+        {
+            var floor = world.Walkability.FloorNear(at.X, at.Y, box.Position.Y, WorkHeight);
+            if (floor is not { } level || !world.Sight.OnFloorOf(world, box, level))
+                floor = world.Walkability.FloorNear(at.X, at.Y, box.Position.Y - stacked / 2, stacked / 2);
+
+            return floor is { } f && ContainerAccess.SameFloor(world, box, f) && world.Sight.OnFloorOf(world, box, f) && InStoreRoom(world, box, f)
+                ? f
+                : null;
+        }
+
+        // The furniture under it can cover every spot: the first floor going outward, as far as it is reached from there.
+        float reach = MathF.Min(StillReachFactor * MathF.Max(box.UseRange, ContainerAccess.ContainerReach), ContainerAccess.TradingRange);
+        var origin = new Vector2(box.Position.X, box.Position.Z);
+        Vector3? Outward(Vector2 at, Vector2 way)
+        {
+            for (float step = 5; step < reach; step += 5)
+            {
+                var spot = at + way * step;
+                if (Vector2.Distance(spot, origin) <= ContainerAccess.TradingRange && OnItsFloor(spot) is { } floor) return floor;
+            }
+
+            return null;
+        }
+
+        Vector3? Beside(Vector3 node)
+        {
+            var way = new Vector2(node.X, node.Z) - origin;
+            return way.Length() < 1 ? null : Outward(new(node.X, node.Z), Vector2.Normalize(way));
+        }
+
+        // Without a use node the original measures from the building's marker: the floor beside it nearest the walker.
+        Vector3? AroundMarker()
+        {
+            if (db.Find(box.RecordId) is { } record && UseNodes(db, record) is not null) return null;
+
+            var marker = box.Marker ?? box.Position;
+
+            Vector3? best = null;
+            for (int i = 0; i < 8; i++)
+            {
+                var way = new Vector2(MathF.Cos(i * MathF.PI / 4), MathF.Sin(i * MathF.PI / 4));
+                if (Outward(new(marker.X, marker.Z), way) is { } floor
+                    && (best is not { } b || Vector3.DistanceSquared(floor, from) < Vector3.DistanceSquared(b, from)))
+                {
+                    best = floor;
+                }
+            }
+
+            return best;
+        }
+
+        return NodeNear(db, box, from, node => OnItsFloor(new(node.X, node.Z))) ?? NodeNear(db, box, from, Beside) ?? NodeNear(db, box, from, Stand)
+                ?? AroundMarker() ?? box.Position;
     }
 
     /// <summary>
