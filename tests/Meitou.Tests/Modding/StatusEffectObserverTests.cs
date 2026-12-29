@@ -13,7 +13,7 @@ namespace Meitou.Tests.Modding;
 public sealed class StatusEffectCollection { }
 
 /// <summary>
-/// Status effect notifications on a single character, including the stats-only removal of an effect read from a save.
+/// Tests when observers are notified and which character each change belongs to.
 /// </summary>
 [Collection(nameof(StatusEffectCollection))]
 public sealed class StatusEffectObserverTests : IDisposable
@@ -206,7 +206,7 @@ public sealed class StatusEffectObserverTests : IDisposable
     }
 
     /// <summary>
-    /// A stats-only call between ticks must see a new generation, even before Next has caught up. Replaced stats cannot notify for it.
+    /// Forget reports the current owner between ticks. Calling it on detached stats sends no notification.
     /// </summary>
     [Fact]
     public void Forget_follows_the_attached_stats_across_a_tick_boundary_and_replacement()

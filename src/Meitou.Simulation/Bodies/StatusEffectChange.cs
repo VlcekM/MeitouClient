@@ -11,12 +11,12 @@ public enum StatusEffectChangeKind
     Applied,
 
     /// <summary>
-    /// Another application of a held effect, even if its time and stack count stayed the same.
+    /// The effect was applied again, even if its duration and stack count didn't change.
     /// </summary>
     Reapplied,
 
     /// <summary>
-    /// The game clock advanced to or past the effect's deadline.
+    /// The effect's timer ran out.
     /// </summary>
     Expired,
 
@@ -44,15 +44,16 @@ public readonly record struct StatusEffectChange(long Tick, CharacterId Characte
 }
 
 /// <summary>
-/// A system told of applications and endings in serial phases, after the effect and its modifier entries change. For a suspended character
-/// computed stats can lag behind those entries until the next active modifier update. Loading and ordinary countdown steps send nothing.
+/// Receives status effect changes in serial phases, after the effect and its modifier entries have been updated.
+/// For suspended characters, computed stats may still reflect the old values until the next active modifier update.
+/// Loading and ordinary countdown steps don't trigger callbacks.
 /// Observers may read the world and update their own state. Queue world changes for Inputs.
 /// Another system may apply an effect during world setup before this observer's own Ready call.
 /// </summary>
 public interface IStatusEffectObserver : ITickSystem
 {
     /// <summary>
-    /// Called once per change, in system order. A throw disables this observer for the world.
+    /// Called once per change, in system order. If the observer throws, it's disabled for this world.
     /// </summary>
     void StatusEffectChanged(World world, in StatusEffectChange change);
 }
@@ -83,7 +84,7 @@ sealed class StatusEffectObservers
     }
 
     /// <summary>
-    /// Reports a change once both sets of modifier entries agree with the held effects.
+    /// Notifies observers after both modifier sets have been updated.
     /// </summary>
     internal void Tell(World world, in StatusEffectChange change)
     {

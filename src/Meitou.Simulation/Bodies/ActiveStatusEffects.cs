@@ -134,6 +134,7 @@ public sealed class ActiveStatusEffects
             var a = _effects.GetValueAtIndex(k);
             if (a.Forever || StatusEffects.EntryOf(a.Id) is null) continue;
 
+            // Keep TicksLeft intact on expiry so observers can see how much time was left before this tick.
             if (a.TicksLeft <= steps) (ended ??= []).Add(a.Id);
             else _effects.SetValueAtIndex(k, a with { TicksLeft = a.TicksLeft - steps });
         }
