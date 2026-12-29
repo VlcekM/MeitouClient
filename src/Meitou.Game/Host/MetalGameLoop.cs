@@ -3276,15 +3276,27 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// <summary>
     /// Whether the loading screen is sliding away over a ready scene (no active load, warm-up or sky arrival).
     /// </summary>
+    internal static bool IsRevealing(bool screenExiting, bool sceneLoading, bool warming, bool skyArrival) =>
+        screenExiting && !sceneLoading && !warming && !skyArrival;
+
+    /// <summary>
+    /// Whether the HUD is visible this frame (hidden by F7, <c>--no-population</c> or a scene cover other than the final reveal).
+    /// </summary>
+    internal static bool IsUiShown(bool interfaceHidden, bool noPopulation, bool covered, bool revealing) =>
+        !interfaceHidden && !noPopulation && (!covered || revealing);
+
+    /// <summary>
+    /// Whether the loading screen is sliding away over a ready scene (no active load, warm-up or sky arrival).
+    /// </summary>
     bool Revealing() =>
-        host.Loader.Screen is { Exiting: true } && host.Transitions.ActiveSceneLoad is null && !host.Transitions.Warming
-            && host.Transitions.SkyArrival is null;
+        IsRevealing(host.Loader.Screen is { Exiting: true }, host.Transitions.ActiveSceneLoad is not null, host.Transitions.Warming,
+            host.Transitions.SkyArrival is not null);
 
     /// <summary>
     /// Whether the HUD is visible this frame (hidden by F7, <c>--no-population</c> or a scene cover other than the final reveal).
     /// </summary>
     bool UiShown() =>
-        !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation && (!host.Transitions.Covered || Revealing());
+        IsUiShown(host.AgentChannel.InterfaceHidden, host.GameOptions.NoPopulation, host.Transitions.Covered, Revealing());
 
     /// <summary>
     /// The simulation, the camera and the world's state for this frame (the Highlight key's state).
