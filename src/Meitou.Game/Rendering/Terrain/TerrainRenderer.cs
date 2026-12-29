@@ -1381,11 +1381,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         RecordPatches(resolve ? plainResolve : p.PatchPrepass, "terrain prepass", mode, _plainCount);
         if (_reliefCount > 0)
             RecordPatches((resolve ? p.PatchPrepassResolveTess : p.PatchPrepassTess)!, "terrain relief prepass", mode, _reliefCount, _reliefDraws);
-        if (_cutCount > 0)
-            RecordPatches(resolve ? cutResolve : p.PatchPrepassCut, "terrain prepass interior cut", mode, _cutCount, _cutDraws);
-        else
-            ResolvePatches(resolve ? cutResolve : p.PatchPrepassCut, PatchState(_gpu.CurrentState(), mode), _gpu.CurrentTargets(),
-                "terrain prepass interior cut");
+        RecordPatches(resolve ? cutResolve : p.PatchPrepassCut, "terrain prepass interior cut", mode, _cutCount, _cutDraws);
         if (_cutReliefCount > 0)
         {
             var cutRelief = (resolve ? p.PatchPrepassResolveCutTess : p.PatchPrepassCutTess)!;
@@ -1748,13 +1744,18 @@ public sealed unsafe class TerrainRenderer : IDisposable
     void RecordPatches(TerrainProgram p, string label, PatchMode mode = PatchMode.Solid, int count = -1, PatchDraw[]? draws = null)
     {
         if (count < 0) count = _nodes.Count;
-        if (count == 0) return;
-        draws ??= _patchDraws;
+
+        // A close view can start entirely on relief patches. Warm both plain and interior-cut prepasses before a zoom first needs them.
+        if (count == 0 && mode is not (PatchMode.Prepass or PatchMode.PrepassResolve)) return;
+
         // Prepare (wave 4, docs/renderer-native.md 6.2): the pass's targets and state now, the pipeline, the sets, the draws, into a job.
         var targets = _gpu.CurrentTargets();
         var state = PatchState(_gpu.CurrentState(), mode);
         if (p.P.Tessellated) state = state with { Cull = CullMode.None };   // the raised triangles' winding is not checked: draw both sides
         var r = ResolvePatches(p, state, targets, label);
+        if (count == 0) return;
+
+        draws ??= _patchDraws;
         var job = _patchJobs.Rent();
         job.Owner = this;
         (job.Targets, job.State, job.Program, job.Pipeline, job.Vertex, job.Elements) = (targets, state, p.P, r.Pipeline, r.Vertex, r.Elements);
