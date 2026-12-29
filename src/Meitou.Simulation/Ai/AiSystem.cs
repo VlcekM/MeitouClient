@@ -4022,14 +4022,22 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The sites a town squad of <paramref name="faction"/> lives in (<see cref="Squad.TownOwn"/>), in the worker's scratch set.
+    /// The sites a town squad of <paramref name="faction"/> lives in (<see cref="Squad.TownOwn"/>), in the worker's scratch set. A slaver's slaves
+    /// are no residents (<c>Town::_setMainResident</c> is given the <c>residents</c> templates only, <b>Verified</b>; the original's saves list no
+    /// Outlaw among the <c>factions here</c> of its towns with pens, <b>Observed</b>), nor is a captive split off its squad
+    /// (<see cref="PopulationSystem.SplitOff"/>), so one freed there is not at home and leaves (#4344).
     /// </summary>
     static HashSet<int> HousedSites(World world, int faction)
     {
         var sites = s_housedScratch ??= [];
         sites.Clear();
         foreach (var squad in world.Squads.All)
-            if (squad.Faction == faction && squad.TownOwn) sites.Add(squad.Town);
+        {
+            if (squad.Faction != faction || !squad.TownOwn || squad.SlaveCreated) continue;
+            if (world.Platoons.Find(squad.PlatoonId) is { } p && (p.SlaveCreated || PopulationSystem.SplitOff(p))) continue;
+
+            sites.Add(squad.Town);
+        }
 
         return sites;
     }
