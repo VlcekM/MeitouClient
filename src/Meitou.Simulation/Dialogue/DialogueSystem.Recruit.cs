@@ -200,6 +200,7 @@ public sealed partial class DialogueSystem
         Player.PlayerOrders.Interrupt(mc);
         Leave(world, me, mc);
         mc.Faction = faction;
+        world.GroundItems.OwnerMoved(mc);
         mc.RoadPreference = data.RoadPreferenceOf(mc.Faction);
         mc.SquadId = squad.Id;
         mc.Role = (int)SquadRole.Squad1;

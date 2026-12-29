@@ -86,10 +86,10 @@ public sealed record GroundItem(int Id, ItemInstance Item, Vector3 Position, Qua
     public string? Slot { get; init; }
     /// <summary>
     /// The faction owning it (-1: none, or a <c>not real</c> faction): its saved <c>ownedby</c> owner's (<see cref="Saving.GroundItemSave"/>), its
-    /// slot's building's, or for an item dropped in play the one it was stolen from. Taking it is stealing for another faction (label red, pick-up
-    /// "Steal", the item marked stolen).
+    /// slot's building's, or for an item dropped in play the one it was stolen from (<see cref="StolenMark.Faction"/>: the robbed character's now).
+    /// Taking it is stealing for another faction (label red, pick-up "Steal", the item marked stolen).
     /// </summary>
-    public int OwnedBy { get; init; } = -1;
+    public int OwnedBy { get => Slot is null && Item.Mark.Robbed is { } robbed ? robbed.Faction : field; init; } = -1;
     /// <summary>
     /// The stump a severed limb fell from (null: none, e.g. any other item).
     /// </summary>
@@ -357,6 +357,24 @@ public sealed class GroundItems
 
         Revision++;
         return _nextId++;
+    }
+
+    /// <summary>
+    /// <paramref name="robbed"/> changed faction: the loose items stolen from it are the new one's (<see cref="GroundItem.OwnedBy"/>), so their
+    /// labels are published again.
+    /// </summary>
+    internal void OwnerMoved(CharacterCold robbed)
+    {
+        bool any = false;
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (!ReferenceEquals(_items[i].Item.Mark.Robbed, robbed)) continue;
+
+            MarkChunkDirty(i);
+            TouchZone(_items[i].Position);
+            any = true;
+        }
+        if (any) Revision++;
     }
 
     /// <summary>

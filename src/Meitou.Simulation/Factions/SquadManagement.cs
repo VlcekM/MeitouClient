@@ -1205,6 +1205,7 @@ public static class SquadManagement
             SpawnSize = 1,
         };
         cold.Faction = faction;
+        world.GroundItems.OwnerMoved(cold);
         cold.RoadPreference = data.RoadPreferenceOf(faction);
         cold.SquadId = squad.Id;
         cold.Role = (int)SquadRole.Leader;

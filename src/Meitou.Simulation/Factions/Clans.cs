@@ -70,6 +70,7 @@ static class Clans
             var cold = table.Cold(id.Slot)!;
             cold.JoinedWith = null;
             cold.Faction = clan.Index;
+            world.GroundItems.OwnerMoved(cold);
             cold.RoadPreference = data.RoadPreferenceOf(clan.Index);
         }
         SquadManagement.ResetRoles(table, squad, 0, squad.Members.Count - 1);

@@ -477,6 +477,17 @@ public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squ
     public static readonly StolenMark None = new(-1, CharacterId.None, -1);
 
     /// <summary>
+    /// The faction given when the mark was made (used while <see cref="Robbed"/> is null).
+    /// </summary>
+    readonly int _faction = Faction;
+
+    /// <summary>
+    /// The faction the item was stolen from: the robbed character's now, so its things are no longer stolen for the player's squad once it joins
+    /// (<c>FUN_14079e550</c> asks the owner character for its faction, <b>Verified</b>), else the one the mark was made with (-1: not stolen).
+    /// </summary>
+    public int Faction { get => Robbed is { } r ? r.Faction : _faction; init => _faction = value; }
+
+    /// <summary>
     /// The robbed character's id given when the mark was made (used while <see cref="Robbed"/> is null).
     /// </summary>
     readonly CharacterId _owner = Owner;
