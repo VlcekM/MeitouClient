@@ -669,6 +669,13 @@ public sealed unsafe class WorldTextureCache : IDisposable
     #region Lookup
 
     /// <summary>
+    /// Bindless <see cref="BindlessKind.Texture2D"/> slots kept free for non-cache callers (impostors, decals, trails, frame targets): soft
+    /// headroom starts dropping secondary LOD-bias entries; hard headroom falls back to reusing an existing slot or <c>standIn</c> while
+    /// emergency-evicting idle textures instead of crashing when the table is full.
+    /// </summary>
+    const int BindlessSoftHeadroom = 64, BindlessHardHeadroom = 32;
+
+    /// <summary>
     /// The bytes counted as in flight across the loading textures (<see cref="WorldTexture.InFlight"/>), for the guard's room.
     /// </summary>
     long _inFlight;
@@ -845,6 +852,22 @@ public sealed unsafe class WorldTextureCache : IDisposable
             return t.IndexA;
         }
 
+        // Guard against saturating the shared Texture2D bindless table (e.g. PBR multi-map loads and LOD bias changes on Metal).
+        int cap2D = (int)_gpu.Bindless.Capacity[(int)BindlessKind.Texture2D];
+        if (cap2D > 0)
+        {
+            int used2D = _gpu.Bindless.RegisteredOf(BindlessKind.Texture2D);
+            int softFloor = Math.Max(0, cap2D - Math.Min(BindlessSoftHeadroom, cap2D / 2));
+            int hardFloor = Math.Max(0, cap2D - Math.Min(BindlessHardHeadroom, Math.Max(1, cap2D / 4)));
+            if (used2D >= softFloor) FreeSecondaryBindlessSlots(exclude: t, maxFree: 64);
+            if (used2D >= hardFloor)
+            {
+                if (t.HasA) return t.IndexA;
+                EmergencyTrimForBindlessSlots(t);
+                return standIn;
+            }
+        }
+
         // A bias not seen yet: a new entry (the older of the two goes after the frames in flight; draws recorded earlier keep theirs).
         if (t.HasB) _gpu.Bindless.Free(BindlessKind.Texture2D, t.IndexB);
         (t.BiasB, t.IndexB, t.HasB) = (t.BiasA, t.IndexA, t.HasA);
@@ -857,6 +880,47 @@ public sealed unsafe class WorldTextureCache : IDisposable
         (t.BiasA, t.HasA) = (bias, true);
         t.FeedbackFrame = Feedback?.Frames ?? 0;
         return t.IndexA;
+    }
+
+    /// <summary>
+    /// Drops secondary LOD-bias bindless entries (<see cref="WorldTexture.IndexB"/>) on resident textures other than <paramref name="exclude"/>,
+    /// reclaiming up to <paramref name="maxFree"/> table slots without unloading any GPU texture.
+    /// </summary>
+    int FreeSecondaryBindlessSlots(WorldTexture? exclude, int maxFree)
+    {
+        int freed = 0;
+        foreach (var other in _cache.Values)
+        {
+            if (freed >= maxFree) break;
+            if (!other.HasB || ReferenceEquals(other, exclude)) continue;
+
+            _gpu.Bindless.Free(BindlessKind.Texture2D, other.IndexB);
+            other.HasB = false;
+            freed++;
+        }
+
+        return freed;
+    }
+
+    /// <summary>
+    /// Emergency LRU unload when <see cref="BindlessKind.Texture2D"/> slots are at hard headroom so subsequent frames reclaim slots instead of
+    /// throwing.
+    /// </summary>
+    void EmergencyTrimForBindlessSlots(WorldTexture exclude)
+    {
+        List<WorldTexture>? victims = null;
+        foreach (var other in _cache.Values)
+        {
+            if (ReferenceEquals(other, exclude) || other.State != WorldTexture.Residency.Resident || other.Replacing || other.Pending is not null)
+                continue;
+            if (!other.HasA && !other.HasB) continue;
+
+            (victims ??= []).Add(other);
+        }
+
+        if (victims is null) return;
+        victims.Sort((a, b) => a.LastUsed.CompareTo(b.LastUsed));
+        foreach (var v in victims.Take(64)) Unload(v);
     }
 
     #endregion
@@ -1241,24 +1305,33 @@ public sealed unsafe class WorldTextureCache : IDisposable
         bool guarded = Guard?.Pressure ?? false;
         long held = Share?.ResidentBytes ?? ResidentBytes;
         bool pressure = held > MarkMb * 1048576;
+        int cap2D = (int)_gpu.Bindless.Capacity[(int)BindlessKind.Texture2D];
+        int used2D = _gpu.Bindless.RegisteredOf(BindlessKind.Texture2D);
+        bool slotPressure = cap2D > 0 && used2D >= cap2D * 3 / 4;
+        int slotLow = cap2D * 3 / 5;
+        if (slotPressure) used2D -= FreeSecondaryBindlessSlots(exclude: null, maxFree: 128);
         List<WorldTexture>? victims = null;
         foreach (var t in _cache.Values)
         {
             if (t.State != WorldTexture.Residency.Resident || t.Replacing || t.Pending is not null) continue;
             double idle = (now - t.LastUsed) / 1000.0;
-            if (idle > IdleSeconds || pressure && idle > PressureIdleSeconds || guarded && idle > GuardIdleSeconds)
+            if (idle > IdleSeconds || (pressure || slotPressure) && idle > PressureIdleSeconds || guarded && idle > GuardIdleSeconds)
                 (victims ??= []).Add(t);
         }
         if (victims is null) return;
         victims.Sort((a, b) => a.LastUsed.CompareTo(b.LastUsed));
         long lowWater = (long)(MarkMb * 1048576 * 0.75);
-        foreach (var t in victims.Take(guarded ? 120 : 40))
+        foreach (var t in victims.Take(guarded || slotPressure ? 120 : 40))
         {
             bool old = (now - t.LastUsed) / 1000.0 > IdleSeconds;
-            if (!old && !guarded && held <= lowWater) break;
+            bool needBytes = pressure && held > lowWater;
+            bool needSlots = slotPressure && used2D > slotLow;
+            if (!old && !guarded && !needBytes && !needSlots) break;
             long before = ResidentBytes;
+            int freedSlots = (t.HasA ? 1 : 0) + (t.HasB ? 1 : 0);
             Unload(t);
             held -= before - ResidentBytes;
+            used2D -= freedSlots;
         }
     }
 

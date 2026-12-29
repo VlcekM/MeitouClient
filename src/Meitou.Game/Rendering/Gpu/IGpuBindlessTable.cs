@@ -18,6 +18,12 @@ public interface IGpuBindlessTable : IDisposable
     int Registered { get; }
 
     /// <summary>
+    /// How many entries of <paramref name="kind"/> are in use (high-water mark minus freed entries available for reuse; includes pending frees
+    /// still in flight).
+    /// </summary>
+    int RegisteredOf(BindlessKind kind) => Registered;
+
+    /// <summary>
     /// Adds a texture to the array its kind names. Its index is valid in the frame that is open (when one is) and in every frame that begins after
     /// the call.
     /// </summary>
