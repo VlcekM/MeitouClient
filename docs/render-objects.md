@@ -31,7 +31,7 @@ object meshes 98 → 50 MB. About 115 ns per vertex on the decode thread.
 
 Faithful uses researched object/part distances; Meitou `reach` extends size-aware ranges and
 distant landmarks/towns. With `reach` off landmarks stop at the object distance whatever the landmark slider was left at
-(`WorldObjectRenderer.LandmarksFar`). Distant town stand-ins fade separately from real parts. Source/manual
+(`WorldObjectRenderer.MeitouReach`). Distant town stand-ins fade separately from real parts. Source/manual
 and generated levels use projected demand with stable transitions. Do not treat a shorter part
 range as an accidental renderer limit: it can be original fidelity. Visibility/depth/shadow/
 reflection and streaming residency need consistent bounds.
@@ -48,6 +48,11 @@ small-part cutoff, independently of `link type`, mesh size or LOD. **Observed**,
 182.78, `Wall3_Section01.mesh` 93.17, and `Storm_House_01_Exterior_ROOF.mesh` 83.03 (while the Storm House's base and walls exceed 100).
 Applying only the size exemption clipped short walls while retaining full sections (#667) and dithered/dropped Storm House roofs from 2700
 to 3000 units. Meitou uses the owner's `interior` list and wall flags for these exemptions; the whole-object reach still applies.
+
+**Part distance with a raised slider** (Meitou `reach`, engine choice): the original's `objects view range` is a slider (1000 to 8000, default 3000);
+Meitou has the object draw distance alone. Small parts reach `3000 * max(1, object distance / 20000)`, 20000 being the slider's start value
+(`WorldObjectRenderer.PartReach`), so up to the start value nothing changes, the Ultra preset (40000) reaches 6000 and Faithful keeps 3000. `ObjectStreamer.SetPartReach` works the
+instances' limits out again only when the reach changes.
 
 Stand-in colour, **Verified** (mesh probe): a building's `distant mesh` carries its look in vertex colours alone, which need not match the
 building (`hivehut-distant.mesh`: 13 triangles, mean colour 0.58 0.56 0.37, khaki, for the purple-brown Hive Commune Hut). The water

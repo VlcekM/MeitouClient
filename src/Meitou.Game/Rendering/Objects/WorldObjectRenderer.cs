@@ -376,10 +376,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public float LandmarkDistance { get; set; }
 
     /// <summary>
-    /// Whether landmarks are drawn to <see cref="LandmarkDistance"/> (the switch "Draw distances", Meitou). Off (Faithful) they stop at
-    /// <see cref="ObjectDistance"/> like everything else, and the landmark distance is kept for when the switch goes back.
+    /// The switch "Draw distances" is on Meitou: landmarks are drawn to <see cref="LandmarkDistance"/> and small building parts reach farther with a
+    /// raised <see cref="ObjectDistance"/> (<see cref="PartReach"/>). Off (Faithful) landmarks stop at <see cref="ObjectDistance"/> like everything
+    /// else (the landmark distance is kept for when the switch goes back) and the parts at <see cref="ObjectRanges.ObjectsViewRange"/>.
     /// </summary>
-    public bool LandmarksFar { get; set; } = true;
+    public bool MeitouReach { get; set; } = true;
 
     /// <summary>
     /// Stand-ins and distant towns take over at this distance when it is past <see cref="ObjectDistance"/> (0: at the object distance). The water
@@ -445,7 +446,16 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// How far a landmark is drawn and streamed: <see cref="LandmarkDistance"/> times the guard's scale, never less than <see cref="RealRange"/> (0:
     /// the object distance).
     /// </summary>
-    float LandmarkReach => LandmarksFar ? Math.Max(RealRange, LandmarkDistance * (_guard?.RangeScale ?? 1f)) : RealRange;
+    float LandmarkReach => MeitouReach ? Math.Max(RealRange, LandmarkDistance * (_guard?.RangeScale ?? 1f)) : RealRange;
+
+    /// <summary>
+    /// How far a small building part is drawn and streamed (half of it for a turret's, <see cref="ObjectRanges.PartRenderingDistance"/>): the game's
+    /// default objects view range, and in Meitou longer in step with an object distance raised over the slider's start value (engine choice: the
+    /// game has a slider for it, 1000 to 8000; Meitou has the one object distance for both). Never shorter, so up to the start value nothing changes.
+    /// </summary>
+    float PartReach => MeitouReach
+        ? ObjectRanges.ObjectsViewRange * Math.Max(1, RealRange / Enhancements.MeitouObjectDistance)
+        : ObjectRanges.ObjectsViewRange;
 
     /// <summary>
     /// Where the stand-ins and distant towns fade in: <see cref="StandInDistance"/> times the guard's scale, never less than <see cref="RealRange"/>.
@@ -562,7 +572,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
     /// <summary>
     /// A benchmark statistic: the resolved real instances' bounding radii (world units, scaled) as percentiles, and how many have the
-    /// part distance of <see cref="ObjectRanges.ObjectsViewRange"/> (small building parts) rather than none.
+    /// part distance of <see cref="ObjectStreamer.PartReach"/> (small building parts) rather than none.
     /// </summary>
     public string SizeSurvey()
     {
@@ -572,7 +582,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         float P(double q) => radii[Math.Min((int)(radii.Length * q), radii.Length - 1)];
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"{radii.Length} resolved real instances, radius p10 {P(0.1):0} / p25 {P(0.25):0} / p50 {P(0.5):0} / p75 {P(0.75):0} / p90 {P(0.9):0} " +
-            $"/ max {radii[^1]:0}; {limited} with a part distance (<= {ObjectRanges.ObjectsViewRange:0} units)");
+            $"/ max {radii[^1]:0}; {limited} with a part distance (<= {_streamer.PartReach:0} units)");
     }
 
     /// <summary>
@@ -1137,6 +1147,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         int scale = Covered ? 8 : 1, resolves = Covered ? 64 * 40 : 40;
         _streamer.Update(eye, streamRange, unlimited ? 64 : scale, Covered);
         ResolveTowns(eye);
+        _streamer.SetPartReach(PartReach);
         _unresolvedInRange = _streamer.Scan(eye, RealRange, DistantReach, NoDistant, Resolve, unlimited ? int.MaxValue : resolves);
         _unresolvedInRange += _streamer.ScanLandmarks(eye, LandmarkReach, Resolve, unlimited ? int.MaxValue : 10 * scale);
         _unresolvedInRange += _streamer.ScanLoose(_streamer.Loose, eye, RealRange, Resolve, unlimited ? int.MaxValue : 10 * scale);
@@ -1435,11 +1446,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         inst.TurretStamp = -1;   // a turret part is posed again (JointPoses.Pose)
         inst.Radius = radius;
         // A farm's plants have no draw distance of their own (the game's farm batch entity is given none, docs/game/buildings-production.md).
-        inst.Limit = inst.Placed.Kind == PlacedKind.BuildingPart && !inst.Placed.FarmPlant
-            ? ObjectRanges.PartRenderingDistance(gpu.Radius, inst.Placed.Owner.GetInt("function"), ObjectRanges.ObjectsViewRange,
+        inst.PartShare = inst.Placed.Kind == PlacedKind.BuildingPart && !inst.Placed.FarmPlant
+            ? ObjectRanges.PartRenderingDistance(gpu.Radius, inst.Placed.Owner.GetInt("function"), objectsViewRange: 1,
                 isWall: inst.Placed.Owner.GetBool("links together") && !inst.Placed.Owner.GetBool("is wall gate"),
                 hasInterior: inst.Placed.Owner.GetReferences("interior").Count > 0)
             : float.MaxValue;
+        _streamer.SetLimit(inst);
         var placed = inst.Placed;
         if (appears && !inst.Stand && placed.Kind == PlacedKind.BuildingPart && placed.ParentPlacementId is null && inst.Limit == float.MaxValue)
             _loadingBuildings.NoteShell(placed.PlacementId, now);
