@@ -26,14 +26,18 @@ sealed class ExtraExtensionChecks(DialogueSystem dialogue)
     /// </summary>
     public bool ConditionsPass(World world, DialogueNode node, CharacterId me, CharacterId target)
     {
-        foreach (var dc in node.Conditions)
+        var conditions = node.Conditions;
+        for (int i = 0; i < conditions.Count; i++)
         {
+            var dc = conditions[i];
             var (check, other) = Sides(dc, me, target);
+
             if (DialogueSystem.Cold(world, check) is null) break;
             if (!ExtraConditions.Contains(dc.Condition) || ExtraConditions.ReadsTag(dc.Condition)) continue;
 
             if (!SidesPass(world, dc, me, check, other, LineHolds)) return false;
         }
+
         return true;
     }
 
@@ -43,16 +47,20 @@ sealed class ExtraExtensionChecks(DialogueSystem dialogue)
     /// </summary>
     public bool TagConditionsPass(World world, DialogueNode node, CharacterId me, CharacterId target)
     {
-        foreach (var dc in node.Conditions)
+        var conditions = node.Conditions;
+        for (int i = 0; i < conditions.Count; i++)
         {
+            var dc = conditions[i];
             if (!ExtraConditions.ReadsTag(dc.Condition)) continue;
 
             var (check, other) = Sides(dc, me, target);
+
             if (DialogueSystem.Cold(world, check) is not { } cc) continue;
             if (dc.Who == (int)Talker.WholeSquad && cc.SquadId < 0) continue;
 
             if (!SidesPass(world, dc, me, check, other, TagHolds)) return false;
         }
+
         return true;
     }
 

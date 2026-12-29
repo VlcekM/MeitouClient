@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -202,6 +203,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// The dialogue records (the data's).
     /// </summary>
     readonly DialogueDatabase _dialogue;
+
+    /// <summary>
+    /// Whether a Talk tree can roll a speaker's personality, by the immutable event list shared by characters of the same dialogue set.
+    /// </summary>
+    readonly ConcurrentDictionary<IReadOnlyList<DialogueNode>, bool> _checksPersonality = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Orders per-clan dialogue keys by human faction ordinal, then node string id.
     /// </summary>
@@ -457,7 +464,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         /// A line's chances (<c>chance temporary</c>, a <c>chance permanent</c> not rolled yet) pass when they are above 0: the pick answers whether
         /// a talk can open, the same each time it is asked (<see cref="CanTalk"/>).
         /// </summary>
-        public bool HoldChances { get; init; }
+        public bool HoldChances { get; set; }
         /// <summary>
         /// Opened by a player character's talk order (<see cref="ConversationView.PlayerStarted"/>).
         /// </summary>
@@ -1074,6 +1081,17 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     sealed class TrialState
     {
         /// <summary>
+        /// Reused only for line checks. The walk can retarget the player, enter a root and choose interjectors.
+        /// </summary>
+        public readonly Conversation Trial = new()
+        {
+            Npc = CharacterId.None,
+            Player = CharacterId.None,
+            Event = DialogueEvents.PlayerTalkToMe,
+            DryRun = true,
+        };
+
+        /// <summary>
         /// Dry-run roll counter isolated to the current thread.
         /// </summary>
         public ulong Rolls;
@@ -1109,24 +1127,49 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         state.Permanent.Clear();
         s_trial = state;
 
-        var trial = new Conversation
-        {
-            Npc = npc,
-            Player = player,
-            Event = DialogueEvents.PlayerTalkToMe,
-            DryRun = true,
-            HoldChances = holdChances,
-        };
+        var trial = state.Trial;
+        trial.Npc = npc;
+        trial.Player = player;
+        trial.HoldChances = holdChances;
+        Array.Fill(trial.Interjectors, CharacterId.None);
 
         try
         {
-            return Pick(world, trial, roots);
+            return Pick(world, trial, roots, firstOnly: holdChances && CanStopAtFirstLine(roots));
         }
         finally
         {
             s_trial = previous;
+            trial.Root = null;
             state.Permanent.Clear();
         }
+    }
+
+    /// <summary>
+    /// Keep the full walk for custom callbacks and trees where a later line can set a speaker's first personality roll, even in a dry run.
+    /// </summary>
+    bool CanStopAtFirstLine(IReadOnlyList<DialogueNode> roots)
+    {
+        if (Extensions?.DialogueConditions.Count > 0) return false;
+
+        var states = _population?.States ?? _data.States;
+        if (states is not WorldStates && !ReferenceEquals(states, IWorldStates.None)) return false;
+
+        return !_checksPersonality.GetOrAdd(roots, ChecksAnyPersonality);
+    }
+
+    /// <summary>
+    /// Whether a check in any of these trees can call <see cref="Personality.Of"/> for the NPC or an interjector.
+    /// </summary>
+    static bool ChecksAnyPersonality(IReadOnlyList<DialogueNode> roots)
+    {
+        var seen = new HashSet<DialogueNode>();
+        foreach (var root in roots)
+        {
+            if (LeadsTo(root, ChecksPersonality, seen)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

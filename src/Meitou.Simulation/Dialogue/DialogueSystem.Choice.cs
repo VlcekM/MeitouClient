@@ -25,54 +25,68 @@ public sealed partial class DialogueSystem
     /// the best so far is a candidate (earlier lower ones stay) and one candidate is picked at random. The checks and the race bonus use the target
     /// the walk started with (<paramref name="target"/>): a line check that retargets (<see cref="SetTarget"/>) changes who the T_TARGET speakers are
     /// for the rest of the walk, not the target the walk tests. A token's walk passes <paramref name="retarget"/> false (see <see cref="Check"/>).
+    /// The Talk menu can ask only whether any line passes (<paramref name="firstOnly"/>). The first candidate always survives the score test.
     /// </summary>
-    Picked? Pick(World world, Conversation c, IReadOnlyList<DialogueNode> list, int depth = 0, CharacterId? target = null, bool retarget = true)
+    Picked? Pick(World world, Conversation c, IReadOnlyList<DialogueNode> list, int depth = 0, CharacterId? target = null, bool retarget = true,
+        bool firstOnly = false)
     {
         if (depth > 8) return null;
+
         var whom = target ?? c.Player;
-        var candidates = new List<Picked>();
+        List<Picked>? candidates = null;
         int best = int.MinValue;
-        foreach (var node in list)
+        for (int i = 0; i < list.Count; i++)
         {
-            int own = node.Score + RaceBonus(world, node, whom);
-            if (!node.IsRoot && own < best) break;
-            if (node.Interjection)
-            {
-                int slot = node.Speaker is >= Talker.Interjector1 and <= Talker.Interjector3 ? node.Speaker - Talker.Interjector1 : 0;
-                c.Interjectors[slot] = CharacterId.None;
-                if (FindInterjector(world, c, node) is not { } interjector) continue;
-                c.Interjectors[slot] = interjector;
-                if (Pick(world, c, node.Children, depth + 1, whom, retarget) is not { } inner) continue;
-                Consider(own + LeafScore(inner.Line), inner with { Root = inner.Root ?? c.Root, Through = [node, .. inner.Through] });
-                continue;
-            }
-            if (!SpeakerOf(world, c, node, out var speaker)) continue;
-            var me = IsNpcSide(node.Speaker) ? speaker : c.Npc;
-            if (!Check(world, c, node, me, whom, retarget)) continue;
-            if (node.IsRoot)
-            {
-                var root = c.Root;
-                c.Root = node;
-                var child = Pick(world, c, node.Children, depth + 1, whom, retarget);
-                c.Root = root;
-                if (child is not { } p) continue;
-                Consider(own + LeafScore(p.Line), p with { Root = node });
-            }
-            else Consider(own, new Picked(node, c.Root, speaker, []));
-        }
-        if (candidates.Count == 0) return null;
-        return candidates.Count == 1 ? candidates[0] : candidates[Rng.Int(NextRoll(world, c.Npc), candidates.Count)];
+            var node = list[i];
+            int score = firstOnly ? 0 : node.Score + RaceBonus(world, node, whom);
+            if (!node.IsRoot && score < best) break;
 
-        int LeafScore(DialogueNode leaf) => leaf.Score + RaceBonus(world, leaf, whom);
+            if (PickNode(world, c, node, depth, whom, retarget, firstOnly) is not { } pick) continue;
+            if (firstOnly) return pick;
 
-        // Every candidate scoring at least the best so far joins the list and sets the best; the list is never cleared, so lower earlier ones stay in
-        // the draw.
-        void Consider(int score, Picked p)
-        {
-            if (score < best) return;
+            if (node.Interjection || node.IsRoot) score += pick.Line.Score + RaceBonus(world, pick.Line, whom);
+            if (score < best) continue;
+
+            // Every candidate scoring at least the best so far joins the list and sets the best. Earlier lower ones stay in the draw.
             best = score;
-            candidates.Add(p);
+            (candidates ??= []).Add(pick);
         }
+
+        if (candidates is null) return null;
+
+        return candidates.Count == 1 ? candidates[0] : candidates[Rng.Int(NextRoll(world, c.Npc), candidates.Count)];
+    }
+
+    /// <summary>
+    /// Resolves one candidate, descending through its root or interjection. Only a selected line needs the intervening nodes for marking used.
+    /// </summary>
+    Picked? PickNode(World world, Conversation c, DialogueNode node, int depth, CharacterId whom, bool retarget, bool firstOnly)
+    {
+        if (node.Interjection)
+        {
+            int slot = node.Speaker is >= Talker.Interjector1 and <= Talker.Interjector3 ? node.Speaker - Talker.Interjector1 : 0;
+            c.Interjectors[slot] = CharacterId.None;
+            if (FindInterjector(world, c, node) is not { } interjector) return null;
+
+            c.Interjectors[slot] = interjector;
+            if (Pick(world, c, node.Children, depth + 1, whom, retarget, firstOnly) is not { } inner) return null;
+            if (firstOnly) return inner;
+
+            return inner with { Root = inner.Root ?? c.Root, Through = [node, .. inner.Through] };
+        }
+
+        if (!SpeakerOf(world, c, node, out var speaker)) return null;
+
+        var me = IsNpcSide(node.Speaker) ? speaker : c.Npc;
+        if (!Check(world, c, node, me, whom, retarget)) return null;
+        if (!node.IsRoot) return new Picked(node, c.Root, speaker, []);
+
+        var root = c.Root;
+        c.Root = node;
+        var child = Pick(world, c, node.Children, depth + 1, whom, retarget, firstOnly);
+        c.Root = root;
+
+        return child is { } p ? p with { Root = node } : null;
     }
 
     /// <summary>
@@ -219,7 +233,7 @@ public sealed partial class DialogueSystem
     bool SpeakerPasses(
         World world, Conversation c, DialogueNode node, CharacterId me, int ms, CharacterCold mc, CharacterCold? tc, CharacterId other)
     {
-        if (node.PersonalityRequired != 0 || node.PersonalityForbidden != 0)
+        if (ChecksPersonality(node))
         {
             uint bit = 1u << PersonalityOf(world, me, mc);
             if (node.PersonalityRequired != 0 && (node.PersonalityRequired & bit) == 0) return false;
@@ -369,10 +383,13 @@ public sealed partial class DialogueSystem
 
             if (!passed) return false;
         }
-        foreach (var condition in node.Conditions)
+
+        var conditions = node.Conditions;
+        for (int i = 0; i < conditions.Count; i++)
         {
-            if (!Condition(world, c, condition, me, mc, other)) return false;
+            if (!Condition(world, c, conditions[i], me, mc, other)) return false;
         }
+
         return true;
     }
 
@@ -415,6 +432,11 @@ public sealed partial class DialogueSystem
         if (!world.Characters.TryResolveNext(me, out int ms)) return [];
         return SquadOf(world, target).Where(m => m == target || m == me || CharacterFacts.Knows(world, ms, m));
     }
+
+    /// <summary>
+    /// Whether a line checks the personality tag of its speaker.
+    /// </summary>
+    static bool ChecksPersonality(DialogueNode node) => (node.PersonalityRequired | node.PersonalityForbidden) != 0;
 
     /// <summary>
     /// The character's personality tag (<see cref="Personality"/>): rolled from its own record, else its faction's.
