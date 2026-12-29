@@ -312,6 +312,17 @@ public sealed class Platoon
     /// The goal <see cref="Route"/> was worked out for.
     /// </summary>
     public Vector2? RouteGoal { get; set; }
+
+    /// <summary>
+    /// Forgets the off-screen route, so the next step off screen works one out from where the platoon stands then.
+    /// </summary>
+    internal void DropRoute()
+    {
+        RouteGoal = null;
+        Route = null;
+        RouteStep = 0;
+    }
+
     /// <summary>
     /// A code mod moves it off screen (<c>PopulationSystem.HoldPlatoon</c>, engine API): the population gives it no trips and moves no stand-in of
     /// it (the mod's <see cref="ModGoal"/> does); loaded, its members run their package's full minds as any platoon's. It still loads, unloads and

@@ -2023,9 +2023,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
             var point = Rng.PointInDisc(Rng.Mix(p.Key), rally, CampaignSpawnRadius / 2);
             p.Position = WalkableSpots.GroundLevel(world.Walkability, point) is null ? rally : point;
-            p.RouteGoal = null;
-            p.Route = null;
-            p.RouteStep = 0;
+            p.DropRoute();
             if (p.State == PlatoonState.Loaded && world.Squads.Find(p.SquadId) is { } squad)
                 PlaceRaiders(world, squad, p.Position);
         }
