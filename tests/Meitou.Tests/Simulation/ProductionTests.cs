@@ -555,6 +555,43 @@ public class ProductionTests
         }
     }
 
+    /// <summary>
+    /// Marks each finished item with its batch before the workshop stacks it.
+    /// </summary>
+    sealed class BatchTags(Queue<string> batches) : IItemCreatedObserver
+    {
+        /// <summary>
+        /// Only crafting consumes a batch tag.
+        /// </summary>
+        public void Created(SimWorld world, in ItemCreated item)
+        {
+            if (item.Kind == ItemCreatedKind.Crafted) item.Item.SetTag("batch", batches.Dequeue());
+        }
+    }
+
+    /// <summary>
+    /// The third gadget joins the first batch and the second keeps its own tag.
+    /// </summary>
+    [Fact]
+    public void Crafted_items_stack_only_when_their_mod_tags_match()
+    {
+        var batches = new Queue<string>(["A", "B", "A"]);
+        using var rig = new Rig(Database(), Constants, [Workshop], extra: [new BatchTags(batches)]);
+        var world = rig.World;
+        world.Player.FastCraft = true;
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 3));
+        world.RunTick();
+
+        world.Commands.Enqueue(new QueueCraft(rig.Sites[0], Gadget, 3) { Tick = world.Tick });
+        world.RunTick();
+        rig.Put(worker, Crop, 0, 0);
+        world.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = world.Tick });
+        var craft = rig.Machine(0).Craft!;
+        for (int t = 0; t < 600 && craft.Queue.Count > 0; t++) world.RunTick();
+
+        Assert.Equal([("A", 2), ("B", 1)], craft.Done.Select(i => (i.TagOf("batch"), i.Quantity)));
+    }
+
     #endregion
 
     // ------------------------------------------------------------------ power

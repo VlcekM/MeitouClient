@@ -594,7 +594,7 @@ public sealed partial class ProductionSystem
         made.Section = "out";
 
         bool Fits(ItemInstance item) => item.Record == made.Record && item.Quality == made.Quality
-            && item.MaterialId == made.MaterialId && item.Quantity < item.StackLimit;
+            && item.MaterialId == made.MaterialId && item.Tags == made.Tags && item.Quantity < item.StackLimit;
 
         if (state.Done.Find(Fits) is { } stack) stack.Quantity++;
         else state.Done.Add(made);
