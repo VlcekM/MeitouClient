@@ -167,7 +167,7 @@ internal static class SeedPruner
         if (mesh.Terrain is not { } terrain) return false;
 
         var queue = new Queue<int>();
-        foreach (var (p, k) in mesh.BorderEdges(dx, dz, skipLinked: false, all: true))
+        foreach (var (p, k) in mesh.BorderEdges(dx, dz))
         {
             if (keep[p]) continue;
 

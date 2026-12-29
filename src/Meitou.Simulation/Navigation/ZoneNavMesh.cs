@@ -119,6 +119,11 @@ public sealed class ZoneNavMesh
     readonly int[]?[] _unlinkedBorders = new int[4][];
 
     /// <summary>
+    /// Border geometry in polygon and edge order, independent of which polygons the current seed flood keeps.
+    /// </summary>
+    readonly (int Polygon, int Edge)[]?[] _borders = new (int, int)[4][];
+
+    /// <summary>
     /// The number of polygons, kept and pruned.
     /// </summary>
     public int PolygonCount => Polygons.Length;
@@ -425,6 +430,11 @@ public sealed class ZoneNavMesh
         public readonly Vector2[] Min, Max;
 
         /// <summary>
+        /// Bounds of all polygon boxes, including any geometry that projects past the zone border.
+        /// </summary>
+        readonly Vector2 _min = new(float.MaxValue), _max = new(float.MinValue);
+
+        /// <summary>
         /// Indexes the polygons of <paramref name="m"/>: their boxes, then each cell's polygons in two passes (count, then fill) into a flat CSR buffer.
         /// </summary>
         public PointIndex(ZoneNavMesh m)
@@ -445,7 +455,10 @@ public sealed class ZoneNavMesh
                 }
                 Min[p] = lo;
                 Max[p] = hi;
+                _min = Vector2.Min(_min, lo);
+                _max = Vector2.Max(_max, hi);
             }
+
             // Two passes over the boxes: count the polygons per cell, then fill one flat CSR buffer (ascending polygon order in every cell).
             int cellCount = Columns * Rows;
             CellOffsets = new int[cellCount + 1];
@@ -477,6 +490,12 @@ public sealed class ZoneNavMesh
                     }
             }
         }
+
+        /// <summary>
+        /// Rejects a distant neighbour before clamping a search into its edge cells. Uses the same inclusive limits as the polygon test.
+        /// </summary>
+        public bool Outside(float x, float z, float reach) =>
+            x < _min.X - reach || x > _max.X + reach || z < _min.Y - reach || z > _max.Y + reach;
 
         /// <summary>
         /// The polygons of cell <paramref name="cell"/>.
@@ -573,9 +592,14 @@ public sealed class ZoneNavMesh
         float heightSlack, int zone, Func<NavRef, bool>? skipWorld)
     {
         var ix = _index.Value;
+        distance = float.MaxValue;
+
+        // A supplied filter can observe each visit, including candidates outside the distance limit.
+        bool unfiltered = skip is null && skipWorld is null;
+        if (unfiltered && ix.Outside(x, z, maxDistance)) return -1;
+
         int best = -1;
         float bestScore = float.MaxValue;
-        distance = float.MaxValue;
         int x0 = ix.Col(x - maxDistance - BoundsMin.X), x1 = ix.Col(x + maxDistance - BoundsMin.X);
         int z0 = ix.Row(z - maxDistance - BoundsMin.Y), z1 = ix.Row(z + maxDistance - BoundsMin.Y);
         for (int cz = z0; cz <= z1; cz++)
@@ -583,6 +607,11 @@ public sealed class ZoneNavMesh
                 foreach (int p in ix.CellAt(cz * ix.Columns + cx))
                 {
                     if (!Kept[p] || skip?.Invoke(p) == true || skipWorld?.Invoke(new NavRef(zone, p)) == true) continue;
+
+                    // A polygon's box fills a rectangle of cells. Score it only at the first cell shared with the search rectangle.
+                    if (unfiltered && (cx > x0 && ix.Col(ix.Min[p].X - BoundsMin.X) < cx || cz > z0 && ix.Row(ix.Min[p].Y - BoundsMin.Y) < cz))
+                        continue;
+
                     if (x < ix.Min[p].X - maxDistance || x > ix.Max[p].X + maxDistance || z < ix.Min[p].Y - maxDistance
                             || z > ix.Max[p].Y + maxDistance)
                         continue;
@@ -604,6 +633,7 @@ public sealed class ZoneNavMesh
                         bestScore = score;
                         best = p;
                         distance = d;
+                        if (unfiltered && score == 0) return best;
                     }
                 }
         return best;
@@ -780,41 +810,42 @@ public sealed class ZoneNavMesh
     /// </summary>
     internal ReadOnlySpan<int> UnlinkedBorderPolygons(int dx, int dz)
     {
-        int side = dx != 0 ? dx + 1 : dz + 2;
-        ref var entry = ref _unlinkedBorders[side];
+        ref var entry = ref _unlinkedBorders[SideIndex(dx, dz)];
         if (Volatile.Read(ref entry) is { } cached) return cached;
 
-        var edges = BorderEdges(dx, dz, skipLinked: true, all: true);
-        var polygons = new int[edges.Count];
-        for (int i = 0; i < edges.Count; i++) polygons[i] = edges[i].Polygon;
+        var polygons = new List<int>();
+        foreach (var (polygon, edge) in BorderEdges(dx, dz))
+        {
+            if (!HasLink(polygon, edge)) polygons.Add(polygon);
+        }
 
-        return Interlocked.CompareExchange(ref entry, polygons, null) ?? polygons;
+        return Interlocked.CompareExchange(ref entry, polygons.ToArray(), null) ?? entry;
     }
 
     /// <summary>
-    /// The edges of kept polygons (of every polygon when <paramref name="all"/>) that lie on the border line of this zone facing the direction
-    /// (<paramref name="dx"/>, <paramref name="dz"/>) and lead nowhere inside the mesh (edges that have a link are left out when
-    /// <paramref name="skipLinked"/>).
+    /// All edges on the given border with no ordinary neighbour. The kept set and extra links are checked separately by the caller.
     /// </summary>
-    /// <param name="keep">The kept set to read instead of <see cref="Kept"/>; null with <paramref name="all"/> false reads
-    /// <see cref="Kept"/>.</param>
-    /// <param name="all">Every polygon, kept or not.</param>
-    internal List<(int Polygon, int Edge)> BorderEdges(int dx, int dz, bool skipLinked, bool[]? keep = null, bool all = false)
+    internal ReadOnlySpan<(int Polygon, int Edge)> BorderEdges(int dx, int dz)
     {
-        var result = new List<(int, int)>();
-        var kept = keep ?? Kept;
+        ref var entry = ref _borders[SideIndex(dx, dz)];
+        if (Volatile.Read(ref entry) is { } cached) return cached;
+
+        var edges = new List<(int, int)>();
         for (int p = 0; p < PolygonCount; p++)
         {
-            if (!all && !kept[p]) continue;
-            var poly = Polygons[p];
-            for (int k = 0; k < poly.Length; k++)
+            for (int k = 0; k < Polygons[p].Length; k++)
             {
-                if (Neighbours[p][k] >= 0 || (skipLinked && HasLink(p, k))) continue;
-                if (OnBorderLine(p, k, dx, dz)) result.Add((p, k));
+                if (Neighbours[p][k] < 0 && OnBorderLine(p, k, dx, dz)) edges.Add((p, k));
             }
         }
-        return result;
+
+        return Interlocked.CompareExchange(ref entry, edges.ToArray(), null) ?? entry;
     }
+
+    /// <summary>
+    /// Index of the side facing a cardinal neighbour, in the order -X, -Z, +X, +Z.
+    /// </summary>
+    static int SideIndex(int dx, int dz) => dx != 0 ? dx + 1 : dz + 2;
 }
 
 /// <summary>

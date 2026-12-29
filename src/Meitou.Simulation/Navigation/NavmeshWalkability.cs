@@ -286,7 +286,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         var filter = _interiorFilter;
         if (filter?.World != w) _interiorFilter = filter = new InteriorFilter(w, this);
 
-        if (!w.TryFindPolygon(at, reach, out var face, out _, filter.Skip)) return null;
+        if (!w.TryFindPolygon(at, reach, out var face, filter.Skip)) return null;
 
         var m = w.Mesh(face.Zone);
         return m.BuildingOf is { } of && of[face.Polygon] is var b and >= 0 ? m.BuildingIds![b] : null;
@@ -696,7 +696,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     static bool Arrives(NavWorld w, Vector3 end, Vector3 goal)
     {
         if (Arrives(end, goal)) return true;
-        if (w.TryFindPolygon(goal, NavQuery.GoalSnap, out _, out _)) return false;
+        if (w.TryFindPolygon(goal, NavQuery.GoalSnap, out _)) return false;
 
         return w.TryFindGoalPolygon(goal, out _, out var snapped) && Arrives(end, snapped);
     }
@@ -717,7 +717,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         if (!ReferenceEquals(hit.World, w) || hit.Doors != doors || !Fresh(hit.At)) return null;
 
         // The same ground: the walker's start polygon is one the failed search covered.
-        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) || !NavKeyRange.Contains(hit.Ground, start.Key))
+        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start) || !NavKeyRange.Contains(hit.Ground, start.Key))
             return null;
 
         // The remembered point is the nearest to the goal asked for then. Within this goal's snap too it is the path's end; one that ended a path
@@ -1792,7 +1792,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// Whether the mesh within <paramref name="reach"/> of <paramref name="p"/> is on <paramref name="ground"/>, the polygons a search reached.
     /// </summary>
     static bool Reached(NavWorld w, NavKeyRange[] ground, Vector3 p, float reach) =>
-        w.TryFindPolygon(p, reach, out var polygon, out _) && NavKeyRange.Contains(ground, polygon.Key);
+        w.TryFindPolygon(p, reach, out var polygon) && NavKeyRange.Contains(ground, polygon.Key);
 
     /// <summary>
     /// Whether <paramref name="end"/> lies within <see cref="NavQuery.GoalSnap"/> of <paramref name="target"/> (X/Z).
