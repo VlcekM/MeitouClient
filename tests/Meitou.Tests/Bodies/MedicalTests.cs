@@ -164,4 +164,29 @@ public class DeterminismTests
             Assert.Equal(m.Parts[k].Template.StringId, back.Parts[k].Template.StringId);
         }
     }
+
+    /// <summary>
+    /// A load keeps a character with blood below 0 as it was saved: on its feet, or knocked out for the time it had left. Catches the blood-loss
+    /// flag, which is no save key, not being set by a load: the first tick then knocks the character out anew.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_load_leaves_a_character_with_blood_below_0_up_or_out_as_it_was(bool knockedOut)
+    {
+        var m = Healthy();
+        m.Blood = -5;
+        if (knockedOut) m.KnockOut(60);
+        var floats = new Dictionary<string, float>();
+        var bools = new Dictionary<string, bool>();
+        var strings = new Dictionary<string, string>();
+        m.WriteSave(floats, bools, strings);
+
+        var byId = Human.Anatomy.ToDictionary(a => a.Part.StringId, a => a.Part);
+        var back = MedicalState.ReadSave(Human, floats, bools, strings, id => byId.GetValueOrDefault(id));
+        back.Tick(0.01f, Context());
+
+        Assert.Equal(knockedOut, back.Unconscious);
+        Assert.Equal(knockedOut ? 60 : 0, back.KoTimer, 1);
+    }
 }
