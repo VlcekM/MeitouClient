@@ -468,6 +468,10 @@ Cost: a pixel outside the mask first reads the mask's alpha with one bilinear ta
 per-texel search when all are 0 (the same result: alpha is never negative). **Observed** (Metal System Trace, orbit, 4K picture): the
 outline encoder 0.34 -> 0.16 ms.
 
+With **Outline tint** off (Advanced, `OutlineTint`, default on, Meitou's choice; `HoverOutlineRenderer.Tints`) none of these outlines
+(characters, buildings, code mods' object outlines, photo mode's chosen character) tints the visible parts inside it: only the outline is
+drawn. Build mode ghosts and mods' through-wall tints keep their look.
+
 The selected building ([selection](#building-picking-and-selection)) gets the same outline and tint in white (Advanced → Building outline, `BuildingOutline`, default
 on; Meitou only), under the same conditions, but none while the interior view shows it (occupied or held open). The building under the cursor (no character or ground item there, picked as
 a left click picks, `HoverBuilding`) is outlined too, in its pointer's colour as a hovered character, Alt held or not, except a town's wall, gate or plain building (function key 18, 20 or 21, [classes](buildings-production.md#classes-and-functions)) a right click on gives no order (`BuildingSelection.HoverOutlines`; the Flats Lagoon platform, `Lagoon Platform`, lit up whole; engine choice). A hovered character or building is outlined only within 2000 units

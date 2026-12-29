@@ -17880,6 +17880,12 @@ msgstr "计入品级"
 msgid "Man Counter"
 msgstr "看守柜台"
 
+msgid "Outline tint"
+msgstr "描边着色"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "将被描边的角色、建筑和物品的可见部分染上描边的颜色。关闭时只保留描边。"
+
 msgid "Shop guard radius"
 msgstr "商店守卫活动半径"
 

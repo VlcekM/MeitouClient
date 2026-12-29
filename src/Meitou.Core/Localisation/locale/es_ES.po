@@ -17090,6 +17090,12 @@ msgstr "Contar grado"
 msgid "Man Counter"
 msgstr "Atender mostrador"
 
+msgid "Outline tint"
+msgstr "Tinte del contorno"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Tiñe del color del contorno las partes visibles de los personajes, edificios y objetos contorneados. Desactivado deja solo el contorno."
+
 msgid "Shop guard radius"
 msgstr "Radio de los guardias de tienda"
 

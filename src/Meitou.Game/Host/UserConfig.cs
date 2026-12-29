@@ -1596,6 +1596,11 @@ sealed class UserConfig
     /// </summary>
     public bool BuildingOutline { get; set; } = true;
     /// <summary>
+    /// Tint the visible parts of outlined characters, buildings and objects (hover, Highlight key, selection, code mods' outlines) in the outline's
+    /// colour; off keeps only the outline (Advanced settings; Meitou only, default on).
+    /// </summary>
+    public bool OutlineTint { get; set; } = true;
+    /// <summary>
     /// A left click on the ground (nothing picked) ends the building's selection (Advanced settings; Faithful off: it stays selected, as in the
     /// game).
     /// </summary>

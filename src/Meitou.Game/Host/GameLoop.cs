@@ -2157,6 +2157,7 @@ sealed class GameLoop(GameHost host)
         bool outlines = !host.Session.Camera.IsFree && !host.AgentChannel.InterfaceHidden && !_cinema.Clean
             && !host.ScreenshotRequested && takeFile is null;
         bool outlining = host.Config.HoverOutline && outlines;
+        if (host.Gpu.HoverOutline is { } renderer) renderer.Tints = host.Config.OutlineTint;
         if (outlining && highlighting)
             host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
                 .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];

@@ -1831,6 +1831,9 @@ sealed class GamePages(SettingsMenu menu)
             "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, "
             + "like a character under the cursor, except while its interior is shown.",
             Toggle: new("Building outline", () => menu.Config.BuildingOutline, v => menu.Config.BuildingOutline = v, Remaster: true, OnOff: true)));
+        result.Add(new("Outline tint",
+            "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline.",
+            Toggle: new("Outline tint", () => menu.Config.OutlineTint, v => menu.Config.OutlineTint = v, OnOff: true)));
         result.Add(new("Click away deselects",
             "A left click on the ground ends the selection of the selected building and closes its panels. In the game the building stays selected.",
             Toggle: new("Click away deselects", () => menu.Config.DeselectBuildings,

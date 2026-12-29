@@ -17098,6 +17098,12 @@ msgstr "Учитывать класс"
 msgid "Man Counter"
 msgstr "Встать за прилавок"
 
+msgid "Outline tint"
+msgstr "Заливка обводки"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Окрашивает видимые части обведенных персонажей, зданий и предметов в цвет обводки. Если выключено, остается только обводка."
+
 msgid "Shop guard radius"
 msgstr "Радиус действия охраны магазина"
 
