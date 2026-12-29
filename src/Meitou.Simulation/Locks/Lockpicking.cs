@@ -130,7 +130,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
         if (l.PickTime < l.NextRoll) return PickOutcome.Picking;
         l.PickTime = 0;
         ulong counter = (ulong)++l.Rolls * 2;
-        bool success = Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Lock, counter)) < RollChance(c, l.Level);
+        bool success = Rng.Float(Rng.Hash(world.RollSeed, key, RngPurpose.Lock, counter)) < RollChance(c, l.Level);
         if (success)
         {
             l.Locked = false;
@@ -139,7 +139,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
         else
         {
             l.NextRoll = LockState.RetryMin
-                    + (LockState.RetryMax - LockState.RetryMin) * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Lock, counter + 1));
+                    + (LockState.RetryMax - LockState.RetryMin) * Rng.Float(Rng.Hash(world.RollSeed, key, RngPurpose.Lock, counter + 1));
         }
 
         if (c.Stats is { } stats && c.Race is { } race) _xp.Lockpicking(stats, race, success);

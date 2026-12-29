@@ -444,7 +444,7 @@ public sealed partial class ProductionSystem
         if (job.Critical == 2)
         {
             float chance = CraftBench.CriticalChance(Math.Max(0, skill), m.Data.Stat, job.Option.Level);
-            float roll = Rng.Float(Rng.Hash(world.Seed, Rng.StableHash(m.Site), RngPurpose.Craft, (ulong)(uint)state.Rolls++));
+            float roll = Rng.Float(Rng.Hash(world.RollSeed, Rng.StableHash(m.Site), RngPurpose.Craft, (ulong)(uint)state.Rolls++));
             job.Critical = (byte)(roll < chance ? 1 : 0);
         }
 

@@ -277,7 +277,7 @@ public sealed partial class CarrySystem
                         Orders.SneakNoise(stealth, WeatherSystem.NoiseFactor(cold)), stealth, !Asleep(table, t))
                     : 0;
                 cold.KnockoutHeard = hear > 0
-                    && Rng.Float(Rng.Hash(world.Seed, Rng.Key(table.IdOf(i)), RngPurpose.KnockoutHear, (ulong)world.Tick)) < hear;
+                    && Rng.Float(Rng.Hash(world.RollSeed, Rng.Key(table.IdOf(i)), RngPurpose.KnockoutHear, (ulong)world.Tick)) < hear;
                 cold.LiftTime = 0;
                 Face(ref n, next[t]);
             }
@@ -463,7 +463,7 @@ public sealed partial class CarrySystem
         // entry has not decayed. Spotted is never true here (the swing ends before the roll when the target senses the attacker); the hearing
         // roll of the last step and the target's own fight on the attacker stand in for an entry the look has not written yet.
         var (chance, aware) = EvaluateChance(world, Aggro, i, t);
-        float roll = Rng.Float(Rng.Hash(world.Seed, Rng.Key(attackerId), RngPurpose.StealthKo, (ulong)world.Tick)) * 100;
+        float roll = Rng.Float(Rng.Hash(world.RollSeed, Rng.Key(attackerId), RngPurpose.StealthKo, (ulong)world.Tick)) * 100;
         bool success = chance > roll;
 
         // XP: assassination through the generic entry with dt 1, 100 on a hit and 300 on a miss (Verified literals); x0.07 on a target in prison,
