@@ -447,6 +447,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     {
         var (interior, exterior) = Layouts(objects.Levels, before);
         editor.LevelClear(before.Key, town: false);
+        editor.Mod.CountUsedIds(objects.Levels, WorldLayout.ZoneOf(world.X, world.Z));
 
         var placement = editor.LevelEdits.Add(before.BuildingId, world, rotation, host.ActiveGround(world.X, world.Z), objects.Levels,
             interior, exterior, editor.BuildingIdTaken);

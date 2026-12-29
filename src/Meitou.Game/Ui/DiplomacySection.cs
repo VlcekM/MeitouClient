@@ -67,6 +67,22 @@ sealed class DiplomacySection(PlayerInterface player)
         a == b || TreatyOf(snapshot, a, b) == FactionTreaty.Allied || IsCoalitionMate(snapshot, a, b);
 
     /// <summary>
+    /// Whether <paramref name="tier"/> on something of faction <paramref name="owner"/> admits the viewer's faction in <paramref name="snapshot"/>,
+    /// as the simulation has it (<see cref="FactionRelations.AllowsAccess"/>).
+    /// </summary>
+    internal static bool AllowsAccess(WorldSnapshot snapshot, AccessTier tier, int owner)
+    {
+        int viewer = snapshot.Viewer.Faction;
+        return tier switch
+        {
+            AccessTier.Public => true,
+            AccessTier.Coalition => IsTacticalAlly(snapshot, viewer, owner),
+            AccessTier.Ally => viewer == owner || TreatyOf(snapshot, viewer, owner) == FactionTreaty.Allied,
+            _ => viewer == owner,
+        };
+    }
+
+    /// <summary>
     /// Whether the viewer's faction in <paramref name="snapshot"/> may repair a building, door or gate owned by <paramref name="owner"/>: its own,
     /// or another human faction's that is a permanent ally or coalition mate (<see cref="IsTacticalAlly"/>).
     /// </summary>

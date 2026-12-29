@@ -3,6 +3,7 @@ using Meitou.Data;
 using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Perception;
 
 namespace Meitou.Simulation.Population;
 
@@ -83,8 +84,9 @@ public sealed partial class PopulationSystem
     /// A floor of <paramref name="home"/> for a resident whose spot at height <paramref name="y"/> has none near it (engine choice; null: none, the
     /// spot's height stands): at a node, the nearest storey below it on the mesh (an upper room the mesh does not reach, Observed: Stack's Longhouse
     /// <c>4-Newwworld-INGAME</c>); at the origin of a building without nodes, its lowest floor more than <see cref="RaisedFloor"/> above the terrain
-    /// (raised houses, whose floor is 25..55 above their origin, Observed: the Swamp Houses and Cannibal Shacks). Only buildings with an interior (an
-    /// <c>interior mask</c>, not a gateway), so gate guards stay on the ground under the walkway.
+    /// (raised houses, whose floor is 25..55 above their origin, Observed: the Swamp Houses and Cannibal Shacks), one inside the house before the
+    /// steps and the porch at its door, which are lower (#4334). Only buildings with an interior (an <c>interior mask</c>, not a gateway), so gate
+    /// guards stay on the ground under the walkway.
     /// </summary>
     Vector3? HomeFloor(IWalkability walk, TownBuilding home, float x, float z, float y)
     {
@@ -102,27 +104,36 @@ public sealed partial class PopulationSystem
             return null;
         }
 
+        var room = _data.Sight?.Room(home);
+        Vector3? outside = null;
         for (float h = terrain + RaisedFloor; h <= MathF.Max(y, terrain) + FloorScanReach; h += FloorScanStep)
         {
-            if (FloorAround(walk, x, z, h) is { } floor) return floor;
+            if (room is not null && FloorAround(walk, x, z, h, room) is { } inside) return inside;
+
+            outside ??= FloorAround(walk, x, z, h);
+            if (room is null && outside is not null) break;
         }
 
-        return null;
+        return outside;
     }
 
     /// <summary>
     /// The nearest point within <see cref="FloorScanRadius"/> of (x, z) on rings 4 apart (8 directions each) whose floor is within half a scan step of
-    /// <paramref name="h"/> and more than <see cref="RaisedFloor"/> above the terrain there (not the ground beside the house).
+    /// <paramref name="h"/> and more than <see cref="RaisedFloor"/> above the terrain there (not the ground beside the house); with
+    /// <paramref name="room"/> only one inside it.
     /// </summary>
-    static Vector3? FloorAround(IWalkability walk, float x, float z, float h)
+    static Vector3? FloorAround(IWalkability walk, float x, float z, float h, InteriorVolume? room = null)
     {
         for (float r = 0; r <= FloorScanRadius; r += FloorScanStep)
         {
             for (int k = 0; k < (r == 0 ? 1 : 8); k++)
             {
                 float px = x + r * StrictMathF.Cos(k * MathF.PI / 4), pz = z + r * StrictMathF.Sin(k * MathF.PI / 4);
-                if (walk.TryStand(px, pz, h, out float g) && MathF.Abs(g - h) <= FloorScanStep / 2 && g > walk.TerrainHeight(px, pz) + RaisedFloor)
-                    return new Vector3(px, g, pz);
+                if (walk.TryStand(px, pz, h, out float g) && MathF.Abs(g - h) <= FloorScanStep / 2 && g > walk.TerrainHeight(px, pz) + RaisedFloor
+                    && new Vector3(px, g, pz) is var at && (room is null || room.Contains(at) && room.Covered(at)))
+                {
+                    return at;
+                }
             }
         }
 

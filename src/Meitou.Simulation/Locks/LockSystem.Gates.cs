@@ -251,7 +251,7 @@ public sealed partial class LockSystem
     /// The door of the shut gate an NPC's walk has to go through: every walk row's list B has 90, whose provider 122 Open gate finds the first gate
     /// on the route that is not open and needs it unlocked (!54), which 78 Unlocking door gives at a gate of its own (70 <c>isObjectMine</c>;
     /// <b>Verified</b>, row table). Null when its walk did find a path, for a patroller (<see cref="Patrols"/>), at a locked gate of another
-    /// faction (bashing one is the fights' and the raids'), while someone already works the gate, or while its owner is frozen offline. A goal up on
+    /// faction that does not let it through (<see cref="Admits"/>; bashing one is the fights' and the raids'), while someone already works the gate, or while its owner is frozen offline. A goal up on
     /// the walls counts as inside its town (<see cref="AssaultGoals.TownCodeAt"/>), as the fights take a gunner there.
     /// </summary>
     Fixture? GateOnTheWay(World world, int s)
@@ -268,7 +268,7 @@ public sealed partial class LockSystem
         if (world.Offline.Frozen(main.Door.Owner)) return null;
 
         bool locked = main.Door.Lock is { EffectivelyLocked: true };
-        return locked && WayThrough(world, s, shut.Building, main.Door) != DoorWayKind.Unlock ? null : main.Door;
+        return locked && !Admits(WayThrough(world, s, shut.Building, main.Door)) ? null : main.Door;
     }
 
     /// <summary>
@@ -280,6 +280,7 @@ public sealed partial class LockSystem
     /// its path ends at the door, <see cref="AtLockedDoor"/>), shut in another house without a way out (<see cref="CanLeave"/>), while a round works
     /// the house, while its owner is frozen offline, or behind a shut gate, which comes first (90, <see cref="NotBlocked"/>, in the same list B;
     /// <see cref="GateOnTheWay"/>). <paramref name="asks"/>: it asks for its path now, whatever task walks it (a job's own walk).
+    /// A house that lets it through counts as its own (<see cref="Admits"/>).
     /// </summary>
     Fixture? HouseOnTheWay(World world, int s, bool asks = false)
     {
@@ -292,7 +293,7 @@ public sealed partial class LockSystem
         if (building == world.Sight.LocationBuildingOf(s) || !world.Fixtures.IsShut(building) || Targeted(building)) return null;
         if (!CanLeave(world, s, n.Goal)) return null;
         if (MainDoor(world, building) is not { IsGate: false } door || world.Offline.Frozen(door.Owner)) return null;
-        if (WayThrough(world, s, building, door) != DoorWayKind.Unlock || world.Fixtures.DoorSpotOf(door) is not { } spot) return null;
+        if (!Admits(WayThrough(world, s, building, door)) || world.Fixtures.DoorSpotOf(door) is not { } spot) return null;
 
         var at = StandSpot(door, spot);
         return NotBlocked(world, n.Position, new Vector3(at.X, spot.Foot, at.Y)) ? door : null;

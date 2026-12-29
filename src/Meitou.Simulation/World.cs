@@ -410,6 +410,30 @@ public sealed partial class World : IDisposable
     public ulong Seed => Settings.Seed;
 
     /// <summary>
+    /// The seed of the rolls whose outcome a player can try for again (<see cref="FreshRolls"/>): <see cref="Seed"/> until the host freshens them.
+    /// </summary>
+    public ulong RollSeed => Settings.Seed ^ _freshRolls;
+
+    /// <summary>
+    /// What <see cref="FreshRolls"/> mixes into <see cref="RollSeed"/>; 0 for none.
+    /// </summary>
+    ulong _freshRolls;
+
+    /// <summary>
+    /// Gives a loaded world rolls of its own, before its first tick (#4307): the tick and the roll counters start at 0 on every load and the seed is
+    /// the save's, so the same save answered a chance the same way each time it was loaded. The original draws these rolls from one generator that
+    /// everything draws from, seeded from the clock when the game starts (<c>FUN_14086cf90</c>, <b>Verified</b>) and again while the world
+    /// streams (docs/characters.md). Only <see cref="RollSeed"/>'s rolls
+    /// change, not the layouts rolled from <see cref="Seed"/>. Not saved.
+    /// </summary>
+    public void FreshRolls(ulong salt)
+    {
+        if (Tick != 0) throw new InvalidOperationException("The rolls are freshened before the world's first tick.");
+
+        _freshRolls = salt;
+    }
+
+    /// <summary>
     /// The act-out handlers <see cref="TaskStart"/> starts and ends tasks through (filled by the systems that own them, <see cref="ITaskOwner"/>;
     /// open to later additions).
     /// </summary>
@@ -2909,6 +2933,7 @@ public sealed partial class World : IDisposable
     {
         var h = new StateHasher();
         h.Add(Seed);
+        if (_freshRolls != 0) h.Add(_freshRolls);
         h.Add(Tick);
         foreach (var (_, part) in StateParts) part(this, ref h);
 

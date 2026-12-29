@@ -133,7 +133,8 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   multiplayer to every client and dedicated server (`WorldSnapshot.MapFeatureEdits`, synchronized into `MapFeatureFile.Shared` by
   `BuildingSync.UpdateMapFeatures`), and lay out the zone and rebuild the navmesh around it on both backends. Meitou keeps them in the game save
   (`meitou-level-edits/features.dat`, the changed zones, loaded by `SaveLoader` in singleplayer and multiplayer alike) and SAVE MOD writes the whole
-  file to `<mod>/newland/land/textures/features.dat`, where the game reads a mod's; `data/` stays as it is. The game reads one such file, the last
+  file to `<mod>/newland/land/textures/features.dat`, where the game reads a mod's, the edits over the features the mod has there (`MapFeatureFile.WriteOver`);
+  `data/` stays as it is. The game reads one such file, the last
   mod's. **Observed** (headless, Sho-Battai): a rock placed, moved 80 along X, saved, loaded and picked again; saved into an active mod and there
   after a restart.
 - **TERRAIN FOG** (`LevelFogWindow`, `LevelEditorFog`, `WorldFogVolumes`) is the original's; edits commit via `DebugSetFogVolumes` into
@@ -166,9 +167,11 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   the placement key, hidden keys), the navmesh (zones built again), the lamps and the building effects (the world's were read from
   the level files at load, so the host adds a placed building's own, keyed by its instance id, and silences a cleared building's) are
   told as well. **Observed** in play: not yet; read from the code.
-- Placed buildings get ids `<n>-zone<x>.<z>-INGAME` (n from the zone's `nextId`) and state ids `<id>-S23`.
+- Placed buildings get ids `<n>-zone<x>.<z>-INGAME` (n from the zone's `nextId`) and state ids `<id>-S23`. The numbers
+  `Meitou Level Editor`'s file gave out in earlier sessions count as used while that mod is not active too (`LevelEditorMod.CountUsedIds`): the level data does not know them, and a second building of an id would take the first one's place in the mod.
 - **SAVE MOD** asks first, naming the mod, then writes `<mod folder>/leveldata/zone.<x>.<y>.zone` for each edited zone, merged over
-  what the mod holds there and without a backup, as the original (any active mod, a Workshop one too): placed buildings as building-list entries with a state (`is complete`, `destroyed`, `world Y pos`,
+  what the mod held there before the session's first save (`LevelModFiles`: an edit saved and then taken back, a building placed and cleared or a move reverted, leaves the file again;
+  a file someone else wrote since is merged over as it is) and without a backup, as the original (any active mod, a Workshop one too): placed buildings as building-list entries with a state (`is complete`, `destroyed`, `world Y pos`,
   `version` 270, `floornum` 0, `flags` 1, `name`; a finished building's `construction progress` and `<i>construction mats`, and with a
   functionality `broken` false, `power on`, `gets battery` true and `batterycharge` 0, as the original's live building has once completion
   switched it on), cleared ones as entries of the same id with no target. The zone's slot
@@ -193,7 +196,10 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   target, moved ones without a state record; a load moves them again, [Moving](#moving)), so SAVE MOD is only the way to export edits as a mod. A load puts them back
   through the live path (`ReplayLevelEdits`, run by `UpdateBuildings` when it meets the new world, after the renderer's runtime placements were dropped): placements go through `ApplyPlaced` (level data, renderer, navmesh, lights,
   `DebugPlaceBuilding`), cleared level buildings through the clear a click makes; both are among the session's edits again, so the next save and SAVE MOD keep them. The same step takes the previous world's edits back out first
-  (level data, navmesh, renderer and the shared town lists outlive a world), also for a new game. A building the level data has already (the mod written by SAVE MOD is active) is noted only, not placed twice.
+  (level data, navmesh, renderer and the shared town lists outlive a world), also for a new game. A building the level data has already (the mod written by SAVE MOD is active) is not placed twice: it is a level building
+  like any other, moved when the save has it elsewhere and cleared in the mod when it is cleared.
+  **Saved into an active mod**: the edits SAVE MOD wrote since the game started come back in every new world of the run, before the loaded save's own (`LevelEditorMod.SavedZones`, `SavedLevelFile` for towns and roads,
+  `MapFeatureFile.Rebase` for map features), as a restart reads them from the mod. Edits not saved into an active mod go with their world.
   Why a placed building vanished before: the save's zone file is made from the level data but nothing read it back as level data, and the loaded world dropped the edits (**Verified** by code); the mod's files are read only while the
   launcher has the mod active (Meitou never edits `mods.cfg`), so SAVE MOD alone does not bring the building back on a plain reload. **Observed** in play: not yet.
 - Level data is shared with worker threads: an edit is merged on the main thread while zones may be read elsewhere (editor only).

@@ -169,6 +169,10 @@ sealed class BossWeaponSystem(PopulationData data, RngPurpose purpose) : ICharac
 }
 ```
 
+`world.Seed` is the save's: a roll keyed on it and the tick comes out the same after every load. For a chance a player can try again (a
+theft, a dialogue line), hash `world.RollSeed` instead, which is new at each load; keep `world.Seed` for what must stay as rolled (a layout, a
+character's looks).
+
 ## Loading
 
 - One non-collectible `AssemblyLoadContext` per mod (`ModLoadContext`), loaded once at startup; no unload or hot reload.

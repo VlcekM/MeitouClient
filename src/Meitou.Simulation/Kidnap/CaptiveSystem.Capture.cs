@@ -314,7 +314,7 @@ public sealed partial class CaptiveSystem
                 if (!walking && Lost(j, IgnoreKey.Of(j.Captive))) return End(world, j, CaptiveEventKind.GaveUp);
                 if (!walking && ++j.Walks > Settings.Walks) return End(world, j, CaptiveEventKind.GaveUp);
 
-                TaskStart.Walk(world, w, to, SpeedMode.Walk, RowOf(j.Kind), TaskSource.Goal);
+                TaskStart.Walk(world, w, to, MoveStart.OwnOr(wc, SpeedMode.Walk), RowOf(j.Kind), TaskSource.Goal);
                 return true;
             }
 

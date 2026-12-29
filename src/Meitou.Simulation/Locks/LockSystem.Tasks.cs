@@ -249,7 +249,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
 
     /// <summary>
     /// The walk to a door: opened or closed when reached (72 / 73), or its lock picked (76); another faction's locked door without Alt is only walked
-    /// to.
+    /// to, unless it lets the walker's faction through (<see cref="Player.PlayerRoster.MayPassDoor"/>).
     /// </summary>
     static void StartDoor(World world, int slot, Fixture door, bool pick)
     {
@@ -261,7 +261,8 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         walker.DoorJob = null;
         walker.DoorWalk = null;
         if (door.DoorBroken) return;
-        if (door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && !world.Players.SideOwns(walker, door.Owner))
+        if (door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && !world.Players.SideOwns(walker, door.Owner)
+            && (pick || !world.Players.MayPassDoor(world, door, walker.Faction)))
         {
             if (pick) walker.PickingLock = door.Id;
         }

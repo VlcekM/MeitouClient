@@ -259,14 +259,16 @@ public sealed partial class LockSystem
     /// The door order: every player character of it (the selection when empty) gets the door's order through its queue, as the original's giver
     /// <c>FUN_1407f9e20</c> gives it to each selected character, quick click and menu alike (docs/game/ai-tasks.md "Order givers"): another
     /// faction's locked door is picked (76) with Alt, else only walked to with the hint (<c>FUN_1407fa850</c>, a move of every selected one); any
-    /// other is opened (72) or, open, closed (73). Whether it can run is the queue's test (its rows' lists), not the giver's.
+    /// other, and one that lets the player's faction through (<see cref="Player.PlayerRoster.MayPassDoor"/>, engine), is opened (72) or, open,
+    /// closed (73). Whether it can run is the queue's test (its rows' lists), not the giver's.
     /// </summary>
     void DoorOrderInput(World world, DoorOrder order)
     {
         if (world.Players.SeatOf(order)?.Faction is not { } player) return;
         if (world.Fixtures.Find(order.Door) is not { Kind: FixtureKind.Door, DoorBroken: false } door) return;
         var table = world.Characters;
-        bool barred = door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && door.Owner != player.Index;
+        bool barred = door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && door.Owner != player.Index
+            && (order.PickLock || !world.Players.MayPassDoor(world, door, player.Index));
         var row = barred && order.PickLock ? TaskType.PickLock : door.Motion is DoorMotion.Open or DoorMotion.Opening ? TaskType.CloseDoor
                 : TaskType.OpenDoor;
         var point = DoorPoint(world, order, door, barred);
@@ -430,7 +432,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         if (!table.Next[s].Alive || world.Fixtures.Find(wanted) is not { DoorBroken: false } door
-            || world.Offline.Frozen(door.Owner) && !world.Players.InnRentals.MayPassDoor(world, door, c.Faction)
+            || world.Offline.Frozen(door.Owner) && !world.Players.MayPassDoor(world, door, c.Faction)
             || c.Medical is { Incapacitated: true }
             || !c.CarriedBy.IsNone)
         {
@@ -461,19 +463,24 @@ public sealed partial class LockSystem
         NoteDoorOpened(world, door, c.Faction);
         if (open) return;
         bool locked = door.Lock is { EffectivelyLocked: true };
-        if (locked && !world.Players.InnRentals.MayPassDoor(world, door, c.Faction))
+        if (locked && !world.Players.MayPassDoor(world, door, c.Faction))
         {
             if (c.IsPlayer) Say(world, c, "It's locked.");
             return;
         }
 
-        if (locked || world.Offline.Frozen(door.Owner))
-        {
-            world.Fixtures.LetPass(door);
-            if (world.Fixtures.DoorSpotOf(door) is { } spot) _closeBehind.NotePassing(world, door, spot, s);
-        }
+        if (locked || world.Offline.Frozen(door.Owner)) LetThrough(world, door, s);
 
         FixtureRegistry.OpenDoor(door);
+    }
+
+    /// <summary>
+    /// Lets the walker in slot <paramref name="s"/> through <paramref name="door"/>, which shuts and locks again behind it.
+    /// </summary>
+    void LetThrough(World world, Fixture door, int s)
+    {
+        world.Fixtures.LetPass(door);
+        if (world.Fixtures.DoorSpotOf(door) is { } spot) _closeBehind.NotePassing(world, door, spot, s);
     }
 
     /// <summary>
@@ -535,7 +542,8 @@ public sealed partial class LockSystem
         /// </summary>
         public int OpenerSlot;
         /// <summary>
-        /// Whether the door shuts behind the walker that opened it: a locked door opened for an inn tenant, or any door of a frozen base.
+        /// Whether the door shuts behind the walker that opened it: a locked door opened for one it lets through
+        /// (<see cref="Player.PlayerRoster.MayPassDoor"/>), or any door of a frozen base.
         /// </summary>
         public bool ShutsBehind;
         /// <summary>
@@ -650,11 +658,11 @@ public sealed partial class LockSystem
         if (!TaskStart.Eligible(s.World, c, TaskType.OpenDoor)) return;
 
         bool frozen = s.World.Offline.Frozen(s.Door.Owner);
-        bool passes = frozen ? PassesFrozen(s.World, s.Door, slot, c) : s.World.Players.InnRentals.MayPassDoor(s.World, s.Door, c.Faction);
+        bool locked = s.Door.Lock is { EffectivelyLocked: true };
+        bool passes = frozen ? PassesFrozen(s.World, s.Door, slot, c) : locked && s.World.Players.MayPassDoor(s.World, s.Door, c.Faction);
         if (frozen && !passes) return;
 
         // Task_OpenDoor fails at a locked door for anyone, the owner too (docs/game/locks.md "Doors").
-        bool locked = s.Door.Lock is { EffectivelyLocked: true };
         if (locked && !passes)
         {
             if (away > LockedReach || !Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 1)) return;

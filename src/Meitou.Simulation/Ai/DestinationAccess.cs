@@ -39,7 +39,7 @@ public static class DestinationAccess
         int category = Repertoire.Of(world, cold);
         return locks.WayThrough(world, slot, building) switch
         {
-            LockSystem.DoorWayKind.Unlock => (category & 0x45) != 0,
+            LockSystem.DoorWayKind.Unlock or LockSystem.DoorWayKind.Pass => (category & 0x45) != 0,
             LockSystem.DoorWayKind.Bash => (category & 0x21) != 0,
             LockSystem.DoorWayKind.Pick or LockSystem.DoorWayKind.Cut => restricted && (category & 0x55) != 0,
             _ => false,

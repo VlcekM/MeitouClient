@@ -1424,7 +1424,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     ulong NextRoll(World world, CharacterId who)
     {
         ulong roll = s_trial is { } trial ? trial.Rolls++ : _rolls++;
-        return Rng.Hash(world.Seed, Rng.Key(who), RngPurpose.Dialogue, roll);
+        return Rng.Hash(world.RollSeed, Rng.Key(who), RngPurpose.Dialogue, roll);
     }
 
     /// <summary>

@@ -660,12 +660,12 @@ sealed class LevelEditorLayouts(GameHost host, LevelEditorHost editor)
     internal const string FileName = WorldLevelData.InteriorsFileName;
 
     /// <summary>
-    /// The level buildings a game save gives other layouts, with those their states name in the files.
+    /// The level buildings the editor's zone files give other layouts, with those their states name in the game's files.
     /// </summary>
-    List<LaidLayouts> ReadLaid(WorldLevelData levels, IReadOnlyDictionary<ZoneCoordinate, byte[]>? zones)
+    List<LaidLayouts> ReadLaid(WorldLevelData levels, IReadOnlyList<KeyValuePair<ZoneCoordinate, byte[]>> zones)
     {
         var laid = new List<LaidLayouts>();
-        foreach (var (zone, bytes) in zones ?? new Dictionary<ZoneCoordinate, byte[]>())
+        foreach (var (zone, bytes) in zones)
         {
             var names = LevelEdits.ReadLaid(bytes);
             if (names.Count == 0) continue;
@@ -694,10 +694,11 @@ sealed class LevelEditorLayouts(GameHost host, LevelEditorHost editor)
             : (state.GetString(ResidentRuins.InteriorKey), state.GetString(ResidentRuins.ExteriorKey));
 
     /// <summary>
-    /// The population data of the next world, its buildings laid out with the edits of the save it is loaded from (null: none), so what stands in
-    /// them comes from the save. The running world keeps its own data, whatever becomes of the load.
+    /// The population data of the next world, its buildings laid out with the edits it starts with (the editor's zone files and its other files), so
+    /// what stands in them comes from the save. The running world keeps its own data, whatever becomes of the load.
     /// </summary>
-    internal PopulationData ForNextWorld(PopulationData data, IReadOnlyDictionary<ZoneCoordinate, byte[]>? zones, IReadOnlyDictionary<string, byte[]>? files)
+    internal PopulationData ForNextWorld(PopulationData data, IReadOnlyList<KeyValuePair<ZoneCoordinate, byte[]>> zones,
+        IReadOnlyDictionary<string, byte[]>? files)
     {
         if (host.Scene.Objects is not { } objects || data.Layouts is not { } layouts) return data;
 
@@ -740,9 +741,9 @@ sealed class LevelEditorLayouts(GameHost host, LevelEditorHost editor)
 
     /// <summary>
     /// Another world came, its towns laid out already (<see cref="ForNextWorld"/>): the level data loses the old one's layouts and takes those of the
-    /// save the new one came from (null: none), and the drawn world, the navmesh and the lights follow.
+    /// zone files the new one starts with, and the drawn world, the navmesh and the lights follow.
     /// </summary>
-    internal void FollowWorld(IReadOnlyDictionary<ZoneCoordinate, byte[]>? zones, byte[]? working)
+    internal void FollowWorld(IReadOnlyList<KeyValuePair<ZoneCoordinate, byte[]>> zones, byte[]? working)
     {
         if (host.Scene.Objects is not { } objects) return;
 

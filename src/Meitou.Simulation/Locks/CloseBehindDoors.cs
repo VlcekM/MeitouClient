@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Locks;
 /// once that member is through it and nobody stands at it; it is left open when that takes too long.
 /// </para>
 /// <para>
-/// A door opened for an inn tenant, or for a visitor leaving a base frozen for its owner's absence, is marked <see cref="Fixture.ShutBehind"/>
+/// A door opened for an inn tenant, for an ally its owner gives access, or for a visitor leaving a base frozen for its owner's absence, is marked <see cref="Fixture.ShutBehind"/>
 /// instead. It always shuts: as soon as nobody is on the way through it, whoever else stands there. The mark stays until the door is shut and is
 /// saved with it.
 /// </para>
@@ -121,7 +121,7 @@ internal sealed class CloseBehindDoors
     }
 
     /// <summary>
-    /// Whether the character a marked door was opened for still needs it open: a tenant until it is through, a visitor only while it walks out
+    /// Whether the character a marked door was opened for still needs it open: one who may pass it (a tenant, an ally) until it is through, a visitor only while it walks out
     /// through it, both until they are clear of the leaf.
     /// </summary>
     static bool StillPassing(World world, Fixture door, DoorSpot spot, int slot, int side)
@@ -132,7 +132,7 @@ internal sealed class CloseBehindDoors
 
         bool walking = (n.Flags & (ushort)MoveFlags.AnyPath) != 0;
         if (SideOf(n.Position, spot) != side) return walking && LockSystem.FromLeaf(n.Position, spot) < Clear;
-        if (world.Players.InnRentals.MayPassDoor(world, door, c.Faction)) return true;
+        if (world.Players.MayPassDoor(world, door, c.Faction)) return true;
 
         // One whose path is still being looked for is waited for too.
         return walking && (((MoveFlags)n.Flags & MoveFlags.HasPath) == 0
@@ -175,7 +175,7 @@ internal sealed class CloseBehindDoors
     }
 
     /// <summary>
-    /// Whether somebody who may pass a marked door (<see cref="LockSystem.PassesFrozen"/>) is about to walk through it.
+    /// Whether somebody who may pass a marked door (<see cref="LockSystem.PassesFrozen"/>, <see cref="Player.PlayerRoster.MayPassDoor"/>) is about to walk through it.
     /// </summary>
     static bool AnyoneLeaving(World world, Fixture door)
     {
@@ -187,7 +187,11 @@ internal sealed class CloseBehindDoors
             ref var n = ref table.Next[s];
             if (!n.Alive || ((MoveFlags)n.Flags & MoveFlags.HasPath) == 0 || MathF.Abs(n.Position.Y - spot.Foot) > LockSystem.DoorHeight) continue;
             if (LockSystem.FromLeaf(n.Position, spot) > LockSystem.OpenReach || table.Cold(s) is not { } c || c.IsImprisoned) continue;
-            if (LockSystem.Crosses(n.Position, c.Path, n.PathCursor, spot, legs: 2) && LockSystem.PassesFrozen(world, door, s, c)) return true;
+            if (LockSystem.Crosses(n.Position, c.Path, n.PathCursor, spot, legs: 2)
+                && (LockSystem.PassesFrozen(world, door, s, c) || world.Players.MayPassDoor(world, door, c.Faction)))
+            {
+                return true;
+            }
         }
 
         return false;

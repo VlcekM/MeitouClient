@@ -306,7 +306,7 @@ original's behaviour), or is to get one.
   on individual pieces with a colour map. On shows dye on all such player gear by default. Normally dyeable gear starts enabled in all modes.
   The drop below the inventory eye toggles dye on that item; resetting custom faction dye or disabling faction dye on a normally colourable item restores the item record's own `color` (e.g. Thieves' Backpack black, #3702) instead of leaving it undyed. Its explicit choice (`meitou dye`) travels with it and overrides client defaults
   for everyone who sees it, including when PvP reveals hidden gear. The eye still controls whether the gear itself is visible.
-  On servers, `--dye-all-gear <off|per-item|on>` (`dyeAllGear` in `meitou.server.json`, default `per-item`) overrides this setting for every
+  On servers, `--dye-all-gear <off|per-item|on>` (`dyeAllGear` in `meitou.server.json`, default `per-item` in Clans and `off` in Co-op) overrides this setting for every
   client (`WorldRules.DyeAllGear`, shown as "Overridden by host", to the host as "Set when hosting starts"), and `off` blocks enabling dye on
   `dont colorise` items server-side.
   A config file from before 0.28.1 whose `fixColouriseAll` (the switch's earlier name, on by default) is on

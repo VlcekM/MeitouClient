@@ -437,16 +437,7 @@ sealed class ProductionWindows(PlayerInterface player)
     bool IsPublicUse(string site)
     {
         var snap = player.Session.CurrentSnapshot;
-        if (snap.Buildings.FirstOrDefault(s => s.Id == site) is not { } b) return false;
-
-        int viewer = snap.Viewer.Faction;
-        return b.UseAccess switch
-        {
-            Data.Gameplay.AccessTier.Public => true,
-            Data.Gameplay.AccessTier.Coalition => DiplomacySection.IsTacticalAlly(snap, viewer, b.Owner),
-            Data.Gameplay.AccessTier.Ally => viewer == b.Owner || DiplomacySection.TreatyOf(snap, viewer, b.Owner) == Data.Gameplay.FactionTreaty.Allied,
-            _ => viewer == b.Owner,
-        };
+        return snap.Buildings.FirstOrDefault(s => s.Id == site) is { } b && DiplomacySection.AllowsAccess(snap, b.UseAccess, b.Owner);
     }
 
     /// <summary>

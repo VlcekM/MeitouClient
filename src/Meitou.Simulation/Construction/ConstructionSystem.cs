@@ -1998,10 +1998,37 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void WalkTo(World world, ref CharacterHot n, CharacterCold cold, (Vector3 At, BuildSite? Site, float Reach) goal)
     {
-        var spot = goal.Site is { } site ? SiteSpot(world, site, goal.Reach, n.Position) : MovementSystem.ItemApproach(world, goal.At);
+        WalkToSpot(ref n, cold,
+            goal.Site is { } site ? SiteSpot(world, site, goal.Reach, n.Position) : MovementSystem.ItemApproach(world, goal.At));
+    }
+
+    /// <summary>
+    /// Sends the worker to <paramref name="spot"/>, on the floor at its height.
+    /// </summary>
+    static void WalkToSpot(ref CharacterHot n, CharacterCold cold, Vector3 spot)
+    {
         n.Goal = new Vector2(spot.X, spot.Z);
         (cold.GoalHeight, cold.GoalHeightAt) = (spot.Y, n.Goal);
         n.Flags |= (ushort)MoveFlags.NeedPath;
+    }
+
+    /// <summary>
+    /// The spot on the ground round an outdoor ground site (<see cref="SiteReach.OutdoorGround"/>) for a worker whose walk to the site's own height
+    /// ended short: outdoors it is on the site's floor at any height (<see cref="OnSiteFloor"/>). A turret on a town wall stands on the wall's top, a
+    /// walkable surface no ramp led to, so its builders fetched materials and put them back again and again (#4352). Null when the walk went to
+    /// something else or to the ground already.
+    /// </summary>
+    Vector3? GroundSpot(World world, BuildSite site, float reach, in CharacterHot n, CharacterCold cold)
+    {
+        if (!SiteReach.OutdoorGround(site) || cold.GoalHeightAt != n.Goal) return null;
+
+        var walk = world.Walkability;
+        var last = new Vector3(n.Goal.X, cold.GoalHeight, n.Goal.Y);
+        float limit = SiteReach.HeightLimit(HasDoor(world, site), inBuilding: false);
+        if (SiteReach.Gap(Settings.EdgeGap, site, last) >= reach) return null;
+        if (SiteReach.OnGround(walk, last.X, last.Z, limit, out float y) && MathF.Abs(last.Y - y) <= SiteReach.FloorAbove) return null;
+
+        return SiteReach.SpotOnGround(walk, Settings.EdgeGap, site, limit, reach, n.Position, world.Sight.InRoomOfSite(site));
     }
 
     /// <summary>
@@ -2241,13 +2268,24 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         // On the way, at a locked door on it, or not started (a path that failed or ended short is asked for again after a wait).
         if ((n.Flags & (ushort)MoveFlags.OnItsWay) != 0) return;
-        if (n.TaskTime > 0 && NoteUnreachable(world, i, cold, site)) return;
+        string? ended = n.TaskTime > 0 ? UnreachableKey(world, i, cold, site) : null;
+        if (ended is null)
+        {
+            n.TaskTime -= dt;
+            if (n.TaskTime > 0) return;
+        }
 
-        n.TaskTime -= dt;
-        if (n.TaskTime > 0) return;
+        // Asked once as a walk ends, not on every tick of the wait: a ring search.
+        var ground = goal.Site is { } to ? GroundSpot(world, to, goal.Reach, n, cold) : null;
+        if (ended is not null && ground is null)
+        {
+            LeaveUnreachable(world, i, cold, site, ended);
+            return;
+        }
 
         n.Mode = MoveStart.Start(cold);
-        WalkTo(world, ref n, cold, goal);
+        if (ground is { } spot) WalkToSpot(ref n, cold, spot);
+        else WalkTo(world, ref n, cold, goal);
         n.TaskTime = PursuitSystem.RepathSeconds;
     }
 
@@ -2262,25 +2300,28 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     public const float UnreachableSeconds = 20;
 
     /// <summary>
+    /// What a worker whose path ended short leaves alone: the site, or the loose item or the storage of a later stop it fetches from; null for a
+    /// fetcher at anything else, which tries again.
+    /// </summary>
+    static string? UnreachableKey(World world, int slot, CharacterCold cold, BuildSite site) =>
+        world.Characters.Next[slot].Task != (byte)CharacterTask.FetchMaterials ? site.Id
+        : cold.FetchItem is { } item ? LooseSource.Key(item)
+        : Onward(world, cold, site) ? cold.FetchSite
+        : null;
+
+    /// <summary>
     /// The path of a worker ended short of its target (<c>FUN_14059c6d0</c>, "Task impossible: X can't get to Y"): the site, or the loose item it
-    /// fetches, is ignored for <see cref="UnreachableSeconds"/> (readers: <see cref="EngineerWork"/>, <see cref="Source"/>). A fetcher of a loose
+    /// fetches (<paramref name="key"/>, <see cref="UnreachableKey"/>), is ignored for <see cref="UnreachableSeconds"/> (readers: <see cref="EngineerWork"/>, <see cref="Source"/>). A fetcher of a loose
     /// item picks another source, and one on a later stop of <see cref="FetchOnward"/>'s takes its load back (<see cref="FetchFailed"/>); a worker
     /// of the site itself ends the work, as the plan step ends a task whose target the movement cannot reach (<c>FUN_14050d970</c>, <b>Verified</b>,
-    /// docs/game/combat.md), so the engineer job picks another site. True when the worker left its goal.
+    /// docs/game/combat.md), so the engineer job picks another site.
     /// </summary>
-    bool NoteUnreachable(World world, int slot, CharacterCold cold, BuildSite site)
+    void LeaveUnreachable(World world, int slot, CharacterCold cold, BuildSite site, string key)
     {
-        bool fetch = world.Characters.Next[slot].Task == (byte)CharacterTask.FetchMaterials;
-        string? key = !fetch ? site.Id
-            : cold.FetchItem is { } item ? LooseSource.Key(item)
-            : Onward(world, cold, site) ? cold.FetchSite
-            : null;
-        if (key is null) return false;
         IgnoreTarget(world, cold, key);
 
-        if (fetch) FetchFailed(world, slot, cold, site);
+        if (world.Characters.Next[slot].Task == (byte)CharacterTask.FetchMaterials) FetchFailed(world, slot, cold, site);
         else End(world, slot);
-        return true;
     }
 
     /// <summary>

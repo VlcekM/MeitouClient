@@ -1506,9 +1506,21 @@ internal sealed class OverviewTechTreeTab
             string statusBtn = node.State == ResearchTreeNodeState.Completed ? Loc.Tr("Completed")
                 : node.BenchTooLow ? Loc.Tr("Needs research bench level {1,num}", node.Level)
                 : node.BlueprintOnly ? Loc.Tr("Requires blueprint")
+                : node.State == ResearchTreeNodeState.Blocked && !node.Affordable && !node.RequirementsUnmet ? MissingCost(canvas, node, actionR.Width, 11f)
                 : Loc.Tr("Locked");
             canvas.ForgedButton(KitMotion.Id(0x7950u), actionR, statusBtn, disabled: true, fontSize: 11f);
         }
+    }
+
+    /// <summary>
+    /// Names the items of <paramref name="node"/>'s cost the research benches in reach do not hold enough of, as many as fit the button.
+    /// </summary>
+    static string MissingCost(KitCanvas canvas, ResearchTreeNode node, float buttonWidth, float fontSize)
+    {
+        var missing = node.Cost.Where(c => !c.Held).Select(c => string.Format(CultureInfo.InvariantCulture, "{0} x{1}", c.Name, c.Count));
+        float s = canvas.Scale;
+        string text = Loc.Tr("Missing: {1}", string.Join(", ", missing));
+        return canvas.Renderer.FitText(text, buttonWidth - 16f * s, fontSize * s, 0.6f * s, uppercase: true);
     }
 
     /// <summary>
