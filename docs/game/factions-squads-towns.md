@@ -1012,15 +1012,16 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
      where a spot is placed, else a spot of a random sector of the group; it ignores the tether. The caller uses the point whether or not
      the last spot was placed.
   **The town waypoint is outside the town gates** (**Verified**, decompile): `getPositionForWaypoint` (Town vtable +0x38, `FUN_140927120`) caches its point
-  (`TownPositionCacher`, Town +0xc0) and, for a town with gates (vtable +0x2f0 `hasGates`: its gate set Town +0x390 is not empty), takes
+  for 4 game hours (`TownPositionCacher`, Town +0xc0, interval +0xc8 = 4.0, `FUN_140926b30`) and, for a town with gates (vtable +0x2f0 `hasGates`: its gate set Town +0x390 is not empty), takes
   `Town::getPositionOutsideTownGates(200)` (vtable +0x290, `FUN_140929560`): one pass over the gate set (the `is gateway` buildings only,
   [dialogue](dialogue.md#conditions) DC 49), returning at the first entry that is either a gateway (`isGate`, Building slot 123) with
   `amInsideTownWalls` 0 and a door (`getDoor`), whose outer marker `doorClosedPositionOut` +0x3bc is moved 200 along the flattened, normalised
   +0x3bc − +0x3c8 (outer minus inner marker, [door markers](pathfinding.md#gate-codes)), so through the gate whatever the town's position, or another
   building that is a wall (`isAWall`) whose BUILDING record has `interior` references (`myInterior` +0x1f0, created only then by `Building::setup`
   `FUN_140551b20`), whose position is moved 200 along its position minus the town's (**Verified**, disassembly of `FUN_140929560`); the point's height
-  is the ground's (`FUN_1409b3710`); a gateway inside the walls or without a door (a ruin, [locks](locks.md#doors)) is passed over, never taken as a wall; the pass has no completion test, and an unfinished building has its doors ([locks](locks.md#save-keys)), so a gate still being built gives the point; neither: the town position. A town without gates: a door point of the object under the town position
-  (`FUN_1409b2ab0`, a ray from 1000 above), else the position. So the Hub, whose gate set holds only its two `Defensive Gate IV`, gets a point beyond one of
+  is the ground's (`FUN_1409b3710`); a gateway inside the walls or without a door (a ruin, [locks](locks.md#doors)) is passed over, never taken as a wall; the pass has no completion test, and an unfinished building has its doors ([locks](locks.md#save-keys)), so a gate still being built gives the point; neither: the town position. A town without gates: A + (A − B) × 3 (`DAT_14168a254`; A = +0x3bc, B = +0x3c8, so 105 from the leaf)
+  of the first door (`Building::getDoor`, slot 124) of the building `UtilityT::isIndoors_forWaypoint` (`FUN_1409b2ab0`) finds under the town position: the closest hit of a ray straight down from 1000 above it against
+  collision group 13 alone (mask 0x2000, the `interior mask` hulls, whatever their height); the door's lock is not read; no such building or no door: the position (**Verified**, disassembly of `FUN_140927120`). So the Hub, whose gate set holds only its two `Defensive Gate IV`, gets a point beyond one of
   them while it has a door, else its town position, and Skinhouse HQ, which has no gateway building (its first wall with an interior, a `Defensive Wall IV` 3700 from its centre, is none), takes the gateless branch
   (**Verified**, the data).
   The set is a boost `unordered_set` of building handles walked from the head of its one chain (**Verified**, decompile): a new entry goes to the head unless its hash bucket
@@ -1032,9 +1033,12 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   [gate codes](pathfinding.md#gate-codes) "Applying"; `FUN_140929560` tests that, not the code under the gate's origin). **Observed** (Meitou's pass, a Meitou save of
   #1399 with the Hub's two gates stood up by The Hub Re-Established's residents, `gatecode0` 1 on both): they label [1, 0] with both origins in region 1, so the
   point is beyond the first, not the town position inside the walls (where 273 would lift the intruders 274 drops).
-  Meitou: `TownExit` (Town +0x38 and +0x290 alike: the patrols, the intruder errand 274, the travel rows 53 / 130, the war point and the homeward walks; placed towns by
+  274 and a doorless home's 224 ask +0x38 too, not +0x290 (**Verified**, `FUN_140335480`).
+  Of the base game's 304 placed towns two take a door point: Cactus Den (its Watchtower) and Lost Armoury (its Outpost s-IV), 124 and 282 from their positions; four others stand on a building without a door (**Verified**, the merged data as Meitou lays it out).
+  Meitou: `TownExit` (the patrols, the intruder errand 274, the travel rows 53 / 130, the war point and the homeward walks; placed towns by
   their level buildings in list order, a player town by its sites built or not, ruins left out (one being rebuilt too: engine choice); a gate's own code and door markers from the last labelling that listed it (`IGateRegions.SidesOf`), unknown counting as outside; engine
-  readings: list order for a placed town's set, a player town's sites from the last to the first, the town position for the door point of a town without gates, and an unlisted gate's point 200 beyond its origin away from the town position).
+  readings: list order for a placed town's set, a player town's sites from the last to the first, and an unlisted gate's point 200 beyond its origin away from the town position; the point is worked out on each call, not kept for 4 hours).
+  A gateless town's building is `SightMap.BuildingUnder`: a placed town's from when it registers, so until its zone was loaded once the position stands; a player building once it is complete.
   The move: `CharMovement::setPatrolInput` (`FUN_14065eaa0`, vtable +0xa0) in mode 3 (a `PatrolInfo` with a biome group) draws the point
   above and sends the character to it exactly; it redraws (up to 10 times) only a point whose ground is present and below 95 when the
   byte at +0x79 of the object at Character +0x2e0 is set (a race flag, water below 95: **Observed**), else accepts it (**Verified**). The
@@ -1292,8 +1296,7 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   131 holds; a follower's never finishes on its own. Speed modes: WALK default, JOG 55, RUN and GROUPED 999 (no cap), NO_SPEED_CHANGE unchanged.
   The campaign leader's package target is the campaign's town, so it walks to the town's waypoint point (Town vfunc 0x38, `FUN_140927120`, cached
   on a timer, [the town waypoint](#off-screen-world)): for a town with gates 200 outward through the first entry of its gate set that is a gate outside the walls or a
-  wall with an interior (vfunc 0x290 with 200, `TownExit`), else 3 × (A − B) beyond the first door of the building `FUN_1409b2ab0` finds at the town's position,
-  else the town's position. 131 reads the same point and holds within 250 of it, so coming from inside the town the leader stops at the gate and announces there.
+  wall with an interior (vfunc 0x290 with 200, `TownExit`), else 3 × (A − B) beyond the first door of the building under the town's position, else that position. 131 reads the same point and holds within 250 of it, so coming from inside the town the leader stops at the gate and announces there.
   **Verified** in the original 1.0.65 with the [Kenshi harness](../../tools/KenshiHarness/README.md) on #1735's feedback save (a Western Hive "Merchant Hive visit
   (materials)" at the player's outpost, its only gateway an unfinished Defensive Gate II at about -41610,54947, the caravan in the town south of it): the Hive
   Caravan Boss walked under goal 129 with act 215 to about -41601,54932 and announced there; Meitou headless, -41606,54928. A follower platoon's mission target is

@@ -1371,6 +1371,25 @@ public sealed class SightMap
     public bool Covers(string building, float x, float z) => _roomOf.TryGetValue(building, out int r) && _rooms[r].Volume.ContainsGround(x, z);
 
     /// <summary>
+    /// The key of the building whose indoor volume a ray cast straight down over the ground point (<paramref name="x"/>, <paramref name="z"/>) meets
+    /// first, whatever the point's height (<c>UtilityT::isIndoors_forWaypoint</c>, <c>FUN_1409b2ab0</c>, <b>Verified</b>: from 1000 above, collision
+    /// group 13, the interior masks): the one with the highest top; null when none lies under it.
+    /// </summary>
+    internal string? BuildingUnder(float x, float z)
+    {
+        if (!_roomCells.TryGetValue((CellOf(x), CellOf(z)), out var list)) return null;
+
+        int top = -1;
+        foreach (int r in list)
+        {
+            var volume = _rooms[r].Volume;
+            if ((top < 0 || volume.YMax > _rooms[top].Volume.YMax) && volume.ContainsGround(x, z)) top = r;
+        }
+
+        return top >= 0 ? _rooms[top].Key : null;
+    }
+
+    /// <summary>
     /// Whether the map holds an indoor volume for <paramref name="building"/> (the key of a fixture's building): its <c>isIndoors</c> handle is then
     /// that building, else none.
     /// </summary>

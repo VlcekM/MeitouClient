@@ -3974,12 +3974,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     Vector2? RetreatPoint(World world, int slot, AiMind mind, Blackboard board)
     {
         var squad = mind.Squad;
-        if (squad.Town >= 0 && squad.Town < data.Sites.Count) return TownExit.Of(data.Sites[squad.Town], _locks?.Regions);
+        if (squad.Town >= 0 && squad.Town < data.Sites.Count)
+            return TownExit.Of(world, data.Sites[squad.Town], _locks?.Regions);
         if (!Homeless(world, squad, board)) return null;
         if (mind.Target is { } kept) return Flat(kept);
         if (HomelessTown(world, slot) is not { } town) return null;
 
-        var point = TownExit.Of(town, _locks?.Regions);
+        var point = TownExit.Of(world, town, _locks?.Regions);
         mind.Target = new Vector3(point.X, float.NaN, point.Y);
         return point;
     }

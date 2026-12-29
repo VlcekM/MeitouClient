@@ -1162,9 +1162,9 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The town's point outside its gates (<see cref="TownExit"/>, <c>Town::getPositionOutsideTownGates(200)</c>, <b>Verified</b>), the same point
-    /// the NPC carry-out 274 uses (<see cref="Kidnap.TownDutySystem"/>): 200 beyond the first gate outside the walls (or linking gateway building
-    /// with an interior), else the town's centre.
+    /// The town's waypoint (<see cref="TownExit"/>, Town vfunc <c>0x38</c>, <b>Verified</b>), the same point the NPC carry-out 274 uses
+    /// (<see cref="Kidnap.TownDutySystem"/>): 200 beyond the first gate outside the walls (or linking gateway building with an interior), in a town
+    /// without gates past the door of the building at its centre, else the town's centre.
     /// </summary>
     Vector2 OutsideTownGoal(World world, PlayerTown town) =>
         TownExit.Of(world, _db, world.SystemOf<LockSystem>()?.Regions, town, _gateFunctions);
