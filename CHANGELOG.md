@@ -5,6 +5,58 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.58.0
+
+### Clans progression and Hub
+
+- Added travel, weapon, armour, and ranger shops to Hub restoration tiers and showed merchant totals by tier.
+- Opened one large bar per Hub tier with a resident bartender, beds, and a dedicated menu.
+
+### Multiplayer and dedicated servers
+
+- Added `--start-stats` (`startStats`) server option to set or roll starting character stats for new players (#4330).
+- Added `--combat-data` (`combatData`) dedicated server option to record anonymous player combat and loot events to CSV (#4320).
+- Kept a faction owner's own squad in the world while the owner plays (#4339).
+- Closed chests rented to a tenant to their landlord (#4263).
+- Left offline allies who are out of the world off the map (#4237).
+- Showed current town ownership on clients' world maps (#4358).
+- Stopped dead bodies from continuing to bleed on multiplayer clients (#4281).
+- Made squad control row captions readable in the Overview Squads tab.
+
+### Gameplay and controls
+
+- Counted goods carried by bench workers toward crafting stock bills (#4316).
+- Allowed carried, knocked-out, and imprisoned characters to take items from open containers again (#4377).
+- Stopped rescuers from picking up an ally who attacked their squad when no bed will take them.
+- Spawned recreated town squads inside their home instead of on its roof, and placed residents of node-less houses inside (#4334).
+- Allowed allies through locked doors and gates open to them (#4252, #4332), and stopped work from resuming behind another's locked door (#4290).
+- Let bought slaves leave their pen (#4344) and moved player slaves to work and cages at their own speed setting (#4356).
+- Kept expired bar recruits while a player is nearby, and kept mercenaries permanently (#4258).
+- Left townspeople working in far buildings of their town (#4336).
+- Gave loaded saves fresh rolls for retryable chances (#4307).
+- Saved level editor edits over prior mod state and restored them in the next world (#4341).
+- Kept cleared stolen marks cleared after loading (#4331) and made stolen marks follow the robbed character's faction (#4310).
+- Let builders construct unreachable wall-top sites from the wall's foot (#4352) and gave snapped buildings their mount's floor (#4270).
+- Let workers operate outdoor machines from the ground regardless of height (#4289) and fetch wall-side items from their own room (#4272).
+- Let one-legged characters get out of bed on orders (#4313) and stopped training away from training dummies (#4293).
+- Made formation dragging follow the Command mouse binding and kept toggle-highlight active while its key is held (#4357).
+- Named the missing cost on locked technology buttons (#4256).
+
+### Interface, graphics, and performance
+
+- Showed the FSR 4 variant alongside the other upscaler options on the Display settings page.
+- Showed map outpost filters only when another faction can own outposts (#4277) and initialized newly shown skill bars at their current value (#4276).
+- Lit the ground inside the open Metal Warehouse as outdoors (#4221) and left blood drops instead of smears behind bleeding walkers (#4244).
+- Showed the actual parts of placed building ghosts (#4284) and clipped ghost outlines at the ground and water surface (#4295).
+- Let small building parts draw further with higher draw distances (#4308) and excluded landmark distance from Faithful draw distances (#4287).
+- Pre-built terrain and distant foliage pipelines before wide battle views, parallelized ragdoll physics and traced object gathering, and reduced tick and rendering overhead.
+
+### Modding
+
+- Added `ConstructionSystem.PlacePublicSites` for placing unowned public buildings inside NPC towns (#4324).
+- Exposed read-only `KenshiDataDir` on `ModContext` and `ModHostOptions` (#4326).
+- Added read-only `ModContext.AddTelemetryProvider` and bounded `ModHost.CollectTelemetryJson` aggregator (#4325).
+
 ## v0.57.0
 
 ### Clans progression and Hub
