@@ -17089,3 +17089,9 @@ msgstr "Contar grado"
 
 msgid "Man Counter"
 msgstr "Atender mostrador"
+
+msgid "Shop guard radius"
+msgstr "Radio de los guardias de tienda"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Alcance del combate y los primeros auxilios en metros. Los vendedores usan 1/3 y el resto del personal 2/3. Siempre incluye la tienda. 0 elimina el límite."

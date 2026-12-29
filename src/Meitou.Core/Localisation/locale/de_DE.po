@@ -17090,3 +17090,9 @@ msgstr "Qualität zählen"
 
 msgid "Man Counter"
 msgstr "Tresen besetzen"
+
+msgid "Shop guard radius"
+msgstr "Radius der Ladenwachen"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Reichweite für Kampf und Erste Hilfe in Metern. Händler erhalten 1/3, sonstiges Personal 2/3. Der Laden zählt immer dazu. 0 hebt die Grenze auf."

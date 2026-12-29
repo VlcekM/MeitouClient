@@ -766,6 +766,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
         _bosses.Step(world);
+        world.ResidentLeash.Refresh(world);
         _guards.Step(world);
         RefreshStates(world);
         if (world.Settings.Server is { } server)
@@ -778,6 +779,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         RefreshZones(world);
         long tZones = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepOverrides(world);
+        _vendors.RegisterShops(world);
 
         if (SimDiag)
         {

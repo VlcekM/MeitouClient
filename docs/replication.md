@@ -1744,6 +1744,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   (`ServerScaling.PvpZone`), where human factions harm each other without a war and start none.
 - `learnInPlace` reads blueprints and map items where they lie and keeps them from moving (`ReadBlueprint`, key 211; protocol 19;
   [Learn in place](game/loot-recovery.md#learn-in-place)).
+- `vendorLeash` (`--vendor-leash <metres>`, 0-500, default 30 in Clans, 0 in Co-op) limits [shop squad pursuit and aid](simulation.md#shop-pursuit-meitou-only).
 - `vendorRespawn` (`--vendor-respawn [hours]`, 0-2400, default 0 = off; bare flag or `true` = 12) gives a town shop a new vendor that many game hours after its own went ([vendor respawn](simulation.md#vendor-respawn-meitou-only));
   server only: clients see the new character.
 - `dailyRestock` (`--daily-restock`) restocks NPC traders at midnight each game day
@@ -1870,7 +1871,7 @@ page opens on the first bad one) and `ServerRules.Arguments` turns the set rules
 default). The keys older builds kept directly under `multiplayer` (`freezeOffline`, `noOfflineRaids`, `freeCamera`, `mutualWar`, `learnInPlace`,
 `interactionTime`, `motd`) are moved there the first time the window opens (`ServerRules.AdoptOlderSettings`).
 
-- **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `dailyRestock`,
+- **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
   `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
   `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, `outpostUpkeep` (0 by default in Co-op), [`logoutNearEnemies`](simulation.md#logging-off).
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,

@@ -754,7 +754,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         // would otherwise stand at the nearest spot for ever.
         if (!picked && PursuitSystem.PathImpossible(cold, target, now)) return false;
 
-        if (world.BossLeash.Refuses(cold, table.Next[a].Position, table.Next[t].Position)) return false;
+        if (world.ResidentLeash.Refuses(world, table.Next, cold, t)) return false;
 
         // No melee row runs on a target in deep water, nor row 4 for a fighter in it (SwimBarred).
         if (SwimBarred(cold, tc, picked || finder)) return false;

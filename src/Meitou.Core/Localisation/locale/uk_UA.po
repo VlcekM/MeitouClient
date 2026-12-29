@@ -17085,3 +17085,9 @@ msgstr "Враховувати клас"
 
 msgid "Man Counter"
 msgstr "Стати за прилавок"
+
+msgid "Shop guard radius"
+msgstr "Радіус дії охорони крамниці"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Радіус бою та надання першої допомоги в метрах. Для продавців він становить 1/3 від заданого, для решти працівників 2/3. Крамниця завжди входить до зони. 0 знімає обмеження."

@@ -485,7 +485,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             {
                 if (table.Cold(i) is not { Ai: { Squad: var squad } mind } cold || BoardOf(mind, squad) is not { } board) continue;
 
-                if (world.BossLeash.Returning(cold)) continue;
+                if (world.ResidentLeash.Returning(cold)) continue;
 
                 // Cheapest test first: most characters are not due this tick (a far character's step covers several ticks: due when its turn fell in
                 // them, as World.Turn; the think's turn is anchored at Tick + slot, the sweeps' at Tick - slot, so a slot's aggro look and its think

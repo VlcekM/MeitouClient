@@ -18,7 +18,7 @@ static class GameRelaunch
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
         "--screenshot", "--screenshot-after", "--screenshot-out", "--send-rate", "--bots", "--bot-order", "--transport", "--max-players",
         "--interaction-time", "--boss-attack-slots", "--raid-scaling", "--raid-budget", "--sparring-xp", "--logout-near-enemies",
-        "--admin-pause-key", "--boss-respawn", "--boss-leash",
+        "--admin-pause-key", "--boss-respawn", "--boss-leash", "--vendor-leash",
         "--boss-guards", "--boss-guard-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
         "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--dye-all-gear", "--max-houses-per-town", "--chat-local-radius",
         "--chat-translation", "--chat-translation-url", "--chat-translation-region",

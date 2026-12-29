@@ -17089,3 +17089,9 @@ msgstr "Compter la qualité"
 
 msgid "Man Counter"
 msgstr "Tenir le comptoir"
+
+msgid "Shop guard radius"
+msgstr "Rayon des gardes du magasin"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Portée des combats et des premiers soins en mètres. Les marchands disposent de 1/3 de ce rayon et les autres employés de 2/3. Le magasin est toujours inclus. 0 supprime la limite."

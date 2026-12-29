@@ -621,7 +621,7 @@ public sealed partial class FirstAidSystem
     /// </summary>
     static bool Skip(in MedicLook look, int s, CharacterCold other) => s == look.Slot || !look.World.Characters.Next[s].Alive
         || PursuitSystem.PathImpossible(look.Cold, look.World.Characters.IdOf(s), look.World.Tick) || other.Medical is not { Dead: false }
-        || other.Race is null;
+        || other.Race is null || look.World.ResidentLeash.RefusesPatient(look.World, look.Cold, s);
 
     /// <summary>
     /// The squared distance from the medic to a character.
@@ -1022,6 +1022,7 @@ public sealed partial class FirstAidSystem
                 continue;
 
             if (other.Faction != cold.Faction || race.IsRobot || !med.NeedsSplint(race, skill)) continue;
+            if (world.ResidentLeash.RefusesPatient(world, cold, s)) continue;
             if (!other.CarriedBy.IsNone && table.TryResolveNext(other.CarriedBy, out int c) && table.Cold(c) is { } carrier && EnemyOf(world, i, c))
                 continue;
 

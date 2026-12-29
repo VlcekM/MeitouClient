@@ -2632,7 +2632,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
             if (s == i || !table.Next[s].Alive || taken.Contains(s)) return;
             if (table.Cold(s) is not { } other || !RescueBody(other) || robotsOnly && other.Race is not { IsRobot: true }) return;
-            if (!Rescues(world, cold, other)) return;
+            if (!Rescues(world, cold, other) || world.ResidentLeash.RefusesPatient(world, cold, s)) return;
 
             best = s;
             best2 = d2;
@@ -2678,10 +2678,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     public static int LeaderToRescue(World world, int slot)
     {
         var table = world.Characters;
-        if (table.Cold(slot) is not { SquadId: >= 0, Carrying.IsNone: true }
-            || world.Squads.Find(table.Cold(slot)!.SquadId) is not { } squad)
+        if (table.Cold(slot) is not { SquadId: >= 0, Carrying.IsNone: true } cold || world.Squads.Find(cold.SquadId) is not { } squad)
             return -1;
+
         if (!table.TryResolveNext(squad.Leader, out int l) || l == slot || !table.Next[l].Alive) return -1;
+        if (world.ResidentLeash.RefusesPatient(world, cold, l)) return -1;
+
         return table.Cold(l) is { Medical.Dead: false, InSomething: Locks.HeldState.None } leader && CanBeLifted(leader) ? l : -1;
     }
 

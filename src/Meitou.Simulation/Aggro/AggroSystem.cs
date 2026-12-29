@@ -2853,6 +2853,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static float? Score(ref Scan s, int slot, CharacterCold c, float d2)
     {
         ref readonly var other = ref s.Table.Previous[slot];
+        if (s.Cold is { } npc && s.World.ResidentLeash.Refuses(s.World, s.Table.Previous, npc, slot, shopsOnly: true))
+            return null;
+
         var fight = s.Combat?.StateOf(new CharacterId(slot, other.Generation)) ?? CombatSlot.Fresh(other.Generation);
         if (s.Cold is { } chooser && (TargetScore.SparesSlave(chooser, c) || TargetScore.SparesAlly(s.Relations, chooser, c)))
             return null;

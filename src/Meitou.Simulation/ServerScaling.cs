@@ -143,6 +143,27 @@ public sealed record ServerScaling
     public bool LearnInPlace { get; init; }
 
     /// <summary>
+    /// Maximum shop guard pursuit distance in metres.
+    /// </summary>
+    public const float MaxVendorLeash = 500;
+
+    /// <summary>
+    /// Shop guard radius in metres when Clans uses the server default.
+    /// </summary>
+    public const int DefaultVendorLeash = 30;
+
+    /// <summary>
+    /// Explicit shop guard radius in metres. Zero disables the shop limits for the whole squad.
+    /// </summary>
+    public float? VendorLeash { get; init; }
+
+    /// <summary>
+    /// Shop guard radius in metres. Co-op keeps unrestricted pursuit unless explicitly enabled.
+    /// </summary>
+    public float VendorLeashFor(Player.PlayerMode mode) =>
+        VendorLeash ?? (mode == Player.PlayerMode.FreeClans ? DefaultVendorLeash : 0);
+
+    /// <summary>
     /// Whether vendor respawn is enabled (<see cref="VendorRespawnHours"/> greater than 0). Setting <c>true</c> uses
     /// <see cref="Population.ShopVendorRespawn.GoneHours"/>.
     /// </summary>

@@ -17081,3 +17081,9 @@ msgstr "집계 등급"
 
 msgid "Man Counter"
 msgstr "카운터 지키기"
+
+msgid "Shop guard radius"
+msgstr "상점 경비병의 활동 반경"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "전투와 응급처치 범위(미터)입니다. 상인은 이 범위의 1/3, 다른 직원은 2/3까지 이동합니다. 상점 내부는 항상 포함됩니다. 0으로 설정하면 제한이 없습니다."

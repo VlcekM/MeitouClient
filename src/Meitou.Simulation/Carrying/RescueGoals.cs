@@ -328,7 +328,8 @@ internal sealed class RescueGoals : IRoundLook<RescueGoals.Proposal>
         var table = world.Characters;
         if (table.Next[slot].Task != (byte)CharacterTask.PickUp || table.Cold(slot)!.CarryTarget != act.Body) return true;
 
-        return !table.TryResolveNext(act.Body, out int b) || table.Cold(b) is not { Medical.Dead: false };
+        return !table.TryResolveNext(act.Body, out int b) || table.Cold(b) is not { Medical.Dead: false }
+            || world.ResidentLeash.RefusesPatient(world, table.Cold(slot)!, b);
     }
 
     /// <summary>
@@ -347,6 +348,8 @@ internal sealed class RescueGoals : IRoundLook<RescueGoals.Proposal>
         if (PlanTargetOf(plan) is not { Character: { } body } target || !table.TryResolveNext(body, out int b)) return false;
         if (table.Cold(b) is not { Medical.Dead: false } victim || !CarrySystem.CanBeLifted(victim) || CarrySystem.Lifting(table).Contains(b))
             return false;
+
+        if (world.ResidentLeash.RefusesPatient(world, table.Cold(ask.Slot)!, b)) return false;
         if (!carry.BeginPickUp(world, ask.Slot, body, CharacterTask.Idle, source: TaskSource.Goal, row: ask.Type)) return false;
 
         _acting[ask.Slot] = new ActOut(ask.Id, ask.Type, body, target.Position);

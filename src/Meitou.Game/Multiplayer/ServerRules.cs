@@ -240,6 +240,10 @@ static class ServerRules
         Hours("--vendor-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Vendor respawn"),
             Loc.Mark("A town shop whose vendor is dead, caged or carried off for this many game hours gets a new one (0: never)."))
             with { Category = ServerRuleCategory.World, BaseGame = "0" },
+        Number("--vendor-leash", ServerRuleScope.Both, 0, ServerScaling.MaxVendorLeash,
+            ServerScaling.DefaultVendorLeash.ToString(CultureInfo.InvariantCulture), Loc.Mark("Shop guard radius"),
+            Loc.Mark("Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."))
+            with { CoopDefault = "0", BaseGame = "0", Category = ServerRuleCategory.Combat },
         Switch("--daily-restock", ServerRuleScope.Both, Loc.Mark("Daily restock"),
             Loc.Mark("Traders restock at midnight each game day.")) with { Category = ServerRuleCategory.Economy, BaseGame = "" },
         Number("--boss-attack-slots", ServerRuleScope.Both, 0, Simulation.Combat.CombatSystem.MaxAttackSlots, "1", Loc.Mark("Attackers per boss"),

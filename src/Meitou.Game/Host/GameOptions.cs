@@ -256,6 +256,11 @@ sealed class GameOptions
     public float BossRespawn { get; set; }
 
     /// <summary>
+    /// Shop guard radius in metres, or null to follow the server mode.
+    /// </summary>
+    public float? VendorLeash { get; set; }
+
+    /// <summary>
     /// Server pursuit radius in metres for bosses and guards at home, or null to follow the server mode (500 in Clans, 0 in Co-op). Zero disables.
     /// </summary>
     public float? BossLeash { get; set; }
@@ -1230,6 +1235,7 @@ sealed class GameOptions
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
           --boss-regear <hours>      with --server: a looted or partially looted unique boss re-gears emptied slots after that many game hours unless kidnapped (default 72, 0: never)
+          --vendor-leash <metres>   with --server: shop squad radius, 0-500 (Clans 30, Co-op 0, 0 disables)
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
@@ -1784,6 +1790,12 @@ sealed class GameOptions
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
+            case "--vendor-leash":
+                g.VendorLeash = float.Parse(Next(), CultureInfo.InvariantCulture);
+                if (g.VendorLeash is >= 0 and <= Simulation.ServerScaling.MaxVendorLeash) break;
+
+                throw new ArgumentException("--vendor-leash must be from 0 to 500");
+
             case "--boss-leash":
                 g.BossLeash = float.Parse(Next(), CultureInfo.InvariantCulture);
                 if (g.BossLeash is >= 0 and <= Simulation.ServerScaling.MaxBossLeash) break;
@@ -2418,6 +2430,7 @@ sealed class GameOptions
             NoTakeovers = NoTakeovers,
             NpcRelationsChange = NpcRelationsChange,
             NoBossAssassination = NoBossAssassination,
+            VendorLeash = VendorLeash,
             BossLeashOverride = BossLeash,
             BossGuardFactor = BossGuards,
             BossGuardRespawnHours = BossGuardRespawn,

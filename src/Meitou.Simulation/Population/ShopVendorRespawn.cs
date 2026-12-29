@@ -147,6 +147,24 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
         squad is { Town: >= 0, HomeBuilding: not null, Dead: false, ShopOwner: null, Faction: >= 0 } && !data.IsPlayerFaction(world, squad.Faction);
 
     /// <summary>
+    /// Reuse the resident vendor posts even when replacement is disabled. A service offered incidentally at a non-shop does not bind its squad.
+    /// </summary>
+    internal void RegisterShops(World world)
+    {
+        float radius = (world.Settings.Server?.VendorLeashFor(world.Players.Mode) ?? 0) * 10;
+        if (radius <= 0 || world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return;
+
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.MovedOut || !Watched(world, squad)) continue;
+
+            bool shop = squad.Shop is not null || squad.HomeBuilding is { IsShop: true } or { IsBar: true };
+            var posts = WatchedPosts(talk, squad.TemplateId, stockedOnly: !shop);
+            if (posts.Count > 0) world.ResidentLeash.RegisterShop(squad, radius, posts);
+        }
+    }
+
+    /// <summary>
     /// Whether a member of the squad stands at a vendor post (<see cref="IsVendor"/>) and is there: alive, not held in a cage and not carried off by
     /// a stranger (<see cref="PopulationSystem.CarriedAway"/>). Knocked out at home is on duty.
     /// </summary>
@@ -171,7 +189,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// <summary>
     /// Whether a character is one of the squad's vendors: an NPC of a vendor post's record that was not replaced.
     /// </summary>
-    static bool IsVendor(CharacterCold cold, IReadOnlyList<VendorPost> posts)
+    internal static bool IsVendor(CharacterCold cold, IReadOnlyList<VendorPost> posts)
     {
         if (cold.IsPlayer || cold.FormerVendor) return false;
 
@@ -241,23 +259,26 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// <summary>
     /// The posts watched of each squad template, as <see cref="WatchedPosts"/> found them.
     /// </summary>
-    readonly Dictionary<string, IReadOnlyList<VendorPost>> _watched = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (bool Stocked, IReadOnlyList<VendorPost> Posts)> _watched = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The posts the respawn keeps filled for a squad template: its vendors (<see cref="PostsOf"/>) when it keeps a shop
     /// (<see cref="SquadTemplate.HasShop"/>), else whoever sells or buys slaves, sells animals or changes looks
     /// (<see cref="Dialogue.DialogueSystem.WouldServe"/>), which needs no stock. Empty for a template with neither (a bank).
     /// </summary>
-    IReadOnlyList<VendorPost> WatchedPosts(Dialogue.DialogueSystem talk, string templateId)
+    IReadOnlyList<VendorPost> WatchedPosts(Dialogue.DialogueSystem talk, string templateId, bool stockedOnly = false)
     {
-        if (_watched.TryGetValue(templateId, out var known)) return known;
+        if (!_watched.TryGetValue(templateId, out var known))
+        {
+            var template = TradeSystem.TemplateRecord(data, templateId);
+            bool stocked = template is { HasShop: true };
+            var posts = stocked ? PostsOf(talk, templateId) : [];
+            if (posts.Count == 0 && template is not null) posts = PlannedPosts(template, talk.WouldServe);
 
-        var template = TradeSystem.TemplateRecord(data, templateId);
-        var posts = template is { HasShop: true } ? PostsOf(talk, templateId) : [];
-        if (posts.Count == 0 && template is not null) posts = PlannedPosts(template, talk.WouldServe);
+            _watched[templateId] = known = (stocked, posts);
+        }
 
-        _watched[templateId] = posts;
-        return posts;
+        return stockedOnly && !known.Stocked ? [] : known.Posts;
     }
 
     /// <summary>

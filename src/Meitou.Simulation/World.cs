@@ -943,9 +943,9 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool NoBossAssassination => Settings.Server?.NoBossAssassination == true;
     /// <summary>
-    /// Pursuit limits for resident bosses and their guards, refreshed with the population.
+    /// Pursuit limits for shops, resident bosses and their guards, refreshed with the population.
     /// </summary>
-    internal BossLeash BossLeash { get; } = new();
+    internal ResidentLeash ResidentLeash { get; } = new();
 
     /// <summary>
     /// The server's boss guards factor (<c>--boss-guards</c>, Meitou; docs/simulation.md "Boss guards"): what a living boss's guards at home are

@@ -3860,6 +3860,23 @@ units at their coins and the rest at the market. A deal mixing the two lands its
 reported to trade observers as two sales. Closing or replacing the trade voids every receipt, moved items' too. Receipts are in the state hash but not saved, so a save made
 mid-trade reloads without them, with a different hash.
 
+### Shop pursuit (Meitou only)
+
+**Observed** in `ResidentLeash` and `ShopVendorRespawn.RegisterShops`. The server's `vendorLeash` limits combat, first aid and rescue pickups
+for resident NPC shop squads, independently of [vendor respawn](#vendor-respawn-meitou-only). A stocked shop template qualifies, as does a
+service vendor in a shop or bar. Town guards in other squads, roaming traders and player shops are unaffected.
+
+The radius is horizontal from the home building's origin. [Vendor posts](#vendor-respawn-meitou-only) get one third, guards (military,
+law enforcement or a role with guard duty or Attacking trouble makers) the full radius and other staff two thirds. At the Clans default
+of 30 metres this gives 10, 30 and 20 metres respectively. Every interior floor counts. Shop limits take precedence over a boss assignment.
+
+Both the resident and the target must be in bounds. A chase or treatment that crosses the boundary ends and the resident returns home
+by the [boss pursuit](#boss-pursuit-meitou-only) rule, resuming normal duties once inside or near home. Self-treatment remains available.
+
+**Verified** in a local Clans game at The Hub (Wanderer, no mods, default radius). With NPC control, ordered the Barman and two Ninja Guards
+to attack a retreating Dust Bandit. At 24 m from the bar only the guards engaged. Both broke off as the bandit passed 30 m and walked back.
+All three refused at 42 m and engaged a bandit at 8 m. Distances and combat states from the control channel's `world` command.
+
 ### Vendor respawn (Meitou only)
 
 A dedicated server's rule, off by default (`--vendor-respawn [hours]`, 0-2400, bare flag or `"vendorRespawn": true` = 12 game hours in [`meitou.server.json`](dedicated-server.md#server-config);
@@ -4067,7 +4084,7 @@ after the unique states are refreshed):
 
 ### Boss pursuit (Meitou only)
 
-**Observed** in `BossLeash`. Servers limit [bosses and guards](#boss-guards-meitou-only) to a horizontal pursuit radius around the boss's home
+**Observed** in `ResidentLeash`. Servers limit [bosses and guards](#boss-guards-meitou-only) to a horizontal pursuit radius around the boss's home
 building (`--boss-leash <metres>`, `bossLeash`, default 500, range 0-500). Zero restores unrestricted pursuit. Guard boosts are independent.
 A pursuing squad still in the world keeps its boundary when the town unloads. Roaming squads and player characters have no limit.
 

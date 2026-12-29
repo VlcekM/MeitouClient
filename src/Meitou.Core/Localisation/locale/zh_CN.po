@@ -17879,3 +17879,9 @@ msgstr "计入品级"
 
 msgid "Man Counter"
 msgstr "看守柜台"
+
+msgid "Shop guard radius"
+msgstr "商店守卫活动半径"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "战斗和急救范围（米）。店主的活动半径为设定值的三分之一，其他店员为三分之二。店内始终在范围内。设为 0 则不限制。"

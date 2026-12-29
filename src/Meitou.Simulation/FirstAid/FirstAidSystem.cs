@@ -537,6 +537,12 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
                 continue;
             }
 
+            if (world.ResidentLeash.RecallMedic(world, cold, t))
+            {
+                End(world, i);
+                continue;
+            }
+
             if (ArmsOut(world, i, cold)) continue;
             if (OwnLegsStepEnds(world, cold, i, t) || GoalPatientLost(world, i, cold))
             {
