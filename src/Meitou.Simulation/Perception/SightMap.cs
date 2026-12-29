@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.World;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
@@ -389,8 +390,9 @@ public sealed class SightMap
     void LampCells(int lamp, bool add)
     {
         var l = _lamps[lamp].Light;
-        for (int x = CellOf(l.Position.X - l.Radius); x <= CellOf(l.Position.X + l.Radius); x++)
-            for (int z = CellOf(l.Position.Z - l.Radius); z <= CellOf(l.Position.Z + l.Radius); z++)
+        float reach = l.Reach;
+        for (int x = CellOf(l.Position.X - reach); x <= CellOf(l.Position.X + reach); x++)
+            for (int z = CellOf(l.Position.Z - reach); z <= CellOf(l.Position.Z + reach); z++)
                 Toggle(_lampCells, (x, z), lamp, add);
     }
 
@@ -454,6 +456,7 @@ public sealed class SightMap
         _machines = world.Machines;
         _world = world;
         _relations = world.SystemOf<AggroSystem>()?.Relations;
+        _combat = world.SystemOf<CombatSystem>();
         _count = world.Characters.HighWater;
         if (_place.Length < _count) Grow();
 
@@ -774,6 +777,11 @@ public sealed class SightMap
     /// The relations <see cref="Contests"/> reads for treaties and coalitions between human factions (the aggro system's), null without them.
     /// </summary>
     FactionRelations? _relations;
+
+    /// <summary>
+    /// The turrets, whose lamps shine where their guns point (<see cref="CombatSystem.TurretTurn"/>); set at each update.
+    /// </summary>
+    CombatSystem? _combat;
     /// <summary>
     /// Each character's sight-cone forward: its drawn facing (<see cref="CharacterAnimation.DrawYaw"/>), else its facing.
     /// </summary>
@@ -923,14 +931,23 @@ public sealed class SightMap
         if (!Powered(lamp) || l.Interior != inside) return 0;
         // The original also matches the light's floor when both are inside; a lamp of another building's interior is taken as on another floor.
         if (inside && (room != _place[slot] || lampFloor != floor)) return 0;
-        float d2 = Vector3.DistanceSquared(l.Position, at), r2 = l.Radius * l.Radius;
+        // A lamp on a turret's gun shines where the gun points: the original's sampler reads the light node's place and direction as they are now
+        // (FUN_140a08da0, getDerivedPosition and getDerivedDirection, Verified).
+        var (source, direction) = (l.Position, l.Direction);
+        if (l.Joints is { } joints && _combat is { } combat)
+        {
+            var turn = combat.TurretTurn(l.PlacementId, joints);
+            (source, direction) = (Vector3.Transform(source, turn), Vector3.TransformNormal(direction, turn));
+        }
+
+        float d2 = Vector3.DistanceSquared(source, at), r2 = l.Radius * l.Radius;
         if (d2 > r2) return 0;
         float f = 1 - d2 / r2;
         if (l.Type == WorldLightType.Spot)
         {
-            var to = at - l.Position;
+            var to = at - source;
             float len = to.Length();
-            float cos = len > 1e-4f ? Vector3.Dot(to / len, l.Direction) : 1;
+            float cos = len > 1e-4f ? Vector3.Dot(to / len, direction) : 1;
             float cosOuter = StrictMathF.Cos(l.OuterAngle * 0.5f), cosInner = StrictMathF.Cos(l.InnerAngle * 0.5f);
             f *= Math.Clamp(cosInner != cosOuter ? (cos - cosOuter) / (cosInner - cosOuter) : cos >= cosOuter ? 1 : 0, 0, 1);
         }
@@ -1138,8 +1155,9 @@ public sealed class SightMap
                 var l = room >= 0 ? placed with { Interior = true, Floor = site.Floor } : placed;
                 int lamp = _siteLamps.Count;
                 _siteLamps.Add(new Lamp(l, room, l.Floor, false, Clocked(_source!, l), site.Id));
-                for (int x = CellOf(l.Position.X - l.Radius); x <= CellOf(l.Position.X + l.Radius); x++)
-                    for (int z = CellOf(l.Position.Z - l.Radius); z <= CellOf(l.Position.Z + l.Radius); z++)
+                float reach = l.Reach;
+                for (int x = CellOf(l.Position.X - reach); x <= CellOf(l.Position.X + reach); x++)
+                    for (int z = CellOf(l.Position.Z - reach); z <= CellOf(l.Position.Z + reach); z++)
                         Into(_siteCells, (x, z), lamp);
             }
         }

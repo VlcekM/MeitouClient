@@ -422,7 +422,17 @@ sealed unsafe class LampTiles : IDisposable
     /// its first fill (so <c>lampTileVisibility</c> holds it occluded instead of flashing unshadowed through walls), and <c>(0, 0)</c> past range.
     /// </summary>
     static Vector2 EntryTile(Entry e) =>
-        e.Ready ? new Vector2(Packed(e.X, e.Y), e.Oct ? -e.Size : e.Size) : e.Wanted > 0 ? new Vector2(0, -0.5f) : default;
+        e.Ready ? new Vector2(Packed(e.X, e.Y), e.Oct ? -e.Size : e.Size) : e.Wanted > 0 ? new Vector2(0, WaitingSide) : default;
+
+    /// <summary>
+    /// The side of the placement of a tile that waits for its first fill.
+    /// </summary>
+    const float WaitingSide = -0.5f;
+
+    /// <summary>
+    /// Whether <paramref name="tile"/> (<see cref="Place"/>, <see cref="TileOf"/>) waits for its first fill.
+    /// </summary>
+    public static bool Waits(Vector2 tile) => tile.Y == WaitingSide;
 
     /// <summary>
     /// A carried lamp's tile: one of the slots traced whole this frame, first come (none past <see cref="MovingRange"/> or the slots).

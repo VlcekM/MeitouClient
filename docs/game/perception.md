@@ -56,6 +56,8 @@ relations: [factions](factions-squads-towns.md). Simulation senses/leash remain 
   **Verified**): a building with an interior object (`+0x1f0`, made by `FUN_140551b20` when the BUILDING lists an `interior`) gives
   each light its part's `building floor`; one without (furniture, lamps) gives every light its own floor (`getFloor`, `+0xa4`).
   Meitou: an interior layout's furniture without `interior` takes the floor of the spot it stands on (`WorldLight.FloorAnchor`).
+  The sampler reads a light's derived position and direction, so a turret's lamp lights where its gun points ([lights](../formats/lights.md#lights-on-turning-parts)); Meitou takes them from the
+  turret's angles (`CombatSystem.TurretTurn`).
 The request byte `+0xdc` is raised by the sight test `FUN_140852f70`:104-112 on looker and target (the target's value is read before the flag is set, so the first test after a quiet period sees bare daylight) and by the stat multiplier `FUN_1406457e0`:190 (**Verified**). Meitou (`SightMap.SampleLight`, `Light` / `PeekLight`): the same rule with a per-slot request flag that the workers only ever set (`Range` and the stat multiplier read through `Light`, the HUD and the query bound through `PeekLight`) and the serial update consumes, so the outcome does not depend on the order of the parallel tests.
 
 Meitou (`SightMap`): every sight test (aggro, dialogue sightings, crime witnesses, bounty spotting, slave catching, loot witnesses) uses these

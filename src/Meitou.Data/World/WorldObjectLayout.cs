@@ -148,7 +148,16 @@ public sealed record PlacedMesh(
 /// placement times, from its innermost joint out to the outermost, a turn about that joint's pivot and axis by the joint's angle (<c>TurretRig</c>'s
 /// angles; a rotor's angle less its start).
 /// </summary>
-public readonly record struct TurnJoint(string PartId, Vector3 Pivot, Vector3 Axis, bool Yaw, RotorSpec? Rotor = null);
+public readonly record struct TurnJoint(string PartId, Vector3 Pivot, Vector3 Axis, bool Yaw, RotorSpec? Rotor = null)
+{
+    /// <summary>
+    /// The one way to turn what hangs from the joint: the world transform of a turn by <paramref name="angle"/> radians about its pivot and axis,
+    /// the same on every machine (<see cref="SimRotation"/>), as the simulation uses it too.
+    /// </summary>
+    public Matrix4x4 TurnBy(float angle) =>
+        Matrix4x4.CreateTranslation(-Pivot) * Matrix4x4.CreateFromQuaternion(SimRotation.AroundAxis(Axis, angle))
+            * Matrix4x4.CreateTranslation(Pivot);
+}
 
 /// <summary>
 /// A LIGHT instance of a placed building (docs/formats/lights.md); <see cref="WorldLights"/> turns it into a <see cref="WorldLight"/>.
@@ -177,6 +186,12 @@ public sealed record PlacedLight(
     /// of the campfire, the cooking pit and the torches; of no electric lamp.
     /// </summary>
     public bool OpenFire { get; init; }
+
+    /// <summary>
+    /// The joints the light turns about, outermost first: those of the part that holds it and of the parts above (<see cref="PlacedMesh.Joints"/>),
+    /// a turret's lamp on its gun (docs/formats/lights.md "Lights on turning parts"); null for a light that stands still.
+    /// </summary>
+    public IReadOnlyList<TurnJoint>? Joints { get; init; }
 }
 
 /// <summary>
@@ -805,7 +820,7 @@ public static class WorldObjectLayout
         }
 
         // The building's own instances once, with its parts.
-        if (list == "parts") AddInstances(a, holder, parentNode);
+        if (list == "parts") AddInstances(a, holder, parentNode, joints);
     }
 
     /// <summary>
@@ -1015,9 +1030,10 @@ public static class WorldObjectLayout
     /// A record's instances after its parts, with the rolls the game draws for them: two per LIGHT (its brightness variance, then a second draw of
     /// the same range kept by the light's owner; docs/formats/lights.md), one per node BUILDING (its handle), none per EFFECT. LIGHT and EFFECT
     /// instances are added to <see cref="Assembly.Lights"/> and <see cref="Assembly.Effects"/> when set; <paramref name="holderNode"/> is the
-    /// holder's scene node (its part's node, or the building's when the holder is the building or made no entity).
+    /// holder's scene node (its part's node, or the building's when the holder is the building or made no entity) and <paramref name="joints"/> the
+    /// joints it turns about.
     /// </summary>
-    static void AddInstances(Assembly a, GameRecord holder, Matrix4x4 holderNode)
+    static void AddInstances(Assembly a, GameRecord holder, Matrix4x4 holderNode, IReadOnlyList<TurnJoint>? joints)
     {
         // The game walks the instances in id order (a std::map).
         foreach (var instance in holder.Instances.Values.Where(i => !i.IsCleared).OrderBy(i => i.Id, StringComparer.Ordinal))
@@ -1029,7 +1045,7 @@ public static class WorldObjectLayout
                 float halfVariance = target.GetFloat("variance") * 0.5f;
                 float power = target.GetFloat("brightness", 1) + a.Random.NextFloat(-halfVariance, halfVariance);
                 a.Random.Next();
-                a.Lights?.Add(PlaceLight(a, holder, holderNode, instance, target, power));
+                a.Lights?.Add(PlaceLight(a, holder, holderNode, instance, target, power) with { Joints = joints });
             }
             else if (target.Type == FcsRecordType.Effect)
             {

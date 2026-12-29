@@ -379,6 +379,7 @@ simulation's `TurretRig` angles from `MannedTurret.Angles`, interpolated between
 angle. **Verified** by a probe over every turret building of the install (random yaw, position and angles): the posed part's origin and its Z and Y directions equal the
 simulation's `TurretRig.Derived` (30 of 30 parts). Only simulated turrets (the combat system) turn; the
 viewer never does. Parts that are not joints (the six-barrel add-on, the lamp) ride on their joint.
+A light on a turning part turns with it (`WorldLamps`, `PlacedLight.Joints`, [lights](formats/lights.md#lights-on-turning-parts)).
 
 ## Rotating parts
 
