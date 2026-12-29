@@ -43,8 +43,7 @@ public sealed partial class FirstAidSystem
     [ThreadStatic]
     static List<int>? s_patientCandidates;
     /// <summary>
-    /// Finds the slots the grid's snapshot cannot place (<see cref="Unplaced"/>) on the workers: the full table's scan costs 100 us at 12,000
-    /// characters, and a medic's finder runs it for each look.
+    /// Finds the slots a server's grid snapshot cannot place (<see cref="Unplaced"/>) on the workers.
     /// </summary>
     readonly SlotFinder _unplaced = new();
     /// <summary>
@@ -69,7 +68,7 @@ public sealed partial class FirstAidSystem
     readonly HashSet<int> _sweepCageFactions = [];
 
     /// <summary>
-    /// Every character's organic and robot need (AidNeed) by slot * 2 + robot, and the slots with either above 0 in slot order.
+    /// Every character's organic and robot need by slot * 2 + robot. In a read-only goal round fighters score zero throughout.
     /// </summary>
     float[] _sweepNeeds = [];
     /// <summary>
@@ -78,14 +77,24 @@ public sealed partial class FirstAidSystem
     readonly List<int> _sweepNeedy = [];
 
     /// <summary>
-    /// Positions for the read-only server goal pass. Serial treatment can move patients and uses the full list.
+    /// The round's needy prisoners and possible owned slaves, in slot order. Only these can score without a kit (<see cref="KitNeed"/>).
+    /// </summary>
+    readonly List<int> _withoutKit = [];
+
+    /// <summary>
+    /// Below this count scan a patient list directly instead of querying the grid.
+    /// </summary>
+    const int GridFrom = 64;
+
+    /// <summary>
+    /// Positions for the read-only goal round. Serial treatment can move patients and uses the full list.
     /// </summary>
     readonly SpatialGrid _patients = new(AggroSystem.OutdoorSight);
 
     /// <summary>
-    /// True only when this sweep indexed enough patients to justify querying cells.
+    /// Whether this sweep can index the patients. Only a read-only round keeps positions, combat and captivity fixed.
     /// </summary>
-    bool _indexed;
+    bool _readOnlySweep;
 
     /// <summary>
     /// The slots one job of the needs pass works out.
@@ -107,12 +116,12 @@ public sealed partial class FirstAidSystem
         var table = world.Characters;
         if (_sweepNeeds.Length < table.HighWater * 2) _sweepNeeds = new float[table.HighWater * 2];
 
+        _readOnlySweep = spatial;
         _sweepWorld = world;
         world.ParallelFor((table.HighWater + NeedSlotsPerJob - 1) / NeedSlotsPerJob, World.ParallelFromJobs, NeedsJob);
         _sweepWorld = null;
-        ListNeedy(table.HighWater);
-        _indexed = spatial && _sweepNeedy.Count >= 64;
-        if (_indexed) _patients.BuildCurrent(table, _sweepNeedy);
+        ListNeedy(table);
+        if (UseGrid) _patients.BuildCurrent(table, _sweepNeedy);
 
         _sweepCageFactions.Clear();
         foreach (var cage in world.Fixtures.Cages) _sweepCageFactions.Add(cage.Owner);
@@ -130,20 +139,31 @@ public sealed partial class FirstAidSystem
         for (int s = j * NeedSlotsPerJob; s < end; s++)
         {
             float organic = 0, robot = 0;
-            if (next[s].Alive && table.Cold(s) is { } c) (organic, robot) = AidNeeds(c);
+            if (next[s].Alive && table.Cold(s) is { } c && (!_readOnlySweep || !c.InCombat))
+                (organic, robot) = AidNeeds(c);
+
             (_sweepNeeds[s * 2], _sweepNeeds[s * 2 + 1]) = (organic, robot);
         }
     }
 
     /// <summary>
+    /// Whether this sweep has enough patients and fixed positions to query them by cell.
+    /// </summary>
+    bool UseGrid => _readOnlySweep && _sweepNeedy.Count >= GridFrom;
+
+    /// <summary>
     /// Lists the slots with a need above 0, in slot order, from the needs pass.
     /// </summary>
-    void ListNeedy(int highWater)
+    void ListNeedy(CharacterTable table)
     {
         _sweepNeedy.Clear();
-        for (int s = 0; s < highWater; s++)
+        _withoutKit.Clear();
+        for (int s = 0; s < table.HighWater; s++)
         {
-            if (_sweepNeeds[s * 2] > 0 || _sweepNeeds[s * 2 + 1] > 0) _sweepNeedy.Add(s);
+            if (!(_sweepNeeds[s * 2] > 0 || _sweepNeeds[s * 2 + 1] > 0)) continue;
+
+            _sweepNeedy.Add(s);
+            if (_readOnlySweep && table.Cold(s) is { IsImprisoned: true } or { SlaveOwner: >= 0 }) _withoutKit.Add(s);
         }
     }
 
@@ -331,12 +351,24 @@ public sealed partial class FirstAidSystem
     float Need(World world, int medicSlot, int patientSlot, bool organicKit, bool robotKit)
     {
         CharacterCold medic = world.Characters.Cold(medicSlot)!, patient = world.Characters.Cold(patientSlot)!;
+
+        return WeightNeed(world, medicSlot, patientSlot, KitNeed(medic, patientSlot, patient, organicKit, robotKit));
+    }
+
+    /// <summary>
+    /// Applies the combat and faction weights to a kit need. The first two passes already checked the alliance.
+    /// </summary>
+    float WeightNeed(World world, int medicSlot, int patientSlot, float need, bool? allied = null)
+    {
+        var medic = world.Characters.Cold(medicSlot)!;
+        var patient = world.Characters.Cold(patientSlot)!;
         if (patient.InCombat) return 0;
-        float need = KitNeed(medic, patientSlot, patient, organicKit, robotKit);
+
         if (medic.Faction != patient.Faction)
         {
-            float factor = Allied(world, medicSlot, patientSlot) ? 0.8f : Relations is { } r && r.Contains(medic.Faction)
-                    && r.Contains(patient.Faction) ? r.Get(medic.Faction, patient.Faction) * 0.01f : 0;
+            float factor = (allied ?? Allied(world, medicSlot, patientSlot)) ? 0.8f
+                : Relations is { } r && r.Contains(medic.Faction) && r.Contains(patient.Faction) ? r.Get(medic.Faction, patient.Faction) * 0.01f
+                : 0;
             need *= MathF.Max(factor, TakenWeight);
         }
 
@@ -344,24 +376,19 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
-    /// <see cref="Need"/> before the fight test and the faction factor (at least 0.05, so it never turns a need to 0): the passes test it before the
-    /// relation tests, which cost far more and drop nobody that a need of 0 would keep. A sweep reads each patient's two needs once.
+    /// <see cref="Need"/> before the fight test and the faction factor. The passes test it before the expensive relation tests.
+    /// A sweep reads each patient's two needs once. Outside a sweep the two scores still share one walk of the body.
     /// </summary>
     float KitNeed(CharacterCold medic, int patientSlot, CharacterCold patient, bool organicKit, bool robotKit)
     {
-        bool kitless = !medic.IsPlayer && (patient.IsImprisoned || OwnedChained(medic, patient));
-        float need = 0;
-        if (kitless || organicKit) need += SweepNeed(patientSlot, patient, false);
-        if (kitless || robotKit) need += SweepNeed(patientSlot, patient, true);
-        return need;
-    }
+        if (!medic.IsPlayer && (patient.IsImprisoned || OwnedChained(medic, patient))) organicKit = robotKit = true;
+        if (!organicKit && !robotKit) return 0;
 
-    /// <summary>
-    /// A character's need for the kit: the sweep's when a sweep is running, else worked out.
-    /// </summary>
-    float SweepNeed(int slot, CharacterCold patient, bool robotKit)
-    {
-        return _sweeping ? _sweepNeeds[slot * 2 + (robotKit ? 1 : 0)] : AidNeed(patient, robotKit);
+        var (organic, robot) = _sweeping
+            ? (_sweepNeeds[patientSlot * 2], _sweepNeeds[patientSlot * 2 + 1])
+            : AidNeeds(patient);
+
+        return (organicKit ? organic : 0) + (robotKit ? robot : 0);
     }
 
     /// <summary>
@@ -444,6 +471,7 @@ public sealed partial class FirstAidSystem
         if (!MayLook(world, cold, ordered)) return (-1, 0);
 
         bool organic = HoldsKit(cold, ItemInfo.FirstAidKitFunction), robotic = HoldsKit(cold, ItemInfo.RobotKitFunction);
+        if (cold.IsPlayer && !organic && !robotic) return (-1, 0);
         if (cold.Medical!.PlayingDead) return Itself(world, i, cold, robotics, organic, robotic);
 
         var options = SquadAiRules.For(world, cold);
@@ -458,7 +486,8 @@ public sealed partial class FirstAidSystem
         // the range gate first in both passes: it is the cheapest test and drops nearly every character of the big save before the path, ally and
         // enemy tests
         var origin = next[i].Position;
-        var look = new MedicLook(world, i, cold, organic, robotic, robotics, origin, range2, Candidates(world, i, origin, range));
+        var candidates = Candidates(world, i, origin, range, organic || robotic);
+        var look = new MedicLook(world, i, cold, organic, robotic, robotics, origin, range2, candidates);
         int best = -1;
         float bestScore = 0;
 
@@ -532,29 +561,38 @@ public sealed partial class FirstAidSystem
     /// <summary>
     /// The characters the passes test: the sweep's needy, else the grid's near ones (with those it cannot place), else every slot.
     /// </summary>
-    List<int> Candidates(World world, int i, Vector3 origin, float range)
+    List<int> Candidates(World world, int i, Vector3 origin, float range, bool hasKit)
     {
-        if (!_sweeping) return Nearby(world, i, origin, range);
-        if (!_indexed) return _sweepNeedy;
+        if (!_sweeping) return Nearby(world, i, origin, range, includeFighters: false);
+        if (_readOnlySweep && !hasKit && _withoutKit.Count < GridFrom) return _withoutKit;
+        if (!UseGrid) return _sweepNeedy;
 
+        // The grid holds this round's positions. Every pass rejects patients beyond the same radius in 3D.
         var candidates = s_patientCandidates ??= [];
         candidates.Clear();
         var local = new CandidateCollector(candidates);
-        _patients.Query(origin.X, origin.Z, MathF.Abs(range), ref local, CandidateCollector.Add);
+        _patients.QueryWithin(origin.X, origin.Z, MathF.Abs(range), ref local, CandidateCollector.Add);
         candidates.Sort();
         return candidates;
     }
 
     /// <summary>
-    /// The characters that may stand within <paramref name="range"/> of the medic at <paramref name="origin"/>, ascending: the grid's near ones with
-    /// those it cannot place, else every slot. The list is the thread's own, valid until the next call.
+    /// The characters that may stand within <paramref name="range"/> of the medic at <paramref name="origin"/>, ascending. The list is the
+    /// thread's own, valid until the next call. The splint finder alone takes fighters.
     /// </summary>
-    List<int> Nearby(World world, int i, Vector3 origin, float range)
+    List<int> Nearby(World world, int i, Vector3 origin, float range, bool includeFighters)
     {
         var table = world.Characters;
         var previous = table.Previous;
         var candidates = s_patientCandidates ??= [];
         candidates.Clear();
+
+        // Keep the grid's original cell bounds for a modded vision multiplier that gives an invalid radius.
+        if (world.Settings.Server is null && range >= 0 && float.IsFinite(range))
+        {
+            CollectNearby(table, origin, range * range, includeFighters, candidates);
+            return candidates;
+        }
 
         // The grid is last tick's snapshot: a medic that spawned or jumped since (a teleport into a cage) is searched by the full scan.
         bool useGrid = previous[i].Alive && (previous[i].Position - origin).LengthSquared() <= PatientGridJump * PatientGridJump;
@@ -576,6 +614,25 @@ public sealed partial class FirstAidSystem
             if (candidates[k] == candidates[k - 1]) candidates.RemoveAt(k);
 
         return candidates;
+    }
+
+    /// <summary>
+    /// A serial job can move a patient between two looks. Reading current positions once in slot order avoids dispatching a full search for
+    /// moved slots and then sorting grid candidates at every job. The passes still apply their exact 3D tests.
+    /// </summary>
+    static void CollectNearby(CharacterTable table, Vector3 origin, float range2, bool includeFighters, List<int> candidates)
+    {
+        var next = table.Next;
+        var fighting = table.ColumnOf(ColdColumn.InCombat);
+        for (int s = 0; s < next.Length; s++)
+        {
+            if (!includeFighters && fighting[s] != 0 || !next[s].Alive) continue;
+
+            var d = next[s].Position - origin;
+            if (d.X * d.X + d.Z * d.Z > range2) continue;
+
+            candidates.Add(s);
+        }
     }
 
     /// <summary>
@@ -682,7 +739,8 @@ public sealed partial class FirstAidSystem
             if (!next[s].Alive || (next[s].Position - origin).LengthSquared() > range2 || table.Cold(s) is not { } other || Skip(look, s, other))
                 continue;
 
-            if (KitNeed(cold, s, other, organic, robotic) <= 0) continue;   // Need's 0: before the relation tests
+            float kitNeed = KitNeed(cold, s, other, organic, robotic);
+            if (kitNeed <= 0) continue;   // Need's 0: before the relation tests
             if (!Allied(world, i, s) || EnemyOf(world, i, s) || other.Race!.IsRobot && !robotics || other.InCombat || Eaten(other)
                     || CarriedByEnemy(look, other) || Dist2(look, s) > range2)
                 continue;
@@ -691,7 +749,7 @@ public sealed partial class FirstAidSystem
 
             // an NPC medic in a building needs the patient seen or heard (FUN_14099f690 :123-128)
             if (!cold.IsPlayer && world.Sight.PlaceOf(i) >= 0 && !SeenOrHeard(world, i, s)) continue;
-            float need = Need(world, i, s, organic, robotic);
+            float need = WeightNeed(world, i, s, kitNeed, allied: true);
             if (need <= 0) continue;
             float score = need * Nearness(world, i, cold, s);
             bool same = other.Faction == cold.Faction;
@@ -760,7 +818,8 @@ public sealed partial class FirstAidSystem
             if (!next[s].Alive || (next[s].Position - origin).LengthSquared() > range2 || table.Cold(s) is not { } other || Skip(look, s, other))
                 continue;
 
-            if (KitNeed(cold, s, other, organic, robotic) <= 0) continue;   // Need's 0: before the relation tests
+            float kitNeed = KitNeed(cold, s, other, organic, robotic);
+            if (kitNeed <= 0) continue;   // Need's 0: before the relation tests
             if (other.Race!.IsRobot && !robotics || other.Animal is not null || Eaten(other) || other.InCombat || Dist2(look, s) > range2)
                 continue;
 
@@ -769,7 +828,8 @@ public sealed partial class FirstAidSystem
             if (enemy && !healAll && !cagedNpc) continue;
             if (Relations is { } r2 && r2.Knows(other.Faction) && r2.Record(other.Faction).NotReal) continue;
             bool down = other.Medical!.Incapacitated || !other.CarriedBy.IsNone;
-            if (Allied(world, i, s) && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
+            bool allied = Allied(world, i, s);
+            if (allied && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             if (!healCarried && CarriedStranger(look, s, other)) continue;
             bool ok;
 
@@ -798,7 +858,7 @@ public sealed partial class FirstAidSystem
 
             // the location hands, on top included (FUN_14099f690, Verified)
             if (world.Sight.LocationOf(i) != world.Sight.LocationOf(s)) continue;
-            float need = Need(world, i, s, organic, robotic);
+            float need = WeightNeed(world, i, s, kitNeed, allied);
             if (need <= 0) continue;
             float score = need * Nearness(world, i, cold, s);
             if (score > StickyMinScore && taken.IsMine(table.IdOf(i), GoalTarget.Of(table.IdOf(s))))
@@ -837,7 +897,8 @@ public sealed partial class FirstAidSystem
             if (!next[s].Alive || Dist2(look, s) > range2 || table.Cold(s) is not { } other || Skip(look, s, other) || !SquadSlave(cold, other))
                 continue;
 
-            if (KitNeed(cold, s, other, organic, robotic) <= 0) continue;
+            float kitNeed = KitNeed(cold, s, other, organic, robotic);
+            if (kitNeed <= 0) continue;
             if (other.Race!.IsRobot && !robotics || other.InCombat) continue;
 
             // Engine choice: the stand-in offers a slave of unknown master to every squad of its faction, so once another squad treats it we leave it
@@ -845,7 +906,7 @@ public sealed partial class FirstAidSystem
             if (MasterUnknown(cold, other) && taken.WorkingAny(table.IdOf(i), GoalTarget.Of(table.IdOf(s))) > 0
                     && OthersOn(table, taken, i, s) == 0)
                 continue;
-            float need = Need(world, i, s, organic, robotic);
+            float need = WeightNeed(world, i, s, kitNeed);
             if (need <= 0) continue;
             float score = need * Nearness(world, i, cold, s);
             if (score > bestScore)
@@ -879,13 +940,14 @@ public sealed partial class FirstAidSystem
                     || other.Animal is not null || Eaten(other))
                 continue;
 
-            if (KitNeed(cold, s, other, organic, robotic) <= 0) continue;
+            float kitNeed = KitNeed(cold, s, other, organic, robotic);
+            if (kitNeed <= 0) continue;
             if (other.Race!.IsRobot && !robotics) continue;
             if (!CarriedByOwn(look, other)) continue;
             if (!SeenOrHeard(world, i, s)) continue;   // :363-365
             if (!healCarried && CarriedStranger(look, s, other)) continue;
 
-            float need = Need(world, i, s, organic, robotic);
+            float need = WeightNeed(world, i, s, kitNeed);
             if (need <= 0) continue;
             float score = need * Nearness(world, i, cold, s);
             if (score > bestScore)
@@ -1015,7 +1077,7 @@ public sealed partial class FirstAidSystem
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight);
         int best = -1;
         float bestScore = 0;
-        foreach (int s in Nearby(world, i, next[i].Position, range))
+        foreach (int s in Nearby(world, i, next[i].Position, range, includeFighters: true))
         {
             if (s == i || !next[s].Alive || PursuitSystem.PathImpossible(cold, table.IdOf(s), world.Tick)
                     || table.Cold(s) is not { Medical: { Dead: false } med, Race: { } race } other)

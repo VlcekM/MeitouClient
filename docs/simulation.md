@@ -575,6 +575,7 @@ position, arms, operator place and furniture node. Storage hooks receive the wor
 From the full job pass onward the first runnable source ends the look unless tracing. On servers, a winning source already running
 the same task at the same slot continues without a second check (`DecisionSystem.RunsOn`). A change elsewhere that stops it is seen at
 the next look. New starts still recheck on the tick thread.
+**Observed** in `FirstAidSystem.Nearby`. Local medic jobs scan live positions in slot order and skip fighters using the combat column.
 Server medic finders run ahead as a look round, with a candidate list per thread and a `SlotFinder` for characters the grid cannot place.
 
 **Server tick work** (**Engine**, observed in the named methods). `SeatEyes.Gather` indexes remote views by normal and gigantic reach for cadence and
@@ -690,7 +691,7 @@ character's town from its own place and held town, `AiSystem.StatusTownAt`, whic
 towns' lists it makes on first use are made before the jobs); and the flag sweeps that look at one test of every character and work the few that pass
 (`SlotFinder`: from 4,096 slots the test runs in blocks of 512 on the workers, and the caller works the slots found serially in slot order; the
 test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag, or that can
-hold only for the down or for a few flags (`SlotGate`), is run only on the columns' hits, "Slot sweeps" above). The same finder lists the slots a medic's finder cannot place from the grid.
+hold only for the down or for a few flags (`SlotGate`), is run only on the columns' hits, "Slot sweeps" above).
 The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
 On a server the town, loot, warden and arrest goals' looks, the Medic goal's and the decision look's job finders fan out too (`TownGoals.Look`,
 `LootGoals.Look`, `KidnapGoals.Look`, `WardenGoals.Look`, `ArrestGoals.Look`, `MedicGoalRound`, `MedicJobRound`, `ProductionJobRound`).

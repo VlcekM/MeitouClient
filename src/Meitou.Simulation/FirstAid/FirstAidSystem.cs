@@ -1011,7 +1011,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     /// <summary>
     /// Whether <paramref name="items"/> hold an item of the <c>item function</c> (<c>FUN_14004b84e</c>: flat, charges not looked at).
     /// </summary>
-    static bool Holds(IEnumerable<ItemInstance>? items, int function)
+    static bool Holds(List<ItemInstance>? items, int function)
     {
         if (items is null) return false;
         foreach (var item in items)
@@ -1036,7 +1036,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     /// The item of the function with charges above zero and the fewest of them, the first of equals (<c>FUN_140746480</c>, <b>Verified</b>: the
     /// search starts at 99999, so an item with 99999 charges or more never qualifies). Null when none.
     /// </summary>
-    static ItemInstance? Fewest(IEnumerable<ItemInstance>? items, int function)
+    static ItemInstance? Fewest(List<ItemInstance>? items, int function)
     {
         if (items is null) return null;
         ItemInstance? best = null;
