@@ -360,18 +360,54 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         Layer _foliage;
 
         /// <summary>
+        /// The preceding piece's zone rectangle, shared by every collision kind.
+        /// </summary>
+        ZoneCoordinate _first, _last;
+
+        /// <summary>
+        /// The held-zone snapshot at the preceding piece. A change starts a fresh run even inside the same rectangle.
+        /// </summary>
+        HashSet<ZoneCoordinate>? _held;
+
+        /// <summary>
+        /// Whether every zone of the rectangle is protected from eviction in <see cref="_held"/>.
+        /// </summary>
+        bool _allHeld;
+
+        /// <summary>
         /// Visits one piece in the same order as the point visitors. The ray uses the same geometry and collision kinds throughout.
         /// </summary>
         internal bool VisitColumns<TVisitor>(RagdollGeometry geometry, Vector3 min, Vector3 max, bool roofs, bool features, bool foliage,
             bool walkableFoliage, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
         {
             var box = new CellBox(min, max, true);
-            bool ready = geometry.CollectLayer(box, roofs ? Kind.Roofs : Kind.Buildings, ref _buildings, ref visitor);
-            if (features) ready &= geometry.CollectLayer(box, Kind.Features, ref _features, ref visitor);
-            if (foliage) ready &= geometry.CollectLayer(box, Kind.Foliage, ref _foliage, ref visitor);
-            else if (walkableFoliage) ready &= geometry.CollectLayer(box, Kind.WalkableFoliage, ref _foliage, ref visitor);
+            bool repeat = RepeatsHeld(geometry._held, box);
+            bool ready = geometry.CollectLayer(box, roofs ? Kind.Roofs : Kind.Buildings, ref _buildings, ref visitor, ref repeat);
+            if (features) ready &= geometry.CollectLayer(box, Kind.Features, ref _features, ref visitor, ref repeat);
+            if (foliage) ready &= geometry.CollectLayer(box, Kind.Foliage, ref _foliage, ref visitor, ref repeat);
+            else if (walkableFoliage)
+                ready &= geometry.CollectLayer(box, Kind.WalkableFoliage, ref _foliage, ref visitor, ref repeat);
 
             return ready;
+        }
+
+        /// <summary>
+        /// A run through the same held zones asks for the same entries in the same order. Touching them once leaves that order intact and keeps
+        /// parallel sight rays from contending on the eviction clock at every piece. Unheld zones still record every use.
+        /// </summary>
+        bool RepeatsHeld(HashSet<ZoneCoordinate> held, in CellBox box)
+        {
+            if (ReferenceEquals(_held, held) && _first == box.First && _last == box.Last) return _allHeld;
+
+            _held = held;
+            _first = box.First;
+            _last = box.Last;
+            _allHeld = true;
+            for (int y = _first.Y; y <= _last.Y; y++)
+                for (int x = _first.X; x <= _last.X; x++)
+                    if (!held.Contains(new ZoneCoordinate(x, y))) _allHeld = false;
+
+            return false;
         }
 
         /// <summary>
@@ -528,16 +564,18 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         Task<ZoneCells>? _task;
 
         /// <summary>
-        /// Reuses only completed, still current cells. Pending gathers are asked again on the next piece.
+        /// Reuses only completed, still current cells. Pending gathers are asked again on the next piece. A changed reader resumes marking use
+        /// for the whole remainder of the piece, keeping the later entries more recent than the changed one.
         /// </summary>
-        internal ZoneCells? Read(RagdollGeometry owner, ZoneCoordinate zone, Kind kind, ref bool ready)
+        internal ZoneCells? Read(RagdollGeometry owner, ZoneCoordinate zone, Kind kind, ref bool ready, ref bool repeat)
         {
             if (_task is { } held && _zone == zone && _entry is { Evicted: false } current && ReferenceEquals(held, Volatile.Read(ref current.Task)))
             {
-                owner.Touch(current);
+                if (!repeat) owner.Touch(current);
                 return held.Result;
             }
 
+            repeat = false;
             Release();
 
             var entry = owner.Entry(zone, kind);
@@ -575,9 +613,10 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
     {
         Layer layer = default;
+        bool repeat = false;
         try
         {
-            return CollectLayer(new CellBox(min, max, false), kind, ref layer, ref visitor);
+            return CollectLayer(new CellBox(min, max, false), kind, ref layer, ref visitor, ref repeat);
         }
         finally
         {
@@ -588,7 +627,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// <summary>
     /// Visits every zone within reach of the box, starting a gather for a zone not asked for yet. False while one is still being gathered.
     /// </summary>
-    bool CollectLayer<TVisitor>(in CellBox box, Kind kind, ref Layer layer, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
+    bool CollectLayer<TVisitor>(in CellBox box, Kind kind, ref Layer layer, ref TVisitor visitor, ref bool repeat)
+        where TVisitor : struct, ITriangleColumnsVisitor
     {
         RefreshClear();
         bool ready = true;
@@ -600,7 +640,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                 if (!zone.IsInsideGrid) continue;
 
                 int slot = (zx & 1) + 2 * (zy & 1);
-                var cells = layer[slot].Read(this, zone, kind, ref ready);
+                var cells = layer[slot].Read(this, zone, kind, ref ready, ref repeat);
                 cells?.Visit(box.X0, box.X1, box.Z0, box.Z1, box.MinY, box.MaxY, ref visitor);
             }
         }
@@ -672,7 +712,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// Preserves the eviction order on every ask, including pieces that reuse the same zone reader.
+    /// Marks an entry as most recently used for eviction. Consecutive pieces through the same held zones count as one ask.
     /// </summary>
     void Touch(ZoneEntry entry)
     {
