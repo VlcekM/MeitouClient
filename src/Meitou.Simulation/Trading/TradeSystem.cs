@@ -802,6 +802,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     const ulong SpreadSalt = 0x5EEDB0C5UL;
 
     /// <summary>
+    /// Storage rules for the serial stock and trade passes. Each pass still resolves the current fixture and its inventory.
+    /// </summary>
+    readonly Construction.StorageRecords _storageRecords = new();
+
+    /// <summary>
     /// The squad templates by id, as homes read them (null: no such template).
     /// </summary>
     readonly Dictionary<string, SquadTemplate?> _homeTemplates = new(StringComparer.Ordinal);
@@ -1380,7 +1385,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     StockBox BoxOf(Locks.Fixture box)
     {
         var record = _data.Db.Find(box.RecordId);
-        return new StockBox(box, record is null ? null : Data.Gameplay.Construction.MachineData.From(_data.Db, record));
+
+        return new StockBox(box, record is null ? null : _storageRecords.Data(_data.Db, record));
     }
 
     /// <summary>
