@@ -191,7 +191,7 @@ public sealed partial class ProductionSystem
     /// The per-job Haul to storage override of <paramref name="cold"/>'s currently running list job, or null to follow the faction's
     /// <see cref="PlayerFaction.HaulReach"/>.
     /// </summary>
-    static HaulReach? RunningJobReach(CharacterCold cold) =>
+    internal static HaulReach? RunningJobReach(CharacterCold cold) =>
         cold.Running is { Source: TaskSource.Job, Implicit: false, Job: >= 0 } run && run.Job < cold.Jobs.Count
             ? cold.Jobs[run.Job].HaulReach
             : null;

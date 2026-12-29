@@ -2632,7 +2632,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
             if (s == i || !table.Next[s].Alive || taken.Contains(s)) return;
             if (table.Cold(s) is not { } other || !RescueBody(other) || robotsOnly && other.Race is not { IsRobot: true }) return;
-            if (!Rescues(world, cold, other) || world.ResidentLeash.RefusesPatient(world, cold, s)) return;
+            if (!Rescues(world, i, cold, s, other) || world.ResidentLeash.RefusesPatient(world, cold, s)) return;
 
             best = s;
             best2 = d2;

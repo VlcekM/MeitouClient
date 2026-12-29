@@ -3447,6 +3447,9 @@ msgstr "セーブ作成時の MOD リストとロード順を使う"
 msgid "Take the mods and their load order from this save:"
 msgstr "このセーブから MOD とそのロード順を取り込む："
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "セーブに記録されている MOD とロード順で起動します。"
+
 msgid "Tech level:"
 msgstr "技術レベル："
 

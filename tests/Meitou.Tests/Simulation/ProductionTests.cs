@@ -1181,7 +1181,8 @@ public class ProductionTests
         using var rig = new Rig(db, Constants, [Workshop, Workshop, Workshop], snapshots: true);
         var world = rig.World;
         world.Buildings.Find(rig.Sites[2])!.Town = 2;
-        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Gadget, 10), (Crop, 5));
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 5));
+        rig.Add(1, StatsEnumerated.Engineering, Unit, (Gadget, 10));
         world.RunTick();
 
         var craft = rig.Machine(0).Craft!;

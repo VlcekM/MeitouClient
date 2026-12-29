@@ -2332,6 +2332,9 @@ msgstr "Mods do save '{1}' aplicados."
 msgid "Take the mods and their load order from this save:"
 msgstr "Usar os mods e a ordem de carregamento deste save:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Inicia com os mods e a ordem de carregamento guardados no save."
+
 msgid "Mods from a save"
 msgstr "Mods de um save"
 

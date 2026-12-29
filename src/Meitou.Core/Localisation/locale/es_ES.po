@@ -3447,6 +3447,9 @@ msgstr "Tomar la lista de mods y el orden de carga con los que se hizo una parti
 msgid "Take the mods and their load order from this save:"
 msgstr "Tomar los mods y su orden de carga de esta partida:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Se inicia con los mods y el orden de carga guardados en la partida."
+
 msgid "Tech level:"
 msgstr "Nivel tecnológico:"
 

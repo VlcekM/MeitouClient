@@ -467,7 +467,7 @@ internal sealed class OverviewSquadsTab
         float px = 11.5f * s;
         float rowH = ControlStripH * s;
         float textDy = (rowH - canvas.Renderer.LineHeight(px)) * 0.5f;
-        canvas.Renderer.DrawText(Loc.Tr("Control:"), r.X + 6f * s, r.Y + textDy, px, canvas.Tokens.Secondary);
+        canvas.Renderer.DrawText(Loc.Tr("Control:"), r.X + 6f * s, r.Y + textDy, px, canvas.Tokens.GreyedBright);
 
         int viewerSeat = player.Session.CurrentSnapshot.Viewer.SeatId;
         int perRow = ControlSlotsPerRow(r.Width, s);

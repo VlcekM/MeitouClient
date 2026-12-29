@@ -1246,7 +1246,9 @@ in its queue position at zero. A stock bill pauses at its target and resumes bel
 The bench works the first runnable row and shows its output and progress. When none can run, operators stop and haulers stop fetching inputs.
 Stock counts use the selected bench's settlement and owner, including machine inputs, storage and
 finished output, indoors and out (a bench or storage in a building belongs to the building's outpost).
-An isolated bench uses its own premises. Character inventories and items on the ground are excluded.
+An isolated bench uses its own premises. What its people carry of the goods its stock bills make counts too (`CraftBillStocks.StockOf`, #4316):
+on a trip to a storage or machine there, for the machine the character works at when that uses it up, and for the character's own bench while no
+storage takes it. Other character inventories and items on the ground are excluded.
 
 **Details** edits the bill and lists the output's unlocks, record source and ingredient quantities. Its output previews show armour on a compatible
 body or other items in their ground pose, alongside the inventory icon. The scrollable per-item and bill-total ingredient lists share inventory icons.
