@@ -166,11 +166,10 @@ sealed class LoadingHost(GameHost host)
     /// </summary>
     internal void SetLoadingStep(string step)
     {
-        if (Screen is null) return;
         int i = Array.FindIndex(Steps, s => s.Step == step);
         if (i < 0) return;
         double total = Steps.Sum(s => s.Seconds), start = Steps.Take(i).Sum(s => s.Seconds) / total;
-        Screen.Step(Steps[i].Label, start, start + Steps[i].Seconds / total, Steps[i].Seconds);
+        Screen?.Step(Steps[i].Label, start, start + Steps[i].Seconds / total, Steps[i].Seconds);
         _currentStep = step;
     }
 
@@ -217,10 +216,9 @@ sealed class LoadingHost(GameHost host)
     internal bool OpenLoadingFrame(out bool open, string? nextStep = null)
     {
         open = false;
-        if (Screen is null) return true;
         if (_canvas is not { } canvas)
         {
-            if (nextStep is not null) SetLoadingStep(nextStep);
+            if (nextStep is not null && Screen is not null) SetLoadingStep(nextStep);
             return true;
         }
 
