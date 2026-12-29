@@ -719,6 +719,37 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// Places unowned/public buildings (<see cref="BuildSite.Owner"/> = -1, <see cref="BuildSite.TownBuilt"/> = true) for server/admin/mod town
+    /// facilities (such as public terminals in NPC towns), bypassing the player town-exclusion check while still validating coordinates and building
+    /// records. Serial phases and <see cref="IWorldReady"/> only; never creates or refits a player outpost.
+    /// </summary>
+    public BuildSite?[] PlacePublicSites(World world, IReadOnlyList<PlannedBuilding> plans, bool complete = true)
+    {
+        var sites = new BuildSite?[plans.Count];
+        if (world.Characters.Phase == TablePhase.Parallel) return sites;
+
+        var placed = new List<BuildSite>(plans.Count);
+        var population = _data ?? world.SystemOf<PopulationSystem>()?.Data;
+        for (int i = 0; i < plans.Count; i++)
+        {
+            var plan = plans[i];
+            if (!float.IsFinite(plan.Position.X) || !float.IsFinite(plan.Position.Y) || !float.IsFinite(plan.Position.Z)) continue;
+            if (Data(plan.Record) is not { } data) continue;
+
+            int townSiteIndex = NearestStaticTown(population, plan.Position);
+            var levelTown = population is not null && (uint)townSiteIndex < (uint)population.Sites.Count
+                ? population.Sites[townSiteIndex].Town
+                : null;
+            sites[i] = NewSite(world, plan, data, complete, -1, assignTown: false, destroyed: plan.Destroyed,
+                townBuilt: true, townSiteIndex: townSiteIndex, levelTown: levelTown);
+            placed.Add(sites[i]!);
+        }
+
+        if (placed.Count > 0) AttachWalls(world.Buildings, Data, placed);
+        return sites;
+    }
+
+    /// <summary>
     /// Level editor placements (<see cref="DebugPlacePlayerBuildings"/>): creates normal plans as player sites settled into outposts, and
     /// <see cref="PlannedBuilding.TownOwned"/> plans as static-town-owned expansion sites (<see cref="BuildSite.TownBuilt"/>) without creating or
     /// refitting a player outpost.
