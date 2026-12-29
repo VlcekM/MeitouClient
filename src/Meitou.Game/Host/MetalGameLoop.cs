@@ -4007,7 +4007,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // larger one. Only where a loading screen or a menu covers the pause; in play a background collection, which does not move live arrays.
         // Neither the heap's size (it counts the garbage gen2 holds) nor a background collection's survivors (they count what was allocated while
         // it ran) tells the live data, so no size makes the pause worth it in play.
-        bool compact = host.TitleScreen.TitleVisible || _settings?.Modal == true || host.Transitions.ActiveSceneLoad is not null;
+        bool compact = MetalStartFinish.ShouldCompactHeap(host.TitleScreen.TitleVisible, _settings?.Modal == true,
+            host.Transitions.ActiveSceneLoad is not null, host.Loader.Screen?.Exiting == true);
         if (compact)
         {
             GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;

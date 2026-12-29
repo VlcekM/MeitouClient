@@ -1,6 +1,4 @@
 #if MEITOU_METAL
-// Metal exists on macOS only; the file is compiled only there (the csproj's MEITOU_METAL constant).
-#pragma warning disable CA1416
 using System.Diagnostics;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Foliage;
@@ -8,16 +6,53 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Metal;
 using Meitou.Game.Rendering.Objects;
 using Silk.NET.Windowing;
+#endif
 
 namespace Meitou.Game.Host;
 
 /// <summary>
 /// Finishes interactive start loading on Metal under the loading screen before the first game frame: drains the background world lamps and
-/// building effects, settles the start view's objects, foliage and characters, compacts loading garbage once (<see cref="WorldFrame.FinishLoading"/>)
+/// building effects, settles the start view's objects, foliage and characters, compacts loading garbage once (<c>WorldFrame.FinishLoading</c>)
 /// and switches to <see cref="System.Runtime.GCLatencyMode.SustainedLowLatency"/>.
 /// </summary>
 static class MetalStartFinish
 {
+    /// <summary>
+    /// Whether <c>MetalGameLoop.TrimManagedHeap</c> may run a blocking LOH-compacting collection: only while a full-screen menu, modal settings
+    /// dialog or active scene load covers the world, never while the loading screen is merely sliding away (<paramref name="loadingExiting"/>).
+    /// </summary>
+    internal static bool ShouldCompactHeap(bool titleVisible, bool settingsModal, bool activeSceneLoad, bool loadingExiting)
+    {
+        // A loading screen sliding off the live world (Exiting) does not cover the pause: ignore it and compact only when fully covered.
+        _ = loadingExiting;
+        return titleVisible || settingsModal || activeSceneLoad;
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="task"/> while invoking <paramref name="pumpFrame"/> (returning false when the window closes), without rethrowing
+    /// task faults so callers can inspect task status and log their own warnings.
+    /// </summary>
+    internal static void AwaitWithoutThrow(Func<bool> pumpFrame, Task task)
+    {
+        while (!task.IsCompleted)
+        {
+            if (!pumpFrame()) throw new LoadingHost.LoadingCancelledException();
+
+            try
+            {
+                task.Wait(TimeSpan.FromMilliseconds(15));
+            }
+            catch (AggregateException)
+            {
+                break;
+            }
+        }
+    }
+
+#if MEITOU_METAL
+    // Metal exists on macOS only; the methods below compile only there (the csproj's MEITOU_METAL constant).
+#pragma warning disable CA1416
+
     /// <summary>
     /// Runs the start-loading completion steps while the loading screen still covers the window (skipped for stills, which have no loading frames
     /// and settle on their first frame). Returns false when the user closes the window while waiting.
@@ -54,11 +89,11 @@ static class MetalStartFinish
 
         if (worldGpu.BuildingEffects is { } effects)
         {
-            AwaitWithoutThrow(loader, effects);
+            AwaitWithoutThrow(loader.LoadingFrame, effects);
             WorldFrame.TakeBuildingEffects(worldGpu);
         }
 
-        if (worldGpu.Lamps?.LoadingTask is { } lamps) AwaitWithoutThrow(loader, lamps);
+        if (worldGpu.Lamps?.LoadingTask is { } lamps) AwaitWithoutThrow(loader.LoadingFrame, lamps);
     }
 
     /// <summary>
@@ -118,25 +153,6 @@ static class MetalStartFinish
         if (!loader.LoadingFrame()) throw new LoadingHost.LoadingCancelledException();
     }
 
-    /// <summary>
-    /// Waits for <paramref name="task"/> while drawing loading frames, without rethrowing task faults (callers inspect task status and log
-    /// their own warnings).
-    /// </summary>
-    static void AwaitWithoutThrow(LoadingHost loader, Task task)
-    {
-        while (!task.IsCompleted)
-        {
-            if (!loader.LoadingFrame()) throw new LoadingHost.LoadingCancelledException();
-
-            try
-            {
-                task.Wait(TimeSpan.FromMilliseconds(15));
-            }
-            catch (AggregateException)
-            {
-                break;
-            }
-        }
-    }
-}
+#pragma warning restore CA1416
 #endif
+}
