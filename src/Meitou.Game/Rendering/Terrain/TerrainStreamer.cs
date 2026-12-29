@@ -57,7 +57,13 @@ public sealed class UploadQueue
     /// Runs queued steps until <paramref name="budgetMs"/> has passed or the next one is expected to end more than <see cref="StepCosts.Slack"/> past
     /// it (always at least one, if any).
     /// </summary>
-    public void Run(double budgetMs)
+    public void Run(double budgetMs) => Run(budgetMs, keepAlive: false);
+
+    /// <summary>
+    /// As <see cref="Run(double)"/>, pumping <see cref="Display.WindowKeepAlive.Tick"/> between steps when <paramref name="keepAlive"/> is set
+    /// (used only during off-frame settles so macOS keeps handling window events across long terrain uploads).
+    /// </summary>
+    internal void Run(double budgetMs, bool keepAlive)
     {
         LastRun = "";
         double start = _clock();
@@ -75,6 +81,7 @@ public sealed class UploadQueue
             ran++;
             LastRun += item.Label + ", ";
             if (ms > 3) SpikeLog.Note($"slow terrain step {item.Label}", ms: ms);   // with --log-spikes
+            if (keepAlive) Display.WindowKeepAlive.Tick();
         }
     }
 }
@@ -297,7 +304,7 @@ public sealed class TerrainStreamer : IDisposable
         int rounds = 0;
         while (watch.ElapsedMilliseconds < timeoutMs)
         {
-            Update(eye, 1e9);
+            Update(eye, 1e9, keepAlive: true);
             if (++rounds > 1 && Idle) return;
 
             Display.WindowKeepAlive.Tick();
@@ -338,7 +345,7 @@ public sealed class TerrainStreamer : IDisposable
     /// <summary>
     /// Takes a finished window, starts the next one the eye needs, streams the textures and runs the upload steps within <paramref name="budgetMs"/>.
     /// </summary>
-    void Update(Vector3 eye, double budgetMs)
+    void Update(Vector3 eye, double budgetMs, bool keepAlive = false)
     {
         _standbys.Trim();
         bool originShifted = FollowPatches();
@@ -359,7 +366,7 @@ public sealed class TerrainStreamer : IDisposable
             (_textures.GroundUnderEye, _textures.EyeForward, _textures.Guard, _textures.Areas) = (GroundUnderEye, EyeForward, Guard, Areas);
 
         _textures?.Update(eye, MaterialDistance, _uploads, Ahead, Kept);
-        _uploads.Run(originShifted ? 1e9 : budgetMs);
+        _uploads.Run(originShifted ? 1e9 : budgetMs, keepAlive);
     }
 
     /// <summary>

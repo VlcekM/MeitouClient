@@ -642,12 +642,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         CreatePhotoMode();
         PlaceStartCamera();
         SettingsLink.ApplyUserConfig(host, _hud);
+        WindowKeepAlive.Tick();
 
         // The shared settings layout: Metal supplies the settings it can change live (window, upscaler, distances,
         // shadows, sky and the composite); the Interface/Controls/Advanced/Audio pages are the game's own.
         if (_overlay is not null && _hud is not null) CreateSettingsMenu(_hud);
         ConnectScreenActions();
         OpenStartSave();
+        WindowKeepAlive.Tick();
 
         host.Loader.LoadingStep("view");
         SettleStart();
