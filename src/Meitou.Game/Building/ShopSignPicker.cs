@@ -145,14 +145,14 @@ sealed class ShopSignPicker(PlayerInterface player)
     ShopSignPlacement? Spot() => _counter is { } counter ? SpotOf(player, counter) : null;
 
     /// <summary>
-    /// The sign spot of shop counter <paramref name="counter"/>'s building; null when the counter is not a complete one of the viewer's or its
-    /// building has no sign spot. What the counter's panel offers the Shop sign button by.
+    /// The sign spot of shop counter <paramref name="counter"/>'s building; null when the counter is not a complete, standing shop counter of
+    /// the viewer's or its building has no sign spot. What the counter's panel offers the Shop sign button by.
     /// </summary>
     internal static ShopSignPlacement? SpotOf(PlayerInterface player, string counter)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Buildings.FirstOrDefault(s => s.Id == counter) is not { Complete: true, Parent: { } parent } site) return null;
-        if (site.Owner != snapshot.Viewer.Faction) return null;
+        if (snapshot.Buildings.FirstOrDefault(s => s.Id == counter) is not { Parent: { } parent } site) return null;
+        if (site.Owner != snapshot.Viewer.Faction || !player.Build.IsPlayerShopCounter(site)) return null;
 
         // The signs name a town house by its key, the counter by its instance id.
         string? house = player.PopulationOf?.Invoke()?.NearestBuilding(parent, site.Position)?.Building.Key;
