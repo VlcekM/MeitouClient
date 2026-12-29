@@ -35,7 +35,7 @@ sealed class SleighSounds
         _laugh = state.Laugh;
         int parts = host.Session.ChristmasParts;
         if (state.Rider is not { } rider || (parts & ChristmasState.Sleigh) == 0) return;
-        if (host.Characters.CurrentOf(snapshot, rider) is not { } pilot) return;
+        if (host.Session.CharacterOf(rider, snapshot) is not { } pilot) return;
 
         var delta = pilot.Position - ears;
         float reach = 2 * snapshot.Rules.ChatLocalRadius;

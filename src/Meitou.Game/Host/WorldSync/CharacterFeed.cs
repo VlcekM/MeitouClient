@@ -34,23 +34,9 @@ sealed class CharacterFeed(GameHost host)
     internal readonly SnapshotIndex PreviousById = new();
 
     /// <summary>
-    /// The current snapshot's characters by id, for the carriers (<see cref="CurrentOf"/>).
-    /// </summary>
-    readonly SnapshotIndex _currentById = new();
-
-    /// <summary>
     /// Indexes the previous snapshot's characters by id (<see cref="PreviousById"/>), once per snapshot.
     /// </summary>
     internal void IndexPrevious() => PreviousById.Index(host.Session.PreviousSnapshot);
-
-    /// <summary>
-    /// The character of <paramref name="id"/> in <paramref name="now"/>, the current snapshot; null when it has none.
-    /// </summary>
-    internal CharacterSnapshot? CurrentOf(WorldSnapshot now, CharacterId id)
-    {
-        _currentById.Index(now);
-        return _currentById.TryGetValue(id, out var found) ? found : null;
-    }
 
     /// <summary>
     /// Drops all per-world snapshot index, floating buoyancy and carrier motion state when a new world replaces the current one.
@@ -58,7 +44,7 @@ sealed class CharacterFeed(GameHost host)
     internal void ResetWorld()
     {
         PreviousById.Clear();
-        _currentById.Clear();
+        host.Session.ClearCharacterIndex();
         Array.Clear(_bobs);
         Motions.Clear();
     }
@@ -231,7 +217,7 @@ sealed class CharacterFeed(GameHost host)
     {
         for (int depth = 0; depth < 8 && !c.CarriedBy.IsNone; depth++)
         {
-            if (CurrentOf(host.Session.CurrentSnapshot, c.CarriedBy) is not { } carrier) break;
+            if (host.Session.CharacterOf(c.CarriedBy) is not { } carrier) break;
 
             c = carrier;
         }
@@ -284,7 +270,7 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     float CarrierYaw(WorldSnapshot now, CharacterSnapshot body, float fallback, float alpha)
     {
-        if (CurrentOf(now, body.CarriedBy) is not { } carrier) return fallback;
+        if (host.Session.CharacterOf(body.CarriedBy, now) is not { } carrier) return fallback;
 
         return PreviousById.TryGetValue(carrier.Id, out var before)
             ? Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(before), CharacterPoseBlending.DrawnYaw(carrier), alpha)
@@ -534,7 +520,7 @@ sealed class CharacterFeed(GameHost host)
     void AddGarru(CharacterDrawList list, WorldSnapshot current)
     {
         var christmas = current.Rules.Christmas;
-        if (christmas.Rider is { } rider && christmas.Has(ChristmasState.Sleigh) && CurrentOf(current, rider) is { } pilot)
+        if (christmas.Rider is { } rider && christmas.Has(ChristmasState.Sleigh) && host.Session.CharacterOf(rider, current) is { } pilot)
             host.Gpu?.Markers?.Christmas?.AddGarru(list, pilot);
         else if (christmas.Parked.HasValue) host.Gpu?.Markers?.Christmas?.AddGarru(list, null);
     }

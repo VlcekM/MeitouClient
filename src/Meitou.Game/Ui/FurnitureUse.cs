@@ -54,9 +54,7 @@ sealed class FurnitureUse(PlayerInterface player)
         {
             if (player.Build.Services?.Placement.Footprint(b.Record) is { } footprint)
             {
-                var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Yaw);
-                var placed = footprint.Place(b.Position, yaw);
-                if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, b.Record, b.Position, b.Position.Y, yaw) is { } t
+                if (player.Picking.FurnitureRayT(ray, footprint, b.Record, b.Position, b.Yaw) is { } t
                     && t < bestT && !Unseen(b.Id, b.Position) && !player.Obscured(ray, t))
                 {
                     (hit, bestT) = ((b, t), t);
@@ -187,9 +185,7 @@ sealed class FurnitureUse(PlayerInterface player)
         {
             if (placement.Footprint(c.Record) is not { } footprint) continue;
 
-            var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, c.Yaw);
-            var placed = footprint.Place(c.Position, yaw);
-            if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, c.Record, c.Position, c.Position.Y, yaw) is { } t
+            if (player.Picking.FurnitureRayT(ray, footprint, c.Record, c.Position, c.Yaw) is { } t
                 && t < bestT && !Unseen(c.Id, c.Position) && !player.Obscured(ray, t))
             {
                 (hit, bestT) = ((c, t), t);
@@ -435,9 +431,7 @@ sealed class FurnitureUse(PlayerInterface player)
         {
             if (placement.Footprint(c.Record) is not { } footprint) continue;
 
-            var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, c.Yaw);
-            var placed = footprint.Place(c.Position, yaw);
-            if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, c.Record, c.Position, c.Position.Y, yaw) is { } t
+            if (player.Picking.FurnitureRayT(ray, footprint, c.Record, c.Position, c.Yaw) is { } t
                 && t < bestT && !Unseen(c.Id, c.Position) && !player.Obscured(ray, t))
             {
                 (hit, bestT) = ((c, t), t);
@@ -644,9 +638,7 @@ sealed class FurnitureUse(PlayerInterface player)
         {
             if (player.Build.Services?.Placement.Footprint(d.Record) is { } footprint)
             {
-                var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, d.Yaw);
-                var placed = footprint.Place(d.Position, yaw);
-                if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, d.Record, d.Position, d.Position.Y, yaw) is { } t
+                if (player.Picking.FurnitureRayT(ray, footprint, d.Record, d.Position, d.Yaw) is { } t
                     && t < bestT && AboveViewedFloor?.Invoke(d.Position) != true && !player.Obscured(ray, t))
                 {
                     (hit, bestT) = ((d, t), t);
@@ -806,9 +798,7 @@ sealed class FurnitureUse(PlayerInterface player)
         {
             if (player.Build.Services?.Placement.Footprint(b.Record) is { } footprint)
             {
-                var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.PlacementYaw);
-                var placed = footprint.Place(b.Position, yaw);
-                if (player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, b.Record, b.Position, b.Position.Y, yaw) is { } t
+                if (player.Picking.FurnitureRayT(ray, footprint, b.Record, b.Position, b.PlacementYaw) is { } t
                     && t < bestT && AboveViewedFloor?.Invoke(b.Position) != true && !player.Obscured(ray, t))
                 {
                     (hit, bestT) = ((b, t), t);

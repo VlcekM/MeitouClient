@@ -92,11 +92,8 @@ sealed class DamageFloaters(PlayerInterface player)
         Floaters.RemoveAll(l => l.Rise >= FloaterGone);
         if (Floaters.Count == 0) return;
 
-        var ids = Floaters.Select(l => l.Target).ToHashSet();
-        foreach (var c in player.Session.CurrentSnapshot.Characters)
-            if (ids.Contains(c.Id))
-                foreach (var l in Floaters)
-                    if (l.Target == c.Id) l.Last = player.Where(c);
+        foreach (var l in Floaters)
+            if (player.Session.CharacterOf(l.Target) is { } c) l.Last = player.Where(c);
     }
 
     /// <summary>

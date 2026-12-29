@@ -144,7 +144,7 @@ sealed class PointerView(PlayerInterface player)
     /// </summary>
     CharacterSnapshot? CharacterWithinOutlineReach(CharacterId id)
     {
-        if (player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c) return null;
+        if (player.Session.CharacterOf(id) is not { } c) return null;
 
         return Vector3.DistanceSquared(player.Eye, player.Where(c)) <= OutlineReach * OutlineReach ? c : null;
     }
@@ -237,7 +237,7 @@ sealed class PointerView(PlayerInterface player)
         if (player.GroundItemPicks.KeptNameAt(player.Mouse, covered: chosen.Target is not null) is { } kept) _pointedItem = kept;
 
         player.Session.Pointed = chosen.Target ?? CharacterId.None;
-        var pointed = chosen.Target is { } id ? snapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+        var pointed = chosen.Target is { } id ? player.Session.CharacterOf(id, snapshot) : null;
         _pointerSnapshot = snapshot;
         _pointerCanTalk = pointed?.CanTalk ?? false;
         _pointerRegardsFriendly = pointed?.RegardsLeadFriendly ?? false;
@@ -260,7 +260,7 @@ sealed class PointerView(PlayerInterface player)
 
         if (_pointer.Target is { } id && !ReferenceEquals(snapshot, _pointerSnapshot))
         {
-            var pointed = snapshot.Characters.FirstOrDefault(c => c.Id == id);
+            var pointed = player.Session.CharacterOf(id, snapshot);
             if ((pointed?.CanTalk ?? false) != _pointerCanTalk || (pointed?.RegardsLeadFriendly ?? false) != _pointerRegardsFriendly)
                 return false;
         }
@@ -340,7 +340,7 @@ sealed class PointerView(PlayerInterface player)
         var cage = player.Furniture.PickCageAt(player.Mouse)?.Cage;
         if (cage is not { OccupantSelection: true, Occupant: { IsNone: false } occupant }) return null;
 
-        var held = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == occupant);
+        var held = player.Session.CharacterOf(occupant);
         return held is { IsPlayer: true } ? cage : null;
     }
 
@@ -450,7 +450,7 @@ sealed class PointerView(PlayerInterface player)
     /// The character the pointer is over (<paramref name="target"/>) in the current snapshot; null: none.
     /// </summary>
     CharacterSnapshot? PointedCharacter(CharacterId? target) =>
-        target is { } id ? player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+        target is { } id ? player.Session.CharacterOf(id) : null;
 
     /// <summary>
     /// The pick chance of the lock under the <c>lockpick</c> pointer, for the selected character nearest it: another faction's caged

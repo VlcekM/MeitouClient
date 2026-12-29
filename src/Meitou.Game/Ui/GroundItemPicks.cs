@@ -59,6 +59,11 @@ sealed class GroundItemPicks(PlayerInterface player)
     readonly Dictionary<(string Record, bool Fell, bool Gift), float> _shapeReach = [];
 
     /// <summary>
+    /// The nearest item shape on the shared pointer ray. The order and hover can ask separately, including when a character is in the way.
+    /// </summary>
+    (int Scope, Vector2 Pixel, (int Id, float T)? Hit) _itemRay;
+
+    /// <summary>
     /// The distance of an item picked by its kept name (<see cref="KeptNameAt"/>): beyond anything the ray meets.
     /// </summary>
     const float KeptNameReach = 1e30f;
@@ -87,6 +92,8 @@ sealed class GroundItemPicks(PlayerInterface player)
     /// </summary>
     (int Id, float T)? NearestShapeAt(Vector2 pixel)
     {
+        int scope = player.Picking.SharedScope;
+        if (scope != 0 && _itemRay.Scope == scope && _itemRay.Pixel == pixel) return _itemRay.Hit;
         if (player.Ray(pixel) is not { } ray || GroundItemShape is not { } shapeOf) return null;
 
         // Only what the ray meets before the ground counts, as for buildings (WorldPicking.PickReach): an item behind a hill is not picked
@@ -110,6 +117,7 @@ sealed class GroundItemPicks(PlayerInterface player)
             (best, bestT) = ((g.Id, t), t);
         }
 
+        if (scope != 0) _itemRay = (scope, pixel, best);
         return best;
     }
 

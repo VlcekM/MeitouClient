@@ -394,6 +394,16 @@ sealed class WorldPicking(PlayerInterface player)
     #region Characters
 
     /// <summary>
+    /// The pointer ray's body hits in snapshot order. The order, menu and outline filter the same geometry differently.
+    /// </summary>
+    readonly List<(CharacterSnapshot Character, float T)> _bodyHits = [];
+
+    /// <summary>
+    /// The shared pick and pixel whose hits are in <see cref="_bodyHits"/>. An empty list is a cached miss.
+    /// </summary>
+    (int Scope, Vector2 Pixel) _bodyRay;
+
+    /// <summary>
     /// The viewer's selectable character under the pixel (capsule from the feet up, a little fatter with distance), if any; not another clan's.
     /// </summary>
     public CharacterId? Pick(Vector2 pixel) => PickWhere(pixel, player.MaySelect);
@@ -424,36 +434,61 @@ sealed class WorldPicking(PlayerInterface player)
     {
         if (player.Ray(pixel) is not { } ray) return null;
 
-        CharacterId? best = null;
-        float bestT = float.MaxValue;
-        foreach (var c in player.Session.CurrentSnapshot.Characters)
-        {
-            // not drawn: not picked, as the original's pick needs a visible character
-            if (!accept(c) || player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
-
-            // The drawn body where the renderer has it (every part of a person or an animal, as posed); else a capsule from the feet up.
-            float? hit = MeshHit?.Invoke(c.Id, ray.Origin, ray.Direction);
-            if (hit is { } meshT)
-            {
-                if (meshT < bestT) (bestT, best) = (meshT, c.Id);
-                continue;
-            }
-
-            var feet = player.Where(c);
-            float distance = Vector3.Distance(player.Eye, feet);
-            float radius = MathF.Max(1.0f, distance * 0.012f);
-            if (RaySegment(ray.Origin, ray.Direction, feet, feet + new Vector3(0, PlayerInterface.CharacterHeight, 0), radius) is { } t && t < bestT)
-            {
-                bestT = t;
-                best = c.Id;
-            }
-        }
+        var best = NearestBody(pixel, ray, accept);
 
         // A character on a closed building's open roof is drawn, so the building's mask over the roof does not hide it (#1750).
-        (CharacterId Id, float T)? picked = best is not { } found || player.Obscured(ray, bestT, drawn: true) ? null : (found, bestT);
-        if (CageOccupant(pixel, accept, picked) is { } occupant) return occupant;
+        if (best is { } hit && player.Obscured(ray, hit.T, drawn: true)) best = null;
 
-        return picked;
+        return CageOccupant(pixel, accept, best) ?? best;
+    }
+
+    /// <summary>
+    /// The first body along the ray that passes the filter, keeping the earlier snapshot entry on a tie. A single pick can filter before
+    /// testing geometry. A shared pick keeps every hit for the other filters, including those behind the first.
+    /// </summary>
+    (CharacterId Id, float T)? NearestBody(Vector2 pixel, (Vector3 Origin, Vector3 Direction) ray, Func<CharacterSnapshot, bool> accept)
+    {
+        bool shared = SharedScope != 0;
+        if (!shared || _bodyRay != (SharedScope, pixel))
+        {
+            GatherBodies(ray, shared ? null : accept);
+            _bodyRay = (SharedScope, pixel);
+        }
+
+        (CharacterId Id, float T)? best = null;
+        foreach (var (c, t) in _bodyHits)
+        {
+            if (t < (best?.T ?? float.MaxValue) && (!shared || accept(c))) best = (c.Id, t);
+        }
+
+        if (!shared) _bodyHits.Clear();
+        return best;
+    }
+
+    /// <summary>
+    /// Gathers the visible bodies intersected by the ray. A mesh reports a miss as positive infinity.
+    /// </summary>
+    void GatherBodies((Vector3 Origin, Vector3 Direction) ray, Func<CharacterSnapshot, bool>? accept)
+    {
+        _bodyHits.Clear();
+        foreach (var c in player.Session.CurrentSnapshot.Characters)
+        {
+            if (accept is not null && !accept(c)) continue;
+            if (player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
+            if (BodyHit(ray, c) is { } t && t < float.MaxValue) _bodyHits.Add((c, t));
+        }
+    }
+
+    /// <summary>
+    /// The posed body where the renderer has it, falling back to a capsule from the feet up only when there is no mesh.
+    /// </summary>
+    float? BodyHit((Vector3 Origin, Vector3 Direction) ray, CharacterSnapshot c)
+    {
+        if (MeshHit?.Invoke(c.Id, ray.Origin, ray.Direction) is { } t) return t;
+
+        var feet = player.Where(c);
+        float radius = MathF.Max(1.0f, Vector3.Distance(player.Eye, feet) * 0.012f);
+        return RaySegment(ray.Origin, ray.Direction, feet, feet + new Vector3(0, PlayerInterface.CharacterHeight, 0), radius);
     }
 
     /// <summary>
@@ -464,7 +499,7 @@ sealed class WorldPicking(PlayerInterface player)
         var cage = player.Furniture.PickCageAt(pixel);
         if (cage is not { Cage: { OccupantSelection: true, Occupant: { IsNone: false } occupant }, T: var cageT }) return null;
         if (picked is { } nearer && !(cageT < nearer.T)) return null;
-        if (player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == occupant) is not { } held) return null;
+        if (player.Session.CharacterOf(occupant) is not { } held) return null;
         if (!accept(held) || player.StealthView.HiddenInWorld?.Invoke(occupant) == true) return null;
 
         return (occupant, cageT);
@@ -570,8 +605,7 @@ sealed class WorldPicking(PlayerInterface player)
         {
             Offer(Picked.Character, PickWhereAt(p, c => c.Id == order.Target)?.T ?? 0);
         }
-        else if (PickWhereAt(p, _ => true) is { } any && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == any.Id) is { } held
-            && player.ContextMenuWindow.HasMenu(held))
+        else if (PickWhereAt(p, _ => true) is { } any && player.Session.CharacterOf(any.Id) is { } held && player.ContextMenuWindow.HasMenu(held))
         {
             Offer(Picked.Character, any.T);   // no quick order, but a held click opens its menu
         }
@@ -790,6 +824,19 @@ sealed class WorldPicking(PlayerInterface player)
         rotation.LengthSquared() > 1e-12f && Vector3.Transform(Vector3.UnitY, Quaternion.Normalize(rotation)).Y < TiltedUp;
 
     /// <summary>
+    /// The hit on an upright piece of furniture. Its yaw preserves the footprint's reach, so a ray farther away in X/Z misses the prism
+    /// without needing to turn and place its polygon.
+    /// </summary>
+    internal float? FurnitureRayT((Vector3 Origin, Vector3 Direction) ray, BuildingFootprint footprint, string record, Vector3 position, float yaw)
+    {
+        if (footprint.Hull.Length >= 3 && !RayPassesXz(ray, position, footprint.Reach)) return null;
+
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+        var hull = footprint.Place(position, turn);
+        return BuildingRayT(ray, hull, footprint.YMin, footprint.YMax, record, position, position.Y, turn);
+    }
+
+    /// <summary>
     /// Where the ray meets building record <paramref name="record"/>'s collision placed at <paramref name="position"/> with its whole
     /// <paramref name="rotation"/>; null when it has none or the ray misses it.
     /// </summary>
@@ -994,15 +1041,18 @@ sealed class WorldPicking(PlayerInterface player)
     (int Scope, Vector3 Origin, Vector3 Direction, float Reach, float? Terrain) _reach;
 
     /// <summary>
-    /// Opens a shared pick (the pointer's): until <see cref="EndShared"/> nothing the picks read changes, so the ground reach and the site pick are
-    /// worked out once and reused by every pick in it.
+    /// Opens a shared pick (the pointer's): until <see cref="EndShared"/> nothing the picks read changes, so they can reuse the same ray's hits.
     /// </summary>
     public void BeginShared() => SharedScope = ++_lastScope;
 
     /// <summary>
     /// Closes the shared pick: picks work everything out again.
     /// </summary>
-    public void EndShared() => SharedScope = 0;
+    public void EndShared()
+    {
+        SharedScope = 0;
+        _bodyHits.Clear();
+    }
 
     /// <summary>
     /// The ray's floor reach and terrain distance (null: it meets no terrain, the reach then meaningless), kept for the shared pick's same ray.

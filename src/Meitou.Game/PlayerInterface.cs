@@ -2328,14 +2328,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// another faction's character: the original's select skips the clear for the dead and puts them in the object slot instead
     /// (<c>FUN_1407f9000</c>, <c>FUN_1407f7f20</c>, docs/game/ui-input.md "Selection").
     /// </summary>
-    bool DeadOwn(CharacterId id) => Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { Body.Dead: true };
+    bool DeadOwn(CharacterId id) => Session.CharacterOf(id) is { Body.Dead: true };
 
     /// <summary>
     /// Whether the character is selectable by the viewer: one of the player's that the player leads (a member of an independent squad is clicked as
     /// another faction's), or any non-player character while admin NPC control is on.
     /// </summary>
-    bool Own(CharacterId id) =>
-        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && MaySelect(c));
+    bool Own(CharacterId id) => !Independent(id) && Session.CharacterOf(id) is { } c && MaySelect(c);
 
     /// <summary>
     /// Whether the character is in one of the player's squads the player does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).
@@ -2578,14 +2577,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal IReadOnlyList<CharacterSnapshot> OrderTakers(IReadOnlyList<CharacterId> ids)
     {
-        var characters = Session.CurrentSnapshot.Characters;
         var takers = new List<CharacterSnapshot>(ids.Count);
         foreach (var id in Takers(ids, Viewers))
-            if (characters.FirstOrDefault(o => o.Id == id) is { } c) takers.Add(c);
+            if (Session.CharacterOf(id) is { } c) takers.Add(c);
 
         return takers;
 
-        CharacterSnapshot? Viewers(CharacterId id) => characters.FirstOrDefault(o => o.Id == id && IsViewers(o));
+        CharacterSnapshot? Viewers(CharacterId id) => Session.CharacterOf(id) is { } c && IsViewers(c) ? c : null;
     }
 
     /// <summary>

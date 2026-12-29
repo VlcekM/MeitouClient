@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Game.Host.Cameras;
 using Meitou.Game.Host.Input;
+using Meitou.Game.Host.WorldSync;
 using Meitou.Simulation;
 using Meitou.Simulation.Session;
 
@@ -372,6 +373,25 @@ public abstract class ClientSession : ISessionView, IDisposable
     #endregion
 
     #region Seam
+
+    /// <summary>
+    /// One index for the shown characters, shared by the interface, audio and character draw list on the render thread.
+    /// </summary>
+    readonly SnapshotIndex _shownCharacters = new();
+
+    /// <summary>
+    /// Finds a character by slot and generation in the current snapshot or the one a draw is already reading.
+    /// </summary>
+    internal CharacterSnapshot? CharacterOf(CharacterId id, WorldSnapshot? shown = null)
+    {
+        _shownCharacters.Index(shown ?? CurrentSnapshot);
+        return _shownCharacters.TryGetValue(id, out var found) ? found : null;
+    }
+
+    /// <summary>
+    /// Releases the old snapshot on a change of world.
+    /// </summary>
+    internal void ClearCharacterIndex() => _shownCharacters.Clear();
 
     /// <inheritdoc/>
     public abstract WorldSnapshot CurrentSnapshot { get; }
