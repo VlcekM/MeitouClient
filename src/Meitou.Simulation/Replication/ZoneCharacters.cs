@@ -34,7 +34,7 @@ internal sealed class ZoneCharacters : IDisposable
         for (int i = 0; i < characters.Count; i++)
         {
             var c = characters[i];
-            if (filterMasked && StealthMasks.IsMasked(c)) continue;
+            if (filterMasked && masks.IsMasked(c)) continue;
 
             int key = ZoneKeys.KeyAt(c.Position.X, c.Position.Z);
             if (!groups.Lists.TryGetValue(key, out var list))
