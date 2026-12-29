@@ -36,12 +36,21 @@ public sealed class MetalPipelines : IGpuPipelines
     /// made on first use in a bias-free pass.
     /// </summary>
     readonly Dictionary<GraphicsPipelineDesc, MTLRenderPipelineState> _biasFree = [];
+    /// <summary>
+    /// Guards <see cref="_graphics"/>, <see cref="_computes"/> and <see cref="_biasFree"/>; released while Metal compiles a pipeline state so
+    /// <see cref="Prepare"/> can build states in parallel.
+    /// </summary>
+    readonly object _gate = new();
+    /// <summary>
+    /// Backing counter for <see cref="LatePipelines"/>.
+    /// </summary>
+    int _latePipelines;
 
     /// <summary>
-    /// The render pipeline states made so far: Metal makes every one on its first use, nothing ahead, as the Vulkan library's
-    /// <c>LatePipelines</c> counts (the play benchmark's <c>late_pipelines</c> is a frame's increase).
+    /// The render pipeline states built lazily on first draw rather than pre-warmed by <see cref="Prepare"/> (the play benchmark's
+    /// <c>late_pipelines</c> is a frame's increase).
     /// </summary>
-    public int LatePipelines { get; private set; }
+    public int LatePipelines => Volatile.Read(ref _latePipelines);
 
     /// <summary>
     /// <c>MEITOU_METAL_TRACE</c>: every pipeline state built and every library compiled (<see cref="MetalStage"/>) is logged with the time Metal took,
@@ -61,7 +70,10 @@ public sealed class MetalPipelines : IGpuPipelines
     /// <summary>
     /// The backend's object of a pipeline handle.
     /// </summary>
-    internal MTLRenderPipelineState Backend(in GpuPipeline pipeline) => _graphics[pipeline.Desc];
+    internal MTLRenderPipelineState Backend(in GpuPipeline pipeline)
+    {
+        lock (_gate) return _graphics[pipeline.Desc];
+    }
 
     /// <summary>
     /// The backend's object of a pipeline handle in a pass whose casters draw with no bias (<paramref name="casterBiasFree"/>,
@@ -70,18 +82,38 @@ public sealed class MetalPipelines : IGpuPipelines
     /// </summary>
     internal MTLRenderPipelineState Backend(in GpuPipeline pipeline, bool casterBiasFree)
     {
-        if (!casterBiasFree) return _graphics[pipeline.Desc];
-        if (_biasFree.TryGetValue(pipeline.Desc, out var made)) return made;
+        if (!casterBiasFree)
+        {
+            lock (_gate) return _graphics[pipeline.Desc];
+        }
+
+        MTLRenderPipelineState fallback;
+        lock (_gate)
+        {
+            if (_biasFree.TryGetValue(pipeline.Desc, out var made)) return made;
+            fallback = _graphics[pipeline.Desc];
+        }
 
         var program = _shaders.Backend(pipeline.Desc.Program);
-        var state = program.BiasFreeFragment is null ? _graphics[pipeline.Desc] : Make(pipeline.Desc, program.BiasFreeFragmentFunction);
-        return _biasFree[pipeline.Desc] = state;
+        var state = program.BiasFreeFragment is null ? fallback : Make(pipeline.Desc, program.BiasFreeFragmentFunction);
+        lock (_gate)
+        {
+            if (_biasFree.TryGetValue(pipeline.Desc, out var existing))
+            {
+                if (program.BiasFreeFragment is not null) state.Dispose();
+                return existing;
+            }
+            return _biasFree[pipeline.Desc] = state;
+        }
     }
 
     /// <summary>
     /// The backend's object of a compute pipeline handle.
     /// </summary>
-    internal MTLComputePipelineState Backend(in GpuComputePipeline pipeline) => _computes[pipeline.Desc];
+    internal MTLComputePipelineState Backend(in GpuComputePipeline pipeline)
+    {
+        lock (_gate) return _computes[pipeline.Desc];
+    }
 
     /// <summary>
     /// The render pipeline for <paramref name="desc"/>, its state made on first use (blend, colour mask, attachments, vertex inputs); throws when
@@ -89,16 +121,68 @@ public sealed class MetalPipelines : IGpuPipelines
     /// </summary>
     public GpuPipeline Get(in GraphicsPipelineDesc desc)
     {
-        if (_graphics.TryGetValue(desc, out _)) return new GpuPipeline(desc);
+        lock (_gate)
+            if (_graphics.ContainsKey(desc)) return new GpuPipeline(desc);
 
-        _graphics[desc] = Make(desc, _shaders.Backend(desc.Program).FragmentFunction);
+        var state = Make(desc, _shaders.Backend(desc.Program).FragmentFunction);
+        lock (_gate)
+        {
+            if (!_graphics.TryAdd(desc, state)) state.Dispose();
+        }
         return new GpuPipeline(desc);
+    }
+
+    /// <summary>
+    /// Pre-compiles any uncached graphics and compute pipeline states in parallel on worker threads ahead of Frame 0, without incrementing
+    /// <see cref="LatePipelines"/>.
+    /// </summary>
+    internal void Prepare(IReadOnlyList<GraphicsPipelineDesc> graphics, IReadOnlyList<ComputePipelineDesc> computes,
+        Action<int, int>? progress = null)
+    {
+        var coldGraphics = new List<GraphicsPipelineDesc>(graphics.Count);
+        var coldComputes = new List<ComputePipelineDesc>(computes.Count);
+        var seenGraphics = new HashSet<GraphicsPipelineDesc>();
+        var seenComputes = new HashSet<ComputePipelineDesc>();
+
+        lock (_gate)
+        {
+            for (int i = 0; i < graphics.Count; i++)
+                if (seenGraphics.Add(graphics[i]) && !_graphics.ContainsKey(graphics[i])) coldGraphics.Add(graphics[i]);
+            for (int i = 0; i < computes.Count; i++)
+                if (seenComputes.Add(computes[i]) && !_computes.ContainsKey(computes[i])) coldComputes.Add(computes[i]);
+        }
+
+        int total = coldGraphics.Count + coldComputes.Count;
+        if (total == 0) return;
+
+        int done = 0;
+        var opts = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 6) };
+        Parallel.For(0, total, opts, i =>
+        {
+            using var pool = new NSAutoreleasePool();
+            if (i < coldGraphics.Count)
+            {
+                var desc = coldGraphics[i];
+                var state = Make(desc, _shaders.Backend(desc.Program).FragmentFunction, countAsLate: false);
+                lock (_gate)
+                    if (!_graphics.TryAdd(desc, state)) state.Dispose();
+            }
+            else
+            {
+                var desc = coldComputes[i - coldGraphics.Count];
+                var state = MakeCompute(desc);
+                lock (_gate)
+                    if (!_computes.TryAdd(desc, state)) state.Dispose();
+            }
+
+            progress?.Invoke(Interlocked.Increment(ref done), total);
+        });
     }
 
     /// <summary>
     /// A render pipeline state for <paramref name="desc"/> with <paramref name="fragment"/> as its fragment stage; throws when Metal rejects it.
     /// </summary>
-    MTLRenderPipelineState Make(in GraphicsPipelineDesc desc, MTLFunction fragment)
+    MTLRenderPipelineState Make(in GraphicsPipelineDesc desc, MTLFunction fragment, bool countAsLate = true)
     {
         var program = _shaders.Backend(desc.Program);
         var d = new MTLRenderPipelineDescriptor(new ObjectiveCClass(ObjectiveC.objc_getClass("MTLRenderPipelineDescriptor")).AllocInit());
@@ -159,10 +243,11 @@ public sealed class MetalPipelines : IGpuPipelines
         var state = _device.NewRenderPipelineState(d, ref error);
         if (error.NativePtr != IntPtr.Zero)
             throw new InvalidOperationException($"{desc.Program.Name}: the pipeline '{desc.Name}' failed: {error.LocalizedDescription}");
-        LatePipelines++;
+        int built = countAsLate ? Interlocked.Increment(ref _latePipelines) : 0;
         if (Trace)
         {
-            Console.WriteLine($"metal     pipeline #{LatePipelines} {desc.Program.Name} '{desc.Name}' built in " +
+            string tag = countAsLate ? $"#{built}" : "(prewarm)";
+            Console.WriteLine($"metal     pipeline {tag} {desc.Program.Name} '{desc.Name}' built in " +
                 $"{Stopwatch.GetElapsedTime(started).TotalMilliseconds:0.0} ms");
         }
         return state;
@@ -179,15 +264,29 @@ public sealed class MetalPipelines : IGpuPipelines
     /// </summary>
     public GpuComputePipeline Get(in ComputePipelineDesc desc)
     {
-        if (_computes.ContainsKey(desc)) return new GpuComputePipeline(desc);
+        lock (_gate)
+            if (_computes.ContainsKey(desc)) return new GpuComputePipeline(desc);
+
+        var state = MakeCompute(desc);
+        lock (_gate)
+        {
+            if (!_computes.TryAdd(desc, state)) state.Dispose();
+        }
+        return new GpuComputePipeline(desc);
+    }
+
+    /// <summary>
+    /// Builds one compute pipeline state for <paramref name="desc"/>.
+    /// </summary>
+    MTLComputePipelineState MakeCompute(in ComputePipelineDesc desc)
+    {
         var program = _shaders.Backend(desc.Program);
         if (!program.IsCompute) throw new InvalidOperationException($"{desc.Program.Name}: not a compute program");
         NSError error = default;
         var state = _device.NewComputePipelineState(program.ComputeFunction, ref error);
         if (error.NativePtr != IntPtr.Zero)
             throw new InvalidOperationException($"{desc.Program.Name}: the compute pipeline '{desc.Name}' failed: {error.LocalizedDescription}");
-        _computes[desc] = state;
-        return new GpuComputePipeline(desc);
+        return state;
     }
 
     /// <summary>
@@ -195,12 +294,15 @@ public sealed class MetalPipelines : IGpuPipelines
     /// </summary>
     public void Forget(GpuProgram program)
     {
-        foreach (var (desc, _) in _graphics)
-            if (desc.Program.Index == program.Index) _graphics.Remove(desc);
-        foreach (var (desc, _) in _biasFree)
-            if (desc.Program.Index == program.Index) _biasFree.Remove(desc);
-        foreach (var (desc, _) in _computes)
-            if (desc.Program.Index == program.Index) _computes.Remove(desc);
+        lock (_gate)
+        {
+            foreach (var (desc, _) in _graphics.ToArray())
+                if (desc.Program.Index == program.Index) _graphics.Remove(desc);
+            foreach (var (desc, _) in _biasFree.ToArray())
+                if (desc.Program.Index == program.Index) _biasFree.Remove(desc);
+            foreach (var (desc, _) in _computes.ToArray())
+                if (desc.Program.Index == program.Index) _computes.Remove(desc);
+        }
     }
 
     /// <summary>

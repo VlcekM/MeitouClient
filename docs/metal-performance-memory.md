@@ -419,6 +419,16 @@ terrain patch vertex/index buffers private Metal storage (Microsoft's staging up
 inconclusive: GPU 20.0 vs 20.8 ms, but CPU record 6.2 vs 4.6 ms and a late 950 ms stall in both runs. The default stays
 shared until a cleaner, longer A/B shows a win.
 
+## Shader and pipeline precompilation
+
+`MetalShaders` enables the SPIR-V disk cache (`LoadCaches.Folder("shader-cache")`, unless `--no-load-cache`; keys include `HalfPrecision`,
+`DepthReversed` and `FragmentBindingBase`, so Metal and Vulkan caches stay separate) and caches translated native, legacy and compute MSL +
+`MetalStage` libraries across `PrecompileNative` and `PrecompileBatch`. `MetalGameLoop.LoadWorld` runs `MetalPipelineWarmup.Run` under the
+loading screen (`host.Loader.LoadingStep("shaders")` + `AwaitLoading`, which keeps pumping macOS window events via `WindowKeepAlive`): it
+invokes `WorldShaderPrecompile.PrecompileActive` (widened for Metal GTAO, light-shaft scan, SSR, probe GI, foliage GPU cull, rock bake and
+ground-blend/studio variants), drains all prewarmed `MTLLibrary` compiles in parallel, and calls thread-safe `MetalPipelines.Prepare` on
+created compute pipelines so Frame 0 avoids synchronous main-thread `shaderc` / `spirv-cross` / library compilation stalls.
+
 ## Review commands
 
 ```sh

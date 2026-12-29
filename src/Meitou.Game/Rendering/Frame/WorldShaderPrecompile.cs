@@ -3,6 +3,9 @@ using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Gi;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Impostors;
+#if MEITOU_METAL
+using Meitou.Game.Rendering.Metal.Gi;
+#endif
 using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Rendering.Post;
 using Meitou.Game.Rendering.Sky;
@@ -29,12 +32,16 @@ static class WorldShaderPrecompile
         var legacy = new List<(string, string)>();
 
         CollectTerrain(world, render, native, tess);
-        CollectSceneGeometry(gpu, world, native);
+        CollectSceneGeometry(gpu, world, native, compute);
         CollectSkyAndClouds(world, compute, legacy);
         if (gpu is GpuContext ctx)
         {
             CollectGiAndLighting(ctx, world, compute, legacy);
             CollectPost(world, compute, legacy);
+        }
+        else
+        {
+            CollectMetalPostAndGi(world, compute, legacy);
         }
 
         gpu.Shaders.PrecompileBatch(native, tess, compute, legacy, progress);
@@ -68,12 +75,13 @@ static class WorldShaderPrecompile
         bool reliefTargets = TerrainLateColour.Enabled && world.Terrain.ReliefPassWanted;
         bool wetWorld = world.Surfaces is { WetWorld: true };
         world.Terrain.CollectPrecompileActive(render, trails, reliefTargets, native, tess, wetWorld);
+        native.Add((TerrainShaders.RockBakeVertexNative(), TerrainShaders.RockBakeFragmentNative()));
     }
 
     /// <summary>
-    /// Appends the lazy object, foliage and impostor native shaders used on the first world frames.
+    /// Appends the lazy object, foliage and impostor native shaders (and active GPU cull compute kernels) used on the first world frames.
     /// </summary>
-    static void CollectSceneGeometry(IGpuContext gpu, WorldGpu world, List<(string, string)> native)
+    static void CollectSceneGeometry(IGpuContext gpu, WorldGpu world, List<(string, string)> native, List<string> compute)
     {
         LightingMode lighting = LeanLighting.Mode;
         bool fb = world.TexFeedback is not null;
@@ -83,10 +91,20 @@ static class WorldShaderPrecompile
             string vs = BuildingLodShaders.VertexNative();
             native.Add((vs, BuildingLodShaders.FragmentNative(false, lighting, groundBlend: false)));
             native.Add((vs, BuildingLodShaders.FragmentNative(true, lighting, groundBlend: false)));
+            if (lighting != LightingMode.Full)
+            {
+                native.Add((vs, BuildingLodShaders.FragmentNative(false, lighting, groundBlend: true)));
+                native.Add((vs, BuildingLodShaders.FragmentNative(true, lighting, groundBlend: true)));
+            }
             if (fb)
             {
                 native.Add((vs, BuildingLodShaders.FragmentNative(false, lighting, feedback: true, groundBlend: false)));
                 native.Add((vs, BuildingLodShaders.FragmentNative(true, lighting, feedback: true, groundBlend: false)));
+                if (lighting != LightingMode.Full)
+                {
+                    native.Add((vs, BuildingLodShaders.FragmentNative(false, lighting, feedback: true, groundBlend: true)));
+                    native.Add((vs, BuildingLodShaders.FragmentNative(true, lighting, feedback: true, groundBlend: true)));
+                }
             }
 
             if (GroundBandShaders.Enabled)
@@ -119,6 +137,15 @@ static class WorldShaderPrecompile
             if (lighting != LightingMode.Full)
                 native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(lighting)));
 
+            if (world.Foliage.GpuCull)
+            {
+                compute.Add(FoliageShaders.CullCompute);
+                compute.Add(FoliageShaders.ScanCompute);
+                compute.Add(FoliageShaders.CompactCompute);
+                compute.Add(FoliageGrassShaders.CullCompute);
+                compute.Add(FoliageGrassShaders.OrderCompute);
+            }
+
             string ivs = ImpostorShaders.VertexNative();
             LightingMode impostorLighting = LeanLighting.ModeFor(usesWetWorld: false);
             native.Add((ivs, ImpostorShaders.FragmentNative(impostorLighting)));
@@ -133,6 +160,7 @@ static class WorldShaderPrecompile
             string cvs = CharacterShaders.Vertex();
             bool lateDepth = gpu.Shaders.DiscardNeedsLateDepth;
             AddCharacterFragment(native, cvs, charLighting, lateDepth, earlyDepth: false, fb);
+            native.Add((cvs, CharacterRenderer.ColourFragment(charLighting, lateDepth, feedback: false, worldOnly: false, earlyDepth: false)));
             if (CharacterPrepass.Enabled)
             {
                 // What the main view draws after its prepass (CharacterRenderer.ColourProg).
@@ -321,5 +349,54 @@ static class WorldShaderPrecompile
             legacy.Add((vs, PostProcessShaders.BloomUp));
         }
         legacy.Add((vs, PostProcessShaders.Composite));
+    }
+
+    /// <summary>
+    /// Appends the active Metal post-processing (GTAO, light shafts scan, SSR) and Metal probe GI shaders.
+    /// </summary>
+    static void CollectMetalPostAndGi(WorldGpu world, List<string> compute, List<(string, string)> legacy)
+    {
+        string flippedVs = PostProcessShaders.Vertex.Replace("vUv = p * 0.5 + 0.5;", "vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);");
+
+        if (world.PostChain is { Options: { } o })
+        {
+            if (o.Ssao && o.Gtao)
+            {
+                bool surface = world.PostChain.GiResolve > 0;
+                legacy.Add((flippedVs, GtaoShaders.Pack(surface)));
+                legacy.Add((flippedVs, GtaoShaders.DepthLevel));
+                legacy.Add((flippedVs, GtaoShaders.Gather(surface)));
+                legacy.Add((flippedVs, GtaoShaders.Blur));
+                legacy.Add((flippedVs, GtaoShaders.Apply));
+            }
+            if (o.LightShafts) compute.Add(LightShaftShaders.Scan);
+#if MEITOU_METAL
+            if (o.Ssr || world.PostChain.SsrSurfaces)
+            {
+                string vs = PostProcessShaders.Vertex;
+                legacy.Add((vs, MetalGiResolve.Flip(MetalReflections.TopDown(SsrShaders.March))));
+                legacy.Add((vs, MetalGiResolve.Flip(SsrShaders.Shade)));
+                legacy.Add((vs, MetalGiResolve.Flip(SsrShaders.Apply)));
+            }
+#endif
+        }
+
+#if MEITOU_METAL
+        if (world.ProbeGi is { Enabled: true } probeGi)
+        {
+            string vs = PostProcessShaders.Vertex;
+            bool relocate = probeGi.Relocate;
+            compute.Add(GiShaders.ProbeInvalidate);
+            compute.Add(GiShaders.ProbeOffsetPublish);
+            compute.Add(GiShaders.ProbeTrace(GiProbes.DefaultRays, relocate, clouds: false));
+            compute.Add(GiShaders.ProbeBlend(GiProbes.DefaultRays));
+            if (relocate) compute.Add(GiShaders.ProbeRelocate(GiProbes.DefaultRays));
+            if (probeGi.Resolve)
+            {
+                legacy.Add((vs, MetalGiResolve.Flip(GiResolveShaders.ResolveFor(relocate, cache: false))));
+                legacy.Add((vs, MetalGiResolve.Flip(GiResolveShaders.Apply)));
+            }
+        }
+#endif
     }
 }
