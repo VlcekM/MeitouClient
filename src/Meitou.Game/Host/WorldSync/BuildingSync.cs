@@ -1546,24 +1546,40 @@ sealed class BuildingSync(GameHost host)
         }
 
         /// <summary>
-        /// Cached preview part lists (including interiors when intact, or ruined meshes when destroyed), keyed by <c>(id, destroyed)</c>.
+        /// Cached preview part lists (including interiors when intact, or ruined meshes when destroyed), keyed by <c>(id, destroyed, seed)</c>; the
+        /// seed is 0 for a building without random part choices.
         /// </summary>
-        readonly Dictionary<(string Id, bool Destroyed), IReadOnlyList<PlacedMesh>> _previewOrigin = [];
+        readonly Dictionary<(string Id, bool Destroyed, uint Seed), IReadOnlyList<PlacedMesh>> _previews = [];
+
+        /// <summary>
+        /// The preview lists by what was chosen (<c>id</c>, <c>destroyed</c> and the parts' string ids), shared by the seeds that choose the same.
+        /// </summary>
+        readonly Dictionary<(string Id, bool Destroyed, string Parts), IReadOnlyList<PlacedMesh>> _previewVariants = [];
+
+        /// <summary>
+        /// Whether a BUILDING record has random choices among its parts or its interior's, by record id.
+        /// </summary>
+        readonly Dictionary<string, bool> _randomPreview = new(StringComparer.Ordinal);
 
         /// <summary>
         /// Preview parts of <paramref name="id"/> at the origin with interior meshes (when intact) or ruined meshes (when <paramref name="destroyed"/>
-        /// is true), laid out with the fixed origin seed so moving the ghost does not flicker between random part variants (such as farm fence posts).
+        /// is true), its random parts the ones a building at <paramref name="position"/> gets.
         /// </summary>
         public IReadOnlyList<PlacedMesh> PreviewAtPosition(string id, Vector3 position, bool destroyed)
         {
-            var key = (id, destroyed);
-            if (_previewOrigin.TryGetValue(key, out var cached)) return cached;
             if (db.Find(id) is not { } record) return [];
+            if (!_randomPreview.TryGetValue(id, out bool random))
+                _randomPreview[id] = random = IsRandom(id, record) || WorldObjectLayout.HasRandomInterior(db, record);
+
+            var key = (id, destroyed, random ? BuildingRandom.Seed(position.X, position.Z) : 0);
+            if (_previews.TryGetValue(key, out var cached)) return cached;
 
             var laid = WorldObjectLayout.Building(db, record, "ghost:" + id, Vector3.Zero, Quaternion.Identity,
-                new BuildingState(destroyed) { WithInterior = !destroyed });
+                new BuildingState(destroyed) { WithInterior = !destroyed, SeedPosition = random ? position : null });
             laid.RemoveAll(m => m.RenderHidden);
-            return _previewOrigin[key] = laid;
+            var variant = (id, destroyed, string.Join('|', laid.Select(p => p.Source.StringId)));
+            if (!_previewVariants.TryGetValue(variant, out var shared)) _previewVariants[variant] = shared = laid;
+            return _previews[key] = shared;
         }
 
         /// <summary>

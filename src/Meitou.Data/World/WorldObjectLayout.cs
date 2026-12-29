@@ -1226,13 +1226,19 @@ public static class WorldObjectLayout
     }
 
     /// <summary>
-    /// Recursive part of <see cref="HasRandomParts"/> over <paramref name="holder"/>'s <c>parts</c> list.
+    /// Whether <paramref name="building"/>'s <c>interior</c> list has such a choice (<see cref="HasRandomParts"/>).
     /// </summary>
-    static bool HasRandomPartTree(GameDatabase db, GameRecord holder, int depth)
+    public static bool HasRandomInterior(GameDatabase db, GameRecord building) =>
+        !building.GetBool("is node") && HasRandomPartTree(db, building, 0, "interior");
+
+    /// <summary>
+    /// Recursive part of <see cref="HasRandomParts"/> over <paramref name="holder"/>'s <paramref name="list"/> (its children's <c>parts</c>).
+    /// </summary>
+    static bool HasRandomPartTree(GameDatabase db, GameRecord holder, int depth, string list = "parts")
     {
         if (depth > 8) return false;
 
-        var parts = holder.GetReferences("parts");
+        var parts = holder.GetReferences(list);
         if (parts.Count == 0) return false;
 
         HashSet<int>? groups = null;

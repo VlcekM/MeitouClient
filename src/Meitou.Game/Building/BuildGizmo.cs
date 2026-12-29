@@ -1369,26 +1369,28 @@ internal sealed class BuildGizmo(PlayerInterface player)
             : WorldObjectRenderer.GhostState.Invalid;
         if (SelectedSiteId is { } siteId && FindSite(siteId) is { } site)
         {
-            AppendSiteGhost(host, site, DragPosition, DragRotation, state, draws);
+            AppendSiteGhost(host, site, DragPosition, DragRotation, state, draws, moving: true);
             return;
         }
 
         if (SelectedLevelKey is { } levelKey && FindLevelPlacement(levelKey) is { } level)
         {
             var parts = player.LevelEditorPanel.Services?.PreviewBuilding?.Invoke(level.Key, DragPosition)
-                ?? host.PreviewPartsAt(level.BuildingId, DragPosition);
+                ?? host.PreviewPartsAt(level.BuildingId, Vector3.Zero);
             draws.Add(new(parts, BuildMode.World(DragPosition, DragRotation), state));
         }
     }
 
     /// <summary>
     /// Appends ghost draws for non-level <paramref name="site"/> (with its interior or ruined state) and any child sites parented inside it,
-    /// transformed rigidly to <paramref name="position"/> and <paramref name="rotation"/>.
+    /// transformed rigidly to <paramref name="position"/> and <paramref name="rotation"/>. While it is <paramref name="moving"/> its random parts
+    /// stay the same (<see cref="BuildServices.PreviewPartsAt"/>).
     /// </summary>
     internal void AppendSiteGhost(BuildServices host, BuildingSnapshot site, Vector3 position, Quaternion rotation,
-        WorldObjectRenderer.GhostState state, List<WorldObjectRenderer.GhostDraw> draws)
+        WorldObjectRenderer.GhostState state, List<WorldObjectRenderer.GhostDraw> draws, bool moving = false)
     {
-        draws.Add(new(host.PreviewPartsAt(site.Record, position, site.Destroyed), BuildMode.World(position, rotation), state));
+        var parts = host.PreviewPartsAt(site.Record, moving ? site.Position : position, site.Destroyed);
+        draws.Add(new(parts, BuildMode.World(position, rotation), state));
 
         var oldRot = site.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
         var nextRot = rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(rotation) : Quaternion.Identity;
@@ -1409,7 +1411,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
                 var childRot = child.Rotation.LengthSquared() > 1e-6f
                     ? Quaternion.Normalize(deltaRot * Quaternion.Normalize(child.Rotation))
                     : deltaRot;
-                draws.Add(new(host.PreviewPartsAt(child.Record, childPos, child.Destroyed), BuildMode.World(childPos, childRot), state));
+                var childParts = host.PreviewPartsAt(child.Record, moving ? child.Position : childPos, child.Destroyed);
+                draws.Add(new(childParts, BuildMode.World(childPos, childRot), state));
                 frontier.Enqueue(child.Id);
             }
         }

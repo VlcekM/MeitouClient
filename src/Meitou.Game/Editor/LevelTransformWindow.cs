@@ -1051,12 +1051,13 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
 
         if (_siteId is { } siteId && player.Build.Gizmo.FindSite(siteId) is { } site)
         {
-            player.Build.Gizmo.AppendSiteGhost(host, site, to.Position, to.Rotation, WorldObjectRenderer.GhostState.Valid, draws);
+            player.Build.Gizmo.AppendSiteGhost(host, site, to.Position, to.Rotation, WorldObjectRenderer.GhostState.Valid, draws,
+                moving: true);
             return;
         }
 
         var buildingParts = _key is { } key ? panel.Services?.PreviewBuilding?.Invoke(key, to.Position) : null;
-        draws.Add(new(buildingParts ?? host.PreviewPartsAt(record, to.Position), BuildMode.World(to.Position, to.Rotation),
+        draws.Add(new(buildingParts ?? host.PreviewPartsAt(record, shown.Position), BuildMode.World(to.Position, to.Rotation),
             WorldObjectRenderer.GhostState.Valid));
     }
 
