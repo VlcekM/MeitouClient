@@ -809,6 +809,11 @@ sealed class GameOptions
     public bool AllowNonLatinNames;
 
     /// <summary>
+    /// Records anonymous fights, knockouts, deaths and goods taken between players (<c>--combat-data</c>; <see cref="Host.CombatData"/>).
+    /// </summary>
+    public bool CombatData;
+
+    /// <summary>
     /// Optional dedicated administration HTTP port.
     /// </summary>
     public int? AdminPort;
@@ -1187,6 +1192,7 @@ sealed class GameOptions
           --slowshift <on|off|always> dedicated server: use 15 ticks per game second under load (on, default), never (off) or always
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks under pressure on the 15 TPS budget (default on)
+          --combat-data              dedicated server: record anonymous fights, knockouts, deaths and goods taken between players (docs/dedicated-server.md "Combat data")
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --clan-progression <on|off>  Enable Clans progression (default off).
@@ -1507,6 +1513,9 @@ sealed class GameOptions
 
         if (g.NavZoneBudget is not null && (!g.Server || g.StopWithHost))
             throw new ArgumentException("--nav-zone-budget requires a dedicated server");
+
+        if (g.CombatData && (g.Listen is null || g.StopWithHost))
+            throw new ArgumentException("--combat-data requires a dedicated server with --listen");
 
         if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
         if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
@@ -2049,6 +2058,9 @@ sealed class GameOptions
                 break;
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
+                break;
+            case "--combat-data":
+                g.CombatData = true;
                 break;
             case "--admin-port":
                 g.AdminPort = int.Parse(Next(), CultureInfo.InvariantCulture);
