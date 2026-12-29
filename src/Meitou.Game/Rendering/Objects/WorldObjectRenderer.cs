@@ -1431,7 +1431,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         // A farm's plants have no draw distance of their own (the game's farm batch entity is given none, docs/game/buildings-production.md).
         inst.Limit = inst.Placed.Kind == PlacedKind.BuildingPart && !inst.Placed.FarmPlant
             ? ObjectRanges.PartRenderingDistance(gpu.Radius, inst.Placed.Owner.GetInt("function"), ObjectRanges.ObjectsViewRange,
-                isWall: inst.Placed.Owner.GetBool("links together") && !inst.Placed.Owner.GetBool("is wall gate"))
+                isWall: inst.Placed.Owner.GetBool("links together") && !inst.Placed.Owner.GetBool("is wall gate"),
+                hasInterior: inst.Placed.Owner.GetReferences("interior").Count > 0)
             : float.MaxValue;
         var placed = inst.Placed;
         if (appears && !inst.Stand && placed.Kind == PlacedKind.BuildingPart && placed.ParentPlacementId is null && inst.Limit == float.MaxValue)

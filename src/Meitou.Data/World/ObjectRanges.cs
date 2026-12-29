@@ -43,16 +43,25 @@ public static class ObjectRanges
 
     /// <summary>
     /// The distance beyond which a building part is not drawn: the objects view range (half of it for turrets), unlimited
-    /// for walls, a part with a big mesh or generators. Walls bypass the part range regardless of mesh size
-    /// (Verified: FUN_14055f6e0, WallBuilding virtual +0x2c8). The distance is <see cref="Ogre.MeshLod.Value"/>-like: camera to bounds
-    /// centre minus the bounds' radius (Observed; Ogre's rule in the game's version is not decompiled).
+    /// for buildings with an interior, walls, generators or a part with a big mesh. Buildings with an interior
+    /// (<c>Building +0x1f0</c>), walls (<c>WallBuilding</c> virtual +0x2c8) and generators (function 5) bypass the part
+    /// range regardless of mesh size (Verified: <c>FUN_14055f6e0</c>, <c>FUN_140558b40</c>). The distance is
+    /// <see cref="Ogre.MeshLod.Value"/>-like: camera to bounds centre minus the bounds' radius (Observed; Ogre's rule in
+    /// the game's version is not decompiled).
     /// </summary>
     public static float PartRenderingDistance(float localRadius, int buildingFunction, float objectsViewRange = ObjectsViewRange,
-        bool isWall = false)
+        bool isWall = false) =>
+        PartRenderingDistance(localRadius, buildingFunction, objectsViewRange, isWall, hasInterior: false);
+
+    /// <summary>
+    /// The distance beyond which a building part is not drawn (see
+    /// <see cref="PartRenderingDistance(float, int, float, bool)"/>), with <paramref name="hasInterior"/> true when the
+    /// owning building record has an <c>interior</c> reference list.
+    /// </summary>
+    public static float PartRenderingDistance(float localRadius, int buildingFunction, float objectsViewRange, bool isWall, bool hasInterior)
     {
-        if (isWall) return float.MaxValue;
-        if (buildingFunction == GeneratorFunction) return float.MaxValue;
         if (buildingFunction == TurretFunction) return objectsViewRange * 0.5f;
+        if (hasInterior || isWall || buildingFunction == GeneratorFunction) return float.MaxValue;
         return localRadius > BigObjectRadius ? float.MaxValue : objectsViewRange;
     }
 

@@ -39,11 +39,14 @@ Part distance, **Verified** (decompile `FUN_140558b40`, constants read from the 
 entity's local box radius (`MovableObject::getLocalAabb().getRadius()`, half the mesh box's diagonal, unscaled) is above 100 gets the
 largest float as rendering distance; `ObjectRanges.PartRenderingDistance` with `ObjectMeshCache`'s radius is the same measure.
 
-**Wall part reach** (**Verified**, original decompile): `FUN_14057cc70` creates a `WallBuilding` for `links together` after checking
-`is wall gate`. Its virtual +0x2c8 returns itself (`FUN_140592760`), so `FUN_14055f6e0` skips the ordinary part-distance assignment.
-All wall parts therefore bypass the small-part cutoff, independently of `link type`, mesh size or LOD. **Observed**, clean GOG meshes:
-`Wall3.mesh` has a local AABB radius of 182.78, `Wall3_Section01.mesh` 93.17. Applying only the size exemption incorrectly clipped short
-walls while retaining full sections (#667). Meitou uses the owner's wall flags for this exemption; the whole-object reach still applies.
+**Part distance exemptions** (**Verified**, original decompile `FUN_14055f6e0`): the ordinary `objects view range` assignment runs only
+when the building has no interior object (`Building +0x1f0 == 0`, i.e. empty `interior` list), is not a `WallBuilding` (`FUN_14057cc70`
+creates one for `links together` after checking `is wall gate`; its virtual +0x2c8 returns itself, `FUN_140592760`), and is not a generator
+(function 5); turrets (function 12) still get half `objects view range`. All parts of interior buildings and walls therefore bypass the
+small-part cutoff, independently of `link type`, mesh size or LOD. **Observed**, clean meshes: `Wall3.mesh` has a local AABB radius of
+182.78, `Wall3_Section01.mesh` 93.17, and `Storm_House_01_Exterior_ROOF.mesh` 83.03 (while the Storm House's base and walls exceed 100).
+Applying only the size exemption clipped short walls while retaining full sections (#667) and dithered/dropped Storm House roofs from 2700
+to 3000 units. Meitou uses the owner's `interior` list and wall flags for these exemptions; the whole-object reach still applies.
 
 Stand-in colour, **Verified** (mesh probe): a building's `distant mesh` carries its look in vertex colours alone, which need not match the
 building (`hivehut-distant.mesh`: 13 triangles, mean colour 0.58 0.56 0.37, khaki, for the purple-brown Hive Commune Hut). The water
