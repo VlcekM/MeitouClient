@@ -1830,26 +1830,30 @@ public sealed partial class World
         int i = source.Id.Slot;
         var v = Viewed(i, f);
         var common = new Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot>();
-        ViewedCharacter previous = default;
+        Span<ViewedCharacter> views = viewers.Length <= 128 ? stackalloc ViewedCharacter[viewers.Length] : new ViewedCharacter[viewers.Length];
 
+        // The first viewer of a group can keep its shared snapshot. Make every copy before adding any seat-private values.
         for (int k = 0; k < viewers.Length; k++)
         {
-            var seen = ViewedBy(in v, in viewers[k]);
-
-            if (k > 0 && seen == previous && CanShareFill(v.Id, in seen, in viewers[k - 1], in viewers[k]))
+            var seen = views[k] = ViewedBy(in v, in viewers[k]);
+            if (k > 0 && seen == views[k - 1] && CanShareFill(v.Id, in seen, in viewers[k - 1], in viewers[k]))
             {
                 filled[k] = filled[k - 1];
                 continue;
             }
 
-            previous = seen;
             var key = (viewers[k].Viewer.Faction, seen);
+            if (common.TryGetValue(key, out var shared))
+                filled[k] = shared.Copy();
+            else
+                filled[k] = common[key] = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
+        }
 
-            if (!common.TryGetValue(key, out var shared))
-                common[key] = shared = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
+        for (int k = 0; k < viewers.Length; k++)
+        {
+            if (k > 0 && ReferenceEquals(filled[k - 1], filled[k])) continue;
 
-            filled[k] = shared.Copy();
-            FillOwn(filled[k], i, in v, in seen, in f, in viewers[k]);
+            FillOwn(filled[k], i, in v, in views[k], in f, in viewers[k]);
         }
     }
 
