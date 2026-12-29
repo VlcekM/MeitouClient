@@ -1610,9 +1610,11 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 ## Admin tickets
 
 **Verified** with three local loopback clients, role changes and a hub restart. Protocol 144 adds `ClientMessage.Ticket` (18,
-action, number, text) and `ServerMessage.Ticket` (19, one page). `HubTickets` takes only seated connections. A player sees their
-own login's history, newest first. An admin sees open requests, oldest first. Navigation numbers are filtered with the page.
-The join, login and logout refresh that view. No ticket goes through chat, translation or world snapshots.
+action, number, text) and `ServerMessage.Ticket` (19, one page). Protocol 162 adds `TicketPage.Items` (up to 200 browser rows
+with id, player name, request preview and resolved state) for admins. `HubTickets` takes only seated connections. A player sees
+their own login's history, newest first. An admin sees open requests oldest first, followed by resolved tickets newest first, and
+can browse and filter them in-game. Navigation numbers are filtered with the page. The join, login and logout refresh that view.
+No ticket goes through chat, translation or world snapshots.
 
 `TicketStore` allows one open ticket per proven login and 300 characters each for request and reply. Only an admin can resolve it,
 once. Only the owner can mark an answer read. Writes commit before notification. See

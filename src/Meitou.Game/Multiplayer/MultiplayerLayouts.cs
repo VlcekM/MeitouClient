@@ -214,9 +214,13 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// Shared support form. The request and answer use the space occupied by the editor in compose mode.
+    /// Shared support form. Players see a single-pane form; admins get a ticket browser on the left and the selected ticket on the right.
     /// </summary>
     public static MyGuiLayout Tickets() => MyGuiReader.ParseLayout(Window(0.60, 0.68, string.Concat(
+        Button(TicketWindow.FilterAllButton, 0.03, 0.095, 0.135, 0.052),
+        Button(TicketWindow.FilterOpenButton, 0.175, 0.095, 0.135, 0.052),
+        Button(TicketWindow.FilterResolvedButton, 0.32, 0.095, 0.14, 0.052),
+        List(TicketWindow.ListName, 0.03, 0.16, 0.43, 0.68),
         Label("TicketStatus", 0.04, 0.09, 0.92, 0.065, "Center"),
         Label("TicketText", 0.04, 0.17, 0.92, 0.29, "Left Top"),
         Label("TicketLabel", 0.04, 0.46, 0.92, 0.055),
