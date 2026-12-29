@@ -8,6 +8,7 @@ using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.FirstAid;
@@ -713,6 +714,113 @@ public class FirstAidTests
         }
 
         Assert.True(maxTreating > 1);
+    }
+
+    /// <summary>
+    /// Raiders in the open, the first with a wounded, knocked-out captive on its shoulder, the others with a first aid kit. Their patrol scores 1
+    /// (0.25 at weight 4) and the Medic goal weighs 1.7, as the way home and Medic do in the raid packages.
+    /// </summary>
+    sealed class WayHome : IDisposable
+    {
+        public SimWorld World { get; }
+        public CharacterId[] Raiders { get; }
+        public CharacterId Captive { get; }
+        public MedicalState Body => World.Characters.Cold(Captive.Slot)!.Medical!;
+
+        /// <summary>
+        /// How many of the raiders treat now.
+        /// </summary>
+        public int Treating => Raiders.Count(r => (CharacterTask)World.Characters.Previous[r.Slot].Task == CharacterTask.Treat);
+
+        /// <summary>
+        /// The raiders stand <paramref name="gap"/> apart. With <paramref name="deaf"/> the carrier is alone in a squad without goals, so it does not
+        /// stop for a medic.
+        /// </summary>
+        public WayHome(int raiders, float gap, bool deaf = false)
+        {
+            var data = ArrestTests.Town();
+            int city = data.FactionIndex("50-a");
+            var walk = new OpenGroundWalkability((_, _) => 150);
+            var items = new ItemFactory(KitDatabase(), BaseGame);
+            World = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
+            [
+                new AiSystem(data), new PlayerSystem(), new MovementSystem(new PathService(walk, true)),
+                new CarrySystem(BaseGame, BodyOptions.Default, 1) { Relations = data.Relations },
+                new FirstAidSystem(BaseGame, BodyOptions.Default, items) { Relations = data.Relations }, new BodySystem(BaseGame, BodyOptions.Default),
+            ]);
+            Raiders = [Spawn(0, city, deaf ? 3 : 1, null),
+                    .. Enumerable.Range(1, raiders - 1).Select(k => Spawn(gap * k, city, 1, items.Create("72-t")))];
+            Captive = Spawn(0, data.FactionIndex("204-gamedata.base"), 2, null);
+
+            Body.Parts[RLeg].Flesh = Body.Parts[RLeg].MaxHp * 0.6f;
+            Body.KnockOut(100_000);
+            World.Characters.Cold(Captive.Slot)!.CarriedBy = Raiders[0];
+            World.Characters.Cold(Raiders[0].Slot)!.Carrying = Captive;
+
+            static AiGoal Weighed(TaskType type, float weight) =>
+                new(new AiTask("t", type.ToString(), type, TaskPriority.NonUrgent, TaskTargetType.Specific, TaskEndEvent.Nothing), 0, 100, weight);
+            Package(World, 1, [Weighed(TaskType.Patrol, 4), Weighed(TaskType.JobMedic, 1.7f)]);
+        }
+
+        CharacterId Spawn(float behind, int faction, int squad, ItemInstance? kit)
+        {
+            var stats = new CharacterStats();
+            stats[StatsEnumerated.Medic] = 50;
+            stats[StatsEnumerated.Strength] = 50;
+            var cold = new CharacterCold { Name = "C" + squad, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
+                    Inventory = new Inventory(), Faction = faction, SquadId = squad };
+            if (kit is not null) cold.Inventory.Add(kit);
+            var id = World.Characters.Spawn(new CharacterHot { Position = new Vector3(2000, 150, 9000 - behind), MaxSpeed = 77, WalkSpeed = 15,
+                    Task = (byte)CharacterTask.Idle }, cold, 0);
+            if (World.Squads.Find(squad) is not { } members)
+                World.Squads.Add(members = new Squad { Id = squad, TemplateId = "t", Faction = faction, Leader = id });
+            members.Members.Add(id);
+            return id;
+        }
+
+        public void Dispose() => World.Dispose();
+    }
+
+    /// <summary>
+    /// docs/game/ai-tasks.md "Medic jobs" (#4238): the Medic goal scores its desire while there is a patient, however small the need, so raiders with
+    /// free hands leave their way for a captive on a squad mate's shoulder; the crowd factor keeps the others on it. Catches the need lowering the
+    /// goal's score (nobody treats) and a crowd counted only on the package cadence (the whole squad starts together).
+    /// </summary>
+    [Fact]
+    public void A_few_raiders_bandage_the_captive_on_a_squad_mates_shoulder()
+    {
+        using var home = new WayHome(raiders: 7, gap: 20);
+        int most = 0;
+        for (int t = 0; t < 900 && home.Body.NeedsAid(Human, false); t++)
+        {
+            home.World.RunTick();
+            most = Math.Max(most, home.Treating);
+        }
+
+        Assert.False(home.Body.NeedsAid(Human, false), "the captive is bandaged up");
+        Assert.Equal(home.Raiders[0], home.World.Characters.Cold(home.Captive.Slot)!.CarriedBy);
+        Assert.InRange(most, 1, 3);
+    }
+
+    /// <summary>
+    /// A medic running at 70 comes close to a carrier walking off at 55 that does not stop for it (docs/game/ai-tasks.md "Medic jobs", #4238).
+    /// Catches a walk aimed at where the patient was: the medic then stays further behind for good.
+    /// </summary>
+    [Fact]
+    public void A_medic_catches_up_with_the_carrier_of_its_patient()
+    {
+        using var home = new WayHome(raiders: 2, gap: 100, deaf: true);
+        home.World.Commands.Enqueue(new MoveOrder([home.Raiders[0]], new Vector3(2000, 0, 20_000)) { Tick = 0 });
+        var places = home.World.Characters;
+        float nearest = float.MaxValue;
+        for (int t = 0; t < 900; t++)
+        {
+            home.World.RunTick();
+            nearest = Math.Min(nearest, Vector3.Distance(places.Previous[home.Raiders[1].Slot].Position, places.Previous[home.Captive.Slot].Position));
+        }
+
+        Assert.True(places.Previous[home.Raiders[0].Slot].Position.Z > 10_000, "the carrier walks on");
+        Assert.InRange(nearest, 0, 25);   // 18 here, 30 on paths to where the patient was
     }
 
     /// <summary>
