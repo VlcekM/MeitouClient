@@ -116,7 +116,9 @@ cut-away ground before the walls. A building once shown is not held again while 
 drawable (`LoadingBuildings.Stands`): its small parts lose their meshes past their draw distance (after 60 s, 2 s when video memory is short) and
 load again on the way back, and each comes in by itself. Held whole for them, a house already on screen went and faded in again each time the
 camera came closer. **Observed** (new game, Stack's bar, tp from Spring, interior view held): before, NPCs, mugs, furniture and a
-grey hole for ~3 s; after, nothing of the bar until it appears whole.
+grey hole for ~3 s; after, nothing of the bar until it appears whole. What hangs on a building apart from its parts (the Christmas lights on its
+roof's rim, `ChristmasScene.Roofs`) asks `BuildingShown`, not whether its volume is loaded: that comes with the zone's layout, so the strings hung
+in the air where the house was still to come (**Observed**, The Hub).
 
 ## Fade in
 
