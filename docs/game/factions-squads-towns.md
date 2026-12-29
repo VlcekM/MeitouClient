@@ -592,6 +592,10 @@ Meitou: [ground items](../simulation.md#items-and-eating).
   sign: Old Storm House `Slave Sign` (x7, Bark's slave shop among them) has only shopkeeper and guard nodes (**Verified**: the record's 10
   objects, base data; the original shows no sign on that slave shop from any side nor under Alt, harness on #1701's save). Meitou:
   `BuildingLayouts.Names` for housing, `BuildingLayouts.Find` for loading (exteriors by id; interiors by name and `associated building`).
+- **Verified** by counting `Bar` furnishings in the base game's `interiors.level` with `BuildingLayouts`. The L-House, Stephouse and
+  Snailhouse have 24, 24 and 28 stools and 7, 6 and 11 benches respectively. The Storm House has 9 stools and 2 benches.
+  The three larger models' `Bar Sign` exteriors read 0 for `is bar`. The bar squads (e.g. `40560-rebirth.mod` and
+  `44856-rebirth.mod`) carry building designation 3.
 - <a id="whose-template-a-home-carries"></a>**Whose template a home carries**: a building keeps one residents handle (+0xd0) and one squad
   template (+0xf0), and `FUN_140553210(building, platoon)` overwrites both with the platoon's (the building designation only while the building
   has none). A home whose template has `housemates` is the home of several platoons, so it carries the template of whichever called last.

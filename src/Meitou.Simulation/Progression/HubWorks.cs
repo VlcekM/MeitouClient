@@ -291,13 +291,19 @@ sealed class HubWorks
     internal SquadTemplate Stock(World world, int site, SquadTemplate template, int tier)
     {
         if (!Serves(site) || world.SystemOf<PopulationSystem>() is not { } population) return template;
+
+        // The new bars spend the larger restock on their own menus. The original Hub traders keep the shared supply lists.
+        int amount = template.VendorsFillTotalAmount + 50 * (tier - 2);
+        if (template.BuildingDesignation == Ai.AiSystem.DesignationBar && _district.Halls.Any(h => h.ResidentsTemplate == template.Id))
+            return template with { VendorsFillTotalAmount = amount };
+
         var vendors = template.Vendors.ToList();
         foreach (string id in ExtraStock.Take(tier - 2))
         {
             if (id != template.Id && population.Data.Db.Find(id) is { } shop) vendors.AddRange(SquadTemplate.From(shop).Vendors);
         }
 
-        return template with { Vendors = vendors, VendorsFillTotalAmount = template.VendorsFillTotalAmount + 50 * (tier - 2) };
+        return template with { Vendors = vendors, VendorsFillTotalAmount = amount };
     }
 
     /// <summary>

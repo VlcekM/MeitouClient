@@ -44,6 +44,11 @@ sealed class HubDistrict
     const float Quarter = MathF.PI / 2, Half = MathF.PI;
 
     /// <summary>
+    /// Turn the basin doorway fifteen degrees to follow the level part of the street.
+    /// </summary>
+    const float Bend = MathF.PI / 12;
+
+    /// <summary>
     /// A furnished public building and its resident squad. Each has its own counters, stock and saved home key.
     /// </summary>
     readonly record struct HallPlan(int Tier, string Tenant, Plot Lot, string Interior, string Exterior)
@@ -72,6 +77,13 @@ sealed class HubDistrict
         new(2, "2239-gamedata.base", new(530, -470, -Quarter, Corner), "Weapon Shop", "Weapon Sign"),
         new(4, "2245-gamedata.base", new(1170, 1080, Half, Corner), "Armor Shop", "Armor Sign"),
         new(5, "95787-rebirth.mod", new(-3075, 1020, Quarter), "General Shop", "Crossbow Sign"),
+
+        // West gate, north pass, valley entrance, basin market and east terrace.
+        Bar(1, "40560-rebirth.mod", new(-890, -60, 0, Corner)),
+        Bar(2, "44856-rebirth.mod", new(-1120, -2120, Quarter, Step)),
+        Bar(3, "14487-rebirth.mod", new(-1590, -1760, 0, Corner)),
+        Bar(4, "13241-Escapes.mod", new(-2940, -120, Quarter - Bend, Shell)),
+        Bar(5, "56130-rebirth.mod", new(2330, 750, -Quarter / 2, Shell)),
     ];
 
     /// <summary>
@@ -377,6 +389,11 @@ sealed class HubDistrict
     internal IEnumerable<TownBuilding> Halls => _halls.OfType<TownBuilding>();
 
     /// <summary>
+    /// The three large house models have their own furnished bar and exterior sign under the same layout names.
+    /// </summary>
+    static HallPlan Bar(int tier, string tenant, Plot lot) => new(tier, tenant, lot, "Bar", "Bar Sign");
+
+    /// <summary>
     /// Planned cumulative merchant count for the contribution dialog.
     /// </summary>
     internal static int Merchants(int tier)
@@ -627,15 +644,15 @@ sealed class HubDistrict
         };
         if (swaps.Addition(site.InstanceId, placement, site.Town.Radius) is not { } building) return null;
 
+        var tenant = plan.IsShop && db.Find(plan.Tenant) is { } record ? SquadTemplate.From(record) : null;
         return building with
         {
             CanHouse = false,
             IsShop = plan.IsShop,
+            IsBar = building.IsBar || tenant?.BuildingDesignation == Ai.AiSystem.DesignationBar,
             InteriorLayout = plan.Interior,
             ResidentsTemplate = plan.Tenant,
-            Naming = plan.IsShop && db.Find(plan.Tenant) is { } record
-                ? ResidentRuins.Naming(SquadTemplate.From(record), building.LevelNaming)
-                : new("", plan.Tenant),
+            Naming = tenant is null ? new("", plan.Tenant) : ResidentRuins.Naming(tenant, building.LevelNaming),
         };
     }
 }

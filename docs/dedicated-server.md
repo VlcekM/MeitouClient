@@ -223,14 +223,17 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
 - **Verified** against the game’s squad records and `interiors.level`, then by trading and checking stock across
   midnight on a Clans server with daily restocks. The travel and ranger shops use Storm Houses with distinct signs.
   The weapon and armour traders use their own furnished L-Houses. All four shops are outside the housing ledger.
+- **Verified** by walking into all five [large bars](game/factions-squads-towns.md#town-residents) and trading on a Clans server.
+  Each tier adds one bar alongside the original Storm House bar. Each new bartender counts as a project merchant
+  and uses the bar's own menu for extra stock from tier III.
 
 | Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
 |---|---:|---:|---:|---:|---:|---|
-| I | 48 | 12 | 40 | 1 | 10,000 | Watchtower, travel shop at the northern pass |
-| II | 96 | 24 | 80 | 2 | 20,000 | Barracks and weapon shop by the old gate |
-| III | 156 | 36 | 120 | 3 | 30,000 | Materials shop |
-| IV | 228 | 48 | 160 | 5 | 40,000 | Hospital and ridge armour shop |
-| V | 300 | 60 | 200 | 7 | 50,000 | Mechanical shop, ranger shop in the lower basin |
+| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, west gate L-House bar |
+| II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar |
+| III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar |
+| IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar |
+| V | 300 | 60 | 200 | 12 | 50,000 | Mechanical shop, lower basin ranger shop, eastern Snailhouse bar |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.
