@@ -4255,7 +4255,8 @@ Dedicated server rules in [server config](dedicated-server.md#server-config). Ti
 - Each missing or permanently crushed NPC limb gets the cheapest compatible prosthetic by base price after `npcProsthetics` (72).
   No regrowth. Combat, captivity, being carried and being away from its squad (as for [NPC redress](#npc-redress-meitou-only)) delay fitting.
   Existing prosthetics stay equipped. The Holy Nation is skipped (its guards respawn through town recovery instead).
-- Free, conscious town residents beyond twice their home radius who stay within five metres while idle, wandering or trying to walk
+- Free, conscious town residents beyond twice their home radius, of the town's centre and of their squad's own building (Black Desert City's
+  robotics shop stands far outside the town's circle), who stay within five metres while idle, wandering or trying to walk
   return to town after `npcReturnHome` (24). Combat, orders and other tasks interrupt the wait.
 - `prisonerDecay` (12) expires dead NPC prisoners in their cages through normal corpse removal, including removal vetoes.
   `freeOrphanedSlaves` (true) frees NPC slaves and breaks their shackles when the last confirmed captor dies.
