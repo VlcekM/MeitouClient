@@ -32,6 +32,21 @@ public sealed unsafe class VulkanDisplay : IDisposable
     readonly bool _validationRequested;
 
     /// <summary>
+    /// <c>MEITOU_PIPELINE_STATS</c> enabled in-process pipeline executable statistics for this display.
+    /// </summary>
+    readonly bool _pipelineStatsEnv;
+
+    /// <summary>
+    /// Optional JSON output path configured through <c>MEITOU_PIPELINE_STATS</c>.
+    /// </summary>
+    readonly string? _pipelineStatsEnvPath;
+
+    /// <summary>
+    /// Whether this display captured shader metrics (via <see cref="PipelineExecutableProperties"/> or <c>MEITOU_PIPELINE_STATS</c>).
+    /// </summary>
+    readonly bool _capturePipelineStats;
+
+    /// <summary>
     /// The window; null when headless.
     /// </summary>
     public IWindow? Window { get; }
@@ -73,6 +88,17 @@ public sealed unsafe class VulkanDisplay : IDisposable
     public static bool TriangleMeasurements { get; set; }
 
     /// <summary>
+    /// Set before creating the display: enables <c>VK_KHR_pipeline_executable_properties</c> (<see cref="VulkanDeviceOptions.PipelineExecutableProperties"/>;
+    /// <c>--bench-shader-stats</c>) and bypasses the on-disk pipeline cache.
+    /// </summary>
+    public static bool PipelineExecutableProperties { get; set; }
+
+    /// <summary>
+    /// Marks that the benchmark harness already printed the shader-metrics summary so <see cref="Dispose"/> does not duplicate it.
+    /// </summary>
+    internal bool ShaderStatsReported { get; set; }
+
+    /// <summary>
     /// Set before creating the display: ray queries for the global illumination (<see cref="VulkanDeviceOptions.RayTracing"/>; <c>--gi-debug</c>).
     /// </summary>
     public static bool RayTracing { get; set; }
@@ -92,14 +118,17 @@ public sealed unsafe class VulkanDisplay : IDisposable
         Monitor = monitor;
         var (validation, sync, gpu) = VulkanDeviceOptions.FromEnvironment();
         _validationRequested = validation == true;
+        (_pipelineStatsEnv, _pipelineStatsEnvPath) = PipelineExecutableMetrics.FromEnvironment();
+        _capturePipelineStats = PipelineExecutableProperties || _pipelineStatsEnv;
         var deviceOptions = new VulkanDeviceOptions
         {
             Validation = validation == true,
             SyncValidation = sync,
             GpuValidation = gpu,
-            PipelineCachePath = PipelineCacheFile(),
+            PipelineCachePath = _capturePipelineStats ? null : PipelineCacheFile(),
             PipelineFaultFolder = PipelineFaultFolder(),
             TriangleMeasurements = TriangleMeasurements,
+            PipelineExecutableProperties = _capturePipelineStats,
             RayTracing = RayTracing,
             Gpu = Gpu,
         };
@@ -409,6 +438,18 @@ public sealed unsafe class VulkanDisplay : IDisposable
     /// </summary>
     public void Dispose()
     {
+        if (_capturePipelineStats && Context.Pipelines.ExecutableMetrics is { } metrics)
+        {
+            var report = metrics.Snapshot();
+            if (!string.IsNullOrEmpty(_pipelineStatsEnvPath))
+            {
+                PipelineExecutableMetrics.Save(report, _pipelineStatsEnvPath);
+                Console.WriteLine($"saved     {_pipelineStatsEnvPath} (VK_KHR_pipeline_executable_properties)");
+            }
+
+            if (_pipelineStatsEnv && !ShaderStatsReported) PipelineExecutableMetrics.PrintSummary(report, Console.Out);
+        }
+
         _presenter?.Dispose();
         Context.Dispose();
         Device.Frames.WaitAll();   // what was released after the frames in flight

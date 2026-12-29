@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Meitou.Game.Rendering.Gpu;
 
 namespace Meitou.Game.Rendering.Bench;
 
@@ -272,6 +273,11 @@ public sealed class BenchResult
         }
         foreach (var key in ca.Counts.Keys.Where(cb.Counts.ContainsKey))
             w.WriteLine($"count     {key}: A {ca.Counts[key]:N0}, B {cb.Counts[key]:N0}");
+
+        string shadersA = PipelineExecutableMetrics.SidecarPath(fileA);
+        string shadersB = PipelineExecutableMetrics.SidecarPath(fileB);
+        if (File.Exists(shadersA) && File.Exists(shadersB))
+            PipelineExecutableMetrics.PrintDiff(PipelineExecutableMetrics.Load(shadersA), PipelineExecutableMetrics.Load(shadersB), w);
     }
 
     /// <summary>
