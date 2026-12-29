@@ -1238,13 +1238,35 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     public void SlowWorld(World world)
     {
+        StepTasks(world);
+        if (world.Beat(RestoreEveryTicks, TickPhases.CarryRestore)) RestoreLinks(world);
+        LootWindow(world);
+        KeepLinks(world);
+        _lootGoals.Step(world, this);
+        _rescueGoals.Step(world, this);
+        if (Settings.AutoEveryTicks <= 0) return;
+
+        int every = world.Every(Settings.AutoEveryTicks);
+        if (world.Beat(every, TickPhases.RescueLook)) _rescueGoals.Look(world, this);
+        _lootGoals.Look(world, this, every);   // each character on its slot's turn
+    }
+
+    /// <summary>
+    /// PickUp through StealthKo are consecutive task bytes. Search the live column again after each action so a changed later task takes effect.
+    /// </summary>
+    void StepTasks(World world)
+    {
         var table = world.Characters;
-        var next = table.Next;
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!next[i].Alive || !world.Steps(i)) continue;
+            int offset = table.NextTaskColumn[i..].IndexOfAnyInRange((byte)CharacterTask.PickUp, (byte)CharacterTask.StealthKo);
+            if (offset < 0) break;
+
+            i += offset;
+            if (!world.Steps(i)) continue;
+
             float dt = world.StepSeconds(i);   // a far character's step covers the ticks since its last (the far cadence)
-            switch ((CharacterTask)next[i].Task)
+            switch ((CharacterTask)table.Next[i].Task)
             {
                 case CharacterTask.PickUp:
                     Lift(world, table, i, dt);
@@ -1259,17 +1281,6 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     Swing(world, table, i, dt);
                     break;
             }
-        }
-        if (world.Beat(RestoreEveryTicks, TickPhases.CarryRestore)) RestoreLinks(world);
-        LootWindow(world);
-        KeepLinks(world);
-        _lootGoals.Step(world, this);
-        _rescueGoals.Step(world, this);
-        if (Settings.AutoEveryTicks > 0)
-        {
-            int every = world.Every(Settings.AutoEveryTicks);
-            if (world.Beat(every, TickPhases.RescueLook)) _rescueGoals.Look(world, this);
-            _lootGoals.Look(world, this, every);   // each character on its slot's turn
         }
     }
 

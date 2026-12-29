@@ -111,9 +111,9 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
     {
         if (round) _round.Begin();
 
-        for (int s = 0; s < world.Characters.HighWater; s++)
+        foreach (int s in world.SlowTurns(every))
         {
-            if (!world.RoutineTurn(s, every)) continue;
+            if (world.ReduceBackgroundWork && !world.RoutineTurn(s, every)) continue;
 
             if (!round) LookAt(world, carry, s, ref scratch);
             else if (Minded(world, s) is not { } cold) Forget(s);

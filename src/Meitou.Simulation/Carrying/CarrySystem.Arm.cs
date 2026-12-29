@@ -97,6 +97,8 @@ public sealed partial class CarrySystem
     static int GroundWeapon(World world, PopulationData data, int slot, CharacterCold cold, HashSet<int> claimed,
         IReadOnlyList<Items.GroundItem> ground)
     {
+        if (ground.Count == 0) return -1;
+
         var position = world.Characters.Next[slot].Position;
         var at = new Vector2(position.X, position.Z);
         bool inTown = !AiSystem.TownAt(data, world, position).IsNone;
@@ -140,11 +142,17 @@ public sealed partial class CarrySystem
         {
             // A slot the list leaves out is not alive or not lootable, which this test passes over too.
             int s = bodies is null ? k : bodies[k];
-            if (s == slot || !next[s].Alive || taken.Contains(s) || table.Cold(s) is not { } body || !CanBeLooted(body)
-                || !body.CarriedBy.IsNone || body.IsImprisoned || !HasWeapon(body) || body.Fighter is { IsAnimal: true })
-                continue;
+            if (s == slot || !next[s].Alive) continue;
 
+            // Only a body in reach can win either pass. Leave its inventory untouched until then.
             float d2 = Vector2.DistanceSquared(at, new Vector2(next[s].Position.X, next[s].Position.Z));
+            if (d2 > dead2 && d2 > down2) continue;
+            if (taken.Contains(s) || table.Cold(s) is not { } body || !CanBeLooted(body)
+                || !body.CarriedBy.IsNone || body.IsImprisoned || !HasWeapon(body) || body.Fighter is { IsAnimal: true })
+            {
+                continue;
+            }
+
             if (body.Medical!.Dead)
             {
                 if (d2 <= dead2) (dead, dead2) = (s, d2);

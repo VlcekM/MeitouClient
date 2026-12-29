@@ -65,10 +65,13 @@ public sealed partial class CarrySystem
         float dead2 = ScavengeRange * ScavengeRange, down2 = dead2;
         foreach (int s in bodies)
         {
-            // no imprisoned test in either pass (FUN_14099ae10): a downed prisoner in a cage is scavenged
-            if (s == slot || !next[s].Alive || table.Cold(s) is not { } body || !CanBeLooted(body) || !body.CarriedBy.IsNone) continue;
+            if (s == slot || !next[s].Alive) continue;
+
             float d2 = Vector3.DistanceSquared(at, next[s].Position);   // Ogre squaredDistance: full 3D, strict bound
             if (d2 > down2 && d2 > dead2) continue;
+
+            // no imprisoned test in either pass (FUN_14099ae10): a downed prisoner in a cage is scavenged
+            if (table.Cold(s) is not { } body || !CanBeLooted(body) || !body.CarriedBy.IsNone) continue;
 
             // The squad's goal list is walked only for a body in range (the tests are reads, so their order does not change the pick).
             if (goals.Working(cold.SquadId, table.IdOf(slot), GoalTarget.Of(table.IdOf(s))) > 0) continue;
