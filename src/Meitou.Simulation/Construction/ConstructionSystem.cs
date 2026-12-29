@@ -1978,15 +1978,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// The floor half of <c>AI::isWithinChoppingRange</c>: the same floor whatever the height, else within <see cref="SiteReach.HeightLimit"/>
     /// (<see cref="SiteReach.AtHeight(in CharacterHot, BuildSite, float, bool)"/>). The floors compared are the worker's (0 outdoors) and the site's
     /// <c>floornum</c> (Building <c>+0xa4</c>, <b>Verified</b>: the state reader <c>FUN_140552b70</c> and writer <c>FUN_140552320</c>). Meitou knows the floor
-    /// of neither a player building nor one standing in it, so only an outdoor worker at a floor-0 site outdoors counts as the same floor: a site
+    /// of neither a player building nor one standing in it, so only an outdoor worker at a floor-0 site outdoors counts as the same floor
+    /// (<see cref="SiteReach.SameFloorOutdoors"/>): a site
     /// whose origin lies far below the ground it stands on is built from that ground (#1255: a sunk Outpost s-V big, 219 under its slab), and a
     /// light snapped to a building's outside wall from the ground under it (#1246: a Spotlight 56 over the builders).
     /// </summary>
-    bool OnSiteFloor(World world, int slot, in CharacterHot n, BuildSite site)
-    {
-        if (SiteReach.OutdoorGround(site) && world.Sight.Outdoors(slot)) return true;
-        return SiteReach.AtHeight(n, site, FloorHeight(world, site), HasDoor(world, site));
-    }
+    bool OnSiteFloor(World world, int slot, in CharacterHot n, BuildSite site) =>
+        SiteReach.SameFloorOutdoors(world, slot, n, site) || SiteReach.AtHeight(n, site, FloorHeight(world, site), HasDoor(world, site));
 
     /// <summary>
     /// Whether the site is a building with a door, for <see cref="SiteReach.HeightLimit"/>.
@@ -2007,22 +2005,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// The spot on the site's floor within <paramref name="reach"/> nearest <paramref name="from"/> (<see cref="SiteReach.WorkSpot"/>). With none, an
-    /// outdoor ground site's (<see cref="SiteReach.OutdoorGround"/>) on the surface under it, whose outdoor worker is on its floor at any height; else the
-    /// site's position. A Searchlight on a gate's top, 90 over the ground, was walked to at its own height, which no path reaches, so the walk was
-    /// impossible at once and the Engineer put its fetched materials back, again and again (#2200, docs/game/buildings-production.md "Work distance").
+    /// The spot on the site's floor within <paramref name="reach"/> nearest <paramref name="from"/>, else for an outdoor ground site on the surface
+    /// under it (<see cref="SiteReach.SpotOrGround"/>).
     /// </summary>
     Vector3 SiteSpot(World world, BuildSite site, float reach, Vector3 from)
     {
-        var walk = world.Walkability;
-        var at = site.Position;
         float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
-        var inRoom = world.Sight.InRoomOfSite(site);
-        if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, inRoom) is { } onFloor) return onFloor;
-        if (!SiteReach.OutdoorGround(site)) return at;
-
-        float ground = walk.GroundHeight(at.X, at.Z, at.Y);
-        return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, inRoom) ?? at;
+        return SiteReach.SpotOrGround(world.Walkability, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from,
+            world.Sight.InRoomOfSite(site), SiteReach.OutdoorGround(site));
     }
 
     /// <summary>

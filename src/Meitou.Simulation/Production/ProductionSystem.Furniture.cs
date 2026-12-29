@@ -159,9 +159,7 @@ public sealed partial class ProductionSystem
         }
 
         bool door = world.Fixtures.DoorsByBuilding[site.Id].Any(), inside = SiteReach.InBuilding(site);
-        bool onFloor = (SiteReach.OutdoorGround(site) && world.Sight.Outdoors(slot))
-            || SiteReach.AtHeight(n, site, spot.At.Y, door);
-        if (!onFloor) return false;
+        if (!SiteReach.SameFloorOutdoors(world, slot, n, site) && !SiteReach.AtHeight(n, site, spot.At.Y, door)) return false;
         if (inside && !InWorkRoom(world, site, n.Position, spot.At)) return false;
 
         float gap = Gap(n.Position, spot.At);
