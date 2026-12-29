@@ -365,6 +365,11 @@ public sealed partial class MedicalState
             Bleeding = floats.GetValueOrDefault("bleeding"),
             Decapitated = bools.GetValueOrDefault(DecapitatedKey),
         };
+
+        // Not a save key: the original has it set after a load for exactly the bodies with blood below 0 (docs/game/character-stats.md "Blood KO"),
+        // so one that was up and about is not knocked out again.
+        state.BloodKo = state.Blood < 0;
+
         state.DropMisplacedLimbKeys();
         foreach (var p in state.Parts) p.WasDown = p.IsDown;
         return state;

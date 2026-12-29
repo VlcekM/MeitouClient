@@ -256,6 +256,9 @@ blood.
 below the threshold (0, -25 with `+0x163`) and was not below it before this step's bleeding, unless `FUN_1407d1440` holds for the character; a blow
 (`FUN_14064f300` at `14064f56d`) knocks out whenever blood is below that threshold. Both strict. Meitou: `CheckBlood` with the threshold
 `MedicalState.BloodKoBelow`; `BloodDownBelow` is it while conscious and the wake floor while out (the Meitou UI's Blood line).
+`+0x163` is no save key: after a load it is set for a body with blood below 0, conscious or not, and clear for any other (**Verified**, 1.0.65 live, the
+byte read after loads: set at blood -0.5, -5, -30 and -118; clear at 10, 40 and 50, knocked out or not). So a character saved on its feet with blood
+between -25 and 0 loads on its feet; with the byte cleared by hand it falls at once. Meitou: `MedicalState.ReadSave`.
 
 **Observed** (decompile; names KenshiLib 1ce4a16). The KO point (`pointOfNoReturn`, `140643ae0`) is read only by
 `getCollapseStage` (`140644450`), the GUI and `AI::myLegsAreMessedUpButCouldBeFixed`. Knock-out:
