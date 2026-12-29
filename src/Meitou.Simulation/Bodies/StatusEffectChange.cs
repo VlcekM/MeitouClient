@@ -45,6 +45,7 @@ public readonly record struct StatusEffectChange(long Tick, CharacterId Characte
 
 /// <summary>
 /// Receives status effect changes in serial phases, after the effect and its modifier entries have been updated.
+/// A change made while observers are being told takes effect at once and is told next; one made in a parallel phase is told at the commit.
 /// For suspended characters, computed stats may still reflect the old values until the next active modifier update.
 /// Loading and ordinary countdown steps don't trigger callbacks.
 /// Observers may read the world and update their own state. Queue world changes for Inputs.
@@ -59,14 +60,36 @@ public interface IStatusEffectObserver : ITickSystem
 }
 
 /// <summary>
-/// The world's registered status effect observers.
+/// The world's registered status effect observers. No change is refused for its timing: an exception would reach the mod making the change, which
+/// may only be answering another mod's hook.
 /// </summary>
 sealed class StatusEffectObservers
 {
     /// <summary>
-    /// A listener changing effects would re-enter the list and reorder changes for later listeners.
+    /// The most changes one observer may answer a change with, its answers to those answers included, before it is taken to be answering without
+    /// end. An engine choice: several times the characters of a crowded world, and about a millisecond's work.
     /// </summary>
-    bool _notifying;
+    const int MostAnswers = 10_000;
+
+    /// <summary>
+    /// The observer being told of a change now, by its place in <see cref="Hooks"/>; -1 while none is.
+    /// </summary>
+    int _told = -1;
+
+    /// <summary>
+    /// How many changes each observer, by its place in <see cref="Hooks"/>, has made in answer since <see cref="TellWaiting"/> began.
+    /// </summary>
+    int[] _answers = [];
+
+    /// <summary>
+    /// Changes not told yet, oldest first. Empty between calls into the effects, but for the parallel phases'.
+    /// </summary>
+    readonly Queue<StatusEffectChange> _waiting = new();
+
+    /// <summary>
+    /// Changes made in this tick's parallel phases, in the order the threads made them; locked while written.
+    /// </summary>
+    readonly List<StatusEffectChange> _parallel = [];
 
     /// <summary>
     /// Observers in system order, with their faults.
@@ -74,28 +97,71 @@ sealed class StatusEffectObservers
     internal SerialHooks<IStatusEffectObserver> Hooks { get; } = new(0x53454658, "status effect observer");
 
     /// <summary>
-    /// Check before writing an effect. Observers run only on the simulation thread and may not change effects themselves.
+    /// Notes <paramref name="change"/>, made just now with both modifier sets updated, for <see cref="TellWaiting"/>. The simulation's thread, or
+    /// any in a parallel phase.
     /// </summary>
-    internal void CheckChange(World world)
+    internal void Add(World world, in StatusEffectChange change)
     {
-        if (!Hooks.Active) return;
-        if (world.Characters.Phase == TablePhase.Parallel || _notifying)
-            throw new InvalidOperationException("Change status effects in a serial phase outside status effect observers.");
+        if (world.Characters.Phase == TablePhase.Parallel)
+        {
+            lock (_parallel) _parallel.Add(change);
+            return;
+        }
+
+        _waiting.Enqueue(change);
+        if (_told >= 0 && ++_answers[_told] > MostAnswers) Hooks.Disable(_told, $"it answered one change with over {MostAnswers} of its own");
     }
 
     /// <summary>
-    /// Notifies observers after both modifier sets have been updated.
+    /// Tells every change waiting, those made in answer included, each to all observers before the next, so all hear them in the order they were
+    /// made. Nothing while observers are being told already (the call telling them goes on to it) or in a parallel phase (the commit tells it).
     /// </summary>
-    internal void Tell(World world, in StatusEffectChange change)
+    internal void TellWaiting(World world)
     {
-        _notifying = true;
-        try
+        if (_told >= 0 || world.Characters.Phase == TablePhase.Parallel) return;
+
+        if (_parallel.Count > 0) TakeParallel();
+        if (_waiting.Count == 0) return;
+
+        if (_answers.Length < Hooks.Count) _answers = new int[Hooks.Count];
+        else Array.Clear(_answers);
+
+        while (_waiting.TryDequeue(out var change)) Deliver(world, change);
+    }
+
+    /// <summary>
+    /// Puts the parallel phases' changes in line by slot, each character's own in the order made: the same on any number of threads while one
+    /// thread changes a character's effects, as the effects themselves need.
+    /// </summary>
+    void TakeParallel()
+    {
+        foreach (var change in _parallel.OrderBy(c => c.Character.Slot)) _waiting.Enqueue(change);
+
+        _parallel.Clear();
+    }
+
+    /// <summary>
+    /// Passes one change to every observer still called, disabling one that throws.
+    /// </summary>
+    void Deliver(World world, in StatusEffectChange change)
+    {
+        for (int i = 0; i < Hooks.Count; i++)
         {
-            Hooks.Notify(world, change, static (observer, w, in value) => observer.StatusEffectChanged(w, value));
-        }
-        finally
-        {
-            _notifying = false;
+            if (!Hooks.Enabled(i)) continue;
+
+            _told = i;
+            try
+            {
+                Hooks[i].StatusEffectChanged(world, change);
+            }
+            catch (Exception e)
+            {
+                Hooks.Threw(i, e);
+            }
+            finally
+            {
+                _told = -1;
+            }
         }
     }
 }

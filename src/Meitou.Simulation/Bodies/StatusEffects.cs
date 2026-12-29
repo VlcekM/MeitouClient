@@ -233,7 +233,7 @@ public static class StatusEffects
             if (world.Offline.Frozen(cold.Faction)) continue;
 
             if (!stats.Effects.TermsSet) stats.Effects.SetTerms(world, new CharacterId(slot, table.Next[slot].Generation));
-            stats.Effects.Tick(stats, world.ClockStep);
+            stats.Effects.Tick(world, stats);
         }
     }
 

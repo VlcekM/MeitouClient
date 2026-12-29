@@ -118,12 +118,13 @@ public sealed class StatusEffectObserverTests : IDisposable
     }
 
     /// <summary>
-    /// Faults disable only the offending listeners. A nested application or removal must fail before it can alter the outer change.
+    /// A fault disables only the observer that threw. A nested change takes effect at once, disables nobody and is told after the outer one, to every
+    /// observer in the same order.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Throwing_and_reentrant_observers_are_disabled_and_hashed_while_the_next_keeps_receiving_changes(bool apply)
+    public void Throwing_observers_are_disabled_and_hashed_while_a_nested_change_is_told_after_the_outer_one(bool apply)
     {
         var stats = new CharacterStats();
         var calls = new List<string>();
@@ -133,7 +134,7 @@ public sealed class StatusEffectObserverTests : IDisposable
             throw new InvalidOperationException();
         }), new Observer((w, change) =>
         {
-            calls.Add("nested");
+            calls.Add($"nested {change.Kind}");
             if (change.Kind != Applied) return;
 
             if (apply) Tonic.Apply(w, change.Character, double.PositiveInfinity);
@@ -146,10 +147,11 @@ public sealed class StatusEffectObserverTests : IDisposable
 
         Assert.True(Tonic.Apply(world, id, 1));
         Assert.True(Tonic.Apply(control, other, 1));
+        Assert.True(apply ? Tonic.Apply(control, other, double.PositiveInfinity) : Tonic.Remove(control, other));
         Assert.Equal(Tonic.On(control, other), Tonic.On(stats));
         Assert.NotEqual(control.StateHash(), world.StateHash());
-        Assert.True(Tonic.Remove(world, id));
-        Assert.Equal(["throw", "nested", "Applied", "Removed"], calls);
+        string second = apply ? "Reapplied" : "Removed";
+        Assert.Equal(["throw", "nested Applied", "Applied", $"nested {second}", second], calls);
     }
 
     /// <summary>
@@ -177,32 +179,34 @@ public sealed class StatusEffectObserverTests : IDisposable
     }
 
     /// <summary>
-    /// Parallel writers cannot call serial observers or leave a half-applied change.
+    /// Changes made in a parallel phase take effect at once and are told at the commit, by slot and then in the order made.
     /// </summary>
     [Fact]
-    public void Parallel_writes_are_rejected_before_mutation()
+    public void Parallel_writes_are_told_at_the_commit_in_slot_order()
     {
-        var heard = new List<StatusEffectChangeKind>();
-        using var world = Start(new Observer((_, change) => heard.Add(change.Kind)));
+        var heard = new List<(CharacterId, StatusEffectChangeKind)>();
+        using var world = Start(new Observer((_, change) => heard.Add((change.Character, change.Kind))));
         var stats = new CharacterStats();
-        var id = Spawn(world, stats);
-        Assert.True(Tonic.Apply(world, id, 1));
-        var first = Tonic.On(stats);
+        var first = Spawn(world, stats);
+        var second = Spawn(world, new CharacterStats());
 
         world.Characters.Phase = TablePhase.Parallel;
         try
         {
-            Assert.Throws<InvalidOperationException>(() => Tonic.Apply(world, id, 2));
-            Assert.Throws<InvalidOperationException>(() => StatusEffects.Forget(stats, Tonic.Id));
+            Assert.True(Tonic.Apply(world, second, double.PositiveInfinity));
+            Assert.True(Tonic.Apply(world, first, double.PositiveInfinity));
+            Assert.True(StatusEffects.Forget(stats, Tonic.Id));
         }
         finally
         {
             world.Characters.Phase = TablePhase.Outside;
         }
 
-        Assert.Equal(first, Tonic.On(stats));
-        Assert.True(Tonic.Remove(world, id));
-        Assert.Equal([Applied, Removed], heard);
+        Assert.Null(Tonic.On(stats));
+        Assert.NotNull(Tonic.On(world, second));
+        Assert.Empty(heard);
+        world.RunTicks(1);
+        Assert.Equal([(first, Applied), (first, Removed), (second, Applied)], heard);
     }
 
     /// <summary>

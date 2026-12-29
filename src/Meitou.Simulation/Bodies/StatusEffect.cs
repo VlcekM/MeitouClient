@@ -201,7 +201,6 @@ public sealed record StatusEffect(string Id, string Name)
         ArgumentOutOfRangeException.ThrowIfLessThan(stacks, 1);
         if (StatusEffects.EntryOf(this) is not { } entry || StatsOf(world, who) is not { } stats) return false;
 
-        world.StateObservers.Effects?.CheckChange(world);
         stats.Effects.Apply(entry, StatusEffects.Ticks(world, hours), stacks, stats, world, who);
         return true;
     }
