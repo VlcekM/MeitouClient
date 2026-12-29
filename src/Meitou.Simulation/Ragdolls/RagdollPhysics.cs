@@ -235,8 +235,8 @@ internal struct Integration : IPoseIntegratorCallbacks
 }
 
 /// <summary>
-/// The physics scene of the ragdolls: a Bepu simulation stepped on the calling thread only (no thread dispatcher, so the result is the same whatever
-/// the world's thread count), the ragdoll bodies, and static ground and building tiles made around the moving bodies. The scene settings follow the
+/// The physics scene of the ragdolls: a deterministic Bepu simulation stepped on the caller or the world's workers, the ragdoll bodies,
+/// and static ground and building tiles made around the moving bodies. The scene settings follow the
 /// game's PhysX scene where Bepu has a match (docs/game/ragdolls.md, "Middleware and scene").
 /// </summary>
 internal sealed class RagdollPhysics : IDisposable

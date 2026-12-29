@@ -135,8 +135,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     const int StartBudget = 4;
     /// <summary>
     /// Awake bodies from which the physics steps on the world's thread count. Below it the step runs on the calling thread: it costs the same
-    /// (**Observed**, headless flight probe, 15-300 awake bodies: 0.4-0.8 ms either way; the dispatcher's signals and waits are 0.3 ms a step), and a
-    /// dispatcher worker preempted by the render, streaming or GC threads stalled the step for a scheduler quantum or more (16-85 ms waits in the
+    /// (**Observed**, headless flight probe, 15-300 awake bodies: 0.4-0.8 ms either way, Bepu's default dispatcher spent 0.3 ms on signals and waits).
+    /// A dispatcher worker preempted by the render, streaming or GC threads stalled the step for a scheduler quantum or more (16-85 ms waits in the
     /// probe's trace), which a single thread cannot suffer from another thread.
     /// </summary>
     const int ThreadedBodies = 256;
@@ -253,9 +253,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     float _physicsDue;
     /// <summary>
-    /// The physics' thread dispatcher, made when a ragdoll first moves with more than one world thread.
+    /// The physics dispatcher. Its memory pools are made on the first step with enough awake bodies to use the world's workers.
     /// </summary>
-    BepuUtilities.ThreadDispatcher? _threads;
+    readonly RagdollDispatcher _threads = new();
+    /// <summary>
+    /// Moving ragdolls and those still due a finite check, in creation order. The passes around the solver skip the settled crowd.
+    /// </summary>
+    readonly List<Ragdoll> _stepBodies = [];
     /// <summary>
     /// The characters whose ragdoll <see cref="DropUnfinite"/> dropped, each warned of once.
     /// </summary>
@@ -1229,38 +1233,52 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     void Step(World world, float dt, float stepDt)
     {
-        (Moving, MovingCarried, MovingWhole, MovingLimbs) = (0, 0, 0, 0);
-        foreach (var id in _order)
-        {
-            if (_ragdolls[id] is { Frozen: false, Mask: not RagdollPart.None and var mask })
-            {
-                Moving++;
-                if ((mask & RagdollPart.CarryMode) != 0) MovingCarried++;
-                else if ((mask & RagdollPart.Whole) != 0) MovingWhole++;
-                else MovingLimbs++;
-            }
-        }
-
-        // The physics on the world's thread count (its own workers: the world's pool is idle in this serial phase).
-        if (Moving > 0 && _threads is null && world.Settings.Threads > 1) _threads = new BepuUtilities.ThreadDispatcher(world.Settings.Threads);
+        CollectStepBodies();
 
         // Meitou: the real time steps up until it makes a step of 1x (every tick at 1x, every 5th at 5x), so the physics costs per real second what
         // it does at 1x whatever the speed; a step costs about the same however short (Observed: 0.5 ms a tick for a few ragdolls at 1x and at 5x).
         _physicsDue = Moving > 0 ? _physicsDue + stepDt : 0;
         if (Moving > 0 && _physicsDue >= RagdollPhysics.StepOf(dt, 1) - 1e-5f)
         {
-            foreach (var id in _order) if (_ragdolls[id] is { Frozen: false, Mask: not RagdollPart.None } floating) Buoy(world, floating, _physicsDue);
+            foreach (var r in _stepBodies)
+                if (!r.Frozen && r.Mask != RagdollPart.None) Buoy(world, r, _physicsDue);
+
             _obstacles?.Drive(_physicsDue);   // the moving obstacles swept to where they are now over the step, not put there
             DriveCarriedPins(_physicsDue);
             ClearTouches(world);
             DropUnfinite(world, "before");
-            _physics.Step(_physicsDue, _physics.Simulation.Bodies.ActiveSet.Count >= ThreadedBodies ? _threads : null);
+
+            if (AwakeBodies < ThreadedBodies || world.Settings.Threads == 1) _physics.Step(_physicsDue);
+            else _threads.Step(world, _physics, _physicsDue);
+
             DropUnfinite(world, "after");
             _physicsDue = 0;
         }
         else if (MovingCarried > 0)
         {
             CarrySkippedPins();
+        }
+    }
+
+    /// <summary>
+    /// Resolves each id once for all passes around the step. Frozen bodies on a moving obstacle and newly frozen bodies still need checking.
+    /// </summary>
+    void CollectStepBodies()
+    {
+        _stepBodies.Clear();
+        (Moving, MovingCarried, MovingWhole, MovingLimbs) = (0, 0, 0, 0);
+        foreach (var id in _order)
+        {
+            var r = _ragdolls[id];
+            if (IsKnownFinite(r)) continue;
+
+            _stepBodies.Add(r);
+            if (r.Frozen || r.Mask == RagdollPart.None) continue;
+
+            Moving++;
+            if ((r.Mask & RagdollPart.CarryMode) != 0) MovingCarried++;
+            else if ((r.Mask & RagdollPart.Whole) != 0) MovingWhole++;
+            else MovingLimbs++;
         }
     }
 
@@ -1273,9 +1291,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     void DropUnfinite(World world, string when)
     {
-        foreach (var id in _order)
+        foreach (var r in _stepBodies)
         {
-            var r = _ragdolls[id];
             if (r.Bodies.Length == 0 || IsKnownFinite(r)) continue;
 
             if (Finite(r))
@@ -1284,9 +1301,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
                 continue;
             }
 
-            if (_unfinite.Add(id))
+            if (_unfinite.Add(r.Id))
             {
-                Console.Error.WriteLine($"ragdoll   {world.Characters.NameOf(id)}: a body's pose or velocity is not a number {when} the physics step; "
+                Console.Error.WriteLine($"ragdoll   {world.Characters.NameOf(r.Id)}: a body's pose or velocity is not a number {when} the physics step; "
                     + "its ragdoll is dropped");
             }
 
@@ -2067,9 +2084,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     {
         if (stepDt <= 0) return;
         const float maxDistSq = PinTeleportDistance * PinTeleportDistance;
-        foreach (var id in _order)
+        foreach (var r in _stepBodies)
         {
-            var r = _ragdolls[id];
             if (r.Frozen || (r.Mask & RagdollPart.CarryMode) == 0 || !r.Setup.Animal) continue;
             var targets = r.PinTarget;
             r.PinTarget = null;
@@ -2118,9 +2134,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     void CarrySkippedPins()
     {
-        foreach (var id in _order)
+        foreach (var r in _stepBodies)
         {
-            var r = _ragdolls[id];
             if (r.Frozen || (r.Mask & RagdollPart.CarryMode) == 0 || !r.Setup.Animal) continue;
 
             var targets = r.PinTarget;
@@ -2446,9 +2461,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     void ClearTouches(World world)
     {
         long tick = world.Tick;
-        foreach (var id in _order)
+        foreach (var r in _stepBodies)
         {
-            if (_ragdolls[id] is not { Frozen: false } r) continue;
+            if (r.Frozen) continue;
 
             int passes = tick <= r.PassUntil ? r.PassObstacle : 0;
             bool indoors = (r.Mask & RagdollPart.CarryMode) == 0 && IsIndoors(world, r.Definition.RootAt(r.Pose));
@@ -2920,7 +2935,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     public void Dispose()
     {
         _physics.Dispose();
-        _threads?.Dispose();
+        _threads.Dispose();
     }
 
     #endregion

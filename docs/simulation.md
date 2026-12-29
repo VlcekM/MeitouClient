@@ -2490,12 +2490,12 @@ not down; Trade on an own animal too) ends above the grid ([animals](game/animal
 
 ## Ragdolls
 
-`Ragdolls/RagdollSystem` (game behaviour: [ragdolls](game/ragdolls.md)) runs serially after animation
+`Ragdolls/RagdollSystem` (game behaviour: [ragdolls](game/ragdolls.md)) runs after animation
 when the host passes `CharacterRigs` (the game does; tests and goldens do not). Engine choices:
 - **Files**: a race's ragdoll `.phs` is read once per path (one a race and sex) and shared by every look; read per look, each character streamed in
   read it in the tick that first asked (`AnimationSystem` asks `HasRagdoll` of every character), most of the long ticks' file time (**Observed**, CPU trace
   of the play benchmark's flights, ~1,400 characters: 141 ticks over 25 ms before, 99 after).
-- **Physics**: BepuPhysics2, one scene stepped on the calling thread (deterministic, 2 solver
+- **Physics**: BepuPhysics2, one deterministic scene (2 solver
   iterations, 4 substeps per tick, fallback batch threshold 1024: Bepu 2.4.0's fallback batch throws
   when its last contact on a dynamic body is removed with one on a kinematic body, which big battles hit at the default 64). Bodies and joints come from the race's ragdoll `.phs`
   (`RagdollDefinition`, scaled by the animal size); revolute → hinge + twist limit, spherical →
@@ -2539,10 +2539,10 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   ragdoll is not counted, and a get-up, a limb's dangle or a lift never waits. **Observed** (headless flight probe, the
   flights of a save with about 1000 characters): a zone's downed characters re-ragdoll when it loads, asked for 80-100 tiles and 20 builds in one tick (45-60 ms; after the budgets
   the setup loop is at most 3.4 ms a tick), and 20 whole bodies then fall for up to 7 s (the step 0.4 -> 1.3 ms a tick); a build is 0.7 ms (bodies, joints, the
-  ground probe, which reads heightmap blocks on demand: 5 ms for the first in a new area). **Threads** (`RagdollSystem.ThreadedBodies`): the step runs on the calling thread below 256 awake bodies and on the world's thread count above (**Observed**,
-  the probe: single-threaded costs the same below 300 awake bodies, 0.4-0.8 ms, and 0.2 ms more at 1,100; the dispatcher's signals and waits are 0.3 ms a step,
-  and its workers, preempted, stalled a step 16-85 ms in the probe's CPU trace). The step's remaining 12-21 ms spikes come with or without the dispatcher and
-  with no tile or build work.
+  ground probe, which reads heightmap blocks on demand: 5 ms for the first in a new area).
+  **Observed** in `RagdollSystem.Step` and `RagdollDispatcher`. The caller steps alone below 256 awake bodies. From 256, the world's dedicated
+  workers share the step. Each solver index owns a memory pool until after scene disposal because Bepu can retain its buffers across steps.
+  The passes around the solver share an ordered list that skips stationary frozen ragdolls already checked for finite poses and velocities.
   The terrain is the full-resolution heightmap (blocks of 64 samples read on demand), not the simulation's `GroundHeights`:
   outside the area loaded at the start that is a coarse grid (a sample per 144 units) off the real ground by 2.4 units
   at the median and 15 at the 90th percentile over the land, so bodies met a ground the character was not standing on.
