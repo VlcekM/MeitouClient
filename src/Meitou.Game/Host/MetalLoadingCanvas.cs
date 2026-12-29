@@ -23,6 +23,7 @@ sealed class MetalLoadingCanvas(MetalContext context, MetalDisplay display, Debu
     public bool BeginLoadingFrame(int width, int height)
     {
         if (width <= 0 || height <= 0 || !context.BeginFrame()) return false;
+        context.ClearTarget(context.Backbuffer);
         overlay.Target = context.Backbuffer;
         return true;
     }

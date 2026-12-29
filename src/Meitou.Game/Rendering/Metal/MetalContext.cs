@@ -40,7 +40,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         }
 
         fragment float4 present_fragment(float4 position [[position]], constant float4& target [[buffer(1)]],
-            constant float4& hdr [[buffer(2)]], texture2d<float> source, sampler source_sampler)
+            constant float4& hdr [[buffer(2)]], texture2d<float> source [[texture(0)]], sampler source_sampler [[sampler(0)]])
         {
             // No flip: the engine's GL-style shaders land right side up in the backbuffer on Metal (the NDC points up as GL's
             // does), so row for row is the picture (the Vulkan path's blit flips instead - its backbuffer is upside down).
@@ -48,10 +48,17 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             // scene and HUD are drawn into, and dividing by the source there showed only its top-left part. The target is the
             // picture's rectangle in the drawable (x, y, width, height): the whole drawable, or a letterboxed part of it.
             // In HDR (Extended Linear sRGB) the backbuffer holds gamma-2.2 values up to uHdrPeak and UI in [0..1]; decode
-            // gamma 2.2 into linear light and scale SDR reference white by hdr.y (paperScale).
+            // gamma 2.2 into linear light and scale SDR reference white by hdr.y (paperScale). Guard against non-finite or
+            // non-positive values so NaN never reaches an RGBA16Float drawable.
             float2 uv = (position.xy - target.xy) / target.zw;
             float4 c = source.sample(source_sampler, uv);
-            if (hdr.x > 0.5) return float4(pow(max(c.rgb, 0.0), float3(2.2)) * hdr.y, 1.0);
+            if (hdr.x > 0.5)
+            {
+                bool3 valid = isfinite(c.rgb) && c.rgb > 0.0;
+                float3 rgb = select(float3(1.0), c.rgb, valid);
+                float3 lin = select(float3(0.0), pow(rgb, float3(2.2)), valid);
+                return float4(lin * hdr.y, 1.0);
+            }
             return c;
         }
         """;
@@ -1290,9 +1297,11 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
 
         ReadLastGpuTime();
         var size = display.Window.FramebufferSize;
-        EnsureTargets(size.X, size.Y);
+        bool newBackbuffer = EnsureTargets(size.X, size.Y, out bool newPicture);
         PresentPicture = false;
         StartSlot(command);
+        if (newBackbuffer && _backbuffer is { Desc.Format: InternalFormat.Rgba16F } backbuffer) ClearTarget(backbuffer);
+        if (newPicture && _picture is { Desc.Format: InternalFormat.Rgba16F } picture) ClearTarget(picture);
         return true;
     }
 
@@ -1360,11 +1369,27 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     }
 
     /// <summary>
-    /// The backbuffer at the window's size, the scene's depth and GI albedo at the render size, and the picture when it is stretched (re-made when
-    /// either changed).
+    /// Clears <paramref name="target"/> to opaque black via an empty <see cref="LoadOp.Clear"/> render pass. Apple Silicon lossless-compressed
+    /// private <see cref="InternalFormat.Rgba16F"/> textures (&gt;= 16×16) start with <c>(NaN, 0, NaN, NaN)</c>, so any alpha-blended
+    /// <see cref="LoadOp.Load"/> pass (such as the loading screen) would otherwise blend <c>0 * NaN = NaN</c> on R/B/A and leave only green.
     /// </summary>
-    void EnsureTargets(int width, int height)
+    internal void ClearTarget(GpuTexture target)
     {
+        var cmd = BeginNative("clear target");
+        cmd.BeginRendering(new RenderingDesc(new RenderTarget(target.Attachment(), LoadOp.Clear, new ClearColour(0, 0, 0, 1)),
+            default, target.Desc.Width, target.Desc.Height));
+        cmd.EndRendering();
+        EndNative(cmd);
+    }
+
+    /// <summary>
+    /// The backbuffer at the window's size, the scene's depth and GI albedo at the render size, and the picture when it is stretched (re-made when
+    /// either changed). Returns true when <see cref="_backbuffer"/> was newly allocated, and sets <paramref name="newPicture"/> when
+    /// <see cref="_picture"/> was newly allocated.
+    /// </summary>
+    bool EnsureTargets(int width, int height, out bool newPicture)
+    {
+        bool newBackbuffer = false;
         var format = BackbufferFormat;
         if (_backbuffer is not { } target || target.Desc.Width != width || target.Desc.Height != height || target.Desc.Format != format)
         {
@@ -1372,6 +1397,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             _backbuffer?.Dispose();
             _backbuffer = CreateTexture(new TextureDesc(format, width, height,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "backbuffer"));
+            newBackbuffer = true;
         }
 
         float scale = Math.Clamp(RenderScale, 0.25f, 1f);
@@ -1390,29 +1416,33 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
                 Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "gi albedo"));
         }
 
-        EnsurePicture(width, height);
+        newPicture = EnsurePicture(width, height);
+        return newBackbuffer;
     }
 
     /// <summary>
     /// The picture's own target at the render size while it is stretched to a larger backbuffer; none otherwise (the backbuffer is the picture).
+    /// Returns true when <see cref="_picture"/> was newly allocated.
     /// </summary>
-    void EnsurePicture(int width, int height)
+    bool EnsurePicture(int width, int height)
     {
         bool apart = StretchPicture && (SceneWidth != width || SceneHeight != height);
         if (!apart)
         {
             _picture?.Dispose();
             _picture = null;
-            return;
+            return false;
         }
 
         var format = BackbufferFormat;
-        if (_picture is { } current && current.Desc.Width == SceneWidth && current.Desc.Height == SceneHeight && current.Desc.Format == format) return;
+        if (_picture is { } current && current.Desc.Width == SceneWidth && current.Desc.Height == SceneHeight && current.Desc.Format == format)
+            return false;
 
         Console.WriteLine($"metal     picture {SceneWidth}x{SceneHeight} ({format}) stretched to {width}x{height}");
         _picture?.Dispose();
         _picture = CreateTexture(new TextureDesc(format, SceneWidth, SceneHeight,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "picture"));
+        return true;
     }
 
     /// <summary>
@@ -1750,7 +1780,8 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     MTLRenderPipelineState MakePresentPipeline()
     {
         NSError error = default;
-        var library = Device.NewLibrary((NSString)PresentMsl, new MTLCompileOptions(), ref error);
+        var compileOptions = new MTLCompileOptions { FastMathEnabled = false };
+        var library = Device.NewLibrary((NSString)PresentMsl, compileOptions, ref error);
         if (error.NativePtr != IntPtr.Zero)
             throw new InvalidOperationException($"the present pass's MSL did not compile: {error.LocalizedDescription}");
 
