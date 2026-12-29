@@ -581,7 +581,12 @@ shows the first failing message in this order (**Verified** unless marked):
   **Observed** (original 1.0.65 through KenshiHarness, a Meitou-made save with a player Watchtower, viewed floor 2): a Mounted Crossbow snaps
   green to such a node, and the original saves it leaning 45 degrees. The placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
   `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as the site's
-  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)). `PreviewBuilding_Snapping` slot 30 (`0x1404d2b00`, **Verified** by
+  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)). The snapped ghost takes the node's floor (`0x1404dd9f6`, `getFloor`), and
+  a node has the `building floor` of the part that lists it, 0 when the building itself does (`0x140553dc0`, the node loop's `setFloor`; a node of a
+  furniture building that building's own floor; a wall, a gateway and a building without an interior give theirs to every node; **Verified** by
+  disassembly. Meitou asks the part there too: no such building of the base game has a node on a part over floor 0): all 14 `Node Light Mount`s of the Bughouse are on floor 0, 52 to 88 up its outside
+  wall, so a builder on the ground passes the same-floor test. Meitou took the interior floor under the node instead, and a light there was never built (#4270).
+  `PreviewBuilding_Snapping` slot 30 (`0x1404d2b00`, **Verified** by
   disassembly) forwards the floor to `PreviewBuilding` slot 30 (`+0x98`, stored as `floornum`) and, when snapped above floor 0, sets the ghost's
   parent (`+0xd8`) to the snapped host building so upper-floor turrets hide with their host's floor view.
 - **Snap nodes and blue node markers** (**Verified**, `PreviewBuilding_Snapping` vtable `0x1416e1cb8`, `0x1404dd410`, `0x1404ddb43`, `0x1404d0ff0`,

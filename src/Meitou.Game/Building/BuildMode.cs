@@ -1475,7 +1475,8 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost on the snap node <paramref name="target"/> of <paramref name="hostBuilding"/>: the node's place and turn, a turret's turned
-    /// <see cref="TurretNodeTurn"/> about its own up, and its floor on <paramref name="hostBuilding"/> (<see cref="SnapNodeFloor"/>).
+    /// <see cref="TurretNodeTurn"/> about its own up, and the node's floor, whichever is viewed (<b>Verified</b>, <c>0x1404dd7a0</c>: the snapped
+    /// ghost takes the node's <c>getFloor</c>). A light on a house's outside wall is so on floor 0 and built from the ground under it (#4270).
     /// Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway, so the next wall piece's footprint reaches it).
     /// </summary>
     PlacementQuery SnapToNode(BuildServices host, PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
@@ -1487,7 +1488,7 @@ sealed class BuildMode(PlayerInterface player)
             Position = target.Position,
             Rotation = rotation,
             Yaw = PlacementCheck.YawOf(rotation),
-            Floor = SnapNodeFloor(host, target, hostBuilding),
+            Floor = target.Floor,
             On = null,
             Surface = null,
             StoodOn = null,
@@ -1497,16 +1498,6 @@ sealed class BuildMode(PlayerInterface player)
             NeedsSnap = needsSnap,
         };
     }
-
-    /// <summary>
-    /// The floor a building snapped to <paramref name="target"/> on <paramref name="hostBuilding"/> stores as its <c>floornum</c> (engine choice,
-    /// independent of the viewed floor and cursor): the host building's interior floor under the node when non-zero, else the node's holder part
-    /// <c>building floor</c>.
-    /// </summary>
-    static int SnapNodeFloor(BuildServices host, SnapTarget target, SnapHost hostBuilding) =>
-        host.Placement.SnapNodeFloorAt(hostBuilding.Id, target.Position) is { } floor && floor != 0
-            ? floor
-            : target.Floor;
 
     /// <summary>
     /// The <c>node type</c> of the snap nodes <paramref name="building"/> snaps to; null when it snaps to buildings (or not at all) (<b>Verified</b>,
