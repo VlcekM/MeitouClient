@@ -946,8 +946,9 @@ public sealed class CharacterCold
     public Items.Inventory? Inventory { get; set; }
 
     /// <summary>
-    /// The tick it died at (-1: alive); the corpse decays 12 game hours later (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while
-    /// it is carried or held). Its sign tells dead from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
+    /// The <see cref="World.ClockTick"/> it died at (-1: alive); the corpse decays 12 game hours later
+    /// (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while it is carried or held). Its sign tells dead
+    /// from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
     /// </summary>
     public long DiedTick
     {
@@ -977,8 +978,8 @@ public sealed class CharacterCold
     public long DiedEarlierTicks { get; set; }
 
     /// <summary>
-    /// How many ticks it has lain dead at <paramref name="tick"/>, -1 while alive: the one way to read a corpse's age; never subtract
-    /// <see cref="DiedTick"/> from a tick directly.
+    /// How many ticks it has lain dead at the <see cref="World.ClockTick"/> <paramref name="tick"/>, -1 while alive: the one way to
+    /// read a corpse's age; never subtract <see cref="DiedTick"/> from a tick directly.
     /// </summary>
     public long DeadTicks(long tick) => DiedTick < 0 ? -1 : tick - DiedTick + DiedEarlierTicks;
 
@@ -2646,7 +2647,7 @@ public sealed class CharacterCold
     }
 
     /// <summary>
-    /// The world tick at which <see cref="Mouth"/> was taken.
+    /// The <see cref="World.ClockTick"/> at which <see cref="Mouth"/> was taken.
     /// </summary>
     public long MouthSinceTick { get; set; }
 

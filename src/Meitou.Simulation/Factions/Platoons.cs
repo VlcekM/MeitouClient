@@ -448,7 +448,7 @@ public sealed class StoredSquad
     /// </summary>
     public Vector2 Anchor { get; set; }
     /// <summary>
-    /// The tick the members were stored at (see <see cref="Anchor"/>).
+    /// The <see cref="World.ClockTick"/> the members were stored at (see <see cref="Anchor"/>).
     /// </summary>
     public long StoredTick { get; set; }
     /// <summary>

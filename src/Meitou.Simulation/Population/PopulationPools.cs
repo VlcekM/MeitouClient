@@ -230,7 +230,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The game hour of the world clock (ticks since the world began).
     /// </summary>
-    static double Hours(World world) => world.Tick * (double)BodySystem.HoursPerTick;
+    static double Hours(World world) => world.ClockTick * (double)BodySystem.HoursPerTick;
 
     /// <summary>
     /// Every pool grows (the slow phase, every <see cref="PopulationSettings.RoamCheckTicks"/>).
