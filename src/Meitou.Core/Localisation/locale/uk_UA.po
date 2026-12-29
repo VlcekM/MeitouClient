@@ -6227,6 +6227,12 @@ msgstr "Звільнені раби лишаються вільними"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "Раб, якого ви випустили з клітки, перестає слухатися власника й позначається як утікач, тож може втекти. У грі він і далі слухається, а раб із ферми йде просто назад у свою клітку, яка замикається за ним."
 
+msgid "Medics share out patients"
+msgstr "Медики ділять пацієнтів"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "Одного пораненого одночасно лікують не більше двох медиків-NPC, щоб вартові не юрмилися навколо одного в'язня. У грі весь загін варти може стати на коліна довкола однієї клітки."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "Сплячі лишаються в ліжку"

@@ -162,6 +162,11 @@ public sealed record WorldRules
     public bool FreedSlaveFix { get; init; }
 
     /// <summary>
+    /// <see cref="World.MedicsPerPatientFix"/>.
+    /// </summary>
+    public bool MedicsPerPatientFix { get; init; }
+
+    /// <summary>
     /// <see cref="World.SleepersStayFix"/>.
     /// </summary>
     public bool SleepersStayFix { get; init; }
@@ -376,6 +381,7 @@ public sealed record WorldRules
         KeepMaterialsFix = world.KeepMaterialsFix,
         CoveredUpgradeFix = world.CoveredUpgradeFix,
         FreedSlaveFix = world.FreedSlaveFix,
+        MedicsPerPatientFix = world.MedicsPerPatientFix,
         SleepersStayFix = world.SleepersStayFix,
         RepairBedsFix = world.RepairBedsFix,
         ResearchOrderFix = world.ResearchOrderFix,

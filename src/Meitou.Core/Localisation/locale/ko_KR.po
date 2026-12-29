@@ -6243,6 +6243,12 @@ msgstr "풀어준 노예는 자유로 남음"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "우리에서 풀어준 노예는 더 이상 주인에게 복종하지 않고 탈출한 노예로 표시되어 달아날 수 있습니다. 게임에서는 계속 복종하며, 농장 노예는 곧장 자기 우리로 돌아가고 우리는 뒤에서 잠깁니다."
 
+msgid "Medics share out patients"
+msgstr "의무병이 환자를 나눠 맡음"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "한 부상자를 동시에 치료하는 NPC 의무병은 최대 두 명이므로, 경비병들이 한 죄수 주위로 몰려들지 않습니다. 원래 게임에서는 경비 분대 전체가 같은 우리 주위에 무릎을 꿇을 수 있습니다."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "잠든 사람은 침대에 머묾"

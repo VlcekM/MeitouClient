@@ -1336,6 +1336,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.WorldConfig.FixFreedSlaves,
                 v => menu.SetWorldSwitch(WorldSwitch.FreedSlaves, v), Remaster: true, OnOff: true)));
+        result.Add(new("Medics share out patients",
+            "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. "
+            + "In the game a whole squad of guards can kneel around the same cage.",
+            Toggle: new("Medics share out patients", () => menu.WorldConfig.FixMedicsPerPatient,
+                v => menu.SetWorldSwitch(WorldSwitch.MedicsPerPatient, v), Remaster: true, OnOff: true)));
     }
 
     /// <summary>

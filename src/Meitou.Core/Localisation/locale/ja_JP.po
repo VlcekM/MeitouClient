@@ -6243,6 +6243,12 @@ msgstr "解放した奴隷は自由のまま"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "檻から解放した奴隷は持ち主に従わなくなり、脱走奴隷として扱われるため、逃げ出せるようになります。ゲームでは従い続け、農場の奴隷はすぐに自分の檻へ戻り、背後で檻が施錠されます。"
 
+msgid "Medics share out patients"
+msgstr "衛生兵が患者を分担する"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "1人の負傷者を同時に手当てするNPCの衛生兵は最大2人までになり、看守が全員1人の囚人の周りに群がらなくなります。元のゲームでは、看守の部隊全員が同じ檻の周りにひざまずくことがあります。"
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "寝ている者はベッドに留まる"

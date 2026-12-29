@@ -707,6 +707,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FreedSlaveFix { get; set; } = true;
     /// <summary>
+    /// At most <see cref="FirstAid.FirstAidSystem.MedicsPerPatient"/> NPC medics treat one patient at a time (Fixes settings, Meitou); off, the medic
+    /// finder's own rules alone decide, under which a whole squad treats one caged prisoner, as the game does (docs/optional-fixes.md "A whole squad
+    /// treats one prisoner").
+    /// </summary>
+    public bool MedicsPerPatientFix { get; set; } = true;
+    /// <summary>
     /// An NPC lying in its bed keeps its bed goal (153, 239) while the goal's hours run and it still wants to sleep, and one loaded lying in its bed
     /// takes that goal up again (Fixes settings, Meitou, #1670; <see cref="Ai.TierRungs"/>); off, a goal that outscores the bed, as a leader's
     /// throne does, gets it up once the bed goal's commitment runs out, and at once after a load, as the game does (docs/optional-fixes.md "Leaders

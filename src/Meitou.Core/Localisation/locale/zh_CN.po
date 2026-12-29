@@ -7073,6 +7073,12 @@ msgstr "被释放的奴隶保持自由"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "你从笼子里释放的奴隶不再服从主人，并被标记为逃跑的奴隶，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
 
+msgid "Medics share out patients"
+msgstr "医疗兵分配病人"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "同一名伤员同时最多由两名NPC医疗兵治疗，守卫就不会全部围在一个囚犯身边。原版游戏中，一整队守卫可能围着同一个笼子跪下。"
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "睡觉者留在床上"

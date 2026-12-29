@@ -823,17 +823,31 @@ public class FirstAidTests
     [Fact]
     public void Squads_whose_home_holds_the_cage_all_treat_its_prisoner()
     {
-        var (squads, most) = MedicCrowd(homes: true);
+        var (squads, most) = MedicCrowd(homes: true, cap: false);
 
         Assert.Equal(4, squads.Count);
         Assert.True(most > 4, $"most treating at once: {most}");
     }
 
     /// <summary>
-    /// Four squads of three guards of the cage's faction by a wounded unshackled slave in a cage of that faction; with <paramref name="homes"/> every
-    /// squad's home is the cage's building, else no squad has a home. Returns the squads that treated it within 10 s and the most treating at once.
+    /// docs/optional-fixes.md "A whole squad treats one prisoner": with the fix, no more than two medics treat the prisoner at once, where the four
+    /// squads whose home holds its cage all knelt at it.
     /// </summary>
-    static (HashSet<int> Squads, int Most) MedicCrowd(bool homes)
+    [Fact]
+    public void With_the_fix_at_most_two_medics_treat_one_prisoner()
+    {
+        var (squads, most) = MedicCrowd(homes: true, cap: true);
+
+        Assert.NotEmpty(squads);
+        Assert.InRange(most, 1, FirstAidSystem.MedicsPerPatient);
+    }
+
+    /// <summary>
+    /// Four squads of three guards of the cage's faction by a wounded unshackled slave in a cage of that faction; with <paramref name="homes"/> every
+    /// squad's home is the cage's building, else no squad has a home; <paramref name="cap"/> is
+    /// <see cref="SimWorld.MedicsPerPatientFix"/>. Returns the squads that treated it within 10 s and the most treating at once.
+    /// </summary>
+    static (HashSet<int> Squads, int Most) MedicCrowd(bool homes, bool cap = false)
     {
         var data = ArrestTests.Town();
         int city = data.FactionIndex("50-a"), enemy = data.FactionIndex("204-gamedata.base");
@@ -848,6 +862,7 @@ public class FirstAidTests
             new BodySystem(BaseGame, BodyOptions.Default),
         ];
         using var world = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false, MinPartitionSize = 1 }, walk, systems);
+        world.MedicsPerPatientFix = cap;
         world.Fixtures.RegisterSite(world, data, 0);
         var cage = world.Fixtures.Find("0.0:cageA")!;
         var home = data.Sites[0].Buildings.First(b => b.Key == cage.Building);

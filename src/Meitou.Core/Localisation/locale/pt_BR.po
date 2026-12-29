@@ -6673,6 +6673,12 @@ msgstr "Escravos libertados continuam livres"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "Um escravo que você liberta de uma jaula deixa de obedecer ao dono e é marcado como escravo fugitivo, então pode fugir. No jogo ele continua obedecendo, e um escravo de fazenda volta direto para a jaula, que se tranca atrás dele."
 
+msgid "Medics share out patients"
+msgstr "Médicos dividem os pacientes"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "No máximo dois médicos NPC tratam o mesmo ferido ao mesmo tempo, para que os guardas não se amontoem todos em volta de um prisioneiro. No jogo, um esquadrão inteiro de guardas pode se ajoelhar em volta da mesma jaula."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "Quem dorme fica na cama"
