@@ -3489,8 +3489,8 @@ msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrec
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Das DLSS-Modell. Standard wählt nach Renderskalierung; L und M ziehen weniger Schlieren als K und kosten mehr."
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "Welches FSR läuft. Auto wählt FSR 4 auf AMD-Grafikkarten, die es ausführen, sonst FSR 3.1."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "Welches FSR läuft. Auto wählt FSR 4 auf AMD-Grafikkarten, die es ausführen, sonst FSR 3.1. Auf integrierter Grafik kann FSR mehr kosten, als es einspart: Dort ist es ohne Kantenglättung und mit niedriger Renderskalierung schneller."
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "Welches FSR-4.1.2-Netzwerk läuft. Auto überlässt die Wahl der Bibliothek; ein erzwungenes Netzwerk wirkt nur mit der fsr4up-vk-Bibliothek unter Linux."
