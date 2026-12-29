@@ -2756,6 +2756,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   an unknown operation, a trait with an operation other than `Set`, two terms on one target and operation, or an amount not finite at
   `MaxStacks`. With no effect registered the tick step does nothing, and a save without effect keys makes, saves and hashes nothing. Engine API,
   not in the original.
+- <a id="status-effect-observers"></a>**Status effect observers.** A system implementing `IStatusEffectObserver` (`Meitou.Simulation.Bodies`) receives
+  `StatusEffectChanged(World, in StatusEffectChange)` once per successful operation on a character in the table, after its modifier entries change.
+  The change gives `Tick`, `Character`, `EffectId`, `Kind` and the `Before` and `After` states (ticks left and stacks).
+  `Applied` has no previous state. Applying a held effect again is `Reapplied` even if the values stay the same, as on a derived effect's refresh.
+  `Expired` reports the timer running out. `Before.TicksLeft` counts clock steps before that tick, so it can be 2 under Slowshift.
+  `Removed` reports an explicit `Remove` or `StatusEffects.Forget`,
+  including a forgotten orphan id. Both endings have no new state. A call to `Forget` on attached stats reports even while the character is
+  suspended for a tick. In that case the effect and its entries are already gone, but computed stats such as strength can still include its
+  terms until the next active modifier update after `Inputs`. Detached stats, loading, unloading and ordinary countdown ticks send nothing.
+  Calls run immediately in system order in serial phases, even during another system's `IWorldReady` before yours. Only read the world,
+  record changes in your own state and defer gameplay actions to `Inputs`. Changing live effects from the callback throws before the change.
+  A throw disables that observer for the world and enters the state hash. For effects already present at load, read the character's stats in
+  `ICharacterLoadedObserver.Loaded` with `effect.On(stats)`. **Verified** by `StatusEffectObserverTests` (lifecycle, modifier order, observer
+  faults and isolation, parallel and nested writes, stats replacement, loading and table handoff).
 - **Commands:** a mod's own `SimCommand` types, queued with `Enqueue` and handled in its system's `Inputs`. Every system's `Inputs` gets every due
   command (`World.RunInputs`), so a system picks its own by type. A type is its load context's: each mod loads its assemblies into its own context
   ([loading](#loading)), so another mod's command type, even from a copy of the same DLL in another mod folder, is a different type and does not

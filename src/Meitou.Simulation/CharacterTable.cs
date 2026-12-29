@@ -134,6 +134,11 @@ public sealed class CharacterCold
     CharacterTable? _table;
 
     /// <summary>
+    /// The world observing this character's effects, if any.
+    /// </summary>
+    internal World? EffectWorld => _table?.Watch?.EffectWorld;
+
+    /// <summary>
     /// The table's columns of the values the sweeps test first while the record is in the table (<see cref="ColdColumns"/>); null outside it.
     /// </summary>
     ColdColumns? _columns;
@@ -706,6 +711,14 @@ public sealed class CharacterCold
 
             if (value is null) _stats?.UnbindExperience();
             else value.TakeExperienceBinding(_stats);
+
+            if (EffectWorld is not null)
+            {
+                // The stats may already have moved to another character.
+                if (_stats?.EffectsOrNull is { } old && old.Owner == this) old.Owner = null;
+                if (value?.EffectsOrNull is { } next) next.Owner = this;
+            }
+
             _stats = value;
         }
     }

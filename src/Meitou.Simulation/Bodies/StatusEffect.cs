@@ -201,8 +201,8 @@ public sealed record StatusEffect(string Id, string Name)
         ArgumentOutOfRangeException.ThrowIfLessThan(stacks, 1);
         if (StatusEffects.EntryOf(this) is not { } entry || StatsOf(world, who) is not { } stats) return false;
 
-        stats.Effects.Apply(entry, StatusEffects.Ticks(world, hours), stacks, stats);
-        if (entry.Terms.Length > 0) ActiveStatusEffects.SetTerms(entry, stats.Effects.Get(Id)!.Value.Stacks, world.Modifiers.ForCharacter(who));
+        world.StateObservers.Effects?.CheckChange(world);
+        stats.Effects.Apply(entry, StatusEffects.Ticks(world, hours), stacks, stats, world, who);
         return true;
     }
 
@@ -223,8 +223,8 @@ public sealed record StatusEffect(string Id, string Name)
     public ActiveStatusEffect? On(World world, CharacterId who) => StatsOf(world, who) is { } stats ? On(stats) : null;
 
     /// <summary>
-    /// The stats of the character <paramref name="who"/> names in the world; null when none.
+    /// Between ticks the next buffer may still name a previous occupant of a reused slot. Check the record before reading or changing its stats.
     /// </summary>
     static CharacterStats? StatsOf(World world, CharacterId who) =>
-        world.Characters.TryResolveNext(who, out int slot) ? world.Characters.Cold(slot)?.Stats : null;
+        world.Characters.TryResolveNext(who, out int slot) && world.Characters.Cold(slot) is { } cold && cold.Id == who ? cold.Stats : null;
 }

@@ -1257,7 +1257,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Bodies.HealthObservers HealthObservers { get; } = new();
     /// <summary>
-    /// The systems told of character lifecycle and state changes (knockout, limb state, carry, held state, faction, recruit, equip, removal).
+    /// The systems told of character lifecycle, state and status effect changes.
     /// </summary>
     internal CharacterStateObservers StateObservers { get; } = new();
     /// <summary>
@@ -1946,14 +1946,14 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
-    /// Sets the table's watch on characters entering and leaving it (<see cref="CharacterWatch"/>) once a death observer, an experience filter
-    /// or a health change observer needs it, binding the stats of the characters already in it for the filters; none otherwise.
+    /// Sets the table's watch when a hook needs it, binding the stats of the characters already in it for experience filters.
     /// </summary>
     void WatchCharacters()
     {
         // A table handed over from another world drops that world's watch and its stats' bindings to it, so nothing reports to it or keeps it.
         if (Characters.Watch is { } foreign && !foreign.Of(this))
         {
+            foreign.WatchEffects(false);
             Characters.Watch = null;
             Bodies.ExperienceFilters.UnbindAll(this);
         }
@@ -1961,6 +1961,7 @@ public sealed partial class World : IDisposable
         if (!DeathObservers.Active && !ExperienceFilters.Active && !HealthObservers.Active && !StateObservers.Active) return;
 
         Characters.Watch ??= new CharacterWatch(this);
+        Characters.Watch.WatchEffects(StateObservers.Effects?.Hooks.Active == true);
         if (ExperienceFilters.Active) Bodies.ExperienceFilters.BindAll(this);
     }
 
@@ -3007,9 +3008,10 @@ public sealed partial class World : IDisposable
     {
         _pool.Dispose();
 
-        // a stats object kept past the world (by a mod, say) must not keep the world alive through its experience binding
+        // Stats held by a mod must not keep a discarded world alive.
         if (Characters.Watch?.Of(this) != true) return;
 
+        Characters.Watch.WatchEffects(false);
         Bodies.ExperienceFilters.UnbindAll(this);
         Characters.Watch = null;
     }

@@ -66,8 +66,8 @@ sealed class CharacterStateWatch
 
 /// <summary>
 /// The world's character lifecycle and state observers: knockout, limb state, carry, held state (bed / cage), faction change, recruitment,
-/// equipment change and character removal. Zero cost when no observer is registered; swept serially in slot order after the slow world and when a
-/// character leaves the table (<see cref="CharacterWatch"/>), so event order never depends on thread count.
+/// equipment change, status effects, loading and removal. State diffs are swept serially in slot order after the slow world and on removal.
+/// Status effects report at the operation itself, so two changes in one tick remain distinct.
 /// </summary>
 sealed class CharacterStateObservers : IHookHolder
 {
@@ -117,6 +117,11 @@ sealed class CharacterStateObservers : IHookHolder
     internal CharacterLoadedObservers? Loaded { get; private set; }
 
     /// <summary>
+    /// Status effect operations, allocated on first registration and independent of the state diff sweep.
+    /// </summary>
+    internal StatusEffectObservers? Effects { get; private set; }
+
+    /// <summary>
     /// Scratch buffer reused for comparing equipped items without allocating per character per tick.
     /// </summary>
     readonly List<(string Section, string RecordId)> _equipNow = [];
@@ -124,7 +129,7 @@ sealed class CharacterStateObservers : IHookHolder
     /// <summary>
     /// Whether any observer in this group is active.
     /// </summary>
-    internal bool Active => AnyStateWatch || _removed.Active || Loaded?.Hooks.Active == true;
+    internal bool Active => AnyStateWatch || _removed.Active || Loaded?.Hooks.Active == true || Effects?.Hooks.Active == true;
 
     /// <summary>
     /// Whether any per-tick state diff observer (excluding table admissions and removals) is active.
@@ -146,6 +151,7 @@ sealed class CharacterStateObservers : IHookHolder
         _equip.Register(system, systemIndex);
         _removed.Register(system, systemIndex);
         if (system is ICharacterLoadedObserver) (Loaded ??= new()).Hooks.Register(system, systemIndex);
+        if (system is IStatusEffectObserver) (Effects ??= new()).Hooks.Register(system, systemIndex);
     }
 
     /// <summary>
@@ -162,6 +168,7 @@ sealed class CharacterStateObservers : IHookHolder
         _equip.HashFaults(ref hash);
         _removed.HashFaults(ref hash);
         Loaded?.Hooks.HashFaults(ref hash);
+        Effects?.Hooks.HashFaults(ref hash);
     }
 
     /// <summary>

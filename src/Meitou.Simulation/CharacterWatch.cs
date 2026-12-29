@@ -11,6 +11,26 @@ namespace Meitou.Simulation;
 sealed class CharacterWatch(World world)
 {
     /// <summary>
+    /// Set only while status effects need to report changes made through stats alone.
+    /// </summary>
+    internal World? EffectWorld { get; private set; }
+
+    /// <summary>
+    /// Bind existing effects once at first registration, including a system added after spawn. Drop references on table handoff and disposal.
+    /// </summary>
+    internal void WatchEffects(bool enabled)
+    {
+        if (enabled == (EffectWorld is not null)) return;
+
+        EffectWorld = enabled ? world : null;
+        var table = world.Characters;
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            if (table.Cold(slot) is { Stats.EffectsOrNull: { } effects } cold) effects.Owner = enabled ? cold : null;
+        }
+    }
+
+    /// <summary>
     /// Whether this is <paramref name="of"/>'s watch (a table handed to another world gets that world's).
     /// </summary>
     internal bool Of(World of) => ReferenceEquals(world, of);
@@ -21,6 +41,7 @@ sealed class CharacterWatch(World world)
     internal void Added(CharacterId id, CharacterCold cold)
     {
         if (world.ExperienceFilters.Active) cold.Stats?.BindExperience(world, id);
+        if (EffectWorld is not null && cold.Stats?.EffectsOrNull is { } effects) effects.Owner = cold;
         world.StateObservers.Loaded?.Added(id, world.ReadyForLifecycleNotices);
     }
 
@@ -32,6 +53,7 @@ sealed class CharacterWatch(World world)
         Bodies.DeathObservers.Report(world, slot, CharacterId.None, Bodies.DeathSite.Other);
         Bodies.HealthObservers.Leaving(world, slot, cold);
         CharacterStateObservers.Leaving(world, slot, cold);
+        if (cold.Stats?.EffectsOrNull is { } effects && effects.Owner == cold) effects.Owner = null;
         cold.Stats?.UnbindExperience();
     }
 }
