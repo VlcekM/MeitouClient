@@ -3776,7 +3776,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Walks to a workstation or training dummy it pretend-operates; true once there, then facing it. Row 221 runs <c>Task_OperateMachine</c> as 87
     /// does, so it stands as a town worker at a workplace (docs/game/buildings-production.md "Work distance"): it walks to the piece's use node
     /// nearest it (the piece's origin without one) and is there within the functionality's <c>use range</c> of it, twice that once stopped, at the
-    /// piece's height and with no wall between (<see cref="ReachesPiece"/>); not on the origin, where it stood in a campfire (#1151).
+    /// piece's height and with no wall between (<see cref="ReachesPiece"/>); not on the origin, where it stood in a campfire (#1151). A walk that
+    /// ended out of that reach or on another floor failed, as a chair's (<see cref="AtSeat"/>): a thief trained under a dummy one level up (#4293).
     /// </summary>
     bool AtPiece(World world, int slot, AiMind mind, HomeSpot piece)
     {
@@ -3791,7 +3792,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 return false;
             }
 
-            if (!GoToSpot(world, slot, mind, Flat(marker), GiveUp.Seat, SpeedMode.Walk, reach, marker.Y, reach)) return false;
+            if (!GoToSpot(world, slot, mind, Flat(marker), GiveUp.Seat, SpeedMode.Walk, reach, marker.Y, arrive: reach, reach: reach)) return false;
         }
 
         mind.Walking = false;
