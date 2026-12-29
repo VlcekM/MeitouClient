@@ -178,6 +178,17 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// A town platoon's squad built from its template again, or for the first time from a save, given its <paramref name="home"/>: made at a node of
+    /// it (<see cref="MemberSpot"/>), wherever the platoon's own place is, such as the street its last member died in (the squad factory
+    /// <c>FUN_140583a10</c>, to which <c>FUN_1404ffad0</c> passes the platoon's place and home, <b>Verified</b>). With no home, or one without such a
+    /// node, it stays at the platoon's place.
+    /// </summary>
+    static BuiltSquad AtHome(BuiltSquad built, TownBuilding? home, ulong seed, ulong key) =>
+        home is not null && MemberSpot(home, seed, key) is { } spot
+            ? built with { Home = home, Position = new Vector2(spot.X, spot.Z), NearY = spot.Y }
+            : built with { Home = home };
+
+    /// <summary>
     /// The spot of one member of a resident squad of <paramref name="b"/> (<c>FUN_14057f820</c>:86-103, Verified): a random general (1) node, else a
     /// shopkeeper (0) node, at the node plus <see cref="SpotLift"/>; null: the building has neither and the member stands at the platoon point. One
     /// draw per member, from <paramref name="salt"/>.
