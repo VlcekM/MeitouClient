@@ -45,6 +45,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--pause-when-empty` | | off | With `--listen`: the clock stops while no player is connected (every remote seat away) and runs again when one joins, in either mode ([clock](replication.md#replica-session)). |
 | `--slowshift <on\|off\|always>` | `on`, `off`, `always` | `on` | Dedicated server with `--listen`. Switch [under load](dedicated-server.md#server-config) (`on`), keep 30 ticks per game second (`off`) or keep 15 (`always`). |
 | `--release-normal-speed <on\|off>` | `on`, `off` | `off` | With `--listen`: withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds while its faction is not in combat ([clock](replication.md#replica-session)). |
+| `--combat-data` | | off | Dedicated server with `--listen`: record anonymous fights, knockouts, deaths and goods taken between players ([combat data](dedicated-server.md#combat-data)). |
 | `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD` (or `adminPassword` in `meitou.server.json`). |
 | `--admin-bind <address>` | IP address | `127.0.0.1` | HTTP bind address for `--admin-port`. |
 | `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD` (or `rconPassword` in `meitou.server.json`): opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |

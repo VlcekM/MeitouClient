@@ -467,6 +467,10 @@ sealed partial class GameHost(
     /// </summary>
     internal readonly Host.ActionLogHost ActionLogs = new();
     /// <summary>
+    /// The dedicated server's anonymous combat data (<c>--combat-data</c>); null without it.
+    /// </summary>
+    internal Host.CombatData? CombatData;
+    /// <summary>
     /// The world's population system; null without population.
     /// </summary>
     internal Simulation.Population.PopulationSystem? Population;
@@ -816,6 +820,7 @@ sealed partial class GameHost(
             Session?.Dispose();   // a replica's says goodbye to its server
             Servers?.AwaitHostedServerAtExit();
             ActionLogs.Dispose();
+            CombatData?.Dispose();
             Nav?.Dispose();
             BootHost?.Dispose();
             RagdollGeometry?.Dispose();

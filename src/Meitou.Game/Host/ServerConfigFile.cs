@@ -87,6 +87,7 @@ static class ServerConfigFile
         ("--no-voice", false), ("--voice-radius", true),
         ("--characters-per-player", true), ("--coop-faction-size", true), ("--coop-squad-size", true), ("--coop-max-squads", true),
         ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--logout-near-enemies", true), ("--war-open-reinforcements", false), ("--no-sparring", false), ("--sparring-xp", true),
+        ("--combat-data", false),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),
         ("--plugins-dir", true),
