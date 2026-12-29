@@ -29,17 +29,19 @@ parallel walk over the chunks tests each character and part against every cascad
 filled in parallel; each cascade's draw only records. Every view has its own batches, named by an id per (mesh part, level, sidedness).
 Whether a character is indoors (the GI's interior flag) is asked again only once it has moved farther
 than the nearest interior box was when last asked (at most 50 units) or the loaded interiors changed (`WorldObjectRenderer.InteriorMemo`).
-Each `PartMaterial` keeps its last record and is written again only in a new epoch (texture cache `Version`: an image loaded, swapped
-or unloaded; LOD bias, stand-in, sampler generation, skin settings) or after its own fields changed (blend, body build). The records live
+Each `PartMaterial` keeps its record until its fields (blend, body build), a texture binding or the material epoch
+(LOD bias, stand-in, sampler generation, visibility buffer, skin and colour settings) change. The records live
 in `CharacterMaterialTable`, a persistent storage buffer (binding 7) with a slot per material: a record that came out different goes to a
 new slot (frames in flight still read the old one), uploaded in one copy; a slot comes back FramesInFlight + 1 frames after its material
 changed or went 600 updates undrawn. A body with code mod tints ([modding](modding.md), "Look extras") places a companion record of
 them with it (`CharacterLookTints`), named in the body record's `alphaChannel.x` with material flag bit 31. An update lists the parts it draws (`CollectSlotParts`): those shown in the world and, for a
 character with a portrait request, the stowed weapon its portrait shows while the weapon is in the hands; a part drawn unlisted would read
-a stale record or slot -1. On most updates only the characters that show other parts than at the last whole walk are looked at (`CharState.MaterialParts`);
-a whole walk follows a new epoch, a material marked stale (`PartMaterial.MarkStale`: change a material's fields through it), and at least every
-150 updates. Texture needs are offered on the render jobs, and the textures marked used, only on the frame `CharacterTextureBudget` commits (every 500 ms, under the cache's 2 s idle limit), and
-it commits only on a frame that offered: `Due` and `Commit` read one clock. **Observed** (#1439 log, 4 GB card under pressure): with a second clock
+a stale record or slot -1. A new epoch, a material marked stale (`PartMaterial.MarkStale`) or 150 updates trigger a whole walk.
+Otherwise the renderer checks changed parts (`CharState.MaterialParts`) and, when the texture cache version changes, characters whose
+shown textures may have changed. A bit per texture number modulo 256 filters the latter. Collisions only add checks. Each material
+compares its textures' `ImageVersion` against its last check, including after an absence. Unloaded textures retry on a cache change.
+Render jobs offer texture needs and mark textures used every 500 ms, within the cache's 2 s idle limit. `CharacterTextureBudget`
+commits only on a frame that offered because `Due` and `Commit` read one clock. **Observed** (#1439 log, 4 GB card under pressure): with a second clock
 for the commit, runs of commits without offers let the drawn textures pass 2 s idle, and characters drew untextured grey (10555 unloads of 381
 textures).
 CharacterShaders set0 bindings: bones6, materials7 (persistent), morphs8, previous bones9, bulgeDeltas10; material20 texture

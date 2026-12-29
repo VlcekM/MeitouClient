@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Security.Cryptography;
 using System.Text;
 using Meitou.Content;
@@ -389,19 +390,17 @@ internal sealed class PartMaterial
     /// </summary>
     public int RecordEpoch;
     /// <summary>
-    /// How many times any material was marked stale (<see cref="MarkStale"/>): while it stands, no written record is out of date but by its epoch.
+    /// The character texture cache's version when the record's texture bindings were last checked.
+    /// </summary>
+    int _textureVersion;
+    /// <summary>
+    /// The texture buckets this material reads, rebuilt on a stale record in <see cref="TextureMask"/>.
+    /// </summary>
+    Vector256<ulong> _textureMask;
+    /// <summary>
+    /// How many times any material was marked stale (<see cref="MarkStale"/>), independent of settings and streamed images.
     /// </summary>
     public static int StaleMarks { get; private set; }
-
-    /// <summary>
-    /// A field above changed: the record is written again at the next update. Render thread.
-    /// </summary>
-    public void MarkStale()
-    {
-        RecordEpoch = 0;
-        StaleMarks++;
-    }
-
     /// <summary>
     /// Its slot in <see cref="CharacterMaterialTable"/> (-1: none) and the update it was last drawn in.
     /// </summary>
@@ -419,6 +418,67 @@ internal sealed class PartMaterial
     /// stamp.
     /// </summary>
     public long SlotUsed;
+
+    /// <summary>
+    /// A field above changed: the record is written again at the next update. Render thread.
+    /// </summary>
+    public void MarkStale()
+    {
+        RecordEpoch = 0;
+        StaleMarks++;
+    }
+
+    /// <summary>
+    /// One bit per texture number modulo 256. Collisions only revisit extra parts.
+    /// </summary>
+    public static Vector256<ulong> TextureBit(WorldTexture texture)
+    {
+        int bit = (int)(texture.Number & 255);
+        return Vector256<ulong>.Zero.WithElement(bit >> 6, 1ul << (bit & 63));
+    }
+
+    /// <summary>
+    /// A binding may have changed, or reading its key must retry a load the memory guard may have refused.
+    /// </summary>
+    public static bool NeedsBinding(WorldTexture t, int previous) =>
+        t.ImageVersion > previous || t.State == WorldTexture.Residency.Unloaded;
+
+    /// <summary>
+    /// All its textures, resident or not. A pending alpha clip also reads the normal's missing-file state, which may change without a new image.
+    /// </summary>
+    public Vector256<ulong> TextureMask()
+    {
+        if (RecordEpoch == 0)
+        {
+            _textureMask = default;
+            foreach (var t in Tex)
+                if (t is not null) _textureMask |= TextureBit(t);
+        }
+
+        return PendingClipNormal ? Vector256<ulong>.AllBitsSet : _textureMask;
+    }
+
+    /// <summary>
+    /// The alpha test distinguishes a missing normal map from a loading one even though both have no image.
+    /// </summary>
+    bool PendingClipNormal => ClipOnNormalAlpha && Tex[CharacterShaders.SlotNormal] is { Native: null };
+
+    /// <summary>
+    /// Whether the epoch or a material binding changed since the previous check, even for a part hidden through several image changes.
+    /// </summary>
+    public bool NeedsRecord(int epoch, int version)
+    {
+        int previous = _textureVersion;
+        _textureVersion = version;
+        if (RecordEpoch != epoch) return true;
+        if (previous == version) return false;
+        if (previous > version || PendingClipNormal) return true;
+
+        foreach (var t in Tex)
+            if (t is not null && NeedsBinding(t, previous)) return true;
+
+        return false;
+    }
 }
 
 /// <summary>

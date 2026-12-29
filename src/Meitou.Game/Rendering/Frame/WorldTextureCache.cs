@@ -27,6 +27,11 @@ public sealed class WorldTexture
     internal uint Number;
 
     /// <summary>
+    /// The cache's <see cref="WorldTextureCache.Version"/> when this texture last gained or lost an image, including a mip replacement.
+    /// </summary>
+    internal int ImageVersion;
+
+    /// <summary>
     /// 0 until resident, then the texture's number in its cache, which <see cref="WorldTextureCache.Index"/> turns into a bindless index. Counts as
     /// use.
     /// </summary>
@@ -1307,7 +1312,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         }
         else t.Native?.Dispose();
         t.Native = null;
-        Version++;
+        t.ImageVersion = ++Version;
     }
 
     #endregion
@@ -1621,7 +1626,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         t.Bytes = bytes;
         t.State = WorldTexture.Residency.Resident;
         t.LastUsed = Environment.TickCount64;
-        Version++;
+        t.ImageVersion = ++Version;
         ResidentBytes += bytes;
         ResidentCount++;
     }

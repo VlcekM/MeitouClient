@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Characters;
@@ -822,6 +823,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public ShownParts MaterialParts;
         /// <summary>
+        /// The textures the parts in <see cref="MaterialParts"/> can read, by bucket (<see cref="PartMaterial.TextureBit"/>).
+        /// </summary>
+        public Vector256<ulong> MaterialTextures;
+        /// <summary>
         /// The water's mark (<see cref="Soaked"/>): how high it reaches up the body's own mesh, its strength (1 down to 0) and the seconds left
         /// before it fades.
         /// </summary>
@@ -1204,7 +1209,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     readonly ConcurrentQueue<WorldTexture> _unloaded = new();
     /// <summary>
-    /// The count of whole walks over the live characters' parts, which marks the characters whose materials the last one saw
+    /// The count of walks over the live characters, which marks the characters whose materials the last one checked
     /// (<see cref="CharState.MaterialWalk"/>).
     /// </summary>
     int _materialWalk;
@@ -1269,10 +1274,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     uint _textureStandIn;
 
     /// <summary>
-    /// What every material record depends on besides its material: the texture cache's version, the bias, the stand-in, the samplers and whether the
-    /// visibility buffer is on (its hair entry). A change (or a skin setting's) starts a new epoch, and each record is written again when next used.
+    /// What every material record depends on besides its material: the bias, the stand-in, the samplers and whether the visibility buffer is on
+    /// (its hair entry). A change (or a skin setting's) starts a new epoch, and each record is written again when next used.
     /// </summary>
-    (int, float, uint, int, bool) _materialInputs;
+    (float, uint, int, bool) _materialInputs;
+    /// <summary>
+    /// The last texture cache version checked for changed material bindings (<see cref="ChangedTextures"/>).
+    /// </summary>
+    int _textureVersion;
     /// <summary>
     /// The material records' epoch (see <see cref="_materialInputs"/>); a record written in an older one is written again.
     /// </summary>
@@ -2120,7 +2129,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void Mark(int n, in Live l)
     {
         var state = l.State;
-        if (state.MaterialWalk != _materialWalk || state.MaterialParts != PartsShown(in l)) _partsChanged.Add(n);
+        if (NeedsParts(in l, _materialWalk)) _partsChanged.Add(n);
         if (HasMeshes(in l, state)) _withMeshes.Add(n);
         if (l.Asset.Lamps.Count > 0 && !l.PortraitOnly) _withLamps.Add(n);
     }
@@ -2426,8 +2435,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
     /// <summary>
     /// The materials of the parts shown in range: their texture needs offered when they are due (<see cref="OfferTextureNeeds"/>), then each record
-    /// written again only when something it reads changed (materialEpoch, or the material's own fields), and uploaded into the material table
-    /// (CharacterMaterialTable) only when it came out different or the material has no slot. With nothing changed since the last whole walk, only the
+    /// written again only when something it reads changed (material epoch, texture images or the material's own fields), and uploaded into the
+    /// table only when it came out different or the material has no slot. With nothing changed since the last whole walk, only the
     /// characters that show other parts than then are looked at (every part of thousands of characters was over 10 ms a frame).
     /// </summary>
     void WriteMaterials(Vector3 eye)
@@ -2441,7 +2450,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
         AdvanceMaterialEpoch();
         bool whole = WalkIsOld();
-        CollectSlotParts(whole);
+        CollectSlotParts(whole, ChangedTextures(whole));
         if (whole) _materialWalked = (_updateStamp, _materialEpoch, PartMaterial.StaleMarks);
 
         var table = _content.Materials;
@@ -2473,19 +2482,35 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             _materialEpoch++;
         }
 
-        var inputs = (_content.Textures.Version, textureBias: _textureBias, textureStandIn: _textureStandIn, Gpu.Samplers.Generation,
-            VisibilityOn);
+        var inputs = (_textureBias, _textureStandIn, Gpu.Samplers.Generation, VisibilityOn);
         if (inputs != _materialInputs) (_materialInputs, _materialEpoch) = (inputs, _materialEpoch + 1);
     }
 
     /// <summary>
-    /// Writes <paramref name="m"/>'s record when it is of an older epoch, and places it in the table when it came out different or has no slot.
+    /// Textures with a changed image or a load to retry. A whole walk already checks every shown part.
+    /// </summary>
+    Vector256<ulong> ChangedTextures(bool whole)
+    {
+        int previous = _textureVersion;
+        _textureVersion = _content.Textures.Version;
+        if (whole || previous == _textureVersion) return default;
+        if (previous > _textureVersion) return Vector256<ulong>.AllBitsSet;
+
+        Vector256<ulong> changed = default;
+        foreach (var t in _content.Textures.Textures)
+            if (PartMaterial.NeedsBinding(t, previous)) changed |= PartMaterial.TextureBit(t);
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="m"/>'s record when its epoch or textures changed, placing it in the table when it came out different or has no slot.
     /// <paramref name="record"/> is scratch.
     /// </summary>
     void WriteMaterial(CharacterMaterialTable table, PartMaterial m, ref CharacterMaterialRecord record)
     {
         m.SlotUsed = _updateStamp;
-        if (m.RecordEpoch == _materialEpoch)
+        if (!m.NeedsRecord(_materialEpoch, _textureVersion))
         {
             if (m.Slot < 0) table.Place(m);
             return;
@@ -2513,17 +2538,28 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         _portraitKeys.Contains(l.Key), l.IsPlayer, PreviewStudio.DrawnWeapon);
 
     /// <summary>
-    /// The parts this update draws of the live characters into <see cref="_slotParts"/>, each once: of all the characters when
-    /// <paramref name="whole"/>, else of those that show other parts than at the last whole walk or were not in it (<see cref="Mark"/>); the icons'
-    /// always.
+    /// The character missed the last check or now shows different parts.
     /// </summary>
-    void CollectSlotParts(bool whole)
+    bool NeedsParts(in Live l, int walk) => l.State.MaterialWalk != walk || l.State.MaterialParts != PartsShown(in l);
+
+    /// <summary>
+    /// The parts this update draws of the live characters into <see cref="_slotParts"/>, each once: of all the characters when
+    /// <paramref name="whole"/>, else of those with different parts (<see cref="Mark"/>) or possibly changed texture bindings. Icons always.
+    /// </summary>
+    void CollectSlotParts(bool whole, Vector256<ulong> changed)
     {
         _slotParts.Clear();
-        if (whole)
+        if (whole || changed != Vector256<ulong>.Zero)
         {
-            _materialWalk++;
-            for (int n = 0; n < _characterCount; n++) CollectParts(ref _live[n]);
+            // Advance even on a texture change alone. Characters absent now must recheck their bindings when they return.
+            int previous = _materialWalk++;
+            for (int n = 0; n < _characterCount; n++)
+            {
+                ref var l = ref _live[n];
+                bool affected = (l.State.MaterialTextures & changed) != Vector256<ulong>.Zero;
+                if (whole || affected || NeedsParts(in l, previous)) CollectParts(ref l);
+                else l.State.MaterialWalk = _materialWalk;
+            }
         }
         else
         {
@@ -2539,7 +2575,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void CollectParts(ref Live l)
     {
         var shows = PartsShown(in l);
-        if (l.State is { } state) (state.MaterialWalk, state.MaterialParts) = (_materialWalk, shows);   // an icon has none
+        Vector256<ulong> textures = default;
 
         foreach (var part in l.Asset.Parts)
         {
@@ -2551,11 +2587,15 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 part.Material.MarkStale();
             }
 
+            textures |= part.Material.TextureMask();
             if (part.MaterialFrame == _updateStamp) continue;
 
             part.MaterialFrame = _updateStamp;
             _slotParts.Add(part);
         }
+
+        // An icon has no state.
+        if (l.State is { } state) (state.MaterialWalk, state.MaterialParts, state.MaterialTextures) = (_materialWalk, shows, textures);
     }
 
     /// <summary>
