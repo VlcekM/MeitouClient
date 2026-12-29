@@ -103,6 +103,13 @@ internal sealed class MeitouExchangeWindow
 
         DrawBody(canvas, player, view, bodyR, s);
 
+        if (isOpen && view is { Shop: false } && player.Exchange.FlashIntensity() is float flash and > 0.01f)
+        {
+            var flashCol = ExchangeWindow.FlashColour;
+            canvas.Renderer.Rect(winR, flashCol with { W = 0.12f * flash }, canvas.Tokens.RadiusWindow * s, flashCol with { W = 0.92f * flash },
+                2.5f * s);
+        }
+
         canvas.Renderer.PopOpacity();
         canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;

@@ -2142,6 +2142,7 @@ public sealed partial class World : IDisposable
         // 8. Publish.
         Squads.Refresh(table, Player.Faction);
         Players.Prune(table, Squads);
+        Players.Exchange.SyncDeals(this);
         table.Phase = TablePhase.Outside;
         table.EndTick();
         StateObservers.Loaded?.TellPending(this);

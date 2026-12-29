@@ -761,6 +761,12 @@ internal sealed class HudBanners
             : canvas.Tokens.BrassLight;
         canvas.Renderer.Rect(innerRimR, Vector4.Zero, 3f * s, accentCol with { W = rimAlpha }, 1f);
 
+        if (player.Exchange.FlashIntensity() is float flash and > 0.01f)
+        {
+            var flashCol = ExchangeWindow.FlashColour;
+            canvas.Renderer.Rect(r, flashCol with { W = 0.14f * flash }, 4f * s, flashCol with { W = 0.92f * flash }, 2f * s);
+        }
+
         float padX = 12f * s;
         float btnW = 78f * s;
         float btnH = 28f * s;

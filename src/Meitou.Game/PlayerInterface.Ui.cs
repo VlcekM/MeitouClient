@@ -1787,7 +1787,7 @@ sealed partial class PlayerInterface
         || WorldMap.MapShown
         || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || (!NativeMeitouHud && RelationsEditor.Shown)
         || (!NativeMeitouHud && RulesPrompt.IsOpen && !RulesPrompt.TimerComplete)
-        || PortraitBar.PortraitFlashes.Count > 0
+        || PortraitBar.PortraitFlashes.Count > 0 || Exchange.IsFlashing
         || TutorialWindow.TutorialFlashes.Count > 0 || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
 
     #endregion
