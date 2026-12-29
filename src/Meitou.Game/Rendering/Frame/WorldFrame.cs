@@ -669,6 +669,7 @@ static partial class WorldFrame
                 {
                     if (MathF.Abs(ob.ObjectDistance - o.ObjectDistanceFor(was)) < 1) ob.ObjectDistance = o.ObjectDistanceFor(v);
                     if (MathF.Abs(ob.LandmarkDistance - o.LandmarkDistanceFor(was)) < 1) ob.LandmarkDistance = o.LandmarkDistanceFor(v);
+                    ob.LandmarksFar = v;   // whatever the landmark slider says: Faithful hides it (#4287)
                 }
                 if (gpu()?.Objects is { } sortObjects) sortObjects.SortNearestFirst = v;
                 if (render() is { } r && MathF.Abs(r.TerrainPixelError - o.TerrainErrorFor(was)) < 1e-3f) r.TerrainPixelError = o.TerrainErrorFor(v);

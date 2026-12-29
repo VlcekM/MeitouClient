@@ -17103,3 +17103,9 @@ msgstr "Радиус действия охраны магазина"
 
 msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
 msgstr "Радиус боя и оказания первой помощи в метрах. У продавцов он составляет 1/3 от заданного, у прочих работников 2/3. Магазин всегда входит в зону. 0 снимает ограничение."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "Лаунчер закрывается из-за ошибки: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows заблокировала файл лаунчера, поэтому он закрывается. Интеллектуальное управление приложениями останавливает программы без подписи. Чтобы пользоваться лаунчером, отключите его в разделе «Управление приложениями и браузером» программы «Безопасность Windows». В некоторых версиях Windows его нельзя снова включить без переустановки Windows."

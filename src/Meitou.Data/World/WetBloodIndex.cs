@@ -20,6 +20,12 @@ sealed class WetBloodIndex
     const float OpaqueRadius = .65f / 40960f;
 
     /// <summary>
+    /// The half size (size x texels x 10) of the largest drop a bleeding character leaves on its way (size 0.5 of a 512 texel pool texture). A pool
+    /// up to it wets no foot, or a wounded character would step in every drop of its own and leave prints beside them.
+    /// </summary>
+    const int LargestDrop = 2560;
+
+    /// <summary>
     /// The indices, in the cell's list, of the decals reaching into each square, ascending (the newest last); null for a square none reaches.
     /// </summary>
     readonly List<int>?[] _squares = new List<int>?[Side * Side];
@@ -40,7 +46,10 @@ sealed class WetBloodIndex
     {
         if (mark.Type is not (TerrainDecalType.Pool or TerrainDecalType.Splash)) return;
 
-        float reach = MathF.Max(mark.HalfWidth, mark.HalfHeight) * OpaqueRadius;
+        int half = Math.Max(mark.HalfWidth, mark.HalfHeight);
+        if (mark.Type == TerrainDecalType.Pool && half <= LargestDrop) return;
+
+        float reach = half * OpaqueRadius;
         if (!(reach > 0)) return;
 
         float x = mark.LocalX / 1000f, z = mark.LocalZ / 1000f;

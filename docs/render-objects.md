@@ -30,7 +30,8 @@ Hub, TAA off): Faithful matches the build without the switch within run-to-run n
 object meshes 98 → 50 MB. About 115 ns per vertex on the decode thread.
 
 Faithful uses researched object/part distances; Meitou `reach` extends size-aware ranges and
-distant landmarks/towns. Distant town stand-ins fade separately from real parts. Source/manual
+distant landmarks/towns. With `reach` off landmarks stop at the object distance whatever the landmark slider was left at
+(`WorldObjectRenderer.LandmarksFar`). Distant town stand-ins fade separately from real parts. Source/manual
 and generated levels use projected demand with stable transitions. Do not treat a shorter part
 range as an accidental renderer limit: it can be original fidelity. Visibility/depth/shadow/
 reflection and streaming residency need consistent bounds.
@@ -309,9 +310,11 @@ normal blend. Sites always use the fading (discard-capable) batch.
 **Ghost.** `WorldObjectRenderer.SetGhosts(GhostDraw[])` draws a building's parts (laid out at the origin, exterior
 only; for buildings with position-dependent random part groups such as Electrical Torch Post, seeded from the ghost's
 world X/Z via `BuildingState.SeedPosition` and deduplicated per chosen variant so the hologram matches what will be
-built there) at a transform, from the `ObjectStreamer.Loose` pseudo-zone (never streamed out, scanned each frame like the
+built there; one held on the mouse or dragged keeps one variant until it is put down) at a transform, from the `ObjectStreamer.Loose` pseudo-zone (never streamed out, scanned each frame like the
 landmarks), with 65 % dither coverage and a tint through the push `FlatColour` (`uTint` only reaches grey-channel
-materials): green valid, red invalid, blue queued. Not drawn in shadow or landmarks-only passes. A ghost's usage node markers are ghosts of their own in the valid green
+materials): green valid, red invalid, blue queued. Not drawn in shadow or landmarks-only passes. In Meitou's interface ghosts are masks blended over the
+finished picture instead (`DrawGhostOutlineMasks`): what the scene's depth or the water's surface (which writes none, `HoverOutlineRenderer.WaterSurface`)
+covers is only faintly filled and has no outline, so a ghost's depth reads. A ghost's usage node markers are ghosts of their own in the valid green
 ([usage node markers](game/buildings-production.md#usage-node-markers)).
 
 **Farm plants.** The host lays out each farm machine of the snapshot once (`FarmLayout.Plant`, seeded by the building id) and

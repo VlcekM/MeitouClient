@@ -8,17 +8,17 @@ namespace Meitou.Simulation;
 public enum BloodMarkKind : byte
 {
     /// <summary>
-    /// A bleeding character stands still: its pool grows. <see cref="BloodMark.Amount"/> is the bleeding.
+    /// A bleeding character lies still (down or low): its pool grows. <see cref="BloodMark.Amount"/> is the bleeding.
     /// </summary>
     Pool,
 
     /// <summary>
-    /// A bleeding character walks on: a smear along <see cref="BloodMark.Direction"/>, as opaque as <see cref="BloodMark.Amount"/>.
+    /// A bleeding character crawls on: a smear along <see cref="BloodMark.Direction"/>, as opaque as <see cref="BloodMark.Amount"/>.
     /// </summary>
     Smear,
 
     /// <summary>
-    /// A bleeding character is carried: a drop of <see cref="BloodMark.Amount"/> in size.
+    /// A bleeding character upright or carried along: a drop of <see cref="BloodMark.Amount"/> in size.
     /// </summary>
     Drip,
 

@@ -30,14 +30,15 @@ texture's width axis along (sin, cos) and its height axis along (cos, −sin); h
 units = size × texels × 288 / 4096 (**Verified**: `FUN_1408dfaf0` sets the factor at `+0x1c0` to cell 288 × 0.5 × 1/2048 = 288/4096; the draw agrees, below). Life starts at 99 (seconds; the medical and hit callers pass 99.0; the bleed pool's value is lost in the decompile, we use 99).
 
 Sources (`FUN_140652000` medical update, `FUN_140793b20` hit), all only with `Blood` on and the
-character out of the water (`FUN_1405c7fd0` = water state 0); colour = race `blood colour` (FCS
+character out of the water (`FUN_1405c7fd0` = water state 0); "low" = unconscious, dead or posture
+not 0 (`FUN_14028ddc0`: `+0x5b9`, `+0x5bc`, vfunc `0x368` > 0: staying low, crawling, playing dead); colour = race `blood colour` (FCS
 default #800000), alpha 1 unless stated:
 
 | Case | Decal | Rule |
 | --- | --- | --- |
-| bleeding > 0, speed 0 (the carrier's when carried) | pool | grows the character's pool (`FUN_1408dcfa0`, below); remembers the place |
-| bleeding > 0, moving, not carried | smear, size 0.2 | once more than 4 units from the last place; along the velocity; alpha = clamp(bleeding, 0, 1) |
-| bleeding > 0.01, otherwise (carried) | pool, size min(0.5, bleeding × 0.1) | build-up += rand × bleeding × dt × 10; past 1: a drop if more than 1 unit from the last place, then build-up 0 |
+| bleeding > 0, low, speed 0 (the carrier's when carried) | pool | grows the character's pool (`FUN_1408dcfa0`, below); remembers the place |
+| bleeding > 0, low, moving, not carried | smear, size 0.2 | once more than 4 units from the last place; along the velocity; alpha = clamp(bleeding, 0, 1) |
+| bleeding > 0.01, otherwise (upright, or carried along) | pool texture (a drop), size min(0.5, bleeding × 0.1), random direction | build-up += rand × bleeding × dt × 10; past 1: a drop if more than 1 unit from the last place, then build-up 0 |
 | a hit (`FUN_1406508d0`), a severed limb (`FUN_14064edc0`) | splash, size clamp(min(1, (cut + blunt + pierce) / 100), 0.05, 0.5) | a direction (a character vector at `+0x640`, `+0xd0`), flipped or turned ±90° by a hit-side flag (2, 4, 8), turned by a random ±50°; placed up to 20 units along it |
 
 We emit no limb-sever splash.
@@ -50,9 +51,9 @@ stored half size (size × texels × 10, a short) differs from the new one: remov
 the cells its corners reach, then made again at the same turn (`FUN_1408dc6b0`, so at the end of
 each list); none there: a new pool with a random direction. The cap is **Verified** (float
 constants read from the exe: 2.0, 10.0, 0.2). A capped pool on a 512² texture is 2 × 512 × 288/4096 × 2
-= 144 units across (half a cell, about 15 characters), reached after 100 / bleeding seconds of standing
+= 144 units across (half a cell, about 15 characters), reached after 100 / bleeding seconds of lying
 still (from the growth rule), so a quickly bleeding body does reach it. One pool per character at a
-time, but a new one each time it stands more than √10 units from the last.
+time, but a new one each time it lies more than √10 units from the last.
 
 ## Ageing and drawing
 
@@ -167,7 +168,7 @@ The `bloodsurfaces` switch (Meitou, default; Faithful: terrain only, as the game
 
 ## Bloody footprints (Meitou)
 
-The `footprints` switch (Meitou, default; Faithful: none, as the game; `BloodFootprints`), not a game behaviour. A walking character's feet pick up the colour of a wet terrain pool or splash (its opaque inner ellipse) and each foot leaves up to four progressively lighter prints on dry terrain. The prints expire in game time and stay out of both save formats; switching it off clears the prints and the blood on the soles. It needs the `Blood` setting.
+The `footprints` switch (Meitou, default; Faithful: none, as the game; `BloodFootprints`), not a game behaviour. A walking character's feet pick up the colour of a wet terrain splash or pool (its opaque inner ellipse; a pool no larger than the drops a bleeding character leaves wets no foot) and each foot leaves up to four progressively lighter prints on dry terrain. The prints expire in game time and stay out of both save formats; switching it off clears the prints and the blood on the soles. It needs the `Blood` setting.
 
 - Masks: an equipped boot's sole outline (the convex hull of its mesh's lowest band of vertices, `FootprintSoles`), a bare foot the body mesh's own sole: the union of its triangles within 0.45 units of the lowest point on that side, toes included; a band too squat (under 1.6 long per wide, the skeleton and robot races) prints its lowest vertices' outline as footwear does (**Observed**: `robot`, `Skeleton_MkII`, `Robot_Variant01/02` plates about 1.25–1.57 x 2.4–3 units), one covering under 0.75 of its convex hull (a robot foot frame) prints the hull flat (`FootprintSoles`, **Observed** baking `human_male`, `human_female` and `bone_male` to images: a foot outline with five toes, about 1.26 x 3.23 units); a fitted leg (LIMB_REPLACEMENT `slot` 52 left, 53 right) prints its own mesh the same way (skin sole, else outline); the Human and Hive legs' meshes are only the cap above the knee (lowest point 7.4 units up), so their wearer prints the body's sole; Hive feet are pointed tips about 0.43 x 0.91 units, which bare soles down to 0.2 x 0.5 allow (**Observed** baking the human, Athletic and Economy robotic legs: the first two a plate about 1.25 x 2.5–3 units, the Economy peg none, so the generic boot mask); generic boot and barefoot masks (`FootprintTexture`) when a mesh gives none. When a step happens: the ground trails' footfall detection ([render-terrain.md](../render-terrain.md#ground-trails), `GroundTrails`), one event per human limb once its sole has settled, side from the limb bone's `L`/`R` name; it runs whenever the prints want it (blood on the terrain), with `trails` off and on the Metal host too, and pressing marks stays behind `trails`. The blood under a foot is found by a grid of 32 x 32 squares over the cell (`WetBloodIndex`), not by a scan of its decals. The event wets the foot or places the print at the sole's contact, turned heel to toe. A character with no pose leaves no print (every drawn one is within the trails' 240-unit reach, past the prints' 160). **Observed** in the sandbox: one print per step, under the foot bone. No boot print where no boot is worn: a race with `no shoes` (Hive, Skeletons, Fishmen, Deadhive, Soldierbot, P4, Screamer) or a wearer with neither leg original has its boots section closed (`InventoryCommands.SectionClosed`); **Observed** in the sandbox: Samurai Boots given to a Skeleton Drifter stay in `main`, to a Greenlander go to `boots`.
 - Drawn by the surface-blood pass on terrain pixels only (scene depth equal to the terrain's), so the print's detail does not depend on `Decal Resolution`. The terrain depth copy runs while a print is within `Decal Range` and in view.

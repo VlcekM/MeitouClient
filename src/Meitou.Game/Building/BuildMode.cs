@@ -1968,7 +1968,9 @@ sealed class BuildMode(PlayerInterface player)
                         ? WorldObjectRenderer.GhostState.Invalid
                         : WorldObjectRenderer.GhostState.QueuedSelected)
                     : WorldObjectRenderer.GhostState.Queued;
-                draws.Add(new(host.PreviewPartsAt(queued.Building.Id, queued.Position, ruined), World(queued.Position, queued.Rotation), state));
+                bool dragged = Gizmo.Dragging && Gizmo.SelectedQueuedIndex == i;
+                var parts = host.PreviewPartsAt(queued.Building.Id, dragged ? Vector3.Zero : queued.Position, ruined);
+                draws.Add(new(parts, World(queued.Position, queued.Rotation), state));
             }
 
             var sites = player.Session.CurrentSnapshot.Buildings;
@@ -2029,7 +2031,7 @@ sealed class BuildMode(PlayerInterface player)
     {
         bool ruined = player.LevelEditorPanel.LevelBuild && player.LevelEditorPanel.PlaceAsRuin;
         var state = failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid;
-        draws.Add(new(host.PreviewPartsAt(held.Building.Id, held.Position, ruined), World(held.Position, held.Rotation), state));
+        draws.Add(new(host.PreviewPartsAt(held.Building.Id, Vector3.Zero, ruined), World(held.Position, held.Rotation), state));
 
         _useNodeMarkers.AddHeld(host, held, floor, offTerrain, passThrough, slot, BuildQueue, player.Session.CurrentSnapshot.Buildings, draws);
         AddFacingArrow(held.Building, held.Position, held.Rotation);

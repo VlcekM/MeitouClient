@@ -2026,7 +2026,7 @@ static partial class WorldFrame
             {
                 var (near, far, projection) = SceneProjection();
                 outline.Record(hoverPicture, width, height, masks, post.SceneDepth, post.RenderWidth, post.RenderHeight, near, far,
-                    view * projection);
+                    view * projection, HoverOutlineRenderer.WaterSurface(post.WaterHeight, eye, view, projection));
             }
         }
 

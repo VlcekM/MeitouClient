@@ -249,7 +249,7 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
   returning to `1, 1, 1`, beyond vanilla), a warm gold selection outline on the selected feature (including `TERRAIN`-mode features, on both backends;
   Metal untested), `NEW` / `CHANGED` state and `REVERT` back to the base `features.dat` pose. Drag and placement ghost previews in Meitou UI bypass
   the scene depth/GI pass and composite via `DrawGhostOutlineMasks` + `HoverOutlineRenderer` with smooth true alpha blending (`58%` visible, `22%`
-  softly tinted through occluding geometry, plus silhouette outline on both backends; no Bayer dithering or GI/AO artifacts) and include building
+  softly tinted where geometry or the water's surface covers them, plus silhouette outline round what is not covered, on both backends; no Bayer dithering or GI/AO artifacts) and include building
   interiors, layout furniture, child furniture/turrets, and ruined meshes when destroyed. Meitou's orientation values are yaw, pitch
   and roll in degrees, applied roll first, then pitch, then yaw; RESET in ORIENTATION mode turns the building to no rotation. `Ctrl+Z` / `Ctrl+Y` /
   `Ctrl+Shift+Z` (`LevelEditorHistory`) undo and redo Terrain Features (place, duplicate, move/rotate/scale, delete), Transform window moves/reverts

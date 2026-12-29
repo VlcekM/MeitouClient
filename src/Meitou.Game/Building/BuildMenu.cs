@@ -180,7 +180,8 @@ public sealed class BuildServices
     public Func<string, Vector3, bool, IReadOnlyList<PlacedMesh>>? PreviewPartsAtPosition { get; init; }
     /// <summary>
     /// A BUILDING's ghost preview parts at <paramref name="position"/>, including interior parts when intact or ruined meshes when
-    /// <paramref name="destroyed"/> is true (falls back to <see cref="PartsAt"/>).
+    /// <paramref name="destroyed"/> is true (falls back to <see cref="PartsAt"/>). Its random parts are the ones it is built with there; a ghost that
+    /// follows the mouse asks for <see cref="Vector3.Zero"/> instead, so they do not change at every step.
     /// </summary>
     public IReadOnlyList<PlacedMesh> PreviewPartsAt(string id, Vector3 position, bool destroyed = false) =>
         PreviewPartsAtPosition is { } at ? at(id, position, destroyed) : PartsAt(id, position);

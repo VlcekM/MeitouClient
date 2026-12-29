@@ -829,7 +829,7 @@ public sealed class CharacterCold
     /// </summary>
     public Vector3 BloodMark { get; set; }
     /// <summary>
-    /// The drip build-up while it bleeds being carried (see <see cref="BloodMark"/>).
+    /// The drip build-up while it bleeds upright or being carried (see <see cref="BloodMark"/>).
     /// </summary>
     public float BloodDrip { get; set; }
 

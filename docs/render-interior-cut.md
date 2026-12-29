@@ -103,8 +103,9 @@ grows through a bar's floorboards. `InteriorMaskRenderer`; consumers: terrain, f
   **Verified** (scratch check, every placed building with a mask): the 12 Ash Dome Ruins are such; the 3 Ancient Factories, the 6 Ash Domes and the
   other 39 building types are not. The original's rule (above) cuts the terrain in a ruin while a player character is in it, showing buried
   floors no navmesh reaches under a character walking unseen ground (#1023; the game was not run). Up to four nearest held-ground hulls
-  (and `interior terrain` buildings without a mask mesh, 32 edges in all, in `ViewConstants.cutRanges`/`cutPlanes`) mark terrain inside them as
-  `giInterior` (`TerrainShaders`), so it takes the indoor GI fill and room exposure instead of falling black under the ruin's roof (#1886).
+  (32 edges in all, in `ViewConstants.cutRanges`/`cutPlanes`) mark terrain inside them as `giInterior` (`TerrainShaders`), so it takes the indoor
+  GI fill and room exposure instead of falling black under the ruin's roof (#1886). An `interior terrain` building without a mask mesh (the Metal
+  Warehouse) is left out: its hull is a box round the shell, so the ground marked in it was a dark rectangle reaching past the walls (#4221).
 - Only the main view; not the sun's shadows or the water reflection. The lamps' tiles have the same rule for the lamps in a room
   ([lamp tiles](render-lights.md#lamp-tiles), "Rooms").
 - Engine limits: "inside" is decided by the hull, not per ray; foliage impostors and the grass motion pass (TAA velocity)

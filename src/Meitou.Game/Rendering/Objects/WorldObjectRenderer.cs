@@ -376,6 +376,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public float LandmarkDistance { get; set; }
 
     /// <summary>
+    /// Whether landmarks are drawn to <see cref="LandmarkDistance"/> (the switch "Draw distances", Meitou). Off (Faithful) they stop at
+    /// <see cref="ObjectDistance"/> like everything else, and the landmark distance is kept for when the switch goes back.
+    /// </summary>
+    public bool LandmarksFar { get; set; } = true;
+
+    /// <summary>
     /// Stand-ins and distant towns take over at this distance when it is past <see cref="ObjectDistance"/> (0: at the object distance). The water
     /// reflection sets it to the scene's object distance while it draws real objects to its own shorter reach, so a building the scene still shows
     /// as built never mirrors as its stand-in (#668); between the two it mirrors nothing.
@@ -439,7 +445,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// How far a landmark is drawn and streamed: <see cref="LandmarkDistance"/> times the guard's scale, never less than <see cref="RealRange"/> (0:
     /// the object distance).
     /// </summary>
-    float LandmarkReach => Math.Max(RealRange, LandmarkDistance * (_guard?.RangeScale ?? 1f));
+    float LandmarkReach => LandmarksFar ? Math.Max(RealRange, LandmarkDistance * (_guard?.RangeScale ?? 1f)) : RealRange;
 
     /// <summary>
     /// Where the stand-ins and distant towns fade in: <see cref="StandInDistance"/> times the guard's scale, never less than <see cref="RealRange"/>.
@@ -2048,8 +2054,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             foreach (var v in zone.Interiors)
             {
                 bool used = MaskUsed(v);
-                bool held = !used && heldGround is not null && !v.IsGateway
-                    && ((KeepHeldGround && v.MaskHoldsGround) || v.UnmaskedTerrain);
+                bool held = !used && heldGround is not null && !v.IsGateway && KeepHeldGround && v.MaskHoldsGround;
                 if ((!used && !held) || v.Footprint.Length == 0) continue;
                 float nearest = float.MaxValue;
                 foreach (var p in v.Footprint) nearest = MathF.Min(nearest, Vector2.DistanceSquared(p, q));

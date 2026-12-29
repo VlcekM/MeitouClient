@@ -17096,3 +17096,9 @@ msgstr "Radius der Ladenwachen"
 
 msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
 msgstr "Reichweite für Kampf und Erste Hilfe in Metern. Händler erhalten 1/3, sonstiges Personal 2/3. Der Laden zählt immer dazu. 0 hebt die Grenze auf."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "Der Launcher muss wegen eines Fehlers beendet werden: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows hat eine Datei des Launchers blockiert, daher muss er beendet werden. Smart App Control hält Programme ohne Signatur auf. Um den Launcher zu benutzen, schalte Smart App Control in der Windows-Sicherheit unter App- und Browsersteuerung aus. Unter manchen Windows-Versionen lässt es sich ohne eine Neuinstallation von Windows nicht wieder einschalten."

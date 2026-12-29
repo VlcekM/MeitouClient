@@ -17095,3 +17095,9 @@ msgstr "Raggio delle guardie del negozio"
 
 msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
 msgstr "Raggio di combattimento e di primo soccorso in metri. I negozianti usano 1/3 del raggio e gli altri dipendenti 2/3. Il negozio è sempre incluso. 0 rimuove il limite."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "Il launcher deve chiudersi per un errore: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows ha bloccato un file del launcher, che quindi deve chiudersi. Controllo intelligente delle app ferma i programmi senza firma. Per usare il launcher, disattivalo in Sicurezza di Windows, sotto Controllo delle app e del browser. In alcune versioni di Windows non può essere riattivato senza reinstallare Windows."
