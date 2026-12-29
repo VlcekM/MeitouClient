@@ -2665,7 +2665,8 @@ public sealed partial class PopulationSystem : IStateHashed
             if (table.Cold(s) is { } c && Ai.SquadIntact.Able(world, c, false)) up++;
         }
 
-        return Ai.SquadIntact.Decide(up, squad.Members.Count, !squad.Leader.IsNone, Ai.SquadIntact.Down(table, squad.Leader), persistentHome: false);
+        return Ai.SquadIntact.Decide(up, squad.Ai?.Size ?? squad.Members.Count, !squad.Leader.IsNone, Ai.SquadIntact.Down(table, squad.Leader),
+            persistentHome: false, squad.Ai is { AnimalsOnly: true });
     }
 
     /// <summary>

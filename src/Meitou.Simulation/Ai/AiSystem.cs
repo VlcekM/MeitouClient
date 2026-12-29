@@ -5532,7 +5532,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         squad.Ai = new Blackboard(template is null ? packages : data.Ai.Packages(template, faction, squad.Restored))
         {
             Town = squad.Town,
-            Size = squad.Members.Count,
+            Size = IntactSize(world, squad, template),
             OwnHome = home,
             Home = home,
             HomePublic = given && home is not null ? world.Fixtures.IsPublic(home.Key) : true,
@@ -5540,6 +5540,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             // A patrol package a save restores as running counts its 12 hours from the load (engine choice: Meitou does not save the stamp).
             PatrolStart = world.GameHours,
         };
+
+        NoteAnimalsOnly(world.Characters, squad, squad.Ai);
 
         // The town it starts in (a nest too), taken as already entered (engine choice: no ENTER_TOWN line for every squad a town or nest makes);
         // a saved squad then takes its saved town.
@@ -5932,6 +5934,30 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
+    /// Clears <see cref="Blackboard.AnimalsOnly"/> once the squad has a member that is no animal.
+    /// </summary>
+    static void NoteAnimalsOnly(CharacterTable table, Squad squad, Blackboard board)
+    {
+        if (!board.AnimalsOnly) return;
+
+        foreach (var m in squad.Members)
+            if (table.TryResolveNext(m, out int s) && !SquadRegistry.IsAnimal(table.Cold(s)!)) board.AnimalsOnly = false;
+    }
+
+    /// <summary>
+    /// The size the intact rule measures a squad by: its template's expected size (<see cref="SquadFactory.PlatoonSize"/>), at most the member cap a
+    /// mod spawned it with. The original runs no package for a player's squad and none exists without a template, so those take the members they
+    /// have (engine choice).
+    /// </summary>
+    int IntactSize(World world, Squad squad, SquadTemplate? template)
+    {
+        if (template is null || IsPlayers(world, squad)) return squad.Members.Count;
+
+        int size = SquadFactory.PlatoonSize(template, world.SystemOf<PopulationSystem>()?.Settings.SquadSizeMultiplier ?? 1);
+        return squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { MemberCap: > 0 and var cap } ? Math.Min(size, cap) : size;
+    }
+
+    /// <summary>
     /// Whether the squad is intact (<see cref="SquadIntact"/>, <c>FUN_14079acf0</c>, Verified): never while it lacks a member held in a cage or
     /// carried off by a non-ally. Persistent with a home stands for a town's resident squad with its own building (engine reading of the platoon's
     /// persistent flag and home holder).
@@ -5939,12 +5965,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     bool IsIntact(World world, Squad squad, Blackboard board)
     {
         var table = world.Characters;
+        NoteAnimalsOnly(table, squad, board);
         if (SquadIntact.Held(table, squad, data.Relations)) return true;
         bool home = SquadIntact.PersistentHome(squad);
         int able = 0;
         foreach (var m in squad.Members)
             if (table.TryResolveNext(m, out int s) && SquadIntact.Able(world, table.Cold(s)!, home)) able++;
-        return SquadIntact.Decide(able, Math.Max(board.Size, 1), !squad.Leader.IsNone, SquadIntact.Down(table, squad.Leader), home);
+        return SquadIntact.Decide(
+            able, Math.Max(board.Size, 1), !squad.Leader.IsNone, SquadIntact.Down(table, squad.Leader), home, board.AnimalsOnly);
     }
 
     /// <summary>

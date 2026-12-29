@@ -335,7 +335,12 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
         // it intact; else it needs a leader and someone able; under 4 members it holds while the leader is up, from 4 while those able to fight are a
         // share of the squad. No enemy is counted.
         if (!fighting || _standing.Count == 0 || SquadIntact.Held(table, squad, Relations)) return;
-        if (SquadIntact.Decide(able, size, !squad.Leader.IsNone, SquadIntact.Down(table, squad.Leader), home)) return;
+        if (SquadIntact.Decide(able, squad.Ai?.Size ?? size, !squad.Leader.IsNone, SquadIntact.Down(table, squad.Leader), home,
+            squad.Ai is { AnimalsOnly: true }))
+        {
+            return;
+        }
+
         Broken++;
         foreach (int s in _standing)
         {

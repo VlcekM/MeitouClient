@@ -572,15 +572,10 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// A platoon's size as the pass reads it (platoon <c>+0xa4</c>): its template's expected size, at least 1, which <c>FUN_1407ed0f0</c> sets for
-    /// a new platoon and a save's alike (<c>FUN_1408fe0f0</c>, <see cref="SquadFactory.ExpectedSize"/>; nothing else writes it, <b>Verified</b>).
+    /// A platoon's size as the pass reads it (<see cref="SquadFactory.PlatoonSize"/>).
     /// </summary>
-    int PoolSize(Platoon p)
-    {
-        if (_data.Db.Find(p.TemplateId) is not { } record) return 1;
-
-        return Math.Max(1, SquadFactory.ExpectedSize(SquadTemplate.From(record), _settings.SquadSizeMultiplier));
-    }
+    int PoolSize(Platoon p) =>
+        SquadFactory.PlatoonSize(_data.Db.Find(p.TemplateId) is { } record ? SquadTemplate.From(record) : null, _settings.SquadSizeMultiplier);
 
     /// <summary>
     /// A platoon's count as the pools read it (<c>FUN_140792f90</c>): its living while in the world, else the count it kept (<c>+0xa0</c>): a
