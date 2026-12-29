@@ -462,6 +462,21 @@ public sealed class Squad
     public IReadOnlySet<CharacterId>? ShapeSlots { get; set; }
 
     /// <summary>
+    /// The one the squad's formation is laid from (<see cref="FormationSlots"/>' origin): its leader, or the mate the leader follows; none
+    /// before the formation is first built. Runtime only. <b>Engine</b>.
+    /// </summary>
+    public CharacterId FormationHead { get; set; } = CharacterId.None;
+    /// <summary>
+    /// The character of another squad most of the squad's members follow, when they keep their own shape behind it (Formation drag; docs/game/
+    /// formations.md "Following another squad"): <see cref="OutsideSlots"/> are laid from it. None otherwise. Runtime only. <b>Engine</b>.
+    /// </summary>
+    public CharacterId OutsideHead { get; set; } = CharacterId.None;
+    /// <summary>
+    /// The members whose <see cref="FormationSlots"/> are laid behind <see cref="OutsideHead"/>; null: none. Runtime only. <b>Engine</b>.
+    /// </summary>
+    public IReadOnlySet<CharacterId>? OutsideSlots { get; set; }
+
+    /// <summary>
     /// Whether <paramref name="member"/> keeps station at a slot of a shape or a mod (<see cref="ShapeSlots"/>, <see cref="ModFormationSlots"/>)
     /// rather than the faction formation's.
     /// </summary>

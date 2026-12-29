@@ -835,12 +835,16 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2 ^ squad.ModFormationVersion << 40);
         foreach (var m in squad.Members) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(table.IsAlive(m) ? table.Cold(m.Slot)!.Role : 7) << 56);
         if (owned is not null) foreach (var o in owned) key = Rng.Mix(key ^ Rng.Key(o) ^ 8UL << 56);
-        var follow = ShapeFollow(world, squad, factionOptions);
+        var options = FormationOptions(world, squad, factionOptions);
+        var follow = ShapeFollow(squad, options);
         if (follow is { } shaped) key = Rng.Mix(key ^ ShapeKey(table, squad, shaped));
+        var outside = options is { } chosen ? OutsideFollow(table, squad, chosen.Advanced) : null;
+        if (outside is { } behind) key = Rng.Mix(key ^ OutsideKey(table, squad, behind));
         if (key == squad.FormationKey) return;
 
         squad.FormationKey = key;
         RebuildFormation(world, squad, owned, head, type, follow);
+        LayOutsideSlots(table, squad, outside);
     }
 
     /// <summary>
@@ -850,6 +854,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         (FormationShape Shape, bool Ahead, float Gap)? follow)
     {
         var table = world.Characters;
+        squad.FormationHead = head;
         if (head.IsNone || !table.IsAlive(head))
         {
             squad.FormationSlots = [];
@@ -884,35 +889,38 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// How a player squad follows in its own shape (docs/game/formations.md "Following"), null when it follows in the faction formation: with
-    /// Formation drag on, a squad a drag spaced follows at that gap, and with Advanced squad formations also one whose shape is not a line or
-    /// whose leader walks ahead.
+    /// The formation settings that hold for a player squad (Formation drag, and whether Advanced squad formations is on too); null when Formation
+    /// drag is off for its faction or the squad is no player's.
     /// </summary>
-    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad,
-        Dictionary<int, (bool Drag, bool Formations)>? factionOptions)
+    static (bool Drag, bool Advanced)? FormationOptions(World world, Squad squad, Dictionary<int, (bool Drag, bool Formations)>? factionOptions)
     {
         if (squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction)) return null;
-
-        bool drag;
-        bool advanced;
         if (factionOptions is not null)
-        {
-            if (!factionOptions.TryGetValue(squad.Faction, out var opts) || !opts.Drag) return null;
+            return factionOptions.TryGetValue(squad.Faction, out var opts) && opts.Drag ? (true, opts.Formations) : null;
 
-            drag = opts.Drag;
-            advanced = opts.Formations;
-        }
-        else
-        {
-            drag = world.FormationDrag;
-            if (!drag) return null;
+        return world.FormationDrag ? (true, world.SquadFormations) : null;
+    }
 
-            advanced = world.SquadFormations;
-        }
+    /// <summary>
+    /// How a player squad follows in its own shape (docs/game/formations.md "Following"), null when it follows in the faction formation: with
+    /// Formation drag on (<paramref name="options"/>), a squad a drag spaced follows at that gap, and with Advanced squad formations also one whose
+    /// shape is not a line or whose leader walks ahead.
+    /// </summary>
+    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(Squad squad, (bool Drag, bool Advanced)? options)
+    {
+        if (options is not { } chosen) return null;
 
-        bool own = advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
+        bool own = chosen.Advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
         if (!own && squad.FormationGap < 0) return null;
 
+        return OwnShape(squad, chosen.Advanced);
+    }
+
+    /// <summary>
+    /// A squad's own shape, leader-ahead choice and gap: with Advanced squad formations off, a line at the drag's gap.
+    /// </summary>
+    static (FormationShape Shape, bool Ahead, float Gap) OwnShape(Squad squad, bool advanced)
+    {
         var shape = advanced ? squad.Shape : FormationShape.Line;
         float gap = squad.FormationGap >= 0 ? Math.Min(squad.FormationGap, SquadSpacing.MaxGap) : FollowSlots.Gap;
         return (shape, advanced && squad.LeaderAhead, gap);
@@ -934,6 +942,97 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// A character's body radius in a shape: its footprint times its size (<see cref="Combat.CombatSteering.Radius"/>).
     /// </summary>
     static float BodyRadius(CharacterTable table, CharacterId id) => Combat.CombatSteering.Radius(table.Cold(id.Slot));
+
+    /// <summary>
+    /// The character of another squad most of <paramref name="squad"/>'s living members are following now (the leader's choice, then squad order,
+    /// on a tie), with those members in squad order and the squad's own shape (<see cref="OwnShape"/>); null when none follows one. With
+    /// Formation drag on, they keep that shape behind it (docs/game/formations.md "Following another squad") instead of each walking to the
+    /// original's drawn distance from it (<see cref="PlainAim"/>), which bunched a squad of bodyguards round the one they guard.
+    /// </summary>
+    static (CharacterId Head, List<CharacterId> Members, (FormationShape Shape, bool Ahead, float Gap) Shape)? OutsideFollow(CharacterTable table,
+        Squad squad, bool advanced)
+    {
+        var counts = new Dictionary<CharacterId, int>();
+        foreach (var m in squad.Members)
+            if (OutsideTarget(table, squad, m) is { } target) counts[target] = counts.GetValueOrDefault(target) + 1;
+        if (counts.Count == 0) return null;
+
+        int most = counts.Values.Max();
+        var leaderTarget = squad.Leader.IsNone ? null : OutsideTarget(table, squad, squad.Leader);
+        var head = leaderTarget is { } led && counts.GetValueOrDefault(led) == most
+            ? led
+            : squad.Members.Select(m => OutsideTarget(table, squad, m)).OfType<CharacterId>().First(t => counts[t] == most);
+        List<CharacterId> members = [.. squad.Members.Where(m => OutsideTarget(table, squad, m) == head)];
+        return (head, members, OwnShape(squad, advanced));
+    }
+
+    /// <summary>
+    /// Whom a living member follows now when that is a living character outside its squad, else null.
+    /// </summary>
+    static CharacterId? OutsideTarget(CharacterTable table, Squad squad, CharacterId member)
+    {
+        if (!table.IsAlive(member) || table.Next[member.Slot].Task != (byte)CharacterTask.Follow) return null;
+
+        var target = table.Cold(member.Slot)!.FollowOrder;
+        return !target.IsNone && table.IsAlive(target) && !squad.Members.Contains(target) ? target : null;
+    }
+
+    /// <summary>
+    /// A key of an outside follow: whom, who follows it, and the shape they keep (<see cref="ShapeKey"/>).
+    /// </summary>
+    static ulong OutsideKey(CharacterTable table, Squad squad, (CharacterId Head, List<CharacterId> Members,
+        (FormationShape Shape, bool Ahead, float Gap) Shape) outside)
+    {
+        ulong key = Rng.Mix(0x0b5e55edUL ^ Rng.Key(outside.Head) ^ (ulong)(int)MathF.Round(BodyRadius(table, outside.Head) * 10) << 48);
+        foreach (var m in outside.Members) key = Rng.Mix(key ^ Rng.Key(m));
+        return Rng.Mix(key ^ ShapeKey(table, squad, outside.Shape));
+    }
+
+    /// <summary>
+    /// Lays the slots of the members following a character of another squad (<see cref="OutsideFollow"/>): the squad's own shape behind it
+    /// (<see cref="FollowSlots.Behind"/>), the leader at its front or alone ahead of it as chosen. Each slot is measured from that character
+    /// (<see cref="Squad.OutsideHead"/>); a follower adds the depth of that character's own squad (<see cref="TrailDepth"/>). Without one, none.
+    /// </summary>
+    static void LayOutsideSlots(CharacterTable table, Squad squad, (CharacterId Head, List<CharacterId> Members,
+        (FormationShape Shape, bool Ahead, float Gap) Shape)? outside)
+    {
+        squad.OutsideHead = CharacterId.None;
+        squad.OutsideSlots = null;
+        if (outside is not { } behind) return;
+
+        var (head, members, (shape, ahead, gap)) = behind;
+        float[] radii = [.. members.Select(m => BodyRadius(table, m))];
+        var slots = FollowSlots.Behind(shape, BodyRadius(table, head), radii, members.IndexOf(squad.Leader), ahead, gap);
+        for (int i = 0; i < members.Count; i++) squad.FormationSlots[members[i]] = slots[i];
+
+        var laid = members.ToHashSet();
+        squad.OutsideHead = head;
+        squad.OutsideSlots = laid;
+        squad.ShapeSlots = squad.ShapeSlots is { } shaped ? [.. shaped.Where(m => !laid.Contains(m)).Concat(laid)] : laid;
+    }
+
+    /// <summary>
+    /// How far behind <paramref name="followed"/> its own squad's followers keep station, so a squad following it marches behind all of them: the
+    /// deepest slot of its squad's members following it (<see cref="Squad.FormationSlots"/> from its <see cref="Squad.FormationHead"/>); 0 when
+    /// it is not the one its squad forms on. Reads the last tick's tasks, so it is the same whatever order the followers think in.
+    /// </summary>
+    static float TrailDepth(World world, CharacterId followed)
+    {
+        var table = world.Characters;
+        if (table.Cold(followed.Slot) is not { SquadId: >= 0 } cold || world.Squads.Find(cold.SquadId) is not { } theirs) return 0;
+        if (theirs.FormationHead != followed) return 0;
+
+        float depth = 0;
+        foreach (var (member, slot) in theirs.FormationSlots)
+        {
+            if (theirs.OutsideSlots?.Contains(member) == true || !table.IsAlive(member)) continue;
+            if (table.Previous[member.Slot].Task != (byte)CharacterTask.Follow) continue;
+
+            depth = MathF.Max(depth, slot.X + BodyRadius(table, member));
+        }
+
+        return depth;
+    }
 
     /// <summary>
     /// Lays a squad's own shape (<see cref="ShapeFollow"/>) over the faction formation's: the head at the origin, each other living member at its
@@ -1993,8 +2092,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var leadDir = Direction(lead.Velocity);
         float leadSpeed = new Vector2(lead.Velocity.X, lead.Velocity.Z).Length();
         var here = new Vector2(n.Position.X, n.Position.Z);
-        var formation = FormationOf(world, squad, cold, leader);
-        (Vector2 slotPos, Vector2? door, float aimHeight) = formation is not null && formation.FormationSlots.TryGetValue(self, out var slot)
+        var formation = FormationOf(world, squad, cold, self, leader);
+        (Vector2 slotPos, Vector2? door, float aimHeight) = SlotOf(world, formation, self, leader) is { } slot
             ? FormationAim(world, i, dt, n.Position, cold, slot, leader.Slot, lead.Position, leadAt, leadDir, leadSpeed)
             : (PlainAim(here, leadAt, lead.Yaw, PlainDistance(world.Seed, self, leader)), null, lead.Position.Y);
 
@@ -2212,11 +2311,27 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <c>FUN_14033b220</c>, <b>Verified</b>): its owner's platoon when it follows its owner (a slave's master squad,
     /// <see cref="Kidnap.ObedientSlave.OwnerOf"/>), else its own when the followed one is in it; null for none.
     /// </summary>
-    static Squad? FormationOf(World world, Squad? squad, CharacterCold cold, CharacterId followed)
+    static Squad? FormationOf(World world, Squad? squad, CharacterCold cold, CharacterId self, CharacterId followed)
     {
         if (Kidnap.ObedientSlave.OwnerOf(world, cold) == followed && world.Squads.Find(cold.SlaveMaster) is { } master) return master;
+        if (squad is null) return null;
 
-        return squad is not null && squad.Members.Contains(followed) ? squad : null;
+        // A member of a squad keeping its own shape behind a character of another squad (Formation drag, an engine extension).
+        if (squad.OutsideHead == followed && squad.OutsideSlots?.Contains(self) == true) return squad;
+
+        return squad.Members.Contains(followed) ? squad : null;
+    }
+
+    /// <summary>
+    /// A follower's slot in <paramref name="formation"/>, null for none; a slot behind a character of another squad (<see cref="Squad.OutsideHead"/>)
+    /// goes back by that character's own squad's depth (<see cref="TrailDepth"/>).
+    /// </summary>
+    static Vector2? SlotOf(World world, Squad? formation, CharacterId self, CharacterId followed)
+    {
+        if (formation is null || !formation.FormationSlots.TryGetValue(self, out var slot)) return null;
+        if (formation.OutsideHead != followed || formation.OutsideSlots?.Contains(self) != true) return slot;
+
+        return slot + new Vector2(TrailDepth(world, followed), 0);
     }
 
     /// <summary>
