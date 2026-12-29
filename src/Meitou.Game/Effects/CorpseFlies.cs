@@ -22,9 +22,14 @@ sealed class CorpseFlies(GameHost host)
     const float FlyMove = 5;
 
     /// <summary>
-    /// The corpses with flies shown, by character, and where their effect stands (its key is <see cref="FlyKey"/>).
+    /// The key shared by a corpse's particles and emitter, and the place their last update used.
     /// </summary>
-    readonly Dictionary<CharacterId, Vector3> _flyCorpses = [];
+    readonly record struct Flies(string Key, Vector3 Position);
+
+    /// <summary>
+    /// The corpses with flies shown. The key stays with each effect while it follows a body.
+    /// </summary>
+    readonly Dictionary<CharacterId, Flies> _flyCorpses = [];
     /// <summary>
     /// This frame's corpses with flies.
     /// </summary>
@@ -51,11 +56,6 @@ sealed class CorpseFlies(GameHost host)
     AmbientSound? _playedSound;
 
     /// <summary>
-    /// The key of a corpse's effect and emitter.
-    /// </summary>
-    static string FlyKey(CharacterId id) => $"flies/{id}";
-
-    /// <summary>
     /// Whether the flies of this corpse are shown (the console's <c>flies</c>).
     /// </summary>
     internal bool IsShown(CharacterId id) => _flyCorpses.ContainsKey(id);
@@ -77,10 +77,13 @@ sealed class CorpseFlies(GameHost host)
         {
             if (!c.HasFlies) continue;
             _flyCorpsesSeen.Add(c.Id);
-            if (_flyCorpses.TryGetValue(c.Id, out var at) && Vector3.DistanceSquared(at, c.Position) < FlyMove * FlyMove) continue;
-            _flyCorpses[c.Id] = c.Position;
+            bool known = _flyCorpses.TryGetValue(c.Id, out var flies);
+            if (known && Vector3.DistanceSquared(flies.Position, c.Position) < FlyMove * FlyMove) continue;
+
+            string key = known ? flies.Key : $"flies/{c.Id}";
+            _flyCorpses[c.Id] = new Flies(key, c.Position);
             if (particles is not null && _flyEffect is { } effect)
-                particles.SetBuildingEffects(FlyKey(c.Id), [new PlacedEffect(effect, effect, effect, FlyKey(c.Id), c.Position, Quaternion.Identity)]);
+                particles.SetBuildingEffects(key, [new PlacedEffect(effect, effect, effect, key, c.Position, Quaternion.Identity)]);
         }
         if (_flyCorpses.Count == _flyCorpsesSeen.Count) return;
         _flyCorpsesGone.Clear();
@@ -88,9 +91,9 @@ sealed class CorpseFlies(GameHost host)
             if (!_flyCorpsesSeen.Contains(id)) _flyCorpsesGone.Add(id);
         foreach (var id in _flyCorpsesGone)
         {
-            _flyCorpses.Remove(id);
-            particles?.RemoveBuildingEffects(FlyKey(id));
-            host.Sound.World.Emitters?.Remove(FlyKey(id));
+            _flyCorpses.Remove(id, out var flies);
+            particles?.RemoveBuildingEffects(flies.Key);
+            host.Sound.World.Emitters?.Remove(flies.Key);
         }
     }
 
@@ -115,9 +118,8 @@ sealed class CorpseFlies(GameHost host)
             _playedSound = sound;
         }
 
-        foreach (var (id, at) in _flyCorpses)
+        foreach (var (key, at) in _flyCorpses.Values)
         {
-            string key = FlyKey(id);
             if (!emitters.Contains(key)) emitters.Add(new PlacedEmitter(key, sound, at));
             else emitters.Move(key, at);
         }
@@ -140,7 +142,6 @@ sealed class CorpseFlies(GameHost host)
     /// </summary>
     void RemoveFlyEmitters(WorldEmitters emitters)
     {
-        foreach (var id in _flyCorpses.Keys)
-            emitters.Remove(FlyKey(id));
+        foreach (var flies in _flyCorpses.Values) emitters.Remove(flies.Key);
     }
 }

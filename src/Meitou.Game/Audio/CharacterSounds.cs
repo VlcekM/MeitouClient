@@ -484,6 +484,7 @@ public sealed class CharacterSounds
             Remove(key);
             return;
         }
+        bool moved = e.Profile is null || e.Position != position;
         e.Frame = _frame;
         if (!ReferenceEquals(e.Profile, profile))
         {
@@ -505,11 +506,15 @@ public sealed class CharacterSounds
                 if (profile.Weapons is { } weapon) _player.SetSwitch("Weapons", weapon, e.Object);
             }
         }
-        e.Position = position;
 
         // No front: the attenuation cone of the impact sounds (90 / 245 degrees, -6 dB) would halve a blow on a fighter facing away from the listener
-        // (docs/audio.md "Attenuation").
-        _player.SetPosition(e.Object, position);
+        // (docs/audio.md "Attenuation"). An unmoved body keeps its place without taking the mixer's position lock again.
+        if (moved)
+        {
+            e.Position = position;
+            _player.SetPosition(e.Object, position);
+        }
+
         if (d2 < SpeedLimit && MathF.Abs(speed - e.Speed) > 0.01f)
         {
             e.Speed = speed;

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
@@ -153,6 +154,16 @@ sealed class CharacterAudio(GameHost host)
     struct SoundMemo
     {
         /// <summary>
+        /// The look and profile used together on the last update. A change of equipment replaces the look.
+        /// </summary>
+        public CharacterAppearance? Look;
+
+        /// <summary>
+        /// The profile resolved for <see cref="Look"/>.
+        /// </summary>
+        public CharacterSoundProfile? Profile;
+
+        /// <summary>
         /// The shown task.
         /// </summary>
         public CharacterTask Task;
@@ -185,7 +196,7 @@ sealed class CharacterAudio(GameHost host)
         if (Sounds is null) CreateSounds(sound, db, library);
 
         var sounds = Sounds!;
-        if (_soundsFor != host.Session.Epoch) FollowWorld(sounds);
+        if (_soundsFor != host.Session.Epoch) FollowWorld();
 
         sounds.BeginFrame(eye);
         sounds.Paused = host.Session.Simulation.IsPaused;
@@ -204,11 +215,21 @@ sealed class CharacterAudio(GameHost host)
     /// </summary>
     internal void Reset()
     {
-        Sounds?.Clear();
-        _fedBodies?.Clear();
-        host.Session.Events.Clear(EventStreams.Sounds);
+        ClearCharacters();
         host.Session.Events.Want(EventStreams.Sounds, false);
         _soundsFor = 0;
+    }
+
+    /// <summary>
+    /// Drops the old world's sound objects and the appearances kept for fast profile lookup, including while on the title screen.
+    /// </summary>
+    void ClearCharacters()
+    {
+        Sounds?.Clear();
+        _fedBodies?.Clear();
+        _workLayers.Clear();
+        _soundMemo.Clear();
+        host.Session.Events.Clear(EventStreams.Sounds);
     }
 
     /// <summary>
@@ -249,18 +270,15 @@ sealed class CharacterAudio(GameHost host)
     /// <summary>
     /// A new world: the old one's objects go, and its combat feeds this host's queue.
     /// </summary>
-    void FollowWorld(CharacterSounds sounds)
+    void FollowWorld()
     {
-        sounds.Clear();
-        _fedBodies?.Clear();
-        _workLayers.Clear();
-        host.Session.Events.Clear(EventStreams.Sounds);
+        ClearCharacters();
         host.Session.Events.Want(EventStreams.Sounds, true);
         _soundsFor = host.Session.Epoch;
     }
 
     /// <summary>
-    /// Hands every snapshot character with an appearance to its sound object at its drawn place, yaw and speed.
+    /// Hands every snapshot character with an appearance to its sound object at its drawn place and speed.
     /// </summary>
     void UpdateCharacters(CharacterSounds sounds, GameDatabase db)
     {
@@ -271,25 +289,44 @@ sealed class CharacterAudio(GameHost host)
         {
             if (c.Appearance is not { } look) continue;
 
-            var position = c.Position;
-            float yaw = c.Yaw, speed = 0;
-            if (host.Characters.PreviousById.TryGetValue(c.Id, out var before))
-            {
-                position = Simulation.Session.Interp.Lerp(before.Position, c.Position, alpha);
-                yaw = Simulation.Session.Interp.LerpAngle(before.Yaw, c.Yaw, alpha);
-                speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / span;
-            }
-
-            position += CharacterPoseBlending.CarriedOffset(c, yaw);
-            if (!_soundProfiles.TryGetValue(look, out var profile))
-                _soundProfiles.Add(look, profile = CharacterSoundProfile.From(look, db));
             ulong key = SoundKey(c.Id);
+            ref var memo = ref CollectionsMarshal.GetValueRefOrAddDefault(_soundMemo, key, out bool known);
+            if (!ReferenceEquals(memo.Look, look)) BindProfile(ref memo, look, db);
+
+            host.Characters.PreviousById.TryGetValue(c.Id, out var before);
+            var position = SoundPosition(c, before, alpha, span, out float speed);
             FillSoundLayers(c, before, key, alpha, span);
-            var loop = LoopOf(c);
-            var layers = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_soundLayers);
-            sounds.Update(key, profile, position, yaw, speed, layers, loop, c.Down, c.CombatMode);
-            JobSounds(sounds, key, c);
+            sounds.Update(key, memo.Profile!, position, c.Yaw, speed, CollectionsMarshal.AsSpan(_soundLayers), LoopOf(c), c.Down, c.CombatMode);
+            JobSounds(sounds, key, c, ref memo, known);
         }
+    }
+
+    /// <summary>
+    /// Looks up a shared profile only when the character's appearance changes.
+    /// </summary>
+    void BindProfile(ref SoundMemo memo, CharacterAppearance look, GameDatabase db)
+    {
+        if (!_soundProfiles.TryGetValue(look, out var profile))
+            _soundProfiles.Add(look, profile = CharacterSoundProfile.From(look, db));
+
+        memo.Look = look;
+        memo.Profile = profile;
+    }
+
+    /// <summary>
+    /// Sound objects have no directional cone. Only a carried body needs the interpolated yaw to place its offset.
+    /// </summary>
+    static Vector3 SoundPosition(CharacterSnapshot c, CharacterSnapshot? before, float alpha, float span, out float speed)
+    {
+        speed = 0;
+        if (before is null) return c.Position + CharacterPoseBlending.CarriedOffset(c, c.Yaw);
+
+        var position = Simulation.Session.Interp.Lerp(before.Position, c.Position, alpha);
+        speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / span;
+        if (c.Carry is null) return position;
+
+        float yaw = Simulation.Session.Interp.LerpAngle(before.Yaw, c.Yaw, alpha);
+        return position + CharacterPoseBlending.CarriedOffset(c, yaw);
     }
 
     /// <summary>
@@ -475,30 +512,21 @@ sealed class CharacterAudio(GameHost host)
     /// The job sounds that are edges: a loot that started (<c>Character_Loot</c>), a bed got into or out of (<c>Character_Bed</c>, <c>Bed</c> =
     /// <c>Get_In</c> / <c>Get_Out</c>), a person lifted or set down by a put-down order.
     /// </summary>
-    void JobSounds(CharacterSounds sounds, ulong key, CharacterSnapshot c)
+    void JobSounds(CharacterSounds sounds, ulong key, CharacterSnapshot c, ref SoundMemo before, bool known)
     {
         bool carried = !c.CarriedBy.IsNone;
-        if (_soundMemo.TryGetValue(key, out var before))
+        if (known)
         {
             if (c.Task == CharacterTask.Loot && before.Task != CharacterTask.Loot) sounds.Job(key, "Character_Loot");
             if (c.InBed != before.InBed) sounds.Job(key, "Character_Bed", CharacterSounds.EventLimit, "Bed", c.InBed ? "Get_In" : "Get_Out");
             if (carried != before.Carried && (carried || before.PutDown)) sounds.Carried(key, carried);
         }
 
-        bool putDown = carried && TaskOf(c.CarriedBy) == CharacterTask.PutDown;
-        _soundMemo[key] = new SoundMemo { Task = c.Task, InBed = c.InBed, Carried = carried, PutDown = putDown, Frame = _soundFrame };
-    }
-
-    /// <summary>
-    /// The shown task of <paramref name="id"/>, null when not in the snapshot. A plain loop: the lambda it replaced captured the character, a closure
-    /// per character a frame.
-    /// </summary>
-    CharacterTask? TaskOf(CharacterId id)
-    {
-        var all = host.Session.CurrentSnapshot.Characters;
-        for (int i = 0; i < all.Count; i++)
-            if (all[i].Id == id) return all[i].Task;
-        return null;
+        before.PutDown = carried && host.Session.CharacterOf(c.CarriedBy)?.Task == CharacterTask.PutDown;
+        before.Task = c.Task;
+        before.InBed = c.InBed;
+        before.Carried = carried;
+        before.Frame = _soundFrame;
     }
 
     /// <summary>

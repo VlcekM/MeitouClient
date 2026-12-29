@@ -166,7 +166,8 @@ public sealed class WorldEmitters(WwisePlayer player)
     /// </summary>
     public void Move(string key, Vector3 position)
     {
-        if (!_emitters.TryGetValue(key, out var e)) return;
+        if (!_emitters.TryGetValue(key, out var e) || e.Position == position) return;
+
         e.Position = position;
         if (e.Object != 0) player.SetPosition(e.Object, position);
     }
