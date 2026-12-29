@@ -3036,7 +3036,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and an any-range target taken past the reach. A chooser goal's act-out (below) drives its character with what the engine's own duties use:
   `TaskStart.Walk`, `CharacterOrders.Sneak` on `Orders` (speed, sight and spot meters follow it for any faction), `LockSystem.Picking.Step` (books the Burglary
   a witness answers), `LockSystem.WorkSpot(world, fixture, from)` (where to stand to work a fixture's lock and how near counts: a door's
-  side nearer `from`, out from the leaf, within `DoorWorkReach`; any other fixture its own place within its `UseRange` plus `Reach`),
+  side nearer `from`, out from the leaf, within `DoorWorkReach`; a container's use node nearest `from`, any other fixture its own place, within its `UseRange` plus `Reach`),
   `CrimeSystem.Pickpocket`, `CarrySystem.BeginPickUp` / `BeginPutDown`, `ArrestSystem.TakeOver(enslave: true)` (a guard takes the carried
   body to a cage as its faction's slave), `AggroSystem.Spotted` / `Unseen`. `CharacterCold.FedTo` is a free hunger level that comes before the
   game's rule (not saved), for a captive the mod's squad carries. `CharacterCold.ContestedSneak` makes the player's characters spot that

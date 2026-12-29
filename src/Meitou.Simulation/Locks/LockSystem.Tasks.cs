@@ -314,14 +314,14 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
 
     /// <summary>
     /// Where a walk from <paramref name="from"/> to the lock of <paramref name="container"/> ends: where a walk to open it does
-    /// (<see cref="Items.ContainerAccess.WalkSpot"/>), so on its own floor under a gallery (#4416), when its lock is in reach there
-    /// (<see cref="WorkSpot"/>); else its position.
+    /// (<see cref="Items.ContainerAccess.WalkSpot"/>), so on its own floor under a gallery (#4416), when its lock is well in reach there
+    /// (<see cref="WorkSpot"/>, less half the slack: a walk can end a step short); else its position.
     /// </summary>
     static Vector3 LockPoint(World world, Fixture container, Vector3 from)
     {
-        var (at, reach) = WorkSpot(world, container, Flat(from));
-        return Items.ContainerAccess.WalkSpot(world, container.Id, from) is { } spot && Vector2.Distance(Flat(spot), at) <= reach
-            ? spot
-            : container.Position;
+        if (Items.ContainerAccess.WalkSpot(world, container.Id, from) is not { } spot) return container.Position;
+
+        var (at, reach) = WorkSpot(world, container, Flat(spot));
+        return Vector2.Distance(Flat(spot), at) <= reach - Reach / 2 ? spot : container.Position;
     }
 }
