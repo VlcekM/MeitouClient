@@ -52,7 +52,8 @@ sealed class PostComposite : IDisposable
     /// <summary>
     /// The composite program's uniforms.
     /// </summary>
-    readonly UniformHandle _exposure, _useAo, _dither, _auto, _tone, _toneMix, _grade, _saturation, _contrast, _night, _balance, _sceneSize;
+    readonly UniformHandle _exposure, _useAo, _dither, _auto, _tone, _toneMix, _toneCurve, _grade, _saturation, _contrast, _gradeCurve, _night,
+        _balance, _sceneSize;
     /// <summary>
     /// The composite program's fire light: its sampler, whether there is any and the jitter it was drawn with.
     /// </summary>
@@ -277,9 +278,11 @@ sealed class PostComposite : IDisposable
         _auto = c.Uniform("uAuto");
         _tone = c.Uniform("uTone");
         _toneMix = c.Uniform("uToneMix");
+        _toneCurve = c.Uniform("uToneCurve");
         _grade = c.Uniform("uGrade");
         _saturation = c.Uniform("uSaturation");
         _contrast = c.Uniform("uContrast");
+        _gradeCurve = c.Uniform("uGradeCurve");
         _night = c.Uniform("uNight");
         _balance = c.Uniform("uBalance");
         _sceneSize = c.Uniform("uSceneSize");
@@ -513,9 +516,11 @@ sealed class PostComposite : IDisposable
         p.Set(_auto, 1);
         p.Set(_tone, (int)o.ToneMapUsed);
         p.Set(_toneMix, Math.Clamp(o.ToneMix, 0, 1));
+        p.Set(_toneCurve, Math.Clamp(o.ToneToe, 0, 1), Math.Clamp(o.ToneSlope, 0.05f, 4f), Math.Clamp(o.ToneShoulder, 0, 1));
         p.Set(_grade, o.GradeUsed ? 1 : 0);
-        p.Set(_saturation, PostOptions.Saturation);
-        p.Set(_contrast, PostOptions.Contrast);
+        p.Set(_saturation, Math.Clamp(o.GradeSaturation, 0, 2));
+        p.Set(_contrast, Math.Clamp(o.GradeContrast, 0.5f, 2));
+        p.Set(_gradeCurve, Math.Clamp(o.GradeShadows, -0.5f, 0.5f), Math.Clamp(o.GradeHighlights, -0.5f, 0.5f));
         p.Set(_night, Math.Clamp(o.NightGradeAmount, 0, 1));
         p.Set(_balance, o.Balance);
         p.Set(_sceneSize, 0f, 0f);

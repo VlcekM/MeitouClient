@@ -352,8 +352,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         /// <c>uToneMix</c>, <c>uGrade</c>, <c>uSaturation</c>, <c>uContrast</c>, <c>uNight</c>, <c>uBalance</c>, <c>uBloomStrength</c>,
         /// <c>uHdrPeak</c>, <c>uUseFire</c>, <c>uFireOffset</c>.
         /// </summary>
-        public readonly UniformHandle Auto, Exposure, UseAo, Dither, SceneSize, Sharpen, Tone, ToneMix, Grade, Saturation, Contrast, Night, Balance,
-            BloomStrength, HdrPeak, UseFire, FireOffset;
+        public readonly UniformHandle Auto, Exposure, UseAo, Dither, SceneSize, Sharpen, Tone, ToneMix, ToneCurve, Grade, Saturation, Contrast,
+            GradeCurve, Night, Balance, BloomStrength, HdrPeak, UseFire, FireOffset;
         /// <summary>
         /// The program's uniforms <c>uFilterR</c>, <c>uFilterG</c>, <c>uFilterB</c>, <c>uFilterContrast</c>, <c>uVignette</c>, <c>uGrain</c>.
         /// </summary>
@@ -367,8 +367,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             (SceneSize, Sharpen) = (P.Uniform("uSceneSize"), P.Uniform("uSharpen"));
             (Auto, Exposure, UseAo, Dither) = (P.Uniform("uAuto"), P.Uniform("uExposure"), P.Uniform("uUseAo"), P.Uniform("uDither"));
             HdrPeak = P.Uniform("uHdrPeak");
-            (Tone, ToneMix, Grade, Saturation, Contrast) = (P.Uniform("uTone"), P.Uniform("uToneMix"), P.Uniform("uGrade"), P.Uniform("uSaturation"),
-                P.Uniform("uContrast"));
+            (Tone, ToneMix, ToneCurve, Grade, Saturation, Contrast, GradeCurve) = (P.Uniform("uTone"), P.Uniform("uToneMix"), P.Uniform("uToneCurve"),
+                P.Uniform("uGrade"), P.Uniform("uSaturation"), P.Uniform("uContrast"), P.Uniform("uGradeCurve"));
             (Night, Balance) = (P.Uniform("uNight"), P.Uniform("uBalance"));
             (Bloom, BloomStrength) = (P.Sampler("uBloom"), P.Uniform("uBloomStrength"));
             (Fire, UseFire, FireOffset) = (P.Sampler("uFire"), P.Uniform("uUseFire"), P.Uniform("uFireOffset"));
@@ -1515,10 +1515,12 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         c.P.Set(c.Dither, o.Dither ? 1 : 0);
         c.P.Set(c.Tone, (int)o.ToneMapUsed);
         c.P.Set(c.ToneMix, Math.Clamp(o.ToneMix, 0, 1));
+        c.P.Set(c.ToneCurve, Math.Clamp(o.ToneToe, 0, 1), Math.Clamp(o.ToneSlope, 0.05f, 4f), Math.Clamp(o.ToneShoulder, 0, 1));
         c.P.Set(c.HdrPeak, o.HdrPeak);
         c.P.Set(c.Grade, o.GradeUsed ? 1 : 0);
-        c.P.Set(c.Saturation, PostOptions.Saturation);
-        c.P.Set(c.Contrast, PostOptions.Contrast);
+        c.P.Set(c.Saturation, Math.Clamp(o.GradeSaturation, 0, 2));
+        c.P.Set(c.Contrast, Math.Clamp(o.GradeContrast, 0.5f, 2));
+        c.P.Set(c.GradeCurve, Math.Clamp(o.GradeShadows, -0.5f, 0.5f), Math.Clamp(o.GradeHighlights, -0.5f, 0.5f));
         c.P.Set(c.Night, auto ? Math.Clamp(o.NightGradeAmount, 0, 1) : 0f);
         c.P.Set(c.Balance, o.Balance);
         Bind(c.P, c.Bloom, bloom);

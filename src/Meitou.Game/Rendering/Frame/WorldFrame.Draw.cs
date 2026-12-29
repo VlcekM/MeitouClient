@@ -1724,6 +1724,35 @@ static partial class WorldFrame
                     placed?.DrawMotion(t, c);
                 };
         }
+        else if (post.Temporal && (gpu.Debris is not null || gpu.Objects is not null))
+        {
+            if (!gpu.MeshMotionHooked)
+            {
+                gpu.MeshMotionHooked = true;
+                post.ObjectMotion = t =>
+                {
+                    gpu.Foliage?.DrawGrassMotion(t);
+                    DrawStandaloneMeshMotion(gpu, t);
+                };
+            }
+            (gpu.MeshMotionRelative, gpu.MeshMotionRelativeUnjittered, gpu.MeshMotionEye) = (relative, relativeUnjittered, f.Eye);
+            gpu.MeshMotionReady = true;
+        }
+    }
+
+    /// <summary>
+    /// Draws debris and moving world-object motion vectors when <see cref="WorldGpu.Characters"/> is absent (e.g. graphics studio,
+    /// <c>--no-population</c> or the world viewer without a crowd).
+    /// </summary>
+    static void DrawStandaloneMeshMotion(WorldGpu gpu, Post.MotionTargets targets)
+    {
+        if (!gpu.MeshMotionReady) return;
+
+        gpu.MeshMotionReady = false;
+        var camera = MotionCamera.Step(gpu.MeshMotionRelative, gpu.MeshMotionRelativeUnjittered, gpu.MeshMotionEye,
+            ref gpu.PreviousMeshMotionRelativeUnjittered, ref gpu.PreviousMeshMotionEye, ref gpu.HavePreviousMeshMotion);
+        gpu.Debris?.DrawMotion(targets, camera);
+        gpu.Objects?.DrawMotion(targets, camera);
     }
 
     /// <summary>

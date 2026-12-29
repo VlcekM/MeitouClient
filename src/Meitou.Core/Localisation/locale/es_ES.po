@@ -17104,3 +17104,75 @@ msgstr "El launcher tiene que cerrarse por un error: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows ha bloqueado un archivo del launcher, así que tiene que cerrarse. El Control inteligente de aplicaciones detiene los programas sin firma. Para usar el launcher, desactívalo en Seguridad de Windows, en Control de aplicaciones y navegador. En algunas versiones de Windows no se puede volver a activar sin reinstalar Windows."
+
+msgid "Sun light strength (1 = game)"
+msgstr "Intensidad de la luz solar (1 = juego)"
+
+msgid "Sun light strength"
+msgstr "Intensidad de la luz solar"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "Ajusta el brillo de la luz solar directa sobre el terreno, los edificios, los personajes y el agua."
+
+msgid "Exposure (1 = game)"
+msgstr "Exposición (1 = juego)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "Ajusta el brillo general de la escena antes del mapeo de tonos, sobre la exposición automática."
+
+msgid "Custom curve"
+msgstr "Curva personalizada"
+
+msgid "custom curve"
+msgstr "curva personalizada"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "Curva personalizada: sombras (pie)"
+
+msgid "Custom curve: shadows"
+msgstr "Curva personalizada: sombras"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "Profundiza el contraste de las sombras (pie) en la curva tonal personalizada."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "Curva personalizada: medios tonos (pendiente)"
+
+msgid "Custom curve: midtones"
+msgstr "Curva personalizada: medios tonos"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "Ajusta el brillo y la pendiente de los medios tonos en la curva tonal personalizada."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "Curva personalizada: luces altas (hombro)"
+
+msgid "Custom curve: highlights"
+msgstr "Curva personalizada: luces altas"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "Controla con qué suavidad se atenúan las luces altas (hombro) en la curva tonal personalizada."
+
+msgid "Grading: saturation"
+msgstr "Gradación: saturación"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "Ajusta la viveza del color tras el mapeo de tonos (1 = neutro)."
+
+msgid "Grading: contrast"
+msgstr "Gradación: contraste"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "Ajusta el contraste en curva S en torno al gris medio tras el mapeo de tonos (1 = neutro)."
+
+msgid "Grading: shadows"
+msgstr "Gradación: sombras"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "Aclara u oscurece los tonos en sombra tras el mapeo de tonos (0 = neutro)."
+
+msgid "Grading: highlights"
+msgstr "Gradación: luces altas"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "Realza o suaviza las luces altas tras el mapeo de tonos (0 = neutro)."

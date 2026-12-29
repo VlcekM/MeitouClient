@@ -3547,7 +3547,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         pc.AlphaThreshold = alpha is AlphaSource.None or AlphaSource.Opacity ? 0f : m!.AlphaThreshold;
         pc.AlphaChannel = Math.Clamp(m?.AlphaChannel ?? 3, 0, 3) | (int)(first.Packed << 8);
         pc.GreyChannel = (grey & 0xFF) | (int)(second.Packed << 8);
-        pc.FadeMode |= (pbr ? 8 : 0) | (m?.OpenGlNormals ?? false ? 32 : 0);
+        pc.FadeMode |= (pbr ? 8 : 0) | (m?.FlipNormalGreen ?? false ? 32 : 0);
     }
 
     /// <summary>

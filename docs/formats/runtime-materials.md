@@ -130,8 +130,14 @@ descriptor (`PbrChannels` / `PbrMaterialMode`) without altering vanilla Kenshi m
    - `"channels"` accepts `r`, `g`, `b`, `a`, `1-r`..`1-a`, `diffuse.a`, `1-diffuse.a`, `0`, `1`, `none` for `ao`, `metallic`, `roughness` / `gloss`,
      `emissive`, and `wildcard`. Roughness is inverted to gloss. Omitted selectors and `none` use full AO, diffuse alpha gloss and zero
      metallic, emission and wildcard. Invalid or duplicate selectors reject the manifest with a warning.
-   - Per-record FCS fields `pbr layout`, `pbr mask` (bool/int, alias for `mewa`), `normal space` (`"directx"` | `"opengl"`), and `emissive mult`
-     (float) ([FCS fields](fcs-mod.md#fields-meitou-adds)).
+   - Per-record FCS fields `pbr layout`, `pbr mask` (bool/int, alias for `mewa`), `normal space` (`"directx"` | `"opengl"` | `"auto"`), and
+     `emissive mult` (float) ([FCS fields](fcs-mod.md#fields-meitou-adds)).
+   - **Normal-map polarity (Verified** from vertex binormal buffers on `box.mesh`, `bone_female.mesh`, `skin.hlsl`, `character.hlsl`, `objects.hlsl`
+     and normal maps `ATLAS1_NRM.dds`): Meitou's world objects (`Shaders.cs`) and worn skinned armour (`CharacterShaders` worn flag / `skin.hlsl`)
+     decode OpenGL green-up natively, whereas vanilla character bodies/heads (`character.hlsl`, downward `+V` mesh binormals without `1 - g`) decode
+     DirectX green-down. Omitting `normalSpace` keeps Kenshi's per-shader polarity (plus flips unswizzled MEWA bodies/heads to OpenGL green-up,
+     matching Kindrad's `character.hlsl`); setting `"normalSpace": "directx"` or `"opengl"` applies that convention uniformly across objects,
+     bodies and worn armour (`PbrMaterialSpec.ShouldFlipNormalGreen`).
    - Precedence: per-record FCS > explicit per-asset PBR sidecar > last-loaded active mod manifest on the material record (stat-only `ARMOUR` edits
      do not flip untouched vanilla `MATERIAL_SPECS_CLOTHING`) > `scope: "all"` / `--pbr-masks` > vanilla.
      Explicit vanilla disables discovery. An explicit layout keeps its mask or fills an empty slot from matching sidecars

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Ogre;
@@ -68,6 +69,11 @@ static class GraphicsStudio
     public const double DynamicCycleSeconds = 12.0;
 
     /// <summary>
+    /// Duration of one full 360-degree turntable revolution in <c>asset --studio-spin</c> mode (seconds; 360 frames at 60 FPS).
+    /// </summary>
+    public const double TurntableCycleSeconds = 6.0;
+
+    /// <summary>
     /// Grid dimensions and centre-to-centre spacing of the multi-room <c>stress</c> mode (4 columns × 3 floors = 12 duplicated Cornell Boxes).
     /// </summary>
     const int StressCols = 4, StressRows = 3;
@@ -129,14 +135,35 @@ static class GraphicsStudio
     static Vector3[]? s_stressRoomOrigins;
 
     /// <summary>
+    /// Per-part turntable placement descriptor for <c>asset --studio-spin</c> mode.
+    /// </summary>
+    readonly record struct TurntablePart(Matrix4x4 PreSpin, float BaseYaw, Vector3 Origin);
+
+    /// <summary>
+    /// Rotating turntable parts matching <see cref="s_movingMeshes"/> in <c>asset --studio-spin</c> mode.
+    /// </summary>
+    static List<TurntablePart>? s_turntableParts;
+
+    /// <summary>
     /// See <see cref="s_phaseCeilingLamps"/>.
     /// </summary>
     static int s_lastDynamicPhase = -1;
 
     /// <summary>
+    /// World-space anchor of the studio (origin + floor height indoors, or terrain ground point in outdoor asset mode).
+    /// </summary>
+    static Vector3 s_origin;
+
+    /// <summary>
     /// Deterministic clock override used by headless <c>--screenshot</c> captures (null uses <see cref="Clock"/>).
     /// </summary>
     internal static double? OverrideTime { get; set; }
+
+    /// <summary>
+    /// Whether <c>--graphics-studio asset</c> is staged outdoors in the real world (when <c>--town</c>, <c>--at</c>, or <c>--zone</c> is set).
+    /// </summary>
+    internal static bool IsOutdoorAsset(GameOptions game, WorldOptions world) =>
+        game.GraphicsStudio == "asset" && (world.Town is not null || world.X is not null || world.Zone is not null);
 
     #endregion
 
@@ -150,9 +177,14 @@ static class GraphicsStudio
         if (host.GameOptions.GraphicsStudio is not { } mode) return;
         if (host.ActiveObjects is not { } objects) return;
 
-        float baseY = host.Scene.FlatHeight + FloorLift;
+        bool outdoor = IsOutdoorAsset(host.GameOptions, host.WorldOptions);
+        float baseY = outdoor
+            ? host.Gpu.Terrain.HeightAt(host.Scene.Focus.X, host.Scene.Focus.Z)
+            : host.Scene.FlatHeight + FloorLift;
         s_baseY = baseY;
+        s_origin = outdoor ? new Vector3(host.Scene.Focus.X, baseY, host.Scene.Focus.Z) : new Vector3(0, baseY, 0);
         s_movingMeshes = null;
+        s_turntableParts = null;
         s_phaseCeilingLamps = null;
         s_stressCeilingLamps = null;
         s_stressRoomOrigins = null;
@@ -165,11 +197,25 @@ static class GraphicsStudio
         materials.Clear();
 
         RegisterBaseTextures(tex);
+        if (outdoor) tex.RegisterSolid($"{Key}/pedestal-desert", 178, 128, 86, 255);
         RegisterBaseMeshes(meshes);
 
         var synthetic = GameRecord.Synthetic(Key, FcsRecordType.Building, "Graphics Studio");
         var placed = new List<PlacedMesh>();
         var transforms = new List<Matrix4x4>();
+
+        if (outdoor)
+        {
+            BuildAssetShowcase(host.GameOptions, host.Assets, placed, transforms, materials, synthetic, s_origin, interior: false);
+            objects.Staged = placed;
+            if (host.GameOptions.StudioSpin) UpdateFrame(host);
+            ApplyLookPreset(host);
+            host.AgentChannel.InterfaceHidden = true;
+            host.Camera.Target = s_origin + new Vector3(0, CameraTargetY, 0);
+            Console.WriteLine($"studio    outdoor asset studio ready at ({s_origin.X:0.#}, {s_origin.Y:0.#}, {s_origin.Z:0.#}) "
+                + $"({placed.Count} static, {s_movingMeshes?.Count ?? 0} moving)");
+            return;
+        }
 
         if (mode == "stress")
         {
@@ -185,7 +231,7 @@ static class GraphicsStudio
                     BuildPbrSpheres(placed, transforms, materials, tex, synthetic, baseY);
                     break;
                 case "asset":
-                    BuildAssetShowcase(host.GameOptions, host.Assets, placed, transforms, materials, synthetic, baseY);
+                    BuildAssetShowcase(host.GameOptions, host.Assets, placed, transforms, materials, synthetic, s_origin, interior: true);
                     break;
                 case "dynamic":
                     BuildDynamicShowcase(placed, transforms, materials, synthetic, baseY);
@@ -227,15 +273,47 @@ static class GraphicsStudio
         }
 
         host.ActiveLamps?.SetRuntime(Key, lights);
-        if (mode is "dynamic" or "stress") UpdateFrame(host);
+        if (mode is "dynamic" or "stress" || (mode == "asset" && host.GameOptions.StudioSpin)) UpdateFrame(host);
         if (host.Gpu.Gi is { } gi) gi.SkipWorld = true;
         if (host.Gpu.Probes is { } probes) probes.InteriorGain = 1.0f;
         if (host.Gpu.FogVolumes is { } fog) fog.HidePlaced = true;
+        ApplyLookPreset(host);
         host.AgentChannel.InterfaceHidden = true;
 
         float targetY = mode == "stress" ? baseY + (StressRows - 1) * StressStep * 0.5f + CameraTargetY : baseY + CameraTargetY;
         host.Camera.Target = new Vector3(0, targetY, 0);
         Console.WriteLine($"studio    graphics studio '{mode}' ready at Y={baseY:0.##} ({placed.Count} static, {s_movingMeshes?.Count ?? 0} moving)");
+    }
+
+    /// <summary>
+    /// Applies <c>--look-preset</c> (by preset name in <see cref="Settings.LookPresets.LookFolder"/> or JSON file path) to the live sky and post
+    /// options when requested.
+    /// </summary>
+    internal static void ApplyLookPreset(GameHost host)
+    {
+        if (host.GameOptions.LookPreset is not { Length: > 0 } name) return;
+
+        string path = File.Exists(name)
+            ? name
+            : DataFolder.Folder(Settings.LookPresets.LookFolder, global::Meitou.Settings.LookPresetFile.FileName(name));
+        if (!File.Exists(path) || global::Meitou.Settings.LookPresetFile.Read(File.ReadAllText(path)) is not { } preset)
+        {
+            Console.Error.WriteLine($"studio    look preset '{name}' not found at {path}");
+            return;
+        }
+
+        var sliders = new List<Slider>();
+        WorldFrame.AddSkySliders(sliders, host.Gpu.Sky, host.WorldOptions);
+        if (host.Gpu.Post is { } post) WorldFrame.AddLookSliders(sliders, post.Options);
+        int applied = 0;
+        foreach (var (key, value) in preset.Values)
+        {
+            if (sliders.FirstOrDefault(s => s.Label == key) is not { } slider) continue;
+
+            slider.Set(Math.Clamp(value, slider.Min, slider.Max));
+            applied++;
+        }
+        Console.WriteLine($"studio    look preset '{preset.Name}' applied ({applied} settings from {path})");
     }
 
     /// <summary>
@@ -252,12 +330,11 @@ static class GraphicsStudio
 
     /// <summary>
     /// Positions the studio's free camera at spherical <paramref name="yawDeg"/> / <paramref name="pitchDeg"/> / <paramref name="distance"/>
-    /// around the Cornell Box centre plus <paramref name="targetOffset"/>.
+    /// around the studio anchor plus <paramref name="targetOffset"/>.
     /// </summary>
     public static void SetCameraPose(GameHost host, float yawDeg, float pitchDeg, float distance, Vector3 targetOffset)
     {
-        float baseY = host.Scene.FlatHeight + FloorLift;
-        var target = new Vector3(0, baseY + CameraTargetY, 0) + targetOffset;
+        var target = s_origin + new Vector3(0, CameraTargetY, 0) + targetOffset;
         float yaw = yawDeg * MathF.PI / 180f;
         float pitch = pitchDeg * MathF.PI / 180f;
         float cp = MathF.Cos(pitch);
@@ -361,6 +438,7 @@ static class GraphicsStudio
     {
         meshes.RegisterSynthetic($"{Key}/cube", BuildUnitCube());
         meshes.RegisterSynthetic($"{Key}/sphere", BuildUnitSphere(32, 20));
+        meshes.RegisterSynthetic($"{Key}/cylinder", BuildUnitCylinder(48));
     }
 
     #endregion
@@ -693,6 +771,11 @@ static class GraphicsStudio
             UpdateStressFrame(host, objects);
             return;
         }
+        if (host.GameOptions.GraphicsStudio == "asset" && s_turntableParts is not null && s_movingMeshes is not null)
+        {
+            UpdateTurntableFrame(host, objects);
+            return;
+        }
         if (host.GameOptions.GraphicsStudio != "dynamic" || s_movingMeshes is null) return;
 
         double t = OverrideTime ?? host.GameOptions.StudioTime ?? Clock.Elapsed.TotalSeconds;
@@ -837,12 +920,13 @@ static class GraphicsStudio
     }
 
     /// <summary>
-    /// Loads external or install <c>.mesh</c> files and PBR textures (ORM, RMA or MEWA) from <paramref name="options"/> into the Cornell Box,
-    /// auto-fitted onto a pedestal (or side-by-side Vanilla vs PBR when <see cref="GameOptions.StudioCompare"/> is set).
+    /// Loads external or install <c>.mesh</c> files and PBR textures (ORM, RMA or MEWA) from <paramref name="options"/> onto a pedestal or
+    /// rotating turntable anchored at <paramref name="anchor"/> (indoor Cornell Box or outdoor world ground).
     /// </summary>
     static void BuildAssetShowcase(GameOptions options, AssetLocator assets, List<PlacedMesh> placed, List<Matrix4x4> transforms,
-        Dictionary<string, SurfaceMaterial> materials, GameRecord synthetic, float baseY)
+        Dictionary<string, SurfaceMaterial> materials, GameRecord synthetic, Vector3 anchor, bool interior)
     {
+        float baseY = anchor.Y;
         var resolvedMeshes = new List<string>();
         foreach (string raw in options.StudioMeshes)
         {
@@ -857,9 +941,11 @@ static class GraphicsStudio
 
         // Compute combined bounds across all mesh parts so multi-part armour sets (torso + pants + boots) stay aligned and fit the room.
         Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        bool skinned = false;
         foreach (string path in resolvedMeshes)
         {
             using var mesh = OgreMeshReader.ReadFile(path, pool: false);
+            if (mesh.SkeletonName is not null) skinned = true;
             if (mesh.Bounds is { } b && b.Max.X >= b.Min.X)
             {
                 min = Vector3.Min(min, b.Min);
@@ -889,7 +975,10 @@ static class GraphicsStudio
                     ? PbrChannels.Mewa
                     : PbrChannels.None;
         string? maskTex = options.StudioOrm ?? options.StudioMask;
-        var pedestalMat = MatteMaterial("Studio Pedestal", $"{Key}/pedestal");
+        // Studio meshes render through BuildingLodShaders (cross(n, t) * w); skinned meshes store downward +V mesh binormals (w = -1),
+        // opposite of CharacterShaders's worn cross(t, n) * w, so skinned OpenGL green-up armour maps need one Y flip in the studio.
+        var studioNormals = skinned ? NormalSpace.DirectX : NormalSpace.OpenGl;
+        var pedestalMat = MatteMaterial("Studio Pedestal", interior ? $"{Key}/pedestal" : $"{Key}/pedestal-desert");
         var pbrMat = new SurfaceMaterial
         {
             Description = $"Studio Asset (PBR 0x{channels.Packed:X4})",
@@ -900,7 +989,7 @@ static class GraphicsStudio
             PbrChannels = channels,
             ExplicitFcs = explicitLayout || maskTex is not null,
             ExplicitVanilla = explicitLayout && !channels.IsPbr,
-            OpenGlNormals = channels == PbrChannels.Mewa,
+            NormalSpace = studioNormals,
             Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
             AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
             SpecularMult = 1f,
@@ -913,32 +1002,89 @@ static class GraphicsStudio
             Metal = null,
             PbrChannels = PbrChannels.None,
             ExplicitVanilla = true,
-            OpenGlNormals = false,
+            NormalSpace = studioNormals,
             Alpha = options.StudioNormal is not null ? AlphaSource.NormalAlpha : AlphaSource.None,
             AlphaThreshold = options.StudioNormal is not null ? 0.5f : 0f,
             SpecularMult = 1f,
         };
 
+        List<PlacedMesh>? moving = options.StudioSpin ? [] : null;
+        List<TurntablePart>? parts = options.StudioSpin ? [] : null;
+
+        void AddTurntablePart(string meshPath, string id, Matrix4x4 preSpin, float baseYaw, Vector3 origin, SurfaceMaterial mat)
+        {
+            materials[id] = mat;
+            moving!.Add(new PlacedMesh(meshPath, Matrix4x4.Identity, synthetic, synthetic, id, PlacedKind.BuildingPart)
+            {
+                Interior = interior,
+                ParentPlacementId = Key,
+                Moving = true,
+            });
+            parts!.Add(new TurntablePart(preSpin, baseYaw, origin));
+        }
+
         void PlaceFigure(string tag, float x, float yawRad, SurfaceMaterial mat)
         {
             const float pedestalH = 4f;
+            float worldX = anchor.X + x, worldZ = anchor.Z;
+            if (options.StudioSpin)
+            {
+                // Two-tier circular turntable plinth (static base collar rooted into the floor/dune + rotating upper platter with the armour).
+                float collarH = interior ? 1.4f : 5.4f;
+                float collarY = interior ? baseY + 0.7f : baseY + 1.4f - collarH * 0.5f;
+                AddPart(placed, transforms, materials, synthetic, $"{Key}/cylinder", $"{Key}/plinth-base-{tag}",
+                    Matrix4x4.CreateScale(32f, collarH, 32f) * Matrix4x4.CreateTranslation(worldX, collarY, worldZ), pedestalMat, interior);
+                AddTurntablePart($"{Key}/cylinder", $"{Key}/pedestal-{tag}",
+                    Matrix4x4.CreateScale(28f, pedestalH - 1.4f, 28f), yawRad,
+                    new Vector3(worldX, baseY + 1.4f + (pedestalH - 1.4f) * 0.5f, worldZ), pedestalMat);
+                var preSpin = Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateScale(scale);
+                var origin = new Vector3(worldX, baseY + pedestalH, worldZ);
+                for (int i = 0; i < resolvedMeshes.Count; i++)
+                    AddTurntablePart(resolvedMeshes[i], $"{Key}/asset-{tag}-{i}", preSpin, yawRad, origin, mat);
+                return;
+            }
+
             AddBox(placed, transforms, materials, synthetic, $"{Key}/pedestal-{tag}",
-                new Vector3(x, baseY + pedestalH * 0.5f, 0), new Vector3(26f, pedestalH, 26f), 0, pedestalMat);
+                new Vector3(worldX, baseY + pedestalH * 0.5f, worldZ), new Vector3(26f, pedestalH, 26f), 0, pedestalMat, interior);
             var xf = Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateScale(scale) * Matrix4x4.CreateRotationY(yawRad)
-                * Matrix4x4.CreateTranslation(x, baseY + pedestalH, 0);
+                * Matrix4x4.CreateTranslation(worldX, baseY + pedestalH, worldZ);
             for (int i = 0; i < resolvedMeshes.Count; i++)
-                AddPart(placed, transforms, materials, synthetic, resolvedMeshes[i], $"{Key}/asset-{tag}-{i}", xf, mat);
+                AddPart(placed, transforms, materials, synthetic, resolvedMeshes[i], $"{Key}/asset-{tag}-{i}", xf, mat, interior);
         }
 
         if (options.StudioCompare)
         {
-            PlaceFigure("vanilla", -21f, 18f * MathF.PI / 180f, vanillaMat);
-            PlaceFigure("pbr", 21f, -18f * MathF.PI / 180f, pbrMat);
+            PlaceFigure("vanilla", -21f, options.StudioSpin ? 0f : 18f * MathF.PI / 180f, vanillaMat);
+            PlaceFigure("pbr", 21f, options.StudioSpin ? 0f : -18f * MathF.PI / 180f, pbrMat);
         }
         else
         {
-            PlaceFigure("pbr", 0f, 15f * MathF.PI / 180f, pbrMat);
+            PlaceFigure("pbr", 0f, options.StudioSpin ? 0f : 15f * MathF.PI / 180f, pbrMat);
         }
+
+        if (options.StudioSpin)
+        {
+            s_movingMeshes = moving;
+            s_turntableParts = parts;
+        }
+    }
+
+    /// <summary>
+    /// Rotates the <c>asset --studio-spin</c> turntable platter and showcase meshes smoothly around Y.
+    /// </summary>
+    static void UpdateTurntableFrame(GameHost host, WorldObjectRenderer objects)
+    {
+        if (s_turntableParts is not { } parts || s_movingMeshes is null) return;
+
+        double t = OverrideTime ?? host.GameOptions.StudioTime ?? Clock.Elapsed.TotalSeconds;
+        float spin = (float)(t / TurntableCycleSeconds * MathF.Tau);
+        MovingTransforms.Clear();
+        for (int i = 0; i < parts.Count; i++)
+        {
+            var p = parts[i];
+            MovingTransforms.Add(p.PreSpin * Matrix4x4.CreateRotationY(p.BaseYaw + spin) * Matrix4x4.CreateTranslation(p.Origin));
+        }
+        objects.Moving.Set(Key, s_movingMeshes, MovingTransforms);
     }
 
     /// <summary>
@@ -1073,6 +1219,92 @@ static class GraphicsStudio
         {
             SubMeshIndex = 0,
             MaterialName = "studio_sphere",
+            Vertices = [.. vertices],
+            Indices = [.. indices],
+            HasUv = true,
+            HasTangents = true,
+            HasColours = false,
+        });
+        return model;
+    }
+
+    /// <summary>
+    /// Builds a unit-diameter, unit-height cylinder (<c>r = 0.5</c>, <c>y = -0.5 .. +0.5</c>) with smooth side ring and flat caps.
+    /// </summary>
+    static Model BuildUnitCylinder(int slices)
+    {
+        var vertices = new List<Vertex>((slices + 1) * 4 + 2);
+        var indices = new List<uint>(slices * 12);
+
+        // Side wall (counter-clockwise outward).
+        uint sideStart = (uint)vertices.Count;
+        for (int i = 0; i <= slices; i++)
+        {
+            float u = (float)i / slices;
+            float a = u * MathF.Tau;
+            float c = MathF.Cos(a), s = MathF.Sin(a);
+            var n = new Vector3(c, 0, s);
+            var t = new Vector4(-s, 0, c, 1f);
+            vertices.Add(new Vertex { Position = new(c * 0.5f, -0.5f, s * 0.5f), Normal = n, Uv = new(u, 0), Tangent = t, Colour = Vector4.One });
+            vertices.Add(new Vertex { Position = new(c * 0.5f, 0.5f, s * 0.5f), Normal = n, Uv = new(u, 1), Tangent = t, Colour = Vector4.One });
+        }
+        for (int i = 0; i < slices; i++)
+        {
+            uint b0 = sideStart + (uint)(i * 2), t0 = b0 + 1, b1 = b0 + 2, t1 = b0 + 3;
+            indices.Add(b0); indices.Add(t0); indices.Add(b1);
+            indices.Add(b1); indices.Add(t0); indices.Add(t1);
+        }
+
+        // Top cap (+Y).
+        uint topCenter = (uint)vertices.Count;
+        var topTan = new Vector4(Vector3.UnitX, 1f);
+        vertices.Add(new Vertex { Position = new(0, 0.5f, 0), Normal = Vector3.UnitY, Uv = new(0.5f, 0.5f), Tangent = topTan, Colour = Vector4.One });
+        uint topRing = (uint)vertices.Count;
+        for (int i = 0; i <= slices; i++)
+        {
+            float a = (float)i / slices * MathF.Tau;
+            float c = MathF.Cos(a), s = MathF.Sin(a);
+            vertices.Add(new Vertex
+            {
+                Position = new(c * 0.5f, 0.5f, s * 0.5f),
+                Normal = Vector3.UnitY,
+                Uv = new(0.5f + c * 0.5f, 0.5f + s * 0.5f),
+                Tangent = topTan,
+                Colour = Vector4.One,
+            });
+        }
+        for (int i = 0; i < slices; i++)
+        {
+            indices.Add(topCenter); indices.Add(topRing + (uint)i + 1); indices.Add(topRing + (uint)i);
+        }
+
+        // Bottom cap (-Y).
+        uint botCenter = (uint)vertices.Count;
+        vertices.Add(new Vertex { Position = new(0, -0.5f, 0), Normal = -Vector3.UnitY, Uv = new(0.5f, 0.5f), Tangent = topTan, Colour = Vector4.One });
+        uint botRing = (uint)vertices.Count;
+        for (int i = 0; i <= slices; i++)
+        {
+            float a = (float)i / slices * MathF.Tau;
+            float c = MathF.Cos(a), s = MathF.Sin(a);
+            vertices.Add(new Vertex
+            {
+                Position = new(c * 0.5f, -0.5f, s * 0.5f),
+                Normal = -Vector3.UnitY,
+                Uv = new(0.5f + c * 0.5f, 0.5f + s * 0.5f),
+                Tangent = topTan,
+                Colour = Vector4.One,
+            });
+        }
+        for (int i = 0; i < slices; i++)
+        {
+            indices.Add(botCenter); indices.Add(botRing + (uint)i); indices.Add(botRing + (uint)i + 1);
+        }
+
+        var model = new Model();
+        model.Parts.Add(new ModelPart
+        {
+            SubMeshIndex = 0,
+            MaterialName = "studio_cylinder",
             Vertices = [.. vertices],
             Indices = [.. indices],
             HasUv = true,

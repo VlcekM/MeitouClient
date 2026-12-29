@@ -51,6 +51,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Light shafts", "Light shafts", [
             "Light shafts strength", "Light shafts air (0 = none)", "Light shafts air at dawn and dusk (x)", WorldFrame.ShaftQualitySlider]),
         new("Planetshine", "Planetshine", ["Planetshine strength (x physical)"]),
+        new(WorldFrame.SunStrengthSlider, WorldFrame.SunStrengthSlider, []),
         new("Ambient light", null, ["Ambient light strength (1 = game)", "Night ambient light strength (1 = 1.2x game)"],
             "Ambient light", "The sky's light in shade, at night and indoors."),
 
@@ -118,7 +119,13 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new(WorldFrame.WetWorldSwitch, WorldFrame.WetWorldSwitch, []),
 
         // Colour
-        new("Tone map and grade", "Tone map and grade", ["Tone map (0 = game)", "Hybrid tone map: ACES share", "Grading (0 = game)"]),
+        new(WorldFrame.ExposureSlider, WorldFrame.ExposureSlider, []),
+        new("Tone map and grade", "Tone map and grade", [
+            WorldFrame.ToneMapSlider, WorldFrame.ToneMixSlider,
+            WorldFrame.ToneToeSlider, WorldFrame.ToneSlopeSlider, WorldFrame.ToneShoulderSlider,
+            WorldFrame.GradingSlider,
+            WorldFrame.GradeSaturationSlider, WorldFrame.GradeContrastSlider,
+            WorldFrame.GradeShadowsSlider, WorldFrame.GradeHighlightsSlider]),
         new("Adaptive exposure", "Adaptive exposure", [WorldFrame.AdaptiveExposureSlider]),
         new("Night grading", "Night grading", ["Night grading strength (0 = game)"]),
 

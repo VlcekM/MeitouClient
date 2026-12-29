@@ -890,7 +890,11 @@ static class AtmosphereShaders
             if (atmoReceiver == 3 && (GI_BITS & 16) != 0)
             {
                 uvec2 o = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
+                #ifdef CHAR_PBR_MASKS
+                uvec3 c = uvec3(sqrt(clamp(albedo * atmoAo, 0.0, 1.0)) * 255.0 + 0.5);
+                #else
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
+                #endif
                 giAlbedoOut = uvec4(o, c.r | (c.g << 8), c.b | 524288u | (giInterior ? 512u : 0u) | (giAlbedoOut.w & 458752u));
             }
             // Grass and foliage the same way with bit 22, their gloss in bits 23-27 (bits 10-15 would have the reflections trace them): what moves shades
@@ -940,7 +944,7 @@ static class AtmosphereShaders
             if (useGi ? (giFlags & 3) != 0 : (giFlags & 2) != 0 || lampSurface)
             {
                 uvec2 o = uvec2((giOct(nInd) * 0.5 + 0.5) * 65535.0 + 0.5);
-                #ifdef OBJ_PBR_MASKS
+                #if defined(OBJ_PBR_MASKS) || defined(CHAR_PBR_MASKS)
                 uvec3 c = uvec3(sqrt(clamp(albedo * atmoAo, 0.0, 1.0)) * 255.0 + 0.5);
                 #else
                 uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
@@ -1056,7 +1060,7 @@ static class AtmosphereShaders
                 lampModel = vec4(0.0);
                 if (max(lampDiffuse.r, max(lampDiffuse.g, lampDiffuse.b)) > 0.0 || max(lampSpecular.r, max(lampSpecular.g, lampSpecular.b)) > 0.0)
                 {
-                    #if defined(OBJ_PBR_MASKS) && !defined(GI_IN_SHADER)
+                    #if (defined(OBJ_PBR_MASKS) && !defined(GI_IN_SHADER)) || defined(CHAR_PBR_MASKS)
                     vec3 lampBase = albedo * atmoAo;
                     #else
                     vec3 lampBase = albedo;

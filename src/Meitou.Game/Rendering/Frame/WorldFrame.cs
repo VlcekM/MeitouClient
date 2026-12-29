@@ -537,11 +537,20 @@ static partial class WorldFrame
         HighCloudDensitySlider = "Altocumulus density",
         HighCirrusAmountSlider = "Cirrus amount",
         HighCirrusDensitySlider = "Cirrus density",
+        SunStrengthSlider = "Sun light strength (1 = game)",
         AmbientStrengthSlider = "Ambient light strength (1 = game)",
         NightAmbientStrengthSlider = "Night ambient light strength (1 = 1.2x game)",
+        ExposureSlider = "Exposure (1 = game)",
         ToneMapSlider = "Tone map (0 = game)",
         ToneMixSlider = "Hybrid tone map: ACES share",
+        ToneToeSlider = "Custom curve: shadows (toe)",
+        ToneSlopeSlider = "Custom curve: midtones (slope)",
+        ToneShoulderSlider = "Custom curve: highlights (shoulder)",
         GradingSlider = "Grading (0 = game)",
+        GradeSaturationSlider = "Grading: saturation",
+        GradeContrastSlider = "Grading: contrast",
+        GradeShadowsSlider = "Grading: shadows",
+        GradeHighlightsSlider = "Grading: highlights",
         HeatHazeStrengthSlider = "Heat haze strength (1 = game)",
         BloomStrengthSlider = "Bloom strength (0 = game)",
         DofApertureSlider = "Depth of field aperture (f-number)",
@@ -1180,6 +1189,8 @@ static partial class WorldFrame
         sliders.Add(new Slider(CloudHeightSlider, VolumetricClouds.MinBottom, VolumetricClouds.MaxBottom, () => sky.CloudHeight,
             v => sky.CloudHeight = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
         AddHighCloudSliders(sliders);
+        // Ours: the sun's direct light, a multiple of the game's.
+        sliders.Add(new Slider(SunStrengthSlider, 0, 5, () => sky.SunStrength, v => sky.SunStrength = Round20(v), "0.00", Faithful: 1));
         // Ours: the sky's ambient light (shade, nights, interiors), a multiple of the game's.
         sliders.Add(new Slider(AmbientStrengthSlider, 0, 3, () => sky.AmbientStrength, v => sky.AmbientStrength = MathF.Round(v * 20) / 20, "0.00"));
 
@@ -1291,22 +1302,36 @@ static partial class WorldFrame
     static float Round20(float v) => MathF.Round(v * 20) / 20;
 
     /// <summary>
-    /// The tone map, its ACES share, the grading and the heat haze.
+    /// <paramref name="v"/> in hundredths, for fine tone-curve and grading rows.
+    /// </summary>
+    static float Round100(float v) => MathF.Round(v * 100) / 100;
+
+    /// <summary>
+    /// The exposure, tone map, custom tone curve, grading sliders and heat haze.
     /// </summary>
     internal static void AddToneSliders(List<Slider> sliders, PostOptions options)
     {
-        sliders.Add(new Slider(ToneMapSlider, 1, 4, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
+        sliders.Add(new Slider(ExposureSlider, 0.25f, 4, () => options.Exposure, v => options.Exposure = Round20(v), "0.00", Faithful: 1));
+        sliders.Add(new Slider(ToneMapSlider, 1, 5, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
             Text: v => (ToneMapOperator)(int)MathF.Round(v) switch
             {
                 ToneMapOperator.Shoulder => "shoulder",
                 ToneMapOperator.Aces => "ACES",
                 ToneMapOperator.Hybrid => "hybrid (clamp + ACES)",
                 ToneMapOperator.AgX => "AgX (KenshiNative)",
+                ToneMapOperator.Custom => "custom curve",
                 _ => "clamp (as the game)",
             }));
         sliders.Add(new Slider(ToneMixSlider, 0, 1, () => options.ToneMix, v => options.ToneMix = Round20(v), "0.00"));
+        sliders.Add(new Slider(ToneToeSlider, 0, 1, () => options.ToneToe, v => options.ToneToe = Round100(v), "0.00"));
+        sliders.Add(new Slider(ToneSlopeSlider, 0.5f, 2, () => options.ToneSlope, v => options.ToneSlope = Round100(v), "0.00"));
+        sliders.Add(new Slider(ToneShoulderSlider, 0, 1, () => options.ToneShoulder, v => options.ToneShoulder = Round100(v), "0.00"));
         sliders.Add(new Slider(GradingSlider, 0, 1, () => options.Grade ? 1 : 0, v => options.Grade = v >= 0.5f,
-            Text: v => v >= 0.5f ? $"saturation {PostOptions.Saturation:0.00}, contrast {PostOptions.Contrast:0.00}" : "off (as the game)"));
+            Text: v => v >= 0.5f ? "on" : "off (as the game)"));
+        sliders.Add(new Slider(GradeSaturationSlider, 0, 2, () => options.GradeSaturation, v => options.GradeSaturation = Round100(v), "0.00"));
+        sliders.Add(new Slider(GradeContrastSlider, 0.5f, 2, () => options.GradeContrast, v => options.GradeContrast = Round100(v), "0.00"));
+        sliders.Add(new Slider(GradeShadowsSlider, -0.5f, 0.5f, () => options.GradeShadows, v => options.GradeShadows = Round100(v), "0.00"));
+        sliders.Add(new Slider(GradeHighlightsSlider, -0.5f, 0.5f, () => options.GradeHighlights, v => options.GradeHighlights = Round100(v), "0.00"));
 
         sliders.Add(new Slider(HeatHazeStrengthSlider, 0, 3, () => options.HeatHazeStrength, v => options.HeatHazeStrength = Round20(v), "0.00",
             Faithful: 1, Meitou: Enhancements.MeitouHeatHazeStrength));

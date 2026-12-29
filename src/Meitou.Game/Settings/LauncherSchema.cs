@@ -190,6 +190,7 @@ static class LauncherSchema
         Graphics(WorldFrame.HighCloudDensitySlider, 0, 100, 5, HighClouds.DefaultDensity),
         Graphics(WorldFrame.HighCirrusAmountSlider, 0, 100, 5, HighClouds.DefaultCirrusAmount),
         Graphics(WorldFrame.HighCirrusDensitySlider, 0, 100, 5, HighClouds.DefaultCirrusDensity),
+        Graphics(WorldFrame.SunStrengthSlider, 0, 5, 0.05f, 1) with { Format = "0.00" },
         Graphics(WorldFrame.AmbientStrengthSlider, 0, 3, 0.05f, 1) with { Format = "0.00" },
         Graphics(WorldFrame.NightAmbientStrengthSlider, 0, 5, 0.05f, Rendering.Sky.SkyRenderer.DefaultNightAmbientStrength) with { Format = "0.00" },
         Graphics(WorldFrame.ShaftStrengthSlider, 0, 1, 0.05f, new PostOptions().ShaftStrength) with { Format = "0.00" },
@@ -204,13 +205,50 @@ static class LauncherSchema
             Labels = ["Off", "Quarter resolution", "Half resolution", "Automatic", "Full resolution"],
         },
         Graphics(WorldFrame.ParticleSliders[1], 0.1f, 1, 0.05f, 1) with { Format = "0.00", Suffix = "x" },
-        Graphics(WorldFrame.ToneMapSlider, 1, 4, 1, (int)ToneMapOperator.Hybrid) with { Labels = ["Shoulder", "ACES", "Hybrid", "AgX"] },
+        Graphics(WorldFrame.ExposureSlider, 0.25f, 4, 0.05f, 1) with { Format = "0.00" },
+        Graphics(WorldFrame.ToneMapSlider, 1, 5, 1, (int)ToneMapOperator.Hybrid) with
+            { Labels = ["Shoulder", "ACES", "Hybrid", "AgX", "Custom"] },
         Graphics(WorldFrame.ToneMixSlider, 0, 1, 0.05f, 0.75f) with
         {
             Format = "0.00",
             ShownWhen = new() { Key = WorldFrame.ToneMapSlider, Value = (int)ToneMapOperator.Hybrid },
         },
+        Graphics(WorldFrame.ToneToeSlider, 0, 1, 0.01f, PostOptions.DefaultToneToe) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.ToneMapSlider, Value = (int)ToneMapOperator.Custom },
+        },
+        Graphics(WorldFrame.ToneSlopeSlider, 0.5f, 2, 0.01f, PostOptions.DefaultToneSlope) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.ToneMapSlider, Value = (int)ToneMapOperator.Custom },
+        },
+        Graphics(WorldFrame.ToneShoulderSlider, 0, 1, 0.01f, PostOptions.DefaultToneShoulder) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.ToneMapSlider, Value = (int)ToneMapOperator.Custom },
+        },
         Graphics(WorldFrame.GradingSlider, 0, 1, 1, 1) with { Name = "Colour grading", Labels = ["Off", "On"] },
+        Graphics(WorldFrame.GradeSaturationSlider, 0, 2, 0.01f, PostOptions.Saturation) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.GradingSlider, Value = 1 },
+        },
+        Graphics(WorldFrame.GradeContrastSlider, 0.5f, 2, 0.01f, PostOptions.Contrast) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.GradingSlider, Value = 1 },
+        },
+        Graphics(WorldFrame.GradeShadowsSlider, -0.5f, 0.5f, 0.01f, 0) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.GradingSlider, Value = 1 },
+        },
+        Graphics(WorldFrame.GradeHighlightsSlider, -0.5f, 0.5f, 0.01f, 0) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.GradingSlider, Value = 1 },
+        },
         Graphics(WorldFrame.HeatHazeStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouHeatHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.NightGradeStrengthSlider, 0, 1, 0.05f, NightGrade.MeitouStrength) with { Format = "0.00" },
         Graphics(WorldFrame.AdaptiveExposureSlider, 1, 3, 0.05f, PostOptions.MeitouAdaptiveExposureStrength) with { Format = "0.00", Suffix = "x" },

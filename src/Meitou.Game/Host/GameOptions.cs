@@ -1017,6 +1017,14 @@ sealed class GameOptions
     /// </summary>
     public bool StudioCompare;
     /// <summary>
+    /// <c>--studio-spin</c>: rotates the studio asset smoothly on a circular turntable platform (6 s per full revolution; captures 60 FPS frames under <c>--screenshot</c>).
+    /// </summary>
+    public bool StudioSpin;
+    /// <summary>
+    /// <c>--look-preset &lt;name|path&gt;</c>: applies a saved look preset (from the presets folder or a JSON file path) in headless screenshots and studio runs.
+    /// </summary>
+    public string? LookPreset;
+    /// <summary>
     /// <c>--terrain-sandbox [x,z]</c>: the empty world round a flat spot whose ground is a field of tiles, one per ground texture
     /// (GroundRelief.FieldCentre).
     /// </summary>
@@ -2890,6 +2898,12 @@ sealed class GameOptions
             case "--studio-compare":
                 g.StudioCompare = true;
                 break;
+            case "--studio-spin":
+                g.StudioSpin = true;
+                break;
+            case "--look-preset":
+                g.LookPreset = Next();
+                break;
             case "--terrain-sandbox":
                 g.TerrainSandbox = TerrainSandboxSpot;
                 if (i + 1 < args.Length && args[i + 1] == "cliffs")
@@ -2992,7 +3006,7 @@ sealed class GameOptions
                 g.Scene = Next().ToLowerInvariant();
                 break;
             case "--scene-frames":
-                g.SceneFrames = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 1, 200);
+                g.SceneFrames = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 1, 720);
                 break;
             case "--scene-every":
                 g.SceneEvery = Math.Max(int.Parse(Next(), CultureInfo.InvariantCulture), 1);
