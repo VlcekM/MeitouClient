@@ -961,14 +961,14 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     }
 
     /// <summary>
-    /// The rest of the desire of goal 106 (<c>FUN_1405a0d50</c>, <b>Verified</b>): the carrier regards the body as friendly, its squad's memory of
-    /// the body holds no grudge tag, and a police-like carrier is owed no bounty by the body.
+    /// The rest of the desire of goal 106 (<c>FUN_1405a0d50</c>, <b>Verified</b>): the carrier regards the body as friendly (a working disguise
+    /// counts), its squad's memory of the body holds no grudge tag, and a police-like carrier is owed no bounty by the body.
     /// </summary>
     static bool WantsToPutIn(World world, int slot, CharacterCold c, int body, CharacterCold bc)
     {
         if (world.SystemOf<Dialogue.DialogueSystem>() is { } dialogue)
         {
-            if (!dialogue.RegardsFriendly(world, slot, body)) return false;
+            if (!dialogue.RegardsFriendly(world, slot, body, disguise: true)) return false;
             if (dialogue.Memory.Find(world, c.SquadId, world.Characters.IdOf(body)) is { } known
                 && ((known.Long & Dialogue.MemoryTag.GrudgeLongMask) != 0 || (known.Short & Dialogue.MemoryTag.GrudgeShortMask) != 0)) return false;
         }

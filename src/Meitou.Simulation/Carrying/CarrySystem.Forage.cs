@@ -235,16 +235,30 @@ public sealed partial class CarrySystem
     }
 
     /// <summary>
-    /// Whom a rescuer's rescue job takes in (the character finder <c>FUN_1408cd2d0</c>, <b>Verified</b>): the sensed entries tagged ALLY (the looker
-    /// does not regard them as enemies and <see cref="Friendly"/> holds: its own or an allied faction), and for a player character also, unless
-    /// <see cref="SquadAi.Rescue"/> (the global +0x112; the rescuer's squad's own options when a mod set them,
-    /// <see cref="SquadAiRules.For"/>) is on, its own faction only. A player character's rescue AI never automatically picks up another human
-    /// faction's character (even when allied or in a coalition). An NPC rescuer has no faction test, so allied factions' bodies count for it without
-    /// the option.
+    /// Whom a rescuer's rescue job takes in (the character finder <c>FUN_1408cd2d0</c>, <b>Verified</b>): the sensed entries tagged ALLY
+    /// (<see cref="TakenForAlly"/>), and for a player character also, unless <see cref="SquadAi.Rescue"/> (the global +0x112; the rescuer's squad's
+    /// own options when a mod set them, <see cref="SquadAiRules.For"/>) is on, its own faction only. A player character's rescue AI never
+    /// automatically picks up another human faction's character (even when allied or in a coalition). An NPC rescuer has no faction test, so allied
+    /// factions' bodies count for it without the option.
     /// </summary>
-    bool Rescues(World world, CharacterCold rescuer, CharacterCold body) =>
+    bool Rescues(World world, int slot, CharacterCold rescuer, int bodySlot, CharacterCold body) =>
         body.Faction == rescuer.Faction
-        || (!rescuer.IsPlayer || !body.IsPlayer && (SquadAiRules.For(world, rescuer) & SquadAi.Rescue) != 0) && Friendly(rescuer, body);
+        || (!rescuer.IsPlayer || !body.IsPlayer && (SquadAiRules.For(world, rescuer) & SquadAi.Rescue) != 0)
+            && TakenForAlly(world, slot, rescuer, bodySlot, body);
+
+    /// <summary>
+    /// What tags a sensed character ALLY (<c>FUN_1408580d0</c>, <b>Verified</b>): the looker does not take it for an enemy (slot 125) and regards it
+    /// as friendly (slot 126), both with the squad memory and a working disguise. So one of an allied faction that the rescuer's squad fought is
+    /// left where it lies: goal 106, which reads the same memory, would lay it in no bed, and its rescuer would carry it for good. In a world with no
+    /// dialogue system the factions alone decide (<see cref="Friendly"/>).
+    /// </summary>
+    bool TakenForAlly(World world, int slot, CharacterCold looker, int otherSlot, CharacterCold other)
+    {
+        if (Relations is null || world.SystemOf<Dialogue.DialogueSystem>() is not { } dialogue) return Friendly(looker, other);
+
+        return !CharacterFacts.RegardsEnemy(world, dialogue.Memory, Relations, slot, looker, otherSlot, other, disguise: true)
+            && dialogue.RegardsFriendly(world, slot, otherSlot, disguise: true);
+    }
 
     #endregion
 }
