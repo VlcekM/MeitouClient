@@ -493,6 +493,31 @@ static class Program
         Rendering.Frame.PbrMaterialMode.Configure(install, db);
         if (game.GraphicsStudio is "pbr" or "asset") Rendering.Frame.PbrMaterialMode.MarkObjectPbr();
         game.NoPopulation = true;
+        bool outdoor = Scenarios.GraphicsStudio.IsOutdoorAsset(game, world);
+        bool stress = game.GraphicsStudio == "stress";
+        if (outdoor)
+        {
+            world.NoTextures = false;
+            world.NoObjects = false;
+            world.NoFoliage = false;
+            world.NoWater = false;
+            world.NoFogFeatures = false;
+            world.NoParticles = true;
+            world.Weather ??= "Clear";
+            if (!rest.Contains("--time")) world.Hour = 15;
+            world.Planetshine = true;
+            world.NightAir = true;
+            world.Post.GiHybrid = true;
+            world.Post.Ssr = true;
+            world.Distance ??= 105f;
+            world.Pitch ??= 8f;
+            world.Yaw ??= 0f;
+            using var scene = WorldFrame.Load(install, world, db);
+            if (scene is null) return 1;
+            return RunGame(new GameHost(install, scene, new AssetLocator(install), world, game, config, null)
+                { Splash = splash, DataPhase = dataPhase });
+        }
+
         (world.NoTextures, world.NoObjects, world.NoFoliage, world.NoWater, world.NoFogFeatures,
             world.WaterReflection, world.DistantZones) = (false, false, true, true, true, 0, 0);
         world.NoParticles = true;
@@ -506,7 +531,6 @@ static class Program
         world.Post.LampShadows = true;
         world.Post.GiHybrid = true;
         world.Post.Ssr = true;
-        bool stress = game.GraphicsStudio == "stress";
         world.Distance ??= stress ? Scenarios.GraphicsStudio.StressCameraDistance : Scenarios.GraphicsStudio.CameraDistance;
         world.Pitch ??= 1f;
         world.Yaw ??= 0f;

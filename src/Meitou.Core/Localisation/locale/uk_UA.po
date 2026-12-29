@@ -17100,3 +17100,75 @@ msgstr "Лаунчер закривається через помилку: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows заблокувала файл лаунчера, тому він закривається. Інтелектуальне керування програмами зупиняє програми без підпису. Щоб користуватися лаунчером, вимкніть його в розділі «Керування програмами та браузером» програми «Безпека у Windows». У деяких версіях Windows його не можна знову увімкнути без перевстановлення Windows."
+
+msgid "Sun light strength (1 = game)"
+msgstr "Сила сонячного світла (1 = гра)"
+
+msgid "Sun light strength"
+msgstr "Сила сонячного світла"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "Масштабує яскравість прямого сонячного світла на ландшафті, будівлях, персонажах і воді."
+
+msgid "Exposure (1 = game)"
+msgstr "Експозиція (1 = гра)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "Масштабує загальну яскравість сцени перед тональною компресією поверх автоекспозиції."
+
+msgid "Custom curve"
+msgstr "Власна крива"
+
+msgid "custom curve"
+msgstr "власна крива"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "Власна крива: тіні (нижня ділянка)"
+
+msgid "Custom curve: shadows"
+msgstr "Власна крива: тіні"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "Поглиблює контраст тіней (нижня ділянка) на власній тоновій кривій."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "Власна крива: півтони (нахил)"
+
+msgid "Custom curve: midtones"
+msgstr "Власна крива: півтони"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "Налаштовує яскравість і нахил півтонів на власній тоновій кривій."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "Власна крива: світлі ділянки (плече)"
+
+msgid "Custom curve: highlights"
+msgstr "Власна крива: світлі ділянки"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "Керує тим, наскільки м'яко стискаються яскраві відблиски (плече) на власній тоновій кривій."
+
+msgid "Grading: saturation"
+msgstr "Корекція: насиченість"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "Масштабує насиченість кольорів після тональної компресії (1 = нейтрально)."
+
+msgid "Grading: contrast"
+msgstr "Корекція: контраст"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "Налаштовує S-подібний контраст навколо середньо-сірого після тональної компресії (1 = нейтрально)."
+
+msgid "Grading: shadows"
+msgstr "Корекція: тіні"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "Висвітлює або затемнює тіні після тональної компресії (0 = нейтрально)."
+
+msgid "Grading: highlights"
+msgstr "Корекція: світлі ділянки"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "Підсилює або приглушує яскраві світлі ділянки після тональної компресії (0 = нейтрально)."

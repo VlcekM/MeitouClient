@@ -227,7 +227,7 @@ recomputes them and the output is identical).
 Records may store fields fcs.def does not declare; the game ignores them. Meitou reads ARMOUR `metalness` (float, 0 to 1, -1 none: how
 much of the item's bare-metal parts is metal; [character renderer "Metal"](../character-renderer.md)), CHARACTER_APPEARANCE `meitou metal shine`
 (float, 0 to 100: a robot body's metal, set in the character editor; [characters](../characters.md#character-editor)), and `pbr layout`
-(`"orm"` | `"arm"` | `"rma"` | `"mra"` | `"mewa"` | `"unity"` | `"vanilla"`), `pbr mask` (bool/int, alias for `mewa`), `normal space` (`"directx"` | `"opengl"`) and
+(`"orm"` | `"arm"` | `"rma"` | `"mra"` | `"mewa"` | `"unity"` | `"vanilla"`), `pbr mask` (bool/int, alias for `mewa`), `normal space` (`"directx"` | `"opengl"` | `"auto"`) and
 `emissive mult` (float) on material/armour/race records for unified PBR materials
 ([runtime materials](runtime-materials.md#unified-pbr-materials-zero-config-sidecars-and-generic-channel-manifests)). The editor lists such a stored field
 under `misc` and keeps it, but sets only declared ones (its Set Field Value needs a declared default), so a modder adds

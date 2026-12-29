@@ -17096,3 +17096,75 @@ msgstr "오류 때문에 런처를 닫아야 합니다: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows가 런처의 파일을 차단하여 런처를 닫아야 합니다. 스마트 앱 컨트롤은 서명이 없는 프로그램을 막습니다. 런처를 사용하려면 Windows 보안의 앱 및 브라우저 컨트롤에서 스마트 앱 컨트롤을 끄세요. 일부 Windows 버전에서는 Windows를 다시 설치해야만 다시 켤 수 있습니다."
+
+msgid "Sun light strength (1 = game)"
+msgstr "태양광 강도 (1 = 게임)"
+
+msgid "Sun light strength"
+msgstr "태양광 강도"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "지형, 건물, 캐릭터 및 수면에 비치는 직사광선의 밝기를 조절합니다."
+
+msgid "Exposure (1 = game)"
+msgstr "노출 (1 = 게임)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "자동 노출에 더해 톤 맵 이전 장면 전체의 밝기를 조절합니다."
+
+msgid "Custom curve"
+msgstr "사용자 지정 커브"
+
+msgid "custom curve"
+msgstr "사용자 지정 커브"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "사용자 지정 커브: 어두운 영역(토)"
+
+msgid "Custom curve: shadows"
+msgstr "사용자 지정 커브: 어두운 영역"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "사용자 지정 톤 커브의 어두운 영역 대비(토)를 깊게 조절합니다."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "사용자 지정 커브: 중간 톤(기울기)"
+
+msgid "Custom curve: midtones"
+msgstr "사용자 지정 커브: 중간 톤"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "사용자 지정 톤 커브의 중간 톤 밝기와 기울기를 조절합니다."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "사용자 지정 커브: 밝은 영역(숄더)"
+
+msgid "Custom curve: highlights"
+msgstr "사용자 지정 커브: 밝은 영역"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "사용자 지정 톤 커브에서 밝은 영역이 얼마나 부드럽게 압축될지(숄더) 조절합니다."
+
+msgid "Grading: saturation"
+msgstr "색 보정: 채도"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "톤 맵 이후 색의 선명도를 조절합니다 (1 = 기본)."
+
+msgid "Grading: contrast"
+msgstr "색 보정: 대비"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "톤 맵 이후 중간 회색 기준의 S커브 대비를 조절합니다 (1 = 기본)."
+
+msgid "Grading: shadows"
+msgstr "색 보정: 어두운 영역"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "톤 맵 이후 어두운 톤을 밝히거나 어둡게 조절합니다 (0 = 기본)."
+
+msgid "Grading: highlights"
+msgstr "색 보정: 밝은 영역"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "톤 맵 이후 밝은 하이라이트를 높이거나 억제합니다 (0 = 기본)."

@@ -997,7 +997,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         bool S(string prefix) => label.StartsWith(prefix, StringComparison.Ordinal);
 
-        if (label == WorldFrame.SunShadowsChoice || label == WorldFrame.SunSizeSlider || S("Shadow")) return "Lighting";
+        if (label == WorldFrame.SunShadowsChoice || label == WorldFrame.SunSizeSlider || label == WorldFrame.SunStrengthSlider || S("Shadow"))
+            return "Lighting";
         if (WorldFrame.ChoiceSliders.Contains(label) || S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine"))
             return "Lighting";
         if (S("Water") || S("Far water") || label == WorldFrame.ReflectionRangeSlider || label == WorldFrame.ReflectionSamplesSlider)
@@ -1009,7 +1010,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (S("Haze") || S("Volumetric haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
             || WorldFrame.HighCloudSliders.Contains(label) || WorldFrame.ParticleSliders.Contains(label))
             return "Sky & weather";
-        if (S("Tone map") || S("Hybrid") || S("Grading") || S("Night grading") || S("Adaptive exposure")) return "Colour";
+        if (label == WorldFrame.ExposureSlider || S("Tone map") || S("Hybrid") || S("Custom curve") || S("Grading") || S("Night grading")
+            || S("Adaptive exposure"))
+            return "Colour";
         if (S("Bloom") || S("Depth of field") || S("Heat haze") || S("Vignette") || S("Film grain") || S("Letterbox")) return "Post FX";
         if (label == WorldFrame.CharacterDistanceSlider) return "Characters";
 
@@ -1199,6 +1202,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.ToneMapSlider or WorldFrame.GradingSlider => SwitchOn("Tone map and grade"),
             WorldFrame.ToneMixSlider => SwitchOn("Tone map and grade")
                 && ChoiceAt(WorldFrame.ToneMapSlider) is -1 or (int)ToneMapOperator.Hybrid,
+            WorldFrame.ToneToeSlider or WorldFrame.ToneSlopeSlider or WorldFrame.ToneShoulderSlider => SwitchOn("Tone map and grade")
+                && ChoiceAt(WorldFrame.ToneMapSlider) is -1 or (int)ToneMapOperator.Custom,
+            WorldFrame.GradeSaturationSlider or WorldFrame.GradeContrastSlider or WorldFrame.GradeShadowsSlider
+                or WorldFrame.GradeHighlightsSlider => SwitchOn("Tone map and grade") && ChoiceAt(WorldFrame.GradingSlider) != 0,
             WorldFrame.NightGradeStrengthSlider => SwitchOn("Night grading"),
             WorldFrame.AdaptiveExposureSlider => SwitchOn("Adaptive exposure"),
             WorldFrame.BloomStrengthSlider => SwitchOn(WorldFrame.BloomSwitch),

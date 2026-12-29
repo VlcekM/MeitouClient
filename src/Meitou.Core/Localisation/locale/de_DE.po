@@ -17105,3 +17105,75 @@ msgstr "Der Launcher muss wegen eines Fehlers beendet werden: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows hat eine Datei des Launchers blockiert, daher muss er beendet werden. Smart App Control hält Programme ohne Signatur auf. Um den Launcher zu benutzen, schalte Smart App Control in der Windows-Sicherheit unter App- und Browsersteuerung aus. Unter manchen Windows-Versionen lässt es sich ohne eine Neuinstallation von Windows nicht wieder einschalten."
+
+msgid "Sun light strength (1 = game)"
+msgstr "Stärke des Sonnenlichts (1 = Spiel)"
+
+msgid "Sun light strength"
+msgstr "Stärke des Sonnenlichts"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "Skaliert die Helligkeit des direkten Sonnenlichts auf Gelände, Gebäuden, Charakteren und Wasser."
+
+msgid "Exposure (1 = game)"
+msgstr "Belichtung (1 = Spiel)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "Skaliert die Gesamthelligkeit der Szene vor dem Tonemapping zusätzlich zur automatischen Belichtung."
+
+msgid "Custom curve"
+msgstr "Eigene Kurve"
+
+msgid "custom curve"
+msgstr "Eigene Kurve"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "Eigene Kurve: Schatten (Fußpunkt)"
+
+msgid "Custom curve: shadows"
+msgstr "Eigene Kurve: Schatten"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "Verstärkt den Schattenkontrast (Fußpunkt) der eigenen Tonwertkurve."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "Eigene Kurve: Mitteltöne (Steigung)"
+
+msgid "Custom curve: midtones"
+msgstr "Eigene Kurve: Mitteltöne"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "Passt Helligkeit und Steigung der Mitteltöne auf der eigenen Tonwertkurve an."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "Eigene Kurve: Lichter (Schulter)"
+
+msgid "Custom curve: highlights"
+msgstr "Eigene Kurve: Lichter"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "Steuert, wie sanft helle Lichter auf der eigenen Tonwertkurve abrollen (Schulter)."
+
+msgid "Grading: saturation"
+msgstr "Farbkorrektur: Sättigung"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "Skaliert die Farbsättigung nach dem Tonemapping (1 = neutral)."
+
+msgid "Grading: contrast"
+msgstr "Farbkorrektur: Kontrast"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "Passt den S-Kurven-Kontrast um Mittelgrau nach dem Tonemapping an (1 = neutral)."
+
+msgid "Grading: shadows"
+msgstr "Farbkorrektur: Schatten"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "Hellt Schattentöne nach dem Tonemapping auf oder dunkelt sie ab (0 = neutral)."
+
+msgid "Grading: highlights"
+msgstr "Farbkorrektur: Lichter"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "Hellt helle Lichter nach dem Tonemapping auf oder dämpft sie (0 = neutral)."

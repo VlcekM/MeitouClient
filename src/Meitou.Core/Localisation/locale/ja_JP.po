@@ -17096,3 +17096,75 @@ msgstr "エラーのためランチャーを終了します: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windowsがランチャーのファイルをブロックしたため、ランチャーを終了します。スマート アプリ コントロールは署名のないプログラムを止めます。ランチャーを使うには、Windows セキュリティの「アプリとブラウザーの制御」でスマート アプリ コントロールをオフにしてください。Windowsのバージョンによっては、Windowsを再インストールしないと再び有効にできません。"
+
+msgid "Sun light strength (1 = game)"
+msgstr "太陽光の強さ（1 = ゲーム）"
+
+msgid "Sun light strength"
+msgstr "太陽光の強さ"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "地形・建物・キャラクター・水面に当たる直射日光の明るさを調整します。"
+
+msgid "Exposure (1 = game)"
+msgstr "露出（1 = ゲーム）"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "自動露出に加えて、トーンマップ前のシーン全体の明るさを調整します。"
+
+msgid "Custom curve"
+msgstr "カスタムカーブ"
+
+msgid "custom curve"
+msgstr "カスタムカーブ"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "カスタムカーブ：シャドウ（トウ）"
+
+msgid "Custom curve: shadows"
+msgstr "カスタムカーブ：シャドウ"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "カスタムトーンカーブの暗部コントラスト（トウ）の強さを調整します。"
+
+msgid "Custom curve: midtones (slope)"
+msgstr "カスタムカーブ：中間調（スロープ）"
+
+msgid "Custom curve: midtones"
+msgstr "カスタムカーブ：中間調"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "カスタムトーンカーブの中間調の明るさと傾き（スロープ）を調整します。"
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "カスタムカーブ：ハイライト（ショルダー）"
+
+msgid "Custom curve: highlights"
+msgstr "カスタムカーブ：ハイライト"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "カスタムトーンカーブで明るいハイライトがどれだけ滑らかに収まるか（ショルダー）を調整します。"
+
+msgid "Grading: saturation"
+msgstr "グレーディング：彩度"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "トーンマップ後の色の鮮やかさを調整します（1 = 標準）。"
+
+msgid "Grading: contrast"
+msgstr "グレーディング：コントラスト"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "トーンマップ後の中間グレーを中心としたS字コントラストを調整します（1 = 標準）。"
+
+msgid "Grading: shadows"
+msgstr "グレーディング：シャドウ"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "トーンマップ後の暗部を持ち上げたり暗くしたりします（0 = 標準）。"
+
+msgid "Grading: highlights"
+msgstr "グレーディング：ハイライト"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "トーンマップ後の明るいハイライトを持ち上げたり抑えたりします（0 = 標準）。"

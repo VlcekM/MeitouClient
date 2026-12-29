@@ -5420,17 +5420,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// Last frame's unjittered relative view-projection seen from this frame's eye (the eye's move put back in, in double).
     /// </summary>
-    Matrix4x4 PreviousRelative(bool havePreviousCamera)
-    {
-        var move = havePreviousCamera
-            ? new Vector3((float)((double)_motionEye.X - _previousMotionEye.X), (float)((double)_motionEye.Y - _previousMotionEye.Y),
-                (float)((double)_motionEye.Z - _previousMotionEye.Z))
-            : Vector3.Zero;
-        var previous = Matrix4x4.CreateTranslation(move) * (havePreviousCamera ? _previousRelativeUnjittered : _motionRelativeUnjittered);
-
-        (_previousRelativeUnjittered, _previousMotionEye) = (_motionRelativeUnjittered, _motionEye);
-        return previous;
-    }
+    Matrix4x4 PreviousRelative(bool havePreviousCamera) =>
+        MotionCamera.Step(_motionRelative, _motionRelativeUnjittered, _motionEye, ref _previousRelativeUnjittered, ref _previousMotionEye,
+            ref havePreviousCamera).PreviousRelative;
 
     /// <summary>
     /// The swaying grass's own motion over the camera motion, for the upscalers (<see cref="IWorldPostChain.ObjectMotion"/> binds the motion target,

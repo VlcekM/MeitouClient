@@ -278,6 +278,21 @@ struct MotionPush
 internal readonly record struct MotionCamera(Matrix4x4 Relative, Matrix4x4 PreviousRelative, Vector3 Eye)
 {
     /// <summary>
+    /// Advances a renderer's previous-frame relative camera state and returns the <see cref="MotionCamera"/> for this frame (exact double-precision
+    /// eye step so large world coordinates keep sub-pixel precision).
+    /// </summary>
+    public static MotionCamera Step(Matrix4x4 relative, Matrix4x4 relativeUnjittered, Vector3 eye, ref Matrix4x4 previousRelativeUnjittered,
+        ref Vector3 previousEye, ref bool havePrevious)
+    {
+        var move = havePrevious
+            ? new Vector3((float)((double)eye.X - previousEye.X), (float)((double)eye.Y - previousEye.Y), (float)((double)eye.Z - previousEye.Z))
+            : Vector3.Zero;
+        var previousRelative = Matrix4x4.CreateTranslation(move) * (havePrevious ? previousRelativeUnjittered : relativeUnjittered);
+        (previousRelativeUnjittered, previousEye, havePrevious) = (relativeUnjittered, eye, true);
+        return new MotionCamera(relative, previousRelative, eye);
+    }
+
+    /// <summary>
     /// UV motion for the half-float target, including the draws that overwrite the camera pass. A point on or behind the previous eye plane has
     /// no projection. Even a finite projection can overflow when stored as a half, feeding infinity to the upscaler.
     /// </summary>

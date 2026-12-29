@@ -12,11 +12,12 @@ namespace Meitou.Game.Rendering.Frame;
 public enum NormalSpace : byte
 {
     /// <summary>
-    /// DirectX green-down convention (vanilla Kenshi default).
+    /// DirectX green-down normal maps (Y- / magenta top on raised bumps; native to vanilla Kenshi's <c>character.hlsl</c> bodies).
     /// </summary>
     DirectX = 0,
     /// <summary>
-    /// OpenGL green-up convention (flips tangent-space Y when decoding).
+    /// OpenGL green-up normal maps (Y+ / green top on raised bumps; native to Kenshi's <c>objects.hlsl</c>, worn armour <c>skin.hlsl</c>,
+    /// and Kindrad's <c>character.hlsl</c>).
     /// </summary>
     OpenGl = 1,
 }
@@ -52,9 +53,27 @@ public readonly record struct PbrMaterialSpec(
     internal bool HasNormalOverride { get; init; }
 
     /// <summary>
-    /// Only MEWA bodies default to reversing the normal's green channel when the map stores RGB.
+    /// Whether this material needs the PBR shader path (channel unpacking or an explicit normal-space flip).
+    /// </summary>
+    internal bool HasShaderOverride => IsPbr || HasNormalOverride;
+
+    /// <summary>
+    /// Only MEWA bodies default to reversing the normal's green channel when the map stores RGB (matching Kindrad's <c>character.hlsl</c>).
     /// </summary>
     internal bool LegacyMewaNormals => !HasNormalOverride && Channels == PbrChannels.Mewa;
+
+    /// <summary>
+    /// Whether a shader must negate tangent-space normal Y (<c>tn.y = -tn.y</c>) relative to Meitou's native per-shader TBN baseline.
+    /// World objects (<c>Shaders.cs</c> / <c>objects.hlsl</c>) and worn skinned armour (<c>CharacterShaders</c> worn flag / <c>skin.hlsl</c>)
+    /// decode OpenGL green-up natively (so explicit <see cref="NormalSpace.DirectX"/> flips Y). Character bodies and heads
+    /// (<paramref name="bodyOrHead"/>, vanilla <c>character.hlsl</c>) decode DirectX green-down natively (so explicit
+    /// <see cref="NormalSpace.OpenGl"/> flips Y, and omitted MEWA flips unswizzled RGB maps to match Kindrad's <c>character.hlsl</c>).
+    /// </summary>
+    internal bool ShouldFlipNormalGreen(bool bodyOrHead = false, bool swizzled = false)
+    {
+        if (HasNormalOverride) return bodyOrHead ? Normals == NormalSpace.OpenGl : Normals == NormalSpace.DirectX;
+        return bodyOrHead && LegacyMewaNormals && !swizzled;
+    }
 
     /// <summary>
     /// Replace the decoder without losing independently configured material properties.
@@ -144,12 +163,12 @@ public static class PbrMaterialMode
     /// <summary>
     /// Whether any loaded world object, building, map feature, weapon or studio material uses PBR (gates <c>#define OBJ_PBR_MASKS</c>).
     /// </summary>
-    internal static bool AnyObjectPbr => Global || (s_globalManifest is { Channels.IsPbr: true }) || s_anyObjectPbr;
+    internal static bool AnyObjectPbr => Global || s_globalManifest is { Channels.IsPbr: true } or { Normals: not null } || s_anyObjectPbr;
 
     /// <summary>
     /// Whether any loaded character, worn armour, vest, weapon or icon material uses PBR (gates <c>#define CHAR_PBR_MASKS</c>).
     /// </summary>
-    internal static bool AnyCharacterPbr => Global || (s_globalManifest is { Channels.IsPbr: true }) || s_anyCharacterPbr;
+    internal static bool AnyCharacterPbr => Global || s_globalManifest is { Channels.IsPbr: true } or { Normals: not null } || s_anyCharacterPbr;
 
     /// <summary>
     /// Marks that object shaders must compile <c>OBJ_PBR_MASKS</c> (used by graphics studio modes before world shaders build).
@@ -205,7 +224,7 @@ public static class PbrMaterialMode
 
         if (db is null) return;
 
-        if (Global || s_globalManifest is { Channels.IsPbr: true })
+        if (Global || s_globalManifest is { Channels.IsPbr: true } or { Normals: not null })
         {
             s_anyObjectPbr = true;
             s_anyCharacterPbr = true;
@@ -220,7 +239,7 @@ public static class PbrMaterialMode
             bool objects = shared || record.Type == FcsRecordType.MapFeatures;
             bool characters = shared || record.Type is FcsRecordType.Race or FcsRecordType.Armour or FcsRecordType.Weapon or FcsRecordType.LimbReplacement;
             if ((!objects || s_anyObjectPbr) && (!characters || s_anyCharacterPbr)) continue;
-            if (!Resolve(record).IsPbr) continue;
+            if (!Resolve(record).HasShaderOverride) continue;
 
             s_anyObjectPbr |= objects;
             s_anyCharacterPbr |= characters;
@@ -254,7 +273,12 @@ public static class PbrMaterialMode
                 explicitFcs = true;
             }
 
-            normals = ParseNormalSpace(record.GetString("normal space")) ?? normals;
+            string? normalField = record.GetString("normal space");
+            if (normalField is not null && (normalField.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                || normalField.Equals("default", StringComparison.OrdinalIgnoreCase)))
+                normals = null;
+            else
+                normals = ParseNormalSpace(normalField) ?? normals;
             if (record.Floats.TryGetValue("emissive mult", out float value) && float.IsFinite(value)) multiplier = value;
         }
 

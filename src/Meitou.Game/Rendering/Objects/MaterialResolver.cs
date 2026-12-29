@@ -134,13 +134,27 @@ public sealed record SurfaceMaterial
     }
 
     /// <summary>
-    /// Whether to reverse tangent-space green when decoding the normal map.
+    /// Explicit tangent-space normal convention override (sets <see cref="PbrMaterialSpec.HasNormalOverride"/>).
+    /// </summary>
+    public Frame.NormalSpace NormalSpace
+    {
+        get => Pbr.Normals;
+        init => Pbr = Pbr with { Normals = value, HasNormalOverride = true };
+    }
+
+    /// <summary>
+    /// Legacy boolean view of <see cref="NormalSpace"/>: <c>true</c> for OpenGL green-up, <c>false</c> for DirectX green-down.
     /// </summary>
     public bool OpenGlNormals
     {
         get => Pbr.Normals == Frame.NormalSpace.OpenGl;
         init => Pbr = Pbr with { Normals = value ? Frame.NormalSpace.OpenGl : Frame.NormalSpace.DirectX, HasNormalOverride = true };
     }
+
+    /// <summary>
+    /// Whether the object shader must negate tangent-space normal Y relative to Kenshi's OpenGL green-up <c>objects.hlsl</c> baseline.
+    /// </summary>
+    internal bool FlipNormalGreen => Pbr.ShouldFlipNormalGreen();
 
     /// <summary>
     /// A see-through item's opacity map (MATERIAL_SPECS_CLOTHING <c>opacity map</c>, Meitou's own field: red 1 solid, 0 clear); null: none.

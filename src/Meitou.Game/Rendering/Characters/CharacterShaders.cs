@@ -108,14 +108,14 @@ static class CharacterShaders
     public const uint Glow = 1u << 31;
 
     /// <summary>
-    /// Head normal XY packing and tangent-space Y polarity in bits 6 and 7 of <see cref="CharacterMaterialRecord.VestCount"/>.
+    /// Head normal XY packing and tangent-space Y flip in bits 6 and 7 of <see cref="CharacterMaterialRecord.VestCount"/>.
     /// </summary>
-    public const uint HeadSwizzledBit = 1u << 6, HeadOpenGlNormalsBit = 1u << 7;
+    public const uint HeadSwizzledBit = 1u << 6, HeadFlipNormalGreenBit = 1u << 7;
 
     /// <summary>
-    /// Bit 17 of <see cref="CharacterMaterialRecord.VestCount"/> flipping tangent-space normal Y for explicit OpenGL-green-up PBR normal maps.
+    /// Bit 17 of <see cref="CharacterMaterialRecord.VestCount"/> negating tangent-space normal Y relative to Kenshi's native per-shader convention.
     /// </summary>
-    public const uint PbrOpenGlNormalsBit = 1u << 17;
+    public const uint PbrFlipNormalGreenBit = 1u << 17;
 
     /// <summary>
     /// Bit shift in <see cref="CharacterMaterialRecord.VestCount"/> (bits 18..20) recording whether vest layer 0..2 has a resident PBR mask map
@@ -987,8 +987,13 @@ static class CharacterShaders
                     #endif
                     if (flag(f, {{Emissive}}u) && flag(f, 2u)) eyeGlow = (1.0 - nm.a) * 3.2;
                 }
+                #ifdef CHAR_PBR_MASKS
+                sheen = isPbr ? 0.0 : m.diffuseChannel.x * (1.0 - metal);
+                wetCloth = m.diffuseChannel.x * (1.0 - metal);
+                #else
                 sheen = m.diffuseChannel.x * (1.0 - metal);
                 wetCloth = sheen;
+                #endif
             }
             if (flag(f, 1048576u))
             {
@@ -1119,7 +1124,7 @@ static class CharacterShaders
                 if (swizzled) { vec2 xy = vec2(nm.a, nm.g) * 2.0 - 1.0; tn = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))); }
                 else tn = nm.xyz * 2.0 - 1.0;
                 #ifdef CHAR_PBR_MASKS
-                if (flag(m.vestCount, onHead ? {{HeadOpenGlNormalsBit}}u : {{PbrOpenGlNormalsBit}}u)) tn.y = -tn.y;
+                if (flag(m.vestCount, onHead ? {{HeadFlipNormalGreenBit}}u : {{PbrFlipNormalGreenBit}}u)) tn.y = -tn.y;
                 #endif
                 n = normalize(t * tn.x + b * tn.y + n * tn.z);
             }

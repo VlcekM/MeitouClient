@@ -281,33 +281,21 @@ internal sealed class PartMaterial
     /// </summary>
     public float AlphaThreshold;
     /// <summary>
+    /// Resolved PBR specification for this part's primary UV region.
+    /// </summary>
+    public PbrMaterialSpec Pbr = PbrMaterialSpec.Default;
+    /// <summary>
+    /// Head UVs can use a different PBR specification from the body, including a vanilla head on a PBR race texture.
+    /// </summary>
+    public PbrMaterialSpec? HeadPbr;
+    /// <summary>
     /// PBR channel descriptor (<see cref="Frame.PbrChannels"/>) for this part.
     /// </summary>
-    public Frame.PbrChannels PbrChannels;
-    /// <summary>
-    /// Head UVs can use a different packing from the body, including a vanilla head on a PBR race texture.
-    /// </summary>
-    public Frame.PbrChannels? HeadPbrChannels;
-    /// <summary>
-    /// Emission intensity for the head's own layout.
-    /// </summary>
-    public float HeadEmissiveMult;
-    /// <summary>
-    /// Explicit green-up normal convention for the head.
-    /// </summary>
-    public bool HeadOpenGlNormals;
-    /// <summary>
-    /// Whether unswizzled normal maps follow the original MEWA convention, independently for the body and head.
-    /// </summary>
-    public bool LegacyMewaNormals, HeadLegacyMewaNormals;
-    /// <summary>
-    /// Explicit OpenGL green-up normal flip requested by manifest or FCS field.
-    /// </summary>
-    public bool OpenGlNormals;
+    public Frame.PbrChannels PbrChannels => Pbr.Channels;
     /// <summary>
     /// Emissive intensity multiplier when PBR emissive is active (default <see cref="Frame.PbrMaterialMode.DefaultRgbEmissiveMult"/>).
     /// </summary>
-    public float EmissiveMult = Frame.PbrMaterialMode.DefaultRgbEmissiveMult;
+    public float EmissiveMult => Pbr.EmissiveMult;
     /// <summary>
     /// Hair's attachment <c>specular</c>, or an item's gloss multiplier (an icon's material <c>specular mult</c>); 1 for the others.
     /// </summary>
@@ -3146,11 +3134,7 @@ internal sealed class CharacterContent : IDisposable
 
         BindPbr(m, body, bodyBorder);
         m.Swizzled = !body.Spec.IsPbr;
-        m.LegacyMewaNormals = body.Spec.LegacyMewaNormals;
-        m.HeadPbrChannels = head.Spec.Channels;
-        m.HeadEmissiveMult = head.Spec.EmissiveMult;
-        m.HeadOpenGlNormals = head.Spec.Normals == NormalSpace.OpenGl;
-        m.HeadLegacyMewaNormals = head.Spec.LegacyMewaNormals;
+        m.HeadPbr = head.Spec;
         m.Tex[CharacterShaders.SlotHeadOrm] = Texture(head.Mask, true);
         m.Tex[CharacterShaders.SlotHeadEmissive] = Texture(head.Emissive, true);
     }
@@ -3509,9 +3493,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     void BindPbr(PartMaterial m, PbrBinding binding, bool border)
     {
-        m.PbrChannels = binding.Spec.Channels;
-        m.OpenGlNormals = binding.Spec.Normals == NormalSpace.OpenGl;
-        m.EmissiveMult = binding.Spec.EmissiveMult;
+        m.Pbr = binding.Spec;
         m.Tex[CharacterShaders.SlotOrm] = Texture(binding.Mask, border);
         m.Tex[CharacterShaders.SlotEmissive] = Texture(binding.Emissive, border);
     }

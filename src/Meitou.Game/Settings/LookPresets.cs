@@ -361,7 +361,7 @@ sealed class LookPresets(SettingsMenu menu)
         if (WorldFrame.ChoiceSliders.Contains(label)) return "Choice";
 
         bool S(string prefix) => label.StartsWith(prefix, StringComparison.Ordinal);
-        if (S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine")
+        if (label == WorldFrame.SunStrengthSlider || S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine")
             || label == WorldFrame.GiBounceIntensitySlider || label == WorldFrame.GiBounceSaturationSlider)
             return "Light";
 
@@ -369,7 +369,8 @@ sealed class LookPresets(SettingsMenu menu)
             || label == WorldFrame.SunSizeSlider || WorldFrame.HighCloudSliders.Contains(label))
             return "Sky";
 
-        if (S("Tone map") || S("Hybrid") || S("Grading") || S("Night grading") || S("Adaptive exposure") || S("Bloom") || S("Depth of field") || S("Vignette")
+        if (label == WorldFrame.ExposureSlider || S("Tone map") || S("Hybrid") || S("Custom curve") || S("Grading") || S("Night grading")
+            || S("Adaptive exposure") || S("Bloom") || S("Depth of field") || S("Vignette")
             || S("Film grain") || S("Letterbox")) return "Colour";
 
         if (label.Contains("clarity", StringComparison.Ordinal) || label.Contains("see-through", StringComparison.Ordinal)

@@ -17894,3 +17894,75 @@ msgstr "启动器因错误必须关闭：{1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows 阻止了启动器的一个文件，因此启动器必须关闭。智能应用控制会阻止没有签名的程序。要使用启动器，请在“Windows 安全中心”的“应用和浏览器控制”中关闭智能应用控制。在某些 Windows 版本上，不重装 Windows 就无法重新开启它。"
+
+msgid "Sun light strength (1 = game)"
+msgstr "阳光强度（1 = 游戏）"
+
+msgid "Sun light strength"
+msgstr "阳光强度"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "缩放地形、建筑、角色和水面上的直射阳光亮度。"
+
+msgid "Exposure (1 = game)"
+msgstr "曝光（1 = 游戏）"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "在自动曝光基础上，缩放色调映射前的整体画面亮度。"
+
+msgid "Custom curve"
+msgstr "自定义曲线"
+
+msgid "custom curve"
+msgstr "自定义曲线"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "自定义曲线：暗部（趾部）"
+
+msgid "Custom curve: shadows"
+msgstr "自定义曲线：暗部"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "加深自定义色调曲线的暗部对比（趾部）。"
+
+msgid "Custom curve: midtones (slope)"
+msgstr "自定义曲线：中间调（斜率）"
+
+msgid "Custom curve: midtones"
+msgstr "自定义曲线：中间调"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "调整自定义色调曲线中间调的亮度与斜率。"
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "自定义曲线：高光（肩部）"
+
+msgid "Custom curve: highlights"
+msgstr "自定义曲线：高光"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "控制自定义色调曲线高光滚降（肩部）的柔和程度。"
+
+msgid "Grading: saturation"
+msgstr "调色：饱和度"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "缩放色调映射后的色彩饱和度（1 = 中性）。"
+
+msgid "Grading: contrast"
+msgstr "调色：对比度"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "调整色调映射后以中灰为中心的 S 曲线对比度（1 = 中性）。"
+
+msgid "Grading: shadows"
+msgstr "调色：暗部"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "在色调映射后提亮或压暗暗部（0 = 中性）。"
+
+msgid "Grading: highlights"
+msgstr "调色：高光"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "在色调映射后提亮或抑制高光（0 = 中性）。"

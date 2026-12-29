@@ -17112,3 +17112,75 @@ msgstr "Лаунчер закрывается из-за ошибки: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows заблокировала файл лаунчера, поэтому он закрывается. Интеллектуальное управление приложениями останавливает программы без подписи. Чтобы пользоваться лаунчером, отключите его в разделе «Управление приложениями и браузером» программы «Безопасность Windows». В некоторых версиях Windows его нельзя снова включить без переустановки Windows."
+
+msgid "Sun light strength (1 = game)"
+msgstr "Сила солнечного света (1 = игра)"
+
+msgid "Sun light strength"
+msgstr "Сила солнечного света"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "Масштабирует яркость прямого солнечного света на ландшафте, постройках, персонажах и воде."
+
+msgid "Exposure (1 = game)"
+msgstr "Экспозиция (1 = игра)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "Масштабирует общую яркость сцены до тональной компрессии поверх автоэкспозиции."
+
+msgid "Custom curve"
+msgstr "Своя кривая"
+
+msgid "custom curve"
+msgstr "своя кривая"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "Своя кривая: тени (нижний участок)"
+
+msgid "Custom curve: shadows"
+msgstr "Своя кривая: тени"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "Усиливает контраст в тенях (нижний участок) на пользовательской тоновой кривой."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "Своя кривая: полутона (наклон)"
+
+msgid "Custom curve: midtones"
+msgstr "Своя кривая: полутона"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "Настраивает яркость и наклон полутонов на пользовательской тоновой кривой."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "Своя кривая: света (плечо)"
+
+msgid "Custom curve: highlights"
+msgstr "Своя кривая: света"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "Задаёт, насколько мягко сглаживаются яркие света (плечо) на пользовательской тоновой кривой."
+
+msgid "Grading: saturation"
+msgstr "Цветокоррекция: насыщенность"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "Масштабирует насыщенность цветов после тональной компрессии (1 = без изменений)."
+
+msgid "Grading: contrast"
+msgstr "Цветокоррекция: контраст"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "Настраивает S-образный контраст вокруг среднего серого после тональной компрессии (1 = без изменений)."
+
+msgid "Grading: shadows"
+msgstr "Цветокоррекция: тени"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "Осветляет или затемняет тени после тональной компрессии (0 = без изменений)."
+
+msgid "Grading: highlights"
+msgstr "Цветокоррекция: света"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "Усиливает или приглушает яркие света после тональной компрессии (0 = без изменений)."

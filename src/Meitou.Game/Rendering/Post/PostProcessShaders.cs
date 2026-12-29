@@ -153,6 +153,42 @@ static class PostProcessShaders
         """;
 
     /// <summary>
+    /// Parametric filmic tone curve (<see cref="ToneMapOperator.Custom"/>) and tunable colour-grading curves (shadows, highlights, contrast),
+    /// shared by the world composite and the character preview resolve. Guards <c>pow</c> bases away from zero so Vulkan and Metal never emit NaN.
+    /// </summary>
+    internal const string CustomCurveAndGrade = """
+        // Parametric filmic curve: params = (toe [0..1], slope [0.05..4], shoulder [0..1]). Strictly monotonic on [0, inf), f(0) = 0, asymptote 1.
+        vec3 customCurve(vec3 c, vec3 params)
+        {
+            vec3 v = max(c, 0.0) * max(params.y, 0.05);
+            float p = 1.0 + clamp(params.x, 0.0, 1.0) * 0.9;
+            float sh = 0.25 + clamp(params.z, 0.0, 1.0) * 1.60;
+            vec3 vp = mix(vec3(0.0), pow(max(v, 1e-7), vec3(p)), step(vec3(1e-7), v));
+            return clamp(vp / max(vp + sh * pow(0.5, p), 1e-5), 0.0, 1.0);
+        }
+        // Smooth shadow / highlight lift curve: shadows and highlights in [-0.5, +0.5], exact identity at (0, 0), preserves 0 -> 0 and 1 -> 1.
+        vec3 gradeToneCurve(vec3 c, float shadows, float highlights, float top)
+        {
+            if (abs(shadows) < 1e-4 && abs(highlights) < 1e-4) return c;
+            vec3 t = clamp(c, 0.0, 1.0);
+            vec3 lo = mix(vec3(0.0), pow(max(t, 1e-7), vec3(exp2(-shadows))), step(vec3(1e-7), t));
+            vec3 hi = 1.0 - mix(vec3(0.0), pow(max(1.0 - t, 1e-7), vec3(exp2(highlights))), step(vec3(1e-7), 1.0 - t));
+            return clamp(mix(lo, hi, t) + max(c - 1.0, 0.0), 0.0, top);
+        }
+        // Mid-pivot symmetric power S-curve about 0.5: preserves 0 -> 0, 0.5 -> 0.5 and 1 -> 1, and stays strictly monotonic for any positive amount.
+        vec3 gradeContrast(vec3 c, float amount, float top)
+        {
+            if (abs(amount - 1.0) < 1e-4) return c;
+            vec3 t = clamp(c, 0.0, 1.0);
+            float a = max(amount, 0.05);
+            vec3 lo = 0.5 * mix(vec3(0.0), pow(max(2.0 * t, 1e-7), vec3(a)), step(vec3(1e-7), t));
+            vec3 hi = 1.0 - 0.5 * mix(vec3(0.0), pow(max(2.0 * (1.0 - t), 1e-7), vec3(a)), step(vec3(1e-7), 1.0 - t));
+            vec3 s = mix(lo, hi, step(vec3(0.5), t));
+            return clamp(s + max(c - 1.0, 0.0), 0.0, top);
+        }
+        """;
+
+    /// <summary>
     /// Screen-space ambient occlusion at half resolution, from depth alone (normals from depth differences). Alchemy-style: each of 12 spiral taps
     /// adds the cosine of the sample direction against the normal over its distance, ignoring samples further than twice the radius. Writes R =
     /// occlusion factor (1 = open), G = view depth for the blur. The occlusion is scaled by how much of the surface is still visible through the air
@@ -1411,16 +1447,18 @@ static class PostProcessShaders
     /// <summary>
     /// Exposure, occlusion, the game's clip at 1 (no tone curve) and dither: HDR scene in, display colour out.
     /// </summary>
-    public const string Composite = "#version 330 core\n" + Noise + "\n" + SoftShoulder + "\n" + AgX + """
+    public const string Composite = "#version 330 core\n" + Noise + "\n" + SoftShoulder + "\n" + AgX + "\n" + CustomCurveAndGrade + """
 
         in vec2 vUv;
         out vec4 fragColour;
         uniform sampler2D uScene, uAo, uAdapted;   // uAo: the occlusion, the characters' share taken off already (SsaoBlur)
         uniform float uExposure;
         uniform int uUseAo, uDither, uAuto, uTone, uGrade;
-        uniform float uToneMix;    // hybrid (uTone 3): 0 the clamp, 1 ACES; uTone 4 AgX
+        uniform float uToneMix;    // hybrid (uTone 3): 0 the clamp, 1 ACES; uTone 4 AgX; uTone 5 custom curve
+        uniform vec3 uToneCurve;   // custom tone curve (uTone 5): toe, slope, shoulder
         uniform float uHdrPeak;    // HDR output: the highlights' ceiling (over 1); 0 SDR
         uniform float uSaturation, uContrast;
+        uniform vec2 uGradeCurve;  // grading curve: shadow shift, highlight shift (-0.5..+0.5)
         uniform vec3 uBalance;     // a white balance on the scene before the tone map (PostOptions.Balance; 1, 1, 1 in play)
         uniform float uNight;      // Meitou night grading strength (the `nightgrade` switch): 0 off; needs the auto exposure's mean (uAuto)
         uniform vec2 uSceneSize;   // the scene's size when it is smaller than the picture (render scale without an upscaler), else 0: sampled with Catmull-Rom then
@@ -1500,20 +1538,14 @@ static class PostProcessShaders
             if (uHdrPeak > 1.0 && uTone == 2) return aces(c) * hdrGain(brightest);
             if (uHdrPeak > 1.0 && uTone == 3) return hybrid(c) * hdrGain(brightest);
             if (uHdrPeak > 1.0 && uTone == 4) return agx(c) * hdrGain(brightest);
+            if (uHdrPeak > 1.0 && uTone == 5) return customCurve(c, uToneCurve) * hdrGain(brightest);
             if (uHdrPeak > 1.0) return hdrShoulder(c);
             if (uTone == 1) return shoulder(c);
             if (uTone == 2) return aces(c);
             if (uTone == 3) return hybrid(c);
             if (uTone == 4) return agx(c);
+            if (uTone == 5) return customCurve(c, uToneCurve);
             return c;
-        }
-        // Mid-pivot contrast about 0.5 that preserves 0 -> 0 and 1 -> 1 (Hermite S-curve on [0, 1], continuous slope above 1): a linear
-        // (c - 0.5) * 1.05 + 0.5 subtracted 0.025 from black, clamping dark shadows and blood pools to 0.
-        vec3 gradeContrast(vec3 c, float amount, float top)
-        {
-            vec3 t = clamp(c, 0.0, 1.0), s = t * t * (3.0 - 2.0 * t);
-            float k = 2.0 * (amount - 1.0);
-            return clamp(mix(t, s, k) + max(c - 1.0, 0.0) * (1.0 - k), 0.0, top);
         }
 
         // Ours, not the game's (docs/render-post.md "Night grading"; the C# mirror is Meitou.Data.World.NightGrade, a test pins the constants): the scene
@@ -1589,6 +1621,7 @@ static class PostProcessShaders
             c = clamp(c, 0.0, top);   // Kenshi has no tone curve: values over 1 clip (docs/formats/post-processing.md)
             if (uGrade != 0)
             {
+                c = gradeToneCurve(c, uGradeCurve.x, uGradeCurve.y, top);
                 c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uSaturation);
                 c = gradeContrast(c, uContrast, top);
             }
