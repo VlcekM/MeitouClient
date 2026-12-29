@@ -110,6 +110,7 @@ public static class Defection
         var id = table.IdOf(slot);
 
         cold.Faction = faction;
+        world.GroundItems.OwnerMoved(cold);
         cold.RoadPreference = data.RoadPreferenceOf(faction);
         cold.SquadId = squad.Id;
         cold.Role = (int)(squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1);
@@ -183,6 +184,7 @@ public static class Defection
         Release(world, slot, cold);
 
         cold.Faction = faction;
+        world.GroundItems.OwnerMoved(cold);
         cold.RoadPreference = data.RoadPreferenceOf(faction);
         if (cold.Inventory is not { } kit) return;
 

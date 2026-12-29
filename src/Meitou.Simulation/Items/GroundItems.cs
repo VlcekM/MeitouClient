@@ -86,10 +86,16 @@ public sealed record GroundItem(int Id, ItemInstance Item, Vector3 Position, Qua
     public string? Slot { get; init; }
     /// <summary>
     /// The faction owning it (-1: none, or a <c>not real</c> faction): its saved <c>ownedby</c> owner's (<see cref="Saving.GroundItemSave"/>), its
-    /// slot's building's, or for an item dropped in play the one it was stolen from. Taking it is stealing for another faction (label red, pick-up
-    /// "Steal", the item marked stolen).
+    /// slot's building's, or for an item dropped in play the one it was stolen from (<see cref="StolenMark.Faction"/>: the robbed character's now;
+    /// so with <see cref="Owner"/>).
+    /// Taking it is stealing for another faction (label red, pick-up "Steal", the item marked stolen).
     /// </summary>
-    public int OwnedBy { get; init; } = -1;
+    public int OwnedBy { get => Slot is null && (Item.Mark.Robbed ?? Owner) is { } owner ? owner.Faction : field; init; } = -1;
+    /// <summary>
+    /// The character the save's <c>ownedby</c> names for an item with no stolen mark, once it is in the world
+    /// (<see cref="Saving.SavedPopulation.NoteOwner"/>); null: none known.
+    /// </summary>
+    internal CharacterCold? Owner { get; init; }
     /// <summary>
     /// The stump a severed limb fell from (null: none, e.g. any other item).
     /// </summary>
@@ -360,6 +366,33 @@ public sealed class GroundItems
     }
 
     /// <summary>
+    /// <paramref name="owner"/> changed faction: the loose items stolen from it, or its own in the save, are the new one's
+    /// (<see cref="GroundItem.OwnedBy"/>), so their labels are published again.
+    /// </summary>
+    internal void OwnerMoved(CharacterCold owner)
+    {
+        bool any = false;
+        for (int i = 0; i < _items.Count; i++)
+        {
+            if (!ReferenceEquals(_items[i].Item.Mark.Robbed ?? _items[i].Owner, owner)) continue;
+
+            MarkChunkDirty(i);
+            TouchZone(_items[i].Position);
+            any = true;
+        }
+        if (any) Revision++;
+    }
+
+    /// <summary>
+    /// Gives the loaded item <paramref name="id"/> the character that owns it (<see cref="GroundItem.Owner"/>); nothing when it was taken since.
+    /// </summary>
+    internal void SetOwner(int id, CharacterCold owner)
+    {
+        int k = _items.FindIndex(g => g.Id == id);
+        if (k >= 0) _items[k] = _items[k] with { Owner = owner };
+    }
+
+    /// <summary>
     /// Binds a lying item to a slot (a loaded save's item found in its slot): it takes the slot and owner, and a yaw-only one is laid flat again.
     /// </summary>
     public void Claim(int id, string slot, int owner)
@@ -398,7 +431,12 @@ public sealed class GroundItems
     /// keeps a loaded item's saved pose (docs/game/carry-loot.md "Dropped item placement"); a WEAPON, ARMOUR or CONTAINER saved turned about Y only
     /// was never placed (a save of an older Meitou wrote its drops so), so it is laid as a dropped one (<see cref="NeverPlaced"/>).
     /// </summary>
-    public void Load(ItemInstance item, Vector3 position, Quaternion rotation, int ownedBy = -1)
+    public void Load(ItemInstance item, Vector3 position, Quaternion rotation, int ownedBy = -1) => Lay(item, position, rotation, ownedBy);
+
+    /// <summary>
+    /// <see cref="Load"/>, with the id the item got.
+    /// </summary>
+    internal int Lay(ItemInstance item, Vector3 position, Quaternion rotation, int ownedBy)
     {
         var entry = new GroundItem(_nextId++, item, position, rotation)
         {
@@ -412,6 +450,7 @@ public sealed class GroundItems
         TouchZone(position);
 
         Revision++;
+        return entry.Id;
     }
 
     /// <summary>

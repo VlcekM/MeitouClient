@@ -511,6 +511,10 @@ public sealed class SavedPopulation
     /// (<see cref="ResolveOwners"/>).
     /// </summary>
     readonly List<(ItemInstance Item, Hand Owner, StolenMark Interim)> _owners = [];
+    /// <summary>
+    /// Loose items, by id, with no stolen mark whose <c>ownedby</c> names a character (<see cref="NoteOwner"/>).
+    /// </summary>
+    readonly List<(int Id, Hand Owner)> _groundOwners = [];
 
     /// <summary>
     /// Marks the items of a character just made that were stolen from another faction than <paramref name="holderFaction"/>: the faction of the
@@ -528,7 +532,35 @@ public sealed class SavedPopulation
             if (faction < 0 || faction == holderFaction) continue;
 
             item.Mark = StolenMark.OfFaction(faction);
-            if (owner is not null) lock (_owners) _owners.Add((item, h, item.Mark));
+            if (owner is null) continue;
+
+            item.PendingOwner = faction;
+            lock (_owners) _owners.Add((item, h, item.Mark));
+        }
+    }
+
+    /// <summary>
+    /// Notes the character of the save that the <c>ownedby</c> of the loose <paramref name="item"/> (<see cref="GroundItem.Id"/>
+    /// <paramref name="id"/>) names, for <see cref="ResolveOwners"/>: a stolen item's mark gets it, another item its
+    /// <see cref="GroundItem.Owner"/>.
+    /// </summary>
+    internal void NoteOwner(ItemInstance item, int id)
+    {
+        if (item.Saved is not { } r) return;
+
+        var h = Hand.Read(r, "ownedby");
+        if (h.Type != (int)FcsRecordType.Character || Handles.Character(h) is null) return;
+
+        lock (_owners)
+        {
+            if (item.Mark == StolenMark.None)
+            {
+                _groundOwners.Add((id, h));
+                return;
+            }
+
+            item.PendingOwner = item.StolenFrom;
+            _owners.Add((item, h, item.Mark));
         }
     }
 
@@ -544,17 +576,26 @@ public sealed class SavedPopulation
             {
                 if (o.Item.Mark != o.Interim) return true;
 
-                if (CharacterOf(o.Owner) is not { } id || !world.Characters.TryResolveNext(id, out int slot)
-                    || world.Characters.Cold(slot) is not { } cold)
-                {
-                    return false;
-                }
+                if (InWorld(world, o.Owner) is not var (id, cold)) return false;
 
-                (o.Item.Mark, o.Item.OwnerFromSave) = (StolenMark.Of(cold, id), true);
+                (o.Item.Mark, o.Item.OwnerFromSave, o.Item.PendingOwner) = (StolenMark.Of(cold, id), true, -1);
+                return true;
+            });
+            _groundOwners.RemoveAll(o =>
+            {
+                if (InWorld(world, o.Owner) is not var (_, cold)) return false;
+
+                world.GroundItems.SetOwner(o.Id, cold);
                 return true;
             });
         }
     }
+
+    /// <summary>
+    /// The character of the save <paramref name="h"/> names, once it is in the world.
+    /// </summary>
+    (CharacterId Id, CharacterCold Cold)? InWorld(World world, Hand h) =>
+        CharacterOf(h) is { } id && world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } cold ? (id, cold) : null;
 
     /// <summary>
     /// Lines for the host's log (each platoon made, characters left out); taken by <see cref="TakeLog"/>.

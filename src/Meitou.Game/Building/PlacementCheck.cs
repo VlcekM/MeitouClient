@@ -206,11 +206,10 @@ public sealed class PlacementServices
     public Func<Vector3, Vector3, float, (Vector3 Position, GhostFloor Floor)?> FloorAlong { get; init; } = (_, _, _) => null;
 
     /// <summary>
-    /// The view-independent floor index of a building (<paramref name="building"/>) under <paramref name="at"/>, or null when it has no interior
-    /// volume (<see cref="InteriorVolume.FloorAt"/>). Used by <see cref="BuildMode"/> when snapping onto an upper-floor node regardless of the
-    /// currently viewed floor.
+    /// Always null, kept for built mods: a building snapped to a node takes the node's own floor (<see cref="SnapTarget.Floor"/>).
     /// </summary>
     public Func<string, Vector3, int?> SnapNodeFloorAt { get; init; } = (_, _) => null;
+
     /// <summary>
     /// Whether another player's faction owns the building a ghost stands in or on, by its site id or level building key (its bought town houses, its
     /// sites): no ghost may stand there, whatever the building's own owner allows (Meitou, multiplayer).

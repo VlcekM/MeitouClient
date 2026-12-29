@@ -43,13 +43,14 @@ public static class Repertoire
 
     /// <summary>
     /// Whether the character can plan its way out of a bed (<b>Verified</b>, docs/game/ai-tasks.md "Animals in beds"): a character missing a leg
-    /// cannot leave a bed on its own (#3692). Otherwise the human (1) and crippled (0x40) repertoires can leave via rows 116, 208 and 257; with
+    /// stays in it (#3692) unless its player ordered it to do something (<see cref="Ordered"/>, #4313: alone in the squad it was stuck for
+    /// good). Otherwise the human (1) and crippled (0x40) repertoires can leave via rows 116, 208 and 257; with
     /// <see cref="World.AnimalBedFix"/> an animal can leave when in trouble (<see cref="AnimalInTrouble"/>), and a player's also on an order or once
     /// its wounds have healed (#3724, <see cref="MayGetUp"/>); until then its jobs leave it in the bed it was laid in (#3844).
     /// </summary>
     public static bool CanLeaveBed(World world, CharacterCold cold)
     {
-        if (cold.Medical is { MissingLeg: true }) return false;
+        if (cold.Medical is { MissingLeg: true } && !Ordered(cold)) return false;
 
         int repertoire = Of(world, cold);
         if ((repertoire & (Human | Crippled)) != 0) return true;
@@ -58,15 +59,21 @@ public static class Repertoire
     }
 
     /// <summary>
-    /// With <see cref="World.AnimalBedFix"/>: whether a player's animal gets out of a bed for what it is told to do: it has an order in its
-    /// queue (one just starting too, which <see cref="PlayerOrders.Holds"/> does not count until its task runs), or nothing keeps it there: it is
-    /// no longer <see cref="Wounded"/> and no bed rest filter keeps it (<see cref="Locks.IBedRestFilter"/>, a mod's own reason such as tiredness).
-    /// A pure read.
+    /// Whether a player's character has an order in its queue that is not to lie in the bed it lies in; one just starting counts too, which
+    /// <see cref="PlayerOrders.Holds"/> does not count until its task runs. A pure read.
+    /// </summary>
+    static bool Ordered(CharacterCold cold) =>
+        DecisionSystem.Decides(cold) && cold.OrderQueue.Front is { } order && !(order.Row == TaskType.UseBed && order.Site == cold.InWhat);
+
+    /// <summary>
+    /// With <see cref="World.AnimalBedFix"/>: whether a player's animal gets out of a bed for what it is told to do: it has an order
+    /// (<see cref="Ordered"/>), or nothing keeps it there: it is no longer <see cref="Wounded"/> and no bed rest filter keeps it
+    /// (<see cref="Locks.IBedRestFilter"/>, a mod's own reason such as tiredness). A pure read.
     /// </summary>
     static bool MayGetUp(World world, CharacterCold cold)
     {
         if (!DecisionSystem.Decides(cold)) return false;
-        if (cold.OrderQueue.Front is not null) return true;
+        if (Ordered(cold)) return true;
 
         return !world.BedRestFilters.Keeps(world, cold, Wounded(world, cold));
     }
@@ -101,9 +108,9 @@ public static class Repertoire
 
     /// <summary>
     /// A character lying in a bed (awake or not) that cannot plan its way out of it: an animal (without <see cref="World.AnimalBedFix"/>, or out of
-    /// danger and an NPC's or a wounded one with no order) or a character with a missing leg (#3692). It starts no task but the rows that
-    /// need no leaving the bed (<see cref="TaskType.Idle"/> and <see cref="TaskType.Aoeu"/> Waking up), fights nobody and goes nowhere until someone
-    /// lifts it out.
+    /// danger and an NPC's or a wounded one with no order) or a character with a missing leg and no order (#3692). It starts no task but the rows
+    /// that need no leaving the bed (<see cref="TaskType.Idle"/> and <see cref="TaskType.Aoeu"/> Waking up), fights nobody and goes nowhere until
+    /// someone lifts it out.
     /// </summary>
     public static bool StuckInBed(World world, CharacterCold cold) => cold.InSomething == Locks.HeldState.Bed && !CanLeaveBed(world, cold);
 

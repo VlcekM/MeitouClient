@@ -338,6 +338,16 @@ public sealed class ItemInstance
     /// </summary>
     internal bool OwnerFromSave { get; set; }
     /// <summary>
+    /// The faction of the robbed character the <c>ownedby</c> of <see cref="Saved"/> names, while that character is not in the world
+    /// (<see cref="Saving.SavedPopulation"/>; -1: none). A save keeps that handle as long as <see cref="Mark"/> is that faction's
+    /// (<see cref="OwnerReplaced"/>). Not hashed.
+    /// </summary>
+    internal int PendingOwner { get; set; } = -1;
+    /// <summary>
+    /// Whether the handle <see cref="PendingOwner"/> stands for no longer is the item's: its mark was cleared, as by a storage, or is another one.
+    /// </summary>
+    internal bool OwnerReplaced => PendingOwner >= 0 && Mark != StolenMark.OfFaction(PendingOwner);
+    /// <summary>
     /// One of its owner's CHARACTER / ANIMAL_CHARACTER <c>death items</c> (the save's <c>death</c>, docs/game/animals.md "Death items"): a live
     /// owner's own food search skips it, taking it from a live owner that is down butchers the owner, and it stops being one when it leaves the
     /// owner's inventory. Its stack does not merge with ordinary units.
@@ -475,6 +485,17 @@ public readonly record struct StolenMark(int Faction, CharacterId Owner, int Squ
     /// Not stolen.
     /// </summary>
     public static readonly StolenMark None = new(-1, CharacterId.None, -1);
+
+    /// <summary>
+    /// The faction given when the mark was made (used while <see cref="Robbed"/> is null).
+    /// </summary>
+    readonly int _faction = Faction;
+
+    /// <summary>
+    /// The faction the item was stolen from: the robbed character's now, so its things are no longer stolen for the player's squad once it joins
+    /// (<c>FUN_14079e550</c> asks the owner character for its faction, <b>Verified</b>), else the one the mark was made with (-1: not stolen).
+    /// </summary>
+    public int Faction { get => Robbed is { } r ? r.Faction : _faction; init => _faction = value; }
 
     /// <summary>
     /// The robbed character's id given when the mark was made (used while <see cref="Robbed"/> is null).

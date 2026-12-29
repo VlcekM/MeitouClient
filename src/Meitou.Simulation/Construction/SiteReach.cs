@@ -50,8 +50,7 @@ public static class SiteReach
 
     /// <summary>
     /// Whether the worker is at the site's height: a height difference below <see cref="HeightLimit"/> stands for "the same floor, or close enough"
-    /// where Meitou knows no floor (the original passes the same floor whatever the difference; builders pass outdoors first,
-    /// <c>ConstructionSystem.OnSiteFloor</c>).
+    /// where Meitou knows no floor (the original passes the same floor whatever the difference: <see cref="SameFloorOutdoors"/>).
     /// </summary>
     public static bool AtHeight(in CharacterHot n, BuildSite site, bool door) => AtHeight(n, site, site.Position.Y, door);
 
@@ -71,6 +70,23 @@ public static class SiteReach
     /// A floor-0 site outside any building (no parent, or snapped to a building's outside): an outdoor worker is on its floor whatever the height.
     /// </summary>
     internal static bool OutdoorGround(BuildSite site) => (site.Parent is null || site.Outside) && site.Floor == 0;
+
+    /// <summary>
+    /// <see cref="OutdoorGround"/> for a site that may be a town's, which has no parent even in a house: the room at its place is looked up too (just
+    /// over its origin, which can lie a hair under the floor).
+    /// </summary>
+    internal static bool OutdoorSite(World world, BuildSite site) =>
+        OutdoorGround(site) && world.Sight.PlaceAt(site.Position with { Y = site.Position.Y + RoomFloorTolerance }) < 0;
+
+    /// <summary>
+    /// The same-floor half of <c>AI::isWithinChoppingRange</c>, which passes whatever the height, as far as Meitou knows floors: a worker outdoors
+    /// (floor 0) at an outdoor ground site (<see cref="OutdoorGround"/>). A building's origin can lie far under or over the ground it is worked from
+    /// (#1255, #1246, #4289). A town's machine, seat or workplace has no parent even in a house: its caller tests the room too
+    /// (<see cref="OutdoorSite"/>).
+    /// <paramref name="slot"/> is negative where the caller knows none; the worker's place is then looked up.
+    /// </summary>
+    internal static bool SameFloorOutdoors(World world, int slot, in CharacterHot n, BuildSite site) =>
+        OutdoorGround(site) && (slot < 0 ? world.Sight.PlaceAt(n.Position) < 0 : world.Sight.Outdoors(slot));
 
     /// <summary>
     /// How far from a point its walkable face is looked for (<see cref="IWalkability.InteriorNear"/>; engine choice: a worker or a use node stands
@@ -192,6 +208,22 @@ public static class SiteReach
             return new Vector3(at.X, y, at.Z);
 
         return NearestOnFloor(walk, edge, site, floorY, heightLimit, reach, from, inRoom);
+    }
+
+    /// <summary>
+    /// <see cref="SpotOnFloor"/> on the site's floor (<paramref name="floorY"/>). With none, an <paramref name="outdoors"/> ground site's
+    /// (<see cref="OutdoorGround"/>, <see cref="OutdoorSite"/>) on the surface under it, whose outdoor worker is on its floor at any height; else the site's position. A
+    /// Searchlight on a gate's top, 90 over the ground, was walked to at its own height, which no path reaches, so the walk was impossible at once
+    /// and the Engineer put its fetched materials back, again and again (#2200, docs/game/buildings-production.md "Work distance").
+    /// </summary>
+    internal static Vector3 SpotOrGround(IWalkability walk, Func<BuildSite, Vector2, float?>? edge, BuildSite site, float floorY,
+        float heightLimit, float reach, Vector3 from, Func<Vector3, bool>? inRoom, bool outdoors)
+    {
+        var at = site.Position;
+        if (SpotOnFloor(walk, edge, site, floorY, heightLimit, reach, from, inRoom) is { } onFloor) return onFloor;
+        if (!outdoors) return at;
+
+        return SpotOnFloor(walk, edge, site, walk.GroundHeight(at.X, at.Z, at.Y), heightLimit, reach, from, inRoom) ?? at;
     }
 
     /// <summary>

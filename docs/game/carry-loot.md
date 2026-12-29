@@ -236,10 +236,11 @@ Taking a fitted prosthetic leaves a stump and keeps its damage, wear and stun on
 ## Stolen ownership
 
 **Observed** item+0x140=from-owner, +0x160=current holder. Backpack uses its owning character's
-faction. Same faction/lawless holder (faction `fundamental type` 8 or `not real`) is not stolen (**Verified**, `FUN_14079e550`; it is tested before the state checks, whatever the strictness); strict1 can use set/nonmatching original-owner
+faction. Same faction/lawless holder (faction `fundamental type` 8 or `not real`) is not stolen (**Verified**, `FUN_14079e550`; it is tested before the state checks, whatever the strictness). Both factions are asked of the owners at that moment, so
+the goods taken from someone stop being stolen for the squad once that character joins it (**Verified**, the same routine; Meitou `StolenMark.Faction`, `GroundItem.OwnedBy`); strict1 can use set/nonmatching original-owner
 handle even if unresolved, strict0 also requires resolution. Dropping ownerless items can set
 dropper as owner. The save's `ownedby` is item+0x140 (**Observed**, `Item` vfunc 75/76); preserve handles, not a boolean only. A mark naming only a faction (a loose item of a building
-nobody lives in) or a robbed character the save does not hold has no handle; Meitou keeps the faction in `meitou stolen from` ([save.md](../formats/save.md#zone-files)). On load a storage's, machine's or container's saved items are marked for that holder as a character's carried ones are: the player's machines at once, a town machine or container when its building registers (`SaveLoader`, `HookTownMachines`, `HookContainerOwners`); an untouched one is still not written back.
+nobody lives in) or a robbed character the save does not hold has no handle; Meitou keeps the faction in `meitou stolen from` ([save.md](../formats/save.md#zone-files)). On load a storage's, machine's or container's saved items are marked for that holder as a character's carried ones are: the player's machines at once, a town machine or container when its building registers (`SaveLoader`, `HookTownMachines`, `HookContainerOwners`); an untouched one is still not written back. While the robbed character is not in the world, the item keeps its handle only as long as its mark is that character's (`ItemInstance.OwnerReplaced`), so a mark a storage cleared stays cleared. A loose item with no mark whose `ownedby` names a character is that character's faction's (`GroundItem.Owner`).
 
 A take from the inventory window (right click `RClickAutoTrade` `FUN_140713d20`, drag `FUN_140715560`) books its Theft/Looting, rolls
 `ImStealingDoYouNotice` and marks an ownerless item (`Item::notifyTheftFrom`, vfunc 0x348: owner = the source, unless the source window is the

@@ -392,19 +392,59 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// A floor point (<see cref="IWalkability.FloorNear"/>) at most <paramref name="rise"/> above <paramref name="at"/> and <paramref name="drop"/>
-    /// below it, asked at its height and then lower, so the highest such floor wins; <paramref name="at"/> itself when there is none.
+    /// below it, asked at its height and then lower, so the highest such floor wins; <paramref name="at"/> itself when there is none. For one in a
+    /// room (<see cref="RoomRound"/>), a floor point outside it is taken only when the search finds none in it (engine choice, #4272: the ground
+    /// outside was nearer to a shelf at the wall than the room's floor, so the character ran out and took the item through the wall).
     /// </summary>
     static Vector3 FloorWithin(World world, Vector3 at, float rise, float drop)
     {
         const float slack = FloorSlack;
+        int room = RoomRound(world, at);
+        Vector3? outside = null;
         for (float lower = 0; lower <= slack; lower += slack / 2)
         {
             if (world.Walkability.FloorNear(at.X, at.Z, at.Y - lower, slack) is not { } floor) continue;
-            if (floor.Y <= at.Y + rise && floor.Y >= at.Y - drop) return floor;
+
+            bool inRange = floor.Y <= at.Y + rise && floor.Y >= at.Y - drop;
+            if (room < 0 || InRoom(world, room, floor))
+            {
+                if (inRange) return floor;
+                continue;
+            }
+
+            if (inRange) outside ??= floor;
+            if (FloorInRoom(world, room, at, lower, rise, drop) is { } inside) return inside;
         }
 
-        return at;
+        return outside ?? at;
     }
+
+    /// <summary>
+    /// The search of <see cref="FloorWithin"/> at <paramref name="lower"/> below <paramref name="at"/> for points in <paramref name="room"/> only;
+    /// null when there is none. Apart, as its test allocates: only a point at a wall needs it.
+    /// </summary>
+    static Vector3? FloorInRoom(World world, int room, Vector3 at, float lower, float rise, float drop) =>
+        FloorRings.First(world.Walkability, at with { Y = at.Y - lower }, FloorSlack, IWalkability.FloorSearch,
+            floor => floor.Y <= at.Y + rise && floor.Y >= at.Y - drop && InRoom(world, room, floor));
+
+    /// <summary>
+    /// The room (<see cref="Perception.SightMap.PlaceAt"/>) a point is in; for one lying over the surface under it, on furniture, also a room within
+    /// <see cref="Locks.FixtureRegistry.StoreRoomMargin"/>, as a shelf at the wall reaches out of its room's volume (#4272); -1 for none.
+    /// </summary>
+    static int RoomRound(World world, Vector3 at)
+    {
+        var over = at with { Y = at.Y + Construction.SiteReach.RoomFloorTolerance };
+        if (world.Sight.PlaceAt(over) is >= 0 and var room) return room;
+
+        bool lies = at.Y - world.Walkability.GroundHeight(at.X, at.Z, at.Y) <= Construction.SiteReach.RoomFloorTolerance;
+        return lies ? -1 : world.Sight.RoomNear(over, Locks.FixtureRegistry.StoreRoomMargin);
+    }
+
+    /// <summary>
+    /// Whether a floor point is in <paramref name="room"/> (looked for just over it: a floor can lie a hair under its room's volume).
+    /// </summary>
+    static bool InRoom(World world, int room, Vector3 floor) =>
+        world.Sight.NearRoom(room, floor with { Y = floor.Y + Construction.SiteReach.RoomFloorTolerance }, 0);
 
     /// <summary>
     /// Sends a character to a point at a speed mode (serial phases only). A path it is following is kept until the new one

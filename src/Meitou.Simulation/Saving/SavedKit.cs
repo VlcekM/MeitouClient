@@ -323,13 +323,31 @@ public static class SavedKit
             Rotated = i.Rotated,
             Lock = i.Lock is { } l ? new SaveItemLock(l.Level, l.EffectivelyLocked, l.Broken, l.Hardness) : null,
             Contents = i.Contents is { } bag ? FromInventory(bag) : null,
-            OwnedBy = (ComparingUnchanged ? i.Mark.KnowsOwner != i.OwnerFromSave : i.Mark.KnowsOwner || i.OwnerFromSave) ? Hand.Null : null,
-            StolenFrom = (uint)i.StolenFrom < (uint)(Factions?.Count ?? 0) ? Factions![i.StolenFrom].Id : null,
+            OwnedBy = i.OwnerReplaced || (ComparingUnchanged ? i.Mark.KnowsOwner != i.OwnerFromSave : i.Mark.KnowsOwner || i.OwnerFromSave)
+                ? Hand.Null
+                : null,
+            StolenFrom = StolenFromId(i),
         };
         if (!ComparingUnchanged && i.Mark.KnowsOwner) OwnerNotes?.Add((saved, i.Mark));
 
         return saved;
     }
+
+    /// <summary>
+    /// Whether the stolen mark of <paramref name="i"/> is still the one its record <paramref name="saved"/> holds (true while no
+    /// <see cref="Factions"/> name it).
+    /// </summary>
+    internal static bool MarkAsSaved(ItemInstance i, FcsRecord saved)
+    {
+        if (i.OwnerReplaced || i.Mark.KnowsOwner != i.OwnerFromSave) return false;
+        return Factions is null || (saved.Strings.GetValueOrDefault(SaveItem.StolenFromKey) ?? "") == (StolenFromId(i) ?? "");
+    }
+
+    /// <summary>
+    /// The id of the faction <paramref name="i"/> was stolen from (<see cref="SaveItem.StolenFrom"/>); null for none, or while no
+    /// <see cref="Factions"/> name it.
+    /// </summary>
+    static string? StolenFromId(ItemInstance i) => (uint)i.StolenFrom < (uint)(Factions?.Count ?? 0) ? Factions![i.StolenFrom].Id : null;
 
     /// <summary>
     /// The faction a saved item's <see cref="SaveItem.StolenFromKey"/> names (-1: none, or not in the data).

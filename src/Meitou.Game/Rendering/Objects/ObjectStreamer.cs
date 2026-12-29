@@ -88,6 +88,11 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         public float Limit = float.MaxValue;
 
         /// <summary>
+        /// <see cref="Limit"/> in multiples of <see cref="PartReach"/> (1, a turret's half), <see cref="float.MaxValue"/>: no part distance.
+        /// </summary>
+        public float PartShare = float.MaxValue;
+
+        /// <summary>
         /// A map feature drawn with the terrain material.
         /// </summary>
         public bool TerrainMode;
@@ -874,6 +879,42 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
             Stand = stand };
         zone.Unresolved.Add(inst);
         return inst;
+    }
+
+    #endregion
+
+    #region Part distances
+
+    /// <summary>
+    /// How far small building parts are drawn: what every <see cref="Instance.Limit"/> was worked out with.
+    /// </summary>
+    public float PartReach { get; private set; } = ObjectRanges.ObjectsViewRange;
+
+    /// <summary>
+    /// Works out the instance's <see cref="Instance.Limit"/> from its <see cref="Instance.PartShare"/>.
+    /// </summary>
+    public void SetLimit(Instance inst) => inst.Limit = Math.Min(inst.PartShare * PartReach, float.MaxValue);
+
+    /// <summary>
+    /// Changes <see cref="PartReach"/>: the instances' limits are worked out again, the parked ones' too, so a longer reach brings them back. Nothing
+    /// while it stays the same; it changes with the settings and the VRAM guard's steps.
+    /// </summary>
+    public void SetPartReach(float reach)
+    {
+        if (reach == PartReach) return;
+
+        PartReach = reach;
+        foreach (var zone in _zones.Values)
+        {
+            foreach (var inst in zone.Real) SetLimit(inst);
+            zone.ParkedLimit = 0;
+            foreach (var inst in zone.Parked)
+                if (!inst.Stand) zone.ParkedLimit = Math.Max(zone.ParkedLimit, inst.Limit);
+            zone.ParkedEpoch = -1;
+        }
+        if (LandmarkZone is { } landmarks)
+            foreach (var inst in landmarks.Real) SetLimit(inst);
+        foreach (var inst in Loose.Real) SetLimit(inst);
     }
 
     #endregion
