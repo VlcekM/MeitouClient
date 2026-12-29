@@ -967,12 +967,19 @@ public sealed class InputBindings
     }
 
     /// <summary>
+    /// Whether a saved config holds (nearly) every action: a file written before <see cref="ToDictionary"/> kept only changes, so its entries equal to
+    /// the engine's defaults are not choices.
+    /// </summary>
+    internal static bool IsLegacyBindingList(IReadOnlyDictionary<string, string> saved) =>
+        saved.Count >= Enum.GetValues<InputAction>().Length * 3 / 4;
+
+    /// <summary>
     /// Applies a saved config's bindings (<see cref="Apply"/>). A config holding (nearly) every action was written before
     /// <see cref="ToDictionary"/> kept only changes: its entries equal to the engine's defaults are skipped, so they do not hide <c>controls.cfg</c>.
     /// </summary>
     public IReadOnlyList<string> ApplySaved(IReadOnlyDictionary<string, string> saved)
     {
-        if (saved.Count < Enum.GetValues<InputAction>().Length * 3 / 4) return Apply(saved);
+        if (!IsLegacyBindingList(saved)) return Apply(saved);
 
         var engine = new InputBindings().ToStrings();
         var changed = saved
