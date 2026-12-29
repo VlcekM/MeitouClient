@@ -37,6 +37,12 @@ public static class ContainerAccess
     public const float ContainerFloorSlack = 20;
 
     /// <summary>
+    /// How far a container may be above the floor it is worked from: one that stands on other furniture, a safe on a storage chest (#4383). Engine
+    /// choice: more than a chest's height, less than a storey's (about 66 and more), so nobody reaches one on the floor above (#1729).
+    /// </summary>
+    const float StackedHeight = 45;
+
+    /// <summary>
     /// How far (X/Z) a character may be from a container it puts into or takes from: the original's limit for an item moved out of a character's
     /// inventory (60; out of a building's, its bounds radius + 40, which a chest's is close to; docs/game/economy.md "Trading range").
     /// </summary>
@@ -386,10 +392,12 @@ public static class ContainerAccess
     }
 
     /// <summary>
-    /// Whether two points are within <see cref="ContainerFloorSlack"/> of each other in height: a character at <paramref name="a"/> is on the floor
-    /// of a container at <paramref name="b"/>, for opening it and for working its lock (<c>LockSystem.AtWorkSpot</c>).
+    /// Whether a character at <paramref name="at"/> is on the floor of a container at <paramref name="box"/>, for opening it and for working its lock
+    /// (<c>LockSystem.AtWorkSpot</c>): at most <see cref="ContainerFloorSlack"/> above its origin and <see cref="StackedHeight"/> below. Engine
+    /// stand-in for the original's same floor number, which passes whatever the height (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>,
+    /// <b>Verified</b>).
     /// </summary>
-    internal static bool SameFloor(Vector3 a, Vector3 b) => MathF.Abs(a.Y - b.Y) <= ContainerFloorSlack;
+    internal static bool SameFloor(Vector3 at, Vector3 box) => at.Y - box.Y <= ContainerFloorSlack && box.Y - at.Y <= StackedHeight;
 
     /// <summary>
     /// The container Take/Put address by <paramref name="site"/> (a fixture id) and the character, when it is open and the character is in reach
