@@ -285,8 +285,8 @@ public static class ContainerAccess
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> at <paramref name="at"/> reaches container <paramref name="site"/> at <paramref name="point"/>:
-    /// within <see cref="ContainerReach"/> on its floor (of its position, or of its walk spot from inside its room: <see cref="AtWalkSpot"/>), or
-    /// where the mod that has it lets it reach (<see cref="IContainerSource.Reaches"/>); a machine where its operators reach it
+    /// on its floor, within <see cref="ContainerReach"/> of its position or in use range of its use node (<see cref="AtUseNode"/>), or where the mod
+    /// that has it lets it reach (<see cref="IContainerSource.Reaches"/>); a machine where its operators reach it
     /// (<see cref="Production.ProductionSystem.AtInventory"/>, the original's <c>isAtLocation</c> at a building).
     /// </summary>
     static bool InReach(World world, int slot, string? site, Vector3 at, Vector3 point)
@@ -295,14 +295,30 @@ public static class ContainerAccess
         if (site is not null && ContainerSources.Reaches(world, slot, site)) return true;
         if (!SameFloor(at, point)) return false;
 
-        return Vector2.Distance(Flat(at), Flat(point)) <= ContainerReach || AtWalkSpot(world, site, at);
+        float gap = Vector2.Distance(Flat(at), Flat(point));
+        return gap <= ContainerReach || gap <= TradingRange && AtUseNode(world, site, world.Characters.Next[slot]);
+    }
+
+    /// <summary>
+    /// Whether the character <paramref name="n"/>, in the room of container <paramref name="site"/>
+    /// (<see cref="Locks.FixtureRegistry.InStoreRoom"/>), is in its use range of its use node nearest the character, doubled once it has stopped, as
+    /// at a machine: the original's <c>AI::isWithinChoppingRange</c> measures to <c>getPositionMarker</c>, whatever stands on the node
+    /// (docs/game/buildings-production.md "Work distance"). A basket with other furniture over all its nodes is opened from beside that furniture
+    /// (#4406).
+    /// </summary>
+    static bool AtUseNode(World world, string? site, in CharacterHot n)
+    {
+        if (site is null || world.Fixtures.Find(site) is not { } box || world.SystemOf<Population.PopulationSystem>()?.Data is not { } data)
+            return false;
+        if (Locks.FixtureRegistry.NodeNear(data.Db, box, n.Position, static node => node) is not { } marker) return false;
+
+        return Construction.SiteReach.Within(n, Vector2.Distance(Flat(n.Position), Flat(marker)), MathF.Max(box.UseRange, ContainerReach))
+            && Locks.FixtureRegistry.InStoreRoom(world, box, n.Position);
     }
 
     /// <summary>
     /// Whether <paramref name="at"/> lies within <see cref="ContainerReach"/> of the container's walk spot nearest it, inside its room
-    /// (<see cref="Locks.FixtureRegistry.InStoreRoom"/>): the original's <c>AI::isWithinChoppingRange</c> measures to <c>getPositionMarker</c>, the
-    /// nearest use node (docs/game/buildings-production.md "Work distance"). A large storage's nodes lie 22 to 30 from its position, so a walk to
-    /// one never reached it (#2912).
+    /// (<see cref="Locks.FixtureRegistry.InStoreRoom"/>). A large storage's nodes lie 22 to 30 from its position (#2912).
     /// </summary>
     static bool AtWalkSpot(World world, string? site, Vector3 at) =>
         WalkSpot(world, site, at) is { } spot && world.Fixtures.Find(site!) is { } box && Locks.FixtureRegistry.InStoreRoom(world, box, at)
