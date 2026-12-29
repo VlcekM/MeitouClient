@@ -365,6 +365,11 @@ public sealed unsafe class WorldTextureCache : IDisposable
     long _lastPump;
 
     /// <summary>
+    /// Optional millisecond clock override for unit tests; null reads <see cref="Environment.TickCount64"/>.
+    /// </summary>
+    internal Func<long>? Clock;
+
+    /// <summary>
     /// A gap between two <see cref="Pump"/> calls longer than this (milliseconds) is a hitch: <see cref="Trim"/> then waits its second again.
     /// </summary>
     public const long HitchMs = 1000;
@@ -603,6 +608,11 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// </summary>
     internal const long LeanBytes = 512 << 10;
 
+    /// <summary>
+    /// Current monotonic timestamp in milliseconds (<see cref="Clock"/> when set, else <see cref="Environment.TickCount64"/>).
+    /// </summary>
+    long Now() => Clock?.Invoke() ?? Environment.TickCount64;
+
     #endregion
 
     #region Reporting
@@ -754,7 +764,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     {
         if (_cache.TryGetValue(name, out var existing) && existing.State == WorldTexture.Residency.Resident) return existing;
 
-        var t = existing ?? new WorldTexture { Owner = this, Name = name, Path = name, KeepAllMips = true, LastUsed = Environment.TickCount64 };
+        var t = existing ?? new WorldTexture { Owner = this, Name = name, Path = name, KeepAllMips = true, LastUsed = Now() };
         if (existing is null)
         {
             _cache[name] = t;
@@ -878,7 +888,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
             int hardFloor = Math.Max(0, cap2D - Math.Min(BindlessHardHeadroom, Math.Max(1, cap2D / 4)));
             if (used2D >= softFloor)
             {
-                long now = Environment.TickCount64;
+                long now = Now();
                 if (now - _lastSecondarySweep >= BindlessTrimCooldownMs)
                 {
                     _lastSecondarySweep = now;
@@ -1328,9 +1338,9 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// Deletes textures that have been idle too long, or the least recently used ones while the cache is over its high-water mark. At most once a
     /// second.
     /// </summary>
-    void Trim()
+    internal void Trim()
     {
-        long now = Environment.TickCount64;
+        long now = Now();
         if (now - _lastTrim < 1000) return;
         _lastTrim = now;
         bool guarded = Guard?.Pressure ?? false;
@@ -1724,7 +1734,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         t.EverResident = true;
         t.Bytes = bytes;
         t.State = WorldTexture.Residency.Resident;
-        t.LastUsed = Environment.TickCount64;
+        t.LastUsed = Now();
         Version++;
         ResidentBytes += bytes;
         ResidentCount++;

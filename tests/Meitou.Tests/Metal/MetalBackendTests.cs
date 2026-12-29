@@ -103,6 +103,25 @@ public class MetalBackendTests
         Assert.Contains("[[buffer(9)]]", msl, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <see cref="MetalShaderLayout.TableCapacity"/> reserves 8192 slots for <see cref="BindlessKind.Texture2D"/> and keeps every bindless kind's
+    /// texture and sampler argument-buffer ids consistent with the prefix sum.
+    /// </summary>
+    [Fact]
+    public void BindlessTableCapacityMatchesMetal8192Layout()
+    {
+        Assert.Equal(8192u, MetalShaderLayout.TableCapacity[0]);
+        Assert.Equal(8192u, MetalShaderLayout.TableCapacity[(int)BindlessKind.Texture2D]);
+        Assert.Equal(0u, MetalShaderLayout.TableTextureId((int)BindlessKind.Texture2D));
+        Assert.Equal(8192u, MetalShaderLayout.TableTextureId((int)BindlessKind.Texture2DArray));
+
+        for (int k = 0; k < MetalShaderLayout.TableCapacity.Length; k++)
+        {
+            Assert.Equal((k, false), MetalShaderLayout.TableKindOf(MetalShaderLayout.TableTextureBinding(k)));
+            Assert.Equal((k, true), MetalShaderLayout.TableKindOf(MetalShaderLayout.TableSamplerBinding(k)));
+        }
+    }
+
 #if MEITOU_METAL
     [Fact]
     public void TexelBytesMatchesMetalPixelFormats()
@@ -158,6 +177,78 @@ public class MetalBackendTests
             Assert.True(offset >= used && offset < used + 16ul);
             used = offset + size;
         }
+    }
+
+    /// <summary>
+    /// <see cref="MetalTableLayout"/> implements value equality so shaders with identical bindless argument-buffer structs share one dictionary key
+    /// per frame slot, while stages with distinct layouts remain distinct and empty MSL matches <see cref="MetalTableLayout.Empty"/>.
+    /// </summary>
+    [Fact]
+    public void MetalTableLayoutValueEqualityDeduplicatesIdenticalStages()
+    {
+        uint tex2DId = MetalShaderLayout.TableTextureBinding((int)BindlessKind.Texture2D);
+        uint smp2DId = MetalShaderLayout.TableSamplerBinding((int)BindlessKind.Texture2D);
+        uint texArrId = MetalShaderLayout.TableTextureBinding((int)BindlessKind.Texture2DArray);
+        uint cap2D = MetalShaderLayout.TableCapacity[(int)BindlessKind.Texture2D];
+        uint capArr = MetalShaderLayout.TableCapacity[(int)BindlessKind.Texture2DArray];
+
+        var emptyParsed = MetalTableLayout.Parse("fragment void fragment_main() {}");
+        Assert.True(emptyParsed.IsEmpty);
+        Assert.Equal(0, emptyParsed.Entries);
+        Assert.Equal(MetalTableLayout.Empty, emptyParsed);
+        Assert.Equal(MetalTableLayout.Empty.GetHashCode(), emptyParsed.GetHashCode());
+
+        string stageA = $$"""
+            struct spvDescriptorSetBuffer2
+            {
+                array<texture2d<float>, {{cap2D}}> texA [[id({{tex2DId}})]];
+                array<sampler, {{cap2D}}> smpA [[id({{smp2DId}})]];
+            };
+            fragment void shader_a(constant spvDescriptorSetBuffer2& set2 [[buffer({{MslTranslator.TableBinding}})]]) {}
+            """;
+        string stageB = $$"""
+            struct spvDescriptorSetBuffer0
+            {
+                texture2d<float> other [[id(0)]];
+            };
+            struct spvDescriptorSetBuffer2
+            {
+                array<texture2d<float>, {{cap2D}}> texB [[id({{tex2DId}})]];
+                array<sampler, {{cap2D}}> smpB [[id({{smp2DId}})]];
+            };
+            fragment void shader_b(constant spvDescriptorSetBuffer2& tbl [[buffer({{MslTranslator.TableBinding}})]]) {}
+            """;
+        string stageDifferent = $$"""
+            struct spvDescriptorSetBuffer2
+            {
+                array<texture2d<float>, {{cap2D}}> texC [[id({{tex2DId}})]];
+                array<texture2d_array<float>, {{capArr}}> arrC [[id({{texArrId}})]];
+                array<sampler, {{cap2D}}> smpC [[id({{smp2DId}})]];
+            };
+            fragment void shader_c(constant spvDescriptorSetBuffer2& tbl [[buffer({{MslTranslator.TableBinding}})]]) {}
+            """;
+
+        var layoutA = MetalTableLayout.Parse(stageA);
+        var layoutB = MetalTableLayout.Parse(stageB);
+        var layoutDifferent = MetalTableLayout.Parse(stageDifferent);
+
+        Assert.Equal((int)(cap2D * 2), layoutA.Entries);
+        Assert.Equal(0, layoutA.TextureAt((int)BindlessKind.Texture2D));
+        Assert.Equal((int)cap2D, layoutA.SamplerAt((int)BindlessKind.Texture2D));
+
+        Assert.True(layoutA.Equals(layoutB));
+        Assert.True(layoutA.Equals((object)layoutB));
+        Assert.Equal(layoutA.GetHashCode(), layoutB.GetHashCode());
+        Assert.False(layoutA.Equals(layoutDifferent));
+        Assert.False(layoutA.Equals(MetalTableLayout.Empty));
+
+        var slots = new Dictionary<(MetalTableLayout Layout, int Slot), string>
+        {
+            [(layoutA, 0)] = "shared-buffer",
+        };
+        Assert.True(slots.TryGetValue((layoutB, 0), out string? found));
+        Assert.Equal("shared-buffer", found);
+        Assert.False(slots.ContainsKey((layoutDifferent, 0)));
     }
 #endif
 }
