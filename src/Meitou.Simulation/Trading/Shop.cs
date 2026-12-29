@@ -77,7 +77,7 @@ public sealed class Shop
     /// </summary>
     public bool UsesBags { get; init; }
     /// <summary>
-    /// The next restock tick. For daily restocks this projects the scheduled midnight at the tick rate when it was set.
+    /// The <see cref="World.ClockTick"/> of the next restock. For daily restocks this projects the scheduled midnight.
     /// </summary>
     public long NextRestockTick { get; set; }
     /// <summary>

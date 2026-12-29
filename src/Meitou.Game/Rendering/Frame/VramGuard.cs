@@ -158,6 +158,11 @@ public sealed class VramGuard
     double _settledAt = double.PositiveInfinity, _settledSince;
 
     /// <summary>
+    /// The highest the driver's figure was since it last fell or was under the budget, and when that was (<see cref="NoteOver"/>).
+    /// </summary>
+    double _overAt, _overSince;
+
+    /// <summary>
     /// The held use when the steps down that have not shed anything yet began.
     /// </summary>
     double _heldAtUnpaid;
@@ -267,6 +272,21 @@ public sealed class VramGuard
     /// round the camera stayed away (#1440).
     /// </summary>
     public bool StreamsNear => !_pressure || HeldFraction < PriorityCeiling && Fraction < 1;
+
+    /// <summary>
+    /// Whether what lies within <see cref="NearReach"/> may load at all: where it may take memory from the driver (<see cref="StreamsNear"/>) and,
+    /// with the driver's figure past the budget, into the room free in the memory held already (<see cref="FitsHeld"/>, asked for every buffer),
+    /// once the figure has stopped falling for <see cref="CalmSeconds"/> (<see cref="NoteOver"/>; engine choice). Observed (a 1500 MB budget, a town
+    /// reached at 108%): 80 MB free in the blocks of buffers, and only its walls were there for as long as watched. Without an allocator the room is
+    /// not known: as <see cref="StreamsNear"/>.
+    /// </summary>
+    public bool LoadsNear => StreamsNear || Allocator is not null && HeldFraction < PriorityCeiling && _lastSample - _overSince >= CalmSeconds;
+
+    /// <summary>
+    /// Whether a buffer of <paramref name="bytes"/> made now takes nothing from the driver: it is carved from a block the allocator holds
+    /// (<see cref="Gpu.Core.GpuAllocator.FitsInFreeSpace"/>).
+    /// </summary>
+    public bool FitsHeld(ulong bytes) => Allocator?.FitsInFreeSpace(bytes) ?? false;
 
     /// <summary>
     /// The last sample, as a fraction of the budget.
@@ -544,6 +564,7 @@ public sealed class VramGuard
     {
         if (_budget <= 0) return;
         double f = Fraction;
+        NoteOver(now, f);
 
         // An allocation the driver refused since the last sample: pressure, whatever the use reads.
         int failures = Allocator?.Failures ?? 0;
@@ -580,6 +601,17 @@ public sealed class VramGuard
         }
 
         return now - _settledSince >= CalmSeconds;
+    }
+
+    /// <summary>
+    /// Since when the driver's figure has been past the budget without falling by <see cref="SheddingFall"/>. While it falls, the place left behind
+    /// is still going, whose blocks return whole only if nothing new is put into them. Observed (a 1700 MB budget, a far jump to a town): loading
+    /// into them at once left the figure at 1627 MB, waiting at 1595.
+    /// </summary>
+    void NoteOver(double now, double driver)
+    {
+        if (driver < 1 || driver <= _overAt - SheddingFall) (_overAt, _overSince) = (driver, now);
+        else _overAt = Math.Max(_overAt, driver);
     }
 
     /// <summary>

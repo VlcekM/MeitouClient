@@ -62,7 +62,7 @@ internal static class ShopSave
     {
         if (shop is null) return;
 
-        double deadline = shop.RestockMidnight ?? world.GameHours + (shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick;
+        double deadline = shop.RestockMidnight ?? world.GameHours + (shop.NextRestockTick - world.ClockTick) * BodySystem.HoursPerTick;
         platoon.Floats[RefreshKey] = (float)deadline;
         platoon.Ints[FillsKey] = shop.Fills;
 
@@ -236,7 +236,7 @@ internal static class ShopSave
         }
 
         double hours = Math.Clamp(platoon.Floats.GetValueOrDefault(RefreshKey) - world.GameHours, 0, template.VendorsRefreshTime);
-        shop.NextRestockTick = world.Tick + (long)Math.Ceiling(hours / BodySystem.HoursPerTick);
+        shop.NextRestockTick = world.ClockTick + (long)Math.Ceiling(hours / BodySystem.HoursPerTick);
     }
 
     /// <summary>
@@ -259,7 +259,7 @@ internal static class ShopSave
 
         platoon.Strings[StockKey] = ContainerSave.Write(shop.Stock) ?? "[]";
         platoon.Ints[FillsKey] = shop.Fills;
-        platoon.Floats[PlayerRestockKey] = (float)(world.GameHours + (shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick);
+        platoon.Floats[PlayerRestockKey] = (float)(world.GameHours + (shop.NextRestockTick - world.ClockTick) * BodySystem.HoursPerTick);
         WriteName(platoon, OwnerKey, squad.ShopOwner);
         WriteName(platoon, TemplateKey, squad.ShopTemplate);
     }
@@ -290,7 +290,7 @@ internal static class ShopSave
         double hours = Math.Max(platoon.Floats.GetValueOrDefault(PlayerRestockKey) - world.GameHours, 0);
         if (template is { HasShop: true }) hours = Math.Min(hours, template.VendorsRefreshTime);
 
-        shop.NextRestockTick = world.Tick + (long)Math.Ceiling(hours / BodySystem.HoursPerTick);
+        shop.NextRestockTick = world.ClockTick + (long)Math.Ceiling(hours / BodySystem.HoursPerTick);
         return shop;
     }
 

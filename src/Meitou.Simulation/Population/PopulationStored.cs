@@ -58,7 +58,7 @@ public sealed partial class PopulationSystem
         WithheldResidents.Store(squad, stored);
         stored.SquadId = squad.Id;
         stored.Anchor = at;
-        stored.StoredTick = world.Tick;
+        stored.StoredTick = world.ClockTick;
         stored.StoredHours = world.GameHours;
         return at;
     }

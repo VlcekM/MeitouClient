@@ -3495,8 +3495,8 @@ msgstr "예약된 키입니다. 다른 키를 고르거나 Esc로 취소하세�
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS 모델. 기본값은 렌더링 배율에 따라 고릅니다. L과 M은 K보다 잔상이 적지만 부하가 더 큽니다."
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다. 내장 그래픽에서는 FSR이 아끼는 것보다 더 많은 시간을 쓸 수 있습니다. 그럴 때는 안티에일리어싱을 끄고 렌더링 배율을 낮추는 편이 더 빠릅니다."
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "사용할 FSR 4.1.2 네트워크입니다. 자동은 선택을 라이브러리에 맡깁니다. 네트워크를 강제로 지정할 수 있는 것은 Linux의 fsr4up-vk 라이브러리뿐입니다."

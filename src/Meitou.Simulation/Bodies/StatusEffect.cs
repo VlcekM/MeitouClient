@@ -100,7 +100,7 @@ public readonly record struct StatusEffectTerm(ModifierTarget Target, ModifierOp
 /// The effect's id (<see cref="StatusEffect.Id"/>).
 /// </param>
 /// <param name="TicksLeft">
-/// Ticks until it ends; -1 while it lasts until removed.
+/// Steps of <see cref="World.ClockTick"/> until it ends; -1 while it lasts until removed.
 /// </param>
 /// <param name="Stacks">
 /// Its stacks (1 unless the effect stacks).

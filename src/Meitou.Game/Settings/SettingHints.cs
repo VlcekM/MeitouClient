@@ -39,7 +39,8 @@ static class SettingHints
             + "least). Only with Use Metal upscaling on.",
         "Upscaler sharpness" => "Sharpen the image after resolution reconstruction.",
         "DLSS preset" => "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more.",
-        "FSR version" => "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1.",
+        "FSR version" => "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics "
+            + "FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there.",
         "FSR 4 variant" => "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux.",
         "Object draw distance" => "Maximum distance at which objects remain visible.",
         "Character draw distance" => "How far away characters are drawn (the game's NPC View Range).",

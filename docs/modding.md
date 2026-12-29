@@ -2723,8 +2723,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   one of the mods' pooled objects at the muzzle; a `.wav` on a pooled object at the shooter's place or the muzzle (it does not follow), through
   the SFX bus as `PostSound`'s (the shot plays through the same placement as a posted sound). `sounds` names the `.wav` files a filter may
   play, read at load; one it does not name is read the first time it plays, on the host thread, as `PostSound` reads one. Display only:
-  the simulation never reads it and it is not hashed; the shot's record id already travels with its sound to multiplayer clients, so each
-  client hears what its own data and mods choose. With no record naming a sound and no filter, every shot plays as before. To enter the field in
+  the simulation never reads it and it is not hashed; a multiplayer client knows the weapon record too (the crossbow the character is seen with), so each client
+  hears what its own data and mods choose. With no record naming a sound and no filter, every shot plays as before. To enter the field in
   the construction set, add `meitou shoot sound: "" "Meitou: this weapon's own shot sound"` under `[CROSSBOW]` and `[GUN_DATA]` in the
   install's `fcs.def` (kept as the weapon fields above are). Engine API, not in the original.
 - **Status effects:** `AddStatusEffect(new StatusEffect(id, name) { Description, Tone, Stacking, MaxStacks, Modifiers, Terms, Tags, Priority })`
@@ -3036,7 +3036,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and an any-range target taken past the reach. A chooser goal's act-out (below) drives its character with what the engine's own duties use:
   `TaskStart.Walk`, `CharacterOrders.Sneak` on `Orders` (speed, sight and spot meters follow it for any faction), `LockSystem.Picking.Step` (books the Burglary
   a witness answers), `LockSystem.WorkSpot(world, fixture, from)` (where to stand to work a fixture's lock and how near counts: a door's
-  side nearer `from`, out from the leaf, within `DoorWorkReach`; any other fixture its own place within its `UseRange` plus `Reach`),
+  side nearer `from`, out from the leaf, within `DoorWorkReach`; a container's use node nearest `from`, any other fixture its own place, within its `UseRange` plus `Reach`),
   `CrimeSystem.Pickpocket`, `CarrySystem.BeginPickUp` / `BeginPutDown`, `ArrestSystem.TakeOver(enslave: true)` (a guard takes the carried
   body to a cage as its faction's slave), `AggroSystem.Spotted` / `Unseen`. `CharacterCold.FedTo` is a free hunger level that comes before the
   game's rule (not saved), for a captive the mod's squad carries. `CharacterCold.ContestedSneak` makes the player's characters spot that

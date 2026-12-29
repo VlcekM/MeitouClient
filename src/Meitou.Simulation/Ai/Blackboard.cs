@@ -524,9 +524,16 @@ public sealed class Blackboard
     public int BarTable { get; set; } = -1;
 
     /// <summary>
-    /// The members it was made with: the squad size of the intact rule.
+    /// The squad size of the intact rule: its template's expected size (<see cref="Factions.SquadFactory.PlatoonSize"/>), so a squad a save holds with
+    /// few left still counts its losses; a player's squad and one with no template, the members it had when the board was made (engine choice).
     /// </summary>
     public int Size { get; set; }
+
+    /// <summary>
+    /// Whether every member the squad had since the board was made is an animal (active platoon <c>+0x70</c>, cleared by the first member that is
+    /// none, <c>FUN_140797240</c>, <b>Verified</b>): such a squad stays intact while anyone is able.
+    /// </summary>
+    internal bool AnimalsOnly { get; set; } = true;
 
     /// <summary>
     /// The squad is intact (docs/game/perception.md 7.3), as the last serial step found it.

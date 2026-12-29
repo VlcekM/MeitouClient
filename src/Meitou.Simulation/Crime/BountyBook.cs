@@ -82,7 +82,7 @@ sealed class BountyBook
         {
             var e = ledger.Entries[k];
             if (e.Amount <= 0) continue;
-            double elapsed = (world.Tick - e.RaisedTick) * hoursPerTick;
+            double elapsed = (world.ClockTick - e.RaisedTick) * hoursPerTick;
             if (elapsed >= 0 && elapsed <= CrimeTable.LifetimeHours(e.Amount)) continue;
             ledger.Remove(e);
             if (ledger.Count == 0) c.Bounties = null;
@@ -103,8 +103,9 @@ sealed class BountyBook
     }
 
     /// <summary>
-    /// The bounty lines of a character for the HUD, with the hours left at <paramref name="tick"/>; <paramref name="local"/> is the local key
-    /// (<see cref="CrimeSystem.LocalKey(World, int, System.Numerics.Vector3)"/>; <see cref="BountyLedger.NoFaction"/>: the null key; -1: none).
+    /// The bounty lines of a character for the HUD, with the hours left at the clock tick <paramref name="tick"/>;
+    /// <paramref name="local"/> is the local key (<see cref="CrimeSystem.LocalKey(World, int, System.Numerics.Vector3)"/>;
+    /// <see cref="BountyLedger.NoFaction"/>: the null key; -1: none).
     /// </summary>
     public static IReadOnlyList<BountyLine> Lines(CharacterCold c, long tick, float tickSeconds, int local = -1)
     {

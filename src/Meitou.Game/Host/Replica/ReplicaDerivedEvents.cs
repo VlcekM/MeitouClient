@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
@@ -229,14 +230,28 @@ public sealed class ReplicaDerivedEvents
     }
 
     /// <summary>
-    /// The sound of a character that fired a crossbow bolt since the frame before (<see cref="SoundKind.Shot"/>).
+    /// The sound of a character that fired a crossbow bolt since the frame before (<see cref="SoundKind.Shot"/>), naming the crossbow: a record's own
+    /// shot sound and the mods' shot sound filters go by it (#4408).
     /// </summary>
     void Shot(CharacterSnapshot c, SeenCharacter seen, in FrameStep step)
     {
         if (c.CrossbowShots >= seen.CrossbowShots) return;
 
-        var sound = new SoundEvent(SoundKind.Shot, c.Id, CharacterId.None, c.Position);
+        var sound = new SoundEvent(SoundKind.Shot, c.Id, CharacterId.None, c.Position, Item: CrossbowOf(c));
         _emit(new SoundWorldEvent(step.Tick, EventAudience.Public, c.Position, in sound, 0));
+    }
+
+    /// <summary>
+    /// The CROSSBOW record the character wears; null for none.
+    /// </summary>
+    static string? CrossbowOf(CharacterSnapshot c)
+    {
+        if (c.Appearance is not { } look) return null;
+
+        foreach (var part in look.Parts)
+            if (part.Record.Type == FcsRecordType.Crossbow) return part.Record.StringId;
+
+        return null;
     }
 
     /// <summary>
