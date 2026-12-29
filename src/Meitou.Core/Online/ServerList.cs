@@ -47,6 +47,13 @@ public static class ServerList
     #region Reading
 
     /// <summary>
+    /// The HTTP client of a server browser: the list compressed, each read on a connection of its own. Networks that cut a Cloudflare
+    /// connection off after about 16 KB (docs/replication.md "Server list") then still let a whole read through.
+    /// </summary>
+    public static HttpClient NewReadClient() =>
+        new(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.Zero });
+
+    /// <summary>
     /// The listed servers; throws <see cref="HttpRequestException"/>, <see cref="TaskCanceledException"/> or <see cref="JsonException"/> when the
     /// list cannot be read.
     /// </summary>

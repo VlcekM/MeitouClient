@@ -14,6 +14,11 @@ static class ServerAddresses
     public const int MaxServers = 2000;
 
     /// <summary>
+    /// The most servers listed under one address, and the most ports a browser asks one gateway on.
+    /// </summary>
+    public const int MaxPerAddress = 8;
+
+    /// <summary>
     /// Special-use IPv4 blocks (IANA IPv4 Special-Purpose Address Registry), multicast and reserved space.
     /// Exclude whole protocol-assignment blocks, including their anycast exceptions, from game server probes.
     /// </summary>
@@ -45,6 +50,28 @@ static class ServerAddresses
         if (suffix is "local" or "localhost" or "internal" || !suffix.Any(char.IsAsciiLetter)) return null;
 
         return name.ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// The IPv4 addresses <paramref name="name"/> (a <see cref="DnsName"/>) resolves to from here; empty when it resolves to none in
+    /// <paramref name="timeout"/>. The final dot keeps local search suffixes from changing the name.
+    /// </summary>
+    public static async Task<IPAddress[]> ResolveAsync(string name, TimeSpan timeout, CancellationToken cancel)
+    {
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        waiting.CancelAfter(timeout);
+        try
+        {
+            return await Dns.GetHostAddressesAsync(name + ".", AddressFamily.InterNetwork, waiting.Token).ConfigureAwait(false);
+        }
+        catch (SocketException)
+        {
+            return [];
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            return [];
+        }
     }
 
     /// <summary>

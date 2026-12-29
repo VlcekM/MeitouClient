@@ -2392,9 +2392,19 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
   the list (table `server_block`) and let it back.
 - **DNS** (`--public-host`). After the UDP probe, the service checks the fully qualified ASCII name on each announcement.
   Only A answers matching the source IPv4 qualify. Otherwise the listing uses the IP alone. The wire `host` stays numeric for older clients.
-  Both browsers show and search the optional `publicHost`, probe and join the verified IP, and remember the name with port for favorites
+  Both browsers show and search the optional `publicHost` and remember the name with port for favorites
   and recent joins across IP changes. Existing IP entries still match the current endpoint.
   The launcher and both game UIs show the official community shield only for the verified `play.cmp.martinvlcek.sk:27015`, regardless of server name.
+- **Gateways** (`ServerGateways`). A name whose DNS answers by region leads some players to another address than the verified one. Both
+  browsers resolve it themselves, ask its first address with the listed port beside the verified IP, and join there once it answered; without
+  an answer in 3 s they join the verified IP. Only its operator decides where a name leads, so an address counts only when it is public, is no
+  listed server's own and answers with the name, build and mods hash the directory lists. A gateway is asked once a run for all listings
+  that lead there, on 8 ports at most, and the official server always keeps its verified IP. The lists the game keeps per server (ignored
+  players, voice mutes, channels) stay under the verified address (`MultiplayerSettings.Gateways`).
+- **Reading the list** (`ServerList.NewReadClient`). Several Russian providers cut a connection to Cloudflare off after about 16 KB
+  ([Cloudflare](https://blog.cloudflare.com/russian-internet-users-are-unable-to-access-the-open-internet/)). The browsers ask for the list
+  compressed and never reuse a connection. **Observed** (2026-12-29, 24 servers): the TLS handshake is 4.8 KB, the headers 0.7 KB, the list
+  6.4 KB plain and 1.9 KB compressed, so a second plain read on one connection passed the limit.
 - **Listing** (`ServerListing`, `--public`): a worker asks the service over IPv4 at the start and every 60 s with `--public-port`, else the
   `--listen` port, logs `listing   listed as <address>` or `listing   not listed: <why>` when the answer changes, and removes the server
   from the list when it stops. A hosted game's server (`--stop-with-host`) also tells its host alone in the chat, once seated and once per

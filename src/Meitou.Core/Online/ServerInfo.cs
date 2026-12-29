@@ -38,9 +38,30 @@ public sealed record ServerEntry(string Host, int Port, ServerInfo Info)
     public string Address => $"{PublicHost ?? Host}:{Port}";
 
     /// <summary>
-    /// The endpoint the directory probed. Keep browser traffic pinned to it even if the name resolves differently here.
+    /// The endpoint the directory probed.
     /// </summary>
     public string Endpoint => $"{Host}:{Port}";
+
+    /// <summary>
+    /// The other IPv4 address <see cref="PublicHost"/> resolves to for this player (a gateway nearer to them), set only once this server answered
+    /// there (<see cref="ServerGateways"/>); null: <see cref="Host"/> is the way in.
+    /// </summary>
+    public string? Gateway { get; init; }
+
+    /// <summary>
+    /// The one address to connect to when joining this server from a browser; never join <see cref="Host"/> directly.
+    /// </summary>
+    public string JoinHost => Gateway ?? Host;
+
+    /// <summary>
+    /// <see cref="JoinHost"/> with the port.
+    /// </summary>
+    public string JoinEndpoint => $"{JoinHost}:{Port}";
+
+    /// <summary>
+    /// Only the directory verifies this DNS name against the announcing IPv4. A server's own UDP answer cannot grant the shield.
+    /// </summary>
+    public bool IsOfficial => PublicHost == "play.cmp.martinvlcek.sk" && Port == 27015;
 
     /// <summary>
     /// Match a favorite saved either before or after a server began advertising a name.

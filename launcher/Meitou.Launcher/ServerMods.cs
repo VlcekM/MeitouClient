@@ -35,7 +35,7 @@ sealed class ServerMods(ScannedServer server)
         if (server.Info.ModCount == 0) return [];
         if (server.Info.Protocol < HubProtocol.ModListVersion) return null;
 
-        var address = new TransportAddress(TransportKind.Udp, server.Entry.Host, server.Entry.Port);
+        var address = new TransportAddress(TransportKind.Udp, server.Entry.JoinHost, server.Entry.Port);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
 
         try
