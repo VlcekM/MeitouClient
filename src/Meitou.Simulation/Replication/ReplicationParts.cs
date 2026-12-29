@@ -784,7 +784,7 @@ public sealed class ReplicationParts
     {
         var viewer = _world.Players.ViewOf(seat);
         var vf = _world.ViewerFactsOf(viewer, _world.TradeOf(seat));
-        var machines = _world.ShownMachines(PublicMachines, viewer.ShownMachines);
+        var machines = _world.ShownMachines(PublicMachines, viewer.ShownMachines, viewer.Faction);
         var views = _world.SeatViewsOf(in vf, machines, _facts.Combat);
         var koAttacker = vf.KoSlot >= 0 ? _world.Characters.IdOf(vf.KoSlot) : CharacterId.None;
 

@@ -1972,7 +1972,9 @@ combo rentals inside player-owned buildings or outposts.
   `reclaimNotice` hours of notice and refunds the unused part of the day when it expires. Leftover items in rented chests stay with the owner on
   expiry; any non-allowed sleeper is woken and non-allowed container windows closed.
 - **Access.** While leased, only the tenant faction may sleep in the bed or open/put/take/arrange the chest (`PlayerRoster.MayUse`,
-  `ContainerAccess`, `ProductionSystem`, `BedSystem.Cost`, `ClanShield`, `CommandGuards.UsableSite`); leased sites and their host building cannot be
+  `ContainerAccess`, `ProductionSystem.Near`, `BedSystem.Cost`, `ClanShield`, `CommandGuards.UsableSite`): the landlord neither drags items in or out
+  nor sees them (`World.ShownMachines` publishes a leased storage's items to its tenant alone, and selecting it opens no window), the landlord's
+  hungry characters take no food from it (`TownDutySystem.Store`), and one marked as shop stock sells nothing meanwhile (`PlayerShops.ShopStorageMachineOf`). Leased sites and their host building cannot be
   dismantled, upgraded, downgraded or moved (`ConstructionSystem.RentedOut`). Rented units and the host building's doors (and outpost gates) stay
   accessible to the tenant even while the landlord is offline (`OfflineProtection.FrozenSite`, `LockSystem.PassesFrozen`) or the door is locked
   and private (`LockSystem` opens a locked door for a passing tenant and closes/re-locks it behind them, `CloseBehindDoors`). A tenant's doors

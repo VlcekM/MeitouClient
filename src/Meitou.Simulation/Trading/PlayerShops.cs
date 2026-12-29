@@ -329,11 +329,12 @@ static class PlayerShops
 
     /// <summary>
     /// The machine of <paramref name="site"/> when it is a complete, standing storage <paramref name="player"/> marked as shop stock
-    /// (<see cref="Machine.ShopStock"/>).
+    /// (<see cref="Machine.ShopStock"/>) and does not rent out: what a tenant keeps there is not the shop's to sell.
     /// </summary>
     static Machine? ShopStorageMachineOf(World world, BuildSite site, int player)
     {
         if (player < 0 || !site.Complete || site.Destroyed || site.Hibernated || site.Owner != player) return null;
+        if (world.Players.InnRentals.IsBlockedFor(site.Id, player)) return null;
 
         return world.Machines.Find(site.Id) is { Data.IsStorage: true, ShopStock: true, Storage: not null } machine ? machine : null;
     }

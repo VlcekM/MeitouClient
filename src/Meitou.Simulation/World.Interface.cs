@@ -354,7 +354,7 @@ public sealed partial class World
         var holders = _storageHolders ??= new(this);
         if (Settings.Server is null) return Machines.Published(this, _production.Items, shown, holders);
 
-        return ShownMachines(_publicMachines = Machines.Published(this, _production.Items, [], holders), shown);
+        return ShownMachines(_publicMachines = Machines.Published(this, _production.Items, [], holders), shown, viewer.Faction);
     }
 
     /// <summary>
@@ -373,9 +373,12 @@ public sealed partial class World
     /// <summary>
     /// <paramref name="neutral"/> with the storages of the machines of the sites <paramref name="shown"/> filled in; the same list when none is
     /// shown. A shown view is kept apart from the neutral one's cache (<see cref="Production.Machine.ShownView"/>) and made again only when a value
-    /// it shows changed, so the seats that show one storage, and the sends that find it unchanged, get the same view.
+    /// it shows changed, so the seats that show one storage, and the sends that find it unchanged, get the same view. A storage rented out to another
+    /// faction than <paramref name="faction"/>, the viewer's, stays neutral: what a tenant keeps there is not its landlord's to see
+    /// (<see cref="Construction.InnRentals.IsBlockedFor"/>).
     /// </summary>
-    internal IReadOnlyList<Production.MachineSnapshot> ShownMachines(IReadOnlyList<Production.MachineSnapshot> neutral, IReadOnlyList<string> shown)
+    internal IReadOnlyList<Production.MachineSnapshot> ShownMachines(IReadOnlyList<Production.MachineSnapshot> neutral, IReadOnlyList<string> shown,
+        int faction)
     {
         if (shown.Count == 0 || _production is null) return neutral;
 
@@ -385,7 +388,7 @@ public sealed partial class World
 
         for (int s = 0; s < shown.Count; s++)
         {
-            if (Machines.Find(shown[s]) is not { } m) continue;
+            if (Machines.Find(shown[s]) is not { } m || Players.InnRentals.IsBlockedFor(m.Site, faction)) continue;
             int i = m.ListIndex;
             if ((uint)i >= (uint)all.Count || (uint)i >= (uint)neutral.Count) continue;
 
