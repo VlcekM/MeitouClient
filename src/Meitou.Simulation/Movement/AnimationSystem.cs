@@ -2215,11 +2215,7 @@ public sealed class AnimationSystem(
         bool down = remote is not null ? remote.Has(AnimationIntentFlags.Down) : cold.Medical?.Incapacitated ?? false;
         bool caged = remote is not null ? remoteCaged : cold.InSomething == Locks.HeldState.Imprisoned;
 
-        // Asleep on the ground it lies as a downed one does, its fall once and then its lying clip: Task_SleepOnFloor names the sleeponfloor
-        // records (FUN_140348170, Verified), a Skimmer's its burrowed sleep.
-        bool sleeping = remote is not null
-            ? !carried && remote.Has(AnimationIntentFlags.AnimalSleeping)
-            : !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+        bool sleeping = remote is not null ? !carried && remote.Has(AnimationIntentFlags.AnimalSleeping) : AnimalSleeps(cold, task);
         bool lies = down || sleeping;
 
         // Held in a cage or on a pole, an animal is left as it is: the original shows a still frame there, no idle and no fall
@@ -2283,6 +2279,16 @@ public sealed class AnimationSystem(
         }
         return Settle(a, wanted, 0, -1, 0, technique, fight, v, dt, plan.Lengths, size, seed, key, tick);
     }
+
+    /// <summary>
+    /// Whether an animal lies as a downed one does, its fall once and then its lying clip: asleep on the ground (Task_SleepOnFloor names the
+    /// <c>sleeponfloor</c> records, <c>FUN_140348170</c>, Verified; a Skimmer's is its burrowed sleep) or in a bed (#4419). A bedroll's own clip is
+    /// <c>sleeponfloor</c> too; a raised bed's <c>sleepinbed</c> no animal has, so it lies in one the same way (engine choice).
+    /// </summary>
+    static bool AnimalSleeps(CharacterCold cold, CharacterTask task) =>
+        cold.CarriedBy.IsNone
+        && (cold is { InSomething: Locks.HeldState.Bed, LeavingBed: false }
+            || task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep);
 
     /// <summary>
     /// The animal's own clip for the job clip it stands in (<see cref="CharacterCold.ActionClip"/>, Task_EatPrisoner's <c>eat</c>): the library's
@@ -2642,7 +2648,7 @@ public sealed class AnimationSystem(
         bool carried = !cold.CarriedBy.IsNone;
         bool down = cold.Medical?.Incapacitated ?? false;
         bool caged = cold.InSomething == Locks.HeldState.Imprisoned;
-        bool sleeping = !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+        bool sleeping = AnimalSleeps(cold, task);
         bool lies = down || sleeping;
         ushort flags = PackAnimalFlags(ragdoll, down, sleeping);
 
