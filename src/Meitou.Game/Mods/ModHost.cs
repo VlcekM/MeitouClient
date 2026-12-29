@@ -359,6 +359,11 @@ public sealed class ModHost
     /// </summary>
     internal ModCameraModifiers CameraModifiers => _registry.CameraModifiers;
 
+    /// <summary>Collects read-only JSON telemetry from all registered mod telemetry providers (bounded and exception-isolated).</summary>
+    public string CollectTelemetryJson(int maxBytesPerProvider = ModTelemetryRegistry.DefaultMaxBytesPerProvider,
+        int maxTotalBytes = ModTelemetryRegistry.DefaultMaxTotalBytes) =>
+        _registry.Telemetry.CollectJson(maxBytesPerProvider, maxTotalBytes);
+
     /// <summary>
     /// Every mod's shot sound filters (docs/modding.md "Shot sounds"), in load order.
     /// </summary>

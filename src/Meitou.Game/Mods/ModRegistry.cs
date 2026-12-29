@@ -207,6 +207,7 @@ sealed class ModRegistrations
     /// Display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>).
     /// </summary>
     public List<ICameraModifier> CameraModifiers { get; } = [];
+    public List<(string Key, Func<object?> Snapshot)> TelemetryProviders { get; } = [];
     /// <summary>
     /// Shot sound filters (<see cref="ModContext.AddShotSound"/>).
     /// </summary>
@@ -463,6 +464,7 @@ sealed class ModRegistry
     /// Every mod's display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>), in priority order.
     /// </summary>
     public ModCameraModifiers CameraModifiers { get; } = new();
+    public ModTelemetryRegistry Telemetry { get; } = new();
     /// <summary>
     /// Every mod's shot sound filters (<see cref="ModContext.AddShotSound"/>), in load order.
     /// </summary>
@@ -616,6 +618,7 @@ sealed class ModRegistry
         PostPasses.Add(r.PostPasses);
         PoseModifiers.Add(mod, r.PoseModifiers);
         CameraModifiers.Add(mod, r.CameraModifiers);
+        Telemetry.Add(mod, r.TelemetryProviders);
         ShotSounds.Add(mod, r.ShotSounds);
         BuildingEvents.Add(mod, r.BuildingEventFeeds);
         StatsContent.Add(mod, r.StatsContent);
