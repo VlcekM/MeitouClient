@@ -1,6 +1,8 @@
-using Meitou.Game.Rendering.Objects;
 using System.Numerics;
+using System.Runtime.InteropServices;
+using Meitou.Game.Rendering.Gi;
 using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Objects;
 
 namespace Meitou.Game.Rendering.Characters;
 
@@ -84,9 +86,14 @@ internal sealed partial class CharacterRenderer
     readonly List<RayCharacter> _rayPool = [];
 
     /// <summary>
-    /// The candidates of <see cref="RayCharacters"/>: their live index and distance, sorted nearest first.
+    /// The candidates of <see cref="RayCharacters"/> in live order, for the full sort when distances tie.
     /// </summary>
-    readonly List<(int Live, float Distance)> _rayOrder = [];
+    readonly List<RayOrder> _rayOrder = [];
+
+    /// <summary>
+    /// Scratch for selecting the nearest characters without reordering the original list.
+    /// </summary>
+    RayOrder[] _raySelection = [];
 
     /// <summary>
     /// The GPU frame <see cref="bones"/> was written in (frame memory: valid in that frame only).
@@ -118,7 +125,7 @@ internal sealed partial class CharacterRenderer
     internal void RayCharacters(Vector3 eye, float range, int max, List<RayCharacter> into, float minAngle = 0)
     {
         into.Clear();
-        if (_portraitLive >= 0 || _partStamp != _updateStamp || _paletteFrame != Gpu.Frame.Number) return;
+        if (max <= 0 || _portraitLive >= 0 || _partStamp != _updateStamp || _paletteFrame != Gpu.Frame.Number) return;
 
         _rayOrder.Clear();
         for (int i = 0; i < _liveCount; i++)
@@ -126,17 +133,47 @@ internal sealed partial class CharacterRenderer
             ref readonly var l = ref _live[i];
             if (l.PortraitOnly || l.OffScreen || l.Asset.IsIcon) continue;
             float d = Vector3.Distance(l.Centre, eye) - l.Radius;
-            if (d <= range && (d <= Gi.TracedCharacters.Range || l.Radius >= minAngle * d)) _rayOrder.Add((i, d));
+            if (d <= range && (d <= Gi.TracedCharacters.Range || l.Radius >= minAngle * d)) _rayOrder.Add(new RayOrder(d, i));
         }
 
-        _rayOrder.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        var nearest = NearestRays(max);
         for (int k = 0; k < _rayOrder.Count && into.Count < max; k++)
         {
+            // Some selected characters had no drawable parts. Continue past the unique prefix in the original full order.
+            if (k == nearest.Length) nearest = AllRaysByDistance();
+
             if (_rayPool.Count <= into.Count) _rayPool.Add(new RayCharacter());
             var c = _rayPool[into.Count];
-            RayCharacterOf(in _live[_rayOrder[k].Live], _rayOrder[k].Distance, _rayOrder.Count > max, c);
+            RayCharacterOf(in _live[nearest[k].Index], nearest[k].Key, _rayOrder.Count > max, c);
             if (c.Parts.Count > 0) into.Add(c);
         }
+    }
+
+    /// <summary>
+    /// Selects one extra candidate to catch ties across the cutoff. Where any selected distance ties, only a full sort of the original
+    /// sequence reproduces the order of the distance-only comparison.
+    /// </summary>
+    ReadOnlySpan<RayOrder> NearestRays(int max)
+    {
+        if (_rayOrder.Count - 1 <= max) return AllRaysByDistance();
+
+        if (_raySelection.Length < _rayOrder.Count) _raySelection = new RayOrder[_rayOrder.Capacity];
+        var candidates = _raySelection.AsSpan(0, _rayOrder.Count);
+        CollectionsMarshal.AsSpan(_rayOrder).CopyTo(candidates);
+        var top = RayOrder.SelectTop(candidates, max + 1, sort: true);
+        for (int i = 1; i < top.Length; i++)
+            if (top[i].Key == top[i - 1].Key) return AllRaysByDistance();
+
+        return top[..max];
+    }
+
+    /// <summary>
+    /// The original nearest-first order, including the full sort's choice among equal distances.
+    /// </summary>
+    ReadOnlySpan<RayOrder> AllRaysByDistance()
+    {
+        _rayOrder.Sort(static (a, b) => a.Key.CompareTo(b.Key));
+        return CollectionsMarshal.AsSpan(_rayOrder);
     }
 
     /// <summary>

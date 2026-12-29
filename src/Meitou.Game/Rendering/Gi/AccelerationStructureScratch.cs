@@ -32,6 +32,11 @@ internal sealed class AccelerationStructureScratch(VulkanDevice device) : IDispo
     BufferAllocation? _buffer;
 
     /// <summary>
+    /// Device address of the current slab, fixed for the lifetime of its buffer.
+    /// </summary>
+    ulong _baseAddress;
+
+    /// <summary>
     /// Next free byte offset inside <see cref="_buffer"/> for this frame.
     /// </summary>
     ulong _cursor;
@@ -93,9 +98,8 @@ internal sealed class AccelerationStructureScratch(VulkanDevice device) : IDispo
             _needsBarrier = false;
         }
 
-        ulong baseAddress = device.Address(_buffer!.Handle);
-        ulong aligned = AlignUp(baseAddress + _cursor, alignment);
-        _cursor = aligned - baseAddress + size;
+        ulong aligned = AlignUp(_baseAddress + _cursor, alignment);
+        _cursor = aligned - _baseAddress + size;
         _usedPreviously = true;
         _lastUse = Stopwatch.GetTimestamp();
         return aligned;
@@ -118,6 +122,7 @@ internal sealed class AccelerationStructureScratch(VulkanDevice device) : IDispo
 
         device.DeferFree(_buffer);
         _buffer = null;
+        _baseAddress = 0;
         _cursor = 0;
         _needsBarrier = false;
         _usedPreviously = false;
@@ -132,6 +137,7 @@ internal sealed class AccelerationStructureScratch(VulkanDevice device) : IDispo
             BufferUsageFlags.StorageBufferBit | BufferUsageFlags.ShaderDeviceAddressBit, MemoryKind.DeviceLocal, "gi build scratch");
         Dispose();
         _buffer = replacement;
+        _baseAddress = device.Address(replacement.Handle);
     }
 
     /// <summary>
@@ -139,9 +145,8 @@ internal sealed class AccelerationStructureScratch(VulkanDevice device) : IDispo
     /// </summary>
     bool Fits(BufferAllocation buffer, ulong cursor, ulong size, ulong alignment)
     {
-        ulong baseAddress = device.Address(buffer.Handle);
-        ulong aligned = AlignUp(baseAddress + cursor, alignment);
-        return aligned - baseAddress + size <= buffer.Size;
+        ulong aligned = AlignUp(_baseAddress + cursor, alignment);
+        return aligned - _baseAddress + size <= buffer.Size;
     }
 
     /// <summary>

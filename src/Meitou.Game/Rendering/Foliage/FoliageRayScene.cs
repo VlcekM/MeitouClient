@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Gi;
 using Meitou.Game.Rendering.Gpu;
 
 namespace Meitou.Game.Rendering.Foliage;
@@ -85,31 +86,6 @@ internal sealed class FoliageRayMesh
 sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictionary<ZoneCoordinate, FoliageZoneState> zones)
 {
     #region Traced foliage
-
-    /// <summary>
-    /// One candidate instance's sort key and index into <see cref="_hits"/>.
-    /// </summary>
-    internal readonly struct RayOrder(float key, int index) : IComparable<RayOrder>
-    {
-        /// <summary>
-        /// The sort key (distance, or distance over radius when angled).
-        /// </summary>
-        public readonly float Key = key;
-
-        /// <summary>
-        /// The candidate's index in <see cref="_hits"/>.
-        /// </summary>
-        public readonly int Index = index;
-
-        /// <summary>
-        /// Orders ascending by <see cref="Key"/>, breaking ties by <see cref="Index"/>.
-        /// </summary>
-        public int CompareTo(RayOrder other)
-        {
-            int c = Key.CompareTo(other.Key);
-            return c != 0 ? c : Index.CompareTo(other.Index);
-        }
-    }
 
     /// <summary>
     /// Scratch: the groups scanned in the current <see cref="Instances"/> call, with their base traced mesh and appearance tick.
@@ -306,12 +282,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     {
         if (orderList.Count == 0) return;
 
-        int take = Math.Min(orderList.Count, limit);
-        var orders = CollectionsMarshal.AsSpan(orderList);
-        if (orders.Length > take) SelectTop(orders, take);
-
-        var top = orders[..take];
-        if (sortTop) top.Sort();
+        var top = RayOrder.SelectTop(CollectionsMarshal.AsSpan(orderList), limit, sortTop);
 
         var groupSpan = CollectionsMarshal.AsSpan(groups);
         var hits = CollectionsMarshal.AsSpan(hitList);
@@ -758,12 +729,7 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
     {
         if (orderList.Count == 0) return;
 
-        int take = Math.Min(orderList.Count, limit);
-        var orders = CollectionsMarshal.AsSpan(orderList);
-        if (orders.Length > take) SelectTop(orders, take);
-
-        var top = orders[..take];
-        if (sortTop) top.Sort();
+        var top = RayOrder.SelectTop(CollectionsMarshal.AsSpan(orderList), limit, sortTop);
 
         var groups = CollectionsMarshal.AsSpan(_groups);
         var hits = CollectionsMarshal.AsSpan(hitList);
@@ -775,45 +741,6 @@ sealed class FoliageRayScene(IGpuContext gpu, WorldTextureCache textures, Dictio
             ref readonly var rec = ref group.Group.Instances[hit.Instance];
             var drawn = SelectMesh(group.Group.Asset, group.Mesh, rec.Sphere.W, hit.Distance, in lod);
             into.Add((drawn, rec.Transform, order.Key, rec.Sphere, group.Appeared));
-        }
-    }
-
-    /// <summary>
-    /// Partitions <paramref name="span"/> in linear time so its first <paramref name="count"/> elements hold the smallest keys (3-way median-of-three
-    /// quickselect, immune to duplicate-key degradation).
-    /// </summary>
-    static void SelectTop(Span<RayOrder> span, int count)
-    {
-        int lo = 0, hi = span.Length - 1;
-        while (hi > lo)
-        {
-            int mid = lo + ((hi - lo) >> 1);
-            if (span[mid].Key < span[lo].Key) (span[lo], span[mid]) = (span[mid], span[lo]);
-            if (span[hi].Key < span[lo].Key) (span[lo], span[hi]) = (span[hi], span[lo]);
-            if (span[hi].Key < span[mid].Key) (span[mid], span[hi]) = (span[hi], span[mid]);
-            float pivot = span[mid].Key;
-
-            int lt = lo, i = lo, gt = hi;
-            while (i <= gt)
-            {
-                float k = span[i].Key;
-                if (k < pivot)
-                {
-                    (span[lt], span[i]) = (span[i], span[lt]);
-                    lt++;
-                    i++;
-                }
-                else if (k > pivot)
-                {
-                    (span[i], span[gt]) = (span[gt], span[i]);
-                    gt--;
-                }
-                else i++;
-            }
-
-            if (count <= lt) hi = lt - 1;
-            else if (count > gt + 1) lo = gt + 1;
-            else break;
         }
     }
 

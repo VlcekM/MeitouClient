@@ -402,11 +402,12 @@ sealed unsafe class TracedCharacters : IDisposable
     int _held;
 
     /// <summary>
-    /// What a character's structure was built over: per geometry its group, level, unique vertex count, triangle count, hide flags and hidden
-    /// regions (the job matrix's M44 as bits; so a limb, hide-mask or region change triggers a full build instead of a refit across active/inactive
-    /// NaN triangles) and whether it is opaque.
+    /// What a character's structure was built over: per geometry its group, source vertex buffer, level, unique vertex count, triangle count,
+    /// hide flags, hidden regions (the job matrix's M44 as bits) and whether it is opaque. A limb, hide-mask or region change triggers a full
+    /// build instead of a refit across active/inactive NaN triangles.
     /// </summary>
-    readonly record struct Piece(GpuObjectPart Group, int Level, int Vertices, int Triangles, uint Flags, uint Regions, bool Opaque);
+    readonly record struct Piece(GpuObjectPart Group, DeviceBuffer Source, int Level, int Vertices, int Triangles,
+        uint Flags, uint Regions, bool Opaque);
 
     /// <summary>
     /// A character's structure and the skinned vertices it is built over.
@@ -465,14 +466,14 @@ sealed unsafe class TracedCharacters : IDisposable
         public int Refits;
 
         /// <summary>
-        /// The pieces' surfels' light (<see cref="CharacterLightShaders.Gather"/>), each piece's at <see cref="LightAt"/>.
+        /// The pieces' surfels' light (<see cref="CharacterLightShaders.Gather"/>), each piece's at <see cref="Addresses"/>.
         /// </summary>
         public required DeviceBuffer Light;
 
         /// <summary>
-        /// Each piece's surfels' light's address.
+        /// Each piece's source vertices and surfel light addresses. A change of source buffer replaces the entry via <see cref="Piece"/>.
         /// </summary>
-        public required ulong[] LightAt;
+        public required (ulong Source, ulong Light)[] Addresses;
 
         /// <summary>
         /// The frame its surfels were last gathered (-1: never).
@@ -639,11 +640,11 @@ sealed unsafe class TracedCharacters : IDisposable
     {
         _pieces.Clear();
         int count = 0;
-        foreach (var part in c.Parts)
+        foreach (ref readonly var part in CollectionsMarshal.AsSpan(c.Parts))
         {
             int n = part.Group.Count[part.Level] / 3;
-            _pieces.Add(new Piece(part.Group, part.Level, VertexCount(part.Group), n, part.Flags, BitConverter.SingleToUInt32Bits(part.Model.M44),
-                part.AlphaCut <= 0));
+            _pieces.Add(new Piece(part.Group, part.Group.Vertices, part.Level, VertexCount(part.Group), n, part.Flags,
+                BitConverter.SingleToUInt32Bits(part.Model.M44), part.AlphaCut <= 0));
             count += n;
         }
 
@@ -680,7 +681,7 @@ sealed unsafe class TracedCharacters : IDisposable
         var light = DeviceBuffer.Create(_ctx, (ulong)Math.Max(surfels, 1) * 8, BufferUse.Storage | BufferUse.RayInput | BufferUse.TransferDst,
             "traced character surfel light");
         ulong lightAddress = _ctx.Device.Address(light.Handle);
-        var lightAt = new ulong[_pieces.Count];
+        var addresses = new (ulong Source, ulong Light)[_pieces.Count];
         ulong address = _ctx.Device.Address(vertices.Handle);
         var geometries = new TriangleGeometry[_pieces.Count];
         var records = new GeometryRecord[_pieces.Count];
@@ -694,7 +695,7 @@ sealed unsafe class TracedCharacters : IDisposable
             geometries[i] = new TriangleGeometry(at, Stride, (uint)p.Vertices, indices, (uint)p.Triangles, p.Opaque);
             records[i] = new GeometryRecord { Vertices = at, Indices = indices, Stride = Stride, Kind = GeometryRecord.Character };
             first += (ulong)p.Vertices;
-            lightAt[i] = lightAddress;
+            addresses[i] = (_ctx.Device.Address(p.Source.Handle), lightAddress);
             lightAddress += (ulong)CharacterLightShaders.SurfelBound(p.Group, p.Vertices) * 8;
         }
 
@@ -708,7 +709,7 @@ sealed unsafe class TracedCharacters : IDisposable
             Built = frame,
             Skinned = new (Matrix4x4, uint, uint)[_pieces.Count],
             Light = light,
-            LightAt = lightAt,
+            Addresses = addresses,
         };
     }
 
@@ -718,9 +719,10 @@ sealed unsafe class TracedCharacters : IDisposable
     /// </summary>
     static bool Placed(CharacterRenderer.RayCharacter c, Entry entry)
     {
-        for (int i = 0; i < c.Parts.Count; i++)
+        var parts = CollectionsMarshal.AsSpan(c.Parts);
+        for (int i = 0; i < parts.Length; i++)
         {
-            var part = c.Parts[i];
+            ref readonly var part = ref parts[i];
             ref readonly var last = ref entry.Skinned[i];
             if (part.Flags != last.Flags || part.MorphBase != last.Morphs) return true;
 
@@ -741,9 +743,10 @@ sealed unsafe class TracedCharacters : IDisposable
     /// </summary>
     static void Describe(CharacterRenderer.RayCharacter c, Entry entry)
     {
-        for (int i = 0; i < c.Parts.Count; i++)
+        var parts = CollectionsMarshal.AsSpan(c.Parts);
+        for (int i = 0; i < parts.Length; i++)
         {
-            var part = c.Parts[i];
+            ref readonly var part = ref parts[i];
             ref var record = ref entry.Records[i];
 
             // The cut-out as the shadow draws make it; the channel rides in the record's diffuse index, which no probe ray reads for a character.
@@ -758,16 +761,16 @@ sealed unsafe class TracedCharacters : IDisposable
     /// </summary>
     void AddJobs(CharacterRenderer.RayCharacter c, Entry entry)
     {
-        for (int i = 0; i < c.Parts.Count; i++)
+        var parts = CollectionsMarshal.AsSpan(c.Parts);
+        for (int i = 0; i < parts.Length; i++)
         {
-            var part = c.Parts[i];
-            var group = part.Group;
+            ref readonly var part = ref parts[i];
             var g = entry.Geometries[i];
             entry.Skinned[i] = (part.Model, part.Flags, part.MorphBase);
             _jobs.Add(new Job
             {
                 Model = part.Model,
-                Vertices = _ctx.Device.Address(group.Vertices.Handle),
+                Vertices = entry.Addresses[i].Source,
                 Target = g.VertexAddress,
                 VertexCount = g.VertexCount,
                 BoneBase = c.BoneBase,
@@ -1007,9 +1010,10 @@ sealed unsafe class TracedCharacters : IDisposable
     bool AddLightJobs(CharacterRenderer.RayCharacter c, Entry entry, long frame, float blend)
     {
         bool complete = true;
-        for (int i = 0; i < c.Parts.Count; i++)
+        var parts = CollectionsMarshal.AsSpan(c.Parts);
+        for (int i = 0; i < parts.Length; i++)
         {
-            var part = c.Parts[i];
+            ref readonly var part = ref parts[i];
             if (part.Tint >> 24 == 0) continue;
 
             var g = entry.Geometries[i];
@@ -1024,10 +1028,10 @@ sealed unsafe class TracedCharacters : IDisposable
             {
                 Model = part.Model,
                 Anchor = new Vector4(c.Anchor, c.Interior ? 1 : 0),
-                Vertices = _ctx.Device.Address(part.Group.Vertices.Handle),
+                Vertices = entry.Addresses[i].Source,
                 List = map.ListAddress,
                 Count = map.CountAddress,
-                Light = entry.LightAt[i],
+                Light = entry.Addresses[i].Light,
                 Members = map.MembersAddress,
                 Bound = (uint)map.Slots,
                 BoneBase = c.BoneBase,
@@ -1041,7 +1045,7 @@ sealed unsafe class TracedCharacters : IDisposable
             {
                 Traced = g.VertexAddress,
                 Map = map.EntriesAddress,
-                Light = entry.LightAt[i],
+                Light = entry.Addresses[i].Light,
                 Count = g.VertexCount,
                 Stride = (uint)Stride,
                 First = (uint)_expandVertices,
