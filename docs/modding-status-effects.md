@@ -56,7 +56,9 @@ collapse warning, withdrawal), so a mod loaded early does not hide it.
 5. **Tiers and opposites.** One effect per tier family with stacks = tier (`Remove`, then `Apply(…, stacks: tier)`). Opposite states
    (rested, exhausted) are two effects the mod keeps from being on together.
 6. **Reacting to another mod.** Read its effect by id with `StatusEffects.Find(id)?.On(world, character)`, or by tag over
-   `StatusEffects.All`; do nothing when it is missing. No assembly reference or dependency is needed.
+   `StatusEffects.All`. Skip missing definitions. No assembly reference to the other mod is needed.
+   An [effect observer](modding.md#status-effect-observers) distinguishes expiry from explicit removal, including a tier change.
+   A repeated application can be a refresh. Count doses in the item handler.
 7. **Removing.** `Remove` only effects the mod owns or a cure the player turned on picks by tags; `StatusEffects.Forget` only the mod's own
    ids or orphans.
 8. **The mod's own clock.** A meter or dependence counts world ticks, skips characters not in the world (as effect timers do), runs in sorted
