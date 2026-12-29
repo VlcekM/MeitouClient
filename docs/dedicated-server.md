@@ -48,6 +48,12 @@ names it there. The list service asks the server on its UDP port from the intern
 `--public-port 28000`. The log says `listing   listed as <address>` or why not (`listing   not listed: ...`), once per change. The server's
 IPv4 stays public even with `--public-host play.example.com` (`"publicHost": "play.example.com"`). Use a DNS-only A record
 pointing to the announcing server. A missing or mismatched name falls back to IP.
+
+The name may lead players of some regions to a gateway that forwards the UDP port (DNS that answers by region), as long as the list service
+is given the announcing server's own address. The gateway must be public and use the same port; the browsers fall back to the server's IP when
+it does not answer ([gateways](replication.md#server-list)). A gateway that does not keep the players' source addresses makes them one
+address to the server: five wrong passwords lock all of them out for five minutes, browser questions share eight a second, and a ban by IP
+covers everyone behind it (use `ban ... --no-ip`).
 `docker stop` leaves the listing visible for up to 3 minutes.
 
 ## Log

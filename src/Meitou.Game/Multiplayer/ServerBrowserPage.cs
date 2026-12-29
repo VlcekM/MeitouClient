@@ -40,7 +40,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     /// <summary>
     /// The link to the list service.
     /// </summary>
-    static readonly HttpClient Http = new();
+    static readonly HttpClient Http = ServerList.NewReadClient();
 
     /// <summary>
     /// The address of the selected server; empty: none.

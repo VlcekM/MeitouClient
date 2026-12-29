@@ -64,11 +64,6 @@ sealed class Servers(Store store, ILogger<Servers> log)
     const int Questions = 2;
 
     /// <summary>
-    /// The most servers listed under one address.
-    /// </summary>
-    const int MaxPerAddress = 8;
-
-    /// <summary>
     /// Serializes capacity checks with listing changes and cache invalidation. Never held across a network request.
     /// </summary>
     readonly Lock _gate = new();
@@ -133,27 +128,13 @@ sealed class Servers(Store store, ILogger<Servers> log)
 
     /// <summary>
     /// Only resolve names for responsive public servers. A missing, ambiguous or stale A record leaves a working IPv4 listing.
-    /// The final dot prevents local search suffixes from changing the name under verification.
     /// </summary>
     static async Task<string?> VerifyName(string? publicHost, IPAddress source, CancellationToken cancel)
     {
         if (ServerAddresses.DnsName(publicHost) is not { } name) return null;
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        timeout.CancelAfter(AnswerWait);
-        try
-        {
-            var addresses = await Dns.GetHostAddressesAsync(name + ".", AddressFamily.InterNetwork, timeout.Token);
-            return addresses.Length > 0 && addresses.All(source.Equals) ? name : null;
-        }
-        catch (SocketException)
-        {
-            return null;
-        }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
-        {
-            return null;
-        }
+        var addresses = await ServerAddresses.ResolveAsync(name, AnswerWait, cancel);
+        return addresses.Length > 0 && addresses.All(source.Equals) ? name : null;
     }
 
     /// <summary>
@@ -203,7 +184,7 @@ sealed class Servers(Store store, ILogger<Servers> log)
         Expire();
         if (_listed.Count >= ServerAddresses.MaxServers) return "full";
 
-        return _listed.Keys.Count(key => key.Host == host) >= MaxPerAddress ? "full" : null;
+        return _listed.Keys.Count(key => key.Host == host) >= ServerAddresses.MaxPerAddress ? "full" : null;
     }
 
     /// <summary>
