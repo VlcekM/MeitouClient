@@ -1,4 +1,6 @@
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Production;
 
@@ -16,6 +18,42 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// The benches with bills, in machine order so a change of recipe binds their sections in the same order as before grouping.
     /// </summary>
     readonly List<(Machine Bench, CraftStock Stock)> _benches = [];
+
+    /// <summary>
+    /// The machines of those benches' settlements by site, each with the settlement's count.
+    /// </summary>
+    readonly Dictionary<string, (Machine Machine, CraftStock Stock)> _machineAt = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The records any stock bill of the world makes, listed anew for each count.
+    /// </summary>
+    readonly HashSet<string> _stocked = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Of the character <see cref="CountCarried(World)"/> looks at: the storage or machine its trip delivers to.
+    /// </summary>
+    (Machine Machine, CraftStock Stock)? _bound;
+
+    /// <summary>
+    /// The machine that character works at.
+    /// </summary>
+    (Machine Machine, CraftStock Stock)? _at;
+
+    /// <summary>
+    /// The benches that character works at or has a job at, each with that job's storage reach (<see cref="PermaJob.HaulReach"/>).
+    /// </summary>
+    readonly List<(Machine Bench, CraftStock Stock, HaulReach? Reach)> _worked = [];
+
+    /// <summary>
+    /// By item record: the stock that character's stacks of it count to, null for none.
+    /// </summary>
+    readonly Dictionary<string, CraftStock?> _held = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The answers of <see cref="ProductionSystem.KeepsMade"/> during one count: the same for all of a faction's people at a bench, unless a mod's
+    /// storage rule tells them apart.
+    /// </summary>
+    readonly Dictionary<(Machine Bench, string Record, int Faction, HaulReach? Reach), bool> _kept = [];
 
     /// <summary>
     /// Independent jobs, largest machine lists first so one large settlement does not start after the rest.
@@ -59,9 +97,143 @@ sealed class CraftBillStocks(ProductionSystem production)
             _stamp = stamp;
         }
 
+        CountCarried(world);
         world.ParallelFor(_jobs.Count, World.ParallelFromJobs, _recount ??= Recount);
 
         return _benches;
+    }
+
+    /// <summary>
+    /// Lists for each settlement what its people hold of the goods its stock bills make (<see cref="StockOf"/>): out of the bench and not yet in a
+    /// storage, a bill would make them again (#4316). Every tick, over the player characters; nothing without a stock bill.
+    /// </summary>
+    void CountCarried(World world)
+    {
+        if (!ListStocked()) return;
+
+        _kept.Clear();
+        var table = world.Characters;
+        foreach (int i in table.Slots(ColdColumn.Player))
+        {
+            if (!table.Next[i].Alive || table.Cold(i) is not { Inventory: { } inv } cold) continue;
+
+            // Most carry none of it, so their work is not looked up.
+            var bag = inv.Backpack?.Contents;
+            if (!HoldsStocked(inv) && (bag is null || !HoldsStocked(bag)) || !FindWork(cold)) continue;
+
+            _held.Clear();
+            CountCarried(world, cold, inv.Items);
+            if (bag is not null) CountCarried(world, cold, bag.Items);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="inv"/> itself holds something a stock bill makes.
+    /// </summary>
+    bool HoldsStocked(Inventory inv)
+    {
+        foreach (var item in inv.Items)
+        {
+            if (_stocked.Contains(item.Record)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Clears the settlements' carried goods and lists what their stock bills make. False when there is no stock bill.
+    /// </summary>
+    bool ListStocked()
+    {
+        foreach (var stock in _jobs)
+        {
+            stock.Carried.Clear();
+            stock.Stocked.Clear();
+        }
+
+        _stocked.Clear();
+        foreach (var (bench, stock) in _benches)
+        {
+            foreach (var job in bench.Craft!.Queue)
+            {
+                if (job.Bill?.Settings.StockTarget is null) continue;
+
+                stock.Stocked.Add(job.Option.Item);
+                _stocked.Add(job.Option.Item);
+            }
+        }
+
+        return _stocked.Count > 0;
+    }
+
+    /// <summary>
+    /// Reads where <paramref name="cold"/> works and carries goods to. False when none of it is in a settlement with a stock bill.
+    /// </summary>
+    bool FindWork(CharacterCold cold)
+    {
+        _bound = cold is { HaulSite: { } to, HaulFetch: null } && (cold.HaulTo ?? to) == to ? Find(to) : null;
+        _at = cold.OperateSite is { } site ? Find(site) : null;
+        _worked.Clear();
+        if (_at is { Machine.Craft: not null } bench) _worked.Add((bench.Machine, bench.Stock, ProductionSystem.RunningJobReach(cold)));
+        foreach (var job in cold.Jobs)
+        {
+            if (job.Site is { } post && Find(post) is { Machine.Craft: not null } other) _worked.Add((other.Machine, other.Stock, job.HaulReach));
+        }
+
+        return _bound is not null || _at is not null || _worked.Count > 0;
+    }
+
+    /// <summary>
+    /// The machine at <paramref name="site"/> when a stock bill counts it.
+    /// </summary>
+    (Machine Machine, CraftStock Stock)? Find(string site) =>
+        _machineAt.TryGetValue(site, out var found) && found.Stock.Stocked.Count > 0 ? found : null;
+
+    /// <summary>
+    /// Adds each of <paramref name="items"/> to the stock it counts to. The answer for an item kind holds for the character's other stacks of it.
+    /// </summary>
+    void CountCarried(World world, CharacterCold cold, List<ItemInstance> items)
+    {
+        foreach (var item in items)
+        {
+            if (!_stocked.Contains(item.Record) || !ProductionSystem.IsLoose(item)) continue;
+
+            if (!_held.TryGetValue(item.Record, out var stock)) _held.Add(item.Record, stock = StockOf(world, cold, item));
+            stock?.Carried.Add(item);
+        }
+    }
+
+    /// <summary>
+    /// The stock <paramref name="item"/>, a loose stack <paramref name="cold"/> carries, counts to: of the settlement it brings it to
+    /// (<see cref="ProductionSystem.Brings"/>), of the machine it works at when that uses it up, or of a bench of its that makes it for a stock bill
+    /// while no storage takes it (<see cref="ProductionSystem.KeepsMade"/>). Other goods are the character's own, and what a storage has room for
+    /// goes there with the next trip: counted now, it could keep another bench waiting for it.
+    /// </summary>
+    CraftStock? StockOf(World world, CharacterCold cold, ItemInstance item)
+    {
+        if (_bound is { } bound && bound.Stock.Stocked.Contains(item.Record) && ProductionSystem.Brings(world, cold, bound.Machine, item))
+            return bound.Stock;
+        if (_at is { } at && at.Stock.Stocked.Contains(item.Record) && ProductionSystem.UsesUp(at.Machine, item.Record)) return at.Stock;
+
+        foreach (var (bench, stock, reach) in _worked)
+        {
+            if (KeepsMade(world, cold, bench, item, reach)) return stock;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// <see cref="ProductionSystem.KeepsMade"/>, asked once a count for each bench and item kind: it looks at every storage in range.
+    /// </summary>
+    bool KeepsMade(World world, CharacterCold cold, Machine bench, ItemInstance item, HaulReach? reach)
+    {
+        if (world.StorageHooks.Active) return production.KeepsMade(world, cold, bench, item, reach);
+
+        var key = (bench, item.Record, cold.Faction, reach);
+        if (!_kept.TryGetValue(key, out bool keeps)) _kept.Add(key, keeps = production.KeepsMade(world, cold, bench, item, reach));
+
+        return keeps;
     }
 
     /// <summary>
@@ -99,6 +271,7 @@ sealed class CraftBillStocks(ProductionSystem production)
     void Group(World world)
     {
         _benches.Clear();
+        _machineAt.Clear();
         _jobs.Clear();
         (_previous, _groups) = (_groups, _previous);
         _pending.Clear();
@@ -117,6 +290,7 @@ sealed class CraftBillStocks(ProductionSystem production)
             }
 
             _benches.Add((machine, stock));
+            _machineAt[machine.Site] = (machine, stock);
         }
 
         _previous.Clear();
@@ -125,7 +299,10 @@ sealed class CraftBillStocks(ProductionSystem production)
         foreach (var machine in world.Machines.All)
         {
             if (!CraftStock.CanHoldStock(machine)) continue;
-            if (_groups.TryGetValue(SettlementOf(world, machine), out var stock)) stock.Machines.Add(machine);
+            if (!_groups.TryGetValue(SettlementOf(world, machine), out var stock)) continue;
+
+            stock.Machines.Add(machine);
+            _machineAt[machine.Site] = (machine, stock);
         }
 
         if (_jobs.Count >= World.ParallelFromJobs)

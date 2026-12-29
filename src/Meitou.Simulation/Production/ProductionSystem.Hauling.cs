@@ -334,6 +334,21 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Whether <paramref name="cold"/>, on its way to <paramref name="target"/>, puts <paramref name="item"/> in there if it has room: a hauler what
+    /// its job takes there (<see cref="HaulStep"/>), an operator what its machine makes (<see cref="HaulAt"/>). The rest of the bag stays with it.
+    /// </summary>
+    internal static bool Brings(World world, CharacterCold cold, Machine target, ItemInstance item)
+    {
+        bool taken = target.Storage is not null ? target.Data.Accepts(item.Record, item.Type)
+            : Array.Exists(target.Inputs, input => input.Takes(item.Record));
+        if (!taken) return false;
+
+        if (cold.HaulTo is not null) return Ditching(cold) || HaulWants(world, target, item);
+
+        return cold.OperateSite is { } site && world.Machines.Find(site) is { } machine && Makes(machine, item.Record);
+    }
+
+    /// <summary>
     /// An operator's Auto haul fetch: the record it went for (<paramref name="want"/>), out of a storage's main grid, a producer's output (a
     /// well) or a bench's listed items (<see cref="RidOf"/>), up to the room the machine's inputs of it have. Engine choice: the original's operate job fetches no inputs at all (docs/game/
     /// buildings-production.md "Hauling"), so Auto haul has no original take to follow, and the original's take (<see cref="FetchTownWants"/>)

@@ -6,7 +6,7 @@ using Meitou.Simulation.Trading;
 namespace Meitou.Simulation.Production;
 
 /// <summary>
-/// Stock held by machines in a settlement, including input sections, storage and finished output.
+/// Stock held by machines in a settlement, including input sections, storage and finished output, and what its people carry of it.
 /// </summary>
 sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDictionary<string, int>? previousGraded = null)
 {
@@ -66,6 +66,16 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDict
     internal List<Machine> Machines { get; } = [];
 
     /// <summary>
+    /// What the settlement's stock bills make, by record, listed anew for each count.
+    /// </summary>
+    internal HashSet<string> Stocked { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The stacks of it the settlement's people carry, listed anew for each count (<see cref="CraftBillStocks"/>).
+    /// </summary>
+    internal List<ItemInstance> Carried { get; } = [];
+
+    /// <summary>
     /// The last published totals, shared by the settlement's benches until a quantity changes.
     /// </summary>
     internal IReadOnlyDictionary<string, int> Totals { get; private set; } = previous;
@@ -99,6 +109,7 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDict
         _changedGraded = false;
 
         foreach (var machine in Machines) AddMachine(machine);
+        foreach (var item in Carried) AddItem(item);
 
         if (_seen < _stacks.Count)
         {

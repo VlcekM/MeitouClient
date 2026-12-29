@@ -196,6 +196,42 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Whether <paramref name="cold"/> keeps <paramref name="item"/>, which a stock bill of its <paramref name="bench"/> makes, because no storage
+    /// in the <paramref name="reach"/> of its job there takes it (<see cref="TakeToPack"/> put it in the bag for good).
+    /// </summary>
+    internal bool KeepsMade(World world, CharacterCold cold, Machine bench, ItemInstance item, Player.HaulReach? reach) =>
+        bench.Craft is { } craft && StocksItem(craft, item.Record) && Site(world, bench.Site) is { } site
+            && StorageFor(world, site, item, cold, reach: reach) is null;
+
+    /// <summary>
+    /// Whether <paramref name="m"/> works with <paramref name="record"/> now: an input of it, at a crafting bench of the craft it is on.
+    /// </summary>
+    internal static bool UsesUp(Machine m, string record)
+    {
+        if (m.Craft is { NextCraft: null }) return false;
+
+        foreach (var input in m.Inputs)
+        {
+            if (input.Takes(record)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a bill of <paramref name="craft"/> keeps a stock of <paramref name="record"/>.
+    /// </summary>
+    static bool StocksItem(CraftState craft, string record)
+    {
+        foreach (var job in craft.Queue)
+        {
+            if (job.Option.Item == record && job.Bill?.Settings.StockTarget is not null) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Takes a craft off a bench's queue and binds the sections to the new first job.
     /// </summary>
     void CancelCraft(World world, CancelCraft order)
@@ -573,10 +609,7 @@ public sealed partial class ProductionSystem
     {
         foreach (var machine in world.Machines.CraftStations)
         {
-            foreach (var job in machine.Craft!.Queue)
-            {
-                if (job.Option.Item == item && job.Bill?.Settings.StockTarget is not null) return true;
-            }
+            if (StocksItem(machine.Craft!, item)) return true;
         }
 
         return false;
