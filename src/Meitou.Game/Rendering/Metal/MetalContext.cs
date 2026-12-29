@@ -164,7 +164,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// <summary>
     /// The frame's GPU timestamps (<see cref="Timestamps"/>).
     /// </summary>
-    readonly MetalTimestamps _timestamps = new();
+    readonly MetalTimestamps _timestamps;
     /// <summary>
     /// The bindless argument-buffer table behind <see cref="Bindless"/>.
     /// </summary>
@@ -295,6 +295,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         _frames = new MetalFrame[FrameRingDepth];
         for (int i = 0; i < FrameRingDepth; i++) _frames[i] = new MetalFrame(this, i);
 
+        _timestamps = new MetalTimestamps(Device);
         Shaders = new MetalShaders(Device);
         Pipelines = new MetalPipelines(Device, Shaders);
         Samplers = new MetalSamplers(Device);
@@ -545,7 +546,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     public bool IsIntegrated => true;
 
     /// <summary>
-    /// The frame's timestamps (<see cref="MetalTimestamps"/>; nothing is read yet).
+    /// The frame's GPU timestamps (<see cref="MetalTimestamps"/>).
     /// </summary>
     internal MetalTimestamps Timestamps => _timestamps;
 
@@ -1379,6 +1380,8 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     {
         _frameNumber++;
         _slot = (_slot + 1) % FrameRingDepth;
+        bool previousCompleted = _frames[_slot].Command.NativePtr != IntPtr.Zero
+            && _frames[_slot].Command.Status == MTLCommandBufferStatus.Completed;
         ReportGpuFrame(_frames[_slot]);
         Retain_objc_retain(command.NativePtr);   // the frame pool drains at the end of this frame
         _frames[_slot].Begin(_frameNumber, command);
@@ -1390,7 +1393,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             _pendingUploadBytes = 0;
         }
 
-        _timestamps.Begin(_slot, _frameNumber);
+        _timestamps.Begin(_slot, _frameNumber, previousCompleted);
     }
 
     /// <summary>
@@ -1472,11 +1475,13 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
 
         _frameNumber++;
         _slot = (_slot + 1) % FrameRingDepth;
+        bool previousCompleted = _frames[_slot].Command.NativePtr != IntPtr.Zero
+            && _frames[_slot].Command.Status == MTLCommandBufferStatus.Completed;
         var command = Queue.CommandBuffer();
         Retain_objc_retain(command.NativePtr);
         _frames[_slot].Begin(_frameNumber, command);
         _bindless.BeginFrame(_slot);
-        _timestamps.Begin(_slot, _frameNumber);
+        _timestamps.Begin(_slot, _frameNumber, previousCompleted);
     }
 
     /// <summary>
@@ -2241,6 +2246,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         ReleaseRetiredUploads(force: true);
         ReleaseDeferred(force: true);
         _bindless.Dispose();
+        _timestamps.Dispose();
         foreach (var t in _dummyTextures) t.Dispose();
 
         _dummyTextures.Clear();
