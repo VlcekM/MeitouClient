@@ -1107,7 +1107,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         bool unlimited = budgetMs > 1e8;
         float streamRange = (NoDistant ? RealRange : Math.Max(RealRange, DistantReach)) + WorldLayout.ZoneSize * 0.5f;
         _streamer.Paused = _guard is { Streaming: false };
-        _streamer.PausedReach = _guard is { StreamsNear: true } ? VramGuard.NearReach : 0;
+        _streamer.PausedReach = _guard is { LoadsNear: true } ? VramGuard.NearReach : 0;   // a layout holds no video memory itself
         if (_landmarkTask is { IsCompleted: true } collected)
         {
             _landmarkTask = null;

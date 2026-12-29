@@ -175,6 +175,14 @@ building stays out of the picture ([Arriving buildings](#arriving-buildings)), a
 Zones within 3000 of the camera (`VramGuard.NearReach`) are still laid out and their object meshes decoded under pressure, also while the held use (less
 the room free in our blocks) stays under 94.5% and the driver's figure under the budget (`StreamsNear`, [foliage](render-foliage.md), #1440); farther ones wait for the pressure to end. Before this, a 4 GB laptop (3.4 GB budget, never back under 80%) never loaded the town the
 start put it in (**Observed**, issue #336 log).
+With the driver's figure past the budget, once it has stopped falling for 4 s, the held use alone decides (`LoadsNear`): the near zones are
+still laid out (a layout takes no video memory), and a decoded mesh is kept only when all its buffers fit into the blocks held already
+(`ObjectMeshCache.ReserveHeld`, `FitsHeld`), so it takes nothing from the driver; one without room asks again after a second. The
+vegetation does the same ([foliage](render-foliage.md)). While the figure falls the place left behind is still going, and loading into its
+blocks would keep them from the driver (`VramGuard.NoteOver`). **Observed** (GTX 1660, a 1500 MB budget, The Hub
+reached from a far base): the driver's figure settles at 107 to 111% with 60 to 88 MB free in the blocks of buffers, which no eviction brings
+under 100%; before, only the town's wall was there after two minutes, now all its buildings and the plants round it are, their meshes in 25 MB of
+the blocks held before the jump. Their small textures may still take a block of 16 MB for a size that has none (`AllowsLean`).
 An allocation the driver refuses is retried after the spare blocks are freed, then (render thread only) after the submitted frames are waited for,
 their deferred frees run and the empty blocks are given back (`GpuAllocator.Reclaim`). A refusal that survives puts the guard into pressure.
 The post targets of a resize can't use that path (the old ones are released in the same frame), so when they can't be made the frame draws no world
