@@ -17087,3 +17087,9 @@ msgstr "店の護衛の行動半径"
 
 msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
 msgstr "戦闘と応急処置の範囲（メートル）。店主はその3分の1、その他の従業員は3分の2。店内は常に範囲に含まれます。0で無制限。"
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "エラーのためランチャーを終了します: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windowsがランチャーのファイルをブロックしたため、ランチャーを終了します。スマート アプリ コントロールは署名のないプログラムを止めます。ランチャーを使うには、Windows セキュリティの「アプリとブラウザーの制御」でスマート アプリ コントロールをオフにしてください。Windowsのバージョンによっては、Windowsを再インストールしないと再び有効にできません。"

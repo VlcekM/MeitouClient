@@ -17885,3 +17885,9 @@ msgstr "商店守卫活动半径"
 
 msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
 msgstr "战斗和急救范围（米）。店主的活动半径为设定值的三分之一，其他店员为三分之二。店内始终在范围内。设为 0 则不限制。"
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "启动器因错误必须关闭：{1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows 阻止了启动器的一个文件，因此启动器必须关闭。智能应用控制会阻止没有签名的程序。要使用启动器，请在“Windows 安全中心”的“应用和浏览器控制”中关闭智能应用控制。在某些 Windows 版本上，不重装 Windows 就无法重新开启它。"

@@ -123,6 +123,14 @@ machine while other unsigned files loaded; its verdict is per-file cloud reputat
 then shows a message box (`GameConsole.ExplainBlocked`) saying to turn Smart App Control off, and closes. Code signing every Windows
 binary in `package-release.ps1` is the real fix (not set up).
 
+## Launcher errors
+
+The launcher has no console, so an error nothing catches would close it without a word, above all one before its window opens (its native
+libraries refused or not writable). `StartFailure` writes the error to `launcher-error.txt` in the launcher's home folder and shows it in a
+message box on Windows, in the launcher's language. For a file Smart App Control refused the box says how to turn that off, as the game's does. It is
+told by the error's code (`0x800711C7`) or by Windows' own message for it: the released launcher is Native AOT, whose runtime gives a refused native
+library only that message.
+
 ## Game zips per runtime
 
 `release.yml` and `nightly.yml` run `tools/scripts/package-release.ps1 -Rid <rid>` on one runner per RID (win-x64 on Windows, linux-x64 on Ubuntu,

@@ -17087,3 +17087,9 @@ msgstr "상점 경비병의 활동 반경"
 
 msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
 msgstr "전투와 응급처치 범위(미터)입니다. 상인은 이 범위의 1/3, 다른 직원은 2/3까지 이동합니다. 상점 내부는 항상 포함됩니다. 0으로 설정하면 제한이 없습니다."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "오류 때문에 런처를 닫아야 합니다: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows가 런처의 파일을 차단하여 런처를 닫아야 합니다. 스마트 앱 컨트롤은 서명이 없는 프로그램을 막습니다. 런처를 사용하려면 Windows 보안의 앱 및 브라우저 컨트롤에서 스마트 앱 컨트롤을 끄세요. 일부 Windows 버전에서는 Windows를 다시 설치해야만 다시 켤 수 있습니다."
