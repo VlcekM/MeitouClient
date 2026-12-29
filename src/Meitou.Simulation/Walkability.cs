@@ -208,25 +208,40 @@ public interface IWalkability
     /// <summary>
     /// The search of <see cref="FloorNear"/>, for an implementation that keeps its answers; uncached out to <paramref name="reach"/> for a wider one.
     /// </summary>
-    static Vector3? ScanFloor(IWalkability walk, float x, float z, float y, float slack, float reach = FloorSearch)
-    {
-        for (float r = 0; r <= reach; r += 2)
-        {
-            for (int k = 0; k < (r == 0 ? 1 : 8); k++)
-            {
-                float px = x + r * StrictMathF.Cos(k * MathF.PI / 4), pz = z + r * StrictMathF.Sin(k * MathF.PI / 4);
-                if (!walk.TryStand(px, pz, y, out float g)) continue;
-                if (MathF.Abs(g - y) <= slack) return new Vector3(px, g, pz);
-            }
-        }
-
-        return null;
-    }
+    static Vector3? ScanFloor(IWalkability walk, float x, float z, float y, float slack, float reach = FloorSearch) =>
+        FloorRings.First(walk, new Vector3(x, y, z), slack, reach);
 
     /// <summary>
     /// How far (units) <see cref="FloorNear"/> looks round a spot (engine choice: more than a table's half width).
     /// </summary>
     public const float FloorSearch = 12;
+}
+
+/// <summary>
+/// The ring search behind <see cref="IWalkability.ScanFloor"/>.
+/// </summary>
+static class FloorRings
+{
+    /// <summary>
+    /// The first point on the rings round <paramref name="at"/>, out to <paramref name="reach"/>, with a floor within <paramref name="slack"/> of its
+    /// height that passes <paramref name="keep"/>; null when there is none.
+    /// </summary>
+    public static Vector3? First(IWalkability walk, Vector3 at, float slack, float reach, Func<Vector3, bool>? keep = null)
+    {
+        for (float r = 0; r <= reach; r += 2)
+        {
+            for (int k = 0; k < (r == 0 ? 1 : 8); k++)
+            {
+                float px = at.X + r * StrictMathF.Cos(k * MathF.PI / 4), pz = at.Z + r * StrictMathF.Sin(k * MathF.PI / 4);
+                if (!walk.TryStand(px, pz, at.Y, out float g) || !(MathF.Abs(g - at.Y) <= slack)) continue;
+
+                var floor = new Vector3(px, g, pz);
+                if (keep is null || keep(floor)) return floor;
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>
