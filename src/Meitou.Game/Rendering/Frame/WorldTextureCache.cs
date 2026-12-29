@@ -676,6 +676,23 @@ public sealed unsafe class WorldTextureCache : IDisposable
     const int BindlessSoftHeadroom = 64, BindlessHardHeadroom = 32;
 
     /// <summary>
+    /// Cooldown in milliseconds between bindless slot-pressure sweeps/evictions triggered from <see cref="Index"/> (freed slots wait
+    /// <c>FrameRingDepth</c> frames before <see cref="IGpuBindlessTable.RegisteredOf"/> drops).
+    /// </summary>
+    const long BindlessTrimCooldownMs = 250;
+
+    /// <summary>
+    /// Minimum age in milliseconds before <see cref="EmergencyTrimForBindlessSlots"/> evicts a texture, keeping textures from the current draw
+    /// burst intact.
+    /// </summary>
+    const long EmergencyMinIdleMs = 100;
+
+    /// <summary>
+    /// <see cref="Environment.TickCount64"/> of the last secondary-slot sweep and emergency eviction from <see cref="Index"/>.
+    /// </summary>
+    long _lastSecondarySweep, _lastEmergencyTrim;
+
+    /// <summary>
     /// The bytes counted as in flight across the loading textures (<see cref="WorldTexture.InFlight"/>), for the guard's room.
     /// </summary>
     long _inFlight;
@@ -859,12 +876,26 @@ public sealed unsafe class WorldTextureCache : IDisposable
             int used2D = _gpu.Bindless.RegisteredOf(BindlessKind.Texture2D);
             int softFloor = Math.Max(0, cap2D - Math.Min(BindlessSoftHeadroom, cap2D / 2));
             int hardFloor = Math.Max(0, cap2D - Math.Min(BindlessHardHeadroom, Math.Max(1, cap2D / 4)));
-            if (used2D >= softFloor) FreeSecondaryBindlessSlots(exclude: t, maxFree: 64);
-            if (used2D >= hardFloor)
+            if (used2D >= softFloor)
             {
-                if (t.HasA) return t.IndexA;
-                EmergencyTrimForBindlessSlots(t);
-                return standIn;
+                long now = Environment.TickCount64;
+                if (now - _lastSecondarySweep >= BindlessTrimCooldownMs)
+                {
+                    _lastSecondarySweep = now;
+                    FreeSecondaryBindlessSlots(exclude: t, maxFree: 64);
+                }
+
+                if (used2D >= hardFloor)
+                {
+                    if (t.HasA) return t.IndexA;
+                    if (now - _lastEmergencyTrim >= BindlessTrimCooldownMs)
+                    {
+                        _lastEmergencyTrim = now;
+                        EmergencyTrimForBindlessSlots(t, now);
+                    }
+
+                    return standIn;
+                }
             }
         }
 
@@ -904,16 +935,16 @@ public sealed unsafe class WorldTextureCache : IDisposable
 
     /// <summary>
     /// Emergency LRU unload when <see cref="BindlessKind.Texture2D"/> slots are at hard headroom so subsequent frames reclaim slots instead of
-    /// throwing.
+    /// throwing; skips textures touched within <see cref="EmergencyMinIdleMs"/> so the current frame's draw burst stays intact.
     /// </summary>
-    void EmergencyTrimForBindlessSlots(WorldTexture exclude)
+    void EmergencyTrimForBindlessSlots(WorldTexture exclude, long now)
     {
         List<WorldTexture>? victims = null;
         foreach (var other in _cache.Values)
         {
             if (ReferenceEquals(other, exclude) || other.State != WorldTexture.Residency.Resident || other.Replacing || other.Pending is not null)
                 continue;
-            if (!other.HasA && !other.HasB) continue;
+            if (!other.HasA && !other.HasB || now - other.LastUsed < EmergencyMinIdleMs) continue;
 
             (victims ??= []).Add(other);
         }
