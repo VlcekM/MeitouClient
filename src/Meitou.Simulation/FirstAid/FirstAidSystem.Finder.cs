@@ -772,6 +772,7 @@ public sealed partial class FirstAidSystem
             if (Allied(world, i, s) && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             if (!healCarried && CarriedStranger(look, s, other)) continue;
             bool ok;
+            bool shared = false;
 
             // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
             if (!other.IsImprisoned && down && (healNeutrals || healPlayers && OtherPlayerFaction(world, cold, other))
@@ -786,9 +787,10 @@ public sealed partial class FirstAidSystem
             }
             else
             {
-                var (cage, owned) = CageOwnedBy(world, s, other, cold.Faction, HomeKey(world, cold));
+                var (cage, tie) = CageOwnedBy(world, s, other, cold.Faction, HomeKey(world, cold));
                 ok = (other.SlaveState != 1 || !LockSystem.Chained(other)) && !(cage is not null && MarkedForDeath(world, cold.SquadId, cage))
-                    && (cage is null || owned);
+                    && (cage is null || tie != CageTie.None);
+                shared = tie == CageTie.Faction;
             }
 
             // Chained to this very medic: accepted below slave state 2 whatever the rules above said; any other needs them
@@ -808,13 +810,22 @@ public sealed partial class FirstAidSystem
                 return true;
             }
 
-            if (OthersOn(table, taken, i, s) > 0 || score <= bestScore) continue;
+            if (Busy(table, taken, i, s, shared) || score <= bestScore) continue;
             best = s;
             bestScore = score;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Whether pass 2 skips a patient because others work on it: squad mates (the original's list is per squad, <see cref="OthersOn"/>), or, for a
+    /// prisoner its cage gives to every squad of the faction (<paramref name="shared"/>, <see cref="CageTie.Faction"/>), a medic of any squad.
+    /// Engine choice, as for pass 3's slaves of no known master: the original ties a caged prisoner to the one squad whose home holds the cage, and
+    /// without this every squad of the faction in sight treated the same prisoner at once (a camp's guards, 125 of them on two caged slaves).
+    /// </summary>
+    static bool Busy(CharacterTable table, SquadGoals taken, int medic, int patient, bool shared) =>
+        shared ? taken.WorkingAny(table.IdOf(medic), GoalTarget.Of(table.IdOf(patient))) > 0 : OthersOn(table, taken, medic, patient) > 0;
 
     /// <summary>
     /// Pass 3, the squad's own chained slaves in sight.
@@ -933,18 +944,38 @@ public sealed partial class FirstAidSystem
     static bool SeenOrHeard(World world, int medic, int patient) => CharacterFacts.Perceives(world, medic, patient, now: true);
 
     /// <summary>
-    /// Whether the patient sits in a cage, and whether that cage stands in the medic squad's home building <paramref name="homeKey"/>
-    /// (<c>FUN_14099f690</c>, <b>Verified</b>: the cage's building against the squad's home hand). An outdoor cage (no building) or a squad without
-    /// a home falls back to the cage's owner being <paramref name="faction"/>.
+    /// How a prisoner's cage ties it to a medic's squad in pass 2: not at all, by the squad's home building (the original's test), or by the cage's
+    /// faction alone (the stand-in for an outdoor cage or a squad without a home).
     /// </summary>
-    static (string? Cage, bool Owned) CageOwnedBy(World world, int patient, CharacterCold patientCold, int faction, string? homeKey)
+    enum CageTie
+    {
+        /// <summary>
+        /// The cage is neither in the squad's home nor, failing a home or a building, its faction's.
+        /// </summary>
+        None,
+        /// <summary>
+        /// The cage stands in the squad's home building (<c>FUN_14099f690</c>, <b>Verified</b>).
+        /// </summary>
+        Home,
+        /// <summary>
+        /// Stand-in: an outdoor cage, or a squad without a home, and the cage is of the medic's faction. Every squad of the faction passes this test,
+        /// where the original's ties the prisoner to one squad's home.
+        /// </summary>
+        Faction,
+    }
+
+    /// <summary>
+    /// Whether the patient sits in a cage, and how that cage ties it to the medic's squad (<see cref="CageTie"/>): the cage's building against the
+    /// squad's home <paramref name="homeKey"/>, else the cage's owner against <paramref name="faction"/>.
+    /// </summary>
+    static (string? Cage, CageTie Tie) CageOwnedBy(World world, int patient, CharacterCold patientCold, int faction, string? homeKey)
     {
         var id = world.Characters.IdOf(patient);
         if (patientCold.InWhat is { } cageId)
         {
             return world.Fixtures.Find(cageId) is { Kind: FixtureKind.Cage } found && found.Occupant == id
                 ? (found.Id, CageMatches(found, faction, homeKey))
-                : (null, false);
+                : (null, CageTie.None);
         }
 
         foreach (var f in world.Fixtures.Cages)
@@ -952,15 +983,19 @@ public sealed partial class FirstAidSystem
             if (f.Occupant == id) return (f.Id, CageMatches(f, faction, homeKey));
         }
 
-        return (null, false);
+        return (null, CageTie.None);
     }
 
     /// <summary>
-    /// Whether <paramref name="cage"/> belongs to <paramref name="homeKey"/> (for an indoor cage when the squad has a home), else to
-    /// <paramref name="faction"/>.
+    /// How <paramref name="cage"/> ties to the squad: by its home <paramref name="homeKey"/> for an indoor cage when the squad has a home, else by
+    /// its owner <paramref name="faction"/>.
     /// </summary>
-    static bool CageMatches(Fixture cage, int faction, string? homeKey) =>
-        cage.Building is not null && homeKey is not null ? cage.Building == homeKey : cage.Owner == faction;
+    static CageTie CageMatches(Fixture cage, int faction, string? homeKey)
+    {
+        if (cage.Building is not null && homeKey is not null) return cage.Building == homeKey ? CageTie.Home : CageTie.None;
+
+        return cage.Owner == faction ? CageTie.Faction : CageTie.None;
+    }
 
     /// <summary>
     /// The key of the medic squad's home building (the one it was given, else its squad's); null without one.

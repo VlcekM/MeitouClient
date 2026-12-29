@@ -801,4 +801,110 @@ public class FirstAidTests
         Assert.Equal(15f, inv.Items[0].Charges);
         Assert.Equal(0f, med.Fed);
     }
+
+    /// <summary>
+    /// docs/game/ai-tasks.md "Medic jobs" (pass 2): a prisoner whose cage passes only by its faction (no squad of the faction has a home holding
+    /// it) is treated by one medic at a time, not by a medic of every squad in sight (engine choice; a camp's guards, 125 of them, treated two caged
+    /// slaves at once).
+    /// </summary>
+    [Fact]
+    public void A_prisoner_caged_by_the_faction_alone_is_treated_by_one_squad_not_every_squad()
+    {
+        var (squads, most) = MedicCrowd(homes: false);
+
+        Assert.Single(squads);
+        Assert.Equal(1, most);
+    }
+
+    /// <summary>
+    /// docs/game/ai-tasks.md "Medic jobs" (pass 5, <b>Verified</b> in the original: a whole squad treats one caged prisoner): squads whose home holds
+    /// the cage all treat it, as before.
+    /// </summary>
+    [Fact]
+    public void Squads_whose_home_holds_the_cage_all_treat_its_prisoner()
+    {
+        var (squads, most) = MedicCrowd(homes: true);
+
+        Assert.Equal(4, squads.Count);
+        Assert.True(most > 4, $"most treating at once: {most}");
+    }
+
+    /// <summary>
+    /// Four squads of three guards of the cage's faction by a wounded unshackled slave in a cage of that faction; with <paramref name="homes"/> every
+    /// squad's home is the cage's building, else no squad has a home. Returns the squads that treated it within 10 s and the most treating at once.
+    /// </summary>
+    static (HashSet<int> Squads, int Most) MedicCrowd(bool homes)
+    {
+        var data = ArrestTests.Town();
+        int city = data.FactionIndex("50-a"), enemy = data.FactionIndex("204-gamedata.base");
+        data.Relations.Set(city, enemy, -100);
+        data.Relations.Set(enemy, city, -100);
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        var items = new ItemFactory(KitDatabase(), BaseGame);
+        ITickSystem[] systems =
+        [
+            new AiSystem(data), new PlayerSystem(), new MovementSystem(new PathService(walk, true)),
+            new FirstAidSystem(BaseGame, BodyOptions.Default, items) { Relations = data.Relations },
+            new BodySystem(BaseGame, BodyOptions.Default),
+        ];
+        using var world = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false, MinPartitionSize = 1 }, walk, systems);
+        world.Fixtures.RegisterSite(world, data, 0);
+        var cage = world.Fixtures.Find("0.0:cageA")!;
+        var home = data.Sites[0].Buildings.First(b => b.Key == cage.Building);
+        world.Sight.Add(new BoxSight(home, 400), home);
+
+        CharacterId Spawn(Vector3 at, int faction, int squad)
+        {
+            var stats = new CharacterStats();
+            stats[StatsEnumerated.Medic] = 50;
+            stats[StatsEnumerated.Strength] = 50;
+            var cold = new CharacterCold { Name = "C" + squad, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
+                    Inventory = new Inventory(), Faction = faction, SquadId = squad };
+            var hot = new CharacterHot { Position = at, MaxSpeed = 40, WalkSpeed = 15, Task = (byte)CharacterTask.Idle };
+            var id = world.Characters.Spawn(hot, cold, 0);
+            if (world.Squads.Find(squad) is { } existing)
+                existing.Members.Add(id);
+            else
+                world.Squads.Add(new Squad { Id = squad, TemplateId = "t", Faction = faction, HomeBuilding = homes && faction == city ? home : null,
+                        Members = { id } });
+            return id;
+        }
+
+        var guards = new List<CharacterId>();
+        for (int squad = 1; squad <= 4; squad++)
+        {
+            for (int g = 0; g < 3; g++) guards.Add(Spawn(cage.Position + new Vector3(g * 20 + squad * 70, 0, 150), city, squad));
+        }
+
+        var prisoner = Spawn(cage.Position, enemy, 9);
+        var slave = world.Characters.Cold(prisoner.Slot)!;
+
+        Assert.True(world.Fixtures.Imprison(world, prisoner, cage));
+
+        FixtureRegistry.Enslave(world, slave, city, 1);
+        slave.Medical!.Parts[RLeg].Flesh = slave.Medical.Parts[RLeg].MaxHp * 0.4f;
+        for (int squad = 1; squad <= 4; squad++) Package(world, squad, [Goal(TaskType.JobMedic, TaskPriority.Urgent)]);
+        world.RunTick();
+        world.Sight.Update(world);
+
+        var squads = new HashSet<int>();
+        int most = 0;
+        for (int t = 0; t < 300; t++)
+        {
+            world.RunTick();
+            int treating = 0;
+            foreach (var g in guards)
+            {
+                var c = world.Characters.Cold(g.Slot)!;
+                if ((CharacterTask)world.Characters.Previous[g.Slot].Task != CharacterTask.Treat || c.TreatTarget != prisoner) continue;
+
+                squads.Add(c.SquadId);
+                treating++;
+            }
+
+            most = Math.Max(most, treating);
+        }
+
+        return (squads, most);
+    }
 }
