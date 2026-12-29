@@ -1107,7 +1107,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         bool unlimited = budgetMs > 1e8;
         float streamRange = (NoDistant ? RealRange : Math.Max(RealRange, DistantReach)) + WorldLayout.ZoneSize * 0.5f;
         _streamer.Paused = _guard is { Streaming: false };
-        _streamer.PausedReach = _guard is { StreamsNear: true } ? VramGuard.NearReach : 0;
+        _streamer.PausedReach = _guard is { LoadsNear: true } ? VramGuard.NearReach : 0;   // a layout holds no video memory itself
         if (_landmarkTask is { IsCompleted: true } collected)
         {
             _landmarkTask = null;
@@ -2140,6 +2140,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     bool BuildingFadingIn(string placementId) =>
         AppearFade > 0 && Environment.TickCount64 - _loadingBuildings.ShownAt(placementId) < (long)(AppearFade * 1000);
+
+    /// <summary>
+    /// Whether building <paramref name="placementId"/> stands in the picture, faded in (<see cref="LoadingBuildings.Shows"/>): what is hung on a
+    /// building apart from its own parts shows only then. A loaded volume alone does not say so: it comes with the zone's layout, before the
+    /// building's meshes, which short of video memory may stay away.
+    /// </summary>
+    internal bool BuildingShown(string placementId) => _loadingBuildings.Shows(placementId) && !BuildingFadingIn(placementId);
 
     /// <summary>
     /// The loaded buildings with interior mask meshes whose footprint comes within <paramref name="range"/> of <paramref name="eye"/> (X/Z), into

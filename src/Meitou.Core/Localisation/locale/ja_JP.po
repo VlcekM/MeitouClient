@@ -3495,8 +3495,8 @@ msgstr "そのキーは予約されています。別のキーを選ぶか、Esc
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS のモデル。デフォルトは描画スケールに応じて選びます。L と M は K より残像が少ない代わりに負荷が高くなります。"
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。"
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。 内蔵グラフィックスでは FSR の負荷が節約分を上回ることがあり、アンチエイリアスをオフにして描画スケールを下げるほうが速くなります。"
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "使う FSR 4.1.2 ネットワーク。自動では、選択をライブラリに任せます。ネットワークを強制指定できるのは、Linux の fsr4up-vk ライブラリのみです。"

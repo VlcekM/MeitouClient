@@ -87,9 +87,10 @@ public sealed class ActiveStatusEffects
     }
 
     /// <summary>
-    /// One tick: every registered effect with a time loses a tick; those left with none end (in id order).
+    /// One tick: every registered effect with a time loses the tick's <paramref name="steps"/> (<see cref="World.ClockStep"/>); those left with none
+    /// end (in id order).
     /// </summary>
-    internal void Tick(CharacterStats stats)
+    internal void Tick(CharacterStats stats, int steps)
     {
         List<string>? ended = null;
         for (int k = 0; k < _effects.Count; k++)
@@ -97,7 +98,7 @@ public sealed class ActiveStatusEffects
             var a = _effects.GetValueAtIndex(k);
             if (a.Forever || StatusEffects.EntryOf(a.Id) is null) continue;
 
-            var next = a with { TicksLeft = a.TicksLeft - 1 };
+            var next = a with { TicksLeft = Math.Max(0, a.TicksLeft - steps) };
             _effects.SetValueAtIndex(k, next);
             if (next.TicksLeft <= 0) (ended ??= []).Add(a.Id);
         }

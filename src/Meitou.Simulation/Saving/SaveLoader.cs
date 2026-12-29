@@ -848,7 +848,7 @@ public static class SaveLoader
 
             // One saved before its first corpse update (decay 0) starts its clock now, as the original's does on its first update, so no alive test
             // takes it for a living player character meanwhile.
-            if (corpse && world.Characters.Cold(id.Slot) is { DiedTick: < 0 } fresh) fresh.DiedTick = world.Tick;
+            if (corpse && world.Characters.Cold(id.Slot) is { DiedTick: < 0 } fresh) fresh.DiedTick = world.ClockTick;
             if (corpse) continue;
 
             if (firstAlive.IsNone) firstAlive = id;

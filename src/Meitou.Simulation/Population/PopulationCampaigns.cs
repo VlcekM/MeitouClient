@@ -2023,9 +2023,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
             var point = Rng.PointInDisc(Rng.Mix(p.Key), rally, CampaignSpawnRadius / 2);
             p.Position = WalkableSpots.GroundLevel(world.Walkability, point) is null ? rally : point;
-            p.RouteGoal = null;
-            p.Route = null;
-            p.RouteStep = 0;
+            p.DropRoute();
             if (p.State == PlatoonState.Loaded && world.Squads.Find(p.SquadId) is { } squad)
                 PlaceRaiders(world, squad, p.Position);
         }
@@ -2665,7 +2663,8 @@ public sealed partial class PopulationSystem : IStateHashed
             if (table.Cold(s) is { } c && Ai.SquadIntact.Able(world, c, false)) up++;
         }
 
-        return Ai.SquadIntact.Decide(up, squad.Members.Count, !squad.Leader.IsNone, Ai.SquadIntact.Down(table, squad.Leader), persistentHome: false);
+        return Ai.SquadIntact.Decide(up, squad.Ai?.Size ?? squad.Members.Count, !squad.Leader.IsNone, Ai.SquadIntact.Down(table, squad.Leader),
+            persistentHome: false, squad.Ai is { AnimalsOnly: true });
     }
 
     /// <summary>

@@ -310,7 +310,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     bool VisiblePlayer(CharacterSnapshot c) => c.IsPlayer && !c.Animal && !host.Interiors.HiddenIndoors.Contains(c.Id);
 
     /// <summary>
-    /// Hang scallops along the drawn roof's rim of each loaded building near the camera (<see cref="RoofLine"/>).
+    /// Hang scallops along the drawn roof's rim of each building shown near the camera (<see cref="RoofLine"/>).
     /// </summary>
     void Roofs(WorldCamera camera, float aspect)
     {
@@ -323,6 +323,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
             var points = room.Footprint;
             if (points.Length < 3 || host.Interiors.InteriorFloors.ContainsKey(room.PlacementId)) continue;
             if (Vector2.DistanceSquared(points[0], eye) > DecorationReach * DecorationReach) continue;
+            if (!objects.BuildingShown(room.PlacementId)) continue;
 
             if (room.RoofLineWhenReady() is not { } roof) continue;
 

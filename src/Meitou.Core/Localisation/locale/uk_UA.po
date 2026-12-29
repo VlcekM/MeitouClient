@@ -3482,8 +3482,8 @@ msgstr "Цю клавішу зарезервовано. Виберіть інш�
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Модель DLSS. Типово вибирається за масштабом рендерингу; L і M дають менше привидів, ніж K, і коштують більше."
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "Яка версія FSR працює. Авто вибирає FSR 4 на відеокартах AMD, що його підтримують, інакше FSR 3.1."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "Яка версія FSR працює. Авто вибирає FSR 4 на відеокартах AMD, що його підтримують, інакше FSR 3.1. На вбудованій графіці FSR може забирати більше, ніж заощаджує: там швидше без згладжування та з низьким масштабом рендерингу."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Кнопка ВІДГУК угорі праворуч під час гри. Вимкнено: вона все одно показується на титульному екрані й у меню Esc."

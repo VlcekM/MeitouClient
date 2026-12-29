@@ -105,13 +105,14 @@ static class SquadIntact
     /// <summary>
     /// The verdict once no member is <see cref="Held"/>: a squad without a leader or with no able member is not intact; under
     /// <see cref="MinForRatio"/> members a persistent squad with a home is intact while anyone is able, any other while its leader is up; from that
-    /// many, while the able are at least <see cref="Ratio"/> of the size (<see cref="LeaderDownRatio"/> with the leader down).
-    /// <paramref name="able"/> counts <see cref="Able"/> members.
+    /// many, while the able are at least <see cref="Ratio"/> of the size (<see cref="LeaderDownRatio"/> with the leader down), or anyone is in a
+    /// squad of animals only (<see cref="Blackboard.AnimalsOnly"/>). <paramref name="able"/> counts <see cref="Able"/> members,
+    /// <paramref name="size"/> is the squad's full size (<see cref="Blackboard.Size"/>), not the members it has left.
     /// </summary>
-    public static bool Decide(int able, int size, bool hasLeader, bool leaderDown, bool persistentHome)
+    public static bool Decide(int able, int size, bool hasLeader, bool leaderDown, bool persistentHome, bool animalsOnly)
     {
         if (!hasLeader || able == 0) return false;
         if (size < MinForRatio) return persistentHome ? able > 0 : !leaderDown;
-        return able >= size * (leaderDown ? LeaderDownRatio : Ratio);
+        return animalsOnly || able >= size * (leaderDown ? LeaderDownRatio : Ratio);
     }
 }

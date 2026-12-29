@@ -4158,8 +4158,8 @@ msgstr "Resolução de renderização como parte dos pixels da janela, sob o ups
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "O modelo do DLSS. Padrão escolhe pela escala de renderização; L e M deixam menos rastros que K e custam mais."
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "Qual modelo do FSR é usado. Modo automático escolhe o FSR 4 em placas que o suportam; senão, FSR 3.1."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "Qual modelo do FSR é usado. Modo automático escolhe o FSR 4 em placas que o suportam; senão, FSR 3.1. Em vídeo integrado, o FSR pode custar mais do que economiza: nesse caso, é mais rápido sem antisserrilhamento e com uma escala de renderização baixa."
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "Qual rede do FSR 4.1.2 é usada. O modo automático deixa a escolha para a biblioteca; forçar uma rede só funciona com a biblioteca fsr4up-vk no Linux."

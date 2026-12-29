@@ -502,7 +502,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var entry = (c.Bounties ??= new BountyLedger()).Get(key, name);
         entry.Amount = (int)Math.Min(int.MaxValue, (long)entry.Amount + amount);
-        entry.RaisedTick = world.Tick;
+        entry.RaisedTick = world.ClockTick;
         return entry;
     }
 
@@ -612,7 +612,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var table = world.Characters;
         var next = table.Next;
-        double hoursPerTick = world.TickSeconds * 11.0 / 1200.0;
+        double hoursPerTick = world.Settings.TickSeconds * 11.0 / 1200.0;
         if (_crimeCollectedTick == world.Tick && _crimeCollectEvery == every)
         {
             _crimeCollectedTick = -1;

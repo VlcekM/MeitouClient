@@ -140,7 +140,7 @@ public static class CrimeTable
 
 /// <summary>
 /// One faction's entry in a character's bounty ledger (economy.md 11.1: amount, crime mask, claimed, the time of the last raise).
-/// <see cref="RaisedTick"/> is the world tick of the last raise (the game keeps game hours; the save key <c>bountyexp</c> is those hours truncated,
+/// <see cref="RaisedTick"/> is the clock tick of the last raise (the game keeps game hours; the save key <c>bountyexp</c> is those hours truncated,
 /// converted at the save boundary). <see cref="FactionName"/> is kept for the HUD.
 /// </summary>
 public sealed class BountyEntry
@@ -167,7 +167,8 @@ public sealed class BountyEntry
     /// </summary>
     public bool Claimed { get; set; }
     /// <summary>
-    /// The world tick of the last raise (the save's <c>bountyexp</c> in game hours, converted at the save boundary); the lifetime counts from it.
+    /// The <see cref="World.ClockTick"/> of the last raise (the save's <c>bountyexp</c> in game hours, converted at the save
+    /// boundary); the lifetime counts from it.
     /// </summary>
     public long RaisedTick { get; set; }
 }

@@ -187,7 +187,7 @@ public sealed class SavedPlatoon
     /// </summary>
     public Vector2 Anchor { get; set; }
     /// <summary>
-    /// The tick its characters last left the world (-1: never in it).
+    /// The <see cref="World.ClockTick"/> its characters last left the world (-1: never in it).
     /// </summary>
     public long StoredTick { get; set; } = -1;
     /// <summary>
@@ -759,7 +759,7 @@ internal static class SavedCharacters
         cold.LastingId = world.LastingIds.ForSaved(sc);
 
         ReadState(world, sc, cold, ref hot, data, context, bounties);
-        CorpseSave.Read(sc.GameState, cold, medical, context.Clock, world.TickSeconds);
+        CorpseSave.Read(sc.GameState, cold, medical, context.Clock, world.Settings.TickSeconds);
 
         // The body: the saved stats and medical state go to the body systems, the rest of the assembly (inventory, fighter) is made as for a new
         // character.
@@ -827,7 +827,7 @@ internal static class SavedCharacters
     {
         // Bounties: the ledger keys of the character's state record (docs/simulation.md "Crimes and bounties"), or the one it had when its platoon
         // left the world.
-        cold.Bounties = bounties ?? BountySave.Read(sc.GameState, data.Relations, context.Clock, 0, world.TickSeconds);
+        cold.Bounties = bounties ?? BountySave.Read(sc.GameState, data.Relations, context.Clock, 0, world.Settings.TickSeconds);
         CrimeSave.Read(sc.GameState, cold);
         FormerVendorSave.Read(sc.GameState, cold);
         FormerUniqueSave.Read(sc.GameState, cold);
@@ -1258,7 +1258,7 @@ internal static class SavedCharacters
         }
 
         sp.Anchor = anchor;
-        sp.StoredTick = world.Tick;
+        sp.StoredTick = world.ClockTick;
     }
 
     #endregion

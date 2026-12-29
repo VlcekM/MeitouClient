@@ -2707,14 +2707,20 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>, <b>Verified</b>; docs/game/buildings-production.md "Work distance"): a player
     /// machine's operator test (<see cref="Production.ProductionSystem.AtMachine"/>), a container's use test (<see cref="FixtureRegistry.AtFixture"/>):
     /// its use range, doubled once the character stops, at its height, and for a container inside a building from its room
-    /// (<see cref="FixtureRegistry.InStoreRoom"/>). No slack: a walk that ends out of it is a lost walk.
+    /// (<see cref="FixtureRegistry.InStoreRoom"/>), or that range from its use node on its floor, as the player's characters open it
+    /// (<see cref="Items.ContainerAccess.AtUseNode"/>). No slack: a walk that ends out of it is a lost walk.
     /// </summary>
     internal static bool AtStore(World world, in CharacterHot n, string id)
     {
         if (world.Machines.Find(id) is not null) return world.SystemOf<Production.ProductionSystem>()?.AtMachine(world, n, id) == true;
 
-        return world.Fixtures.Find(id) is { } box && FixtureRegistry.AtFixture(box, n.Position, n.Task == (byte)CharacterTask.GoTo)
-            && FixtureRegistry.InStoreRoom(world, box, n.Position);
+        if (world.Fixtures.Find(id) is not { } box) return false;
+        if (FixtureRegistry.AtFixture(box, n.Position, n.Task == (byte)CharacterTask.GoTo) && FixtureRegistry.InStoreRoom(world, box, n.Position))
+            return true;
+
+        var apart = n.Position - box.Position;
+        return apart.X * apart.X + apart.Z * apart.Z <= Items.ContainerAccess.TradingRange * Items.ContainerAccess.TradingRange
+            && Items.ContainerAccess.SameFloor(world, box, n.Position) && Items.ContainerAccess.AtUseNode(world, id, n);
     }
 
     /// <summary>

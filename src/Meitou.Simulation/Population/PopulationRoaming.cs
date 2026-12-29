@@ -627,6 +627,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     void Travel(Platoon p, Vector2 goal, float step)
     {
+        // A road the squad's leader was on as it unloaded is kept on a short trip, which looks for no new one (0x14065fbf0 leaves the follower).
+        bool handed = p.RouteGoal is null && p.Route is not null && Vector2.Distance(p.Position, goal) <= RoadNetwork.MinTrip;
+        if (handed) p.RouteGoal = goal;
         if (p.RouteGoal != goal)
         {
             p.RouteGoal = goal;
@@ -1145,14 +1148,34 @@ public sealed partial class PopulationSystem
             return;
         }
 
+        var road = LeaderRoad(world, squad);
         KeepCharacters(world, p, squad);
 
         foreach (var m in squad.Members) { world.Uniques.Left(m); RemoveMember(world, m); }
         BecomeStandIn(world, p, squad);
+        p.Route = road;
     }
 
     /// <summary>
-    /// The platoon's squad, its characters gone, is released and the platoon goes on as a stand-in.
+    /// The rest of the road the squad's leader walks, which its stand-in goes on along (<c>FUN_1407ef4b0</c>, <b>Verified</b>: the leader's road
+    /// follower is handed to the new mover); null when he follows none.
+    /// </summary>
+    List<Vector2>? LeaderRoad(World world, Squad squad)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(EffectiveLeader(world, squad), out int slot) || table.Cold(slot) is not { } cold) return null;
+        if (MovementSystem.NextRoadWaypoints(in table.Next[slot], cold, out int start) is not { } road) return null;
+
+        // The last point is the walk's own goal, not the road's.
+        var rest = new List<Vector2>();
+        for (int i = start; i < road.Length - 1; i++) rest.Add(new Vector2(road[i].Position.X, road[i].Position.Z));
+
+        return rest.Count > 0 ? rest : null;
+    }
+
+    /// <summary>
+    /// The platoon's squad, its characters gone, is released and the platoon goes on as a stand-in from where the squad stood: the route it had
+    /// before it was loaded lies behind it, so it is dropped (<c>FUN_1407ef4b0</c>, <b>Verified</b>: each unload makes a new mover there).
     /// </summary>
     void BecomeStandIn(World world, Platoon p, Squad squad)
     {
@@ -1162,6 +1185,7 @@ public sealed partial class PopulationSystem
         p.DwellLeft = 5;
         p.SquadId = -1;
         p.UnloadAtTick = -1;
+        p.DropRoute();
     }
 
     /// <summary>

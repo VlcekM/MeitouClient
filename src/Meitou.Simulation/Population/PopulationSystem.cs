@@ -3295,7 +3295,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         ApplyRecordSlave(world, cold, record, site);
 
         // A new character's bounties, the player's start characters too (economy.md 11.2; engine: not the sandbox's idle spawns).
-        if (!idle) cold.Bounties = Crime.SpawnBounties.Roll(_data, record, world.Seed, table.PeekNextId(), world.Tick);
+        if (!idle) cold.Bounties = Crime.SpawnBounties.Roll(_data, record, world.Seed, table.PeekNextId(), world.ClockTick);
         var id = table.Spawn(hot, cold, world.Tick);
         if (cold.Inventory is { } kit) Items.ItemCreatedObservers.ReportAll(world, Items.ItemCreatedKind.SpawnEquipment, kit.Items, id);
 

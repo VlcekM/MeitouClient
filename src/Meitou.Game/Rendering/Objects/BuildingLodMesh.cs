@@ -125,6 +125,17 @@ sealed class PreparedPart
     /// World length per texture-coordinate unit that nearly all of the part's surface is at least as stretched as (<see cref="MeshTexelScale.Of"/>).
     /// </summary>
     public float UvScale = float.PositiveInfinity;
+
+    /// <summary>
+    /// The part's buffers when they were made before its upload steps (<see cref="ObjectMeshCache.ReserveHeld"/>); null: the first step makes them.
+    /// </summary>
+    public DeviceBuffer? Vertices, Indices;
+
+    /// <summary>
+    /// The size of the part's vertex buffer and of its index buffer, in bytes.
+    /// </summary>
+    public (ulong Vertices, ulong Indices) BufferBytes =>
+        (GpuVertex.ObjectBufferSize(PackedPooled ? PackedLength : Packed.Length), (ulong)All.Length * 4);
 }
 
 /// <summary>
@@ -390,6 +401,11 @@ sealed class ObjectMesh
     /// The nearest placement wanted while it waited for its first decode (raw distance), for the level it is made with.
     /// </summary>
     public float WantedNear = float.PositiveInfinity;
+
+    /// <summary>
+    /// Its wait when the memory held already had no room for it (<see cref="ObjectMeshCache.ReserveHeld"/>).
+    /// </summary>
+    public HeldRoomWait NoRoom;
 
     /// <summary>
     /// Where a mesh is in its life: not loaded (or unloaded), decoding on a worker, uploading in steps, resident, or failed to read.
@@ -700,6 +716,12 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
                 m.Status = ObjectMesh.State.Failed;
                 continue;
             }
+            if (Guard is { StreamsNear: false, Allocator: not null } full && !ReserveHeld(m, decoded, full))
+            {
+                decoded.ReleasePacked();
+                m.Status = ObjectMesh.State.None;
+                continue;
+            }
             m.Status = ObjectMesh.State.Uploading;
             QueueUpload(m, decoded);
         }
@@ -708,8 +730,9 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
 
         // Memory pressure: only what is wanted within the guard's near reach is decoded, and nothing past its priority ceiling (the scan asks again).
         bool nearOnly = Guard is { Streaming: false };
-        if (Guard is { StreamsNear: false })
+        if (Guard is { StreamsNear: false } over)
         {
+            if (over.LoadsNear) StartHeld(over);
             _wanted.Clear();
             return;
         }
@@ -717,17 +740,113 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         _wanted.Clear();
         foreach (var m in order)
         {
-            if (_running.Count >= (Covered ? Math.Max(MaxJobs, BackgroundWork.Threads) : MaxJobs)) break;
+            if (_running.Count >= Jobs) break;
             if (m.Status != ObjectMesh.State.None || nearOnly && m.WantedNear - WantedSlack > VramGuard.NearReach) continue;
-            m.Status = ObjectMesh.State.Loading;
-            string key = m.Key;
-            bool distant = m.Distant;
-            bool keep = m.KeepLevelIndices;
-            float near = Math.Max(m.WantedNear - LookAhead, 0), bias = LodBias;
-            m.WantedNear = float.PositiveInfinity;
-            m.Job = BackgroundWork.Run(() => Decode(key, distant, 0, keep, near, true, bias));
-            _running.Add(m);
+            Start(m);
         }
+    }
+
+    /// <summary>
+    /// How many decodes may run at once now.
+    /// </summary>
+    int Jobs => Covered ? Math.Max(MaxJobs, BackgroundWork.Threads) : MaxJobs;
+
+    /// <summary>
+    /// Starts the mesh's decode on a worker, for the nearest placement that wanted it.
+    /// </summary>
+    void Start(ObjectMesh m)
+    {
+        m.Status = ObjectMesh.State.Loading;
+        string key = m.Key;
+        bool distant = m.Distant;
+        bool keep = m.KeepLevelIndices;
+        float near = Math.Max(m.WantedNear - LookAhead, 0), bias = LodBias;
+        m.WantedNear = float.PositiveInfinity;
+        m.Job = BackgroundWork.Run(() => Decode(key, distant, 0, keep, near, true, bias));
+        _running.Add(m);
+    }
+
+    /// <summary>
+    /// With the driver's figure past the budget (<see cref="VramGuard.LoadsNear"/>): the decodes of the nearest wanted meshes within the guard's near
+    /// reach, but of none last turned away for want of room that is still not there. Runs every frame while something waits, so it allocates
+    /// nothing but for the decodes it starts.
+    /// </summary>
+    void StartHeld(VramGuard guard)
+    {
+        while (_running.Count < Jobs)
+        {
+            ObjectMesh? next = null;
+            float first = float.PositiveInfinity;
+            foreach (var (m, order) in _wanted)
+            {
+                if (order >= first || m.Status != ObjectMesh.State.None || m.WantedNear - WantedSlack > VramGuard.NearReach) continue;
+                if (m.NoRoom.Waits && !m.NoRoom.RoomNow(guard)) continue;
+                (next, first) = (m, order);
+            }
+            if (next is null) return;
+
+            Start(next);
+        }
+    }
+
+    /// <summary>
+    /// The parts whose buffers were made early (<see cref="ReserveHeld"/>) and whose upload has not begun: no GPU part owns them yet.
+    /// </summary>
+    readonly List<PreparedPart> _held = [];
+
+    /// <summary>
+    /// Makes all buffers of a decoded mesh in the room free in the memory held already, so that it takes nothing from the driver; false, with none of
+    /// them kept, when one does not fit (<see cref="ObjectMesh.NoRoom"/>).
+    /// </summary>
+    bool ReserveHeld(ObjectMesh mesh, DecodedObjectMesh decoded, VramGuard guard)
+    {
+        ulong missing = MakeHeld(decoded, guard);
+        foreach (var inner in decoded.Manual.Values)
+            if (missing == 0) missing = MakeHeld(inner, guard);
+        if (missing == 0) return true;
+
+        DropHeld(decoded);
+        foreach (var inner in decoded.Manual.Values) DropHeld(inner);
+        mesh.NoRoom.TurnAway(missing);
+        return false;
+    }
+
+    /// <summary>
+    /// The buffers of <paramref name="decoded"/>'s own parts for <see cref="ReserveHeld"/>, up to the first that does not fit: its size (0: all).
+    /// </summary>
+    ulong MakeHeld(DecodedObjectMesh decoded, VramGuard guard)
+    {
+        foreach (var part in decoded.Prepared)
+        {
+            var (vertices, indices) = part.BufferBytes;
+            if (!guard.FitsHeld(vertices)) return vertices;
+
+            _held.Add(part);
+            part.Vertices = DeviceBuffer.Create(gpuContext, vertices, BufferUse.Vertex | RayInput, AllocationName);
+            if (!guard.FitsHeld(indices)) return indices;
+
+            part.Indices = DeviceBuffer.Create(gpuContext, indices, BufferUse.Index | RayInput, AllocationName);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Gives back what <see cref="MakeHeld"/> made for <paramref name="decoded"/>.
+    /// </summary>
+    void DropHeld(DecodedObjectMesh decoded)
+    {
+        foreach (var part in decoded.Prepared)
+            if (_held.Remove(part)) DropHeld(part);
+    }
+
+    /// <summary>
+    /// Gives back a part's buffers made early.
+    /// </summary>
+    static void DropHeld(PreparedPart part)
+    {
+        part.Vertices?.Dispose();
+        part.Indices?.Dispose();
+        (part.Vertices, part.Indices) = (null, null);
     }
 
     /// <summary>
@@ -1072,6 +1191,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         var part = prepared.Part;
         GpuObjectPart? gp = null;
         int vertexBytes = prepared.PackedPooled ? prepared.PackedLength : prepared.Packed.Length, indexBytes = prepared.All.Length * 4;
+        var (vertexSize, indexSize) = prepared.BufferBytes;
         uploads.Add(() =>
         {
             gp = new GpuObjectPart
@@ -1081,13 +1201,14 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
                 HasTangents = part.HasTangents,
                 HasColours = part.HasColours,
                 // With ray queries the global illumination's acceleration structures are built from these same buffers (docs/render-gi.md).
-                Vertices = DeviceBuffer.Create(gpuContext, GpuVertex.ObjectBufferSize(vertexBytes), BufferUse.Vertex | RayInput, AllocationName),
-                Indices = DeviceBuffer.Create(gpuContext, (ulong)indexBytes, BufferUse.Index | RayInput, AllocationName),
+                Vertices = prepared.Vertices ?? DeviceBuffer.Create(gpuContext, vertexSize, BufferUse.Vertex | RayInput, AllocationName),
+                Indices = prepared.Indices ?? DeviceBuffer.Create(gpuContext, indexSize, BufferUse.Index | RayInput, AllocationName),
                 Offset = prepared.Offset,
                 Count = prepared.Count,
                 LevelIndices = prepared.Levels,
                 UvScale = prepared.UvScale,
             };
+            _held.Remove(prepared);
         }, label + " (allocate)");
         for (int at = 0; at < vertexBytes; at += SlabBytes)
         {
@@ -1270,6 +1391,8 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         WaitForJobs();
         foreach (var mesh in _meshes.Values)
             if (mesh.Gpu is { } gpu) Delete(gpu);
+        foreach (var part in _held) DropHeld(part);
+        _held.Clear();
     }
 
     /// <summary>

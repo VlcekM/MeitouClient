@@ -284,6 +284,10 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// </summary>
     readonly bool _smallIntegratedHeap;
     /// <summary>
+    /// Whether some device-local memory type is not host-visible: plain device-local buffers go there first.
+    /// </summary>
+    readonly bool _plainLocal;
+    /// <summary>
     /// Guards the pools, the totals and the live sets.
     /// </summary>
     readonly object _gate = new();
@@ -365,6 +369,7 @@ public sealed unsafe class GpuAllocator : IDisposable
         _vk = dev.Vk;
         _vk.GetPhysicalDeviceMemoryProperties(dev.PhysicalDevice, out _memProps);
         _smallIntegratedHeap = IsSmallIntegratedHeap(dev, in _memProps);
+        for (uint i = 0; i < _memProps.MemoryTypeCount; i++) _plainLocal |= IsDeviceLocal(i) && !IsHostVisible(i);
         _blockSize = _smallIntegratedHeap ? Math.Min(blockSize, SmallHeapBlockBytes) : blockSize;
         Transient = new TransientImagePool(dev, this);
     }
@@ -685,6 +690,11 @@ public sealed unsafe class GpuAllocator : IDisposable
     bool IsDeviceLocal(uint i) => (_memProps.MemoryTypes[(int)i].PropertyFlags & MemoryPropertyFlags.DeviceLocalBit) != 0;
 
     /// <summary>
+    /// Whether memory type <paramref name="i"/> has <see cref="MemoryPropertyFlags.HostVisibleBit"/>.
+    /// </summary>
+    bool IsHostVisible(uint i) => (_memProps.MemoryTypes[(int)i].PropertyFlags & MemoryPropertyFlags.HostVisibleBit) != 0;
+
+    /// <summary>
     /// Whether memory type <paramref name="i"/> is of the memory <see cref="VulkanDevice.VideoMemory"/> counts.
     /// </summary>
     bool IsVideoMemory(uint i) => _smallIntegratedHeap || IsDeviceLocal(i);
@@ -950,7 +960,8 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// <summary>
     /// Whether a device-local buffer of <paramref name="size"/> bytes would be carved from free space in blocks the driver already holds (so it
     /// takes nothing from the video memory budget): it is not a dedicated allocation and some device-local buffer block has a free range of that
-    /// size plus 64 KB for alignment; on a small integrated heap, a block of the memory type such a buffer goes to first.
+    /// size plus 64 KB for alignment (not a host-visible one, where such a buffer goes only without a plain type); on a small integrated heap, a
+    /// block of the memory type such a buffer goes to first.
     /// </summary>
     public bool FitsInFreeSpace(ulong size)
     {
@@ -965,7 +976,7 @@ public sealed unsafe class GpuAllocator : IDisposable
         {
             foreach (var ((type, optimal, _), blocks) in _pools)
             {
-                if (optimal || !IsDeviceLocal(type)) continue;
+                if (optimal || !IsDeviceLocal(type) || _plainLocal && IsHostVisible(type)) continue;
 
                 foreach (var b in blocks)
                 {

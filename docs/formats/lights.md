@@ -104,6 +104,14 @@ position and calls `Light::setDirection(instance rotation × Vector3::NEGATIVE_U
 points that way in the parent's space, and `getDerivedDirection` is the derived orientation × +Z. So a spot points along the instance rotation applied to −Y,
 turned by the holder's node. The walk's other branch (no holder node) instead sets the node's orientation outright, so +Z of that orientation. Meitou: `WorldObjectLayout.PlaceLight` (−Y for every light).
 
+### Lights on turning parts
+
+**Verified** (`FUN_140553dc0`): a light made for a holder that has an entity hangs under that entity's scene node (`getParentSceneNode`), so it turns with a
+part that turns; the sight sampler (`FUN_140a08da0`) reads the node's derived position and the light's derived direction. In the base game (probe of the
+records) these are the lamps of the `[light]` turrets: Mounted Crossbow mkII, Harpoon Turret MkII and Double-Barrel Harpoon Turret, whose `Turret Light` part
+hangs from the gun. Meitou: `PlacedLight.Joints` / `WorldLight.Joints`, turned by `TurnJoint.TurnBy`; drawn where the part is drawn (`WorldLamps.TurnLamps`,
+rotating parts included), and sampled where the simulation's turret points (`CombatSystem.TurretTurn`; the simulation does not turn rotating parts).
+
 ### Emissive parts
 
 **Verified** (decompilation; constants read from the binary): a building part whose material has `material type` 4 (EMISSIVE) takes its shader `brightness`

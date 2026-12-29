@@ -29,7 +29,8 @@ namespace Meitou.Simulation.Bodies;
 public sealed class BodySystem(GameConstants constants, BodyOptions? options = null, float bodyTimeScale = 1, GameDatabase? db = null) : ITickSystem
 {
     /// <summary>
-    /// Game hours in one tick: 11/36000 h is 1/30 game s at the Verified 1200/11 s per game hour (<c>GameClock</c>).
+    /// Game hours in one tick of the default length: 11/36000 h is 1/30 game s at the Verified 1200/11 s per game hour (<c>GameClock</c>). It
+    /// converts a time kept in <see cref="World.ClockTick"/>, never one in <see cref="World.Tick"/>, whose length changes under Slowshift.
     /// </summary>
     public const float HoursPerTick = 11f / 36000;
 
@@ -49,9 +50,9 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public const float HeldCorpseHours = 6;
 
     /// <summary>
-    /// The ticks 12 game hours take at this world's tick length (<see cref="World.SecondsPerGameHour"/>).
+    /// The steps of <see cref="World.ClockTick"/> 12 game hours take (<see cref="World.SecondsPerGameHour"/>).
     /// </summary>
-    public static long CorpseTicksOf(World world) => CorpseTicksAt(world.TickSeconds);
+    public static long CorpseTicksOf(World world) => CorpseTicksAt(world.Settings.TickSeconds);
 
     /// <summary>
     /// <see cref="CorpseHours"/> in ticks of <paramref name="tickSeconds"/> long (a replica's clock knows the tick length without a world).
@@ -347,7 +348,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         var cold = table.Cold(i)!;
         if (cold.Medical is not { } medical || cold.Race is not { } race || cold.Stats is not { } stats) return;
         ref var n = ref table.Next[i];
-        if (medical.Dead && cold.DiedTick < 0) cold.DiedTick = world.Tick;   // also when something outside the tick killed it (a hit)
+        if (medical.Dead && cold.DiedTick < 0) cold.DiedTick = world.ClockTick;   // also when something outside the tick killed it (a hit)
         StopIncapacitated(table, i, cold, medical, ref n);
         SheatheRagdolled(cold);
         if (medical.Dead) return;
@@ -997,10 +998,10 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     {
         if (cold.IsImprisoned && world.Settings.Server is { } server && server.PrisonerDecayFor(world.Players.Mode) is > 0 and float decayHours
             && Population.NpcRedress.IsNpc(world, cold))
-            return (long)(decayHours * World.SecondsPerGameHour / world.TickSeconds);
+            return (long)(decayHours * World.SecondsPerGameHour / world.Settings.TickSeconds);
 
         if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None)
-            cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
+            cold.KeepDeadAtMost(world.ClockTick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.Settings.TickSeconds));
 
         return CorpseTicksOf(world);
     }
@@ -1023,7 +1024,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             bool unloaded = world.RequestedZones is { } requested
                 && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z) is { IsInsideGrid: true } zone
                 && !requested.Contains(zone);
-            if (!unloaded && cold.DeadTicks(world.Tick) <= lifetime)
+            if (!unloaded && cold.DeadTicks(world.ClockTick) <= lifetime)
             {
                 Flies(world, i, cold);
                 return;
@@ -1090,7 +1091,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         bool calm = cold.Race is { IsRobot: false } && world.Weather?.At(at.X, at.Z) is { } here
             && (here.Affect == Data.World.WeatherAffecting.None || world.Shelters.At(world, at) != Shelter.None);
         if (!calm) cold.HasFlies = false;
-        else if (!cold.HasFlies && cold.DeadTicks(world.Tick) * world.TickSeconds > FliesHours * World.SecondsPerGameHour) cold.HasFlies = true;
+        else if (!cold.HasFlies && cold.DeadTicks(world.ClockTick) * world.Settings.TickSeconds > FliesHours * World.SecondsPerGameHour)
+            cold.HasFlies = true;
     }
 
     /// <summary>

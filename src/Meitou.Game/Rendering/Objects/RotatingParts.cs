@@ -164,10 +164,19 @@ public sealed class RotatingParts
                     Seen = Frame };
         }
         r.Seen = Frame;
-
-        bool shown = r.Moved || spec.Function == RotorSpec.WindDirection;
-        return shown ? r.Angle - spec.Start : 0;
+        return TurnOf(r);
     }
+
+    /// <summary>
+    /// The turn now of a rotor joint of placement <paramref name="placement"/>, for what hangs from it without a mesh (a light); 0 while none of the
+    /// joint's meshes has been drawn.
+    /// </summary>
+    public float TurnOf(string placement, in TurnJoint joint) => _rotors.TryGetValue((placement, joint.PartId, joint.Pivot), out var r) ? TurnOf(r) : 0;
+
+    /// <summary>
+    /// The turn of a part from its placement: its angle less its start, 0 until it first moves.
+    /// </summary>
+    static float TurnOf(RotorState r) => r.Moved || r.Spec.Function == RotorSpec.WindDirection ? r.Angle - r.Spec.Start : 0;
 
     /// <summary>
     /// The turn of a rotor joint of a part laid out at the origin and drawn carried at <paramref name="carried"/> (a mod's drawing of a building,

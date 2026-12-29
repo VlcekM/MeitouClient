@@ -1535,6 +1535,18 @@ public sealed partial class World : IDisposable
     public long Tick { get; private set; }
 
     /// <summary>
+    /// The game time run so far in steps of the configured length (<see cref="WorldSettings.TickSeconds"/>): a tick under Slowshift counts as two.
+    /// Ages and deadlines of game hours are kept in it, so that a change of <see cref="TickSeconds"/> leaves them alone; <see cref="Tick"/> while
+    /// the length never changed.
+    /// </summary>
+    public long ClockTick { get; private set; }
+
+    /// <summary>
+    /// How far one tick moves <see cref="ClockTick"/>.
+    /// </summary>
+    internal int ClockStep { get; private set; } = 1;
+
+    /// <summary>
     /// Begins a short burst on the worker pool so helpers stay warm across closely spaced parallel stages (such as send capture).
     /// </summary>
     internal void BeginWorkerBurst() => _pool.BeginBurst();
@@ -1886,6 +1898,7 @@ public sealed partial class World : IDisposable
         if (TickSeconds == seconds) return;
 
         TickSeconds = seconds;
+        ClockStep = Math.Max(1, (int)MathF.Round(seconds / Settings.TickSeconds));
         SteeringFilter = CombatSteering.FilterWeights(seconds);
         Claims.Configure(seconds);
     }
@@ -2136,6 +2149,7 @@ public sealed partial class World : IDisposable
         ActionLog?.Observe(this);
         prof?.Part("end tick");   // F12: the squads, the prune, the table's end and the logs, apart from the snapshot
         Tick++;
+        ClockTick += ClockStep;
         GameHours += TickSeconds / SecondsPerGameHour;
         if (publish && Settings.PublishSnapshots) Publish(prof, farShared: true, views);
 
@@ -2935,6 +2949,7 @@ public sealed partial class World : IDisposable
         h.Add(Seed);
         if (_freshRolls != 0) h.Add(_freshRolls);
         h.Add(Tick);
+        if (ClockTick != Tick) h.Add(ClockTick);
         foreach (var (_, part) in StateParts) part(this, ref h);
 
         return h.Value;

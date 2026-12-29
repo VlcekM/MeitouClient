@@ -37,6 +37,12 @@ sealed class SceneTransitions(GameHost host)
     const double GuardWait = 5;
 
     /// <summary>
+    /// The seconds of pressure (<see cref="_guardSeconds"/>) after which the character editor's cover no longer waits for the bar behind it (engine
+    /// choice: with 1500 MB the bar comes after 10 s, with 1100 MB never).
+    /// </summary>
+    const double BarWait = 15;
+
+    /// <summary>
     /// Seconds the warm-up has run.
     /// </summary>
     double _warmSeconds;
@@ -47,7 +53,8 @@ sealed class SceneTransitions(GameHost host)
     double _nextWarmReport;
 
     /// <summary>
-    /// Seconds of the warm-up the VRAM guard has held its pressure without a break.
+    /// Seconds of the warm-up the VRAM guard has held its pressure, breaks left out: a pressure can end after <see cref="VramGuard.CalmSeconds"/>,
+    /// under <see cref="GuardWait"/>, and begin again at once with the next texture it refuses, so counted without a break the wait may never end.
     /// </summary>
     double _guardSeconds;
 
@@ -321,8 +328,9 @@ sealed class SceneTransitions(GameHost host)
         bool sceneReady = host.TitleScreen.TitleVisible ? host.TitleScreen.TitleSceneReady : populationReady && charactersReady &&
             host.Gpu?.Streamer is not { Idle: false } && !(host.Gpu?.Objects?.LoadingPending > 0) && !(host.Gpu?.Foliage?.LoadingPending > 0);
         var guard = host.Gpu?.Guard;
-        _guardSeconds = guard is { Pressure: true } ? _guardSeconds + seconds : 0;
-        if (!sceneReady && _guardSeconds >= GuardWait && (host.TitleScreen.TitleVisible || populationReady))
+        if (guard is { Pressure: true }) _guardSeconds += seconds;
+        bool heldBack = guard is { Pressure: true } && _guardSeconds >= GuardWait;
+        if (!sceneReady && heldBack && (host.TitleScreen.TitleVisible || populationReady))
         {
             sceneReady = true;
             if (_guardSeconds - seconds < GuardWait)
@@ -338,12 +346,15 @@ sealed class SceneTransitions(GameHost host)
             // A new game shows the character editor before the world: keep the loading cover up until the characters the editor's scene draws are
             // listed and drawable (the shown one, and in the bar the seated others: the rest of the squad and the world's NPCs are not drawn, so
             // they must not block readiness; the draw list holds the look and place each is drawn with) and, in the Meitou UI, the bar scene has
-            // finished streaming in.
-            bool editorCharactersReady = host.ActiveCharacters is not { } editorChars || !editorChars.ContentPending
+            // finished streaming in. Textures the guard holds back are not waited for here either, and the bar for BarWait only: it is never laid
+            // out while the ground under it may not load (the editor then opens on its stage).
+            bool editorCharactersReady = host.ActiveCharacters is not { } editorChars
+                || !(heldBack ? editorChars.LooksPending : editorChars.ContentPending)
                 && host.Player.CharacterEditor.EditorFocus is { } edited && host.Player.CharacterEditor.EditorCharacters.All(id =>
                     !host.Characters.EditorDraws(id, edited.Character, out _) || editorChars.Lists(host.Characters.DrawKey(id))
                     || host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { Appearance: not null });
-            if (host.CharacterEditor.PendingCreation is not null || !editorCharactersReady || host.CharacterEditor.Bar.EditorBarPending)
+            if (host.CharacterEditor.PendingCreation is not null || !editorCharactersReady
+                || _guardSeconds < BarWait && host.CharacterEditor.Bar.EditorBarPending)
                 return;
             (Warming, SkyArrival, PresentationHour) = (false, null, null);
             if (host.ActiveCharacters is { } editorCharacters) editorCharacters.LoadingFocus = null;

@@ -781,7 +781,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     the +8 flag skipped), scored by distance minus a pull towards the travel direction (reversed for the exit) of clamp(w, 0.2, 0.9), and must not
     fall on the same road and segment (`FUN_14045a8b0`). The road is
     taken when the two access legs together, and the legs plus w × the A* road length (`FUN_14045da60`), are each no longer
-    than the straight line; the mover then heads for the first waypoint, keeping the final destination. Road data: ROAD records (`start`, `end`,
+    than the straight line; the mover then heads for the first waypoint, keeping the final destination. No route outlives a stay in the loaded
+    zones: a load deletes the off-screen part (`FUN_1407ebdf0`), and an unload makes a new one where the squad stands, with the road its leader
+    walks and his destination (`FUN_1407ef4b0`, `FUN_14065ff00`, **Verified**). Road data: ROAD records (`start`, `end`,
     `length`, `width`, `weight`, `hidden`), their instances the polyline points ([by number](../formats/zones.md), not file order); `start`/`end` are junction numbers, each road one edge costing its
     `length` (not its polyline; `weight` unread), the A* heuristic the straight distance to the goal, and `hidden` never read by routing (**Verified**).
     The junctions are one map by number for the whole level (the road list loader `FUN_14045eb80` makes it, the road loader `FUN_14045e760` looks

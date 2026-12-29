@@ -67,6 +67,11 @@ sealed class FoliageMeshAsset
     public long LastUsed, Bytes;
 
     /// <summary>
+    /// Its wait when the memory held already had no room for it (<see cref="FoliageRenderer.HeldBuffers"/>).
+    /// </summary>
+    public HeldRoomWait NoRoom;
+
+    /// <summary>
     /// The materials of the main mesh and of the leaves.
     /// </summary>
     public FoliageMaterial? MainMaterial, LeavesMaterial;
