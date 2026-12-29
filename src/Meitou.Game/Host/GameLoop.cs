@@ -174,9 +174,9 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     IReadOnlyList<Silk.NET.Input.IMouse> _mice = [];
     /// <summary>
-    /// The temporary X11 pointer grab for Alt-clicks on ground item labels.
+    /// The temporary X11 pointer grab for Alt-clicks (<see cref="UpdateAltClickGrab"/>).
     /// </summary>
-    X11PointerGrab? _itemLabelGrab;
+    X11PointerGrab? _altClickGrab;
     /// <summary>
     /// The headless run's clipboard (no keyboard to hold one).
     /// </summary>
@@ -906,7 +906,7 @@ sealed class GameLoop(GameHost host)
         _silkInput = _window is null ? null : Silk.NET.Input.InputWindowExtensions.CreateInput(_window);
         _keyboards = _silkInput is null ? [] : _silkInput.Keyboards;
         _mice = _silkInput is null ? [] : _silkInput.Mice;
-        _itemLabelGrab = X11PointerGrab.ForWindow(_window);
+        _altClickGrab = X11PointerGrab.ForWindow(_window);
         host.Player.ClipboardRead = () => _keyboards.Count > 0 ? ClipboardText.Read(_keyboards[0]) : _headless ? _headlessClipboard : null;
         host.Player.ClipboardWrite = text =>
         {
@@ -934,7 +934,7 @@ sealed class GameLoop(GameHost host)
                 host.Input.CancelSharedPress();
                 host.Session.Input.ReleaseAll();
                 ReleaseOrbitLock(_mice.FirstOrDefault());
-                _itemLabelGrab?.Update(false);
+                _altClickGrab?.Update(false);
                 host.Player.GroundItemPicks.LabelPress = null;
             }
         };
@@ -1119,7 +1119,7 @@ sealed class GameLoop(GameHost host)
                 _panel?.KeyUp(key);
                 host.Player.Build.BuildKeyUp(key);
             }
-            if (_itemLabelGrab is { Active: true } && !ItemLabelModifierHeld()) _itemLabelGrab.Update(false);
+            if (_altClickGrab is { Active: true } && !AltClickHeld()) _altClickGrab.Update(false);
         };
         TypedCharacters.Connect(_window, kb, OnKeyChar);
     }
@@ -1684,7 +1684,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnMouseMove(Silk.NET.Input.IMouse m, Vector2 p)
     {
-        UpdateItemLabelGrab(m, Pixels(p));
+        UpdateAltClickGrab(m, Pixels(p));
         if (_orbitAnchor is not null)
         {
             // Locked: p is GLFW's virtual position, only its movement counts, and not under a loading screen or the interface (as below).
@@ -1743,7 +1743,7 @@ sealed class GameLoop(GameHost host)
             _orbitLocking = true;
             host.Session.Input.SetMousePosition(_lastMouse!.Value.X, _lastMouse.Value.Y);
             _cursorBeforeOrbit = _windowCursor;
-            _itemLabelGrab?.Update(false);
+            _altClickGrab?.Update(false);
             m.Cursor.CursorMode = _windowCursor = Silk.NET.Input.CursorMode.Disabled;
             _lastMouse = m.Position;
             return;
@@ -1810,7 +1810,7 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.BenchLap(5);
         if (_display.BeginFrame(size.X, size.Y)) DrawFrame(size, pointer, takeFile);
         else host.AgentChannel.FrameNotDrawn();
-        if (pointer.Mouse is { } mouse) UpdateItemLabelGrab(mouse, pointer.At);
+        if (pointer.Mouse is { } mouse) UpdateAltClickGrab(mouse, pointer.At);
         UpdateStats(dt);
         _totalFrames++;
         if (host.GameOptions.QuitAfter is { } quitAfter && now >= quitAfter)
@@ -2073,28 +2073,36 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Cinnamon's Alt-drag can take the mouse press before GLFW gets it. Grab over the label while Alt and Highlight are held, retaining the
-    /// grab through a label press so the normal release handler can finish it even if the pointer moves off the label.
+    /// A window manager's Alt-drag (Cinnamon's, Xfce's) takes the mouse press before GLFW gets it. Grab the pointer while Alt and Highlight are held
+    /// over anything the click acts on (an item label, a chest, a door, #4417), in full screen over everything, where there is no window to drag.
+    /// The grab stays until the button is up again, so the normal release handler finishes the press.
     /// </summary>
-    void UpdateItemLabelGrab(Silk.NET.Input.IMouse mouse, Vector2 at)
+    void UpdateAltClickGrab(Silk.NET.Input.IMouse mouse, Vector2 at)
     {
-        if (_itemLabelGrab is not { } grab) return;
+        if (_altClickGrab is not { } grab) return;
 
-        var labels = host.Player.GroundItemPicks;
         bool enabled = _windowFocused && !host.Transitions.Covered && PanelLive() && !host.GameOptions.NoPopulation && !_photo.Active
             && _orbitAnchor is null && !host.Input.MouseLook() && _panel?.Modal != true && !host.Player.ModalOpen && !host.Player.TitleOpen
-            && labels.HighlightFocus is not null && ItemLabelModifierHeld();
-        bool overLabel = enabled && labels.LabelAt(at) is not null && _panel?.Contains(at) != true && !_cinema.Contains(at)
-            && !host.Player.OverHud(at);
+            && AltClickHeld();
+        bool pressed = mouse.SupportedButtons.Any(mouse.IsButtonPressed);
+        grab.Update(enabled && (pressed ? grab.Active : FullScreenOn() || OverAltClickTarget(at)));
+    }
 
-        grab.Update(overLabel && (grab.Active || !mouse.SupportedButtons.Any(mouse.IsButtonPressed))
-            || enabled && grab.Active && labels.LabelPress is not null);
+    /// <summary>
+    /// The pointer is over an item label or an object of the world, not over the interface.
+    /// </summary>
+    bool OverAltClickTarget(Vector2 at)
+    {
+        if (_panel?.Contains(at) == true || _cinema.Contains(at) || host.Player.OverHud(at)) return false;
+
+        var labels = host.Player.GroundItemPicks;
+        return labels.HighlightFocus is not null && labels.LabelAt(at) is not null || host.Player.Picking.PickAt(at).Kind != WorldPicking.Picked.None;
     }
 
     /// <summary>
     /// A physical Alt key is down and the player's bound Highlight action is held.
     /// </summary>
-    bool ItemLabelModifierHeld() => host.Input.HighlightHeld() && Held(SilkKey.AltLeft, SilkKey.AltRight);
+    bool AltClickHeld() => host.Input.HighlightHeld() && Held(SilkKey.AltLeft, SilkKey.AltRight);
 
     /// <summary>
     /// Headless: the pointer is the control channel's <c>mouse &lt;x&gt; &lt;y&gt;</c> (none until it is given).
@@ -3006,7 +3014,7 @@ sealed class GameLoop(GameHost host)
             Console.WriteLine($"paths     {paths.Searches} searches, {paths.Expanded / paths.Searches} polygons each on average, "
                 + $"{paths.Exhausted} ran to the limit of {Simulation.Navigation.NavQuery.MaxIterations}");
         }
-        _itemLabelGrab?.Update(false);
+        _altClickGrab?.Update(false);
         host.DebugMenu.Profiler?.Dispose();
         host.Player.DisposeUi();
         host.Loader.EndLoadingScreen();
