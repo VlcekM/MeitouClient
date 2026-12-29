@@ -117,6 +117,7 @@ static class WorldShaderPrecompile
         if (world.Foliage is not null)
         {
             string fvs = FoliageShaders.MeshVertexNative();
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: true, lighting, leafCard: false)));
             native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting, leafCard: false)));
             native.Add((fvs, FoliageShaders.MeshFragmentNative(false, false, groundBlend: false, lighting, leafCard: true)));
             native.Add((fvs, FoliageShaders.MeshFragmentNative(true, false, groundBlend: true, lighting, leafCard: false)));
@@ -127,6 +128,7 @@ static class WorldShaderPrecompile
             native.Add((FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative()));
             if (fb)
             {
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: true, lighting, leafCard: false)));
                 native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting, leafCard: false)));
                 native.Add((fvs, FoliageShaders.MeshFragmentNative(false, true, groundBlend: false, lighting, leafCard: true)));
                 native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting, leafCard: false)));
@@ -135,23 +137,40 @@ static class WorldShaderPrecompile
             }
 
             if (lighting != LightingMode.Full)
-                native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(lighting)));
+            {
+                // GPU-driven grass uses gl_DrawID (Vulkan multi-draw indirect); Metal uses the instanced CPU-submitted grass shader.
+                if (gpu is GpuContext) native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(lighting)));
+                else native.Add((FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(lighting)));
+            }
 
             if (world.Foliage.GpuCull)
             {
                 compute.Add(FoliageShaders.CullCompute);
                 compute.Add(FoliageShaders.ScanCompute);
                 compute.Add(FoliageShaders.CompactCompute);
-                compute.Add(FoliageGrassShaders.CullCompute);
-                compute.Add(FoliageGrassShaders.OrderCompute);
+                if (gpu is GpuContext)
+                {
+                    compute.Add(FoliageGrassShaders.CullCompute);
+                    compute.Add(FoliageGrassShaders.OrderCompute);
+                }
             }
 
             string ivs = ImpostorShaders.VertexNative();
+            string rvs = ImpostorShaders.RockVertexNative();
             LightingMode impostorLighting = LeanLighting.ModeFor(usesWetWorld: false);
-            native.Add((ivs, ImpostorShaders.FragmentNative(impostorLighting)));
-            native.Add((ivs, ImpostorShaders.FragmentAfterPrepassNative(impostorLighting)));
+            string impPlain = ImpostorShaders.FragmentNative(impostorLighting);
+            string impAfter = ImpostorShaders.FragmentAfterPrepassNative(impostorLighting);
+            string impRock = ImpostorShaders.RockFragmentNative(impostorLighting);
+            native.Add((ivs, impPlain));
+            native.Add((ivs, impAfter));
             native.Add((ivs, ImpostorShaders.PrepassFragmentNative()));
-            native.Add((ivs, ImpostorShaders.RockFragmentNative(impostorLighting)));
+            native.Add((rvs, impRock));
+            if (fb)
+            {
+                native.Add((ivs, TextureFeedback.EnableShader(impPlain, earlyDepth: false)));
+                native.Add((ivs, TextureFeedback.EnableShader(impAfter, earlyDepth: true)));
+                native.Add((rvs, TextureFeedback.EnableShader(impRock, earlyDepth: false)));
+            }
         }
 
         if (world.Characters is not null)
