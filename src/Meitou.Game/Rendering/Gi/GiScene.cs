@@ -1282,11 +1282,12 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddFarObjects(WorldObjectRenderer objects)
     {
-        _objectSort.Sort(_farObjects, static item => item.Priority);
-
         int room = MaxInstances - DynamicReserve;
-        foreach (ref readonly var item in CollectionsMarshal.AsSpan(_farObjects))
-            if (!TryAddObject(in item, objects, room)) break;
+        if (_instances.Count >= room) return;
+
+        var items = CollectionsMarshal.AsSpan(_farObjects);
+        foreach (int i in _objectSort.Order(items, static item => item.Priority))
+            if (!TryAddObject(in items[i], objects, room)) break;
     }
 
     /// <summary>
@@ -1695,19 +1696,40 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     MeshEntry? EntryFor(GpuObjectMesh gpu)
     {
-        int meshBudget = MeshBuildBudget;
-        if (BuiltThisFrame >= meshBudget && !_meshes.ContainsKey(gpu)) return null;
+        // The streamer cannot replace a buffer within a gather. Check a mesh once, even when it supplies thousands of instances.
+        _meshes.TryGetValue(gpu, out var entry);
+        if (entry is not null && entry.LastUsed == _frame) return entry;
+        if (entry is null && BuiltThisFrame >= MeshBuildBudget) return null;
 
-        // The finest level the mesh holds: its own parts at that level, or the manual mesh standing in for it.
+        var source = ObjectSource(gpu, out int sourceLevel);
+        if (entry is not null)
+        {
+            if (BuiltFrom(entry.Sources, source)) return entry;
+
+            Drop(gpu, entry);
+            if (BuiltThisFrame >= MeshBuildBudget) return null;
+        }
+
+        return BuildObject(gpu, source, sourceLevel);
+    }
+
+    /// <summary>
+    /// The finest level the mesh holds, using the manual mesh when one stands in at that level. Both tracing backends use the same source.
+    /// </summary>
+    internal static GpuObjectMesh ObjectSource(GpuObjectMesh gpu, out int sourceLevel)
+    {
         int level = Math.Clamp(gpu.MinLevel, 0, Math.Max(gpu.LevelCount - 1, 0));
         var source = gpu.Manual.Length > level && gpu.Manual[level] is { } manual ? manual : gpu;
-        int sourceLevel = ReferenceEquals(source, gpu) ? level : 0;
-        if (_meshes.TryGetValue(gpu, out var entry))
-        {
-            if (BuiltFrom(entry, source)) return entry;
-            Drop(gpu, entry);
-            if (BuiltThisFrame >= meshBudget) return null;
-        }
+        sourceLevel = ReferenceEquals(source, gpu) ? level : 0;
+
+        return source;
+    }
+
+    /// <summary>
+    /// Builds the object's bottom level from its resident triangles if the frame has the budget for them.
+    /// </summary>
+    MeshEntry? BuildObject(GpuObjectMesh gpu, GpuObjectMesh source, int sourceLevel)
+    {
         var sources = source.Parts.Select(p => (object)p.Vertices).Prepend(source).ToArray();
         var geometries = new List<TriangleGeometry>();
         var recs = new List<GeometryRecord>();
@@ -2397,14 +2419,15 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="entry"/> was built from <paramref name="source"/> and its current parts' vertex buffers.
+    /// Whether the bottom level's sources are still <paramref name="source"/> and its current parts' vertex buffers.
     /// </summary>
-    static bool BuiltFrom(MeshEntry entry, GpuObjectMesh source)
+    internal static bool BuiltFrom(object[] sources, GpuObjectMesh source)
     {
-        var s = entry.Sources;
-        if (s.Length != source.Parts.Count + 1 || !ReferenceEquals(s[0], source)) return false;
+        if (sources.Length != source.Parts.Count + 1 || !ReferenceEquals(sources[0], source)) return false;
+
         for (int i = 0; i < source.Parts.Count; i++)
-            if (!ReferenceEquals(s[i + 1], source.Parts[i].Vertices)) return false;
+            if (!ReferenceEquals(sources[i + 1], source.Parts[i].Vertices)) return false;
+
         return true;
     }
 

@@ -330,20 +330,27 @@ internal sealed unsafe class MetalGiScene : IDisposable
 
         float range = Casters ? MathF.Max(Range, GiScene.ProbeRange) : GiScene.ProbeRange;
         objects.RayInstances(snapped, range + SelectionSnap * 0.87f, _nearObjects, lamps);
-        if (_nearObjects.Count > ObjectInstances)
-        {
-            foreach (ref var item in CollectionsMarshal.AsSpan(_nearObjects))
-            {
-                float d = MathF.Max(item.Priority, 0f);
-                float key = d <= GiScene.ProbeRange + SelectionSnap ? d * 1e-6f : d / MathF.Max(item.Instance.Radius, 1f);
-                item = item with { Priority = key };
-            }
 
-            _objectSort.Sort(_nearObjects, static item => item.Priority);
+        var items = CollectionsMarshal.AsSpan(_nearObjects);
+        if (items.Length <= ObjectInstances)
+        {
+            foreach (ref readonly var item in items)
+                if (!TryAddMetalObject(in item, objects)) break;
+            return;
         }
 
-        foreach (ref readonly var item in CollectionsMarshal.AsSpan(_nearObjects))
-            if (!TryAddMetalObject(in item, objects)) break;
+        foreach (int i in _objectSort.Order(items, ObjectPriority))
+            if (!TryAddMetalObject(in items[i], objects)) break;
+    }
+
+    /// <summary>
+    /// Near objects rank by distance, the rest by angular size. Metal shares one object budget across both ranges.
+    /// </summary>
+    static float ObjectPriority(RayObject item)
+    {
+        float distance = MathF.Max(item.Priority, 0f);
+
+        return distance <= GiScene.ProbeRange + SelectionSnap ? distance * 1e-6f : distance / MathF.Max(item.Instance.Radius, 1f);
     }
 
     /// <summary>
@@ -410,13 +417,14 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// </summary>
     MetalBottomLevel? ObjectEntry(GpuObjectMesh gpu)
     {
-        int level = Math.Clamp(gpu.MinLevel, 0, Math.Max(gpu.LevelCount - 1, 0));
-        var source = gpu.Manual.Length > level && gpu.Manual[level] is { } manual ? manual : gpu;
-        int sourceLevel = ReferenceEquals(source, gpu) ? level : 0;
+        // As in the Vulkan gather, the streamer only replaces buffers between updates.
+        _meshes.TryGetValue(gpu, out var entry);
+        if (entry is not null && entry.LastUsed == _frame) return entry;
 
-        if (_meshes.TryGetValue(gpu, out var entry))
+        var source = GiScene.ObjectSource(gpu, out int sourceLevel);
+        if (entry is not null)
         {
-            if (BuiltFrom(entry, source)) return entry;
+            if (GiScene.BuiltFrom(entry.Sources, source)) return entry;
 
             Drop(gpu, entry);
         }
@@ -505,20 +513,6 @@ internal sealed unsafe class MetalGiScene : IDisposable
         TriangleCount = (ulong)triangles,
         Opaque = opaque,
     };
-
-    /// <summary>
-    /// Whether <paramref name="entry"/> was built from <paramref name="source"/> and its current parts' vertex buffers.
-    /// </summary>
-    static bool BuiltFrom(MetalBottomLevel entry, GpuObjectMesh source)
-    {
-        var s = entry.Sources;
-        if (s.Length != source.Parts.Count + 1 || !ReferenceEquals(s[0], source)) return false;
-
-        for (int i = 0; i < source.Parts.Count; i++)
-            if (!ReferenceEquals(s[i + 1], source.Parts[i].Vertices)) return false;
-
-        return true;
-    }
 
     /// <summary>
     /// An instance of <paramref name="bottom"/> placed by <paramref name="world"/> (relative to the origin), its first record

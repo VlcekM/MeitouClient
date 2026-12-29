@@ -41,9 +41,26 @@ sealed class KeySort<TKey, TItem> where TKey : unmanaged, IComparable<TKey>
     {
         int count = list.Count;
         if (count < 2) return;
-        if (_keys.Length < count) Grow(count);
 
         var items = CollectionsMarshal.AsSpan(list);
+        var order = Order(items, key);
+        if (_items.Length < count) _items = new TItem[_keys.Length];
+
+        items.CopyTo(_items);
+        for (int i = 0; i < count; i++) items[i] = _items[order[i]];
+        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>()) _items.AsSpan(0, count).Clear();
+    }
+
+    /// <summary>
+    /// The indices in ascending key order until this sorter's next use. A single pass in sorted order can skip the copy of the items, including
+    /// references to their meshes. Only the permutation survives, so replacements at the same distance still supply this frame's data.
+    /// </summary>
+    public ReadOnlySpan<int> Order(ReadOnlySpan<TItem> items, Func<TItem, TKey> key)
+    {
+        int count = items.Length;
+        if (count == 0) return [];
+        if (_keys.Length < count) Grow(count);
+
         var keys = _keys.AsSpan(0, count);
         for (int i = 0; i < count; i++) keys[i] = key(items[i]);
 
@@ -56,10 +73,7 @@ sealed class KeySort<TKey, TItem> where TKey : unmanaged, IComparable<TKey>
             _sortedCount = count;
         }
 
-        // Only the permutation survives. Fetch every item from this frame, including replacements at the same distance.
-        items.CopyTo(_items);
-        for (int i = 0; i < count; i++) items[i] = _items[_places[i]];
-        if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>()) _items.AsSpan(0, count).Clear();
+        return _places.AsSpan(0, count);
     }
 
     /// <summary>
@@ -71,6 +85,5 @@ sealed class KeySort<TKey, TItem> where TKey : unmanaged, IComparable<TKey>
         _keys = new TKey[length];
         _previous = new TKey[length];
         _places = new int[length];
-        _items = new TItem[length];
     }
 }

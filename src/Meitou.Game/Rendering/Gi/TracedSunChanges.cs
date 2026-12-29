@@ -35,9 +35,14 @@ sealed class TracedSunChanges
     public bool Overflow { get; private set; }
 
     /// <summary>
-    /// This update's still objects and the last's: key and sphere, in the order the scene took them.
+    /// This update's still object keys and the last's, in the order the scene took them. Consecutive keys compare in bulk.
     /// </summary>
-    List<(ulong Key, Vector4 Sphere)> _current = [], _last = [];
+    List<ulong> _currentKeys = [], _lastKeys = [];
+
+    /// <summary>
+    /// One sphere for each still object key. Only the spheres of changed objects are read.
+    /// </summary>
+    List<Vector4> _currentSpheres = [], _lastSpheres = [];
 
     /// <summary>
     /// Last committed foliage block's keys and spheres, retained across frames so unchanged foliage performs zero work.
@@ -76,7 +81,11 @@ sealed class TracedSunChanges
     /// <summary>
     /// A still object of this update: its <paramref name="key"/> (<see cref="Key"/>) and the sphere it fits in, world units.
     /// </summary>
-    public void Note(ulong key, Vector3 centre, float radius) => _current.Add((key, new Vector4(centre, radius)));
+    public void Note(ulong key, Vector3 centre, float radius)
+    {
+        _currentKeys.Add(key);
+        _currentSpheres.Add(new Vector4(centre, radius));
+    }
 
     /// <summary>
     /// Diffs a freshly rebuilt or shifted foliage block against the previously committed foliage block and stores the new snapshot.
@@ -88,14 +97,7 @@ sealed class TracedSunChanges
         var lastKeys = _lastFoliageKeys.AsSpan(0, _lastFoliageCount);
         var lastSpheres = _lastFoliageSpheres.AsSpan(0, _lastFoliageCount);
 
-        if (!Overflow)
-        {
-            if (!CompareFoliagePlaces(keys, spheres, lastKeys, lastSpheres))
-            {
-                AddMissingFoliage(keys, spheres, lastKeys);
-                if (!Overflow) AddMissingFoliage(lastKeys, lastSpheres, keys);
-            }
-        }
+        Compare(keys, spheres, lastKeys, lastSpheres);
 
         if (_lastFoliageKeys.Length < n)
         {
@@ -127,9 +129,13 @@ sealed class TracedSunChanges
     /// </summary>
     public void Finish()
     {
-        if (!Overflow && !ComparePlaces()) CompareSets();
-        (_current, _last) = (_last, _current);
-        _current.Clear();
+        Compare(CollectionsMarshal.AsSpan(_currentKeys), CollectionsMarshal.AsSpan(_currentSpheres),
+            CollectionsMarshal.AsSpan(_lastKeys), CollectionsMarshal.AsSpan(_lastSpheres));
+
+        (_currentKeys, _lastKeys) = (_lastKeys, _currentKeys);
+        (_currentSpheres, _lastSpheres) = (_lastSpheres, _currentSpheres);
+        _currentKeys.Clear();
+        _currentSpheres.Clear();
     }
 
     /// <summary>
@@ -197,19 +203,30 @@ sealed class TracedSunChanges
     }
 
     /// <summary>
-    /// Compares two foliage key spans place-by-place when few entries differ; returns false when set comparison is needed.
+    /// Compares object or foliage keys in place when few entries differ. A shift calls for a set comparison of the whole lists.
     /// </summary>
-    bool CompareFoliagePlaces(ReadOnlySpan<ulong> curKeys, ReadOnlySpan<Vector4> curSpheres, ReadOnlySpan<ulong> lastKeys,
+    void Compare(ReadOnlySpan<ulong> curKeys, ReadOnlySpan<Vector4> curSpheres, ReadOnlySpan<ulong> lastKeys,
         ReadOnlySpan<Vector4> lastSpheres)
     {
-        int common = Math.Min(curKeys.Length, lastKeys.Length);
-        int differing = Math.Max(curKeys.Length, lastKeys.Length) - common;
-        for (int i = 0; i < common && differing <= PlaceLimit; i++)
-            if (curKeys[i] != lastKeys[i]) differing++;
-        if (differing > PlaceLimit) return false;
+        if (Overflow) return;
 
+        int first = curKeys.CommonPrefixLength(lastKeys);
+        int common = Math.Min(curKeys.Length, lastKeys.Length);
         int max = Math.Max(curKeys.Length, lastKeys.Length);
-        for (int i = 0; i < max && !Overflow; i++)
+        if (first == max) return;
+
+        int differing = max - common;
+        for (int i = first; i < common && differing <= PlaceLimit; i++)
+            if (curKeys[i] != lastKeys[i]) differing++;
+
+        if (differing > PlaceLimit)
+        {
+            AddMissing(curKeys, curSpheres, lastKeys);
+            if (!Overflow) AddMissing(lastKeys, lastSpheres, curKeys);
+            return;
+        }
+
+        for (int i = first; i < max && !Overflow; i++)
         {
             bool inCur = i < curKeys.Length, inLast = i < lastKeys.Length;
             if (inCur && inLast && curKeys[i] == lastKeys[i]) continue;
@@ -217,13 +234,12 @@ sealed class TracedSunChanges
             if (inCur) Add(curSpheres[i]);
             if (inLast) Add(lastSpheres[i]);
         }
-        return true;
     }
 
     /// <summary>
     /// Notes spheres from <paramref name="fromKeys"/>/<paramref name="fromSpheres"/> absent from <paramref name="otherKeys"/>.
     /// </summary>
-    void AddMissingFoliage(ReadOnlySpan<ulong> fromKeys, ReadOnlySpan<Vector4> fromSpheres, ReadOnlySpan<ulong> otherKeys)
+    void AddMissing(ReadOnlySpan<ulong> fromKeys, ReadOnlySpan<Vector4> fromSpheres, ReadOnlySpan<ulong> otherKeys)
     {
         if (fromKeys.IsEmpty) return;
 
@@ -231,53 +247,6 @@ sealed class TracedSunChanges
         for (int i = 0; i < otherKeys.Length; i++) SetInsert(otherKeys[i], mask, shift, gen);
         for (int i = 0; i < fromKeys.Length && !Overflow; i++)
             if (!SetContains(fromKeys[i], mask, shift, gen)) Add(fromSpheres[i]);
-    }
-
-    /// <summary>
-    /// The object lists compared place by place when few places differ. False when too many differ.
-    /// </summary>
-    bool ComparePlaces()
-    {
-        var cur = CollectionsMarshal.AsSpan(_current);
-        var last = CollectionsMarshal.AsSpan(_last);
-        int common = Math.Min(cur.Length, last.Length), differing = Math.Max(cur.Length, last.Length) - common;
-        for (int i = 0; i < common && differing <= PlaceLimit; i++)
-            if (cur[i].Key != last[i].Key) differing++;
-        if (differing > PlaceLimit) return false;
-
-        int max = Math.Max(cur.Length, last.Length);
-        for (int i = 0; i < max && !Overflow; i++)
-        {
-            bool inCurrent = i < cur.Length, inLast = i < last.Length;
-            if (inCurrent && inLast && cur[i].Key == last[i].Key) continue;
-
-            if (inCurrent) Add(cur[i].Sphere);
-            if (inLast) Add(last[i].Sphere);
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// The object lists compared as sets: the solids of each that the other lacks.
-    /// </summary>
-    void CompareSets()
-    {
-        AddMissing(_current, _last);
-        if (!Overflow) AddMissing(_last, _current);
-    }
-
-    /// <summary>
-    /// The spheres of <paramref name="from"/>'s solids that <paramref name="other"/> lacks.
-    /// </summary>
-    void AddMissing(List<(ulong Key, Vector4 Sphere)> from, List<(ulong Key, Vector4 Sphere)> other)
-    {
-        var fromSpan = CollectionsMarshal.AsSpan(from);
-        var otherSpan = CollectionsMarshal.AsSpan(other);
-        var (mask, shift, gen) = BeginSet(otherSpan.Length);
-        for (int i = 0; i < otherSpan.Length; i++) SetInsert(otherSpan[i].Key, mask, shift, gen);
-        for (int i = 0; i < fromSpan.Length && !Overflow; i++)
-            if (!SetContains(fromSpan[i].Key, mask, shift, gen)) Add(fromSpan[i].Sphere);
     }
 
     /// <summary>
