@@ -41,7 +41,14 @@ public static class GroundItemSave
     /// Puts the save's loose items on the ground, in zone and list order; returns how many the data could not make. <paramref name="factionOf"/>
     /// gives a faction id's index for <see cref="GroundItem.OwnedBy"/>, -1 for one that does not count (unknown, or <c>not real</c>).
     /// </summary>
-    public static int Load(SaveGame save, World world, ItemFactory factory, Func<string, int>? factionOf = null)
+    public static int Load(SaveGame save, World world, ItemFactory factory, Func<string, int>? factionOf = null) =>
+        Load(save, world, factory, factionOf, null);
+
+    /// <summary>
+    /// <see cref="Load(SaveGame, World, ItemFactory, Func{string, int}?)"/>; <paramref name="population"/> takes the characters the items'
+    /// <c>ownedby</c> names, so an item's owner is the character's faction from then on, as for goods carried or stored.
+    /// </summary>
+    internal static int Load(SaveGame save, World world, ItemFactory factory, Func<string, int>? factionOf, SavedPopulation? population)
     {
         int missing = 0;
         var handles = factionOf is null ? null : save.BuildHandles();
@@ -54,7 +61,8 @@ public static class GroundItemSave
                     int owner = handles is null || g.Item.Source is not { } r ? -1 : OwnerOf(r, handles, factionOf!);
                     int stolen = MarkStolen(item, g.Item, factionOf);
                     if (owner < 0) owner = stolen;
-                    world.GroundItems.Load(item, g.Instance.Position, g.Instance.Rotation, owner);
+                    int id = world.GroundItems.Lay(item, g.Instance.Position, g.Instance.Rotation, owner);
+                    if (owner >= 0) population?.NoteOwner(item, id);
                 }
                 else
                 {
@@ -159,7 +167,7 @@ public static class GroundItemSave
     /// <summary>
     /// Whether a ground item is still as the zone's list holds it: read from one of its records (<paramref name="placed"/>, each with its list
     /// entry), written where that entry puts it (<paramref name="pose"/>; an item picked up and dropped again keeps its record, not its place) and
-    /// with that record's mod tag, so a code mod's retag in place rewrites the zone; a container that holds items, or was read holding some
+    /// with that record's mod tag and stolen mark, so a code mod's retag in place or a robbed character's new faction rewrites the zone; a container that holds items, or was read holding some
     /// (<paramref name="held"/>), always counts as changed.
     /// </summary>
     static bool AsSaved(GroundItem item, (Vector3 Position, Quaternion Rotation) pose, Dictionary<string, FcsInstance> placed, HashSet<string> held)
@@ -169,7 +177,7 @@ public static class GroundItemSave
         if (Deadline(saved) != item.ExpiryUtc) return false;
         if (item.Item.Contents is { Items.Count: > 0 } || held.Contains(saved.StringId)) return false;
 
-        return SaveItem.TagsOf(saved) == item.Item.Tags;
+        return SaveItem.TagsOf(saved) == item.Item.Tags && SavedKit.MarkAsSaved(item.Item, saved);
     }
 
     /// <summary>
