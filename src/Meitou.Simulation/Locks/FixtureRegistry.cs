@@ -3898,7 +3898,7 @@ public sealed partial class FixtureRegistry
     /// <c>Task_GetOutOfBed</c> (<c>FUN_140345760</c> start, <c>FUN_140348480</c> update, <b>Verified</b>): a bed whose clip is
     /// <see cref="GoToBedClip"/> keeps the sleeper while the clip plays backwards (<see cref="CharacterCold.LeavingBed"/>, the animation system sets
     /// <see cref="CharacterCold.BedExitDone"/> under a tenth of the clip), then it leaves; any other bed (every base one: <c>sleepinbed</c>) is left
-    /// at once (<see cref="LeaveBed"/>). True once the character is out.
+    /// at once (<see cref="LeaveBed"/>), as any is by an animal, which has no such clip (engine choice). True once the character is out.
     /// </summary>
     public bool GetOutOfBed(World world, CharacterId sleeper)
     {
@@ -3906,7 +3906,7 @@ public sealed partial class FixtureRegistry
         if (!table.TryResolveNext(sleeper, out int s) || table.Cold(s) is not { InSomething: HeldState.Bed } c)
             return true;
 
-        bool backwards = c.InWhat is { } id && Find(id) is { } bed && bed.Bed.Clip == GoToBedClip;
+        bool backwards = c.InWhat is { } id && Find(id) is { } bed && bed.Bed.Clip == GoToBedClip && !Factions.SquadRegistry.IsAnimal(c);
         if (!backwards || c.BedExitDone) return LeaveBed(world, sleeper);
         c.LeavingBed = true;
         return false;

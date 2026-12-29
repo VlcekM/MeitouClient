@@ -143,6 +143,9 @@ ad-hoc signed, runtime debug symbols (`*.dbg`, ~250 MB) are dropped.
 Native dependencies off Windows:
 - Bundled from NuGet runtimes (**Verified** in the linux-x64 publish output): `libopenal.so`/`.dylib` (OpenAL Soft 1.23.1),
   `libglfw.so.3`/`.3.dylib` (GLFW 3.4), `libshaderc_shared`.
+  On Linux the bundled GLFW is loaded before a system one (`NativeLibraryPaths`): Fedora builds its own with assertions on, and that build
+  aborts the game at a mouse button past `GLFW_MOUSE_BUTTON_LAST` (`_glfwInputMouseClick`), which the bundled build ignores.
+  The bundled one opens a native Wayland window in a Wayland session, where a distribution's X11 build of GLFW 3.3 gave an XWayland one (below, the Steam overlay).
 - Only in the win-x64 zip: DLSS/Streamline 2.14.16 (`sl.*.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) and FSR 3/4 (SDK 1.1.4 `amd_fidelityfx_vk.dll` and SDK 2.4.0 loader, upscaler and frame-generation DLLs),
   copied from vendor SDKs by `package-release.ps1`; both load via `NativeLibrary.TryLoad` and report a reason when missing. `FfxApi` also loads the Vulkan loader by name (`vulkan-1.dll`, `libvulkan.1.dylib` on macOS).
 - Only in the linux-x64 zip: the DLSS model `libnvidia-ngx-dlss.so.310.9.16` (NVIDIA DLSS SDK 310.9.16, `lib/Linux_x86_64/rel`) and NGX's
