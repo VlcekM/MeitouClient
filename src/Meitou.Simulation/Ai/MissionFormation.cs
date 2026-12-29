@@ -72,7 +72,7 @@ static class MissionFormation
     {
         var campaign = platoon.Campaign!;
         if (LeaderOf(world, campaign) is not { } head) return (SpeedMode.Run, null, false);
-        if (head == slot) return LeaderPace(world, slot, platoon, board, distance);
+        if (head == slot) return LeaderPace(world, platoon, board, distance);
         if (distance >= JogBeyond) return (SpeedMode.Run, null, false);
 
         var v = world.Characters.Previous[head].Velocity;
@@ -85,9 +85,9 @@ static class MissionFormation
     /// The campaign leader's pace: its campaign's <c>travel speed loaded</c> while the column holds together, else a stand within
     /// <see cref="WaitNearTarget"/> of its destination, else a walk.
     /// </summary>
-    static (byte Mode, float? Cap, bool Stands) LeaderPace(World world, int slot, Platoon platoon, Blackboard board, float distance)
+    static (byte Mode, float? Cap, bool Stands) LeaderPace(World world, Platoon platoon, Blackboard board, float distance)
     {
-        if (ColumnTogether(world, platoon)) return (LoadedMode(board.WarSpeed, world.Characters.Previous[slot].Mode), null, false);
+        if (ColumnTogether(world, platoon)) return (LoadedMode(board.WarSpeed), null, false);
 
         return distance <= WaitNearTarget ? (SpeedMode.Walk, null, true) : (SpeedMode.Walk, null, false);
     }
@@ -167,15 +167,17 @@ static class MissionFormation
     }
 
     /// <summary>
-    /// A <c>travel speed loaded</c> as a movement mode (<b>Verified</b>: WALK the default walk, JOG 55, RUN and GROUPED uncapped, NO_SPEED_CHANGE as
-    /// it was).
+    /// The campaign leader's <c>travel speed loaded</c> as a movement mode (<b>Verified</b>: WALK the default walk, JOG 55, RUN and GROUPED
+    /// uncapped). NO_SPEED_CHANGE leaves the speed the same update just gave every member, the leader too: the jog of one
+    /// <see cref="JogBeyond"/> or more from its destination (<b>Verified</b> by disassembly of <c>FUN_140349e70</c> and the mode setter
+    /// <c>FUN_140665150</c>, which writes nothing for 4). Nearer the original gives it its own current speed;
+    /// not modelled: its 215 ends at a gated town within 250 of the point, at another within 0.4 of the radius.
     /// </summary>
-    internal static byte LoadedMode(MoveSpeed speed, byte current) => speed switch
+    internal static byte LoadedMode(MoveSpeed speed) => speed switch
     {
         MoveSpeed.Walk => SpeedMode.Walk,
-        MoveSpeed.Jog => SpeedMode.Run,
         MoveSpeed.Run or MoveSpeed.Grouped => SpeedMode.Free,
-        _ => current,
+        _ => SpeedMode.Run,
     };
 
     #endregion

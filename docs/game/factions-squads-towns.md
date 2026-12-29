@@ -1295,7 +1295,9 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   `FUN_1407ee790` asks first, so 5 for the lead platoon and 6 for the others, and loading drops the off-screen part, +0x1e0, `FUN_1407ebdf0`;
   **Verified**, decompile; Meitou `MissionFormation.ColumnTogether`), else stops within 8294.4 of its destination (plain distance), else
   walks; its task is done when its movement arrives, and it is finished at once for the campaign leader (`FUN_140349de0`), so the scorer drops it once
-  131 holds; a follower's never finishes on its own. Speed modes: WALK default, JOG 55, RUN and GROUPED 999 (no cap), NO_SPEED_CHANGE unchanged.
+  131 holds; a follower's never finishes on its own. Speed modes: WALK default, JOG 55, RUN and GROUPED 999 (no cap), NO_SPEED_CHANGE unchanged
+  (the mode setter writes nothing for 4): each update first gives every member, the campaign leader too, the pace above (mode 1 at 100 or more), then the leader's own, so its NO_SPEED_CHANGE is a
+  jog at 55 whatever its speed was before (**Verified**, disassembly of `FUN_140349e70` and `FUN_140665150`).
   The campaign leader's package target is the campaign's town, so it walks to the town's waypoint point (Town vfunc 0x38, `FUN_140927120`, cached
   on a timer, [the town waypoint](#off-screen-world)): for a town with gates 200 outward through the first entry of its gate set that is a gate outside the walls or a
   wall with an interior (vfunc 0x290 with 200, `TownExit`), else 3 × (A − B) beyond the first door of the building under the town's position, else that position. 131 reads the same point and holds within 250 of it, so coming from inside the town the leader stops at the gate and announces there.

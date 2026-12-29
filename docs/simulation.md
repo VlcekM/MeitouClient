@@ -1408,8 +1408,8 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   the package's role lists with the normal chooser and planner ([campaigns](game/factions-squads-towns.md#campaigns)). Goal 215 Mission formation
   (`AiSystem.ActFormation`, `MissionFormation`): the lead platoon's members walk to the target town's own point, the others to the lead platoon's
   position one look old, run while 100 or more away, nearer at the campaign leader's last mode and speed (capped inside
-  `CampaignPaceDistance`); the campaign leader keeps its `travel speed loaded` (WALK walk, JOG run mode, RUN and GROUPED free, NO_SPEED_CHANGE as
-  it was) while every intact platoon is within 6000 of the lead, else it stands within 8294.4 of its point or walks. 45 Bodyguard guards the
+  `CampaignPaceDistance`); the campaign leader keeps its `travel speed loaded` (WALK walk, JOG run mode, RUN and GROUPED free, NO_SPEED_CHANGE
+  the others' run mode) while every intact platoon is within 6000 of the lead, else it stands within 8294.4 of its point or walks. 45 Bodyguard guards the
   leader, 129 Approaching fast has the campaign's announcement said (serial, `AiSystem.SendAnnouncements`), the phase-2 retreats walk home by their
   own goals. They fight through the normal aggro; arrival, timers and the 20 % rule run. Off screen the trail is laid each look and follower i
   heads for its point i × slots × 150 / N back. An unloaded campaign platoon stands still where the unloaded step stops any stand-in before its
