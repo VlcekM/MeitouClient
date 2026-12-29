@@ -4301,7 +4301,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (away && ended) return true;   // its path ended there and it has not been moved off since: arrived
         if (away)
         {
-            WalkTo(world, slot, target, mode);
+            WalkTo(world, slot, target, mode == SpeedMode.Walk ? MoveStart.OwnOr(table.Cold(slot)!, mode) : mode);
             mind.ArrivedAt = null;
             if (height is { } floor && n.Task == (byte)CharacterTask.GoTo)
             {

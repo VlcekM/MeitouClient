@@ -1355,7 +1355,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
                 if (!walking && Lost(j, IgnoreKey.Of(j.Captive))) return End(world, j, CaptiveEventKind.GaveUp);
                 if (!walking && ++j.Walks > Settings.Walks) return End(world, j, CaptiveEventKind.GaveUp);
 
-                TaskStart.Walk(world, w, to, SpeedMode.Walk, RowOf(j.Kind), TaskSource.Goal);
+                TaskStart.Walk(world, w, to, MoveStart.OwnOr(wc, SpeedMode.Walk), RowOf(j.Kind), TaskSource.Goal);
                 return true;
             }
 
@@ -1402,7 +1402,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             world.Fixtures.SetDoorsLocked(cage.Building, false);
 
         var at = FixtureRegistry.CageApproach(world, w, cage);
-        TaskStart.Walk(world, w, at, SpeedMode.Walk, RowOf(j.Kind), j.Source);
+        TaskStart.Walk(world, w, at, MoveStart.OwnOr(table.Cold(w)!, SpeedMode.Walk), RowOf(j.Kind), j.Source);
         return true;
     }
 
