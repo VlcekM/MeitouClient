@@ -205,6 +205,10 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
   of project housing, preserving existing deeds. The 105 plots include 64 Storm Houses, 13 L-Houses, 10 Watchtowers,
   6 Bughouses, 4 Stephouses, 3 Longhouses, 2 Snailhouses, 2 Y-Houses and a Stationhouse. The western wall joins the
   Stationhouse, with its entrance facing the street.
+- **Verified** on a local Clans server by walking both routes in both directions and switching tiers with F10.
+  At tier III the valley market uses the hillside as its eastern boundary. Tiers IV and V open two hilltop gates
+  for torch-lined paths to the market and the lower street. Dropping below IV restores the old wall and removes
+  the paths' [terrain](game/terrain-patches.md) and [road paint](game/map-patches.md) patches.
 - Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
   Tiers III–V also broaden the next shop restock.
 

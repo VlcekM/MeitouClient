@@ -263,7 +263,7 @@ sealed class HubDistrict
             if (construction is not null) streets.Enclose(construction);
         }
 
-        world.Fixtures.ExtendTown(world, data, site.Index, buildings, streets.Retire);
+        streets.Apply(data);
         ReserveShacks(world, site, state);
         _applied = state.Tier;
     }

@@ -132,6 +132,11 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     #region Defences
 
     /// <summary>
+    /// The long level IV panel, shared by the old wall and the district extensions.
+    /// </summary>
+    internal const string Wall = "2939-Walls2.mod";
+
+    /// <summary>
     /// Each new stretch moves the east gate. The original curtain and the gates across the two existing roads remain.
     /// </summary>
     static readonly int[] Front = [0, 1060, 1330, 1645, 1970, 2290];
@@ -142,11 +147,29 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     readonly HashSet<string> _wanted = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Remove only project structures outside the selected tier, including the previous outer face.
+    /// Sections of the old hilltop wall and their stairs temporarily replaced by downhill gates.
     /// </summary>
-    internal bool Retire(TownBuilding building)
+    readonly List<TownBuilding> _displaced = [];
+
+    /// <summary>
+    /// Restore the original wall when the gate closes, including on a direct return to tier zero.
+    /// </summary>
+    internal void Apply(PopulationData data)
     {
-        if (!HubDistrict.IsPublic(building)) return false;
+        foreach (var path in HubDescent.Paths)
+            if (!_wanted.Contains(path.PatchId)) path.Close(world);
+
+        additions.AddRange(site.UnderWorks.Except(_displaced));
+        site.UnderWorks = _displaced;
+        world.Fixtures.ExtendTown(world, data, site.Index, additions, Retire);
+    }
+
+    /// <summary>
+    /// Remove only the two displaced sections and project structures outside the selected tier.
+    /// </summary>
+    bool Retire(TownBuilding building)
+    {
+        if (!HubDistrict.IsPublic(building)) return _displaced.Contains(building);
 
         string key = building.InstanceId;
         if (int.TryParse(key.AsSpan(HubDistrict.Prefix.Length), out int tier)) return tier > selected;
@@ -159,12 +182,53 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// </summary>
     internal void Enclose(ConstructionSystem construction)
     {
-        if (construction.Data("2939-Walls2.mod") is not { } wall || construction.Data("2934-Walls2.mod") is not { } gate) return;
+        if (construction.Data(Wall) is not { } wall || construction.Data("2934-Walls2.mod") is not { } gate) return;
 
         Terrace(construction, wall, gate);
         Approach(construction, wall, gate);
         if (selected >= 3) Valley(construction, wall, gate);
         if (selected >= 4) Basin(construction, wall, gate);
+        if (selected < HubDescent.FirstTier) return;
+
+        foreach (var path in HubDescent.Paths) Descent(construction, wall, gate, path);
+    }
+
+    /// <summary>
+    /// Set a level gate in the existing wall line. The extra two short links at the basin put its stairs in the lane beside the longhouse.
+    /// </summary>
+    void Descent(ConstructionSystem construction, BuildingBuildData wall, BuildingBuildData gate, HubDescent path)
+    {
+        var original = path.Originals(site);
+        if (original.Length == 0 || original[0].Resolved is not { } resolved) return;
+
+        var panel = original[0];
+        var start = original[^1].Position with { Y = panel.Position.Y };
+        var end = WallLine.Ends(wall, panel.Position, resolved.Placement.Rotation).End;
+        var piece = WallLine.Facing(gate, start, end with { Y = start.Y });
+        if (!Add(path.Key, gate.Id, start, piece.Rotation)) return;
+
+        _displaced.AddRange(original);
+        var far = WallLine.Ends(gate, start, piece.Rotation).End;
+        Run(path.Key + "-join", wall, construction, far, end, existingLine: true);
+        path.Open(world, swaps, site.Position);
+        LightPath(path);
+    }
+
+    /// <summary>
+    /// Keep street torches on the shoulder. On load the new world's terrain can precede publication to the shared ground reader.
+    /// </summary>
+    void LightPath(HubDescent path)
+    {
+        for (int i = 1; i < 5; i++)
+        {
+            var p = path.Point(i / 5f);
+            int x = (int)p.X, z = (int)p.Y + 54;
+            var at = Point(x, z);
+            if (Obstructed(at, 95)) continue;
+            if (world.Terrain.Ground is { } ground) at.Y = ground(at.X, at.Z, world.Terrain.Patches);
+
+            Add(path.Key + "-torch-" + i, Torch, at, Quaternion.Identity);
+        }
     }
 
     /// <summary>
@@ -207,16 +271,13 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     }
 
     /// <summary>
-    /// The valley follows the western road below the original gate. Leave a second exit to the lower basin.
+    /// Stop at the cliff beside the market. The watchtower at the foot of the descent caps the western wall from tier IV.
     /// </summary>
     void Valley(ConstructionSystem construction, BuildingBuildData wall, BuildingBuildData gate)
     {
         var upper = Gate("upper", gate, -1860, -1558, Vector3.UnitX);
-        var lower = Gate("lower", gate, -2320, 503, -Vector3.UnitX);
-        var road = Gate("road", gate, -1680, -65, Vector3.UnitZ);
-        Curtain("valley-east", wall, construction, upper.End, Point(-1150, -1490), Point(-1335, -710), road.Start);
-        Curtain("valley-road", wall, construction, road.End, Point(-2030, 390), lower.Start);
-        Curtain("valley-west", wall, construction, lower.End, Point(-2710, -515), Point(-2510, -1490), upper.Start);
+        Run("valley-mouth", wall, construction, upper.End, Point(-1090, -1490));
+        Curtain("valley-west", wall, construction, Point(-2504, 317), Point(-2710, -515), Point(-2510, -1490), upper.Start);
     }
 
     /// <summary>
@@ -238,12 +299,10 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         }
         else WesternApproach(construction, wall, gate, west.End);
 
-        Curtain("basin-road", wall, construction, Point(-2320, 503), right);
         if (selected < 5) return;
 
-        var exit = Gate("basin-exit", gate, -2590, 1500, Vector3.UnitZ);
-        Curtain("basin-east", wall, construction, right, exit.Start);
-        Curtain("basin-south", wall, construction, exit.End, Point(-2900, 2180), Point(-3510, 1730), left);
+        // Turn the far end into the rock spur, leaving the foot of the hill open all the way to the lower gate.
+        Curtain("basin-south", wall, construction, Point(-2220, 2130), Point(-2900, 2180), Point(-3510, 1730), left);
     }
 
     /// <summary>
@@ -286,7 +345,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Snap the last piece to its adjoining gate or corner. Leave clearance around buildings on a modified map.
     /// </summary>
-    void Run(string key, BuildingBuildData wall, ConstructionSystem construction, Vector3 start, Vector3 end)
+    void Run(string key, BuildingBuildData wall, ConstructionSystem construction, Vector3 start, Vector3 end, bool existingLine = false)
     {
         var snap = new WallSnap(end, end - start, 2);
         var pieces = WallLine.Layout(wall, construction.Data, swaps.GroundAt, start, null, end, snap, reversed: false);
@@ -294,7 +353,9 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         {
             var part = pieces[i];
             var ends = WallLine.Ends(part.Data, part.Position, part.Rotation);
-            if (Obstructed((ends.Start + ends.End) / 2, 105)) continue;
+
+            // A replacement occupies the old wall's own footprint, right up to its adjoining stair.
+            if (!existingLine && Obstructed((ends.Start + ends.End) / 2, 105)) continue;
 
             Add(key + "-" + i, part.Data.Id, part.Position, part.Rotation);
         }
@@ -328,16 +389,21 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Resolve a new public placement for the shared town overlay. The resident allocator must leave it alone.
     /// </summary>
-    void Add(string key, string model, Vector3 at, Quaternion rotation)
+    bool Add(string key, string model, Vector3 at, Quaternion rotation)
     {
         string id = HubDistrict.Prefix + key;
-        _wanted.Add(id);
-        if (_existing.Contains(id)) return;
+        if (_existing.Contains(id))
+        {
+            _wanted.Add(id);
+            return true;
+        }
 
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
         var placement = new BuildingPlacement(zone, id, model, new(at.X, 0, at.Z), rotation, null, at.Y);
-        if (swaps.Addition(site.InstanceId, placement) is { } building)
-            additions.Add(building with { CanHouse = false });
+        if (swaps.Addition(site.InstanceId, placement) is not { } building) return false;
+        _wanted.Add(id);
+        additions.Add(building with { CanHouse = false });
+        return true;
     }
 
     #endregion

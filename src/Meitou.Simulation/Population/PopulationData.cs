@@ -465,6 +465,11 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     internal IReadOnlyDictionary<string, TownBuilding>? SwappedOut => _swapped?.Gone;
 
     /// <summary>
+    /// Level pieces temporarily displaced by municipal works. Keep these out of the save's permanent faction swaps.
+    /// </summary>
+    internal IReadOnlyList<TownBuilding> UnderWorks { get; set; } = [];
+
+    /// <summary>
     /// The town as its building swaps see it.
     /// </summary>
     internal SwappedTown ForSwaps => new(InstanceId, Position, Zone, Town, Record.Faction);
@@ -496,7 +501,7 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
 
         var now = _buildings.ToDictionary(b => b.Key, StringComparer.Ordinal);
         var before = swapped.Before
-            .Where(b => now.ContainsKey(b.Key) || swapped.Gone.ContainsKey(b.Key))
+            .Where(b => now.ContainsKey(b.Key) || swapped.Gone.ContainsKey(b.Key) || UnderWorks.Contains(b))
             .Select(b => now.GetValueOrDefault(b.Key, b));
         var levels = swapped.Before.Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
         var placed = _buildings.Where(b => !levels.Contains(b.Key) && !swapped.Made.Contains(b.Key));
@@ -527,6 +532,7 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
         if (_booted.Count == 0 && _swapped is null) return false;
 
         SetBuildings(BootedBuildings());
+        UnderWorks = [];
         _booted.Clear();
         _swapped = null;
         return true;

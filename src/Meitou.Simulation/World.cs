@@ -2127,7 +2127,7 @@ public sealed partial class World : IDisposable
     /// Applies the terrain commands among <paramref name="due"/> and moves the characters standing on the ground they changed with it
     /// (<see cref="Ground.WorldTerrain.MoveStanding"/>), then the map commands (<see cref="Ground.WorldMaps.Take"/>). Serial phases only.
     /// </summary>
-    void TakeTerrain(IReadOnlyList<SimCommand> due)
+    internal void TakeTerrain(IReadOnlyList<SimCommand> due)
     {
         var before = Terrain.Patches;
         Terrain.Take(due);
