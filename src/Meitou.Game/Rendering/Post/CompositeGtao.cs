@@ -69,7 +69,7 @@ sealed class CompositeGtao : IDisposable
     GpuTexture? _packed;
 
     /// <summary>
-    /// The blur's guide at the occlusion's size: each texel's normal and view depth, written alongside the gather.
+    /// The blur's guide at the occlusion's size: each texel's normal (encoded in [0, 1]) and validity flag in alpha, written alongside the gather.
     /// </summary>
     GpuTexture? _guide;
 
@@ -314,7 +314,7 @@ sealed class CompositeGtao : IDisposable
         if (_guide is { } made && made.Desc.Width == width && made.Desc.Height == height) return;
 
         _guide?.Dispose();   // released after the frames in flight
-        _guide = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width, height,
+        _guide = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, width, height,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post gtao guide"));
     }
 

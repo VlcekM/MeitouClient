@@ -903,7 +903,11 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
 
             float noise = Temporal ? _frame % 64 * 5.588238f : 0f;
             var surface = GiResolve > 0 ? _ctx.Albedo : null;
-            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface, ApplyOcclusionKeepingSun);
+            Func<IGpuCommandList, GpuTexture, bool>? keepingSun = _tracedSunRan && Probes is Gi.MetalProbeGi { Sun.Filtered: not null }
+                && _tracedTerm is not null
+                ? ApplyOcclusionKeepingSun
+                : null;
+            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface, keepingSun);
         }
     }
 
