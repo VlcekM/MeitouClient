@@ -321,10 +321,21 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         float side = across.X * -d.X + across.Y * -d.Z;
         float pass = CombatTuning.PassWidth * (CombatTuning.Footprint(cold) + CombatTuning.Footprint(tc));
         float offset = side > 0 || side == 0 && (i & 1) == 0 ? pass : -pass;
-        var goal = new Vector2(target.X, target.Z);
-        var ahead = goal + new Vector2(tv.X, tv.Z) * (lead + RepathSeconds) + across * offset;
 
-        return GroundAlong(world.Walkability, target, ahead) is { } height ? (ahead, height) : (goal, target.Y);
+        return PointAhead(world.Walkability, target, new Vector2(tv.X, tv.Z) * (lead + RepathSeconds) + across * offset);
+    }
+
+    /// <summary>
+    /// The point <paramref name="way"/> on from a moving <paramref name="target"/>, with the height of the ground there: a path asked to where the
+    /// target stands runs out behind it before the next request (<see cref="RepathSeconds"/>). The target's own place when the ground on the way is
+    /// broken.
+    /// </summary>
+    internal static (Vector2 Goal, float Height) PointAhead(IWalkability walk, Vector3 target, Vector2 way)
+    {
+        var goal = new Vector2(target.X, target.Z);
+        var ahead = goal + way;
+
+        return GroundAlong(walk, target, ahead) is { } height ? (ahead, height) : (goal, target.Y);
     }
 
     /// <summary>
