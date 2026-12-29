@@ -835,17 +835,16 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// A swing past its end: a full swing waits out the pause its outcome sets once the no-defence timer (+0x14c) is out (<c>FUN_14060a590</c>);
-    /// a stop-frame cut or a swing ending while +0x14c still runs goes straight to deciding (state 4) with no wait.
+    /// A swing past its end, full or cut at a stop frame, waits out the pause its outcome sets (<c>FUN_14060a590</c>); one ending while the
+    /// no-defence timer (+0x14c) still runs goes straight to deciding (state 4) with no wait.
     /// </summary>
-    void SwingEnd(ref CombatSlot s, int now, float dt)
+    static void SwingEnd(ref CombatSlot s, int now, float dt)
     {
         if (s.AttackTech < 0 || now < s.AttackEnd) return;
 
-        bool waits = s.AttackEnd >= FinishTickOf(in s, _techniques[s.AttackTech]) && now >= s.DefendReadyTick;
         s.AttackTech = -1;
         s.NextBlow = 0;
-        if (!waits) return;
+        if (now < s.DefendReadyTick) return;
 
         s.ReadyTick = now + PauseTicks(OutcomePause(s.LastOutcome), dt);
         s.PauseUntil = s.ReadyTick;
@@ -900,7 +899,7 @@ public sealed partial class CombatSystem
         s.AttackStart + Math.Max(1, (int)MathF.Ceiling(Math.Max(tech.EndProgress, CombatTuning.SwingFinished) * s.AttackTicks));
 
     /// <summary>
-    /// Whether <paramref name="o"/> cuts its swing at a stop frame on tick <paramref name="now"/> (ending without <see cref="CombatSlot.PauseUntil"/>).
+    /// Whether <paramref name="o"/> cuts its swing at a stop frame on tick <paramref name="now"/>.
     /// </summary>
     bool StopsSwing(in CombatSlot o, int now, float incoming)
     {
@@ -1694,13 +1693,14 @@ public sealed partial class CombatSystem
         if (o.Approaching || _read[t].YieldsTo(other, now)) return false;
         if (now < o.AskTick) return false;   // told to defend, it asks nobody yet
 
-        // It decides this tick when its swing or reaction ends without arming PauseUntil: a stop-frame cut, a swing ending while +0x14c still
+        // It decides this tick when its swing or reaction ends without arming PauseUntil: a swing ending, full or cut, while +0x14c still
         // runs (FUN_14060a590), or a finished dodge.
         float incomingOther = Incoming(world, other, now, out _);
         int ready = o.ReadyTick;
         if (o.AttackTech >= 0)
         {
-            bool endsFree = StopsSwing(in o, now, incomingOther) || now >= o.AttackEnd && now < o.DefendReadyTick;
+            bool ends = now >= o.AttackEnd || StopsSwing(in o, now, incomingOther);
+            bool endsFree = ends && now < o.DefendReadyTick;
             if (AbortsSwing(in o, now, incomingOther) || !endsFree) return false;
         }
         else if (o.ReactTech >= 0)
