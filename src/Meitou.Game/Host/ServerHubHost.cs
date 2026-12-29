@@ -85,6 +85,11 @@ sealed class ServerHubHost : IDisposable
     readonly PlayerPositionHistory? _positions;
 
     /// <summary>
+    /// Dedicated server Meitou weapon possession log, independent of the web dashboard.
+    /// </summary>
+    readonly MeitouHolderLog? _meitouLog;
+
+    /// <summary>
     /// Dedicated server 30-day economy statistics and monitoring, independent of the web dashboard.
     /// </summary>
     readonly Administration.EconomyMonitor? _economy;
@@ -189,6 +194,7 @@ sealed class ServerHubHost : IDisposable
         if (!options.StopWithHost)
         {
             _positions = new PlayerPositionHistory();
+            _meitouLog = new MeitouHolderLog();
             _economy = new Administration.EconomyMonitor();
         }
         if (options.Public) _listing = new ServerListing(options.PublicPort ?? port, options.PublicHost);
@@ -357,6 +363,7 @@ sealed class ServerHubHost : IDisposable
     {
         _hub.Frame(world, overloaded);
         _positions?.Sample(_hub, world);
+        _meitouLog?.Sample(world);
         if (_economy is not null)
         {
             world.Economy ??= _economy;

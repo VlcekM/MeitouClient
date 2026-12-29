@@ -72,6 +72,10 @@ control frames and excludes limiter sleep. Gaps measure time between completed b
 `pausedMs` is total GC pause time in the window, `allocatedMB` process-wide allocation and `at` the matching load sample's Unix second.
 `gcprof` reports the latest blocking and background full collections when their indices change. The monitor logs its own collection requests separately.
 
+Dedicated servers (without `--stop-with-host`) also write `meitou` lines (`MeitouHolderLog`) with UTC ISO-8601 timestamps whenever a player
+gains or loses a Meitou-grade weapon (`gained` / `lost`, checked every minute) plus an hourly `held` snapshot of all current holders, naming the
+player identity, display name, faction, source (`carried`, `held` on cursor, or `storage` in a player-owned container), weapon and holder.
+
 A port the server cannot open (the hub's, `--rcon-port` or `--admin-port`: taken by another server or program, reserved, or refused by Steam) is
 logged as one line, `hub       cannot listen:`, `rcon      cannot listen:` or `admin     cannot listen:` and the reason, and the run ends with exit
 code 8.
