@@ -3,6 +3,23 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.34.0
+
+### Servers
+
+- Followed listed servers' DNS names over a single compressed server-list connection, cancelled direct probes on gateway replies, and cleaned up stale gateway mappings (#4415).
+
+### Mods and launching
+
+- Warned when the **Continue** save uses a different mod list than the active load order, and noted on the **Continue** button that it uses the save's own load order (#4297).
+- Fixed macOS Steam Workshop mod discovery fallback when Steam's library path is unavailable.
+
+### Updates and settings
+
+- Added a manual **Check for updates** button on the Settings page.
+- Added an option to uninstall older installed game versions.
+- Guarded the high-budget memory clamp to macOS and reported why the launcher closes when a fatal error ends it.
+
 ## v1.33.0
 
 ### Servers
