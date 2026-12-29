@@ -15,6 +15,16 @@ sealed class KeySort<TKey, TItem> where TKey : unmanaged, IComparable<TKey>
     TKey[] _keys = [];
 
     /// <summary>
+    /// The keys in input order at the last sort. A snapped camera can give the same keys for many frames, even when the items' other data changes.
+    /// </summary>
+    TKey[] _previous = [];
+
+    /// <summary>
+    /// How many keys <see cref="_places"/> was sorted for.
+    /// </summary>
+    int _sortedCount;
+
+    /// <summary>
     /// Scratch: the items' places in the list as given.
     /// </summary>
     int[] _places = [];
@@ -34,13 +44,19 @@ sealed class KeySort<TKey, TItem> where TKey : unmanaged, IComparable<TKey>
         if (_keys.Length < count) Grow(count);
 
         var items = CollectionsMarshal.AsSpan(list);
-        for (int i = 0; i < count; i++)
-        {
-            _keys[i] = key(items[i]);
-            _places[i] = i;
-        }
-        _keys.AsSpan(0, count).Sort(_places.AsSpan(0, count));
+        var keys = _keys.AsSpan(0, count);
+        for (int i = 0; i < count; i++) keys[i] = key(items[i]);
 
+        var previous = _previous.AsSpan(0, count);
+        if (count != _sortedCount || !MemoryMarshal.AsBytes(keys).SequenceEqual(MemoryMarshal.AsBytes(previous)))
+        {
+            keys.CopyTo(previous);
+            for (int i = 0; i < count; i++) _places[i] = i;
+            keys.Sort(_places.AsSpan(0, count));
+            _sortedCount = count;
+        }
+
+        // Only the permutation survives. Fetch every item from this frame, including replacements at the same distance.
         items.CopyTo(_items);
         for (int i = 0; i < count; i++) items[i] = _items[_places[i]];
         if (RuntimeHelpers.IsReferenceOrContainsReferences<TItem>()) _items.AsSpan(0, count).Clear();
@@ -53,6 +69,7 @@ sealed class KeySort<TKey, TItem> where TKey : unmanaged, IComparable<TKey>
     {
         int length = Math.Max(count, _keys.Length * 2);
         _keys = new TKey[length];
+        _previous = new TKey[length];
         _places = new int[length];
         _items = new TItem[length];
     }

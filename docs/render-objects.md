@@ -254,7 +254,7 @@ see-through: the map's red channel is the opacity (1 solid, 0 clear), on the ite
     frame, item in view or not (#1857: made when the first item came into view, a frame held 4-7 s with a cold driver cache).
 - **Elsewhere: a dither** (`opacityDither()`, the LOD cross-fade's interleaved gradient noise, never moving): the shadow casters (the shadow's
   filter blurs it into a lighter shadow), the water reflection, the objects' selection mask, icons (supersampled ones average 4 x 4 samples
-  into alpha) and portraits. Hover and pick are solid; the GI's and the traced sun's rays take the item as solid (`RayCut`).
+  into alpha) and portraits. Hover and pick are solid. GI and traced sun rays take the item as solid (`RayMaps`).
 - Drawn solid until the opacity map is resident.
 - **Glass bottles** (`glass` switch, Meitou, on; `GlassBottles`): Sake (`Item_Alcohol1.mesh`) and Cactus Rum / Empty Rum Bottle (`rumjug.mesh`),
   on the ground or placed in buildings, get a map Meitou makes from the mesh at first use (its triangles drawn at their UVs by height share;

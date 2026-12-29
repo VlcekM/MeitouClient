@@ -1350,6 +1350,16 @@ sealed class ObjectPartMaterial(SurfaceMaterial? material, WorldTexture? diffuse
     float texelScale = float.PositiveInfinity, bool triplanar = false)
 {
     /// <summary>
+    /// The traced scene pass in which the first use of this shared part resolved its texture bindings.
+    /// </summary>
+    internal long RayPass;
+
+    /// <summary>
+    /// The diffuse and alpha cut bindings for <see cref="RayPass"/>. Streaming can replace either map between passes.
+    /// </summary>
+    internal (uint Texture, uint SunMap, float SunCut) RayMaps;
+
+    /// <summary>
     /// The resolved material (null: none found, drawn plain).
     /// </summary>
     public SurfaceMaterial? Material => material;
