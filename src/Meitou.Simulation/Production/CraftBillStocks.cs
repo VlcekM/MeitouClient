@@ -81,22 +81,36 @@ sealed class CraftBillStocks(ProductionSystem production)
     readonly List<(Machine, BuildSite?)> _pending = [];
 
     /// <summary>
-    /// The machine set, site sources, registered owners, towns and parents, and changes of ownership of worked rocks outside the registry.
+    /// Stock-bearing rocks and the settlement counting each, null when the rock's settlement has no bills.
     /// </summary>
-    (long Epoch, long Machines, long Sites, long Layout, long Access) _stamp;
+    readonly List<(Machine Machine, BuildSite Site, CraftStock? Stock)> _rocks = [];
+
+    /// <summary>
+    /// The machine set, site sources, registered owners, towns and parents.
+    /// </summary>
+    (long Epoch, long Machines, long Sites, long Layout, long RegisteredAccess) _stamp;
+
+    /// <summary>
+    /// Includes claims of worked rocks outside the registry, which can move between settlements without a layout change.
+    /// </summary>
+    long _access;
 
     /// <summary>
     /// Counts all the settlements before any bench rebinds its inputs, which can move or drop ingredients.
     /// </summary>
     internal List<(Machine Bench, CraftStock Stock)> Count(World world, long sites)
     {
-        var stamp = (world.Epoch, world.Machines.Revision, sites, world.Buildings.LayoutRevision, world.Buildings.AccessRevision);
-        if (_stamp != stamp || !SameBenches(world) || !production.PendingSitesUnchanged(world, _pending))
+        var buildings = world.Buildings;
+        var stamp = (world.Epoch, world.Machines.Revision, sites, buildings.LayoutRevision, buildings.RegisteredAccessRevision);
+        long access = buildings.AccessRevision;
+        if (_stamp != stamp || !SameBenches(world) || !production.PendingSitesUnchanged(world, _pending)
+            || _access != access && !SameRockGroups(world))
         {
             Group(world);
             _stamp = stamp;
         }
 
+        _access = access;
         CountCarried(world);
         world.ParallelFor(_jobs.Count, World.ParallelFromJobs, _recount ??= Recount);
 
@@ -266,6 +280,19 @@ sealed class CraftBillStocks(ProductionSystem production)
     static bool HasBills(Machine machine) => machine.Craft!.Queue.Exists(static job => job.Bill is not null);
 
     /// <summary>
+    /// Several factions can claim the same rock in one operator pass. Only a change of the stock that counts it requires regrouping.
+    /// </summary>
+    bool SameRockGroups(World world)
+    {
+        foreach (var (machine, site, stock) in _rocks)
+        {
+            if (_groups.GetValueOrDefault(SettlementOf(world, machine, site)) != stock) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Indexes only settlements that need counts. With no bills even a layout change costs only a pass over crafting stations.
     /// </summary>
     void Group(World world)
@@ -275,12 +302,13 @@ sealed class CraftBillStocks(ProductionSystem production)
         _jobs.Clear();
         (_previous, _groups) = (_groups, _previous);
         _pending.Clear();
+        _rocks.Clear();
 
         foreach (var machine in world.Machines.CraftStations)
         {
             if (!HasBills(machine)) continue;
 
-            var key = SettlementOf(world, machine);
+            var key = SettlementOf(world, machine, production.TrackedSite(world, machine, _pending));
             if (!_groups.TryGetValue(key, out var stock))
             {
                 stock = _previous.GetValueOrDefault(key) ?? new CraftStock(machine.Craft!.BillStock, machine.Craft.GradedBillStock);
@@ -294,12 +322,22 @@ sealed class CraftBillStocks(ProductionSystem production)
         }
 
         _previous.Clear();
-        if (_benches.Count == 0) return;
+        if (_benches.Count != 0) GroupMachines(world);
+    }
 
+    /// <summary>
+    /// Adds stock sources in machine order. A rock outside every counted settlement can later be claimed by one of them.
+    /// </summary>
+    void GroupMachines(World world)
+    {
         foreach (var machine in world.Machines.All)
         {
             if (!CraftStock.CanHoldStock(machine)) continue;
-            if (!_groups.TryGetValue(SettlementOf(world, machine), out var stock)) continue;
+
+            var site = production.TrackedSite(world, machine, _pending);
+            var stock = _groups.GetValueOrDefault(SettlementOf(world, machine, site));
+            if (site is not null && ProductionSystem.IsNatural(machine.Site)) _rocks.Add((machine, site, stock));
+            if (stock is null) continue;
 
             stock.Machines.Add(machine);
             _machineAt[machine.Site] = (machine, stock);
@@ -313,9 +351,8 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// The settlement <paramref name="machine"/> counts in: its building's town, wherever in the building it stands. Keeps isolated machines together
     /// only when they share an owner and premises.
     /// </summary>
-    Settlement SettlementOf(World world, Machine machine)
+    static Settlement SettlementOf(World world, Machine machine, BuildSite? site)
     {
-        var site = production.TrackedSite(world, machine, _pending);
         if (site is not null)
         {
             // Furniture of a loaded save names no town of its own: it is in its building's.
