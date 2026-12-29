@@ -688,7 +688,8 @@ static class ClanMembership
     /// Whether a player who is there (<see cref="IsPlayed"/>) commands the squad of <paramref name="cold"/>, a human faction's character: one of the
     /// players its squad is delegated to (<see cref="FactionRoles.ControllersOf"/>) while any of them is still a member of the faction; else any seat
     /// of the faction that may control it, which is every seat for an open squad and the owner alone for a squad denied to all. The owner does not
-    /// count for a squad delegated to current members: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction,
+    /// count for a squad delegated to current members, which goes with them (<see cref="OfflineDepartures"/>), unless it is the owner's own
+    /// (<see cref="IsOwnersOwn"/>). True for a character of no human faction,
     /// which nobody leaves alone. A departure pass supplies <paramref name="playedByFaction"/> to check just the faction's present seats.
     /// </summary>
     internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false, Dictionary<int, List<PlayerSeat>>? playedByFaction = null)
@@ -714,16 +715,37 @@ static class ClanMembership
     }
 
     /// <summary>
-    /// A delegated squad follows its delegates who are still in the faction even when its owner can also give it orders; a list naming only former
-    /// members falls back to <see cref="PlayerSeat.MayControl"/>. An owner who stepped back from the squad gives it no orders but still counts here,
-    /// so stepping back never takes its characters out of the world.
+    /// A delegated squad follows its delegates who are still in the faction even when its owner can also give it orders, and the owner too when it is
+    /// their own (<see cref="IsOwnersOwn"/>); a list naming only former members falls back to <see cref="PlayerSeat.MayControl"/>. An owner who
+    /// stepped back from a squad without other members on its list gives it no orders but still counts here, so stepping back alone never takes its
+    /// characters out of the world.
     /// </summary>
     internal static bool Commands(World world, PlayerSeat seat, int squad)
     {
         if (seat.Faction.Roles.ControllersOf(squad) is not { Count: > 0 } controllers) return Answers(seat, squad);
         if (controllers.Contains(seat.MemberKey)) return true;
+        if (seat.MemberKey == seat.Faction.Roles.Owner && IsOwnersOwn(world, seat.Faction, squad)) return true;
 
         return !HasActiveDelegate(world, seat.Faction, controllers) && Answers(seat, squad);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="squad"/> holds a living character of the owner's own (<see cref="CharacterCold.JoinedWith"/>) and the owner has not
+    /// stepped back from it: letting others control it too does not send it away while the owner plays. A squad of recruits alone is nobody's own and
+    /// goes with its delegates. The mark alone counts here, unlike in <see cref="Clans.ClaimOf"/>: this asks who keeps the squad in the world, not
+    /// who may take from it.
+    /// </summary>
+    internal static bool IsOwnersOwn(World world, PlayerFaction faction, int squad)
+    {
+        if (faction.Roles.Owner is not { } owner || faction.Roles.OwnerSteppedBack(squad)) return false;
+        if (world.Squads.Find(squad) is not { } held) return false;
+
+        foreach (var id in held.Members)
+        {
+            if (world.Characters.TryResolveKept(id, out int slot) && world.Characters.Cold(slot) is { DiedTick: < 0 } cold && cold.JoinedWith == owner) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
