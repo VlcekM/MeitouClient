@@ -25,7 +25,7 @@ sealed class DerivedBlood(Action<WorldEvent> emit, DerivedRaces races)
     const float SmearDistanceSquared = 16;
 
     /// <summary>
-    /// A drop is made only where the carried character is more than this far from the last place it left blood.
+    /// A drop is made only where the character is more than this far from the last place it left blood.
     /// </summary>
     const float DripDistanceSquared = 1;
 
@@ -40,8 +40,8 @@ sealed class DerivedBlood(Action<WorldEvent> emit, DerivedRaces races)
     readonly Random _random = new();
 
     /// <summary>
-    /// A bleeding character's marks for the step to this frame: its pool grows where it stands still (the carrier's speed decides when it is carried),
-    /// a smear along its way every 4 units, or drops while it is carried.
+    /// A bleeding character's marks for the step to this frame. One that is down or low grows its pool while still (the carrier's speed decides when
+    /// it is carried) and leaves a smear along its way every 4 units; one upright or carried along leaves drops.
     /// </summary>
     public void Trail(CharacterSnapshot c, SeenCharacter seen, in FrameStep step, Vector2 carrierVelocity, bool carried)
     {
@@ -51,13 +51,14 @@ sealed class DerivedBlood(Action<WorldEvent> emit, DerivedRaces races)
         uint colour = races.Of(look).BloodColour;
         var velocity = carried ? carrierVelocity : seen.Velocity;
         bool still = velocity.LengthSquared() < StillSpeed * StillSpeed || !carried && (seen.Staggering || c.Body is { Unconscious: true } or { Dead: true });
-        if (still) Pools(c, seen, step, bleeding, colour);
-        else if (!carried) Smear(c, seen, step, velocity, bleeding, colour);
+        bool low = c.Body is { Unconscious: true } or { Dead: true } or { Crawling: true } or { StayingLow: true } or { PlayingDead: true };
+        if (low && still) Pools(c, seen, step, bleeding, colour);
+        else if (low && !carried) Smear(c, seen, step, velocity, bleeding, colour);
         else if (bleeding > 0.01f) Drip(c, seen, step, bleeding, colour);
     }
 
     /// <summary>
-    /// A character standing still: one pool mark for each tick of the step, as the simulation makes one a tick.
+    /// A character lying still: one pool mark for each tick of the step, as the simulation makes one a tick.
     /// </summary>
     void Pools(CharacterSnapshot c, SeenCharacter seen, in FrameStep step, float bleeding, uint colour)
     {
@@ -68,7 +69,7 @@ sealed class DerivedBlood(Action<WorldEvent> emit, DerivedRaces races)
     }
 
     /// <summary>
-    /// A character walking on: a smear along its way, as opaque as it bleeds, once it is 4 units from the last place.
+    /// A character crawling on: a smear along its way, as opaque as it bleeds, once it is 4 units from the last place.
     /// </summary>
     void Smear(CharacterSnapshot c, SeenCharacter seen, in FrameStep step, Vector2 velocity, float bleeding, uint colour)
     {
@@ -79,7 +80,8 @@ sealed class DerivedBlood(Action<WorldEvent> emit, DerivedRaces races)
     }
 
     /// <summary>
-    /// A carried character: a build-up of random x bleeding x time x 10 that makes a drop once past 1, where it has moved more than a unit.
+    /// A character upright or carried along: a build-up of random x bleeding x time x 10 that makes a drop once past 1, where it has moved more than
+    /// a unit.
     /// </summary>
     void Drip(CharacterSnapshot c, SeenCharacter seen, in FrameStep step, float bleeding, uint colour)
     {
