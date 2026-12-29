@@ -74,6 +74,22 @@ identify subpixel work that draw counts conceal.
 Details: [renderer-native.md](renderer-native.md), [render-shafts.md](render-shafts.md),
 [render-distance-benchmark.md](render-distance-benchmark.md).
 
+`--bench-shader-stats` (or `MEITOU_PIPELINE_STATS=1` / `<file.json>`) captures in-process `VK_KHR_pipeline_executable_properties`
+metrics (`PipelineExecutableMetrics`) as pipelines are created. In `BenchSession` it writes a `<bench-out-stem>.shaders.json` sidecar and
+prints a summary sorted by spills, occupancy, VGPRs and code size without changing `BenchmarkSpec.Fingerprint`, `result.json` or
+`frames.csv`. `--bench-compare a.json b.json` diffs matching `.shaders.json` sidecars when both exist, warning on GPU/driver mismatches and
+flagging spill increases (`! SPILL`) or occupancy drops (`! WAVES-`).
+- **Verified** (RADV Mesa 26.3.3, `AMD Radeon 610M`, `PipelineExecutableMetricsTests`): captures 26 exact `uint64` ACO stats per executable:
+  `Driver pipeline hash`, `SGPRs`, `VGPRs`, `Pre-Sched SGPRs`, `Pre-Sched VGPRs`, `Spilled SGPRs`, `Spilled VGPRs`, `Code size`,
+  `LDS size` (bytes/workgroup), `Scratch size` (bytes/subgroup), `Subgroups per SIMD`, `Combined inputs`, `Combined outputs`, `Hash` (CRC32),
+  `Instructions`, `Copies`, `Branches`, `Latency` (rounded integer matching `ACO_DEBUG=perfinfo`), `Inverse Throughput`, `VMEM Clause`,
+  `SMEM Clause`, `VALU`, `SALU`, `VMEM`, `SMEM`, `VOPD`.
+- **Verified** (same host, comparing `ACO_DEBUG=perfinfo` output): still requires `ACO_DEBUG=perfinfo` for `vmem_usage`, `lds_usage` (cycle
+  demand, distinct from `LDS size` in bytes), `valu_usage`, `valu_complex_usage`, `salu_smem_usage`, `branch_sendmsg_usage`,
+  `export_gds_usage`, `parallelism`, `max_utilization`, `wave64_per_cycle`, and per-instruction `(N clk)` schedule annotations.
+- Enabling stats bypasses `pipeline-cache.bin` (see [renderer-native.md](renderer-native.md#device-frame-and-lifetime)). Non-RADV drivers emit
+  raw stats only; `llvmpipe` and Metal omit the extension.
+
 ## Loading and runtime settings
 
 Measure cold and warm starts separately. `--no-load-cache` bypasses cache reads/writes.
