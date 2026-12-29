@@ -140,7 +140,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     bool IsGenericRecruit(CharacterCold cold, Squad squad, SquadTemplate template, bool isLeader)
     {
         if (data.Db.Find(cold.RecordId) is not { } record || UniqueCharacters.IsUnique(record)) return false;
-        if (template.NumRandomChars > 0 && template.ChooseFrom.Count > 0 && !template.ChooseFrom.Any(e => e.Id == cold.RecordId)) return false;
+        if (PicksFromChooseFrom(template) && !template.ChooseFrom.Any(e => e.Id == cold.RecordId)) return false;
 
         return CanRecruit(cold.RecordId, squad.TemplateId, isLeader);
     }
@@ -215,7 +215,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     {
         var hired = new List<Squad>();
         var template = TemplateOf(record);
-        if (template.NumRandomChars <= 0 || template.ChooseFrom.Count == 0) return hired;
+        if (!PicksFromChooseFrom(template)) return hired;
 
         foreach (var squad in living)
         {
@@ -359,9 +359,14 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     bool HasCharacters(GameRecord record)
     {
         var template = TemplateOf(record);
-        return template.Leader is not null || template.Squad.Count > 0 || template.Squad2.Count > 0
-            || template.NumRandomChars > 0 && template.ChooseFrom.Count > 0;
+        return template.Leader is not null || template.Squad.Count > 0 || template.Squad2.Count > 0 || PicksFromChooseFrom(template);
     }
+
+    /// <summary>
+    /// Whether <paramref name="template"/> picks any character from its <c>choosefrom list</c> (a positive minimum or maximum random char count).
+    /// </summary>
+    static bool PicksFromChooseFrom(SquadTemplate template) =>
+        template.ChooseFrom.Count > 0 && (template.NumRandomChars > 0 || template.NumRandomCharsMax > 0);
 
     /// <summary>
     /// Whether squad template <paramref name="record"/> names any unique character or animal in its leader, squad, squad2, animals or animals2
