@@ -101,13 +101,18 @@ public sealed class TownBuildingBuilder
     /// The town building of a level building and the placement id of its town; null for a node marker, a resource building or one no town takes
     /// (<see cref="MemberOf"/>).
     /// </summary>
-    public (string Town, TownBuilding Building)? Build(BuildingPlacement b)
+    public (string Town, TownBuilding Building)? Build(BuildingPlacement b) => Build(b, null, 0);
+
+    /// <summary>
+    /// A municipal addition uses the live radius of the growing town without changing the level reader's shared town records.
+    /// </summary>
+    internal (string Town, TownBuilding Building)? Build(BuildingPlacement b, string? extension, float radius)
     {
         if (BuildingPlacements.Resolve(b, _db, _levels, _terrainHeight) is not { } resolved) return null;
         var record = resolved.Record;
         if (record.GetBool("is node") || record.GetBool("is foliage")) return null;
         var state = b.StateIn(_levels);
-        if (MemberOf(_towns, resolved.Position, record) is not { } town) return null;
+        if (MemberOf(_towns, resolved.Position, record, extension, radius) is not { } town) return null;
 
         var functionality = FunctionOf(_db, record, _functions);
         var turret = TurretOf(b, resolved, functionality, state);
@@ -217,7 +222,8 @@ public sealed class TownBuildingBuilder
     /// nearest town whose <see cref="Gameplay.TownData.Radius"/> holds it (X/Z, nest markers left out); else, for a record with <c>interior</c>
     /// parts, the nearest town within 10000; else none. The state's <c>town</c> handle is not used: the game keeps it only for player towns.
     /// </summary>
-    internal static TownPlacement? MemberOf(List<(TownPlacement Placement, Gameplay.TownData Town)> towns, Vector3 position, GameRecord record)
+    internal static TownPlacement? MemberOf(List<(TownPlacement Placement, Gameplay.TownData Town)> towns, Vector3 position, GameRecord record,
+        string? extension = null, float radius = 0)
     {
         var at = new Vector2(position.X, position.Z);
         TownPlacement? best = null;
@@ -226,7 +232,8 @@ public sealed class TownBuildingBuilder
         {
             if (t.Type == Gameplay.TownType.NestMarker) continue;
             float d = Vector2.DistanceSquared(at, new Vector2(p.Position.X, p.Position.Z));
-            if (d <= t.Radius * t.Radius && d < bestD) (best, bestD) = (p, d);
+            float reach = extension is not null && p.InstanceId == extension ? MathF.Max(t.Radius, radius) : t.Radius;
+            if (d <= reach * reach && d < bestD) (best, bestD) = (p, d);
         }
         if (best is not null || record.GetReferences("interior").Count == 0) return best;
 

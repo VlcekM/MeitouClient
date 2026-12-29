@@ -75,11 +75,16 @@ public sealed class TownSwaps(GameDatabase db, WorldLevelData levels, BuildingLa
     /// <summary>
     /// Resolve a new placement with the town's layout and fixture readers. Do not assign it to a different town.
     /// </summary>
-    public TownBuilding? Addition(string town, BuildingPlacement placement)
+    public TownBuilding? Addition(string town, BuildingPlacement placement) => Addition(town, placement, 0);
+
+    /// <summary>
+    /// Include the town's new reach when resolving street fixtures outside its original boundary.
+    /// </summary>
+    public TownBuilding? Addition(string town, BuildingPlacement placement, float radius)
     {
         lock (_gate)
         {
-            var made = Made().Builder.Build(placement);
+            var made = Made().Builder.Build(placement, town, radius);
             return made?.Town == town ? made.Value.Building : null;
         }
     }

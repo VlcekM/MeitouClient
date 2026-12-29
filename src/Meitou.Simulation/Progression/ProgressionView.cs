@@ -94,7 +94,7 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     /// <summary>
     /// Cumulative gate watch target.
     /// </summary>
-    public static int Guards(int tier) => tier switch { 1 => 24, 2 => 48, 3 => 78, 4 => 114, 5 => 150, _ => 0 };
+    public static int Guards(int tier) => tier switch { 1 => 48, 2 => 96, 3 => 156, 4 => 228, 5 => 300, _ => 0 };
 
     /// <summary>
     /// Cumulative public housing target.

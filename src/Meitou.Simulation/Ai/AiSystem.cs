@@ -1984,6 +1984,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     (Vector3 Centre, float Scatter) PatrolArea(World world, Squad squad, Blackboard board, Vector3 from)
     {
+        if (Progression.HubPedestrians.StreetOf(squad) is { } street) return (street.Position, PatrolScatter);
+
         var town = SquadTown.Of(world, squad, board, homeFallback: true);
         if (town.Site >= 0)
         {
@@ -5737,13 +5739,19 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The packages and template <see cref="Attach"/> gives a squad: a debug spawn's group (<see cref="Squad.DebugPatrol"/>) its patrol package at
-    /// slot 0 with no template (so no faction fallback), when the data has it; else its template's (<see cref="TemplateOf"/>).
+    /// A debug group or a Hub street resident uses its walking package at slot zero without a faction fallback, including after a load.
+    /// Other squads use their own template.
     /// </summary>
-    (IReadOnlyList<SlottedPackage> Packages, SquadTemplate? Template) PackagesOf(Squad squad) =>
-        squad.DebugPatrol && data.Ai.Package(DebugPatrolPackage) is { } patrol
-            ? ([new SlottedPackage(0, patrol)], null)
-            : TemplateOf(squad.TemplateId);
+    (IReadOnlyList<SlottedPackage> Packages, SquadTemplate? Template) PackagesOf(Squad squad)
+    {
+        if (squad.DebugPatrol && data.Ai.Package(DebugPatrolPackage) is { } patrol)
+            return ([new SlottedPackage(0, patrol)], null);
+
+        if (Progression.HubPedestrians.StreetOf(squad) is not null && data.Ai.Package(Progression.HubPedestrians.Walk) is { } walk)
+            return ([new SlottedPackage(0, walk)], null);
+
+        return TemplateOf(squad.TemplateId);
+    }
 
     /// <summary>
     /// The squad's own building: the one its town gave it (<see cref="Squad.HomeBuilding"/>, docs/game/factions-squads-towns.md "Town residents");

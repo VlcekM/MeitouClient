@@ -43,14 +43,14 @@ sealed class HubDistrict
     const float Quarter = MathF.PI / 2, Half = MathF.PI;
 
     /// <summary>
-    /// Preserve the original six slots per tier (hall and five homes). New residential blocks follow all five old blocks in the ledger.
+    /// Ledger generations. Each holds all five tiers, starting with the original hall and five homes per tier.
     /// </summary>
-    const int OriginalBlock = 6, AdditionalBlock = 16;
+    const int OriginalBlock = 6, AdditionalBlock = 16, HillsideBlock = 19;
 
     /// <summary>
     /// Sale properties per tier, excluding the public building and any restored ruins.
     /// </summary>
-    internal const int HomesPerTier = OriginalBlock - 1 + AdditionalBlock;
+    internal const int HomesPerTier = OriginalBlock - 1 + AdditionalBlock + HillsideBlock;
 
     /// <summary>
     /// The eastern ward, north approach, ridge roads, western valley and lower basin. Keep the saved slot order within each tier.
@@ -84,6 +84,29 @@ sealed class HubDistrict
             new(831, 952, -Quarter),
             new(490, 1161, Quarter),
             new(831, 1172, -Quarter),
+
+            // Upper gate and the hillside above the eastern ward.
+            new(775, -1325, -Quarter, Corner),
+            new(1080, -1330, -Quarter, Bug),
+            new(1315, -1200, Quarter),
+            new(1340, -810, -Quarter),
+            new(1595, -894, -Quarter, Corner),
+            new(1595, -1170, 0, Corner),
+            new(1540, -1450, Quarter),
+            new(1870, -1400, -Quarter),
+            new(1940, -1170, -Quarter),
+            new(1910, -874, -Quarter),
+
+            // Crest lane wraps around the old wall.
+            new(-1190, 1070, 0, Tower),
+            new(-1270, 1360, Half),
+            new(-1380, 1640, Half),
+            new(-1320, 1930, Half, Tower),
+            new(-1210, 2180, Quarter),
+            new(-465, 1840, Quarter),
+            new(-210, 1530, -Quarter),
+            new(118, 1470, -Quarter),
+            new(230, 1720, Half),
         ],
         [
             new(1160, 564, Half, Long, null, "Barracks", "Barracks"),
@@ -112,6 +135,29 @@ sealed class HubDistrict
             new(-748, 2462, Quarter),
             new(-435, 2510, -Quarter),
             new(-610, 2790, Half, Tower),
+
+            // Two rows facing the lanes along the ridge.
+            new(-190, 2430, -Quarter),
+            new(-300, 2705, -Quarter),
+            new(810, 2530, Half),
+            new(1095, 2770, -Quarter),
+            new(1230, 2200, -Quarter),
+            new(-820, 2680, Quarter),
+            new(-1110, 2400, Half, Tower),
+            new(1330, 1730, Quarter, Bug),
+
+            // Western crest and the saddle beyond the pass.
+            new(-1480, 1390, Half),
+            new(-1490, 2110, Half, Tower),
+            new(-1370, 2420, Half),
+            new(-215, -1860, 0, Bug),
+            new(-560, -1900, Quarter, Corner),
+            new(245, -1930, Quarter, Fork),
+            new(675, -1780, -Quarter, Corner),
+            new(975, -1770, 0),
+            new(1220, -1840, -Quarter, Tower),
+            new(1470, -1750, 0, Tower),
+            new(1760, -1720, 0, Tower),
         ],
         [
             new(1440, -260, 0, Storm, null, "General Shop", "Trader Sign"),
@@ -138,6 +184,30 @@ sealed class HubDistrict
             new(-1980, -174, -Quarter),
             new(-1630, -196, 0),
             new(-1970, 103, 0, Corner),
+
+            // Hilltop court and the pass below.
+            new(-620, 3070, Half, Tower),
+            new(-900, 2980, Half, Tower),
+            new(1030, 3020, 0, Tower),
+            new(-1410, 2770, Half),
+            new(-140, 2210, -Quarter, Tower),
+            new(1710, 1630, 0),
+            new(1950, 1760, -Quarter, Bug),
+            new(2220, 1770, -Quarter, Corner),
+            new(1940, 2120, Half),
+            new(2240, 2150, Half, Corner),
+            new(2040, -1610, 0, Tower),
+
+            new(2340, -1550, Quarter, Step),
+
+            // Lookout and lower street.
+            new(-2160, 630, Quarter),
+            new(-2360, 520, 0),
+            new(-2330, 780, Half, Tower),
+            new(-1810, 800, Half),
+            new(-1620, 600, Half),
+            new(-1950, 1010, 0),
+            new(-1870, 540, Half, Tower),
         ],
         [
             new(1730, -218, 0, Storm, null, "Hospital", "Hospital Sign"),
@@ -157,7 +227,7 @@ sealed class HubDistrict
             new(-2223, 226, 0),
             new(-2435, 267, 0, Tower),
 
-            // Basin market and the approach to the inner gate.
+            // Basin market and the approach to the west gate.
             new(-2660, 276, 0),
             new(-3000, 239, 0, Long),
             new(-3130, -540, -Quarter, Bug),
@@ -166,6 +236,31 @@ sealed class HubDistrict
             new(-3155, 553, Half),
             new(-2730, 818, Quarter, Corner),
             new(-3010, 756, 0),
+
+            // Towers at the basin turn, then the end of each ridge.
+            new(-3280, 810, 0, Tower),
+            new(-2470, 1220, 0),
+            new(-1250, 3130, Half),
+            new(-1040, 3310, Half),
+            new(-775, 3345, -Quarter, Bug),
+            new(2220, 2410, -Quarter),
+            new(2670, -1380, 0, Corner),
+            new(3010, -1510, Quarter, Shell),
+
+            // The high road and ridge ends.
+            new(2970, -1020, Half, Step),
+            new(2660, -950, Quarter, Bug),
+            new(2320, -990, Half, Step),
+            new(2420, -670, Quarter),
+            new(2730, -660, Half),
+            new(3090, -690, 0, Corner),
+
+            // Lower end of the high road.
+            new(2810, -420, Half),
+            new(3040, -370, Half),
+            new(3030, -130, Half, Tower),
+            new(2800, -165, Half),
+            new(2430, -420, Half, Tower),
         ],
         [
             new(2020, 95, Half, Storm, null, "Mechanical Shop", "Mechanical Sign"),
@@ -175,7 +270,7 @@ sealed class HubDistrict
             new(-2110, -2060, 0, Legacy: (1950, 284)),
             new(-1530, -2025, Half, Bug, Legacy: (1900, 480)),
 
-            // The inner gate opens onto the lower street. Large houses line the western approach.
+            // Large houses line the western approach.
             new(-3450, 502, 0, Corner),
             new(-3600, -135, Quarter),
             new(-2755, 1140, Half, Corner),
@@ -192,15 +287,50 @@ sealed class HubDistrict
             new(-2980, 2035, Half, Tower),
             new(-3520, 185, Quarter, Step),
             new(-3260, -72, -Quarter, Bug),
+
+            // Basin rim and the west pass.
+            new(-2420, 1790, Half),
+            new(-2170, 1580, -Quarter),
+            new(-2150, 1320, Quarter, Tower),
+            new(-2620, 1730, Half),
+            new(-2650, 1970, Half, Tower),
+            new(-2190, 1880, Half),
+            new(-2930, -1120, 0),
+            new(-2860, -1420, 0),
+            new(-3060, -875, -Quarter, Tower),
+
+            // The high road turns beneath the eastern wall.
+            new(3350, -1330, Half, Corner),
+            new(3360, -1020, -Quarter, Step),
+            new(3290, -530, Half, Tower),
+
+            // Outer ridge court and the bend up from the new gate.
+            new(1140, 3320, Half),
+            new(-190, 2990, -Quarter, Corner),
+            new(-90, 3290, Half, Tower),
+            new(-375, 3330, Half, Tower),
+            new(-1450, 3030, Half),
+            new(-1810, 2680, Quarter),
+            new(-1710, 3050, Half),
         ],
     ];
 
     /// <summary>
     /// Persistent slot in the house market ledger, independent of how many plots could be built.
     /// </summary>
-    static int Slot(int block, int index) => index < OriginalBlock
-        ? block * OriginalBlock + index
-        : Plots.Length * OriginalBlock + block * AdditionalBlock + index - OriginalBlock;
+    static int Slot(int block, int index)
+    {
+        int first = 0;
+        foreach (int width in (ReadOnlySpan<int>)[OriginalBlock, AdditionalBlock, HillsideBlock])
+        {
+            if (index < width) return first + block * width + index;
+
+            first += Plots.Length * width;
+            index -= width;
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(index));
+    }
 
     /// <summary>
     /// Last completed layout applied to this world.
@@ -432,7 +562,7 @@ sealed class HubDistrict
             ExteriorLayout = plot.Exterior,
             DestroyedOverride = false,
         };
-        if (swaps.Addition(site.InstanceId, placement) is not { } building) return null;
+        if (swaps.Addition(site.InstanceId, placement, site.Town.Radius) is not { } building) return null;
 
         string template = HubWorks.Tenant(tier);
         return building with

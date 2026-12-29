@@ -202,13 +202,18 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
   are in town. `/hub` opens the same dialog from anywhere. Select a local carrier, choose an amount and confirm.
   The server takes materials from that character's inventory and bags. Only leaders can spend clan funds.
   Each delivery is capped at the outstanding balance. A full bill starts 24 real hours of construction.
-- Each tier expands the build exclusion radius by 10% of its original size and adds 21 sale plots on clear ground.
-  The eastern terrace grows alongside the northern approach, ridge, valley and lower basin. Inner gates connect districts.
+- Each tier expands the build exclusion radius by 10% of its original size and adds 40 sale plots on clear ground.
+  Graded lanes connect the ridge courts. The outer gates move with the town, with cliffs and the Stationhouse closing the perimeter.
   The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
   Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%
-  of project housing, preserving existing deeds. The 105 plots include 64 Storm Houses, 13 L-Houses, 10 Watchtowers,
-  6 Bughouses, 4 Stephouses, 3 Longhouses, 2 Snailhouses, 2 Y-Houses and a Stationhouse. The western wall joins the
-  Stationhouse, with its entrance facing the street.
+  of project housing, preserving existing deeds.
+- **Verified** by counting plots on a Clans server at each tier and loading a tier V save with 105 project homes.
+  The 200 plots include 113 Storm Houses, 33 Watchtowers, 24 L-Houses, 12 Bughouses, 8 Stephouses, 3 Longhouses,
+  3 Snailhouses, 3 Y-Houses and a Stationhouse. The earlier plot numbers stay reserved, even after demolition.
+- **Verified** by reading the base game's squad and AI records and tracking 60 characters on a Clans server.
+  Each tier adds four street lanterns with three independent walkers each. The server draws from the mixed civilian
+  roster (`42067-rebirth.mod`) and uses the [town patrol](game/ai-tasks.md#town-goals) in `3382-gamedata.base`
+  around each lantern. The walkers occupy no sale plots.
 - **Verified** on a local Clans server by walking both routes in both directions and switching tiers with F10.
   At tier III the valley market uses the hillside as its eastern boundary. Tiers IV and V open two hilltop gates
   for torch-lined paths to the market and the lower street. Dropping below IV restores the old wall and removes
@@ -216,18 +221,18 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
 - Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
   Tiers III–V also broaden the next shop restock.
 
-| Tier | Added guard target | New homes (total) | Cats per vendor (extra) | Public building |
-|---|---:|---:|---:|---|
-| I | 24 | 21 | 10,000 | Watchtower |
-| II | 48 | 42 | 20,000 | Barracks |
-| III | 78 | 63 | 30,000 | Materials shop |
-| IV | 114 | 84 | 40,000 | Hospital |
-| V | 150 | 105 | 50,000 | Mechanical shop |
+| Tier | Project guards | Civilian walkers | Project homes | Cats per vendor (extra) | Public building |
+|---|---:|---:|---:|---:|---|
+| I | 48 | 12 | 40 | 10,000 | Watchtower |
+| II | 96 | 24 | 80 | 20,000 | Barracks |
+| III | 156 | 36 | 120 | 30,000 | Materials shop |
+| IV | 228 | 48 | 160 | 40,000 | Hospital |
+| V | 300 | 60 | 200 | 50,000 | Mechanical shop |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.
   The save keeps the ledger in `meitou-house-market.json` under `projects`. The server rebuilds public buildings from the tier
-  before restoring squads. The platoon's `meitou project home` links staff to their building across restarts.
+  before restoring squads. The platoon's `meitou project home` links staff and pedestrians to their building or lantern across restarts.
 
 ### Server database
 

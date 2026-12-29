@@ -43,9 +43,9 @@ sealed class HubWorks
     internal ProjectCost[] Costs { get; private set; } = [];
 
     /// <summary>
-    /// Earliest time to replace lost guards.
+    /// Earliest time to replace lost residents.
     /// </summary>
-    long _nextWatch;
+    long _nextStaffing;
 
     /// <summary>
     /// Provisioner, medicine and tools in tier order.
@@ -168,14 +168,15 @@ sealed class HubWorks
         }
 
         RestoreHomes(world, population, state, _site);
-        if (now < _nextWatch && _staffed == state.Tier) return;
+        if (now < _nextStaffing && _staffed == state.Tier) return;
 
         if (!_district.FloorsReady(world)) return;
         _staffed = state.Tier;
 
-        _nextWatch = now + 3600;
+        _nextStaffing = now + 3600;
         Muster(world, population, _site, state.Tier);
         Merchants(world, population, _site, state.Tier);
+        HubPedestrians.Populate(world, population, _site);
     }
 
     /// <summary>

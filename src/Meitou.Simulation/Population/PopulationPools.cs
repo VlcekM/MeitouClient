@@ -885,7 +885,7 @@ public sealed partial class PopulationSystem
     internal IReadOnlyList<int> TownSquads(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length ? _states[siteIndex].Squads : [];
 
     /// <summary>
-    /// Stand down the overflow watch and staff whose civic building is being removed. Include saved platoons still waiting to load.
+    /// Stand down the overflow watch and residents whose hall or street is being removed. Include saved platoons still waiting to load.
     /// </summary>
     internal void WithdrawResidents(World world, TownSite site, string watch, int tier)
     {
@@ -918,6 +918,7 @@ public sealed partial class PopulationSystem
         bool Retire(TownBuilding? home, string template)
         {
             if (home is null) return template == watch;
+            if (Progression.HubPedestrians.StreetTier(home) is { } street) return street > tier;
 
             return Progression.HubDistrict.IsPublic(home)
                 && int.TryParse(home.InstanceId.AsSpan(Progression.HubDistrict.Prefix.Length), out int post) && post > tier;
