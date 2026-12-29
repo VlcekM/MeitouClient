@@ -403,10 +403,9 @@ sealed class ObjectMesh
     public float WantedNear = float.PositiveInfinity;
 
     /// <summary>
-    /// The buffer the memory held already had no room for when the mesh was last turned away (<see cref="ObjectMeshCache.ReserveHeld"/>; 0: never),
-    /// and when that is asked again (<see cref="Environment.TickCount64"/>).
+    /// Its wait when the memory held already had no room for it (<see cref="ObjectMeshCache.ReserveHeld"/>).
     /// </summary>
-    public (ulong Bytes, long AskAt) NoRoom;
+    public HeldRoomWait NoRoom;
 
     /// <summary>
     /// Where a mesh is in its life: not loaded (or unloaded), decoding on a worker, uploading in steps, resident, or failed to read.
@@ -768,19 +767,12 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
     }
 
     /// <summary>
-    /// How long a mesh the memory held had no room for waits before that is asked again (ms, engine choice): what is evicted meanwhile may have
-    /// made it, and its file is not decoded in vain each frame.
-    /// </summary>
-    const long NoRoomMs = 1000;
-
-    /// <summary>
     /// With the driver's figure past the budget (<see cref="VramGuard.LoadsNear"/>): the decodes of the nearest wanted meshes within the guard's near
     /// reach, but of none last turned away for want of room that is still not there. Runs every frame while something waits, so it allocates
     /// nothing but for the decodes it starts.
     /// </summary>
     void StartHeld(VramGuard guard)
     {
-        long now = Environment.TickCount64;
         while (_running.Count < Jobs)
         {
             ObjectMesh? next = null;
@@ -788,28 +780,13 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
             foreach (var (m, order) in _wanted)
             {
                 if (order >= first || m.Status != ObjectMesh.State.None || m.WantedNear - WantedSlack > VramGuard.NearReach) continue;
-                if (m.NoRoom.Bytes > 0 && !RoomAgain(m, guard, now)) continue;
+                if (m.NoRoom.Waits && !m.NoRoom.RoomNow(guard)) continue;
                 (next, first) = (m, order);
             }
             if (next is null) return;
 
             Start(next);
         }
-    }
-
-    /// <summary>
-    /// Whether the memory held has room now for the buffer a mesh was turned away for; asked at most every <see cref="NoRoomMs"/>.
-    /// </summary>
-    static bool RoomAgain(ObjectMesh m, VramGuard guard, long now)
-    {
-        if (now < m.NoRoom.AskAt) return false;
-        if (!guard.FitsHeld(m.NoRoom.Bytes))
-        {
-            m.NoRoom.AskAt = now + NoRoomMs;
-            return false;
-        }
-        m.NoRoom = default;
-        return true;
     }
 
     /// <summary>
@@ -830,7 +807,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
 
         DropHeld(decoded);
         foreach (var inner in decoded.Manual.Values) DropHeld(inner);
-        mesh.NoRoom = (missing, Environment.TickCount64 + NoRoomMs);
+        mesh.NoRoom.TurnAway(missing);
         return false;
     }
 

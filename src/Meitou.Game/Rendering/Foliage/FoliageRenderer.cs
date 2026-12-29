@@ -2435,9 +2435,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// How long a mesh the memory held had no room for waits before that is asked again (ms, engine choice, as for the objects' meshes).
+    /// The buffers made early (<see cref="HeldBuffers"/>) whose upload has not begun: no GPU part owns them yet.
     /// </summary>
-    const long NoRoomMs = 1000;
+    readonly HashSet<DeviceBuffer> _held = [];
 
     /// <summary>
     /// All buffers of a decoded mesh, part by part in <see cref="QueueModel"/>'s order, made in the room free in the memory held already
@@ -2456,16 +2456,19 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             var first = guard.FitsHeld(vertices) ? DeviceBuffer.Create(Gpu, vertices, BufferUse.Vertex | _rays.Input, MeshAllocationName) : null;
             if (first is not null && guard.FitsHeld(indices))
             {
-                made.Enqueue((first, DeviceBuffer.Create(Gpu, indices, BufferUse.Index | _rays.Input, MeshAllocationName)));
+                _held.Add(first);
+                var second = DeviceBuffer.Create(Gpu, indices, BufferUse.Index | _rays.Input, MeshAllocationName);
+                _held.Add(second);
+                made.Enqueue((first, second));
                 continue;
             }
 
-            a.NoRoom = (first is null ? vertices : indices, Environment.TickCount64 + NoRoomMs);
+            a.NoRoom.TurnAway(first is null ? vertices : indices);
             first?.Dispose();
             foreach (var (v, i) in made)
             {
-                v.Dispose();
-                i.Dispose();
+                DropHeld(v);
+                DropHeld(i);
             }
             return null;
         }
@@ -2474,23 +2477,24 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
     /// <summary>
     /// Whether a mesh turned away for want of room (<see cref="HeldBuffers"/>) may be decoded again: the figure is back under the budget, or the
-    /// memory held has room for that buffer now, asked at most every <see cref="NoRoomMs"/>.
+    /// memory held has room for it now (<see cref="HeldRoomWait.RoomNow"/>).
     /// </summary>
     bool RoomAgain(FoliageMeshAsset a)
     {
-        if (a.NoRoom.Bytes == 0) return true;
-        if (_guard is { StreamsNear: false } full)
-        {
-            long now = Environment.TickCount64;
-            if (now < a.NoRoom.AskAt) return false;
-            if (!full.FitsHeld(a.NoRoom.Bytes))
-            {
-                a.NoRoom.AskAt = now + NoRoomMs;
-                return false;
-            }
-        }
+        if (!a.NoRoom.Waits) return true;
+        if (_guard is { StreamsNear: false } full) return a.NoRoom.RoomNow(full);
+
         a.NoRoom = default;
         return true;
+    }
+
+    /// <summary>
+    /// Frees a buffer made early that no GPU part took.
+    /// </summary>
+    void DropHeld(DeviceBuffer buffer)
+    {
+        _held.Remove(buffer);
+        buffer.Dispose();
     }
 
     /// <summary>
@@ -2513,6 +2517,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             (DeviceBuffer Vertices, DeviceBuffer Indices)? early = held?.Dequeue();
             _uploads.Enqueue(() =>
             {
+                if (early is { } taken)
+                {
+                    _held.Remove(taken.Vertices);
+                    _held.Remove(taken.Indices);
+                }
                 gp = new FoliageGpuPart
                 {
                     Vertices = early?.Vertices
@@ -6020,6 +6029,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             foreach (var m in new[] { a.Main, a.Leaves })
                 if (m is not null) DeleteMesh(m);
         }
+        foreach (var buffer in _held) buffer.Dispose();
+        _held.Clear();
         lock (_allWorlds) foreach (var w in _allWorlds) w.Dispose();
         _textures.Dispose();
         _colour.Dispose();

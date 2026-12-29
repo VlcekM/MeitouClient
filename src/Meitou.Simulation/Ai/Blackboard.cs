@@ -1083,6 +1083,7 @@ public sealed class Blackboard
         if (Replacement is not null) hasher.Add(Rng.StableHash(Replacement.Id));
         if (Replacements is { } slots) HashReplacements(ref hasher, slots);
         hasher.Add(Intact);
+        if (!AnimalsOnly) hasher.Add(0x50656F70);
         hasher.Add(PatrolStart);
         hasher.Add(Home?.Position ?? default);
         if (BarTable >= 0) hasher.Add(BarTable);

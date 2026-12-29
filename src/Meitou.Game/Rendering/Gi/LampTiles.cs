@@ -283,6 +283,11 @@ sealed unsafe class LampTiles : IDisposable
     const int MovingSlots = 16;
 
     /// <summary>
+    /// The most of the <see cref="MovingSlots"/> that lamps on turning parts take, so a base's turrets leave the carried lamps theirs (engine choice).
+    /// </summary>
+    const int TurningSlots = MovingSlots / 2;
+
+    /// <summary>
     /// The side of the carried lamps' tiles.
     /// </summary>
     const int MovingSide = 256;
@@ -349,6 +354,11 @@ sealed unsafe class LampTiles : IDisposable
     readonly List<(WorldLight Light, int Slot, InteriorVolume? Room)> _movingNow = [];
 
     /// <summary>
+    /// How many lamps on turning parts asked for a slot this frame.
+    /// </summary>
+    int _turningNow;
+
+    /// <summary>
     /// This frame's number.
     /// </summary>
     long _frame;
@@ -376,6 +386,7 @@ sealed unsafe class LampTiles : IDisposable
         _frame++;
         (_eye, _scene) = (eyeNow, sceneNow);
         _movingNow.Clear();
+        _turningNow = 0;
     }
 
     /// <summary>
@@ -435,11 +446,13 @@ sealed unsafe class LampTiles : IDisposable
     public static bool Waits(Vector2 tile) => tile.Y == WaitingSide;
 
     /// <summary>
-    /// A carried lamp's tile: one of the slots traced whole this frame, first come (none past <see cref="MovingRange"/> or the slots).
+    /// The tile of a carried lamp, or of one on a turning part (<paramref name="turning"/>, at most <see cref="TurningSlots"/>): one of the slots
+    /// traced whole this frame, first come (none past <see cref="MovingRange"/> or the slots).
     /// </summary>
-    public Vector2 PlaceMoving(WorldLight l, WorldObjectRenderer? objects)
+    public Vector2 PlaceMoving(WorldLight l, WorldObjectRenderer? objects, bool turning = false)
     {
         if (_movingNow.Count == MovingSlots || Vector3.Distance(_eye, l.Position) - l.Radius > MovingRange) return default;
+        if (turning && ++_turningNow > TurningSlots) return default;
 
         var (x, y) = _movingTiles[_movingNow.Count];
         _movingNow.Add((l, _movingNow.Count, objects?.CutRoomAt(l.Position, null)));

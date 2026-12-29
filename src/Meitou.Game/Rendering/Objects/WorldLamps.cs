@@ -605,7 +605,6 @@ internal sealed class WorldLamps : IDisposable
         }
     }
 
-
     /// <summary>
     /// Groups <paramref name="lamps"/> by <see cref="BucketSize"/> and packs each bucket's X/Z bounds into contiguous, SIMD-padded slices of
     /// <see cref="_minX"/>..<see cref="_maxZ"/> (<see cref="float.NaN"/> in tail lanes so they never match).
@@ -1098,10 +1097,11 @@ internal sealed class WorldLamps : IDisposable
     /// </summary>
     Vector2 TileFor(Gi.LampTiles shadows, int lamp, WorldLight l, InteriorVolume? room, WorldObjectRenderer? objects)
     {
-        if (lamp >= _lamps!.Length || Turned(lamp)) return shadows.PlaceMoving(l, objects);
+        if (lamp >= _lamps!.Length) return shadows.PlaceMoving(l, objects);
+        if (Turned(lamp)) return shadows.PlaceMoving(l, objects, turning: true);
 
         var tile = shadows.Place(l, TileReach, room, objects);
-        return Gi.LampTiles.Waits(tile) && _turning.ContainsKey(lamp) && shadows.PlaceMoving(l, objects) is { Y: not 0 } now ? now : tile;
+        return Gi.LampTiles.Waits(tile) && _turning.ContainsKey(lamp) && shadows.PlaceMoving(l, objects, turning: true) is { Y: not 0 } now ? now : tile;
     }
 
     /// <summary>

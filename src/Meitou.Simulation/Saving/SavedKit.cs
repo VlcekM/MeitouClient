@@ -618,8 +618,9 @@ public static class SavedKit
             {
                 var weapon = new LoadoutWeapon(record) { Section = s.Section, Row = s.Y, Level = s.Level, Manufacturer = Find(s.CompanyId),
                     Model = Find(s.MaterialId) };
-                if (record.Type == FcsRecordType.Crossbow) loadout.Crossbow ??= weapon;
-                else loadout.Weapons.Add(weapon);
+                if (record.Type != FcsRecordType.Crossbow) loadout.Weapons.Add(weapon);
+                // the one a fight fires: the one on the back first (CharacterAssembly)
+                else if (loadout.Crossbow is null || loadout.Crossbow.Section != "back" && weapon.Section == "back") loadout.Crossbow = weapon;
             }
         }
 

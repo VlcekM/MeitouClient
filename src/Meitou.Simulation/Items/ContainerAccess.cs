@@ -37,8 +37,8 @@ public static class ContainerAccess
     public const float ContainerFloorSlack = 20;
 
     /// <summary>
-    /// How far a container may be above the floor it is worked from: one that stands on other furniture, a safe on a storage chest (#4383). Engine
-    /// choice: more than a chest's height, less than a storey's (about 66 and more), so nobody reaches one on the floor above (#1729).
+    /// How far a container that stands on other furniture, a safe on a storage chest, may be above the floor it is worked from
+    /// (<see cref="SameFloor"/>, #4383). Engine choice: more than a chest's height.
     /// </summary>
     const float StackedHeight = 45;
 
@@ -293,7 +293,7 @@ public static class ContainerAccess
     {
         if (IsMachine(world, site)) return world.SystemOf<Production.ProductionSystem>()?.AtInventory(world, world.Characters.Next[slot], site) == true;
         if (site is not null && ContainerSources.Reaches(world, slot, site)) return true;
-        if (!SameFloor(at, point)) return false;
+        if (!(GroundBags.Find(world, site) is { } box ? SameFloor(world, box, at) : Level(at, point))) return false;
 
         float gap = Vector2.Distance(Flat(at), Flat(point));
         return gap <= ContainerReach || gap <= TradingRange && AtUseNode(world, site, world.Characters.Next[slot]);
@@ -408,12 +408,25 @@ public static class ContainerAccess
     }
 
     /// <summary>
-    /// Whether a character at <paramref name="at"/> is on the floor of a container at <paramref name="box"/>, for opening it and for working its lock
-    /// (<c>LockSystem.AtWorkSpot</c>): at most <see cref="ContainerFloorSlack"/> above its origin and <see cref="StackedHeight"/> below. Engine
-    /// stand-in for the original's same floor number, which passes whatever the height (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>,
-    /// <b>Verified</b>).
+    /// The one way to ask whether a character at <paramref name="at"/> is on the floor of container <paramref name="box"/>, for opening it and for
+    /// working its lock (<c>LockSystem.AtWorkSpot</c>); never compare the two heights directly. Within <see cref="ContainerFloorSlack"/> of its
+    /// origin, or up to <see cref="StackedHeight"/> under it in its building and on its floor number
+    /// (<see cref="Perception.SightMap.OnFloorOf"/>), so nobody reaches one on the level above, which can be as little as 38 up (#1729). The original
+    /// asks the floor number alone, whatever the height (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>, <b>Verified</b>); the height limits
+    /// are an engine choice.
     /// </summary>
-    internal static bool SameFloor(Vector3 at, Vector3 box) => at.Y - box.Y <= ContainerFloorSlack && box.Y - at.Y <= StackedHeight;
+    internal static bool SameFloor(World world, Locks.Fixture box, Vector3 at)
+    {
+        if (Level(at, box.Position)) return true;
+        if (GroundBags.IsKey(box.Id)) return false;
+
+        return box.Position.Y - at.Y is > 0 and <= StackedHeight && world.Sight.OnFloorOf(world, box, at);
+    }
+
+    /// <summary>
+    /// Whether two points are within <see cref="ContainerFloorSlack"/> of each other in height.
+    /// </summary>
+    static bool Level(Vector3 a, Vector3 b) => MathF.Abs(a.Y - b.Y) <= ContainerFloorSlack;
 
     /// <summary>
     /// The container Take/Put address by <paramref name="site"/> (a fixture id) and the character, when it is open and the character is in reach
@@ -433,7 +446,7 @@ public static class ContainerAccess
             return f;
         var standing = table.Next[table.TryResolveNext(c.CarriedBy, out int carrier) ? carrier : slot].Position;
         if (f.Lock is { EffectivelyLocked: true }
-            || !GroundBags.IsKey(site) && !ContainerSources.Reaches(world, slot, site) && !SameFloor(standing, f.Position))
+            || !GroundBags.IsKey(site) && !ContainerSources.Reaches(world, slot, site) && !SameFloor(world, f, standing))
             return f;
         if (!InTradingRange(world, slot, site, f.Position)) return f;
 

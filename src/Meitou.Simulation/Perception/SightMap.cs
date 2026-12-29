@@ -936,6 +936,9 @@ public sealed class SightMap
         var (source, direction) = (l.Position, l.Direction);
         if (l.Joints is { } joints && _combat is { } combat)
         {
+            float reach = l.Reach;
+            if (Vector3.DistanceSquared(l.Position, at) > reach * reach) return 0;
+
             var turn = combat.TurretTurn(l.PlacementId, joints);
             (source, direction) = (Vector3.Transform(source, turn), Vector3.TransformNormal(direction, turn));
         }
@@ -1246,6 +1249,18 @@ public sealed class SightMap
     /// never work it out from its position by hand.
     /// </summary>
     public int FloorOfFixture(World world, Locks.Fixture fixture) => HeldFloor(world, fixture, HolderRoom(world, fixture));
+
+    /// <summary>
+    /// Whether a character at <paramref name="at"/> stands in the building <paramref name="fixture"/> is in (<see cref="BuildingOfFixture"/>; outdoors
+    /// for one in none) on the fixture's floor (<see cref="FloorOfFixture(World, Locks.Fixture)"/>).
+    /// </summary>
+    internal bool OnFloorOf(World world, Locks.Fixture fixture, Vector3 at)
+    {
+        int room = HolderRoom(world, fixture);
+        if (RoomAt(at) != room) return false;
+
+        return room < 0 || _rooms[room].Volume.FloorAt(at) == HeldFloor(world, fixture, room);
+    }
 
     /// <summary>
     /// The floor of a fixture's object in its own building (its <c>getFloor</c>): the floor it stores there

@@ -225,7 +225,7 @@ public sealed partial class LockSystem
         {
             FixtureKind.Cage => world.Fixtures.OnCageFloor(f, position, world.Walkability),
             FixtureKind.Door => world.Fixtures.DoorSpotOf(f) is not { } spot || MathF.Abs(position.Y - spot.Foot) <= DoorPlan.DoorHeight,
-            FixtureKind.Container => Items.ContainerAccess.SameFloor(position, f.Position),
+            FixtureKind.Container => Items.ContainerAccess.SameFloor(world, f, position),
             _ => true,
         };
 

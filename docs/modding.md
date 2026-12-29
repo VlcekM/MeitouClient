@@ -2723,7 +2723,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   one of the mods' pooled objects at the muzzle; a `.wav` on a pooled object at the shooter's place or the muzzle (it does not follow), through
   the SFX bus as `PostSound`'s (the shot plays through the same placement as a posted sound). `sounds` names the `.wav` files a filter may
   play, read at load; one it does not name is read the first time it plays, on the host thread, as `PostSound` reads one. Display only:
-  the simulation never reads it and it is not hashed; a multiplayer client knows the weapon record of every shot too, so each client
+  the simulation never reads it and it is not hashed; a multiplayer client knows the weapon record too (the crossbow the character is seen with), so each client
   hears what its own data and mods choose. With no record naming a sound and no filter, every shot plays as before. To enter the field in
   the construction set, add `meitou shoot sound: "" "Meitou: this weapon's own shot sound"` under `[CROSSBOW]` and `[GUN_DATA]` in the
   install's `fcs.def` (kept as the weapon fields above are). Engine API, not in the original.
