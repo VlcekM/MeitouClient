@@ -31,7 +31,7 @@ static class WorldShaderPrecompile
         var compute = new List<string>();
         var legacy = new List<(string, string)>();
 
-        CollectTerrain(world, render, native, tess);
+        CollectTerrain(gpu, world, render, native, tess);
         CollectSceneGeometry(gpu, world, native, compute);
         CollectSkyAndClouds(world, compute, legacy);
         if (gpu is GpuContext ctx)
@@ -68,11 +68,13 @@ static class WorldShaderPrecompile
     /// <summary>
     /// Appends the active terrain patch, trails, resolve (both dry and wet puddles while wet-world is on) and relief shaders.
     /// </summary>
-    static void CollectTerrain(WorldGpu world, WorldRenderOptions render, List<(string, string)> native,
+    static void CollectTerrain(IGpuContext gpu, WorldGpu world, WorldRenderOptions render, List<(string, string)> native,
         List<(string, string, string, string)> tess)
     {
-        bool trails = TerrainTrails.Enabled && world.Trails is not null;
-        bool reliefTargets = TerrainLateColour.Enabled && world.Terrain.ReliefPassWanted;
+        // GroundTrails creates world.Trails lazily on the first UpdateTrails() tick, so check TerrainTrails.Enabled directly.
+        // Likewise compute reliefTargets from GroundRelief.ParallaxActive rather than _programs.ColourKey.March (not yet switched to the active tier).
+        bool trails = TerrainTrails.Enabled;
+        bool reliefTargets = TerrainLateColour.Enabled && (TerrainReliefPass.Enabled ?? gpu is not GpuContext) && GroundRelief.ParallaxActive;
         bool wetWorld = world.Surfaces is { WetWorld: true };
         world.Terrain.CollectPrecompileActive(render, trails, reliefTargets, native, tess, wetWorld);
         native.Add((TerrainShaders.RockBakeVertexNative(), TerrainShaders.RockBakeFragmentNative()));
@@ -179,7 +181,7 @@ static class WorldShaderPrecompile
             string cvs = CharacterShaders.Vertex();
             bool lateDepth = gpu.Shaders.DiscardNeedsLateDepth;
             AddCharacterFragment(native, cvs, charLighting, lateDepth, earlyDepth: false, fb);
-            native.Add((cvs, CharacterRenderer.ColourFragment(charLighting, lateDepth, feedback: false, worldOnly: false, earlyDepth: false)));
+            native.Add((cvs, CharacterRenderer.ColourFragment(LightingMode.Full, lateDepth, feedback: false, worldOnly: false, earlyDepth: false)));
             if (CharacterPrepass.Enabled)
             {
                 // What the main view draws after its prepass (CharacterRenderer.ColourProg).
