@@ -5,6 +5,52 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.58.1
+
+### Clans progression and Hub
+
+- Added a native Meitou Hub restoration window and a Hub world map badge.
+- Added chat channel creation UI, a top-bar titles button, a cancellable `/titles` dialog, and Close/Esc support in the admin `/titles` menu.
+
+### Multiplayer and dedicated servers
+
+- Masked characters carried by sneaking characters from zone replication while keeping carried player characters visible to their own side.
+- Synced traded character gear changes live and flashed the trade window on updates.
+- Added a ticket browser to the in-game admin ticket menu.
+- Raised the host character list cap to 8192 and sent connected players first.
+- Followed listed servers' DNS names over a single compressed server-list connection, cancelled direct probes on gateway replies, and cleaned up stale gateway mappings (#4415).
+- Named the crossbow in crossbow shot sounds played on multiplayer clients (#4408).
+- Kept corpse, bounty, shop stock, and stored squad ages accurate when the tick length changes.
+
+### Gameplay and controls
+
+- Laid sleeping animals down in beds, kept them lying after loading or streaming into view, and let them leave any bed immediately (#4419).
+- Made fighters wait after a swing that was cut short, matching the original (#4438).
+- Made caravans and raids jog to outposts (#4424) and reach outposts without a gate (#4414), matching the original.
+- Made captors and guards jog to a cage or pole with their prisoner (#4253, #4391).
+- Made raiders with free hands bandage captives carried home (#4238).
+- Kept bleeding characters with negative blood on their feet after loading, matching the original (#4363).
+- Let a new squad's last created member decide its starting money, matching the original (#4364).
+- Measured whether a squad is intact against its template's starting size (#4392).
+- Cleared a travelling squad's stale route on unload and handed on its leader's road (#4395).
+- Fixed walking to, opening, and lockpicking stacked, obstructed, or node-less containers on their own floor (#4383, #4406, #4416).
+- Prevented X11 window managers from taking Alt-clicks on world objects (#4417).
+- Preserved crafting bill groups when rock claims leave counted stock in place.
+
+### Interface, graphics, and performance
+
+- Fixed PBR normal space, AO, cloth sheen, and standalone DLAA motion vectors, and added native tone curve and colour grading controls (#4428).
+- Turned turret lamps with their guns (#4396).
+- Loaded towns and plants within held video memory when VRAM is full and left the loading screen after five seconds.
+- Hung Christmas lights only on drawn buildings and built foliage culling work lists from the view's own LODs.
+- Noted in the FSR hint that it can cost more than it saves on integrated graphics (#4375).
+- Loaded the shipped GLFW library before a system one on Linux (#4269).
+- Reduced navigation, replication snapshot, dialogue, save, and shop stock check overhead.
+
+### Modding
+
+- Added status effect change observers for code mods, with safe status effect changes during observer callbacks and parallel phases (#4446, #4452).
+
 ## v0.58.0
 
 ### Clans progression and Hub
