@@ -150,7 +150,7 @@ public sealed partial class ArrestSystem
         var target = table.IdOf(s);
         bool secure = SecureLocation(world, c, at);
 
-        var near = NearbyLookers(world, at, DisguiseRange);
+        var near = _nearLookers.Find(world, at, DisguiseRange);
         for (int k = 0; k < near.Count; k++)
         {
             int w = near[k];

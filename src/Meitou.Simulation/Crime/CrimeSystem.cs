@@ -69,7 +69,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// Reused scratch list for nearby potential witnesses collected from <see cref="World.NextGrid"/> in <see cref="Witnesses"/>.
     /// </summary>
-    readonly List<int> _nearWitnesses = [];
+    readonly NearbyLookers _nearWitnesses = new();
 
     /// <summary>
     /// The faction relations the crime rules read.
@@ -789,9 +789,6 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// through a full spot meter (<see cref="Spotted"/>). A witness that is the crime's victim keeps the culprit on its threats list for the sweep's
     /// period <paramref name="every"/>, until the next sweep renews it.
     /// </summary>
-    /// <summary>
-    /// Searches nearby lookers around <paramref name="culprit"/> for witnesses of a pending crime, kidnapping, carried slave or premises entry.
-    /// </summary>
     void Witnesses(World world, int culprit, CharacterCold c, bool carrying, bool premises, float seconds, int every)
     {
         var table = world.Characters;
@@ -804,10 +801,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         CharacterCold? body = carrying && table.TryResolveNext(c.Carrying, out bodySlot) ? table.Cold(bodySlot) : null;
         var memory = premises ? world.SystemOf<Dialogue.DialogueSystem>()?.Memory : null;
         float maxRange = Settings.Sight * MathF.Max(1, table.MaxVisionRangeMult);
-        var near = _nearWitnesses;
-        near.Clear();
-        world.NextGrid().QueryWithin(at.X, at.Z, maxRange, ref near, static (int slot, ref List<int> dst) => dst.Add(slot));
-        near.Sort();
+        var near = _nearWitnesses.Find(world, at, maxRange);
         for (int k = 0; k < near.Count; k++)
         {
             int w = near[k];

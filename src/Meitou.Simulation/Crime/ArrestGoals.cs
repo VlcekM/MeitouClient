@@ -62,8 +62,9 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
 
         foreach (int s in world.SlowTurns(every))
         {
-            if (round && Minded(world, s) is not null) _round.Take(s);
-            else LookAt(world, s);
+            if (!round) LookAt(world, s);
+            else if (Minded(world, s) is not null) _round.Take(s);
+            else _picks.Remove(s);
         }
     }
 
@@ -143,11 +144,12 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
     void Consider(ref TargetScan st, int v)
     {
         var table = st.World.Characters;
-        if (v == st.Self || !table.Next[v].Alive || table.Cold(v) is not { Medical.Dead: false } tc || !Findable(tc)) return;
+        if (v == st.Self || !table.Next[v].Alive) return;
 
-        // The tests are pure, so the cheap one that most candidates fail goes first: one no nearer than the best so far is not asked about.
+        // Most of a crowd is already too far away. Reject those slots before fetching their cold records or following their medical state.
         float d2 = Vector3.DistanceSquared(table.Next[st.Self].Position, table.Next[v].Position);
         if (d2 > st.BestD2 || d2 == st.BestD2 && v > st.Best) return;
+        if (table.Cold(v) is not { Medical.Dead: false } tc || !Findable(tc)) return;
         if (!WantedBy(st.World, st.Self, st.Guard, v, tc)) return;
 
         if (arrests.SeesSuspect(st.World, st.Self, v, tc, st.Range)) (st.Best, st.BestD2) = (v, d2);
