@@ -68,17 +68,18 @@ public sealed class ActiveStatusEffects
 
         Owner ??= world.Characters.Cold(who.Slot);
         var kind = before.HasValue ? StatusEffectChangeKind.Reapplied : StatusEffectChangeKind.Applied;
-        observers.Tell(world, new StatusEffectChange(world.Tick, who, kind, before, next));
+        observers.Add(world, new StatusEffectChange(world.Tick, who, kind, before, next));
+        observers.TellWaiting(world);
     }
 
     /// <summary>
-    /// Takes effect <paramref name="id"/> off, and its stat amounts off <paramref name="stats"/>; false when it was not held.
+    /// Takes effect <paramref name="id"/> off, and its stat amounts off <paramref name="stats"/>; false when it was not held. An expiry's notice
+    /// waits for the rest of the tick's (<see cref="Tick"/>).
     /// </summary>
     internal bool Remove(string id, CharacterStats stats, StatusEffectChangeKind kind = StatusEffectChangeKind.Removed)
     {
         var owner = Owner;
         var world = owner?.EffectWorld;
-        world?.StateObservers.Effects?.CheckChange(world);
 
         int index = _effects.IndexOfKey(id);
         if (index < 0) return false;
@@ -90,7 +91,10 @@ public sealed class ActiveStatusEffects
         stats.TableModifiers?.RemoveAll(StatusEffects.ModifierPrefix + id);
 
         if (world?.StateObservers.Effects is { Hooks.Active: true } observers && owner?.Stats == stats)
-            observers.Tell(world, new StatusEffectChange(world.Tick, owner.Id, kind, before, null));
+        {
+            observers.Add(world, new StatusEffectChange(world.Tick, owner.Id, kind, before, null));
+            if (kind != StatusEffectChangeKind.Expired) observers.TellWaiting(world);
+        }
 
         return true;
     }
@@ -123,11 +127,12 @@ public sealed class ActiveStatusEffects
     }
 
     /// <summary>
-    /// One tick: every registered effect with a time loses the tick's <paramref name="steps"/> (<see cref="World.ClockStep"/>); those left with none
-    /// end (in id order).
+    /// One tick: every registered effect with a time loses the tick's steps (<see cref="World.ClockStep"/>); those left with none end (in id order).
+    /// The observers are told once all have ended, so an effect one of them puts on again in answer is a new one and stays.
     /// </summary>
-    internal void Tick(CharacterStats stats, int steps)
+    internal void Tick(World world, CharacterStats stats)
     {
+        int steps = world.ClockStep;
         List<string>? ended = null;
         for (int k = 0; k < _effects.Count; k++)
         {
@@ -141,6 +146,8 @@ public sealed class ActiveStatusEffects
 
         if (ended is null) return;
         foreach (string id in ended) Remove(id, stats, StatusEffectChangeKind.Expired);
+
+        world.StateObservers.Effects?.TellWaiting(world);
     }
 
     /// <summary>

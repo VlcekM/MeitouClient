@@ -2766,10 +2766,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   suspended for a tick. In that case the effect and its entries are already gone, but computed stats such as strength can still include its
   terms until the next active modifier update after `Inputs`. Detached stats, loading, unloading and ordinary countdown ticks send nothing.
   Calls run immediately in system order in serial phases, even during another system's `IWorldReady` before yours. Only read the world,
-  record changes in your own state and defer gameplay actions to `Inputs`. Changing live effects from the callback throws before the change.
+  record changes in your own state and defer gameplay actions to `Inputs`. No change is refused for its timing. One made while observers are being
+  told (by another mod's hook answering an observer, say) takes effect at once and is told next, so all observers hear every change in order;
+  the effects may then be past `After`, and `effect.On(world, character)` gives their state now. An observer that answers one change with over
+  10,000 of its own is disabled (engine choice). A change made in a parallel phase, where mods should not change effects, is told at the commit,
+  in slot order. Effects ending on one tick have all ended before the first is told.
   A throw disables that observer for the world and enters the state hash. For effects already present at load, read the character's stats in
   `ICharacterLoadedObserver.Loaded` with `effect.On(stats)`. **Verified** by `StatusEffectObserverTests` (lifecycle, modifier order, observer
-  faults and isolation, parallel and nested writes, stats replacement, loading and table handoff).
+  faults and isolation, parallel and nested writes, stats replacement, loading and table handoff). Engine API, not in the original.
 - **Commands:** a mod's own `SimCommand` types, queued with `Enqueue` and handled in its system's `Inputs`. Every system's `Inputs` gets every due
   command (`World.RunInputs`), so a system picks its own by type. A type is its load context's: each mod loads its assemblies into its own context
   ([loading](#loading)), so another mod's command type, even from a copy of the same DLL in another mod folder, is a different type and does not

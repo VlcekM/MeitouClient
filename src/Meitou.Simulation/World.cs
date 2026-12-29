@@ -2346,6 +2346,7 @@ public sealed partial class World : IDisposable
     {
         table.Phase = TablePhase.Commit;
         ModFaults.Settle();   // a mod system that threw in a parallel phase stops here, before its effects of the tick are applied
+        StateObservers.Effects?.TellWaiting(this);   // status effects changed in the parallel phases
         DeathObservers.Sweep(this);   // the deaths of the parallel phases (and of the inputs), before the blows of the commit
 
         _effects.Clear();
