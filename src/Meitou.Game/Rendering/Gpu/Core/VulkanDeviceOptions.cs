@@ -115,6 +115,14 @@ public sealed class VulkanDeviceOptions
     public bool RayTracing { get; set; }
 
     /// <summary>
+    /// Enables VK_KHR_pipeline_executable_properties when the device supports it so created pipelines can report executable properties and
+    /// compiler statistics (<see cref="VulkanDevice.HasPipelineExecutableProperties"/>). Off by default: a normal run creates the device and
+    /// pipeline cache exactly as before. When enabled, <see cref="PipelineCachePath"/> is bypassed so flagged entries never mix with normal
+    /// <c>pipeline-cache.bin</c> files.
+    /// </summary>
+    public bool PipelineExecutableProperties { get; set; }
+
+    /// <summary>
     /// Called right after the device is created (Streamline's <c>slSetVulkanInfo</c>).
     /// </summary>
     public Action<VulkanDevice>? DeviceCreated { get; set; }
