@@ -435,12 +435,15 @@ public sealed class SaveBuilder
     public void GiveFile(SavePlatoon platoon)
     {
         if (platoon.File is not null) return;
+
         platoon.ContentFile = SaveFolder.PlatoonName(platoon.Record.StringId);
         var file = new SaveFile();
         var collection = new FcsRecord { Type = (int)FcsRecordType.InstanceCollection, Name = "0" };
-        file.Records.Add(collection);
         collection.Ints["char count"] = 0;
+
+        // Scanning the blank collection in NextNumber would memoize its id. Assigning it afterwards would invalidate every file's number cache.
         AssignId(file, collection, "");
+        file.Records.Add(collection);
         platoon.File = file;
     }
 

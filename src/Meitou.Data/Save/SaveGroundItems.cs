@@ -57,38 +57,52 @@ public static partial class SaveGroundItems
         var file = zone.File;
         if (zone.ItemList is { } old) RemoveOld(file, old, kept);
         if (items.Count + kept.Count == 0) return;
-        var list = new FcsRecord { Type = (int)FcsRecordType.InstanceCollection, Id = NextNumber(file), Name = "0", StringId = ListId };
+
+        // The list gets its number before the kept records return, but only enters the file after the items.
+        var numbers = new AppendNumbers(file);
+        var list = new FcsRecord { Type = (int)FcsRecordType.InstanceCollection, Id = numbers.Next(), Name = "0", StringId = ListId };
         string suffix = string.Create(CultureInfo.InvariantCulture, $"-zone{zone.Coordinate.X}.{zone.Coordinate.Y}-INGAME");
         int n = LastNumber(file, items, kept, suffix);
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        int entry = 0;
-        foreach (var k in kept)
-        {
-            if (!taken.Add(k.Record.StringId)) continue;
-            file.Records.Add(k.Record);
-            list.Instances.Add(new FcsInstance
-            {
-                Id = Entry(++entry), Target = k.Record.StringId, Position = k.Instance.Position, Rotation = k.Instance.Rotation
-            });
-        }
+        string NextId() => (++n).ToString(CultureInfo.InvariantCulture) + suffix;
+
+        var taken = AddKept(file, list, kept);
         foreach (var (position, rotation, item) in items)
         {
             var record = GroundRecord(item);
-            record.Id = NextNumber(file);
+            record.Id = numbers.Next();
             string? id = item.Source?.StringId;
             if (id is null || !taken.Add(id))
             {
-                id = (++n).ToString(CultureInfo.InvariantCulture) + suffix;
+                id = NextId();
                 taken.Add(id);
             }
+
             record.StringId = id;
             file.Records.Add(record);
-            if (item.Contents is { Count: > 0 } contents)
-                AddContents(file, record, contents, () => (++n).ToString(CultureInfo.InvariantCulture) + suffix);
-            list.Instances.Add(new FcsInstance { Id = Entry(++entry), Target = id, Position = position, Rotation = rotation });
+            if (item.Contents is { Count: > 0 } contents) AddContents(file, record, contents, numbers.Next(), NextId);
+
+            AddEntry(list, id, position, rotation);
         }
+
         file.Records.Add(list);
-        file.Data.NextId = Math.Max(file.Data.NextId, file.Records.Max(r => r.Id));
+        file.Data.NextId = numbers.Highest();
+    }
+
+    /// <summary>
+    /// Restores the retained items in list order and returns the string ids they occupy.
+    /// </summary>
+    static HashSet<string> AddKept(SaveFile file, FcsRecord list, IReadOnlyList<SaveGroundItem> kept)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var k in kept)
+        {
+            if (!taken.Add(k.Record.StringId)) continue;
+
+            file.Records.Add(k.Record);
+            AddEntry(list, k.Record.StringId, k.Instance.Position, k.Instance.Rotation);
+        }
+
+        return taken;
     }
 
     /// <summary>
@@ -113,9 +127,9 @@ public static partial class SaveGroundItems
     /// Writes a loose container's <paramref name="contents"/>: an INVENTORY_STATE named by the item's one instance, filled as a carried container's
     /// (<see cref="SaveInventory.Replace"/>), its records named by <paramref name="nextId"/>.
     /// </summary>
-    static void AddContents(SaveFile file, FcsRecord item, IReadOnlyList<SaveItem> contents, Func<string> nextId)
+    static void AddContents(SaveFile file, FcsRecord item, IReadOnlyList<SaveItem> contents, int number, Func<string> nextId)
     {
-        var state = new FcsRecord { Type = (int)FcsRecordType.InventoryState, Name = "0", Id = NextNumber(file), StringId = nextId() };
+        var state = new FcsRecord { Type = (int)FcsRecordType.InventoryState, Name = "0", Id = number, StringId = nextId() };
         file.Records.Add(state);
         file.Data.NextId = Math.Max(file.Data.NextId, state.Id);
         item.Instances.Add(SaveInventory.Link(1, state.StringId));
@@ -153,9 +167,13 @@ public static partial class SaveGroundItems
     }
 
     /// <summary>
-    /// The instance id of list entry <paramref name="k"/>.
+    /// Appends a loose item's placement, numbering the list entries from one.
     /// </summary>
-    static string Entry(int k) => k.ToString(CultureInfo.InvariantCulture);
+    static void AddEntry(FcsRecord list, string target, Vector3 position, Quaternion rotation)
+    {
+        string id = (list.Instances.Count + 1).ToString(CultureInfo.InvariantCulture);
+        list.Instances.Add(new FcsInstance { Id = id, Target = target, Position = position, Rotation = rotation });
+    }
 
     /// <summary>
     /// The number before <paramref name="suffix"/> in <paramref name="id"/>; 0 when the id does not end with it or the rest is not a number.
@@ -168,8 +186,35 @@ public static partial class SaveGroundItems
     }
 
     /// <summary>
-    /// The next free record id of <paramref name="file"/>: one past the larger of its header's next id and its records' highest id.
+    /// Numeric ids while rebuilding the list. Unlike <see cref="SaveBuilder.NextNumber"/>, the zone counts only numeric ids here.
+    /// After RemoveOld the writer only appends, including the contents of newly created inventories.
     /// </summary>
-    static int NextNumber(SaveFile file) =>
-        file.Records.Count == 0 ? Math.Max(file.Data.NextId, 0) + 1 : Math.Max(file.Data.NextId, file.Records.Max(r => r.Id)) + 1;
+    struct AppendNumbers(SaveFile file)
+    {
+        /// <summary>
+        /// Number of records already counted.
+        /// </summary>
+        int _scanned;
+
+        /// <summary>
+        /// Highest numeric id among those records.
+        /// </summary>
+        int _highest = int.MinValue;
+
+        /// <summary>
+        /// One past the current maximum, without reserving it until the record enters the file.
+        /// </summary>
+        internal int Next() => Highest() + 1;
+
+        /// <summary>
+        /// Includes the file header and any records appended since the previous call.
+        /// </summary>
+        internal int Highest()
+        {
+            var records = file.Records;
+            for (; _scanned < records.Count; _scanned++) _highest = Math.Max(_highest, records[_scanned].Id);
+
+            return Math.Max(file.Data.NextId, _scanned == 0 ? 0 : _highest);
+        }
+    }
 }
