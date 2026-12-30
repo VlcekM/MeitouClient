@@ -552,7 +552,7 @@ internal sealed class Exchange
             && !item.LockedOn
             && !item.Death
             && !InventoryCommands.IsLimbSection(held.Section)
-            && item.Contents is not { Items.Count: > 0 };
+            && InventoryCommands.FitsInBag(item);
 
         world.SystemOf<PlayerSystem>()?.ReturnHeldItem(world, seat);
         if (!eligible) return;
@@ -1503,7 +1503,7 @@ sealed class Offer(PlayerFaction owner)
             {
                 foreach (var inner in pack.Items)
                 {
-                    if (inner.Quantity > 0 && !inner.LockedOn && !inner.Death && inner.Contents is null)
+                    if (inner.Quantity > 0 && !inner.LockedOn && !inner.Death && InventoryCommands.FitsInBag(inner))
                         yield return (inner, Loc.Tr("Backpack"));
                 }
 
@@ -2512,9 +2512,10 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Unequipped goods without nested inventories.
+    /// Unequipped goods; a bag only while it is empty (<see cref="InventoryCommands.FitsInBag"/>), as in a trader's window.
     /// </summary>
-    internal static IEnumerable<ItemInstance> Goods(Inventory bag) => bag.Items.Where(i => i.Section == "main" && i.Contents is null && i.Quantity > 0);
+    internal static IEnumerable<ItemInstance> Goods(Inventory bag) =>
+        bag.Items.Where(i => i.Section == "main" && InventoryCommands.FitsInBag(i) && i.Quantity > 0);
 
     /// <summary>
     /// What a character can put on a counter: the <see cref="Goods"/> of its inventory, then those in its worn backpack.
@@ -2523,7 +2524,7 @@ sealed class Counter(PlayerFaction owner)
     {
         var pack = bag.Backpack?.Contents?.Items ?? [];
 
-        return Goods(bag).Concat(pack.Where(i => i.Contents is null && i.Quantity > 0 && !i.LockedOn && !i.Death));
+        return Goods(bag).Concat(pack.Where(i => InventoryCommands.FitsInBag(i) && i.Quantity > 0 && !i.LockedOn && !i.Death));
     }
 
     /// <summary>

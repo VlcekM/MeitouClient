@@ -1346,6 +1346,9 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
 - **The phase-0 wait** (`FUN_1409c70f0`, **Verified**): with a `dialog announcement` (`FUN_1409c6fc0`) the campaign stays in phase 0 until the lead
   platoon's effective leader (`FUN_14079aea0`) exists and `FUN_140673830(its dialogue, 2)` is true, with no time limit and no "has arrived" line of its
   own; an unloaded leader platoon resolves no leader character (**Observed**), so it waits. So a talk with the leader holds phase 0 until it ends.
+  A target town that no longer resolves counts as reached (**Verified**, the same function: the radius test is skipped and no arrival line is
+  said). In Meitou its leader platoon stays where it is until the redirect has looked for another town, and the campaign ends (phase 2, outcome
+  `NoAssault`) when there is none (`PopulationSystem.Redirect`, engine choice: the original waits for the announcement or assaults no town).
   Platoon slot 25 (`FUN_1409c4570`) sets a phase-0 campaign of the platoon to phase 2, its phase start now; the conversation end's call
   (`FUN_140674830`, events 1 and 2) goes through slot 22 of the object at the speaker's ActivePlatoon `+0x78`, which is `FUN_1407f22f0`
   (returns null) in 1.0.68's `Platoon` vtable (**Observed**: that object is a `Platoon` by RTTI in 1.0.65 with `kh peek`; `FUN_140791b10`'s

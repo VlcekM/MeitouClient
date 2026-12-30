@@ -1383,7 +1383,8 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Puts the characters at the target, standing, 10 apart along x, on the ground there.
+    /// Puts the characters at the target, standing, 10 apart along x, on the ground there. A downed one's ragdoll is dropped, so it settles afresh there
+    /// and gets up there, not where it fell.
     /// </summary>
     static void Teleport(World world, DebugTeleport teleport)
     {
@@ -1395,6 +1396,7 @@ static class DebugCheats
             if (!table.TryResolveNext(id, out int slot)) continue;
             float x = teleport.Target.X + 10 * k++, z = teleport.Target.Z;
             TaskStart.Stand(table, slot);
+            world.SystemOf<Ragdolls.RagdollSystem>()?.Drop(id);
             table.Next[slot].Position = new Vector3(x, world.Walkability.GroundHeight(x, z, teleport.Target.Y), z);
             table.Next[slot].Velocity = Vector3.Zero;
         }

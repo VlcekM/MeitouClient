@@ -828,17 +828,18 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// One new pinned squad of <paramref name="template"/> in the loaded town at <paramref name="site"/>, homed in <paramref name="home"/> as a
     /// resident squad the town made is (<see cref="HouseResidents"/>: built from the template, at a spot of the building, stamped on it, its slaves
-    /// with it, or those its cages still hold): the server's replacement guards and shop squads. Null when the template plans no one.
+    /// with it, or those its cages still hold): the server's replacement guards and shop squads. With <paramref name="resident"/> it is that member
+    /// alone and the planned <paramref name="slaves"/>. Null when the template plans no one.
     /// Serial.
     /// </summary>
     internal Squad? SpawnTownSquad(World world, TownSite site, SquadTemplate template, TownBuilding home,
-        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, MemberPlan? resident = null)
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, MemberPlan? resident = null, IReadOnlyList<SquadPlan>? slaves = null)
     {
         var townFactionRecord = TownFaction(site);
         int townFaction = townFactionRecord is null ? -1 : _data.FactionIndex(site.Town.Faction!);
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(world.Characters.PeekNextId()));
         var (at, nearY) = SpotIn(home, world.Seed, key);
-        var plan = resident is null ? null : new SquadPlan(template, [resident with { Index = 0, Offset = default }], [], []);
+        var plan = resident is null ? null : new SquadPlan(template, [resident with { Index = 0, Offset = default }], slaves ?? [], []);
         var built = BuildOne(template, townFaction, townFactionRecord, key, world.Seed, at, siteIndex: site.Index,
             customizers: CustomizersOf(world), tick: world.Tick, residentPlan: plan);
         if (built is null) return null;
