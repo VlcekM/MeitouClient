@@ -102,6 +102,16 @@ original's behaviour), or is to get one.
   ([no room](game/buildings-production.md#material-delivery)).
 - **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).
 
+## Workers fill up while their storage is full
+
+- **Original** (**Verified**, [blocked output](game/buildings-production.md#blocked-output)): at a full crafting bench no storage serves, whether
+  none exists or all are full, the operator takes the finished items into its inventory until one no longer fits. At any other full machine it
+  stops.
+- **Fix** (Advanced settings `Workers carry what no storage takes`, on by default): the operator carries the output of any full machine, but takes
+  nothing from a machine or bench while its job list has a "Hauling to" job for a storage or machine that takes the item and is full, so its
+  inventory stays free for its other jobs. A job whose target is out of the storage finder's range of the machine does not count, so a miner in the
+  wild still fills up. Storages with room are used as before, assigned or not.
+
 ## Repair beds for skeletons (#3060)
 
 - **Original** (**Observed**, [bed search](game/locks.md#beds)): the automatic search considers regular beds only.

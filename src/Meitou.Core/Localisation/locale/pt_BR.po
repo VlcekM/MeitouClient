@@ -7062,8 +7062,8 @@ msgstr "Faithful, como no jogo: um trabalhador leva 5 unidades da produção che
 msgid "Workers carry what no storage takes"
 msgstr "Trabalhadores carregam o que nenhum depósito aceita"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, como no jogo: um trabalhador para diante de uma fazenda, mina ou máquina cheia quando nenhum depósito aceita sua produção. Meitou: ele mesmo carrega a produção e continua trabalhando até o inventário ficar cheio."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful, como no jogo: um trabalhador para diante de uma fazenda, mina ou máquina cheia quando nenhum depósito aceita sua produção. Meitou: ele mesmo carrega a produção e continua trabalhando até o inventário ficar cheio. Um trabalhador com uma tarefa de transporte para um depósito ou máquina que aceita a produção a deixa onde está enquanto esse destino estiver cheio e passa para a próxima tarefa."
 
 msgid "Stats & Vitals"
 msgstr "Atributos e sinais vitais"
