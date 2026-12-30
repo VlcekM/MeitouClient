@@ -395,7 +395,7 @@ public sealed partial class PopulationSystem
 
             if (p.Pinned)
             {
-                if (RoamingMilitary(p.TemplateId)) roamers[p.Origin] += LivingOf(world, p);
+                if (RoamsAtHome(world, p)) roamers[p.Origin] += LivingOf(world, p);
                 else if (ResidentIntact(world, p)) resident[p.Origin] = true;
             }
             else if (PoolOf(p) == 2)
@@ -410,7 +410,10 @@ public sealed partial class PopulationSystem
             {
                 if (world.Squads.Find(id) is not { } squad) continue;
 
-                if (RoamingMilitary(squad.TemplateId))
+                bool roams = world.Platoons.Find(squad.PlatoonId) is { } own
+                    ? RoamsAtHome(world, own)
+                    : RoamingMilitary(squad.TemplateId) || MadeAsPrisoners(world, squad);
+                if (roams)
                     roamers[s] += squad.PlatoonId < 0 ? squad.Members.Count(m => Living(world, m)) : 0;   // a platoon's own are counted above
                 else if ((squad.Ai?.Intact ?? true) && squad.Members.Any(m => Living(world, m))) resident[s] = true;
             }
@@ -446,6 +449,21 @@ public sealed partial class PopulationSystem
     /// takes it into account at the town wipe: it is no resident there and counts with the roaming living.
     /// </summary>
     bool RoamingMilitary(string templateId) => _data.Db.Find(templateId)?.GetBool("roaming military") == true;
+
+    /// <summary>
+    /// Whether a platoon that stands in its town is in the town's roaming pool all the same: of a <c>roaming military</c> template
+    /// (<see cref="RoamingMilitary"/>), a template's <c>prisoners</c> (<see cref="MadeAsPrisoners"/>), or saved with <c>sqt</c> 2.
+    /// </summary>
+    bool RoamsAtHome(World world, Platoon p) =>
+        RoamingMilitary(p.TemplateId) || p.Saved?.Source.Record.Ints.GetValueOrDefault("sqt", 1) >= 2
+            || world.Squads.Find(p.SquadId) is { } squad && MadeAsPrisoners(world, squad);
+
+    /// <summary>
+    /// Whether a squad was made from a template's <c>prisoners</c>, which the factory registers in the roaming pool (<c>FUN_140583a10</c>,
+    /// <b>Verified</b>). Told by the sentence it gives those it cages (<see cref="SpawnSentence"/>), which a save keeps.
+    /// </summary>
+    static bool MadeAsPrisoners(World world, Squad squad) =>
+        squad.Members.Exists(m => world.Characters.TryResolveNext(m, out int slot) && world.Characters.Cold(slot)?.SentenceLength == SpawnSentence);
 
     /// <summary>
     /// Whether a resident platoon keeps its town from being wiped: <c>Platoon::isIntact</c> (<c>FUN_1407ac7b0</c>, <b>Verified</b>), false once

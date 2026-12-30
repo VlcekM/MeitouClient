@@ -506,7 +506,7 @@ sealed class HeldItems(PopulationData? data)
         }
         if (into != held.From && HeldItemTheft.Caught(world, seat, held, Crime.CrimeSystem.TakeKind.Drag))
         {
-            ReturnHeldItem(world, seat);
+            ReturnHeldItem(world, seat, caught: true);
             return;
         }
 
@@ -1003,7 +1003,7 @@ sealed class HeldItems(PopulationData? data)
         }
         if (HeldItemTheft.Caught(world, seat, held, Crime.CrimeSystem.TakeKind.Give))
         {
-            ReturnHeldItem(world, seat);
+            ReturnHeldItem(world, seat, caught: true);
             return;
         }
         var item = held.Item;
@@ -1086,7 +1086,7 @@ sealed class HeldItems(PopulationData? data)
     {
         if (HeldItemTheft.Caught(world, seat, held, Crime.CrimeSystem.TakeKind.Drag))
         {
-            ReturnHeldItem(world, seat);
+            ReturnHeldItem(world, seat, caught: true);
             return;
         }
 
@@ -1106,16 +1106,17 @@ sealed class HeldItems(PopulationData? data)
         seat.Held = null;
         Ground(world, item, at, slot);
 
-        HeldItemTheft.LeftLoot(world, seat, held, death);
+        HeldItemTheft.LeftLoot(world, seat, held, death, fell: true);
         if (!caught) HeldItemTheft.ReportTake(world, seat, held, units, caught: false);
     }
 
     /// <summary>
     /// The held item falls to the ground because its window has no room left to take it back (something swapped in lies in its place). Out of
     /// another's window it is a take with <see cref="World.DropFromLoot"/> (Meitou), or a swap would rob a full inventory unseen: rolled, marked and
-    /// reported as <see cref="DropLoot"/>, but it falls even when the thief is caught, for nothing holds it. Off, it just falls, as in the original.
+    /// reported as <see cref="DropLoot"/>, but it falls even when the thief is caught, for nothing holds it. One already <paramref name="caught"/>
+    /// with it is not rolled and reported again. Off, it just falls, as in the original.
     /// </summary>
-    static void FallOut(World world, PlayerSeat seat, HeldItem held)
+    static void FallOut(World world, PlayerSeat seat, HeldItem held, bool caught)
     {
         if (DropSpot(world, held) is not var (at, slot)) return;
 
@@ -1125,8 +1126,7 @@ sealed class HeldItems(PopulationData? data)
             return;
         }
 
-        bool caught = HeldItemTheft.Caught(world, seat, held, Crime.CrimeSystem.TakeKind.Drag);
-        TakeToGround(world, seat, held, at, slot, caught);
+        TakeToGround(world, seat, held, at, slot, caught || HeldItemTheft.Caught(world, seat, held, Crime.CrimeSystem.TakeKind.Drag));
     }
 
     /// <summary>
@@ -1223,9 +1223,9 @@ sealed class HeldItems(PopulationData? data)
     /// Puts the held item back (<c>FUN_14070d860</c>, <b>Observed</b>): into its old place when that is still free (a prosthetic refitted on its
     /// stump), else wherever its window's inventory takes it (<see cref="Inventory.Add"/>; a live animal's worn bag only), else after arranging that
     /// inventory (<see cref="InventoryCommands.Arrange"/>), else onto the ground. A machine slot's units go back into the slot. An item from
-    /// <see cref="ItemOwner.Nowhere"/> is deleted.
+    /// <see cref="ItemOwner.Nowhere"/> is deleted. <paramref name="caught"/>: it goes back because its thief was caught taking it.
     /// </summary>
-    internal void ReturnHeldItem(World world, PlayerSeat seat)
+    internal void ReturnHeldItem(World world, PlayerSeat seat, bool caught = false)
     {
         if (seat.Held is not { } held) return;
         seat.Held = null;
@@ -1263,7 +1263,7 @@ sealed class HeldItems(PopulationData? data)
                 || InventoryCommands.ArrangeSection(world, root, "backpack_content", held.From, InventoryArrangeReason.MakeRoom)
                 && root.AddTo("backpack_content", item))
                 return;
-            FallOut(world, seat, held);
+            FallOut(world, seat, held, caught);
             return;
         }
 
@@ -1273,7 +1273,7 @@ sealed class HeldItems(PopulationData? data)
         bool canAdd = !shut || item.Contents is not { Items.Count: > 0 };
         if (canAdd && root.Add(item, shut)) return;
         if (canAdd && MakeRoom(world, root, held.From, shut) && root.Add(item, shut)) return;
-        FallOut(world, seat, held);
+        FallOut(world, seat, held, caught);
     }
 
     /// <summary>

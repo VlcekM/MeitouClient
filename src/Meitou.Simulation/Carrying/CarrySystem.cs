@@ -2031,14 +2031,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         OpenLootPair(world, seat) is var (i, t) ? (world.Characters.IdOf(i), world.Characters.IdOf(t)) : null;
 
     /// <summary>
-    /// A held item of <paramref name="seat"/> that came out of its open loot's body went to someone else (placed in a window or given; its stolen
-    /// mark is the held item's, <see cref="PlayerSeat.Held"/>): a death item butchers a live body (<paramref name="death"/>: it was one), and the
-    /// looting may be seen (<see cref="Looted"/>), as a right click's take.
+    /// A held item of <paramref name="seat"/> that <paramref name="looter"/> took out of the loot of <paramref name="body"/> went to someone else
+    /// (placed in a window or given) or to the ground; its stolen mark is the held item's (<see cref="PlayerSeat.Held"/>): a death item butchers a
+    /// live body (<paramref name="death"/>: it was one), and the looting may be seen (<see cref="Looted"/>), as a right click's take.
     /// </summary>
-    internal void TookHeld(World world, PlayerSeat seat, bool death)
+    internal void TookHeld(World world, PlayerSeat seat, CharacterId looter, CharacterId body, bool death)
     {
-        if (OpenLootPair(world, seat) is not var (i, t)) return;
-        var victim = world.Characters.Cold(t)!;
+        var table = world.Characters;
+        if (!table.TryResolveNext(looter, out int i) || !table.TryResolveNext(body, out int t)) return;
+
+        var victim = table.Cold(t)!;
         if (death && victim.Medical is { Dead: false } medical && CharacterFacts.Down(victim))
         {
             medical.Butcher();
