@@ -570,7 +570,7 @@ public sealed partial class CombatSystem
             if (!world.TargetScoreFilters.Active) return s;
 
             var oc = world.Characters.Cold(o)!;
-            var candidate = fights.CandidateOf(world, g, gc, current, o, oc, fights.AttackerCount(world, o), false);
+            var candidate = fights.CandidateOf(world, g, gc, current, o, oc, fights.FightersAt(world, o), false);
             return world.TargetScoreFilters.Pass(world, g, o, TargetChoiceKind.Turret, candidate, s) ?? s;
         }
 

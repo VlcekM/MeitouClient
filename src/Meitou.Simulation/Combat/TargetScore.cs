@@ -61,7 +61,7 @@ public readonly record struct TargetCandidate
     public bool Fighting { get; init; }
 
     /// <summary>
-    /// It mans a turret.
+    /// In ranged combat mode with a live target (<c>Character::isInRangedCombatMode</c>: manning a turret or aiming a crossbow at one).
     /// </summary>
     public bool Gunner { get; init; }
 

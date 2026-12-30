@@ -671,9 +671,9 @@ public sealed partial class CombatSystem
         // The target's fight ended since it let this one close in: its engaged list was emptied (FUN_1406659b0 mode 2), the fighter keeps its
         // target and asks again below.
         if (s.Engaged && fighting && (uint)s.TargetSlot < (uint)prev.Length && !Listed(in s, in _read[s.TargetSlot])) s.Engaged = false;
-        if (fighting && !(s.TargetSlot < prev.Length && prev[s.TargetSlot].Alive && prev[s.TargetSlot].Generation == s.TargetGeneration
-            && !_read[s.TargetSlot].Down
-            && table.Cold(s.TargetSlot) is { IsImprisoned: false, CarriedBy.IsNone: true, Medical.Incapacitated: false })
+
+        bool focusedDown = s.Picked && !ValidTarget(table, prev, s.TaskSlot, s.TaskGeneration);
+        if (fighting && (focusedDown || !ValidTarget(table, prev, s.TargetSlot, s.TargetGeneration))
             && !FinishingSwing(in s, prev, now))
         {
             s.AttackTech = -1;
@@ -682,7 +682,7 @@ public sealed partial class CombatSystem
             // clears refocus +0x2e8. Every other fight (rows 4, 13, 16, 227) starts with refocus set and no stored target, so a target down
             // leaves it deciding (state 4) and it picks the next one (FUN_14060d6a0, FUN_1406681e0, FUN_1403341f0, Verified); only the nothing-left
             // test ends it.
-            bool task = s.Picked && s.TargetSlot == s.TaskSlot && s.TargetGeneration == s.TaskGeneration;
+            bool task = focusedDown || s.Picked && s.TargetSlot == s.TaskSlot && s.TargetGeneration == s.TaskGeneration;
             int pick = task ? -1 : ChooseTarget(world, i, s, cold);
             s.PickTick = now + PickTicks(world, cold);
             if (pick >= 0)
@@ -737,20 +737,29 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether the fighter can choose another target. A focused order or a melee path chase keeps its target until the path fails. A basher
-    /// (<see cref="CharacterCold.Bashing"/>) keeps it too: its bash is a step of the attack's plan ahead of the melee task (Task_BashDoor before
-    /// Task_MeleeAttack, docs/game/locks.md "Gates"), whose in-fight chooser does not run until the gate or door is through (<b>Verified</b>: only
-    /// Task_MeleeAttack's update <c>FUN_14034ca40</c> runs the fight's, <c>FUN_14060cc50</c> to <c>FUN_14060d6a0</c>, which holds every call of the
-    /// chooser <c>FUN_140666ee0</c>). One between two bashes, stopped by somebody in its way, keeps it as well
-    /// (<see cref="PursuitSystem.BashesFirst"/>): the target behind the door need not be sensed any more. So does one
-    /// <paramref name="approaching"/> to swing or told to defend (<see cref="CombatSlot.AskTick"/>): the chooser runs in the deciding state and
-    /// state 5 only (FUN_14060c8b0, FUN_1402b3180).
+    /// Whether <paramref name="slot"/> (<paramref name="generation"/>) is still a valid fight target: alive, standing, and neither imprisoned,
+    /// carried nor incapacitated.
+    /// </summary>
+    bool ValidTarget(CharacterTable table, ReadOnlySpan<CharacterHot> prev, int slot, int generation) =>
+        (uint)slot < (uint)prev.Length && prev[slot].Alive && prev[slot].Generation == generation && !_read[slot].Down
+        && table.Cold(slot) is { IsImprisoned: false, CarriedBy.IsNone: true, Medical.Incapacitated: false };
+
+    /// <summary>
+    /// Whether the fighter can choose another target. A melee path chase keeps its target until the path fails; a focused order keeps its pick in
+    /// <see cref="ChooseTarget"/> while advancing <see cref="CombatSlot.PickTick"/> on its normal cadence so a temporary turn onto a blocker or
+    /// yielder reverts at the next pick (<c>CombatClassAI::chooseAttackTarget</c> <c>FUN_140666ee0</c>). A basher (<see cref="CharacterCold.Bashing"/>)
+    /// keeps it too: its bash is a step of the attack's plan ahead of the melee task (Task_BashDoor before Task_MeleeAttack, docs/game/locks.md
+    /// "Gates"), whose in-fight chooser does not run until the gate or door is through (<b>Verified</b>: only Task_MeleeAttack's update
+    /// <c>FUN_14034ca40</c> runs the fight's, <c>FUN_14060cc50</c> to <c>FUN_14060d6a0</c>, which holds every call of the chooser
+    /// <c>FUN_140666ee0</c>). One between two bashes, stopped by somebody in its way, keeps it as well (<see cref="PursuitSystem.BashesFirst"/>):
+    /// the target behind the door need not be sensed any more. So does one <paramref name="approaching"/> to swing or told to defend
+    /// (<see cref="CombatSlot.AskTick"/>): the chooser runs in the deciding state and state 5 only (FUN_14060c8b0, FUN_1402b3180).
     /// </summary>
     bool CanRepick(World world, int i, in CombatSlot s, CharacterCold cold, int now, bool approaching)
     {
         if (now < s.PickTick || s.AttackTech >= 0 || s.ReactTech >= 0 || cold.Bashing is not null) return false;
         if (PursuitSystem.PathImpossible(cold, new CharacterId(s.TargetSlot, s.TargetGeneration), now)) return true;
-        if (s.Picked || approaching || now < s.AskTick || !s.Ranged && PathChasing(cold, s.TargetSlot)) return false;
+        if (approaching || now < s.AskTick || !s.Ranged && PathChasing(cold, s.TargetSlot)) return false;
 
         return !PursuitSystem.BashesFirst(world, this, cold, in s, i, s.TargetSlot);
     }
@@ -764,18 +773,18 @@ public sealed partial class CombatSystem
     {
         var prev = world.Characters.Previous;
 
-        // One that lost the initiative roll to it: it turns on that one (FUN_140666a30 sets the winner to attack the asker), unless it fights the
-        // player's pick, or swings at (walking in to it too) or defends against the one it fights: then the asker is only refused (Verified, FUN_140666a30 reaches
-        // the turn FUN_140665650 only without a current opponent, in the wait after a swing, or in a state other than attacking or defending). One
-        // whose fight task does not run is never turned (its first test, +0x130, Verified): a body taken on a shoulder the tick after the roll had
-        // left its fight and went on swinging from there (#3588).
+        // One that lost the initiative roll to it: it turns on that one (FUN_140666a30 sets the winner to attack the asker), unless it swings at
+        // (walking in to it too) or defends against the one it fights: then the asker is only refused (Verified, FUN_140666a30 reaches the turn
+        // FUN_140665650 only without a current opponent, in the wait after a swing, or in a state other than attacking or defending). A focused
+        // fighter turns temporarily too while keeping Picked/TaskSlot (+0x2c8) so its next pick returns to the focused target. One whose fight task
+        // does not run is never turned (its first test, +0x130, Verified): a body taken on a shoulder the tick after the roll had left its fight and
+        // went on swinging from there (#3588).
         bool busy = fighting && (approaching || s.AttackTech >= 0 || s.ReactTech >= 0) || cold.Bashing is not null;
-        if (yielder >= 0 && cold.InCombat && yielder != s.TargetSlot && !s.Ranged && !(fighting && s.Picked) && !busy)
+        if (yielder >= 0 && cold.InCombat && yielder != s.TargetSlot && !s.Ranged && !busy)
         {
             s.TargetSlot = yielder;
             s.TargetGeneration = prev[yielder].Generation;
             s.Engaged = false;
-            s.Picked = false;
             fighting = true;
         }
         if (!fighting) s.Engaged = false;
@@ -1317,13 +1326,13 @@ public sealed partial class CombatSystem
         if (s.CircleState && now < target.PauseUntil)
         {
             int seen = now + 1 + StepTicks(world, t);
-            if (!atMe && !target.Picked && seen <= target.PauseUntil) (s.YieldTo, s.YieldUntil) = (t, seen);
+            if (!atMe && seen <= target.PauseUntil) (s.YieldTo, s.YieldUntil) = (t, seen);
             return false;
         }
 
         s.YieldTo = t;
         s.YieldUntil = now + PauseTicks(CombatTuning.AfterBlockPause, world.TickSeconds);
-        if (!s.CircleState && (atMe || !target.Picked)) WaitToAsk(world, ref s, now);
+        if (!s.CircleState) WaitToAsk(world, ref s, now);
         return false;
     }
 
@@ -2214,11 +2223,12 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Updates the fight target to the followed attacker when starting or switching a defence (<c>CombatClass::initialiseBlock</c> /
-    /// <c>CombatClass::blockState</c> -> <c>setAttackTarget</c>, <b>Verified</b>), leaving a player-picked focused target intact.
+    /// <c>CombatClass::blockState</c> -> <c>setAttackTarget</c>, <b>Verified</b>), leaving a player-picked focused target
+    /// (<see cref="CombatSlot.Picked"/> / <see cref="CombatSlot.TaskSlot"/>) intact so the next pick returns to it.
     /// </summary>
     static void RetargetOnBlock(ref CombatSlot s, int attacker, int generation)
     {
-        if (s.Picked || s.Ranged || s.TargetSlot == attacker && s.TargetGeneration == generation) return;
+        if (s.Ranged || s.TargetSlot == attacker && s.TargetGeneration == generation) return;
 
         s.TargetSlot = attacker;
         s.TargetGeneration = generation;

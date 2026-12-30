@@ -1260,14 +1260,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         _zones.Copy(n);
         _scheduledTick = world.Tick;
         _projectiles.Fly(world, this);
-        TickTurrets(world);
-        if (_indexedTick != world.Tick || _indexedSize != n || synced)
-        {
-            _index.Build(_read, world.Characters, world.Grid);
-            _indexedTick = world.Tick;
-            _indexedSize = n;
-        }
+        if (_indexedTick != world.Tick || _indexedSize != n || synced) IndexAttackers(world);
 
+        TickTurrets(world);
         StandFromThreat(world);
         ExpireSlots(world);
     }

@@ -216,7 +216,8 @@ public struct CombatSlot
     public int RefusedTick;
 
     /// <summary>
-    /// The target is the player's pick (<see cref="AttackOrder.Picked"/>): it does not turn on a fighter that yields to it.
+    /// The fight has a player-picked focused target (<see cref="AttackOrder.Picked"/>, <see cref="TaskSlot"/>, CombatClassAI +0x2c8): it returns
+    /// to <see cref="TaskSlot"/> on the next pick after temporarily turning on a blocker or yielder, and ends when <see cref="TaskSlot"/> drops.
     /// </summary>
     public bool Picked;
 
