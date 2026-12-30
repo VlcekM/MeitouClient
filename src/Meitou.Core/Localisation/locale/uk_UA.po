@@ -11257,6 +11257,12 @@ msgstr "Знімати голоси за 1x у бездіяльних"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "Голос гравця за швидкість 1x знімається через 30 секунд поза боєм."
 
+msgid "Release idle seconds"
+msgstr "Секунди до зняття голосів 1x"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "Секунди без паузи поза боєм до зняття голосу гравця за 1x (типово 30)."
+
 msgid "No voice chat"
 msgstr "Без голосового чату"
 

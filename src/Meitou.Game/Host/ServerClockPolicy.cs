@@ -14,21 +14,32 @@ namespace Meitou.Game.Host;
 /// (the hub takes the pause out of anyone else's request, <c>CommandGate</c>). An admin's forced request (Shift+click, <see cref="SetTimeScale.Forced"/>):
 /// in either mode the clock follows it over every vote. A seat that is away or still making its character asks for nothing, so a player who leaves
 /// does not keep the world paused. With <c>--release-normal-speed on</c> (off by default), a seat's non-forced 1x vote is withdrawn after
-/// <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds while its faction is not in combat. With <c>--pause-when-empty</c> the clock stops
+/// 30 unpaused seconds (or <c>--release-normal-seconds</c>) while its faction is not in combat. With <c>--pause-when-empty</c> the clock stops
 /// while no player is connected, in either mode. A speed the load leaves nothing of is stepped down (<see cref="LoadSpeedLimit"/>), an admin's
 /// forced one too. An operator's clock (<see cref="Operator"/>) overrides all of it. Run once per loop frame, before the world's ticks.
 /// </summary>
-sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = false)
+sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = false,
+    double normalSpeedTimeoutSeconds = ServerClockPolicy.NormalSpeedTimeoutSeconds)
 {
     #region Policy
 
     /// <summary>
-    /// Unpaused real seconds a seat's non-forced 1x vote may stand while its faction is not in combat before it is withdrawn.
+    /// Default unpaused real seconds a seat's non-forced 1x vote may stand while its faction is not in combat before it is withdrawn.
     /// </summary>
     public const double NormalSpeedTimeoutSeconds = 30;
 
     /// <summary>
-    /// Longest single frame time counted towards <see cref="NormalSpeedTimeoutSeconds"/>, so a save or load hitch does not eat the window.
+    /// Least <c>--release-normal-seconds</c> takes.
+    /// </summary>
+    public const double MinNormalSpeedTimeoutSeconds = 1;
+
+    /// <summary>
+    /// Most <c>--release-normal-seconds</c> takes.
+    /// </summary>
+    public const double MaxNormalSpeedTimeoutSeconds = 3600;
+
+    /// <summary>
+    /// Longest single frame time counted towards the normal-speed timeout, so a save or load hitch does not eat the window.
     /// </summary>
     internal const double MaxTrackedFrameSeconds = 0.25;
 
@@ -80,9 +91,9 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
 
     /// <summary>
     /// Sets <paramref name="clock"/> from the present seats' requests in <paramref name="world"/> when they changed since the last call, first
-    /// withdrawing any non-forced 1x vote whose faction has been out of combat for <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds; then
-    /// steps the speed down while a world tick of <paramref name="tickMs"/> (smoothed; 0: not measured) leaves nothing of it. Says on the clock
-    /// what it follows instead of the requests (<see cref="SimulationClock.Hold"/>).
+    /// withdrawing any non-forced 1x vote whose faction has been out of combat for the configured unpaused seconds; then steps the speed down
+    /// while a world tick of <paramref name="tickMs"/> (smoothed; 0: not measured) leaves nothing of it. Says on the clock what it follows instead
+    /// of the requests (<see cref="SimulationClock.Hold"/>).
     /// </summary>
     public void Apply(World world, SimulationClock clock, double dt = 0, double tickMs = 0)
     {
@@ -165,8 +176,8 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
     }
 
     /// <summary>
-    /// Withdraws any present seat's non-forced 1x vote once its faction has spent <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds out
-    /// of combat; resets a seat's timer whenever it asks anew or its faction fights.
+    /// Withdraws any present seat's non-forced 1x vote once its faction has spent the configured unpaused seconds out of combat; resets a
+    /// seat's timer whenever it asks anew or its faction fights.
     /// </summary>
     void ReleaseIdleNormalVotes(World world, SimulationClock clock, double dt)
     {
@@ -194,7 +205,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
                 ? tracked.Seconds + step
                 : 0;
 
-            if (elapsed >= NormalSpeedTimeoutSeconds)
+            if (elapsed >= normalSpeedTimeoutSeconds)
             {
                 seat.TimeRequest = null;
                 _normalVotes.Remove(seat.Id);
