@@ -183,7 +183,8 @@ public enum AdminAnswer : byte
 
 /// <summary>
 /// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>,
-/// <see cref="Ban"/>, <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>, <see cref="Warn"/>) an admin's connection may ask too
+/// <see cref="Ban"/>, <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>, <see cref="Warn"/>, <see cref="GrantTitle"/>,
+/// <see cref="RevokeTitle"/>, <see cref="GrantAdmin"/>, <see cref="RevokeAdmin"/>) an admin's connection may ask too
 /// (docs/replication.md "Moderation"), as <see cref="WorldSettings"/>, and <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
 /// </summary>
 public enum HostRequestKind : byte
@@ -282,6 +283,16 @@ public enum HostRequestKind : byte
     /// Remove one award with the same arguments as GrantTitle.
     /// </summary>
     RevokeTitle = 18,
+
+    /// <summary>
+    /// Grants admin access to a player without entering the admin password: the text is the player's identity.
+    /// </summary>
+    GrantAdmin = 19,
+
+    /// <summary>
+    /// Removes admin access from a player: the text is the player's identity. Never removes the host's or the asker's own access.
+    /// </summary>
+    RevokeAdmin = 20,
 }
 
 /// <summary>
@@ -1093,8 +1104,12 @@ public static class HubProtocol
     /// Version 160 adds whom a locked door's owner lets in (<see cref="Locks.DoorView.Entry"/>).
     /// Version 161 adds per-resource Hub contributor leaderboards (<see cref="Progression.ProgressionView.Leaderboard"/>).
     /// Version 162 adds the admin ticket browser list (<see cref="TicketPage.Items"/>).
+    /// Version 163 adds in-game and console admin promotion/demotion (<see cref="HostRequestKind.GrantAdmin"/>, <see cref="HostRequestKind.RevokeAdmin"/>)
+    /// and the admin flag on <see cref="HostPlayer"/>.
+    /// Version 164 adds title bounty and faction-leader delivery proofs (<see cref="Progression.ProgressionView.Proofs"/>,
+    /// <see cref="Progression.ProjectAction.Deliver"/>).
     /// </summary>
-    public const int Version = 162;
+    public const int Version = 164;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

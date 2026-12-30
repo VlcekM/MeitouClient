@@ -1671,7 +1671,7 @@ once. Only the owner can mark an answer read. Writes commit before notification.
   modification time changes. Unreadable moderation blocks changes and non-host joins until it can be read again.
 - **Operator**. Dedicated servers use [web administration](dedicated-server.md#web-administration) or [RCON](dedicated-server.md#rcon).
   The host-game playtest channel (`AgentModeration`) supports `server-status`, `server-players`, `server-bans [search]`, `server-kick`, `server-ban <identity>
-  <minutes|0> [reason]`, `server-unban`, `server-mute`, `server-unmute`, carried out as the server (`ModerationActor.Server`, "the server") through the same checks;
+  <minutes|0> [reason]`, `server-unban`, `server-mute`, `server-unmute`, `server-grantadmin`, `server-revokeadmin`, carried out as the server (`ModerationActor.Server`, "the server") through the same checks;
   `server-say <text>` announces to every player ([Chat](#chat), "The server's line").
 - **Private identifiers.** Identities reach the host and the admins only (the players list, the bans list): the seat views every client gets carry names alone
   (`SeatListing`, `SeatSelection`, `ClockVote`), and a clan founded on joining is `clan_<n>`.
@@ -2063,12 +2063,22 @@ panel's top bar (in both `MeitouChatPanel` and `FaithfulChatPanel` when `chatTit
 Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time
 while present, with no arrears. Badges give no gameplay privileges.
 
-- Inquisitor (flame, 2,500 cats) requires +50 Holy Nation relations, one CPU Unit once and no living clan member matching
-  `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic). Losing eligibility suppresses the icon and cancels renewal.
-- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers and a one-time 250,000 cats. Select the recruit
-  near a Slave Trader with another free clan member present. Each transfer needs confirmation. Lasting IDs prevent reuse.
-- Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat.
-  A surviving controlled character must be in the outpost and fighting or within two simulation minutes of combat.
+- Inquisitor (flame, 2,500 cats) requires +50 Holy Nation relations, Humans only (Human race group `42900-rebirth.mod`: Greenlander / Scorchlander)
+  with no living clan member matching `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic), one CPU Unit once (unlocked in the selected
+  character's main inventory or worn backpack grid when confirming the rental), and delivering an unclaimed Holy Nation bounty paying over 50,000
+  cats to High Lord Phoenix (`17225-Dialogue.mod`). Losing eligibility suppresses the icon and cancels renewal.
+- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slave Trader with another free clan member
+  present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`),
+  and a one-time 250,000 cats charter. Each transfer needs confirmation.
+- Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat (a surviving controlled
+  character must be in the outpost and fighting or within two simulation minutes of combat), delivering an unclaimed Shek Kingdom bounty paying over
+  50,000 cats to Esata the Stone Golem (`43159-Dialogue.mod`), and delivering both High Lord Phoenix and Emperor Tengu alive to Esata (tracked
+  individually in `ProgressionView.Proofs`). Delivering High Lord Phoenix alive also pays and satisfies his >50,000 cats Shek bounty.
+
+`ClanProjects.Apply` refreshes the affected seat views immediately instead of waiting for the next one-second maintenance pass, and `TitlesWindow`
+applies short-lived optimistic updates for free toggles (wearing awarded/leased titles, hide, ink color, turning off renewal). Each requirement step
+shows an `(i)` hover tooltip explaining exact mechanics and live leader-delivery state. **Verified** faction, race group, leader and bounty records
+against the base install (`gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`).
 
 **Verified** in the base game by following the holy, empire and Shek banner swaps through the building parts to the material
 texture maps and inspecting their decoded DDS channels. The marks in `data/buildings/materials/banners_{holy,empire,bone}_diffuse.dds`
@@ -2204,7 +2214,11 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
   `Wrong`, `NoPassword`, `LockedOut`); the server logs each login's name, short identity, address and answer. Five wrong passwords from one address (the remote end without
   its port, so a new connection or key does not start over) lock it out for 5 minutes. The host's connection is an admin's too. Dedicated servers remember successful logins in
   `server.sqlite3` by proven login and signing key. Restoration follows the join password and moderation checks. Changing or removing the
-  configured admin password on restart invalidates remembered access. Explicit logout revokes the remembered login before confirming.
+  configured admin password on restart invalidates remembered access. Existing admins (and the host, RCON, web console and
+  `server-grantadmin`/`server-revokeadmin`) can also grant or remove admin access without entering the password via **Players → Make admin / Remove admin**
+  (`HostRequestKind.GrantAdmin` / `RevokeAdmin`, protocol 163; `HostPlayer.IsAdmin`). Revoking protects the host and the asking admin, clears all
+  remembered signing keys for the login before dropping live access, and withdraws admin-only seat flags (`HideName`, `ControlNpcs`, forced clock).
+  Explicit logout revokes the remembered login before confirming.
   **Observed** in `HubAdmins` and `ChatInk`. F10 → Tools → Blue admin name in chat toggles the sender's colour on future lines.
   Protocol 149 uses `ToggleAdminColour` (38), `AdminColour` (36) and chat flag bit 4 for a plain name. Admin status and pings stay unchanged.
   The admin menu's Tools > Log out of admin (offered to a logged-in admin, not the host) sends `AdminLogout`: the hub clears the flag (the host's stays), withdraws the seat's

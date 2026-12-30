@@ -141,7 +141,8 @@ sealed class ClanProjects
     }
 
     /// <summary>
-    /// Commands are executed serially in the population input phase.
+    /// Commands are executed serially in the population input phase. Immediately refreshes affected seat views so clicks do not wait for the next
+    /// one-second maintenance tick.
     /// </summary>
     internal void Apply(World world, PopulationSystem population, ProjectOrder order)
     {
@@ -151,11 +152,18 @@ sealed class ClanProjects
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (order.Action == ProjectAction.Give)
         {
-            if (rules.Hub) _works.Give(world, population, _state, seat, order, now);
+            if (!rules.Hub) return;
+
+            _works.Give(world, population, _state, seat, order, now);
+            foreach (var viewer in world.Players.Seats)
+                RefreshSeat(world, population.Data, _state, viewer, rules.Hub, rules.Titles, now);
             return;
         }
 
-        if (rules.Titles) BadgeRentals.Apply(world, population.Data, _state, seat, Member(seat), order, now);
+        if (!rules.Titles) return;
+
+        BadgeRentals.Apply(world, population.Data, _state, seat, Member(seat), order, now);
+        RefreshSeat(world, population.Data, _state, seat, rules.Hub, rules.Titles, now);
     }
 
     /// <summary>
@@ -175,29 +183,37 @@ sealed class ClanProjects
         if (hub) _works.Step(world, population, state, rules!, now);
 
         foreach (var seat in world.Players.Seats)
-        {
-            if ((!hub && !titles) || seat.Away || !seat.Faction.Exists)
-            {
-                seat.Projects = null;
-                continue;
-            }
-
-            var member = titles ? Member(seat) : null;
-            int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
-            bool pure = member is not null && BadgeRentals.Check(world, population.Data, seat, member, awards, now, _previous);
-            bool granted = member is { Badge: > 0 } && ChatBadge.HasAward(awards, member.Badge);
-            bool shown = member is { Hidden: false, Badge: > 0 } && (granted || member.Badge != ChatBadge.Inquisitor || pure);
-            seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
-                shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
-                member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)
-            {
-                Awards = awards,
-                AdminHubTier = hub && rules!.AdminHubTier && _works.Available,
-                Leaderboard = hub ? _works.Leaderboard : [],
-            };
-        }
+            RefreshSeat(world, population.Data, state, seat, hub, titles, now);
 
         _previous = now;
+    }
+
+    /// <summary>
+    /// Recomputes one seat's private <see cref="ProgressionView"/> snapshot.
+    /// </summary>
+    void RefreshSeat(World world, PopulationData data, ProjectLedger state, PlayerSeat seat, bool hub, bool titles, long now)
+    {
+        if ((!hub && !titles) || seat.Away || !seat.Faction.Exists)
+        {
+            seat.Projects = null;
+            return;
+        }
+
+        var member = titles ? Member(seat) : null;
+        int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
+        bool pure = member is not null && BadgeRentals.Check(world, data, seat, member, awards, now, _previous);
+        bool granted = member is { Badge: > 0 } && ChatBadge.HasAward(awards, member.Badge);
+        bool shown = member is { Hidden: false, Badge: > 0 } && (granted || member.Badge != ChatBadge.Inquisitor || pure);
+        bool adminHub = hub && Rules(world)?.AdminHubTier == true && _works.Available;
+        seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
+            shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
+            member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)
+        {
+            Awards = awards,
+            Proofs = member?.Proofs ?? 0,
+            AdminHubTier = adminHub,
+            Leaderboard = hub ? _works.Leaderboard : [],
+        };
     }
 
     /// <summary>

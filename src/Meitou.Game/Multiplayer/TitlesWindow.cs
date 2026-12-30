@@ -37,14 +37,20 @@ sealed class TitlesWindow(PlayerInterface player)
     const string CpuRecord = "43394-changes_otto.mod";
 
     /// <summary>
+    /// How long a client-side optimistic toggle stays visible before falling back to the live server snapshot.
+    /// </summary>
+    const long PredictionTimeoutMs = 2000;
+
+    /// <summary>
     /// One selectable title currently available to wear or rent.
     /// </summary>
     internal readonly record struct TitleOption(int Badge, string Label, string Detail, bool Active, bool Granted, bool Leased, string? InkColor);
 
     /// <summary>
-    /// One requirement line under a faction title, marked done or remaining.
+    /// One requirement line under a faction title, marked done or remaining, with optional info tooltip, status counter or action button.
     /// </summary>
-    internal readonly record struct RequirementStep(string Text, bool Done, bool CanDonate = false);
+    internal readonly record struct RequirementStep(string Text, bool Done, bool CanDonate = false, string? Tooltip = null, string? Status = null,
+        int DeliverBadge = 0);
 
     /// <summary>
     /// All requirements for one unlockable faction title.
@@ -57,14 +63,55 @@ sealed class TitlesWindow(PlayerInterface player)
     readonly Dictionary<string, int> _optionButtons = [];
 
     /// <summary>
+    /// Optimistic view for free toggles while awaiting the server snapshot.
+    /// </summary>
+    ProgressionView? _predicted;
+
+    /// <summary>
+    /// Server snapshot that <see cref="_predicted"/> was derived from; any change clears the prediction.
+    /// </summary>
+    ProgressionView? _predictedFrom;
+
+    /// <summary>
+    /// Monotonic expiry timestamp (milliseconds) for <see cref="_predicted"/>.
+    /// </summary>
+    long _predictedUntilMs;
+
+    /// <summary>
     /// Whether the dialog is currently open.
     /// </summary>
     internal bool IsOpen => player.FaithfulScreens.IsOpen(Screen);
 
     /// <summary>
-    /// Live progression snapshot published by the server, or null when unavailable.
+    /// Unpredicted progression snapshot published by the server, or null when unavailable.
     /// </summary>
-    internal ProgressionView? View => player.Viewer.Projects is { Titles: true } view ? view : null;
+    ProgressionView? ServerView => player.Viewer.Projects is { Titles: true } view ? view : null;
+
+    /// <summary>
+    /// Live progression snapshot, overlaid with any unexpired optimistic free-toggle prediction.
+    /// </summary>
+    internal ProgressionView? View
+    {
+        get
+        {
+            var server = ServerView;
+            if (server is null)
+            {
+                ClearPrediction();
+                return null;
+            }
+
+            if (_predicted is not null)
+            {
+                if (!ReferenceEquals(server, _predictedFrom) || Environment.TickCount64 >= _predictedUntilMs)
+                    ClearPrediction();
+                else
+                    return _predicted;
+            }
+
+            return server;
+        }
+    }
 
     #endregion
 
@@ -104,6 +151,31 @@ sealed class TitlesWindow(PlayerInterface player)
     /// </summary>
     internal static string ColorButton(int index) => "TitleColor" + index;
 
+    /// <summary>
+    /// Stable Faithful button id for one faction title's leader-delivery button.
+    /// </summary>
+    internal static string DeliverButton(int badge) => "TitleDeliver" + badge;
+
+    /// <summary>
+    /// Clears any active optimistic prediction.
+    /// </summary>
+    void ClearPrediction()
+    {
+        _predicted = null;
+        _predictedFrom = null;
+        _predictedUntilMs = 0;
+    }
+
+    /// <summary>
+    /// Stores a short-lived optimistic overlay for a zero-cost toggle.
+    /// </summary>
+    void Predict(ProgressionView next)
+    {
+        _predictedFrom = ServerView;
+        _predicted = next;
+        _predictedUntilMs = Environment.TickCount64 + PredictionTimeoutMs;
+    }
+
     #endregion
 
     #region Lifecycle
@@ -113,7 +185,7 @@ sealed class TitlesWindow(PlayerInterface player)
     /// </summary>
     internal void Open()
     {
-        if (View is null)
+        if (ServerView is null)
         {
             player.Chat.Log.Notice(Loc.Tr("Disabled"));
             return;
@@ -131,6 +203,7 @@ sealed class TitlesWindow(PlayerInterface player)
         if (!IsOpen) return;
 
         _optionButtons.Clear();
+        ClearPrediction();
         player.FaithfulScreens.Close(Screen);
         player.UpdateMenuPause();
     }
@@ -140,7 +213,7 @@ sealed class TitlesWindow(PlayerInterface player)
     /// </summary>
     internal void Poll()
     {
-        if (IsOpen && View is null) Close();
+        if (IsOpen && ServerView is null) Close();
     }
 
     #endregion
@@ -159,9 +232,12 @@ sealed class TitlesWindow(PlayerInterface player)
             bool leased = !ChatBadge.IsAward(badge) && view.Terms.End(badge) > 0;
             bool unlocked = badge switch
             {
-                ChatBadge.Inquisitor => view.Pure,
-                ChatBadge.Noble => view.Donations >= 10,
-                ChatBadge.Unbroken => view.Defended,
+                ChatBadge.Inquisitor => view.Pure && TitleProofs.Has(view.Proofs, TitleProofs.InquisitorBounty),
+                ChatBadge.Noble => view.Donations >= 10 && TitleProofs.Has(view.Proofs, TitleProofs.NobleBounty),
+                ChatBadge.Unbroken => view.Defended
+                    && TitleProofs.Has(view.Proofs, TitleProofs.UnbrokenBounty)
+                    && TitleProofs.Has(view.Proofs, TitleProofs.UnbrokenPhoenix)
+                    && TitleProofs.Has(view.Proofs, TitleProofs.UnbrokenTengu),
                 _ => false,
             };
             if (!granted && !leased && !unlocked) continue;
@@ -178,37 +254,72 @@ sealed class TitlesWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Returns the three unlockable faction titles and each requirement's completion state.
+    /// Returns the three unlockable faction titles and each requirement's completion state, tooltips and action flags.
     /// </summary>
     internal IReadOnlyList<TitleRequirement> Requirements(ProgressionView view)
     {
+        string threshold = Number(ProgressionView.BountyThreshold);
+        string cpuName = Localisation.ShownText.Record(CpuRecord, "CPU Unit");
+
         bool inqGranted = ChatBadge.HasAward(view.Awards, ChatBadge.Inquisitor);
         bool inqPure = inqGranted || view.Pure;
         bool inqCpu = inqGranted || view.Cpu;
-        string cpuName = Localisation.ShownText.Record(CpuRecord, "CPU Unit");
+        bool inqBounty = inqGranted || TitleProofs.Has(view.Proofs, TitleProofs.InquisitorBounty);
 
         bool nobleGranted = ChatBadge.HasAward(view.Awards, ChatBadge.Noble);
         bool nobleDonated = nobleGranted || view.Donations >= 10;
+        bool nobleBounty = nobleGranted || TitleProofs.Has(view.Proofs, TitleProofs.NobleBounty);
         bool nobleCharter = nobleGranted || view.Noble;
 
         bool unbrokenGranted = ChatBadge.HasAward(view.Awards, ChatBadge.Unbroken);
         bool unbrokenDefended = unbrokenGranted || view.Defended;
+        bool unbrokenBounty = unbrokenGranted || TitleProofs.Has(view.Proofs, TitleProofs.UnbrokenBounty);
+        bool phoenixDone = unbrokenGranted || TitleProofs.Has(view.Proofs, TitleProofs.UnbrokenPhoenix);
+        bool tenguDone = unbrokenGranted || TitleProofs.Has(view.Proofs, TitleProofs.UnbrokenTengu);
+        bool unbrokenLeaders = phoenixDone && tenguDone;
+        int leadersCount = (phoenixDone ? 1 : 0) + (tenguDone ? 1 : 0);
+
+        string phoenixLine = phoenixDone
+            ? Loc.Tr("High Lord Phoenix: Delivered")
+            : Loc.Tr("High Lord Phoenix: Pending");
+        string tenguLine = tenguDone
+            ? Loc.Tr("Emperor Tengu: Delivered")
+            : Loc.Tr("Emperor Tengu: Pending");
+        string leadersTip = phoenixLine + "\n" + tenguLine + "\n"
+            + Loc.Tr("Carry each leader alive near Esata the Stone Golem and click Deliver.");
 
         return
         [
-            new(ChatBadge.Inquisitor, Rate(ChatBadge.Inquisitor), inqPure && inqCpu,
+            new(ChatBadge.Inquisitor, Rate(ChatBadge.Inquisitor), inqPure && inqCpu && inqBounty,
             [
-                new(Loc.Tr("Holy Nation +50. No Skeletons or fitted prosthetics in the clan."), inqPure),
-                new(Loc.Tr("Bring 1x {1}", cpuName), inqCpu),
+                new(Loc.Tr("Holy Nation +50. Humans only, no fitted prosthetics in the clan."), inqPure,
+                    Tooltip: Loc.Tr("Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs.")),
+                new(Loc.Tr("Have 1x {1} in inventory when renting", cpuName), inqCpu,
+                    Tooltip: Loc.Tr("Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed.", cpuName)),
+                new(Loc.Tr("Deliver a bounty over {1} Cats to High Lord Phoenix.", threshold), inqBounty,
+                    Tooltip: Loc.Tr("Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver.", threshold),
+                    DeliverBadge: inqBounty ? 0 : ChatBadge.Inquisitor),
             ]),
-            new(ChatBadge.Noble, Rate(ChatBadge.Noble), nobleDonated && nobleCharter,
+            new(ChatBadge.Noble, Rate(ChatBadge.Noble), nobleDonated && nobleBounty && nobleCharter,
             [
-                new(Loc.Tr("Give {1}/10 recruits to the Slave Traders.", view.Donations), nobleDonated, CanDonate: !nobleDonated),
+                new(Loc.Tr("Give {1}/10 recruits to the Slave Traders.", view.Donations), nobleDonated, CanDonate: !nobleDonated,
+                    Tooltip: Loc.Tr("Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit.")),
+                new(Loc.Tr("Deliver a bounty over {1} Cats to Emperor Tengu.", threshold), nobleBounty,
+                    Tooltip: Loc.Tr("Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver.", threshold),
+                    DeliverBadge: nobleBounty ? 0 : ChatBadge.Noble),
                 new(Loc.Tr("One-time charter: {1} Cats", Number(ProgressionView.Charter)), nobleCharter),
             ]),
-            new(ChatBadge.Unbroken, Rate(ChatBadge.Unbroken), unbrokenDefended,
+            new(ChatBadge.Unbroken, Rate(ChatBadge.Unbroken), unbrokenDefended && unbrokenBounty && unbrokenLeaders,
             [
-                new(Loc.Tr("Survive a victorious defense of your outpost."), unbrokenDefended),
+                new(Loc.Tr("Survive a victorious defense of your outpost."), unbrokenDefended,
+                    Tooltip: Loc.Tr("A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count.")),
+                new(Loc.Tr("Deliver a bounty over {1} Cats to Esata the Stone Golem.", threshold), unbrokenBounty,
+                    Tooltip: Loc.Tr("Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts.", threshold),
+                    DeliverBadge: unbrokenBounty ? 0 : ChatBadge.Unbroken),
+                new(Loc.Tr("Bring High Lord Phoenix and Emperor Tengu alive to Esata."), unbrokenLeaders,
+                    Tooltip: leadersTip,
+                    Status: unbrokenLeaders ? null : leadersCount + "/2",
+                    DeliverBadge: unbrokenBounty && !unbrokenLeaders ? ChatBadge.Unbroken : 0),
             ]),
         ];
     }
@@ -227,6 +338,11 @@ sealed class TitlesWindow(PlayerInterface player)
     /// Currently selected character eligible for a Slave Trader donation prompt, or null.
     /// </summary>
     internal CharacterSnapshot? SelectedRecruit() => player.Selected().FirstOrDefault();
+
+    /// <summary>
+    /// Currently selected character who is carrying someone (for leader bounty/prisoner delivery), or null.
+    /// </summary>
+    internal CharacterSnapshot? SelectedCarrier() => player.Selected().FirstOrDefault(c => !c.Carrying.IsNone);
 
     /// <summary>
     /// Rental rate text for one faction title.
@@ -261,39 +377,74 @@ sealed class TitlesWindow(PlayerInterface player)
     {
         if (View is not { } view) return;
 
-        if (ChatBadge.HasAward(view.Awards, badge) || view.Terms.End(badge) > 0)
+        bool granted = ChatBadge.HasAward(view.Awards, badge);
+        if (granted || view.Terms.End(badge) > 0)
         {
             Send(view, ProjectAction.Wear, badge);
+            Predict(view with { Badge = badge, Leased = badge, Renew = !granted && badge == view.Leased && view.Renew });
             return;
         }
 
-        if (badge == ChatBadge.Noble && view.Donations < 10)
+        if (ServerView is not { } server) return;
+        string threshold = Number(ProgressionView.BountyThreshold);
+        if (badge == ChatBadge.Noble)
         {
-            DonateRecruit();
-            return;
+            if (server.Donations < 10)
+            {
+                DonateRecruit();
+                return;
+            }
+
+            if (!TitleProofs.Has(server.Proofs, TitleProofs.NobleBounty))
+            {
+                player.Chat.Log.Notice(Loc.Tr("Deliver a bounty over {1} Cats to Emperor Tengu.", threshold));
+                return;
+            }
         }
 
-        if (badge == ChatBadge.Unbroken && !view.Defended)
+        if (badge == ChatBadge.Unbroken)
         {
-            player.Chat.Log.Notice(Loc.Tr("Survive a victorious defense of your outpost."));
-            return;
+            if (!server.Defended)
+            {
+                player.Chat.Log.Notice(Loc.Tr("Survive a victorious defense of your outpost."));
+                return;
+            }
+
+            if (!TitleProofs.Has(server.Proofs, TitleProofs.UnbrokenBounty))
+            {
+                player.Chat.Log.Notice(Loc.Tr("Deliver a bounty over {1} Cats to Esata the Stone Golem.", threshold));
+                return;
+            }
+
+            if (!TitleProofs.Has(server.Proofs, TitleProofs.UnbrokenPhoenix)
+                || !TitleProofs.Has(server.Proofs, TitleProofs.UnbrokenTengu))
+            {
+                player.Chat.Log.Notice(Loc.Tr("Bring High Lord Phoenix and Emperor Tengu alive to Esata."));
+                return;
+            }
         }
 
         string extra = "";
         if (badge == ChatBadge.Inquisitor)
         {
-            extra = Loc.Tr("Holy Nation +50. No Skeletons or fitted prosthetics in the clan.");
-            if (!view.Pure)
+            extra = Loc.Tr("Holy Nation +50. Humans only, no fitted prosthetics in the clan.");
+            if (!server.Pure)
             {
                 player.Chat.Log.Notice(extra);
                 return;
             }
 
-            if (!view.Cpu) extra += "  +  " + Localisation.ShownText.Record(CpuRecord, "CPU Unit");
+            if (!TitleProofs.Has(server.Proofs, TitleProofs.InquisitorBounty))
+            {
+                player.Chat.Log.Notice(Loc.Tr("Deliver a bounty over {1} Cats to High Lord Phoenix.", threshold));
+                return;
+            }
+
+            if (!server.Cpu) extra += "  +  " + Localisation.ShownText.Record(CpuRecord, "CPU Unit");
         }
 
-        int cost = ProgressionView.Rent(badge) + (badge == ChatBadge.Noble && !view.Noble ? ProgressionView.Charter : 0);
-        Confirm(view, Name(badge) + "  ·  " + Number(cost) + " " + Loc.Tr("Cats") + " / 24 h  " + extra, ProjectAction.Wear, badge);
+        int cost = ProgressionView.Rent(badge) + (badge == ChatBadge.Noble && !server.Noble ? ProgressionView.Charter : 0);
+        Confirm(server, Name(badge) + "  ·  " + Number(cost) + " " + Loc.Tr("Cats") + " / 24 h  " + extra, ProjectAction.Wear, badge);
     }
 
     /// <summary>
@@ -301,7 +452,10 @@ sealed class TitlesWindow(PlayerInterface player)
     /// </summary>
     internal void SelectInk(int ink)
     {
-        if (View is { } view && HasColorChoice(view)) Send(view, ProjectAction.Ink, ink);
+        if (View is not { } view || !HasColorChoice(view)) return;
+
+        Send(view, ProjectAction.Ink, ink);
+        Predict(view with { Ink = ink });
     }
 
     /// <summary>
@@ -309,7 +463,10 @@ sealed class TitlesWindow(PlayerInterface player)
     /// </summary>
     internal void HideBadge()
     {
-        if (View is { Leased: not 0 } view) Send(view, ProjectAction.Wear, 0);
+        if (View is not { Leased: not 0 } view) return;
+
+        Send(view, ProjectAction.Wear, 0);
+        Predict(view with { Badge = 0, Renew = false });
     }
 
     /// <summary>
@@ -319,8 +476,15 @@ sealed class TitlesWindow(PlayerInterface player)
     {
         if (View is not { } view || !HasRenewal(view)) return;
 
-        if (view.Renew) Send(view, ProjectAction.Renew, 0);
-        else Confirm(view, Loc.Tr("Daily renewal") + "  ·  " + Rate(view.Leased), ProjectAction.Renew, 1);
+        if (view.Renew)
+        {
+            Send(view, ProjectAction.Renew, 0);
+            Predict(view with { Renew = false });
+            return;
+        }
+
+        if (ServerView is { } server)
+            Confirm(server, Loc.Tr("Daily renewal") + "  ·  " + Rate(server.Leased), ProjectAction.Renew, 1);
     }
 
     /// <summary>
@@ -328,7 +492,7 @@ sealed class TitlesWindow(PlayerInterface player)
     /// </summary>
     internal void DonateRecruit()
     {
-        if (View is not { } view || view.Donations >= 10) return;
+        if (ServerView is not { } view || view.Donations >= 10) return;
         if (SelectedRecruit() is not { } recruit) return;
 
         string warning = Loc.Tr("Give {1} to the Slave Traders for free? Bring another recruit and stand near a slave trader.", recruit.Name);
@@ -336,11 +500,30 @@ sealed class TitlesWindow(PlayerInterface player)
     }
 
     /// <summary>
+    /// Confirms handing a carried bounty or alive faction leader to the target title's faction leader.
+    /// </summary>
+    internal void DeliverToLeader(int badge)
+    {
+        if (ServerView is not { } view || badge is < 1 or > 3) return;
+        if (SelectedCarrier() is not { } carrier) return;
+
+        string leader = badge switch
+        {
+            ChatBadge.Inquisitor => Loc.Tr("High Lord Phoenix"),
+            ChatBadge.Noble => Loc.Tr("Emperor Tengu"),
+            ChatBadge.Unbroken => Loc.Tr("Esata the Stone Golem"),
+            _ => "",
+        };
+        string body = Loc.Tr("Hand over the captive carried by {1} to {2}?", carrier.Name, leader);
+        Confirm(view, body, ProjectAction.Deliver, badge, carrier.Id);
+    }
+
+    /// <summary>
     /// Freezes the selected character before the confirmation modal opens.
     /// </summary>
-    void Confirm(ProgressionView view, string body, ProjectAction action, int value)
+    void Confirm(ProgressionView view, string body, ProjectAction action, int value, CharacterId actorOverride = default)
     {
-        var actor = SelectedRecruit()?.Id ?? CharacterId.None;
+        var actor = actorOverride.IsNone ? (SelectedRecruit()?.Id ?? CharacterId.None) : actorOverride;
         player.Confirm(Loc.Tr("Titles"), body, () => Send(view, action, value, actor));
     }
 
@@ -366,7 +549,11 @@ sealed class TitlesWindow(PlayerInterface player)
         else if (e.Widget == "TitleHide") HideBadge();
         else if (e.Widget == "TitleRenew") ToggleRenew();
         else if (e.Widget == "TitleDonate") DonateRecruit();
-        else if (_optionButtons.TryGetValue(e.Widget, out int badge)) SelectBadge(badge);
+        else if (e.Widget.StartsWith("TitleDeliver", StringComparison.Ordinal)
+            && int.TryParse(e.Widget["TitleDeliver".Length..], CultureInfo.InvariantCulture, out int badge)
+            && badge is >= 1 and <= 3)
+            DeliverToLeader(badge);
+        else if (_optionButtons.TryGetValue(e.Widget, out int optBadge)) SelectBadge(optBadge);
         else if (e.Widget.StartsWith("TitleColor", StringComparison.Ordinal)
             && int.TryParse(e.Widget["TitleColor".Length..], CultureInfo.InvariantCulture, out int ink)
             && ink is >= 0 and < ColorCount)
@@ -456,7 +643,7 @@ sealed class TitlesWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Binds the requirements block below the options, coloring finished steps green and unfinished ones neutral.
+    /// Binds the requirements block below the options, coloring finished steps green and unfinished ones neutral, plus action buttons.
     /// </summary>
     void BindRequirements(UiBindings b, ProgressionView view)
     {
@@ -467,6 +654,7 @@ sealed class TitlesWindow(PlayerInterface player)
 
         var sb = new StringBuilder();
         bool showDonate = false;
+        var deliverNeeded = new HashSet<int>();
         foreach (var req in Requirements(view))
         {
             if (sb.Length > 0) sb.Append('\n');
@@ -475,9 +663,11 @@ sealed class TitlesWindow(PlayerInterface player)
             foreach (var step in req.Steps)
             {
                 if (step.CanDonate) showDonate = true;
+                if (step.DeliverBadge != 0) deliverNeeded.Add(step.DeliverBadge);
                 string tag = step.Done ? doneTag : todoTag;
                 string bullet = step.Done ? "  [x] " : "  [ ] ";
-                sb.Append(tag).Append(MyGuiColours.Literal(bullet + step.Text)).Append('\n');
+                string suffix = step.Status is { Length: > 0 } st ? " (" + st + ")" : "";
+                sb.Append(tag).Append(MyGuiColours.Literal(bullet + step.Text + suffix)).Append('\n');
             }
         }
 
@@ -489,6 +679,21 @@ sealed class TitlesWindow(PlayerInterface player)
             else b.Disabled.Add("TitleDonate");
         }
         else b.Hidden.Add("TitleDonate");
+
+        bool hasCarrier = SelectedCarrier() is not null;
+        for (int badge = 1; badge <= 3; badge++)
+        {
+            string key = DeliverButton(badge);
+            if (!deliverNeeded.Contains(badge))
+            {
+                b.Hidden.Add(key);
+                continue;
+            }
+
+            b.Text[key] = Loc.Tr("Deliver") + " (" + Name(badge) + ")";
+            if (hasCarrier) FrontendScreens.Enable(b, key);
+            else b.Disabled.Add(key);
+        }
     }
 
     #endregion

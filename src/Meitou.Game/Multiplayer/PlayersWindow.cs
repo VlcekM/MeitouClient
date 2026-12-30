@@ -387,15 +387,17 @@ sealed class PlayersWindow(PlayerInterface player)
     static string? RowColour(HostPlayer p) => p.Connected ? null : "0.6 0.6 0.6";
 
     /// <summary>
-    /// Kick for a connected player selected, and Mute or Unmute for a player selected; never for the host.
+    /// Kick for a connected player selected, Mute or Unmute, and Make admin or Remove admin for another player who is not the host.
     /// </summary>
     void BindPlayerButtons(UiBindings b)
     {
         var target = SelectedPlayer;
         b.Text["KickButton"] = FrontendScreens.UpperCaption("Kick (10 min)");
         b.Text["MuteButton"] = FrontendScreens.UpperCaption(target is { Muted: true } ? "Unmute" : "Mute");
+        b.Text["AdminButton"] = FrontendScreens.UpperCaption(target is { IsAdmin: true } ? "Remove admin" : "Make admin");
         if (target is { IsHost: false, Connected: true }) Enable(b, "KickButton");
         if (target is { IsHost: false }) Enable(b, "MuteButton");
+        if (CanToggleAdmin(target)) Enable(b, "AdminButton");
     }
 
     /// <summary>
@@ -516,9 +518,12 @@ sealed class PlayersWindow(PlayerInterface player)
     #region Texts
 
     /// <summary>
-    /// How the windows name <paramref name="p"/>: the name it joined with, the host's marked.
+    /// How the windows name <paramref name="p"/>: the name it joined with, marking the host or an admin.
     /// </summary>
-    internal static string ShownName(HostPlayer p) => p.IsHost ? Loc.Tr("{1} (host)", p.Name) : p.Name;
+    internal static string ShownName(HostPlayer p) =>
+        p.IsHost ? Loc.Tr("{1} (host)", p.Name)
+        : p.IsAdmin ? Loc.Tr("{1} (admin)", p.Name)
+        : p.Name;
 
     /// <summary>
     /// Connected seats show just their name. Disconnected seats carry the translated away label.
@@ -572,15 +577,22 @@ sealed class PlayersWindow(PlayerInterface player)
             HostRequestKind.Mute => Loc.Tr("The player was muted."),
             HostRequestKind.Unmute => Loc.Tr("The player can chat again."),
             HostRequestKind.Warn => Loc.Tr("The player was warned."),
+            HostRequestKind.GrantAdmin => Loc.Tr("The player is now an admin."),
+            HostRequestKind.RevokeAdmin => Loc.Tr("Admin access was removed."),
             HostRequestKind.RecoverOwnership => Loc.Tr("Ownership transfer requested."),
             _ => Loc.Tr("The faction was given."),
         },
         HostResult.NotAdmin => Loc.Tr("Only the server's host and its admins can do this."),
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
+        HostResult.Protected when reply.Kind is HostRequestKind.GrantAdmin or HostRequestKind.RevokeAdmin =>
+            Loc.Tr("The host and you yourself keep your current admin access."),
         HostResult.Protected => Loc.Tr("Neither the host nor you yourself can be kicked, banned or muted."),
         HostResult.NoModerationFile => Loc.Tr("The server's moderation file could not be read or written."),
         HostResult.NoSuchPlayer when reply.Kind is HostRequestKind.Unban or HostRequestKind.Unmute => Loc.Tr("That player is not banned or muted."),
+        HostResult.NoSuchPlayer when reply.Kind == HostRequestKind.GrantAdmin => Loc.Tr("That player must be connected to become an admin."),
+        HostResult.NoSuchPlayer when reply.Kind == HostRequestKind.RevokeAdmin => Loc.Tr("That player is not an admin."),
         HostResult.NoSuchPlayer => Loc.Tr("That player is not connected."),
+        HostResult.Failed when reply.Kind is HostRequestKind.GrantAdmin or HostRequestKind.RevokeAdmin => Loc.Tr("Could not save the admin change."),
         HostResult.BadText when reply.Kind == HostRequestKind.RecoverOwnership => Loc.Tr("That player cannot become the owner."),
         _ => Loc.Tr("That name cannot be used."),
     };
@@ -644,6 +656,7 @@ sealed class PlayersWindow(PlayerInterface player)
             case "IgnoreButton": ToggleIgnoreSelected(); break;
             case "KickButton": KickSelected(); break;
             case "MuteButton": ToggleMuteSelected(); break;
+            case "AdminButton": ToggleAdminSelected(); break;
             case "DurationPrev" or "DurationNext": StepDuration(e.Widget == "DurationNext" ? 1 : -1); break;
             case "BanButton": BanSelected(); break;
             case "GivePrev" or "GiveNext": Recovery.Step(e.Widget == "GiveNext" ? 1 : -1); break;
@@ -767,6 +780,30 @@ sealed class PlayersWindow(PlayerInterface player)
         if (SelectedPlayer is not { IsHost: false } p) return;
 
         Request(p.Muted ? HostRequestKind.Unmute : HostRequestKind.Mute, p.PlayerId);
+    }
+
+    /// <summary>
+    /// Whether this moderator may grant or remove admin access for <paramref name="target"/> (never the host or their own seat).
+    /// </summary>
+    internal bool CanToggleAdmin(HostPlayer? target) => target is { IsHost: false } && !IsOwnSeat(target);
+
+    /// <summary>
+    /// Grants or removes admin access for the player selected, asked first.
+    /// </summary>
+    internal void ToggleAdminSelected()
+    {
+        if (SelectedPlayer is not { } p || !CanToggleAdmin(p)) return;
+
+        if (p.IsAdmin)
+        {
+            player.Confirm("Remove admin", Loc.Tr("Remove admin access from {1}?", p.Name),
+                () => Request(HostRequestKind.RevokeAdmin, p.PlayerId));
+        }
+        else
+        {
+            player.Confirm("Make admin", Loc.Tr("Make {1} an admin? They can use moderation tools and cheats.", p.Name),
+                () => Request(HostRequestKind.GrantAdmin, p.PlayerId));
+        }
     }
 
     /// <summary>

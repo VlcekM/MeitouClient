@@ -17631,3 +17631,128 @@ msgstr "Ativados desde então: {1}"
 
 msgid "The load order has changed."
 msgstr "A ordem de carregamento mudou."
+
+msgid "{1} (admin)"
+msgstr "{1} (admin)"
+
+msgid "Make admin"
+msgstr "Tornar admin"
+
+msgid "Remove admin"
+msgstr "Remover admin"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "Tornar {1} um admin? Poderá usar ferramentas de moderação e trapaças."
+
+msgid "Remove admin access from {1}?"
+msgstr "Remover o acesso de admin de {1}?"
+
+msgid "The player is now an admin."
+msgstr "O jogador agora é admin."
+
+msgid "Admin access was removed."
+msgstr "O acesso de admin foi removido."
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "O anfitrião e você mesmo mantêm o acesso de admin atual."
+
+msgid "That player must be connected to become an admin."
+msgstr "Esse jogador precisa estar conectado para se tornar admin."
+
+msgid "That player is not an admin."
+msgstr "Esse jogador não é admin."
+
+msgid "Could not save the admin change."
+msgstr "Não foi possível salvar a alteração de admin."
+
+msgctxt "admin"
+msgid "Host"
+msgstr "Anfitrião"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "Tornar admin"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "Remover admin"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "Acesso de admin concedido a {1}."
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "Acesso de admin removido de {1}."
+
+msgid "Deliver"
+msgstr "Entregar"
+
+msgid "Delivered {1} to {2}."
+msgstr "{1} entregue a {2}."
+
+msgid "High Lord Phoenix"
+msgstr "Grão-Lorde Fênix"
+
+msgid "Emperor Tengu"
+msgstr "Imperador Tengu"
+
+msgid "Esata the Stone Golem"
+msgstr "Esata a Golem de Pedra"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "Grão-Lorde Fênix: Entregue"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "Grão-Lorde Fênix: Pendente"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "Imperador Tengu: Entregue"
+
+msgid "Emperor Tengu: Pending"
+msgstr "Imperador Tengu: Pendente"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "Leve cada líder vivo até perto de Esata a Golem de Pedra e clique em Entregar."
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "Nação Sagrada +50. Apenas humanos, sem próteses equipadas no clã."
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "Todo membro humanoide vivo do clã deve ser Greenlander ou Scorchlander sem membros robóticos equipados."
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "Ter 1x {1} no inventário ao alugar"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "Mantenha 1x {1} desbloqueado no inventário principal ou na mochila equipada do personagem selecionado (não dentro de outro contêiner) ao confirmar o aluguel. Não precisa entregar a nenhum NPC."
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "Entregue uma recompensa acima de {1} Cats ao Grão-Lorde Fênix."
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "Leve um cativo com uma recompensa não resgatada da Nação Sagrada acima de {1} Cats (morto paga metade) perto do Grão-Lorde Fênix e clique em Entregar."
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "Selecione um recruta perto de um Mercador de Escravos com outro membro livre do clã presente e clique em Doar recruta."
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "Entregue uma recompensa acima de {1} Cats ao Imperador Tengu."
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "Leve um cativo com uma recompensa não resgatada das Cidades Unidas acima de {1} Cats (morto paga metade) perto do Imperador Tengu e clique em Entregar."
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "Um ataque hostil ao seu posto avançado precisa alcançá-lo, lutar contra jogadores e terminar em derrota enquanto um personagem vivo controlado por você estiver lá dentro em combate ou até 2 minutos após o combate. Retiradas e tempos esgotados não contam."
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "Entregue uma recompensa acima de {1} Cats a Esata a Golem de Pedra."
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "Leve um cativo com uma recompensa não resgatada do Reino Shek acima de {1} Cats (morto paga metade) perto de Esata a Golem de Pedra e clique em Entregar. Entregar o Grão-Lorde Fênix vivo também conta."
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "Leve o Grão-Lorde Fênix e o Imperador Tengu vivos até Esata."
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "Entregar o cativo carregado por {1} a {2}?"

@@ -5,6 +5,21 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.59.2
+
+### Clans progression and Titles
+
+- Refreshed title and Hub progression views immediately after server commands and predicted free title toggles on the client to remove click lag.
+- Added `(i)` info tooltips explaining CPU Unit inventory checks, raid defense rules, bounty turn-ins, and live leader delivery progress in `/titles`.
+- Restricted Inquisitor to Humans only (Greenlander or Scorchlander) with no fitted prosthetics in the living clan.
+- Added >50,000 Cats bounty deliveries to each faction leader for Inquisitor, Noble, and Unbroken via the new Deliver button.
+- Required delivering both High Lord Phoenix and Emperor Tengu alive to Esata the Stone Golem for Unbroken, tracked individually.
+
+### Multiplayer and dedicated servers
+
+- Added `grantadmin` and `revokeadmin` commands, RCON/control support, database persistence, and players-window controls with `[admin]` badges.
+- Widened the `#` column in the in-game admin ticket browser so ticket numbers fit.
+
 ## v0.59.1
 
 ### Interface

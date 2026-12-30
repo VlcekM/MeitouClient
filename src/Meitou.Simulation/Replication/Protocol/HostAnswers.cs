@@ -21,6 +21,11 @@ public sealed record HostPlayer(int Seat, string PlayerId, string Faction, int P
     /// Whether the player is muted in the chat.
     /// </summary>
     public bool Muted { get; init; }
+
+    /// <summary>
+    /// Whether the player has admin access (connected as an admin, or remembered as one on a dedicated server).
+    /// </summary>
+    public bool IsAdmin { get; init; }
 }
 
 /// <summary>
@@ -94,7 +99,7 @@ public static class HostAnswers
     /// <summary>
     /// The flag bits of a player entry.
     /// </summary>
-    const byte HostFlag = 1, ConnectedFlag = 2, MutedFlag = 4;
+    const byte HostFlag = 1, ConnectedFlag = 2, MutedFlag = 4, AdminFlag = 8;
 
     /// <summary>
     /// Writes the players list, connected players first so any truncation drops offline seats before online ones.
@@ -123,7 +128,8 @@ public static class HostAnswers
             writer.WriteString(player.Name);
             writer.WriteString(player.Faction);
             writer.WriteVarUInt((ulong)(player.PingMs + 1));
-            writer.WriteByte((byte)((player.IsHost ? HostFlag : 0) | (player.Connected ? ConnectedFlag : 0) | (player.Muted ? MutedFlag : 0)));
+            writer.WriteByte((byte)((player.IsHost ? HostFlag : 0) | (player.Connected ? ConnectedFlag : 0) | (player.Muted ? MutedFlag : 0)
+                | (player.IsAdmin ? AdminFlag : 0)));
             written++;
         }
 
@@ -149,6 +155,7 @@ public static class HostAnswers
             {
                 Name = name,
                 Muted = (flags & MutedFlag) != 0,
+                IsAdmin = (flags & AdminFlag) != 0,
             };
             players.Add(player);
         }

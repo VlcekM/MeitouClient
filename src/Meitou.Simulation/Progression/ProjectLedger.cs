@@ -102,6 +102,11 @@ sealed class Charter
     public bool Defended { get; set; }
 
     /// <summary>
+    /// Completed bounty and faction-leader delivery proofs (<see cref="TitleProofs"/>).
+    /// </summary>
+    public int Proofs { get; set; }
+
+    /// <summary>
     /// Leased insignia.
     /// </summary>
     public int Badge { get; set; }

@@ -17,7 +17,7 @@ internal sealed class MeitouTitlesWindow
     /// <summary>
     /// Logical window dimensions in Meitou UI units.
     /// </summary>
-    const float LogicalWidth = 660f, LogicalHeight = 580f;
+    const float LogicalWidth = 680f, LogicalHeight = 620f;
 
     /// <summary>
     /// Layout metrics in logical pixels.
@@ -31,9 +31,9 @@ internal sealed class MeitouTitlesWindow
         IdRenew = KitMotion.Id(0x8FA3u), IdDonate = KitMotion.Id(0x8FA4u), IdReqScroll = KitMotion.Id(0x8FA5u);
 
     /// <summary>
-    /// Widget id scopes for available title rows and name-color chips.
+    /// Widget id scopes for available title rows, name-color chips and leader-delivery buttons.
     /// </summary>
-    const uint OptionScope = 0x8FB0u, ColorScope = 0x8FC0u;
+    const uint OptionScope = 0x8FB0u, ColorScope = 0x8FC0u, DeliverScope = 0x8FD0u;
 
     /// <summary>
     /// Shared rust plate, backdrop, open/close fade and footer.
@@ -261,6 +261,19 @@ internal sealed class MeitouTitlesWindow
     }
 
     /// <summary>
+    /// Horizontal space reserved on the right side of a requirement row.
+    /// </summary>
+    static float RightReserve(TitlesWindow.RequirementStep step, float s)
+    {
+        float info = step.Tooltip is { Length: > 0 } ? 22f * s : 0f;
+        if (step.CanDonate) return 140f * s + info;
+        if (step.DeliverBadge != 0) return 118f * s + info;
+        if (step.Done) return 96f * s + info;
+        if (step.Status is { Length: > 0 }) return 54f * s + info;
+        return 8f * s + info;
+    }
+
+    /// <summary>
     /// Measures the total height of all requirement groups so the well scrolls cleanly when needed.
     /// </summary>
     static float MeasureRequirementsHeight(KitCanvas canvas, IReadOnlyList<TitlesWindow.TitleRequirement> groups, float contentW, float s)
@@ -276,9 +289,10 @@ internal sealed class MeitouTitlesWindow
             total += headH + 4f * s;
             foreach (var step in groups[g].Steps)
             {
-                float rightReserve = step.CanDonate ? 140f * s : step.Done ? 96f * s : 8f * s;
+                float rightReserve = RightReserve(step, s);
                 int lines = Math.Max(1, canvas.Renderer.WrapText(step.Text, MathF.Max(80f, contentW - 22f * s - rightReserve), stepPx).Count);
-                float rowH = MathF.Max(step.CanDonate ? 26f * s : 20f * s, lines * lineH + 4f * s);
+                bool hasButton = step.CanDonate || step.DeliverBadge != 0;
+                float rowH = MathF.Max(hasButton ? 26f * s : 20f * s, lines * lineH + 4f * s);
                 total += rowH + 4f * s;
             }
         }
@@ -309,9 +323,11 @@ internal sealed class MeitouTitlesWindow
         float iconW = 18f * s;
         foreach (var step in group.Steps)
         {
-            float rightReserve = step.CanDonate ? 140f * s : step.Done ? 96f * s : 8f * s;
+            float rightReserve = RightReserve(step, s);
             var lines = canvas.Renderer.WrapText(step.Text, MathF.Max(80f, width - iconW - rightReserve), stepPx);
-            float rowH = MathF.Max(step.CanDonate ? 26f * s : 20f * s, lines.Count * lineH + 4f * s);
+            bool hasButton = step.CanDonate || step.DeliverBadge != 0;
+            float rowH = MathF.Max(hasButton ? 26f * s : 20f * s, lines.Count * lineH + 4f * s);
+            var rowR = new UiRect(x, y, width, rowH);
 
             string marker = step.Done ? "✓" : "○";
             Vector4 markerCol = step.Done ? canvas.Tokens.Good : canvas.Tokens.GreyedBright;
@@ -322,23 +338,59 @@ internal sealed class MeitouTitlesWindow
             for (int i = 0; i < lines.Count; i++)
                 canvas.Renderer.DrawText(lines[i], x + iconW, y + topOffset + i * lineH, stepPx, textCol);
 
+            float rightCursor = x + width;
+            if (step.Tooltip is { Length: > 0 } tip)
+            {
+                float infoSize = 16f * s;
+                var infoR = new UiRect(rightCursor - infoSize, y + (rowH - infoSize) * 0.5f, infoSize, infoSize);
+                DrawInfoIcon(canvas, infoR, tip, s);
+                rightCursor -= infoSize + 6f * s;
+                if (canvas.Input.Hovers(rowR)) canvas.Input.SetTooltip(rowR, tip);
+            }
+
             if (step.Done)
             {
-                canvas.DrawRightText(Loc.Tr("Completed"), new UiRect(x, y, width, rowH), 10.5f * s, canvas.Tokens.Good with { W = 0.85f });
+                canvas.DrawRightText(Loc.Tr("Completed"), new UiRect(x, y, rightCursor - x, rowH), 10.5f * s, canvas.Tokens.Good with { W = 0.85f });
             }
             else if (step.CanDonate)
             {
                 float btnW = 130f * s, btnH = 24f * s;
-                var btnR = new UiRect(x + width - btnW, y + (rowH - btnH) * 0.5f, btnW, btnH);
+                var btnR = new UiRect(rightCursor - btnW, y + (rowH - btnH) * 0.5f, btnW, btnH);
                 bool canSelect = window.SelectedRecruit() is not null;
                 if (canvas.ForgedButton(IdDonate, btnR, Loc.Tr("Donate recruit"), disabled: !canSelect, fontSize: 10.5f))
                     window.DonateRecruit();
+            }
+            else if (step.DeliverBadge != 0)
+            {
+                float btnW = 108f * s, btnH = 24f * s;
+                var btnR = new UiRect(rightCursor - btnW, y + (rowH - btnH) * 0.5f, btnW, btnH);
+                bool canCarry = window.SelectedCarrier() is not null;
+                if (canvas.ForgedButton(KitMotion.Id(DeliverScope, step.DeliverBadge), btnR, Loc.Tr("Deliver"), disabled: !canCarry, fontSize: 10.5f))
+                    window.DeliverToLeader(step.DeliverBadge);
+            }
+            else if (step.Status is { Length: > 0 } statusText)
+            {
+                canvas.DrawRightText(statusText, new UiRect(x, y, rightCursor - x, rowH), 10.5f * s, canvas.Tokens.BrassLight);
             }
 
             y += rowH + 4f * s;
         }
 
         return y;
+    }
+
+    /// <summary>
+    /// Draws a compact circular info indicator <c>(i)</c> that shows <paramref name="tooltip"/> on hover.
+    /// </summary>
+    static void DrawInfoIcon(KitCanvas canvas, UiRect r, string tooltip, float s)
+    {
+        bool hovered = canvas.Input.Hovers(r);
+        Vector4 fill = hovered ? new Vector4(0.28f, 0.23f, 0.16f, 0.92f) : new Vector4(0.15f, 0.13f, 0.11f, 0.80f);
+        Vector4 rim = hovered ? canvas.Tokens.BrassLight with { W = 0.90f } : canvas.Tokens.PlateRim with { W = 0.55f };
+        Vector4 ink = hovered ? canvas.Tokens.PaperLight : canvas.Tokens.GreyedBright;
+        canvas.Renderer.Rect(r, fill, r.Height * 0.5f, rim, 1f);
+        canvas.DrawCenteredText("i", r, 10f * s, ink);
+        if (hovered) canvas.Input.SetTooltip(r, tooltip);
     }
 
     #endregion

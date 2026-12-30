@@ -17216,3 +17216,128 @@ msgstr "이후 활성화됨: {1}"
 
 msgid "The load order has changed."
 msgstr "로드 순서가 변경되었습니다."
+
+msgid "{1} (admin)"
+msgstr "{1} (관리자)"
+
+msgid "Make admin"
+msgstr "관리자 지정"
+
+msgid "Remove admin"
+msgstr "관리자 해제"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "{1} 님을 관리자로 지정하시겠습니까? 관리 도구와 치트를 사용할 수 있게 됩니다."
+
+msgid "Remove admin access from {1}?"
+msgstr "{1} 님의 관리자 권한을 해제하시겠습니까?"
+
+msgid "The player is now an admin."
+msgstr "플레이어가 관리자가 되었습니다."
+
+msgid "Admin access was removed."
+msgstr "관리자 권한이 해제되었습니다."
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "호스트와 본인의 관리자 권한은 유지됩니다."
+
+msgid "That player must be connected to become an admin."
+msgstr "관리자로 지정하려면 플레이어가 접속해 있어야 합니다."
+
+msgid "That player is not an admin."
+msgstr "해당 플레이어는 관리자가 아닙니다."
+
+msgid "Could not save the admin change."
+msgstr "관리자 변경 사항을 저장하지 못했습니다."
+
+msgctxt "admin"
+msgid "Host"
+msgstr "호스트"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "관리자 지정"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "관리자 해제"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "{1} 님에게 관리자 권한을 부여했습니다."
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "{1} 님의 관리자 권한을 해제했습니다."
+
+msgid "Deliver"
+msgstr "인도"
+
+msgid "Delivered {1} to {2}."
+msgstr "{1}을(를) {2}에게 인도했습니다."
+
+msgid "High Lord Phoenix"
+msgstr "하이 로드 피닉스"
+
+msgid "Emperor Tengu"
+msgstr "황제 텐구"
+
+msgid "Esata the Stone Golem"
+msgstr "스톤 골렘 에사타"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "하이 로드 피닉스: 인도 완료"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "하이 로드 피닉스: 미완료"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "황제 텐구: 인도 완료"
+
+msgid "Emperor Tengu: Pending"
+msgstr "황제 텐구: 미완료"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "각 지도자를 살아 있는 상태로 스톤 골렘 에사타 근처로 데려온 뒤 인도를 누르세요."
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "홀리 네이션 +50. 클랜에 인간만 있어야 하며 의수/의족 착용 불가."
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "살아 있는 모든 인간형 클랜원은 그린랜더 또는 스코치랜더여야 하며 의수/의족을 장착하지 않아야 합니다."
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "대여 시 인벤토리에 {1} 1개 소지"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "대여를 확정할 때 선택한 캐릭터의 기본 인벤토리나 착용 중인 배낭(중첩 컨테이너 내부 제외)에 잠금 해제된 {1} 1개를 보관하세요. NPC에게 전달할 필요는 없습니다."
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "하이 로드 피닉스에게 {1} 캣츠 초과 현상금을 인도하세요."
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "홀리 네이션의 미수령 현상금이 {1} 캣츠를 넘는 포로(사망 시 절반)를 하이 로드 피닉스 근처로 데려온 뒤 인도를 누르세요."
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "노예 상인 근처에 서 있고 다른 자유 클랜원이 함께 있는 신병을 선택한 뒤 신병 기부를 누르세요."
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "황제 텐구에게 {1} 캣츠 초과 현상금을 인도하세요."
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "연합 도시의 미수령 현상금이 {1} 캣츠를 넘는 포로(사망 시 절반)를 황제 텐구 근처로 데려온 뒤 인도를 누르세요."
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "전초기지를 노린 적대 습격이 도착해 플레이어와 교전한 뒤 패배로 끝나야 하며, 이때 조종 가능한 살아 있는 캐릭터가 전초기지 안에서 전투 중이거나 전투 종료 2분 이내여야 합니다. 후퇴와 시간 초과는 인정되지 않습니다."
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "스톤 골렘 에사타에게 {1} 캣츠 초과 현상금을 인도하세요."
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "셰크 왕국의 미수령 현상금이 {1} 캣츠를 넘는 포로(사망 시 절반)를 스톤 골렘 에사타 근처로 데려온 뒤 인도를 누르세요. 하이 로드 피닉스를 살아 있는 상태로 인도해도 인정됩니다."
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "하이 로드 피닉스와 황제 텐구를 살아 있는 상태로 에사타에게 데려오세요."
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "{1}이(가) 업고 있는 포로를 {2}에게 인도하시겠습니까?"

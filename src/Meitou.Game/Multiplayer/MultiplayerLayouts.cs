@@ -67,7 +67,7 @@ static class MultiplayerLayouts
     /// </summary>
     public static readonly string[] ModerationWidgets =
     [
-        PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "lbReason", PlayersWindow.ReasonBox,
+        PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "AdminButton", "lbReason", PlayersWindow.ReasonBox,
         "WarnButton", "lbDuration", "DurationPrev", "DurationName", "DurationNext", "BanButton", "lbGive", "GivePrev", "GiveName", "GiveNext",
         "GiveButton", "OwnerButton", "lbBans", "lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton", "lbWarnings", "WarningsList",
         "StatusText",
@@ -207,9 +207,12 @@ static class MultiplayerLayouts
         controls.Append(Button("TitleHide", 0.54, 0.515, 0.42, 0.055));
 
         controls.Append(Label("TitlesReqHeading", 0.04, 0.585, 0.92, 0.045));
-        controls.Append(Label("TitlesRequirements", 0.04, 0.635, 0.92, 0.24, "Left Top"));
-        controls.Append(Button("TitleDonate", 0.04, 0.89, 0.34, 0.075));
-        controls.Append(Button("CloseButton", 0.74, 0.89, 0.22, 0.075));
+        controls.Append(Label("TitlesRequirements", 0.04, 0.635, 0.92, 0.195, "Left Top"));
+        controls.Append(Button(TitlesWindow.DeliverButton(1), 0.04, 0.835, 0.295, 0.05));
+        controls.Append(Button(TitlesWindow.DeliverButton(2), 0.352, 0.835, 0.295, 0.05));
+        controls.Append(Button(TitlesWindow.DeliverButton(3), 0.665, 0.835, 0.295, 0.05));
+        controls.Append(Button("TitleDonate", 0.04, 0.895, 0.34, 0.07));
+        controls.Append(Button("CloseButton", 0.74, 0.895, 0.22, 0.07));
         return MyGuiReader.ParseLayout(Window(0.50, 0.72, controls.ToString()));
     }
 
@@ -305,6 +308,7 @@ static class MultiplayerLayouts
         Label("lbPlayerSearch", 0.02, 0.135, 0.1, 0.05), Edit(PlayersWindow.PlayerSearchBox, 0.13, 0.135, 0.36, 0.05, 64),
         List("PlayersList", 0.02, 0.195, 0.47, 0.19), List("PublicPlayers", 0.02, 0.195, 0.96, 0.655),
         Button("KickButton", 0.02, 0.395, 0.153, 0.055), Button("MuteButton", 0.183, 0.395, 0.112, 0.055),
+        Button("AdminButton", 0.305, 0.395, 0.185, 0.055),
         Label("lbReason", 0.02, 0.465, 0.105, 0.055), Edit(PlayersWindow.ReasonBox, 0.132, 0.465, 0.25, 0.055, 200),
         Button("WarnButton", 0.388, 0.465, 0.102, 0.055),
         Label("lbDuration", 0.02, 0.535, 0.105, 0.055), Button("DurationPrev", 0.132, 0.535, 0.031, 0.055),

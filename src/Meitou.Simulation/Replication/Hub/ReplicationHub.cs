@@ -127,6 +127,7 @@ public sealed class ReplicationHub : IDisposable
         _chatChannels = new HubChatChannels(_settings, _moderation);
         _chat.Channels = _chatChannels;
         admins.ChatChannels = _chatChannels;
+        _moderation.Admins = admins;
         _voice = new HubVoice(_settings, _moderation, _chat);
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, _moderation, rules, _chat,
             _chatChannels, _voice, _tickets);

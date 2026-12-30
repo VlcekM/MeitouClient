@@ -105,6 +105,16 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     }
 
     /// <summary>
+    /// Revokes remembered admin access for every signing key of <paramref name="login"/>.
+    /// </summary>
+    public void RevokeAdmin(string login) => Write(t => t.RevokeAdmin(login));
+
+    /// <summary>
+    /// Logins that currently have remembered admin access.
+    /// </summary>
+    public HashSet<string> AdminLogins() => Run(t => t.AdminLogins());
+
+    /// <summary>
     /// Only an absent file means a new server.
     /// </summary>
     static T Legacy<T>(string path, JsonSerializerOptions? options = null) where T : class, new()

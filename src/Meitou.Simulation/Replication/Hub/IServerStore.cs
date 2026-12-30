@@ -16,6 +16,16 @@ internal interface IServerStore
     void SetAdmin(string login, string key, bool? granted, bool? blue);
 
     /// <summary>
+    /// Revokes remembered admin access for every signing key of <paramref name="login"/>.
+    /// </summary>
+    void RevokeAdmin(string login);
+
+    /// <summary>
+    /// Logins that currently have remembered admin access.
+    /// </summary>
+    HashSet<string> AdminLogins();
+
+    /// <summary>
     /// Committed ticket history in numeric order.
     /// </summary>
     List<SupportTicket> Tickets();

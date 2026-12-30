@@ -41,7 +41,7 @@ internal sealed class MeitouPlayersWindow
         IdSearch = KitMotion.Id(0x8E0Bu), IdBans = KitMotion.Id(0x8E0Cu), IdUnban = KitMotion.Id(0x8E0Du), IdMuteVoice = KitMotion.Id(0x8E0Eu),
         IdWarn = KitMotion.Id(0x8E0Fu), IdWarnings = KitMotion.Id(0x8E30u), IdBackdrop = KitMotion.Id(0x8E31u),
         IdPlayerSearch = KitMotion.Id(0x8E32u), IdPlayerSearchClear = KitMotion.Id(0x8E33u), IdOwner = KitMotion.Id(0x8E34u),
-        IdIgnore = KitMotion.Id(0x8E35u);
+        IdIgnore = KitMotion.Id(0x8E35u), IdAdmin = KitMotion.Id(0x8E36u);
 
     /// <summary>
     /// The scopes of the player rows, the ban rows, the warning rows and inline voice-mute buttons.
@@ -156,7 +156,7 @@ internal sealed class MeitouPlayersWindow
     static void DrawPlayersColumn(KitCanvas canvas, PlayersWindow window, UiRect r, float s)
     {
         bool recovery = window.IsHost && window.Recovery.Chosen is not null;
-        int rows = 3 + (recovery ? 1 : 0) + (window.IsHost ? 1 : 0);
+        int rows = 4 + (recovery ? 1 : 0);
         float actionsH = (MeitouServerPlate.LabelHeight * 2f + FieldHeight * rows + RowGap * (rows - 1)) * s;
         DrawPlayers(canvas, window, new UiRect(r.X, r.Y, r.Width, r.Height - actionsH - 12f * s), s);
         DrawActions(canvas, window, new UiRect(r.X, r.Y + r.Height - actionsH, r.Width, actionsH), recovery, s);
@@ -294,15 +294,34 @@ internal sealed class MeitouPlayersWindow
             Height = FieldHeight * s,
         };
         DrawBan(canvas, window, target, reasonR, step, s);
-        if (!window.IsHost) return;
 
-        var ownerR = reasonR with { Y = reasonR.Y + step * 2f };
+        var roleR = reasonR with { Y = reasonR.Y + step * 2f };
         if (recovery)
         {
-            DrawRecovery(canvas, window, target, ownerR, s);
-            ownerR = ownerR with { Y = ownerR.Y + step };
+            DrawRecovery(canvas, window, target, roleR, s);
+            roleR = roleR with { Y = roleR.Y + step };
         }
 
+        DrawRoleRow(canvas, window, target, roleR, s);
+    }
+
+    /// <summary>
+    /// Make admin / Remove admin for every moderator, sharing the row with the host's Make owner button.
+    /// </summary>
+    static void DrawRoleRow(KitCanvas canvas, PlayersWindow window, HostPlayer? target, UiRect rowR, float s)
+    {
+        string adminLabel = target is { IsAdmin: true } ? Loc.Tr("Remove admin") : Loc.Tr("Make admin");
+        bool canAdmin = window.CanToggleAdmin(target);
+        if (!window.IsHost)
+        {
+            if (canvas.ForgedButton(IdAdmin, rowR, adminLabel, disabled: !canAdmin, fontSize: 11f)) window.ToggleAdminSelected();
+            return;
+        }
+
+        float gap = 8f * s, half = (rowR.Width - gap) * 0.5f;
+        var adminR = rowR with { Width = half };
+        var ownerR = new UiRect(adminR.X + half + gap, rowR.Y, half, rowR.Height);
+        if (canvas.ForgedButton(IdAdmin, adminR, adminLabel, disabled: !canAdmin, fontSize: 11f)) window.ToggleAdminSelected();
         if (canvas.ForgedButton(IdOwner, ownerR, Loc.Tr("Make owner"), disabled: window.OwnershipTarget is null, fontSize: 11f))
             window.MakeOwner();
     }

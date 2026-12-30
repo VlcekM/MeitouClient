@@ -968,6 +968,8 @@ function actionReply(reply) {
     switch (command) {
         case "mute": return tr("Muted {1}.", identity);
         case "unmute": return tr("Unmuted {1}.", identity);
+        case "grantadmin": return tr("Granted admin to {1}.", identity);
+        case "revokeadmin": return tr("Removed admin from {1}.", identity);
         case "kick": return tr("Kicked {1}.", identity);
         case "warn": return tr("Warned {1}.", identity);
         case "ban": return tr("Banned {1}.", identity);
@@ -1065,10 +1067,15 @@ function action(label, handler) {
 
 function playerRow(player) {
     const state = player.connected ? tr("{1} ms", num(player.ping)) : tr("Away");
-    const article = row(player, player.faction + " · " + state);
+    const role = player.host ? " · " + tr("Host") : player.admin ? " · " + tr("Admin") : "";
+    const article = row(player, player.faction + role + " · " + state);
     article.dataset.identity = player.identity;
     article.classList.toggle("selected", player.identity === selected?.identity);
     article.onclick = () => select(player);
+    if (!player.host) {
+        const adminLabel = player.admin ? tr("Remove admin") : tr("Make admin");
+        article.append(action(adminLabel, () => run((player.admin ? "revokeadmin " : "grantadmin ") + player.identity)));
+    }
     const mute = player.muted ? tr("Unmute") : tr("Mute");
     article.append(action(mute, () => run((player.muted ? "unmute " : "mute ") + player.identity)));
     if (player.connected) article.append(action(tr("Kick"), () => moderate(player, "kick")));

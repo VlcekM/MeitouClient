@@ -18014,3 +18014,128 @@ msgstr "之后新启用：{1}"
 
 msgid "The load order has changed."
 msgstr "加载顺序已更改。"
+
+msgid "{1} (admin)"
+msgstr "{1} (管理员)"
+
+msgid "Make admin"
+msgstr "设为管理员"
+
+msgid "Remove admin"
+msgstr "移除管理员"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "将 {1} 设为管理员？该玩家将可使用管理工具和作弊功能。"
+
+msgid "Remove admin access from {1}?"
+msgstr "移除 {1} 的管理员权限？"
+
+msgid "The player is now an admin."
+msgstr "该玩家已成为管理员。"
+
+msgid "Admin access was removed."
+msgstr "已移除管理员权限。"
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "房主和你自己将保留当前的管理员权限。"
+
+msgid "That player must be connected to become an admin."
+msgstr "该玩家必须在线才能成为管理员。"
+
+msgid "That player is not an admin."
+msgstr "该玩家不是管理员。"
+
+msgid "Could not save the admin change."
+msgstr "无法保存管理员权限更改。"
+
+msgctxt "admin"
+msgid "Host"
+msgstr "房主"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "设为管理员"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "移除管理员"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "已授予 {1} 管理员权限。"
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "已移除 {1} 的管理员权限。"
+
+msgid "Deliver"
+msgstr "交付"
+
+msgid "Delivered {1} to {2}."
+msgstr "已将 {1} 交付给 {2}。"
+
+msgid "High Lord Phoenix"
+msgstr "圣主菲尼克斯"
+
+msgid "Emperor Tengu"
+msgstr "天狗皇帝"
+
+msgid "Esata the Stone Golem"
+msgstr "石魔埃萨塔"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "圣主菲尼克斯：已交付"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "圣主菲尼克斯：待完成"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "天狗皇帝：已交付"
+
+msgid "Emperor Tengu: Pending"
+msgstr "天狗皇帝：待完成"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "将每位领袖活捉并背至石魔埃萨塔附近，然后点击交付。"
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "圣国关系 +50。宗族仅限人类，且不得装配义肢。"
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "宗族中每位存活的人形角色必须为绿地人或焦土人，且不能装配机械义肢。"
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "租赁时背包内持有 1 个 {1}"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "确认租赁时，在当前选中角色的主背包或穿戴的背包内（不可在嵌套容器中）放置 1 个未锁定的 {1}。无需交给 NPC。"
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "向圣主菲尼克斯交付高于 {1} 喀特币的悬赏。"
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "将带有圣国未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至圣主菲尼克斯附近，然后点击交付。"
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "选中一名站在奴隶贩子附近的成员（需有另一名自由宗族成员在场），然后点击捐赠成员。"
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "向天狗皇帝交付高于 {1} 喀特币的悬赏。"
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "将带有联合城市未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至天狗皇帝附近，然后点击交付。"
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "针对你据点的敌对袭击必须抵达据点、与玩家交战并以失败告终，且结束时你有一名可控的存活角色在据点内处于战斗中或距上次战斗 2 分钟内。撤退和超时不计入。"
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "向石魔埃萨塔交付高于 {1} 喀特币的悬赏。"
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "将带有沙克王国未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至石魔埃萨塔附近，然后点击交付。活捉交付圣主菲尼克斯同样计入。"
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "将圣主菲尼克斯和天狗皇帝活捉带给埃萨塔。"
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "将 {1} 背负的俘虏交给 {2}？"
