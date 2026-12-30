@@ -241,7 +241,7 @@ static class BuildingLodShaders
                 float id = 1.0 / gl_FragCoord.w;
                 bool irFloor = ir.g < 0.0 && -ir.g >= ir.a - 0.3;
                 float irBack = (irFloor ? ir.a + 24.0 : ir.a) + 1.5;
-                if (ir.a > 0.0 && id < irBack && id > interiorFront(ir)) groundBlendOn = false;
+                if (ir.a > 0.0 && id < irBack && id > interiorFront(ir) || interiorFromEye(ir, id)) groundBlendOn = false;
             }
             float groundBlendBand = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
             """);
