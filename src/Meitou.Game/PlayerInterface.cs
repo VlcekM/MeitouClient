@@ -2380,7 +2380,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public void Steer(bool final = false)
     {
-        if (!final) HotkeyEventsThisFrame = 0;
+        if (!final)
+        {
+            HotkeyEventsThisFrame = 0;
+            GameHotkeys.ReleaseClickKeys();
+        }
+
         ContextMenuWindow.UpdateContextMenu();
         FactionWindow.UpdateFactionName();
         TownPanel.UpdateTownName();

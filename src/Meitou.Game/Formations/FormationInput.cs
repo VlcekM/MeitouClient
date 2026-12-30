@@ -88,7 +88,7 @@ sealed class FormationInput(PlayerInterface player)
         if (!_drag.Active) return;
 
         var shown = player.Session.CurrentSnapshot.Characters;
-        bool held = player.Session.Input.IsPointerHeld(player.Session.Bindings, InputAction.Command, MouseButton.Right);
+        bool held = player.GameHotkeys.ClickKeyHeld(MouseButton.Right) || player.Session.Input.IsClickHeld(player.Session.Bindings, MouseButton.Right);
         var step = _drag.Update(held, player.Mouse, Ground,
             id => shown.FirstOrDefault(c => c.Id == id)?.Position, player.Project, id => RadiusOf(shown.FirstOrDefault(c => c.Id == id)));
         Act(step);

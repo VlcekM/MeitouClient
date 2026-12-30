@@ -233,9 +233,9 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     Silk.NET.Input.CursorMode _cursorBeforeOrbit = Silk.NET.Input.CursorMode.Normal;
     /// <summary>
-    /// A drag on the settings panel is under way, Shift is held, and a click went to the profiler or the debug menu (their releases are not the game's).
+    /// A drag on the settings panel is under way, Shift is held, and a click went to a debug panel (their releases are not the game's).
     /// </summary>
-    bool _panelDrag, _shiftDown, _profilerClick, _debugMenuClick;
+    bool _panelDrag, _shiftDown, _debugMenuClick;
     /// <summary>
     /// The window has the focus: the highlight shows only then.
     /// </summary>
@@ -843,6 +843,7 @@ sealed class GameLoop(GameHost host)
         // PageUp/PageDown zoom the lens and Home puts it back in these cameras; in the strategy camera PageUp/PageDown are the game's floor keys.
         _cinema.LensKeys = () => host.Session.Camera.IsFree || _cinemaHolds;
         _cinema.Load();
+        host.Input.LoopPanelClick = CinemaClick;
         _tour = new SquadTour();
         _photo = host.Photo = new PhotoMode(host)
         {
@@ -1540,35 +1541,14 @@ sealed class GameLoop(GameHost host)
         }
         if (PanelLive() && _panel?.Contains(at) == true) return;
         if (physical is { } bound && HostButton(bound)) return;
-        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere closes an open dropdown, else is the interface's and the world's.
-        if (select && PanelLive() && _overlay is not null && host.DebugMenu.DebugMenuOpen)
+        // The debug menu, F12's legend and F11's checkboxes.
+        if (select && host.Input.PanelClick(at, menuDrawn: PanelLive() && _overlay is not null))
         {
-            if (host.DebugMenu.DebugMenuContains(at))
-            {
-                host.DebugMenu.DebugMenuClick(at);
-                _debugMenuClick = true;
-                return;
-            }
-            if (host.DebugMenu.ClosePopup())
-            {
-                _debugMenuClick = true;
-                return;
-            }
+            _debugMenuClick = true;
+            return;
         }
         if (select && PanelLive() && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true) return;
         if (select && PanelLive() && host.Sandbox.SandboxToggleClick(at)) return;
-        // F12's legend opens and closes rows
-        if (select && host.DebugMenu.Profiler?.Click(at) == true)
-        {
-            _profilerClick = true;
-            return;
-        }
-        // F11's character boxes and paths
-        if (select && host.DebugOverlays.StatsToggleClick(at))
-        {
-            _profilerClick = true;
-            return;
-        }
         // The cinema's editor: its clicks never select or move characters.
         if (select && _cinema.MouseDown(at)) return;
         if (_cinema.Contains(at)) return;
@@ -1581,6 +1561,17 @@ sealed class GameLoop(GameHost host)
             if (host.Player.MouseDown(host.Input.PlayerButton(button), at, _shiftDown, ctrl, alt)) return;
             host.Session.Input.SetMouseButton(button, true);
         }
+    }
+
+    /// <summary>
+    /// A key's Select click on the cinema's editor, over at once; true when the editor lies there.
+    /// </summary>
+    bool CinemaClick(Vector2 at)
+    {
+        if (!_cinema.Contains(at)) return false;
+
+        if (_cinema.MouseDown(at)) _cinema.MouseUp();
+        return true;
     }
 
     /// <summary>
@@ -1684,11 +1675,10 @@ sealed class GameLoop(GameHost host)
         bool cinemaDrag = _cinema.MouseUp();
         bool selectUp = physical is { } lifted && host.Input.PlayerButton(lifted) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
-        bool suppressPlayerUp = host.Transitions.Covered || cinemaDrag || pickerRelease || _panelDrag || _profilerClick || _debugMenuClick
+        bool suppressPlayerUp = host.Transitions.Covered || cinemaDrag || pickerRelease || _panelDrag || _debugMenuClick
             || _panel?.Modal == true;
         if (physical is { } released && !host.Input.SharedPointerUp(released, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
             host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
-        _profilerClick = false;
         _debugMenuClick = false;
         _panel?.MouseUp(at, physical);
         _panelDrag = false;

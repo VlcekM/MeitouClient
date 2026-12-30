@@ -475,6 +475,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         // Without the renderer, the host's ground (the whole heightmap, --no-gpu).
         Func<float, float, float> pickGround = host.Gpu is null ? host.ActiveGround : host.Gpu.Terrain.HeightAt;
         host.Player = new PlayerInterface(host.Session, pickGround, host.Characters.DrawnPosition);
+        host.Player.GameHotkeys.HostPanelClick = host.Input.KeyClick;
         host.Player.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         ApplyPlayerConfig(host.Player, host.Config, () => host.Gpu?.Guard?.Active == true);
