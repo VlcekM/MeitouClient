@@ -212,8 +212,8 @@ public sealed partial class NavmeshWalkability : IWalkability
     }
 
     /// <summary>
-    /// As <see cref="IsWalkable(float, float, float)"/>, without the polygon within <see cref="EdgeTolerance"/>: a walker that stands only by it is
-    /// at the edge of a hole in the mesh.
+    /// As <see cref="IsWalkable(float, float, float)"/>, without the polygon within <see cref="EdgeTolerance"/> nor a floor's edge beside a layer
+    /// below it (<see cref="OnlyBeside"/>): a walker that stands only by those is at the edge of a hole in the mesh.
     /// </summary>
     public bool IsOnSurface(float x, float z, float nearY)
     {
@@ -381,6 +381,8 @@ public sealed partial class NavmeshWalkability : IWalkability
             if (offMesh && OverAir(w, x, z, h, nearY)) continue;
 
             float s = near ? SurfaceNear(w, x, z, h, nearY) : Snap(w, x, z, h, out _);
+            if (!edges && OnlyBeside(w, x, z, h, s, nearY)) continue;
+
             lowest = MathF.Min(lowest, s);
             float reach = MathF.Min(h, s);
             if (reach > nearY + StandRise || reach <= layer || near && MathF.Max(h, s) < nearY - StandDrop) continue;
@@ -405,6 +407,19 @@ public sealed partial class NavmeshWalkability : IWalkability
 
         y = lowest;
         return true;
+    }
+
+    /// <summary>
+    /// Whether a mesh layer at height <paramref name="h"/>, itself out of reach of a character at <paramref name="nearY"/>, has its surface at
+    /// <paramref name="s"/> only from a floor's edge beside the spot (<see cref="NavSurfaces.EdgeReach"/>), with neither walkable collision nor the
+    /// terrain at that height under it: a stair 15 below the opening in a floor, whose rim is beside it, is not what one over the opening stands on
+    /// (#4420).
+    /// </summary>
+    bool OnlyBeside(NavWorld w, float x, float z, float h, float s, float nearY)
+    {
+        if (h <= nearY + StandRise && h >= nearY - StandDrop) return false;
+
+        return !w.HasSurfaceUnder(x, z, s, EdgeHeightSlack) && MathF.Abs(Ground(w, x, z) - s) > EdgeHeightSlack;
     }
 
     /// <summary>
