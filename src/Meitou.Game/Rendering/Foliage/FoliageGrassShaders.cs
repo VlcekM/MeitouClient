@@ -30,7 +30,7 @@ public static partial class FoliageGrassShaders
     public const int RowShift = 4;
 
     /// <summary>
-    /// The kernels' shared head: the slot, zone, patch and draw records and the view's, slots', prefixes' and tables' buffers.
+    /// The kernels' shared head: the slot, zone, patch and draw records and the view's, slots' and tables' buffers.
     /// </summary>
     const string Common = """
         #version 450
@@ -39,7 +39,10 @@ public static partial class FoliageGrassShaders
         struct Zone { uint patchBase; uint patchCount; };
         struct Patch { vec4 size; vec4 colourBounds; float sway; float range; float dense; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
         struct Draw { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
-        layout(std430, set = 0, binding = 0) readonly buffer View { vec4 planes[8]; vec2 eye; uint planeCount; uint slotCount; float pageSize; float fraction; uint prefixIndex; float motionScale; vec4 hz[6]; uvec4 hzOff[3]; vec4 appear; } view;
+        layout(std430, set = 0, binding = 0) readonly buffer View {
+            vec4 planes[8]; vec2 eye; uint planeCount; uint slotCount; float pageSize; float motionScale;
+            vec4 hz[6]; uvec4 hzOff[3]; vec4 appear;
+        } view;
         layout(std430, set = 0, binding = 1) readonly buffer Slots { Slot slots[]; };
         layout(std430, set = 0, binding = 3) readonly buffer Zones { Zone zones[]; };
         layout(std430, set = 0, binding = 4) readonly buffer Patches { Patch patches[]; };
@@ -50,7 +53,7 @@ public static partial class FoliageGrassShaders
     /// <summary>
     /// Kernel 1, one thread per slot (a page's blades of one patch): the decisions of <c>FoliageRenderer.PrepareGrass</c> in its operation order,
     /// <c>precise</c> (no FMA): the page box against the planes (<c>WorldCamera.Intersects</c>), the page's distance (<c>BoxDistance</c> with the
-    /// correctly rounded root) against the patch's range, the density's blade prefix (<c>FoliageGrassField.PrefixCount</c>). A slot that draws
+    /// correctly rounded root) against the patch's range, the density's blade count capped at the resident prefix. A slot that draws
     /// takes the next place of the view's list (the draws' count, in whatever order the threads come) and writes there <c>keys[place] = (distance
     /// bits, tie, blades, patch row)</c> and its first blade; counts the draws and blades. The list holds the slots that draw and no others, so
     /// kernel 2 ranks among those alone. With the last frame's depth pyramid (<c>view.hz</c>, <c>hzOff</c> and <c>hiz</c> as
@@ -59,7 +62,7 @@ public static partial class FoliageGrassShaders
     /// (docs/formats/foliage.md "Occlusion culling").
     /// </summary>
     public static readonly string CullCompute = Common + FoliageShaders.CrSqrt + "\n" + """
-        layout(std430, set = 0, binding = 2) readonly buffer Prefixes { uint prefixes[]; };
+        layout(std430, set = 0, binding = 2) readonly buffer Counts { uint counts[]; };
         layout(std430, set = 0, binding = 7) buffer Counters { uint counters[]; };
         layout(std430, set = 0, binding = 9) readonly buffer Hiz { vec2 hiz[]; };
         // The texels covering the pixel rectangle r (x0, y0, x1, y1): the level where it spans at most 2 x 2 texels; false when it leaves the picture.
@@ -143,16 +146,14 @@ public static partial class FoliageGrassShaders
                 precise float side = q.x * vx + q.y * vy + q.z * vz + q.w;
                 if (side < 0.0) return;
             }
-            uint at = s * 65u + view.prefixIndex;
-            int first = int(prefixes[at]);
-            precise float part = float(int(prefixes[at + 1u]) - first) * view.fraction;
-            int shown = first + int(part);
+            int shown = int(counts[s]);
             if (shown == 0) return;
             // Pages past the layer's dense range (as far as the original reaches it at its longest grass range) draw fewer blades, each as much wider
             // (GrassVertex, the same rule by the blade's own distance), so the grass covers the ground as before: millions of them cost their vertices,
             // shimmered and smeared under the temporal upscalers. One in eight at least. Nearer, every blade draws, as the original draws them: from a fixed
             // 1500 units the grass a camera looks at drew sparse and squat.
-            shown = max(int(float(shown) * clamp(pt.dense / max(d, 1.0), 0.125, 1.0)), 1);
+            // Thin the requested density once, then cap it at the blades already uploaded while a nearer page is prepared.
+            shown = min(int(slot.count), max(int(float(shown) * clamp(pt.dense / max(d, 1.0), 0.125, 1.0)), 1));
             // A blade stands on the page; half its widest quad and its sway reach past it.
             float past = 0.5 * pt.size.y + abs(pt.sway) + 1.0;
             if (PageOccluded(vec3(slot.x0 - past, minY, slot.z0 - past), vec3(maxX + past, maxY, maxZ + past))) return;

@@ -91,15 +91,63 @@ public sealed class DdsFile
     public DdsSurface Surface(int image, int level) => Surfaces[image * MipCount + level];
 
     /// <summary>
-    /// The same file over other bytes, with surfaces laid out in them (<see cref="DdsReader.ReadKept"/>).
+    /// One 2D image with a surface for each declared mip.
     /// </summary>
-    internal DdsFile WithData(byte[] data, IReadOnlyList<DdsSurface> surfaces) => new()
+    internal bool IsSingleImage2D => !IsCubemap && !IsVolume && ImageCount == 1 && Surfaces.Count >= MipCount;
+
+    /// <summary>
+    /// Whether this is one 2D image with all its mip levels down to 1 × 1.
+    /// </summary>
+    public bool HasFullMipChain => IsSingleImage2D && Width > 0 && Height > 0
+        && MipCount == 1 + (int)Math.Log2(Math.Max(Width, Height)) && Surfaces.Count == MipCount;
+
+    /// <summary>
+    /// Skips up to <paramref name="levels"/> stored top mips of one 2D image, stopping when either side reaches one texel.
+    /// The surface offsets still address the original bytes so <see cref="DdsReader.ReadKept"/> can read only the tail.
+    /// </summary>
+    public DdsFile DropMips(int levels) => SliceMips(DropCount(levels, 2));
+
+    /// <summary>
+    /// How many top levels can be skipped while each skipped level still has both sides at least <paramref name="minSide"/> texels wide.
+    /// </summary>
+    internal int DropCount(int levels, int minSide)
+    {
+        if (levels <= 0 || !IsSingleImage2D) return 0;
+
+        int side = Math.Min(Width, Height);
+        int drop = 0;
+        while (drop < levels && drop + 1 < MipCount && side >= minSide)
+        {
+            drop++;
+            side /= 2;
+        }
+
+        return drop;
+    }
+
+    /// <summary>
+    /// Renumbers the kept surfaces after skipping <paramref name="drop"/> levels counted by <see cref="DropCount"/>, without copying pixels.
+    /// </summary>
+    internal DdsFile SliceMips(int drop)
+    {
+        if (drop == 0) return this;
+
+        var surfaces = new List<DdsSurface>(MipCount - drop);
+        for (int i = drop; i < MipCount; i++) surfaces.Add(Surfaces[i] with { Level = i - drop });
+
+        return WithData(Data, surfaces, drop);
+    }
+
+    /// <summary>
+    /// The same file over other bytes, with surfaces laid out in them (<see cref="DdsReader.ReadKept"/>) after any top levels skipped.
+    /// </summary>
+    internal DdsFile WithData(byte[] data, IReadOnlyList<DdsSurface> surfaces, int drop = 0) => new()
     {
         Data = data,
-        Width = Width,
-        Height = Height,
+        Width = Width >> drop,
+        Height = Height >> drop,
         Depth = Depth,
-        MipCount = MipCount,
+        MipCount = MipCount - drop,
         ImageCount = ImageCount,
         IsCubemap = IsCubemap,
         IsVolume = IsVolume,

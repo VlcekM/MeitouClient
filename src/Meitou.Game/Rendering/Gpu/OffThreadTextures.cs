@@ -17,7 +17,22 @@ sealed class OffThreadTextures : IDisposable
     /// <summary>
     /// The set being made (an entry null: not made there), or null.
     /// </summary>
-    Task<GpuTexture?[]>? _making;
+    Task<Allocation>? _making;
+
+    /// <summary>
+    /// A failed worker allocation keeps its reservation for the render-thread fallback until the owner takes or drops the set.
+    /// </summary>
+    readonly record struct Allocation(GpuTexture?[] Textures, VramGuard? Pending, long Bytes)
+    {
+        /// <summary>
+        /// Called once by the owner after the worker finishes.
+        /// </summary>
+        public GpuTexture?[] Claim()
+        {
+            Pending?.FinishUpload(Bytes);
+            return Textures;
+        }
+    }
 
     /// <summary>
     /// What <see cref="_making"/> makes.
@@ -27,7 +42,7 @@ sealed class OffThreadTextures : IDisposable
     /// <summary>
     /// Sets dropped while being made, freed by <see cref="Collect"/> once made.
     /// </summary>
-    readonly List<Task<GpuTexture?[]>> _dropped = [];
+    readonly List<Task<Allocation>> _dropped = [];
 
     /// <summary>
     /// Textures made on <paramref name="gpu"/>.
@@ -52,14 +67,15 @@ sealed class OffThreadTextures : IDisposable
     /// <summary>
     /// Starts making <paramref name="descs"/> for <paramref name="size"/>, dropping a set started before.
     /// </summary>
-    public void Start(int size, TextureDesc[] descs)
+    public void Start(int size, TextureDesc[] descs, VramGuard? guard, long bytes)
     {
         Drop();
         var gpu = _gpu;
         (_descs, Size) = (descs, size);
 
         // Urgent: a few allocations, which must not wait behind a burst of decodes while the owner is short.
-        _making = BackgroundWork.RunUrgent(() => MakeAll(gpu, descs));
+        guard?.TrackUpload(bytes);
+        _making = BackgroundWork.RunUrgent(() => MakeAll(gpu, descs, guard, bytes));
     }
 
     /// <summary>
@@ -68,7 +84,7 @@ sealed class OffThreadTextures : IDisposable
     /// </summary>
     public GpuTexture[] Take(IGpuCommandList cmd)
     {
-        var made = _making!.Result;
+        var made = _making!.Result.Claim();
         var descs = _descs;
         (_making, _descs, Size) = (null, [], 0);
         var textures = new GpuTexture[descs.Length];
@@ -106,7 +122,7 @@ sealed class OffThreadTextures : IDisposable
         {
             if (!_dropped[i].IsCompleted) continue;
 
-            Free(_dropped[i].Result);
+            Free(_dropped[i].Result.Claim());
             _dropped.RemoveAt(i);
         }
     }
@@ -117,7 +133,7 @@ sealed class OffThreadTextures : IDisposable
     public void Dispose()
     {
         Drop();
-        foreach (var t in _dropped) Free(t.Result);
+        foreach (var t in _dropped) Free(t.Result.Claim());
 
         _dropped.Clear();
     }
@@ -126,7 +142,7 @@ sealed class OffThreadTextures : IDisposable
     /// Makes <paramref name="descs"/> on <paramref name="gpu"/> off the render thread; an entry is null where that failed (the backend has no such
     /// path, or no memory now): <see cref="Take"/> then makes it on the render thread, which fails as a resize always did when it fails there too.
     /// </summary>
-    static GpuTexture?[] MakeAll(IGpuContext gpu, TextureDesc[] descs)
+    static Allocation MakeAll(IGpuContext gpu, TextureDesc[] descs, VramGuard? guard, long bytes)
     {
         var made = new GpuTexture?[descs.Length];
         for (int i = 0; i < descs.Length; i++)
@@ -141,7 +157,10 @@ sealed class OffThreadTextures : IDisposable
             }
         }
 
-        return made;
+        if (Array.IndexOf(made, null) >= 0) return new Allocation(made, guard, bytes);
+
+        guard?.FinishUpload(bytes);
+        return new Allocation(made, null, 0);
     }
 
     /// <summary>

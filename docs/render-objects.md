@@ -147,8 +147,15 @@ a texture is unloaded after 20 s unused. The mark is three quarters while `VramG
 Under pressure a texture unused for 2 s is unloaded too (`GuardIdleSeconds`). After a gap of over 1 s between two pumps (`HitchMs`: a hitch, a GC
 pause) the trim waits a second, so what is drawn is marked used again before anything is judged idle (#1439: frames of up to 2.4 s).
 
+**Observed** (`WorldTextureCache`, `VramGuard`): a worker reads headers first. The guard reserves the selected [DDS](formats/dds.md)
+mips or the generated RGBA8 chain across all sharing caches until allocation. The payload excludes driver padding. Arrival priority carries
+through to the decode. Reusing an image needs no reservation.
+
 Mip streaming holds back 1.5 levels by default, with a 512-texel minimum top side. On budgets up to 8 GiB or with the guard active, the margin is
-one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings in flight after 0.5 seconds and pauses refinements.
+one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings in flight after 0.5 seconds and pauses new sharpening allocations.
+**Observed** (`MipGovernor`): each cache first sharpens textures seen by GPU feedback or requested at full quality, largest mip deficit first.
+If the target cannot fit under the [guard](engine.md), it tries progressively smaller upgrades while still drawing the old image.
+
 **GPU mip feedback and the pre-warm cone**:
 - Coarsening drops top levels GPU-to-GPU (`IGpuCommandList.CopyTextureMips`, `WorldTextureCache.TryCoarsenGpu`), with a worker reload only
   when a texture can't be copied on the GPU.
@@ -168,7 +175,7 @@ one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings i
 - **Observed** (RTX 4090, 2560×1440, The Hub, Sho-Battai, Squin): 1.00 to 1.22 GB less video memory (27 to 29 %; 2.26 GB with an 8K terrain
   pack), no measurable GPU cost, pictures unchanged (mean difference ≤ 0.004/255). Metal has the same path, untested.
 
-Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256
+Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256 when the mip chain permits it
 (`WorldTextureCache.LeanSize`), when it fits into the free slots our blocks have for images of that size, or while the driver's figure less the
 room in those slots stays under 94.5% of the budget (`AllowsLean`; the room in the blocks of buffers and render targets does not count, no
 streamed texture goes there). It is refined once the pressure ends (when that is: [engine](engine.md)). Without it a building's part never counts as loaded, so the whole

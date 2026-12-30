@@ -14,6 +14,11 @@ sealed class MipGovernor(WorldTextureCache cache)
     int _requalifiedLevel = -1;
 
     /// <summary>
+    /// Finer images requested this pass, ordered by visibility and missing levels. The queue retains its storage between frames.
+    /// </summary>
+    readonly PriorityQueue<(WorldTexture Texture, int Target), (bool Offscreen, int Deficit, float Need, uint Number)> _refines = new();
+
+    /// <summary>
     /// Last <see cref="TextureFeedback.Generation"/> and <see cref="TextureFeedback.TrimGeneration"/> processed by <see cref="Rebalance"/>.
     /// </summary>
     int _seenFeedbackGen, _seenTrimGen;
@@ -123,7 +128,7 @@ sealed class MipGovernor(WorldTextureCache cache)
                 done = false;
                 continue;
             }
-            if (!cache.MayStart(t, sharper))
+            if (!cache.TryReplace(t, sharper))
             {
                 done = false;
                 if (sharper)
@@ -134,7 +139,6 @@ sealed class MipGovernor(WorldTextureCache cache)
                 continue;
             }
 
-            cache.Start(t, replacing: true);
             replacing++;
         }
         if (done) _requalifiedLevel = level;
@@ -167,6 +171,11 @@ sealed class MipGovernor(WorldTextureCache cache)
             RebalanceTexture(t, pass);
             t.FullQualityRequested = false;
         }
+
+        while (pass.Replacing + pass.Refused < MaxRefines && _refines.TryDequeue(out var next, out _))
+            Refine(next.Texture, next.Target, pass);
+
+        _refines.Clear();
 
         if (pass.InitialTrim && pass.GpuCoarsened < pass.GpuCoarsenLimit) _initialTrimPending = false;
         UnstreamedBytes = unstreamed;
@@ -223,7 +232,7 @@ sealed class MipGovernor(WorldTextureCache cache)
         public int Replacing;
 
         /// <summary>
-        /// Sharper images the guard refused in this pass: asking reads the file's size, so a pass asks for a few textures, not for all.
+        /// Sharper images the guard refused in this pass. Bound the number of reservation attempts per pass.
         /// </summary>
         public int Refused;
     }
@@ -250,47 +259,64 @@ sealed class MipGovernor(WorldTextureCache cache)
     /// </summary>
     void RebalanceTexture(WorldTexture t, Pass pass)
     {
-        if (t.Replacing || t.Pending is not null || t.KeepAllMips || t.CannotDrop || t.FileWidth == 0 || !float.IsFinite(t.Need) && !t.Lean)
+        if (t.Replacing || t.Pending is not null || t.KeepAllMips || t.CannotDrop || t.FileWidth == 0)
             return;
 
-        // A lean image whose need is unknown is refined to the quality's levels.
+        // Lean loads and intermediate images still need refinement after sharing or swapping, even without a CPU footprint.
+        if (!float.IsFinite(t.Need) && t.Dropped <= t.QualityDrop) return;
+
         int cpuTarget = Math.Max(float.IsFinite(t.Need) ? cache.Mips.Drop(t.FileWidth, t.FileHeight, t.Need) : 0, t.QualityDrop);
         bool useFeedback = !t.FullQualityRequested || pass.Pressure;
-        int target = useFeedback && pass.Feedback is { } fb ? FeedbackTarget(t, fb, cpuTarget) : cpuTarget;
+        bool visible = t.FullQualityRequested;
+        int target = useFeedback && pass.Feedback is { } fb ? FeedbackTarget(t, fb, cpuTarget, out visible) : cpuTarget;
+        if (t.Source?.Layout is { } dds) target = TextureQuality.StreamedDrop(dds, target);
 
         // Another cache holds the file at the target levels: taken (a coarser one after the same wait as a load), nothing loaded.
         bool ready = pass.InitialTrim || t.TooFineSince != 0 && pass.Now - t.TooFineSince >= pass.WaitMs;
-        if ((target < t.Dropped && !pass.Pressure || target > t.Dropped && ready)
+        if ((target < t.Dropped || target > t.Dropped && ready)
             && cache.Shared(t, t.Need, exact: true, targetDrop: target) is { } shared)
         {
             cache.Adopt(t, shared);
             return;
         }
 
-        if (target < t.Dropped) Refine(t, target, pass);
-        else if (target > t.Dropped) Coarsen(t, target, ready, pass);
-        else t.TooFineSince = 0;
-    }
-
-    /// <summary>
-    /// Starts a finer image of <paramref name="t"/> unless the guard's pressure or the replacement limit holds it back.
-    /// </summary>
-    void Refine(WorldTexture t, int target, Pass pass)
-    {
-        t.TooFineSince = 0;
-        if (pass.Pressure || pass.Replacing + pass.Refused >= MaxRefines || pass.Now < t.RefineAgainAt) return;
-        if (!cache.MayStart(t, sharper: true, targetDrop: target))
+        if (target > t.Dropped)
         {
-            pass.Refused++;
-            t.RefineAgainAt = pass.Now + RefusedWaitMs;
+            Coarsen(t, target, ready, pass);
             return;
         }
 
-        Refined++;
-        t.Refine = true;
-        Refining++;
-        cache.Start(t, replacing: true, targetDrop: target);
-        pass.Replacing++;
+        t.TooFineSince = 0;
+        if (target == t.Dropped || pass.Pressure || pass.Now < t.RefineAgainAt) return;
+
+        _refines.Enqueue((t, target), (!visible, target - t.Dropped, t.Need, t.Number));
+    }
+
+    /// <summary>
+    /// If the requested image cannot fit, try each intermediate level while keeping the old image until its replacement lands.
+    /// </summary>
+    void Refine(WorldTexture t, int target, Pass pass)
+    {
+        for (int drop = target; drop < t.Dropped; drop++)
+        {
+            if (drop != target && cache.Shared(t, t.Need, exact: true, targetDrop: drop) is { } shared)
+            {
+                cache.Adopt(t, shared);
+                return;
+            }
+
+            if (!cache.TryReplace(t, sharper: true, targetDrop: drop)) continue;
+
+            Refined++;
+            t.Refine = true;
+            Refining++;
+
+            pass.Replacing++;
+            return;
+        }
+
+        pass.Refused++;
+        t.RefineAgainAt = pass.Now + RefusedWaitMs;
     }
 
     /// <summary>
@@ -310,10 +336,9 @@ sealed class MipGovernor(WorldTextureCache cache)
         }
 
         if (pass.Replacing >= pass.Coarsens) return;
-        if (t.Pack is not null && !cache.MayStart(t, targetDrop: target)) return;
+        if (!cache.TryReplace(t, sharper: false, targetDrop: target)) return;
 
         Coarsened++;
-        cache.Start(t, replacing: true, targetDrop: target);
         pass.Replacing++;
     }
 
@@ -322,8 +347,9 @@ sealed class MipGovernor(WorldTextureCache cache)
     /// exact screen footprint with proactive refinement (<see cref="FeedbackRefineMargin"/>) and a hysteresis deadband; off-screen textures are
     /// capped at <see cref="MipStreaming.SpinSafeDrop"/> so an instant 180° camera whip never shows a low-res frame.
     /// </summary>
-    int FeedbackTarget(WorldTexture t, TextureFeedback fb, int cpuTarget)
+    int FeedbackTarget(WorldTexture t, TextureFeedback fb, int cpuTarget, out bool visible)
     {
+        visible = false;
         if ((t.HasA && t.IndexA >= TextureFeedback.Slots) || (t.HasB && t.IndexB >= TextureFeedback.Slots)) return cpuTarget;
 
         uint raw = 0;
@@ -333,6 +359,7 @@ sealed class MipGovernor(WorldTextureCache cache)
         int maxDrop = MaxDropTo(t.FileWidth, t.FileHeight, FeedbackMinSize);
         if (raw > 0 && t.Native is { } native)
         {
+            visible = true;
             double minUvLod = 1.0 - raw / 15.0;
             int curSize = Math.Max(native.Desc.Width, native.Desc.Height);
             double effLod = minUvLod + Math.Log2(Math.Max(curSize, 1)) + cache.Mips.Bias;

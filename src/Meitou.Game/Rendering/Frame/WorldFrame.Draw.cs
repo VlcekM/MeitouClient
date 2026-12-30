@@ -541,6 +541,7 @@ static partial class WorldFrame
         if (f.Gpu.Foliage is not { } foliage) return;
         foliage.LodPixelsPerRadian = f.Render.TerrainPixelScale;   // the generated mesh levels measure their deviation in rendered pixels
         foliage.GroundUnderEye = f.GroundUnderEye;
+        foliage.KeepGrassForSun = f.Gpu.Traced && f.Post.Options.TracedGrass;
         foliage.Update(f.Eye);
     }
 

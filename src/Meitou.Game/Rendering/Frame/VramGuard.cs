@@ -31,7 +31,7 @@ namespace Meitou.Game.Rendering.Frame;
 /// <item>At the default settings the use is a third of an 11 GB card's budget: the guard never leaves its idle state there
 /// (<see cref="RangeScale"/> 1 multiplies exactly, so pictures are unchanged).</item>
 /// </list>
-/// Render thread only (<see cref="Tick"/>, <see cref="Allows"/>); the properties may be read from the job threads.
+/// Render thread only except <see cref="FinishUpload"/>. Jobs may read the properties.
 /// </summary>
 public sealed class VramGuard
 {
@@ -93,6 +93,16 @@ public sealed class VramGuard
     /// after a jump, once after 129 s (the figure had settled at 89.9%).
     /// </summary>
     public const double SettledHigh = 0.88;
+
+    /// <summary>
+    /// Optional cache growth leaves three percent of the usable budget for sharpening textures already on screen before reaching SettledHigh.
+    /// </summary>
+    internal const double GrowthCeiling = 0.85;
+
+    /// <summary>
+    /// Time before a refused grass store or terrain layer array can retry after a transient spike, in milliseconds.
+    /// </summary>
+    internal const long GrowthRetryMs = 10_000;
 
     /// <summary>
     /// Steps down in a row that may leave the held use where they began (the evictions lag a cut by a couple of seconds) before the guard stops
@@ -194,9 +204,14 @@ public sealed class VramGuard
     double _pressureEnded;
 
     /// <summary>
-    /// The last sample's use and budget, and the bytes <see cref="Allows"/> granted since it.
+    /// Last sample's use and budget, and the bytes reserved since it including texture uploads still pending at that sample.
     /// </summary>
     long _used, _budget, _reserved;
+
+    /// <summary>
+    /// Granted image bytes across the streaming caches still awaiting allocation. Carried into the next sample exactly once.
+    /// </summary>
+    long _pendingUploads;
 
     /// <summary>
     /// The room free in the allocator's device-local blocks at the last sample (<see cref="Gpu.Core.GpuAllocator.Slack"/>; 0 without one).
@@ -366,13 +381,15 @@ public sealed class VramGuard
     }
 
     /// <summary>
-    /// Takes a sample now (forgetting what was reserved since the last), widens the budget's range seen, and moves the state.
+    /// Takes a sample now, keeping outstanding upload reservations, widens the budget's range seen, and moves the state.
     /// </summary>
     void Sample(double now)
     {
         _lastSample = now;
+        // Read pending first so an allocation finishing during the driver query cannot be absent from both figures.
+        _reserved = Interlocked.Read(ref _pendingUploads);
         var (u, b) = _sample();
-        (_used, _budget, _reserved) = ((long)u, Usable((long)b), 0);
+        (_used, _budget) = ((long)u, Usable((long)b));
         _slack = FreeInBlocks();
         var (room, least) = Allocator?.SlotRoom(WorldTextureCache.LeanBytes) ?? default;
         (_leanRoom, _leanFits) = ((long)room, (long)least);
@@ -412,15 +429,39 @@ public sealed class VramGuard
     /// <see cref="Allows(ulong)"/> with <paramref name="pending"/> bytes the caller knows are on their way but are not in the memory in use yet (they
     /// count against the room without being reserved again).
     /// </summary>
-    public bool Allows(ulong bytes, ulong pending) => Grants(bytes, pending, true);
+    public bool Allows(ulong bytes, ulong pending)
+    {
+        if (Fits(bytes, pending, Ceiling)) return true;
+
+        Refusals++;
+        if (!_pressure) Enter(_clock(), (double)(_used + _reserved + (long)pending + (long)bytes) / _budget);
+        return false;
+    }
+
+    /// <summary>
+    /// Checks the last sample without reserving memory. After a refusal retry only with enough room for both allocations during the copy.
+    /// </summary>
+    internal bool CanRetryGrowth(long retryAfter, long now, ulong bytes)
+    {
+        if (retryAfter == 0) return true;
+        if (now < retryAfter || Fraction >= Recover) return false;
+
+        return _budget <= 0 || bytes <= (GrowthCeiling - Fraction) * _budget;
+    }
 
     /// <summary>
     /// <see cref="Allows(ulong)"/> for an enlargement the caller does without when refused (a larger grass store, more terrain layer slots, the
-    /// material cache): what is drawn already fits, so a refusal declines the enlargement only and does not enter pressure. Observed (#1390,
+    /// material cache). These stop at <see cref="GrowthCeiling"/> and a refusal only declines the enlargement. Observed (#1390,
     /// 4K, Maximum textures, a 6.3 GB budget): the terrain layer slots' growth refused at 87.5% put the guard into pressure, and the ranges,
     /// x0.53 within 4 s, did not come back while watched; without it they stayed at x1 at 87 to 90%.
     /// </summary>
-    public bool AllowsGrowth(ulong bytes) => Grants(bytes, 0, false);
+    public bool AllowsGrowth(ulong bytes)
+    {
+        if (Fits(bytes, 0, GrowthCeiling)) return true;
+
+        Refusals++;
+        return false;
+    }
 
     /// <summary>
     /// Whether a sharper image of a texture that is already drawn may be loaded: with <paramref name="pending"/> (as in
@@ -431,17 +472,14 @@ public sealed class VramGuard
     public bool AllowsSharper(ulong bytes, ulong pending) => Fits(bytes, pending, SettledHigh);
 
     /// <summary>
-    /// Whether <paramref name="bytes"/> more (and <paramref name="pending"/> on their way) stay under <see cref="Ceiling"/>, reserving them if so;
-    /// a refusal is counted and, when <paramref name="pressing"/>, enters pressure.
+    /// Keeps an already granted upload in the reservation across samples until its allocation or cancellation.
     /// </summary>
-    bool Grants(ulong bytes, ulong pending, bool pressing)
-    {
-        if (Fits(bytes, pending, Ceiling)) return true;
+    internal void TrackUpload(long bytes) => Interlocked.Add(ref _pendingUploads, bytes);
 
-        Refusals++;
-        if (pressing && !_pressure) Enter(_clock(), (double)(_used + _reserved + (long)pending + (long)bytes) / _budget);
-        return false;
-    }
+    /// <summary>
+    /// The image will be in the next driver's sample or the request has been cancelled. Its grant expires at that sample.
+    /// </summary>
+    internal void FinishUpload(long bytes) => Interlocked.Add(ref _pendingUploads, -bytes);
 
     /// <summary>
     /// Whether <paramref name="bytes"/> more (and <paramref name="pending"/> on their way) stay under the fraction <paramref name="ceiling"/> of the
@@ -472,7 +510,10 @@ public sealed class VramGuard
         if (_budget <= 0) return true;
 
         long wanted = _reserved + (long)pending + (long)bytes;
-        if (wanted > _leanFits && _used - _leanRoom + wanted > PriorityCeiling * _budget) return false;
+
+        // A source with no usable mip tail can exceed the largest slot surveyed by Sample.
+        long room = bytes <= WorldTextureCache.LeanBytes ? _leanRoom : 0;
+        if ((room == 0 || wanted > _leanFits) && _used - room + wanted > PriorityCeiling * _budget) return false;
 
         _reserved += (long)bytes;
         LeanGrants++;

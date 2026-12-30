@@ -63,10 +63,26 @@ out of the ground together.
 Worker-built 576-unit pages (8x8 per zone) use placement density and terrain rules from research. A page's blades are generated into pooled arrays
 (`FoliageGrassField.RentBladesWithPrefixes`) that go back once its last upload step has run: fresh arrays per page were ~4 GB in 50 s of flight
 (**Observed**, allocation trace).
-Near pages draw blades. The shared grass store starts at 16 MiB of blades and 8192 slots (`GrassArenaBytes`, `GrassSlotCapacity`) and
-doubles as pages need room, keeping them (`FoliageGrassGpu.TakeOver`, below), up to its cap: 64 MiB and 32768 slots at the default distance,
-scaling with distance squared and the kept area count, up to eight times that and 8% of the device budget (**Observed** RTX 4090, 2560×1440,
-a town and desert: 18 to 20 MB). Lower settings, fewer kept areas or 30 s under half full shrink the store. Under pressure it uses the eye's effective range and prioritizes the eye's pages. A resize keeps the pages: the new store takes the old one's blade ranges and slots where they are (`FoliageGrassGpu.TakeOver` copies the arena, the slot table and the prefixes on the GPU before the frame's work, and ranges and slots the old store frees afterwards go to the new one). A shrink waits until every range and slot in use lies below the smaller store; under memory pressure one that does not fit drops the pages, which are made again nearest first. Dropping them on every resize made all the grass vanish and grow back whenever a kept place came or went, the store stepping one kept place at a time (**Observed**, a play log: 11 resizes between 128 and 512 MB in one session). A page that finds the store full keeps its blades and waits; the nearest waiting ones go first, and up to 16 farther pages a frame give way to them, so the store holds the grass nearest the eye (**Observed**, a test scene, x 2: 73,000 pages waiting with nearer ones behind far ones). With 64 of the eye's pages waiting, only pages nearer than the farthest of the 16 nearest waiting are made, and the loading screen stops waiting for grass. **Observed** (a second scene, x 2 in the 160 MB
+**Observed** (`FoliageGrassStore`, `FoliageGrassGpu`, `FoliageGrassShaders`): pages generate at density 2 so the sequence and the packing
+bounds stay fixed. Only the selected density's leading blades are uploaded (8 bytes each), halved for distant pages where the cull already
+draws at most half (see **Far grass thinning**). The 65 checkpoints stay on the CPU. The Vulkan
+cull gets one count per slot, refreshed together on a density change. A decrease draws the shorter prefix immediately. For increases all
+draws and traced shadows keep using the resident prefix while replacement pages stream nearest first. Each frame advances at least one upload step
+even if the walk consumed the budget. The loading screen waits for grass jobs and uploads only inside the default reach. Metal uses
+the same prefix on its CPU draw path.
+
+The arena starts at 16 MiB and 8192 slots. At density 2 its cap is 64 MiB at the default distance, scaling with distance squared and kept
+area count up to 512 MiB. Lower density scales this cap in 16 MiB steps, preserving slots for sparse pages. Growth doubles on demand within
+8% of the device budget including the tables. **Verified** (paired Vulkan VRAM dumps, vanilla noon duel, 1280×720, camera at 71808, −21493,
+yaw 56°, pitch 22°, zoom 175, distance 80, density 1): 256 MiB of blades, 10 MiB of slots and 1 MiB of counts, down from 512, 10 and 65 MiB
+respectively. **Observed** (same camera, paired captures): grass coverage followed density 1 → 0.1 → 2 → 1.
+Pressure reduces capacity above the default range via `VramGuard.Yielder` and ignores kept areas. Otherwise a smaller cap or room to halve
+the store must persist for 30 s. A resize allows for the old and new stores overlapping.
+Refused growth waits at least 10 s and retries below the guard's recovery mark once the replacement fits.
+`TakeOver` copies the arena, slots and counts on the GPU. A shrink leaves every live range and slot in place, waiting for the tail to clear.
+Dropping all pages made grass disappear whenever a kept place came or went (**Observed**, 11 resizes in one play session).
+
+A page that finds the store full keeps its blades and waits; the nearest waiting ones go first, and up to 16 farther pages a frame give way to them, so the store holds the grass nearest the eye (**Observed**, a test scene, x 2: 73,000 pages waiting with nearer ones behind far ones). With 64 of the eye's pages waiting, only pages nearer than the farthest of the 16 nearest waiting are made, and the loading screen stops waiting for grass. **Observed** (a second scene, x 2 in the 160 MB
 store): retrying every waiting page each frame cost 15.8 ms of the render thread (trace: `BufferArena.Allocate` and the release of the
 partial allocation), and the pages past the store were never drawn. Pages round kept points ([render-objects.md](render-objects.md#kept-points))
 rank after the eye's; while an eye page waits for room the kept pages queue nothing and the one farthest from its point is freed each frame
@@ -86,6 +102,9 @@ The traced sun builds pages near the eye into structures from the arena: [Traced
 **Traced grass memory** (`TracedGrass`, 2 GB, 8 % of the device budget): at the limit a patch nearer the eye takes the place of the farthest structure not asked for this frame (`MakeRoom`); refused instead, dense grass (Gut: 140 structures, 461 MB) left the patches walked up to without shadows until the ones left behind aged out (600 frames), **Observed** in play as flat chunks near the camera.
 
 **Far grass thinning** (the grass cull and `GrassVertex`; engine choice): every blade draws within its layer's range at the original's longest grass range (the layer's range x 3, the options slider's end, [settings](formats/settings.md)), as the original draws every blade in its range. A page past it draws that distance / d of its blades (the first of its density order, one in eight at least) and each blade is drawn as many times as wide (by its own distance, eight times at most), so the cover stays. The draws without the GPU cull draw every blade. A fixed 1500 units thinned the grass under a gameplay camera (the character about 1650 units off): **Observed** (Howler maze at 09:36, the load camera, three sessions of the original with KenshiNative against Meitou, the share of pixels that are grass by screen band from the horizon down): original 0.76-0.77, 0.82-0.84, 0.42-0.47; 1500 units 0.73, 0.77, 0.37; every blade 0.75, 0.82, 0.42. The traced grass structures keep every blade.
+With the GPU cull and no traced grass for the sun, new pages beyond twice the longest dense range and clear of local light rays
+keep half the selected prefix, rounded up. Two pages of travel give replacements a head start as the eye approaches.
+The cull clamps to the resident count after thinning.
 
 **Grass under the upscalers**: grass sprites take the temporal upscalers' LOD bias as every texture does (log2(render / display) - 1, `PostProcess`). Without it they were sampled 1.6 levels coarser at render scale 0.67: the 1024-texel twig sprite (`GrassSpikey01_REDDER_DIF`) drew from its 8- and 16-texel levels, which `Far grass cover` keeps opaque, so the main menu's grass was solid dark blobs (**Observed**, no mods, DLSS at 0.67, bias 0 / -0.58 / -1.58 / -2.5 pairs: twigs from -1.58). Gut with the bias, mid-rotation at an uncapped frame rate: coverage and the moving grass as without it (**Observed**); at 20 to 45 ms a frame TAA and DLSS smeared Gut's moving strands into a grey veil (**Observed** before this change).
 

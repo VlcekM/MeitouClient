@@ -83,7 +83,7 @@ public static class DdsReader
     /// <summary>
     /// Reads a DDS file from an open handle keeping only what <paramref name="keep"/> chooses. The headers are read first (<paramref name="whole"/>:
     /// every surface laid out, no data), <paramref name="keep"/> returns the file as it is to be held (its top mips dropped by
-    /// <see cref="TextureQuality.DropTopMips"/>, the surfaces re-sliced), and only the bytes from its first surface on are read. A dropped top level
+    /// <see cref="DdsFile.DropMips"/>, the surfaces re-sliced), and only the bytes from its first surface on are read. A dropped top level
     /// is three quarters of a mip chain's bytes, which were read, held and thrown away with the file. The result's <see cref="DdsFile.Data"/> starts
     /// at its first surface (the offsets are rebased); when <paramref name="keep"/> returns <paramref name="whole"/> itself (nothing dropped) the
     /// result is the whole file, as <see cref="Read"/> returns it, and <paramref name="whole"/> is that file. With <paramref name="pool"/> the

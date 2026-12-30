@@ -117,39 +117,32 @@ public static class TextureQuality
     /// texture (FourCC <c>DXT*</c>; <c>DX10</c> headers, ATI1/ATI2, uncompressed, cube maps and volumes are left alone). It stops early
     /// when, before a drop, fewer than 2 mips remain or a side is already below 5. The surfaces are re-sliced, not copied.
     /// </summary>
-    public static DdsFile DropTopMips(DdsFile dds, int levels)
+    public static DdsFile DropTopMips(DdsFile dds, int levels) => AppliesTo(dds) ? StreamedMips(dds, levels) : dds;
+
+    /// <summary>
+    /// Whether the original game's texture quality setting applies to this file.
+    /// </summary>
+    public static bool AppliesTo(DdsFile dds) => dds.IsSingleImage2D && dds.DxgiFormat is null
+        && dds.FourCc?.StartsWith("DXT", StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// Whether mip streaming can replace this image with a smaller one and later restore its original top level.
+    /// </summary>
+    public static bool CanStream(DdsFile dds) => StreamedDrop(dds, 1) != 0;
+
+    /// <summary>
+    /// The actual top levels skipped for a streaming request. Keep the game's DXT limit. For other formats only stream complete chains,
+    /// since the GPU generates all lower levels of an incomplete chain from its top image.
+    /// </summary>
+    public static int StreamedDrop(DdsFile dds, int levels)
     {
-        if (levels <= 0 || dds.FourCc is not { } fourCc || !fourCc.StartsWith("DXT", StringComparison.Ordinal) || dds.DxgiFormat is not null
-            || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1 || dds.Surfaces.Count < dds.MipCount) return dds;
-        int drop = 0, w = dds.Width, h = dds.Height, mips = dds.MipCount;
-        while (drop < levels && mips >= 2 && w >= 5 && h >= 5)
-        {
-            drop++;
-            mips--;
-            w = Math.Max(w / 2, 1);
-            h = Math.Max(h / 2, 1);
-        }
-        if (drop == 0) return dds;
-        var surfaces = new List<DdsSurface>(mips);
-        for (int i = drop; i < dds.MipCount; i++)
-            surfaces.Add(dds.Surfaces[i] with { Level = i - drop });
-        return new DdsFile
-        {
-            Data = dds.Data,
-            Width = w,
-            Height = h,
-            Depth = 1,
-            MipCount = mips,
-            ImageCount = 1,
-            IsCubemap = false,
-            IsVolume = false,
-            Format = dds.Format,
-            FourCc = dds.FourCc,
-            DxgiFormat = null,
-            Masks = dds.Masks,
-            HeaderFlags = dds.HeaderFlags,
-            HeaderSize = dds.HeaderSize,
-            Surfaces = surfaces,
-        };
+        if (AppliesTo(dds)) return dds.DropCount(levels, 5);
+
+        return dds.HasFullMipChain ? dds.DropCount(levels, 2) : 0;
     }
+
+    /// <summary>
+    /// The image with the requested levels skipped. Callers include the quality setting only where <see cref="AppliesTo"/> allows it.
+    /// </summary>
+    public static DdsFile StreamedMips(DdsFile dds, int levels) => dds.SliceMips(StreamedDrop(dds, levels));
 }

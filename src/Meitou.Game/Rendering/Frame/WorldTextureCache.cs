@@ -94,9 +94,14 @@ public sealed class WorldTexture
     internal PbrTexturePack? Pack;
 
     /// <summary>
-    /// The first job for a generated mask reads its headers, before asking the guard for the measured image.
+    /// The source header, retained without pixels for every subsequent reservation.
     /// </summary>
-    internal bool NeedsPackHeaders => Pack is null && PbrTexturePack.IsPackKey(Path);
+    internal TextureSource? Source;
+
+    /// <summary>
+    /// The first job reads only headers, before asking the guard for the measured image.
+    /// </summary>
+    internal bool NeedsHeaders => Pack is null && Source is null;
 
     /// <summary>
     /// When something last read <see cref="Key"/>, <see cref="Environment.TickCount64"/>.
@@ -109,9 +114,19 @@ public sealed class WorldTexture
     internal long Bytes;
 
     /// <summary>
-    /// Bytes reserved while the texture loads (<see cref="WorldTextureCache.MayStart"/>), 0 when not counted.
+    /// Bytes reserved while the texture loads, 0 when not counted.
     /// </summary>
     internal long InFlight;
+
+    /// <summary>
+    /// The first request had arrival priority. Its pixel job needs the same priority when the header reaches the render thread.
+    /// </summary>
+    internal bool UrgentHeader;
+
+    /// <summary>
+    /// The guard that granted the image reservation, even if the owner switches guards during a decode.
+    /// </summary>
+    internal VramGuard? UploadGuard;
 
     /// <summary>
     /// The texture was resident once (a later load is a reload).
@@ -157,7 +172,7 @@ public sealed class WorldTexture
     internal long RefineAgainAt;
 
     /// <summary>
-    /// The file could not be loaded with the asked number of dropped levels (a format that keeps its top mips): do not ask again.
+    /// The source cannot supply a smaller image, regardless of quality or distance.
     /// </summary>
     internal bool CannotDrop;
 
@@ -165,12 +180,6 @@ public sealed class WorldTexture
     /// The replacement being loaded is a finer image (something came near): counted in <see cref="WorldTextureCache.Refining"/>.
     /// </summary>
     internal bool Refine;
-
-    /// <summary>
-    /// The image was loaded lean (<see cref="WorldTextureCache.LeanSize"/>) under the guard's pressure: <see cref="WorldTextureCache.Rebalance"/>
-    /// refines it once the pressure ends, whether or not its need is known.
-    /// </summary>
-    internal bool Lean;
 
     /// <summary>
     /// The smallest <see cref="Need"/> offered since the last <see cref="WorldTextureCache.CommitNeeds"/>.
@@ -583,7 +592,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
 
     /// <summary>
     /// The memory-pressure guard (<see cref="VramGuard"/>): while it is under pressure no texture is refined and a texture something draws loads lean
-    /// (at most <see cref="LeanSize"/>, refined when the pressure ends), and textures idle for <see cref="GuardIdleSeconds"/> are evicted, least
+    /// (aiming for <see cref="LeanSize"/> when mips allow it), and textures idle for <see cref="GuardIdleSeconds"/> are evicted, least
     /// recently used first, whatever the high-water mark.
     /// </summary>
     public VramGuard? Guard { get; set; }
@@ -604,7 +613,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     public const int LeanSize = 256;
 
     /// <summary>
-    /// What a lean load is counted as before its file is read (a 256² RGBA8 image with its levels).
+    /// Largest allocator slot surveyed for a lean load (fits a 256² RGBA8 image with its levels).
     /// </summary>
     internal const long LeanBytes = 512 << 10;
 
@@ -674,11 +683,6 @@ public sealed unsafe class WorldTextureCache : IDisposable
     #region Lookup
 
     /// <summary>
-    /// The bytes counted as in flight across the loading textures (<see cref="WorldTexture.InFlight"/>), for the guard's room.
-    /// </summary>
-    long _inFlight;
-
-    /// <summary>
     /// The texture <paramref name="name"/> (with a border when <paramref name="border"/>), one per name; null for no name.
     /// </summary>
     /// <param name="deferred">The texture is not loaded now: it stays <see cref="WorldTexture.Residency.Unloaded"/> until something reads its
@@ -716,14 +720,9 @@ public sealed unsafe class WorldTextureCache : IDisposable
             return t;
         }
 
-        // loaded when its key is read (and the guard lets it)
-        if (deferred || !MayStart(t, out bool lean))
-        {
-            t.State = WorldTexture.Residency.Unloaded;
-            return t;
-        }
+        t.State = WorldTexture.Residency.Unloaded;
+        if (!deferred) Reload(t);
 
-        Start(t, lean: lean);
         return t;
     }
 
@@ -768,61 +767,38 @@ public sealed unsafe class WorldTextureCache : IDisposable
     }
 
     /// <summary>
-    /// Whether another image fits the room left under the guard, using the requested mip chain for a generated mask.
+    /// Reserves the exact mip payload. On a first load a smaller image may fit even under pressure.
     /// </summary>
-    internal bool MayStart(WorldTexture t, bool sharper = false, int targetDrop = -1) =>
-        MayStart(t, out _, wanted: false, sharper, targetDrop);
-
-    /// <summary>
-    /// An image something reads now can still load <paramref name="lean"/> if the guard refuses its requested levels
-    /// (top side at most <see cref="LeanSize"/>) while that fits under the guard's <see cref="VramGuard.AllowsLean"/>, so what is drawn is never left
-    /// without one.
-    /// </summary>
-    bool MayStart(WorldTexture t, out bool lean, bool wanted = true, bool sharper = false, int targetDrop = -1)
+    bool Reserve(WorldTexture t, ref MipRequest request, bool first, bool sharper)
     {
-        lean = false;
-        if (Guard is not { } guard) return true;
+        if (t.NeedsHeaders || Guard is not { } guard) return true;
 
-        // A separate-map set first reads only headers. Its second trip here reserves the image before decoding any pixels.
-        if (t.NeedsPackHeaders) return true;
-
-        if (guard.Streaming)
+        long bytes = EstimateBytes(t, request);
+        bool fits = guard.Streaming && (sharper ? guard.AllowsSharper((ulong)bytes, 0) : guard.Allows((ulong)bytes));
+        if (!fits)
         {
-            long bytes = EstimateBytes(t, targetDrop);
+            if (!first || t.KeepAllMips) return false;
 
-            // What is loading is not in the guard's sample yet (the image is made when its decode lands): it counts against the room too.
-            if (sharper ? guard.AllowsSharper((ulong)bytes, (ulong)_inFlight) : guard.Allows((ulong)bytes, (ulong)_inFlight))
-            {
-                (t.InFlight, _inFlight) = (bytes, _inFlight + bytes);
-                return true;
-            }
+            request = request with { LeanSize = LeanSize };
+            bytes = EstimateBytes(t, request);
+            if (!guard.AllowsLean((ulong)bytes, 0)) return false;
         }
-        if (!wanted || t.KeepAllMips || !guard.AllowsLean((ulong)LeanBytes, (ulong)_inFlight)) return false;
-        (t.InFlight, _inFlight, lean) = (LeanBytes, _inFlight + LeanBytes, true);
+
+        guard.TrackUpload(bytes);
+        (t.UploadGuard, t.InFlight) = (guard, bytes);
         return true;
     }
 
     /// <summary>
-    /// A generated ORM uses RGBA8 even for a single BC4 or PNG source. Its allocation includes every level down to 1x1.
+    /// Exact mip payload before driver alignment. Separate maps generate RGBA8, even from a single BC4 or PNG source.
     /// </summary>
-    long EstimateBytes(WorldTexture t, int targetDrop)
+    static long EstimateBytes(WorldTexture t, MipRequest request)
     {
-        if (t.Pack is { } pack)
-        {
-            int quality = QualityDrop(t, TextureQuality.LevelOf(Category));
-            int drop = Request(t, quality, false, targetDrop).Drop(pack.Width, pack.Height);
-            var (width, height) = pack.SizeAt(drop);
-            return ChainBytes(InternalFormat.Rgba8, width, height, FullChain(width, height));
-        }
+        if (t.Pack is not { } pack) return request.ImageBytes(t.Source!);
 
-        try
-        {
-            return new FileInfo(t.Path!).Length;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return 4 << 20;
-        }
+        int drop = request.Drop(pack.Width, pack.Height);
+        var (width, height) = pack.SizeAt(drop);
+        return ChainBytes(InternalFormat.Rgba8, width, height, FullChain(width, height));
     }
 
     /// <summary>
@@ -885,45 +861,51 @@ public sealed unsafe class WorldTextureCache : IDisposable
             return Math.Min(TextureQuality.LevelsToDrop("orm.dds", "General", level), levels - 1);
         }
 
-        if (t.NeedsPackHeaders) return 0;
-        return TextureQuality.LevelsToDrop(Path.GetFileName(t.Path!), _assets.Configured.GroupOfFile(t.Path!), level);
+        if (level <= 0 || t.Source?.Layout is not { } layout || !TextureQuality.AppliesTo(layout)) return 0;
+
+        int drop = TextureQuality.LevelsToDrop(Path.GetFileName(t.Path!), _assets.Configured.GroupOfFile(t.Path!), level);
+        return TextureQuality.StreamedDrop(layout, drop);
     }
 
     /// <summary>
-    /// Captures the same texture quality and camera inputs for the VRAM reservation and the worker.
+    /// Captures the level selection once for both the reservation and the worker.
     /// </summary>
-    MipRequest Request(WorldTexture t, int quality, bool lean, int targetDrop) =>
+    MipRequest Request(WorldTexture t, int quality, int targetDrop) =>
         new(quality, t.KeepAllMips ? float.PositiveInfinity : t.Need, Mips.Enabled, Mips.PixelsPerDistance, Mips.Bias, Mips.Extra,
-            lean ? LeanSize : 0, Mips.Compact, targetDrop);
+            0, Mips.Compact, targetDrop);
 
     /// <summary>
-    /// Starts loading <paramref name="t"/>: adopts a shared image of the same file when one fits, else decodes it on a streaming thread (<paramref
-    /// name="replacing"/>: as a replacement while the old image is drawn; <paramref name="lean"/>: at most <see cref="LeanSize"/>).
+    /// Starts replacing a resident image, keeping its current levels until the new ones land.
     /// </summary>
-    internal void Start(WorldTexture t, bool replacing = false, bool lean = false, int targetDrop = -1)
+    internal bool TryReplace(WorldTexture t, bool sharper, int targetDrop = -1)
     {
-        t.QualityLevel = TextureQuality.LevelOf(Category);
-        t.QualityDrop = QualityDrop(t, t.QualityLevel);
-        var request = Request(t, t.QualityDrop, lean, targetDrop);
-        t.Lean = false;   // an image taken from another cache is not lean
-        if (!t.NeedsPackHeaders && !replacing && Shared(t, request.Need, exact: false, targetDrop) is { } shared)
-        {
-            Adopt(t, shared);
-            return;
-        }
+        int level = TextureQuality.LevelOf(Category);
+        int quality = level == t.QualityLevel ? t.QualityDrop : QualityDrop(t, level);
+        var request = Request(t, quality, targetDrop);
+        if (!Reserve(t, ref request, first: false, sharper)) return false;
 
-        t.Lean = lean;
-        if (replacing) t.Replacing = true;
-        else t.State = WorldTexture.Residency.Loading;
+        (t.QualityLevel, t.QualityDrop, t.Replacing) = (level, request.Quality, true);
+        Start(t, request);
+        return true;
+    }
+
+    /// <summary>
+    /// Schedules a header read or the measured decode, preserving arrival priority across both jobs.
+    /// </summary>
+    void Start(WorldTexture t, MipRequest request)
+    {
+        bool urgent = Urgent || t.UrgentHeader;
+        t.UrgentHeader = urgent && t.NeedsHeaders;
+        if (!t.Replacing) t.State = WorldTexture.Residency.Loading;
 
         TextureData? LoadTexture() => Decode(t, request);
 
-        t.Pending = Urgent ? BackgroundWork.RunUrgent(LoadTexture) : BackgroundWork.Run(LoadTexture);
+        t.Pending = urgent ? BackgroundWork.RunUrgent(LoadTexture) : BackgroundWork.Run(LoadTexture);
         _pending.Add(t);
     }
 
     /// <summary>
-    /// Measures separate maps or decodes the chosen levels. A missing or malformed source leaves the texture unavailable.
+    /// Measures the source or decodes the chosen levels. A missing or malformed source leaves the texture unavailable.
     /// </summary>
     TextureData? Decode(WorldTexture t, MipRequest request)
     {
@@ -931,11 +913,16 @@ public sealed unsafe class WorldTextureCache : IDisposable
         TextureData data;
         try
         {
-            if (t.NeedsPackHeaders) return new TextureData(null, null) { PreparedPack = new PbrTexturePack(path) };
+            if (t.NeedsHeaders)
+            {
+                return PbrTexturePack.IsPackKey(path)
+                    ? new TextureData(null, null) { PreparedPack = new PbrTexturePack(path) }
+                    : new TextureData(null, null) { PreparedSource = TextureSource.Read(path) };
+            }
 
             data = t.Pack is { } pack
                 ? pack.LoadOrm(request.Drop(pack.Width, pack.Height))
-                : Load(path, request, t.Cut);
+                : Load(t.Source!, request, t.Cut);
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException
             or InvalidDataException or UnauthorizedAccessException or OverflowException)
@@ -948,6 +935,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         try
         {
             data.Image = _gpu.CreateTextureOffThread(DescOf(path, data));
+            if (data.Image is not null) Landed(t);
         }
         catch (VulkanException)
         {
@@ -986,10 +974,10 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// <summary>
     /// <paramref name="t"/> draws the shared image <paramref name="e"/> (in place of the one it has, if any): resident at once, nothing loaded.
     /// </summary>
-    internal void Adopt(WorldTexture t, TextureShare.Image e, bool replaced = false)
+    internal void Adopt(WorldTexture t, TextureShare.Image e)
     {
         e.Refs++;
-        BeginSwap(t, e.Dropped, e.Droppable, e.FileWidth, e.FileHeight, replaced);
+        BeginSwap(t, e.Dropped, e.Droppable, e.FileWidth, e.FileHeight);
         (t.Native, t.Shared, t.ViewLevels, t.ViewSwizzle, t.Swizzled) = (e.Texture, e, e.ViewLevels, e.ViewSwizzle, e.Swizzled);
         Resident(t, e.Bytes);
         Shares++;
@@ -1021,7 +1009,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         if (Share?.Of(ShareKey(t)).FirstOrDefault(o => o != t.Shared && o.QualityLevel == t.QualityLevel
             && o.Dropped == targetDropped && o.ViewLevels == viewLevels) is { } existing)
         {
-            Adopt(t, existing, replaced: true);
+            Adopt(t, existing);
             return true;
         }
 
@@ -1039,7 +1027,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         }
 
         long bytes = ChainBytes(dstDesc.Format, newW, newH, newLevels);
-        BeginSwap(t, targetDropped, droppable: true, t.FileWidth, t.FileHeight, replaced: true);
+        BeginSwap(t, targetDropped, droppable: true, t.FileWidth, t.FileHeight);
         if (Share is not null)
         {
             t.Shared = new TextureShare.Image
@@ -1091,14 +1079,14 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// </summary>
     void Publish(WorldTexture t, GpuTexture texture, TextureData data, int viewLevels, GpuSwizzle swizzle, long bytes)
     {
-        if (Share?.Of(t.Path!).FirstOrDefault(o => o != t.Shared && o.QualityLevel == t.QualityLevel
+        if (Share?.Of(ShareKey(t)).FirstOrDefault(o => o != t.Shared && o.QualityLevel == t.QualityLevel
             && o.Dropped == data.Dropped && o.ViewLevels == viewLevels) is { } same)
         {
             texture.Dispose();
-            Adopt(t, same, replaced: t.Replacing);
+            Adopt(t, same);
             return;
         }
-        BeginSwap(t, data.Dropped, data.Droppable, data.FileWidth, data.FileHeight, replaced: t.Replacing);
+        BeginSwap(t, data.Dropped, data.Droppable, data.FileWidth, data.FileHeight);
         if (Share is not null)
         {
             t.Shared = new TextureShare.Image
@@ -1127,9 +1115,30 @@ public sealed unsafe class WorldTextureCache : IDisposable
     internal void Reload(WorldTexture t)
     {
         if (t.State != WorldTexture.Residency.Unloaded) return;
-        if (!MayStart(t, out bool lean)) return;
+
+        int level = TextureQuality.LevelOf(Category);
+        if (!t.NeedsHeaders && level != t.QualityLevel)
+        {
+            t.QualityLevel = level;
+            t.QualityDrop = QualityDrop(t, level);
+        }
+
+        var request = Request(t, t.QualityDrop, -1);
+
+        // A shared image costs no allocation, even when the guard has paused new uploads.
+        if (!t.NeedsHeaders && Shared(t, request.Need, exact: false) is { } shared)
+        {
+            if (t.EverResident) Reloads++;
+
+            t.UrgentHeader = false;
+            Adopt(t, shared);
+            return;
+        }
+
+        if (!Reserve(t, ref request, first: true, sharper: false)) return;
         if (t.EverResident) Reloads++;
-        Start(t, lean: lean);
+
+        Start(t, request);
     }
 
     /// <summary>
@@ -1169,8 +1178,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
                 if (wait || _pending[i].Pending!.IsCompleted) found = i;
             if (found < 0 || (!wait && (started >= max || watch.Elapsed.TotalMilliseconds >= budgetMs))) break;
 
-            FinishPending(found);
-            started++;
+            if (FinishPending(found)) started++;
         }
         if (!wait)
         {
@@ -1186,27 +1194,28 @@ public sealed unsafe class WorldTextureCache : IDisposable
     }
 
     /// <summary>
-    /// A header result can now ask the guard for the measured allocation. A completed decode is uploaded, or its failure recorded.
+    /// Only a completed decode counts against the upload limit. Header results still count against the time budget.
     /// </summary>
-    void FinishPending(int index)
+    bool FinishPending(int index)
     {
         var t = _pending[index];
         var data = t.Pending!.Result;
         t.Pending = null;
         _pending.RemoveAt(index);
 
-        if (data?.PreparedPack is { } pack)
+        if (data is { PreparedPack: not null } or { PreparedSource: not null })
         {
-            t.Pack = pack;
+            t.Pack = data.PreparedPack;
+            t.Source = data.PreparedSource;
             t.State = WorldTexture.Residency.Unloaded;
             Reload(t);
-            return;
+            return false;
         }
 
         if (data is not null)
         {
             QueueUpload(t, data);
-            return;
+            return true;
         }
 
         if (t.Replacing)
@@ -1224,6 +1233,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         else t.State = WorldTexture.Residency.Missing;
 
         Landed(t);
+        return false;
     }
 
     /// <summary>
@@ -1337,9 +1347,27 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// <summary>
     /// Inputs held fixed while a texture loads. The same calculation selects stored DDS levels and the top level of a generated ORM.
     /// </summary>
-    readonly record struct MipRequest(int Quality, float Need, bool Streaming, float PerDistance, float Bias, int Extra, int LeanSize,
+    internal readonly record struct MipRequest(int Quality, float Need, bool Streaming, float PerDistance, float Bias, int Extra, int LeanSize,
         bool Compact, int Target)
     {
+        /// <summary>
+        /// The slider affects legacy DXT files only. Feedback and pressure can also select levels from modern DDS chains.
+        /// </summary>
+        public int Drop(DdsFile dds) => (TextureQuality.AppliesTo(dds) ? this : this with { Quality = 0 }).Drop(dds.Width, dds.Height);
+
+        /// <summary>
+        /// Payload of the selected levels, including generated mips when the source needs decoding into RGBA8.
+        /// </summary>
+        public long ImageBytes(TextureSource source)
+        {
+            var layout = source.Layout;
+            int drop = layout is null ? 0 : TextureQuality.StreamedDrop(layout, Drop(layout));
+            int width = Math.Max(1, source.Width >> drop), height = Math.Max(1, source.Height >> drop);
+            var format = layout is not null && CanUploadCompressed(layout) ? FormatOf(layout.Format) : InternalFormat.Rgba8;
+
+            return ChainBytes(format, width, height, FullChain(width, height));
+        }
+
         /// <summary>
         /// The number of top levels to skip for the quality setting, camera footprint and memory pressure.
         /// </summary>
@@ -1352,31 +1380,31 @@ public sealed unsafe class WorldTextureCache : IDisposable
     }
 
     /// <summary>
-    /// Reads and decodes the file at <paramref name="path"/>: DDS textures in BC1, BC2, BC3, BC4 or BC5 with a full mip chain go to the GPU as they
-    /// are stored (BC4 through a swizzle that shows it as grey; BC5 with red into alpha and <c>Swizzled</c> set so normal decoding rebuilds Z instead
-    /// of reading a zero blue channel as -1); the rest is decoded to RGBA8 on the CPU.
+    /// Uploads complete BC1-BC5 and BC7 chains as stored. Other images are decoded to RGBA8 on the CPU.
     /// </summary>
-    static TextureData Load(string path, MipRequest request, float cut)
+    static TextureData Load(TextureSource source, MipRequest request, float cut)
     {
-        string resolved = Content.GameFiles.Resolve(path);
-        using var file = File.OpenHandle(resolved, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
-        Span<byte> magic = stackalloc byte[4];
-        if (RandomAccess.Read(file, magic, 0) != 4 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
+        string path = source.Path;
+        if (source.Layout is null)
         {
-            var rgba = new LoadedTexture([TextureLoader.LoadImageFile(resolved)], null);
+            var rgba = new LoadedTexture([TextureLoader.LoadImageFile(path)], null);
             return new TextureData(rgba, null, Swizzled: TextureData.ComputeSwizzled(rgba));
         }
 
-        // The game drops top mips for quality (docs/formats/settings.md). Streaming can drop more. Reading only the kept mips skips
-        // three quarters of the file per dropped level (docs/renderer-native.md 8.14). Pooled bytes return here or after the last stored upload.
-        DdsFile Keep(DdsFile whole) => TextureQuality.DropTopMips(whole, request.Drop(whole.Width, whole.Height));
+        using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+
+        // The game drops DXT mips for quality (docs/formats/settings.md). Streaming also trims complete chains in other formats.
+        // Reading only the kept mips skips three quarters of a square chain per dropped level. Pooled bytes return here or after the last upload.
+        DdsFile Keep(DdsFile whole) => TextureQuality.StreamedMips(whole, request.Drop(whole));
+
         var dds = DdsReader.ReadKept(file, Keep, out var whole, Data.BoundedBytePool.Streaming);
         bool handedOver = false;
         try
         {
             int dropped = whole.MipCount - dds.MipCount;
             AlphaCover.Apply(path, dds, whole, cut);   // before anything reads the levels: a cut-out's mips keep its cover
-            bool droppable = TextureQuality.DropTopMips(whole, 1).MipCount < whole.MipCount;
+            bool droppable = TextureQuality.CanStream(whole);
+
             if (CanUploadCompressed(dds))
             {
                 var compressed = StoredTexture(dds, whole, dropped, droppable);
@@ -1461,8 +1489,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// </summary>
     static bool CanUploadCompressed(DdsFile dds) =>
         dds.Format is DdsFormat.Bc1 or DdsFormat.Bc2 or DdsFormat.Bc3 or DdsFormat.Bc4 or DdsFormat.Bc5 or DdsFormat.Bc7
-        && !dds.IsCubemap && !dds.IsVolume && dds.ImageCount == 1 && dds.Width > 0 && dds.Height > 0
-        && dds.MipCount == 1 + (int)Math.Log2(Math.Max(dds.Width, dds.Height)) && dds.Surfaces.Count == dds.MipCount;
+        && dds.HasFullMipChain;
 
     /// <summary>
     /// The number of levels down to 1 × 1 (the chain VkGl allocated for a texture's level 0).
@@ -1519,7 +1546,9 @@ public sealed unsafe class WorldTextureCache : IDisposable
             _gpu.Frame.PreFrame.InitTexture(image);
             return image;
         }
-        return _gpu.Frame.PreFrame.CreateTexture(DescOf(t.Path!, data));
+        var texture = _gpu.Frame.PreFrame.CreateTexture(DescOf(t.Path!, data));
+        Landed(t);
+        return texture;
     }
 
     /// <summary>
@@ -1608,12 +1637,12 @@ public sealed unsafe class WorldTextureCache : IDisposable
     }
 
     /// <summary>
-    /// A texture left the loading state: its file size is no longer counted as in flight.
+    /// The driver can now see the allocated image, or the upload was abandoned.
     /// </summary>
-    void Landed(WorldTexture t)
+    static void Landed(WorldTexture t)
     {
-        _inFlight -= t.InFlight;
-        t.InFlight = 0;
+        t.UploadGuard?.FinishUpload(t.InFlight);
+        (t.UploadGuard, t.InFlight) = (null, 0);
     }
 
     /// <summary>
@@ -1621,7 +1650,6 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// </summary>
     void Resident(WorldTexture t, long bytes)
     {
-        Landed(t);
         t.EverResident = true;
         t.Bytes = bytes;
         t.State = WorldTexture.Residency.Resident;
@@ -1648,7 +1676,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// goes (its bindless entries after the frames in flight, as an unload) and its bytes leave the count; <see cref="Resident"/> adds the new.
     /// Records the levels the new image lacks.
     /// </summary>
-    void BeginSwap(WorldTexture t, int dropped, bool droppable, int fileWidth, int fileHeight, bool replaced = false)
+    void BeginSwap(WorldTexture t, int dropped, bool droppable, int fileWidth, int fileHeight)
     {
         if (t.Native is not null)
         {
@@ -1659,8 +1687,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
             if (t.State == WorldTexture.Residency.Resident) Swaps++;
         }
 
-        // A generated mask may stay at the same effective size after a quality change while the distance still limits it.
-        if (replaced && dropped == t.Dropped && t.Pack is null) t.CannotDrop = true;
+        // A quality change can leave the effective size unchanged while distance still limits it.
         t.CannotDrop |= !droppable;
         if (t.Refine)
         {
@@ -1708,7 +1735,12 @@ public sealed unsafe class WorldTextureCache : IDisposable
             t.Pending?.Wait();
             if (t.Pending is { IsCompletedSuccessfully: true, Result.Image: { } unused }) unused.Dispose();   // made on the worker, never uploaded
         }
-        foreach (var t in _cache.Values) Release(t);
+        foreach (var t in _cache.Values)
+        {
+            Landed(t);
+            Release(t);
+        }
+
         ResidentBytes = 0;
     }
 
@@ -1726,6 +1758,11 @@ sealed record TextureData(LoadedTexture? Rgba, DdsFile? Compressed, int Dropped 
     /// Header-only result for a separate-map set, before any pixels or GPU image have been allocated.
     /// </summary>
     public PbrTexturePack? PreparedPack { get; init; }
+
+    /// <summary>
+    /// Header-only result for an individual texture, before decoding and allocation.
+    /// </summary>
+    public TextureSource? PreparedSource { get; init; }
 
     /// <summary>
     /// The image the worker made for it (<see cref="IGpuContext.CreateTextureOffThread"/>), until the upload takes it; null: made on the render

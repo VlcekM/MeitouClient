@@ -45,6 +45,11 @@ sealed class MaterialCache : IDisposable
     const long ShrinkHoldMs = 30_000;
 
     /// <summary>
+    /// Wait a guard calm period before growing after pressure or trimming again, and a recovery step between growths near the limit.
+    /// </summary>
+    const long CalmMs = (long)(1000 * VramGuard.CalmSeconds), StepMs = (long)(1000 * VramGuard.StepUpSeconds);
+
+    /// <summary>
     /// Pages a resize leaves free over the demand: the arrays are made on a worker over a few frames (<see cref="_making"/>), so the pool grows
     /// before it is full.
     /// </summary>
@@ -137,11 +142,15 @@ sealed class MaterialCache : IDisposable
     /// </summary>
     readonly List<int> _baked = [];
 
+    /// <summary>
+    /// Earliest time to grow again after pressure, refusal or a small growth near the limit (0 for normal growth).
+    /// </summary>
+    long _growAfter;
 
     /// <summary>
-    /// The memory budget refused the pool (it is never made).
+    /// When to halve the pool if held memory stays high (0 until the first high sample).
     /// </summary>
-    bool _cacheRefused;
+    long _trimAfter;
 
     /// <summary>
     /// Maximum pool page count allowed by the device's video memory budget.
@@ -304,9 +313,10 @@ sealed class MaterialCache : IDisposable
     }
 
     /// <summary>
-    /// Byte size of a pool holding <paramref name="pages"/> slots: height (R8), shadow (R8) and fine relief (R16), 256 KB per page.
+    /// Payload of the pool arrays, including each page's two deviation maps (R8), and the page tables when first allocated (RGBA8).
     /// </summary>
-    static long BytesFor(int pages) => 4L * pages * PageSide * PageSide;
+    static long BytesFor(int pages, bool tables = false) =>
+        pages * (4L * PageSide * PageSide + DevSide * DevSide + 1) + (tables ? 4L * CacheLevels * TableSide * TableSide : 0);
 
     /// <summary>
     /// A page's side in world units at level <paramref name="k"/>.
@@ -362,21 +372,36 @@ sealed class MaterialCache : IDisposable
     }
 
     /// <summary>
-    /// Starts making the pool with <paramref name="pages"/> slots and the tables, unless the memory budget refuses them (then never again while
-    /// the guard is active).
+    /// With room, grow geometrically above 256 pages to avoid repeated reallocations during flights. Near the limit or on recovery try one
+    /// 32 MiB step. The new arrays must fit alongside the old ones until the GPU copies and their frames retire.
     /// </summary>
-    void StartCache(TerrainTextures t, int pages)
+    void Grow(int want, VramGuard? guard, long now)
     {
-        if (t.Guard is { Active: true }) return;
-        long bytes = BytesFor(pages);
-        if (t.Guard is { } guard && !guard.AllowsGrowth((ulong)bytes))
+        if (now < _growAfter || guard is { Active: true }) return;
+
+        int step = _slots.Length + PageStep;
+        bool tables = _cacheHeight is null;
+        bool tight = guard is { Fraction: >= VramGuard.Recover } || tables && _growAfter != 0;
+        int pages = _slots.Length >= 2 * PageStep ? Math.Min(_maxPages, Math.Max(want, _slots.Length * 2)) : want;
+        if (tight) pages = step;
+
+        if (guard is not null && !guard.AllowsGrowth((ulong)BytesFor(pages, tables)))
         {
-            _cacheRefused = true;
-            Console.WriteLine($"terrain   material cache not made: memory budget (VramGuard, {bytes >> 20} MB)");
-            return;
+            if (pages == step || !guard.AllowsGrowth((ulong)BytesFor(step, tables)))
+            {
+                if (tables && _growAfter == 0)
+                    Console.WriteLine($"terrain   material cache not made: memory budget (VramGuard, {BytesFor(step, tables) >> 20} MB)");
+
+                _growAfter = now + CalmMs;
+                return;
+            }
+
+            pages = step;
+            tight = true;
         }
 
-        _making.Start(pages, PoolDescs(pages, tables: true));
+        _growAfter = tight ? now + StepMs : 0;
+        _making.Start(pages, PoolDescs(pages, tables), guard, BytesFor(pages, tables));
     }
 
     /// <summary>
@@ -405,18 +430,19 @@ sealed class MaterialCache : IDisposable
         _free.Clear();
         for (int i = pages - 1; i >= 0; i--) _free.Push(i);
         ClearTables();
-        BackgroundWork.Log($"terrain   material cache made: {pages} pages ({BytesFor(pages) >> 20} MB)");
+        BackgroundWork.Log($"terrain   material cache made: {pages} pages ({BytesFor(pages, tables: true) >> 20} MB)");
     }
 
     /// <summary>
-    /// Starts making the pool's arrays for <paramref name="wantPages"/> slots (a growth only where the memory budget allows it).
+    /// A smaller pool still needs temporary room for all its arrays. Use the same ceiling as a texture replacement so a shrink cannot start
+    /// pressure or spend the reserve beyond it.
     /// </summary>
-    void StartResize(int wantPages, TerrainTextures t)
+    bool TryShrink(int pages, VramGuard? guard)
     {
-        bool grow = wantPages > _slots.Length;
-        if (grow && (t.Guard is { Active: true } || t.Guard is { } g && !g.AllowsGrowth((ulong)BytesFor(wantPages)))) return;
+        if (guard is not null && !guard.AllowsSharper((ulong)BytesFor(pages), 0)) return false;
 
-        _making.Start(wantPages, PoolDescs(wantPages, tables: false));
+        _making.Start(pages, PoolDescs(pages, tables: false), guard, BytesFor(pages));
+        return true;
     }
 
     /// <summary>
@@ -463,20 +489,38 @@ sealed class MaterialCache : IDisposable
     }
 
     /// <summary>
-    /// Shrinking keeps the most recently wanted live pages that fit, packed from slot 0 (each array's layer copied GPU-to-GPU), and rebuilds the
-    /// tables round them; the other slots go to the free list.
+    /// Keep the nearest pages first if the new pool cannot hold this view. Fill any spare room with the most recently used other pages.
+    /// </summary>
+    List<int> LiveByPriority(int capacity)
+    {
+        var live = new List<int>(_held.Count);
+        foreach (var (key, _) in _wanted)
+        {
+            if (_held.TryGetValue(key, out int slot)) live.Add(slot);
+            if (live.Count == capacity) return live;
+        }
+
+        int current = live.Count;
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            if (_slots[i].Used && _slots[i].Wanted != _frame) live.Add(i);
+        }
+
+        live.Sort(current, live.Count - current, Comparer<int>.Create((a, b) => _slots[b].Wanted.CompareTo(_slots[a].Wanted)));
+        return live;
+    }
+
+    /// <summary>
+    /// Pack the pages kept into the smaller pool from slot 0, copying each array layer GPU-to-GPU and rebuilding the tables.
     /// </summary>
     void ShrinkInto(PagePool old, PagePool pool, Slot[] nextSlots, IGpuCommandList cmd)
     {
-        var live = new List<int>(_held.Count);
-        for (int i = 0; i < _slots.Length; i++)
-            if (_slots[i].Used) live.Add(i);
-        live.Sort((a, b) => _slots[b].Wanted.CompareTo(_slots[a].Wanted));
-
+        var live = LiveByPriority(nextSlots.Length);
         int keep = Math.Min(live.Count, nextSlots.Length);
         _held.Clear();
         _free.Clear();
         ClearTables();
+
         for (int dst = 0; dst < keep; dst++)
         {
             int src = live[dst];
@@ -485,6 +529,7 @@ sealed class MaterialCache : IDisposable
             cmd.CopyTextureLayer(old.Fine, src, pool.Fine, dst);
             cmd.CopyTextureLayer(old.Dev, src, pool.Dev, dst);
             cmd.CopyTextureLayer(old.DevBlocks, src, pool.DevBlocks, dst);
+
             nextSlots[dst] = _slots[src];
             _held[nextSlots[dst].Key] = dst;
             SetEntry(nextSlots[dst].Key, dst + 1);
@@ -542,17 +587,50 @@ sealed class MaterialCache : IDisposable
     }
 
     /// <summary>
+    /// Release immediately under pressure. During recovery keep collecting abandoned worker allocations but skip page selection if the pool
+    /// is absent and cannot grow yet.
+    /// </summary>
+    bool CanUsePool(VramGuard? guard, long now)
+    {
+        if (guard is { Active: true }) _growAfter = now + CalmMs;
+
+        if (!TerrainMaterialCache.Enabled || TerrainSimpleShading.Enabled || guard is { Pressure: true })
+        {
+            ReleaseCache();
+            return false;
+        }
+
+        _making.Collect();
+        return _cacheHeight is not null || _making.Making || now >= _growAfter;
+    }
+
+    /// <summary>
     /// Sizes the pool to the demand (live pages active within <see cref="KeepFrames"/> plus newly wanted pages not yet in the pool): a new size is
     /// made on a worker and swapped in once made; until then a page with no slot is not baked, as with the pool at its cap. Whether a pool is in use.
     /// </summary>
-    bool EnsurePool(TerrainTextures t)
+    bool EnsurePool(VramGuard? guard, long now)
     {
         int want = PagesFor(Demand());
-        _making.Collect();
-        if (_cacheHeight is null) return MakeCache(t, want);
+        if (_cacheHeight is null)
+        {
+            if (_making.Made) InstallCache();
+            else if (!_making.Making && want > 0) Grow(want, guard, now);
 
-        SettleResize(want);
-        if (!_making.Making) ResizeDue(want, t);
+            return _cacheHeight is not null;
+        }
+
+        bool tight = want > 0 && guard is { HeldFraction: >= VramGuard.GrowthCeiling };
+        if (!tight) _trimAfter = 0;
+
+        if (_making.Making) SettleResize(want, tight);
+        else if (tight) TrimBudget(guard!, now);
+        else if (want > _slots.Length)
+        {
+            (_shrinkSince, _shrinkPeak) = (0, 0);
+            Grow(want, guard, now);
+        }
+        else TrimIdle(want, guard, now);
+
         return _cacheHeight is not null;
     }
 
@@ -579,64 +657,62 @@ sealed class MaterialCache : IDisposable
         demand == 0 ? 0 : Math.Clamp((demand + GrowAhead + PageStep - 1) / PageStep * PageStep, PageStep, _maxPages);
 
     /// <summary>
-    /// Without a pool: installs the one made, or starts making one while the view wants pages. Whether a pool is in use.
+    /// Swaps in the arrays being made once they are. Discard a shrink the demand outgrew unless memory is still tight.
     /// </summary>
-    bool MakeCache(TerrainTextures t, int want)
+    void SettleResize(int want, bool tight)
     {
-        if (_making.Made)
-        {
-            InstallCache();
-            return true;
-        }
-
-        if (!_making.Making && _wanted.Count > 0) StartCache(t, Math.Max(want, PageStep));
-        return false;
-    }
-
-    /// <summary>
-    /// Swaps in the arrays being made once they are; a shrink the demand outgrew meanwhile is dropped.
-    /// </summary>
-    void SettleResize(int want)
-    {
-        if (!_making.Making) return;
-
-        if (_making.Size < _slots.Length && want > _making.Size)
+        if (!tight && _making.Size < _slots.Length && want > _making.Size)
         {
             _making.Drop();
             return;
         }
+
         if (_making.Made) SwapPool();
     }
 
     /// <summary>
-    /// Starts a growth at once when <paramref name="want"/> is over the pool's size, a shrink (or the release, at 0) once the demand has stayed a
-    /// step or more under it for <see cref="ShrinkHoldMs"/>, down to the most wanted over that time (<see cref="_shrinkPeak"/>).
+    /// Above the optional-growth ceiling, halve the pool in whole steps after each sustained high interval. Fall back to the smallest pool
+    /// when a half won't fit alongside the old one. At the sharpening ceiling even the last step yields to visible textures.
     /// </summary>
-    void ResizeDue(int want, TerrainTextures t)
+    void TrimBudget(VramGuard guard, long now)
     {
-        if (want > _slots.Length)
+        (_shrinkSince, _shrinkPeak) = (0, 0);
+        _growAfter = now + CalmMs;
+        if (_trimAfter == 0) _trimAfter = now + CalmMs;
+        if (now < _trimAfter) return;
+
+        _trimAfter = now + CalmMs;
+        if (_slots.Length > PageStep)
         {
-            (_shrinkSince, _shrinkPeak) = (0, 0);
-            // Grow geometrically above 256 pages (256 -> 512 -> 1024 -> 2048) to avoid repeated 128-page pool reallocations during flights.
-            int grown = _slots.Length >= 256 ? Math.Min(_maxPages, Math.Max(want, _slots.Length * 2)) : want;
-            StartResize(grown, t);
-            return;
+            int half = (_slots.Length + PageStep) / (2 * PageStep) * PageStep;
+            if (TryShrink(half, guard)) return;
+            if (half > PageStep && TryShrink(PageStep, guard)) return;
         }
+
+        if (guard.Fraction >= VramGuard.SettledHigh) ReleaseCache();
+    }
+
+    /// <summary>
+    /// Shrink to peak demand over <see cref="ShrinkHoldMs"/> when a whole step went unused. Release the pool at zero.
+    /// </summary>
+    void TrimIdle(int want, VramGuard? guard, long now)
+    {
         if (want != 0 && want > _slots.Length - PageStep)
         {
             (_shrinkSince, _shrinkPeak) = (0, 0);
             return;
         }
 
-        long now = Environment.TickCount64;
         if (_shrinkSince == 0) (_shrinkSince, _shrinkPeak) = (now, want);
+
         _shrinkPeak = Math.Max(_shrinkPeak, want);
         if (now - _shrinkSince < ShrinkHoldMs) return;
 
         int target = _shrinkPeak;
         (_shrinkSince, _shrinkPeak) = (0, 0);
+
         if (target == 0) ReleaseCache();
-        else if (target < _slots.Length) StartResize(target, t);
+        else if (target < _slots.Length) TryShrink(target, guard);
     }
 
     /// <summary>
@@ -645,6 +721,7 @@ sealed class MaterialCache : IDisposable
     void ReleaseCache()
     {
         _making.Drop();
+        _trimAfter = 0;
         _wantedValid = false;
         if (_cacheHeight is null) return;
 
@@ -891,15 +968,14 @@ sealed class MaterialCache : IDisposable
     /// </summary>
     public void Record(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height)
     {
-        if (!TerrainMaterialCache.Enabled || TerrainSimpleShading.Enabled || _terrain.TextureSet?.Guard?.Pressure == true)
-        {
-            ReleaseCache();
-            return;
-        }
-        if (_cacheRefused && _terrain.TextureSet?.Guard?.Active != true) _cacheRefused = false;
-        if (_cacheRefused || _terrain.TextureSet is not { HasBiomes: true, MapState: 2 } t || _terrain.FrameOptions is not { Textures: true })
+        long now = Environment.TickCount64;
+        var guard = _terrain.TextureSet?.Guard;
+        if (!CanUsePool(guard, now)) return;
+
+        if (_terrain.TextureSet is not { HasBiomes: true, MapState: 2 } t || _terrain.FrameOptions is not { Textures: true })
         {
             if (_held.Count > 0) ForgetPages();
+
             return;
         }
 
@@ -909,10 +985,13 @@ sealed class MaterialCache : IDisposable
             ReleaseCache();
             return;
         }
+
         var view = View(eye, focus, fieldOfView, aspect, height, in c);
+
         // The bake has no march (its program is built without it); uParallax gives the relief height's depth.
         (c.Displace, c.FarStart, c.FarEnd, c.Debug, c.Grid) = (0, 1e9f, 2e9f, 0, 0);
         (c.InteriorCut, c.BloodCount, c.FieldCount, c.BakeLevels) = (0, 0, 0, 0);
+
         int key = HashCode.Combine(CacheKey(in c, t.MaterialVersion), _meshSpacing, MathF.Round(_texelDistance / 64));
         if (key != _cacheKey) ResetCacheInputs(key, t);
 
@@ -921,7 +1000,8 @@ sealed class MaterialCache : IDisposable
         MarkGroundChanged();
         MoveWindows(eye);
         CollectWanted(in view);
-        if (!EnsurePool(t)) return;
+        if (!EnsurePool(guard, now)) return;
+
         BakeWanted(ref c);
         UploadTables();
     }
@@ -1001,6 +1081,7 @@ sealed class MaterialCache : IDisposable
         bool flush = _flushAll;
         _flushAll = false;
         int bakes = flush ? _wanted.Count : PageBakes, refreshes = flush ? _wanted.Count : PageRefreshes;
+
         foreach (var (key, _) in _wanted)
         {
             if (bakes <= 0 && refreshes <= 0) break;
@@ -1014,7 +1095,15 @@ sealed class MaterialCache : IDisposable
                 Bake(ref cmd, held, ref c);
                 continue;
             }
-            if (bakes <= 0 || Take() is not { } slot) continue;
+
+            if (bakes <= 0) continue;
+
+            // A capped pool can lack thousands of wanted pages. Once no slot is free, only refreshes can run this frame.
+            if (Take() is not { } slot)
+            {
+                bakes = 0;
+                continue;
+            }
 
             bakes--;
             _slots[slot] = new Slot { Key = key, Wanted = _frame, Used = true };
@@ -1022,6 +1111,7 @@ sealed class MaterialCache : IDisposable
             Bake(ref cmd, slot, ref c);
             SetEntry(key, slot + 1);
         }
+
         if (cmd is null) return;
 
         cmd.Order();

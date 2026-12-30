@@ -720,6 +720,11 @@ public sealed unsafe class TerrainTextures : IDisposable
         public int PairCount, InitialSlots, Step, Capacity, NextFree, InFlight, Uploading, Refused = int.MaxValue;
 
         /// <summary>
+        /// Earliest retry after a guard refusal. Only an actual allocation failure sets Refused for the rest of the session.
+        /// </summary>
+        public long RetryAfter;
+
+        /// <summary>
         /// Timestamp (<see cref="Environment.TickCount64"/>) when near demand first fell below the shrink threshold, or 0 when not shrinking.
         /// </summary>
         public long ShrinkSince;
@@ -1747,16 +1752,28 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
-    /// Starts making <paramref name="tier"/>'s arrays for <paramref name="want"/> slots; a growth the memory budget refuses is remembered in
-    /// <see cref="NearTier.Refused"/>.
+    /// Starts making the tier's arrays. A spike during another upload postpones growth until the guard sees room again.
     /// </summary>
     void StartNear(NearTier tier, int want)
     {
-        ulong bytes = (ulong)Bytes(tier.Size, tier.LevelCount, want, 32);
-        if (want > tier.Capacity && Guard is { } guard && !guard.AllowsGrowth(bytes))
+        long payload = Bytes(tier.Size, tier.LevelCount, want, 32);
+        ulong bytes = (ulong)payload;
+        if (want > tier.Capacity && Guard is { } guard)
         {
-            tier.Refused = want;
-            return;
+            long now = Environment.TickCount64;
+            if (!guard.CanRetryGrowth(tier.RetryAfter, now, bytes)) return;
+            if (!guard.AllowsGrowth(bytes))
+            {
+                tier.RetryAfter = now + VramGuard.GrowthRetryMs;
+                return;
+            }
+
+            tier.RetryAfter = 0;
+        }
+        else if (Guard is { } shrinking)
+        {
+            // Even a smaller array must fit beside the old one until the copy completes.
+            if (!(shrinking.Pressure ? shrinking.Allows(bytes) : shrinking.AllowsSharper(bytes, 0))) return;
         }
 
         TextureDesc[] descs =
@@ -1764,7 +1781,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             ArrayDesc(FormatOf(true), tier.Size, tier.LevelCount, want, $"terrain textures diffuse {tier.Size}"),
             ArrayDesc(FormatOf(false), tier.Size, tier.LevelCount, want, $"terrain textures normal {tier.Size}"),
         ];
-        (tier.Making ??= new OffThreadTextures(Gpu)).Start(want, descs);
+        (tier.Making ??= new OffThreadTextures(Gpu)).Start(want, descs, Guard, payload);
     }
 
     /// <summary>
@@ -2438,7 +2455,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         {
             // A DDS that is taken as stored is read from the level the layer starts at (the levels above are three quarters or more
             // of the file).
-            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredShift(w, size, levelCount)), out _, Data.BoundedBytePool.Streaming);
+            var dds = DdsReader.ReadKept(file, w => w.DropMips(StoredShift(w, size, levelCount)), out _, Data.BoundedBytePool.Streaming);
             try
             {
                 if (AsStored(dds, size, levelCount, diffuse) is { } stored) return stored;
@@ -2686,7 +2703,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(magic) != DdsReader.Magic)
                 return null;
 
-            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredBc5Shift(w, size, levelCount)), out _, Data.BoundedBytePool.Streaming);
+            var dds = DdsReader.ReadKept(file, w => w.DropMips(StoredBc5Shift(w, size, levelCount)), out _, Data.BoundedBytePool.Streaming);
             try
             {
                 if (dds.Format != DdsFormat.Bc5 || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1) return null;
@@ -2860,47 +2877,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (neededFileMips > whole.MipCount) return whole;
 
         int drop = Math.Max(baseShift + first - gap, 0);
-        return DropMips(whole, drop);
-    }
-
-    /// <summary>
-    /// Drops <paramref name="levels"/> top mip levels from a single-image 2D DDS of any format (including BC5 and DX10 headers) so
-    /// <see cref="DdsReader.ReadKept"/> skips unread top levels on disk.
-    /// </summary>
-    static DdsFile DropMips(DdsFile dds, int levels)
-    {
-        if (levels <= 0 || dds.IsCubemap || dds.IsVolume || dds.ImageCount != 1 || dds.Surfaces.Count < dds.MipCount) return dds;
-
-        int drop = 0, w = dds.Width, h = dds.Height, mips = dds.MipCount;
-        while (drop < levels && mips >= 2 && w >= 2 && h >= 2)
-        {
-            drop++;
-            mips--;
-            w = Math.Max(w / 2, 1);
-            h = Math.Max(h / 2, 1);
-        }
-        if (drop == 0) return dds;
-
-        var surfaces = new List<DdsSurface>(mips);
-        for (int i = drop; i < dds.MipCount; i++) surfaces.Add(dds.Surfaces[i] with { Level = i - drop });
-        return new DdsFile
-        {
-            Data = dds.Data,
-            Width = w,
-            Height = h,
-            Depth = 1,
-            MipCount = mips,
-            ImageCount = 1,
-            IsCubemap = false,
-            IsVolume = false,
-            Format = dds.Format,
-            FourCc = dds.FourCc,
-            DxgiFormat = dds.DxgiFormat,
-            Masks = dds.Masks,
-            HeaderFlags = dds.HeaderFlags,
-            HeaderSize = dds.HeaderSize,
-            Surfaces = surfaces,
-        };
+        return whole.DropMips(drop);
     }
 
     /// <summary>
@@ -3158,7 +3135,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                 {
                     int drop = 0;
                     while (drop + 1 < w.MipCount && Math.Max(w.Width >> (drop + 1), 1) >= size) drop++;
-                    return DropMips(w, drop);
+                    return w.DropMips(drop);
                 }, out _, Data.BoundedBytePool.Streaming);
                 try
                 {
