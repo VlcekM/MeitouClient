@@ -319,6 +319,23 @@ sealed class GpuObjectMesh
     /// The number of LOD levels.
     /// </summary>
     public int LevelCount => Distances.Length;
+
+    /// <summary>
+    /// Cached per-level keys for ray-traced bottom-level structures (level 0 uses <c>this</c> directly).
+    /// </summary>
+    object?[]? _rayKeys;
+
+    /// <summary>
+    /// Stable cache key for <paramref name="level"/> of this mesh in the ray-traced scene (<c>this</c> for level 0, avoiding per-frame allocations).
+    /// </summary>
+    public object RayKey(int level)
+    {
+        if (level <= 0) return this;
+
+        _rayKeys ??= new object?[Math.Max(LevelCount, level + 1)];
+        if (level >= _rayKeys.Length) Array.Resize(ref _rayKeys, level + 1);
+        return _rayKeys[level] ??= new object();
+    }
 }
 
 /// <summary>

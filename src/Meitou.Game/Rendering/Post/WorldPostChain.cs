@@ -223,6 +223,12 @@ interface IWorldPostChain
     void RunLinearLight();
 
     /// <summary>
+    /// Composites the volumetric cloud layer in front of opaque geometry that reaches into or above the cloud slab (e.g. the Ashlands space
+    /// elevator), before the light shafts and fog volumes.
+    /// </summary>
+    void RunCloudComposite(CloudVolume? clouds) { }
+
+    /// <summary>
     /// Darkens the haze where the sun is shadowed along the view, before the fog volumes.
     /// </summary>
     void RunLightShafts(float darkening, float far, float groundY, float airByTime = 1);

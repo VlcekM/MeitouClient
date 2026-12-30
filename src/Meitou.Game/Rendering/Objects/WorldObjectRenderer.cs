@@ -1797,6 +1797,29 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     internal string? FindCollisionFile(string recordPath) => Data.Physics.CollisionPaths.ResolveCollision(_objects.Install, recordPath);
 
+    /// <summary>
+    /// The LOD level the main view draws for <paramref name="inst"/> from <paramref name="eye"/> (matching <see cref="DrawReal"/> and
+    /// <see cref="Emit(ObjectStreamer.Instance, GpuObjectMesh, float, float, float)"/>), so the ray-traced scene traces the drawn geometry instead of
+    /// LOD 0 and avoids LOD self-shadowing patches on curved meshes such as giant skeleton ribcages.
+    /// </summary>
+    internal int RayLevel(ObjectStreamer.Instance inst, Vector3 eye)
+    {
+        var gpu = inst.Gpu!;
+        int last = Math.Max(gpu.LevelCount - 1, 0);
+        int minLevel = Math.Clamp(gpu.MinLevel, 0, last);
+        if (last == 0 || inst.Placed.FarmPlant) return minLevel;
+
+        float value = Vector3.Distance(inst.Centre, eye) - inst.Radius;
+        int level;
+        if (inst.TerrainMode) level = gpu.Curve.Select(value * LodBias);
+        else
+        {
+            var blend = gpu.Curve.Blend(value * LodBias);
+            level = blend.T >= 0.5f ? blend.Upper : blend.Lower;
+        }
+        return Math.Clamp(Math.Max(level, minLevel), 0, last);
+    }
+
     #endregion
 
     #region Interiors

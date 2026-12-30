@@ -1837,6 +1837,10 @@ static partial class WorldFrame
         DrawSeeThrough(ref f);
         RecordTextureFeedbackCopy(ref f);
 
+        // Volumetric clouds in front of distant opaque geometry that pierces or rises above the cloud slab (e.g. the Ashlands space elevator),
+        // before light shafts and placed fog volumes.
+        post.RunCloudComposite(gpu.Sky.Clouds.CloudVolume);
+
         if (gpu.Shadow is { Enabled: true })
         {
             float darkening = ShaftDarkening(post.Options, f.Light, f.Sun.Y) * ShaftCloudFade(Overcast(gpu));

@@ -119,9 +119,9 @@ internal sealed class FogVolumes
     readonly List<Volume> _effects = [];
 
     /// <summary>
-    /// This frame's volumes in reach and view, with their distance, nearest first.
+    /// This frame's volumes in reach and view, ordered nearest-boundary first (containing volumes first, densest first when inside, then by sort centre).
     /// </summary>
-    readonly List<(Volume V, float Distance)> _picked = [];
+    readonly List<(Volume V, float Outside, float Density, float Distance)> _picked = [];
 
     /// <summary>
     /// This frame's packed vec4s of <c>uFogVolumeData</c>.
@@ -492,7 +492,7 @@ internal sealed class FogVolumes
         var unit = length > 0 ? axis / length : Vector3.UnitY;
         v.BoxMin = Vector3.Min(start, end) - new Vector3(radius);
         v.BoxMax = Vector3.Max(start, end) + new Vector3(radius);
-        v.SortCentre = start;   // the node sits at the start
+        v.SortCentre = (start + end) * 0.5f;   // midpoint of the cylinder rather than the underground start endpoint
         v.Data[0] = new Vector4(start, FogVolumeShaders.BeamType);
         v.Data[1] = new Vector4(unit, length);
         v.Data[2] = new Vector4(radius * FogVolumeShaders.BeamShaderRadius, edgeBlur, alpha, additive ? 1 : 0);
@@ -599,12 +599,23 @@ internal sealed class FogVolumes
     }
 
     /// <summary>
-    /// Packs the picked volumes into <see cref="_data"/>: the nearest first while they fit, written farthest first.
+    /// Packs the picked volumes into <see cref="_data"/>: the nearest first while they fit, written farthest first. Volumes containing the eye sort
+    /// first (densest first so <see cref="PrepareCull"/> selects the tightest occluder); volumes outside the eye sort by distance to their boundary
+    /// before their sort centre.
     /// </summary>
     void PackPicked()
     {
-        // Nearest first while they fit, then written farthest first (the game's transparent objects are sorted back to front).
-        _picked.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        _picked.Sort((a, b) =>
+        {
+            int c = a.Outside.CompareTo(b.Outside);
+            if (c != 0) return c;
+            if (a.Outside == 0f)
+            {
+                c = b.Density.CompareTo(a.Density);
+                if (c != 0) return c;
+            }
+            return a.Distance.CompareTo(b.Distance);
+        });
         int keep = 0;
         for (; keep < _picked.Count; keep++)
         {
@@ -648,8 +659,59 @@ internal sealed class FogVolumes
         var nearest = Vector3.Clamp(eye, v.BoxMin, v.BoxMax);
         if (Vector3.DistanceSquared(nearest, eye) > far * far) return;   // beyond the far clip: the game's path through it is empty
         if (!wedge.Touches(eye, v.BoxMin, v.BoxMax)) return;
-        _picked.Add((v, Vector3.Distance(v.SortCentre, eye)));
+        _picked.Add((v, OutsideDistance(v, eye), EffectiveDensity(v), Vector3.Distance(v.SortCentre, eye)));
     }
+
+    /// <summary>
+    /// Distance from <paramref name="eye"/> outside <paramref name="v"/>'s active fog hull (0 when inside).
+    /// </summary>
+    static float OutsideDistance(Volume v, Vector3 eye)
+    {
+        switch (v.Type)
+        {
+            case FogVolumeShaders.BlockType:
+                {
+                    float d = MathF.Max(v.BoxMin.Y - eye.Y, 0f);
+                    for (int k = 0; k < 7; k++)
+                    {
+                        var p = v.Data[3 + k];
+                        float length = new Vector3(p.X, p.Y, p.Z).Length();
+                        if (length > 0f) d = MathF.Max(d, (p.X * eye.X + p.Y * eye.Y + p.Z * eye.Z - p.W) / length);
+                    }
+                    return d;
+                }
+            case FogVolumeShaders.SphereType:
+                {
+                    var centre = new Vector3(v.Data[0].X, v.Data[0].Y, v.Data[0].Z);
+                    return MathF.Max(Vector3.Distance(eye, centre) - v.Data[1].X, 0f);
+                }
+            case FogVolumeShaders.BeamType:
+                {
+                    var start = new Vector3(v.Data[0].X, v.Data[0].Y, v.Data[0].Z);
+                    var axis = new Vector3(v.Data[1].X, v.Data[1].Y, v.Data[1].Z);
+                    float len = v.Data[1].W, radius = v.Data[2].X;
+                    var rel = eye - start;
+                    float along = Vector3.Dot(rel, axis);
+                    float clamped = Math.Clamp(along, 0f, len);
+                    float axial = MathF.Abs(along - clamped);
+                    float radial = MathF.Max((rel - axis * clamped).Length() - radius, 0f);
+                    return MathF.Sqrt(axial * axial + radial * radial);
+                }
+            default:
+                return 0f;
+        }
+    }
+
+    /// <summary>
+    /// Effective opacity density of <paramref name="v"/> (0 for additive volumes, which do not occlude).
+    /// </summary>
+    static float EffectiveDensity(Volume v) => v.Type switch
+    {
+        FogVolumeShaders.BlockType => v.Data[2].W,
+        FogVolumeShaders.SphereType => v.Data[1].W > 0.5f ? 0f : v.Data[2].W * v.Data[1].Z,
+        FogVolumeShaders.BeamType => v.Data[2].W > 0.5f ? 0f : v.Data[3].W * v.Data[2].Z,
+        _ => 0f,
+    };
 
     /// <summary>
     /// The view's extent in x, z: a wedge from the eye round the camera's horizontal direction, as wide as the frustum's corner rays reach (plus a

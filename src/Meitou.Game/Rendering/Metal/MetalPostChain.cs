@@ -855,6 +855,18 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     #endregion
 
     /// <summary>
+    /// Composites this frame's volumetric clouds in front of distant opaque geometry that reaches into or above the cloud slab.
+    /// </summary>
+    public void RunCloudComposite(Sky.CloudVolume? clouds)
+    {
+        if (clouds is not { } c || c.Image.IsNull || _sceneColour is null || !_haveScene) return;
+
+        var cmd = (MetalCommandList)_ctx.BeginNative("post cloud composite");
+        _composite.RunCloudComposite(cmd, _sceneColour, _ctx.Depth, Inputs, c);
+        _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
     /// Darkens the haze where the sun is shadowed along the view (the composite's light shafts).
     /// </summary>
     public void RunLightShafts(float darkening, float far, float groundY, float airByTime = 1)
