@@ -59,6 +59,10 @@ sealed class ModRegistrations
     /// </summary>
     public Dictionary<string, ItemUseHandler> ItemUses { get; } = new(StringComparer.Ordinal);
     /// <summary>
+    /// Where items may be kept (<see cref="ModContext.KeepItemIn"/>): each item record with the holders the mod names, in registration order.
+    /// </summary>
+    public List<(string Record, string[] Holders)> Keeping { get; } = [];
+    /// <summary>
     /// The mod's own job types and their names.
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, string> JobTypes { get; } = [];
@@ -559,6 +563,7 @@ sealed class ModRegistry
             var guarded = Guarded(mod, record, handler);
             Simulation.ItemUses[record] = Simulation.ItemUses.TryGetValue(record, out var earlier) ? Chained(earlier, guarded) : guarded;
         }
+        foreach (var (record, holders) in r.Keeping) Data.Gameplay.ItemKeeping.Claim(record, holders);
         foreach (var (type, name) in r.JobTypes)
         {
             _jobTypeOwners[type] = mod;

@@ -71,13 +71,21 @@ static class ContainerSections
     internal const string MainGrid = "main";
 
     /// <summary>
+    /// The refusal of an item a mod keeps out of the container (<see cref="InventoryCommands.KeptIn"/>), the game's own for a grid that does not
+    /// take an item.
+    /// </summary>
+    const string NotKept = "Invalid container type.";
+
+    /// <summary>
     /// Why <paramref name="item"/> may not go into (<see cref="StorageUse.Put"/>) or come out of (<see cref="StorageUse.Take"/>) the main grid
     /// of <paramref name="fixture"/>, the mod container <paramref name="site"/> names (<see cref="IContainerSource.Refuses"/>, posted unless
-    /// empty); null when it may, and for a container that is no mod's.
+    /// empty); null when it may, and for a container that is no mod's. An item a mod keeps out of the container
+    /// (<see cref="InventoryCommands.KeptIn"/>) never goes in, whatever the rule says.
     /// </summary>
     internal static string? GridRefusal(World world, string? site, Locks.Fixture fixture, ItemInstance item, CharacterId actor, StorageUse use)
     {
         if (site is null || fixture.Contents is not { } grid || ContainerSources.Find(world, site) is null) return null;
+        if (use == StorageUse.Put && !InventoryCommands.KeptIn(fixture.RecordId, item)) return NotKept;
 
         var section = new ContainerSection(MainGrid, grid.Width, grid.Height);
         return world.ContainerSectionRules.Refusal(world, new(world.Tick, site, section, item, actor, use, null));
@@ -141,12 +149,14 @@ static class ContainerSections
 
     /// <summary>
     /// Why <paramref name="item"/> may not go into the section, posted unless empty; null when it may. A footprint (upright) larger than the
-    /// section refuses silently, as a grid does; then the mods' rule (<see cref="IContainerSource.Refuses"/>).
+    /// section refuses silently, as a grid does, and an item a mod keeps out of the container (<see cref="InventoryCommands.KeptIn"/>) as a grid
+    /// does; then the mods' rule (<see cref="IContainerSource.Refuses"/>).
     /// </summary>
     internal static string? PutRefusal(World world, in ContainerSpot spot, ItemInstance item, CharacterId actor, bool preview = false)
     {
         var (width, height) = item.Rotated ? (item.Height, item.Width) : (item.Width, item.Height);
         if (width > spot.Section.Width || height > spot.Section.Height) return "";
+        if (!InventoryCommands.KeptIn(spot.Fixture.RecordId, item)) return NotKept;
 
         return world.ContainerSectionRules.Refusal(world, Ask(world, spot, item, actor, StorageUse.Put, preview));
     }

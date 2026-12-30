@@ -618,8 +618,8 @@ public sealed class ModContext
     /// Keeps items of <paramref name="record"/> (an item record's string id) out of every bag, container and building storage but
     /// <paramref name="holders"/> (their record ids; none: a character's own grid only) (docs/modding.md "Where an item may be kept"): a
     /// character's own grid and worn slots and the ground still take it, and any holder another mod names for it takes it too. Every path in
-    /// follows it: a drag, a right click, a give, a pick-up, a loot, a hauler's or stasher's choice. Items already in another holder stay until
-    /// taken out.
+    /// follows it: a drag, a right click, a give, a pick-up, a loot, a buy, a hauler's or stasher's choice. Items already in another holder stay
+    /// until taken out. Claimed once <see cref="IMod.Initialize"/> returns, as the other registrations: a mod that throws claims nothing.
     /// </summary>
     public void KeepItemIn(string record, params IReadOnlyList<string> holders)
     {
@@ -627,7 +627,7 @@ public sealed class ModContext
         ArgumentNullException.ThrowIfNull(holders);
         if (string.IsNullOrWhiteSpace(record)) throw new ArgumentException("Keeping an item needs its record id.", nameof(record));
         if (holders.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("A holder needs a record id.", nameof(holders));
-        Meitou.Data.Gameplay.ItemKeeping.Claim(record, holders);
+        Pending.Keeping.Add((record, [.. holders]));
     }
 
     /// <summary>

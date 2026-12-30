@@ -445,10 +445,11 @@ public static class ContainerAccess
 
     /// <summary>
     /// <see cref="Takes(Data.GameDatabase, Locks.Fixture, ItemInstance)"/> for the container the player names by <paramref name="site"/>: true for
-    /// one a mod has, whose own rule alone decides (<see cref="IContainerSource.Refuses"/>).
+    /// one a mod has, whose own rule decides (<see cref="IContainerSource.Refuses"/>) but for where a mod keeps an item
+    /// (<see cref="InventoryCommands.KeptIn"/>).
     /// </summary>
     internal static bool Takes(World world, Data.GameDatabase? db, string site, Locks.Fixture container, ItemInstance item) =>
-        ContainerSources.Find(world, site) is not null || Takes(db, container, item);
+        ContainerSources.Find(world, site) is not null ? InventoryCommands.KeptIn(container.RecordId, item) : Takes(db, container, item);
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> moves items in and out of container <paramref name="site"/> at <paramref name="point"/> from

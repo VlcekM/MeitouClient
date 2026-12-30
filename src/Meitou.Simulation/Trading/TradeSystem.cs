@@ -1130,7 +1130,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
             if (standingOnly && CharacterFacts.Down(cold)) continue;
 
-            var box = new StockBox(bag, "backpack_content");
+            var box = new StockBox(bag, "backpack_content") { Bag = cold.Inventory.Backpack };
             if (CharacterFacts.Animal(cold)) animals.Add(box);
             else people.Add(box);
         }
@@ -2422,12 +2422,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// Puts as many of the bought units as fit into the worn bag's grid (stacks of it first, then free cells, <see cref="Inventory.AddTo"/>); the
-    /// units placed, the others staying in <paramref name="bought"/>.
+    /// Puts as many of the bought units as fit into the worn bag's grid (stacks of it first, then free cells, <see cref="Inventory.AddTo"/>), none
+    /// when the bag may not keep them (<see cref="InventoryCommands.FitsInBag(ItemInstance, ItemInstance?)"/>); the units placed, the others staying
+    /// in <paramref name="bought"/>.
     /// </summary>
     static int IntoWornBag(Inventory into, ItemInstance bought)
     {
-        if (into.Backpack?.Contents is not { } bag) return 0;
+        if (into.Backpack?.Contents is not { } bag || !InventoryCommands.FitsInBag(bought, into.Backpack)) return 0;
 
         int units = bought.Quantity;
         return bag.AddTo("backpack_content", bought) ? units : units - bought.Quantity;
@@ -2898,14 +2899,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Puts the units at the cell they were dropped on (the trade window's <c>placeItemFromMouse</c>): the cell of <paramref name="section"/> in
-    /// <paramref name="root"/> (the backpack's contents for <c>backpack_content</c>) when the footprint is inside the grid, free and the stack within
-    /// the limit; otherwise wherever they fit, as <see cref="Place"/> (or <see cref="PlaceStock"/> when <paramref name="grow"/> is set).
+    /// <paramref name="root"/> (the backpack's contents for <c>backpack_content</c>, when the bag may keep the item,
+    /// <see cref="InventoryCommands.FitsInBag(ItemInstance, ItemInstance?)"/>) when the footprint is inside the grid, free and the stack within the
+    /// limit; otherwise wherever they fit, as <see cref="Place"/> (or <see cref="PlaceStock"/> when <paramref name="grow"/> is set).
     /// <paramref name="mainShut"/>: the main grid takes nothing.
     /// </summary>
     static int PlaceAt(Inventory root, ItemInstance copy, int units, string section, int x, int y, bool mainShut = false, bool grow = false)
     {
         var grid = section == "main" && !mainShut ? root
-            : section == "backpack_content" ? root.Backpack?.Contents
+            : section == "backpack_content" && InventoryCommands.FitsInBag(copy, root.Backpack) ? root.Backpack?.Contents
             : null;
 
         if (grid is not null && copy.Width > 0 && copy.Height > 0 && x >= 0 && y >= 0

@@ -1804,7 +1804,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool StoresLoose(Machine store, Items.ItemInstance item) =>
         !item.LockedOn && !store.Closed
-            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type))
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : Keeps(store, item))
             && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
@@ -1819,14 +1819,14 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool Accepted(Machine store, Items.ItemInstance item) =>
         InGrid(item) && !store.Closed
-            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type));
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : Keeps(store, item));
 
     /// <summary>
     /// Whether an open storage takes the load a hauler has on its back (<see cref="IsBackLoad"/>), room aside: one for weapons, or one that takes
     /// the weapon among other things, since the hauler took it up for a storage that does (<see cref="HaulCarries"/>).
     /// </summary>
     static bool AcceptsBackLoad(CharacterCold cold, Machine store, Items.ItemInstance item) =>
-        store is { Closed: false, Storage: not null, Data.IsFurnace: false } && IsBackLoad(cold, item) && store.Data.Accepts(item.Record, item.Type);
+        store is { Closed: false, Storage: not null, Data.IsFurnace: false } && IsBackLoad(cold, item) && Keeps(store, item);
 
     /// <summary>
     /// A stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it, out of

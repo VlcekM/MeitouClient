@@ -176,7 +176,7 @@ public sealed partial class CarrySystem
             for (int k = 0; k < stores.Count; k++)
             {
                 var m = stores[k];
-                if (m.Data.IsStorageBuilding && m.Data.Accepts(item.Record, item.Type)
+                if (m.Data.IsStorageBuilding && Production.ProductionSystem.Keeps(m, item)
                     && Vector3.DistanceSquared(m.Position, at) <= Construction.ConstructionSystem.SourceRangeSquared
                     && world.Buildings.Find(m.Site) is { Complete: true } site && site.Owner == forager.Faction
                     && world.StorageAllows(forager, m.Site, StorageUse.Put, item.Record))
