@@ -333,6 +333,23 @@ public sealed class PlayerFaction
     }
 
     /// <summary>
+    /// Numbers the camps read from a save anew: <paramref name="siteOf"/> gives the wild site of a camp's nest, null for one that is gone (wiped out,
+    /// docs/formats/save.md "Wiped-out nests"), which is forgotten.
+    /// </summary>
+    internal void RefindCamps(Func<CampView, int?> siteOf)
+    {
+        if (Camps.Count == 0) return;
+
+        var found = new List<CampView>();
+        foreach (var camp in Camps)
+        {
+            if (siteOf(camp) is { } site && !found.Any(c => c.Site == site)) found.Add(camp with { Site = site });
+        }
+
+        Camps = found;
+    }
+
+    /// <summary>
     /// Adds <paramref name="flags"/> to a camp's knowledge (adding the camp when new) and fills in its position when it has none; true when that
     /// changed it.
     /// </summary>

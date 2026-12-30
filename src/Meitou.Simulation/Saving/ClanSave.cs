@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
 using Meitou.Simulation.Dialogue;
@@ -393,7 +394,10 @@ static class ClanSave
 
         clan.Formation = faction.Formation;
         clan.Research = ResearchOf(faction, data);
-        clan.Camps.AddRange(faction.Camps.Select(c => new SaveClanCamp(c.Site, c.TownId, (int)c.Known)));
+        clan.Camps.AddRange(faction.Camps.Select(c => new SaveClanCamp(c.Site, c.TownId, (int)c.Known)
+        {
+            Place = c.Position is { } p ? new Vector2(p.X, p.Z) : null,
+        }));
         ClanBuildingSave.Capture(world, data, faction, clan, loadedClan, index);
         clan.Known.AddRange(faction.KnownFactions
             .Order()
@@ -580,15 +584,18 @@ static class ClanSave
     }
 
     /// <summary>
-    /// The camps and nests the clan knows, as its towns are; one whose TOWN record the data lacks is skipped. A camp's place is found again once its
-    /// nest loads.
+    /// The camps and nests the clan knows, as its towns are; one whose TOWN record the data lacks is skipped. One saved with its place gets its nest's
+    /// site when the wild sites are laid out (<see cref="PlayerFaction.RefindCamps"/>); an older save's has its number alone, and its place is
+    /// found once that nest loads.
     /// </summary>
     static void RestoreCamps(SaveClan clan, PlayerFaction faction, PopulationData data)
     {
         foreach (var camp in clan.Camps)
         {
             var flags = (TownKnowledge)camp.Flags;
-            if (SaveLoader.SavedCamp(data, camp.Site, camp.Town, flags) is { } view) faction.KnowCamp(view, flags);
+            if (SaveLoader.SavedCamp(data, camp.Site, camp.Town, flags) is not { } view) continue;
+
+            faction.KnowCamp(view with { Position = camp.Place is { } p ? new Vector3(p.X, 0, p.Y) : null }, flags);
         }
     }
 
