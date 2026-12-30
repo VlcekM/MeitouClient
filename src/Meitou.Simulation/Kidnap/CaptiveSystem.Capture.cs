@@ -305,16 +305,14 @@ public sealed partial class CaptiveSystem
 
         if (j.Phase == CaptivePhase.Walk)
         {
-            var here = new Vector2(table.Next[w].Position.X, table.Next[w].Position.Z);
-            float d = Vector2.Distance(here, to);
             bool walking = table.Next[w].Task == (byte)CharacterTask.GoTo;
-            if (d > Settings.Reach && !(!walking && j.Walks > 0 && d <= Settings.Slack))
+            if (!AtBody(world, j, w, c, walking))
             {
-                if (walking && Vector2.Distance(table.Next[w].Goal, to) <= 5) return true;
+                if (walking && HeadsForBody(world, w, c)) return true;
                 if (!walking && Lost(j, IgnoreKey.Of(j.Captive))) return End(world, j, CaptiveEventKind.GaveUp);
                 if (!walking && ++j.Walks > Settings.Walks) return End(world, j, CaptiveEventKind.GaveUp);
 
-                TaskStart.Walk(world, w, to, MoveStart.OwnOr(wc, SpeedMode.Walk), RowOf(j.Kind), TaskSource.Goal);
+                WalkToBody(world, j, w, c, MoveStart.OwnOr(wc, SpeedMode.Walk));
                 return true;
             }
 
