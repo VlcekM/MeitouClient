@@ -676,6 +676,7 @@ internal sealed class HudComposer : IDisposable
         _outpost.Draw(_canvas, player, outpostPlacement, width, height, baseScale);
         if (outpostPlacement.Collapsed != outpostWasCollapsed && Config is { } outpostCfg && outpostCfg.HudLayout is null)
             outpostCfg.HudLayout = _defaultLayout.Clone();
+        if (!EditOverlay.Active) player.HubWindow.DrawBanner(_canvas);
         bool pausedDrawn = _pauseMenu.DrawPausedBanner(_canvas, player, layout.GetOrCreate(HudLayoutConfig.PausedBannerId),
             width, height, baseScale, editPreview: EditOverlay.Active);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,

@@ -397,15 +397,15 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
 
     /// <summary>
     /// Closes the container, machine and loot windows of <paramref name="seat"/> (<see cref="Items.CloseContainer"/>): the openers' jobs wait a
-    /// moment.
+    /// moment. A character still walking to open one walks on: its window is not open yet.
     /// </summary>
     static void CloseWindows(World world, PlayerSeat seat)
     {
         if (seat.OpenContainer is not null) InventoryPause.Closed(world, seat.ContainerOpener);
         if (!seat.OpenLoot.IsNone) InventoryPause.Closed(world, seat.LootOpener);
 
-        seat.OpenContainer = seat.OpeningContainer = null;
-        seat.OpenLoot = seat.OpeningLoot = CharacterId.None;
+        seat.OpenContainer = null;
+        seat.OpenLoot = CharacterId.None;
     }
 
     /// <summary>

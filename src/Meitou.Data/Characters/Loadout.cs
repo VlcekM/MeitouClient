@@ -144,6 +144,11 @@ public sealed class Loadout
     public LoadoutWeapon? Crossbow { get; set; }
 
     /// <summary>
+    /// The other crossbows worn at the hip or on the back: shown there, never drawn (a fight uses <see cref="Crossbow"/>).
+    /// </summary>
+    public List<LoadoutWeapon> SpareCrossbows { get; } = [];
+
+    /// <summary>
     /// Weapons in equip order (hip first, then back).
     /// </summary>
     public List<LoadoutWeapon> Weapons { get; } = [];
@@ -173,6 +178,7 @@ public sealed class Loadout
         foreach (var c in Clothing) yield return $"  wears {c.Record.Name} (quality {c.Quality}" + (c.Material is { } m ? $", {m.Name})" : ")");
         if (Backpack is { } b) yield return $"  backpack {b.Record.Name}";
         if (Crossbow is { } x) yield return $"  crossbow {x.Weapon.Name} at {x.Point}";
+        foreach (var x2 in SpareCrossbows) yield return $"  spare crossbow {x2.Weapon.Name} at {x2.Point}";
         foreach (var w in Weapons)
             yield return $"  weapon {w.Weapon.Name} at {w.Point}"
                 + (w.Manufacturer is { } mf ? $", {mf.Name}" : "")

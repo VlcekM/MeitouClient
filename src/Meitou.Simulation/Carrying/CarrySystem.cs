@@ -484,18 +484,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         && (!AsksFilters(world, world.Characters.IdOf(looter)) || AccessOf(world, world.Characters.IdOf(looter), target).Open);
 
     /// <summary>
-    /// The seat whose <see cref="OpenLootOrder"/> the loot task of slot <paramref name="i"/> walks (it opens the window instead of taking all), or
-    /// null for a task that is no such walk.
+    /// The seat whose <see cref="OpenLootOrder"/> the loot task of slot <paramref name="i"/> acts out (it opens the window instead of taking all), or
+    /// null for a task that is no such order's. The loot's own start says so (<see cref="LootStart.OpensWindow"/>), never the seat's
+    /// <see cref="PlayerSeat.OpeningLoot"/>, which a second walker of the seat takes over: the first would take everything and butcher an animal
+    /// nobody asked it to (#4495).
     /// </summary>
     static PlayerSeat? OpeningSeat(World world, int i)
     {
-        var id = world.Characters.IdOf(i);
-        var target = world.Characters.Cold(i)!.CarryTarget;
-        foreach (var seat in world.Players.Seats)
-        {
-            if (seat.LootWalker == id && seat.OpeningLoot == target) return seat;
-        }
-        return null;
+        var cold = world.Characters.Cold(i)!;
+        return (cold.LootFlags & LootStart.OpensWindow) != 0 ? world.Players.Seat(cold.LootSeat) ?? world.Players.SeatOrFirst(cold) : null;
     }
 
     /// <summary>
@@ -617,7 +614,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     PutLoot(world, seat, put);
                     break;
                 case CloseContainer when world.Players.SeatOf(command) is { } seat:
-                    seat.OpenLoot = seat.OpeningLoot = CharacterId.None;
+                    seat.OpenLoot = CharacterId.None;
                     break;
                 case StealthKoOrder ko:
                     BeginKnockOut(world, ko);
@@ -873,8 +870,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 }
                 break;
             case TaskType.LootTarget when order.Detail == OpenInventory:
-                Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle);
                 var walks = world.Players.Seat(order.Seat) ?? world.Players.SeatOrFirst(cold);
+                if (Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle))
+                    (cold.LootFlags, cold.LootSeat) = (LootStart.OpensWindow, walks.Id);
                 (walks.OpenLoot, walks.OpeningLoot, walks.LootWalker) = (CharacterId.None, order.Target, table.IdOf(slot));
                 OpenAtBody(world, slot);
                 break;
@@ -1773,11 +1771,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// The open-loot walker's window opens for <paramref name="seat"/>: <see cref="PlayerSeat.OpenLoot"/> is its body, the looter holds it
-    /// (<see cref="LootStart.WindowHeld"/>) and, the player's, is selected (<see cref="InventoryPause.Focus"/>).
+    /// (<see cref="LootStart.WindowHeld"/>) and, the player's, is selected (<see cref="InventoryPause.Focus"/>). Another looter's window of the seat
+    /// closes for it, which ends that looter's hold (<see cref="HoldWindow"/>).
     /// </summary>
     static void OpenWindow(World world, PlayerSeat seat, int slot, CharacterCold cold)
     {
-        (seat.OpenLoot, seat.LootOpener, seat.OpeningLoot) = (seat.OpeningLoot, seat.LootWalker, CharacterId.None);
+        var id = world.Characters.IdOf(slot);
+        (seat.OpenLoot, seat.LootOpener) = (cold.CarryTarget, id);
+        if (seat.LootWalker == id) seat.OpeningLoot = CharacterId.None;
         cold.LootFlags |= LootStart.WindowHeld;
         InventoryPause.Focus(world, seat, slot);
     }

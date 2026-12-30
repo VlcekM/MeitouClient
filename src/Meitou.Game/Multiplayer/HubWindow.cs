@@ -3,6 +3,7 @@ using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Title;
 using Meitou.Game.Ui;
+using Meitou.Game.Ui.Kit;
 using Meitou.Simulation;
 using Meitou.Simulation.Progression;
 using Meitou.Simulation.Publishing;
@@ -22,9 +23,14 @@ sealed class HubWindow(PlayerInterface player)
     internal const string Banner = "HubContributions", Screen = "hub";
 
     /// <summary>
-    /// Hit area from the last HUD layout.
+    /// The HUD button's action (<see cref="PlayerInterface.ExecuteUiAction"/>).
     /// </summary>
-    internal UiRect Bounds { get; set; }
+    internal const string OpenAction = "hub-open";
+
+    /// <summary>
+    /// The classic HUD button's layout, expanded once.
+    /// </summary>
+    MyGuiLayout? _bannerLayout;
 
     /// <summary>
     /// The published level towns for which the location was resolved.
@@ -106,14 +112,43 @@ sealed class HubWindow(PlayerInterface player)
     internal bool CanSpendCats() => ClanSection.LeadsFaction(player.Session.CurrentSnapshot);
 
     /// <summary>
-    /// Place the Hub shortcut cleanly above the outpost/town panel (or command dock) so it never overlaps them.
+    /// The HUD button's caption, with the town's tier.
     /// </summary>
-    internal void BindBanner(UiBindings b, IReadOnlyList<UiControl> controls)
+    string BannerCaption() => Loc.Tr("Hub contributions") + "   " + player.Viewer.Projects!.Tier + "/5";
+
+    /// <summary>
+    /// The button's controls on the classic HUD (none while it does not show), above the town panel among the arranged <paramref name="controls"/> so it
+    /// never overlaps it; the caller puts them under every window.
+    /// </summary>
+    internal IReadOnlyList<UiControl> BannerControls(IReadOnlyList<UiControl> controls)
     {
-        Bounds = ResolveBannerBounds(controls);
-        b.Positions[Banner] = Bounds;
-        b.Text[Banner] = Loc.Tr("Hub contributions") + "   " + player.Viewer.Projects!.Tier + "/5";
-        b.Actions[Banner] = Banner;
+        if (!ShowBanner) return [];
+
+        _bannerLayout ??= MyGuiTemplates.Expand(
+            MyGuiReader.ParseLayout(
+                $"""<MyGUI type="Layout"><Widget type="Button" skin="Kenshi_Button1" position_real="0.8 0.6 0.2 0.03" layer="Middle" name="{Banner}"/></MyGUI>"""),
+            player.UiResources);
+        var b = new UiBindings();
+        b.Positions[Banner] = ResolveBannerBounds(controls);
+        b.Text[Banner] = BannerCaption();
+        b.Actions[Banner] = "meitou:" + OpenAction;
+        return MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
+    }
+
+    /// <summary>
+    /// Draws the button with the Meitou HUD's docks, above the outpost card (or the command dock) so it never overlaps them and under every window.
+    /// </summary>
+    internal void DrawBanner(KitCanvas canvas)
+    {
+        if (!ShowBanner) return;
+
+        float prevScale = canvas.Scale;
+        canvas.Scale = BannerScale();
+        var r = ResolveBannerBounds([]);
+        canvas.Input.RegisterHitArea(r);
+        string caption = canvas.Renderer.FitText(BannerCaption(), r.Width - 10f * canvas.Scale, 14f * canvas.Scale, 0.6f * canvas.Scale, uppercase: true);
+        if (canvas.PaperButton(KitMotion.Id(0x4B0Bu), r, caption, fontSize: 14f)) Open();
+        canvas.Scale = prevScale;
     }
 
     /// <summary>
@@ -281,7 +316,7 @@ sealed class HubWindow(PlayerInterface player)
     {
         int target = Math.Min(5, view.Tier + 1);
         string contributors = Loc.Tr("Contributing clans {1}", view.Contributors);
-        b.Text["lbTitle"] = Loc.Tr("Hub contributions") + "   ·   " + view.Tier + "/5   ·   " + contributors;
+        b.Text["lbTitle"] = Loc.Tr("Hub contributions") + "   " + view.Tier + "/5   " + contributors;   // no dots: the title's font has none
         b.Text["HubTarget"] = Benefits(target);
         b.Text["HubBonus"] = Loc.Tr("+{1} Cats per vendor", Number(ProgressionView.VendorBonus(target)));
 
