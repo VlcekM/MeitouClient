@@ -85,6 +85,7 @@ static class WorldCommandLine
           --no-gpu-lock            do not queue on %TEMP%\meitou-gpu.lock while measuring
           --bench-serial           wait for every frame in the benchmark (frame row = CPU + GPU added up; default: frames in flight, as the viewer)
           --bench-tris             with --bench-frames: after the timing count the triangles per pass (pipeline statistics queries) and histogram the main view's triangles by screen area, per category (debug device features; the timed frames are unchanged)
+          --bench-shader-stats     with --bench-frames: capture VK_KHR_pipeline_executable_properties metrics into a <bench-out>.shaders.json sidecar (bypasses pipeline-cache.bin; no fingerprint impact)
           --bench-compare <a.json> <b.json>   print two bench results side by side and exit
           --crowd <n>              place n generated characters of the start town round the start point (the character renderer's test; stills pose them at 0.35 s)
           --orbit-step <degrees>   with --screenshot: the camera orbits this much every frame (checks the upscaler's motion vectors)
@@ -382,6 +383,7 @@ static class WorldCommandLine
             case "--bench-orbit": o.BenchOrbit = r.Float(); break;
             case "--bench-serial": o.BenchSerial = true; break;
             case "--bench-tris": o.BenchTris = true; break;
+            case "--bench-shader-stats": o.BenchShaderStats = true; break;
             case "--bench-compare": o.BenchCompare = (r.Next(), r.Next()); break;
             case "--no-gpu-lock": o.NoGpuLock = true; break;
             case "--log-spikes": SpikeLog.Enabled = true; break;
