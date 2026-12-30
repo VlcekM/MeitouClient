@@ -64,6 +64,7 @@ public sealed partial class CombatSystem
             dSlot.CancelTick = (int)world.Tick;
             dSlot.NextBlow = 0;
             dSlot.ReactTech = -1;
+            dSlot.ClearHeldBlock();
         }
 
         ReportExecution(world, a, d, ac, dc, blow, part, damage, absorbed, death, wasIncapacitated);
