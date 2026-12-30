@@ -379,8 +379,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Town wipe-out (<c>TownPopulationManager::vfunc_4</c> <c>FUN_1408f7a80</c>, docs/game/factions-squads-towns.md "Town wipe"): a started town in
     /// a loaded zone that is not yet <c>ded</c>, whose roaming pool is at most 3 and whose roaming platoons have at most 25 living, and none of whose
-    /// resident squads (any with a home; engine reading of the resident pool) is intact (<see cref="ResidentIntact"/>: the platoon's flag, which a
-    /// squad with a member held keeps true; a mod's guest counts for neither), is <c>ded</c> for good: it remakes no depleted squads
+    /// resident squads (pool 1: its residents and its bar squads, homeless ones too, <b>Verified</b>) is intact (<see cref="ResidentIntact"/>: the
+    /// platoon's flag, which a squad with a member held keeps true; a mod's guest counts for neither), is <c>ded</c> for good: it remakes no depleted squads
     /// (<see cref="CheckRegeneration"/>) and its <c>regenerates</c> squads die. Nothing is posted (the town's <c>setDead</c> is empty).
     /// </summary>
     void CheckTownWipes(World world)
@@ -395,8 +395,6 @@ public sealed partial class PopulationSystem
 
             if (p.Pinned)
             {
-                if (p.Stored is { HomeBuilding: null }) continue;
-
                 if (RoamingMilitary(p.TemplateId)) roamers[p.Origin] += LivingOf(world, p);
                 else if (ResidentIntact(world, p)) resident[p.Origin] = true;
             }
@@ -410,7 +408,7 @@ public sealed partial class PopulationSystem
         {
             foreach (int id in _states[s].Squads)
             {
-                if (world.Squads.Find(id) is not { HomeBuilding: not null } squad) continue;
+                if (world.Squads.Find(id) is not { } squad) continue;
 
                 if (RoamingMilitary(squad.TemplateId))
                     roamers[s] += squad.PlatoonId < 0 ? squad.Members.Count(m => Living(world, m)) : 0;   // a platoon's own are counted above
