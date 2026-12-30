@@ -1068,8 +1068,8 @@ public class ProductionTests
     }
 
     /// <summary>
-    /// A farmer whose only well is emptied by someone else while it walks there stops at the well: it does not walk back to its dry farm with
-    /// nothing to bring, and takes the well's next water there once it has some.
+    /// A farmer whose only well is emptied by someone else while it walks there never turns back toward its dry farm with nothing to bring: it
+    /// goes on to the well and takes its next water there once it has some.
     /// </summary>
     [Fact]
     public void A_farmer_whose_only_well_ran_dry_on_the_way_stays_off_the_dry_farm()
@@ -1081,6 +1081,7 @@ public class ProductionTests
         rig.World.Commands.Enqueue(new AddJob([farmer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
         var cold = rig.World.Characters.Cold(farmer.Slot)!;
         int drainedAt = -1;
+        float drainedX = 0;
         for (int t = 0; t < 6000 && (drainedAt < 0 || rig.Machine(0).HasEmptyInputs); t++)
         {
             rig.World.RunTick();
@@ -1089,16 +1090,73 @@ public class ProductionTests
             {
                 rig.Machine(1).Output!.Count = 0;
                 drainedAt = t;
+                drainedX = x;
             }
 
             if (drainedAt >= 0)
             {
                 bool brings = rig.Count(farmer, Water) > 0 || !rig.Machine(0).HasEmptyInputs;
-                Assert.True(x > At.X + 30 || brings, $"walked back toward the dry farm empty-handed to x={x}, {t - drainedAt} ticks after");
+                Assert.True(x > drainedX - 10 || brings, $"turned back toward the dry farm empty-handed to x={x}, {t - drainedAt} ticks after");
             }
         }
 
         Assert.True(drainedAt >= 0 && !rig.Machine(0).HasEmptyInputs, $"drained at {drainedAt}, farm dry {rig.Machine(0).HasEmptyInputs}");
+    }
+
+    /// <summary>
+    /// Two dry farms with room for several waters each and one well holding two: a fetch claims what it will take, so no farmer reaches the well to
+    /// find its water gone to the other farmer (a claim of one unit let both set off, and the first took both).
+    /// </summary>
+    [Fact]
+    public void A_fetch_claims_every_unit_it_takes()
+    {
+        using var rig = new Rig(Database(), Constants, [Farm, Farm, Well], spacing: 100);
+        var a = rig.Add(2, StatsEnumerated.Farming, Unit);
+        var b = rig.Add(2, new Vector3(5, 0, 0), StatsEnumerated.Farming, Unit);
+        rig.World.RunTick();
+        rig.Machine(2).Output!.Count = 2;
+        rig.World.Commands.Enqueue(new AddJob([a], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
+        rig.World.Commands.Enqueue(new AddJob([b], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[1]) { Tick = rig.World.Tick });
+        var farmers = new[] { a, b };
+        var wasFetching = new bool[2];
+        int fetches = 0;
+        for (int t = 0; t < 6000; t++)
+        {
+            rig.World.RunTick();
+            for (int k = 0; k < 2; k++)
+            {
+                var cold = rig.World.Characters.Cold(farmers[k].Slot)!;
+                bool fetching = cold.HaulSite == rig.Sites[2] && cold.HaulFetch == Water;
+                if (wasFetching[k] && !fetching)
+                {
+                    fetches++;
+                    Assert.True(rig.Count(farmers[k], Water) > 0, $"farmer {k} reached the well and found nothing at tick {t}");
+                }
+
+                wasFetching[k] = fetching;
+            }
+        }
+
+        Assert.True(fetches > 0, "nobody fetched");
+    }
+
+    /// <summary>
+    /// A player's order to operate a dry farm with no water anywhere still walks the farmer there, as the original's does: only a job skips the
+    /// walk when nothing can be brought.
+    /// </summary>
+    [Fact]
+    public void A_players_order_to_a_dry_farm_walks_there()
+    {
+        using var rig = new Rig(Database(), Constants, [Farm, Well], spacing: 100);
+        var farmer = rig.Add(1, StatsEnumerated.Farming, Unit);
+        rig.World.RunTick();
+        rig.Machine(1).Output!.Count = 0;
+        rig.World.Commands.Enqueue(new OperateOrder([farmer], rig.Sites[0]) { Tick = rig.World.Tick });
+        var cold = rig.World.Characters.Cold(farmer.Slot)!;
+        for (int t = 0; t < 120; t++) rig.World.RunTick();
+
+        float x = rig.World.Characters.Next[farmer.Slot].Position.X;
+        Assert.True(cold.OperateSite == rig.Sites[0] && x < At.X + 50, $"operating {cold.OperateSite}, x={x - At.X}");
     }
 
     /// <summary>

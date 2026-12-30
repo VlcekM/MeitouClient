@@ -1566,10 +1566,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// An empty input the operator cannot fill (<see cref="Unsupplied"/>) as a stuck cause naming its item; null when every input is supplied.
+    /// An empty input the operator cannot fill (<see cref="Unsupplied"/>) as a stuck cause naming its item; null when every input is supplied. No
+    /// cause when a source holds the item but others' fetches have claimed it all (<see cref="Claimed"/>): the well is not dry.
     /// </summary>
-    JobStuck? NoSupply(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null) =>
-        Unsupplied(world, site, m, cold, reach) is { } missing ? Stuck(JobStuckKind.NoSupply, ShownItemName(missing)) : null;
+    JobStuck? NoSupply(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
+    {
+        if (Unsupplied(world, site, m, cold, reach) is not { } missing) return null;
+        if (Settings.AutoHaul && NearestSource(world, site, missing, cold, reach, claimed: false) is not null) return Nothing;
+
+        return Stuck(JobStuckKind.NoSupply, ShownItemName(missing));
+    }
 
     /// <summary>
     /// Leftovers in a drawn section of a bench (state 169): hauled away only with AutoHaul and room to carry the first listed record
