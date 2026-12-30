@@ -344,7 +344,7 @@ sealed class HudPanels(PlayerInterface player)
     /// A speed in km/h or mph (truncated).
     /// </summary>
     internal static string SpeedText(float unitsPerSecond, SpeedUnit unit) =>
-        $"{(int)(unitsPerSecond * (unit == SpeedUnit.Kmh ? 0.36f : 0.22369362f))} {(unit == SpeedUnit.Kmh ? "km/h" : "mph")}";
+        $"{(int)SpeedUnits.Of(unitsPerSecond, unit)} {SpeedUnits.Label(unit)}";
 
     /// <summary>
     /// A penalty of <paramref name="percent"/> above 0 as Bad <c>-n%</c>.
@@ -485,8 +485,8 @@ sealed class HudPanels(PlayerInterface player)
 
     /// <summary>
     /// The extended lines (shown when the information panel is expanded; <c>FUN_140895350</c>, docs/game/ui-screens.md section 4): the XP rates, the
-    /// KO point, the run speed in mph (units per second x 0.22369362; km/h x 0.36) with its change from the unhurt run value in brackets (Bad either
-    /// way, <c>FUN_140888fb0</c>), and the hunger rate.
+    /// KO point, the run speed in the panel's unit (units per second x 0.22369362 mph, x 0.36 km/h) with its change from the unhurt run value in
+    /// brackets (Bad either way, <c>FUN_140888fb0</c>), and the hunger rate.
     /// </summary>
     internal static PlayerInterface.HudLine[] ExtendedLines(CharacterSnapshot lead, SpeedUnit unit = SpeedUnit.Mph)
     {
@@ -494,8 +494,8 @@ sealed class HudPanels(PlayerInterface player)
 
         static string Percent(float f) => ((int)(f * 100)).ToString(CultureInfo.InvariantCulture) + "%";
 
-        float factor = unit == SpeedUnit.Kmh ? 0.36f : 0.22369362f;
-        string suffix = unit == SpeedUnit.Kmh ? "km/h" : "mph";
+        float factor = SpeedUnits.Factor(unit);
+        string suffix = SpeedUnits.Label(unit);
         int speed = (int)MathF.Round(e.RunSpeed * factor), change = (int)MathF.Round((e.RunSpeed - e.RunValue) * factor);
         string run = change == 0 ? $"{speed} {suffix}" : change < 0 ? $"{speed} ({change}) {suffix}" : $"{speed} (+{change}) {suffix}";
         var tips = lead.Hud.ExtendedTips;

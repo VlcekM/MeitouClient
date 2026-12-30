@@ -3640,8 +3640,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "Les ombres du soleil : désactivées, les cascades du jeu, ou celles de Meitou, douces jusqu'à l'horizon ou en ray tracing. Les ombres des lampes sont ici."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "L'unité de la vitesse de course dans le panneau d'informations du personnage et, avec elle, de la portée des armes et de la vitesse des carreaux : yards et ft/s avec mph, mètres et m/s avec km/h (le jeu : mph, armes en métrique)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "L'unité de la vitesse de course dans le panneau d'informations du personnage et, avec elle, de la portée des armes, de la vitesse des carreaux et de la vitesse du vent : yards, ft/s et mph, ou mètres, m/s et km/h (le jeu : mph, armes en métrique)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "Le son du vent s'arrête quand le vent retombe. Le jeu demande un son d'arrêt qui n'existe pas, si bien qu'une fois le vent levé, il ne se tait jamais."
@@ -12070,6 +12070,15 @@ msgstr "Ho ho ho !"
 
 msgid "{1} km/h"
 msgstr "{1} km/h"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} km/h"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} km/h"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "La vitesse du vent de fonctionnement est comprise entre {1,num=fix,p=2} km/h et {2,num=fix,p=2} km/h."
 
 msgid "{1} m"
 msgstr "{1} m"

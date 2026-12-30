@@ -159,8 +159,7 @@ internal sealed class MeitouProspectWindow
         ];
         MeitouPanelHelpers.DrawPaperHudLines(canvas, KitMotion.Id(0x7A10u), card1R, leftLines, 12f, 21f, s, onPaper: false);
 
-        double wind = Math.Round(r.WindSpeed * 0.22369362f, 1);
-        var rightLines = new List<PlayerInterface.HudLine> { new(Loc.Tr("Wind Speed:"), Loc.Tr("{1,num} mph", wind)) };
+        var rightLines = new List<PlayerInterface.HudLine> { new(Loc.Tr("Wind Speed:"), WindUnits.Prospect(r.WindSpeed, player.SpeedUnit)) };
         string[] env = r.Environment.Count == 0
             ? [Loc.Tr("Dead")]
             : r.Environment.Select(l => $"{Loc.Tr(l.Name)} {l.Percent.ToString(CultureInfo.InvariantCulture)}%").ToArray();

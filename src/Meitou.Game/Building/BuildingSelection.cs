@@ -1335,11 +1335,8 @@ sealed class BuildingSelection(PlayerInterface player)
         if (site is { Complete: true } && player.Production.Machine(site.Id) is { Wind: { Rated: > 0 } wind, Power: { } power })
         {
             string windTip = Loc.Tr("The current amount of wind.");
-            if (wind.Range is { } range)
-            {
-                windTip += "\n" + Loc.Tr("Operating wind speed is between {1,num=fix,p=2} mph and {2,num=fix,p=2} mph.",
-                    range.Min * ProductionWindows.MphPerUnit, range.Max * ProductionWindows.MphPerUnit);
-            }
+
+            if (wind.Range is { } range) windTip += "\n" + WindUnits.Range(range.Min, range.Max, player.SpeedUnit);
 
             var windShare = ((int)(wind.Share * 100)).ToString(CultureInfo.InvariantCulture) + "%";
             rows.Add(new(Loc.Tr("Wind"), wind.Share, 0, 0, windShare, "", false, windTip));

@@ -3640,8 +3640,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "太陽の影：オフ、ゲームのカスケード、または Meitou の影（地平線まで届く柔らかい影かレイトレーシング）。ランプの影は屋内にあります。"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "キャラクター情報パネルの走行速度の単位。武器の射程とボルトの速度もこれに従います：mph ではヤードと ft/s、km/h ではメートルと m/s（ゲーム：mph、武器はメートル法）。"
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "キャラクター情報パネルの走行速度の単位。武器の射程、ボルトの速度、風速もこれに従います：mph ではヤード、ft/s、mph、km/h ではメートル、m/s、km/h（ゲーム：mph、武器はメートル法）。"
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "風がやむと風の音も止まります。ゲームは存在しない停止音を要求するため、一度風が吹くと決して静かになりません。"
@@ -12066,6 +12066,15 @@ msgstr "ホッホッホ！"
 
 msgid "{1} km/h"
 msgstr "{1} km/h"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} km/h"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} km/h"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "稼働時の風速は {1,num=fix,p=2} km/h から {2,num=fix,p=2} km/h の間です。"
 
 msgid "{1} m"
 msgstr "{1} m"
