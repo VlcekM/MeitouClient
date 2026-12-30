@@ -409,7 +409,7 @@ static class GiCacheShaders
             }
             return NONE;
         }
-        // Whether a cell is traced this frame. A new or just changed one always; the others every vFrame.w frames, their turn by their seed: a still scene's
+        // Whether a cell is traced this frame. A new or just changed one always; the others every vFrame.w frames or so, their turn by their seed: a still scene's
         // rays give the same light again, so tracing each cell every frame only shortens how fast a change of light is followed. For the same reason
         // a cell whose traces keep giving the light it holds waits twice as long after every fourth, up to vFrame.z; not one with something moving
         // in its rays' reach. The answer is the same for all the cell's texels: traced on some of them alone, its point went to those and its light with it.
@@ -418,8 +418,11 @@ static class GiCacheShaders
             float state = cells[slot].normal.w;
             if (bitCount(stateMask(state)) < {{GiCache.FirstSubsets}}) return true;
             // Odd, so the turns go through every phase of the upscaler's jitter: at 4 or 8 frames a cell always saw the same few, and its point with them.
-            uint seed = cellSeed(coord), stride = vFrame.w | 1u;
-            uint period = min(vFrame.w << (stateQuiet(state) >> 2), vFrame.z) | 1u;
+            // The finest cells, four times as many to a surface as the next, take turns of twice the length: every 3, 5, 7 or 9 frames where the others
+            // take 1, 3 or 5, a ring of under 2 s at any pace (not on a fast change of the light).
+            uint turn = (coord.w & 255) == 0 && vFrame.z > vFrame.w ? vFrame.w * 2u : vFrame.w;
+            uint seed = cellSeed(coord), stride = turn | 1u;
+            uint period = min(turn << (stateQuiet(state) >> 2), vFrame.z) | 1u;
             if ((vFrame.x + seed % period) % period == 0u) return true;
             if (vMoverCount.x == 0u) return false;
             int level = coord.w & 255;

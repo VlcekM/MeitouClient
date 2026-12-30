@@ -2476,8 +2476,11 @@ sealed partial class PlayerInterface
     public bool UiKey(Key key, bool ctrl = false, bool shift = false)
     {
         UiInput++;
+        GameHotkeys.KeyDown();
         if (!UiVisible) return false;
         if (Chat.KeyDown(key, ctrl, shift)) return true;
+        // A window that holds the keys leaves a key bound to a click to the pointer, before Enter or Delete does anything there of its own.
+        if ((ModalOpen || NativeFrontendDialogActive) && !UiEditing && key != Key.Escape && GameHotkeys.ClickKey(key, HeldModifiers)) return true;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.KeyDown(key, ctrl, shift))
             return true;
@@ -2760,7 +2763,7 @@ sealed partial class PlayerInterface
     public void UiText(char value)
     {
         UiInput++;
-        if (!UiVisible) return;
+        if (!UiVisible || GameHotkeys.DropsCharacter()) return;
         if (Chat.Text(value)) return;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.TextInput(value))

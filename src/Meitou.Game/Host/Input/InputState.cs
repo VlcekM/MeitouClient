@@ -180,18 +180,13 @@ public sealed class InputState
     public bool IsPointerHeld(MouseButton button) => _pointerHeld[(int)button];
 
     /// <summary>
-    /// Whether a mouse button bound to <paramref name="action"/> is physically down (<paramref name="unbound"/> while the action has no binding),
-    /// also when the interface took its press.
+    /// Whether a mouse button the player's bindings make <paramref name="click"/> (<see cref="InputBindings.PlayerButton"/>) is physically down, also
+    /// when the interface took its press.
     /// </summary>
-    internal bool IsPointerHeld(InputBindings bindings, InputAction action, MouseButton unbound)
+    internal bool IsClickHeld(InputBindings bindings, MouseButton click)
     {
-        var bound = bindings.Get(action);
-        if (bound.Count == 0) return IsPointerHeld(unbound);
-
-        foreach (var b in bound)
-        {
-            if (b.IsMouse && IsPointerHeld(b.Button)) return true;
-        }
+        for (int i = 0; i < _pointerHeld.Length; i++)
+            if (_pointerHeld[i] && bindings.PlayerButton((MouseButton)i) == click) return true;
 
         return false;
     }

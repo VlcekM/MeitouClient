@@ -245,7 +245,7 @@ internal sealed class WorldLamps : IDisposable
     int _lastLampCount;
 
     /// <summary>
-    /// Last frame's summed binned lamp radiance for <see cref="LightingChanged"/>.
+    /// Last frame's summed binned lamp radiance at rest for <see cref="LightingChanged"/>.
     /// </summary>
     Vector3 _lastLampRadiance;
 
@@ -742,14 +742,7 @@ internal sealed class WorldLamps : IDisposable
             return;
         }
 
-        FillLampRows(objects);
-        var sumRadiance = Vector3.Zero;
-        for (int k = 0; k < _near.Count; k++)
-        {
-            var c = _dataValues[k * DataWidth + 1];
-            sumRadiance += new Vector3(c.X, c.Y, c.Z);
-        }
-        TrackLampChange(_near.Count, sumRadiance);
+        TrackLampChange(_near.Count, FillLampRows(objects));
         if (!BinIntoCells(x0, z0))
         {
             _grid = default;
@@ -762,7 +755,7 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
-    /// Updates <see cref="LightingChanged"/> from this frame's binned lamp count and summed radiance.
+    /// Updates <see cref="LightingChanged"/> from this frame's binned lamp count and summed radiance at rest.
     /// </summary>
     void TrackLampChange(int count, Vector3 sumRadiance)
     {
@@ -1059,23 +1052,28 @@ internal sealed class WorldLamps : IDisposable
 
     /// <summary>
     /// Writes the rows of the lamps in <see cref="_near"/>: position and radius; radiance and type; spot direction and cones; an interior lamp's room.
+    /// Returns their summed radiance at rest, without the pulse or shimmer of the moment (<see cref="WorldLights.EffectFactor"/>): that flicker is
+    /// no lamp switched (<see cref="LightingChanged"/>).
     /// </summary>
-    void FillLampRows(WorldObjectRenderer? objects)
+    Vector3 FillLampRows(WorldObjectRenderer? objects)
     {
         // The lamps' rows: position and radius; radiance (the game's power, its effect now) and type; spot direction, cos of the half cones, falloff.
         float t = (float)((EffectSeconds ?? _clock.Elapsed.TotalSeconds) * 60);
         int roomRun = 0;
+        var steady = Vector3.Zero;
         for (int k = 0; k < _near.Count; k++)
         {
             var (lamp, room) = _near[k];
             var l = Lamp(lamp);
-            float power = l.Intensity * WorldLights.EffectFactor(l.Effect, t) * PowerFactor(lamp);
+            var colour = LampWarmth.Of(l.Colour);
+            float rest = l.Intensity * PowerFactor(lamp), power = rest * WorldLights.EffectFactor(l.Effect, t);
+            steady += colour * rest;
             int fires = lamp < 0 ? _fires[~lamp].Fires : 1;
             float inner = MathF.Min(l.InnerAngle, l.OuterAngle), outer = MathF.Max(l.InnerAngle, l.OuterAngle);
             int row = k * DataWidth;
             _dataValues[row] = new Vector4(l.Position, l.Radius);
             // w: 1 a spot; else 1 - the number of identical fires the lamp stands for (0 for a lamp of its own), by which the shader takes its light.
-            _dataValues[row + 1] = new Vector4(LampWarmth.Of(l.Colour) * power, l.Type == WorldLightType.Spot ? 1 : 1 - fires);
+            _dataValues[row + 1] = new Vector4(colour * power, l.Type == WorldLightType.Spot ? 1 : 1 - fires);
             _dataValues[row + 2] = new Vector4(l.Direction, MathF.Cos(outer * 0.5f));
             float falloff = l.Falloff > 0 ? l.Falloff : 1;
             var footprint = room is null ? null : RoomFootprint(room);
@@ -1089,6 +1087,8 @@ internal sealed class WorldLamps : IDisposable
             _dataValues[row + 5] = new Vector4(Gi.LampTiles.SourceRadius(l), roomRun, 0, 0);
             if (footprint is not null) FillRoomEdges(row, footprint);
         }
+
+        return steady;
     }
 
     /// <summary>

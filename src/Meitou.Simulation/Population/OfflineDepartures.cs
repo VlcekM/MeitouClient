@@ -5,6 +5,7 @@ using Meitou.Simulation.Combat;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
 
@@ -448,7 +449,8 @@ sealed class OfflineDepartures
             if (fights >= 0 && _waitingSet.Contains(fights) && table.Cold(fights)!.Faction != other.Faction)
                 Refresh(world, fights);
 
-            if (other.Running is not { Target.IsNone: false } running) continue;
+            // A finished task keeps its provenance, its target too: only the one it runs now aims at anyone.
+            if (other.Running is not { Target.IsNone: false } running || !running.Runs((CharacterTask)prev[x].Task)) continue;
 
             int aims = running.Target.Slot;
             if (aims == fights || !_waitingSet.Contains(aims) || Harmless(other)) continue;

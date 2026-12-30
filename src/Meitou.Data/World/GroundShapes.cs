@@ -5,17 +5,23 @@ namespace Meitou.Data.World;
 
 /// <summary>
 /// The placed buildings' group-9 surfaces a ground ray meets (<see cref="BuildingShape.GroundTriangles"/>), read once per placement id, record id,
-/// place and state, with the X/Z box round each; safe from several threads.
+/// place and state, with the X/Z box round each; with <see cref="Roofs"/> the surfaces the weather's shelter ray meets instead
+/// (<see cref="BuildingShape.RoofTriangles"/>). Safe from several threads.
 /// </summary>
 public sealed class GroundShapes(GameDatabase db, InteriorCollisions collisions)
 {
+    /// <summary>
+    /// Whether these are the surfaces of groups 23..26 (<see cref="BuildingShape.RoofTriangles"/>) in place of the group-9 ones.
+    /// </summary>
+    public bool Roofs { get; init; }
+
     /// <summary>
     /// The shapes read, by placement id, record id, place and whether the building is a ruin.
     /// </summary>
     readonly ConcurrentDictionary<(string Id, string Record, Vector3 Position, Quaternion Rotation, bool Destroyed), Shape> _shapes = new();
 
     /// <summary>
-    /// A placed building's group-9 triangles and the X/Z box round them.
+    /// A placed building's triangles and the X/Z box round them.
     /// </summary>
     sealed record Shape(Vector3[] Corners, Vector2 Min, Vector2 Max);
 
@@ -55,11 +61,13 @@ public sealed class GroundShapes(GameDatabase db, InteriorCollisions collisions)
         _shapes.GetOrAdd((id, building.StringId, position, rotation, destroyed), _ => Read(building, id, position, rotation, destroyed));
 
     /// <summary>
-    /// Reads a placed building's group-9 triangles and their X/Z box.
+    /// Reads a placed building's triangles and their X/Z box.
     /// </summary>
     Shape Read(GameRecord building, string id, Vector3 position, Quaternion rotation, bool destroyed)
     {
-        var corners = BuildingShape.GroundTriangles(db, building, id, position, rotation, destroyed, collisions);
+        var corners = Roofs
+            ? BuildingShape.RoofTriangles(db, building, id, position, rotation, destroyed, collisions)
+            : BuildingShape.GroundTriangles(db, building, id, position, rotation, destroyed, collisions);
         var min = new Vector2(float.MaxValue);
         var max = new Vector2(float.MinValue);
         foreach (var c in corners)

@@ -129,9 +129,11 @@ outside the build map (these, the time controls or any other) is the game's, not
 `--duel` keeps the whole numpad for the cinema. The orders hotkeys are not given from the free camera (engine choice). Code mods' key actions
 follow the game's rows ([modding](../modding.md), "Key actions").
 
-Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
+Mouse buttons (Meitou only, **Observed**; `InputBindings.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
-right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right.
+right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right, or to the
+other one's default when that one took its button. A key bound to Select or Command is that click at the pointer, held until the key is released
+(`GameHotkeys.ClickKey`, #4518); with only keys bound, the default button clicks too while nothing else has it.
 The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button, except that `Orbit` and `Command` may share a mouse button (`InputBindings.CanShare`): pressing it in the world and dragging past `DragThreshold` orbits the camera and suppresses the command, releasing within the threshold runs the command, and holding still opens the target's context menu.
 Every button is a binding like a key in the original: **Verified** (`FUN_14082a090`, the mouse-press listener) each press, any OIS button, goes through
 the binding lookup `FUN_140360b30` as code (button + 1) * 0x1000, so `Mouse4` / `Mouse5` raise any action. Meitou: a button other than

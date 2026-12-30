@@ -82,6 +82,12 @@ public interface ISightSource
         System.Numerics.Vector2 at) =>
         TopAt(record, id, position, rotation, destroyed, at, float.PositiveInfinity);
     /// <summary>
+    /// Where the weather's shelter ray cast straight down over <paramref name="at"/> (X, Z) meets a placed BUILDING <paramref name="record"/> first
+    /// (<see cref="BuildingShape.RoofTriangles"/>), cached by <paramref name="id"/>; null when nothing of it lies there (and by default).
+    /// </summary>
+    GroundHit? RoofAt(string record, string id, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, bool destroyed,
+        System.Numerics.Vector2 at) => null;
+    /// <summary>
     /// The X/Z box outside which <see cref="TopAt(TownBuilding, bool, System.Numerics.Vector2, float)"/> meets nothing of the building; null when it is
     /// not known (and by default).
     /// </summary>
