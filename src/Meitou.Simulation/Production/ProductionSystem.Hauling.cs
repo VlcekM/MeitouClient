@@ -488,7 +488,7 @@ public sealed partial class ProductionSystem
     internal static int Placed(Inventory into, ItemInstance item, bool bagFirst, bool mainShut)
     {
         int before = item.Quantity;
-        var bag = bagFirst && InventoryCommands.FitsInBag(item) ? into.Backpack?.Contents : null;
+        var bag = bagFirst && InventoryCommands.FitsInBag(item, into.Backpack) ? into.Backpack?.Contents : null;
         if (bag is not null && bag.AddTo("backpack_content", item)) return before;
 
         return into.Add(item, mainShut) ? before : before - item.Quantity;

@@ -1542,6 +1542,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   headless interface): an animals-only selection is shown the row and takes the job, a person selected with it does not for an animals offer, a second building moves
   the job in its place between two game jobs, and another record's, another faction's (for the default `Owners`) or an unfinished building
   gives nothing.
+- <a id="where-an-item-may-be-kept"></a>**Where an item may be kept:** `KeepItemIn(record, holders)` keeps items of an item record out of every
+  bag, container and building storage whose record id is not in `holders` (none: a character's own grid only). A character's main grid, worn
+  slots and the ground always take it; several mods naming one item add up (any holder one names takes it). The rule sits where the engine
+  decides what a bag (`InventoryCommands.FitsInBag(item, bag)`), a container (`ContainerAccess.Takes`) and a building's storage
+  (`MachineData.TakesByHand`, `Accepts`) take, so every path follows it: a drag (refused with "Invalid container type."), a right click, a give,
+  a pick-up, a loot, a hauler's, stasher's or shop's choice; a bag holding a kept item stays out of a holder that refuses the item
+  (`InventoryCommands.KeptIn`). Claims are made while mods load and read on any thread (`Meitou.Data.Gameplay.ItemKeeping`); items already in a
+  refusing holder stay until taken out. Engine API, not in the original.
 - **Item use:** `AddItemUse(record, handler)`, by item record string id; several mods may handle one record (one mod registers a record once),
   asked in load order until one uses the click, a later one only while the item is still in the inventory. A right click on such an item in
   a player character's own inventory window (or its bag), with no other character's window open and no trade, runs `handler(ItemUse)` (world,

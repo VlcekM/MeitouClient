@@ -424,8 +424,8 @@ public static class ContainerAccess
     /// Never add to a building container's grid without it. True for a container whose record the data does not have.
     /// </summary>
     internal static bool Takes(Data.GameDatabase? db, Locks.Fixture container, ItemInstance item) =>
-        db?.Find(container.RecordId) is not { } record
-        || Data.Gameplay.Construction.MachineData.TakesByHand(db, record, item.Record, item.Type);
+        InventoryCommands.KeptIn(container.RecordId, item)
+        && (db?.Find(container.RecordId) is not { } record || Data.Gameplay.Construction.MachineData.TakesByHand(db, record, item.Record, item.Type));
 
     /// <summary>
     /// <see cref="Takes(Data.GameDatabase, Locks.Fixture, ItemInstance)"/> for the container the player names by <paramref name="site"/>: true for

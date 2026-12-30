@@ -615,6 +615,22 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Keeps items of <paramref name="record"/> (an item record's string id) out of every bag, container and building storage but
+    /// <paramref name="holders"/> (their record ids; none: a character's own grid only) (docs/modding.md "Where an item may be kept"): a
+    /// character's own grid and worn slots and the ground still take it, and any holder another mod names for it takes it too. Every path in
+    /// follows it: a drag, a right click, a give, a pick-up, a loot, a hauler's or stasher's choice. Items already in another holder stay until
+    /// taken out.
+    /// </summary>
+    public void KeepItemIn(string record, params IReadOnlyList<string> holders)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(holders);
+        if (string.IsNullOrWhiteSpace(record)) throw new ArgumentException("Keeping an item needs its record id.", nameof(record));
+        if (holders.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("A holder needs a record id.", nameof(holders));
+        Meitou.Data.Gameplay.ItemKeeping.Claim(record, holders);
+    }
+
+    /// <summary>
     /// A job type of the mod's own (docs/modding.md "Mod jobs"): a task type number (<see cref="SimulationExtensions.FirstModCode"/> and up, so
     /// never a game task), which the mod puts in characters' job lists and runs itself. The jobs panel names it <paramref name="name"/>; a save keeps
     /// it in its place in the list under Meitou keys (the original's list never holds it), and a load puts it back while the type is registered.

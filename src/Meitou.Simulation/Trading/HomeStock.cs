@@ -66,6 +66,7 @@ sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data, stri
     public bool Take(ItemInstance item)
     {
         if (Data?.TakesByHand(item.Record, item.Type) == false) return false;
+        if (Fixture is { } fixture && !InventoryCommands.KeptIn(fixture.RecordId, item)) return false;
         if (Section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return false;
 
         return Grid.AddTo(Section, item);
