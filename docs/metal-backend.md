@@ -764,7 +764,8 @@ and the HUD floor arrows step `viewedFloor`. `InteriorMaskRenderer` takes `IGpuC
 size with the scene's jittered near-view projection, then sets it on the terrain, objects and foliage for their
 colour draws. The mask's `texelFetch` reads the same pixel grid as the scene, so no V flip is involved. Observed at
 the Hub: entering a house shows its floor and furniture and hides the near walls and roof; its indoor characters
-are drawn, and characters above the viewed floor are left out.
+are drawn, and characters above the viewed floor are left out. While the title shows, its scene's own view holds (the bar of the Deadlands
+scene) and `UpdateInteriorView` does not run, as on Vulkan.
 
 **Shadow casters now write the right depths on Metal.** The shared caster shader writes the cascade matrix's 0..1
 depth as `gl_FragCoord.z` on both backends (Vulkan has no depth-clip-control mapping any more; `uShadowBias.w` is
