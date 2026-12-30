@@ -1227,6 +1227,7 @@ public sealed class CharacterAppearance
         {
             weapons.AddRange(loadout.Weapons.Select(w => (w.Weapon, w.Point, w.Model)));
             if (loadout.Crossbow is { } bow) weapons.Add((bow.Weapon, bow.Point, bow.Model));
+            weapons.AddRange(loadout.SpareCrossbows.Select(b => (b.Weapon, b.Point, b.Model)));
         }
         else if (character is not null && !options.Naked)
         {
@@ -1610,7 +1611,8 @@ public sealed class CharacterAppearance
     /// A crossbow (docs/characters.md "Crossbows", <b>Observed</b>): its <c>mesh</c>, <c>extra mesh loaded</c> / <c>extra mesh unloaded</c> and a
     /// <c>live ammo</c> bolt per shot (by <see cref="CharacterPart.ShownShots"/>) at <paramref name="slot"/>, pushed out by its <c>equip offset</c>
     /// (default 1.2) along the point's z, and, for the one a fight draws (<paramref name="drawable"/>), the same in the <c>hands</c> point without
-    /// the offset while shooting (<see cref="WeaponShown.RangedDrawn"/>): the original moves the whole crossbow there.
+    /// the offset while shooting (<see cref="WeaponShown.RangedDrawn"/>): the original moves the whole crossbow there. Any other hangs unloaded: a
+    /// crossbow starts with no bolt in it, and only the one a fight draws is loaded.
     /// </summary>
     void AddCrossbow(GameRecord bow, string slot, bool drawable, GameRecord? model = null)
     {
@@ -1632,8 +1634,10 @@ public sealed class CharacterAppearance
                 new() { Record = bow, Mesh = file, Field = field, Mode = AttachMode.Bone, Slot = AttachSlot.Weapon, Point = point, PointOffset = at,
                         Shown = shown, ShownShots = whenShots, Local = local, Material = model };
             Parts.Add(Part(mesh, "mesh", 0));
+            if (unloaded.Length > 0) Parts.Add(Part(unloaded, "extra mesh unloaded", drawable ? -1 : 0));
+            if (!drawable) continue;
+
             if (loaded.Length > 0) Parts.Add(Part(loaded, "extra mesh loaded", 1));
-            if (unloaded.Length > 0) Parts.Add(Part(unloaded, "extra mesh unloaded", -1));
             if (bolt.Length > 0)
                 for (int i = 0; i < shots; i++) Parts.Add(Part(bolt, "live ammo", i + 1, boltAt));
         }

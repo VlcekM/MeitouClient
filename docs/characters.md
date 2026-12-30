@@ -356,7 +356,8 @@ crossbow (at all points): loaded shows with shots > 0, unloaded with 0, bolt i w
 0) turned X -90°, Z -90° (bolt +z along the crossbow's +y). Firing hides the loaded string and bolt[shots - 1]; the end of a reload shows them
 (`FUN_14043a730`, `FUN_140436fb0`). Meitou: carried and in-hand crossbow with the loaded or unloaded string and its bolts by the combat slot's loaded
 bolts (`CharacterCold.CrossbowShots`); the snapshot's
-`RangedDrawn` selects them (#36: a staff was shown firing while the crossbow stayed on the back). A generated character's crossbow takes row 0 of `back`
+`RangedDrawn` selects them (#36: a staff was shown firing while the crossbow stayed on the back). Every other crossbow
+worn at the hip or the back hangs there too, unloaded (`Loadout.SpareCrossbows`, #4503): the one a fight uses is the only one drawn or loaded. A generated character's crossbow takes row 0 of `back`
 (10 x 2); a two-row crossbow fills it, so a rolled back weapon goes to `hip` when free, else is left out, and the inventory never puts two weapons
 on the same cells (taken cells: `hip`, then the pockets).
 
