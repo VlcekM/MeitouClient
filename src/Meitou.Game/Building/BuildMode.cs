@@ -3278,11 +3278,18 @@ sealed class BuildMode(PlayerInterface player)
     internal bool IsPlayerShopCounter(BuildingSnapshot site)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Viewer.NoPlayerShops) return false;
-        if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return false;
-        if (!IsHumanFaction(snapshot, site.Owner)) return false;
+        return !snapshot.Viewer.NoPlayerShops && IsHumanFaction(snapshot, site.Owner) && ShopCounterParent(site) is not null;
+    }
 
-        return player.Production.Machine(site.Id) is { Function: TownBuildings.ShopFunction, HasStorage: true };
+    /// <summary>
+    /// The parent of a complete, standing shop counter with storage. Disabling player trade leaves shop signs available.
+    /// </summary>
+    internal string? ShopCounterParent(BuildingSnapshot site)
+    {
+        if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return null;
+        if (player.Production.Machine(site.Id) is not { Function: TownBuildings.ShopFunction, HasStorage: true }) return null;
+
+        return site.Parent;
     }
 
     /// <summary>
