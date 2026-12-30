@@ -1647,7 +1647,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
         else if (TryOwnSpot(world, slot, site, m, out var spot, out bool registered, claim: true))
         {
-            if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtWork(world, slot, in n, cold, site, m, in spot))
+            if (!SetsOutFirst(world, slot, cold, n.Position, site, m, autoHaul) && !AtWork(world, slot, in n, cold, site, m, in spot))
                 WalkToSite(ref n, cold, site, spot.At);
         }
         else if (registered)
@@ -1655,7 +1655,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             End(world, slot);
             return;
         }
-        else if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtSite(world, n, site, m))
+        else if (!SetsOutFirst(world, slot, cold, n.Position, site, m, autoHaul) && !AtSite(world, n, site, m))
         {
             WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
         }
@@ -2157,6 +2157,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void OperatorsStep(World world, float dt)
     {
+        CountClaims(world);
         var table = world.Characters;
         foreach (int i in table.TaskSlots(CharacterTask.Haul, CharacterTask.Operate))
         {
@@ -2214,8 +2215,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (!AtSiteCached(world, i, n, haul.Site, haul.Machine)) return;
 
             // The walk stops at the storage, as a hauler's does (StopWalk), so the walk back starts after the beat.
-            HaulAt(world, cold, n.Position, site, m, haul.Machine);
+            bool empty = HaulAt(world, cold, n.Position, site, m, haul.Machine);
             StopWalk(ref n, cold);
+            if (empty) FetchElsewhere(world, i, cold, n.Position, site, m);
             return;
         }
 

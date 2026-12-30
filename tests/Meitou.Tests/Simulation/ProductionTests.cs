@@ -995,6 +995,113 @@ public class ProductionTests
     }
 
     /// <summary>
+    /// Two dry farms, one well holding a single water, both farmers by the well: one sets off for the water, the other neither goes for the same
+    /// unit nor walks to its own dry farm empty-handed (a fetch claims its unit at the source); both farms get the well's water in the end.
+    /// </summary>
+    [Fact]
+    public void Farmers_do_not_both_go_for_a_wells_last_water()
+    {
+        using var rig = new Rig(Database(), Constants, [Farm, Farm, Well], spacing: 100);
+        var a = rig.Add(2, StatsEnumerated.Farming, Unit);
+        var b = rig.Add(2, new Vector3(5, 0, 0), StatsEnumerated.Farming, Unit);
+        rig.World.RunTick();
+        rig.Machine(2).Output!.Count = 1;
+        rig.World.Commands.Enqueue(new AddJob([a], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
+        rig.World.Commands.Enqueue(new AddJob([b], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[1]) { Tick = rig.World.Tick });
+        var colds = new[] { rig.World.Characters.Cold(a.Slot)!, rig.World.Characters.Cold(b.Slot)! };
+        var wasAtFarm = new bool[2];
+        bool fetched = false;
+        for (int t = 0; t < 6000; t++)
+        {
+            rig.World.RunTick();
+            int going = colds.Count(c => c.HaulSite == rig.Sites[2] && c.HaulFetch == Water);
+            fetched |= going > 0;
+
+            Assert.True(going <= 1, $"{going} farmers on their way to the well's one water at tick {t}");
+            foreach (var (id, farm) in new[] { (a, 0), (b, 1) })
+            {
+                float x = rig.World.Characters.Next[id.Slot].Position.X;
+                bool atFarm = MathF.Abs(x - (At.X + 100 * farm)) < 20;
+                bool arrived = atFarm && !wasAtFarm[farm];
+                wasAtFarm[farm] = atFarm;
+                Assert.False(arrived && Machine.IsEmptyInput(rig.Machine(farm).Inputs[0]) && rig.Count(id, Water) == 0,
+                    $"farmer of farm {farm} walked to its dry farm empty-handed at tick {t}");
+            }
+        }
+
+        Assert.True(fetched && !rig.Machine(0).HasEmptyInputs && !rig.Machine(1).HasEmptyInputs,
+            $"fetched {fetched}, farms dry {rig.Machine(0).HasEmptyInputs} and {rig.Machine(1).HasEmptyInputs}");
+    }
+
+    /// <summary>
+    /// A farmer whose well is emptied by someone else while it walks there goes on from that well to the next one with water, not back to its dry
+    /// farm first.
+    /// </summary>
+    [Fact]
+    public void A_farmer_whose_well_ran_dry_on_the_way_goes_on_to_the_next_well()
+    {
+        using var rig = new Rig(Database(), Constants, [Farm, Well, Well], spacing: 100);
+        var farmer = rig.Add(0, StatsEnumerated.Farming, Unit);
+        rig.World.RunTick();
+        rig.Machine(1).Output!.Count = 1;
+        rig.Machine(2).Output!.Count = 1;
+        rig.World.Commands.Enqueue(new AddJob([farmer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
+        var cold = rig.World.Characters.Cold(farmer.Slot)!;
+        bool drained = false;
+        bool onToSecond = false;
+        for (int t = 0; t < 15000 && rig.Machine(0).Inputs[0].Count == 0; t++)
+        {
+            rig.World.RunTick();
+            float x = rig.World.Characters.Next[farmer.Slot].Position.X;
+            if (!drained && cold.HaulSite == rig.Sites[1] && x > At.X + 50)
+            {
+                rig.Machine(1).Output!.Count = 0;
+                drained = true;
+            }
+
+            onToSecond |= drained && cold.HaulSite == rig.Sites[2];
+            if (drained && !onToSecond) Assert.True(x > At.X + 50, $"walked back toward the farm to x={x} before going on");
+        }
+
+        Assert.True(drained && onToSecond && rig.Machine(0).Inputs[0].Count > 0,
+            $"drained {drained}, on to the second well {onToSecond}, farm {rig.Machine(0).Inputs[0].Count}");
+    }
+
+    /// <summary>
+    /// A farmer whose only well is emptied by someone else while it walks there stops at the well: it does not walk back to its dry farm with
+    /// nothing to bring, and takes the well's next water there once it has some.
+    /// </summary>
+    [Fact]
+    public void A_farmer_whose_only_well_ran_dry_on_the_way_stays_off_the_dry_farm()
+    {
+        using var rig = new Rig(Database(), Constants, [Farm, Well], spacing: 100);
+        var farmer = rig.Add(0, StatsEnumerated.Farming, Unit);
+        rig.World.RunTick();
+        rig.Machine(1).Output!.Count = 1;
+        rig.World.Commands.Enqueue(new AddJob([farmer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
+        var cold = rig.World.Characters.Cold(farmer.Slot)!;
+        int drainedAt = -1;
+        for (int t = 0; t < 6000 && (drainedAt < 0 || rig.Machine(0).HasEmptyInputs); t++)
+        {
+            rig.World.RunTick();
+            float x = rig.World.Characters.Next[farmer.Slot].Position.X;
+            if (drainedAt < 0 && cold.HaulSite == rig.Sites[1] && x > At.X + 50)
+            {
+                rig.Machine(1).Output!.Count = 0;
+                drainedAt = t;
+            }
+
+            if (drainedAt >= 0)
+            {
+                bool brings = rig.Count(farmer, Water) > 0 || !rig.Machine(0).HasEmptyInputs;
+                Assert.True(x > At.X + 30 || brings, $"walked back toward the dry farm empty-handed to x={x}, {t - drainedAt} ticks after");
+            }
+        }
+
+        Assert.True(drainedAt >= 0 && !rig.Machine(0).HasEmptyInputs, $"drained at {drainedAt}, farm dry {rig.Machine(0).HasEmptyInputs}");
+    }
+
+    /// <summary>
     /// A crafting bench with no items left and only a floating-point residual (<c>0 &lt; Level &lt;= 0.001</c>) counts as empty: the operator stops
     /// instead of looping and gains no crafting XP (#4082).
     /// </summary>

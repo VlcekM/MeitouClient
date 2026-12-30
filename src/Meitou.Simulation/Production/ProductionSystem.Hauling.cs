@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Production;
@@ -15,6 +16,14 @@ namespace Meitou.Simulation.Production;
 /// </summary>
 public sealed partial class ProductionSystem
 {
+    /// <summary>
+    /// The operators' fetch trips under way by the source they go to and the record they fetch: a producer's output is a source for as many
+    /// fetchers as it holds units (<see cref="Unclaimed"/>). Counted again at each tick's operator step (<see cref="CountClaims"/>) and added to by
+    /// each new fetch (<see cref="Fetch"/>), both serial; the job checks read it. Derived from the trips, which are not saved: neither saved nor
+    /// hashed.
+    /// </summary>
+    readonly Dictionary<(string Site, string Record), int> _fetchClaims = [];
+
     /// <summary>
     /// The storage or machine with inputs a hauling operator takes its output to (or, fetching, the storage, producer or bench); one that is gone
     /// ends the trip.
@@ -154,6 +163,20 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// What an operator does before walking to its machine: sets out for an input's source first (<see cref="FetchBeforeWalk"/>), or ends the
+    /// operating instead of walking there empty-handed (<see cref="ArrivesEmptyHanded"/>: another operator started this tick claimed the last unit
+    /// at the source). True when it does either.
+    /// </summary>
+    bool SetsOutFirst(World world, int slot, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul)
+    {
+        if (FetchBeforeWalk(world, cold, at, site, m, autoHaul)) return true;
+        if (!ArrivesEmptyHanded(world, site, m, cold, autoHaul)) return false;
+
+        End(world, slot);
+        return true;
+    }
+
+    /// <summary>
     /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
     /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
     /// (engine choice: the original's operate job fetches nothing). Without room for a unit of it, carried output goes to a storage first (unless
@@ -167,7 +190,7 @@ public sealed partial class ProductionSystem
         foreach (var input in m.Inputs)
         {
             if (!Refills(input, unstocked) || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;
-            if (CanFit(inv, input.Item)) return Go(cold, from, input.Item);
+            if (CanFit(inv, input.Item)) return Fetch(cold, from, input.Item);
             if (unloaded) continue;
 
             unloaded = true;
@@ -293,6 +316,48 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Starts an operator's fetch of <paramref name="record"/> at <paramref name="source"/> and claims a unit of it there (<see cref="_fetchClaims"/>);
+    /// always true.
+    /// </summary>
+    bool Fetch(CharacterCold cold, string source, string record)
+    {
+        var key = (source, record);
+        _fetchClaims[key] = _fetchClaims.GetValueOrDefault(key) + 1;
+        return Go(cold, source, record);
+    }
+
+    /// <summary>
+    /// Counts the fetch trips under way again (<see cref="_fetchClaims"/>), one claim per operator on its way to fetch, in slot order.
+    /// </summary>
+    void CountClaims(World world)
+    {
+        _fetchClaims.Clear();
+        var table = world.Characters;
+        foreach (int i in table.TaskSlots(CharacterTask.Operate))
+        {
+            if (table.Cold(i) is not { HaulSite: { } site, HaulFetch: { } record }) continue;
+
+            var key = (site, record);
+            _fetchClaims[key] = _fetchClaims.GetValueOrDefault(key) + 1;
+        }
+    }
+
+    /// <summary>
+    /// Whether producer <paramref name="m"/>'s output holds more units of <paramref name="record"/> than the other operators on their way to fetch
+    /// it there have claimed (<paramref name="fetcher"/>'s own trip not counted). Engine choice, as the operator's fetch is: with several farms on
+    /// one well, every farmer went for the same water, all but the first found the well empty and walked back to a dry farm empty-handed.
+    /// </summary>
+    bool Unclaimed(Machine m, string record, CharacterCold fetcher)
+    {
+        if (!OutputHolds(m, record)) return false;
+
+        int claims = _fetchClaims.GetValueOrDefault((m.Site, record));
+        if (fetcher.HaulSite == m.Site && fetcher.HaulFetch == record) claims--;
+
+        return m.Output!.Count > claims;
+    }
+
+    /// <summary>
     /// At the storage, where the character stands at <paramref name="at"/>: puts the carried output in (a machine target: into its inputs,
     /// <see cref="PutCarried"/>), or fetches (a "Hauling to" hauler, <see cref="HaulsTo"/>, and any at an automatic machine as an NPC worker's fetch
     /// does, <see cref="FetchTownWants"/>; an operator what it went for, <see cref="FetchAt"/>); then the trip ends. A delivery the target had too
@@ -300,14 +365,19 @@ public sealed partial class ProductionSystem
     /// keeps an operator from its machine <paramref name="machine"/> at <paramref name="site"/> while it carries the machine's output and a storage
     /// takes it (docs/game/buildings-production.md "State evaluators").
     /// </summary>
-    void HaulAt(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine machine, Machine store)
+    bool HaulAt(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine machine, Machine store)
     {
         var inv = cold.Inventory;
         bool delivered = false;
+        bool empty = false;
         if (inv is not null && cold.HaulFetch is { } want)
         {
             if (machine.Data.IsAutomatic || HaulsTo(cold)) FetchTownWants(world, cold, at, machine, store, want, inv);
-            else FetchAt(world, machine, store, want, inv);
+            else
+            {
+                FetchAt(world, machine, store, want, inv);
+                empty = !CarriesLoose(inv, want);
+            }
         }
         else if (inv is not null && store.Storage is null) delivered = PutCarried(inv, store, machine);
         else if (inv is not null && store.Storage is { } into)
@@ -331,7 +401,28 @@ public sealed partial class ProductionSystem
         cold.HaulFetch = null;
         world.Machines.Touch();
         if (delivered && OutputStorage(world, site, machine, cold, at, RunningJobReach(cold)) is { } next) Go(cold, next, null);
+        return empty;
     }
+
+    /// <summary>
+    /// An operator whose fetch came up empty (another took the last of it first) sets out from where it stands for the next source of an empty
+    /// input; with none, and no other work at its machine (<see cref="ArrivesEmptyHanded"/>), the operating ends there. Engine choice, as the fetch
+    /// is: walking back to the machine empty-handed only sent it out again.
+    /// </summary>
+    void FetchElsewhere(World world, int slot, CharacterCold cold, Vector3 at, BuildSite site, Machine m)
+    {
+        if (cold.Inventory is { } inv && FetchInput(world, cold, inv, at, site, m, unloaded: true, RunningJobReach(cold))) return;
+        if (ArrivesEmptyHanded(world, site, m, cold, autoHaul: false)) End(world, slot);
+    }
+
+    /// <summary>
+    /// Whether an operator walking to <paramref name="m"/> would only find there an empty input it cannot fill: with AutoHaul, an input is empty,
+    /// and the machine has no work for it (<see cref="NoWork"/>: it carries none of the item and no source has any unclaimed). Not for row 152 or
+    /// a "Hauling to" hauler, whose trips are their jobs' own.
+    /// </summary>
+    bool ArrivesEmptyHanded(World world, BuildSite site, Machine m, CharacterCold cold, bool autoHaul) =>
+        Settings.AutoHaul && !autoHaul && !HaulsTo(cold) && m.HasEmptyInputs
+            && NoWork(world, site, m, cold, RunningJobReach(cold)) is not null;
 
     /// <summary>
     /// Whether <paramref name="cold"/>, on its way to <paramref name="target"/>, puts <paramref name="item"/> in there if it has room: a hauler what
@@ -810,7 +901,7 @@ public sealed partial class ProductionSystem
         StoragePriority Stored(BuildSite s, Machine m) => Fetchable(s, m)
             ? world.StorageRank(fetcher, s.Id, StorageUse.Take, record)
             : StoragePriority.Forbidden;
-        bool OffersItem(Machine m) => !m.Data.IsStorage && (OutputHolds(m, record) || BenchOffers(m, record));
+        bool OffersItem(Machine m) => !m.Data.IsStorage && (Unclaimed(m, record, fetcher) || BenchOffers(m, record));
         bool Made(BuildSite s, Machine m) => Fetchable(s, m) && world.Players.MayPick(fetcher, s, reach);
 
         int owner = world.Players.OfCharacter(fetcher)?.Index ?? -1;
