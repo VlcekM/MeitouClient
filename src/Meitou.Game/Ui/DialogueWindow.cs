@@ -139,7 +139,7 @@ sealed class DialogueWindow(PlayerInterface player)
         if (snapshot.Characters.FirstOrDefault(c => c.Id == cut.Speaker) is not { } speaker) return;
         if (player.Session is not Host.WorldSession && !InAnnounceRange(speaker.Position)) return;
 
-        player.CentreOn(cut.Speaker, follow: false);
+        player.CentreOn(cut.Speaker, follow: false, showFloor: false);
     }
 
     /// <summary>
