@@ -1815,7 +1815,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   `--discord-url` / `discordUrl` and `--kofi-url` / `kofiUrl` community link buttons added in protocol 165). On a
   Co-op server the client shows it in an Ok message box (with clickable link cards when Discord or Ko-fi links are set) once the world shows and no other box is open; a lost link joined again shows it only
   when its text or links changed (`MotdPrompt`). On a Clans server (`PlayerMode.FreeClans`) it opens a larger two-column modal (`"motd"`,
-  `MeitouMotdWindow` in Meitou UI, `MultiplayerLayouts.Motd` in Faithful UI) with the MOTD, optional Discord and Ko-fi buttons, and active server rules on the left and a 12-slide
+  `MeitouMotdWindow` in Meitou UI, `MultiplayerLayouts.Motd` in Faithful UI) with the MOTD and active server rules on the left, optional Discord and Ko-fi buttons (in the titlebar in Meitou UI, below the MOTD in Faithful UI), and a 12-slide
   Clans onboarding guide (`ClansGuideSlides`, embedded screenshots with forward/backward navigation and arrow keys) on the right; on the player's
   first join to a Clans server (`MultiplayerSettings.ClansGuideSeen` false) it opens even when the server set no MOTD, and `/motd` in chat
   reopens it on demand.
