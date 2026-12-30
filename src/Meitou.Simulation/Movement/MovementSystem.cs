@@ -1732,7 +1732,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         }
         if (LeadsOn(path)) cold.ProvisionalBlocked = 0;
 
-        n.PathCursor = Join(walk, n.Position, path.Points[0], cold.Path);
+        n.PathCursor = Join(walk, n.Position, path.Points[0], cold.Path, held: cold.BlockedRepaths > 0);
         cold.PathAskAhead = AskAheadFrom(cold.PathStart, cold.Path, cold.PathExact);
         n.Flags |= (ushort)MoveFlags.HasPath;
     }
@@ -1760,19 +1760,19 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// starts where the walker stood then; it has walked on meanwhile, and heading for the path's first point would turn it back and round (engine
     /// choice). So the end of the leg nearest it, among the legs within the distance it has come, when it is within <see cref="JoinSlack"/> of that
     /// leg and can step toward its end; for a walker that moved past <see cref="JoinSlack"/> while waiting, <see cref="JoinMoved"/> widens the search
-    /// with a full wall-and-surface cut check; else 0.
+    /// with a full wall-and-surface cut check; else 0. One <paramref name="held"/> is tested more closely (<see cref="CanCut"/>).
     /// </summary>
-    static int Join(IWalkability walk, Vector3 at, Vector3 start, Vector3[] path)
+    static int Join(IWalkability walk, Vector3 at, Vector3 start, Vector3[] path, bool held)
     {
         var here = new Vector2(at.X, at.Z);
         float moved = Vector2.Distance(new Vector2(start.X, start.Z), here);
         float reach = moved + JoinSlack;
         int join = NearestLeg(here, start, path, reach, JoinSlack);
 
-        if (join > 0 && CanCut(walk, at, path[join])) return join;
+        if (join > 0 && CanCut(walk, at, path[join], held)) return join;
         if (moved <= JoinSlack) return 0;
 
-        return JoinMoved(walk, at, here, start, path, reach);
+        return JoinMoved(walk, at, here, start, path, reach, held);
     }
 
     /// <summary>
@@ -1780,13 +1780,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// by more than <see cref="JoinSlack"/>: picks the nearest leg within <see cref="MaxMovedGap"/> and enters at its end when
     /// <see cref="CanCut"/> clears the line up to <see cref="MaxMovedCut"/>.
     /// </summary>
-    static int JoinMoved(IWalkability walk, Vector3 at, Vector2 here, Vector3 start, Vector3[] path, float reach)
+    static int JoinMoved(IWalkability walk, Vector3 at, Vector2 here, Vector3 start, Vector3[] path, float reach, bool held)
     {
         int join = NearestLeg(here, start, path, reach, MathF.Min(reach, MaxMovedGap));
         if (join <= 0) return 0;
 
         float dist = Vector2.Distance(here, new Vector2(path[join].X, path[join].Z));
-        return CanCut(walk, at, path[join], MathF.Min(dist, MaxMovedCut)) ? join : 0;
+        return CanCut(walk, at, path[join], held, MathF.Min(dist, MaxMovedCut)) ? join : 0;
     }
 
     /// <summary>
@@ -2584,6 +2584,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float CutClearance = 0.05f;
 
     /// <summary>
+    /// How often (units) a cut is tested for one whose step was already refused (<see cref="CanCut"/>): a walker setting off from a stand steps
+    /// about this far in a tick (engine choice).
+    /// </summary>
+    const float HeldProbeStep = 0.25f;
+
+    /// <summary>
     /// How far (units) along its path's leg each way from beside the walker the leg is tested for the wall its step crosses (<see cref="NextPoint"/>).
     /// </summary>
     const float LegReach = 4;
@@ -3264,11 +3270,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var next = cold.Path[n.PathCursor + 1];
 
         bool touches = dist <= CornerReachOf(p, climbs, dt) && (dist <= WallCornerReach || !WallAhead(walk, p.Position, next));
+        bool held = cold.BlockedRepaths > 0;
 
-        return near && (touches || Cuts(walk, p.Position, next, climbs, pass))
-            || CarriedPast(walk, p, to, dist, next, climbs, pass)
+        return near && (touches || Cuts(walk, p.Position, next, climbs, pass, held))
+            || CarriedPast(walk, p, to, dist, next, climbs, pass, held)
             || AtFeet(p.Position, next)
-            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, acceleration))
+            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, acceleration), held)
             || near && ShortLegPassed(walk, p.Position, cold, n.PathCursor, pass);
     }
 
@@ -3310,7 +3317,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (way.LengthSquared() > pass * pass || MathF.Abs(next.Y - at.Y) > CorridorSlack) return false;
 
         var after = cold.Path[cursor + 2];
-        return MathF.Abs(after.Y - at.Y) <= CorridorSlack && Cuts(walk, at, after, false, pass);
+        return MathF.Abs(after.Y - at.Y) <= CorridorSlack && Cuts(walk, at, after, false, pass, cold.BlockedRepaths > 0);
     }
 
     /// <summary>
@@ -4127,8 +4134,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <see cref="ArriveRadius"/>), its height carried on as each step's is: a corner is cut early only then (engine choice; Observed: zone 22.10, a
     /// walker beside a door stair's foot cut its corner up the stair's side and stood there), never onto another layer than the leg's own
     /// (<see cref="LeavesLeg"/>), and never across a wall (<see cref="CrossesWall"/>: off a ramp's side or through a thin wall's end, #1602).
+    /// One <paramref name="held"/> (a step of it already refused) is tested every <see cref="HeldProbeStep"/> over the first
+    /// <see cref="ArriveRadius"/>, as closely as it steps from a stand (engine choice, #4577: a follower stood with a gap in the mesh under half a
+    /// unit wide before its feet, which the test at every unit missed: it left out the first two points of each new path, which led round the gap,
+    /// and its first step landed in it, for good).
     /// </summary>
-    static bool CanCut(IWalkability walk, Vector3 from, Vector3 to, float probe = ArriveRadius)
+    static bool CanCut(IWalkability walk, Vector3 from, Vector3 to, bool held, float probe = ArriveRadius)
     {
         var leg = new Vector2(to.X - from.X, to.Z - from.Z);
         float length = leg.Length();
@@ -4142,7 +4153,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (flat && CrossesWall(walk, from, leg * (most / length))) return false;
 
         float px = from.X, pz = from.Z;
-        for (float d = 1; d <= most; d += 1)
+        for (float d = held ? HeldProbeStep : 1; d <= most; d += held && d < ArriveRadius ? HeldProbeStep : 1)
         {
             float t = d / length;
             float x = from.X + leg.X * t, z = from.Z + leg.Y * t;
@@ -4169,12 +4180,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// first step behind a walker that came at them the other way were passed, and it ran on along the ground under the stair toward the point
     /// below its top, or, running fast, off the stair's side).
     /// </summary>
-    static bool CarriedPast(IWalkability walk, in CharacterHot p, Vector2 to, float dist, Vector3 next, bool climbs, float pass)
+    static bool CarriedPast(IWalkability walk, in CharacterHot p, Vector2 to, float dist, Vector3 next, bool climbs, float pass,
+        bool held)
     {
         if (dist > ArriveRadius || to.X * p.Velocity.X + to.Y * p.Velocity.Z >= 0) return false;
 
         var ahead = new Vector2(next.X - p.Position.X, next.Z - p.Position.Z);
-        return ahead.X * p.Velocity.X + ahead.Y * p.Velocity.Z > 0 && Cuts(walk, p.Position, next, climbs, pass);
+        return ahead.X * p.Velocity.X + ahead.Y * p.Velocity.Z > 0 && Cuts(walk, p.Position, next, climbs, pass, held);
     }
 
     /// <summary>
@@ -4190,7 +4202,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// (<see cref="CanCut"/>, up to <see cref="MaxMovedCut"/>: its path keeps no corridor to follow from there); it stopped, ran back to the corner
     /// and turned round again.
     /// </summary>
-    static bool PastOnGround(IWalkability walk, Vector3 at, Vector3 before, Vector3 corner, Vector3 next, float dist, float reach)
+    static bool PastOnGround(IWalkability walk, Vector3 at, Vector3 before, Vector3 corner, Vector3 next, float dist, float reach,
+        bool held)
     {
         if (dist > reach) return false;
 
@@ -4202,7 +4215,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (Vector2.Dot(new Vector2(at.X - corner.X, at.Z - corner.Z), heading) <= 0) return false;
         if (!OnTerrain(walk, at) || !OnTerrain(walk, corner) || !OnTerrain(walk, next)) return false;
 
-        return dist <= ArriveRadius || CanCut(walk, at, next, MaxMovedCut);
+        return dist <= ArriveRadius || CanCut(walk, at, next, held, MaxMovedCut);
     }
 
     /// <summary>
@@ -4243,10 +4256,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// at the leg's rise, and a fast walker passed the stair's first step there and ran on under the stair and the floor above). For a fast walker
     /// (above <see cref="StairTurnSpeed"/>), such a corner is also passed only within half <see cref="ArriveRadius"/>, so it brakes into a stair's
     /// foot (<see cref="CornerBrake"/>) rather than rounding it wide and off the stair's side; slower or crowded walkers test it out to
-    /// <see cref="ArriveRadius"/> so push-out cannot trap them (#2386).
+    /// <see cref="ArriveRadius"/> so push-out cannot trap them (#2386). One <paramref name="held"/> is tested more closely.
     /// </summary>
-    static bool Cuts(IWalkability walk, Vector3 from, Vector3 next, bool climbs, float pass) =>
-        CanCut(walk, from, next, climbs ? float.PositiveInfinity : 2 * pass);
+    static bool Cuts(IWalkability walk, Vector3 from, Vector3 next, bool climbs, float pass, bool held) =>
+        CanCut(walk, from, next, held, climbs ? float.PositiveInfinity : 2 * pass);
 
     /// <summary>
     /// Whether a cut's step at (<paramref name="x"/>, <paramref name="z"/>), standing at <paramref name="y"/>, has left the leg it cuts along: off the
