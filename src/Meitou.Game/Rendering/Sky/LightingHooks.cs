@@ -201,7 +201,7 @@ static class LightingHooks
     /// <summary>
     /// The line that adds the lamps' light: the hooks keep its diffuse share after it.
     /// </summary>
-    const string LampLine = "lit += albedo * lampDiffuse + lampSpecular;";
+    const string LampLine = "lit += lampBase * lampDiffuse + lampSpecular;";
 
     /// <summary>
     /// The line that adds linear lighting's lamps before the lighting function returns: the hooks act before it, so they see the rest of the light
