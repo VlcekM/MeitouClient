@@ -653,9 +653,9 @@ internal sealed partial class ZoneGeometryGatherer
     public void RagdollTriangles(ZoneCoordinate zone, List<Vector3> output) => BuildingTriangles(zone, output, roofs: false);
 
     /// <summary>
-    /// The collision triangles of collision groups 23..26 only, the parts the weather's shelter ray tests (<c>FUN_1405cf790</c>, include mask
-    /// 0x7800000, <b>Verified</b>): the passable parts and every part of the buildings that paths ignore, the complement of
-    /// <see cref="RagdollTriangles"/> (no map features, no doors). Three points per triangle, world space.
+    /// The collision triangles of collision groups 23..26 of the buildings with <c>is shelter</c>, what stops the weather's shelter ray
+    /// (<c>FUN_1405cf790</c>, include mask 0x7800000, <b>Verified</b>): their passable parts, and every part of one that paths ignore (no doors).
+    /// Three points per triangle, world space.
     /// </summary>
     public void RoofTriangles(ZoneCoordinate zone, List<Vector3> output) => BuildingTriangles(zone, output, roofs: true);
 
@@ -667,8 +667,8 @@ internal sealed partial class ZoneGeometryGatherer
     public void FeatureTriangles(ZoneCoordinate zone, List<Vector3> output) => AddRagdollFeatures(zone, output);
 
     /// <summary>
-    /// The triangles of the buildings placed in <paramref name="zone"/> and their layout objects (the roof groups with <paramref name="roofs"/>, else
-    /// the rest, without map features).
+    /// The triangles of the buildings placed in <paramref name="zone"/> and their layout objects (the shelters' roof groups with
+    /// <paramref name="roofs"/>, else every building's other parts, without map features).
     /// </summary>
     void BuildingTriangles(ZoneCoordinate zone, List<Vector3> output, bool roofs)
     {
@@ -678,11 +678,19 @@ internal sealed partial class ZoneGeometryGatherer
         foreach (var (b, record, position, destroyed) in NearBuildings(zone, min, min + new Vector2(WorldLayout.ZoneSize), 0))
         {
             if (b.Zone != zone) continue;
-            AddRagdollBuilding(record, b.Key, position, b.Rotation, destroyed, output, roofs);
+            if (!roofs || IsShelter(record)) AddRagdollBuilding(record, b.Key, position, b.Rotation, destroyed, output, roofs);
             foreach (var (item, at, rotation) in LayoutObjects(b, record, position, destroyed))
-                AddRagdollBuilding(item.Building, $"{b.Key}/{item.InstanceId}", at, rotation, false, output, roofs);
+            {
+                if (!roofs || IsShelter(item.Building))
+                    AddRagdollBuilding(item.Building, $"{b.Key}/{item.InstanceId}", at, rotation, false, output, roofs);
+            }
         }
     }
+
+    /// <summary>
+    /// Whether the building keeps acid rain off whoever stands under it (<c>is shelter</c>).
+    /// </summary>
+    static bool IsShelter(GameRecord building) => building.GetBool("is shelter");
 
     /// <summary>
     /// The <see cref="RagdollTriangles"/> of one building (its layout objects, buildings of their own, left out): of the placements within reach of

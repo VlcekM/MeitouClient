@@ -63,6 +63,29 @@ static class SolidHits
     }
 
     /// <summary>
+    /// Whether a line straight up from <paramref name="from"/> over <paramref name="height"/> units meets a shelter's roof
+    /// (<see cref="IRagdollEnvironment.Roofs"/>); <paramref name="ready"/> false while collision near it is still being read. One look at the cell
+    /// column over the point.
+    /// </summary>
+    public static bool RoofOver(IRagdollEnvironment buildings, Vector3 from, float height, out bool ready)
+    {
+        var seg = new Vector3(0, height, 0);
+        var scan = new PieceScan(from, seg, 0, 1);
+        RagdollGeometry.RayCells cells = default;
+        try
+        {
+            ready = Visit(buildings, from - Vector3.One, from + seg + Vector3.One, roofs: true, features: false, foliage: false, walkableFoliage: false,
+                ref scan, ref cells);
+        }
+        finally
+        {
+            cells.Dispose();
+        }
+
+        return scan.Best <= 1;
+    }
+
+    /// <summary>
     /// The fraction of the segment where it goes under the terrain outside any cut-away building interior, -1 when it stays above or inside cut
     /// rooms (sampled every <paramref name="step"/> units).
     /// </summary>

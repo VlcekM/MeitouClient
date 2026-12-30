@@ -44,7 +44,29 @@ public static class BuildingShape
     /// can meet of it.
     /// </summary>
     public static Vector3[] GroundTriangles(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
-        bool destroyed, InteriorCollisions collision)
+        bool destroyed, InteriorCollisions collision) =>
+        PartTriangles(db, building, placementId, position, rotation, destroyed, collision, group => group == GroundGroup);
+
+    /// <summary>
+    /// The world triangles (three corners each) of the building's parts in groups 23..26 (<see cref="IsRoofGroup"/>; placed on floor 0): what the
+    /// weather's shelter ray can meet of it.
+    /// </summary>
+    public static Vector3[] RoofTriangles(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
+        bool destroyed, InteriorCollisions collision) =>
+        PartTriangles(db, building, placementId, position, rotation, destroyed, collision, IsRoofGroup);
+
+    /// <summary>
+    /// Whether the weather's shelter ray meets collision group <paramref name="group"/> (<c>FUN_1405cf790</c>, include mask 0x7800000,
+    /// <b>Verified</b>): 23..26, the passable parts and every part of a building paths ignore.
+    /// </summary>
+    static bool IsRoofGroup(int group) => group is >= 23 and <= 26;
+
+    /// <summary>
+    /// The world triangles (three corners each) of the building's own parts whose collision group (placed on floor 0) <paramref name="wanted"/>
+    /// takes.
+    /// </summary>
+    static Vector3[] PartTriangles(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation, bool destroyed,
+        InteriorCollisions collision, Func<int, bool> wanted)
     {
         float scale = building.GetFloat("scale", 1);
         var node = WorldObjectLayout.InstanceTransform(position, rotation, new Vector3(scale > 0 ? scale : 1));
@@ -54,7 +76,7 @@ public static class BuildingShape
         var corners = new List<Vector3>();
         foreach (var part in OwnParts(db, building, placementId, position, rotation, destroyed))
         {
-            if (CollisionGroup(part.Source, ignored, furniture, 0) != GroundGroup) continue;
+            if (!wanted(CollisionGroup(part.Source, ignored, furniture, 0))) continue;
 
             string path = part.CollisionPath(destroyed);
             if (!seen.Add(path) || collision.Mesh(path) is not { } mesh) continue;
