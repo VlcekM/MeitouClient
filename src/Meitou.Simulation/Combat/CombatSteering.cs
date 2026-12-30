@@ -47,6 +47,12 @@ public sealed class SteerState
     public float LeadSeconds;
 
     /// <summary>
+    /// On Block (<see cref="Orders.Defending"/>): it neither walks in nor backs off, and half the crowd's push is left (the flag
+    /// <c>FUN_14065ffa0</c> passes to <c>FUN_1402af1e0</c>, <b>Verified</b>).
+    /// </summary>
+    public bool NoSeek;
+
+    /// <summary>
     /// The tick of the next same-place and clear-line check, and its answer.
     /// </summary>
     public long LineTick;
@@ -94,6 +100,7 @@ public sealed class SteerState
         h.Add(PowerThrough);
         h.Add(Margin);
         if (LeadSeconds != 0) h.Add(LeadSeconds);
+        if (NoSeek) h.Add(NoSeek);
         h.Add(LineTick);
         h.Add(LineClear);
         for (int k = 0; k < CombatSteering.FilterLength; k++)
@@ -150,6 +157,11 @@ public static class CombatSteering
     /// 40, <c>FUN_14065ffa0</c>, <c>DAT_141685344</c>). Which enemies it may take as its target at all is <c>Orders.HoldPost</c>'s wider test.
     /// </summary>
     public const float HoldWalkIn = 40;
+
+    /// <summary>
+    /// The share of the crowd's push left without a seek (<b>Verified</b>, <c>FUN_1402af1e0</c>; <see cref="SteerState.NoSeek"/>).
+    /// </summary>
+    public const float NoSeekPush = 0.5f;
 
     /// <summary>
     /// How far beyond the two radii from the lead point the fleeing target's own push on its chaser reaches (<b>Verified</b> literal 40,
@@ -470,9 +482,16 @@ public static class CombatSteering
         float rs = radius + Radius(tc);
         float d = Vector3.Distance(me, to);
         var (enemyDist, allyDist, stop, start) = Draws(world.Seed, Rng.Key(world.Characters.IdOf(i)), cold);
-        float seek = Seek(s, d, rs, mult, leading);
-        var drive = leading ? line * seek + PassPush(prev[t], me, rs, d, seek, mult) : line * seek;
-        var vel = Repulsions(world, combat, i, cold, s, me, rs, radius, line, (enemyDist, allyDist)) + drive;
+        var vel = Repulsions(world, combat, i, cold, s, me, rs, radius, line, (enemyDist, allyDist));
+        if (s.NoSeek)
+        {
+            vel *= NoSeekPush;
+        }
+        else
+        {
+            float seek = Seek(s, d, rs, mult, leading);
+            vel += leading ? line * seek + PassPush(prev[t], me, rs, d, seek, mult) : line * seek;
+        }
 
         // The dead zone: under STOP while moving, under START while standing, it stands.
         if (!s.PowerThrough && vel.Length() < (moving ? stop : start)) vel = Vector2.Zero;

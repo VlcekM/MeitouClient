@@ -373,7 +373,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// (<see cref="OnPathChase"/>): its paths are dropped and its fight state sets the band (<c>combatMovementOffensive</c>'s callers,
     /// docs/game/combat.md "Fight steering"). A stumble holds it still (engine choice: the hit reaction carries it). A holder on its
     /// feet whose target is more than <see cref="CombatSteering.HoldWalkIn"/> away, and any holder behind a blocked line, stands where it is
-    /// (<see cref="Stand"/>). False: it walks paths.
+    /// (<see cref="Stand"/>). One on Block never walks to its target on a clear line (<see cref="SteerState.NoSeek"/>). False: it walks paths.
     /// </summary>
     bool Steer(World world, int i, ref CharacterHot n, CharacterCold cold, in CombatSlot st, int t, float lead)
     {
@@ -398,9 +398,12 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
             && Vector3.DistanceSquared(n.Position, world.Characters.Next[band].Position) > HoldWalkIn2)
             return Stand(ref n, cold);
 
+        // On Block it gets no seek at any distance, whoever picked the target (the same caller, Verified): it stays and lets the enemy come.
+        steer.NoSeek = Orders.Defending(cold);
+
         // A runner on a clear line runs its path to the target, unless it leads a fleeing one: that it steers at (CharMovement mode 1 in every
         // state but the path chase, FUN_1402af1e0 seeking the lead point).
-        if (cold.CombatRunning && lead <= 0) return false;
+        if (cold.CombatRunning && lead <= 0 && !steer.NoSeek) return false;
 
         SetBand(world, cold, steer, in st, t, band);
         steer.LeadSeconds = lead;
