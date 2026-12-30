@@ -40,6 +40,32 @@ docker run -d --name meitou --restart unless-stopped -p 27015:27015/udp \
   ghcr.io/vlcekm/meitou-server:nightly --player-mode clans
 ```
 
+## Linux ARM64
+
+No `linux-arm64` zip or image is released (`server-image.yml` builds `linux/amd64`). The server runs there from a source build with no code change.
+Build the tag the players' release has: [mod parity](replication.md#mod-parity) compares the build's tag and commit.
+
+```
+dotnet build src/Meitou.Game -c Release
+KENSHI_PATH=/srv/kenshi MEITOU_DATA_DIR=/srv/meitou \
+  src/Meitou.Game/bin/Release/net11.0/MeitouClient --server --no-gpu --listen 27015 --new-game
+```
+
+The image is `server/Dockerfile` unchanged, with a `linux-arm64` publish as the context's `package/` in place of the unpacked zip:
+
+```
+dotnet publish src/Meitou.Game -c Release -r linux-arm64 --self-contained true -p:DebugType=embedded -o context/package
+cp server/Dockerfile server/entrypoint.sh context/
+docker build -t meitou-server context
+```
+
+**Verified** (2026-12-30, master `a8004fcae` on an NVIDIA GB10, 20 Arm cores, Ubuntu 24.04 aarch64, .NET SDK 11.0.101, an unmodded Steam install):
+the Release build had 0 warnings; the quick suite (522 tests, `GoldenHashTests` among them) and the Slow tests (56, 10 more skipped) passed; the
+built server started a new game and listened; 3 bots (`--connect --bots 3`, the same build) were seated for 180 s, 0 frames failed. The image
+built natively; its container, the install mounted read-only, seated 3 bots for 120 s, 0 frames failed, with the logs in `/data/logs` and
+2.2 GiB in use at the end.
+**Observed** (v0.53.0, the same machine): a macOS release client joined a server built from the release's tag.
+
 ## Public listing
 
 `--public` (or `"public": true`) puts the server in every player's server browser ([server list](replication.md#server-list)); `--server-name`
