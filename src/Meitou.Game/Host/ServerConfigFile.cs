@@ -53,7 +53,7 @@ static class ServerConfigFile
         ("--nav-prebake-radius", true), ("--nav-zone-budget", true), ("--nav-background-rebuild", true),
         ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--sim-threads", true),
         ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", true),
-        ("--daily-restock", false), ("--per-player-vendor-cats", false),
+        ("--daily-restock", false), ("--per-player-vendor-cats", false), ("--vendor-stock-mult", true),
         ("--daily-npc-wages", false), ("--npc-shopping-allowance", true), ("--npc-consume-purchases", false),
         ("--npc-price-ceiling", true), ("--market-order-expiry", true), ("--hide-unfunded-buy-orders", false),
         ("--suspend-abandoned-shops", false),

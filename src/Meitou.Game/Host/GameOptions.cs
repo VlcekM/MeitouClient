@@ -250,6 +250,12 @@ sealed class GameOptions
     public bool PerPlayerVendorCats { get; set; }
 
     /// <summary>
+    /// Multiplier on the item count rolled when stocking or restocking NPC vendor shops (<c>--vendor-stock-mult</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.VendorStockMult"/>); 1: normal.
+    /// </summary>
+    public float VendorStockMult { get; set; } = 1;
+
+    /// <summary>
     /// Maximum simultaneous melee attackers per NPC boss (null follows mode: 1 in Clans, 0 in Co-op; 0 uses normal game attack slots).
     /// </summary>
     public int? BossAttackSlots { get; set; }
@@ -1268,6 +1274,7 @@ sealed class GameOptions
           --real-day-billing         with --server: bill property upkeep, outpost upkeep and player rent per real UTC day instead of per game day
           --town-house-buyback <pct> with --server: NPC town buyback percentage of house price, 0-100 (default 75, 0 disables)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
+          --vendor-stock-mult <x>    with --server: multiplier on NPC vendor shop stock amounts, 0.1-10 (default 1)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
           --boss-regear <hours>      with --server: a looted or partially looted unique boss re-gears emptied slots after that many game hours unless kidnapped (default 72, 0: never)
@@ -1827,6 +1834,9 @@ sealed class GameOptions
             case "--per-player-vendor-cats":
                 g.PerPlayerVendorCats = true;
                 break;
+            case "--vendor-stock-mult":
+                g.VendorStockMult = ParseVendorStockMult(Next());
+                break;
             case "--boss-attack-slots":
                 g.BossAttackSlots = int.Parse(Next(), CultureInfo.InvariantCulture);
                 if (g.BossAttackSlots is >= 0 and <= Simulation.Combat.CombatSystem.MaxAttackSlots) break;
@@ -2167,6 +2177,18 @@ sealed class GameOptions
         TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
 
     /// <summary>
+    /// The multiplier of <c>--vendor-stock-mult</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinVendorStockMult"/> to
+    /// <see cref="Simulation.ServerScaling.MaxVendorStockMult"/>.
+    /// </summary>
+    static float ParseVendorStockMult(string value)
+    {
+        float mult = float.Parse(value, CultureInfo.InvariantCulture);
+        if (mult is >= Simulation.ServerScaling.MinVendorStockMult and <= Simulation.ServerScaling.MaxVendorStockMult) return mult;
+
+        throw new ArgumentException("--vendor-stock-mult must be from 0.1 to 10");
+    }
+
+    /// <summary>
     /// The multiplier of <c>--sparring-xp</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinSparringXp"/> to
     /// <see cref="Simulation.ServerScaling.MaxSparringXp"/>.
     /// </summary>
@@ -2466,6 +2488,7 @@ sealed class GameOptions
             RealDayBilling = RealDayBilling,
             TownHouseBuybackOverride = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
+            VendorStockMult = VendorStockMult,
             BossAttackSlotsOverride = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,

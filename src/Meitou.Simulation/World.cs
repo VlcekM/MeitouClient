@@ -901,6 +901,11 @@ public sealed partial class World : IDisposable
     /// faction trades with its own share of an NPC trader's purse (<see cref="Trading.Shop.PurseFor"/>); off, all share one purse, as in the game.
     /// </summary>
     public bool PerPlayerVendorCats => Settings.Server?.PerPlayerVendorCats == true;
+
+    /// <summary>
+    /// Multiplier on the item count rolled when stocking or restocking NPC vendor shops (<c>--vendor-stock-mult</c>, Meitou, 1 by default).
+    /// </summary>
+    public float VendorStockMult => Settings.Server?.VendorStockMult ?? 1;
     /// <summary>
     /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead, imprisoned or
     /// unconscious for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.

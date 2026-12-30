@@ -1431,7 +1431,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (shop.View.Live && StockHeld(world, shop)) return false;
         if (shop.UsesBags) return RefillSquadBags(world, squad, shop, template);
 
-        var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
+        float stockMult = PlayersSquad(world, squad) ? 1 : world.VendorStockMult;
+        var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0,
+            stockMult);
         ReportFill(world, fill, squad.Id, SquadFill(world, squad, template));
         ItemsGone.NoteCleared(world, shop.Stock);
         var purse = ShopFiller.StockSquad(shop, fill, Market(world));
@@ -1460,7 +1462,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return true;
         }
 
-        var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
+        var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0,
+            world.VendorStockMult);
         ReportFill(world, fill, squad.Id, SquadFill(world, squad, template));
         ClearBoxes(world, bags);
         if (ShopFiller.StockBoxes(bags, shop, fill, Market(world)) is { } purse) SetPurse(squad, shop, purse);
@@ -1498,7 +1501,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return true;
         }
 
-        var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
+        var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0,
+            world.VendorStockMult);
         ReportFill(world, fill, squad.Id, SquadFill(world, squad, template));
         if (PlaceFill(world, usable, fill, shop.Terms, (ulong)squad.Id, shop.Fills) is { } value)
             SetPurse(squad, shop, ShopFiller.Purse(fill, value));

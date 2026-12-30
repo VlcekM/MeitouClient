@@ -280,19 +280,28 @@ public static class ShopFiller
     /// purse. Counts the fill (<see cref="Shop.Fills"/>, the key of its rolls).
     /// </summary>
     public static ShopFill Roll(Shop shop, SquadTemplate template, Market market, PopulationData data, VendorTables tables, ulong seed, ulong key,
-        bool specials)
+        bool specials) =>
+        Roll(shop, template, market, data, tables, seed, key, specials, 1);
+
+    /// <summary>
+    /// Rolls a fill with <paramref name="stockMult"/> scaling the rolled item count: the units, the special items when <paramref name="specials"/>
+    /// (the first fill), and a building shop's <c>vendor money</c> purse. Counts the fill (<see cref="Shop.Fills"/>, the key of its rolls).
+    /// </summary>
+    public static ShopFill Roll(Shop shop, SquadTemplate template, Market market, PopulationData data, VendorTables tables, ulong seed, ulong key,
+        bool specials, float stockMult)
     {
         var rng = new RandomStream(seed, Rng.Mix(key ^ ((ulong)shop.Fills << 40)), RngPurpose.Trade);
         shop.Fills++;
 
-        int n = (int)MathF.Round((0.8f + 0.4f * rng.NextFloat()) * template.VendorsFillTotalAmount, MidpointRounding.AwayFromZero);
+        float mult = MathF.Max(stockMult, 0);
+        int n = (int)MathF.Round((0.8f + 0.4f * rng.NextFloat()) * template.VendorsFillTotalAmount * mult, MidpointRounding.AwayFromZero);
         if (shop.Building is not null) n = Math.Max(n, 1);   // the building filler makes at least one
 
         int factionIndex = shop.Terms.Faction;
         var faction = (uint)factionIndex < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(factionIndex).Id) : null;
         var units = new List<ItemInstance>();
         var draw = new DrawContext(units, faction, factionIndex, template, market, data, tables);
-        DrawLists(draw, Lists(template, faction, data.Db), n, ref rng);
+        DrawLists(draw, Lists(template, faction, data.Db), n, mult, ref rng);
 
         var special = specials ? Specials(template.Id, data.Db, market) : [];
         return new ShopFill(units, special, shop.Building is null ? null : VendorPurse(template, ref rng));
@@ -302,7 +311,7 @@ public static class ShopFiller
     /// Rolls every list's money into one sum made into money stacks at the head of the units (<c>FUN_140959800</c> rolls them before the first
     /// draw), then draws every list's share from its table.
     /// </summary>
-    static void DrawLists(DrawContext draw, List<(VendorList List, float Weight)> lists, int n, ref RandomStream rng)
+    static void DrawLists(DrawContext draw, List<(VendorList List, float Weight)> lists, int n, float stockMult, ref RandomStream rng)
     {
         int cats = 0;
         foreach (var (list, _) in lists) cats += Money(list, ref rng);
@@ -313,7 +322,7 @@ public static class ShopFiller
         for (int l = 0; l < lists.Count; l++)
         {
             var list = lists[l].List;
-            Draw(draw, draw.Tables.Fetch(draw.Data, list, draw.FactionIndex), shares[l], list, ref rng);
+            Draw(draw, draw.Tables.Fetch(draw.Data, list, draw.FactionIndex), shares[l], list, stockMult, ref rng);
         }
     }
 
@@ -528,13 +537,16 @@ public static class ShopFiller
         PopulationData Data, VendorTables Tables);
 
     /// <summary>
-    /// Draws one list's share, <paramref name="count"/> units (a share below 0: the list's <c>items count</c>), from its
-    /// <paramref name="table"/> into the fill's units (<c>FUN_1409555d0</c>, <b>Verified</b> by disassembly): one pick a unit, the draw ending
-    /// when no entry is left or a unit cannot be made (<see cref="DrawOne"/>).
+    /// Draws one list's share, <paramref name="count"/> units (a share below 0: the list's <c>items count</c>, scaled by
+    /// <paramref name="stockMult"/>), from its <paramref name="table"/> into the fill's units (<c>FUN_1409555d0</c>, <b>Verified</b> by disassembly):
+    /// one pick a unit, the draw ending when no entry is left or a unit cannot be made (<see cref="DrawOne"/>).
     /// </summary>
-    static void Draw(DrawContext draw, VendorTable table, int count, VendorList list, ref RandomStream rng)
+    static void Draw(DrawContext draw, VendorTable table, int count, VendorList list, float stockMult, ref RandomStream rng)
     {
-        if (count < 0) count = list.ItemsCount;
+        if (count < 0)
+            count = stockMult == 1 || list.ItemsCount <= 0
+                ? list.ItemsCount
+                : Math.Max(1, (int)MathF.Round(list.ItemsCount * stockMult, MidpointRounding.AwayFromZero));
 
         for (int k = 0; k < count && table.Entries.Count > 0; k++)
         {

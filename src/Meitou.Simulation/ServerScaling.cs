@@ -365,6 +365,21 @@ public sealed record ServerScaling
     public bool PerPlayerVendorCats { get; init; }
 
     /// <summary>
+    /// Lowest multiplier accepted by <see cref="VendorStockMult"/>.
+    /// </summary>
+    public const float MinVendorStockMult = 0.1f;
+
+    /// <summary>
+    /// Highest multiplier accepted by <see cref="VendorStockMult"/>.
+    /// </summary>
+    public const float MaxVendorStockMult = 10;
+
+    /// <summary>
+    /// Multiplier on the item count rolled when stocking or restocking NPC vendor shops (<c>--vendor-stock-mult</c>; default 1, as in the game).
+    /// </summary>
+    public float VendorStockMult { get; init; } = 1;
+
+    /// <summary>
     /// Explicit simultaneous melee attackers per NPC boss, or null to follow the server mode. Zero uses the game's normal attack slots.
     /// </summary>
     internal int? BossAttackSlotsOverride { get; init; }
