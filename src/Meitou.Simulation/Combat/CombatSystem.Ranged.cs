@@ -46,10 +46,21 @@ public static class RangedTuning
     public const float ClosingRayHeight = 5;
 
     /// <summary>
-    /// How far the closing ray looks (units): the original's physics ray is unbounded (<c>raycastClosestShape</c> to <c>FLT_MAX</c>), Meitou's
-    /// terrain and buildings end somewhere.
+    /// How far the closing ray looks for the ground (units): the original's physics ray is unbounded (<c>raycastClosestShape</c> to <c>FLT_MAX</c>)
+    /// and meets the terrain of the loaded zones, the shooter's and its neighbours: up to two zones off (engine choice, Meitou's terrain does not
+    /// end there).
     /// </summary>
-    public const float RayReach = 2000;
+    public const float RayReach = 2 * Data.World.WorldLayout.ZoneSize;
+
+    /// <summary>
+    /// How far the closing ray looks for a building behind the target where no ground is met (units; engine choice, as <see cref="RayReach"/>).
+    /// </summary>
+    public const float RayBuildingReach = 2000;
+
+    /// <summary>
+    /// Spacing of the terrain samples along the closing ray past its target (units), where only whether it meets the ground counts.
+    /// </summary>
+    public const float RayTerrainStep = 100;
 
     /// <summary>
     /// The settings' <c>harpoonLimit</c> default and range (<see cref="CombatSystem.StuckLimit"/> is the live value).
@@ -705,9 +716,9 @@ public sealed partial class CombatSystem : IProjectileSource
     /// <summary>
     /// The closing ray (<c>FUN_140438c70</c> → <c>FUN_140435b40</c> with mask <c>0x87f9e04</c>: the terrain and the buildings, no characters): from
     /// the barrel along the line between the two feet (both raised <see cref="RangedTuning.ClosingRayHeight"/>), it passes when it meets something
-    /// farther from the shooter than the target is (<c>FUN_1404346d0</c>). A ray that meets nothing, or crosses collision still being read, does not
-    /// pass. The original's ray is unbounded;
-    /// here it ends <see cref="RangedTuning.RayReach"/> on.
+    /// farther from the shooter than the target is (<c>FUN_1404346d0</c>). A ray that meets nothing, or crosses collision still being read before it
+    /// is as far as the target, does not pass. Past the target the ground is looked for first, <see cref="RangedTuning.RayReach"/> on, and only
+    /// where there is none the buildings, so collision still being read behind the target does not matter.
     /// </summary>
     bool ClosingRayPasses(World world, int i, int t, Vector3 barrel)
     {
@@ -716,11 +727,18 @@ public sealed partial class CombatSystem : IProjectileSource
         float length = line.Length();
         if (length < 1e-3f) return false;
 
-        var seg = line * (RangedTuning.RayReach / length);
-        float hit = ShotHit(world, barrel, seg, RangedTuning.TerrainStep, out _, out bool ready);
-        if (hit < 0 || !ready) return false;
+        // Where the ray is as far from the shooter as the target is: what it meets first must lie past it.
+        var dir = line / length;
+        var offset = barrel - prev[i].Position;
+        float along = Vector3.Dot(offset, dir);
+        float past = MathF.Sqrt(MathF.Max(0, along * along - offset.LengthSquared() + length * length)) - along;
+        if (past > 0 && (ShotHit(world, barrel, dir * past, RangedTuning.TerrainStep, out _, out bool ready) >= 0 || !ready)) return false;
 
-        return length * length < Vector3.DistanceSquared(barrel + seg * hit, prev[i].Position);
+        var from = barrel + dir * MathF.Max(0, past);
+        if (SolidHits.GroundHit(world.Walkability, from, dir * RangedTuning.RayReach, RangedTuning.RayTerrainStep) >= 0) return true;
+
+        // Only a building is left to meet: the ground was just found clear, so its step is the whole segment.
+        return ShotHit(world, from, dir * RangedTuning.RayBuildingReach, RangedTuning.RayBuildingReach, out _, out _) >= 0;
     }
 
     /// <summary>

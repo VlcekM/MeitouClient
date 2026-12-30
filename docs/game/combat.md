@@ -1259,6 +1259,8 @@ a crossbowman treats such a target as blocked (it closes in). Off: the line of f
 **Closing ray** (`FUN_140438c70`, state 1): from the muzzle along (target feet + 5 up) − (own feet + 5 up) (read through the decompiler's garbled Ogre operators: the feet-to-feet
 line), mask `0x87f9e04` (no characters); it passes when it meets something
 farther from the shooter than the target is. Meeting nothing does not pass, so on open ground a walker goes on until its path fails or the planner turns it to melee.
+The terrain is met wherever a zone is loaded, so far hills behind the target count too: Meitou looks two zones on (#4533; at 2000 units 19% of modelled
+walks to a target 600 off on the Leviathan Coast came within 100 of it, two zones on 14%).
 Meitou: `CombatSystem.HullHalf`, `HitHull`, `LineOfFire`, `ClosingRayPasses`; a down character (knocked out or dead) keeps a lying hull, height max(X, Z) as the prone rule, standing in for the ragdoll bodies the original's bolts would strike (how they do is **Unknown**); a carried one has none, awake too (every pick-up requests CARRY_MODE, [ragdolls](ragdolls.md)).
 
 ### Arms
