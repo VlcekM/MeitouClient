@@ -329,6 +329,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
     void Replenish(World world, TownSite site, List<Shortage> missing)
     {
         int spawned = 0;
+        int attempt = 0;
         foreach (var (record, needed, hired) in missing)
         {
             var template = TemplateOf(record);
@@ -336,7 +337,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
 
             for (int k = 0; k < needed; k++)
             {
-                ulong key = Rng.Mix(SeedSalts.BarSquad ^ (ulong)world.Tick ^ (ulong)site.Index << 20 ^ (uint)spawned);
+                ulong key = Rng.Mix(SeedSalts.BarSquad ^ (ulong)world.Tick ^ (ulong)site.Index << 20 ^ (uint)attempt++);
                 if (population.SpawnBarSquad(world, site, template, key) is not null) spawned++;
             }
         }
