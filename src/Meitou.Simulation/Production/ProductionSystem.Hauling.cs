@@ -157,7 +157,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
     /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
-    /// (engine choice: the original's operate job fetches nothing). Without room for a unit of it, carried output goes to a storage first (unless
+    /// (docs/game/buildings-production.md "Hauling"). Without room for a unit of it, carried output goes to a storage first (unless
     /// <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the fetch picks something up instead of looping empty-handed. True when
     /// the character set off.
     /// </summary>
@@ -356,9 +356,9 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// An operator's Auto haul fetch: the record it went for (<paramref name="want"/>), out of a storage's main grid, a producer's output (a
-    /// well) or a bench's listed items (<see cref="RidOf"/>), up to the room the machine's inputs of it have. Engine choice: the original's operate job fetches no inputs at all (docs/game/
-    /// buildings-production.md "Hauling"), so Auto haul has no original take to follow, and the original's take (<see cref="FetchTownWants"/>)
-    /// hands over another record than the one looked for whenever the storage lists one the town wants first (#1230).
+    /// well) or a bench's listed items (<see cref="RidOf"/>), up to the room the machine's inputs of it have. Engine choice (docs/game/
+    /// buildings-production.md "Hauling"): the original's take (<see cref="FetchTownWants"/>) hands over another record than the one looked for
+    /// whenever the storage lists one the town wants first (#1230).
     /// </summary>
     void FetchAt(World world, CharacterCold cold, Machine machine, Machine store, string want, Inventory inv)
     {
