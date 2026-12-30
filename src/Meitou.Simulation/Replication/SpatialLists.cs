@@ -68,6 +68,8 @@ internal sealed class SpatialLists
             _buildingZoneRevisions = parts.BuildingZoneRevisions,
         };
 
+        if (previous is not null) made.ByZone.EnsureCapacity(previous.ByZone.Count);
+
         foreach (var spatial in SpatialMembers.All)
         {
             var member = spatial.Member;

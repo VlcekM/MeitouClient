@@ -814,11 +814,17 @@ public sealed class ReplicationParts
     void FillSlot(PendingSeat[] pending, List<(int Seat, int Place)> asked)
     {
         var (first, place) = asked[0];
-        var seat = pending[first];
-        var source = seat.Characters[place];
-        if (asked.Count == 1)
+        var source = pending[first].Characters[place];
+
+        // Two viewers from different factions cannot share a fill. Skip the grouping arrays and dictionary.
+        bool separatePair = asked.Count == 2 && pending[first].Facts.Viewer.Faction != pending[asked[1].Seat].Facts.Viewer.Faction;
+        if (asked.Count == 1 || separatePair)
         {
-            seat.Characters[place] = _world.ForViewer(source, _facts, in seat.Facts);
+            foreach (var (index, destination) in asked)
+            {
+                var seat = pending[index];
+                seat.Characters[destination] = _world.ForViewer(source, _facts, in seat.Facts);
+            }
             return;
         }
 
