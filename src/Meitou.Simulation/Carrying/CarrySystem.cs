@@ -1436,7 +1436,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var cold = table.Cold(carrier)!;
         var bc = table.Cold(body)!;
-        if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || !bc.CarriedBy.IsNone) return;
+        if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || !bc.CarriedBy.IsNone || !bc.Carrying.IsNone) return;
 
         world.Fixtures.ReleaseHeld(world, table.IdOf(body));
         Link(world, carrier, body);
@@ -1489,11 +1489,17 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         // FUN_140354ff0).
         cold.LiftTime = MovementSystem.WaterStateAt(world.Walkability, table.Next[i].Position, cold) == 3 ? LiftSeconds : cold.LiftTime + dt;
         bool attached = !cold.Carrying.IsNone && cold.Carrying == cold.CarryTarget;
+        if (!attached && (cold.Medical is { Incapacitated: true } || cold.Medical is { } m && !LeftArmUsable(m)
+            || !cold.CarriedBy.IsNone || !cold.Carrying.IsNone))
+        {
+            End(world, i);
+            return;
+        }
         if (!attached && cold.LiftTime > CarrySettings.AttachAt * LiftSeconds)
         {
-            // The body is attached once, at 0.4 of the clip. The update re-checks nothing but the target: it must still resolve and not be carried by
-            // another carrier (unless this is a snatch); reach, arm, fight and down state were the start's tests (FUN_140354ff0).
-            if (!table.TryResolveNext(cold.CarryTarget, out int b)
+            // The body is attached once, at 0.4 of the clip. Re-check the target and ensure it is not the lifter itself or carried by another
+            // carrier (unless this is a snatch); reach and fight state were the start's tests (FUN_140354ff0).
+            if (!table.TryResolveNext(cold.CarryTarget, out int b) || b == i
                 || table.Cold(b)!.CarriedBy is { IsNone: false } other && other != table.IdOf(i) && !cold.Snatching)
             {
                 End(world, i);
@@ -1507,9 +1513,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 return;
             }
 
-            // A snatch: the body's carrier lets go of it first (FUN_14034fbe0's unlink, as a drop: no put-down knock-out).
+            // A snatch: the body's carrier lets go of it first (FUN_14034fbe0's unlink, as a drop: no put-down knock-out). Drop anything the lifted
+            // body was carrying so a lift never forms a carry chain.
             if (table.TryResolveNext(body.CarriedBy, out int holder)) Unlink(world, holder, b, drop: true);
-            if (cold.AdminLift && table.TryResolveNext(body.Carrying, out int carried)) Unlink(world, b, carried, drop: true);
+            if (table.TryResolveNext(body.Carrying, out int carried)) Unlink(world, b, carried, drop: true);
             if (cold.ConsentedLift) body.CarriedByConsent = true;
             Link(world, i, b);
         }
@@ -1682,6 +1689,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 continue;
             }
             var body = table.Cold(b)!;
+
+            // Break carry chains and mutual 2-cycles so no carried character keeps holding another body (or pins both in place forever).
+            if (!cold.CarriedBy.IsNone)
+            {
+                bool mutual = body.Carrying == table.IdOf(i);
+                Unlink(world, i, b, drop: true);
+                if (mutual) Unlink(world, b, i, drop: true);
+                continue;
+            }
 
             // A carrier that is knocked out or dies, or whose left arm goes limp or is cut off, drops the body (the original's ragdoll switch and
             // limb removal).

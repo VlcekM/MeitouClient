@@ -482,4 +482,66 @@ public class CarryTests
             Assert.Equal(listed, rig.Cold(body).CarriedBy.IsNone);
         }
     }
+
+    [Fact]
+    public void Lifting_a_carrier_drops_their_carried_body_instead_of_forming_a_chain()
+    {
+        using var rig = new Rig(1, minPartition: 1, seed: 33);
+        var a = rig.Add(1000, 2000, squad: 1);
+        var b = rig.Add(1002, 2000, squad: 1);
+        var c = rig.Add(1004, 2000, squad: 1);
+        rig.Body(c).KnockOut(10000);
+        rig.World.RunTick();
+
+        rig.Say(new PickUpOrder([b], c) { Tick = rig.World.Tick });
+        for (int t = 0; t < 20 && rig.Cold(b).LiftTime < 0; t++) rig.World.RunTick();
+        rig.World.RunTicks(5);
+        Assert.True(rig.Cold(b).Carrying.IsNone);
+
+        // Start a lifting b while b is still mid-lift on c; b attaches c first, then a attaches b.
+        rig.Say(new PickUpOrder([a], b) { Tick = rig.World.Tick });
+        rig.World.RunTicks(80);
+
+        Assert.Equal(b, rig.Cold(a).Carrying);
+        Assert.True(rig.Cold(b).Carrying.IsNone, $"carry chain formed: a->{b}->{rig.Cold(b).Carrying}");
+        Assert.True(rig.Cold(c).CarriedBy.IsNone, "c should have been dropped when b was lifted");
+    }
+
+    [Fact]
+    public void KeepLinks_breaks_mutual_carry_cycle_and_carry_chain()
+    {
+        using (var rig = new Rig(1, minPartition: 1, seed: 35))
+        {
+            var a = rig.Add(1000, 2000, squad: 1);
+            var b = rig.Add(1002, 2000, squad: 1);
+            rig.World.RunTick();
+            rig.Cold(a).Carrying = b;
+            rig.Cold(b).CarriedBy = a;
+            rig.Cold(b).Carrying = a;
+            rig.Cold(a).CarriedBy = b;
+            rig.World.RunTicks(2);
+
+            Assert.True(rig.Cold(a).Carrying.IsNone && rig.Cold(a).CarriedBy.IsNone
+                && rig.Cold(b).Carrying.IsNone && rig.Cold(b).CarriedBy.IsNone,
+                $"cycle survived KeepLinks: a=({rig.Cold(a).Carrying}/{rig.Cold(a).CarriedBy}) b=({rig.Cold(b).Carrying}/{rig.Cold(b).CarriedBy})");
+        }
+
+        using (var rig = new Rig(1, minPartition: 1, seed: 37))
+        {
+            var a = rig.Add(1000, 2000, squad: 1);
+            var b = rig.Add(1002, 2000, squad: 1);
+            var c = rig.Add(1004, 2000, squad: 1);
+            rig.World.RunTick();
+            rig.Cold(a).Carrying = b;
+            rig.Cold(b).CarriedBy = a;
+            rig.Cold(b).Carrying = c;
+            rig.Cold(c).CarriedBy = b;
+            rig.World.RunTicks(2);
+
+            Assert.Equal(b, rig.Cold(a).Carrying);
+            Assert.Equal(a, rig.Cold(b).CarriedBy);
+            Assert.True(rig.Cold(b).Carrying.IsNone && rig.Cold(c).CarriedBy.IsNone,
+                $"chain survived KeepLinks: b.Carrying={rig.Cold(b).Carrying}, c.CarriedBy={rig.Cold(c).CarriedBy}");
+        }
+    }
 }
