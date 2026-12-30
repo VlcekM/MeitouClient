@@ -43,6 +43,14 @@ sealed class ModLoadContext(string folder, string name, IReadOnlyDictionary<stri
     }
 
     /// <summary>
+    /// The mod's own library of this simple name; null when the game or a dependency supplies it, or the mod folder has none.
+    /// </summary>
+    public Assembly? FromFolder(string simple) =>
+        IsShipped(simple) || Imports.ContainsKey(simple) || !File.Exists(Path.Combine(Folder, simple + ".dll"))
+            ? null
+            : LoadFromAssemblyName(new AssemblyName(simple));
+
+    /// <summary>
     /// The game's own copy of a shipped assembly, bound by simple name alone: the default context refuses a request for a higher version than the
     /// game's (a mod built against an unstamped 1.0.0.0 build on a 0.x release), with a missing-file error. Null when the game cannot load it, so
     /// the default context's own binding reports why.
