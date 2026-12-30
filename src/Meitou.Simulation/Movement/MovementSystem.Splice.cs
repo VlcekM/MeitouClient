@@ -177,7 +177,7 @@ public sealed partial class MovementSystem
 
         if (LeadsOn(head)) cold.ProvisionalBlocked = 0;
 
-        n.PathCursor = Join(walk, n.Position, head.Points[0], cold.Path);
+        n.PathCursor = Join(walk, n.Position, head.Points[0], cold.Path, held: cold.BlockedRepaths > 0);
         cold.PathAskAhead = AskAheadFrom(cold.PathStart, cold.Path, cold.PathExact);
     }
 }
