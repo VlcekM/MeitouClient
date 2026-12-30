@@ -193,7 +193,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
         var here = AiSystem.HeldStatusTown(data, world, cold, at);
         var squad = cold.Ai!.Squad;
         if (here.IsNone || here != SquadTown.Home(world, squad, board)) return kidnap.NowhereToTake(world, squad, board, at, cold) ? 0 : 1;
-        if (TownDutySystem.OtherMissionTown(world, cold.SquadId, here)) return 0;
+        if (!TownDutySystem.OtherMissionTown(world, cold.SquadId, here).IsNone) return 0;
 
         return kidnap.HasCage(world, slot, at, cold) ? 1 : 0;
     }

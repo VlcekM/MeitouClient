@@ -365,6 +365,15 @@ original's behaviour), or is to get one.
   passes over a wanted item the worker has no room for and, with none left it can take, takes the finished item before another leftover, so the
   bench gets room. Off keeps the original's choice.
 
+## Guards carry prisoners past the jail
+
+- **Original** (**Verified** by decompiling `FUN_1405a51e0` and `FUN_1405a0f10`): a guard can keep an overlapping outpost as its
+  [status town](game/carry-loot.md#the-status-town) all the way home. [Cage goals](simulation.md#town-duties) score zero while that town
+  differs from the guard's mission town.
+- **Fix** ("Guards stop passing bodies", `ArrestSystem.LiftFix`, on by default): a bounty guard can choose a cage despite an outpost status
+  when its mission is its home town and its position resolves to that placed town. This leaves the status town and cage search unchanged.
+  **Verified** in `ArrestTests` with overlapping towns, including outside the home town and with the setting off.
+
 ## Town guards ignore resident shops of another faction
 
 - **Original** (**Verified**, merged base data `rebirth.mod` and decompile/simulation rules): `mini robot workshop adv` (Mongrel, `95790-rebirth.mod`)

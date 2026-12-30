@@ -2325,15 +2325,18 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// 0; a law enforcer (<see cref="Crime.CrimeSystem.IsPoliceLike"/>) carrying a slave or escapee it has no bounty on 1.4; a body the carrier
     /// regards as friendly (vfunc <c>0x3f0</c> with 1, slot 126: <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, CharacterId, CharacterCold, CharacterId, CharacterCold, bool)"/>,
     /// else <see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
-    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town.
+    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town, except for <see cref="GuardBackHome"/>.
     /// </summary>
     public float CageDesire(World world, int carrier, int body)
     {
         var table = world.Characters;
         if (table.Cold(carrier) is not { } c || table.Cold(body) is not { } b) return 0;
+
         var here = AiSystem.HeldStatusTown(data, world, c, table.Next[carrier].Position);
         if (here.IsNone) return OutsideTownDesire;
-        if (OtherMissionTown(world, c.SquadId, here)) return 0;
+
+        var mission = OtherMissionTown(world, c.SquadId, here);
+        if (!mission.IsNone && !GuardBackHome(world, carrier, here, mission)) return 0;
 
         if (b.Fighter is { IsAnimal: true }) return 0;
         if (b.SlaveState != 0 && Crime.CrimeSystem.BountyWith(world, body, c.Faction) < 1
@@ -2348,15 +2351,30 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// Whether the running package of the squad <paramref name="squadId"/> has a mission town set that is not <paramref name="here"/>
+    /// The running package's mission town if it differs from <paramref name="here"/>, otherwise no town
     /// (<c>FUN_1405a0f10</c> compares the hands with <c>FUN_1405944e0</c>, <b>Verified</b>; <see cref="SquadTown.MissionTown"/>).
     /// </summary>
-    internal static bool OtherMissionTown(World world, int squadId, CampaignTown here)
+    internal static CampaignTown OtherMissionTown(World world, int squadId, CampaignTown here)
     {
-        if (world.Squads.Find(squadId) is not { Ai: { } board } squad) return false;
+        if (world.Squads.Find(squadId) is not { Ai: { } board } squad) return CampaignTown.None;
 
         var mission = SquadTown.MissionTown(world, squad, board);
-        return !mission.IsNone && mission != here;
+        return mission == here ? CampaignTown.None : mission;
+    }
+
+    /// <summary>
+    /// An overlapping outpost can remain the guard's status town all the way to the jail. With the arrest lift fix, a bounty guard physically
+    /// back in its assigned home town can choose a cage there. The status town stays unchanged for all other decisions.
+    /// </summary>
+    bool GuardBackHome(World world, int carrier, CampaignTown here, CampaignTown mission)
+    {
+        if (here.PlayerTown <= 0 || mission.Site < 0) return false;
+        if (world.SystemOf<Crime.ArrestSystem>() is not { LiftFix: true }) return false;
+        if (world.Buildings.FindTown(here.PlayerTown) is not { Twin: false }) return false;
+        if (Crime.ArrestGoals.BountyGuard(world, carrier) is not { Ai: { } mind }) return false;
+        if (SquadTown.OwnedHome(world, mind.Squad) != mission) return false;
+
+        return AiSystem.TownAt(data, world, world.Characters.Next[carrier].Position) == mission;
     }
 
     /// <summary>
