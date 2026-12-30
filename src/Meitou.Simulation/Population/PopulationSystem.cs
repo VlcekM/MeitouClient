@@ -824,9 +824,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Applies the host's session commands, the debug spawns, the shop counter menu commands and the chosen shop signs among
+    /// Applies the host's session commands, the debug spawns, the shop counters' and barters' menu commands and the chosen shop signs among
     /// <paramref name="commands"/>, in their order, and nothing else of the population's inputs: the paused interface step's part
     /// (<see cref="World.ApplyPausedInterfaceCommands"/>, which takes no spawns) and an operator's (<see cref="World.ApplyOperatorCommands"/>).
+    /// A held seat (<see cref="OfflineProtection.Held(World, PlayerSeat)"/>) trades nothing: a tick suspends its characters, this step does not.
     /// </summary>
     internal void ApplySessionCommands(World world, IReadOnlyList<SimCommand> commands)
     {
@@ -835,9 +836,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (SessionCommands.Is(command)) SessionCommands.Apply(world, this, _data, command);
             else if (command is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (command is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
-            else if (command is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
-            else if (command is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
             else if (command is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);
+            else if (command is Trading.ExchangeCommand or Trading.ShopOrderCommand)
+            {
+                if (world.Players.SeatOf(command) is not { } seat || OfflineProtection.Held(world, seat)) continue;
+
+                if (command is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
+                else if (command is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
+            }
         }
     }
 
