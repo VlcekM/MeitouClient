@@ -7508,6 +7508,9 @@ msgstr "日数"
 msgid "Only the server's host can do this."
 msgstr "これはサーバーのホストだけが行えます。"
 
+msgid "This tool works only in singleplayer."
+msgstr "このツールはシングルプレイでのみ使えます。"
+
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "クランは、各プレイヤーが自分の勢力を持っている間のみ利用できます。"
 
