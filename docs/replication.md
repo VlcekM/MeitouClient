@@ -2075,8 +2075,9 @@ while present, with no arrears. Badges give no gameplay privileges.
   50,000 cats to Esata the Stone Golem (`43159-Dialogue.mod`), and delivering both High Lord Phoenix and Emperor Tengu alive to Esata (tracked
   individually in `ProgressionView.Proofs`). Delivering High Lord Phoenix alive also pays and satisfies his >50,000 cats Shek bounty.
 
-`ClanProjects.Apply` refreshes the affected seat views immediately instead of waiting for the next one-second maintenance pass, and `TitlesWindow`
-applies short-lived optimistic updates for free toggles (wearing awarded/leased titles, hide, ink color, turning off renewal). Each requirement step
+`ClanProjects.Maintain` refreshes seat views once per UTC second for server performance; `TitlesWindow` overlays optimistic state for free toggles
+(wearing awarded/leased titles, hide, ink color, turning off renewal) until the server snapshot catches up, keeping other live fields fresh and
+sending sequential `Selection`/`Quote` values for back-to-back clicks. Each requirement step
 shows an `(i)` hover tooltip explaining exact mechanics and live leader-delivery state. **Verified** faction, race group, leader and bounty records
 against the base install (`gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`).
 

@@ -37,9 +37,14 @@ sealed class TitlesWindow(PlayerInterface player)
     const string CpuRecord = "43394-changes_otto.mod";
 
     /// <summary>
-    /// How long a client-side optimistic toggle stays visible before falling back to the live server snapshot.
+    /// How long a client-side optimistic toggle stays visible before falling back to the live server snapshot (covers the 1 s UTC tick plus RTT).
     /// </summary>
-    const long PredictionTimeoutMs = 2000;
+    const long PredictionTimeoutMs = 3000;
+
+    /// <summary>
+    /// Optimistic toggle state overlaid on top of the live server snapshot until the server catches up or times out.
+    /// </summary>
+    readonly record struct PendingToggle(int Badge, int Leased, int Ink, bool Renew, long UntilMs);
 
     /// <summary>
     /// One selectable title currently available to wear or rent.
@@ -63,19 +68,9 @@ sealed class TitlesWindow(PlayerInterface player)
     readonly Dictionary<string, int> _optionButtons = [];
 
     /// <summary>
-    /// Optimistic view for free toggles while awaiting the server snapshot.
+    /// Optimistic overlay for free toggles while awaiting the once-per-second server snapshot.
     /// </summary>
-    ProgressionView? _predicted;
-
-    /// <summary>
-    /// Server snapshot that <see cref="_predicted"/> was derived from; any change clears the prediction.
-    /// </summary>
-    ProgressionView? _predictedFrom;
-
-    /// <summary>
-    /// Monotonic expiry timestamp (milliseconds) for <see cref="_predicted"/>.
-    /// </summary>
-    long _predictedUntilMs;
+    PendingToggle? _pending;
 
     /// <summary>
     /// Whether the dialog is currently open.
@@ -88,7 +83,7 @@ sealed class TitlesWindow(PlayerInterface player)
     ProgressionView? ServerView => player.Viewer.Projects is { Titles: true } view ? view : null;
 
     /// <summary>
-    /// Live progression snapshot, overlaid with any unexpired optimistic free-toggle prediction.
+    /// Live progression snapshot, overlaid with any unexpired optimistic free-toggle state until the server matches it.
     /// </summary>
     internal ProgressionView? View
     {
@@ -97,19 +92,21 @@ sealed class TitlesWindow(PlayerInterface player)
             var server = ServerView;
             if (server is null)
             {
-                ClearPrediction();
+                _pending = null;
                 return null;
             }
 
-            if (_predicted is not null)
+            if (_pending is not { } pending) return server;
+
+            bool matched = server.Badge == pending.Badge && server.Leased == pending.Leased
+                && server.Ink == pending.Ink && server.Renew == pending.Renew;
+            if (matched || Environment.TickCount64 >= pending.UntilMs)
             {
-                if (!ReferenceEquals(server, _predictedFrom) || Environment.TickCount64 >= _predictedUntilMs)
-                    ClearPrediction();
-                else
-                    return _predicted;
+                _pending = null;
+                return server;
             }
 
-            return server;
+            return server with { Badge = pending.Badge, Leased = pending.Leased, Ink = pending.Ink, Renew = pending.Renew };
         }
     }
 
@@ -157,24 +154,15 @@ sealed class TitlesWindow(PlayerInterface player)
     internal static string DeliverButton(int badge) => "TitleDeliver" + badge;
 
     /// <summary>
-    /// Clears any active optimistic prediction.
+    /// Clears any active optimistic toggle overlay.
     /// </summary>
-    void ClearPrediction()
-    {
-        _predicted = null;
-        _predictedFrom = null;
-        _predictedUntilMs = 0;
-    }
+    void ClearPrediction() => _pending = null;
 
     /// <summary>
     /// Stores a short-lived optimistic overlay for a zero-cost toggle.
     /// </summary>
-    void Predict(ProgressionView next)
-    {
-        _predictedFrom = ServerView;
-        _predicted = next;
-        _predictedUntilMs = Environment.TickCount64 + PredictionTimeoutMs;
-    }
+    void Predict(int badge, int leased, int ink, bool renew) =>
+        _pending = new(badge, leased, ink, renew, Environment.TickCount64 + PredictionTimeoutMs);
 
     #endregion
 
@@ -381,7 +369,9 @@ sealed class TitlesWindow(PlayerInterface player)
         if (granted || view.Terms.End(badge) > 0)
         {
             Send(view, ProjectAction.Wear, badge);
-            Predict(view with { Badge = badge, Leased = badge, Renew = !granted && badge == view.Leased && view.Renew });
+            int nextInk = granted && view.Ink == 0 && !ChatBadge.IsAward(badge) ? badge : view.Ink;
+            bool nextRenew = !granted && badge == view.Leased && view.Renew;
+            Predict(badge, badge, nextInk, nextRenew);
             return;
         }
 
@@ -455,7 +445,7 @@ sealed class TitlesWindow(PlayerInterface player)
         if (View is not { } view || !HasColorChoice(view)) return;
 
         Send(view, ProjectAction.Ink, ink);
-        Predict(view with { Ink = ink });
+        Predict(view.Badge, view.Leased, ink, view.Renew);
     }
 
     /// <summary>
@@ -466,7 +456,7 @@ sealed class TitlesWindow(PlayerInterface player)
         if (View is not { Leased: not 0 } view) return;
 
         Send(view, ProjectAction.Wear, 0);
-        Predict(view with { Badge = 0, Renew = false });
+        Predict(0, view.Leased, view.Ink, false);
     }
 
     /// <summary>
@@ -479,7 +469,7 @@ sealed class TitlesWindow(PlayerInterface player)
         if (view.Renew)
         {
             Send(view, ProjectAction.Renew, 0);
-            Predict(view with { Renew = false });
+            Predict(view.Badge, view.Leased, view.Ink, false);
             return;
         }
 

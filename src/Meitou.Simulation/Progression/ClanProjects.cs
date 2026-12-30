@@ -141,8 +141,8 @@ sealed class ClanProjects
     }
 
     /// <summary>
-    /// Commands are executed serially in the population input phase. Immediately refreshes affected seat views so clicks do not wait for the next
-    /// one-second maintenance tick.
+    /// Commands are executed serially in the population input phase. Seat views stay on the once-per-second <see cref="Maintain"/> pass for server
+    /// performance; clients predict free title toggles locally.
     /// </summary>
     internal void Apply(World world, PopulationSystem population, ProjectOrder order)
     {
@@ -152,18 +152,11 @@ sealed class ClanProjects
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (order.Action == ProjectAction.Give)
         {
-            if (!rules.Hub) return;
-
-            _works.Give(world, population, _state, seat, order, now);
-            foreach (var viewer in world.Players.Seats)
-                RefreshSeat(world, population.Data, _state, viewer, rules.Hub, rules.Titles, now);
+            if (rules.Hub) _works.Give(world, population, _state, seat, order, now);
             return;
         }
 
-        if (!rules.Titles) return;
-
-        BadgeRentals.Apply(world, population.Data, _state, seat, Member(seat), order, now);
-        RefreshSeat(world, population.Data, _state, seat, rules.Hub, rules.Titles, now);
+        if (rules.Titles) BadgeRentals.Apply(world, population.Data, _state, seat, Member(seat), order, now);
     }
 
     /// <summary>

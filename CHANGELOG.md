@@ -9,11 +9,15 @@ than inline `Category:` prefixes.
 
 ### Clans progression and Titles
 
-- Refreshed title and Hub progression views immediately after server commands and predicted free title toggles on the client to remove click lag.
+- Added client-side prediction for free title toggles in `/titles` while keeping server `ProgressionView` refreshes once per UTC second.
 - Added `(i)` info tooltips explaining CPU Unit inventory checks, raid defense rules, bounty turn-ins, and live leader delivery progress in `/titles`.
 - Restricted Inquisitor to Humans only (Greenlander or Scorchlander) with no fitted prosthetics in the living clan.
 - Added >50,000 Cats bounty deliveries to each faction leader for Inquisitor, Noble, and Unbroken via the new Deliver button.
 - Required delivering both High Lord Phoenix and Emperor Tengu alive to Esata the Stone Golem for Unbroken, tracked individually.
+
+### Gameplay and controls
+
+- Matched multi-attacker combat parity with original Kenshi (#4462).
 
 ### Multiplayer and dedicated servers
 
