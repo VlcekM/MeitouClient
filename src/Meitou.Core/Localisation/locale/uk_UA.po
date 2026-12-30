@@ -13243,6 +13243,12 @@ msgstr "Утримання будинків у містах НІП коштує 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "У розділі \"Володіння\" можна продати будинок місту за {1,num}% від його поточної ціни в місті."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Спільні стовпи для полонених у туманників"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Туманники можуть використовувати стовпи для полонених у будь-якому гнізді своєї фракції. Інакше вони можуть без кінця носити полоненого туди й назад між гніздами."
+
 msgid "Hide robot replies from organics"
 msgstr "Приховувати репліки роботів для органіків"
 

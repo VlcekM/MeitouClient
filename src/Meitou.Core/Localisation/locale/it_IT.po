@@ -13250,6 +13250,12 @@ msgstr "Nelle città dei PNG, la manutenzione delle case costa il {1,num}% del l
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "In Proprietà puoi rivendere una casa alla città per il {1,num}% del prezzo attuale di vendita della città."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Gli Uomini della Nebbia condividono i pali"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Gli Uomini della Nebbia possono usare i pali per prigionieri di qualsiasi nido della loro fazione. Altrimenti rischiano di portare un prigioniero avanti e indietro tra due nidi."
+
 msgid "Hide robot replies from organics"
 msgstr "Nascondi risposte da robot agli organici"
 

@@ -13251,6 +13251,12 @@ msgstr "{1} nicht verfügbar (siehe Protokoll), {2} wird verwendet"
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
 
+msgid "Fogmen share prisoner poles"
+msgstr "Gemeinsame Gefangenenstangen der Nebelschwärmer"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Nebelschwärmer können Gefangenenstangen in jedem Nest ihrer Fraktion nutzen. Sonst tragen sie Gefangene womöglich zwischen Nestern hin und her."
+
 msgid "Hide robot replies from organics"
 msgstr "Roboter-Antworten für Organische ausblenden"
 

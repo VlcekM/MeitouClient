@@ -717,6 +717,24 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool HasPipelineStatistics { get; private set; }
     /// <summary>
+    /// The device offers <c>VK_KHR_pipeline_executable_properties</c>, whether or not <see cref="VulkanDeviceOptions.PipelineExecutableProperties"/>
+    /// asked for it.
+    /// </summary>
+    public bool OffersPipelineExecutableProperties { get; private set; }
+    /// <summary>
+    /// VK_KHR_pipeline_executable_properties is on (<see cref="VulkanDeviceOptions.PipelineExecutableProperties"/> and the device has it).
+    /// </summary>
+    public bool HasPipelineExecutableProperties { get; private set; }
+    /// <summary>
+    /// With <see cref="HasPipelineExecutableProperties"/>: the pipeline executable properties entry points.
+    /// </summary>
+    public KhrPipelineExecutableProperties? PipelineExecutableProperties { get; private set; }
+    /// <summary>
+    /// When true alongside <see cref="HasPipelineExecutableProperties"/>, pipelines also request internal representations (off by default:
+    /// RADV cache size grows ~51x).
+    /// </summary>
+    internal bool CapturePipelineInternalRepresentations { get; set; }
+    /// <summary>
     /// VK_KHR_fragment_shader_barycentric is on (the device has it): the bench's triangle sizes and the characters' visibility buffer.
     /// </summary>
     public bool HasFragmentBarycentric { get; private set; }
@@ -1600,6 +1618,10 @@ public sealed unsafe class VulkanDevice : IDisposable
         var eds3 = new PhysicalDeviceExtendedDynamicState3FeaturesEXT { SType = StructureType.PhysicalDeviceExtendedDynamicState3FeaturesExt };
         var vid = new PhysicalDeviceVertexInputDynamicStateFeaturesEXT { SType = StructureType.PhysicalDeviceVertexInputDynamicStateFeaturesExt };
         var bary = new PhysicalDeviceFragmentShaderBarycentricFeaturesKHR { SType = StructureType.PhysicalDeviceFragmentShaderBarycentricFeaturesKhr };
+        var execProps = new PhysicalDevicePipelineExecutablePropertiesFeaturesKHR
+        {
+            SType = StructureType.PhysicalDevicePipelineExecutablePropertiesFeaturesKhr,
+        };
         var accel = new PhysicalDeviceAccelerationStructureFeaturesKHR { SType = StructureType.PhysicalDeviceAccelerationStructureFeaturesKhr };
         var rayQuery = new PhysicalDeviceRayQueryFeaturesKHR { SType = StructureType.PhysicalDeviceRayQueryFeaturesKhr };
         var vrs = new PhysicalDeviceFragmentShadingRateFeaturesKHR { SType = StructureType.PhysicalDeviceFragmentShadingRateFeaturesKhr };
@@ -1618,6 +1640,8 @@ public sealed unsafe class VulkanDevice : IDisposable
         bool extVid = have.Contains("VK_EXT_vertex_input_dynamic_state");
         bool extPush = have.Contains("VK_KHR_push_descriptor");
         bool extBary = have.Contains("VK_KHR_fragment_shader_barycentric");
+        OffersPipelineExecutableProperties = have.Contains("VK_KHR_pipeline_executable_properties");
+        bool extExecProps = _options.PipelineExecutableProperties && OffersPipelineExecutableProperties;
         OffersRayQuery = have.Contains("VK_KHR_acceleration_structure") && have.Contains("VK_KHR_ray_query")
             && have.Contains("VK_KHR_deferred_host_operations");
         bool extRay = _options.RayTracing && OffersRayQuery;
@@ -1658,6 +1682,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         Link(ref eds3, extEds3);
         Link(ref vid, extVid);
         Link(ref bary, extBary);
+        Link(ref execProps, extExecProps);
         Link(ref accel, extRay);
         Link(ref rayQuery, extRay);
         Link(ref vrs, extVrs);
@@ -1677,6 +1702,13 @@ public sealed unsafe class VulkanDevice : IDisposable
 
         ReadFeatures(in v13, in v12, in v11, in eds2, in eds3, in vid, in bary, in accel, in rayQuery, in core, extEds2, extEds3, extVid, extPush,
             extBary, extRay);
+        HasPipelineExecutableProperties = extExecProps && execProps.PipelineExecutableInfo;
+        execProps = new PhysicalDevicePipelineExecutablePropertiesFeaturesKHR
+        {
+            SType = StructureType.PhysicalDevicePipelineExecutablePropertiesFeaturesKhr,
+            PNext = execProps.PNext,
+            PipelineExecutableInfo = HasPipelineExecutableProperties,
+        };
         extVrs = extVrs && vrs.AttachmentFragmentShadingRate && ShadingRateAttachmentFormatOk(pd, Format.R8Uint);
         HasFsr4Fp8Features = AsksFsr4Features && Fsr4Fp8Supported(pd, in upscaler, in v13, in v12, in v11, in core);
         HasFsr4Int8Features = AsksFsr4Features && Fsr4Int8Supported(pd, in upscaler, in v13, in v12, in core);
@@ -1691,6 +1723,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         upscaler.Enable(EnablesFsr4Features, HasFsr4FrameGenerationFeatures);
         f2.Features = EnabledCoreFeatures(in core);
         var names = DeviceExtensionNames(have, extEds2, extEds3, extVid, extPush, extBary, extVrs, extPresentId);
+        if (HasPipelineExecutableProperties) names.Add("VK_KHR_pipeline_executable_properties");
         if (HasDeviceFault) names.Add("VK_EXT_device_fault");
         if (HasAddressBindingReport) names.Add("VK_EXT_device_address_binding_report");
         if (HasMemoryPriority) names.Add("VK_EXT_memory_priority");
@@ -2197,6 +2230,14 @@ public sealed unsafe class VulkanDevice : IDisposable
             }
         }
 
+        if (HasPipelineExecutableProperties)
+        {
+            if (!Vk.TryGetDeviceExtension(Instance, Device, out KhrPipelineExecutableProperties execExt))
+                throw new VulkanException("VK_KHR_pipeline_executable_properties was enabled but its entry points did not load");
+
+            PipelineExecutableProperties = execExt;
+        }
+
         if (HasRayQuery)
         {
             if (!Vk.TryGetDeviceExtension(Instance, Device, out KhrAccelerationStructure accelerationStructures))
@@ -2321,14 +2362,27 @@ public sealed unsafe class VulkanDevice : IDisposable
     const ulong MaxPipelineCacheBytes = 64u * 1024 * 1024;
 
     /// <summary>
+    /// Whether the on-disk pipeline cache must be bypassed: capturing statistics changes the driver's cache key (mixing flagged and unflagged
+    /// runs causes full recompiles and ~2x bloat on RADV) and capturing internal representations inflates cache size ~51x.
+    /// </summary>
+    internal static bool ShouldBypassDiskPipelineCache(bool pipelineExecutableProperties, bool captureInternalRepresentations) =>
+        pipelineExecutableProperties || captureInternalRepresentations;
+
+    /// <summary>
     /// Creates the pipeline cache from the saved file when it can be read, fits within <see cref="MaxPipelineCacheBytes"/> and the device takes it;
-    /// else an empty one (throws when even that fails). An oversized or refused file is deleted so the next exit writes a clean cache.
+    /// else an empty one (throws when even that fails). An oversized or refused file is deleted so the next exit writes a clean cache. Bypassed
+    /// when <see cref="ShouldBypassDiskPipelineCache"/> is true so diagnostic flags never touch the normal <c>pipeline-cache.bin</c>.
     /// </summary>
     void CreatePipelineCache()
     {
-        _pipelineCachePath = _options.PipelineCachePath;
-        CleanStalePipelineCacheTemps(_pipelineCachePath);
-        byte[]? data = ReadPipelineCache(_pipelineCachePath);
+        bool bypass = ShouldBypassDiskPipelineCache(_options.PipelineExecutableProperties, CapturePipelineInternalRepresentations);
+        _pipelineCachePath = bypass ? null : _options.PipelineCachePath;
+        byte[]? data = null;
+        if (!bypass)
+        {
+            CleanStalePipelineCacheTemps(_pipelineCachePath);
+            data = ReadPipelineCache(_pipelineCachePath);
+        }
 
         if (data != null && TryCreateCache(data)) return;
 
@@ -2402,6 +2456,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     void SavePipelineCache()
     {
+        if (ShouldBypassDiskPipelineCache(_options.PipelineExecutableProperties, CapturePipelineInternalRepresentations)) return;
         if (_pipelineCachePath == null || PipelineCache.Handle == 0) return;
 
         string? tmp = null;

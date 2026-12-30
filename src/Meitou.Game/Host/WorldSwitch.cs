@@ -148,6 +148,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.RobotReplyFix, (w, on) => w.RobotReplyFix = on);
 
     /// <summary>
+    /// "Fogmen share prisoner poles" (<see cref="UserConfig.FixFogmenPoles"/>, <see cref="World.FogmenPolesFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch FogmenPoles = new(c => c.FixFogmenPoles, (c, on) => c.FixFogmenPoles = on,
+        w => w.FogmenPolesFix, (w, on) => w.FogmenPolesFix = on);
+
+    /// <summary>
     /// "Freed prisoners always thank you" (<see cref="UserConfig.FixFreedThanks"/>, <see cref="World.FreedThanksFix"/>).
     /// </summary>
     internal static readonly WorldSwitch FreedThanks = new(c => c.FixFreedThanks, (c, on) => c.FixFreedThanks = on,
@@ -304,7 +310,8 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     [
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch, CaptiveLeader,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FreedThanks, RegenerateMembersOnly, HungerFloor, ShopRestockClear,
+        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FogmenPoles,
+        FreedThanks, RegenerateMembersOnly, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, ProstheticLegKo, DogPlayLeash, LeftoverSkip, TownProtectsShops,
         CounterTalk,
         AnimalsEatLimbs, KeepGroupSpeedInCombat,

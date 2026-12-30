@@ -519,6 +519,12 @@ internal sealed unsafe class GiProbes : IDisposable
     }
 
     /// <summary>
+    /// Logical specialization key for <see cref="Variant"/> trace shaders so executable metrics and diffs keep relocation and cloud variants apart.
+    /// </summary>
+    internal static string ProbeTraceSpecialization(bool relocate, bool clouds) =>
+        $"relocate={(relocate ? 1 : 0)},clouds={(clouds ? 1 : 0)}";
+
+    /// <summary>
     /// The trace and blend for <paramref name="rays"/> rays a probe (the workgroup size), from the relocated places (<paramref name="relocate"/>)
     /// and with the cloud shadows (<paramref name="clouds"/>), made on first use.
     /// </summary>
@@ -537,7 +543,8 @@ internal sealed unsafe class GiProbes : IDisposable
             (13, DescriptorType.StorageBuffer), (14, DescriptorType.StorageBuffer), (18, DescriptorType.CombinedImageSampler),
             .. clouds ? new (uint, DescriptorType)[] { (15, DescriptorType.CombinedImageSampler), (16, DescriptorType.CombinedImageSampler) } : [],
         ];
-        var trace = _ctx.Shaders.Compute(GiShaders.ProbeTrace(rays, relocate, clouds), "gi probe trace " + rays, set0, GpuSetLayout.Bindless);
+        var trace = _ctx.Shaders.Compute(GiShaders.ProbeTrace(rays, relocate, clouds), "gi probe trace " + rays, set0, 0u,
+            ProbeTraceSpecialization(relocate, clouds), GpuSetLayout.Bindless);
         var blend = _ctx.Shaders.Compute(GiShaders.ProbeBlend(rays), "gi probe blend " + rays,
         [
             (0, DescriptorType.StorageBuffer), (1, DescriptorType.StorageBuffer), (2, DescriptorType.UniformBuffer),

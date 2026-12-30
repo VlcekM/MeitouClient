@@ -220,7 +220,8 @@ public static unsafe class PipelineFactory
                 {
                     SType = StructureType.GraphicsPipelineCreateInfo,
                     PNext = &rendering,
-                    Flags = targets.ShadingRate ? PipelineCreateFlags.CreateRenderingFragmentShadingRateAttachmentBitKhr : 0,
+                    Flags = (targets.ShadingRate ? PipelineCreateFlags.CreateRenderingFragmentShadingRateAttachmentBitKhr : 0)
+                        | PipelineExecutableFlags(device),
                     StageCount = tessellated ? 4u : 2u,
                     PStages = stages,
                     PTessellationState = tessellated ? &tessellation : null,
@@ -438,6 +439,21 @@ public static unsafe class PipelineFactory
     }
 
     /// <summary>
+    /// Pipeline creation flags requested by <see cref="VulkanDevice.HasPipelineExecutableProperties"/> (empty when off).
+    /// When integrating with <c>VK_EXT_graphics_pipeline_library</c>, every <c>CreateLibraryBitKhr</c> sub-library linked into a flagged pipeline
+    /// must also receive these flags: omitting them on sub-libraries causes RADV to silently return zeroed <c>Instructions</c>, <c>Latency</c>,
+    /// <c>VALU</c>, <c>Hash</c> and <c>Pre-Sched</c> statistics.
+    /// </summary>
+    internal static PipelineCreateFlags PipelineExecutableFlags(VulkanDevice device)
+    {
+        if (!device.HasPipelineExecutableProperties) return 0;
+
+        var flags = PipelineCreateFlags.CreateCaptureStatisticsBitKhr;
+        if (device.CapturePipelineInternalRepresentations) flags |= PipelineCreateFlags.CreateCaptureInternalRepresentationsBitKhr;
+        return flags;
+    }
+
+    /// <summary>
     /// A compute pipeline of the module's <c>main</c> entry point and the layout.
     /// </summary>
     public static Pipeline CreateCompute(VulkanDevice device, ShaderModule module, PipelineLayout layout) =>
@@ -470,6 +486,7 @@ public static unsafe class PipelineFactory
             var info = new ComputePipelineCreateInfo
             {
                 SType = StructureType.ComputePipelineCreateInfo,
+                Flags = PipelineExecutableFlags(device),
                 Stage = stage,
                 Layout = layout,
             };
@@ -518,6 +535,10 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
     /// The programs whose pipelines a driver fault must not end the game with again (#2142).
     /// </summary>
     readonly PipelineFaultGuard _faults;
+    /// <summary>
+    /// In-process <c>VK_KHR_pipeline_executable_properties</c> collector; null when the feature is off or unsupported.
+    /// </summary>
+    readonly PipelineExecutableMetrics? _executableMetrics;
 
     #endregion
 
@@ -531,7 +552,13 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         this._device = device;
         this._shaders = shaders;
         _faults = new PipelineFaultGuard(device.PipelineFaultFolder, device.DeviceName, device.DriverVersion);
+        _executableMetrics = device.HasPipelineExecutableProperties ? new PipelineExecutableMetrics(device) : null;
     }
+
+    /// <summary>
+    /// In-process shader executable metrics captured as pipelines are created; null when disabled or unsupported.
+    /// </summary>
+    public PipelineExecutableMetrics? ExecutableMetrics => _executableMetrics;
 
     /// <summary>
     /// Guards the pipelines of the program named <paramref name="program"/> against a driver fault and returns how making them went in earlier
@@ -567,9 +594,17 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         var todo = descs.Distinct().Where(d => { lock (_gate) return !_graphics.ContainsKey(d); }).ToArray();
         return Task.Run(() => Parallel.ForEach(todo, d =>
         {
-            var p = Create(d);
+            var (p, metrics) = Create(d);
             lock (_gate)
-                if (!_graphics.TryAdd(d, p)) _device.Vk.DestroyPipeline(_device.Device, p, null);
+            {
+                if (!_graphics.TryAdd(d, p))
+                {
+                    _device.Vk.DestroyPipeline(_device.Device, p, null);
+                    return;
+                }
+
+                if (metrics is not null) _executableMetrics?.Add(metrics);
+            }
         }));
     }
 
@@ -581,7 +616,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
     {
         lock (_gate)
             if (_variants.TryGetValue(desc, out var v)) return new GpuPipeline(desc, v.Handle);
-        var made = Create(desc, fragment);
+        var (made, metrics) = Create(desc, fragment);
         lock (_gate)
         {
             if (_variants.TryGetValue(desc, out var raced))
@@ -591,6 +626,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
             }
 
             _variants[desc] = made;
+            if (metrics is not null) _executableMetrics?.Add(metrics);
         }
 
         return new GpuPipeline(desc, made.Handle);
@@ -601,7 +637,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
     {
         lock (_gate)
             if (_graphics.TryGetValue(desc, out var p)) return new GpuPipeline(desc, p.Handle);
-        var created = Create(desc);
+        var (created, metrics) = Create(desc);
         lock (_gate)
         {
             // Another thread may have made the same one meanwhile: keep the first, so every holder binds the same pipeline.
@@ -613,6 +649,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
 
             LatePipelines++;
             _graphics[desc] = created;
+            if (metrics is not null) _executableMetrics?.Add(metrics);
         }
 
         return new GpuPipeline(desc, created.Handle);
@@ -625,9 +662,12 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         {
             if (_compute.TryGetValue(desc, out var p)) return new GpuComputePipeline(desc, p.Handle);
             var vp = _shaders.Backend(desc.Program);
-            Console.WriteLine($"pipeline  {Named(desc.Name, vp.Name)}: compute");
+            string label = Named(desc.Name, vp.Name);
+            Console.WriteLine($"pipeline  {label}: compute");
             p = PipelineFactory.CreateCompute(_device, vp.ComputeModule, vp.Layout, vp.RequiredSubgroupSize);
             _compute[desc] = p;
+            _executableMetrics?.Record(p, label, vp.Name, "compute", PipelineExecutableMetrics.MonolithicMode,
+                PipelineExecutableMetrics.ComputeVariantKey(vp.RequiredSubgroupSize, vp.Specialization));
             return new GpuComputePipeline(desc, p.Handle);
         }
     }
@@ -661,9 +701,9 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
 
     /// <summary>
     /// Makes a graphics pipeline of a description, with <paramref name="fragment"/> in place of the program's fragment module when given; names it
-    /// after the description.
+    /// after the description and captures executable metrics outside <see cref="_gate"/> when enabled.
     /// </summary>
-    Pipeline Create(in GraphicsPipelineDesc d, ShaderModule fragment = default)
+    (Pipeline Handle, PipelineExecutableRecord? Metrics) Create(in GraphicsPipelineDesc d, ShaderModule fragment = default)
     {
         var p = _shaders.Backend(d.Program);
         if (p.VertexModule.Handle == 0 || p.FragmentModule.Handle == 0) throw new ArgumentException($"{p.Name}: not a graphics program");
@@ -682,7 +722,12 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         }
 
         if (d.Name.Length > 0) _device.SetName(ObjectType.Pipeline, handle.Handle, d.Name);
-        return handle;
+        var metrics = _executableMetrics is null
+            ? null
+            : PipelineExecutableMetrics.Capture(_device, handle, Named(d.Name, p.Name), p.Name, "graphics",
+                PipelineExecutableMetrics.MonolithicMode,
+                PipelineExecutableMetrics.GraphicsVariantKey(in d, fragmentOverride: fragment.Handle != 0));
+        return (handle, metrics);
     }
 
     #endregion

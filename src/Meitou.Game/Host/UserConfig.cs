@@ -1226,6 +1226,11 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixRobotReply { get; set; } = true;
     /// <summary>
+    /// Let Fogmen use prisoner poles in other nests of their faction (Fixes settings, <see cref="Simulation.World.FogmenPolesFix"/>).
+    /// </summary>
+    [WorldSetting]
+    public bool FixFogmenPoles { get; set; } = true;
+    /// <summary>
     /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
     /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
     /// </summary>

@@ -13250,6 +13250,12 @@ msgstr "Dans les villes des PNJ, l’entretien des maisons coûte {1,num} % de l
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "Dans Biens, vous pouvez revendre une maison à la ville pour {1,num} % du prix qu’elle demande actuellement."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Poteaux partagés entre Hommes du Brouillard"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Les Hommes du Brouillard peuvent utiliser les poteaux à otages de tous les nids de leur faction. Sinon, ils risquent de faire des allers-retours entre deux nids avec un captif."
+
 msgid "Hide robot replies from organics"
 msgstr "Masquer les réponses de robot aux organiques"
 

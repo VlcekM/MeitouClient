@@ -1,4 +1,5 @@
 using InternalFormat = Meitou.Game.Rendering.Gpu.InternalFormat;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Gpu;
@@ -274,6 +275,19 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     bool UseSubgroup32 => ctx.Device.HasWave32Subgroups;
 
     /// <summary>
+    /// Logical specialization key for <see cref="Trace"/> variants so executable metrics and diffs keep distinct shaders apart across runs.
+    /// </summary>
+    internal static string TraceSpecialization(bool relocate, bool clouds, bool sunMap, int capacity) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"relocate={(relocate ? 1 : 0)},clouds={(clouds ? 1 : 0)},sunMap={(sunMap ? 1 : 0)},cap={capacity}");
+
+    /// <summary>
+    /// Logical specialization key for capacity-specialized cache passes (<see cref="GiCacheShaders.ForCapacity"/>).
+    /// </summary>
+    internal static string CapacitySpecialization(int capacity) =>
+        string.Create(CultureInfo.InvariantCulture, $"cap={capacity}");
+
+    /// <summary>
     /// The trace for the frame's options (<see cref="GiCacheShaders.Trace(bool, bool, bool, bool)"/>), made on first use.
     /// </summary>
     (GpuProgram Program, GpuComputePipeline Pipeline) Trace(bool relocate, bool clouds, bool sunMap)
@@ -294,7 +308,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
             .. sunMap ? new (uint, DescriptorType)[] { (19, DescriptorType.CombinedImageSampler) } : [],
         ];
         var source = GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32, sunMap), capacity);
-        var program = ctx.Shaders.Compute(source, "gi cache trace", set0, subgroup32 ? 32u : 0u, GpuSetLayout.Bindless);
+        var program = ctx.Shaders.Compute(source, "gi cache trace", set0, subgroup32 ? 32u : 0u,
+            TraceSpecialization(relocate, clouds, sunMap, capacity), GpuSetLayout.Bindless);
         return _traces[(relocate, clouds, sunMap)] = (program, ctx.Pipelines.Get(new ComputePipelineDesc(program, "gi cache trace")));
     }
 
@@ -306,11 +321,12 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         if (_made) return;
 
         _made = true;
-        (_evict, _evictPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Evict, capacity), "gi cache evict");
-        (_touch, _touchPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Touch, capacity), "gi cache touch");
+        string cap = CapacitySpecialization(capacity);
+        (_evict, _evictPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Evict, capacity), "gi cache evict", cap);
+        (_touch, _touchPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Touch, capacity), "gi cache touch", cap);
         (_arguments, _argumentsPipeline) = Pass(GiCacheShaders.Arguments, "gi cache arguments");
-        (_smooth, _smoothPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Smooth, capacity), "gi cache smooth");
-        (_gather, _gatherPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Gather, capacity), "gi cache gather");
+        (_smooth, _smoothPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Smooth, capacity), "gi cache smooth", cap);
+        (_gather, _gatherPipeline) = Pass(GiCacheShaders.ForCapacity(GiCacheShaders.Gather, capacity), "gi cache gather", cap);
         _keys = Buffer((ulong)capacity * 4, "gi cache keys");
         _stamps = Buffer((ulong)capacity * 4, "gi cache stamps");
         _sums = Buffer((ulong)capacity * 32, "gi cache sums");
@@ -333,9 +349,11 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     /// <summary>
     /// A compute program from <paramref name="source"/> and its pipeline.
     /// </summary>
-    (GpuProgram, GpuComputePipeline) Pass(string source, string name)
+    (GpuProgram, GpuComputePipeline) Pass(string source, string name, string specialization = "")
     {
-        var program = ctx.Shaders.Compute(source, name);
+        var program = specialization.Length == 0
+            ? ctx.Shaders.Compute(source, name)
+            : ctx.Shaders.Compute(source, name, specialization);
         return (program, ctx.Pipelines.Get(new ComputePipelineDesc(program, name)));
     }
 

@@ -1454,7 +1454,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A carried item the operator puts into the machine it works, an input with room for it (<see cref="PutCarried"/>): a "Hauling to" job does not
     /// count it, so a job above the machine's does not put back what Auto haul has just fetched for the machine, trip after trip (#3428). Engine
-    /// choice, as the fetch is: the original's operate job fetches nothing. Not for a "Hauling to" hauler that fills a machine, a job of the
+    /// choice. Not for a "Hauling to" hauler that fills a machine, a job of the
     /// original's.
     /// </summary>
     bool ForMachine(World world, int slot, Items.ItemInstance item)
@@ -1584,17 +1584,21 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Every input holds something or the operator can fill it: it carries the item or, with AutoHaul, <see cref="CanFetch"/> holds.
+    /// Every input holds something, or the operator has something to fill (<see cref="Unsupplied"/>).
     /// </summary>
     bool Supplied(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null) =>
         Unsupplied(world, site, m, cold, reach) is null;
 
     /// <summary>
     /// The item of the first input that is empty and that the operator can neither fill from what it carries nor, with AutoHaul, fetch
-    /// (<see cref="CanFetch"/>); null when every input is supplied.
+    /// (<see cref="CanFetch"/>); null when every input is supplied. Also null while it carries something an input has room for
+    /// (<see cref="CarriesFill"/>): it puts that in first, whether or not it can get the rest, and what it carries may leave no room to fetch it
+    /// (docs/game/buildings-production.md "Hauling").
     /// </summary>
     string? Unsupplied(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
+        if (cold.Inventory is { } held && CarriesFill(held, m)) return null;
+
         foreach (var input in m.Inputs)
         {
             if (!Machine.IsEmptyInput(input)) continue;
@@ -1604,6 +1608,20 @@ public sealed partial class ProductionSystem
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="inv"/> holds something the fill puts into <paramref name="m"/> (<see cref="PutCarried"/>: room after leftovers, loose
+    /// stacks).
+    /// </summary>
+    static bool CarriesFill(Inventory inv, Machine m)
+    {
+        foreach (var input in m.Inputs)
+        {
+            if (input.FillRoom > 0 && CarriesLoose(inv, input.Item)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1631,12 +1649,12 @@ public sealed partial class ProductionSystem
         if (cold.HaulSite is not null && cold.OperateSite == site.Id) return true;
         if (FilledByHauler(m) && m.Craft is { NextCraft: null }) return false;
 
-        // The carried test is the fill's own (PutCarried: room after leftovers, loose stacks), so a job never runs on what it cannot put in.
+        // The carried test is the fill's own, so a job never runs on what it cannot put in.
+        if (CarriesFill(inv, m)) return true;
+
         bool unstocked = m.HasUnstockedInput;
         foreach (var input in m.Inputs)
         {
-            if (input.Rate <= 0) continue;
-            if (input.FillRoom > 0 && CarriesLoose(inv, input.Item)) return true;
             if (Refills(input, unstocked) && CanFetch(world, site, m, cold, input.Item, reach)) return true;
         }
 

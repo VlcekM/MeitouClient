@@ -135,17 +135,19 @@ static partial class WorldApp
     static unsafe int Screenshot(GameInstall install, WorldScene scene, AssetLocator assets, WorldOptions o)
     {
         VulkanDisplay.TriangleMeasurements = o.BenchTris;
+        VulkanDisplay.PipelineExecutableProperties = o.BenchShaderStats;
         VulkanDisplay.RayTracing = o.WantsRayTracing;
-        using var display = new VulkanDisplay(null, vsync: false, dlss: o.Post.Upscale.Kind == UpscalerKind.Dlss);
-        s_streamline = display.Streamline;
-        s_ngx = display.Ngx;
-        using var watch = VramWatch.Start(display.Context.Device);
         try
         {
+            using var display = new VulkanDisplay(null, vsync: false, dlss: o.Post.Upscale.Kind == UpscalerKind.Dlss);
+            s_streamline = display.Streamline;
+            s_ngx = display.Ngx;
+            using var watch = VramWatch.Start(display.Context.Device);
             return Screenshot(display, install, scene, assets, o);
         }
         finally
         {
+            VulkanDisplay.PipelineExecutableProperties = false;
             s_streamline = null;
             s_ngx = null;
         }

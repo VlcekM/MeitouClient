@@ -462,6 +462,7 @@ the preset, and neither flag writes it or the look back.
 | `--bench-orbit <px>` | pixels/frame | | Orbit speed when `--bench-motion orbit` is used. |
 | `--bench-serial` | | off | Waits for GPU completion every frame (measures CPU + GPU together). |
 | `--bench-tris` | | off | With `--bench-frames`: counts triangles rendered per pass. |
+| `--bench-shader-stats` | | off | With `--bench-frames`: writes `VK_KHR_pipeline_executable_properties` metrics to `<bench-out>.shaders.json` (bypasses `pipeline-cache.bin`; no fingerprint impact). |
 | `--bench-compare <a.json> <b.json>` | two JSON files | | Prints a side-by-side comparison of two benchmark JSON files and exits. |
 | `--no-gpu-lock` | | off | Skips waiting on `%TEMP%\meitou-gpu.lock`. |
 | `--fly-benchmark <frames>` | frames | off | Flies the camera in a circle offscreen and prints frame-time percentiles. |
