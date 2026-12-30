@@ -82,8 +82,8 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
             }
 
             var kind = CharacterAssembly.NpcClassOf(data.Db.Find(member.RecordId));
-            if (kind is FundamentalType.LawEnforcement or FundamentalType.Military) guards.Add(vacancy);
-            else if (kind == FundamentalType.Civilian) civilians.Add(vacancy);
+            if (kind == FundamentalType.Civilian) civilians.Add(vacancy);
+            else if (ComesWithGuards(kind)) guards.Add(vacancy);
         }
 
         var mode = world.Players.Mode;
@@ -91,6 +91,13 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
         pools.GuardSince = Fill(world, site, guards, pools.GuardSince, rules.TownGuardRespawnFor(mode));
         pools.CivilianSince = Fill(world, site, civilians, pools.CivilianSince, rules.CivilianRespawnFor(mode), gradual: true);
     }
+
+    /// <summary>
+    /// Whether a resident of this <c>NPC class</c> comes back with the guards: everybody but civilians, who have a clock of their own, traders (the
+    /// vendor respawn's), slaves and bandits. The thieves' guilds, slavers' camps and Shek homes are of the other classes (#4486).
+    /// </summary>
+    static bool ComesWithGuards(FundamentalType kind) => kind is FundamentalType.LawEnforcement or FundamentalType.Military or FundamentalType.None
+        or FundamentalType.Diplomat or FundamentalType.Slaver or FundamentalType.Adventurer;
 
     /// <summary>
     /// Pair each planned household once, including multiple squads of the same template in one building.
