@@ -18,7 +18,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
     /// <summary>
     /// A planned squad and the live squad taking its place, if any.
     /// </summary>
-    sealed class Household(TownBuilding home, SquadTemplate template, Squad? squad)
+    sealed class Household(TownBuilding home, SquadTemplate template, IReadOnlyList<SquadPlan> slaves, Squad? squad)
     {
         /// <summary>
         /// Assigned building.
@@ -29,6 +29,11 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
         /// Includes the host faction for housemates.
         /// </summary>
         internal SquadTemplate Template { get; } = template;
+
+        /// <summary>
+        /// The slave squads a lost squad's new one comes with.
+        /// </summary>
+        internal IReadOnlyList<SquadPlan> Slaves { get; } = slaves;
 
         /// <summary>
         /// Shared by all posts, including those filled after recreating a lost squad.
@@ -139,7 +144,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
                 && !plan.Members.Any(m => bosses.PoliceDesk(world, m.RecordId, template.Id, m.Role));
             if (isTrader && squad is null) continue;
 
-            var household = new Household(home, template, squad);
+            var household = new Household(home, template, plan.Slaves, squad);
             foreach (var member in Deficit(world, plan, squad))
             {
                 if (isTrader && vendors.IsVendorPost(world, template.Id, member.RecordId)) continue;
@@ -206,7 +211,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Start a missing squad with just the eligible member. Later arrivals join the same squad. A police chief taken from the squad alive (in a
+    /// Start a missing squad with just the eligible member, and its slaves if it keeps any. Later arrivals join the same squad. A police chief taken from the squad alive (in a
     /// cage elsewhere) does not come back to the post he is replaced at, as a shop's vendor does not.
     /// </summary>
     bool Replace(World world, TownSite site, Vacancy gap)
@@ -215,7 +220,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
         if (household.Squad is not { } squad)
         {
             household.Squad = population.SpawnTownSquad(world, site, household.Template, household.Home,
-                CharacterSpawnKind.PlatoonRegenerate, isRespawn: true, resident: member);
+                CharacterSpawnKind.PlatoonRegenerate, isRespawn: true, resident: member, slaves: household.Slaves);
             return household.Squad is not null;
         }
 

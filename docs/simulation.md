@@ -4257,7 +4257,7 @@ Dedicated server rules in [server config](dedicated-server.md#server-config). Ti
   post of its template (`leader`, `squad`, `squad2`) of which no one lives: a dead police chief returns to a station with as many guards as the plan or more.
   A police station (a template with a police post) is no shop, though its chief's talk trades (the wanted posters): all its posts are filled here.
 - A town replaces missing guards after `townGuardRespawn` (72): residents of any `NPC class` but civilian, trader, slave and bandit, so also a
-  thieves' guild's boss and thieves, slavers and Shek warriors (`TownReplenishment.ComesWithGuards`). Bounty and bail dialogue posts and law enforcement
+  thieves' guild's boss and thieves, slavers and Shek warriors (`TownReplenishment.ComesWithGuards`). A household that is made again comes with its template's `slaves`, or takes over those its cages still hold. Bounty and bail dialogue posts and law enforcement
   leaders use `policeRespawn` (48). Dead unique officers go through the unique respawn registry. Other uniques retain their own rules.
   Each eligible town restores one missing civilian every `civilianRespawn` hours (8 by default, up to three per game day).
   Each group times its first observed shortage independently.
