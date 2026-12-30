@@ -855,6 +855,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var reg = world.Buildings;
         if (reg.Find(remove.Site) is not { LevelPlacement: null } doomed) return;
 
+        var toRemove = EditorRemovalSites(reg, doomed);
+        for (int i = toRemove.Count - 1; i >= 0; i--) Remove(world, toRemove[i]);
+        reg.Touch();
+    }
+
+    /// <summary>
+    /// Collects <paramref name="doomed"/> together with all attached wall pieces (<see cref="BuildSite.WallParent"/>) and nested children
+    /// (<see cref="BuildSite.Container"/>) that <see cref="RemoveEditorSite"/> deletes.
+    /// </summary>
+    internal static List<BuildSite> EditorRemovalSites(BuildingRegistry reg, BuildSite doomed)
+    {
         var pending = new Queue<BuildSite>();
         var toRemove = new List<BuildSite>();
         var seen = new HashSet<string>(StringComparer.Ordinal) { doomed.Id };
@@ -869,8 +880,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             }
         }
 
-        for (int i = toRemove.Count - 1; i >= 0; i--) Remove(world, toRemove[i]);
-        reg.Touch();
+        return toRemove;
     }
 
     /// <summary>

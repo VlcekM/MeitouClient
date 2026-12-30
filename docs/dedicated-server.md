@@ -429,6 +429,7 @@ The initial entry describes the character at load or first sight. Later entries 
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
 Each cheat, world edit, faction recovery, rename, kick or coalition change via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
+Removing a player-built building through the F10 level editor (`DebugRemovePlayerBuilding`) also logs an `Admin` entry (naming the admin, owning faction, coordinates, removed children and stored item stack count) and writes an `admin` line to the server log.
 Read-only queries such as `characters`, `npcs`, `towns`, `clans` and `coalitions` leave no history entry.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
