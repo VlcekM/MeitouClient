@@ -46,12 +46,18 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     public const float NoFront = 65000;
 
     /// <summary>
-    /// The GLSL of <c>interiorFront(range)</c>: the mask's R as the game's (0 where no face of its R pass is: the half float keeps
+    /// The GLSL that reads the mask. <c>interiorFromEye(range, depth)</c>: the stretch before the ray's first exit, while the eye is in a mask
+    /// (<see cref="Record"/>). <c>interiorFront(range)</c>: the mask's R as the game's (0 where no face of its R pass is: the half float keeps
     /// <see cref="NoFront"/> as 64992 or 65024, so anything above 64500 is it). R at <see cref="ShutFront"/> is a far face of a mask that may not
     /// cut from the eye and no near face: nothing is cut there. With no face at all A is 0 and nothing is cut either way.
     /// </summary>
-    internal const string FrontGlsl =
-        "float interiorFront(vec4 range) { return range.r > 64500.0 ? 0.0 : range.r > 60000.0 ? 1.0e9 : range.r; }\n";
+    internal const string FrontGlsl = """
+        float interiorFront(vec4 range) { return range.r > 64500.0 ? 0.0 : range.r > 60000.0 ? 1.0e9 : range.r; }
+        // Whether depth lies in the mask before the ray leaves it for the first time. b holds that depth, positive, while the eye is in a mask. Where a
+        // near face comes before it, the ray starts outside the mask.
+        bool interiorFromEye(vec4 range, float depth) { return range.b > 0.0 && range.b < range.r && depth < range.b; }
+
+        """;
 
     /// <summary>
     /// What the A pass writes to R for a mask that may not cut from the eye (<see cref="Fragment"/>): exact in a half float, above any view depth
@@ -101,7 +107,8 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         out vec4 fragColour;
         in vec3 vRel;
         uniform float uFloor;
-        uniform int uOpen;    // the building is in the interior view (its roof hidden): b keeps its farthest face for the particles
+        uniform int uOpen;    // what b keeps. 1: the farthest face of a building in the interior view (its roof hidden), negative, for the particles.
+                              // 2: the nearest face of the A pass, for an eye in the mask (the R pass writes above it). 0: nothing.
         uniform float uFarFront; // the A pass's r (NoFront: none, ShutFront: no cut from the eye); 0: the R pass, r is the depth
         void main()
         {
@@ -110,7 +117,8 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
             // reaches under (Cut).
             vec3 n = cross(dFdx(vRel), dFdy(vRel));
             bool flat_ = uFloor > 1.5 ? true : uFloor > 0.5 && abs(n.y) > 0.7 * length(n) && vRel.y < 0.0;
-            fragColour = vec4(uFarFront > 0.0 ? uFarFront : w, flat_ ? -w : 0.0, uOpen != 0 ? -w : 0.0, w);
+            float b = uOpen == 2 ? (uFarFront > 0.0 ? w : 65000.0) : uOpen == 1 ? -w : 0.0;
+            fragColour = vec4(uFarFront > 0.0 ? uFarFront : w, flat_ ? -w : 0.0, b, w);
         }
         """;
 
@@ -145,10 +153,10 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     readonly VertexArrayBindings _vertexSource;
 
     /// <summary>
-    /// One mask mesh's draw: its vertices and their count, its matrices, whether its building is open (its far face kept in B) and whether an open
-    /// side of it cuts from the eye (its building is in the interior view or the mask holds the eye).
+    /// One mask mesh's draw: its vertices and their count, its matrices, what B keeps of it (<c>uOpen</c>) and whether an open side of it cuts from
+    /// the eye (its building is in the interior view or the mask holds the eye).
     /// </summary>
-    readonly record struct MaskDraw(GpuBuffer Vertices, int Count, Matrix4x4 Mvp, Matrix4x4 Node, bool Open, bool FromEye);
+    readonly record struct MaskDraw(GpuBuffer Vertices, int Count, Matrix4x4 Mvp, Matrix4x4 Node, int Open, bool FromEye);
 
     /// <summary>
     /// The mask meshes the R pass drew this frame, for the A pass to draw again.
@@ -235,6 +243,17 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     /// Whether the last <see cref="Record"/> drew a mask: only then do <see cref="Index"/> and <see cref="Boxes"/> apply.
     /// </summary>
     public bool Active { get; private set; }
+
+    /// <summary>
+    /// Whether the eye was in a mask at the last <see cref="Record"/>: B then keeps the nearest face of the A pass (<c>interiorFromEye</c>).
+    /// </summary>
+    bool _holdsEye;
+
+    /// <summary>
+    /// Whether the eye was in the mask of a building in the interior view (<see cref="WorldObjectRenderer.CutRainOverViewed"/> on) at the last
+    /// <see cref="Record"/>: B does not hold that building's farthest face then, and the rain over it is cut up to A.
+    /// </summary>
+    internal bool EyeInOpen { get; private set; }
 
     /// <summary>
     /// The depth range's bindless 2D index (valid while <see cref="Active"/>).
@@ -342,7 +361,8 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
                 // reach (#1411).
                 bool interiorFloor = interiorRange.g < 0.0 && -interiorRange.g >= interiorRange.a - 0.3;
                 float interiorBack = interiorFloor ? interiorRange.a + {{UnderFloor}} : interiorRange.a;
-                if (interiorDepth < interiorBack && interiorDepth > interiorFront(interiorRange)) discard;
+                if (interiorDepth < interiorBack && interiorDepth > interiorFront(interiorRange)
+                    || interiorFromEye(interiorRange, interiorDepth)) discard;
             }
         """;
 
@@ -379,16 +399,17 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         _cuts.Clear();
         _heldGround.Clear();
         _heldVolumes = 0;
+        EyeInOpen = false;
         if (width <= 0 || height <= 0) return;
         _objects.InteriorMasks(eye, Range, _near, _heldGround);
         PackHeldGround(eye);
-        KeepMasksHoldingEye(eye);
+        _holdsEye = KeepMasksHoldingEye(eye);
         if (_near.Count == 0) return;
         var target = EnsureTarget(width, height);
         var cmd = _gpu.BeginNative("interior mask");
         var viewport = new PixelViewport(0, 0, width, height, 0, 1);
         var t = PassTargets.Of(target, null).At(viewport);
-        t = t with { Colour = t.Colour with { Load = LoadOp.Clear, Clear = new ClearColour(NoFront, 0f, 0f, 0f) } };
+        t = t with { Colour = t.Colour with { Load = LoadOp.Clear, Clear = new ClearColour(NoFront, 0f, _holdsEye ? NoFront : 0f, 0f) } };
         cmd.BeginRendering(t.Rendering);
 
         // Min on the colour (the nearest face), max on the alpha (the farthest); no depth test (the game's target has no depth). Two culled
@@ -415,13 +436,14 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     /// <summary>
     /// While the eye is inside a building with a mask (<see cref="HoldsEye"/>), leaves only the buildings whose masks hold it in
     /// <see cref="_near"/> (docs/render-interior-cut.md "Meitou"): another building's mask behind the room's wall would put its near face into R
-    /// and start the cut there instead of at the eye, so the room's dust showed in that building's outline (#1449).
+    /// and start the cut there instead of at the eye, so the room's dust showed in that building's outline (#1449). Returns whether one holds it.
     /// </summary>
-    void KeepMasksHoldingEye(Vector3 eye)
+    bool KeepMasksHoldingEye(Vector3 eye)
     {
-        if (!_near.Exists(v => HoldsEye(v, eye))) return;
+        if (!_near.Exists(v => HoldsEye(v, eye))) return false;
 
         _near.RemoveAll(v => !HoldsEye(v, eye));
+        return true;
     }
 
     /// <summary>
@@ -498,7 +520,7 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         _program.Set(_mvp, in mvp);
         _program.Set(_node, in node);
         _program.Set(_floor, CutUnderFloor ? 1f : 0f);
-        _program.Set(_open, d.Open ? 1 : 0);
+        _program.Set(_open, d.Open);
         _program.Set(_farFront, farFront);
         _program.Flush(cmd);
         cmd.BindVertexBuffers(0, [new GpuBufferBinding(d.Vertices, 0)]);
@@ -515,8 +537,9 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         var m = node * relative;
         bool any = false;
         bool viewed = _objects.InteriorView.ContainsKey(v.PlacementId);
-        bool open = _objects.CutRainOverViewed && viewed;
-        bool fromEye = viewed || HoldsEye(v, eye);
+        bool rainCut = _objects.CutRainOverViewed && viewed;
+        int open = _holdsEye ? 2 : rainCut ? 1 : 0;
+        bool fromEye = viewed || _holdsEye;
         var min = new Vector2(float.MaxValue);
         var max = new Vector2(float.MinValue);
         foreach (var path in v.MaskMeshes)
@@ -541,6 +564,7 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         _boxes.Add((min, max));
         _boxOwners.Add(v.PlacementId);
         _drawnOwners.Add(v.PlacementId);
+        EyeInOpen |= _holdsEye && rainCut;
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
@@ -105,7 +106,7 @@ public sealed partial class ProductionSystem
         if (StorageFor(world, site, done, cold, at, reach) is not { } target) return TakeToPack(world, cold, inv, at, m, craft);
 
         int count = TakeCount(world, cold, at, m, done, target, DoneCount(craft, done.Record));
-        if (TakeListed(world, inv, m, null, done.Record, count) == 0) return false;
+        if (TakeListed(world, cold, inv, m, null, done.Record, count) == 0) return false;
 
         TakeRidOf(world, cold, inv, at, m);
         return true;
@@ -210,7 +211,7 @@ public sealed partial class ProductionSystem
         foreach (var item in inv.Searched(carriedBags: false))
         {
             bool ditched = taken is null && material is null && IsDitchable(item, ref fed);
-            if (IsLoose(item) && (taken is null ? IsOutput(m, item.Record) : item.Record == taken))
+            if ((IsLoose(item) || IsBackLoad(cold, item)) && (taken is null ? IsOutput(m, item.Record) : item.Record == taken))
             {
                 if (failedOutput is not null && Inventory.SameStack(failedOutput, item)) continue;
                 if (StorageFor(world, site, item, cold, at, reach) is { } into) return into;
@@ -307,22 +308,27 @@ public sealed partial class ProductionSystem
         if (inv is not null && cold.HaulFetch is { } want)
         {
             if (machine.Data.IsAutomatic || HaulsTo(cold)) FetchTownWants(world, cold, at, machine, store, want, inv);
-            else FetchAt(world, machine, store, want, inv);
+            else FetchAt(world, cold, machine, store, want, inv);
         }
         else if (inv is not null && store.Storage is null) delivered = PutCarried(inv, store, machine);
         else if (inv is not null && store.Storage is { } into)
         {
-            foreach (var item in CarriedMade(inv, machine).ToList())
+            foreach (var item in CarriedMade(cold, inv, machine).ToList())
             {
                 if (!store.Data.Accepts(item.Record, item.Type)) continue;
+                bool onBack = IsBackLoad(cold, item);
                 inv.Remove(item);
                 int before = item.Quantity;
                 bool all = into.Add(item);
                 delivered |= all || item.Quantity < before;
-                if (all) continue;
+                if (all)
+                {
+                    if (onBack) Assembly?.RefreshEquipment(cold);
+                    continue;
+                }
 
                 // What the storage has no room for stays with the character.
-                if (!inv.Add(item)) world.GroundItems.Drop(item, store.Position, 0);
+                if (!KeepLoad(cold, inv, item, onBack)) world.GroundItems.Drop(item, store.Position, 0);
                 break;
             }
         }
@@ -354,7 +360,7 @@ public sealed partial class ProductionSystem
     /// buildings-production.md "Hauling"), so Auto haul has no original take to follow, and the original's take (<see cref="FetchTownWants"/>)
     /// hands over another record than the one looked for whenever the storage lists one the town wants first (#1230).
     /// </summary>
-    void FetchAt(World world, Machine machine, Machine store, string want, Inventory inv)
+    void FetchAt(World world, CharacterCold cold, Machine machine, Machine store, string want, Inventory inv)
     {
         int room = InputRoom(machine, want);
         if (room <= 0) return;
@@ -367,7 +373,7 @@ public sealed partial class ProductionSystem
 
         if (store.Craft is not null && RidOf(store).Find(e => e.Item == want) is { Item: not null } entry)
         {
-            TakeListed(world, inv, store, entry.Slot, want, room);
+            TakeListed(world, cold, inv, store, entry.Slot, want, room);
             return;
         }
 
@@ -557,10 +563,68 @@ public sealed partial class ProductionSystem
     internal static bool InGrid(ItemInstance i) => InventoryCommands.IsGridSection(i.Section) && !i.LockedOn;
 
     /// <summary>
-    /// The loose stacks in a character's main grid and backpack of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
+    /// Whether <paramref name="i"/> is the weapon <paramref name="cold"/> took on its back to carry it to a storage
+    /// (<see cref="CharacterCold.BackLoad"/>). The original's weapon storage takes any weapon on the back with the unworn ones
+    /// (<c>FUN_140343780</c>, <b>Verified</b>), the character's own too; here that one stays on it (engine choice).
     /// </summary>
-    static IEnumerable<ItemInstance> CarriedMade(Inventory inv, Machine m) =>
-        inv.Searched(carriedBags: false).Where(i => IsCarriedMade(i, m));
+    static bool IsBackLoad(CharacterCold cold, ItemInstance i) => i.Section == "back" && !i.LockedOn && cold.BackLoad == (i.Record, i.Y);
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is a weapon wider than the main grid of <paramref name="inv"/>, such as a Polearm.
+    /// </summary>
+    static bool IsWide(Inventory inv, ItemInstance i) => i.Type == FcsRecordType.Weapon && i.Width > inv.Width;
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> has room to carry <paramref name="unit"/> to a storage: in a grid
+    /// (<see cref="Inventory.HasRoomFor(ItemInstance)"/>), or a weapon too wide for the main one on its free back, one at a time (engine choice). The
+    /// original's room test and its give (<c>FUN_14074afa0</c>, <c>FUN_14074bd20</c>, <b>Verified</b>) go over the weapon slots too, so its smith
+    /// carries a Polearm away without a backpack (#4450).
+    /// </summary>
+    static bool CanCarry(CharacterCold cold, Inventory inv, ItemInstance unit) =>
+        inv.HasRoomFor(unit)
+            || cold.BackLoad is null && IsWide(inv, unit) && InventoryCommands.HasRoomFor(inv, unit, bagFirst: false, cold);
+
+    /// <summary>
+    /// Gives <paramref name="cold"/> a <paramref name="unit"/> to carry where <see cref="CanCarry"/> finds room for it. False: there is none.
+    /// </summary>
+    bool TakeUp(CharacterCold cold, Inventory inv, ItemInstance unit) =>
+        inv.HasRoomFor(unit) ? inv.Add(unit) : cold.BackLoad is null && LoadBack(cold, inv, unit);
+
+    /// <summary>
+    /// Has <paramref name="cold"/> carry a weapon too wide for the main grid (<see cref="IsWide"/>) on its free back
+    /// (<see cref="CharacterCold.BackLoad"/>). False: another item, or no room.
+    /// </summary>
+    bool LoadBack(CharacterCold cold, Inventory inv, ItemInstance unit)
+    {
+        if (!PutOnBack(cold, inv, unit)) return false;
+
+        cold.BackLoad = (unit.Record, unit.Y);
+        return true;
+    }
+
+    /// <summary>
+    /// Puts a weapon too wide for the main grid (<see cref="IsWide"/>) on the free back of <paramref name="cold"/>. False: another item, or no room.
+    /// </summary>
+    bool PutOnBack(CharacterCold cold, Inventory inv, ItemInstance unit)
+    {
+        if (!IsWide(inv, unit) || !InventoryCommands.TryEquip(inv, unit, cold)) return false;
+
+        Assembly?.RefreshEquipment(cold);
+        return true;
+    }
+
+    /// <summary>
+    /// Gives a character back an <paramref name="item"/> the storage had no room for: on its back with <paramref name="onBack"/>, else into its
+    /// grids. False: it found no room there.
+    /// </summary>
+    bool KeepLoad(CharacterCold cold, Inventory inv, ItemInstance item, bool onBack) => onBack ? LoadBack(cold, inv, item) : inv.Add(item);
+
+    /// <summary>
+    /// The loose stacks in a character's main grid and backpack, and the load on its back (<see cref="IsBackLoad"/>), of what machine
+    /// <paramref name="m"/> makes (<see cref="Makes"/>).
+    /// </summary>
+    static IEnumerable<ItemInstance> CarriedMade(CharacterCold cold, Inventory inv, Machine m) =>
+        inv.Searched(carriedBags: false).Where(i => IsCarriedMade(i, m) || IsBackLoad(cold, i) && Makes(m, i.Record));
 
     /// <summary>
     /// Whether <paramref name="i"/> is a loose stack (<see cref="IsLoose"/>) of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
@@ -663,25 +727,26 @@ public sealed partial class ProductionSystem
 
             int wanted = FillDemand.Count(world, _towns, cold, at, one, m.Site, m.Data.Id);
             if (wanted <= 0) continue;
-            if (!world.LeftoverSkipFix || inv.HasRoomFor(one)) return TakeListed(world, inv, m, slot, item, wanted);
+            if (!world.LeftoverSkipFix || inv.HasRoomFor(one)) return TakeListed(world, cold, inv, m, slot, item, wanted);
 
             skipped = true;
         }
 
-        if (skipped && listed.Find(e => e.Slot is null).Item is { } done && CanFit(inv, done)) return TakeListed(world, inv, m, null, done, 1);
+        if (skipped && listed.Find(e => e.Slot is null).Item is { } done && CanFit(inv, done)) return TakeListed(world, cold, inv, m, null, done, 1);
 
         var last = listed.LastOrDefault(e => CanFit(inv, e.Item));
-        return last.Item is null ? 0 : TakeListed(world, inv, m, last.Slot, last.Item, 1);
+        return last.Item is null ? 0 : TakeListed(world, cold, inv, m, last.Slot, last.Item, 1);
     }
 
     /// <summary>
-    /// Moves up to <paramref name="count"/> units of <paramref name="item"/> out of a bench a unit at a time while the inventory has room: from
-    /// <paramref name="slot"/>'s leftovers, or with none from its finished items (each unit keeps its quality and model). Returns the units moved.
+    /// Moves up to <paramref name="count"/> units of <paramref name="item"/> out of a bench a unit at a time while the character has room
+    /// (<see cref="TakeUp"/>): from <paramref name="slot"/>'s leftovers, or with none from its finished items (each unit keeps its quality and
+    /// model). Returns the units moved.
     /// </summary>
-    int TakeListed(World world, Inventory inv, Machine m, InputSlot? slot, string item, int count)
+    int TakeListed(World world, CharacterCold cold, Inventory inv, Machine m, InputSlot? slot, string item, int count)
     {
         int moved = 0;
-        while (moved < count && NextUnit(m, slot, item) is { } unit && inv.HasRoomFor(unit) && inv.Add(unit))
+        while (moved < count && NextUnit(m, slot, item) is { } unit && TakeUp(cold, inv, unit))
         {
             if (slot is not null) slot.TakeStray(item, 1);
             else TakeDoneUnit(m.Craft!, item);
@@ -715,30 +780,31 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="from"/>'s output holds something <paramref name="store"/> takes and has room for and <paramref name="inv"/> has room
+    /// Whether <paramref name="from"/>'s output holds something <paramref name="store"/> takes and has room for and <paramref name="cold"/> has room
     /// to carry: its output slot's item, or while a bench's output holds an item an entry of its list (<see cref="BenchOffers"/>), the take
     /// <see cref="HaulOffer"/> picks.
     /// </summary>
-    bool Offers(Machine from, Machine store, Inventory inv)
+    bool Offers(Machine from, Machine store, CharacterCold cold, Inventory inv)
     {
-        if (from.Output is { Count: > 0 } output && HaulCarries(store, inv, output.Recipe.Item)) return true;
+        if (from.Output is { Count: > 0 } output && HaulCarries(store, cold, inv, output.Recipe.Item)) return true;
 
-        return from.Craft is { Done.Count: > 0 } && HaulOffer(from, store, inv).Item is not null;
+        return from.Craft is { Done.Count: > 0 } && HaulOffer(from, store, cold, inv).Item is not null;
     }
 
     /// <summary>
     /// The entry of a bench's list (<see cref="RidOf"/>) a "Hauling to" job takes for <paramref name="store"/>: the first it can carry there
     /// (<see cref="HaulCarries"/>); none (a null item) without one.
     /// </summary>
-    (InputSlot? Slot, string Item) HaulOffer(Machine from, Machine store, Inventory inv) => RidOf(from).Find(e => HaulCarries(store, inv, e.Item));
+    (InputSlot? Slot, string Item) HaulOffer(Machine from, Machine store, CharacterCold cold, Inventory inv) =>
+        RidOf(from).Find(e => HaulCarries(store, cold, inv, e.Item));
 
     /// <summary>
-    /// Whether a unit of <paramref name="record"/> is one <paramref name="store"/> accepts and has room for and <paramref name="inv"/> has room to
-    /// carry.
+    /// Whether a unit of <paramref name="record"/> is one <paramref name="store"/> accepts and has room for and <paramref name="cold"/> has room to
+    /// carry (<see cref="CanCarry"/>).
     /// </summary>
-    bool HaulCarries(Machine store, Inventory inv, string record) =>
+    bool HaulCarries(Machine store, CharacterCold cold, Inventory inv, string record) =>
         _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type) && store.Storage is { } grid && Fits(grid, unit)
-            && inv.HasRoomFor(unit);
+            && CanCarry(cold, inv, unit);
 
     /// <summary>
     /// Where <paramref name="site"/>'s output <paramref name="item"/> goes (the per-item storage finder <c>FUN_14059acd0</c>, <b>Verified</b>): the

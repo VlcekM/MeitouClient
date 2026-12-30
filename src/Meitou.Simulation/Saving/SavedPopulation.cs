@@ -830,6 +830,7 @@ internal static class SavedCharacters
         cold.Bounties = bounties ?? BountySave.Read(sc.GameState, data.Relations, context.Clock, 0, world.Settings.TickSeconds);
         CrimeSave.Read(sc.GameState, cold);
         FormerVendorSave.Read(sc.GameState, cold);
+        BackLoadSave.Read(sc.GameState, cold);
         FormerUniqueSave.Read(sc.GameState, cold);
         StrippedGearSave.Read(sc.GameState, cold);
         NpcRecoverySave.Read(sc.GameState, cold);

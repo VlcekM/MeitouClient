@@ -379,8 +379,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Town wipe-out (<c>TownPopulationManager::vfunc_4</c> <c>FUN_1408f7a80</c>, docs/game/factions-squads-towns.md "Town wipe"): a started town in
     /// a loaded zone that is not yet <c>ded</c>, whose roaming pool is at most 3 and whose roaming platoons have at most 25 living, and none of whose
-    /// resident squads (any with a home; engine reading of the resident pool) is intact (<see cref="ResidentIntact"/>: the platoon's flag, which a
-    /// squad with a member held keeps true; a mod's guest counts for neither), is <c>ded</c> for good: it remakes no depleted squads
+    /// resident squads (pool 1: its residents and its bar squads, homeless ones too, <b>Verified</b>) is intact (<see cref="ResidentIntact"/>: the
+    /// platoon's flag, which a squad with a member held keeps true; a mod's guest counts for neither), is <c>ded</c> for good: it remakes no depleted squads
     /// (<see cref="CheckRegeneration"/>) and its <c>regenerates</c> squads die. Nothing is posted (the town's <c>setDead</c> is empty).
     /// </summary>
     void CheckTownWipes(World world)
@@ -395,9 +395,7 @@ public sealed partial class PopulationSystem
 
             if (p.Pinned)
             {
-                if (p.Stored is { HomeBuilding: null }) continue;
-
-                if (RoamingMilitary(p.TemplateId)) roamers[p.Origin] += LivingOf(world, p);
+                if (RoamsAtHome(world, p)) roamers[p.Origin] += LivingOf(world, p);
                 else if (ResidentIntact(world, p)) resident[p.Origin] = true;
             }
             else if (PoolOf(p) == 2)
@@ -410,9 +408,12 @@ public sealed partial class PopulationSystem
         {
             foreach (int id in _states[s].Squads)
             {
-                if (world.Squads.Find(id) is not { HomeBuilding: not null } squad) continue;
+                if (world.Squads.Find(id) is not { } squad) continue;
 
-                if (RoamingMilitary(squad.TemplateId))
+                bool roams = world.Platoons.Find(squad.PlatoonId) is { } own
+                    ? RoamsAtHome(world, own)
+                    : RoamingMilitary(squad.TemplateId) || MadeAsPrisoners(world, squad);
+                if (roams)
                     roamers[s] += squad.PlatoonId < 0 ? squad.Members.Count(m => Living(world, m)) : 0;   // a platoon's own are counted above
                 else if ((squad.Ai?.Intact ?? true) && squad.Members.Any(m => Living(world, m))) resident[s] = true;
             }
@@ -448,6 +449,21 @@ public sealed partial class PopulationSystem
     /// takes it into account at the town wipe: it is no resident there and counts with the roaming living.
     /// </summary>
     bool RoamingMilitary(string templateId) => _data.Db.Find(templateId)?.GetBool("roaming military") == true;
+
+    /// <summary>
+    /// Whether a platoon that stands in its town is in the town's roaming pool all the same: of a <c>roaming military</c> template
+    /// (<see cref="RoamingMilitary"/>), a template's <c>prisoners</c> (<see cref="MadeAsPrisoners"/>), or saved with <c>sqt</c> 2.
+    /// </summary>
+    bool RoamsAtHome(World world, Platoon p) =>
+        RoamingMilitary(p.TemplateId) || p.Saved?.Source.Record.Ints.GetValueOrDefault("sqt", 1) >= 2
+            || world.Squads.Find(p.SquadId) is { } squad && MadeAsPrisoners(world, squad);
+
+    /// <summary>
+    /// Whether a squad was made from a template's <c>prisoners</c>, which the factory registers in the roaming pool (<c>FUN_140583a10</c>,
+    /// <b>Verified</b>). Told by the sentence it gives those it cages (<see cref="SpawnSentence"/>), which a save keeps.
+    /// </summary>
+    static bool MadeAsPrisoners(World world, Squad squad) =>
+        squad.Members.Exists(m => world.Characters.TryResolveNext(m, out int slot) && world.Characters.Cold(slot)?.SentenceLength == SpawnSentence);
 
     /// <summary>
     /// Whether a resident platoon keeps its town from being wiped: <c>Platoon::isIntact</c> (<c>FUN_1407ac7b0</c>, <b>Verified</b>), false once

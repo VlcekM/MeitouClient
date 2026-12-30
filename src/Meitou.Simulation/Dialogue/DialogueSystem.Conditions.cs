@@ -433,10 +433,11 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// DC 11 BUILDING_IS_CLOSED_AND_SECURED (<c>FUN_140676950</c> case 0xb): the speaker's squad's "house locked" flag (<c>homelok</c>,
-    /// <c>FUN_140791ba0</c> +0xe8), which Meitou keeps per home building (<see cref="Locks.LockSystem.IsHouseLocked"/>).
+    /// <c>FUN_140791ba0</c> +0xe8), which Meitou keeps per home building (<see cref="Locks.LockSystem.IsHouseLocked"/>); false for a squad with
+    /// no home of its own (<see cref="Crime.CrimeSystem.HomeOf"/>).
     /// </summary>
     static bool HouseLocked(World world, CharacterCold mc) =>
-        mc.SquadId >= 0 && world.Squads.Find(mc.SquadId) is { } squad && (squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key is { } home
+        mc.SquadId >= 0 && world.Squads.Find(mc.SquadId) is { } squad && Crime.CrimeSystem.HomeKey(squad) is { } home
         && world.SystemOf<Locks.LockSystem>()?.IsHouseLocked(world, home) == true;
 
     /// <summary>
@@ -688,11 +689,12 @@ public sealed partial class DialogueSystem
     /// DC 17 <c>IN_MY_BUILDING</c> (<c>FUN_140676950</c> case <c>0x11</c>, <b>Verified</b> disassembly): the building is the speaker's squad's home
     /// building (<c>Ownerships::_homeBuilding</c>, falling back to the building the speaker currently stands inside, <c>Character::isIndoors</c>,
     /// when the squad has no home building — e.g. bar squads); true when that building is set and the subject currently stands inside it.
+    /// The building the AI picks for a squad without a home does not count as one (<see cref="Crime.CrimeSystem.HomeOf"/>, #4456).
     /// </summary>
     static bool InMyBuilding(World world, CharacterId me, CharacterCold mc, CharacterId subjectId)
     {
         string? building = mc.SquadId >= 0 && world.Squads.Find(mc.SquadId) is { } squad
-            ? (squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key
+            ? Crime.CrimeSystem.HomeKey(squad)
             : null;
         if (building is null && world.Characters.TryResolveNext(me, out int meSlot))
             building = world.Sight.BuildingOf(meSlot);

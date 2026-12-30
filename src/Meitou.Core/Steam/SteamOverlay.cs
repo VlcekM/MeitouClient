@@ -30,4 +30,23 @@ public static class SteamOverlay
 
         return string.IsNullOrEmpty(inherited) ? renderer : $"{renderer}:{inherited}";
     }
+
+    /// <summary>
+    /// Whether the native Steam client of <paramref name="home"/> runs: it writes its process ID to <c>~/.steam/steam.pid</c> and leaves the file
+    /// behind when it closes. <paramref name="processes"/> is the <c>/proc</c> folder.
+    /// </summary>
+    public static bool ClientRuns(string home, string processes = "/proc")
+    {
+        try
+        {
+            string id = File.ReadAllText(Path.Combine(home, ".steam", "steam.pid")).Trim();
+            // The ID can belong to another program by now, so its name has to be Steam's.
+            return int.TryParse(id, out int process)
+                && File.ReadAllText(Path.Combine(processes, $"{process}", "comm")).StartsWith("steam", StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }

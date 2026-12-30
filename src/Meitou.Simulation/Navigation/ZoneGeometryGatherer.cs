@@ -227,12 +227,15 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
         sw.Restart();
 
         AddBuildings(g, buildingHash);
+        int natural = g.TriangleCount;
         AddMapFeatures(g);
         double buildings = sw.Elapsed.TotalMilliseconds;
         sw.Restart();
 
         if (foliageTask is not null) AddFoliage(g, foliageTask.GetAwaiter().GetResult());
         else if (IncludeFoliage) AddFoliage(g, _foliage.Of(FoliageRing(zone), serial: true));
+
+        if (g.TriangleCount > natural) g.GroundCoverRanges.Add((natural, g.TriangleCount));
 
         Phases = (terrain, buildings, sw.Elapsed.TotalMilliseconds);
         sw.Restart();

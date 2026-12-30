@@ -549,7 +549,8 @@ Meitou: [ground items](../simulation.md#items-and-eating).
   houses nobody, and its squads moved out when it was bought ([purchase](ui-screens.md#selected-building)).
 - **Driver** (`FUN_1409370d0`): re-owns the buildings to the town's faction; priority 5 down to 0, each entry with count
   left gets one building per pass, passes repeat while one placed and has more. An entry with no building left makes
-  no more squads (Stack: civilians v0 9, 2 made). A squad counts only when the housing succeeds (**Verified**): a chosen building that refuses
+  no more squads (Stack: civilians v0 9, 2 made), so a camp in the open has none of its faction's `residents`, only its bar squads (**Observed** in an
+  original save: `Exile Camp`, whose faction lists 7 `Band of bones squad`, has none of them; Meitou houses none there either, `PopulationData.HasTownBuildings`). A squad counts only when the housing succeeds (**Verified**): a chosen building that refuses
   (a gate not offering the template's `layout interior`, which the chooser does not test for gates) stays free, is chosen again, and the entry
   houses nobody more. Then every free building whose interiors take the default resident's
   `layout interior` gets it (`FUN_14092e4b0`).
@@ -840,8 +841,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   nothing is shown; a dead town skips the remake pass at activation and its `regenerates` squads die. The loop over the resident set (**Verified**): a platoon that resolves and is intact
   (`isIntact` `FUN_1407ac7b0`: false once `dead`, else the flag +0x100, which a loaded platoon recomputes with the squad-intact rule `FUN_1407a5be0`: a member held in a cage or carried by a
   non-ally keeps it intact, and a platoon of the player's faction is always intact, `FUN_14079acf0`) keeps the town at once; one that resolves and is not intact is skipped; a handle that does not resolve to a
-  platoon counts, and with any counted (or over 200) the town is kept. The flag is saved as `intact`. Meitou (`CheckTownWipes`, each roam check): resident = any town squad or pinned platoon with a home that is
-  intact (a loaded squad's AI flag, an unloaded platoon's flag; for the unloaded Meitou also wants someone alive, as its off-screen fights kill members the flag never saw), except a `roaming military` template's squads, which are roaming-pool members (counted with the roaming living); a town still loading is not judged; a resident platoon (one with a BUILDING `homebuilding`) of the save that stays in the save only, its base town no TOWN of the data (a removed mod's), keeps the town as the original's unresolved handle does (`SavedPopulation.UnplacedResidents`).
+  platoon counts, and with any counted (or over 200) the town is kept. The flag is saved as `intact`. Meitou (`CheckTownWipes`, each roam check): resident = any town squad or pinned platoon, its bar squads too (they are in pool 1: an
+  original save has `Exile Camp` started, not `ded`, with `pop` 0 and two `Band of bones base`, `sqt` 1 and no `homebuilding`, **Observed**), that is
+  intact (a loaded squad's AI flag, an unloaded platoon's flag; for the unloaded Meitou also wants someone alive, as its off-screen fights kill members the flag never saw), except a `roaming military` template's squads and a template's `prisoners` (`sqt` 2; Meitou knows them by the sentence of 9999999 h), which are roaming-pool members (counted with the roaming living); a town still loading is not judged; a resident platoon (one with a BUILDING `homebuilding`) of the save that stays in the save only, its base town no TOWN of the data (a removed mod's), keeps the town as the original's unresolved handle does (`SavedPopulation.UnplacedResidents`).
   The check runs only while the zone at the town's position is loaded (zone byte +0xb1, **Verified** `FUN_1408f6760`). There is no faction test anywhere on the path (**Verified**: the town list's tick `FUN_14092d850`
   -> each town `FUN_14092cd20` -> `FUN_1408f6760` runs the check for every town whose zone is loaded), so Meitou judges the player's towns too.
 - **`regenerates`** (SQUAD_TEMPLATE, 18 true; `Platoon::declareDead`, **Verified**): when the last member dies and the home town is not `ded`, the platoon is not declared

@@ -2826,6 +2826,14 @@ public sealed class CharacterCold
     public int? HaulItem { get; set; }
 
     /// <summary>
+    /// The weapon the character took on its back to carry it to a storage, as it fits no grid (<see cref="Production.ProductionSystem"/>, #4450):
+    /// its record and the row of the back it lies in, as the character's own weapon may lie in the other (null: none, what lies there is its own).
+    /// Forgotten once that weapon is off that row (<see cref="Bodies.CharacterAssembly.RefreshEquipment"/>). Hashed and saved
+    /// (<see cref="Saving.BackLoadSave"/>).
+    /// </summary>
+    public (string Record, int Row)? BackLoad { get; set; }
+
+    /// <summary>
     /// The clip the operator plays while it works (the functionality's <c>animation</c>).
     /// </summary>
     public string? OperateClip { get; set; }
@@ -4217,6 +4225,11 @@ public sealed class CharacterTable
 
         if (k.HaulTo is { } haulTo) hasher.Add(Rng.StableHash(haulTo));
         if (k.HaulItem is { } haulItem) hasher.Add(haulItem);
+        if (k.BackLoad is { } backLoad)
+        {
+            hasher.Add(Rng.StableHash(backLoad.Record));
+            hasher.Add(backLoad.Row);
+        }
     }
 
     /// <summary>

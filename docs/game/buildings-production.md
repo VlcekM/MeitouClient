@@ -1687,7 +1687,7 @@ storage for backpacks gets a carried one whole. Meitou's haulers start no trip w
 for a storage without a list leaves a filled backpack on the ground (engine choice, as fetching from the ground for it at all is); the player's hand
 (drag or put, refusal "Invalid container type.", code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives
 type 7 "any" unless `itemtype limit` is WEAPON
-(Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
+(Meitou reads it as the item being a weapon) and marks `armourOnly` (`+0x38`) when it is ARMOUR (`FUN_140554530`; the test then takes ARMOUR records alone), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
 it with them. A town's container of either function has the same section, so a ruin's copper alloy storage takes nothing but its plates, from the player or from the
 [artifact](economy.md#artifacts) distribution (whose add is the section's, `FUN_14074c8b0`, **Verified**). Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player); for a container fixture `ContainerAccess.Takes`. 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
@@ -1747,6 +1747,14 @@ stolen goods of any type a player could put in (**Verified**, decompile; `Machin
   It asks no owner, marks nothing as stolen and books no crime, whatever the machine holds and whoever made it (**Verified**, decompile: the unit
   leaves by `FUN_14074ab30` and enters by the character's slot `0x168` `FUN_1405cb400`; `isStealing`, `FUN_140711740`, is called by the
   inventory window alone), so an operator's take at another faction's machine is free where the same take from its window is a theft.
+- **A weapon carried on the back** (**Verified**, decompile): the room test `FUN_14074afa0` and the give `FUN_1405cb400` (through `FUN_14074bd20`) go
+  over the slots that take the item's type first, then the main grid, then the worn backpack, so a smith whose back is free takes a weapon too wide
+  for the 8 x 10 main grid (a Polearm, 10 x 1) without a backpack. The put into a storage of weapons (`FUN_140343780`, type `+0x440` 2) moves the
+  unworn weapons and the one on the back (`FUN_140747e00`), a character's own one too. Whether it carries a weapon for the storage (slot `0x2f8`
+  `FUN_1405cc560`, asked by 67 and 89) counts the one on the back only with a worn backpack less than 10 cells wide (`FUN_1405cc4b0`; KenshiLib:
+  `ifImASmithShouldIDitchMyBackWeapon`). Meitou (`ProductionSystem.CanCarry`, `IsBackLoad`, #4450): only a weapon wider than the main grid goes on
+  the back, when the worn backpack has no room for it either, one at a time, and only a weapon taken that way (`CharacterCold.BackLoad`, the save
+  key `meitou back load`) is put away from there, with or without a backpack (engine choice: a hauler keeps its own weapon).
 - **State evaluators** (**Observed**, read from the decompile, meanings of the virtual calls inferred): 66 `FUN_140597530` the character carries the machine's output item (a building with no `StorageBuilding` cast: false; 68 has the same evaluator, **Verified** `FUN_140610250`); 67 `FUN_1405a45f0` it carries an item the machine (an input) or storage accepts;
   82 `FUN_14059bd80` inventory or worn backpack has room for the target's item (a machine: its output item); 105 `FUN_1405a2c40` machine output empty; 169 `FUN_1405975d0` input invalid
   (production type 6 flag). 89 `haveSomeResourcesFromThisMachineButWantThemGoneIfPossible` (`FUN_1405a2c90`, registered in `FUN_140610250`): for a target with a StorageBuilding cast

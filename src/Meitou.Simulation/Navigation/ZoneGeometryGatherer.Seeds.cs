@@ -44,6 +44,11 @@ internal sealed partial class ZoneGeometryGatherer
     const float WallTopInset = 4;
 
     /// <summary>
+    /// How far over the ground the ray of a ground seed starts (the original's <c>FUN_1403d8ac0</c>: 100).
+    /// </summary>
+    const float GroundRayHeight = 100;
+
+    /// <summary>
     /// The offsets along a linked wall's own X axis from its middle of the ground seeds of a wall that leaves the zone (the original: 10, -30, -90).
     /// </summary>
     static readonly float[] WallGroundOffsets = [10, -30, -90];
@@ -211,15 +216,15 @@ internal sealed partial class ZoneGeometryGatherer
             g.Seeds.Add(new Vector3(s.X, y, s.Z));
         }
 
-        if (fileSeeds.Count == 0) AddGroundGrid(g, HitsBuilding, water);
+        if (fileSeeds.Count == 0) AddGroundGrid(g);
 
         AddLinkedWallSeeds(g, HitsBuilding);
     }
 
     /// <summary>
-    /// A zone with no seeds.def points gets a 3 x 3 grid of ground seeds (a ground seed is only added where nothing is hit).
+    /// A zone with no seeds.def points gets a 3 x 3 grid of ground seeds.
     /// </summary>
-    void AddGroundGrid(ZoneGeometry g, BuildingRay hitsBuilding, float water)
+    void AddGroundGrid(ZoneGeometry g)
     {
         for (int j = 0; j < 3; j++)
         {
@@ -227,11 +232,26 @@ internal sealed partial class ZoneGeometryGatherer
             {
                 float x = g.ZoneMin.X + WorldLayout.ZoneSize * (2 * i + 1) / 6f;
                 float z = g.ZoneMin.Y + WorldLayout.ZoneSize * (2 * j + 1) / 6f;
-                if (hitsBuilding(x, z, out _)) continue;
-
-                g.Seeds.Add(new Vector3(x, Math.Max(_map.HeightAt(x, z), water), z));
+                AddGroundSeed(g, x, z);
             }
         }
+    }
+
+    /// <summary>
+    /// Adds a seed on the terrain (or the water over it) at (<paramref name="x"/>, <paramref name="z"/>), none where a ray down from
+    /// <see cref="GroundRayHeight"/> over it meets a building's floor, furniture, foliage or a map feature first (the original's
+    /// <c>FUN_1403d8ac0</c>): a seed inside a player's refinery kept the closed ground in its shell, where workers got stuck (#4464). False for none.
+    /// </summary>
+    bool AddGroundSeed(ZoneGeometry g, float x, float z)
+    {
+        float y = Math.Max(_map.HeightAt(x, z), WorldWater.Height);
+        foreach (var (first, last) in g.GroundCoverRanges)
+        {
+            if (RayDown(g, x, z, highest: true, y, first, last, out _, anyArea: true, maxY: y + GroundRayHeight)) return false;
+        }
+
+        g.Seeds.Add(new Vector3(x, y, z));
+        return true;
     }
 
     /// <summary>
@@ -257,7 +277,7 @@ internal sealed partial class ZoneGeometryGatherer
 
             var end = position + along * length;
             bool leaves = !InsideBox(g, new Vector2(position.X, position.Z)) || !InsideBox(g, new Vector2(end.X, end.Z));
-            if (leaves) AddWallGroundSeeds(g, position + along * (length / 2), turn, hits);
+            if (leaves) AddWallGroundSeeds(g, position + along * (length / 2), turn);
         }
     }
 
@@ -281,20 +301,16 @@ internal sealed partial class ZoneGeometryGatherer
 
     /// <summary>
     /// The ground seeds of a wall that leaves the zone: the points <see cref="WallGroundOffsets"/> along its own X axis from its
-    /// <paramref name="middle"/>, clamped into the zone box, each on the terrain where no building is hit.
+    /// <paramref name="middle"/>, clamped into the zone box (<see cref="AddGroundSeed"/>).
     /// </summary>
-    void AddWallGroundSeeds(ZoneGeometry g, Vector3 middle, Quaternion turn, BuildingRay hits)
+    void AddWallGroundSeeds(ZoneGeometry g, Vector3 middle, Quaternion turn)
     {
-        float water = WorldWater.Height;
         var side = Vector3.Transform(Vector3.UnitX, turn);
         foreach (float offset in WallGroundOffsets)
         {
             var at = middle + side * offset;
             var clamped = Vector2.Clamp(new Vector2(at.X, at.Z), g.ZoneMin, g.ZoneMax);
-            if (hits(clamped.X, clamped.Y, out _)) continue;
-
-            g.Seeds.Add(new Vector3(clamped.X, Math.Max(_map.HeightAt(clamped.X, clamped.Y), water), clamped.Y));
-            g.Stats.WallSeeds++;
+            if (AddGroundSeed(g, clamped.X, clamped.Y)) g.Stats.WallSeeds++;
         }
     }
 

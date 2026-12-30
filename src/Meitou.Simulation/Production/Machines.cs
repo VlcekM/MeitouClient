@@ -684,7 +684,8 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public bool Closed => Burning && Data.IsFurnace;
     /// <summary>
-    /// An item furnace's grid metal (<see cref="ProductionSystem.FurnaceMetal"/>), for its panel; derived each tick, not saved, not hashed.
+    /// An item furnace's grid metal (<see cref="ProductionSystem.FurnaceMetal"/>), for its panel; derived each tick and after commands applied while
+    /// paused, not saved, not hashed.
     /// </summary>
     public float Metal { get; set; }
     /// <summary>

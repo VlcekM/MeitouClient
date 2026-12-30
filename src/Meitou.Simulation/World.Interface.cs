@@ -172,6 +172,7 @@ public sealed partial class World
         ActionLog?.Observe(this);
         foreach (var trade in _systems.OfType<Trading.TradeSystem>()) trade.RefreshView(this);
         foreach (var talk in _systems.OfType<Dialogue.DialogueSystem>()) talk.RefreshView(this);
+        _production?.RefreshPanels(this);
         PublishPaused();
     }
 

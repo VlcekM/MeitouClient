@@ -1485,6 +1485,7 @@ public static partial class SaveCapture
         BountySave.Write(g, cold.Bounties, data.Relations, clock, world.ClockTick, world.Settings.TickSeconds);
         CrimeSave.Write(g, cold);
         FormerVendorSave.Write(g, cold);
+        BackLoadSave.Write(g, cold);
         FormerUniqueSave.Write(g, cold);
         StrippedGearSave.Write(g, cold);
         NpcRecoverySave.Write(g, cold);

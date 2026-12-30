@@ -696,6 +696,12 @@ public sealed class PopulationData
     public IWorldStates States { get; init; } = IWorldStates.None;
 
     /// <summary>
+    /// Whether the host gave the towns' buildings (<see cref="Create"/>). Never tell it from a town's empty <see cref="TownSite.Buildings"/>: a camp
+    /// in the open has none either.
+    /// </summary>
+    internal bool HasTownBuildings { get; init; }
+
+    /// <summary>
     /// The player's faction (FACTION <see cref="FactionData.PlayerId"/>, Nameless), a position in <see cref="Factions"/>; -1 when there is none.
     /// </summary>
     public int PlayerFaction { get; init; } = -1;
@@ -1629,6 +1635,7 @@ public sealed class PopulationData
             Roads = roads is null ? null : new RoadNetwork(roads),
             BodyOptions = bodyOptions ?? BodyOptions.Default,
             PlayerFaction = player,
+            HasTownBuildings = buildings is not null,
             Relations = relations,
             SiteFactions = [.. sites.Select(s => s.Town.Faction is { } fid ? byId.GetValueOrDefault(fid, -1) : -1)],
             _levelKnown = LevelKnownOf(level, factions, player, byId),

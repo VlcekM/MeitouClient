@@ -192,17 +192,19 @@ static class HeldItemTheft
 
     /// <summary>
     /// The held item of <paramref name="seat"/> went to another owner out of its open loot: the body may be butchered (a death item) and the looting
-    /// seen. Gear an NPC wore is noted for the server's NPC redress (<see cref="Population.NpcRedress"/>).
+    /// seen, also for one that <paramref name="fell"/> to the ground when that loot is closed already. Gear an NPC wore is noted for the server's NPC
+    /// redress (<see cref="Population.NpcRedress"/>).
     /// </summary>
-    internal static void LeftLoot(World world, PlayerSeat seat, HeldItem held, bool death)
+    internal static void LeftLoot(World world, PlayerSeat seat, HeldItem held, bool death, bool fell = false)
     {
         var table = world.Characters;
         if (held.From.Holder == ItemHolder.Character && table.TryResolveNext(held.From.Character, out int v) && table.Cold(v) is { } victim
             && table.TryResolveNext(held.Actor, out int a) && table.Cold(a) is { } taker)
             Population.NpcRedress.Taken(world, taker, victim, held.Section);
 
-        if (held.From.Holder == ItemHolder.Character && world.SystemOf<Carrying.CarrySystem>() is { } carry && carry.OpenLoot(world, seat) is { } open
-                && open.Body == held.From.Character)
-            carry.TookHeld(world, seat, death);
+        if (held.From.Holder != ItemHolder.Character || world.SystemOf<Carrying.CarrySystem>() is not { } carry) return;
+
+        if (carry.OpenLoot(world, seat) is { } open && open.Body == held.From.Character) carry.TookHeld(world, seat, open.Looter, open.Body, death);
+        else if (fell) carry.TookHeld(world, seat, held.Actor, held.From.Character, death);
     }
 }
