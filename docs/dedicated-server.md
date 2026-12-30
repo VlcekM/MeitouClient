@@ -220,7 +220,10 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   are in town. `/hub` opens the same dialog from anywhere. Select a local carrier, choose an amount and confirm.
   The server takes materials from that character's inventory and bags. Only leaders can spend clan funds.
   Each delivery is capped at the outstanding balance. A full bill starts 24 real hours of construction.
-- Each tier expands the build exclusion radius by 10% of its original size and adds 40 sale plots on clear ground.
+- **Observed** in `HubDistrict.ReserveGround` and `PlacementRules.TownBlock`. From tier 0, restoration reserves 410.5 m around
+  the Hub marker for the final walls and their clearance. A nearer outpost cannot allow outdoor building or moves there.
+  Existing bases stay in place and owners can still furnish their houses.
+- Each tier expands the live town radius by 10% of its original size and adds 40 sale plots on clear ground.
   Graded lanes connect the ridge courts. The outer gates move with the town, with cliffs and the Stationhouse closing the perimeter.
   The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
   Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%

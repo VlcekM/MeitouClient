@@ -1403,6 +1403,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         towns.AddRange(_towns);
+        if (_data is not null && world.Projects.ReservesHub(world, _data)) Progression.HubDistrict.ReserveGround(towns);
+
         return towns;
     }
 

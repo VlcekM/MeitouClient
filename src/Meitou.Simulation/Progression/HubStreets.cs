@@ -20,6 +20,11 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     const string Torch = "42309-Newwworld.mod", Bench = "3461-otto.mod", StallA = "5248-TwoStorey.mod", StallB = "5251-TwoStorey.mod";
 
     /// <summary>
+    /// Clearance around the midpoint of each new wall panel.
+    /// </summary>
+    internal const float WallClearance = 105;
+
+    /// <summary>
     /// One quarter turn along a street.
     /// </summary>
     const float Quarter = MathF.PI / 2;
@@ -444,7 +449,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
             var ends = WallLine.Ends(part.Data, part.Position, part.Rotation);
 
             // A replacement occupies the old wall's own footprint, right up to its adjoining stair.
-            if (!existingLine && Obstructed((ends.Start + ends.End) / 2, 105)) continue;
+            if (!existingLine && Obstructed((ends.Start + ends.End) / 2, WallClearance)) continue;
 
             Add(key + "-" + i, part.Data.Id, part.Position, part.Rotation);
         }

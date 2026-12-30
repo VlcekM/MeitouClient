@@ -73,12 +73,20 @@ sealed class HubWorks
     int _staffed;
 
     /// <summary>
+    /// Resolve the original site even for build commands before the first maintenance pass.
+    /// </summary>
+    internal bool Locate(PopulationData data)
+    {
+        _site ??= data.Sites.FirstOrDefault(s => s.Record.Id == Hub);
+        return Available;
+    }
+
+    /// <summary>
     /// Recreate the permanent buildings before saved platoons resolve their homes.
     /// </summary>
     internal void Restore(World world, PopulationData data, ProjectLedger state)
     {
-        _site ??= data.Sites.FirstOrDefault(s => s.Record.Id == Hub);
-        if (Available) _district.Expand(world, data, _site!, state);
+        if (Locate(data)) _district.Expand(world, data, _site!, state);
     }
 
     /// <summary>
@@ -145,8 +153,7 @@ sealed class HubWorks
     /// </summary>
     internal void Step(World world, PopulationSystem population, ProjectLedger state, ProgressionRules rules, long now)
     {
-        _site ??= population.Data.Sites.FirstOrDefault(s => s.Record.Id == Hub);
-        if (_site is null || !Available) return;
+        if (!Locate(population.Data) || _site is null) return;
 
         if (state.Due > 0 && state.Due <= now && state.Tier < 5)
         {

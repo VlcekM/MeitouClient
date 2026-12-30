@@ -31,6 +31,11 @@ sealed class ClanProjects
         world.Players.Mode == PlayerMode.FreeClans && world.Settings.Server?.Progression is { Enabled: true } rules ? rules : null;
 
     /// <summary>
+    /// Only the original Hub on a server running restoration needs the district kept clear.
+    /// </summary>
+    internal bool ReservesHub(World world, PopulationData data) => Rules(world)?.Hub == true && _works.Locate(data);
+
+    /// <summary>
     /// Whether a raid can grant a badge.
     /// </summary>
     internal bool TitlesEnabled(World world) => Rules(world)?.Titles == true;

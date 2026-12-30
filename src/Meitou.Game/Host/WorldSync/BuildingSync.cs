@@ -540,7 +540,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     (PopulationData? Data, int Player, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
         IReadOnlyList<Simulation.Factions.TreatyView>? Treaties, IReadOnlyList<Simulation.Factions.CoalitionView>? Coalitions,
-        bool Clans, IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, null, null, false, []);
+        bool Clans, bool ReserveHub, IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, null, null, false, false, []);
 
     /// <summary>
     /// The footprints the player's picks and placement checks read (<see cref="MakeBuildServices"/>); null before they are made.
@@ -661,7 +661,9 @@ sealed class BuildingSync(GameHost host)
         var treaties = snapshot.Treaties;
         var coalitions = snapshot.Coalitions;
         bool clans = snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
+        bool reserveHub = snapshot.Viewer.Projects is { Hub: true };
         bool same = ReferenceEquals(data, _placementTowns.Data)
+            && reserveHub == _placementTowns.ReserveHub
             && player == _placementTowns.Player
             && clans == _placementTowns.Clans
             && ReferenceEquals(outposts, _placementTowns.Outposts)
@@ -686,7 +688,9 @@ sealed class BuildingSync(GameHost host)
         else
             towns.AddRange(ReplicaTowns(sites).Select(t => new PlacementTown(t.Town, new Vector2(t.Site.Position.X, t.Site.Position.Z))));
 
-        _placementTowns = (data, player, outposts, sites, treaties, coalitions, clans, towns);
+        if (reserveHub) Simulation.Progression.HubDistrict.ReserveGround(towns);
+
+        _placementTowns = (data, player, outposts, sites, treaties, coalitions, clans, reserveHub, towns);
         return towns;
     }
 

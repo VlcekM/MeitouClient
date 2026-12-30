@@ -112,6 +112,11 @@ public readonly record struct PlacementTown(TownData Town, Vector2 Position)
     public float? OwnRadius { get; init; }
 
     /// <summary>
+    /// Ground kept clear for future construction even when another town or a friendly outpost is nearer.
+    /// </summary>
+    public float ReservedRadius { get; init; }
+
+    /// <summary>
     /// Whether a player faction owns it now, whatever its record's faction (an outpost of the player's).
     /// </summary>
     public bool PlayerOwned { get; init; }
@@ -265,6 +270,8 @@ public static class PlacementRules
             if (town.Town.Type == TownType.NestMarker || town.Town.Removed) continue;
 
             float distance = Vector2.DistanceSquared(at, town.Position);
+            if (distance < Square(town.ReservedRadius)) return (null, true);
+
             if (town.ClanOutpost)
             {
                 bool allowed = MayBuildAt(town, at, playerFactionId);
