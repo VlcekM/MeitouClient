@@ -64,6 +64,16 @@ original's behaviour), or is to get one.
   Traders' slave let out of its cage with obedience ended), it was back in the cage 17 ticks later, before its line switched its package to
   `Escaping slave- work together` (about 110 ticks), after which it follows its releaser.
 
+## A whole squad treats one prisoner
+
+- **Original** (**Verified**, [medic jobs](game/ai-tasks.md#medic-jobs)): the Medic finder's pass 5 (prisoners in the cages of the squad's home)
+  and pass 3 (the squad's own slaves) ask no sub-target list, so every medic of the squad takes the same patient: in the original 1.0.65 all 7
+  members of a Holy Nation cell block's squad knelt at one cage at once. Pass 1 only lowers a patient others of the squad work on, and squads
+  sharing the cage's building as their home all take it.
+- **Fix** (Fixes setting "Medics share out patients", `World.MedicsPerPatientFix`, on by default): an NPC medic skips a patient two medics of
+  any squad already treat (`FirstAidSystem.MedicsPerPatient`, `Crowded`), in every pass of the finder; one already treating it keeps it. A
+  player's medics are not limited.
+
 ## Wall tops joined across a parapet (#1566)
 
 - **Original** (**Verified**, harness on #1566's save, [pathfinding](game/pathfinding.md#generator-runtime-and-tool-time-navmesh-building)): where
