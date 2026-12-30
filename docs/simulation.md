@@ -2529,10 +2529,11 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   [pathfinding](game/pathfinding.md#own-builder) "Map features"). **Observed** (`meitou-tools navmesh --ragdoll`): map
   features add 8,475 triangles to 21.19's 9,617 (Rebirth), 2,702 to 20.32's 12,926, 4,355 to 23.22's 19,844, 792 to 34.46, 304 to 18.39;
   a zone gathers in 70..200 ms. A gather (one zone, one kind: buildings, roofs, features, foliage, posts) files each triangle under every 32-unit
-  cell its plan bounds cover, in gathering order, as nine coordinate columns in one array of their exact size (`ZoneCells`), never changed once
-  filed. Queries clip to occupied bounds and skip empty cells via a bitmap when it fits in 512 KiB per gather. The visitor reads each
-  matching run in place. The asking threads (the tick thread, the simulation workers in the parallel phases, a replica's ragdolls) read the cells without a lock;
-  gathers run on thread-pool tasks (on the asking thread when `Synchronous`), one at a time, and eviction at the end of an ask on the asking thread.
+  cell its plan bounds cover, in gathering order. `ZoneCells` stores the triangles once and indexes them per cell. Queries clip to occupied
+  bounds and skip empty cells via a bitmap when it fits in 512 KiB per gather. Each visiting thread packs matching runs into nine coordinate
+  columns, reusing runs of up to 512 triangles in a 3,840-triangle ring keyed by gather and run. Larger runs use scratch space. The ring
+  stores no zone references or hit results. The tick thread, simulation workers and a replica's ragdolls read the cells without a lock.
+  Gathers run on thread-pool tasks (on the asking thread when `Synchronous`), one at a time. The asking thread evicts at the end of a query.
   A gather again or an eviction drops the zone's cells whole; a reader that already holds them reads them to the end.
   A tile has ground only until its zones are gathered. Foliage collision is left out, as the original's ragdoll
   bodies collide with neither foliage group; a mod's own bodies take it with `StaticTiles.IncludeFoliage` (`IRagdollEnvironment.Foliage`,

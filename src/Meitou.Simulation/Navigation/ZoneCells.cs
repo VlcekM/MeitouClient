@@ -7,9 +7,8 @@ namespace Meitou.Simulation.Navigation;
 
 /// <summary>
 /// One zone's gathered collision triangles of one kind (<see cref="RagdollGeometry"/>), filed under every 32-unit cell their plan bounds cover, each
-/// cell's in gathering order. Unique triangles are stored once and indexed per cell, then gathered on demand into a thread-local
-/// <see cref="TriangleColumns"/> buffer during visits. Never changed once filed, so read lock-free; a gather again or an eviction drops the whole
-/// object.
+/// cell's in gathering order. Unique triangles are stored once and indexed per cell. Visits reuse recently packed coordinate columns on the
+/// calling thread. Cells never change once filed, so readers need no lock. A new gather or an eviction drops the whole object.
 /// </summary>
 internal sealed class ZoneCells
 {
@@ -54,7 +53,81 @@ internal sealed class ZoneCells
     static long s_poolIdleBytes;
 
     /// <summary>
-    /// Thread-local gather scratch buffer holding one cell's nine contiguous coordinate columns during <see cref="Visit"/>.
+    /// Largest run to keep. A single dense cell should not evict most of the runs used by nearby sight rays.
+    /// </summary>
+    const int MaxCachedTriangles = 512;
+    /// <summary>
+    /// Logical triangles per lap, a power of two. The low bits of a position address the buffer. Its high bits distinguish laps.
+    /// </summary>
+    const int Lap = 1 << 12;
+    /// <summary>
+    /// Usable triangles per lap. The 135 KiB of coordinates and 8 KiB of tags together stay below 144 KiB per visiting thread.
+    /// </summary>
+    const int Capacity = 3840;
+    /// <summary>
+    /// High bits of the mixed run key used to select the tag. All bits of the original key must match.
+    /// </summary>
+    const int IndexBits = 9;
+    /// <summary>
+    /// Last key reserved by any gather. Pooled array addresses can be reused, so they cannot identify a gather.
+    /// </summary>
+    static long s_lastKey;
+    /// <summary>
+    /// Upper end of this gather's reserved interval. Each nonempty run has a distinct start in [0, _cellTris.Length), hence a unique nonzero key.
+    /// </summary>
+    readonly long _keyEnd;
+
+    /// <summary>
+    /// One thread's copies. No references to zones or their pooled arrays survive the visit.
+    /// </summary>
+    [InlineArray(Columns * Capacity)]
+    struct Coordinates
+    {
+        /// <summary>
+        /// The first coordinate in the ring.
+        /// </summary>
+        float _first;
+    }
+
+    /// <summary>
+    /// A tag names one entire run and its first logical triangle. An empty tag has key zero.
+    /// </summary>
+    [InlineArray(1 << IndexBits)]
+    struct Tags
+    {
+        /// <summary>
+        /// The first tag.
+        /// </summary>
+        (long Key, long Position) _first;
+    }
+
+    /// <summary>
+    /// Only the visiting thread touches this cache. Visitors cannot ask for geometry again until they return.
+    /// </summary>
+    struct ColumnCache
+    {
+        /// <summary>
+        /// The logical triangle after the most recent write.
+        /// </summary>
+        public long Next;
+        /// <summary>
+        /// The lookup table, independent of run size.
+        /// </summary>
+        public Tags Tags;
+        /// <summary>
+        /// The packed columns, in insertion order.
+        /// </summary>
+        public Coordinates Data;
+    }
+
+    /// <summary>
+    /// The current thread's recently gathered columns.
+    /// </summary>
+    [ThreadStatic]
+    static ColumnCache s_cache;
+
+    /// <summary>
+    /// Thread-local gather scratch buffer for runs larger than <see cref="MaxCachedTriangles"/>.
     /// </summary>
     [ThreadStatic]
     static float[]? s_visitBuffer;
@@ -133,6 +206,9 @@ internal sealed class ZoneCells
     /// </summary>
     ZoneCells(Dictionary<(int, int), CellRange> cells, float[] triCoords, int[] cellTris, bool pooled)
     {
+        _keyEnd = Interlocked.Add(ref s_lastKey, cellTris.Length);
+        if (_keyEnd < 0) Environment.FailFast("Collision run identities exhausted.");
+
         _cells = cells;
         _triCoords = triCoords;
         _cellTris = cellTris;
@@ -221,17 +297,57 @@ internal sealed class ZoneCells
     }
 
     /// <summary>
-    /// Gathers the triangles of <paramref name="range"/> into the thread-local column buffer as nine contiguous columns of length
-    /// <see cref="CellRange.Count"/>.
+    /// Reuse a run until the next write passes its first triangle on the following lap. A hit does not move data or update the tag.
     /// </summary>
-    float[] GatherColumns(CellRange range)
+    ReadOnlySpan<float> GatherColumns(CellRange range)
+    {
+        if (range.Count > MaxCachedTriangles)
+        {
+            int needed = range.Count * Columns;
+            var buf = s_visitBuffer;
+            if (buf is null || buf.Length < needed)
+                s_visitBuffer = buf = new float[Math.Max(needed, 2 * (buf?.Length ?? 0))];
+
+            PackColumns(range, buf);
+            return buf;
+        }
+
+        // The hash selects a tag only. Compare the full key, including the gather's identity.
+        long key = _keyEnd - range.Start;
+        uint hash = unchecked((uint)key * 2654435761u);
+        ref var cache = ref s_cache;
+        ref var tag = ref cache.Tags[(int)(hash >> (32 - IndexBits))];
+        long next = cache.Next;
+        Span<float> data = cache.Data;
+        int length = range.Count * Columns;
+
+        // At exactly one lap the next write starts at the old run. No part of it has been overwritten yet.
+        if (tag.Key == key && next - tag.Position <= Lap)
+            return data.Slice((int)(tag.Position & (Lap - 1)) * Columns, length);
+
+        // Each run must be contiguous. Skip the end if this one would straddle the wrap.
+        int offset = (int)(next & (Lap - 1));
+        if (offset + range.Count > Capacity)
+        {
+            next += Lap - offset;
+            offset = 0;
+        }
+
+        cache.Next = next + range.Count;
+        if (cache.Next <= 0) Environment.FailFast("Collision column cursor exhausted.");
+
+        var destination = data.Slice(offset * Columns, length);
+        PackColumns(range, destination);
+        tag = (key, next);
+        return destination;
+    }
+
+    /// <summary>
+    /// Gathers the triangles of <paramref name="range"/> as nine contiguous columns of length <see cref="CellRange.Count"/>.
+    /// </summary>
+    void PackColumns(CellRange range, Span<float> buf)
     {
         int count = range.Count;
-        int needed = count * Columns;
-        var buf = s_visitBuffer;
-        if (buf is null || buf.Length < needed)
-            s_visitBuffer = buf = new float[Math.Max(needed, 2 * (buf?.Length ?? 0))];
-
         var triCoords = _triCoords;
         var cellTris = _cellTris;
         int start = range.Start;
@@ -250,8 +366,6 @@ internal sealed class ZoneCells
             buf[o7 + i] = triCoords[src + 7];
             buf[o8 + i] = triCoords[src + 8];
         }
-
-        return buf;
     }
 
     /// <summary>
