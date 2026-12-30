@@ -1799,6 +1799,8 @@ public static partial class SaveCapture
 
             var p = sp.PlatoonId >= 0 ? world.Platoons.Find(sp.PlatoonId) : null;
             if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, p, sp.Anchor);
+            WritePatrolOrigin(platoon.Record, sp.PatrolOrigin);
+
             if (!sp.Touched)
             {
                 // A wild or load-repaired stand-in whose anchor moved without activating still updates its record position (#3790).

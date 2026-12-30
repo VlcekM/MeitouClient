@@ -699,15 +699,44 @@ public sealed partial class PopulationSystem
     /// </summary>
     (Vector2 Point, bool Town)? PatrolPoint(World world, Squad squad, int group, ZoneCoordinate zone, Vector2 at, int picks)
     {
-        var biomes = _data.Biomes!;
         ulong key = Rng.Mix(SeedSalts.HomelessPatrol ^ (ulong)squad.Id << 20 ^ (uint)picks);
         ulong n = 0;
         ulong Roll() => Rng.Hash(world.Seed, key, RngPurpose.Wander, n++);
-        var (cx, cz) = WeatherAreas.CellOf(at.X, at.Y);
+
+        var here = WeatherAreas.CellOf(at.X, at.Y);
+        var local = LocalPatrol.For(world, squad, here);
         var home = HomeFor(world, squad, zone, at).Cell;
+
+        // A homeless squad may have been assigned a distant faction town. Keep nearby home tethers, but don't send it across the map.
+        if (local is { } range && home is { } townCell && LocalPatrol.Distance(range.Origin, townCell) > 1) home = null;
+
+        var (tx, tz) = PatrolSector(group, here, home, squad.Town >= 0, local, Roll);
+
+        // Out of its group with no neighbour of it (a squad that strayed across a region border): the original's fallback (FUN_1408fc1a0) gives
+        // a point of the group, so it walks back (#2655).
+        if (_data.Biomes!.GroupOf(tx, tz) == group)
+        {
+            if (ApproachesTowns(squad.TemplateId) && TownInSector(world, new ZoneCoordinate(tx, tz), Roll) is { } town)
+            {
+                return (OutsideTown(world, town), true);
+            }
+
+            if (PatrolSpot(world, tx, tz, key) is { } spot) return (spot, false);
+        }
+
+        var fallback = GroupSpot(world, group, key, Roll(), local);
+        return fallback is { } placed ? (placed, false) : null;
+    }
+
+    /// <summary>
+    /// Draws a neighbour by biome, home range and crowding. A server's local patrols also weigh the return toward their spawn.
+    /// </summary>
+    (int X, int Z) PatrolSector(int group, (int X, int Z) here, (int X, int Z)? home, bool ownsTown, LocalPatrol? local, Func<ulong> roll)
+    {
+        var (cx, cz) = here;
         Span<(int X, int Z)> near = stackalloc (int, int)[4];
         Span<float> weight = stackalloc float[4];
-        bool diagonal = Rng.Float(Roll()) < 0.5f;
+        bool diagonal = Rng.Float(roll()) < 0.5f;
         int count = 0;
         float sum = 0;
 
@@ -715,41 +744,32 @@ public sealed partial class PopulationSystem
         // mod's spawn) draws among the neighbours with no tether (second pass; engine choice: the original's fallback, FUN_1408fc1a0, takes the
         // first active sector of the group, also ignoring the tether, so both stay round the loaded sectors), where a point of the home's
         // sector would walk it home across the map.
-        for (int pass = 0; pass < (squad.Town >= 0 ? 2 : 1) && count == 0; pass++)
+        for (int pass = 0; pass < (ownsTown ? 2 : 1) && count == 0; pass++)
         {
             for (int k = 0; k < 4; k++)
             {
                 (int X, int Z) cell = diagonal
                     ? (cx + ((k & 1) == 0 ? 1 : -1), cz + (k < 2 ? 1 : -1))
                     : k switch { 0 => (cx + 1, cz), 1 => (cx, cz + 1), 2 => (cx - 1, cz), _ => (cx, cz - 1) };
-                if (biomes.GroupOf(cell.X, cell.Z) != group) continue;
+                if (_data.Biomes!.GroupOf(cell.X, cell.Z) != group) continue;
 
                 // The tether: a homed squad's sectors are within one of its home's (FUN_1408f5ad0's range factor, near 0 and far 1 from
                 // Task_Patrol's start).
-                if (pass == 0 && home is { } h && Math.Max(Math.Abs(cell.X - h.X), Math.Abs(cell.Z - h.Z)) > 1) continue;
-                weight[count] = SectorWeight(new ZoneCoordinate(cell.X, cell.Z));
+                if (pass == 0 && home is { } h && LocalPatrol.Distance(cell, h) > 1) continue;
+
+                weight[count] = SectorWeight(new ZoneCoordinate(cell.X, cell.Z)) * (local?.Weight(cell) ?? 1);
                 sum += weight[count];
                 near[count++] = cell;
             }
         }
 
         int drawn = 0;
-        for (float r = Rng.Float(Roll()) * sum; drawn < count - 1 && r >= weight[drawn]; drawn++) r -= weight[drawn];
+        for (float r = Rng.Float(roll()) * sum; drawn < count - 1 && r >= weight[drawn]; drawn++) r -= weight[drawn];
+        if (count > 0) return near[drawn];
 
         // No neighbour: for a homeless squad a point of its home's sector, else of its own (engine choice; the original goes to its fallback,
         // FUN_1408fc1a0, which here takes over only where the drawn sector has no spot: GroupSpot).
-        var (tx, tz) = count > 0 ? near[drawn] : squad.Town < 0 && home is { } back ? back : (cx, cz);
-
-        // Out of its group with no neighbour of it (a squad that strayed across a region border): the original's fallback (FUN_1408fc1a0) gives
-        // a point of the group, so it walks back (#2655).
-        if (count == 0 && biomes.GroupOf(tx, tz) != group)
-            return GroupSpot(world, group, key, Roll()) is { } inGroup ? (inGroup, false) : null;
-
-        if (ApproachesTowns(squad.TemplateId) && TownInSector(world, new ZoneCoordinate(tx, tz), Roll) is { } town)
-            return (OutsideTown(world, town), true);
-
-        var spot = PatrolSpot(world, tx, tz, key) ?? GroupSpot(world, group, key, Roll());
-        return spot is { } placed ? (placed, false) : null;
+        return !ownsTown && home is { } back ? back : here;
     }
 
     /// <summary>
@@ -767,9 +787,13 @@ public sealed partial class PopulationSystem
     /// uncounted platoons where a spot is found, else a spot of a random sector of the group (<paramref name="roll"/>). Without it a leader
     /// whose drawn sector is open sea drew the same nothing at every pass and its squad stood in the water (#2161).
     /// </summary>
-    Vector2? GroupSpot(World world, int group, ulong key, ulong roll)
+    Vector2? GroupSpot(World world, int group, ulong key, ulong roll, LocalPatrol? local)
     {
         if (!_groupSectors.TryGetValue(group, out var sectors)) _groupSectors[group] = sectors = SectorsOf(world, group);
+        if (local is { } patrol)
+        {
+            return NearbyGroupSpot(world, sectors.Eligible, key, patrol) ?? NearbyGroupSpot(world, sectors.Excluded, key, patrol);
+        }
 
         foreach (var zone in sectors.Active)
         {
@@ -782,9 +806,43 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The sectors <see cref="GroupSpot"/> tries for a biome group: the active ones it may take, in sector order, and every one of the group.
+    /// Try the closest sectors of the patrol's group first, breaking ties toward the origin. A remote camera must not draw the patrol away.
+    /// Try farther rings when the coast, walls or terrain rule out all the nearby spots.
     /// </summary>
-    readonly record struct GroupSectors(List<ZoneCoordinate> Active, List<(int X, int Z)> All);
+    Vector2? NearbyGroupSpot(World world, List<(int X, int Z)> cells, ulong key, LocalPatrol patrol)
+    {
+        int ring = 0;
+        while (ring != int.MaxValue)
+        {
+            int next = int.MaxValue;
+            int best = int.MaxValue;
+            Vector2? target = null;
+            foreach (var cell in cells)
+            {
+                int distance = LocalPatrol.Distance(patrol.Here, cell);
+                if (distance > ring) next = Math.Min(next, distance);
+                if (distance != ring) continue;
+
+                int back = LocalPatrol.Distance(patrol.Origin, cell);
+                if (back >= best || PatrolSpot(world, cell.X, cell.Z, key) is not { } spot) continue;
+
+                target = spot;
+                best = back;
+            }
+
+            if (target is not null) return target;
+            ring = next;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The original fallback tries eligible active sectors in sector order, then a random one from the whole group. Local patrols try
+    /// eligible sectors by proximity regardless of who has them loaded, then the remaining sectors if placement failed everywhere else.
+    /// </summary>
+    readonly record struct GroupSectors(List<ZoneCoordinate> Active, List<(int X, int Z)> All,
+        List<(int X, int Z)> Eligible, List<(int X, int Z)> Excluded);
 
     /// <summary>
     /// The sectors of <paramref name="group"/> as they are now (<see cref="GroupSectors"/>).
@@ -794,21 +852,26 @@ public sealed partial class PopulationSystem
         var biomes = _data.Biomes!;
         var towns = SideOf(world).TownZones;
         var uncounted = UncountedPlatoons(world);
-        var active = _active
-            .Where(zone => biomes.GroupOf(zone.X, zone.Y) == group)
-            .Where(zone => !InView(zone) && !towns.Contains(zone) && uncounted.GetValueOrDefault(zone) < 2)
-            .OrderBy(zone => zone.X)
-            .ThenBy(zone => zone.Y)
-            .ToList();
-
-        var all = new List<(int X, int Z)>();
+        var sectors = new GroupSectors([], [], [], []);
+        bool local = world.Settings.Server?.LocalPatrols == true;
         for (int x = 0; x < WeatherAreas.Cells; x++)
         {
             for (int z = 0; z < WeatherAreas.Cells; z++)
-                if (biomes.GroupOf(x, z) == group) all.Add((x, z));
+            {
+                if (biomes.GroupOf(x, z) != group) continue;
+
+                sectors.All.Add((x, z));
+                var zone = new ZoneCoordinate(x, z);
+                bool active = _active.Contains(zone);
+                if (!local && !active) continue;
+
+                bool eligible = !InView(zone) && !towns.Contains(zone) && uncounted.GetValueOrDefault(zone) < 2;
+                if (eligible && active) sectors.Active.Add(zone);
+                if (local) (eligible ? sectors.Eligible : sectors.Excluded).Add((x, z));
+            }
         }
 
-        return new GroupSectors(active, all);
+        return sectors;
     }
 
     /// <summary>

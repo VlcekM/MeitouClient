@@ -729,6 +729,7 @@ public sealed class PlatoonRegistry
                 h.Add(stored.Anchor);
                 h.Add(stored.Pinned);
             }
+            if (p.Saved?.PatrolOrigin is { } origin) h.Add(origin);
             if (!p.IntactFlag) h.Add(0x496E7463);   // likewise while not intact
             if (p.MovedOut) h.Add(0x4D764F74);   // only once its house was bought, so worlds without a sale hash as before
             if (p.Persistent) h.Add(0x50657273);   // only a split-off prisoner's, likewise

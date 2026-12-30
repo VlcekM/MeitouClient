@@ -59,6 +59,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--hub-costs <json>` | object | [tier bills](dedicated-server.md#clans-progression) | Replace selected bills. The flag replaces the file's entire `hubCosts` object. |
 | `--raid-scaling <mode>` | `outposts`, `tier`, `off` | `outposts` | Clans only. [Scale raid size by the clan's outpost count or the target's tier](replication.md#server-rules). |
 | `--adaptive-patrol-spawns` | `on`, `off` | on | Allow closer [wild patrol spawns](dedicated-server.md#server-config) away from cameras on crowded servers. |
+| `--local-patrols` | `on`, `off` | on | [Wild patrols](dedicated-server.md#server-config) favour destinations within two sectors of their spawn. |
 | `--raid-budget` | `<n>` | 20 | Server-wide limit on marching and assaulting player raids. Zero holds new starts. |
 | `--no-offline-raids` | `[on\|off]` | on | Block hostile campaigns against offline factions and recall active raids. |
 | `--no-offline-break-ins [on\|off]` | `on`, `off` | on | Stop NPCs from bashing doors, gates or walls, or picking/cutting locks, to enter an offline faction's base ([server rules](replication.md#server-rules)). |

@@ -178,7 +178,7 @@ public sealed partial class PopulationSystem
     /// its stay in a town (<see cref="Ai.TownStay"/>).
     /// </summary>
     internal sealed record KeptWild(StoredSquad Stored, string TemplateId, int Faction, SquadPurse Purse, int SpawnSize, Vector2 Centre, float Radius,
-        bool SlaveCreated = false, int PatrolGroup = -1, Ai.TownStay? Stay = null);
+        bool SlaveCreated = false, int PatrolGroup = -1, Ai.TownStay? Stay = null, Vector2? PatrolOrigin = null);
 
     /// <summary>
     /// The squads an unloaded wild site keeps (empty: none, or the site is loaded).
@@ -1173,7 +1173,7 @@ public sealed partial class PopulationSystem
             world.Squads.Remove(id);
             if (stored.Members.Count == 0) continue;
             (kept ??= []).Add(new KeptWild(stored, squad.TemplateId, squad.Faction, squad.Purse, squad.SpawnSize, squad.HomeCentre,
-                squad.HomeRadius, squad.SlaveCreated, squad.PatrolGroup, stay));
+                squad.HomeRadius, squad.SlaveCreated, squad.PatrolGroup, stay, squad.PatrolOrigin));
         }
 
         if (kept is not null) _keptWild[site] = kept;
@@ -1292,6 +1292,7 @@ public sealed partial class PopulationSystem
             squad.Purse = k.Purse;
             squad.SlaveCreated = k.SlaveCreated;
             squad.PatrolGroup = k.PatrolGroup;
+            squad.PatrolOrigin = k.PatrolOrigin;
             if (k.Stay is { } stay) (squad.StayTown, squad.StaySince, squad.StayMission) = (stay.Town, stay.Since, stay.Mission);
             state.Squads.Add(squad.Id);
             if (_wildSites![site].Kind == WildKind.Nest) BindNest(squad, _wildSites[site].Nest, site);
@@ -1573,7 +1574,12 @@ public sealed partial class PopulationSystem
             squad.HomeRadius = NestRadius(site.Nest!);
             BindNest(squad, site.Nest, b.Site);
         }
-        else squad.HomeRadius = _settings.HomelessHomeRadius;
+        else
+        {
+            squad.HomeRadius = _settings.HomelessHomeRadius;
+            if (LocalPatrol.Enabled(world, built.Plan.Template)) squad.PatrolOrigin = built.Position;
+        }
+
         state.Squads.Add(squad.Id);
         if (SpawnTrace is { Count: > 0 } trace && trace[^1].SquadId == squad.Id)
         {

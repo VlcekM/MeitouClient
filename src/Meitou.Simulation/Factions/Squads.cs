@@ -104,6 +104,11 @@ public sealed class Squad
     /// </summary>
     public int PatrolGroup { get; set; } = -1;
     /// <summary>
+    /// Spawn point of a server's wild sector squad, independent of the sector it walks into and any town it occupies.
+    /// A squad loaded from a save keeps this on its saved platoon instead.
+    /// </summary>
+    internal Vector2? PatrolOrigin { get; set; }
+    /// <summary>
     /// The building the town gave it as its home (docs/game/factions-squads-towns.md "Town residents"), or the one a save names; the AI takes it as
     /// the squad's own home. Null: none (the AI picks one).
     /// </summary>
@@ -905,6 +910,7 @@ public sealed class SquadRegistry
             s.Purse.Hash(ref hasher);
             hasher.Add(s.HomeCentre);
             hasher.Add(s.HomeRadius);
+            if (s.PatrolOrigin is { } origin) hasher.Add(origin);
             if (s.PatrolPoint is { } patrol)
             {
                 hasher.Add(0x50747250);   // "PtrP": nothing for a squad not patrolling, so the pinned hashes stay

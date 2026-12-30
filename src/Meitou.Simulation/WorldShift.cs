@@ -197,6 +197,7 @@ public static class WorldShift
         foreach (var sq in world.Squads.All)
         {
             sq.HomeCentre += deltaXz;
+            if (sq.PatrolOrigin is { } origin) sq.PatrolOrigin = origin + deltaXz;
             if (sq.PatrolPoint is { } pp) sq.PatrolPoint = pp + deltaXz;
         }
     }
@@ -211,6 +212,7 @@ public static class WorldShift
             if (!shiftUnloaded && p.State != PlatoonState.Loaded) continue;
 
             p.Position += deltaXz;
+            if (p.Saved is { PatrolOrigin: { } origin } saved) saved.PatrolOrigin = origin + deltaXz;
             if (p.Point is { } pt) p.Point = pt + deltaXz;
             if (p.CampaignGoal is { } cg) p.CampaignGoal = cg + deltaXz;
             if (p.RouteGoal is { } rg) p.RouteGoal = rg + deltaXz;

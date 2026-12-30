@@ -1216,19 +1216,9 @@ public static class SaveLoader
         SavedPopulation context)
     {
         var home = Hand.Read(platoon.Record, "hometown");
-        SavedNest? nest = null;
-
-        if (home.Type == (int)FcsRecordType.Nest)
-        {
-            foreach (var n in context.Nests)
-            {
-                if (n.Handle.C == home.C && n.Handle.Cs == home.Cs)
-                {
-                    nest = n;
-                    break;
-                }
-            }
-        }
+        var nest = home.Type == (int)FcsRecordType.Nest
+            ? context.Nests.FirstOrDefault(n => n.Handle.C == home.C && n.Handle.Cs == home.Cs)
+            : null;
 
         if (nest is null && !home.IsNull) return false;
 
@@ -1237,25 +1227,11 @@ public static class SaveLoader
         if (!hasCharacters && !unmade)
             return true;   // nothing to make: it stays in the save as it is
 
-        var kind = nest is null ? WildKind.Sector : WildKind.Nest;
-        var place = new Vector2(platoon.Position.X, platoon.Position.Z);
-        var anchor = AnchorOf(platoon);
-        if (platoon.Record.Vector3S.ContainsKey(SavedPlatoon.GuestAnchorKey))
-        {
-            // A version that does not know it leaves the key on a squad that has come back since, whose characters then stand at the platoon's place.
-            if (platoon.Characters.Count(c => Nearer(c.Position, place, anchor)) * 2 > platoon.Characters.Count)
-                anchor = place;
-        }
-        else if (context.MeitouWritten && hasCharacters && DivergedWildAnchor(platoon, place) is { } repaired)
-        {
-            place = anchor = repaired;
-        }
-
-        var sp = new SavedPlatoon { Source = platoon, Pinned = false, Wild = kind, Nest = nest, Anchor = anchor };
-        foreach (var sc in platoon.Characters) sp.Members.Add(new SavedMember { Source = sc });
+        var template = SquadTemplate.From(templateRecord);
+        var (sp, place) = WildPlacement(platoon, nest, context.MeitouWritten && hasCharacters, LocalPatrol.Enabled(world, template));
 
         string? saved = platoon.Record.Strings.TryGetValue("currentPackage", out var current) && current.Length > 0 ? current : null;
-        var (package, job) = Ai.PlatoonJobs.For(data.Ai, SquadTemplate.From(templateRecord), platoon.FactionId, true, saved);
+        var (package, job) = Ai.PlatoonJobs.For(data.Ai, template, platoon.FactionId, true, saved);
         int faction = data.FactionIndex(platoon.FactionId);
         var p = new Platoon
         {
@@ -1279,6 +1255,39 @@ public static class SaveLoader
             loaded.Notes.Add($"{platoon.Name}: a wild platoon never made by the game; made from its template where it was saved when it activates.");
 
         return true;
+    }
+
+    /// <summary>
+    /// Resolve the squad's position and the anchor for its members. An older save starts its local patrol at the repaired position.
+    /// </summary>
+    static (SavedPlatoon Saved, Vector2 Place) WildPlacement(SavePlatoon platoon, SavedNest? nest, bool repair, bool localPatrols)
+    {
+        var kind = nest is null ? WildKind.Sector : WildKind.Nest;
+        var place = new Vector2(platoon.Position.X, platoon.Position.Z);
+        var anchor = AnchorOf(platoon);
+        if (platoon.Record.Vector3S.ContainsKey(SavedPlatoon.GuestAnchorKey))
+        {
+            // A version that does not know it leaves the key on a squad that has come back since, whose characters then stand at the platoon's place.
+            if (platoon.Characters.Count(c => Nearer(c.Position, place, anchor)) * 2 > platoon.Characters.Count)
+                anchor = place;
+        }
+        else if (repair && DivergedWildAnchor(platoon, place) is { } repaired)
+        {
+            place = anchor = repaired;
+        }
+
+        var sp = new SavedPlatoon { Source = platoon, Pinned = false, Wild = kind, Nest = nest, Anchor = anchor };
+        if (localPatrols && kind == WildKind.Sector && !sp.SplitOff && !sp.OwnPersistent)
+        {
+            sp.PatrolOrigin = platoon.Record.Vector3S.TryGetValue(SavedPlatoon.PatrolOriginKey, out var origin)
+                && float.IsFinite(origin.X) && float.IsFinite(origin.Z)
+                ? new Vector2(origin.X, origin.Z)
+                : place;
+        }
+
+        foreach (var sc in platoon.Characters) sp.Members.Add(new SavedMember { Source = sc });
+
+        return (sp, place);
     }
 
     /// <summary>
