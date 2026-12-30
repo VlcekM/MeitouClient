@@ -526,7 +526,11 @@ public sealed partial class CombatSystem : IProjectileSource
         if (want == s.Ranged) return;
 
         s.Ranged = want;
-        if (want) s.ReactTech = -1;
+        if (want)
+        {
+            s.ReactTech = -1;
+            s.ClearHeldBlock();
+        }
         else cold.RangedCombatMode = false;
         s.RangedState = want ? (byte)RangedStates.Aiming : (byte)0;
         s.Steady = want ? RangedFormulas.SteadyAim : 0;
@@ -1048,6 +1052,7 @@ public sealed partial class CombatSystem : IProjectileSource
             d.CancelTick = now;
             d.NextBlow = 0;
             d.ReactTech = -1;
+            d.ClearHeldBlock();
             Sound(world, SoundKind.Down, v, p.Shooter, world.Characters.Previous[v].Position, fatal: death);
         }
         else

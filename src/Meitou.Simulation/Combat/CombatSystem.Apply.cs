@@ -116,11 +116,20 @@ public sealed partial class CombatSystem
         var tech = _techniques[(int)e.Position.X];
         var prev = table.Previous;
         int direction = HitOutcomes.Facing(tech.DirectionOf(blow),
-            HitOutcomes.Behind(table.Previous[a].Position, table.Previous[d].Position, table.Previous[d].Yaw));
+            HitOutcomes.Behind(prev[a].Position, prev[d].Position, table.Next[d].Yaw));
 
-        // The defender was in the attack zone when the blow arrived (Strike); its own block or dodge decides the outcome.
+        // The defender was in the attack zone when the blow arrived (Strike); its active block/dodge decides the outcome, or its held plain block
+        // (+0x150, never cleared on stumble or post-block pause; FUN_140665fa0 / FUN_1406082f0 / FUN_1405b4bb0).
         CombatTechnique? reaction = dSlot.ReactTech >= 0 && !dSlot.Down && now >= dSlot.StunUntil ? _techniques[dSlot.ReactTech] : null;
-        float progress = reaction is not null ? Math.Clamp((now - dSlot.ReactStart) / (float)dSlot.ReactTicks, 0, 1) : 0;
+        float progress = reaction is not null ? Math.Clamp((now - dSlot.ReactStart) / dSlot.ReactLength, 0, 1) : 0;
+        if (reaction is null && !dSlot.Down && dSlot.HeldBlockTech >= 0 && dc.Fighter.CanBlock && !CharacterFacts.GettingUp(dc, now))
+        {
+            reaction = _techniques[dSlot.HeldBlockTech];
+            progress = dSlot.HeldBlockEnded
+                ? 1.01f
+                : Math.Clamp((now - dSlot.HeldBlockStart) / MathF.Max(1, dSlot.HeldBlockLength), 0, 1);
+        }
+
         var outcome = HitOutcomes.Decide(reaction, progress, direction);
 
         // A hit's packet, which a code mod's filter may change, or cancel the hit, which makes it a miss (CombatHitFilters).
@@ -200,7 +209,7 @@ public sealed partial class CombatSystem
     /// Whether a block was a weapon's parry (<see cref="IsParry"/>) and not a dodge technique counted as a block.
     /// </summary>
     bool Parried(CharacterCold ac, CharacterCold dc, CombatTechnique tech, int blow, int d) =>
-        !_techniques[_write[d].ReactTech].IsDodge && IsParry(ac, dc, tech, blow);
+        (_write[d].ReactTech < 0 || !_techniques[_write[d].ReactTech].IsDodge) && IsParry(ac, dc, tech, blow);
 
     /// <summary>
     /// A blocked blow (<c>FUN_1404394f0</c> / <c>FUN_140665540</c>, <b>Verified</b>): the parry and block counts and XP, the block's sound and sparks
@@ -219,12 +228,13 @@ public sealed partial class CombatSystem
         GainCombatXp(world, a, d, ac, dc, XpEvent.GlancingHit, XpEvent.Defended, xpScale: xpScale);
 
         // A dodge technique that counts as a block (the base game's "Dodge back" rows are flagged both) is silent: it looks like a dodge, and
-        // the block impact sounds like a hit.
+        // the block impact sounds like a hit. A held plain block (ReactTech < 0) is never a dodge.
+        bool isDodge = dSlot.ReactTech >= 0 && _techniques[dSlot.ReactTech].IsDodge;
         bool parry = IsParry(ac, dc, tech, blow);
-        if (!_techniques[dSlot.ReactTech].IsDodge) Sound(world, SoundKind.Blocked, d, a, prev[d].Position, unarmed: !parry, robot: false);
+        if (!isDodge) Sound(world, SoundKind.Blocked, d, a, prev[d].Position, unarmed: !parry, robot: false);
 
         // A parry throws sparks at the parrying weapon (FUN_1404394f0, IsParry); a fist blow of a plain hand-to-hand impact does not.
-        if (!_techniques[dSlot.ReactTech].IsDodge && parry) world.BlockSparks?.Enqueue(Id(world, d));
+        if (!isDodge && parry) world.BlockSparks?.Enqueue(Id(world, d));
 
         Punch(world, a, ac, dc, tech, blow, 5, xpScale);
         Record(now, a, d, blow, BlowOutcome.Blocked, -1, default, false, false);
@@ -268,9 +278,10 @@ public sealed partial class CombatSystem
         dSlot.HitHeavy = false;
 
         // From behind (docs/animation.md "Hit reactions"): the attacker is more than 90 degrees off the defender's heading (yaw 0 along +Z,
-        // towards +X).
+        // towards +X), using Next[d].Yaw to match ApplyBlow's direction check after a synchronous block turn.
         var toAttacker = new Vector2(prev[a].Position.X - prev[d].Position.X, prev[a].Position.Z - prev[d].Position.Z);
-        dSlot.HitBehind = toAttacker.X * StrictMathF.Sin(prev[d].Yaw) + toAttacker.Y * StrictMathF.Cos(prev[d].Yaw) < 0;
+        float defenderYaw = table.Next[d].Yaw;
+        dSlot.HitBehind = toAttacker.X * StrictMathF.Sin(defenderYaw) + toAttacker.Y * StrictMathF.Cos(defenderYaw) < 0;
         float xpScale = world.Players.Sparring.XpFactor(world, a, d);
         var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, part, events, table.IdOf(a), xpScale);
         if (ShackledKnockOut(world, a, seq, blow, d, dc, medical, ctx)) knockout = true;
@@ -297,7 +308,7 @@ public sealed partial class CombatSystem
         if (observe && part >= 0)
         {
             world.ObserveCombatHit(new CombatHit(world.Tick, CombatHitSource.Melee, table.IdOf(a), table.IdOf(d), seq, blow, part,
-                damage, absorbed, prev[d].Position, new(-toAttacker.X, 0, -toAttacker.Y), prev[d].Yaw,
+                damage, absorbed, prev[d].Position, new(-toAttacker.X, 0, -toAttacker.Y), defenderYaw,
                 direction, tech.LowStrike, intended, wasAlive, wasIncapacitated));
         }
 
@@ -400,6 +411,7 @@ public sealed partial class CombatSystem
             dSlot.CancelTick = now;
             dSlot.NextBlow = 0;
             dSlot.ReactTech = -1;
+            dSlot.ClearHeldBlock();
             return;
         }
 

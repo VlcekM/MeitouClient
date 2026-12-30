@@ -111,11 +111,11 @@ public sealed partial class CombatSystem
     /// selection"), scored by <see cref="TargetScore"/>: the best over its lists that scores above <see cref="PickFloor"/>. The lists: the attackers
     /// of its AI task's target, which the original holds only for the goals 45 Bodyguard, 17, 87, 152 and 124 (<c>FUN_14050ca70</c>; Meitou: a
     /// bodyguard's protectee), the chooser's own attackers (both engaged lists: those fighting it, then the melee alert's entries,
-    /// <see cref="AlertedAttackers"/>) and its threats (<see cref="SenseBlock.Threats"/>); a candidate must be sensed by the
-    /// chooser or the protectee (<see cref="CharacterFacts.Knows"/>) and not crippled. When none qualifies, the sensed-enemy finder
-    /// (<c>FUN_14059fa70</c>, gated on <c>numEnemies</c>; the aggro mode it also tests is 0 by construction): the entries tagged enemy, not down or
-    /// imprisoned, seen or heard at the last look. The current target is scored as any other (its stubbornness keeps it). Reads the last tick's state
-    /// and the senses of the last look; -1 when none qualifies.
+    /// <see cref="AlertedAttackers"/>) and its threats (<see cref="SenseBlock.Threats"/>); a candidate must not be crippled, and when a protectee is
+    /// present must be sensed by the chooser or the protectee (<see cref="CharacterFacts.Knows"/>; without a protectee <c>FUN_140666ee0</c> skips
+    /// the awareness filter). When none qualifies, the sensed-enemy finder (<c>FUN_14059fa70</c>, gated on <c>numEnemies</c>; the aggro mode it also
+    /// tests is 0 by construction): the entries tagged enemy, not down or imprisoned, seen or heard at the last look. The current target is scored as
+    /// any other (its stubbornness keeps it). Reads the last tick's state and the senses of the last look; -1 when none qualifies.
     /// </summary>
     int ChooseTarget(World world, int i, in CombatSlot s, CharacterCold cold)
     {
@@ -143,8 +143,10 @@ public sealed partial class CombatSystem
 
         bool Known(int a)
         {
+            if (protectee < 0) return true;
+
             var id = new CharacterId(a, table.Previous[a].Generation);
-            return CharacterFacts.Knows(world, i, id) || protectee >= 0 && CharacterFacts.Knows(world, protectee, id);
+            return CharacterFacts.Knows(world, i, id) || CharacterFacts.Knows(world, protectee, id);
         }
 
         if (protectee >= 0) ConsiderEngaged(world, ref q, protectee, Known);

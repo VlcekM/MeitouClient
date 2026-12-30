@@ -127,16 +127,17 @@ public sealed partial class CombatSystem
     #region Tick timers and play rates
 
     /// <summary>
-    /// The ticks a technique's clip takes at <c>anim speed mult</c> x <paramref name="rate"/> clip seconds per second; the clip's length is from the
-    /// fighter's skeleton (an animal's own, <see cref="AnimationLengths.For"/>: <c>attack1</c> is 0.77 s on a bonedog and 5 s on a beak thing; a
-    /// person's with its linked animation files, <see cref="AnimationLengths.ForPerson"/>).
+    /// The exact ticks a technique's clip takes at <c>anim speed mult</c> x <paramref name="rate"/> clip seconds per second
+    /// (<c>SingleAnimation::update</c> advances continuous float time); the clip's length is from the fighter's skeleton (an animal's own,
+    /// <see cref="AnimationLengths.For"/>: <c>attack1</c> is 0.77 s on a bonedog and 5 s on a beak thing; a person's with its linked animation files,
+    /// <see cref="AnimationLengths.ForPerson"/>).
     /// </summary>
-    int Ticks(CombatTechnique t, float rate, float dt, CharacterCold cold)
+    float ExactTicks(CombatTechnique t, float rate, float dt, CharacterCold cold)
     {
         var lengths = cold.Fighter is { IsAnimal: true } ? _lengths.For(cold.Race?.StringId) : _lengths.ForPerson(cold.Appearance);
         float clip = lengths.Of(t.AnimName);
         if (clip <= 0) clip = CombatTuning.DefaultClipSeconds;
-        return Math.Max(2, (int)MathF.Ceiling(clip / (MathF.Max(t.AnimSpeedMult, 0.1f) * MathF.Max(rate, 0.05f)) / dt));
+        return MathF.Max(1f, clip / (MathF.Max(t.AnimSpeedMult, 0.1f) * MathF.Max(rate, 0.05f)) / dt);
     }
 
     /// <summary>
@@ -380,6 +381,7 @@ public sealed partial class CombatSystem
             s.AttackTech = -1;
             s.NextBlow = 0;
             s.ReactTech = -1;
+            s.ClearHeldBlock();
             s.TargetSlot = -1;
             s.Engaged = false;
             s.Picked = false;
@@ -391,6 +393,7 @@ public sealed partial class CombatSystem
             s.AttackTech = -1;
             s.NextBlow = 0;
             s.ReactTech = -1;
+            s.ClearHeldBlock();
         }
     }
 
@@ -428,6 +431,7 @@ public sealed partial class CombatSystem
         {
             // The weapon put away ends the block it was held in (FUN_1405cc230 sheathes it on an arm's change); a dodge needs no weapon.
             if (s.ReactTech >= 0 && !cold.Fighter.CanBlock && !_techniques[s.ReactTech].IsDodge) s.ReactTech = -1;
+            if (!cold.Fighter.CanBlock) s.ClearHeldBlock();
             if (cold.InCombat && !s.Ranged) cold.DrawnWeapon = MeleeDrawn(cold.Fighter);
             // a weapon out on a walk follows the arms too
             else if (!cold.InCombat && cold.DrawnWeapon != WeaponKinds.None
@@ -551,10 +555,10 @@ public sealed partial class CombatSystem
         SwingEnd(ref s, now, dt);
         if (approaching && LosesApproach(world, i, ref s, now)) (approaching, aborted) = (false, true);
 
-        // One that decides or circles and is asked by the winner of the contest is told to defend (its plan 1, FUN_140666a30).
+        // One that decides or circles and is asked by the winner of the contest is told to defend (its plan 1, FUN_140666a30: deadTimer = 0.2 s).
         else if (fighting && !approaching && !s.Attacking && s.ReactTech < 0 && now >= Math.Max(s.PauseUntil, s.AskTick)
             && AskedAndLost(world, i, now) >= 0)
-            WaitToAsk(world, ref s, now);
+            WaitAsDefender(world, ref s, now);
 
         Decide(world, i, ref s, cold, key, now, dt, effects, fighting, aborted, approaching, incoming);
     }
@@ -638,6 +642,7 @@ public sealed partial class CombatSystem
         s.AttackTech = -1;
         s.NextBlow = 0;
         s.ReactTech = -1;
+        s.ClearHeldBlock();
         s.TargetSlot = -1;
         s.Engaged = false;
         s.Picked = false;
@@ -799,17 +804,19 @@ public sealed partial class CombatSystem
     {
         if (s.AttackTech < 0) return false;
 
-        // Given up to defend: still in the first half of the swing while a blow at it is past its half (docs/game/combat.md "Pacing").
-        // It goes straight to the defence; one that may not defend yet (after a failed roll) keeps swinging.
-        if (AbortsSwing(in s, now, incoming))
+        // Given up to defend: non-animal still in the first half of the swing while a blow at it is past its half (FUN_1406083d0(0.5, 0.5),
+        // docs/game/combat.md "Pacing"). Enters state 3 / plan 1 regardless of +0x14c: React clears AskTick when a defence starts, else AskTick
+        // holds the defence plan until +0x14c clears or YieldSeconds runs out (FUN_14060d0b0).
+        if (AbortsSwing(in s, cold.Fighter!.IsAnimal, now, incoming))
         {
             s.AttackTech = -1;
             s.NextBlow = 0;
+            WaitToAsk(world, ref s, now);
             return true;
         }
 
         var tech = _techniques[s.AttackTech];
-        if (s.NextBlow > 0 && fighting && now >= s.AttackStart + (int)MathF.Ceiling(tech.StrikeProgress(s.NextBlow) * s.AttackTicks))
+        if (s.NextBlow > 0 && fighting && now >= StrikeTickOf(in s, tech, s.NextBlow))
         {
             Strike(world, i, s, cold, tech, s.NextBlow, effects);
             s.Thrown++;
@@ -881,22 +888,29 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="s"/> aborts its swing to defend this tick (<c>FUN_14060a970</c>).
+    /// Whether <paramref name="s"/> aborts its swing to defend this tick (<c>FUN_14060a970</c> -> <c>FUN_1406083d0(0.5, 0.5)</c>): non-animal,
+    /// incoming blow at 0.5+, own swing under 0.5 (does not read +0x14c).
     /// </summary>
-    bool AbortsSwing(in CombatSlot s, int now, float incoming) =>
-        incoming >= CombatTuning.AbortIncomingProgress && SwingProgress(in s, now) < CombatTuning.AbortOwnProgress && now >= s.DefendReadyTick;
+    bool AbortsSwing(in CombatSlot s, bool animal, int now, float incoming) =>
+        !animal && incoming >= CombatTuning.AbortIncomingProgress && SwingProgress(in s, now) < CombatTuning.AbortOwnProgress;
+
+    /// <summary>
+    /// The tick at which blow <paramref name="blow"/> of <paramref name="tech"/> lands (<c>FUN_14060a590</c> / <c>FUN_140666520</c>).
+    /// </summary>
+    static int StrikeTickOf(in CombatSlot s, CombatTechnique tech, int blow) =>
+        s.AttackStart + (int)MathF.Ceiling(tech.StrikeProgress(blow) * s.AttackLength);
 
     /// <summary>
     /// The tick at which <paramref name="tech"/>'s current blow section reaches its <c>anim stop frame</c> (<c>FUN_14060a590</c>).
     /// </summary>
     static int StopTickOf(in CombatSlot s, CombatTechnique tech, int nextBlow) =>
-        s.AttackStart + (int)MathF.Ceiling(tech.StopProgress(nextBlow > 0 ? nextBlow : tech.Blows) * s.AttackTicks);
+        s.AttackStart + (int)MathF.Ceiling(tech.StopProgress(nextBlow > 0 ? nextBlow : tech.Blows) * s.AttackLength);
 
     /// <summary>
     /// The tick at which <paramref name="s"/> finishes its full swing (<c>max(EndProgress, 0.98)</c>).
     /// </summary>
     static int FinishTickOf(in CombatSlot s, CombatTechnique tech) =>
-        s.AttackStart + Math.Max(1, (int)MathF.Ceiling(Math.Max(tech.EndProgress, CombatTuning.SwingFinished) * s.AttackTicks));
+        s.AttackStart + Math.Max(1, (int)MathF.Ceiling(Math.Max(tech.EndProgress, CombatTuning.SwingFinished) * s.AttackLength));
 
     /// <summary>
     /// Whether <paramref name="o"/> cuts its swing at a stop frame on tick <paramref name="now"/>.
@@ -909,7 +923,7 @@ public sealed partial class CombatSystem
         if (incoming < 0) return false;
 
         int nextBlow = o.NextBlow;
-        if (nextBlow > 0 && now >= o.AttackStart + (int)MathF.Ceiling(tech.StrikeProgress(nextBlow) * o.AttackTicks))
+        if (nextBlow > 0 && now >= StrikeTickOf(in o, tech, nextBlow))
             nextBlow = nextBlow < tech.Blows ? nextBlow + 1 : 0;
 
         int stop = StopTickOf(in o, tech, nextBlow);
@@ -1035,7 +1049,7 @@ public sealed partial class CombatSystem
 
         bool roomy = space >= room * CircleRoomFactor, melee = InMeleeFight(t), faces = melee && FacesBlow(world, i, t, now);
         bool takes = roomy || CircleTakesSlot(world, i, in s, t, tc, melee, now);
-        if (!faces && melee && HasInitiative(world, i, ref s, t, cold, tc, now, effects)) MarkWon(ref s, t, now);
+        if (!faces && melee && HasInitiative(world, i, ref s, t, cold, tc, now, effects)) MarkWon(world, i, ref s, t, now);
         if (takes) effects.Emit(i, t, SlotGrantEffect, arg: AvailableSlots(world, t, tc, now));
         return roomy;
     }
@@ -1049,13 +1063,24 @@ public sealed partial class CombatSystem
         melee && !FacesBlow(world, i, t, now) && (!s.YieldsTo(t, now) || Open(world, t, tc, FightsBack(world, t, i), now, out _));
 
     /// <summary>
-    /// Fighter <paramref name="s"/> won its ask at <paramref name="t"/>, which is told to defend, unless it stumbles: that answer leaves its plan
-    /// alone (<c>FUN_140666a30</c>).
+    /// Fighter <paramref name="s"/> won its ask at <paramref name="t"/>, which is told to defend unless it stumbles, is already defending, is
+    /// swinging, or (fighting someone else with <c>+0x144</c> clear) is already told to defend (<c>FUN_140666a30</c>, <b>Verified</b>).
     /// </summary>
-    void MarkWon(ref CombatSlot s, int t, int now)
+    void MarkWon(World world, int i, ref CombatSlot s, int t, int now)
     {
-        if (now >= _read[t].StunUntil) s.WonAskTick = now;
+        ref readonly var target = ref _read[t];
+        if (now < target.StunUntil || target.ReactTech >= 0 || target.AttackTech >= 0) return;
+        if (!FightsBack(world, t, i) && now >= target.PauseUntil && now < target.AskTick) return;
+
+        s.WonAskTick = now;
     }
+
+    /// <summary>
+    /// Told to defend by an attacker that won an ask at it, a defender waits <see cref="CombatTuning.AfterBlockPause"/> (0.2 s,
+    /// <c>FUN_140666a30</c> → <c>calculateDeadTime(2)</c>) before deciding again without shortening an active wait.
+    /// </summary>
+    static void WaitAsDefender(World world, ref CombatSlot s, int now) =>
+        s.AskTick = Math.Max(s.AskTick, now + PauseTicks(CombatTuning.AfterBlockPause, world.TickSeconds));
 
     /// <summary>
     /// Told to defend, a fighter waits <see cref="CombatTuning.YieldSeconds"/> before it asks again (<see cref="CombatSlot.AskTick"/>). So does one
@@ -1151,7 +1176,7 @@ public sealed partial class CombatSystem
         if (!wins) return false;
 
         s.SlotFree = !melee;
-        if (melee) MarkWon(ref s, t, now);
+        if (melee) MarkWon(world, i, ref s, t, now);
         return true;
     }
 
@@ -1164,11 +1189,14 @@ public sealed partial class CombatSystem
         var tech = _techniques[pick];
         s.AttackSeq++;
         s.AttackTech = pick;
+        s.ClearHeldBlock();
         s.LastTech = pick;
         s.AskTick = 0;
         s.AttackStart = now;
-        s.AttackTicks = Ticks(tech, PlayRate(world, i, cold, tech, attack: true), dt, cold);
-        s.AttackEnd = now + Math.Max(1, (int)MathF.Ceiling(Math.Max(tech.EndProgress, CombatTuning.SwingFinished) * s.AttackTicks));
+        float exact = ExactTicks(tech, PlayRate(world, i, cold, tech, attack: true), dt, cold);
+        s.AttackTicks = Math.Max(2, (int)MathF.Ceiling(exact));
+        s.AttackExactTicks = exact;
+        s.AttackEnd = now + Math.Max(1, (int)MathF.Ceiling(Math.Max(tech.EndProgress, CombatTuning.SwingFinished) * exact));
         s.NextBlow = 1;
         s.LastOutcome = BlowOutcome.Missed;
         s.AttackFrom = prev[i].Position;
@@ -1185,15 +1213,15 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether a fighter walking in to swing loses that attack because someone won an ask at it since its last step (<c>FUN_140666a30</c> writes the
-    /// asked one's plan to defend). It waits as the loser of a contest does (<see cref="CombatSlot.AskTick"/>); with a winner that walks in itself
-    /// it also yields to that one, not to a circling one, which asks again before it swings (<see cref="CirclesIn"/>).
+    /// asked one's plan to defend, arming 0.2 s <c>deadTimer</c> only when fighting the asker or already in <c>+0x144</c>). With a winner that walks
+    /// in itself it also yields to that one, not to a circling one, which asks again before it swings (<see cref="CirclesIn"/>).
     /// </summary>
     bool LosesApproach(World world, int i, ref CombatSlot s, int now)
     {
         int winner = AskedAndLost(world, i, now);
         if (winner < 0) return false;
 
-        WaitToAsk(world, ref s, now);
+        if (FightsBack(world, i, winner) || now < s.PauseUntil) WaitAsDefender(world, ref s, now);
         if (!_read[winner].Approaching) return true;
 
         s.YieldTo = winner;
@@ -1430,7 +1458,7 @@ public sealed partial class CombatSystem
         if (s.AttackTech < 0 || s.AttackTicks <= 0 || now >= s.AttackEnd) return false;
         if ((uint)s.TargetSlot >= (uint)prev.Length || !prev[s.TargetSlot].Alive || prev[s.TargetSlot].Generation != s.TargetGeneration) return false;
 
-        float clip = (now - s.AttackStart) / (float)s.AttackTicks;
+        float clip = (now - s.AttackStart) / s.AttackLength;
         return clip < _techniques[s.AttackTech].EndProgress;
     }
 
@@ -1444,7 +1472,7 @@ public sealed partial class CombatSystem
     {
         if (a.AttackTech < 0 || a.AttackTicks <= 0) return 0;
         if (a.NextBlow == 0) return 1;
-        float clip = Math.Clamp((now - a.AttackStart) / (float)a.AttackTicks, 0, 1);
+        float clip = Math.Clamp((now - a.AttackStart) / a.AttackLength, 0, 1);
         float strike = _techniques[a.AttackTech].StrikeProgress(a.NextBlow);
         return strike > 0 ? clip / strike : 1;
     }
@@ -1699,9 +1727,10 @@ public sealed partial class CombatSystem
         int ready = o.ReadyTick;
         if (o.AttackTech >= 0)
         {
+            bool animal = world.Characters.Cold(other)?.Fighter?.IsAnimal == true;
             bool ends = now >= o.AttackEnd || StopsSwing(in o, now, incomingOther);
             bool endsFree = ends && now < o.DefendReadyTick;
-            if (AbortsSwing(in o, now, incomingOther) || !endsFree) return false;
+            if (AbortsSwing(in o, animal, now, incomingOther) || !endsFree) return false;
         }
         else if (o.ReactTech >= 0)
         {
@@ -1949,7 +1978,7 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether a fighter whose last tick's state is <paramref name="o"/> reaches Act's deciding step this tick (its swing or defence ends now, or an
-    /// incoming blow aborts or stop-cuts its swing); one walking in to swing decides nothing.
+    /// incoming blow stop-cuts its swing); one walking in to swing or aborting into state 3 decides nothing.
     /// </summary>
     bool MayDecide(World world, int other, in CombatSlot o, int now)
     {
@@ -1958,7 +1987,8 @@ public sealed partial class CombatSystem
         if (o.AttackTech < 0 || now >= o.AttackEnd) return true;
 
         float incoming = Incoming(world, other, now, out _);
-        return AbortsSwing(in o, now, incoming) || StopsSwing(in o, now, incoming);
+        bool animal = world.Characters.Cold(other)?.Fighter?.IsAnimal == true;
+        return !AbortsSwing(in o, animal, now, incoming) && StopsSwing(in o, now, incoming);
     }
 
     #endregion
@@ -2027,6 +2057,16 @@ public sealed partial class CombatSystem
             int until = now + PauseTicks(CombatTuning.AfterBlockPause, dt);
             s.ReadyTick = Math.Max(s.ReadyTick, until);
             s.PauseUntil = Math.Max(s.PauseUntil, until);
+
+            // Plain block leaves the active list without clearing +0x150 (FUN_140609c70 -> removeAnimation); getAnimationProgress returns 1.01.
+            if (s.ReactTech >= 0 && _techniques[s.ReactTech] is { IsBlock: true, IsDodge: false })
+            {
+                s.HeldBlockTech = s.ReactTech;
+                s.HeldBlockStart = s.ReactStart;
+                s.HeldBlockTicks = s.ReactTicks;
+                s.HeldBlockExactTicks = s.ReactExactTicks;
+                s.HeldBlockEnded = true;
+            }
         }
 
         s.ReactTech = -1;
@@ -2062,7 +2102,7 @@ public sealed partial class CombatSystem
 
             // A blow is on its way until the attacker's state shows it struck (a far attacker strikes at its own step, after the landing tick;
             // strikes apply after every Act).
-            int lands = a.AttackStart + (int)MathF.Ceiling(_techniques[a.AttackTech].StrikeProgress(a.NextBlow) * a.AttackTicks);
+            int lands = StrikeTickOf(in a, _techniques[a.AttackTech], a.NextBlow);
             float v = SwingProgress(in a, now);
             if (v <= 0 || !landing && v >= 1) continue;
             if (best.Attacker >= 0 && !Ahead(v, other, in best, keep)) continue;
@@ -2087,7 +2127,7 @@ public sealed partial class CombatSystem
     {
         wait = false;
         if (s.ReactTech < 0) return false;
-        if (_techniques[s.ReactTech].IsDodge) return now - s.ReactStart > HitOutcomes.DodgeTo * s.ReactTicks;
+        if (_techniques[s.ReactTech].IsDodge) return now - s.ReactStart > HitOutcomes.DodgeTo * s.ReactLength;
         if (MostAdvanced(world, i, now, s.ReactedSlot, landing: true).Attacker >= 0) return false;
 
         wait = true;
@@ -2112,6 +2152,7 @@ public sealed partial class CombatSystem
         if (!Startable(in swing, i))
         {
             s.DefendReadyTick = now + (int)MathF.Ceiling(CombatTuning.EarlyDefenceSeconds / dt);
+            s.ClearHeldBlock();
             return;
         }
         if (!stumbling && cold.Fighter!.IsAnimal)
@@ -2120,6 +2161,7 @@ public sealed partial class CombatSystem
             // It goes back to deciding at once (FUN_14060a190).
             s.ReactedSlot = swing.Attacker;
             s.DefendReadyTick = now + (int)MathF.Ceiling(CombatTuning.AnimalNoDefenceSeconds / dt);
+            s.ClearHeldBlock();
             s.AskTick = 0;
             return;
         }
@@ -2127,11 +2169,11 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The defence update (<c>FUN_140609c70</c>): a defence follows the swing furthest on (a dodge too, so it turns to it); for a block, when that
-    /// swing or its blow changes, or every 1 s, it starts a new defence if the blow's side (worked out now, so an attacker that walked round counts)
-    /// differs from the block's. A block of the same side carries on; a dodge is never re-picked. While a blow lands nothing changes: the original
-    /// stores a swing's progress and resolves its blow in one update (<c>FUN_14060d6a0</c>), so a defence never turns to the next swing before the
-    /// blow it met is resolved.
+    /// The defence update (<c>FUN_140609c70</c>): a defence follows the swing furthest on (a dodge too, so it turns to it and updates the attack target);
+    /// for a block, it turns towards the followed attacker first (<c>lookatTarget</c> before <c>convertCutDirection</c>, unless holding a rear block),
+    /// and when that swing or its blow changes, or every 1 s, it starts a new defence if the blow's side differs from the block's. A block of the same
+    /// side carries on; a dodge is never re-picked. While a blow lands nothing changes: the original stores a swing's progress and resolves its blow in
+    /// one update (<c>FUN_14060d6a0</c>), so a defence never turns to the next swing before the blow it met is resolved.
     /// </summary>
     void Reconsider(World world, int i, ref CombatSlot s, CharacterCold cold, ulong key, int now, float dt, EffectBuffer effects)
     {
@@ -2142,18 +2184,46 @@ public sealed partial class CombatSystem
         s.ReactedSlot = swing.Attacker;
         s.ReactedSeq = swing.Seq;
         s.ReactedBlow = swing.Blow;
+
+        var prev = world.Characters.Previous;
+        if (changed) RetargetOnBlock(ref s, swing.Attacker, prev[swing.Attacker].Generation);
+
+        // CombatClass::blockState (FUN_140609c70) calls lookatTarget before convertCutDirection, synchronously updating the facing unless holding a
+        // rear block (directions 7/8/9); write Next[i].Yaw so BlowSide, ChooseDefence and ApplyBlow read the turned heading this tick.
+        float? faceYaw = null;
+        if (DefenceFaces(s.ReactTech) && TurnsTo(prev[i].Position, prev[swing.Attacker].Position, out var faceDir))
+        {
+            faceYaw = StrictMathF.Atan2(faceDir.X, faceDir.Y);
+            world.Characters.Next[i].Yaw = faceYaw.Value;
+        }
+
         if (_techniques[s.ReactTech].IsDodge || !changed && now < s.ReactCheckTick) return;
 
         s.ReactCheckTick = now + (int)MathF.Ceiling(CombatTuning.DefenceRecheckSeconds / dt);
-        if (_techniques[s.ReactTech].AttackDirection1 == BlowSide(world, i, in swing)) return;
+        if (_techniques[s.ReactTech].AttackDirection1 == BlowSide(world, i, in swing, faceYaw)) return;
         if (!Startable(in swing, i))
         {
-            // A new start that fails (too early, or not in the attacker's zone) ends the defence (state 4).
+            // A new start that fails (too early, or not in the attacker's zone) ends the defence (state 4) and clears +0x150 (FUN_140609290).
             s.ReactTech = -1;
+            s.ClearHeldBlock();
             s.DefendReadyTick = now + (int)MathF.Ceiling(CombatTuning.EarlyDefenceSeconds / dt);
             return;
         }
-        StartDefence(world, i, ref s, cold, key, now, dt, effects, in swing, stumbling: false, reconsider: true);
+        StartDefence(world, i, ref s, cold, key, now, dt, effects, in swing, stumbling: false, reconsider: true, faceYaw: faceYaw);
+    }
+
+    /// <summary>
+    /// Updates the fight target to the followed attacker when starting or switching a defence (<c>CombatClass::initialiseBlock</c> /
+    /// <c>CombatClass::blockState</c> -> <c>setAttackTarget</c>, <b>Verified</b>), leaving a player-picked focused target intact.
+    /// </summary>
+    static void RetargetOnBlock(ref CombatSlot s, int attacker, int generation)
+    {
+        if (s.Picked || s.Ranged || s.TargetSlot == attacker && s.TargetGeneration == generation) return;
+
+        s.TargetSlot = attacker;
+        s.TargetGeneration = generation;
+        s.Engaged = false;
+        s.Approaching = false;
     }
 
     /// <summary>
@@ -2164,13 +2234,14 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// The side the blow comes from as the fighter stands now (<c>FUN_140436520</c>): the swing's own direction, or its rear counterpart when the
-    /// attacker is behind.
+    /// attacker is behind. <paramref name="yawOverride"/> carries a synchronous block-update turn from this tick (<see cref="Reconsider"/>).
     /// </summary>
-    int BlowSide(World world, int i, in IncomingBlow swing)
+    int BlowSide(World world, int i, in IncomingBlow swing, float? yawOverride = null)
     {
         var prev = world.Characters.Previous;
         var tech = _techniques[_read[swing.Attacker].AttackTech];
-        return HitOutcomes.Facing(tech.DirectionOf(swing.Blow), HitOutcomes.Behind(prev[swing.Attacker].Position, prev[i].Position, prev[i].Yaw));
+        return HitOutcomes.Facing(tech.DirectionOf(swing.Blow),
+            HitOutcomes.Behind(prev[swing.Attacker].Position, prev[i].Position, yawOverride ?? prev[i].Yaw));
     }
 
     #endregion
@@ -2179,15 +2250,16 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Starts the defence against <paramref name="swing"/>: the reaction roll, the technique for the blow's side (none tried again for a while after
-    /// a failure), its clip at once.
+    /// a failure), its clip at once, and the fight target updated to the followed attacker (<see cref="RetargetOnBlock"/>). A plain block whose clip
+    /// name matches an active held plain block keeps its progress (<c>runCombatAnim</c>, <c>FUN_140609290</c> -> <c>FUN_1405b7600</c>).
     /// </summary>
     void StartDefence(World world, int i, ref CombatSlot s, CharacterCold cold, ulong key, int now, float dt, EffectBuffer effects,
-        in IncomingBlow swing, bool stumbling, bool reconsider)
+        in IncomingBlow swing, bool stumbling, bool reconsider, float? faceYaw = null)
     {
         s.ReactedSlot = swing.Attacker;
         s.ReactedSeq = swing.Seq;
         s.ReactedBlow = swing.Blow;
-        int pick = ChooseDefence(world, i, cold, key, now, in swing, stumbling);
+        int pick = ChooseDefence(world, i, cold, key, now, in swing, stumbling, faceYaw);
 
         // No technique (a failed roll) or a dodge trains dodge against the attacker's rating (FUN_140609290 -> FUN_1408c6360, Verified);
         // arg carries attacker slot + 1 so sparring XP scales.
@@ -2197,31 +2269,56 @@ public sealed partial class CombatSystem
         if (pick < 0)
         {
             // No defence (a failed roll or no row for the side, alike: FUN_140887970 returns none for both): none is tried again for a while (the
-            // original's +0x14c).
+            // original's +0x14c) and +0x150 is cleared.
             s.DefendReadyTick = now + (int)MathF.Ceiling(CombatTuning.NoDefenceSeconds / dt);
+            s.ClearHeldBlock();
             if (reconsider) s.ReactTech = -1;   // the failed new start ends the defence (state 4, FUN_140609c70)
             return;
         }
 
+        RetargetOnBlock(ref s, swing.Attacker, world.Characters.Previous[swing.Attacker].Generation);
         s.AskTick = 0;
         s.ReactCheckTick = now + (int)MathF.Ceiling(CombatTuning.DefenceRecheckSeconds / dt);
         s.DefendReadyTick = Math.Max(s.DefendReadyTick, now + (int)MathF.Ceiling(CombatTuning.DefenceStartedSeconds / dt));
         if (pick == s.ReactTech) return;   // the same technique again: its clip plays on (FUN_1405b7600 finds the playing layer)
 
         var reaction = _techniques[pick];
-        int ticks = Ticks(reaction, PlayRate(world, i, cold, reaction, attack: false), dt, cold);
+        if (reaction is { IsBlock: true, IsDodge: false } && s.HeldBlockTech >= 0 && !s.HeldBlockEnded
+            && _techniques[s.HeldBlockTech].AnimName == reaction.AnimName)
+        {
+            // Matching plain block still in the active list (e.g. after a stumble): runCombatAnim continues its progress (FUN_140609290).
+            s.ReactTech = pick;
+            s.ReactStart = s.HeldBlockStart;
+            s.ReactTicks = s.HeldBlockTicks;
+            s.ReactExactTicks = s.HeldBlockExactTicks;
+            s.HeldBlockTech = pick;
+            return;
+        }
+
+        float exact = ExactTicks(reaction, PlayRate(world, i, cold, reaction, attack: false), dt, cold);
+        int ticks = Math.Max(2, (int)MathF.Ceiling(exact));
 
         // A successful roll can still be too late to reach the block or dodge window before impact.
         s.ReactTech = pick;
         s.ReactStart = now;
         s.ReactTicks = ticks;
+        s.ReactExactTicks = exact;
+        if (reaction is { IsBlock: true, IsDodge: false })
+        {
+            s.HeldBlockTech = pick;
+            s.HeldBlockStart = now;
+            s.HeldBlockTicks = ticks;
+            s.HeldBlockExactTicks = exact;
+            s.HeldBlockEnded = false;
+        }
+        else s.ClearHeldBlock();
     }
 
     /// <summary>
     /// The block or dodge roll against the swing's attacker, and the technique it picks for the blow's side (-1: none), as the defence filters leave
     /// it (<see cref="ICombatDefenceFilter"/>); each decision draws afresh (the tick salts the blow's counter).
     /// </summary>
-    int ChooseDefence(World world, int i, CharacterCold cold, ulong key, int now, in IncomingBlow swing, bool stumbling)
+    int ChooseDefence(World world, int i, CharacterCold cold, ulong key, int now, in IncomingBlow swing, bool stumbling, float? faceYaw = null)
     {
         var table = world.Characters;
         ref readonly var attack = ref _read[swing.Attacker];
@@ -2244,7 +2341,7 @@ public sealed partial class CombatSystem
             block = 0;
             dodge = DefenceFormulas.BlockChance(DodgeRating(cold, guard: true), attack.AttackSkill, _combat, 0, 95);
         }
-        int direction = BlowSide(world, i, in swing);
+        int direction = BlowSide(world, i, in swing, faceYaw);
 
         // A weapon of a data-named class without a stumble dodge of its own breaks out with its own category's (Meitou; -1: no fallback).
         int stumbleFallback = fighter.Weapon?.Data is { ClassCategory: not null } classed ? classed.SkillCategory : -1;
