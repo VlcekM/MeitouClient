@@ -6249,6 +6249,12 @@ msgstr "Befreite Sklaven bleiben frei"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "Ein Sklave, den du aus einem Käfig befreist, gehorcht seinem Besitzer nicht mehr und gilt als entflohener Sklave, sodass er fliehen kann. Im Spiel gehorcht er weiter, und ein Farmsklave geht sofort zurück in seinen Käfig, der sich hinter ihm verschließt."
 
+msgid "Medics share out patients"
+msgstr "Sanitäter teilen sich die Patienten auf"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "Höchstens zwei NPC-Sanitäter versorgen gleichzeitig einen Verwundeten, damit sich nicht alle Wachen um einen Gefangenen drängen. Im Spiel kann ein ganzer Wachtrupp um denselben Käfig knien."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "Schläfer bleiben im Bett"
@@ -6623,8 +6629,8 @@ msgstr "Faithful, wie im Spiel: Ein Arbeiter bringt pro Gang 5 Stück der vollen
 msgid "Workers carry what no storage takes"
 msgstr "Arbeiter tragen, was kein Lager nimmt"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, wie im Spiel: Ein Arbeiter hört an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager ihre Ausbeute nimmt. Meitou: Er trägt die Ausbeute selbst und arbeitet weiter, bis sein Inventar voll ist."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful, wie im Spiel: Ein Arbeiter hört an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager ihre Ausbeute nimmt. Meitou: Er trägt die Ausbeute selbst und arbeitet weiter, bis sein Inventar voll ist. Ein Arbeiter mit einem Transportauftrag für ein Lager oder eine Maschine, die die Ausbeute nimmt, lässt sie liegen, solange dort alles voll ist, und geht zu seinem nächsten Auftrag über."
 
 msgid "Stats & Vitals"
 msgstr "Werte & Vitalität"
@@ -7498,6 +7504,9 @@ msgstr "Tage"
 
 msgid "Only the server's host can do this."
 msgstr "Das kann nur der Host des Servers tun."
+
+msgid "This tool works only in singleplayer."
+msgstr "Dieses Werkzeug funktioniert nur im Einzelspieler."
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "Clans gibt es nur, solange jeder Spieler eine eigene Fraktion hat."
@@ -13251,6 +13260,12 @@ msgstr "{1} nicht verfügbar (siehe Protokoll), {2} wird verwendet"
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
 
+msgid "Fogmen share prisoner poles"
+msgstr "Gemeinsame Gefangenenstangen der Nebelschwärmer"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Nebelschwärmer können Gefangenenstangen in jedem Nest ihrer Fraktion nutzen. Sonst tragen sie Gefangene womöglich zwischen Nestern hin und her."
+
 msgid "Hide robot replies from organics"
 msgstr "Roboter-Antworten für Organische ausblenden"
 
@@ -17105,6 +17120,12 @@ msgstr "Qualität zählen"
 
 msgid "Man Counter"
 msgstr "Tresen besetzen"
+
+msgid "Outline tint"
+msgstr "Umriss-Färbung"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Färbt die sichtbaren Teile von Figuren, Gebäuden und Gegenständen mit Umriss in der Farbe des Umrisses. Aus lässt nur den Umriss."
 
 msgid "Shop guard radius"
 msgstr "Radius der Ladenwachen"

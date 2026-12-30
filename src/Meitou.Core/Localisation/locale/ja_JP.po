@@ -6252,6 +6252,12 @@ msgstr "解放した奴隷は自由のまま"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "檻から解放した奴隷は持ち主に従わなくなり、脱走奴隷として扱われるため、逃げ出せるようになります。ゲームでは従い続け、農場の奴隷はすぐに自分の檻へ戻り、背後で檻が施錠されます。"
 
+msgid "Medics share out patients"
+msgstr "衛生兵が患者を分担する"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "1人の負傷者を同時に手当てするNPCの衛生兵は最大2人までになり、看守が全員1人の囚人の周りに群がらなくなります。元のゲームでは、看守の部隊全員が同じ檻の周りにひざまずくことがあります。"
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "寝ている者はベッドに留まる"
@@ -6626,8 +6632,8 @@ msgstr "Faithful（ゲームと同じ）：作業者は満杯になった農場�
 msgid "Workers carry what no storage takes"
 msgstr "倉庫に入らない産出物も作業者が持つ"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。"
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。産出物を受け入れる倉庫や機械への運搬の仕事を持つ作業者は、そこが満杯の間は産出物を取らずに残し、次の仕事に移ります。"
 
 msgid "Stats & Vitals"
 msgstr "能力値と状態"
@@ -7501,6 +7507,9 @@ msgstr "日数"
 
 msgid "Only the server's host can do this."
 msgstr "これはサーバーのホストだけが行えます。"
+
+msgid "This tool works only in singleplayer."
+msgstr "このツールはシングルプレイでのみ使えます。"
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "クランは、各プレイヤーが自分の勢力を持っている間のみ利用できます。"
@@ -13246,6 +13255,12 @@ msgstr "NPCの街の家には、オンライン中、ゲーム内の1日ごと�
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "「所有・賃貸物件」から、街の現在の販売価格の{1,num}%で家を街に売り戻せます。"
 
+msgid "Fogmen share prisoner poles"
+msgstr "フォグマンが囚人拘束柱を共有する"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "フォグマンは自勢力のどの巣でも囚人拘束柱を使えます。オフにすると、捕虜を担いだまま巣の間を行き来し続けることがあります。"
+
 msgid "Hide robot replies from organics"
 msgstr "生身のキャラクターにロボット用の返答を隠す"
 
@@ -17096,6 +17111,12 @@ msgstr "対象等級"
 
 msgid "Man Counter"
 msgstr "カウンターに立つ"
+
+msgid "Outline tint"
+msgstr "縁取りの色付け"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "縁取られたキャラクター、建物、物の見えている部分を縁取りの色で染める。オフにすると縁取りだけが残る。"
 
 msgid "Shop guard radius"
 msgstr "店の護衛の行動半径"

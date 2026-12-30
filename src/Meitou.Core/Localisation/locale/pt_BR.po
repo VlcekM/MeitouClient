@@ -6682,6 +6682,12 @@ msgstr "Escravos libertados continuam livres"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "Um escravo que você liberta de uma jaula deixa de obedecer ao dono e é marcado como escravo fugitivo, então pode fugir. No jogo ele continua obedecendo, e um escravo de fazenda volta direto para a jaula, que se tranca atrás dele."
 
+msgid "Medics share out patients"
+msgstr "Médicos dividem os pacientes"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "No máximo dois médicos NPC tratam o mesmo ferido ao mesmo tempo, para que os guardas não se amontoem todos em volta de um prisioneiro. No jogo, um esquadrão inteiro de guardas pode se ajoelhar em volta da mesma jaula."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "Quem dorme fica na cama"
@@ -7056,8 +7062,8 @@ msgstr "Faithful, como no jogo: um trabalhador leva 5 unidades da produção che
 msgid "Workers carry what no storage takes"
 msgstr "Trabalhadores carregam o que nenhum depósito aceita"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, como no jogo: um trabalhador para diante de uma fazenda, mina ou máquina cheia quando nenhum depósito aceita sua produção. Meitou: ele mesmo carrega a produção e continua trabalhando até o inventário ficar cheio."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful, como no jogo: um trabalhador para diante de uma fazenda, mina ou máquina cheia quando nenhum depósito aceita sua produção. Meitou: ele mesmo carrega a produção e continua trabalhando até o inventário ficar cheio. Um trabalhador com uma tarefa de transporte para um depósito ou máquina que aceita a produção a deixa onde está enquanto esse destino estiver cheio e passa para a próxima tarefa."
 
 msgid "Stats & Vitals"
 msgstr "Atributos e sinais vitais"
@@ -7928,6 +7934,9 @@ msgstr "Dias"
 
 msgid "Only the server's host can do this."
 msgstr "Somente o anfitrião do servidor pode fazer isso."
+
+msgid "This tool works only in singleplayer."
+msgstr "Esta ferramenta só funciona no modo individual."
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "Clãs só estão disponíveis enquanto cada jogador tiver a própria facção."
@@ -13666,6 +13675,12 @@ msgstr "A manutenção de casas em cidades de NPCs custa {1,num}% do valor de av
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "Em Propriedades, você pode revender uma casa à cidade por {1,num}% do preço que ela cobra atualmente."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Homens da Névoa compartilham postes de prisioneiro"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Os Homens da Névoa podem usar postes de prisioneiro em qualquer ninho da própria facção. Caso contrário, podem ficar levando um prisioneiro de um ninho a outro sem parar."
+
 msgid "Hide robot replies from organics"
 msgstr "Ocultar respostas de robô para orgânicos"
 
@@ -17511,6 +17526,12 @@ msgstr "Contar grau"
 
 msgid "Man Counter"
 msgstr "Atender balcão"
+
+msgid "Outline tint"
+msgstr "Tingir contorno"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Tinge com a cor do contorno as partes visíveis de personagens, construções e objetos contornados. Desligado deixa só o contorno."
 
 msgid "Shop guard radius"
 msgstr "Raio dos guardas da loja"

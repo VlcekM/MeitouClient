@@ -6252,6 +6252,12 @@ msgstr "풀어준 노예는 자유로 남음"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "우리에서 풀어준 노예는 더 이상 주인에게 복종하지 않고 탈출한 노예로 표시되어 달아날 수 있습니다. 게임에서는 계속 복종하며, 농장 노예는 곧장 자기 우리로 돌아가고 우리는 뒤에서 잠깁니다."
 
+msgid "Medics share out patients"
+msgstr "의무병이 환자를 나눠 맡음"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "한 부상자를 동시에 치료하는 NPC 의무병은 최대 두 명이므로, 경비병들이 한 죄수 주위로 몰려들지 않습니다. 원래 게임에서는 경비 분대 전체가 같은 우리 주위에 무릎을 꿇을 수 있습니다."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "잠든 사람은 침대에 머묾"
@@ -6626,8 +6632,8 @@ msgstr "Faithful(게임과 동일): 작업자는 가득 찬 농장, 광산, 기�
 msgid "Workers carry what no storage takes"
 msgstr "창고가 받지 않는 산출물도 작업자가 들고 있기"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다. 산출물을 받는 창고나 기계로 운반하는 작업이 있는 작업자는 그곳이 가득 차 있는 동안 산출물을 그대로 두고 다음 작업으로 넘어갑니다."
 
 msgid "Stats & Vitals"
 msgstr "능력치 및 상태"
@@ -7501,6 +7507,9 @@ msgstr "일차"
 
 msgid "Only the server's host can do this."
 msgstr "서버 호스트만 할 수 있습니다."
+
+msgid "This tool works only in singleplayer."
+msgstr "이 도구는 싱글플레이에서만 사용할 수 있습니다."
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "클랜은 모든 플레이어가 각자 자신의 세력을 가진 동안에만 사용할 수 있습니다."
@@ -13246,6 +13255,12 @@ msgstr "NPC 마을의 주택은 접속 중 게임 내 하루마다 감정가의 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "부동산 목록에서 마을의 현재 판매가의 {1,num}%를 받고 주택을 마을에 되팔 수 있습니다."
 
+msgid "Fogmen share prisoner poles"
+msgstr "안개인이 죄수 기둥 공유"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "안개인이 자기 세력의 모든 둥지에서 죄수 기둥을 사용할 수 있습니다. 끄면 포로를 멘 채 둥지 사이를 계속 오갈 수 있습니다."
+
 msgid "Hide robot replies from organics"
 msgstr "유기체에게 로봇 전용 대사 숨기기"
 
@@ -17096,6 +17111,12 @@ msgstr "집계 등급"
 
 msgid "Man Counter"
 msgstr "카운터 지키기"
+
+msgid "Outline tint"
+msgstr "윤곽선 색칠"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "윤곽선이 그려진 캐릭터, 건물, 물건의 보이는 부분을 윤곽선 색으로 물들인다. 끄면 윤곽선만 남는다."
 
 msgid "Shop guard radius"
 msgstr "상점 경비병의 활동 반경"

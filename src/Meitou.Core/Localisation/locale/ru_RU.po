@@ -6258,6 +6258,12 @@ msgstr "Освобождённые рабы остаются свободным�
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "Раб, которого вы выпустили из клетки, перестаёт подчиняться хозяину и помечается как беглый раб, поэтому может сбежать. В игре он продолжает подчиняться, и раб с фермы сразу возвращается в свою клетку, которая запирается за ним."
 
+msgid "Medics share out patients"
+msgstr "Медики делят пациентов"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "Одного раненого одновременно лечат не больше двух медиков-NPC, чтобы стражники не толпились вокруг одного пленника. В игре весь отряд стражи может встать на колени вокруг одной клетки."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "Спящие остаются в постели"
@@ -6632,8 +6638,8 @@ msgstr "Faithful, как в игре: работник относит на ск�
 msgid "Workers carry what no storage takes"
 msgstr "Работники носят то, что не берёт ни один склад"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится. Работник, которому поручено носить продукцию на склад или к машине, где её берут, не забирает её, пока там нет места, и переходит к следующей работе."
 
 msgid "Stats & Vitals"
 msgstr "Характеристики и состояние"
@@ -7507,6 +7513,9 @@ msgstr "Дни"
 
 msgid "Only the server's host can do this."
 msgstr "Это может сделать только хост сервера."
+
+msgid "This tool works only in singleplayer."
+msgstr "Этот инструмент работает только в одиночной игре."
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "Кланы доступны, только пока у каждого игрока своя фракция."
@@ -13254,6 +13263,12 @@ msgstr "Содержание домов в городах НИП стоит {1,n
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "В разделе «Владения» можно продать дом городу за {1,num}% от его текущей цены в городе."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Общие шесты для пленных у туманников"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Туманники могут использовать шесты для пленных в любом гнезде своей фракции. Иначе они могут бесконечно носить пленника туда и обратно между гнёздами."
+
 msgid "Hide robot replies from organics"
 msgstr "Скрывать реплики роботов для органиков"
 
@@ -17112,6 +17127,12 @@ msgstr "Учитывать класс"
 
 msgid "Man Counter"
 msgstr "Встать за прилавок"
+
+msgid "Outline tint"
+msgstr "Заливка обводки"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Окрашивает видимые части обведенных персонажей, зданий и предметов в цвет обводки. Если выключено, остается только обводка."
 
 msgid "Shop guard radius"
 msgstr "Радиус действия охраны магазина"

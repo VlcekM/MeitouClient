@@ -36,7 +36,7 @@ public class ProductionTests
 {
     const string Water = "50-t", Crop = "51-t", Book = "52-t", Gadget = "53-t", Well = "60-t", Farm = "61-t", Bench = "62-t", Workshop = "63-t",
         Study = "70-t", Fuel = "54-t", Generator = "64-t", Battery = "65-t", Lamp = "66-t", BigLamp = "67-t", PoweredWorkshop = "68-t",
-        Tank = "69-t", Mill = "90-t", Bin = "91-t", Tinkering = "71-t";
+        Tank = "69-t", Mill = "90-t", Bin = "91-t", Tinkering = "71-t", GadgetChest = "72-t";
     /// <summary>
     /// The stat that gives skill factor 1: lerp(0.5, 1.4, x/100) = 1.
     /// </summary>
@@ -64,7 +64,7 @@ public class ProductionTests
             Function("87-t", 15, 0), Powered(Building(Generator, "Test Generator", "85-t"), 20),
             Powered(Building(Battery, "Test Battery", "86-t"), 10, 30), Powered(Building(Lamp, "Lamp", "87-t"), -4),
             Powered(Building(BigLamp, "Big Lamp", "87-t"), -8), Powered(Building(PoweredWorkshop, "Powered Workshop", "84-t"), -5),
-            Function("88-t", MachineData.ResourceStorageFunction, 0), TankBuilding()]);
+            Function("88-t", MachineData.ResourceStorageFunction, 0), TankBuilding(), GadgetChestBuilding()]);
         var db = new GameDatabase();
         db.Apply(file, "test.mod");
         return db;
@@ -252,6 +252,20 @@ public class ProductionTests
         tank.Floats["stackable bonus mult"] = 10;
         tank.References["limit inventory"] = [new FcsReference(Water, 0, 0, 0)];
         return tank;
+    }
+
+    /// <summary>
+    /// A 1 x 1 chest storing only gadgets, 10 of them.
+    /// </summary>
+    static FcsRecord GadgetChestBuilding()
+    {
+        var chest = Building(GadgetChest, "Test Gadget Chest", "88-t");
+        chest.Bools["has inventory"] = true;
+        chest.Ints["storage size width"] = 1;
+        chest.Ints["storage size height"] = 1;
+        chest.Floats["stackable bonus mult"] = 10;
+        chest.References["limit inventory"] = [new FcsReference(Gadget, 0, 0, 0)];
+        return chest;
     }
 
     sealed class Rig : IDisposable
@@ -555,6 +569,43 @@ public class ProductionTests
         }
     }
 
+    /// <summary>
+    /// Marks each finished item with its batch before the workshop stacks it.
+    /// </summary>
+    sealed class BatchTags(Queue<string> batches) : IItemCreatedObserver
+    {
+        /// <summary>
+        /// Only crafting consumes a batch tag.
+        /// </summary>
+        public void Created(SimWorld world, in ItemCreated item)
+        {
+            if (item.Kind == ItemCreatedKind.Crafted) item.Item.SetTag("batch", batches.Dequeue());
+        }
+    }
+
+    /// <summary>
+    /// The third gadget joins the first batch and the second keeps its own tag.
+    /// </summary>
+    [Fact]
+    public void Crafted_items_stack_only_when_their_mod_tags_match()
+    {
+        var batches = new Queue<string>(["A", "B", "A"]);
+        using var rig = new Rig(Database(), Constants, [Workshop], extra: [new BatchTags(batches)]);
+        var world = rig.World;
+        world.Player.FastCraft = true;
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 3));
+        world.RunTick();
+
+        world.Commands.Enqueue(new QueueCraft(rig.Sites[0], Gadget, 3) { Tick = world.Tick });
+        world.RunTick();
+        rig.Put(worker, Crop, 0, 0);
+        world.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = world.Tick });
+        var craft = rig.Machine(0).Craft!;
+        for (int t = 0; t < 600 && craft.Queue.Count > 0; t++) world.RunTick();
+
+        Assert.Equal([("A", 2), ("B", 1)], craft.Done.Select(i => (i.TagOf("batch"), i.Quantity)));
+    }
+
     #endregion
 
     // ------------------------------------------------------------------ power
@@ -854,6 +905,128 @@ public class ProductionTests
 
         Assert.True(stored && farm.Inputs[0].Count > 0, $"tank {tank.Items.Count}, farm {farm.Inputs[0].Count}");
         Assert.Equal((1, 0), (rig.Count(farmer, Crop), tank.Items.Count(i => i.Record == Crop)));
+    }
+
+    /// <summary>
+    /// Adds a job on site <paramref name="site"/> to the worker's list.
+    /// </summary>
+    static void AddJob(Rig rig, CharacterId who, Data.Gameplay.Ai.TaskType type, int site) =>
+        rig.World.Commands.Enqueue(new AddJob([who], type, rig.Sites[site]) { Tick = rig.World.Tick });
+
+    /// <summary>
+    /// Fills a storage with <paramref name="item"/> until it has no room for another unit.
+    /// </summary>
+    static void FillStorage(Rig rig, int site, string item)
+    {
+        var storage = rig.Machine(site).Storage!;
+        while (storage.Add(rig.Items.Create(item, 1)!)) { }
+    }
+
+    /// <summary>
+    /// An operator at a full machine with nowhere to put its output carries it unless a hauling job of its own names a storage for it in range: a full
+    /// tank nobody assigned, a job for another resource's storage and a job for a tank out of range all let it carry.
+    /// </summary>
+    [Theory]
+    [InlineData(Tank, false, 30f)]
+    [InlineData(GadgetChest, true, 30f)]
+    [InlineData(Tank, true, 6600f)]
+    public void An_operator_with_no_hauling_job_for_its_output_in_range_carries_it(string store, bool assigned, float spacing)
+    {
+        using var rig = new Rig(Database(), Constants, [Well, store], spacing: spacing);
+        rig.World.CarryUnstoredOutput = true;
+        var worker = rig.Add(0, StatsEnumerated.Labouring, Unit);
+        rig.World.RunTick();
+        FillStorage(rig, 1, store == Tank ? Water : Gadget);
+        rig.Machine(0).Output!.Count = 10;
+        rig.Machine(0).Yield = 0;
+        AddJob(rig, worker, Data.Gameplay.Ai.TaskType.OperateMachinery, 0);
+        if (assigned) AddJob(rig, worker, Data.Gameplay.Ai.TaskType.OperateStorage, 1);
+        rig.World.RunTicks(100);
+
+        Assert.Equal((0, 10), (rig.Machine(0).Output!.Count, rig.Count(worker, Water)));
+    }
+
+    /// <summary>
+    /// With the assigned tank full the operator leaves the output in the well and works its next job; once the tank has room it hauls the output.
+    /// </summary>
+    [Fact]
+    public void An_operator_whose_assigned_storage_is_full_works_its_next_job_until_there_is_room()
+    {
+        using var rig = new Rig(Database(), Constants, [Well, Tank, Workshop]);
+        rig.World.CarryUnstoredOutput = true;
+        var worker = rig.Add(0, StatsEnumerated.Labouring, Unit);
+        rig.World.RunTick();
+        FillStorage(rig, 1, Water);
+        rig.Machine(0).Output!.Count = 10;
+        rig.Machine(0).Yield = 0;
+        rig.World.Commands.Enqueue(new QueueCraft(rig.Sites[2], Gadget, 3) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        rig.Machine(2).Inputs[0].Count = 5;
+        AddJob(rig, worker, Data.Gameplay.Ai.TaskType.OperateMachinery, 0);
+        AddJob(rig, worker, Data.Gameplay.Ai.TaskType.OperateStorage, 1);
+        AddJob(rig, worker, Data.Gameplay.Ai.TaskType.OperateMachinery, 2);
+        var cold = rig.World.Characters.Cold(worker.Slot)!;
+        for (int t = 0; t < 200; t++)
+        {
+            rig.World.RunTick();
+
+            Assert.Equal((10, 0), (rig.Machine(0).Output!.Count, rig.Count(worker, Water)));
+        }
+
+        Assert.Equal((rig.Sites[2], 2), (cold.OperateSite, JobOf(rig.World, worker)));
+
+        var tank = rig.Machine(1).Storage!;
+        tank.Items.Clear();
+        for (int t = 0; t < 1000 && tank.Items.Count == 0; t++) rig.World.RunTick();
+
+        Assert.Equal((0, 0, 10), (rig.Machine(0).Output!.Count, rig.Count(worker, Water), tank.Items.Sum(i => i.Quantity)));
+    }
+
+    /// <summary>
+    /// A smith at a full bench keeps the finished items, as in the game, unless its own hauling job names a full storage for them.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_smith_leaves_finished_items_in_a_full_bench_only_while_its_assigned_storage_is_full(bool assigned)
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop, GadgetChest]);
+        rig.World.CarryUnstoredOutput = true;
+        var worker = rig.Add(0, StatsEnumerated.Engineering, Unit);
+        rig.World.RunTick();
+        FillStorage(rig, 1, Gadget);
+        rig.World.Commands.Enqueue(new QueueCraft(rig.Sites[0], Gadget, 3) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+        rig.Machine(0).Inputs[0].Count = 5;
+        rig.Machine(0).Craft!.Done.Add(rig.Items.Create(Gadget, 3)!);
+        AddJob(rig, worker, Data.Gameplay.Ai.TaskType.OperateMachinery, 0);
+        if (assigned) AddJob(rig, worker, Data.Gameplay.Ai.TaskType.OperateStorage, 1);
+        rig.World.RunTicks(100);
+
+        Assert.Equal(assigned, rig.Count(worker, Gadget) == 0);
+    }
+
+    /// <summary>
+    /// Two haulers assigned to a chest with room for 3 more gadgets, each with a full bench to empty: the chest is filled and neither is left
+    /// holding a gadget, as each takes only what still fits beside the other's load.
+    /// </summary>
+    [Fact]
+    public void Two_haulers_to_one_nearly_full_storage_take_only_what_fits()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop, GadgetChest, Workshop], spacing: 100);
+        CharacterId[] haulers = [rig.Add(0, StatsEnumerated.Labouring, Unit), rig.Add(2, StatsEnumerated.Labouring, Unit)];
+        rig.World.RunTick();
+        var chest = rig.Machine(1).Storage!;
+        FillStorage(rig, 1, Gadget);
+        chest.Items[0].Quantity -= 3;
+        foreach (int bench in new[] { 0, 2 }) rig.Machine(bench).Craft!.Done.Add(rig.Items.Create(Gadget, 10)!);
+        int full = chest.Items.Sum(i => i.Quantity) + 3;
+        foreach (var hauler in haulers) AddJob(rig, hauler, Data.Gameplay.Ai.TaskType.OperateStorage, 1);
+        rig.World.RunTicks(1500);
+
+        Assert.Equal(full, chest.Items.Sum(i => i.Quantity));
+        Assert.Equal([0, 0], haulers.Select(h => rig.Count(h, Gadget)));
+        Assert.Equal(17, rig.Machine(0).Craft!.Done.Concat(rig.Machine(2).Craft!.Done).Sum(i => i.Quantity));
     }
 
     // ------------------------------------------------------------------ storage priorities

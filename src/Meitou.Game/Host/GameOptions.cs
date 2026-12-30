@@ -32,6 +32,11 @@ sealed class GameOptions
     public bool AdaptivePatrolSpawns { get; set; } = Simulation.ServerScaling.Default.AdaptivePatrolSpawns;
 
     /// <summary>
+    /// Favour local destinations for wild patrols on a server.
+    /// </summary>
+    public bool LocalPatrols { get; set; } = Simulation.ServerScaling.Default.LocalPatrols;
+
+    /// <summary>
     /// Server-wide hostile campaign limit.
     /// </summary>
     public int RaidBudget { get; set; } = Simulation.ServerScaling.Default.RaidBudget;
@@ -545,6 +550,16 @@ sealed class GameOptions
     /// The server greeting shown to each joining player in a message box.
     /// </summary>
     public string? Motd { get; set; }
+
+    /// <summary>
+    /// Optional Discord invite URL shown in the MOTD window (<c>--discord-url</c>).
+    /// </summary>
+    public string? DiscordUrl { get; set; }
+
+    /// <summary>
+    /// Optional Ko-fi page URL shown in the MOTD window (<c>--kofi-url</c>).
+    /// </summary>
+    public string? KofiUrl { get; set; }
 
     /// <summary>
     /// Optional staff-only webhook for a new ticket number.
@@ -1216,6 +1231,7 @@ sealed class GameOptions
           --hub-costs <json>  Replacement tier bills keyed by tier number then item ID or cats.
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
           --adaptive-patrol-spawns <on|off>  Allow closer wild patrol spawns away from cameras when crowded (default on).
+          --local-patrols <on|off>  Encourage wild patrols to stay within two sectors of their spawn (default on).
           --raid-budget <n>          Maximum concurrent raids across the server (default 20, 0 queues all).
           --no-offline-raids [on|off]  Prevent hostile campaigns against offline factions (default on).
           --no-offline-break-ins [on|off]  Clans: stop NPCs breaking into offline clans' bases (default on).
@@ -1293,6 +1309,8 @@ sealed class GameOptions
           --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
+          --discord-url <url>        Optional Discord invite link shown in the MOTD window.
+          --kofi-url <url>           Optional Ko-fi link shown in the MOTD window.
           --ticket-webhook <url>     Private Discord notifications for new tickets.
           --moderation-webhook <url|outbox>  Send bans and warnings to Discord or a local bot.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
@@ -1690,6 +1708,9 @@ sealed class GameOptions
             case "--adaptive-patrol-spawns":
                 g.AdaptivePatrolSpawns = ParseOnOff(Next(), a);
                 break;
+            case "--local-patrols":
+                g.LocalPatrols = ParseOnOff(Next(), a);
+                break;
             case "--raid-budget":
                 if (!int.TryParse(Next(), out int budget) || budget < 0)
                     throw new ArgumentException("--raid-budget must be a nonnegative integer");
@@ -2001,6 +2022,12 @@ sealed class GameOptions
                 break;
             case "--motd":
                 g.Motd = Next();
+                break;
+            case "--discord-url":
+                g.DiscordUrl = Simulation.Replication.Protocol.MotdLinks.ParseDiscord(Next());
+                break;
+            case "--kofi-url":
+                g.KofiUrl = Simulation.Replication.Protocol.MotdLinks.ParseKofi(Next());
                 break;
             default:
                 return ParseConnectionOption(g, a, args, ref index);
@@ -2407,6 +2434,7 @@ sealed class GameOptions
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
             AdaptivePatrolSpawns = AdaptivePatrolSpawns,
+            LocalPatrols = LocalPatrols,
             RaidBudget = RaidBudget,
             NoOfflineBreakIns = NoOfflineBreakIns,
             LocalRaidSpawnsOverride = LocalRaidSpawns,

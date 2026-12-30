@@ -100,6 +100,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.FreedSlaveFix, (w, on) => w.FreedSlaveFix = on);
 
     /// <summary>
+    /// "Medics share out patients" (<see cref="UserConfig.FixMedicsPerPatient"/>, <see cref="World.MedicsPerPatientFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch MedicsPerPatient = new(c => c.FixMedicsPerPatient, (c, on) => c.FixMedicsPerPatient = on,
+        w => w.MedicsPerPatientFix, (w, on) => w.MedicsPerPatientFix = on);
+
+    /// <summary>
     /// "Sleepers stay in bed" (<see cref="UserConfig.FixSleepersStay"/>, <see cref="World.SleepersStayFix"/>).
     /// </summary>
     internal static readonly WorldSwitch SleepersStay = new(c => c.FixSleepersStay, (c, on) => c.FixSleepersStay = on,
@@ -146,6 +152,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     /// </summary>
     internal static readonly WorldSwitch RobotReply = new(c => c.FixRobotReply, (c, on) => c.FixRobotReply = on,
         w => w.RobotReplyFix, (w, on) => w.RobotReplyFix = on);
+
+    /// <summary>
+    /// "Fogmen share prisoner poles" (<see cref="UserConfig.FixFogmenPoles"/>, <see cref="World.FogmenPolesFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch FogmenPoles = new(c => c.FixFogmenPoles, (c, on) => c.FixFogmenPoles = on,
+        w => w.FogmenPolesFix, (w, on) => w.FogmenPolesFix = on);
 
     /// <summary>
     /// "Freed prisoners always thank you" (<see cref="UserConfig.FixFreedThanks"/>, <see cref="World.FreedThanksFix"/>).
@@ -303,8 +315,9 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     internal static readonly WorldSwitch[] All =
     [
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch, CaptiveLeader,
-        PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FreedThanks, RegenerateMembersOnly, HungerFloor, ShopRestockClear,
+        PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves, MedicsPerPatient,
+        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FogmenPoles,
+        FreedThanks, RegenerateMembersOnly, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, ProstheticLegKo, DogPlayLeash, LeftoverSkip, TownProtectsShops,
         CounterTalk,
         AnimalsEatLimbs, KeepGroupSpeedInCombat,

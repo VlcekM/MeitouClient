@@ -428,13 +428,14 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// Takes the install's controls.cfg and the config's bindings, then moves those of older saved configs off the keys the game has since given
-    /// to other actions.
+    /// Takes the install's controls.cfg and the config's bindings, then moves legacy full-list configs off keys the game has since given to other
+    /// actions. Modern diff-only configs and controls.cfg choices are left untouched.
     /// </summary>
     internal void MigrateBindings()
     {
         var bindings = host.Session.Bindings;
         UseSavedBindings(bindings, host.Install, host.Config, host.Modding.KeyActions);
+        if (!InputBindings.IsLegacyBindingList(host.Config.Bindings)) return;
 
         // Left Control orbits as the middle button does (mouse_rotate, FUN_1403636c0: only code 0x1d); older saved configs had the middle
         // button alone.

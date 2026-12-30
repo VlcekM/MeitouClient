@@ -518,12 +518,36 @@ sealed class BenchSession
                 Path.ChangeExtension(outFile, null), Frame);
         }
 
+        PipelineExecutableMetrics.InvalidateSidecar(outFile);
         result.Print(Console.Out);
         result.Save(outFile);
         Console.WriteLine($"saved     {outFile}");
         string csvFile = Path.ChangeExtension(outFile, null) + "-frames.csv";
         SaveFrames(csvFile, _series, _sideOf, _keep);
         Console.WriteLine($"saved     {csvFile} (every metric per measured frame)");
+        SaveShaderStats(outFile);
+    }
+
+    /// <summary>
+    /// Writes the <c>--bench-shader-stats</c> sidecar (<c>&lt;bench-out&gt;.shaders.json</c>) and summary without changing the main benchmark
+    /// JSON or fingerprint.
+    /// </summary>
+    void SaveShaderStats(string outFile)
+    {
+        if (!_o.BenchShaderStats) return;
+
+        if (_context.Pipelines.ExecutableMetrics is not { } metrics)
+        {
+            Console.WriteLine("shaders   VK_KHR_pipeline_executable_properties unavailable on this device");
+            return;
+        }
+
+        var report = metrics.Snapshot();
+        string shadersFile = PipelineExecutableMetrics.SidecarPath(outFile);
+        PipelineExecutableMetrics.Save(report, shadersFile);
+        PipelineExecutableMetrics.PrintSummary(report, Console.Out);
+        Console.WriteLine($"saved     {shadersFile} (VK_KHR_pipeline_executable_properties)");
+        _display.ShaderStatsReported = true;
     }
 
     #endregion

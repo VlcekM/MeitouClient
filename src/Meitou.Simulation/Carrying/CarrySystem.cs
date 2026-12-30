@@ -552,7 +552,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// Outdoors at this reach the height only parts a cliff's top from its foot. A body's height is its ragdoll root's, which a big body holds well
     /// off the ground: the floor under it counts too (<see cref="FloorUnder"/>).
     /// </summary>
-    static bool InReach(World world, in CharacterHot a, in CharacterHot b, float reach) =>
+    internal static bool InReach(World world, in CharacterHot a, in CharacterHot b, float reach) =>
         Gap(a, b) <= reach && (Level(a.Position.Y, b.Position.Y) || Level(a.Position.Y, FloorUnder(world, b.Position)));
 
     /// <summary>

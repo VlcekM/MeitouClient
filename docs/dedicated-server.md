@@ -104,6 +104,10 @@ up to 500. Steam and menu-hosted games clamp explicit limits to 200. [Queue and 
 [spawn closer](simulation.md#off-screen-tier) away from cameras. Set `"adaptivePatrolSpawns": false` or pass `--adaptive-patrol-spawns off`
 to restore the fixed player distance and original camera rules.
 
+**Local patrols** default on in Clans and Co-op. Wild squads [favour patrol destinations](simulation.md#off-screen-tier) within two
+sectors of their spawn. They can still stray farther or chase enemies. Trader routes and raids are unchanged.
+Set `"localPatrols": false` or pass `--local-patrols off` to restore the original destination rules.
+
 **[Local raid spawns](replication.md#server-rules)** default on in Clans and off in Co-op, following the running world's mode.
 Set `localRaidSpawns` to `true` or `false` or pass `--local-raid-spawns on` or `off` to override it. The bare flag means on.
 Servers protect offline factions by default. Set `noOfflineRaids` to `false` or pass `--no-offline-raids off` to allow attacks.
@@ -139,8 +143,10 @@ Set `"navZoneBudget": 3072` or `--nav-zone-budget 3072` to hold the [navmesh evi
 across heap sizes. Omit it for automatic sizing. Zones still needed by players or routes stay loaded even above the threshold.
 
 Keys: [`clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCosts`](#clans-progression), `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
-`pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
-`allowNonLatinNames`, `combatData`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `discordUrl`, `kofiUrl`, `freezeOffline`,
+`allowNonLatinNames`, `combatData`, `noOfflineRaids`, `adaptivePatrolSpawns`, `localPatrols`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`,
+`raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`,
+`dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
@@ -429,6 +435,7 @@ The initial entry describes the character at load or first sight. Later entries 
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
 Each cheat, world edit, faction recovery, rename, kick or coalition change via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
+Removing a player-built building through the F10 level editor (`DebugRemovePlayerBuilding`) also logs an `Admin` entry (naming the admin, owning faction, coordinates, removed children and stored item stack count) and writes an `admin` line to the server log.
 Read-only queries such as `characters`, `npcs`, `towns`, `clans` and `coalitions` leave no history entry.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).

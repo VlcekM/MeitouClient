@@ -15,7 +15,6 @@ using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
 using Meitou.Simulation.Saving;
-using Meitou.Simulation.Towns;
 using static Meitou.Tests.Bodies.BodyFixtures;
 using SimWorld = Meitou.Simulation.World;
 
@@ -211,57 +210,4 @@ public class ConstructionTests
     /// </summary>
     static int Stored(Rig rig, string storage, string record) =>
         rig.World.Machines.Find(storage)!.Storage!.Items.Where(i => i.Record == record).Sum(i => i.Quantity);
-
-    /// <summary>
-    /// A town deleted in the level editor (<see cref="TownEdits.RemoveTown"/>) no longer blocks outpost placement in the running world and resolves to
-    /// null on replicas, while a real FCS <see cref="TownType.Null"/> town still blocks within <see cref="PlacementRules.OutpostMinimumDistance"/>.
-    /// </summary>
-    [Fact]
-    public void Deleted_town_no_longer_blocks_outpost_placement_or_resolves_on_replicas()
-    {
-        var bm = Rec(BuildingBuildData.BuildingMaterialsItem, FcsRecordType.Item, "Building Materials");
-        bm.Floats["weight kg"] = 1;
-        var outpost = Rec(Outpost, FcsRecordType.Building, "Test Camp Hut");
-        outpost.Ints["build materials"] = 2;
-        outpost.Bools["creates player town"] = true;
-        outpost.References["interior"] = [new FcsReference("93-t", 0, 0, 0)];
-        const string testResearch = "98-t";
-        var research = Rec(testResearch, FcsRecordType.Research, "Test Research");
-        research.References["enable buildings"] = [new FcsReference(Outpost, 0, 0, 0)];
-        var nullTown = Rec("32-t", FcsRecordType.Town, "Null Marker");
-        nullTown.Ints["type"] = (int)TownType.Null;
-
-        var db = SyntheticTown.Database(extra: [bm, outpost, research, nullTown]);
-        var nullAt = new Vector3(5000, 300, 2000);
-        var data = PopulationData.Create(db, [new TownPlacement("inst", "30-t", SyntheticTown.Centre, null),
-            new TownPlacement("null-inst", "32-t", nullAt, null)]);
-        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-        var construction = new ConstructionSystem(data);
-        using var population = new PopulationSystem(data);
-        using var world = new SimWorld(new WorldSettings { Seed = 7, Threads = 1, PublishSnapshots = true, MinPartitionSize = 1 }, walk,
-            [new PlayerSystem(), new MovementSystem(new PathService(walk, true)), construction, population]);
-        world.Player.Faction = data.PlayerFaction;
-        world.RunTick();
-        world.Research.Set(db, [testResearch]);
-
-        // Blocked before deletion.
-        world.Commands.Enqueue(new PlaceBuildings([new PlannedBuilding(Outpost, SyntheticTown.Centre, Quaternion.Identity)]) { Tick = world.Tick + 1 });
-        world.RunTicks(3);
-        Assert.Empty(world.Buildings.All);
-
-        // Removing the town live clears its placement block and prevents replicas from resolving it.
-        TownEdits.RemoveTown(world, data, "inst");
-        Assert.True(data.Sites[0].Removed);
-        world.RunTicks(2);
-        Assert.Null(world.Snapshot.Sites[0].Resolve(db));
-
-        world.Commands.Enqueue(new PlaceBuildings([new PlannedBuilding(Outpost, SyntheticTown.Centre, Quaternion.Identity)]) { Tick = world.Tick + 1 });
-        world.RunTicks(3);
-        Assert.Single(world.Buildings.All);
-
-        // A real FCS TownType.Null town (not removed) still blocks outpost placement.
-        world.Commands.Enqueue(new PlaceBuildings([new PlannedBuilding(Outpost, nullAt, Quaternion.Identity)]) { Tick = world.Tick + 1 });
-        world.RunTicks(3);
-        Assert.Single(world.Buildings.All);
-    }
 }

@@ -18,14 +18,29 @@ sealed class MotdPrompt(PlayerInterface player)
     #region State
 
     /// <summary>
-    /// The greeting shown since the game joined from the title: the server's address, its MOTD text, and whether it opened in Clans mode.
+    /// Brand labels for the optional community link buttons in the MOTD.
     /// </summary>
-    (string Remote, string Text, bool Clans)? _shown;
+    internal const string DiscordLabel = "Discord", KofiLabel = "Ko-fi";
+
+    /// <summary>
+    /// The greeting shown since the game joined from the title: the server's address, its MOTD text, links, and whether it opened in Clans mode.
+    /// </summary>
+    (string Remote, string Text, string DiscordUrl, string KofiUrl, bool Clans)? _shown;
 
     /// <summary>
     /// The MOTD text captured when the window opened (empty when the server sent no MOTD).
     /// </summary>
     string _motdText = "";
+
+    /// <summary>
+    /// The optional verified Discord invite URL captured when the window opened (empty when unset).
+    /// </summary>
+    string _discordUrl = "";
+
+    /// <summary>
+    /// The optional verified Ko-fi URL captured when the window opened (empty when unset).
+    /// </summary>
+    string _kofiUrl = "";
 
     /// <summary>
     /// The active slide index in <see cref="Slides"/>.
@@ -41,6 +56,16 @@ sealed class MotdPrompt(PlayerInterface player)
     /// The server's MOTD text shown in the left pane (empty when the server set none).
     /// </summary>
     internal string MotdText => _motdText;
+
+    /// <summary>
+    /// Optional verified Discord invite URL shown in the MOTD window (empty when unset).
+    /// </summary>
+    internal string DiscordUrl => _discordUrl;
+
+    /// <summary>
+    /// Optional verified Ko-fi URL shown in the MOTD window (empty when unset).
+    /// </summary>
+    internal string KofiUrl => _kofiUrl;
 
     /// <summary>
     /// The zero-based index of the slide currently shown in the right pane.
@@ -73,14 +98,17 @@ sealed class MotdPrompt(PlayerInterface player)
         var snapshot = connection.Latest!.Current;
         bool clans = snapshot.Viewer.Mode == PlayerMode.FreeClans;
         string text = connection.Motd ?? "";
+        string discordUrl = connection.DiscordUrl ?? "";
+        string kofiUrl = connection.KofiUrl ?? "";
+        bool hasContent = text.Length > 0 || discordUrl.Length > 0 || kofiUrl.Length > 0;
         bool firstClans = clans && !player.MultiplayerDialog.Settings.ClansGuideSeen;
 
-        if (!firstClans && text.Length == 0) return;
-        if ((connection.Remote, text, clans) == _shown) return;
+        if (!firstClans && !hasContent) return;
+        if ((connection.Remote, text, discordUrl, kofiUrl, clans) == _shown) return;
 
-        _shown = (connection.Remote, text, clans);
-        if (clans) OpenClansWindow(text);
-        else player.PlainMessageBox(Loc.Tr("Message of the day").ToUpperInvariant(), text);
+        _shown = (connection.Remote, text, discordUrl, kofiUrl, clans);
+        if (clans) OpenClansWindow(text, discordUrl, kofiUrl);
+        else OpenCoopBox(text, discordUrl, kofiUrl);
     }
 
     /// <summary>
@@ -102,15 +130,17 @@ sealed class MotdPrompt(PlayerInterface player)
         if (player.HostMenu.Connection is not { State: LinkState.Seated, Latest: { } latest } connection) return false;
 
         string text = connection.Motd ?? "";
+        string discordUrl = connection.DiscordUrl ?? "";
+        string kofiUrl = connection.KofiUrl ?? "";
         if (latest.Current.Viewer.Mode == PlayerMode.FreeClans)
         {
-            OpenClansWindow(text);
+            OpenClansWindow(text, discordUrl, kofiUrl);
             return true;
         }
 
-        if (text.Length == 0) return false;
+        if (text.Length == 0 && discordUrl.Length == 0 && kofiUrl.Length == 0) return false;
 
-        player.PlainMessageBox(Loc.Tr("Message of the day").ToUpperInvariant(), text);
+        OpenCoopBox(text, discordUrl, kofiUrl);
         return true;
     }
 
@@ -147,14 +177,34 @@ sealed class MotdPrompt(PlayerInterface player)
     }
 
     /// <summary>
-    /// Opens the unified Clans MOTD &amp; guide window showing <paramref name="motdText"/> on the left and slide 0 on the right.
+    /// Opens the unified Clans MOTD &amp; guide window showing <paramref name="motdText"/> and optional links on the left and slide 0 on the right.
     /// </summary>
-    void OpenClansWindow(string motdText)
+    void OpenClansWindow(string motdText, string discordUrl, string kofiUrl)
     {
         _motdText = motdText;
+        _discordUrl = discordUrl;
+        _kofiUrl = kofiUrl;
         _slideIndex = 0;
         ClansGuideSlides.EnsureImages(player.UiTextures);
         player.FaithfulScreens.Open(MultiplayerLayouts.MotdScreen);
+    }
+
+    /// <summary>
+    /// Opens the Co-op MOTD message box, showing clickable Discord/Ko-fi link cards when configured.
+    /// </summary>
+    void OpenCoopBox(string text, string discordUrl, string kofiUrl)
+    {
+        string title = Loc.Tr("Message of the day").ToUpperInvariant();
+        if (discordUrl.Length == 0 && kofiUrl.Length == 0)
+        {
+            player.PlainMessageBox(title, text);
+            return;
+        }
+
+        var links = new List<MessageLink>(2);
+        if (discordUrl.Length > 0) links.Add(new(DiscordLabel, discordUrl));
+        if (kofiUrl.Length > 0) links.Add(new(KofiLabel, kofiUrl));
+        player.PlainMessageLinks(title, text, links);
     }
 
     /// <summary>
@@ -194,6 +244,8 @@ sealed class MotdPrompt(PlayerInterface player)
         BindButton(b, "PrevButton", Loc.Tr("Previous"), enabled: index > 0);
         BindButton(b, "NextButton", Loc.Tr("Next"), enabled: index + 1 < slides.Count);
         BindButton(b, "CloseButton", Loc.Tr("Continue"), enabled: true);
+        BindOptionalLink(b, "DiscordButton", DiscordLabel, _discordUrl);
+        BindOptionalLink(b, "KofiButton", KofiLabel, _kofiUrl);
     }
 
     /// <summary>
@@ -206,7 +258,24 @@ sealed class MotdPrompt(PlayerInterface player)
             case "PrevButton": StepSlide(-1); break;
             case "NextButton": StepSlide(1); break;
             case "CloseButton": Close(); break;
+            case "DiscordButton": BrowserLink.Open(_discordUrl); break;
+            case "KofiButton": BrowserLink.Open(_kofiUrl); break;
         }
+    }
+
+    /// <summary>
+    /// Shows and binds an optional Faithful community link button when <paramref name="url"/> is non-empty; hides it otherwise.
+    /// </summary>
+    static void BindOptionalLink(UiBindings b, string widget, string caption, string url)
+    {
+        if (url.Length == 0)
+        {
+            b.Hidden.Add(widget);
+            return;
+        }
+
+        b.Hidden.Remove(widget);
+        BindButton(b, widget, caption, enabled: true);
     }
 
     /// <summary>

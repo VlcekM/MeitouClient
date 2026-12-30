@@ -691,6 +691,39 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     float ReachOf(CaptiveJob j) => j.Reach ?? Settings.Reach;
 
     /// <summary>
+    /// Whether the worker of a job on a body lying free is at it: within the job's reach (<see cref="ReachOf"/>), or within
+    /// <see cref="CaptiveSettings.Slack"/> once a walk of the job ended (<paramref name="walking"/> false). Either way only on the body's floor
+    /// (<see cref="CarrySystem.InReach"/>): the rows these jobs plan reach the body through <c>isAtLocation</c>, for a character
+    /// <c>AI::isWithinChoppingRange</c> (<c>FUN_14059c6d0</c>, <b>Verified</b>: the flat distance and the same floor, or heights close enough), so
+    /// one standing a level below it is not at it (#4564).
+    /// </summary>
+    bool AtBody(World world, CaptiveJob j, int w, int c, bool walking)
+    {
+        var next = world.Characters.Next;
+        return CarrySystem.InReach(world, next[w], next[c], !walking && j.Walks > 0 ? MathF.Max(ReachOf(j), Settings.Slack) : ReachOf(j));
+    }
+
+    /// <summary>
+    /// Sends the worker of a job on a body lying free to it, onto the floor it lies on (<see cref="MovementSystem.FloorApproach"/>).
+    /// </summary>
+    static void WalkToBody(World world, CaptiveJob j, int w, int c, byte mode) =>
+        TaskStart.Walk(world, w, MovementSystem.FloorApproach(world, world.Characters.Next[c].Position), mode, RowOf(j.Kind), j.Source);
+
+    /// <summary>
+    /// Whether the walk the worker is on still ends at the body: at its own point, or at the floor point beside it that <see cref="WalkToBody"/>
+    /// sent it to.
+    /// </summary>
+    static bool HeadsForBody(World world, int w, int c)
+    {
+        var goal = world.Characters.Next[w].Goal;
+        var at = world.Characters.Next[c].Position;
+        if (Vector2.Distance(goal, new Vector2(at.X, at.Z)) <= 5) return true;
+
+        var floor = MovementSystem.FloorApproach(world, at);
+        return Vector2.Distance(goal, new Vector2(floor.X, floor.Z)) <= 5;
+    }
+
+    /// <summary>
     /// Whether the worker walks the job's own walk: a GoTo whose running row is the job's (<see cref="RowOf"/>). A walk it was on when the job
     /// started, its AI's or an errand's, is not, so the job sends its own at once, as a goal taken up ends the plan before it (docs/game/ai-tasks.md
     /// "Precedence").
@@ -1341,24 +1374,21 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             return End(world, j, CaptiveEventKind.GaveUp);
 
         ref var n = ref table.Next[w];
-        var target = table.Next[c].Position;
-        var to = new Vector2(target.X, target.Z);
+        var to = new Vector2(table.Next[c].Position.X, table.Next[c].Position.Z);
         float d = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), to);
-        bool level = SameFloor(n.Position, target);
-        if (j.Phase == CaptivePhase.Work && (!level || d > Settings.Reach * 2))
+        if (j.Phase == CaptivePhase.Work && d > Settings.Reach * 2)
             (j.Phase, wc.ActionClip) = (CaptivePhase.Walk, null);
 
         if (j.Phase == CaptivePhase.Walk)
         {
             bool walking = n.Task == (byte)CharacterTask.GoTo;
-            if (!level || d > Settings.Reach && !(!walking && j.Walks > 0 && d <= Settings.Slack))
+            if (!AtBody(world, j, w, c, walking))
             {
-                var spot = MovementSystem.FloorApproach(world, target);
-                if (walking && WalkingTo(in n, wc, spot, 5)) return true;
+                if (walking && HeadsForBody(world, w, c)) return true;
                 if (!walking && Lost(j, IgnoreKey.Of(j.Captive))) return End(world, j, CaptiveEventKind.GaveUp);
                 if (!walking && ++j.Walks > Settings.Walks) return End(world, j, CaptiveEventKind.GaveUp);
 
-                TaskStart.Walk(world, w, spot, MoveStart.OwnOr(wc, SpeedMode.Walk), RowOf(j.Kind), TaskSource.Goal);
+                WalkToBody(world, j, w, c, MoveStart.OwnOr(wc, SpeedMode.Walk));
                 return true;
             }
 
@@ -1408,21 +1438,6 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         TaskStart.Walk(world, w, at, MoveStart.OwnOr(table.Cold(w)!, SpeedMode.Walk), RowOf(j.Kind), j.Source);
         return true;
     }
-
-    /// <summary>
-    /// Whether <paramref name="worker"/> and <paramref name="target"/> stand on the same storey (within <see cref="MovementSystem.FloorSlack"/>):
-    /// prevents shackling, capturing or eating a character through a floor.
-    /// </summary>
-    static bool SameFloor(Vector3 worker, Vector3 target) => MathF.Abs(worker.Y - target.Y) <= MovementSystem.FloorSlack;
-
-    /// <summary>
-    /// Whether <paramref name="n"/> is already walking toward <paramref name="spot"/> on its floor within <paramref name="slack"/>.
-    /// </summary>
-    static bool WalkingTo(in CharacterHot n, CharacterCold cold, Vector3 spot, float slack) =>
-        Vector2.Distance(n.Goal, new Vector2(spot.X, spot.Z)) <= slack
-        && cold.GoalHeightAt == n.Goal
-        && !float.IsNaN(cold.GoalHeight)
-        && MathF.Abs(cold.GoalHeight - spot.Y) <= MovementSystem.FloorSlack;
 
     /// <summary>
     /// Whether a job holds <paramref name="id"/> as its captive. A plain loop: a lambda capturing the id made a closure per character the
@@ -1565,17 +1580,15 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
 
         ref var n = ref table.Next[w];
         var body = table.Next[c].Position;
-        float d = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), new Vector2(body.X, body.Z));
-        bool level = SameFloor(n.Position, body);
         if (j.Phase == CaptivePhase.Walk)
         {
             bool walking = WalksOwn(table, w, j);
-            if (!level || d > ReachOf(j) && !(!walking && j.Walks > 0 && d <= Settings.Slack))
+            if (!AtBody(world, j, w, c, walking))
             {
                 if (walking) return true;
                 if (Lost(j, IgnoreKey.Of(j.Captive)) || ++j.Walks > Settings.Walks)
                     return End(world, j, CaptiveEventKind.GaveUp);
-                TaskStart.Walk(world, w, MovementSystem.FloorApproach(world, body), SpeedMode.Run, RowOf(j.Kind), j.Source);
+                WalkToBody(world, j, w, c, SpeedMode.Run);
                 return true;
             }
 

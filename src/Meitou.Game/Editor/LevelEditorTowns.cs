@@ -373,9 +373,10 @@ sealed class LevelEditorTowns(GameHost host, LevelEditorHost editor)
     IReadOnlyList<TownSite>? _boot;
 
     /// <summary>
-    /// The towns the game started with, kept from the first edit on.
+    /// The towns the game started with, kept from the first edit on, and on a client from before its towns first follow the server's
+    /// (<see cref="Host.WorldSync.BuildingSync.ShownTowns"/>).
     /// </summary>
-    IReadOnlyList<TownSite> Boot => _boot ??= host.PopData!.Sites;
+    internal IReadOnlyList<TownSite> Boot => _boot ??= host.PopData!.Sites;
 
     /// <summary>
     /// The edits as a level file over <paramref name="earlier"/> (a mod's own; null: none).

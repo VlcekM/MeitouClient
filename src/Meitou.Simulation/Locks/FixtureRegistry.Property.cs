@@ -871,18 +871,29 @@ public sealed partial class FixtureRegistry
         }
 
         if (SalePrice(order.Building, buyer.Index) is not { } price || price != order.Price) return;
-        if (HouseCap.Refuses(world, order.Building, buyer.Index, order)) return;
+        if (!PayTown(world, order, buyer, price)) return;
+
+        Purchase(world, _properties[order.Building], buyer.Index);
+    }
+
+    /// <summary>
+    /// Takes <paramref name="price"/> from <paramref name="buyer"/> for the house <paramref name="order"/> names, paid to its town; false, with the
+    /// buyer told, when the server's house limit or its money refuses.
+    /// </summary>
+    static bool PayTown(World world, BuyBuilding order, PlayerFaction buyer, long price)
+    {
+        if (HouseCap.Refuses(world, order.Building, buyer.Index, order)) return false;
         if (buyer.Money < price)
         {
             world.Post(buyer, Loc.Tr("You can't afford that."));
-            return;
+            return false;
         }
 
         buyer.Money -= price;
         if (price > 0)
             world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Outflow,
                 Trading.EconomySource.BuildingPurchase, price, buyer.Index, -1));
-        Purchase(world, _properties[order.Building], buyer.Index);
+        return true;
     }
 
     /// <summary>
@@ -894,17 +905,8 @@ public sealed partial class FixtureRegistry
 
         var data = _usableData ?? world.SystemOf<PopulationSystem>()?.Data;
         if (SalePriceForSite(world, data, site, buyer.Index) is not { } price || price != order.Price) return;
-        if (HouseCap.Refuses(world, order.Building, buyer.Index, order)) return;
-        if (buyer.Money < price)
-        {
-            world.Post(buyer, Loc.Tr("You can't afford that."));
-            return;
-        }
+        if (!PayTown(world, order, buyer, price)) return;
 
-        buyer.Money -= price;
-        if (price > 0)
-            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Outflow,
-                Trading.EconomySource.BuildingPurchase, price, buyer.Index, -1));
         site.Owner = buyer.Index;
         site.Public = false;
         GiveFixtures(site.Id, buyer.Index);

@@ -51,6 +51,11 @@ public sealed record ServerScaling
     public bool AdaptivePatrolSpawns { get; init; } = true;
 
     /// <summary>
+    /// Encourage wild patrols to stay within two sectors of their spawn when many players keep adjacent zones loaded.
+    /// </summary>
+    public bool LocalPatrols { get; init; } = true;
+
+    /// <summary>
     /// Maximum concurrent hostile campaigns against players across all factions. Zero holds new raids in the queue.
     /// </summary>
     public int RaidBudget { get; init; } = 20;

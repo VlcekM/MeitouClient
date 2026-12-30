@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Title;
+using Meitou.Game.Ui;
 using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
 using Meitou.Simulation;
@@ -42,7 +43,8 @@ internal sealed class MeitouMotdWindow
     /// Stable widget ids for <see cref="KitInput"/> (reserved <c>0x8F</c> block).
     /// </summary>
     static readonly ulong IdClose = KitMotion.Id(0x8F00u), IdContinue = KitMotion.Id(0x8F01u), IdMotdScroll = KitMotion.Id(0x8F02u),
-        IdDescScroll = KitMotion.Id(0x8F03u), IdPrev = KitMotion.Id(0x8F04u), IdNext = KitMotion.Id(0x8F05u);
+        IdDescScroll = KitMotion.Id(0x8F03u), IdPrev = KitMotion.Id(0x8F04u), IdNext = KitMotion.Id(0x8F05u),
+        IdDiscord = KitMotion.Id(0x8F06u), IdKofi = KitMotion.Id(0x8F07u);
 
     /// <summary>
     /// Widget id scope for clickable slide indicator pills.
@@ -125,6 +127,7 @@ internal sealed class MeitouMotdWindow
         canvas.Plate(winR, canvas.Tokens.RadiusCard, dropShadow: true);
         if (MeitouDialogWidgets.DrawDialogHeader(canvas, IdClose, Loc.Tr("Message of the day"), winR, HeaderHeight, Pad, s))
             player.Motd.Close();
+        DrawHeaderLinks(canvas, player.Motd.DiscordUrl, player.Motd.KofiUrl, winR, s);
 
         var bodyR = BodyRect(winR, s);
         float leftW = MathF.Round(LeftWidth * s);
@@ -185,6 +188,69 @@ internal sealed class MeitouMotdWindow
     #region Left column (MOTD & rules)
 
     /// <summary>
+    /// Draws optional Discord and Ko-fi forged buttons in the titlebar, aligned to the left of the close button.
+    /// </summary>
+    static void DrawHeaderLinks(KitCanvas canvas, string discordUrl, string kofiUrl, UiRect winR, float s)
+    {
+        bool hasDiscord = discordUrl.Length > 0;
+        bool hasKofi = kofiUrl.Length > 0;
+        if (!hasDiscord && !hasKofi) return;
+
+        float headH = HeaderHeight * s;
+        float closeSz = 26f * s;
+        float btnH = 28f * s;
+        float btnY = winR.Y + (headH - btnH) * 0.5f;
+        float gap = 8f * s;
+        float right = winR.X + winR.Width - Pad * s - closeSz - 12f * s;
+
+        if (hasKofi)
+        {
+            float w = HeaderLinkWidth(canvas, MotdPrompt.KofiLabel, s);
+            right -= w;
+            DrawHeaderLinkButton(canvas, IdKofi, new UiRect(right, btnY, w, btnH), MotdPrompt.KofiLabel, kofiUrl, isKofi: true, s);
+            right -= gap;
+        }
+
+        if (hasDiscord)
+        {
+            float w = HeaderLinkWidth(canvas, MotdPrompt.DiscordLabel, s);
+            right -= w;
+            DrawHeaderLinkButton(canvas, IdDiscord, new UiRect(right, btnY, w, btnH), MotdPrompt.DiscordLabel, discordUrl, isKofi: false, s);
+        }
+    }
+
+    /// <summary>
+    /// Computes the width of a compact titlebar link button from its badge and label.
+    /// </summary>
+    static float HeaderLinkWidth(KitCanvas canvas, string label, float s)
+    {
+        float textW = canvas.Renderer.MeasureText(label, 12f * s);
+        return MathF.Max(88f * s, MathF.Ceiling(8f * s + 18f * s + 7f * s + textW + 12f * s));
+    }
+
+    /// <summary>
+    /// Draws one compact forged titlebar link button with a vector emblem badge, brand label, and full-URL tooltip.
+    /// </summary>
+    static void DrawHeaderLinkButton(KitCanvas canvas, ulong id, UiRect r, string title, string url, bool isKofi, float s)
+    {
+        var (clicked, hovered, _, drawR, _) = canvas.ForgedButtonFrame(id, r, tooltip: url);
+
+        float padX = 6f * s;
+        float badgeSize = 18f * s;
+        var badgeR = new UiRect(drawR.X + padX, drawR.Y + (drawR.Height - badgeSize) * 0.5f, badgeSize, badgeSize);
+        if (isKofi) DrawKofiBadge(canvas, badgeR, hovered, s);
+        else DrawDiscordBadge(canvas, badgeR, hovered, s);
+
+        float titlePx = 12f * s;
+        float textX = badgeR.X + badgeR.Width + 7f * s;
+        float textY = drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(titlePx)) * 0.5f;
+        var titleCol = hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+        canvas.Renderer.DrawText(title, textX, textY, titlePx, titleCol);
+
+        if (clicked) BrowserLink.Open(url);
+    }
+
+    /// <summary>
     /// Draws the left column: scrollable server MOTD above a compact summary of the server's active Clans rules.
     /// </summary>
     static void DrawMotdColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
@@ -195,6 +261,75 @@ internal sealed class MeitouMotdWindow
 
         DrawMotdBox(canvas, player.Motd.MotdText, new UiRect(r.X, r.Y, r.Width, motdH), s);
         DrawServerRules(canvas, player, new UiRect(r.X, r.Y + motdH + gap, r.Width, rulesH), s);
+    }
+
+    /// <summary>
+    /// Draws a rounded indigo badge with a crisp vector Discord silhouette.
+    /// </summary>
+    static void DrawDiscordBadge(KitCanvas canvas, UiRect r, bool hovered, float s)
+    {
+        var fill = UiTokens.Rgba(88, 101, 242, hovered ? 0.36f : 0.24f);
+        var rim = UiTokens.Rgba(124, 138, 255, hovered ? 0.72f : 0.44f);
+        var ink = hovered ? UiTokens.Rgba(242, 244, 255, 1f) : UiTokens.Rgba(220, 224, 252, 0.96f);
+        var eye = UiTokens.Rgba(28, 30, 56, 0.95f);
+        canvas.Renderer.Rect(r, fill, 3.5f * s, rim, 1f * s);
+
+        float cx = r.X + r.Width * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        float bodyW = r.Width * 0.64f;
+        float bodyH = r.Height * 0.44f;
+        var bodyR = new UiRect(cx - bodyW * 0.5f, cy - bodyH * 0.54f, bodyW, bodyH);
+        canvas.Renderer.Rect(bodyR, ink, 3.2f * s);
+
+        // Lower rounded ears/legs of the Discord mark.
+        float legW = bodyW * 0.28f;
+        float legH = r.Height * 0.14f;
+        canvas.Renderer.Rect(new UiRect(bodyR.X + 0.4f * s, bodyR.Y + bodyR.Height - legH * 0.4f, legW, legH), ink, 1.5f * s);
+        canvas.Renderer.Rect(new UiRect(bodyR.X + bodyR.Width - legW - 0.4f * s, bodyR.Y + bodyR.Height - legH * 0.4f, legW, legH), ink, 1.5f * s);
+
+        // Two circular eyes.
+        float eyeSize = MathF.Max(1.8f * s, r.Width * 0.14f);
+        float eyeY = bodyR.Y + (bodyR.Height - eyeSize) * 0.52f;
+        float eyeDx = bodyW * 0.21f;
+        canvas.Renderer.Rect(new UiRect(cx - eyeDx - eyeSize * 0.5f, eyeY, eyeSize, eyeSize), eye, eyeSize * 0.5f);
+        canvas.Renderer.Rect(new UiRect(cx + eyeDx - eyeSize * 0.5f, eyeY, eyeSize, eyeSize), eye, eyeSize * 0.5f);
+    }
+
+    /// <summary>
+    /// Draws a rounded coral badge with a crisp vector Ko-fi coffee mug and heart emblem.
+    /// </summary>
+    static void DrawKofiBadge(KitCanvas canvas, UiRect r, bool hovered, float s)
+    {
+        var fill = UiTokens.Rgba(235, 88, 84, hovered ? 0.36f : 0.24f);
+        var rim = UiTokens.Rgba(255, 122, 116, hovered ? 0.72f : 0.44f);
+        var cup = hovered ? UiTokens.Rgba(252, 248, 240, 1f) : UiTokens.Rgba(238, 232, 220, 0.96f);
+        var heart = UiTokens.Rgba(255, 94, 91, 1f);
+        canvas.Renderer.Rect(r, fill, 3.5f * s, rim, 1f * s);
+
+        float cupW = r.Width * 0.48f;
+        float cupH = r.Height * 0.46f;
+        float cupX = r.X + r.Width * 0.19f;
+        float cupY = r.Y + r.Height * 0.28f;
+        var cupR = new UiRect(cupX, cupY, cupW, cupH);
+        canvas.Renderer.Rect(cupR, cup, 2.2f * s);
+
+        // Mug handle on the right.
+        float handleW = r.Width * 0.18f;
+        float handleH = cupH * 0.58f;
+        var handleR = new UiRect(cupR.X + cupR.Width - 1.2f * s, cupR.Y + cupH * 0.16f, handleW, handleH);
+        canvas.Renderer.Rect(handleR, Vector4.Zero, handleH * 0.42f, cup, MathF.Max(1.1f, 1.3f * s));
+
+        // Red heart centered on the cup.
+        float hx = cupR.X + cupR.Width * 0.5f;
+        float hy = cupR.Y + cupR.Height * 0.52f;
+        float lobe = MathF.Max(1.6f * s, cupW * 0.23f);
+        canvas.Renderer.Rect(new UiRect(hx - lobe * 0.95f, hy - lobe * 0.65f, lobe, lobe), heart, lobe * 0.5f);
+        canvas.Renderer.Rect(new UiRect(hx - lobe * 0.05f, hy - lobe * 0.65f, lobe, lobe), heart, lobe * 0.5f);
+        canvas.Renderer.Triangle(
+            new Vector2(hx - lobe * 0.9f, hy - lobe * 0.05f),
+            new Vector2(hx + lobe * 0.9f, hy - lobe * 0.05f),
+            new Vector2(hx, hy + lobe * 0.85f),
+            heart);
     }
 
     /// <summary>

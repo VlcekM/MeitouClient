@@ -56,7 +56,7 @@ public sealed partial class CaptiveSystem
         float best = float.MaxValue;
         for (int s = 0; s < data.Sites.Count; s++)
         {
-            if (data.Sites[s].Town.Type == Data.Gameplay.TownType.NestMarker) continue;   // a nest stands on it
+            if (data.Sites[s].Town is { Type: Data.Gameplay.TownType.NestMarker } or { Removed: true }) continue;   // a nest stands on a marker
             float d = Vector2.DistanceSquared(here, new Vector2(data.Sites[s].Position.X, data.Sites[s].Position.Z));
             if (d < best) (best, site) = (d, s);
         }

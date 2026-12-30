@@ -1108,8 +1108,9 @@ public static class HubProtocol
     /// and the admin flag on <see cref="HostPlayer"/>.
     /// Version 164 adds title bounty and faction-leader delivery proofs (<see cref="Progression.ProgressionView.Proofs"/>,
     /// <see cref="Progression.ProjectAction.Deliver"/>).
+    /// Version 165 adds optional Discord and Ko-fi links to <see cref="ServerMessage.Motd"/> (<see cref="MotdPayload"/>).
     /// </summary>
-    public const int Version = 164;
+    public const int Version = 165;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.
@@ -1931,13 +1932,31 @@ public static class HubProtocol
     /// <summary>
     /// Writes the server's greeting, cut to <see cref="MaxMotdChars"/> (never between the halves of a surrogate pair).
     /// </summary>
-    public static void WriteMotd(WireWriter writer, string text)
+    public static void WriteMotd(WireWriter writer, string text) => WriteMotd(writer, text, null, null);
+
+    /// <summary>
+    /// Writes the server's greeting (cut to <see cref="MaxMotdChars"/>) along with optional verified Discord and Ko-fi links.
+    /// </summary>
+    public static void WriteMotd(WireWriter writer, string text, string? discordUrl, string? kofiUrl)
     {
         int count = Math.Min(MaxMotdChars, text.Length);
         if (count < text.Length && char.IsHighSurrogate(text[count - 1])) count--;
 
         writer.WriteByte((byte)ServerMessage.Motd);
         writer.WriteString(text[..count]);
+        writer.WriteString(MotdLinks.TryNormalizeDiscord(discordUrl) ?? "");
+        writer.WriteString(MotdLinks.TryNormalizeKofi(kofiUrl) ?? "");
+    }
+
+    /// <summary>
+    /// Reads <see cref="ServerMessage.Motd"/>, dropping any unverified Discord or Ko-fi link.
+    /// </summary>
+    public static MotdPayload ReadMotd(WireReader reader)
+    {
+        string text = reader.ReadString() ?? "";
+        string discordUrl = MotdLinks.TryNormalizeDiscord(reader.ReadString()) ?? "";
+        string kofiUrl = MotdLinks.TryNormalizeKofi(reader.ReadString()) ?? "";
+        return new MotdPayload(text, discordUrl, kofiUrl);
     }
 
     /// <summary>

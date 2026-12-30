@@ -878,7 +878,9 @@ public static class WorldObjectLayout
     /// <summary>
     /// Rotating parts (no collision file, a rotation function on the part or its holder; RotatingEnt's constructor) roll a speed variation
     /// (unless ROTATION_WIND_SPEED) and a start angle about their axis, turned into <paramref name="local"/>. Returns the rotor of a part that
-    /// turns by itself, with its axis in <paramref name="rotorAxis"/>; null otherwise. The viewer leaves turret parts (ROTATION_TARGET) unrotated.
+    /// turns by itself, with its axis in <paramref name="rotorAxis"/>; null otherwise. The viewer leaves turret parts (ROTATION_TARGET) unrotated,
+    /// and what hangs from one (a lamp on a gun) as it was modelled: the turret sets the node of its first and of its last turning part, the lamp,
+    /// back to no turn (<c>TurretBuilding::createPhysical</c> <c>14043b690</c>, <b>Verified</b>; docs/formats/lights.md "Lights on turning parts").
     /// </summary>
     static RotorSpec? RollRotor(
         Assembly a,
@@ -906,7 +908,7 @@ public static class WorldObjectLayout
         else speedMax = a.Random.NextFloat(speedMax * 0.95f, speedMax * 1.05f);
         if (!entity) return rotor;
 
-        float angle = a.Random.NextFloat(0, MathF.Tau);
+        float angle = a.Random.NextFloat(0, MathF.Tau), start = 0;
         rotorAxis = part.GetInt("rotation axis", 2) switch
         {
             0 => Vector3.UnitX,
@@ -914,18 +916,19 @@ public static class WorldObjectLayout
             2 => Vector3.UnitZ,
             _ => Vector3.Zero,
         };
-        if (function != 5 && rotorAxis != Vector3.Zero)
+        if (function != 5 && holder.GetInt("rotation function") != 5 && rotorAxis != Vector3.Zero)
         {
             var rotation = rotorAxis.X != 0 ? SimRotation.AroundX(angle)
                 : rotorAxis.Y != 0 ? SimRotation.AroundY(angle)
                 : SimRotation.AroundZ(angle);
             local *= rotation;
+            start = angle;
         }
         if (function is >= RotorSpec.Constant and <= RotorSpec.WindDirection && rotorAxis != Vector3.Zero)
         {
             var spinAxis = Vector3.Normalize(new Vector3(parentNode.M11, parentNode.M12, parentNode.M13));
             var windAxis = Vector3.Normalize(new Vector3(parentNode.M31, parentNode.M32, parentNode.M33));
-            rotor = new RotorSpec(function, speedMin, speedMax, windMin, windMax, angle, spinAxis, windAxis);
+            rotor = new RotorSpec(function, speedMin, speedMax, windMin, windMax, start, spinAxis, windAxis);
         }
         return rotor;
     }

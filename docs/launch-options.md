@@ -59,6 +59,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--hub-costs <json>` | object | [tier bills](dedicated-server.md#clans-progression) | Replace selected bills. The flag replaces the file's entire `hubCosts` object. |
 | `--raid-scaling <mode>` | `outposts`, `tier`, `off` | `outposts` | Clans only. [Scale raid size by the clan's outpost count or the target's tier](replication.md#server-rules). |
 | `--adaptive-patrol-spawns` | `on`, `off` | on | Allow closer [wild patrol spawns](dedicated-server.md#server-config) away from cameras on crowded servers. |
+| `--local-patrols` | `on`, `off` | on | [Wild patrols](dedicated-server.md#server-config) favour destinations within two sectors of their spawn. |
 | `--raid-budget` | `<n>` | 20 | Server-wide limit on marching and assaulting player raids. Zero holds new starts. |
 | `--no-offline-raids` | `[on\|off]` | on | Block hostile campaigns against offline factions and recall active raids. |
 | `--no-offline-break-ins [on\|off]` | `on`, `off` | on | Stop NPCs from bashing doors, gates or walls, or picking/cutting locks, to enter an offline faction's base ([server rules](replication.md#server-rules)). |
@@ -155,6 +156,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-road-building` | | off | With `--server`: blocks placing or moving exterior buildings within 25 m (250 world units) beyond any road's half-width ([server rules](replication.md#server-rules)); interior furniture and non-obstacle camp items stay allowed. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
+| `--discord-url <url>` | Discord invite URL (`https://discord.gg/…` or `https://discord.com/invite/…`) | off | Optional Discord invite button shown in the MOTD window (protocol 165). |
+| `--kofi-url <url>` | Ko-fi URL (`https://ko-fi.com/…`) | off | Optional Ko-fi link button shown in the MOTD window (protocol 165). |
 | `--ticket-webhook <url>` | Discord webhook | off | Dedicated [ticket notifications](dedicated-server.md#admin-tickets-and-discord). Prefer `ticketWebhook` in the server config. |
 | `--moderation-webhook <url or outbox>` | Discord webhook or `outbox` | off | Dedicated [ban and warning notices](dedicated-server.md#admin-tickets-and-discord). Prefer `moderationWebhook` in the server config. |
 | `--send-rate <n>` | integer | `15` | With `--listen`, target updates per real second at every game speed (`ServerScaling.SendRate`). |
@@ -460,6 +463,7 @@ the preset, and neither flag writes it or the look back.
 | `--bench-orbit <px>` | pixels/frame | | Orbit speed when `--bench-motion orbit` is used. |
 | `--bench-serial` | | off | Waits for GPU completion every frame (measures CPU + GPU together). |
 | `--bench-tris` | | off | With `--bench-frames`: counts triangles rendered per pass. |
+| `--bench-shader-stats` | | off | With `--bench-frames`: writes `VK_KHR_pipeline_executable_properties` metrics to `<bench-out>.shaders.json` (bypasses `pipeline-cache.bin`; no fingerprint impact). |
 | `--bench-compare <a.json> <b.json>` | two JSON files | | Prints a side-by-side comparison of two benchmark JSON files and exits. |
 | `--no-gpu-lock` | | off | Skips waiting on `%TEMP%\meitou-gpu.lock`. |
 | `--fly-benchmark <frames>` | frames | off | Flies the camera in a circle offscreen and prints frame-time percentiles. |

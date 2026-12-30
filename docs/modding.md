@@ -2227,7 +2227,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
   - <a id="object-outlines"></a>**Object outlines** (`ModFrame.Outline(objectId, colour)`, Meitou only): outlines a building, furniture piece or
     container for this frame as the selected building is outlined ([hover outline](game/ui-input.md#hover-outline)), through walls, with its
-    seen parts tinted. The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a level building's key, a town layout piece's
+    seen parts tinted (unless the player turned Outline tint off). The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a
+    level building's key, a town layout piece's
     `<house key>/<index>` (`<house key>/exterior/<index>` outside, `PlacedMesh.PieceId`); a bed's or seat's fixture id less its
     `@bed`/`@seat` suffix names its building. `colour`: rgb 0 to 1, alpha the outline's strength 0 to 1. Kept one frame (cleared before the frame callbacks), so a mod asks every frame it should show; a repeat replaces
     the object's colour. Shown where the hover outlines are (not in the free camera, saved pictures, with the interface hidden), whatever the
@@ -3554,6 +3555,36 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   replaced by a version with an added optional parameter (`Inventory.HasRoomFor(ItemInstance)`) is reported as removed (CP0002).
 - `MeitouApiBaseline` is the last full release: `release.yml` refuses a release while it names an older one. Raise it once a release's
   package is on nuget.org and regenerate the suppression files.
+
+### Retiring a hook
+
+Where two hooks should be one, widen one and keep the other working as a redirect onto it:
+
+- **One path.** The old hook is a thin adapter, with no logic or list of its own.
+- **Same behaviour.** It gets the same values at the same moment, on the same thread, with the same power to change the answer. Where the wider
+  hook covers more cases, the old one still fires only where it did.
+- **Same order.** Mods on both hooks share one load order, so moving to the new hook never changes who goes first. A mod on both is called once
+  per event.
+- **Marked.** The old member is `[Obsolete]`, its message naming the replacement, the release that brought it and the date the old one may go. A
+  date, because releases come too quickly for a version alone to give fair notice. An author who builds against the new release gets it as a
+  compiler warning.
+- **Logged.** When a mod has loaded, the game writes one line to its log for each `[Obsolete]` type or member the mod's assemblies, and its own
+  libraries they refer to, name, override or implement, with that message (`ModOldApi`): `mod <id>: uses <member>, which is old and may be
+  removed. <message>`. It reads metadata only: nothing runs during play, and a session without code mods reads nothing. It does not see a
+  constant (the compiler copies its value into the mod) or a name given as text, to reflection or Harmony.
+- **Listed.** The table below names it, with what to use instead and its date.
+- **Removal.** Nothing goes before its date, or while a known published mod uses it. A redirect that costs nothing may stay.
+
+A redirect that cannot reproduce the old behaviour exactly is a breaking change: say so in the pull request and the changelog. A Harmony patch on
+a method the game stops calling does nothing and reports no error, so search known published mods for patches before moving logic out of a method,
+and name the move in the changelog.
+
+| Old | Use instead | May go |
+|---|---|---|
+| `BodyPartTemplate.PanelOrder` | `BodyPartTemplate.PartOrder` | no date |
+| `CharacterCold.BedCommitUntil` | `ImplicitCommitUntil` with `Running` | no date |
+| `InventoryCommands.SiteGridRefusal` | `SlotRefusal` with the receiving section | no date |
+| `PlayerSeat.HighlightRadius` | `HighlightReach` | no date |
 
 ## Platforms
 

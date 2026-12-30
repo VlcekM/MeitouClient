@@ -731,6 +731,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FreedSlaveFix { get; set; } = true;
     /// <summary>
+    /// At most <see cref="FirstAid.FirstAidSystem.MedicsPerPatient"/> NPC medics treat one patient at a time (Fixes settings, Meitou); off, the medic
+    /// finder's own rules alone decide, under which a whole squad treats one caged prisoner, as the game does (docs/optional-fixes.md "A whole squad
+    /// treats one prisoner").
+    /// </summary>
+    public bool MedicsPerPatientFix { get; set; } = true;
+    /// <summary>
     /// An NPC lying in its bed keeps its bed goal (153, 239) while the goal's hours run and it still wants to sleep, and one loaded lying in its bed
     /// takes that goal up again (Fixes settings, Meitou, #1670; <see cref="Ai.TierRungs"/>); off, a goal that outscores the bed, as a leader's
     /// throne does, gets it up once the bed goal's commitment runs out, and at once after a load, as the game does (docs/optional-fixes.md "Leaders
@@ -780,6 +786,10 @@ public sealed partial class World : IDisposable
     /// those replies, as the game does (docs/optional-fixes.md "Robot replies for organic talkers").
     /// </summary>
     public bool RobotReplyFix { get; set; } = true;
+    /// <summary>
+    /// Visiting Fogmen can put captives on their faction's poles in the current nest even when their mission points elsewhere (#4253).
+    /// </summary>
+    public bool FogmenPolesFix { get; set; } = true;
     /// <summary>
     /// A freed character's thanks (event 13) cuts in over a line of its own still on show (<see cref="Dialogue.DialogueSystem"/>; Fixes settings,
     /// Meitou, #2060); off, the thanks is dropped while that line shows, as the game does, so a prisoner whose join is in its thanks (Cat in the
@@ -1092,7 +1102,8 @@ public sealed partial class World : IDisposable
     public bool RotateItems { get; set; }
 
     /// <summary>
-    /// A player's worker taking a machine's output or a bench's finished items to a storage carries as many as the storage has room for (Advanced
+    /// A player's worker taking a machine's output, a bench's finished items or a loose stack to a storage carries as many as the storage has room
+    /// for beside the loads others are bringing it (<see cref="Production.HaulClaims"/>), so it is not left with units that do not fit (Advanced
     /// settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s storage load); off, 5 per trip, as the game does
     /// (docs/game/buildings-production.md "NPC town machines").
     /// </summary>
@@ -1101,7 +1112,8 @@ public sealed partial class World : IDisposable
     /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
     /// full (Advanced settings, Meitou, on by default there; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the
     /// full machine, as the game does (#2428, docs/game/buildings-production.md "Hauling"), and always at another faction's machine whose goods are
-    /// stolen when taken by hand. A world starts with the game's rule until the host sets the switch from the settings.
+    /// stolen when taken by hand. On, an operator with a "Hauling to" job for a storage or machine that takes the output, but is full, leaves the
+    /// output where it is, at a crafting bench too. A world starts with the game's rule until the host sets the switch from the settings.
     /// </summary>
     public bool CarryUnstoredOutput { get; set; }
     /// <summary>

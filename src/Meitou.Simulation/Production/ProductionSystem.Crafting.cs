@@ -593,8 +593,7 @@ public sealed partial class ProductionSystem
         ItemCreatedObservers.Report(world, ItemCreatedKind.Crafted, made, m.Smith);
         made.Section = "out";
 
-        bool Fits(ItemInstance item) => item.Record == made.Record && item.Quality == made.Quality
-            && item.MaterialId == made.MaterialId && item.Quantity < item.StackLimit;
+        bool Fits(ItemInstance item) => Inventory.SameStack(item, made) && item.Quality == made.Quality && item.Quantity < item.StackLimit;
 
         if (state.Done.Find(Fits) is { } stack) stack.Quantity++;
         else state.Done.Add(made);

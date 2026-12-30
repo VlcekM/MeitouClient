@@ -42,6 +42,11 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     IReadOnlyList<HubClient> _clients = [];
 
     /// <summary>
+    /// Optional dedicated operator feed of admin actions accepted from connected clients on the tick thread.
+    /// </summary>
+    internal Action<AdminAuditEvent>? AdminAction { get; set; }
+
+    /// <summary>
     /// Accepts a batch within the total or pending connection budget. Count unseated clients only once, on the first arrival.
     /// </summary>
     public void Accept(IListener listener, List<HubClient> clients)
@@ -554,10 +559,52 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         {
             seat.LoadingView = null;
             if (admitted is not (Bodies.CameraViewCommand or FocusCommand)) seat.CommandedTick = world.Tick;
+            if (admitted is Construction.DebugRemovePlayerBuilding remove) AuditBuildingRemoval(world, client, remove);
             world.Commands.Enqueue(admitted);
         }
 
         stats.CountCommand(taken);
+    }
+
+    /// <summary>
+    /// Logs an admin's level-editor deletion of a player-built site (with its children and stored item stacks) to stdout and <see cref="AdminAction"/>.
+    /// </summary>
+    void AuditBuildingRemoval(World world, HubClient client, Construction.DebugRemovePlayerBuilding remove)
+    {
+        if (world.Buildings.Find(remove.Site) is not { LevelPlacement: null } doomed) return;
+
+        var sites = Construction.ConstructionSystem.EditorRemovalSites(world.Buildings, doomed);
+        int items = CountStoredItems(world, sites);
+        int children = sites.Count - 1;
+        string building = !string.IsNullOrEmpty(doomed.CustomName) ? doomed.CustomName : doomed.Name.Length > 0 ? doomed.Name : doomed.Record;
+        string faction = world.Players.Of(doomed.Owner)?.FactionName ?? EventLog.FactionName(world, doomed.Owner);
+        string actor = string.IsNullOrWhiteSpace(client.PlayerName) ? client.PlayerId ?? "admin" : client.PlayerName;
+        string actorTag = string.IsNullOrEmpty(client.PlayerId) ? "" : $" ({client.PlayerId})";
+        string childWord = children == 1 ? "child" : "children";
+        string stackWord = items == 1 ? "item stack" : "item stacks";
+        string detail = $"unbuild {doomed.Id} ({building}) by {actor}{actorTag}, {children} {childWord}, {items} {stackWord}";
+        int x = (int)doomed.Position.X;
+        int z = (int)doomed.Position.Z;
+
+        Console.WriteLine($"admin     {detail} [owner={faction}, X={x}, Z={z}]");
+        AdminAction?.Invoke(new AdminAuditEvent(world, actor, faction, x, z, detail));
+    }
+
+    /// <summary>
+    /// Counts the stored item stacks held in fixtures and machines across <paramref name="sites"/>.
+    /// </summary>
+    static int CountStoredItems(World world, List<Construction.BuildSite> sites)
+    {
+        int items = 0;
+        foreach (var site in sites)
+        {
+            foreach (var fixture in world.Fixtures.OfBuilding(site.Id))
+                if (fixture.Contents is { } grid) items += grid.Items.Count;
+
+            if (world.Machines.Find(site.Id) is { } machine) items += Saving.MachineSave.Items(machine).Count;
+        }
+
+        return items;
     }
 
     /// <summary>

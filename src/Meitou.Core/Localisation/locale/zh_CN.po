@@ -7082,6 +7082,12 @@ msgstr "被释放的奴隶保持自由"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "你从笼子里释放的奴隶不再服从主人，并被标记为逃跑的奴隶，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
 
+msgid "Medics share out patients"
+msgstr "医疗兵分配病人"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "同一名伤员同时最多由两名NPC医疗兵治疗，守卫就不会全部围在一个囚犯身边。原版游戏中，一整队守卫可能围着同一个笼子跪下。"
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "睡觉者留在床上"
@@ -7456,8 +7462,8 @@ msgstr "Faithful（与游戏相同）：工人每趟只把农场、矿井或机�
 msgid "Workers carry what no storage takes"
 msgstr "没有仓库收的产出由工人自己带着"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。"
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。如果工人有搬运任务，且目标仓库或机器接收该产出但已满，工人会把产出留在原处，转去做下一项工作。"
 
 msgid "Stats & Vitals"
 msgstr "属性与体征"
@@ -8319,6 +8325,9 @@ msgstr "天数"
 
 msgid "Only the server's host can do this."
 msgstr "只有服务器主机才能执行此操作。"
+
+msgid "This tool works only in singleplayer."
+msgstr "此工具只能在单人游戏中使用。"
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "只有在每位玩家各有自己的帮派时，才能使用氏族。"
@@ -14053,6 +14062,12 @@ msgstr "在NPC城镇拥有房屋，在线期间每个游戏日需支付房屋估
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "在“房产列表”中，你可以按城镇当前售价的{1,num}%将房屋卖回城镇。"
 
+msgid "Fogmen share prisoner poles"
+msgstr "雾人共用囚犯杆"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "雾人可以使用自己派系任意巢穴中的囚犯杆。关闭后，雾人可能会扛着俘虏在巢穴之间来回走动。"
+
 msgid "Hide robot replies from organics"
 msgstr "对有机体隐藏机器人回复"
 
@@ -17894,6 +17909,12 @@ msgstr "计入品级"
 
 msgid "Man Counter"
 msgstr "看守柜台"
+
+msgid "Outline tint"
+msgstr "描边着色"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "将被描边的角色、建筑和物品的可见部分染上描边的颜色。关闭时只保留描边。"
 
 msgid "Shop guard radius"
 msgstr "商店守卫活动半径"

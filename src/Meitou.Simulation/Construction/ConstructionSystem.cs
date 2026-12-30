@@ -133,11 +133,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     IReadOnlyList<PlacementTown> _towns;
 
     /// <summary>
-    /// The <see cref="PopulationData.Sites"/> snapshot <see cref="_towns"/> was built from; null when constructed without population data.
-    /// </summary>
-    IReadOnlyList<TownSite>? _townsSites;
-
-    /// <summary>
     /// The player faction's record id (empty: none).
     /// </summary>
     readonly string _playerFactionId;
@@ -204,7 +199,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : "", settings)
     {
         _data = data;
-        _townsSites = data.Sites;
         _levelIds = data.LevelBuildingIds;
     }
 
@@ -230,31 +224,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// The population's active sites as placement towns, skipping towns deleted in the level editor (<see cref="TownSite.Removed"/>).
+    /// The population's sites as placement towns.
     /// </summary>
     static List<PlacementTown> TownsOf(PopulationData data)
     {
         var list = new List<PlacementTown>(data.Sites.Count);
-        foreach (var site in data.Sites)
-        {
-            if (site.Removed) continue;
-            list.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
-        }
+        foreach (var site in data.Sites) list.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
         return list;
-    }
-
-    /// <summary>
-    /// The current level placement towns, refreshed whenever the level editor swaps <see cref="PopulationData.Sites"/>.
-    /// </summary>
-    IReadOnlyList<PlacementTown> Towns()
-    {
-        if (_data is { } data && !ReferenceEquals(_townsSites, data.Sites))
-        {
-            _towns = TownsOf(data);
-            _townsSites = data.Sites;
-        }
-
-        return _towns;
     }
 
     /// <summary>
@@ -879,6 +855,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var reg = world.Buildings;
         if (reg.Find(remove.Site) is not { LevelPlacement: null } doomed) return;
 
+        var toRemove = EditorRemovalSites(reg, doomed);
+        for (int i = toRemove.Count - 1; i >= 0; i--) Remove(world, toRemove[i]);
+        reg.Touch();
+    }
+
+    /// <summary>
+    /// Collects <paramref name="doomed"/> together with all attached wall pieces (<see cref="BuildSite.WallParent"/>) and nested children
+    /// (<see cref="BuildSite.Container"/>) that <see cref="RemoveEditorSite"/> deletes.
+    /// </summary>
+    internal static List<BuildSite> EditorRemovalSites(BuildingRegistry reg, BuildSite doomed)
+    {
         var pending = new Queue<BuildSite>();
         var toRemove = new List<BuildSite>();
         var seen = new HashSet<string>(StringComparer.Ordinal) { doomed.Id };
@@ -893,8 +880,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             }
         }
 
-        for (int i = toRemove.Count - 1; i >= 0; i--) Remove(world, toRemove[i]);
-        reg.Touch();
+        return toRemove;
     }
 
     /// <summary>
@@ -1402,8 +1388,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     List<PlacementTown> TownsWithOutposts(World world, int faction)
     {
-        var levelTowns = Towns();
-        var towns = new List<PlacementTown>(levelTowns.Count + world.Buildings.Towns.Count);
+        var towns = new List<PlacementTown>(_towns.Count + world.Buildings.Towns.Count);
         foreach (var town in world.Buildings.Towns)
         {
             if (world.Buildings.IsTownHibernated(town.Number)) continue;
@@ -1417,7 +1402,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             });
         }
 
-        towns.AddRange(levelTowns);
+        towns.AddRange(_towns);
         return towns;
     }
 
@@ -1762,7 +1747,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         int found = 0;
         float best = radius * radius;
         var p = new Vector2(at.X, at.Z);
-        foreach (var t in Towns())
+        foreach (var t in _towns)
         {
             float d = Vector2.DistanceSquared(t.Position, p);
             if (d <= best) { best = d; found = -1; }

@@ -63,6 +63,22 @@ public static class FollowSlots
     }
 
     /// <summary>
+    /// The slots of members with body <paramref name="radii"/> (squad order) following a character of another squad, of body
+    /// <paramref name="headRadius"/>, at the origin: their own <paramref name="shape"/> laid as when they follow their leader (the member at
+    /// <paramref name="lead"/> at its front's middle, the first when it is -1), its front <paramref name="gap"/> behind the followed one's back;
+    /// with <paramref name="ahead"/> that member alone in front of it, a gap behind the followed one.
+    /// </summary>
+    public static Vector2[] Behind(FormationShape shape, float headRadius, IReadOnlyList<float> radii, int lead, bool ahead, float gap)
+    {
+        if (radii.Count == 0) return [];
+
+        var laid = Of(shape, radii, Math.Max(lead, 0), ahead && lead >= 0, gap);
+        float front = laid.Select((p, k) => p.X - radii[k]).Min();
+        var back = new Vector2(headRadius + gap - front, 0);
+        return [.. laid.Select(p => p + back)];
+    }
+
+    /// <summary>
     /// The drag's length that lays <paramref name="shape"/> compactly: the bodies of its front side by side, <see cref="Gap"/> apart.
     /// </summary>
     public static float Length(FormationShape shape, IReadOnlyList<float> radii) => Length(shape, radii, Gap);
