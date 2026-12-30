@@ -755,6 +755,8 @@ public sealed unsafe class PipelineExecutableMetrics
         }
 
         var rows = FlattenRadv(report);
+        if (rows.Count == 0) return;
+
         int spills = rows.Count(r => r.Aco.HasSpills);
         if (spills > 0) w.WriteLine($"warning   {spills} executable(s) report register spills or scratch allocation");
 
@@ -805,6 +807,7 @@ public sealed unsafe class PipelineExecutableMetrics
             .OrderBy(k => k.Name, StringComparer.Ordinal)
             .ThenBy(k => k.Variant, StringComparer.Ordinal)
             .ThenBy(k => k.Stages, StringComparer.Ordinal)
+            .ThenBy(k => k.ExecName, StringComparer.Ordinal)
             .ToList();
         int added = mapB.Keys.Count(k => !mapA.ContainsKey(k));
         int removed = mapA.Keys.Count(k => !mapB.ContainsKey(k));
@@ -824,7 +827,7 @@ public sealed unsafe class PipelineExecutableMetrics
         if (changed.Count > 0)
         {
             int col = Math.Max(34, changed.Max(c => c.Label.Length) + 2);
-            w.WriteLine($"{"pipeline".PadRight(col)}{"stage",-9}{"SGPR",10}{"VGPR",10}{"LDS",10}{"waves",9}{"sp/scr",11}{"code",12}{"latency",14}");
+            w.WriteLine($"{"pipeline".PadRight(col)}{"stage",-9}{"SGPR",10}{"VGPR",10}{"LDS",10}{"waves",9}{"sp/scr",17}{"code",12}{"latency",14}");
             foreach (var item in changed)
                 w.WriteLine(FormatRadvDiffLine(item.Label, item.Stages, item.A, item.B, col));
         }
@@ -853,9 +856,10 @@ public sealed unsafe class PipelineExecutableMetrics
         if (spillUp) flags.Append(" ! SPILL");
         if (wavesDown) flags.Append(" ! WAVES-");
 
-        string spillText = $"{a.SpilledSgprs ?? 0}/{a.SpilledVgprs ?? 0}->{b.SpilledSgprs ?? 0}/{b.SpilledVgprs ?? 0}";
+        string spillText = $"{a.SpilledSgprs ?? 0}/{a.SpilledVgprs ?? 0}/{a.ScratchSize ?? 0}->" +
+            $"{b.SpilledSgprs ?? 0}/{b.SpilledVgprs ?? 0}/{b.ScratchSize ?? 0}";
         return $"{label.PadRight(labelWidth)}{ShortStage(stages),-9}{Pair(a.Sgprs, b.Sgprs),10}{Pair(a.Vgprs, b.Vgprs),10}" +
-            $"{Pair(a.LdsSize, b.LdsSize),10}{Pair(a.SubgroupsPerSimd, b.SubgroupsPerSimd),9}{spillText,11}" +
+            $"{Pair(a.LdsSize, b.LdsSize),10}{Pair(a.SubgroupsPerSimd, b.SubgroupsPerSimd),9}{spillText,17}" +
             $"{Pair(a.CodeSize, b.CodeSize),12}{Pair(a.Latency, b.Latency),14}{flags}";
     }
 
@@ -933,8 +937,8 @@ public sealed unsafe class PipelineExecutableMetrics
     /// </summary>
     static List<string> DiffRawStats(IReadOnlyList<PipelineRawStatistic> statsA, IReadOnlyList<PipelineRawStatistic> statsB)
     {
-        var rawA = statsA.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
-        var rawB = statsB.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
+        var rawA = IndexRawStats(statsA);
+        var rawB = IndexRawStats(statsB);
         var diffs = new List<string>();
         foreach (string name in rawA.Keys.Union(rawB.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
@@ -946,6 +950,16 @@ public sealed unsafe class PipelineExecutableMetrics
         }
 
         return diffs;
+    }
+
+    /// <summary>
+    /// Indexes raw statistics by name without throwing if a driver or report repeats a statistic name.
+    /// </summary>
+    static Dictionary<string, string> IndexRawStats(IReadOnlyList<PipelineRawStatistic> stats)
+    {
+        var map = new Dictionary<string, string>(stats.Count, StringComparer.Ordinal);
+        foreach (var stat in stats) map[stat.Name] = stat.Value;
+        return map;
     }
 
     /// <summary>
