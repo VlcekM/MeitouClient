@@ -790,11 +790,12 @@ public sealed class AnimationSystem(
     #region Combat stance
 
     /// <summary>
-    /// Whether a fighter is running at its target out of the combat stance (<see cref="CharacterCold.CombatRunning"/>, set by the pursuit system): it
-    /// keeps the plain walk and run clips until it is near (docs/game/combat.md "Combat stance").
+    /// Whether a fighter is running at its target out of the combat stance (<see cref="CharacterCold.CombatRunning"/> or a path chase
+    /// <see cref="Combat.SteerState.ChaseTarget"/>, states 10/11): it keeps the plain walk and run clips until it is near and on a clear line
+    /// (docs/game/combat.md "Combat stance").
     /// </summary>
     internal bool Approaching(CharacterTable table, int slot, CharacterCold cold) =>
-        cold.InCombat && cold.CombatRunning && table.Next[slot].Task == (byte)CharacterTask.Attack;
+        cold.InCombat && (cold.CombatRunning || cold.Steer is { ChaseTarget: >= 0 }) && table.Next[slot].Task == (byte)CharacterTask.Attack;
 
     /// <summary>
     /// Seconds the side-stepping state holds after it flips (<c>CombatMovementController::combatMovementUpdate</c>, <b>Observed</b>).

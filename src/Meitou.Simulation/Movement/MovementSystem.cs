@@ -3296,8 +3296,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 ? MathF.Min(top, cold.FollowSpeed)   // a follower's own desired speed, not its mode's cap
                 : MathF.Min(top, SpeedMode.Cap(mode, n.WalkSpeed));
 
-        // A fighter in its footwork closes in at a shuffle (docs/game/combat.md "Combat stance").
-        if (cold.InCombat && !cold.CombatRunning && n.Task == (byte)CharacterTask.Attack)
+        // A fighter in its footwork closes in at a shuffle (docs/game/combat.md "Combat stance"); a path chase (states 10/11) runs in plain mode 0.
+        if (cold.InCombat && !cold.CombatRunning && n.Task == (byte)CharacterTask.Attack && cold.Steer is not { ChaseTarget: >= 0 })
             desired = MathF.Min(desired, CombatTuning.FootworkSpeed);
 
         // Pursuit requests Free speed. Apply the group's cap after footwork without overriding a forced movement mode.
@@ -4386,8 +4386,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static Vector2? FaceOf(ReadOnlySpan<CharacterHot> prev, in CharacterHot n, CharacterCold cold)
     {
         int t = cold.FaceSlot;
-        if (t < 0 || t >= prev.Length || !prev[t].Alive || n.Task != (byte)CharacterTask.Attack || !cold.InCombat || cold.CombatRunning)
+        if (t < 0 || t >= prev.Length || !prev[t].Alive || n.Task != (byte)CharacterTask.Attack || !cold.InCombat || cold.CombatRunning
+            || cold.Steer is { ChaseTarget: >= 0 })
+        {
             return null;
+        }
 
         var d = new Vector2(prev[t].Position.X - n.Position.X, prev[t].Position.Z - n.Position.Z);
         return d.LengthSquared() > 1e-4f ? Vector2.Normalize(d) : null;

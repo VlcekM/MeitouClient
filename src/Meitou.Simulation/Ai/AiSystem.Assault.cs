@@ -70,17 +70,19 @@ public sealed partial class AiSystem
             if (PursuitSystem.PathImpossible(me, m, world.Tick) || TargetScore.SparesSlave(me, c)) continue;
             if (LeaveAlone.Spares(world, new LeaveAlone.Kit(Relations, Memory, _combat), slot, me, m.Slot, c)) continue;
 
+            bool rangedCombat = _combat is { } combat ? combat.IsRangedCombat(world, m.Slot, c) : CombatSystem.RangedCombatMode(c);
+            bool fighting = c.InCombat || rangedCombat;
             var candidate = new TargetCandidate
             {
                 Staggered = fight.StumbleClip >= 0 && world.Tick < fight.StunUntil,
-                Attackers = _combat?.AttackerCount(world, m.Slot) ?? 0,
+                Attackers = _combat?.FightersAt(world, m.Slot) ?? 0,
                 Taunt = (c.Orders & CharacterOrders.Taunt) != 0,
                 Passive = (c.Orders & CharacterOrders.Passive) != 0,
                 Distance = MathF.Sqrt((here.X - at.X) * (here.X - at.X) + (here.Z - at.Z) * (here.Z - at.Z)),
-                Fighting = c.InCombat,
-                Gunner = c.Gunning is not null,
+                Fighting = fighting,
+                Gunner = rangedCombat,
                 Crippled = c.Fighter is not { CanAttack: true },
-                Peaceful = !c.InCombat && !AggroSystem.IsEnemy(Relations, c.Faction, me.Faction),
+                Peaceful = !fighting && !AggroSystem.IsEnemy(Relations, c.Faction, me.Faction),
                 GettingUp = CharacterFacts.GettingUp(c, world.Tick),
             };
 
