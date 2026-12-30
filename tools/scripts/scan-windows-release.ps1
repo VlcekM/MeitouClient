@@ -18,11 +18,20 @@ function Invoke-DefenderScan([string] $Path) {
     if ($LASTEXITCODE -ne 0) { throw "Defender detected a threat or could not scan $Path (exit $LASTEXITCODE)" }
 }
 
-$scanner = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
-if ($env:GITHUB_ACTIONS -eq 'true') {
-    & $scanner -SignatureUpdate -MMPC
-    if ($LASTEXITCODE -ne 0) { throw "Defender signature update failed (exit $LASTEXITCODE)" }
+# Windows Installer can be busy on a hosted runner (0x80070652). Only retry the update, never a scan.
+function Update-DefenderSignatures {
+    foreach ($delay in 0, 15, 30, 60) {
+        if ($delay) { Start-Sleep -Seconds $delay }
+
+        & $scanner -SignatureUpdate -MMPC
+        if ($LASTEXITCODE -eq 0) { return }
+    }
+
+    throw "Defender signature update failed (exit $LASTEXITCODE)"
 }
+
+$scanner = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+if ($env:GITHUB_ACTIONS -eq 'true') { Update-DefenderSignatures }
 
 $status = Get-MpComputerStatus
 if (!$status.AMServiceEnabled -or !$status.AntivirusSignatureVersion -or $status.DefenderSignaturesOutOfDate) {
