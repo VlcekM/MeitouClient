@@ -17107,10 +17107,10 @@ msgid "Man Counter"
 msgstr "Tresen besetzen"
 
 msgid "Outline tint"
-msgstr "Umrandung einfärben"
+msgstr "Umriss-Färbung"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
-msgstr "Färbt die sichtbaren Teile umrandeter Figuren, Gebäude und Gegenstände in der Farbe der Umrandung. Aus lässt nur die Umrandung."
+msgstr "Färbt die sichtbaren Teile von Figuren, Gebäuden und Gegenständen mit Umriss in der Farbe des Umrisses. Aus lässt nur den Umriss."
 
 msgid "Shop guard radius"
 msgstr "Radius der Ladenwachen"
