@@ -17101,6 +17101,12 @@ msgstr "Враховувати клас"
 msgid "Man Counter"
 msgstr "Стати за прилавок"
 
+msgid "Outline tint"
+msgstr "Заливка обведення"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Зафарбовує видимі частини обведених персонажів, будівель і предметів у колір обведення. Якщо вимкнено, лишається тільки обведення."
+
 msgid "Shop guard radius"
 msgstr "Радіус дії охорони крамниці"
 

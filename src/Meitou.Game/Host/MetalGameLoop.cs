@@ -3590,6 +3590,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (outlines) host.Modding.AppendModOutlines(outlined);
         host.Gpu.OutlinedBuildings = outlined;
         host.Gpu.HoverOutline = _hoverOutline;
+        if (_hoverOutline is not null) _hoverOutline.Tints = host.Config.OutlineTint;
     }
 
     /// <summary>

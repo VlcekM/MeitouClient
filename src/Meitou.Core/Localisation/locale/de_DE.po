@@ -17106,6 +17106,12 @@ msgstr "Qualität zählen"
 msgid "Man Counter"
 msgstr "Tresen besetzen"
 
+msgid "Outline tint"
+msgstr "Umrandung einfärben"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Färbt die sichtbaren Teile umrandeter Figuren, Gebäude und Gegenstände in der Farbe der Umrandung. Aus lässt nur die Umrandung."
+
 msgid "Shop guard radius"
 msgstr "Radius der Ladenwachen"
 

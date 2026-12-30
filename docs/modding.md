@@ -2227,7 +2227,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
   - <a id="object-outlines"></a>**Object outlines** (`ModFrame.Outline(objectId, colour)`, Meitou only): outlines a building, furniture piece or
     container for this frame as the selected building is outlined ([hover outline](game/ui-input.md#hover-outline)), through walls, with its
-    seen parts tinted. The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a level building's key, a town layout piece's
+    seen parts tinted (unless the player turned Outline tint off). The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a
+    level building's key, a town layout piece's
     `<house key>/<index>` (`<house key>/exterior/<index>` outside, `PlacedMesh.PieceId`); a bed's or seat's fixture id less its
     `@bed`/`@seat` suffix names its building. `colour`: rgb 0 to 1, alpha the outline's strength 0 to 1. Kept one frame (cleared before the frame callbacks), so a mod asks every frame it should show; a repeat replaces
     the object's colour. Shown where the hover outlines are (not in the free camera, saved pictures, with the interface hidden), whatever the

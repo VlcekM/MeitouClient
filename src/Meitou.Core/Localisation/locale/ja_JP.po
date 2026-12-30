@@ -17097,6 +17097,12 @@ msgstr "対象等級"
 msgid "Man Counter"
 msgstr "カウンターに立つ"
 
+msgid "Outline tint"
+msgstr "縁取りの色付け"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "縁取られたキャラクター、建物、物の見えている部分を縁取りの色で染める。オフにすると縁取りだけが残る。"
+
 msgid "Shop guard radius"
 msgstr "店の護衛の行動半径"
 
