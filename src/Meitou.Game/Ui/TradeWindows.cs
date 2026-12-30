@@ -614,7 +614,7 @@ sealed class TradeWindows(PlayerInterface player)
 
     #region Character trading
 
-    // The character trading window (docs/game/ui-screens.md "Character trading", DA 41 / 42), shown while the world publishes one
+    // The character trading window (docs/game/ui-screens.md "Character trading", DA 41 / 42 / 43 / 48), shown while the world publishes one
     // (CharacterTradeView), the same in both UI modes: <c>Kenshi_CharacterSelectionWindow</c> with a <c>Kenshi_CharacterSelectionBox</c> row per
     // character stacked in its scroll view. A row's tick box selects it; the total, the selected count and the buyer's money are kept up to date; the
     // confirm button is enabled while a row is ticked and the total is within the buyer's money (<c>FUN_1407281c0</c>), else the total shows in the
@@ -808,8 +808,10 @@ sealed class TradeWindows(PlayerInterface player)
                 if (lines.Count == 0 || controls.FirstOrDefault(c => c.Name == prefix + panel) is not { } host)
                     continue;
 
+                float lineHeight = host.Bounds.Height / Math.Max(5, lines.Count);
+                float font = PlayerInterface.StandardTextPixels * player.UiScale;
                 player.AddLines(controls, prefix + panel, [.. lines.Select(l => new PlayerInterface.HudLine(l.Label, l.Value))],
-                    host.Bounds.Height / 5, PlayerInterface.StandardTextPixels * player.UiScale);
+                    lineHeight, lines.Count > 5 ? Math.Min(lineHeight, font) : font);
             }
         }
     }

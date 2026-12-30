@@ -66,7 +66,7 @@ public sealed record ConversationView(CharacterId Npc, CharacterId Player, Chara
 {
     /// <summary>
     /// Whether the player started it: opened by a player character's talk order (the menu's Talk, a walk to the NPC ending in it); false for a
-    /// conversation an NPC's approach, a bail or any other event opened (docs/modding.md "Dialogue replies").
+    /// conversation an NPC's approach or any other event opened (docs/modding.md "Dialogue replies").
     /// </summary>
     public bool PlayerStarted { get; init; }
 }
@@ -116,7 +116,7 @@ public interface IDialogueSource
     /// </summary>
     DialogueRequest? PublishRequest();
     /// <summary>
-    /// The open character trading window (DA 41 / 42; null: none).
+    /// The open character trading window (DA 41 / 42 / 43 / 48; null: none).
     /// </summary>
     CharacterTradeView? PublishCharacterTrade() => null;
     /// <summary>
@@ -440,16 +440,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         /// announcement; null: not known, any player's.
         /// </summary>
         public PlayerFaction? Side { get; init; }
-
-        /// <summary>
-        /// The desk and talker whose bail list opens in this window after action 43 ends the conversation.
-        /// </summary>
-        public (CharacterId Npc, CharacterId Player)? BailAfter;
-
-        /// <summary>
-        /// Prisoners indexed by the choices in this seat's bail window, null for a regular conversation.
-        /// </summary>
-        public CharacterId[]? BailList { get; init; }
 
         /// <summary>
         /// The contract whose end the first line answers (<see cref="DialogueEvent.EndedContract"/>); null once that line is said.
@@ -1297,17 +1287,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         && line.TargetRace.All(id => _data.Db.Find(id)?.GetBool("is robot") == true);
 
     /// <summary>
-    /// Answers choice <paramref name="index"/> of <paramref name="c"/>: a bail list's pick, a reply said and its next line, or <c>[...]</c>
+    /// Answers choice <paramref name="index"/> of <paramref name="c"/>: a reply said and its next line, or <c>[...]</c>
     /// and <c>[Leave]</c>.
     /// </summary>
     void Choose(World world, Conversation c, int index)
     {
         if ((uint)index >= (uint)c.Choices.Count) return;
-        if (c.BailList is not null)
-        {
-            ChooseBail(world, c, index);
-            return;
-        }
+
         var (reply, text, chosen) = c.Choices[index];
         if (reply is not null && !StillOffered(world, c, reply)) return;
 
@@ -1362,7 +1348,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <summary>
     /// Ends the open conversation <paramref name="c"/> (<c>FUN_140674830</c>): the event counter and its time, the speaker squad's memory of the
-    /// partner; nobody's AI is reset. Opens the seat's queued character trading window or bail list.
+    /// partner; nobody's AI is reset. Opens the seat's queued character trading window.
     /// </summary>
     void End(World world, Conversation c)
     {
@@ -1374,9 +1360,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         world.DialogueLines.Line(world, "talk", $"{EventLog.Who(world, c.Npc)} with {EventLog.Who(world, c.Player)}: conversation ends");
         if (c.Seat == 0) _view = null;
 
-        // the bail list closing: the conversation was counted already
-        if (c.BailList is not null) return;
-
         var key = (c.Npc, c.Event);
         var (count, _) = _counters.GetValueOrDefault(key);
         _counters[key] = (count + 1, world.GameHours);
@@ -1384,8 +1367,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (c.Event == DialogueEvents.PlayerTalkToMe && world.Characters.TryResolveNext(c.Npc, out int n)
             && world.Characters.Cold(n) is { SquadId: >= 0 } nc)
             Memory.Remember(world, nc.SquadId, c.Player, MemoryTag.None);
-
-        OpenBail(world, c);
 
         _characterTrading.OpenCharacterTrade(world, c.Seat);
     }

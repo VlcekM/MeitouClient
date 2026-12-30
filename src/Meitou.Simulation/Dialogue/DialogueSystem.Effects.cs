@@ -20,6 +20,11 @@ public sealed partial class DialogueSystem
     #region Effects
 
     /// <summary>
+    /// DA 43 opens the prisoner's bail window.
+    /// </summary>
+    const int ChoosePrisonerBail = 43;
+
+    /// <summary>
     /// The arrest system the bounty desk's effects pay and hand over through (<c>DA_PAY_BOUNTY</c>, <c>DA_ARREST_TARGETS_CARRIED_PERSON</c>); null:
     /// they do nothing.
     /// </summary>
@@ -164,7 +169,7 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// The effects on the conversation itself: the windows that open as it ends (trade, character editor, character trading, bail list) and
+    /// The effects on the conversation itself: the windows that open as it ends (trade, character editor, character trading) and
     /// <c>DA_LOCK_THIS_DIALOG</c>. True: the line ends here.
     /// </summary>
     bool ConversationEffect(World world, Conversation c, DialogueEffect effect, CharacterId me, CharacterCold? mc, CharacterId target)
@@ -210,8 +215,8 @@ public sealed partial class DialogueSystem
                 c.Ended = true;
                 return true;
             case ChoosePrisonerBail when Arrests is not null && IsOpen(c):
+                _characterTrading.OpenAfter(c.Seat, CharacterTradeKind.PrisonerBail, me, target, 0);
                 c.Ended = true;
-                c.BailAfter = (me, target);   // the bail list opens as the conversation closes (OpenBail)
                 return true;
             case DialogueActions.LockThisDialog when mc is not null && c.Root is { } current:
                 Lock(mc, ClanScope(world, mc, Cold(world, target)), current.StringId, true);

@@ -2883,9 +2883,9 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   liberators) does too, unless the cage owner is not real; a jailer's release (`Task_ReleasePrisoner`) leaves it.
 - **HUD**: `CharacterSnapshot.Prison`; the State line shows the status panel's prison text.
 - **Bail** (DA 43, [economy 11.5](game/economy.md#115-bail-and-sentence); United Cities police chief, Shek bounty desk and Holy Nation Inquisitor): the conversation
-  closes and the same seat's window reopens with its own bail list (engine stand-in for the trading window): "Pay Bounty", one choice "Name (c.N)" per prisoner of
-  `ArrestSystem.BailOffers` (cages within the speaker's town extent, as `InOwnTown`; player-faction or not hostile to the speaker; `BailFor` not
-  null: the cage's owner neither the player's faction nor lawless), `[Leave]`. A click pays (`PayBail(prisoner, payer)`, `ArrestSystem.Bail`): erases the jail's
+  closes and the same seat's [character trading window](game/ui-screens.md#6-inventory-trade-dialogue-build) shows the prisoners from
+  `ArrestSystem.BailOffers` (#4026). Pay rechecks the selected offers and available funds. For each prisoner still offered at the listed price,
+  `PayBail(prisoner, payer)` calls `ArrestSystem.Bail`, which erases the jail's
   entry and forgives the prisoner across that booking faction (`DialogueSystem.ForgiveBookingFaction`), splits the prisoner from a squad of others (`DialogueSystem.Separate`, a new player squad for a player's character), unlocks its worn shackles and gives 133 (no escape); the cage stays locked. NPC prisoners are only freed, not recruited. `PayBailOrder` (no UI) is the same bail paid by a player character within 500 of the cage.
 - **Put in Cage / claim** (`PutInCageOrder`, a cage's Put in while a selected character carries someone): the carrier walks to
   that cage, or with none named the best free cage within 1500 (`FindCage`; others' cages reserved), `LetGo` + `Imprison` as an arrest does, then `Claim`
