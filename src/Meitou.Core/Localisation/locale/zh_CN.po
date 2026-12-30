@@ -5701,8 +5701,8 @@ msgstr "派系集结袭击队时，会跳过被囚禁的首领，由下一位自
 msgid "Guards stop passing bodies"
 msgstr "守卫不再互相传递人体"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "守卫只有在有空笼子时才会捡起昏迷的囚犯，并且绝不会从本派系的守卫手中夺走。原版游戏仍允许守卫抬起和抓住囚犯，因此在满员的监狱里他们会无休止地互相传递同一个人。"
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "逮捕时，守卫只会在有空笼子的情况下扛起囚犯，也不会从同阵营的人手中抢走囚犯。这样一来，监狱满员时，守卫就不会没完没了地把囚犯传来传去。即使玩家的前哨与城镇范围重叠，抓到通缉犯的守卫回城后也能把人关进监狱，不会一直扛着人巡逻。"
 
 #. machine-translated
 msgid "Split stacks"

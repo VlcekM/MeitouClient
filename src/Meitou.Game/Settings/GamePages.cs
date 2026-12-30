@@ -1164,8 +1164,9 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Prisoners don't lead raids", () => menu.WorldConfig.FixCaptiveLeader,
                 v => menu.SetWorldSwitch(WorldSwitch.CaptiveLeader, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards stop passing bodies",
-            "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. "
-            + "The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end.",
+            "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. "
+            + "This keeps guards from passing prisoners back and forth at a full jail. "
+            + "Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever.",
             Toggle: new("Guards stop passing bodies", () => menu.WorldConfig.FixArrestLifts,
                 v => menu.SetWorldSetting(nameof(UserConfig.FixArrestLifts), c => c.FixArrestLifts = v), Remaster: true, OnOff: true)));
         result.Add(new("Guards give up lost suspects",

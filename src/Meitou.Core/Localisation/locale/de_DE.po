@@ -4852,8 +4852,8 @@ msgstr "Wenn eine Fraktion einen Überfall sammelt, wird ein Anführer, der gefa
 msgid "Guards stop passing bodies"
 msgstr "Wachen reichen keine Körper mehr weiter"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "Eine Wache hebt einen bewusstlosen Gefangenen nur auf, wenn ein Käfig für ihn frei ist, und nimmt nie einen von einer Wache ihrer eigenen Fraktion. Das Spiel lässt Wachen Gefangene trotzdem aufheben und greifen, sodass sie in einem vollen Gefängnis denselben Körper endlos herumreichen."
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "Bei Festnahmen heben Wachen Gefangene nur auf, wenn ein Käfig frei ist. Sie nehmen sie niemandem aus ihrer eigenen Fraktion ab. So reichen sie bei vollem Gefängnis keine Gefangenen mehr hin und her. Überschneidet sich ein Spieleraußenposten mit ihrer Stadt, können heimkehrende Wachen gesuchte Personen trotzdem einsperren, statt sie endlos auf Patrouille mitzuschleppen."
 
 #. machine-translated
 msgid "Split stacks"

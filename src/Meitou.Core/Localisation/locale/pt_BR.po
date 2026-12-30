@@ -5297,8 +5297,8 @@ msgstr "Quando uma facção reúne um ataque, um líder mantido prisioneiro é i
 msgid "Guards stop passing bodies"
 msgstr "Guardas param de passar corpos"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "Um guarda só pega um prisioneiro desacordado quando há uma jaula livre para ele, e nunca tira um de um guarda da própria facção. O jogo deixa os guardas levantarem e agarrarem prisioneiros mesmo assim, então numa prisão cheia eles passam o mesmo corpo de mão em mão sem fim."
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "Durante uma prisão, os guardas só pegam um prisioneiro se houver uma jaula livre e nunca o tiram de outro membro da mesma facção. Assim, deixam de passá-lo de mão em mão quando a cadeia está cheia. Se o posto avançado de um jogador se sobrepuser à cidade, os guardas ainda poderão prender os procurados ao voltar à cidade, em vez de patrulhar com eles nas costas para sempre."
 
 #. machine-translated
 msgid "Split stacks"

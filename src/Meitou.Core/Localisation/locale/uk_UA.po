@@ -4840,8 +4840,8 @@ msgstr "Коли фракція збирає набіг, ватажка, яки�
 msgid "Guards stop passing bodies"
 msgstr "Охоронці не передають тіла"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "Охоронець піднімає непритомного в'язня, лише коли для нього є вільна клітка, і ніколи не забирає його в охоронця своєї фракції. Гра дозволяє охоронцям піднімати й хапати в'язнів усе одно, тож у повній в'язниці вони без кінця передають одне й те саме тіло."
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "Під час арешту охоронці піднімають в’язня, лише якщо є вільна клітка, і не забирають його в інших членів своєї фракції. Так вони не передають його одне одному без кінця, коли в’язниця повна. Навіть якщо аванпост гравця перетинається з містом, охоронці після повернення можуть ув’язнити розшукуваного, а не патрулювати місто з ним на плечі без кінця."
 
 #. machine-translated
 msgid "Split stacks"

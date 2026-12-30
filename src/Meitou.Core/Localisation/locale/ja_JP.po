@@ -4856,8 +4856,8 @@ msgstr "派閥が襲撃の部隊を集めるとき、囚われているリーダ
 msgid "Guards stop passing bodies"
 msgstr "看守が体を回し合わなくなる"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "看守は気絶した囚人を、その囚人のための檻が空いているときだけ拾い上げ、同じ勢力の看守から奪うことはありません。ゲームは看守にそれでも囚人を持ち上げたりつかんだりさせるため、満員の牢獄では同じ体を延々と回し合います。"
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "逮捕時、看守は空きの檻があるときだけ囚人を担ぎ、同じ勢力の仲間からは奪いません。これで監獄が満員のときに囚人を延々と受け渡すことがなくなります。プレイヤーの前哨基地が街と重なっていても、賞金首を捕らえた看守は街に戻ると囚人を牢に入れられるため、担いだまま巡回し続けることもなくなります。"
 
 #. machine-translated
 msgid "Split stacks"
