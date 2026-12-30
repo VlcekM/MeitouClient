@@ -7,10 +7,6 @@ than inline `Category:` prefixes.
 
 ## v0.59.2
 
-### Modding
-
-- Code mods can add right-click rows to town and camp machines through `AddMenuVerbs`.
-
 ### Clans progression and Titles
 
 - Added client-side prediction for free title toggles in `/titles` while keeping server `ProgressionView` refreshes once per UTC second.
