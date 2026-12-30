@@ -142,7 +142,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     const int ThreadedBodies = 256;
     /// <summary>
     /// Freezing (docs/game/ragdolls.md "Sleep and limits", <c>FUN_1407d2440</c>): not before this age, then within <see cref="FreezeWindow"/> when
-    /// this share of the bodies is still; past the window by the ground test (<see cref="Settles"/>).
+    /// this share of the bodies (rounded down) is asleep; past the window by the ground test (<see cref="Settles"/>).
     /// </summary>
     public const float FreezeEarliest = 2, FreezeShare = 0.6f;
     /// <summary>
@@ -183,7 +183,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     public const float LimbReach = 300;
     /// <summary>
-    /// A body is still under these squared speeds (the game's PhysX sleep velocities: linear² 2.25, angular² 1.96).
+    /// A body is still relative to its deck under these squared speeds (the game's PhysX sleep velocities: linear² 2.25, angular² 1.96).
     /// </summary>
     const float StillLinear = 2.25f, StillAngular = 1.96f;
     /// <summary>
@@ -2214,25 +2214,37 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
-    /// The share of the ragdoll's bodies in the scene that are still (1 for none); with <paramref name="owner"/>, still against that obstacle's
+    /// Whether enough bodies are asleep. With <paramref name="owner"/>, count bodies still relative to that obstacle's
     /// body under them (a body lying on a moving deck moves with it).
     /// </summary>
-    float StillShare(Ragdoll r, int owner = 0)
+    bool MeetsStillShare(Ragdoll r, int owner = 0)
     {
         int still = 0, count = 0;
         var spin = owner != 0 ? _obstacles!.SpinOf(owner) : Vector3.Zero;
         for (int b = 0; b < r.Bodies.Length; b++)
         {
             if (r.Bodies[b] is not { } handle) continue;
+
             count++;
             var body = _physics.Simulation.Bodies.GetBodyReference(handle);
-            var deck = owner != 0 ? _obstacles!.VelocityAt(owner, body.Pose.Position) : Vector3.Zero;
-            var linear = body.Velocity.Linear - deck;
+
+            // A falling body can be momentarily slow while still awake (#4271). Only a moving deck needs a relative speed test.
+            if (owner == 0)
+            {
+                if (!body.Awake) still++;
+
+                continue;
+            }
+
+            var linear = body.Velocity.Linear - _obstacles!.VelocityAt(owner, body.Pose.Position);
             var angular = body.Velocity.Angular - spin;
             if (linear.LengthSquared() < StillLinear && angular.LengthSquared() < StillAngular) still++;
         }
 
-        return count == 0 ? 1 : still / (float)count;
+        // FUN_1407d2440 truncates the required count before comparing. The moving deck keeps its own fractional threshold.
+        if (owner == 0) return still >= (int)(count * FreezeShare);
+
+        return count == 0 || still / (float)count >= FreezeShare;
     }
 
     /// <summary>
@@ -2323,7 +2335,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             return false;
         }
 
-        if (r.Age - r.WindowStart <= FreezeWindow) return StillShare(r) >= FreezeShare;
+        if (r.Age - r.WindowStart <= FreezeWindow) return MeetsStillShare(r);
 
         var top = root + new Vector3(0, FreezeRayRise, 0);
         float building = Combat.SolidHits.BuildingHit(env, top, new Vector3(0, -FreezeGroundReach, 0), out bool ready, includeFeatures: !indoors);
@@ -2490,7 +2502,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             return false;
         }
 
-        return r.Age - r.WindowStart >= CalmSeconds && StillShare(r, r.Support) >= FreezeShare;
+        return r.Age - r.WindowStart >= CalmSeconds && MeetsStillShare(r, r.Support);
     }
 
     /// <summary>
