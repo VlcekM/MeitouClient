@@ -10,10 +10,16 @@ namespace Meitou.Game.Ui;
 
 /// <summary>
 /// The worn item an unequipped item is compared with, and the number-row deltas on the hovered tooltip
-/// (Interface &gt; Item comparison).
+/// (Interface &gt; Item comparison, or Shift held while hovering).
 /// </summary>
 static class ItemComparison
 {
+    /// <summary>
+    /// Whether hovering compares: with <see cref="PlayerInterface.ItemComparison"/> on, or while Shift is held.
+    /// </summary>
+    static bool Comparing(PlayerInterface player) =>
+        player.ItemComparison || (player.HeldModifiers & Host.Input.KeyModifiers.Shift) != 0;
+
     /// <summary>
     /// Rows where a smaller number is the better item.
     /// </summary>
@@ -35,7 +41,7 @@ static class ItemComparison
     /// </summary>
     internal static (InventoryItemView Worn, CharacterSnapshot Wearer)? Match(PlayerInterface player, TooltipRuntime tips, TooltipRuntime.ItemTip tip)
     {
-        if (!player.ItemComparison || tip.Brief) return null;
+        if (!Comparing(player) || tip.Brief) return null;
         if (WearerOf(player, tip) is not { ItemGrid: { } grid } wearer) return null;
         if (WornOf(tips, tip, wearer, grid) is not { } worn) return null;
         if (IsWorn(tip, wearer, grid)) return null;

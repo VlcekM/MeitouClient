@@ -3198,8 +3198,8 @@ msgstr "아이템이나 건물이 어떤 모드에서 왔는지, 아이템 툴�
 msgid "Item comparison"
 msgstr "아이템 비교"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "장착하지 않은 아이템에 마우스를 올리면 해당하는 장착 아이템을 옆에 표시합니다."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "장착하지 않은 아이템에 마우스를 올리면 해당하는 장착 아이템을 오른쪽에 표시합니다. 꺼져 있을 때도 Shift를 누르고 있으면 표시합니다."
 
 msgid "Comparison deltas"
 msgstr "비교 차이"

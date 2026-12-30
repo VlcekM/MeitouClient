@@ -3192,8 +3192,8 @@ msgstr "Die Mods, von denen ein Gegenstand oder Gebäude stammt, unten im Gegens
 msgid "Item comparison"
 msgstr "Gegenstandsvergleich"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "Beim Überfahren eines nicht angelegten Gegenstands den passenden angelegten Gegenstand daneben zeigen."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "Beim Überfahren eines nicht angelegten Gegenstands den passenden angelegten Gegenstand rechts daneben zeigen. Bei ausgeschalteter Option ihn auch bei gedrückter Umschalttaste zeigen."
 
 msgid "Comparison deltas"
 msgstr "Vergleichsunterschiede"

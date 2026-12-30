@@ -4347,8 +4347,8 @@ msgstr "物品或建筑来自哪些模组，显示在物品提示和建筑说明
 msgid "Item comparison"
 msgstr "物品比较"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "悬停未装备的物品时，在旁边显示对应的已装备物品。"
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "悬停未装备的物品时，在其右侧显示对应的已装备物品。关闭此项时，按住 Shift 也会显示。"
 
 msgid "Comparison deltas"
 msgstr "比较差值"

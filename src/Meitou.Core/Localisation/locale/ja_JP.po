@@ -3198,8 +3198,8 @@ msgstr "アイテムや建物の由来となるMODを、アイテムのツール
 msgid "Item comparison"
 msgstr "アイテム比較"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "装備していないアイテムにカーソルを合わせると、対応する装備中のアイテムを横に表示します。"
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "装備していないアイテムにカーソルを合わせると、対応する装備中のアイテムを右に表示します。オフのときも Shift を押している間は表示します。"
 
 msgid "Comparison deltas"
 msgstr "比較の差分"

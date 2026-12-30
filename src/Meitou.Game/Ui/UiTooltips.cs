@@ -176,6 +176,21 @@ public sealed record TooltipLayout(UiRect Panel, IReadOnlyList<TooltipRow> Rows,
     /// The header area reserved for an item icon above the first row; empty when no icon is shown.
     /// </summary>
     public UiRect IconArea { get; init; }
+
+    /// <summary>
+    /// The same layout moved so the panel's top-left sits at (<paramref name="x"/>, <paramref name="top"/>).
+    /// </summary>
+    public TooltipLayout MovedTo(float x, float top)
+    {
+        float dx = x - Panel.X, dy = top - Panel.Y;
+        var rows = new TooltipRow[Rows.Count];
+        for (int i = 0; i < rows.Length; i++)
+            rows[i] = new(new(Rows[i].Area.X + dx, Rows[i].Area.Y + dy, Rows[i].Area.Width, Rows[i].Area.Height));
+
+        var icon = IconArea;
+        var movedIcon = icon.Width > 0f && icon.Height > 0f ? new UiRect(icon.X + dx, icon.Y + dy, icon.Width, icon.Height) : icon;
+        return new(new(x, top, Panel.Width, Panel.Height), rows, Offset) { IconArea = movedIcon };
+    }
 }
 
 /// <summary>
@@ -441,6 +456,21 @@ public static class UiTooltips
         }
 
         return (x, top);
+    }
+
+    /// <summary>
+    /// Places two tooltips as one side-by-side block (the first on the left, the second on the right) by the same side and obstacle rules as a
+    /// single tooltip of their combined bounds; returns the block's top-left corner.
+    /// </summary>
+    internal static (float X, float Top) PlacePair(TooltipKind kind, UiRect? anchor, Vector2 pointer, float firstWidth, float secondWidth,
+        float height, int screenWidth, int screenHeight, float gap, IReadOnlyList<UiRect>? avoidRects)
+    {
+        float width = firstWidth + secondWidth;
+        var (x, top) = kind == TooltipKind.Floating && avoidRects is { Count: > 0 }
+            ? PlaceAvoidingObstacles(anchor, pointer, width, height, screenWidth, screenHeight, gap, avoidRects)
+            : Place(kind, anchor, pointer, width, height, screenWidth);
+
+        return (Math.Clamp(x, 0, Math.Max(0, screenWidth - width)), Math.Clamp(top, 0, Math.Max(0, screenHeight - height)));
     }
 
     /// <summary>

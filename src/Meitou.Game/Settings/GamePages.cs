@@ -651,7 +651,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Show mod information", () => menu.Config.ShowModInformation,
                 v => menu.Player.ShowModInformation = menu.Config.ShowModInformation = v, OnOff: true)));
         result.Add(new("Item comparison",
-            "When hovering an unequipped item, show the matching equipped item beside it.",
+            "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off.",
             Toggle: new("Item comparison", () => menu.Config.ItemComparison,
                 v => menu.Player.ItemComparison = menu.Config.ItemComparison = v, OnOff: true)));
         if (menu.Config.ItemComparison)

@@ -798,7 +798,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
-    /// Hovering an unequipped item shows the matching worn item
+    /// Hovering an unequipped item shows the matching worn item; holding Shift also shows it while off
     /// (<see cref="UserConfig.ItemComparison"/>).
     /// </summary>
     public bool ItemComparison { get; set; }

@@ -3198,8 +3198,8 @@ msgstr "Les mods dont provient un objet ou un bâtiment, en bas de l'infobulle d
 msgid "Item comparison"
 msgstr "Comparaison d'objets"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "Au survol d'un objet non équipé, afficher à côté l'objet équipé correspondant."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "Au survol d'un objet non équipé, afficher l'objet équipé correspondant à sa droite. Option désactivée, maintenir Maj l'affiche aussi."
 
 msgid "Comparison deltas"
 msgstr "Écarts de comparaison"
