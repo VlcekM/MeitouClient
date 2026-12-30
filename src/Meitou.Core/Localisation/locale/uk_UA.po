@@ -6610,8 +6610,8 @@ msgstr "Як у грі: робітник відносить у сховище 5 
 msgid "Workers carry what no storage takes"
 msgstr "Робітники несуть те, чого не бере жодне сховище"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Як у грі: робітник зупиняється біля повної ферми, шахти чи машини, коли жодне сховище не бере її продукції. Meitou: він несе продукцію й працює далі, доки інвентар не заповниться."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Як у грі: робітник зупиняється біля повної ферми, шахти чи машини, коли жодне сховище не бере її продукції. Meitou: він несе продукцію й працює далі, доки інвентар не заповниться. Робітник, якому доручено носити продукцію до сховища чи машини, що її бере, не забирає її, доки там немає місця, і переходить до наступної роботи."
 
 msgid "Stats & Vitals"
 msgstr "Характеристики й життєві показники"

@@ -1092,7 +1092,8 @@ public sealed partial class World : IDisposable
     public bool RotateItems { get; set; }
 
     /// <summary>
-    /// A player's worker taking a machine's output or a bench's finished items to a storage carries as many as the storage has room for (Advanced
+    /// A player's worker taking a machine's output, a bench's finished items or a loose stack to a storage carries as many as the storage has room
+    /// for beside the loads others are bringing it (<see cref="Production.HaulClaims"/>), so it is not left with units that do not fit (Advanced
     /// settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s storage load); off, 5 per trip, as the game does
     /// (docs/game/buildings-production.md "NPC town machines").
     /// </summary>
@@ -1101,7 +1102,8 @@ public sealed partial class World : IDisposable
     /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
     /// full (Advanced settings, Meitou, on by default there; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the
     /// full machine, as the game does (#2428, docs/game/buildings-production.md "Hauling"), and always at another faction's machine whose goods are
-    /// stolen when taken by hand. A world starts with the game's rule until the host sets the switch from the settings.
+    /// stolen when taken by hand. On, an operator with a "Hauling to" job for a storage or machine that takes the output, but is full, leaves the
+    /// output where it is, at a crafting bench too. A world starts with the game's rule until the host sets the switch from the settings.
     /// </summary>
     public bool CarryUnstoredOutput { get; set; }
     /// <summary>

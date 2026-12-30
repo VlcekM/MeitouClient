@@ -1342,7 +1342,7 @@ sealed class UserConfig
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
     /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
-    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
+    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>), unless it has a hauling job for a full storage that takes it.
     /// </summary>
     [WorldSetting]
     public bool CarryUnstoredOutput { get; set; } = true;

@@ -6629,8 +6629,8 @@ msgstr "Faithful, come nel gioco: un lavoratore porta a un magazzino 5 unità de
 msgid "Workers carry what no storage takes"
 msgstr "I lavoratori portano ciò che nessun magazzino accetta"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, come nel gioco: un lavoratore si ferma davanti a una fattoria, miniera o macchina piena quando nessun magazzino ne accetta la produzione. Meitou: porta con sé la produzione e continua a lavorare finché il suo inventario non è pieno."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful, come nel gioco: un lavoratore si ferma davanti a una fattoria, miniera o macchina piena quando nessun magazzino ne accetta la produzione. Meitou: porta con sé la produzione e continua a lavorare finché il suo inventario non è pieno. Un lavoratore con un incarico di trasporto verso un magazzino o una macchina che accetta la produzione la lascia dov'è finché quella destinazione è piena e passa al suo incarico successivo."
 
 msgid "Stats & Vitals"
 msgstr "Statistiche e parametri"

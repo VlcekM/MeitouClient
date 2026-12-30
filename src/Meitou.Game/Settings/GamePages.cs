@@ -1791,7 +1791,8 @@ sealed class GamePages(SettingsMenu menu)
                 v => menu.SetWorldSwitch(WorldSwitch.FullHaulLoads, v), Remaster: true)));
         result.Add(new("Workers carry what no storage takes",
             "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. "
-            + "Meitou: it carries the output and keeps working until its inventory is full.",
+            + "Meitou: it carries the output and keeps working until its inventory is full. "
+            + "A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job.",
             Toggle: new("Workers carry what no storage takes", () => menu.WorldConfig.CarryUnstoredOutput,
                 v => menu.SetWorldSwitch(WorldSwitch.CarryUnstoredOutput, v), Remaster: true)));
         result.Add(new("Copper drills",
