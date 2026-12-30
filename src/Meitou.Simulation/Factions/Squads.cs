@@ -477,10 +477,11 @@ public sealed class Squad
     public IReadOnlySet<CharacterId>? OutsideSlots { get; set; }
 
     /// <summary>
-    /// Whether <paramref name="member"/> keeps station at a slot of a shape or a mod (<see cref="ShapeSlots"/>, <see cref="ModFormationSlots"/>)
-    /// rather than the faction formation's.
+    /// Whether <paramref name="member"/> keeps station at a slot of a shape, an outside follow or a mod (<see cref="ShapeSlots"/>,
+    /// <see cref="OutsideSlots"/>, <see cref="ModFormationSlots"/>) rather than the faction formation's.
     /// </summary>
-    public bool HasOwnSlot(CharacterId member) => ShapeSlots?.Contains(member) == true || ModFormationSlots?.ContainsKey(member) == true;
+    public bool HasOwnSlot(CharacterId member) =>
+        ShapeSlots?.Contains(member) == true || OutsideSlots?.Contains(member) == true || ModFormationSlots?.ContainsKey(member) == true;
 }
 
 /// <summary>

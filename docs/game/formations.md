@@ -62,11 +62,12 @@ With the leader box ticked, whoever is followed walks alone in front and the sha
 
 ## Following another squad
 
-With Formation drag on, a player squad whose members mostly follow one character of another squad (Follow or Bodyguard; on a tie the one its
-leader follows) marches behind that character's squad in its own shape and spacing (`MovementSystem.OutsideFollow`, `FollowSlots.Behind`,
-`Squad.OutsideSlots`): the front of its shape one gap behind the farthest back of the followed squad's followers in their places, or behind the
-followed character alone when no squad follows it in shape. With the leader box ticked its leader walks alone between them. The original gives a
-follower of a character outside its squad no place: each keeps its own distance round the target, so a bodyguard squad crowds round it.
+With Formation drag on, a player squad's members following a character of another squad (Follow or Bodyguard; when split, the target most of them
+follow, breaking ties by the leader's target) march behind that character's squad in the squad's own shape and spacing
+(`MovementSystem.OutsideHeadOf`, `FollowSlots.Behind`, `Squad.OutsideSlots`): the front of its shape one gap behind the farthest back of the
+followed squad's followers in their places, or behind the followed character alone when no squad follows it in shape. With the leader box ticked
+its leader walks alone between them. The original gives a follower of a character outside its squad no place: each keeps its own distance round
+the target, so a bodyguard squad crowds round it.
 
 ## Saving
 

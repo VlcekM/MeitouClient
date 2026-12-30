@@ -878,13 +878,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var options = FormationOptions(world, squad, factionOptions);
         var follow = ShapeFollow(squad, options);
         if (follow is { } shaped) key = Rng.Mix(key ^ ShapeKey(table, squad, shaped));
-        var outside = options is { } chosen ? OutsideFollow(table, squad, chosen.Advanced) : null;
-        if (outside is { } behind) key = Rng.Mix(key ^ OutsideKey(table, squad, behind));
+
+        var outsideHead = options is not null ? OutsideHeadOf(table, squad) : CharacterId.None;
+        (FormationShape Shape, bool Ahead, float Gap)? outsideShape = !outsideHead.IsNone && options is { } chosen
+            ? OwnShape(squad, chosen.Advanced)
+            : null;
+        if (outsideShape is { } behind) key = Rng.Mix(key ^ OutsideKey(table, squad, outsideHead, behind));
         if (key == squad.FormationKey) return;
 
         squad.FormationKey = key;
         RebuildFormation(world, squad, owned, head, type, follow);
-        LayOutsideSlots(table, squad, outside);
+        LayOutsideSlots(table, squad, outsideHead, outsideShape);
     }
 
     /// <summary>
@@ -984,26 +988,45 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static float BodyRadius(CharacterTable table, CharacterId id) => Combat.CombatSteering.Radius(table.Cold(id.Slot));
 
     /// <summary>
-    /// The character of another squad most of <paramref name="squad"/>'s living members are following now (the leader's choice, then squad order,
-    /// on a tie), with those members in squad order and the squad's own shape (<see cref="OwnShape"/>); null when none follows one. With
-    /// Formation drag on, they keep that shape behind it (docs/game/formations.md "Following another squad") instead of each walking to the
-    /// original's drawn distance from it (<see cref="PlainAim"/>), which bunched a squad of bodyguards round the one they guard.
+    /// The character of another squad most of <paramref name="squad"/>'s living outside-following members are following now (the leader's choice,
+    /// then squad order, on a tie), or <see cref="CharacterId.None"/> when none follows one. With Formation drag on, they keep the squad's own
+    /// shape behind it (docs/game/formations.md "Following another squad") instead of each walking to the original's drawn distance from it
+    /// (<see cref="PlainAim"/>), which bunched a squad of bodyguards round the one they guard.
     /// </summary>
-    static (CharacterId Head, List<CharacterId> Members, (FormationShape Shape, bool Ahead, float Gap) Shape)? OutsideFollow(CharacterTable table,
-        Squad squad, bool advanced)
+    static CharacterId OutsideHeadOf(CharacterTable table, Squad squad)
     {
+        var first = CharacterId.None;
+        bool multiple = false;
+
+        foreach (var m in squad.Members)
+        {
+            if (OutsideTarget(table, squad, m) is not { } target) continue;
+
+            if (first.IsNone)
+                first = target;
+            else if (target != first)
+            {
+                multiple = true;
+                break;
+            }
+        }
+
+        if (first.IsNone || !multiple) return first;
+
         var counts = new Dictionary<CharacterId, int>();
         foreach (var m in squad.Members)
             if (OutsideTarget(table, squad, m) is { } target) counts[target] = counts.GetValueOrDefault(target) + 1;
-        if (counts.Count == 0) return null;
 
-        int most = counts.Values.Max();
-        var leaderTarget = squad.Leader.IsNone ? null : OutsideTarget(table, squad, squad.Leader);
-        var head = leaderTarget is { } led && counts.GetValueOrDefault(led) == most
-            ? led
-            : squad.Members.Select(m => OutsideTarget(table, squad, m)).OfType<CharacterId>().First(t => counts[t] == most);
-        List<CharacterId> members = [.. squad.Members.Where(m => OutsideTarget(table, squad, m) == head)];
-        return (head, members, OwnShape(squad, advanced));
+        int most = 0;
+        foreach (int c in counts.Values) if (c > most) most = c;
+
+        if (!squad.Leader.IsNone && OutsideTarget(table, squad, squad.Leader) is { } led && counts.GetValueOrDefault(led) == most)
+            return led;
+
+        foreach (var m in squad.Members)
+            if (OutsideTarget(table, squad, m) is { } target && counts[target] == most) return target;
+
+        return first;
     }
 
     /// <summary>
@@ -1014,47 +1037,50 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (!table.IsAlive(member) || table.Next[member.Slot].Task != (byte)CharacterTask.Follow) return null;
 
         var target = table.Cold(member.Slot)!.FollowOrder;
-        return !target.IsNone && table.IsAlive(target) && !squad.Members.Contains(target) ? target : null;
+        return !target.IsNone && table.IsAlive(target) && table.Cold(target.Slot)!.SquadId != squad.Id ? target : null;
     }
 
     /// <summary>
     /// A key of an outside follow: whom, who follows it, and the shape they keep (<see cref="ShapeKey"/>).
     /// </summary>
-    static ulong OutsideKey(CharacterTable table, Squad squad, (CharacterId Head, List<CharacterId> Members,
-        (FormationShape Shape, bool Ahead, float Gap) Shape) outside)
+    static ulong OutsideKey(CharacterTable table, Squad squad, CharacterId head, (FormationShape Shape, bool Ahead, float Gap) shape)
     {
-        ulong key = Rng.Mix(0x0b5e55edUL ^ Rng.Key(outside.Head) ^ (ulong)(int)MathF.Round(BodyRadius(table, outside.Head) * 10) << 48);
-        foreach (var m in outside.Members) key = Rng.Mix(key ^ Rng.Key(m));
-        return Rng.Mix(key ^ ShapeKey(table, squad, outside.Shape));
+        ulong key = Rng.Mix(0x0b5e55edUL ^ Rng.Key(head) ^ (ulong)(int)MathF.Round(BodyRadius(table, head) * 10) << 48);
+        foreach (var m in squad.Members)
+            if (OutsideTarget(table, squad, m) == head) key = Rng.Mix(key ^ Rng.Key(m));
+        return Rng.Mix(key ^ ShapeKey(table, squad, shape));
     }
 
     /// <summary>
-    /// Lays the slots of the members following a character of another squad (<see cref="OutsideFollow"/>): the squad's own shape behind it
+    /// Lays the slots of the members following a character of another squad (<see cref="OutsideHeadOf"/>): the squad's own shape behind it
     /// (<see cref="FollowSlots.Behind"/>), the leader at its front or alone ahead of it as chosen. Each slot is measured from that character
     /// (<see cref="Squad.OutsideHead"/>); a follower adds the depth of that character's own squad (<see cref="TrailDepth"/>). Without one, none.
     /// </summary>
-    static void LayOutsideSlots(CharacterTable table, Squad squad, (CharacterId Head, List<CharacterId> Members,
-        (FormationShape Shape, bool Ahead, float Gap) Shape)? outside)
+    static void LayOutsideSlots(CharacterTable table, Squad squad, CharacterId head, (FormationShape Shape, bool Ahead, float Gap)? outside)
     {
         squad.OutsideHead = CharacterId.None;
         squad.OutsideSlots = null;
-        if (outside is not { } behind) return;
+        if (head.IsNone || outside is not { } behind) return;
 
-        var (head, members, (shape, ahead, gap)) = behind;
+        var members = new List<CharacterId>();
+        foreach (var m in squad.Members)
+            if (OutsideTarget(table, squad, m) == head) members.Add(m);
+        if (members.Count == 0) return;
+
+        var (shape, ahead, gap) = behind;
         float[] radii = [.. members.Select(m => BodyRadius(table, m))];
         var slots = FollowSlots.Behind(shape, BodyRadius(table, head), radii, members.IndexOf(squad.Leader), ahead, gap);
         for (int i = 0; i < members.Count; i++) squad.FormationSlots[members[i]] = slots[i];
 
-        var laid = members.ToHashSet();
         squad.OutsideHead = head;
-        squad.OutsideSlots = laid;
-        squad.ShapeSlots = squad.ShapeSlots is { } shaped ? [.. shaped.Where(m => !laid.Contains(m)).Concat(laid)] : laid;
+        squad.OutsideSlots = members.ToHashSet();
     }
 
     /// <summary>
-    /// How far behind <paramref name="followed"/> its own squad's followers keep station, so a squad following it marches behind all of them: the
-    /// deepest slot of its squad's members following it (<see cref="Squad.FormationSlots"/> from its <see cref="Squad.FormationHead"/>); 0 when
-    /// it is not the one its squad forms on. Reads the last tick's tasks, so it is the same whatever order the followers think in.
+    /// How far past <paramref name="followed"/>'s back its own squad's followers reach, so a squad following it marches one gap behind all of them:
+    /// the deepest slot of its squad's members following it (<see cref="Squad.FormationSlots"/> from its <see cref="Squad.FormationHead"/>) minus
+    /// <paramref name="followed"/>'s body radius; 0 when none extends past it or it is not the one its squad forms on. Reads the last tick's tasks,
+    /// so it is the same whatever order the followers think in.
     /// </summary>
     static float TrailDepth(World world, CharacterId followed)
     {
@@ -1062,16 +1088,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (table.Cold(followed.Slot) is not { SquadId: >= 0 } cold || world.Squads.Find(cold.SquadId) is not { } theirs) return 0;
         if (theirs.FormationHead != followed) return 0;
 
-        float depth = 0;
+        float headBack = BodyRadius(table, followed);
+        float back = headBack;
         foreach (var (member, slot) in theirs.FormationSlots)
         {
-            if (theirs.OutsideSlots?.Contains(member) == true || !table.IsAlive(member)) continue;
+            if (member == followed || theirs.OutsideSlots?.Contains(member) == true || !table.IsAlive(member)) continue;
             if (table.Previous[member.Slot].Task != (byte)CharacterTask.Follow) continue;
+            if (Followed(world, theirs, table.Cold(member.Slot)!) != followed) continue;
 
-            depth = MathF.Max(depth, slot.X + BodyRadius(table, member));
+            back = MathF.Max(back, slot.X + BodyRadius(table, member));
         }
 
-        return depth;
+        return back - headBack;
     }
 
     /// <summary>
