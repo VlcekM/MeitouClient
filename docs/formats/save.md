@@ -1221,6 +1221,8 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
   no more), written only while set.
 - GAMESTATE_CHARACTER `meitou former unique` (bool, a unique's old body after the server's [boss respawn](../simulation.md#boss-respawn-meitou-only)
   made the unique again: the unique table no longer follows it), written only while set.
+- GAMESTATE_CHARACTER `meitou back load` (string, the weapon on the character's back that it carries to a storage: the row of the back it lies in,
+  a space, its record id; [hauling](../game/buildings-production.md#hauling)), written only while there is one.
 - GAMESTATE_CHARACTER `meitou stripped` (string, the worn sections players emptied, comma-separated) and `meitou stripped since` (float, absolute game
   hours), written only while the server's [NPC redress](../simulation.md#npc-redress-meitou-only) waits.
 - [Town recovery](../simulation.md#town-recovery) saves active clocks as absolute game hours (float). GAMESTATE_CHARACTER uses
