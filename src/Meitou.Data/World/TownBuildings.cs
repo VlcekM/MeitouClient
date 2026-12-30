@@ -114,6 +114,11 @@ public readonly record struct HomeSpot(HomeSpotKind Kind, Vector3 Position, floa
     /// </summary>
     public string? Piece { get; init; }
     /// <summary>
+    /// The id of the seat it is when it is none of its building's own numbered ones: a stool of the nest round a home, a camp piece of its own; null
+    /// for any other spot.
+    /// </summary>
+    public string? SeatId { get; init; }
+    /// <summary>
     /// A node a goal may stand at: neither a bed, a seat nor a dummy.
     /// </summary>
     public bool IsNode => Kind is not (HomeSpotKind.Bed or HomeSpotKind.Chair or HomeSpotKind.ThroneSeat or HomeSpotKind.Training

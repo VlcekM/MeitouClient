@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay;
@@ -2039,7 +2040,75 @@ public sealed partial class PopulationSystem
     /// Both initial placement and relocation name the camp's cages by position.
     /// </summary>
     NestLayout NestLayoutAt(TownData nest, Vector2 c, IWalkability walk, ulong seed) =>
-        NestFurniture.Scatter(_data.Db, nest, c, walk, seed, $"nest{(int)c.X},{(int)c.Y}:");
+        NestFurniture.Scatter(_data.Db, nest, c, walk, seed, $"{CampPrefix}{(int)c.X},{(int)c.Y}:");
+
+    /// <summary>
+    /// What the ids of a nest's camp pieces start with, before the camp's place (<see cref="NestLayoutAt"/>).
+    /// </summary>
+    const string CampPrefix = "nest";
+
+    /// <summary>
+    /// What the ids of a town's camp pieces start with, before the town's index (<see cref="StandTownCamp"/>, <see cref="ResidentNests"/>).
+    /// </summary>
+    const string TownCampPrefix = "town";
+
+    /// <summary>
+    /// The nests (wild sites) by the places their camps may stand at, in whole units as the camp pieces' ids have them; null until first asked.
+    /// </summary>
+    Dictionary<(int X, int Z), List<int>>? _nestsByPlace;
+
+    /// <summary>
+    /// Whether <paramref name="id"/> (a camp piece, its fixture or its work site) is of a camp of this world that is not laid yet, a nest's or a
+    /// town's: a loaded order there waits for it, as one at a town's furniture does (<see cref="Locks.FixtureRegistry.Unregistered"/>). Asked each
+    /// tick while an order waits, so it allocates nothing.
+    /// </summary>
+    internal bool CampAwaited(World world, string id)
+    {
+        var key = id.AsSpan(Production.ProductionSystem.IsTownWork(id) ? Production.ProductionSystem.TownWorkPrefix.Length : 0);
+        int end = key.IndexOf(':');
+        if (end < 0) return false;
+
+        var place = key[..end];
+        if (place.StartsWith(TownCampPrefix, StringComparison.Ordinal))
+            return int.TryParse(place[TownCampPrefix.Length..], CultureInfo.InvariantCulture, out int town) && (uint)town < (uint)_states.Length
+                && _states[town].Status != SiteStatus.Loaded && world.NestBuildings.RecordOf(NestBuildings.TownCamp(town)) is null;
+
+        int comma = place.IndexOf(',');
+        if (comma < 0 || !place.StartsWith(CampPrefix, StringComparison.Ordinal)
+            || !int.TryParse(place[CampPrefix.Length..comma], CultureInfo.InvariantCulture, out int x)
+            || !int.TryParse(place[(comma + 1)..], CultureInfo.InvariantCulture, out int z))
+            return false;
+
+        // A character's first look can come before the world's nests are laid out (EnsureWild).
+        if (_wildSites is not { } sites) return _data.Biomes is not null;
+        if (!(_nestsByPlace ??= NestsByPlace(sites)).TryGetValue((x, z), out var nests)) return false;
+
+        foreach (int nest in nests)
+            if (world.NestBuildings.RecordOf(nest) is null) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// The nests of <paramref name="sites"/> by each place they may stand at (<see cref="_nestsByPlace"/>).
+    /// </summary>
+    static Dictionary<(int X, int Z), List<int>> NestsByPlace(List<WildSite> sites)
+    {
+        var places = new Dictionary<(int X, int Z), List<int>>();
+        for (int i = 0; i < sites.Count; i++)
+        {
+            if (sites[i].Nest is null) continue;
+
+            foreach (var spot in sites[i].Spots)
+            {
+                var at = ((int)spot.X, (int)spot.Y);
+                if (!places.TryGetValue(at, out var nests)) places[at] = nests = [];
+                nests.Add(i);
+            }
+        }
+
+        return places;
+    }
 
     #endregion
 

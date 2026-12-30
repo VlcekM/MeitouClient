@@ -96,7 +96,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     reaches the part's maximum, as the original's full-width Grey layer under the red (#3273). A row's arrows (the Blood row's up to 100 `<`) are
     cut at the bar's ends in both bar styles, as the Faithful panel's are, inked per side of the fill's edge like the name; in Clean bars they
     follow the name, which starts at the bar's left end when both do not fit (`KitCanvas.MedicalBarText`, #3283). The underlined faction opens its
-    selected Faction row, expanded for multiplayer factions. Stats & Vitals lists the faction's players as on overhead tags, with the full list on
+    selected Faction row, expanded for multiplayer factions. Stats & Vitals lists the faction's players, with the full list on
     hover when clipped. The header's name (15) and faction (12, muted) and a status that is not bad take the paper ink; a bad status `bad`. Its
     bars, the building panel's and the outpost card's meters ease toward a changed figure (the medical bars only toward a lower one, healing shows at once, #4227), but a character, building or outpost newly shown, or
     shown again after a gap, starts at its own figures, and a building row that changes meaning starts afresh (`KitMotion.SnapBars`,

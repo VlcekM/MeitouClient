@@ -549,7 +549,7 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// Marks taken the chairs and thrones of <paramref name="home"/> a character sits on by an order (the player's Use,
+    /// Marks taken the chairs and thrones of <paramref name="home"/> (its nest's included) a character sits on by an order (the player's Use,
     /// <see cref="CharacterTask.Operate"/>), so no member claims them. Uses <see cref="_operatorCells"/> collected once per
     /// <see cref="ReserveSeats"/> pass.
     /// </summary>
@@ -557,9 +557,10 @@ sealed class TownPlaceClaims(PopulationData data)
     {
         if (_operatorCells.Count == 0) return;
 
-        for (int i = 0; i < home.Spots.Count; i++)
+        var seats = SeatsOf(world, home);
+        for (int i = 0; i < seats.Count; i++)
         {
-            var spot = home.Spots[i];
+            var spot = seats.At(i);
             if (spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && !taken.Contains(i)
                 && !IsSharedTownSeat(world, home, spot) && HasOperatorAt(spot.Position))
                 taken.Add(i);

@@ -52,6 +52,12 @@ static class SolidHits
     }
 
     /// <summary>
+    /// The fraction of <paramref name="seg"/> from <paramref name="from"/> where it goes under the terrain, whatever buildings stand there (sampled
+    /// every <paramref name="step"/> units), -1 when it stays above it.
+    /// </summary>
+    public static float GroundHit(IWalkability walk, Vector3 from, Vector3 seg, float step) => Terrain(walk, null, from, seg, step);
+
+    /// <summary>
     /// The fraction of <paramref name="seg"/> from <paramref name="from"/> where it first meets a building's collision (and with
     /// <paramref name="includeFeatures"/> map features and group-14 walkable foliage), -1 for none; <paramref name="ready"/> false while some of it
     /// is still being read.

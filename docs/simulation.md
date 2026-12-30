@@ -1552,7 +1552,8 @@ with one seat it is hidden. Its left column holds the faction's members and offe
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
 character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, fading in and out as it enters or leaves range, unless it stands inside a building this client shows from outside (roof on), and
-under it the players of that faction (`WorldSnapshot.Players`), prefixed by its three-letter tag when the faction has two or more players. Hover adds a grey "[disconnected]" when none is connected ([Logging off](#server-scaling)).
+under it the players of that faction (`WorldSnapshot.Players`), prefixed by its three-letter tag when the faction has two or more players; a faction of more than four shows three names and how many
+more it has ("+7"), all of them on hover. Hover also adds a grey "[disconnected]" when none is connected ([Logging off](#server-scaling)).
 On a server only (**Engine**, `MultiplayerNameTags`), faction colours identify player lines and markers. Hover shows the full tag. Selected
 characters, speakers, the viewer's clan and others get space in that order. Crowded tags can move up one row; when on-screen player characters exceed the Player tag dots slider (`UserConfig.PlayerTagDots`, Interface settings: 0 = Always to 105 = Off in steps of 5, default 20), tags that still overlap can lose the player list, shrink
 to a dot or disappear if even the dot overlaps (otherwise the full tag draws). Carrier stacks, speaking, stealth and mod labels retain their information.
@@ -2363,14 +2364,16 @@ triangles of the cells it spans (Möller–Trumbore), the nearest crossing kept 
 fused multiply-add), taking the lanes' crossings in triangle order and a crossing at fraction 0 from the one-at-a-time test, so every answer is the
 scalar loop's. A building is there once its zone's collision has been read on a worker (about 0.1-0.2 s a zone, headless, Black Desert City),
 and a zone loads only after that, as in the original ([zone loading](game/game-loop.md#zone-loading-and-collision)), so the loaded zones'
-buildings are always there. Collision still being read (a zone not loaded) holds the line of fire's shot, and the closing ray, the melee alert
-line and the sight ray (`SightRay`) count it as blocked; a flying bolt passes it, as the original's flight ray meets only what its scene holds
+buildings are always there. Collision still being read (a zone not loaded) holds the line of fire's shot, and the closing ray (as far as its
+target), the melee alert line and the sight ray (`SightRay`) count it as blocked; a flying bolt passes it, as the original's flight ray meets only what its scene holds
 ([flight collision](game/combat.md#shot-origin-and-flight-collision)).
 A crossbow reload paused by the fight's end or a switch to melee resumes where it stopped (as the original's controller timer,
 [combat.md](game/combat.md#turrets) fire gate); in a fight without a target the controller stays on (state 3) and the reload counts on.
 Bolts and the line of fire hit each character's click hull, an axis-aligned box from the race's `hull size` (`CombatSystem.HullHalf`); the line of fire and the closing
 ray follow the original's tests ([combat.md](game/combat.md#line-of-fire-and-the-hit-shape)). Engine bounds: the line of fire looks the loaded ammunition's range on (the crossbow's `range` for base data; at
-least to the aim point), the closing ray `RangedTuning.RayReach` (2000); the original's rays are unbounded. Not modelled: the aim clip's blend before the steady time
+least to the aim point), the closing ray `RangedTuning.RayReach` past its target for the ground (9216, the loaded terrain two zones on) and, where
+it meets none, `RayBuildingReach` (2000) for a building; the original's rays are unbounded. The closing ray is cast once a tick by each shooter walking
+in, at about 25 µs and no allocations, as with the single 2000 unit ray before it (the ground past the target is sampled every 100 units, not 20). Not modelled: the aim clip's blend before the steady time
 counts, the near-camera gate on aiming, and the controller's own target choice (Meitou's crossbowmen choose as fighters do, every second).
 Ranged state is hashed when used. Weapon/turret research: [combat.md](game/combat.md). A data mod's ammunition lists and per-ammunition bolt
 fields (Meitou): [modding](modding.md#registration-surface), "Ammunition".

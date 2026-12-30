@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.World;
 using Meitou.Game.Building;
 using Meitou.Simulation;
 using Meitou.Simulation.Locks;
@@ -713,8 +714,8 @@ sealed class FurnitureUse(PlayerInterface player)
     // the pointer over one is <c>use</c>; a quick right click mans it (UseTurretOrder), with Shift it becomes the Turret guard job; held, the menu
     // offers "Man Turret". A player's own turret is a build site and goes through the site verbs instead.
     /// <summary>
-    /// The nearest town turret under the pixel, before the ground: its placement key, BUILDING record and ray distance, picked on its collision as a
-    /// level building is (<see cref="BuildingSelection.PickBuildingAt"/>).
+    /// The nearest turret of a town or a camp under the pixel, before the ground: its placement key (a camp's piece id), BUILDING record and ray
+    /// distance, picked on its collision as a level building is (<see cref="BuildingSelection.PickBuildingAt"/>).
     /// </summary>
     internal (string Key, string Record, float T)? PickTownTurretAt(Vector2 pixel)
     {
@@ -734,6 +735,13 @@ sealed class FurnitureUse(PlayerInterface player)
             if (hit is not { } t || t >= bestT || player.Obscured(ray, t) || host.WorldInfo(b) is not { Turret: true, Destroyed: false }) continue;
 
             (best, bestT) = ((b.Key, b.BuildingId, t), t);
+        }
+
+        foreach (var camp in player.Session.CurrentSnapshot.NestBuildings)
+        {
+            if (player.BuildingSelection.Useable.DataOf(camp.Record) is not { Function: ObjectRanges.TurretFunction }) continue;
+
+            if (player.BuildingSelection.CampRayT(ray, camp, bestT) is { } t) (best, bestT) = ((camp.Id, camp.Record, t), t);
         }
 
         return best;

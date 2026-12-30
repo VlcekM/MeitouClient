@@ -925,7 +925,7 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     seconds (engine choice, `PopulationSystem.LayoutWaitSeconds`): zones are built one at a time, those with a player's characters in them first, so
     with squads all over the map and no cached meshes a neighbour can take many minutes. It is then laid on what is loaded, as the original does,
     which waits for the nest's own zone only. The items are loose ground items, laid once per camp in this world and only in a zone the
-    loaded save has no file of. Its pieces are fixtures: cages, locked containers and beds (a bandit camp's Camp Beds, #362). A standing nest is a town for the cage finders (the status town `+0x88` of a character in it, radius 625 x 1.1:
+    loaded save has no file of. Its pieces are fixtures: cages, locked containers, beds (a bandit camp's Camp Beds, #362), seats and training dummies, and its turrets are manned as a town's (`FixtureRegistry.RegisterCampPiece`, `TurretManning`, #4535). A standing nest is a town for the cage finders (the status town `+0x88` of a character in it, radius 625 x 1.1:
     [economy 11.7](economy.md#117-arrest)) and for the fogman worship finder (nest markers skipped). Not modelled: the dedupe of a town's saved pieces (Meitou makes them again, not saving them).
 - **Homeless squads** (area tick `FUN_1408f9240`, every 2 s, per island: the loaded zones joined by their four sides,
   `ZoneManager::_calculateIslands` `FUN_140a0a3f0`, **Verified**): the island's load (sum over its loaded sectors of intact +

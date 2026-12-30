@@ -55,15 +55,9 @@ internal sealed unsafe partial class CharacterRenderer
             var members = groups[g].Live;
 
             // The mask's planes hug its characters, so their depth stays precise.
-            float near = float.MaxValue, far = 0;
             var spheres = new List<(Vector3, float)>();
-            foreach (int i in members)
-            {
-                float distance = Vector3.Distance(eye, _live[i].Centre);
-                (near, far) = (Math.Min(near, distance - _live[i].Radius * 2), Math.Max(far, distance + _live[i].Radius * 2));
-                spheres.Add((_live[i].Centre, _live[i].Radius));
-            }
-            near = Math.Max(0.25f, near);
+            foreach (int i in members) spheres.Add((_live[i].Centre, _live[i].Radius));
+            var (near, far) = HoverOutlineRenderer.Planes(spheres, eye, view);
             var projection = DepthConvention.Perspective(fieldOfView, width / (float)height, near, far);
 
             var target = PassTargets.Of(colourTarget, depthTarget);
