@@ -428,26 +428,26 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// Takes the install's controls.cfg and the config's bindings, then moves those of older saved configs off the keys the game has since given
-    /// to other actions. An action the config explicitly saved is kept, so a later launch does not undo a player's choice.
+    /// Takes the install's controls.cfg and the config's bindings, then moves legacy full-list configs off keys the game has since given to other
+    /// actions. Modern diff-only configs and controls.cfg choices are left untouched.
     /// </summary>
     internal void MigrateBindings()
     {
         var bindings = host.Session.Bindings;
         UseSavedBindings(bindings, host.Install, host.Config, host.Modding.KeyActions);
+        if (!InputBindings.IsLegacyBindingList(host.Config.Bindings)) return;
 
         // Left Control orbits as the middle button does (mouse_rotate, FUN_1403636c0: only code 0x1d); older saved configs had the middle
         // button alone.
-        if (!SavedByPlayer(InputAction.Orbit) && BoundOnlyTo(InputAction.Orbit, Binding.Of(EngineButton.Middle)))
+        if (BoundOnlyTo(InputAction.Orbit, Binding.Of(EngineButton.Middle)))
             bindings.Set(InputAction.Orbit, EngineButton.Middle, EngineKey.LeftControl);
 
         // F12 is the profiler now (as in the viewer); older saved configs took it for the screenshot.
-        if (!SavedByPlayer(InputAction.Screenshot) && BoundOnlyTo(InputAction.Screenshot, Binding.Of(EngineKey.F12)))
+        if (BoundOnlyTo(InputAction.Screenshot, Binding.Of(EngineKey.F12)))
             bindings.Set(InputAction.Screenshot, EngineKey.F8, EngineKey.PrintScreen);
 
         // The profiler and debug menu were briefly on F10 and Insert; configs saved then go back to F12 and F10.
-        if (!SavedByPlayer(InputAction.CycleProfiler) && !SavedByPlayer(InputAction.ToggleDebugMenu)
-                && BoundOnlyTo(InputAction.CycleProfiler, Binding.Of(EngineKey.F10))
+        if (BoundOnlyTo(InputAction.CycleProfiler, Binding.Of(EngineKey.F10))
                 && BoundOnlyTo(InputAction.ToggleDebugMenu, Binding.Of(EngineKey.Insert)))
         {
             bindings.Set(InputAction.CycleProfiler, EngineKey.F12);
@@ -455,11 +455,10 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         }
 
         // F9 is the game's quickload now (F5 quicksave); older saved configs took F9 for the fps counter, which is on Shift+F9 and unbound here.
-        if (!SavedByPlayer(InputAction.ToggleFps) && BoundOnlyTo(InputAction.ToggleFps, Binding.Of(EngineKey.F9)))
-            bindings.Set(InputAction.ToggleFps);
+        if (BoundOnlyTo(InputAction.ToggleFps, Binding.Of(EngineKey.F9))) bindings.Set(InputAction.ToggleFps);
 
         // Tab is the game's change_squad, not the settings (they open from the Esc menu); older saved configs bound Tab to them.
-        if (!SavedByPlayer(InputAction.ToggleSettings) && BoundOnlyTo(InputAction.ToggleSettings, Binding.Of(EngineKey.Tab)))
+        if (BoundOnlyTo(InputAction.ToggleSettings, Binding.Of(EngineKey.Tab)))
             bindings.Set(InputAction.ToggleSettings);
     }
 
@@ -467,14 +466,6 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// Whether an action is bound to that one binding alone.
     /// </summary>
     bool BoundOnlyTo(InputAction action, Binding binding) => host.Session.Bindings.Get(action).SequenceEqual([binding]);
-
-    /// <summary>
-    /// Whether the config explicitly saved <paramref name="action"/>: its file holds only changes, and names the action. The entries of a legacy file
-    /// holding every action are defaults as often as choices, so they are left to the migrations.
-    /// </summary>
-    bool SavedByPlayer(InputAction action) =>
-        !InputBindings.IsLegacyBindingList(host.Config.Bindings)
-        && host.Config.Bindings.Keys.Any(k => string.Equals(k.Trim(), action.ToString(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Makes the player's interface with the config's settings (shared by Vulkan, headless and Metal).
