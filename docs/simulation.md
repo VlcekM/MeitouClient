@@ -2052,6 +2052,8 @@ the window is open.
   its operators walk and arrives by their test (`ProductionSystem.MachineGoal`, `AtInventory`; a storage stowed in a carrier within its items'
   trading reach); the host shows its window once the world opens it, and that window closing, or the inventory beside it, closes it in the
   world (`ProductionWindows.CloseOpenedMachine`).
+- Whether a loot opens the window or takes everything is fixed when it starts (`LootStart.OpensWindow`), so two characters of one seat can walk to
+  two bodies: each opens its window on arrival, which closes the one before (#4495). Closing a window leaves a walk to another one alone.
 - The window opening selects its opener alone and shows its squad, as a click on it (`InventoryPause.Focus`, the player's characters only).
 - The order keeps running while the window is open (the loot's held task; a container's work in place is not `Done` while its opener holds it,
   `ContainerAccess.Holds`, a walk's arrival turning the walk's provenance into the work in place), so `DecisionSystem.Ordered` keeps every job

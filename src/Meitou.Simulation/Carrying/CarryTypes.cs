@@ -204,6 +204,11 @@ public enum LootStart : byte
     /// Meitou: the loot window of this looter is open; the looter stays in the task until it closes (Task_Loot_Order's update, <c>FUN_140354ef0</c>).
     /// </summary>
     WindowHeld = 32,
+    /// <summary>
+    /// Meitou: the looter opens the window at its body instead of taking anything (an <see cref="OpenLootOrder"/>'s loot), for the seat
+    /// <see cref="CharacterCold.LootSeat"/>.
+    /// </summary>
+    OpensWindow = 64,
 }
 
 /// <summary>

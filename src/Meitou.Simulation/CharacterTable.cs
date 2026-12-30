@@ -1814,6 +1814,12 @@ public sealed class CharacterCold
     public Carrying.LootStart LootFlags { get; set; }
 
     /// <summary>
+    /// The seat (<see cref="Player.PlayerSeat.Id"/>) whose window a loot with <see cref="Carrying.LootStart.OpensWindow"/> opens; means nothing
+    /// without the flag. Runtime only; hashed with the flag.
+    /// </summary>
+    internal int LootSeat { get; set; }
+
+    /// <summary>
     /// The character, told to open an inventory window (loot or container), was in combat or had an ally near it in combat when told
     /// (<see cref="Player.InventoryPause"/>): its pause while the window is open ignores combat. Serial phases; not saved; hashed while set.
     /// </summary>
@@ -3904,6 +3910,7 @@ public sealed class CharacterTable
             if (k.ConsentedLift) hasher.Add(0x436F6E4C);
             if (k.Foraging) hasher.Add(0x466F7267);
             if (k.LootFlags != 0) hasher.Add(0x4C6F6F74 ^ (int)k.LootFlags);
+            if ((k.LootFlags & Carrying.LootStart.OpensWindow) != 0) hasher.Add(k.LootSeat);
         }
     }
 
