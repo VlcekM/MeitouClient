@@ -14053,6 +14053,12 @@ msgstr "在NPC城镇拥有房屋，在线期间每个游戏日需支付房屋估
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "在“房产列表”中，你可以按城镇当前售价的{1,num}%将房屋卖回城镇。"
 
+msgid "Fogmen share prisoner poles"
+msgstr "雾人共用囚犯杆"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "雾人可以使用自己派系任意巢穴中的囚犯杆。关闭后，雾人可能会扛着俘虏在巢穴之间来回走动。"
+
 msgid "Hide robot replies from organics"
 msgstr "对有机体隐藏机器人回复"
 

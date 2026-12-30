@@ -13254,6 +13254,12 @@ msgstr "Содержание домов в городах НИП стоит {1,n
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "В разделе «Владения» можно продать дом городу за {1,num}% от его текущей цены в городе."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Общие шесты для пленных у туманников"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Туманники могут использовать шесты для пленных в любом гнезде своей фракции. Иначе они могут бесконечно носить пленника туда и обратно между гнёздами."
+
 msgid "Hide robot replies from organics"
 msgstr "Скрывать реплики роботов для органиков"
 

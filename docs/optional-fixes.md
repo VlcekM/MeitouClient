@@ -3,6 +3,17 @@
 Original behaviour that is faithful but reads as a bug. Each entry gets a setting on the Fixes page that changes it (off keeps the
 original's behaviour), or is to get one.
 
+## Fogmen carrying captives between nests (#4253)
+
+- **Original** (**Observed**, Kenshi 1.0.65 comparison in [#4253](https://github.com/VlcekM/MeitouClient/issues/4253), without mods):
+  Fogmen visiting another Fog Deathyard turn back towards their mission town. Outside the nest they can choose its poles again,
+  repeating the trip until they reach a pole or drop the captive ([goals 112 and 281](game/ai-tasks.md)).
+- **Fix** ("Fogmen share prisoner poles", `World.FogmenPolesFix`, on by default): a Fogman carrying a living captive can use a free
+  pole of its own faction in the current nest even when its mission points elsewhere. Pole positions and reservations stay unchanged.
+  **Verified** in `rebirth.mod` by reading Fog Deathyard's faction and debris building links to Fogmen (`18893-rebirth.mod`) and
+  Prisoner Pole (`18913-small_changes_otto.mod`). **Observed** in a replay of the #4253 save without mods, a visiting Fogman
+  chose a pole in the local nest while its mission still pointed to another nest and locked the captive there.
+
 ## Robot replies for organic talkers (#1468)
 
 - **Original** (**Verified**, rebirth.mod records and a headless probe of the #1468 save): the Skeleton Doctor's `skeleton doc` (64667-rebirth.mod) opens

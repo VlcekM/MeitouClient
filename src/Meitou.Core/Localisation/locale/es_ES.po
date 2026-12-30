@@ -13250,6 +13250,12 @@ msgstr "El mantenimiento de las casas en ciudades de PNJ cuesta el {1,num} % de 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "En Propiedades puedes vender una casa a la ciudad por el {1,num} % del precio que cobra actualmente."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Los neblinos comparten postes de prisionero"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Los neblinos pueden usar los postes de prisionero de cualquier nido de su facción. De lo contrario, pueden llevar a un cautivo de un nido a otro sin parar."
+
 msgid "Hide robot replies from organics"
 msgstr "Ocultar respuestas de robot para orgánicos"
 

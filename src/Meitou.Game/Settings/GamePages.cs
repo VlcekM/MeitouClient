@@ -1383,6 +1383,10 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game, an organic talker whose squad includes a skeleton can say robot repair lines.",
             Toggle: new("Hide robot replies from organics", () => menu.WorldConfig.FixRobotReply,
                 v => menu.SetWorldSwitch(WorldSwitch.RobotReply, v), Remaster: true, OnOff: true)));
+        result.Add(new("Fogmen share prisoner poles",
+            "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests.",
+            Toggle: new("Fogmen share prisoner poles", () => menu.WorldConfig.FixFogmenPoles,
+                v => menu.SetWorldSwitch(WorldSwitch.FogmenPoles, v), Remaster: true, OnOff: true)));
         result.Add(new("Freed prisoners always thank you",
             "A prisoner you free right after talking to them thanks you, and joins you if they offer to. "
             + "In the game they stay silent while their last line is still showing, and stand where they were freed.",

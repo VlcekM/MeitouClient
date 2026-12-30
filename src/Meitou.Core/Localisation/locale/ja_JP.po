@@ -13246,6 +13246,12 @@ msgstr "NPCの街の家には、オンライン中、ゲーム内の1日ごと�
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "「所有・賃貸物件」から、街の現在の販売価格の{1,num}%で家を街に売り戻せます。"
 
+msgid "Fogmen share prisoner poles"
+msgstr "フォグマンが囚人拘束柱を共有する"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "フォグマンは自勢力のどの巣でも囚人拘束柱を使えます。オフにすると、捕虜を担いだまま巣の間を行き来し続けることがあります。"
+
 msgid "Hide robot replies from organics"
 msgstr "生身のキャラクターにロボット用の返答を隠す"
 

@@ -781,6 +781,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool RobotReplyFix { get; set; } = true;
     /// <summary>
+    /// Visiting Fogmen can put captives on their faction's poles in the current nest even when their mission points elsewhere (#4253).
+    /// </summary>
+    public bool FogmenPolesFix { get; set; } = true;
+    /// <summary>
     /// A freed character's thanks (event 13) cuts in over a line of its own still on show (<see cref="Dialogue.DialogueSystem"/>; Fixes settings,
     /// Meitou, #2060); off, the thanks is dropped while that line shows, as the game does, so a prisoner whose join is in its thanks (Cat in the
     /// Tower of the Dust King) stays where it was freed (docs/optional-fixes.md "Freed prisoners talked to just before stay silent").

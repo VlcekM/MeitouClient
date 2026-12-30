@@ -13666,6 +13666,12 @@ msgstr "A manutenção de casas em cidades de NPCs custa {1,num}% do valor de av
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "Em Propriedades, você pode revender uma casa à cidade por {1,num}% do preço que ela cobra atualmente."
 
+msgid "Fogmen share prisoner poles"
+msgstr "Homens da Névoa compartilham postes de prisioneiro"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Os Homens da Névoa podem usar postes de prisioneiro em qualquer ninho da própria facção. Caso contrário, podem ficar levando um prisioneiro de um ninho a outro sem parar."
+
 msgid "Hide robot replies from organics"
 msgstr "Ocultar respostas de robô para orgânicos"
 

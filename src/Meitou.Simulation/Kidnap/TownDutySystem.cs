@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
@@ -2325,10 +2326,18 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// 0; a law enforcer (<see cref="Crime.CrimeSystem.IsPoliceLike"/>) carrying a slave or escapee it has no bounty on 1.4; a body the carrier
     /// regards as friendly (vfunc <c>0x3f0</c> with 1, slot 126: <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, CharacterId, CharacterCold, CharacterId, CharacterCold, bool)"/>,
     /// else <see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
-    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town, except for <see cref="GuardBackHome"/>.
+    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town, except for <see cref="GuardBackHome"/> and the
+    /// optional visiting Fogmen rule (<see cref="VisitingFogman"/>).
     /// </summary>
-    public float CageDesire(World world, int carrier, int body)
+    public float CageDesire(World world, int carrier, int body) => ScoreCaging(world, carrier, body, out _);
+
+    /// <summary>
+    /// Scores the carried body and limits the finder to prisoner poles of wild site <paramref name="poleSite"/> when the Fogmen fix
+    /// allows an otherwise blocked errand. A negative site keeps the regular cage search.
+    /// </summary>
+    internal float ScoreCaging(World world, int carrier, int body, out int poleSite)
     {
+        poleSite = -1;
         var table = world.Characters;
         if (table.Cold(carrier) is not { } c || table.Cold(body) is not { } b) return 0;
 
@@ -2336,7 +2345,12 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (here.IsNone) return OutsideTownDesire;
 
         var mission = OtherMissionTown(world, c.SquadId, here);
-        if (!mission.IsNone && !GuardBackHome(world, carrier, here, mission)) return 0;
+        if (!mission.IsNone && !GuardBackHome(world, carrier, here, mission))
+        {
+            if (b.Medical is { Dead: true } || !VisitingFogman(world, c, here)) return 0;
+
+            poleSite = here.Nest - 1;
+        }
 
         if (b.Fighter is { IsAnimal: true }) return 0;
         if (b.SlaveState != 0 && Crime.CrimeSystem.BountyWith(world, body, c.Faction) < 1
@@ -2349,6 +2363,13 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (friendly) return 0;
         return b.Medical is { Dead: true } ? DeadDesire : AliveDesire;
     }
+
+    /// <summary>
+    /// A Fogman in another nest of its faction can use that nest's poles with the fix on (#4253).
+    /// </summary>
+    bool VisitingFogman(World world, CharacterCold carrier, CampaignTown here) =>
+        world.FogmenPolesFix && here.Nest > 0 && carrier.Faction >= 0 && carrier.Faction == data.FactionIndex("18893-rebirth.mod")
+        && AiSystem.AtFactionTown(data, world, here, carrier.Faction);
 
     /// <summary>
     /// The running package's mission town if it differs from <paramref name="here"/>, otherwise no town
@@ -2401,7 +2422,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <c>FUN_140621230</c>) by <see cref="FixtureRegistry.FindCage"/>'s weights (its squad's home x100), not another squad member's errand's nor
     /// arrest order's (<see cref="Crime.ArrestSystem.CageReserved"/>).
     /// </summary>
-    internal Fixture? Cage(World world, int slot, CharacterCold carrier, Vector3 at)
+    internal Fixture? Cage(World world, int slot, CharacterCold carrier, Vector3 at, int poleSite = -1)
     {
         var town = TownOf(world, slot);
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
@@ -2411,8 +2432,15 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // A carrier's look asks every few ticks. Visit only cages in reach of its towns before checking reservations, and gather the squad's
         // reservations once a search: each cage asking alone walks every errand and arrest of the world.
         HashSet<string>? claimed = null;
-        return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), data,
-            f => (claimed ??= ClaimedCages(world, id, carrier.SquadId)).Contains(f.Id));
+        return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), data, Skip);
+
+        bool Skip(Fixture f)
+        {
+            if (poleSite >= 0 && (f.Wild != poleSite || f.Owner != carrier.Faction || f.RecordId != StockBuildings.PrisonerPole))
+                return true;
+
+            return (claimed ??= ClaimedCages(world, id, carrier.SquadId)).Contains(f.Id);
+        }
     }
 
     /// <summary>
