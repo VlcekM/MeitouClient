@@ -486,7 +486,7 @@ public sealed partial class ProductionSystem
     {
         if (store.Storage is null) return 0;
 
-        var grid = GridWithLoads(world, store, by);
+        var grid = GridWithLoads(store, _claims.Loads(world, store, by));
         int room = 0;
         foreach (var stack in available)
         {
@@ -505,18 +505,19 @@ public sealed partial class ProductionSystem
     bool RoomLeft(World world, Machine store, ItemInstance item, CharacterCold by)
     {
         if (!store.Data.IsStorage && !store.Data.IsFurnace) return InputRoom(store, item.Record) > Claimed(world, store, by, item.Record);
-        if (_claims.Loads(world, store, by).Count == 0) return true;
+        var loads = _claims.Loads(world, store, by);
+        if (loads.Count == 0) return true;
 
-        return Fits(GridWithLoads(world, store, by), item);
+        return Fits(GridWithLoads(store, loads), item);
     }
 
     /// <summary>
-    /// A copy of a storage's grid with the loads others are bringing it put in.
+    /// A copy of a storage's grid with <paramref name="loads"/> put in.
     /// </summary>
-    Inventory GridWithLoads(World world, Machine store, CharacterCold by)
+    static Inventory GridWithLoads(Machine store, IReadOnlyList<ItemInstance> loads)
     {
         var grid = store.Storage!.Copy();
-        foreach (var load in _claims.Loads(world, store, by)) grid.Add(load.Copy());
+        foreach (var load in loads) grid.Add(load.Copy());
 
         return grid;
     }
@@ -937,7 +938,7 @@ public sealed partial class ProductionSystem
         if (!m.IsPutTarget) return false;
         if (m.Data.IsStorage) return m.Storage is not null && m.Data.Accepts(item.Record, item.Type);
 
-        return m.Data.Id != own && Array.Exists(m.Inputs, i => i.Rate > 0 && i.Takes(item.Record));
+        return m.Data.Id != own && m.Craft is not { NextCraft: null } && Array.Exists(m.Inputs, i => i.Rate > 0 && i.Takes(item.Record));
     }
 
     /// <summary>

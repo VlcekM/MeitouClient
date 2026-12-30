@@ -1694,7 +1694,7 @@ public sealed partial class ProductionSystem
         {
             if (job.Type != TaskType.OperateStorage || job.Site is not { } id || id == site.Id) continue;
             if (Site(world, id) is not { Complete: true } target || !InFinderRange(target.Position, site.Position)) continue;
-            if (world.Machines.Find(id) is { } store && AcceptsOutput(store, own, item)) return true;
+            if (world.Machines.Find(target.Id) is { } store && AcceptsOutput(store, own, item)) return true;
         }
 
         return false;
