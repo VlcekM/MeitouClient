@@ -276,6 +276,25 @@ public sealed class HoverOutlineRenderer : IDisposable
             : new Vector4(0, 0, 0, -1);
 
     /// <summary>
+    /// The planes of a mask's projection, close round its <paramref name="spheres"/> seen from <paramref name="eye"/> along
+    /// <paramref name="view"/>: by view depth, as the projection clips. The straight distance is longer the further a sphere is from the middle of
+    /// the picture, so planes set by it cut away what stands at the sides (#4447).
+    /// </summary>
+    internal static (float Near, float Far) Planes(IReadOnlyList<(Vector3 Centre, float Radius)> spheres, Vector3 eye, in Matrix4x4 view)
+    {
+        var forward = -new Vector3(view.M13, view.M23, view.M33);
+        float near = float.MaxValue, far = 0;
+        foreach (var (centre, radius) in spheres)
+        {
+            float depth = Vector3.Dot(centre - eye, forward);
+            (near, far) = (Math.Min(near, depth - radius * 2), Math.Max(far, depth + radius * 2));
+        }
+
+        near = Math.Max(0.25f, near);
+        return (near, Math.Max(far, near + 1));
+    }
+
+    /// <summary>
     /// Replaces overlapping rectangles by their bounding rectangle until none overlap.
     /// </summary>
     static void Join(List<PixelRect> rects, int height)
