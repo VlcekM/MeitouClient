@@ -768,6 +768,19 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Works out again, after commands applied between ticks (a paused game), what the original's panels read live and each tick keeps here: a
+    /// furnace's metal (<see cref="KeepMetal"/>) and a generator's or battery's power figures (<see cref="PanelPower(World, Machine)"/>).
+    /// </summary>
+    internal void RefreshPanels(World world)
+    {
+        foreach (var m in world.Machines.All)
+        {
+            if (m.Data.IsFurnace && m.Storage is { } grid) KeepMetal(world, m, grid);
+            else if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m);
+        }
+    }
+
+    /// <summary>
     /// What a generator's or battery's panel reads live, finished or not and on a frame or not (<c>UseableStuff::getGUIPower</c>
     /// <c>FUN_140307bf0</c>): the rated output, a generator's output now and a battery's capacity now.
     /// </summary>

@@ -83,6 +83,18 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Keeps the metal a furnace's panel shows (<see cref="Machine.Metal"/>) at that of its grid.
+    /// </summary>
+    void KeepMetal(World world, Machine m, Inventory grid)
+    {
+        float metal = FurnaceMetal(grid);
+        if (metal == m.Metal) return;
+
+        m.Metal = metal;
+        world.Machines.Touch();
+    }
+
+    /// <summary>
     /// The metal of a furnace grid (<c>FUN_140299820</c>, the panel's <c>Total Metals:</c>): the sum of <see cref="MetalOf"/> over its items.
     /// </summary>
     public float FurnaceMetal(Inventory grid)
