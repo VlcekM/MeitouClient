@@ -17109,6 +17109,12 @@ msgstr "집계 등급"
 msgid "Man Counter"
 msgstr "카운터 지키기"
 
+msgid "Outline tint"
+msgstr "윤곽선 색칠"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "윤곽선이 그려진 캐릭터, 건물, 물건의 보이는 부분을 윤곽선 색으로 물들인다. 끄면 윤곽선만 남는다."
+
 msgid "Shop guard radius"
 msgstr "상점 경비병의 활동 반경"
 

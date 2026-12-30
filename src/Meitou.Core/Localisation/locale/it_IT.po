@@ -17117,6 +17117,12 @@ msgstr "Conta grado"
 msgid "Man Counter"
 msgstr "Presidia bancone"
 
+msgid "Outline tint"
+msgstr "Tinta del contorno"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Tinge del colore del contorno le parti visibili di personaggi, edifici e oggetti contornati. Disattivato lascia solo il contorno."
+
 msgid "Shop guard radius"
 msgstr "Raggio delle guardie del negozio"
 

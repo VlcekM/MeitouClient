@@ -17117,6 +17117,12 @@ msgstr "Compter la qualité"
 msgid "Man Counter"
 msgstr "Tenir le comptoir"
 
+msgid "Outline tint"
+msgstr "Teinte du contour"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Teinte de la couleur du contour les parties visibles des personnages, bâtiments et objets entourés d'un contour. Désactivé ne garde que le contour."
+
 msgid "Shop guard radius"
 msgstr "Rayon des gardes du magasin"
 
