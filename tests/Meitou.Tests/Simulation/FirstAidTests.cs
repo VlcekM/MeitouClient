@@ -971,10 +971,14 @@ public class FirstAidTests
             var hot = new CharacterHot { Position = at, MaxSpeed = 40, WalkSpeed = 15, Task = (byte)CharacterTask.Idle };
             var id = world.Characters.Spawn(hot, cold, 0);
             if (world.Squads.Find(squad) is { } existing)
+            {
                 existing.Members.Add(id);
+            }
             else
+            {
                 world.Squads.Add(new Squad { Id = squad, TemplateId = "t", Faction = faction, HomeBuilding = homes && faction == city ? home : null,
                         Members = { id } });
+            }
             return id;
         }
 
@@ -1004,7 +1008,8 @@ public class FirstAidTests
             foreach (var g in guards)
             {
                 var c = world.Characters.Cold(g.Slot)!;
-                if ((CharacterTask)world.Characters.Previous[g.Slot].Task != CharacterTask.Treat || c.TreatTarget != prisoner) continue;
+                if ((CharacterTask)world.Characters.Previous[g.Slot].Task != CharacterTask.Treat || c.TreatTarget != prisoner)
+                    continue;
 
                 squads.Add(c.SquadId);
                 treating++;
