@@ -31,7 +31,7 @@ sealed class PlayerUiExtension(Action<string, string> command) : IUiExtension
             "building-public", "building-public-use", "building-trade-access", "building-upgrade", "building-downgrade", "building-put-priority",
             "building-take-priority", "building-rename", "building-shop", "building-shop-stock", "building-sign", "machine-power",
             "machine-battery", "machine-incinerate", "tutorial", "help",
-            Game.Building.PropertyGifts.GiveAction, Game.Building.PropertyGifts.WithdrawAction, Game.Building.PropertyGifts.ClaimAction,
+            Game.Multiplayer.HubWindow.OpenAction, Game.Building.PropertyGifts.GiveAction, Game.Building.PropertyGifts.WithdrawAction, Game.Building.PropertyGifts.ClaimAction,
             Game.Building.PropertyGifts.SellAction, Game.Building.PropertyGifts.UnlistAction, Game.Building.PropertyGifts.BuyListedAction,
             Game.Building.PropertyGifts.RentOutAction,
             Game.Building.HouseLeaseLines.EndAction,

@@ -1475,7 +1475,9 @@ sealed partial class PlayerInterface
             if (HudScale != InterfaceScale) MarkHudScale(controls, layers);
         }
 
+        int hudEnd = controls.Count;
         AddScreens(controls, hud);
+        if (faithfulHud) InsertControls(controls, hudEnd, HubWindow.BannerControls(controls));
         if (layers is not null) AddPopupOverlays(controls, [.. layers[UiOverlayLayer.Popup]]);
 
         if (controls.Count == 0) return controls;
@@ -1595,18 +1597,22 @@ sealed partial class PlayerInterface
     /// Adds the popup mod overlays over the screens just added. The native Meitou HUD paints the windows it skins over every control drawn in list
     /// order, so there they go under the first of those: the press goes to what is drawn on top, a popup over a mod's screen included.
     /// </summary>
-    void AddPopupOverlays(List<UiControl> controls, IReadOnlyList<UiControl> popups)
-    {
-        int at = _nativeSkinnedRanges.Count > 0 ? _nativeSkinnedRanges[0].Start : controls.Count;
-        controls.InsertRange(at, popups);
+    void AddPopupOverlays(List<UiControl> controls, IReadOnlyList<UiControl> popups) =>
+        InsertControls(controls, _nativeSkinnedRanges.Count > 0 ? _nativeSkinnedRanges[0].Start : controls.Count, popups);
 
-        // The screens' starts recorded at or after that place move along.
-        if (_modalControlsStart >= at) _modalControlsStart += popups.Count;
-        if (_messageControlsStart >= at) _messageControlsStart += popups.Count;
+    /// <summary>
+    /// Puts <paramref name="added"/> at <paramref name="at"/> among the arranged controls: the screens' starts recorded at or after that place move
+    /// along.
+    /// </summary>
+    void InsertControls(List<UiControl> controls, int at, IReadOnlyList<UiControl> added)
+    {
+        controls.InsertRange(at, added);
+        if (_modalControlsStart >= at) _modalControlsStart += added.Count;
+        if (_messageControlsStart >= at) _messageControlsStart += added.Count;
         for (int i = 0; i < _nativeSkinnedRanges.Count; i++)
         {
             var (start, end) = _nativeSkinnedRanges[i];
-            if (start >= at) _nativeSkinnedRanges[i] = (start + popups.Count, end + popups.Count);
+            if (start >= at) _nativeSkinnedRanges[i] = (start + added.Count, end + added.Count);
         }
     }
 
@@ -2113,6 +2119,7 @@ sealed partial class PlayerInterface
         else if (action == JobModButtons.Action) OrdersPanel.ModButtons.Press(argument);
         else if (action.StartsWith("building-", StringComparison.Ordinal) || action.StartsWith("machine-", StringComparison.Ordinal))
             BuildingSelection.BuildingAction(action, argument);
+        else if (action == Multiplayer.HubWindow.OpenAction) HubWindow.Open();
         else if (action == "tutorial") TutorialWindow.TutorialAction(argument);
         else if (action == "job-remove") OrdersPanel.RemoveJob(argument);
         else if (action == "job-reach") OrdersPanel.CycleJobReach(argument);
