@@ -32,6 +32,8 @@ sealed class TownOverrides(GameDatabase db)
     /// </summary>
     public TownData? Choose(TownSite site, IWorldStates states)
     {
+        if (site.Record.Removed) return null;
+
         string? inPlace = site.Replacement?.Id;
         TownData? best = null;
         int weight = 0;

@@ -11,6 +11,7 @@ using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Publishing;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Population;
@@ -821,19 +822,19 @@ public sealed class PopulationData
     /// a site's town was replaced. The parallel phases may ask: two threads at worst make it twice.
     /// </summary>
     internal TownSiteIndex TownIndex =>
-        IndexOf(ref _townIndex, static type => type is not (TownType.NestMarker or TownType.Null));
+        IndexOf(ref _townIndex, static town => town.Type is not (TownType.NestMarker or TownType.Null));
 
     /// <summary>
     /// <see cref="TownIndex"/> over the placed towns that are no nest, the null ones among them: the towns a building may belong to
     /// (<see cref="Construction.TownLookup.NearestKey"/>).
     /// </summary>
     internal TownSiteIndex NonNestIndex =>
-        IndexOf(ref _nonNestIndex, static type => type is not (TownType.Nest or TownType.NestMarker));
+        IndexOf(ref _nonNestIndex, static town => town.Type is not (TownType.Nest or TownType.NestMarker) && !town.Removed);
 
     /// <summary>
     /// The index kept in <paramref name="kept"/>, made again when a site's town was replaced since.
     /// </summary>
-    TownSiteIndex IndexOf(ref TownSiteIndex? kept, Predicate<TownType> counts)
+    TownSiteIndex IndexOf(ref TownSiteIndex? kept, Predicate<TownData> counts)
     {
         var made = kept;
         if (made is not null && made.Version == _siteFactionsVersion) return made;
@@ -1091,17 +1092,59 @@ public sealed class PopulationData
 
     /// <summary>
     /// Takes a town of the level editor off the map: its place in the list stays, as a town without a name, a faction, a radius or residents, which
-    /// everything that looks for towns passes over (<see cref="TownType.Null"/>). Its index, -1 when no town has the instance id.
+    /// everything that looks for towns passes over (<see cref="TownData.Removed"/>). Its index, -1 when no town has the instance id.
     /// </summary>
     internal int RemoveTown(string instance)
     {
         int index = SiteNamed(instance);
-        if (index < 0) return -1;
-
-        var gone = Sites[index];
-        var nothing = new TownData { Id = gone.Record.Id, Name = "", Type = TownType.Null };
-        SetSite(new TownSite(index, nothing, gone.Position, gone.Zone) { Buildings = gone.Buildings });
+        if (index >= 0) SetSite(Removed(Sites[index]));
         return index;
+    }
+
+    /// <summary>
+    /// The place <paramref name="gone"/> leaves in the list.
+    /// </summary>
+    static TownSite Removed(TownSite gone)
+    {
+        var nothing = new TownData { Id = gone.Record.Id, Name = "", Type = TownType.Null, Removed = true };
+        return new TownSite(gone.Index, nothing, gone.Position, gone.Zone) { Buildings = gone.Buildings };
+    }
+
+    /// <summary>
+    /// Stands the town at <paramref name="index"/> where the server's level editor left it (<paramref name="view"/>: moved, taken off the map, or
+    /// new after all others), for a client, whose own list is its boot's. Another TOWN than the one known there (the server loaded another save) is
+    /// <paramref name="boot"/>'s when that has it at the index, with its buildings, else a new one. Whether that changed anything.
+    /// </summary>
+    internal bool FollowSite(int index, SiteView view, IReadOnlyList<TownSite> boot)
+    {
+        var known = index < Sites.Count ? Sites[index] : null;
+        if (view.Id.Length == 0)
+        {
+            if (known is null || known.Record.Removed) return false;
+
+            SetSite(Removed(known));
+            return true;
+        }
+
+        var zone = WorldLayout.ZoneOf(view.Position.X, view.Position.Z);
+        if (known is { Record.Removed: false } && known.Record.Id == view.Id)
+        {
+            if (Vector3.DistanceSquared(known.Position, view.Position) < 1) return false;
+
+            SetSite(known with { Position = view.Position, Zone = zone });
+            return true;
+        }
+
+        if (index < boot.Count && boot[index].Record.Id == view.Id)
+        {
+            SetSite(boot[index].Separate() with { Position = view.Position, Zone = zone });
+            return true;
+        }
+
+        if (index > Sites.Count || Db.Find(view.Id) is not { Type: FcsRecordType.Town } record) return false;
+
+        SetSite(new TownSite(index, TownData.From(record), view.Position, zone));
+        return true;
     }
 
     /// <summary>

@@ -1878,7 +1878,7 @@ public sealed partial class PopulationSystem
         float best = float.MaxValue;
         foreach (var s in data.Sites)
         {
-            if (s.Town.Type == TownType.NestMarker) continue;
+            if (s.Town.Type == TownType.NestMarker || s.Town.Removed) continue;
             float d = Vector2.DistanceSquared(p, new Vector2(s.Position.X, s.Position.Z));
             if (d < best) (nearest, best) = (s, d);
         }
