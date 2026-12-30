@@ -93,7 +93,14 @@ sealed class GameLog : TextWriter
                 if (!_disposed) Monitor.Wait(_gate, FlushGapMs);
                 if (_disposed) return;
 
-                handle = _file.SafeFileHandle;   // the writes are already with the OS (AutoFlush): writers need not wait for the disk
+                try
+                {
+                    handle = _file.SafeFileHandle;   // the writes are already with the OS (AutoFlush): writers need not wait for the disk
+                }
+                catch (IOException)
+                {
+                    continue;   // it writes what a full disk refused (Put) again
+                }
             }
             try
             {
@@ -219,52 +226,40 @@ sealed class GameLog : TextWriter
     }
 
     /// <inheritdoc/>
-    public override void Write(char value)
-    {
-        lock (_gate)
-        {
-            if (_disposed) return;
-            _writer.Write(value);
-            Trim(value == '\n');
-        }
-    }
+    public override void Write(char value) => Put([value], newLine: false);
 
     /// <inheritdoc/>
-    public override void Write(string? value)
-    {
-        lock (_gate)
-        {
-            if (_disposed) return;
-            _writer.Write(value is null ? null : UserName.Hide(value));
-            Trim(value is { Length: > 0 } && value[^1] == '\n');
-        }
-    }
+    public override void Write(string? value) => Put(value is null ? null : UserName.Hide(value), newLine: false);
 
     /// <inheritdoc/>
     public override void Write(char[] buffer, int index, int count)
     {
-        if (UserName.Shortest is > 0 and var shortest && count >= shortest)
-        {
-            Write(new string(buffer, index, count));
-            return;
-        }
-
-        lock (_gate)
-        {
-            if (_disposed) return;
-            _writer.Write(buffer, index, count);
-            Trim(count > 0 && buffer[index + count - 1] == '\n');
-        }
+        if (UserName.Shortest is > 0 and var shortest && count >= shortest) Write(new string(buffer, index, count));
+        else Put(buffer.AsSpan(index, count), newLine: false);
     }
 
     /// <inheritdoc/>
-    public override void WriteLine(string? value)
+    public override void WriteLine(string? value) => Put(value is null ? null : UserName.Hide(value), newLine: true);
+
+    /// <summary>
+    /// Writes <paramref name="text"/> to the file, with a line end after it when <paramref name="newLine"/>. A failed write (a full disk) drops the
+    /// text rather than end the game, whose every logged line comes through here.
+    /// </summary>
+    void Put(ReadOnlySpan<char> text, bool newLine)
     {
         lock (_gate)
         {
             if (_disposed) return;
-            _writer.WriteLine(value is null ? null : UserName.Hide(value));
-            Trim(true);
+
+            try
+            {
+                if (newLine) _writer.WriteLine(text);
+                else _writer.Write(text);
+                Trim(newLine || text is [.., '\n']);
+            }
+            catch (IOException)
+            {
+            }
         }
     }
 
@@ -318,6 +313,24 @@ sealed class GameLog : TextWriter
         }
     }
 
+    /// <summary>
+    /// Puts what is written on the disk and closes the file; on a full disk what does not fit is dropped (<see cref="Put"/>).
+    /// </summary>
+    void CloseFile()
+    {
+        try
+        {
+            using (_writer)
+            {
+                _writer.Flush();
+                _file.Flush(flushToDisk: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
@@ -329,9 +342,7 @@ sealed class GameLog : TextWriter
                 if (closing)
                 {
                     _disposed = true;
-                    _writer.Flush();
-                    _file.Flush(flushToDisk: true);
-                    _writer.Dispose();
+                    CloseFile();
                     _lineEnded.Set();
                     Monitor.PulseAll(_gate);
                 }

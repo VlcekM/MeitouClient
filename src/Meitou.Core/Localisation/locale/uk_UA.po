@@ -7492,6 +7492,9 @@ msgstr "Дні"
 msgid "Only the server's host can do this."
 msgstr "Це може зробити лише господар сервера."
 
+msgid "This tool works only in singleplayer."
+msgstr "Цей інструмент працює лише в одиночній грі."
+
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "Клани доступні, лише поки кожен гравець має власну фракцію."
 

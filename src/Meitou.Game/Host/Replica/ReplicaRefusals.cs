@@ -12,4 +12,9 @@ static class ReplicaRefusals
     /// The notice shown when a host-only feature is asked for.
     /// </summary>
     public static string HostOnly() => Loc.Tr("Only the server's host can do this.");
+
+    /// <summary>
+    /// The notice shown when a tool is asked for that no client of a server has, its host among them: it works on level data a client does not hold.
+    /// </summary>
+    public static string SingleplayerOnly() => Loc.Tr("This tool works only in singleplayer.");
 }

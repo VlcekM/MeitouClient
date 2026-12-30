@@ -7511,6 +7511,9 @@ msgstr "Jours"
 msgid "Only the server's host can do this."
 msgstr "Seul l'hôte du serveur peut faire cela."
 
+msgid "This tool works only in singleplayer."
+msgstr "Cet outil ne fonctionne qu'en solo."
+
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "Les clans ne sont disponibles que lorsque chaque joueur a sa propre faction."
 

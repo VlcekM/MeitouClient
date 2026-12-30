@@ -262,7 +262,7 @@ public static class PlacementRules
 
         foreach (var town in towns)
         {
-            if (town.Town.Type == TownType.NestMarker) continue;
+            if (town.Town.Type == TownType.NestMarker || town.Town.Removed) continue;
 
             float distance = Vector2.DistanceSquared(at, town.Position);
             if (town.ClanOutpost)
