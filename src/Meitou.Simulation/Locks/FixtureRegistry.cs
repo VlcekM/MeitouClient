@@ -1314,27 +1314,32 @@ public sealed partial class FixtureRegistry
         int dummy = 0;
         foreach (var piece in b.Furniture)
         {
-            if (piece.Kind != HomeSpotKind.Training || piece.Record is not { } dummyRecord) continue;
+            if (piece.Kind != HomeSpotKind.Training || piece.Record is null) continue;
             if (!layoutObjects && piece.Piece is not null)
             {
                 dummy++;
                 continue;
             }
 
-            list.Add(new Fixture
-            {
-                Id = DummyId(b.Key, dummy++),
-                Building = b.Key,
-                Kind = FixtureKind.Training,
-                Site = site,
-                Owner = owner,
-                Position = piece.Position,
-                Yaw = piece.Yaw,
-                RecordId = dummyRecord,
-                HostRecordId = b.BuildingId,
-            });
+            list.Add(DummyOf(b.Key, dummy++, piece, site, owner, host: b.BuildingId));
         }
     }
+
+    /// <summary>
+    /// The fixture of the <paramref name="index"/>th training dummy of <paramref name="building"/>, a building of record <paramref name="host"/>.
+    /// </summary>
+    static Fixture DummyOf(string building, int index, HomeSpot dummy, int site, int owner, string host) => new()
+    {
+        Id = DummyId(building, index),
+        Building = building,
+        Kind = FixtureKind.Training,
+        Site = site,
+        Owner = owner,
+        Position = dummy.Position,
+        Yaw = dummy.Yaw,
+        RecordId = dummy.Record!,
+        HostRecordId = host,
+    };
 
     /// <summary>
     /// Indexes the building's fixtures and drops the lists derived from them (<see cref="DropDerivedLists"/>).
@@ -1533,7 +1538,8 @@ public sealed partial class FixtureRegistry
     static FixtureFloor? FloorOf(Construction.BuildSite site) => site.Parent is { } parent ? new FixtureFloor(parent, site.Floor) : null;
 
     /// <summary>
-    /// Registers a camp building's cage, lock or bed (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit camp's bedroll, #362),
+    /// Registers a camp building's cage, lock, bed, training dummy or seat (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit
+    /// camp's bedroll, #362),
     /// owned by the camp's faction: a nest's is marked (<see cref="Fixture.Nest"/>) and has its <paramref name="wild"/> site, a town's has the town's
     /// <paramref name="site"/>. Then binds the held characters whose <see cref="CharacterCold.InWhat"/> names it. A piece with none is left out.
     /// </summary>
@@ -1554,14 +1560,17 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Registers the cage, lock and bed of one camp building; it binds nobody.
+    /// Registers the cage, lock, bed, training dummy or seat of one camp building; it binds nobody.
     /// </summary>
     void RegisterCampPiece(World world, PopulationData data, NestPiece piece, int owner, int site, int wild)
     {
         if (_byBuilding.ContainsKey(piece.Id) || data.Db.Find(piece.Record) is not { } record) return;
         var kind = Lockable(data.Db, record);
         var bed = BedDataOf(data.Db, record);
-        if (kind is null && bed is null) return;
+        var furniture = TownBuildings.FurnitureSpot(data.Db, record, piece.Position, TownBuildings.YawOf(piece.Rotation));
+        bool seat = furniture is { } sat && IsRegisterableSeat(sat);
+        bool dummy = furniture is { Kind: HomeSpotKind.Training };
+        if (kind is null && bed is null && !seat && !dummy) return;
         var list = new List<Fixture>();
         if (kind is { } k)
         {
@@ -1572,6 +1581,8 @@ public sealed partial class FixtureRegistry
         }
 
         if (bed is { } b) list.Add(BedOf(data.Db, piece.Id, record, site, owner, piece.Position, piece.Rotation, b, floor: null));
+        if (dummy) list.Add(DummyOf(piece.Id, 0, furniture!.Value, site, owner, host: record.StringId));
+        if (seat) RegisterSeat(piece.Id, 0, furniture!.Value, site, owner);
         foreach (var f in list)
         {
             f.Nest = site < 0;

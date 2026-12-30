@@ -71,10 +71,11 @@ sealed class TurretManning
         if (instance is null || TurretGuns is not { } catalog) return null;
         var site = world.Buildings.Find(instance);
         var town = site is null ? FindTownTurret(instance) : null;
-        if ((site?.Record ?? town?.Building.BuildingId) is not { } record || catalog.Get(record) is not { } gun) return null;
+        var camp = site is null && town is null ? world.NestBuildings.Find(instance)?.Piece : null;
+        if ((site?.Record ?? town?.Building.BuildingId ?? camp?.Record) is not { } record || catalog.Get(record) is not { } gun) return null;
 
         var g = gun.Gun;
-        var at = site?.Position ?? town!.Value.Building.Position;
+        var at = site?.Position ?? town?.Building.Position ?? camp!.Position;
         float ground = world.Walkability.TerrainHeight(at.X, at.Z);
         if (!_turrets.TryGetValue(instance, out var t))
         {
@@ -239,11 +240,24 @@ sealed class TurretManning
         if (world.Characters.Next[i].Task != (byte)CharacterTask.Operate || !cold.Operating || cold.OperateSite is not { } id) return null;
         if (Production.ProductionSystem.IsTownWork(id))
         {
-            var town = FindTownTurret(id[Production.ProductionSystem.TownWorkPrefix.Length..]);
-            return town is { } found && found.Building.Turret is { } post ? TownPost(world, found.Site, found.Building, post) : null;
+            string key = id[Production.ProductionSystem.TownWorkPrefix.Length..];
+            if (FindTownTurret(key) is not { } found) return CampPost(world, catalog, key);
+
+            return found.Building.Turret is { } post ? TownPost(world, found.Site, found.Building, post) : null;
         }
 
         return OwnPost(world, catalog, id);
+    }
+
+    /// <summary>
+    /// The post of a camp's turret (<see cref="NestBuildings"/>), keyed by its piece: efficiency 1 and no research multiplier, as a town's
+    /// (<see cref="TownPost"/>); null for a piece that no longer stands or has no gun.
+    /// </summary>
+    static Post? CampPost(World world, TurretCatalog catalog, string key)
+    {
+        if (world.NestBuildings.Find(key)?.Piece is not { } piece || catalog.Get(piece.Record) is null) return null;
+
+        return new Post(key, piece.Record, piece.Position, TownBuildings.YawOf(piece.Rotation), TownBuildings.UnitOf(piece.Rotation), 1, 1);
     }
 
     /// <summary>
@@ -422,7 +436,7 @@ sealed class TurretManning
 
     /// <summary>
     /// Sets the turret character <paramref name="i"/> (<paramref name="cold"/>) mans this tick (its <see cref="CharacterCold.Gunning"/>), creating
-    /// the turret's state on its first manning.
+    /// the turret's state on its first manning, and again when another turret building stands under its key (a camp laid out anew, a replaced town).
     /// </summary>
     void FindGunner(World world, CharacterTable table, int i, CharacterCold cold)
     {
@@ -433,7 +447,7 @@ sealed class TurretManning
             cold.TurretHand = null;
         if (!table.Next[i].Alive || Manning(world, i, cold) is not { } post) return;
 
-        if (!_turrets.TryGetValue(post.Key, out var t))
+        if (!_turrets.TryGetValue(post.Key, out var t) || t.Gun.BuildingId != post.BuildingId)
         {
             var catalog = TurretGuns!;
             if (catalog.Get(post.BuildingId) is not { } gun) return;

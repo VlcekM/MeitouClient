@@ -156,11 +156,12 @@ public sealed partial class ProductionSystem
         && !world.Fixtures.IsDestroyed(found.House) && !world.Fixtures.IsEmptied(found.House.Key);
 
     /// <summary>
-    /// Whether <paramref name="key"/> names a standing camp building (a nest's campfire or other operable machine, <see cref="NestBuildings"/>)
-    /// that a player's order works at.
+    /// Whether <paramref name="key"/> names a standing camp building (a nest's campfire or other operable machine, or a turret,
+    /// <see cref="NestBuildings"/>) that a player's order works at.
     /// </summary>
     bool IsUsedCamp(World world, string key) =>
-        world.NestBuildings.Find(key) is { } camp && Data(camp.Piece.Record) is { OperableInTown: true };
+        world.NestBuildings.Find(key) is { } camp
+        && Data(camp.Piece.Record) is { OperableInTown: true } or { Function: ObjectRanges.TurretFunction };
 
     /// <summary>
     /// The complete site of the machine the loot order (26) names (<see cref="MachineSite"/>), a town's made on the first order
@@ -174,7 +175,7 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The machines the player characters' jobs name in the registered towns (a loaded job at a bench, which no registration makes,
-    /// <see cref="IsTownMachine"/>), made as the order that gave the job made them. Serial.
+    /// <see cref="IsTownMachine"/>) and the standing camps, made as the order that gave the job made them. Serial.
     /// </summary>
     void JobMachines(World world)
     {
@@ -183,7 +184,8 @@ public sealed partial class ProductionSystem
         {
             foreach (var job in table.Cold(i)?.Jobs ?? [])
             {
-                if (job.Site is { } id && IsTownWork(id) && TownSiteOf(id) is { } town && world.Fixtures.IsRegistered(town))
+                if (job.Site is not { } id || !IsTownWork(id)) continue;
+                if (TownSiteOf(id) is { } town ? world.Fixtures.IsRegistered(town) : world.NestBuildings.Find(WorkplaceKey(id)) is not null)
                     TownMachineSite(world, id);
             }
         }
@@ -448,9 +450,9 @@ public sealed partial class ProductionSystem
     {
         if (_towns is not { } data || TownBuildingIndex() is null) return;
 
+        bool registered = _piecesChecked.Camps != world.NestBuildings.Revision;
         DropGonePieces(world, data);
         DropRebuilt(world);
-        bool registered = false;
         foreach (var site in data.Sites)
         {
             if (!world.Fixtures.IsRegistered(site.Index) || !_townSitesMade.Add(site.Index)) continue;
@@ -491,13 +493,12 @@ public sealed partial class ProductionSystem
         if (seen == _piecesChecked) return;
         _piecesChecked = seen;
 
+        bool dropped = DropGoneDummies(world);
         List<string>? gone = null;
         foreach (var (id, site) in _townWorkSites)
             if (IsPieceGone(world, id, site)) (gone ??= []).Add(id);
-        if (gone is null) return;
-
-        foreach (string id in gone) DropPiece(world, id);
-        world.Machines.Touch();
+        foreach (string id in gone ?? []) DropPiece(world, id);
+        if (dropped || gone is not null) world.Machines.Touch();
     }
 
     /// <summary>

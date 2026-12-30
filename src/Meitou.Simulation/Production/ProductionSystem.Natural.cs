@@ -356,7 +356,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A town training dummy (<see cref="Locks.FixtureKind.Training"/>, docs/simulation.md "Production"): like a rock, no BuildSite of the registry,
     /// so it is neither drawn, saved nor built again; a complete site of the town building's owner, made from the fixture once its town has
-    /// registered. Its machine lives in World.Machines and is not saved.
+    /// registered or its camp stands, dropped with it (<see cref="DropGoneDummies"/>). Its machine lives in World.Machines and is not saved.
     /// </summary>
     BuildSite? TownDummy(World world, string id)
     {
@@ -378,6 +378,28 @@ public sealed partial class ProductionSystem
         });
         SiteSourcesChanged();
         return site;
+    }
+
+    /// <summary>
+    /// Drops the sites and machines of the training dummies that stand no more, or that another record or place has the id of (a camp's piece sold
+    /// with its home, a camp or a town laid out anew); true when there was one. Serial.
+    /// </summary>
+    bool DropGoneDummies(World world)
+    {
+        bool dropped = false;
+        foreach (var (id, site) in _dummySites)
+        {
+            if (world.Fixtures.Find(id) is { Kind: Locks.FixtureKind.Training } f && f.RecordId == site.Record && f.Position == site.Position)
+                continue;
+
+            _dummySites.TryRemove(id, out _);
+            SiteSourcesChanged();
+            world.Machines.Remove(id);
+            world.Furniture.Forget(id);
+            dropped = true;
+        }
+
+        return dropped;
     }
 
     /// <summary>
