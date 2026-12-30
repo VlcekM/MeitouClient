@@ -36,6 +36,16 @@ public sealed class SavedPieces
     readonly HashSet<SavedPiece> _taken = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// Saved nest buildings by the container and serial of their town handle, as in PopulationSystem.NestSiteOf.
+    /// </summary>
+    readonly Dictionary<(int C, int Cs), List<SavedPiece>> _nestPieces = [];
+
+    /// <summary>
+    /// The buildings saved with this nest, including occupied prisoner poles.
+    /// </summary>
+    internal IReadOnlyList<SavedPiece> OfNest(Hand nest) => _nestPieces.GetValueOrDefault((nest.C, nest.Cs)) ?? [];
+
+    /// <summary>
     /// Indexes every entry of the save's building lists that names a record.
     /// </summary>
     public SavedPieces(SaveGame save)
@@ -89,7 +99,17 @@ public sealed class SavedPieces
     {
         var state = instance.States.Select(id => states.GetValueOrDefault(id)).FirstOrDefault(r => r is not null);
         if (!_byRecord.TryGetValue(instance.Target, out var list)) _byRecord[instance.Target] = list = [];
-        list.Add(new SavedPiece(zone, instance, state, fresh));
+        var piece = new SavedPiece(zone, instance, state, fresh);
+        list.Add(piece);
+
+        if (fresh || state is null) return;
+
+        var town = Hand.Read(state, "town");
+        if (town.Type != (int)FcsRecordType.Nest) return;
+
+        var key = (town.C, town.Cs);
+        if (!_nestPieces.TryGetValue(key, out var pieces)) _nestPieces[key] = pieces = [];
+        pieces.Add(piece);
     }
 }
 

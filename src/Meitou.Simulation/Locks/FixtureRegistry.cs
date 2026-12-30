@@ -95,6 +95,11 @@ public sealed partial class FixtureRegistry
     readonly HashSet<string> _initialApplied = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The locks of the saved cages (<see cref="NestPiece.FromSave"/>) whose nest is out of the world, as they were left.
+    /// </summary>
+    readonly Dictionary<string, LockState> _leftCages = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The Open to public flag of the player's town buildings (the original's Building+0xc8, saved as <c>is public day</c>): set by the panel or
     /// read from a save.
     /// </summary>
@@ -1550,6 +1555,25 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// A nest can keep an occupied pole in the zone building list. Its prisoner names the zone key and the placement has ground-relative Y.
+    /// </summary>
+    internal void AddSavedCages(World world, PopulationData data, NestLayout layout, Data.Save.Hand nest)
+    {
+        if (SavedPieces is null) return;
+
+        foreach (var piece in SavedPieces.OfNest(nest))
+        {
+            var item = piece.Instance;
+            if (data.Db.Find(item.Target) is not { } record || Lockable(data.Db, record) != FixtureKind.Cage) continue;
+
+            string id = BuildingKey.Of(piece.Zone.Coordinate, item.Id);
+            var at = item.Position;
+            at.Y = world.Walkability.TerrainHeight(at.X, at.Z);
+            NestFurniture.RestoreCage(layout, new NestPiece(id, item.Target, at, item.Rotation) { FromSave = true });
+        }
+    }
+
+    /// <summary>
     /// Registers all <paramref name="pieces"/> of a camp (<see cref="RegisterNestBuilding"/>), then binds the held characters: a prisoner is looked
     /// for by its place among all its nest's cages (<see cref="CampCageAt"/>).
     /// </summary>
@@ -1589,7 +1613,24 @@ public sealed partial class FixtureRegistry
             f.Wild = wild;
             f.OnHome = piece.OnHome;
         }
+
+        if (piece.FromSave) RestoreCage(piece.Id, list);
         IndexBuilding(piece.Id, list);
+    }
+
+    /// <summary>
+    /// A saved cage takes its lock from the loaded save the first time its nest stands, and after that as it was when the nest last left the world.
+    /// </summary>
+    void RestoreCage(string cage, List<Fixture> list)
+    {
+        if (_leftCages.Remove(cage, out var left))
+        {
+            foreach (var f in list) f.Lock?.Take(left);
+        }
+        else if (Saved?.GetValueOrDefault(cage) is { } state)
+        {
+            Restore(StateKeys.Of(state), cage, list, level: false);
+        }
     }
 
     /// <summary>
@@ -1644,6 +1685,7 @@ public sealed partial class FixtureRegistry
             {
                 LetGoSuspended(world, f);
                 if (!f.Occupant.IsNone) Release(world, f.Occupant);
+                if (piece.FromSave && f.Lock is { } left) _leftCages[piece.Id] = left;
             }
             Unregister(world, piece.Id);
         }
@@ -4315,6 +4357,17 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Writes the lock of a cage or container that is a building of its own (the keys of <see cref="ReadLock"/> without a suffix).
+    /// </summary>
+    static void WriteLock(FcsRecord state, LockState l)
+    {
+        state.Ints["lock lvl"] = l.Level;
+        state.Bools["locked"] = l.EffectivelyLocked;
+        state.Bools["broken"] = l.Broken;
+        state.Floats["hardness"] = l.Hardness;
+    }
+
+    /// <summary>
     /// Whether any container of a registered building holds items (what <see cref="WriteBuilding"/> would store as container text).
     /// </summary>
     public bool HasContents(string buildingInstance) =>
@@ -4372,10 +4425,7 @@ public sealed partial class FixtureRegistry
             }
             else if (f.Id == buildingInstance)
             {
-                state.Ints["lock lvl"] = l.Level;
-                state.Bools["locked"] = l.EffectivelyLocked;
-                state.Bools["broken"] = l.Broken;
-                state.Floats["hardness"] = l.Hardness;
+                WriteLock(state, l);
                 if (f.Rack)
                 {
                     if (!f.WantsLock) state.Bools["wants lock"] = false;
@@ -4390,6 +4440,15 @@ public sealed partial class FixtureRegistry
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Writes the locks of the saved cages whose nest is out of the world into their saved states: they are not among the registered buildings.
+    /// </summary>
+    internal void WriteLeftCages(IReadOnlyDictionary<string, FcsRecord> states)
+    {
+        foreach (var (cage, left) in _leftCages)
+            if (states.TryGetValue(cage, out var state)) WriteLock(state, left);
     }
 
     /// <summary>

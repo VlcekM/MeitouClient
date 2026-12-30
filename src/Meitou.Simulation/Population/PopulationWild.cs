@@ -1545,8 +1545,13 @@ public sealed partial class PopulationSystem
         }
 
         if (!b.TopUp) SpawnKeptWild(world, b.Site, state);
-        if (b.Layout is { IsEmpty: false } layout)
+        if (b.Layout is { } layout)
         {
+            if (site.SaveInstance is not null && site.Spots[0] == b.Centre && NestSaveId(site.Index, out var saved))
+                world.Fixtures.AddSavedCages(world, _data, layout, saved.Handle);
+
+            if (layout.IsEmpty) return true;
+
             bool fresh = !world.SavedZones.Contains(WorldLayout.ZoneOf(b.Centre.X, b.Centre.Y));
             StandCamp(world, site.Index, layout, site.Faction, b.Centre, site.Nest!.Id, -1, fresh);
         }

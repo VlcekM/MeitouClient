@@ -326,6 +326,7 @@ public static partial class SaveCapture
         ZoneSave.WriteVisited(game, world, data, options.Levels);
         var buildings = HeldSave.BuildingStates(game);
         WriteLocks(game, world, buildings, options.Levels);
+        world.Fixtures.WriteLeftCages(buildings);
         world.Fixtures.WriteResets(buildings);
         world.Fixtures.WriteEndedRebuilds(data, buildings);
         world.Fixtures.WriteResidents(data, buildings);
