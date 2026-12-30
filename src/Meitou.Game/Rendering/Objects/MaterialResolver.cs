@@ -349,10 +349,19 @@ public sealed class MaterialResolver
     }
 
     /// <summary>
-    /// What makes two candidates the same look: their maps (case-insensitive) and where the alpha comes from.
+    /// What makes two candidates the same look: everything but the record they came from, the maps' names case-insensitive. Two records can name
+    /// the same maps and lay them out differently (a foliage rock's and a map feature's, <see cref="SurfaceMaterial.Triplanar"/>), so the maps
+    /// alone would drop the placed record's own look (#4499).
     /// </summary>
-    static (string?, string?, string?, AlphaSource, string?) Identity(SurfaceMaterial m) =>
-        (m.Diffuse?.ToLowerInvariant(), m.Normal?.ToLowerInvariant(), m.Diffuse2?.ToLowerInvariant(), m.Alpha, m.Opacity?.ToLowerInvariant());
+    static SurfaceMaterial Identity(SurfaceMaterial m) => m with
+    {
+        Description = "",
+        Diffuse = m.Diffuse?.ToLowerInvariant(),
+        Normal = m.Normal?.ToLowerInvariant(),
+        Diffuse2 = m.Diffuse2?.ToLowerInvariant(),
+        Normal2 = m.Normal2?.ToLowerInvariant(),
+        Opacity = m.Opacity?.ToLowerInvariant(),
+    };
 
     /// <summary>
     /// The materials a record gives for the mesh named in its <paramref name="field"/>: by record type (foliage, map features, birds, hair, races,
