@@ -3318,7 +3318,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         // Until the first point is drawn, and once the move to this one is over (arrived, given up or stopped: Task_Patrol's update draws the next
-        // when its mover is idle, reached or failed, FUN_1405c6b30 mode 1), it stands for the population's patrol step to draw again.
+        // when its mover is idle, reached or failed, FUN_1405c6b30 mode 1), it stands until the population draws again, the next tick
+        // (PopulationSystem.PatrolWaiting).
         if (mind.Squad.PatrolPoint is not { } point || PatrolMoveOver(table.Next[slot], point))
         {
             Become(world, slot, CharacterTask.Idle);

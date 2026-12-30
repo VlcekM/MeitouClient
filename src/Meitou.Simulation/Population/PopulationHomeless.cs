@@ -76,8 +76,8 @@ public sealed partial class PopulationSystem
     /// The distance from a loaded patrol's point (a sector point or a town's, <see cref="OutsideTown"/>) at which the next is drawn. The original
     /// sends the character to that exact point and draws the next once the move has ended (<c>CharMovement::setPatrolInput</c> mode 3,
     /// <c>FUN_1405c6b30</c> mode 1: Verified); the leader walks there exactly (Ai.AiSystem's patrol act-out), and this step draws the next within
-    /// this distance (with the step's 2 s cadence, the engine's reading of an arrival) or once the leader's move is over short of the point
-    /// (<see cref="AiSystem.PatrolMoveOver"/>). The 500 of <c>FUN_1407ee790</c> is the off-screen rule only
+    /// this distance (looked at every 2 s, the engine's reading of an arrival) or at once when the leader's move is over
+    /// (<see cref="PatrolWaiting"/>, <see cref="AiSystem.PatrolMoveOver"/>). The 500 of <c>FUN_1407ee790</c> is the off-screen rule only
     /// (<see cref="Ai.PlatoonJobs.PatrolArrive"/>).
     /// </summary>
     const float PointArrive = 100;
@@ -95,6 +95,7 @@ public sealed partial class PopulationSystem
     {
         var table = world.Characters;
         _patrolSeen.Clear();
+        _patrolWaited.Clear();
         _sectorSeen.Clear();
         _refiles.Clear();
         _patrolStanding.Clear();
@@ -142,6 +143,27 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Draws the next point at once for each patrol whose leader stands waiting for one, between the passes of <see cref="PatrolHomeless"/>: a leader
+    /// that has just begun its patrol, or whose move is over (<c>Task_Patrol</c>'s start and update order the next move themselves,
+    /// <c>FUN_140335fd0</c>, <c>FUN_140336120</c>, <b>Verified</b>). Once a squad between two passes (engine choice): one whose points have no
+    /// way to them would else search a path at every tick.
+    /// </summary>
+    void PatrolWaiting(World world)
+    {
+        var table = world.Characters;
+        foreach (var squad in world.Squads.All)
+        {
+            if (!TryPatrolLeader(world, table, squad, out int slot) || !Patrols(table.Cold(slot))) continue;
+            if (squad.PatrolPoint is { } point && !AiSystem.PatrolMoveOver(table.Previous[slot], point)) continue;
+            if (!_patrolWaited.Add(squad.Id)) continue;
+
+            PatrolFromPlace(world, squad, slot);
+        }
+
+        _groupSectors.Clear();
+    }
+
+    /// <summary>
     /// Forgets the patrols not seen in this pass (their leader no longer patrols, or the squad is gone): a later patrol draws afresh from where its
     /// leader stands, as the original's <c>Task_Patrol</c> start does.
     /// </summary>
@@ -153,6 +175,11 @@ public sealed partial class PopulationSystem
             if (world.Squads.Find(id) is { } squad) squad.PatrolPoint = null;
         }
     }
+
+    /// <summary>
+    /// The squads <see cref="PatrolWaiting"/> has drawn for since the last pass.
+    /// </summary>
+    readonly HashSet<int> _patrolWaited = [];
 
     /// <summary>
     /// The homeless squads seen in this patrol pass (their homes of squads not seen are dropped).
@@ -653,11 +680,19 @@ public sealed partial class PopulationSystem
         foreach (var squad in world.Squads.All)
         {
             if (_sectorSeen.Contains(squad.Id) || !TryPatrolLeader(world, table, squad, out int slot)) continue;
-            var p = table.Previous[slot].Position;
-            var (cx, cz) = WeatherAreas.CellOf(p.X, p.Z);
-            int group = PatrolGroupOf(world, squad, _data.Biomes!.GroupOf(cx, cz));
-            if (group >= 0) PatrolStep(world, squad, slot, group, new ZoneCoordinate(cx, cz));
+            PatrolFromPlace(world, squad, slot);
         }
+    }
+
+    /// <summary>
+    /// <see cref="PatrolStep"/> from the sector the leader in <paramref name="slot"/> stands in.
+    /// </summary>
+    void PatrolFromPlace(World world, Squad squad, int slot)
+    {
+        var p = world.Characters.Previous[slot].Position;
+        var (cx, cz) = WeatherAreas.CellOf(p.X, p.Z);
+        int group = PatrolGroupOf(world, squad, _data.Biomes!.GroupOf(cx, cz));
+        if (group >= 0) PatrolStep(world, squad, slot, group, new ZoneCoordinate(cx, cz));
     }
 
     /// <summary>
