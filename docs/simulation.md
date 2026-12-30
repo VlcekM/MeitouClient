@@ -1552,7 +1552,8 @@ with one seat it is hidden. Its left column holds the faction's members and offe
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
 character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, fading in and out as it enters or leaves range, unless it stands inside a building this client shows from outside (roof on), and
-under it the players of that faction (`WorldSnapshot.Players`), prefixed by its three-letter tag when the faction has two or more players. Hover adds a grey "[disconnected]" when none is connected ([Logging off](#server-scaling)).
+under it the players of that faction (`WorldSnapshot.Players`), prefixed by its three-letter tag when the faction has two or more players; a faction of more than four shows three names and how many
+more it has ("+7"), all of them on hover. Hover also adds a grey "[disconnected]" when none is connected ([Logging off](#server-scaling)).
 On a server only (**Engine**, `MultiplayerNameTags`), faction colours identify player lines and markers. Hover shows the full tag. Selected
 characters, speakers, the viewer's clan and others get space in that order. Crowded tags can move up one row; when on-screen player characters exceed the Player tag dots slider (`UserConfig.PlayerTagDots`, Interface settings: 0 = Always to 105 = Off in steps of 5, default 20), tags that still overlap can lose the player list, shrink
 to a dot or disappear if even the dot overlaps (otherwise the full tag draws). Carrier stacks, speaking, stealth and mod labels retain their information.
