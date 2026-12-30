@@ -538,9 +538,10 @@ sealed class BuildingSync(GameHost host)
     /// The towns <see cref="PlacementTowns"/> last gave, with the population data, viewer faction, diplomacy lists and the snapshot's outpost and
     /// town lists they were made from.
     /// </summary>
-    (PopulationData? Data, int Player, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
-        IReadOnlyList<Simulation.Factions.TreatyView>? Treaties, IReadOnlyList<Simulation.Factions.CoalitionView>? Coalitions,
-        bool Clans, IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, null, null, false, []);
+    (PopulationData? Data, IReadOnlyList<TownSite>? DataSites, int Player, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts,
+        IReadOnlyList<SiteView>? Sites, IReadOnlyList<Simulation.Factions.TreatyView>? Treaties,
+        IReadOnlyList<Simulation.Factions.CoalitionView>? Coalitions, bool Clans, IReadOnlyList<PlacementTown> Towns)
+        _placementTowns = (null, null, -1, null, null, null, null, false, []);
 
     /// <summary>
     /// The footprints the player's picks and placement checks read (<see cref="MakeBuildServices"/>); null before they are made.
@@ -654,6 +655,7 @@ sealed class BuildingSync(GameHost host)
     IReadOnlyList<PlacementTown> PlacementTowns()
     {
         var data = host.PopData;
+        var dataSites = data?.Sites;
         var snapshot = host.Session.CurrentSnapshot;
         int player = snapshot.Viewer.Faction;
         var outposts = snapshot.Outposts;
@@ -662,6 +664,7 @@ sealed class BuildingSync(GameHost host)
         var coalitions = snapshot.Coalitions;
         bool clans = snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
         bool same = ReferenceEquals(data, _placementTowns.Data)
+            && ReferenceEquals(dataSites, _placementTowns.DataSites)
             && player == _placementTowns.Player
             && clans == _placementTowns.Clans
             && ReferenceEquals(outposts, _placementTowns.Outposts)
@@ -681,11 +684,15 @@ sealed class BuildingSync(GameHost host)
                 ClanOutpost = clans && !outpost.Twin,
             });
         }
-        foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
+        foreach (var site in dataSites ?? [])
+        {
+            if (site.Removed) continue;
+            towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
+        }
         if (data is null)
             towns.AddRange(ReplicaTowns(sites).Select(t => new PlacementTown(t.Town, new Vector2(t.Site.Position.X, t.Site.Position.Z))));
 
-        _placementTowns = (data, player, outposts, sites, treaties, coalitions, clans, towns);
+        _placementTowns = (data, dataSites, player, outposts, sites, treaties, coalitions, clans, towns);
         return towns;
     }
 

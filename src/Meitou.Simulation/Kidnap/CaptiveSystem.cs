@@ -1341,21 +1341,24 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             return End(world, j, CaptiveEventKind.GaveUp);
 
         ref var n = ref table.Next[w];
-        var to = new Vector2(table.Next[c].Position.X, table.Next[c].Position.Z);
+        var target = table.Next[c].Position;
+        var to = new Vector2(target.X, target.Z);
         float d = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), to);
-        if (j.Phase == CaptivePhase.Work && d > Settings.Reach * 2)
+        bool level = SameFloor(n.Position, target);
+        if (j.Phase == CaptivePhase.Work && (!level || d > Settings.Reach * 2))
             (j.Phase, wc.ActionClip) = (CaptivePhase.Walk, null);
 
         if (j.Phase == CaptivePhase.Walk)
         {
             bool walking = n.Task == (byte)CharacterTask.GoTo;
-            if (d > Settings.Reach && !(!walking && j.Walks > 0 && d <= Settings.Slack))
+            if (!level || d > Settings.Reach && !(!walking && j.Walks > 0 && d <= Settings.Slack))
             {
-                if (walking && Vector2.Distance(n.Goal, to) <= 5) return true;
+                var spot = MovementSystem.FloorApproach(world, target);
+                if (walking && WalkingTo(in n, wc, spot, 5)) return true;
                 if (!walking && Lost(j, IgnoreKey.Of(j.Captive))) return End(world, j, CaptiveEventKind.GaveUp);
                 if (!walking && ++j.Walks > Settings.Walks) return End(world, j, CaptiveEventKind.GaveUp);
 
-                TaskStart.Walk(world, w, to, MoveStart.OwnOr(wc, SpeedMode.Walk), RowOf(j.Kind), TaskSource.Goal);
+                TaskStart.Walk(world, w, spot, MoveStart.OwnOr(wc, SpeedMode.Walk), RowOf(j.Kind), TaskSource.Goal);
                 return true;
             }
 
@@ -1405,6 +1408,21 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         TaskStart.Walk(world, w, at, MoveStart.OwnOr(table.Cold(w)!, SpeedMode.Walk), RowOf(j.Kind), j.Source);
         return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="worker"/> and <paramref name="target"/> stand on the same storey (within <see cref="MovementSystem.FloorSlack"/>):
+    /// prevents shackling, capturing or eating a character through a floor.
+    /// </summary>
+    static bool SameFloor(Vector3 worker, Vector3 target) => MathF.Abs(worker.Y - target.Y) <= MovementSystem.FloorSlack;
+
+    /// <summary>
+    /// Whether <paramref name="n"/> is already walking toward <paramref name="spot"/> on its floor within <paramref name="slack"/>.
+    /// </summary>
+    static bool WalkingTo(in CharacterHot n, CharacterCold cold, Vector3 spot, float slack) =>
+        Vector2.Distance(n.Goal, new Vector2(spot.X, spot.Z)) <= slack
+        && cold.GoalHeightAt == n.Goal
+        && !float.IsNaN(cold.GoalHeight)
+        && MathF.Abs(cold.GoalHeight - spot.Y) <= MovementSystem.FloorSlack;
 
     /// <summary>
     /// Whether a job holds <paramref name="id"/> as its captive. A plain loop: a lambda capturing the id made a closure per character the
@@ -1548,15 +1566,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         ref var n = ref table.Next[w];
         var body = table.Next[c].Position;
         float d = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), new Vector2(body.X, body.Z));
+        bool level = SameFloor(n.Position, body);
         if (j.Phase == CaptivePhase.Walk)
         {
             bool walking = WalksOwn(table, w, j);
-            if (d > ReachOf(j) && !(!walking && j.Walks > 0 && d <= Settings.Slack))
+            if (!level || d > ReachOf(j) && !(!walking && j.Walks > 0 && d <= Settings.Slack))
             {
                 if (walking) return true;
                 if (Lost(j, IgnoreKey.Of(j.Captive)) || ++j.Walks > Settings.Walks)
                     return End(world, j, CaptiveEventKind.GaveUp);
-                TaskStart.Walk(world, w, new Vector2(body.X, body.Z), SpeedMode.Run, RowOf(j.Kind), j.Source);
+                TaskStart.Walk(world, w, MovementSystem.FloorApproach(world, body), SpeedMode.Run, RowOf(j.Kind), j.Source);
                 return true;
             }
 

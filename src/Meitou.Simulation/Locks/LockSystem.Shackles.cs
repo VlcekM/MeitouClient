@@ -294,7 +294,8 @@ public sealed partial class LockSystem
             if (w != s && !c.IsImprisoned)
             {
                 float d = Vector2.Distance(Flat(next[s].Position), Flat(next[w].Position));
-                if (d > ShackleReach)
+                bool level = MathF.Abs(next[s].Position.Y - next[w].Position.Y) <= MovementSystem.FloorSlack;
+                if (!level || d > ShackleReach)
                 {
                     // Walking: a new order (another goal far from the wearer) ends it; a wearer that moved is followed.
                     if (next[s].Task != (byte)CharacterTask.GoTo)
@@ -303,7 +304,9 @@ public sealed partial class LockSystem
                         continue;
                     }
 
-                    if (Vector2.Distance(next[s].Goal, Flat(next[w].Position)) > ShackleReach)
+                    bool wrongFloor = c.GoalHeightAt != next[s].Goal || float.IsNaN(c.GoalHeight)
+                        || MathF.Abs(c.GoalHeight - next[w].Position.Y) > MovementSystem.FloorSlack;
+                    if (wrongFloor || Vector2.Distance(next[s].Goal, Flat(next[w].Position)) > ShackleReach)
                         TaskStart.StepTo(table, s, next[w].Position, MoveStart.Start(c));
 
                     continue;

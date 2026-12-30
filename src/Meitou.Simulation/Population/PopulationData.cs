@@ -385,6 +385,12 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     internal string? StateId { get; init; }
 
     /// <summary>
+    /// Whether the level editor removed this town (<see cref="PopulationData.RemoveTown"/>): its slot stays so later towns keep their indices, but
+    /// building placement and replicas skip it.
+    /// </summary>
+    public bool Removed { get; init; }
+
+    /// <summary>
     /// The town's placed buildings with their beds and nodes (<see cref="TownBuildings"/>), the AI's homes; empty when the host gave none. A building
     /// laid out afresh (<see cref="PopulationData.Relay"/>) takes its old one's place.
     /// </summary>
@@ -1099,8 +1105,8 @@ public sealed class PopulationData
         if (index < 0) return -1;
 
         var gone = Sites[index];
-        var nothing = new TownData { Id = gone.Record.Id, Name = "", Type = TownType.Null };
-        SetSite(new TownSite(index, nothing, gone.Position, gone.Zone) { Buildings = gone.Buildings });
+        var nothing = new TownData { Id = "", Name = "", Type = TownType.Null };
+        SetSite(new TownSite(index, nothing, gone.Position, gone.Zone) { Buildings = gone.Buildings, Removed = true });
         return index;
     }
 

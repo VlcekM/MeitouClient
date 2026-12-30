@@ -134,6 +134,88 @@ public class KidnapTests
     }
 
     /// <summary>
+    /// Putting shackles on a downed character requires standing on the same floor (within <see cref="MovementSystem.FloorSlack"/>): a worker directly
+    /// beneath the target on another storey cannot shackle through the ceiling.
+    /// </summary>
+    [Fact]
+    public void Shackling_requires_the_same_floor()
+    {
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        var locks = new LockSystem(BaseGame, BodyOptions.Default);
+        using var world = new SimWorld(new WorldSettings { Seed = 33, Threads = 1, PublishSnapshots = false }, walk,
+            [new PlayerSystem(), new MovementSystem(new PathService(walk, true)), locks]);
+        world.Player.Faction = 1;
+
+        var inv = new Inventory();
+        Assert.True(inv.Add(new ItemInstance
+        {
+            Record = CaptiveSystem.ShacklesRecord, EquipmentSection = "boots", AttachSlot = (int)Meitou.Data.Characters.AttachSlot.Boots,
+            Width = 1, Height = 1, IsLocked = true, Quantity = 1, Lock = new LockState { Level = 10, Locked = true },
+        }));
+        var worker = world.Characters.Spawn(new CharacterHot { Position = new Vector3(2000, 150, 2000), Alive = true, Health = 100, MaxSpeed = 40, WalkSpeed = 15 },
+            new CharacterCold { Name = "worker", Race = Person, IsPlayer = true, Faction = 1, Inventory = inv, Medical = MedicalState.Create(Person, 50) }, 0);
+        var targetCold = new CharacterCold { Name = "target", Race = Person, Faction = 2, Inventory = new Inventory(), Medical = MedicalState.Create(Person, 50) };
+        targetCold.Medical.KnockOut(10000);
+        var target = world.Characters.Spawn(new CharacterHot { Position = new Vector3(2000, 190, 2000), Alive = true, Health = 100 }, targetCold, 0);
+
+        world.Commands.Enqueue(new PutShacklesOrder([worker], target) { Tick = 1 });
+        world.RunTicks(30);
+        Assert.Null(LockSystem.WornShackles(targetCold));
+
+        // On the same floor, shackling succeeds.
+        var nearCold = new CharacterCold { Name = "near", Race = Person, Faction = 2, Inventory = new Inventory(), Medical = MedicalState.Create(Person, 50) };
+        nearCold.Medical.KnockOut(10000);
+        var near = world.Characters.Spawn(new CharacterHot { Position = new Vector3(2000, 150, 2000), Alive = true, Health = 100 }, nearCold, 0);
+        world.Commands.Enqueue(new PutShacklesOrder([worker], near) { Tick = world.Tick + 1 });
+        world.RunTicks(30);
+        Assert.NotNull(LockSystem.WornShackles(nearCold));
+    }
+
+    /// <summary>
+    /// A slaver running <see cref="TaskType.CaptureNewSlaves"/> on floor 1 cannot capture and shackle an unconscious character directly above on
+    /// floor 2 (#4564).
+    /// </summary>
+    [Fact]
+    public void Slaver_capture_does_not_shackle_target_on_another_floor()
+    {
+        var data = ArrestTests.Town();
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        var carry = new CarrySystem(BaseGame, BodyOptions.Default, 1) { Relations = data.Relations };
+        using var population = new PopulationSystem(data);
+        var captives = new CaptiveSystem(data, null, new CaptiveSettings { StripSeconds = 0.05f, CuffSeconds = 0.05f });
+        using var world = new SimWorld(new WorldSettings { Seed = 34, Threads = 1, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
+            [new PlayerSystem(), new AiSystem(data), new MovementSystem(new PathService(walk, true)), new BodySystem(BaseGame), carry, captives]);
+        int city = data.FactionIndex("50-a");
+
+        var captureGoal = new AiGoal(new AiTask("cap", "capture", TaskType.CaptureNewSlaves, TaskPriority.Urgent, TaskTargetType.Specific,
+            TaskEndEvent.Nothing), 0, 100, 1);
+        var board = new Blackboard([new(0, new AiPackage { Id = "slaver", Name = "slaver", Roles = [[captureGoal], [captureGoal], [], [], []] })]);
+        board.Update();
+        var slavers = new Squad { Id = world.Squads.NextId(), TemplateId = "s", Faction = city, Town = 0, Ai = board,
+            HomeCentre = new Vector2(Centre.X, Centre.Z), HomeRadius = 500 };
+        world.Squads.Add(slavers);
+        var slaverCold = new Combatant { Name = "slaver" }.MakeCold();
+        slaverCold.Faction = city;
+        Add(world, slaverCold, Vector2.Zero, slavers);
+
+        var players = new Squad { Id = world.Squads.NextId(), TemplateId = "p", Faction = data.Relations.PlayerFaction };
+        world.Squads.Add(players);
+        var victimCold = new Combatant { Name = "victim" }.MakeCold();
+        victimCold.Faction = data.Relations.PlayerFaction;
+        victimCold.IsPlayer = true;
+        victimCold.Race = Person;
+        victimCold.SquadId = players.Id;
+        victimCold.Medical!.KnockOut(10000);
+        var victim = world.Characters.Spawn(new CharacterHot { Position = Centre + new Vector3(0, 40, 0), Health = 100 }, victimCold, 0);
+        players.Members.Add(victim);
+        players.Leader = victim;
+
+        world.RunTicks(120);
+        Assert.Equal(0, victimCold.SlaveState);
+        Assert.Null(LockSystem.WornShackles(victimCold));
+    }
+
+    /// <summary>
     /// The raid (<see cref="Raid"/>): lift, carry, cage; pinned in <see cref="GoldenHashTests"/>.
     /// </summary>
     internal static List<ulong> Scripted(int threads)
