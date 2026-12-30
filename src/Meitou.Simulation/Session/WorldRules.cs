@@ -162,6 +162,11 @@ public sealed record WorldRules
     public bool FreedSlaveFix { get; init; }
 
     /// <summary>
+    /// <see cref="World.MedicsPerPatientFix"/>.
+    /// </summary>
+    public bool MedicsPerPatientFix { get; init; }
+
+    /// <summary>
     /// <see cref="World.SleepersStayFix"/>.
     /// </summary>
     public bool SleepersStayFix { get; init; }
@@ -200,6 +205,11 @@ public sealed record WorldRules
     /// <see cref="World.FreedThanksFix"/>.
     /// </summary>
     public bool FreedThanksFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.RegenerateMembersOnlyFix"/>.
+    /// </summary>
+    public bool RegenerateMembersOnlyFix { get; init; }
 
     /// <summary>
     /// <see cref="World.HungerFloorFix"/>.
@@ -376,6 +386,7 @@ public sealed record WorldRules
         KeepMaterialsFix = world.KeepMaterialsFix,
         CoveredUpgradeFix = world.CoveredUpgradeFix,
         FreedSlaveFix = world.FreedSlaveFix,
+        MedicsPerPatientFix = world.MedicsPerPatientFix,
         SleepersStayFix = world.SleepersStayFix,
         RepairBedsFix = world.RepairBedsFix,
         ResearchOrderFix = world.ResearchOrderFix,
@@ -384,6 +395,7 @@ public sealed record WorldRules
         RelaxWithLeaderFix = world.RelaxWithLeaderFix,
         TalkOverStarterFix = world.TalkOverStarterFix,
         FreedThanksFix = world.FreedThanksFix,
+        RegenerateMembersOnlyFix = world.RegenerateMembersOnlyFix,
         HungerFloorFix = world.HungerFloorFix,
         TownProtectsShopsFix = world.TownProtectsShopsFix,
         CounterTalk = world.CounterTalk,

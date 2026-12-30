@@ -71,6 +71,13 @@ sealed class LandmarkClass(AssetLocator assets)
     public bool IsLandmark(PlacedMesh p) => WorldRadius(p) >= MinRadius;
 
     /// <summary>
+    /// Whether a placement is the Ashland Skylink, the cable that stands into the sky by Cat-Lon's Exile
+    /// (<see cref="WorldObjectRenderer.SkylinkFar"/>), by its mesh file.
+    /// </summary>
+    public static bool IsSkylink(PlacedMesh p) =>
+        Path.GetFileName(p.MeshPath.AsSpan()).Equals("Ashland_Skylink.mesh", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Every landmark placement of the world (all populated zones laid out once, in parallel: about a second), with its world radius, in zone order.
     /// Worlds are small (the base game: 26 000 placements in 913 zones), so this is cheaper than streaming zones out to a landmark distance, and it
     /// finds a landmark long before the camera is anywhere near it.

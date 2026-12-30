@@ -109,6 +109,12 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         public bool Landmark;
 
         /// <summary>
+        /// The landmark is the Ashland Skylink (<see cref="LandmarkClass.IsSkylink"/>), which has a switch of its own
+        /// (<see cref="WorldObjectRenderer.SkylinkFar"/>).
+        /// </summary>
+        public bool Skylink;
+
+        /// <summary>
         /// A door part: the open amount its <see cref="Transform"/> was last posed at (-1: not yet; <c>DoorPoses.Pose</c>).
         /// </summary>
         public float DoorOpen = -1;
@@ -391,6 +397,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         {
             var inst = Make(placed, stand: false, zone);
             inst.Landmark = true;
+            inst.Skylink = LandmarkClass.IsSkylink(placed);
             inst.Radius = radius;
             zone.Real.Add(inst);
         }

@@ -201,9 +201,11 @@ sealed class ScreenshotScenes(GameHost host)
         host.Gpu.Post.InstantAdaptation = true;
         // A temporal upscaler converges first; the graphics studio also runs enough frames for DDGI room probes and hybrid GI to settle.
         bool animatedStudio = host.GameOptions.GraphicsStudio is "dynamic" or "stress";
-        if (animatedStudio && host.GameOptions.StudioTime is null)
+        bool spinStudio = host.GameOptions.GraphicsStudio == "asset" && host.GameOptions.StudioSpin;
+        if ((animatedStudio || spinStudio) && host.GameOptions.StudioTime is null)
         {
-            CaptureDynamicStudioSequence(display, context, target, w, h);
+            if (spinStudio) CaptureTurntableSequence(display, context, target, w, h);
+            else CaptureDynamicStudioSequence(display, context, target, w, h);
             host.Player.DisposeUi();
             host.TitleScreen.DisposeTitleScene();
             host.Gpu.Dispose();
@@ -326,6 +328,39 @@ sealed class ScreenshotScenes(GameHost host)
                 Console.WriteLine($"saved     {Path.GetFullPath(baseOut)} (t={targetTime:0.00}s)");
             }
         }
+        Scenarios.GraphicsStudio.OverrideTime = null;
+    }
+
+    /// <summary>
+    /// Warms up GI/DLAA at <c>t = 0</c>, then captures a smooth 60 FPS turntable frame sequence of <c>--graphics-studio asset --studio-spin</c>.
+    /// </summary>
+    void CaptureTurntableSequence(VulkanDisplay display, GpuContext context, GpuTexture target, int w, int h)
+    {
+        string baseOut = host.WorldOptions.Screenshot!;
+        string dir = Path.GetDirectoryName(baseOut) ?? "";
+        string stem = Path.GetFileNameWithoutExtension(baseOut);
+        string ext = Path.GetExtension(baseOut);
+        const double dt = 1.0 / 60.0;
+
+        int warmup = Math.Max(host.Gpu.Post!.WarmupFrames, 96);
+        Scenarios.GraphicsStudio.OverrideTime = 0.0;
+        for (int i = 0; i < warmup; i++)
+        {
+            host.FrameRunner.DrawWorld(w, h);
+            display.EndFrame();
+        }
+
+        int total = host.GameOptions.SceneFrames == 8 ? 360 : host.GameOptions.SceneFrames;
+        for (int f = 0; f < total; f++)
+        {
+            Scenarios.GraphicsStudio.OverrideTime = f * dt;
+            host.FrameRunner.DrawWorld(w, h);
+            display.EndFrame();
+            context.Finish();
+            string framePath = Path.Combine(dir, $"{stem}-{f:D4}{ext}");
+            FramebufferCapture.SavePng(context, target, framePath, w, h);
+        }
+        Console.WriteLine($"saved     {total} turntable frames ({total / 60.0:0.0}s @ 60 FPS) to {Path.GetFullPath(dir)}");
         Scenarios.GraphicsStudio.OverrideTime = null;
     }
 

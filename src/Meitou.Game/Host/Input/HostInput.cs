@@ -211,17 +211,60 @@ sealed class HostInput(GameHost host)
         && host.Session.Bindings.IsHeld(InputAction.PushToTalk, host.Session.Input);
 
     /// <summary>
-    /// The button the interface sees for a physical one: the Select button is its left, the Command button its right (each falls back to its own
-    /// default while unbound, so the interface stays reachable). Any other of the three, such as the Orbit button, is its middle (which the map pans
-    /// with and which stops no click reaching the world under the interface); the extra buttons stay as they are.
+    /// <see cref="InputBindings.PlayerButton"/>: the button the interface sees for a physical one.
     /// </summary>
-    internal EngineButton PlayerButton(EngineButton physical)
+    internal EngineButton PlayerButton(EngineButton physical) => host.Session.Bindings.PlayerButton(physical);
+
+    /// <summary>
+    /// The settings panel, over everything else also while it is minimized; null before it is made.
+    /// </summary>
+    internal SettingsMenu? Settings { private get; set; }
+
+    /// <summary>
+    /// The loop's own panels (the free camera's editor): takes a Select click at a point; null when the loop has none.
+    /// </summary>
+    internal Func<Vector2, bool>? LoopPanelClick { private get; set; }
+
+    /// <summary>
+    /// A Select click at <paramref name="at"/> by a key (<c>GameHotkeys.ClickKey</c>) on what the host draws over the interface: the settings
+    /// panel, then <see cref="PanelClick"/> and the loop's own panels. True when taken; the click is over at once (no drag).
+    /// </summary>
+    internal bool KeyClick(Vector2 at)
     {
-        var select = host.Session.Bindings.Get(InputAction.Select);
-        var command = host.Session.Bindings.Get(InputAction.Command);
-        if (select.Count == 0 ? physical == EngineButton.Left : select.Contains(Binding.Of(physical))) return EngineButton.Left;
-        if (command.Count == 0 ? physical == EngineButton.Right : command.Contains(Binding.Of(physical))) return EngineButton.Right;
-        return physical is EngineButton.Left or EngineButton.Right ? EngineButton.Middle : physical;
+        bool shown = !host.AgentChannel.InterfaceHidden;
+        if (shown && Settings is { } settings && settings.Contains(at))
+        {
+            settings.MouseDown(at, EngineButton.Left);
+            settings.MouseUp(at, EngineButton.Left);
+            return true;
+        }
+
+        if (PanelClick(at, shown)) return true;
+        if (!shown || host.Config.SandboxPanelCollapsed || host.Sandbox.SandboxPicker?.MouseDown(at) != true)
+            return shown && host.Sandbox.SandboxToggleClick(at) || LoopPanelClick?.Invoke(at) == true;
+
+        host.Sandbox.SandboxPicker.MouseUp(at);
+        return true;
+    }
+
+    /// <summary>
+    /// A Select click on the debug panels: the open debug menu (<paramref name="menuDrawn"/>: it is on the picture), whose open dropdown a click
+    /// elsewhere closes, F12's legend rows and F11's character boxes and paths. True when one took it.
+    /// </summary>
+    internal bool PanelClick(Vector2 at, bool menuDrawn)
+    {
+        if (menuDrawn && host.DebugMenu.DebugMenuOpen)
+        {
+            if (host.DebugMenu.DebugMenuContains(at))
+            {
+                host.DebugMenu.DebugMenuClick(at);
+                return true;
+            }
+
+            if (host.DebugMenu.ClosePopup()) return true;
+        }
+
+        return host.DebugMenu.Profiler?.Click(at) == true || host.DebugOverlays.StatsToggleClick(at);
     }
 
     /// <summary>

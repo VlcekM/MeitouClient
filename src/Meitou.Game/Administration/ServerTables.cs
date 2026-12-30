@@ -129,6 +129,17 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
         return reader.Read() ? (reader.GetBoolean(0), reader.GetBoolean(1)) : (false, true);
     }
 
+    /// <summary>
+    /// Revokes remembered admin access for every signing key belonging to <paramref name="login"/>.
+    /// </summary>
+    internal void RevokeAdmin(string login) => Execute("UPDATE admin_logins SET granted=0 WHERE login=$p0 AND granted<>0", login);
+
+    /// <summary>
+    /// Logins that currently have at least one remembered admin grant.
+    /// </summary>
+    internal HashSet<string> AdminLogins() =>
+        [.. Rows("SELECT DISTINCT login FROM admin_logins WHERE granted<>0", r => r.GetString(0))];
+
     #endregion
 
     #region Tickets

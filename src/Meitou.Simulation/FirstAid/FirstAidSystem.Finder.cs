@@ -441,6 +441,12 @@ public sealed partial class FirstAidSystem
     #region The finder
 
     /// <summary>
+    /// The most medics of any squads that treat one patient at once under <see cref="World.MedicsPerPatientFix"/> (engine choice;
+    /// docs/optional-fixes.md "A whole squad treats one prisoner").
+    /// </summary>
+    internal const int MedicsPerPatient = 2;
+
+    /// <summary>
     /// The Medic / Robotics finder (<c>FUN_14099f690</c>; 58 passes <paramref name="robotics"/> false, 57 true) and the Medic button's one look.
     /// Gates: awake, not carried and not fighting; an NPC also waits while it carries someone, and one the AI does not weigh the goal for while its
     /// squad fights (stand-ins for the goal's desire <c>FUN_140998410</c>, <see cref="AiSystem.MedicDesire"/>: 0.01 under threat, 0.05 with
@@ -511,11 +517,11 @@ public sealed partial class FirstAidSystem
         SquadSlaves(look, taken, ref best, ref bestScore);
 
         // Pass 4: someone of its faction carries a patient, only while the medic's current town (vfunc 0x78, its status town) is none.
-        if (best < 0 && cold.StatusTown.IsNone) CarriedPatients(look, healCarried, ref best, ref bestScore);
+        if (best < 0 && cold.StatusTown.IsNone) CarriedPatients(look, taken, healCarried, ref best, ref bestScore);
 
         // Pass 5 (FUN_14099f690, Verified): in its squad's home building (its location, on top included), the prisoners in that building's cages,
         // flat weight; skips unreachable/dead prisoners, no sub-target check so the squad treats together (#1335).
-        CagedPrisoners(look, ref best, ref bestScore);
+        CagedPrisoners(look, taken, ref best, ref bestScore);
 
         return best >= 0 ? (best, bestScore) : (-1, 0);
     }
@@ -763,6 +769,7 @@ public sealed partial class FirstAidSystem
                 return true;
             }
 
+            if (Crowded(look, taken, s)) continue;
             if (OthersOn(table, taken, i, s) > 0) score *= TakenWeight;
             if (score > bestScore)
             {
@@ -832,6 +839,7 @@ public sealed partial class FirstAidSystem
             if (allied && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             if (!healCarried && CarriedStranger(look, s, other)) continue;
             bool ok;
+            bool shared = false;
 
             // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
             if (!other.IsImprisoned && down && (healNeutrals || healPlayers && OtherPlayerFaction(world, cold, other))
@@ -846,9 +854,10 @@ public sealed partial class FirstAidSystem
             }
             else
             {
-                var (cage, owned) = CageOwnedBy(world, s, other, cold.Faction, HomeKey(world, cold));
+                var (cage, tie) = CageOwnedBy(world, s, other, cold.Faction, HomeKey(world, cold));
                 ok = (other.SlaveState != 1 || !LockSystem.Chained(other)) && !(cage is not null && MarkedForDeath(world, cold.SquadId, cage))
-                    && (cage is null || owned);
+                    && (cage is null || tie != CageTie.None);
+                shared = tie == CageTie.Faction;
             }
 
             // Chained to this very medic: accepted below slave state 2 whatever the rules above said; any other needs them
@@ -868,9 +877,42 @@ public sealed partial class FirstAidSystem
                 return true;
             }
 
-            if (OthersOn(table, taken, i, s) > 0 || score <= bestScore) continue;
+            if (Busy(table, taken, i, s, shared) || Crowded(look, taken, s) || score <= bestScore) continue;
             best = s;
             bestScore = score;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether pass 2 skips a patient because others work on it: squad mates (the original's list is per squad, <see cref="OthersOn"/>), or, for a
+    /// prisoner its cage gives to every squad of the faction (<paramref name="shared"/>, <see cref="CageTie.Faction"/>), a medic of any squad.
+    /// Engine choice, as for pass 3's slaves of no known master: the original ties a caged prisoner to the one squad whose home holds the cage, and
+    /// without this every squad of the faction in sight treated the same prisoner at once (a camp's guards, 125 of them on two caged slaves).
+    /// </summary>
+    static bool Busy(CharacterTable table, SquadGoals taken, int medic, int patient, bool shared) =>
+        shared ? taken.WorkingAny(table.IdOf(medic), GoalTarget.Of(table.IdOf(patient))) > 0 : OthersOn(table, taken, medic, patient) > 0;
+
+    /// <summary>
+    /// Whether an NPC medic skips patient <paramref name="patient"/> because <see cref="MedicsPerPatient"/> other medics already treat it
+    /// (<see cref="World.MedicsPerPatientFix"/>, Meitou fix; docs/optional-fixes.md "A whole squad treats one prisoner"). A medic already treating
+    /// it is not counted, so it keeps its patient; non-medic claims on the shared goal list (looters, carriers, captors) are not counted. The
+    /// original has no such cap: a whole squad treats one caged prisoner (pass 5) or owned slave (pass 3). A player's medics are left to the player.
+    /// </summary>
+    static bool Crowded(in MedicLook look, SquadGoals taken, int patient)
+    {
+        if (!look.World.MedicsPerPatientFix || look.Cold.IsPlayer) return false;
+
+        var table = look.World.Characters;
+        var patientId = table.IdOf(patient);
+        if (taken.WorkingAny(table.IdOf(look.Slot), GoalTarget.Of(patientId)) < MedicsPerPatient) return false;
+
+        int medics = 0;
+        foreach (int m in table.TaskSlots(CharacterTask.Treat))
+        {
+            if (m == look.Slot || m == patient || table.Cold(m)?.TreatTarget != patientId) continue;
+            if (++medics >= MedicsPerPatient) return true;
         }
 
         return false;
@@ -906,6 +948,7 @@ public sealed partial class FirstAidSystem
             if (MasterUnknown(cold, other) && taken.WorkingAny(table.IdOf(i), GoalTarget.Of(table.IdOf(s))) > 0
                     && OthersOn(table, taken, i, s) == 0)
                 continue;
+            if (Crowded(look, taken, s)) continue;
             float need = WeightNeed(world, i, s, kitNeed);
             if (need <= 0) continue;
             float score = need * Nearness(world, i, cold, s);
@@ -921,7 +964,7 @@ public sealed partial class FirstAidSystem
     /// Pass 4, the patients someone of the medic's faction carries (the caller holds it to a medic in no town); without <paramref name="healCarried"/>
     /// (Meitou-only, <see cref="SquadAi.SkipCarried"/> set) only those of its own or an allied faction.
     /// </summary>
-    void CarriedPatients(in MedicLook look, bool healCarried, ref int best, ref float bestScore)
+    void CarriedPatients(in MedicLook look, SquadGoals taken, bool healCarried, ref int best, ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -945,7 +988,7 @@ public sealed partial class FirstAidSystem
             if (other.Race!.IsRobot && !robotics) continue;
             if (!CarriedByOwn(look, other)) continue;
             if (!SeenOrHeard(world, i, s)) continue;   // :363-365
-            if (!healCarried && CarriedStranger(look, s, other)) continue;
+            if (!healCarried && CarriedStranger(look, s, other) || Crowded(look, taken, s)) continue;
 
             float need = WeightNeed(world, i, s, kitNeed);
             if (need <= 0) continue;
@@ -961,7 +1004,7 @@ public sealed partial class FirstAidSystem
     /// <summary>
     /// Pass 5, the prisoners in the cages of the squad's home building while the medic is in it, at a flat weight.
     /// </summary>
-    void CagedPrisoners(in MedicLook look, ref int best, ref float bestScore)
+    void CagedPrisoners(in MedicLook look, SquadGoals taken, ref int best, ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -975,7 +1018,7 @@ public sealed partial class FirstAidSystem
             foreach (var f in world.Fixtures.OfBuilding(homeKey))
             {
                 if (f.Kind != FixtureKind.Cage || FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)
-                        || table.Cold(s) is not { } other || Skip(look, s, other))
+                        || table.Cold(s) is not { } other || Skip(look, s, other) || Crowded(look, taken, s))
                     continue;
 
                 float need = Need(world, i, s, organic, robotic) * CagedWeight;
@@ -995,18 +1038,38 @@ public sealed partial class FirstAidSystem
     static bool SeenOrHeard(World world, int medic, int patient) => CharacterFacts.Perceives(world, medic, patient, now: true);
 
     /// <summary>
-    /// Whether the patient sits in a cage, and whether that cage stands in the medic squad's home building <paramref name="homeKey"/>
-    /// (<c>FUN_14099f690</c>, <b>Verified</b>: the cage's building against the squad's home hand). An outdoor cage (no building) or a squad without
-    /// a home falls back to the cage's owner being <paramref name="faction"/>.
+    /// How a prisoner's cage ties it to a medic's squad in pass 2: not at all, by the squad's home building (the original's test), or by the cage's
+    /// faction alone (the stand-in for an outdoor cage or a squad without a home).
     /// </summary>
-    static (string? Cage, bool Owned) CageOwnedBy(World world, int patient, CharacterCold patientCold, int faction, string? homeKey)
+    enum CageTie
+    {
+        /// <summary>
+        /// The cage is neither in the squad's home nor, failing a home or a building, its faction's.
+        /// </summary>
+        None,
+        /// <summary>
+        /// The cage stands in the squad's home building (<c>FUN_14099f690</c>, <b>Verified</b>).
+        /// </summary>
+        Home,
+        /// <summary>
+        /// Stand-in: an outdoor cage, or a squad without a home, and the cage is of the medic's faction. Every squad of the faction passes this test,
+        /// where the original's ties the prisoner to one squad's home.
+        /// </summary>
+        Faction,
+    }
+
+    /// <summary>
+    /// Whether the patient sits in a cage, and how that cage ties it to the medic's squad (<see cref="CageTie"/>): the cage's building against the
+    /// squad's home <paramref name="homeKey"/>, else the cage's owner against <paramref name="faction"/>.
+    /// </summary>
+    static (string? Cage, CageTie Tie) CageOwnedBy(World world, int patient, CharacterCold patientCold, int faction, string? homeKey)
     {
         var id = world.Characters.IdOf(patient);
         if (patientCold.InWhat is { } cageId)
         {
             return world.Fixtures.Find(cageId) is { Kind: FixtureKind.Cage } found && found.Occupant == id
                 ? (found.Id, CageMatches(found, faction, homeKey))
-                : (null, false);
+                : (null, CageTie.None);
         }
 
         foreach (var f in world.Fixtures.Cages)
@@ -1014,15 +1077,19 @@ public sealed partial class FirstAidSystem
             if (f.Occupant == id) return (f.Id, CageMatches(f, faction, homeKey));
         }
 
-        return (null, false);
+        return (null, CageTie.None);
     }
 
     /// <summary>
-    /// Whether <paramref name="cage"/> belongs to <paramref name="homeKey"/> (for an indoor cage when the squad has a home), else to
-    /// <paramref name="faction"/>.
+    /// How <paramref name="cage"/> ties to the squad: by its home <paramref name="homeKey"/> for an indoor cage when the squad has a home, else by
+    /// its owner <paramref name="faction"/>.
     /// </summary>
-    static bool CageMatches(Fixture cage, int faction, string? homeKey) =>
-        cage.Building is not null && homeKey is not null ? cage.Building == homeKey : cage.Owner == faction;
+    static CageTie CageMatches(Fixture cage, int faction, string? homeKey)
+    {
+        if (cage.Building is not null && homeKey is not null) return cage.Building == homeKey ? CageTie.Home : CageTie.None;
+
+        return cage.Owner == faction ? CageTie.Faction : CageTie.None;
+    }
 
     /// <summary>
     /// The key of the medic squad's home building (the one it was given, else its squad's); null without one.

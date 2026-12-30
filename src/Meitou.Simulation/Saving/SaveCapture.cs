@@ -1482,9 +1482,10 @@ public static partial class SaveCapture
     {
         g.Strings["name"] = cold.Name;
         g.Bools["is leader"] = isLeader;
-        BountySave.Write(g, cold.Bounties, data.Relations, clock, world.Tick, world.TickSeconds);
+        BountySave.Write(g, cold.Bounties, data.Relations, clock, world.ClockTick, world.Settings.TickSeconds);
         CrimeSave.Write(g, cold);
         FormerVendorSave.Write(g, cold);
+        BackLoadSave.Write(g, cold);
         FormerUniqueSave.Write(g, cold);
         StrippedGearSave.Write(g, cold);
         NpcRecoverySave.Write(g, cold);
@@ -1503,7 +1504,7 @@ public static partial class SaveCapture
         int? personality = id.IsNone ? null : Dialogue.Personality.Peek(world, data.Db, id, cold, data.FactionId(cold.Faction));
         DialogueSave.Write(g, cold, personality);
         if (cold.ClanDialogueLocks is { Count: > 0 }) s_memoryPass?.ClanDialogueLocks.Add(cold);
-        CorpseSave.Write(g, cold, clock, world.Tick, world.TickSeconds);
+        CorpseSave.Write(g, cold, clock, world.ClockTick, world.Settings.TickSeconds);
         if (orders) Orders.Write(g, cold);
         // An NPC's job list too, while it has one (the original's records hold NPCs' 57 and 187, docs/game/ai-tasks.md "Perma-jobs").
         if ((orders || cold.Jobs.Count > 0) && sc.Ai is { } ai)
@@ -1798,6 +1799,8 @@ public static partial class SaveCapture
 
             var p = sp.PlatoonId >= 0 ? world.Platoons.Find(sp.PlatoonId) : null;
             if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, p, sp.Anchor);
+            WritePatrolOrigin(platoon.Record, sp.PatrolOrigin);
+
             if (!sp.Touched)
             {
                 // A wild or load-repaired stand-in whose anchor moved without activating still updates its record position (#3790).
@@ -2125,7 +2128,7 @@ public static partial class SaveCapture
         WriteBody(sc, sc.RecordId, m.Stats, m.Medical, false, data, races, s_memoryPass?.Deferred);
         if (sc.GameState is { } g)
         {
-            BountySave.Write(g, m.Bounties, data.Relations, clock, world.Tick, world.TickSeconds);
+            BountySave.Write(g, m.Bounties, data.Relations, clock, world.ClockTick, world.Settings.TickSeconds);
             RagdollSave.Write(g, null);   // its ragdoll went with it
             g.Bools["carrying"] = false;
             Hand.Null.Write(g, "carrying");
@@ -2783,7 +2786,7 @@ public static partial class SaveCapture
     static Vector2 LastPlace(World world, List<CharacterId> dead)
     {
         var table = world.Characters;
-        var last = dead.MinBy(m => table.Cold(m.Slot)?.DeadTicks(world.Tick) is >= 0 and var age ? age : long.MaxValue);
+        var last = dead.MinBy(m => table.Cold(m.Slot)?.DeadTicks(world.ClockTick) is >= 0 and var age ? age : long.MaxValue);
         return Flat(table.Previous[last.Slot].Position);
     }
 

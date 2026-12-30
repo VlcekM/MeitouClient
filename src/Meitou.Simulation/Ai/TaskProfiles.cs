@@ -77,7 +77,7 @@ public static class TaskProfiles
         [TaskType.PretendToOperateMachinery] = new(1, 0.5f, 2, true, EndsWithTask: true),
         [TaskType.FollowSlavemaster] = new(1),
         [TaskType.Bodyguard] = new(Special, Crowd: 0.9f),
-        // Medic: the desire function's 1 times the finder's score (FUN_140998410); crowd factor 0.8 (FUN_140319a60, Observed).
+        // Medic: the desire function's value while the finder has a patient (FUN_140998410); crowd factor 0.8 (FUN_140319a60, Observed).
         [TaskType.JobMedic] = new(Special, Crowd: 0.8f),
         // 248 Attacking Squad (FUN_140319a60: commitment 0.3 + rand x 2, +0x20 and +0x21 set)
         [TaskType.DefeatSquadLimitChaseRange] = new(Special, 0.3f, 2, true, EndsWithTask: true),

@@ -1929,6 +1929,12 @@ msgstr "Дальность ориентиров"
 msgid "Landmark distance (Meitou)"
 msgstr "Дальность ориентиров (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "Скайлинк издалека"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "Показывать Скайлинк, трос, уходящий в небо над Пепельными землями, через всю карту. Выкл.: только вблизи, как в оригинале."
+
 msgid "Language"
 msgstr "Язык"
 
@@ -3495,8 +3501,8 @@ msgstr "Эта клавиша зарезервирована. Выберите �
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Модель DLSS. «По умолчанию» выбирает по масштабу рендера; L и M дают меньше шлейфов, чем K, и дороже."
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "Какой FSR используется. «Авто» выбирает FSR 4 на видеокартах AMD, которые его поддерживают, иначе FSR 3.1."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "Какой FSR используется. «Авто» выбирает FSR 4 на видеокартах AMD, которые его поддерживают, иначе FSR 3.1. На встроенной графике FSR может отнимать больше, чем экономит: там быстрее без сглаживания и с низким масштабом рендера."
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "Какая нейросеть FSR 4.1.2 используется. «Авто» оставляет выбор за библиотекой; выбор конкретной сети работает только с библиотекой fsr4up-vk на Linux."
@@ -4860,8 +4866,8 @@ msgstr "Когда фракция собирает набег, предводи�
 msgid "Guards stop passing bodies"
 msgstr "Стражники перестают передавать тела"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "Стражник поднимает оглушённого пленника, только когда для него есть свободная клетка, и никогда не забирает его у стражника своей фракции. Игра всё равно позволяет стражникам поднимать и хватать пленников, поэтому в полной тюрьме они без конца передают друг другу одно и то же тело."
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "При аресте стражники поднимают пленника, только если есть свободная клетка, и не забирают его у членов своей фракции. Так они не передают его друг другу без конца, когда тюрьма полна. Даже если аванпост игрока пересекается с городом, стражники могут по возвращении посадить разыскиваемого в тюрьму, а не патрулировать город с ним на плече до бесконечности."
 
 #. machine-translated
 msgid "Split stacks"
@@ -6252,6 +6258,12 @@ msgstr "Освобождённые рабы остаются свободным�
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "Раб, которого вы выпустили из клетки, перестаёт подчиняться хозяину и помечается как беглый раб, поэтому может сбежать. В игре он продолжает подчиняться, и раб с фермы сразу возвращается в свою клетку, которая запирается за ним."
 
+msgid "Medics share out patients"
+msgstr "Медики делят пациентов"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "Одного раненого одновременно лечат не больше двух медиков-NPC, чтобы стражники не толпились вокруг одного пленника. В игре весь отряд стражи может встать на колени вокруг одной клетки."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "Спящие остаются в постели"
@@ -6569,6 +6581,12 @@ msgstr "Освобождённые пленники всегда благода�
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "Пленник, которого вы освободили сразу после разговора с ним, благодарит вас и присоединяется, если сам это предлагает. В игре он молчит, пока его последняя реплика ещё на экране, и стоит там, где его освободили."
 
+msgid "Regenerating squads keep survivors"
+msgstr "Восстанавливающиеся отряды сохраняют выживших"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "Если в отряде города или гнезда, помеченном для восстановления, ещё есть живые бойцы, он сохраняет их и создаёт только недостающих. В оригинальной игре выжившие удаляются, а весь отряд создаётся заново по шаблону."
+
 msgid "Steady slave hunger"
 msgstr "Стабильный голод рабов"
 
@@ -6620,8 +6638,8 @@ msgstr "Faithful, как в игре: работник относит на ск�
 msgid "Workers carry what no storage takes"
 msgstr "Работники носят то, что не берёт ни один склад"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится. Работник, которому поручено носить продукцию на склад или к машине, где её берут, не забирает её, пока там нет места, и переходит к следующей работе."
 
 msgid "Stats & Vitals"
 msgstr "Характеристики и состояние"
@@ -7495,6 +7513,9 @@ msgstr "Дни"
 
 msgid "Only the server's host can do this."
 msgstr "Это может сделать только хост сервера."
+
+msgid "This tool works only in singleplayer."
+msgstr "Этот инструмент работает только в одиночной игре."
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "Кланы доступны, только пока у каждого игрока своя фракция."
@@ -9429,6 +9450,12 @@ msgstr "{1} вызволен сервером."
 
 msgid "Pick Up (Admin only)"
 msgstr "Поднять (только админ)"
+
+msgid "Move Here"
+msgstr "Идти сюда"
+
+msgid "Teleport (Admin only)"
+msgstr "Телепортировать (только админ)"
 
 msgid "Rusted"
 msgstr "Ржавое"
@@ -13241,6 +13268,12 @@ msgstr "Содержание домов в городах НИП стоит {1,n
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "В разделе «Владения» можно продать дом городу за {1,num}% от его текущей цены в городе."
+
+msgid "Fogmen share prisoner poles"
+msgstr "Общие шесты для пленных у туманников"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Туманники могут использовать шесты для пленных в любом гнезде своей фракции. Иначе они могут бесконечно носить пленника туда и обратно между гнёздами."
 
 msgid "Hide robot replies from organics"
 msgstr "Скрывать реплики роботов для органиков"
@@ -17101,6 +17134,12 @@ msgstr "Учитывать класс"
 msgid "Man Counter"
 msgstr "Встать за прилавок"
 
+msgid "Outline tint"
+msgstr "Заливка обводки"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Окрашивает видимые части обведенных персонажей, зданий и предметов в цвет обводки. Если выключено, остается только обводка."
+
 msgid "Shop guard radius"
 msgstr "Радиус действия охраны магазина"
 
@@ -17112,3 +17151,248 @@ msgstr "Лаунчер закрывается из-за ошибки: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows заблокировала файл лаунчера, поэтому он закрывается. Интеллектуальное управление приложениями останавливает программы без подписи. Чтобы пользоваться лаунчером, отключите его в разделе «Управление приложениями и браузером» программы «Безопасность Windows». В некоторых версиях Windows его нельзя снова включить без переустановки Windows."
+
+msgid "Sun light strength (1 = game)"
+msgstr "Сила солнечного света (1 = игра)"
+
+msgid "Sun light strength"
+msgstr "Сила солнечного света"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "Масштабирует яркость прямого солнечного света на ландшафте, постройках, персонажах и воде."
+
+msgid "Exposure (1 = game)"
+msgstr "Экспозиция (1 = игра)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "Масштабирует общую яркость сцены до тональной компрессии поверх автоэкспозиции."
+
+msgid "Custom curve"
+msgstr "Своя кривая"
+
+msgid "custom curve"
+msgstr "своя кривая"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "Своя кривая: тени (нижний участок)"
+
+msgid "Custom curve: shadows"
+msgstr "Своя кривая: тени"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "Усиливает контраст в тенях (нижний участок) на пользовательской тоновой кривой."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "Своя кривая: полутона (наклон)"
+
+msgid "Custom curve: midtones"
+msgstr "Своя кривая: полутона"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "Настраивает яркость и наклон полутонов на пользовательской тоновой кривой."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "Своя кривая: света (плечо)"
+
+msgid "Custom curve: highlights"
+msgstr "Своя кривая: света"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "Задаёт, насколько мягко сглаживаются яркие света (плечо) на пользовательской тоновой кривой."
+
+msgid "Grading: saturation"
+msgstr "Цветокоррекция: насыщенность"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "Масштабирует насыщенность цветов после тональной компрессии (1 = без изменений)."
+
+msgid "Grading: contrast"
+msgstr "Цветокоррекция: контраст"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "Настраивает S-образный контраст вокруг среднего серого после тональной компрессии (1 = без изменений)."
+
+msgid "Grading: shadows"
+msgstr "Цветокоррекция: тени"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "Осветляет или затемняет тени после тональной компрессии (0 = без изменений)."
+
+msgid "Grading: highlights"
+msgstr "Цветокоррекция: света"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "Усиливает или приглушает яркие света после тональной компрессии (0 = без изменений)."
+
+msgid "Titles"
+msgstr "Ð¢Ð¸Ñ‚ÑƒÐ»Ñ‹"
+
+msgid "Requirements"
+msgstr "Ð¢Ñ€ÐµÐ±Ð¾Ð²Ð°Ð½Ð¸Ñ"
+
+msgid "No titles available yet."
+msgstr "ÐŸÐ¾ÐºÐ° Ð½ÐµÑ‚ Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ñ‹Ñ… Ñ‚Ð¸Ñ‚ÑƒÐ»Ð¾Ð²."
+
+msgid "Donate recruit"
+msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚ÑŒ Ñ€ÐµÐºÑ€ÑƒÑ‚Ð°"
+
+msgid "Bring 1x {1}"
+msgstr "ÐŸÑ€Ð¸Ð½ÐµÑÑ‚Ð¸ 1x {1}"
+
+msgid "Give {1}/10 recruits to the Slave Traders."
+msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚ÑŒ {1}/10 Ñ€ÐµÐºÑ€ÑƒÑ‚Ð¾Ð² Ñ€Ð°Ð±Ð¾Ñ‚Ð¾Ñ€Ð³Ð¾Ð²Ñ†Ð°Ð¼."
+
+msgid "One-time charter: {1} Cats"
+msgstr "Ð Ð°Ð·Ð¾Ð²Ð°Ñ Ð³Ñ€Ð°Ð¼Ð¾Ñ‚Ð°: {1} ÐºÐ°Ñ‚."
+
+msgid "Create channel"
+msgstr "Создать канал"
+
+msgid "Channel name"
+msgstr "Название канала"
+
+msgid "Password (optional)"
+msgstr "Пароль (необязательно)"
+
+msgid "Invite-only"
+msgstr "Только по приглашению"
+
+msgid "Different mods"
+msgstr "Другие моды"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "Сохранение «{1}» было сделано с другими модами, отличными от текущего списка."
+
+msgid "Not enabled now: {1}"
+msgstr "Сейчас не включены: {1}"
+
+msgid "Enabled since: {1}"
+msgstr "Включены позже: {1}"
+
+msgid "The load order has changed."
+msgstr "Порядок загрузки изменился."
+
+msgid "{1} (admin)"
+msgstr "{1} (админ)"
+
+msgid "Make admin"
+msgstr "Сделать админом"
+
+msgid "Remove admin"
+msgstr "Убрать админа"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "Сделать {1} админом? Игрок сможет пользоваться инструментами модерации и читами."
+
+msgid "Remove admin access from {1}?"
+msgstr "Забрать права админа у {1}?"
+
+msgid "The player is now an admin."
+msgstr "Игрок теперь админ."
+
+msgid "Admin access was removed."
+msgstr "Права админа сняты."
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "Хост и вы сами сохраняете текущие права админа."
+
+msgid "That player must be connected to become an admin."
+msgstr "Игрок должен быть подключён, чтобы стать админом."
+
+msgid "That player is not an admin."
+msgstr "Этот игрок не является админом."
+
+msgid "Could not save the admin change."
+msgstr "Не удалось сохранить изменение прав админа."
+
+msgctxt "admin"
+msgid "Host"
+msgstr "Хост"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "Сделать админом"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "Убрать админа"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "Права админа выданы: {1}."
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "Права админа сняты: {1}."
+
+msgid "Deliver"
+msgstr "Сдать"
+
+msgid "Delivered {1} to {2}."
+msgstr "{1} передан(а) персонажу {2}."
+
+msgid "High Lord Phoenix"
+msgstr "Верховный лорд Феникс"
+
+msgid "Emperor Tengu"
+msgstr "Император Тэнгу"
+
+msgid "Esata the Stone Golem"
+msgstr "Эсата Каменный Голем"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "Верховный лорд Феникс: Сдан"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "Верховный лорд Феникс: Ожидается"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "Император Тэнгу: Сдан"
+
+msgid "Emperor Tengu: Pending"
+msgstr "Император Тэнгу: Ожидается"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "Принесите каждого лидера живым к Эсате Каменному Голему и нажмите «Сдать»."
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "Святая Нация +50. Только люди, без надетых протезов в клане."
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "Каждый живой гуманоидный член клана должен быть жженоземцем или зеленоземцем без установленных роботизированных протезов."
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "Иметь 1x {1} в инвентаре при аренде"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "Держите 1x {1} без блокировки в основном инвентаре или надетом рюкзаке выбранного персонажа (не во вложенном контейнере) при подтверждении аренды. Сдавать предмет НИП не нужно."
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "Сдайте награду свыше {1} катов Верховному лорду Фениксу."
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "Принесите пленника с неполученной наградой Святой Нации выше {1} катов (за мёртвого платят половину) к Верховному лорду Фениксу и нажмите «Сдать»."
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "Выберите рекрута рядом с работорговцем в присутствии другого свободного члена клана и нажмите «Передать рекрута»."
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "Сдайте награду свыше {1} катов Императору Тэнгу."
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "Принесите пленника с неполученной наградой Союзных Городов выше {1} катов (за мёртвого платят половину) к Императору Тэнгу и нажмите «Сдать»."
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "Враждебный рейд на ваш аванпост должен дойти до него, вступить в бой с игроками и потерпеть поражение, пока ваш живой подконтрольный персонаж находится внутри в бою или в течение 2 минут после боя. Отступления и истечение времени не засчитываются."
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "Сдайте награду свыше {1} катов Эсате Каменному Голему."
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "Принесите пленника с неполученной наградой Королевства Шеков выше {1} катов (за мёртвого платят половину) к Эсате Каменному Голему и нажмите «Сдать». Сдача живого Верховного лорда Феникса также засчитывается."
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "Принесите Верховного лорда Феникса и Императора Тэнгу живыми к Эсате."
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "Передать пленника, которого несёт {1}, персонажу {2}?"

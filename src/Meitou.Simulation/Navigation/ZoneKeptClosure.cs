@@ -86,22 +86,40 @@ internal static class ZoneKeptClosure
     /// nothing and a walker on it got no path (#3437: a stone processor's floor 2 units past the line, claimed by a point of the next zone's edge
     /// beyond its wall).
     /// </summary>
-    public static bool GrowAcross(ZoneNavMesh from, bool[] keepFrom, ZoneNavMesh to, bool[] keepTo, int dx, int dz)
+    public static bool GrowAcross(ZoneNavMesh from, bool[] keepFrom, ZoneNavMesh to, bool[] keepTo, int dx, int dz) =>
+        GrowBorder(from, keepFrom, to, keepTo, dx, dz, copy: false) is not null;
+
+    /// <summary>
+    /// Returns null when nothing grew, otherwise the grown set (a new array when <paramref name="copy"/> is set).
+    /// </summary>
+    internal static bool[]? GrowBorder(ZoneNavMesh from, bool[] keepFrom, ZoneNavMesh to, bool[] keepTo, int dx, int dz, bool copy)
     {
-        var sources = from.BorderEdges(dx, dz, skipLinked: false, keepFrom);
-        if (sources.Count == 0) return false;
+        var sources = from.BorderEdges(dx, dz);
+        if (sources.IsEmpty) return null;
 
         bool alongX = dz != 0; // the shared border line runs along X when the zones are stacked in Z
-        var reached = new Queue<int>();
-        foreach (var edge in to.BorderEdges(-dx, -dz, skipLinked: false, all: true))
+        Queue<int>? reached = null;
+        foreach (var edge in to.BorderEdges(-dx, -dz))
         {
-            if (keepTo[edge.Polygon] || !sources.Exists(source => NavWorld.EdgesMeet(from, source, to, edge, alongX))) continue;
+            if (keepTo[edge.Polygon]) continue;
 
-            keepTo[edge.Polygon] = true;
-            reached.Enqueue(edge.Polygon);
+            foreach (var source in sources)
+            {
+                if (!keepFrom[source.Polygon] || !NavWorld.EdgesMeet(from, source, to, edge, alongX)) continue;
+
+                // Forked solvers share the old array. Only copy it when the neighbour actually grows.
+                if (reached is null && copy) keepTo = (bool[])keepTo.Clone();
+
+                keepTo[edge.Polygon] = true;
+                (reached ??= new Queue<int>()).Enqueue(edge.Polygon);
+                break;
+            }
         }
 
-        return SeedPruner.SpreadKept(to, keepTo, reached);
+        if (reached is null) return null;
+
+        SeedPruner.SpreadKept(to, keepTo, reached);
+        return keepTo;
     }
 
     /// <summary>
@@ -131,9 +149,9 @@ internal static class ZoneKeptClosure
                 var neighbour = new ZoneCoordinate(zone.X + dx, zone.Y + dz);
                 if (!neighbour.IsInsideGrid || full.ContainsKey(neighbour)) continue;
 
-                foreach (var (p, _) in mesh.BorderEdges(dx, dz, skipLinked: false, keep: next))
+                foreach (var (p, _) in mesh.BorderEdges(dx, dz))
                 {
-                    if (prev is null || !prev[p]) return true;
+                    if (next[p] && (prev is null || !prev[p])) return true;
                 }
             }
         }

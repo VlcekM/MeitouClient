@@ -31,7 +31,9 @@ object meshes 98 → 50 MB. About 115 ns per vertex on the decode thread.
 
 Faithful uses researched object/part distances; Meitou `reach` extends size-aware ranges and
 distant landmarks/towns. With `reach` off landmarks stop at the object distance whatever the landmark slider was left at
-(`WorldObjectRenderer.MeitouReach`). Distant town stand-ins fade separately from real parts. Source/manual
+(`WorldObjectRenderer.MeitouReach`). The Ashland Skylink, a landmark seen from half the map, has a switch of its own (`WorldFrame.SkylinkSlider`,
+on by default): off, or with landmarks drawn no farther than other objects, it is drawn and traced only within the Faithful object distance of its
+foot (engine choice). Distant town stand-ins fade separately from real parts. Source/manual
 and generated levels use projected demand with stable transitions. Do not treat a shorter part
 range as an accidental renderer limit: it can be original fidelity. Visibility/depth/shadow/
 reflection and streaming residency need consistent bounds.
@@ -116,7 +118,9 @@ cut-away ground before the walls. A building once shown is not held again while 
 drawable (`LoadingBuildings.Stands`): its small parts lose their meshes past their draw distance (after 60 s, 2 s when video memory is short) and
 load again on the way back, and each comes in by itself. Held whole for them, a house already on screen went and faded in again each time the
 camera came closer. **Observed** (new game, Stack's bar, tp from Spring, interior view held): before, NPCs, mugs, furniture and a
-grey hole for ~3 s; after, nothing of the bar until it appears whole.
+grey hole for ~3 s; after, nothing of the bar until it appears whole. What hangs on a building apart from its parts (the Christmas lights on its
+roof's rim, `ChristmasScene.Roofs`) asks `BuildingShown`, not whether its volume is loaded: that comes with the zone's layout, so the strings hung
+in the air where the house was still to come (**Observed**, The Hub).
 
 ## Fade in
 
@@ -145,8 +149,15 @@ a texture is unloaded after 20 s unused. The mark is three quarters while `VramG
 Under pressure a texture unused for 2 s is unloaded too (`GuardIdleSeconds`). After a gap of over 1 s between two pumps (`HitchMs`: a hitch, a GC
 pause) the trim waits a second, so what is drawn is marked used again before anything is judged idle (#1439: frames of up to 2.4 s).
 
+**Observed** (`WorldTextureCache`, `VramGuard`): a worker reads headers first. The guard reserves the selected [DDS](formats/dds.md)
+mips or the generated RGBA8 chain across all sharing caches until allocation. The payload excludes driver padding. Arrival priority carries
+through to the decode. Reusing an image needs no reservation.
+
 Mip streaming holds back 1.5 levels by default, with a 512-texel minimum top side. On budgets up to 8 GiB or with the guard active, the margin is
-one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings in flight after 0.5 seconds and pauses refinements.
+one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings in flight after 0.5 seconds and pauses new sharpening allocations.
+**Observed** (`MipGovernor`): each cache first sharpens textures seen by GPU feedback or requested at full quality, largest mip deficit first.
+If the target cannot fit under the [guard](engine.md), it tries progressively smaller upgrades while still drawing the old image.
+
 **GPU mip feedback and the pre-warm cone**:
 - Coarsening drops top levels GPU-to-GPU (`IGpuCommandList.CopyTextureMips`, `WorldTextureCache.TryCoarsenGpu`), with a worker reload only
   when a texture can't be copied on the GPU.
@@ -166,7 +177,7 @@ one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings i
 - **Observed** (RTX 4090, 2560×1440, The Hub, Sho-Battai, Squin): 1.00 to 1.22 GB less video memory (27 to 29 %; 2.26 GB with an 8K terrain
   pack), no measurable GPU cost, pictures unchanged (mean difference ≤ 0.004/255). Metal has the same path, untested.
 
-Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256
+Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256 when the mip chain permits it
 (`WorldTextureCache.LeanSize`), when it fits into the free slots our blocks have for images of that size, or while the driver's figure less the
 room in those slots stays under 94.5% of the budget (`AllowsLean`; the room in the blocks of buffers and render targets does not count, no
 streamed texture goes there). It is refined once the pressure ends (when that is: [engine](engine.md)). Without it a building's part never counts as loaded, so the whole
@@ -175,6 +186,14 @@ building stays out of the picture ([Arriving buildings](#arriving-buildings)), a
 Zones within 3000 of the camera (`VramGuard.NearReach`) are still laid out and their object meshes decoded under pressure, also while the held use (less
 the room free in our blocks) stays under 94.5% and the driver's figure under the budget (`StreamsNear`, [foliage](render-foliage.md), #1440); farther ones wait for the pressure to end. Before this, a 4 GB laptop (3.4 GB budget, never back under 80%) never loaded the town the
 start put it in (**Observed**, issue #336 log).
+With the driver's figure past the budget, once it has stopped falling for 4 s, the held use alone decides (`LoadsNear`): the near zones are
+still laid out (a layout takes no video memory), and a decoded mesh is kept only when all its buffers fit into the blocks held already
+(`ObjectMeshCache.ReserveHeld`, `FitsHeld`), so it takes nothing from the driver; one without room asks again after a second. The
+vegetation does the same ([foliage](render-foliage.md)). While the figure falls the place left behind is still going, and loading into its
+blocks would keep them from the driver (`VramGuard.NoteOver`). **Observed** (GTX 1660, a 1500 MB budget, The Hub
+reached from a far base): the driver's figure settles at 107 to 111% with 60 to 88 MB free in the blocks of buffers, which no eviction brings
+under 100%; before, only the town's wall was there after two minutes, now all its buildings and the plants round it are, their meshes in 25 MB of
+the blocks held before the jump. Their small textures may still take a block of 16 MB for a size that has none (`AllowsLean`).
 An allocation the driver refuses is retried after the spare blocks are freed, then (render thread only) after the submitted frames are waited for,
 their deferred frees run and the empty blocks are given back (`GpuAllocator.Reclaim`). A refusal that survives puts the guard into pressure.
 The post targets of a resize can't use that path (the old ones are released in the same frame), so when they can't be made the frame draws no world
@@ -369,6 +388,7 @@ simulation's `TurretRig` angles from `MannedTurret.Angles`, interpolated between
 angle. **Verified** by a probe over every turret building of the install (random yaw, position and angles): the posed part's origin and its Z and Y directions equal the
 simulation's `TurretRig.Derived` (30 of 30 parts). Only simulated turrets (the combat system) turn; the
 viewer never does. Parts that are not joints (the six-barrel add-on, the lamp) ride on their joint.
+A light on a turning part turns with it (`WorldLamps`, `PlacedLight.Joints`, [lights](formats/lights.md#lights-on-turning-parts)).
 
 ## Rotating parts
 

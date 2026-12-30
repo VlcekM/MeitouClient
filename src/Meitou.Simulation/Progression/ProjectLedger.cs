@@ -31,6 +31,16 @@ sealed class ProjectLedger
     public HashSet<string> Contributors { get; init; } = [];
 
     /// <summary>
+    /// Cumulative Hub donations by item record ID (or <c>"cats"</c>), then by faction ordinal string.
+    /// </summary>
+    public Dictionary<string, Dictionary<string, long>> Contributions { get; init; } = [];
+
+    /// <summary>
+    /// Last known display name of each contributing faction (by ordinal string), preserved even if the faction later dissolves.
+    /// </summary>
+    public Dictionary<string, string> ContributorNames { get; init; } = [];
+
+    /// <summary>
     /// Persistent homes already restored.
     /// </summary>
     public HashSet<string> Homes { get; init; } = [];
@@ -90,6 +100,11 @@ sealed class Charter
     /// Survived a qualifying defense.
     /// </summary>
     public bool Defended { get; set; }
+
+    /// <summary>
+    /// Completed bounty and faction-leader delivery proofs (<see cref="TitleProofs"/>).
+    /// </summary>
+    public int Proofs { get; set; }
 
     /// <summary>
     /// Leased insignia.

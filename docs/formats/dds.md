@@ -52,6 +52,10 @@ chain from largest to smallest. Level *n* is `max(1, w >> n)` × `max(1, h >> n)
 The mip count is 1 unless `DDSD_MIPMAPCOUNT` is set and the count is non-zero (the same rule as Ogre's
 DDS codec, Observed (source)).
 
+**Observed** (`TextureQuality.StreamedMips`, `WorldTextureCache.Load`): Meitou streams the stored mips of complete single-image 2D
+chains, including DX10 and ATI1/ATI2. Only legacy DXT files follow the [quality setting](settings.md#graphics-textures) and can also
+stream incomplete chains. Other incomplete chains use GPU-generated levels from the original top image.
+
 ### Block decoding (from the public spec; pinned by `DdsReaderTests`)
 
 - **Colour block** (BC1, and the second half of BC2/BC3): two RGB565 endpoints, then 16 two-bit indices,

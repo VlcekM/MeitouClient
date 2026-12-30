@@ -593,8 +593,7 @@ public sealed partial class ProductionSystem
         ItemCreatedObservers.Report(world, ItemCreatedKind.Crafted, made, m.Smith);
         made.Section = "out";
 
-        bool Fits(ItemInstance item) => item.Record == made.Record && item.Quality == made.Quality
-            && item.MaterialId == made.MaterialId && item.Quantity < item.StackLimit;
+        bool Fits(ItemInstance item) => Inventory.SameStack(item, made) && item.Quality == made.Quality && item.Quantity < item.StackLimit;
 
         if (state.Done.Find(Fits) is { } stack) stack.Quantity++;
         else state.Done.Add(made);
@@ -900,10 +899,11 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The finished item <paramref name="take"/> names (at most its count, 0: all) taken from a bench's output into a character's inventory, its bag
-    /// first with <paramref name="bagFirst"/> (what does not fit stays, <see cref="PostNoRoom"/> when nothing fits). The units taken get
+    /// first with <paramref name="bagFirst"/>, or on its back when it is a weapon too wide for the grids (<see cref="PutOnBack"/>; what does not fit
+    /// stays, <see cref="PostNoRoom"/> when nothing fits). The units taken get
     /// <paramref name="mark"/> when it is a theft (<see cref="CaughtTaking"/>).
     /// </summary>
-    static void TakeCrafted(World world, CraftState state, CharacterCold cold, TakeFromMachine take, StolenMark mark, bool bagFirst)
+    void TakeCrafted(World world, CraftState state, CharacterCold cold, TakeFromMachine take, StolenMark mark, bool bagFirst)
     {
         var root = cold.Inventory!;
         bool mainShut = InventoryCommands.MainClosed(cold);
@@ -918,6 +918,7 @@ public sealed partial class ProductionSystem
             var unit = item.WithQuantity(take.Count);
             unit.Mark = taken;
             int placed = Placed(root, unit, bagFirst, mainShut);
+            if (placed == 0 && PutOnBack(cold, root, unit)) placed = 1;
             item.Quantity -= placed;
             if (placed == 0) PostNoRoom(world, cold, item);
             world.Machines.Touch();
@@ -928,6 +929,7 @@ public sealed partial class ProductionSystem
         state.Done.RemoveAt(index);
         item.Mark = taken;
         int moved = Placed(root, item, bagFirst, mainShut);
+        if (moved == 0 && PutOnBack(cold, root, item)) moved = units;
         if (moved == 0) PostNoRoom(world, cold, item);
         if (moved < units && item.Quantity > 0)
         {

@@ -28,6 +28,11 @@ public static class StockBuildings
     public const string IdSuffix = ".STOCK";
 
     /// <summary>
+    /// The base game's Prisoner Pole, also placed in Fog Deathyards.
+    /// </summary>
+    public const string PrisonerPole = "18913-small_changes_otto.mod";
+
+    /// <summary>
     /// What the full-size copy of a tier V wall record adds to its string id (<see cref="FullSizeOf"/>).
     /// </summary>
     const string FullSizeSuffix = ".FULLSIZE";
@@ -250,7 +255,7 @@ public static class StockBuildings
         new("5354-furniture_otto.mod", GrogDistillation),                                              // Brewing Booze Barrels, makes grog
         new("2673-gamedata.base", Cooking),                                                            // Cooking Pit
         new("56183-Newwworld.mod", CorpseDisposal, Like: "3962-gamedata.base"),                        // Skeleton Shredder (own 1), as Corpse Furnace
-        new("18913-small_changes_otto.mod", Imprisonment, Like: "1783-gamedata.base"),                 // Prisoner Pole (own 1), as the Prisoner Cage
+        new(PrisonerPole, Imprisonment, Like: "1783-gamedata.base"),                                 // Prisoner Pole (own 1), as the Prisoner Cage
         new("2633-Cannibals.mod", Imprisonment, Like: "1783-gamedata.base"),                           // Spiked Cage (own 2)
         new("42310-Newwworld.mod", IndoorLighting),                                                    // Holy Sinner Torch, as Electrical Torch Post
         new("42309-Newwworld.mod", IndoorLighting),                                                    // Holy Street Torch

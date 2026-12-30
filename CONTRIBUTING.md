@@ -75,6 +75,7 @@ A new code hook for mods, or a change to an existing one, should meet all of the
 - Reviews happen in batches, usually at weekends. A slow reply is not a no.
 - Please do include screenshots of your changes - especially if making a UI change
 - Please do include a performance before/after including GPU and CPU traces - on your machine is fine
+- Renderer-related changes are required to be tested on both AMD + NVIDIA GPUs - I'm sorry, but we don't wanna break everyone's builds :(
 
 ## Credit
 

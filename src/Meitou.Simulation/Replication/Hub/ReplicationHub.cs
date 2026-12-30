@@ -5,6 +5,11 @@ using Meitou.Simulation.Replication.Transport;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
+/// An admin action sent by a connected client and recorded in the server's admin history.
+/// </summary>
+internal readonly record struct AdminAuditEvent(World World, string Actor, string Faction, int X, int Z, string Detail);
+
+/// <summary>
 /// The server side of replication (docs/replication.md "Transport and fan-out"): clients connect through an <see cref="IListener"/>, are seated, send
 /// commands and where they look, and get the world's state in frames. The host calls <see cref="Frame"/> once per loop frame on the thread that runs
 /// the world's ticks, after the ticks: it takes what the clients sent (commands into the world's queue, views into the seats), seats new clients,
@@ -79,6 +84,14 @@ public sealed class ReplicationHub : IDisposable
     }
 
     /// <summary>
+    /// Optional dedicated operator feed of admin actions accepted from connected clients on the tick thread.
+    /// </summary>
+    internal Action<AdminAuditEvent>? AdminAction
+    {
+        set => _inbound.AdminAction = value;
+    }
+
+    /// <summary>
     /// How clients get seats.
     /// </summary>
     readonly SeatJoiner _joiner;
@@ -127,6 +140,7 @@ public sealed class ReplicationHub : IDisposable
         _chatChannels = new HubChatChannels(_settings, _moderation);
         _chat.Channels = _chatChannels;
         admins.ChatChannels = _chatChannels;
+        _moderation.Admins = admins;
         _voice = new HubVoice(_settings, _moderation, _chat);
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, _moderation, rules, _chat,
             _chatChannels, _voice, _tickets);

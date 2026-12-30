@@ -40,11 +40,27 @@ sealed class JointPoses(RotatingParts rotors)
                 float angle = joints[k].Rotor is not null ? rotors.Turn(inst.Placed, joints[k]) : pose?.AngleOf(joints[k].PartId) ?? 0;
                 if (angle == 0) continue;
 
-                m *= Matrix4x4.CreateTranslation(-joints[k].Pivot) * Matrix4x4.CreateFromAxisAngle(joints[k].Axis,
-                    angle) * Matrix4x4.CreateTranslation(joints[k].Pivot);
+                m *= joints[k].TurnBy(angle);
             }
         }
         inst.Transform = m;
         inst.Centre = Vector3.Transform(gpu.Centre, m);
+    }
+
+    /// <summary>
+    /// The turn now of what hangs from <paramref name="joints"/> of placement <paramref name="placement"/> (outermost first), in the world: the
+    /// identity while none has turned.
+    /// </summary>
+    public Matrix4x4 TurnOf(string placement, IReadOnlyList<TurnJoint> joints)
+    {
+        var pose = Turrets is { } turrets && turrets.TryGetValue(placement, out var found) ? found : null;
+        var turn = Matrix4x4.Identity;
+        for (int k = joints.Count - 1; k >= 0; k--)
+        {
+            float angle = joints[k].Rotor is not null ? rotors.TurnOf(placement, joints[k]) : pose?.AngleOf(joints[k].PartId) ?? 0;
+            if (angle != 0) turn *= joints[k].TurnBy(angle);
+        }
+
+        return turn;
     }
 }

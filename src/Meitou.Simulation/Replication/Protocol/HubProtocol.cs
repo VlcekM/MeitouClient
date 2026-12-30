@@ -183,7 +183,8 @@ public enum AdminAnswer : byte
 
 /// <summary>
 /// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>,
-/// <see cref="Ban"/>, <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>, <see cref="Warn"/>) an admin's connection may ask too
+/// <see cref="Ban"/>, <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>, <see cref="Warn"/>, <see cref="GrantTitle"/>,
+/// <see cref="RevokeTitle"/>, <see cref="GrantAdmin"/>, <see cref="RevokeAdmin"/>) an admin's connection may ask too
 /// (docs/replication.md "Moderation"), as <see cref="WorldSettings"/>, and <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
 /// </summary>
 public enum HostRequestKind : byte
@@ -282,6 +283,16 @@ public enum HostRequestKind : byte
     /// Remove one award with the same arguments as GrantTitle.
     /// </summary>
     RevokeTitle = 18,
+
+    /// <summary>
+    /// Grants admin access to a player without entering the admin password: the text is the player's identity.
+    /// </summary>
+    GrantAdmin = 19,
+
+    /// <summary>
+    /// Removes admin access from a player: the text is the player's identity. Never removes the host's or the asker's own access.
+    /// </summary>
+    RevokeAdmin = 20,
 }
 
 /// <summary>
@@ -1091,8 +1102,15 @@ public static class HubProtocol
     /// Version 158 adds <see cref="Session.ClockMode.Hold"/>.
     /// Version 159 adds the squads that stay while the faction's owner plays (<see cref="SquadView.OwnersOwn"/>).
     /// Version 160 adds whom a locked door's owner lets in (<see cref="Locks.DoorView.Entry"/>).
+    /// Version 161 adds per-resource Hub contributor leaderboards (<see cref="Progression.ProgressionView.Leaderboard"/>).
+    /// Version 162 adds the admin ticket browser list (<see cref="TicketPage.Items"/>).
+    /// Version 163 adds in-game and console admin promotion/demotion (<see cref="HostRequestKind.GrantAdmin"/>, <see cref="HostRequestKind.RevokeAdmin"/>)
+    /// and the admin flag on <see cref="HostPlayer"/>.
+    /// Version 164 adds title bounty and faction-leader delivery proofs (<see cref="Progression.ProgressionView.Proofs"/>,
+    /// <see cref="Progression.ProjectAction.Deliver"/>).
+    /// Version 165 adds optional Discord and Ko-fi links to <see cref="ServerMessage.Motd"/> (<see cref="MotdPayload"/>).
     /// </summary>
-    public const int Version = 160;
+    public const int Version = 165;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.
@@ -1914,13 +1932,31 @@ public static class HubProtocol
     /// <summary>
     /// Writes the server's greeting, cut to <see cref="MaxMotdChars"/> (never between the halves of a surrogate pair).
     /// </summary>
-    public static void WriteMotd(WireWriter writer, string text)
+    public static void WriteMotd(WireWriter writer, string text) => WriteMotd(writer, text, null, null);
+
+    /// <summary>
+    /// Writes the server's greeting (cut to <see cref="MaxMotdChars"/>) along with optional verified Discord and Ko-fi links.
+    /// </summary>
+    public static void WriteMotd(WireWriter writer, string text, string? discordUrl, string? kofiUrl)
     {
         int count = Math.Min(MaxMotdChars, text.Length);
         if (count < text.Length && char.IsHighSurrogate(text[count - 1])) count--;
 
         writer.WriteByte((byte)ServerMessage.Motd);
         writer.WriteString(text[..count]);
+        writer.WriteString(MotdLinks.TryNormalizeDiscord(discordUrl) ?? "");
+        writer.WriteString(MotdLinks.TryNormalizeKofi(kofiUrl) ?? "");
+    }
+
+    /// <summary>
+    /// Reads <see cref="ServerMessage.Motd"/>, dropping any unverified Discord or Ko-fi link.
+    /// </summary>
+    public static MotdPayload ReadMotd(WireReader reader)
+    {
+        string text = reader.ReadString() ?? "";
+        string discordUrl = MotdLinks.TryNormalizeDiscord(reader.ReadString()) ?? "";
+        string kofiUrl = MotdLinks.TryNormalizeKofi(reader.ReadString()) ?? "";
+        return new MotdPayload(text, discordUrl, kofiUrl);
     }
 
     /// <summary>

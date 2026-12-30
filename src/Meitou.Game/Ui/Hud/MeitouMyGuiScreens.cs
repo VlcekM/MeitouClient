@@ -45,7 +45,7 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
     public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
-        or Multiplayer.TicketWindow.Screen or Multiplayer.HubWindow.Screen
+        or Multiplayer.TicketWindow.Screen
         || screenId == TradeWindows.CharacterTradeScreen
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
@@ -65,8 +65,7 @@ internal sealed class MeitouMyGuiScreens
     /// <summary>
     /// HUD shortcuts use the forged button painter.
     /// </summary>
-    static bool IsShortcut(UiControl c) => c.Name is FeedbackPanel.FeedbackButton or FeedbackPanel.AdminHelpButton
-        or Multiplayer.HubWindow.Banner;
+    static bool IsShortcut(UiControl c) => c.Name is FeedbackPanel.FeedbackButton or FeedbackPanel.AdminHelpButton;
 
     /// <summary>
     /// Whether <paramref name="c"/> belongs to the tutorial hint strip or popup (<see cref="DrawOverlays"/>).
@@ -196,9 +195,7 @@ internal sealed class MeitouMyGuiScreens
             if (!IsShortcut(c) || MeitouPanelHelpers.TooSmall(c)) continue;
 
             canvas.Input.CoverWith(c);
-            bool hub = c.Name == Multiplayer.HubWindow.Banner;
-            canvas.Scale = hub ? baseScale : drawScale;
-            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: hub, danger: false, canvas.Scale);
+            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: false, danger: false, drawScale);
             drew = true;
         }
 

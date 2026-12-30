@@ -23,7 +23,7 @@ static class GameRelaunch
         "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--dye-all-gear", "--max-houses-per-town", "--chat-local-radius",
         "--chat-translation", "--chat-translation-url", "--chat-translation-region",
         "--chat-translation-daily-chars", "--chat-translation-channels", "--server-name", "--public-port", "--public-host",
-        "--spawn-towns", "--start-stats", "--world-setting", "--adaptive-send-rate", "--adaptive-patrol-spawns",
+        "--spawn-towns", "--start-stats", "--world-setting", "--adaptive-send-rate", "--adaptive-patrol-spawns", "--local-patrols",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
     ];
 

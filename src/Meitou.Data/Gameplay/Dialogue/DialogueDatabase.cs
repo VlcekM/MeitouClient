@@ -497,8 +497,8 @@ public sealed class DialogueSet
     }
 
     /// <summary>
-    /// A line under its event-1 dialogue opens a window other than a trade (conditions not checked): the character sells or buys slaves, sells
-    /// animals or opens the character editor (a plastic surgeon) when talked to.
+    /// A line under its event-1 dialogue offers a service other than a trade (conditions not checked): the character sells or buys slaves, sells
+    /// animals, opens the character editor (a plastic surgeon) or grants faction membership (a Shinobi Thieves boss) when talked to.
     /// </summary>
     public bool Serves
     {
@@ -510,12 +510,12 @@ public sealed class DialogueSet
     }
 
     /// <summary>
-    /// Whether a line's action opens a window other than a trade that serves the player: selling or buying slaves, buying animals, the character
-    /// editor.
+    /// Whether a line's action provides a player service other than a trade: selling or buying slaves, buying animals, the character editor, or
+    /// raising faction rank (Shinobi Thieves membership).
     /// </summary>
     public static bool IsService(int action) =>
         action is DialogueActions.ChooseSlavesSelling or DialogueActions.ChooseSlavesBuying or DialogueActions.ChooseAnimalsBuying
-            or DialogueActions.CharacterEditor;
+            or DialogueActions.CharacterEditor or DialogueActions.IncreaseFactionRank;
 
     /// <summary>
     /// Whether a line under the event-1 dialogue has an effect whose action passes <paramref name="test"/>.

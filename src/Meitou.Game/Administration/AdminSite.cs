@@ -51,6 +51,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         site.MapRoutes(new OperatorLogin(password), chat, tickets);
         ListenFailure.Guard("admin", port, web.Start);
         hub.Published = chat.Record;
+        hub.AdminAction = site.Audit;
 
         return site;
     }
@@ -138,6 +139,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     public void Dispose()
     {
         hub.Published = null;
+        hub.AdminAction = null;
         history.Dispose();
         tickets.Dispose();
         _pending.Writer.TryComplete();
@@ -193,6 +195,11 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     /// Records an operator's cheat or world edit in the history (<see cref="RconCommands.Audit"/>).
     /// </summary>
     internal void Audit(Meitou.Simulation.World world, string line) => history.Admin(world, line);
+
+    /// <summary>
+    /// Records an admin action sent by a connected client in the history (<see cref="ReplicationHub.AdminAction"/>).
+    /// </summary>
+    internal void Audit(AdminAuditEvent entry) => history.Admin(entry.World, entry.Actor, entry.Faction, entry.X, entry.Z, entry.Detail);
 
     /// <summary>
     /// Samples what the page shows of the world, then runs a bounded batch of the same commands as the TCP listener.

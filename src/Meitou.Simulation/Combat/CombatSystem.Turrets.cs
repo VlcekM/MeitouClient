@@ -124,6 +124,27 @@ public sealed partial class CombatSystem
     public TurretView? TurretOf(string? key) => _turretManning.TurretOf(key);
 
     /// <summary>
+    /// The turn now of what hangs from <paramref name="joints"/> (outermost first) of the turret <paramref name="key"/>, in the world; the identity
+    /// for one nobody has manned and for anything else.
+    /// </summary>
+    internal Matrix4x4 TurretTurn(string key, IReadOnlyList<Data.World.TurnJoint> joints)
+    {
+        var turn = Matrix4x4.Identity;
+        if (!_turretManning.TryGet(key, out var t)) return turn;
+
+        var parts = t.Gun.Parts;
+        for (int j = joints.Count - 1; j >= 0; j--)
+            for (int k = 0; k < parts.Count; k++)
+                if (parts[k].Id == joints[j].PartId && t.Angles[k] != 0)
+                {
+                    turn *= joints[j].TurnBy(t.Angles[k]);
+                    break;
+                }
+
+        return turn;
+    }
+
+    /// <summary>
     /// Whether another character than <paramref name="slot"/> mans the turret <paramref name="key"/> as of the serial turret step (its accept test,
     /// <c>FUN_1400f7c90</c>: a user already, or fewer users than its one operator).
     /// </summary>
@@ -549,7 +570,7 @@ public sealed partial class CombatSystem
             if (!world.TargetScoreFilters.Active) return s;
 
             var oc = world.Characters.Cold(o)!;
-            var candidate = fights.CandidateOf(world, g, gc, current, o, oc, fights.AttackerCount(world, o), false);
+            var candidate = fights.CandidateOf(world, g, gc, current, o, oc, fights.FightersAt(world, o), false);
             return world.TargetScoreFilters.Pass(world, g, o, TargetChoiceKind.Turret, candidate, s) ?? s;
         }
 

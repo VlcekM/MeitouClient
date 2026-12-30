@@ -19,6 +19,7 @@ static class SettingsLink
     {
         menu.GameplayChanged = host.Saves.ApplyGameplay;
         host.Player.OpenOptions = () => menu.Visible = true;
+        host.Input.Settings = menu;
         menu.ModSettings = () => host.Modding.SettingsGroups();
         menu.ModFolders = host.Modding.EnabledModFolders;
         menu.AudioChanged = host.Sound.AudioSettingsChanged;

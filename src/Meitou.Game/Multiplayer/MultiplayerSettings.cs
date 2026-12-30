@@ -187,6 +187,12 @@ public sealed class MultiplayerSettings
     public List<RecentServer> Recent { get; set; } = [];
 
     /// <summary>
+    /// The gateways joined through (<see cref="Online.ServerEntry.Gateway"/>), each with the listed address of its server: the lists below are kept
+    /// under that one whichever way a join takes. The launcher writes it too.
+    /// </summary>
+    public Dictionary<string, string> Gateways { get; set; } = [];
+
+    /// <summary>
     /// Per-server chat channel names (keyed by lower-cased server address) that the player chose to opt out of or hide.
     /// </summary>
     public Dictionary<string, List<string>> ChannelOptOuts { get; set; } = [];

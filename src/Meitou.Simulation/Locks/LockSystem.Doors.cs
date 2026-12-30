@@ -194,12 +194,18 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// Where a character works a fixture from, and how near counts: a door's side nearer <paramref name="from"/>, out from the leaf; anything else
-    /// its own place. Public for code mods that send characters to work a lock (docs/modding.md "Chooser goals and jobs").
+    /// its own place, a container's being its use node nearest <paramref name="from"/> (the original measures to its <c>getPositionMarker</c>), its
+    /// position without one. Public for code mods that send characters to work a lock (docs/modding.md "Chooser goals and jobs").
     /// </summary>
     public static (Vector2 At, float Reach) WorkSpot(World world, Fixture f, Vector2 from)
     {
         if (f.Kind != FixtureKind.Door || world.Fixtures.DoorSpotOf(f) is not { } spot)
-            return (Flat(f.Position), f.UseRange + Reach);
+        {
+            var place = f.Kind == FixtureKind.Container && world.SystemOf<Population.PopulationSystem>()?.Data is { } data
+                    ? FixtureRegistry.NodeNear(data.Db, f, new(from.X, f.Position.Y, from.Y), static node => node)
+                    : null;
+            return (Flat(place ?? f.Position), f.UseRange + Reach);
+        }
 
         var outside = StandSpot(f, spot);
         var centre = new Vector2(spot.Centre.X, spot.Centre.Z);
@@ -210,7 +216,7 @@ public sealed partial class LockSystem
     /// <summary>
     /// Whether the character <paramref name="n"/> is at its work on <paramref name="f"/>: within the reach of its <see cref="WorkSpot"/>
     /// (<paramref name="at"/>, <paramref name="reach"/>; while it walks, the side its walk aims at, as a walk up a ramp round a building passes nearer
-    /// the door's inner side, #1405), at a cage or a container on its floor and at a door within <see cref="DoorPlan.DoorHeight"/> of the leaf's
+    /// the door's inner side, #1405; or of a container's position), at a cage or a container on its floor and at a door within <see cref="DoorPlan.DoorHeight"/> of the leaf's
     /// foot. The rows reach it through <c>isAtLocation</c>, <c>AI::isWithinChoppingRange</c> (<c>FUN_14059c6d0</c>, <b>Verified</b>: the flat
     /// distance and the same floor, <see cref="FixtureRegistry.OnCageFloor"/> for a cage, the opening's <see cref="Items.ContainerAccess.SameFloor"/>
     /// for a container, whose walk floor lies up to 17 off its origin (#292), 130 for a door), so one standing under an upper-storey cage (#1397),
@@ -225,11 +231,12 @@ public sealed partial class LockSystem
         {
             FixtureKind.Cage => world.Fixtures.OnCageFloor(f, position, world.Walkability),
             FixtureKind.Door => world.Fixtures.DoorSpotOf(f) is not { } spot || MathF.Abs(position.Y - spot.Foot) <= DoorPlan.DoorHeight,
-            FixtureKind.Container => Items.ContainerAccess.SameFloor(position, f.Position),
+            FixtureKind.Container => Items.ContainerAccess.SameFloor(world, f, position),
             _ => true,
         };
 
-        return level && Vector2.Distance(Flat(position), at) <= reach;
+        return level && (Vector2.Distance(Flat(position), at) <= reach
+            || f.Kind == FixtureKind.Container && Vector2.Distance(Flat(position), Flat(f.Position)) <= reach);
     }
 
     /// <summary>

@@ -4101,6 +4101,12 @@ msgstr "阴影级联（Meitou）"
 msgid "Landmark distance (Meitou)"
 msgstr "地标距离（Meitou）"
 
+msgid "Skylink from afar"
+msgstr "远处可见天空缆索"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "在地图各处都能看到灰烬之地上空通往天际的缆索（Skylink）。关闭：与原版相同，仅在附近可见。"
+
 msgid "Distant towns (zones)"
 msgstr "远处城镇（区域）"
 
@@ -4816,8 +4822,8 @@ msgstr "渲染分辨率占窗口像素的比例，在预设选择的超分辨率
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少，开销更大。"
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "使用哪个 FSR。自动：能运行 FSR 4 的 AMD 显卡用 FSR 4，否则用 FSR 3.1。"
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "使用哪个 FSR。自动：能运行 FSR 4 的 AMD 显卡用 FSR 4，否则用 FSR 3.1。在集成显卡上，FSR 的开销可能大于节省：关闭抗锯齿并降低渲染比例会更快。"
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "使用哪个 FSR 4.1.2 网络。自动：由库自行选择；强制指定网络仅在 Linux 的 fsr4up-vk 库上生效。"
@@ -5701,8 +5707,8 @@ msgstr "派系集结袭击队时，会跳过被囚禁的首领，由下一位自
 msgid "Guards stop passing bodies"
 msgstr "守卫不再互相传递人体"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "守卫只有在有空笼子时才会捡起昏迷的囚犯，并且绝不会从本派系的守卫手中夺走。原版游戏仍允许守卫抬起和抓住囚犯，因此在满员的监狱里他们会无休止地互相传递同一个人。"
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "逮捕时，守卫只会在有空笼子的情况下扛起囚犯，也不会从同阵营的人手中抢走囚犯。这样一来，监狱满员时，守卫就不会没完没了地把囚犯传来传去。即使玩家的前哨与城镇范围重叠，抓到通缉犯的守卫回城后也能把人关进监狱，不会一直扛着人巡逻。"
 
 #. machine-translated
 msgid "Split stacks"
@@ -7076,6 +7082,12 @@ msgstr "被释放的奴隶保持自由"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "你从笼子里释放的奴隶不再服从主人，并被标记为逃跑的奴隶，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
 
+msgid "Medics share out patients"
+msgstr "医疗兵分配病人"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "同一名伤员同时最多由两名NPC医疗兵治疗，守卫就不会全部围在一个囚犯身边。原版游戏中，一整队守卫可能围着同一个笼子跪下。"
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "睡觉者留在床上"
@@ -7393,6 +7405,12 @@ msgstr "获释的囚犯总会道谢"
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "刚和囚犯说完话就放他出来，他也会向你道谢，并在主动提出时加入你。原版游戏中，只要他的最后一句话还显示着，他就一言不发，被放出后呆站在原地。"
 
+msgid "Regenerating squads keep survivors"
+msgstr "重生小队保留幸存者"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "当标记为重生的城镇或巢穴小队仍有存活成员时，会保留这些成员，只补充缺失的成员。原版游戏会删除幸存者，并按模板重建整个小队。"
+
 msgid "Steady slave hunger"
 msgstr "奴隶饥饿度保持稳定"
 
@@ -7444,8 +7462,8 @@ msgstr "Faithful（与游戏相同）：工人每趟只把农场、矿井或机�
 msgid "Workers carry what no storage takes"
 msgstr "没有仓库收的产出由工人自己带着"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。"
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。如果工人有搬运任务，且目标仓库或机器接收该产出但已满，工人会把产出留在原处，转去做下一项工作。"
 
 msgid "Stats & Vitals"
 msgstr "属性与体征"
@@ -8307,6 +8325,9 @@ msgstr "天数"
 
 msgid "Only the server's host can do this."
 msgstr "只有服务器主机才能执行此操作。"
+
+msgid "This tool works only in singleplayer."
+msgstr "此工具只能在单人游戏中使用。"
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "只有在每位玩家各有自己的帮派时，才能使用氏族。"
@@ -10235,6 +10256,12 @@ msgstr "服务器已使{1}脱离卡死。"
 
 msgid "Pick Up (Admin only)"
 msgstr "抱起（仅管理员）"
+
+msgid "Move Here"
+msgstr "移动到这里"
+
+msgid "Teleport (Admin only)"
+msgstr "传送（仅管理员）"
 
 msgid "Rusted"
 msgstr "生锈"
@@ -14040,6 +14067,12 @@ msgstr "在NPC城镇拥有房屋，在线期间每个游戏日需支付房屋估
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "在“房产列表”中，你可以按城镇当前售价的{1,num}%将房屋卖回城镇。"
+
+msgid "Fogmen share prisoner poles"
+msgstr "雾人共用囚犯杆"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "雾人可以使用自己派系任意巢穴中的囚犯杆。关闭后，雾人可能会扛着俘虏在巢穴之间来回走动。"
 
 msgid "Hide robot replies from organics"
 msgstr "对有机体隐藏机器人回复"
@@ -17883,6 +17916,12 @@ msgstr "计入品级"
 msgid "Man Counter"
 msgstr "看守柜台"
 
+msgid "Outline tint"
+msgstr "描边着色"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "将被描边的角色、建筑和物品的可见部分染上描边的颜色。关闭时只保留描边。"
+
 msgid "Shop guard radius"
 msgstr "商店守卫活动半径"
 
@@ -17894,3 +17933,248 @@ msgstr "启动器因错误必须关闭：{1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows 阻止了启动器的一个文件，因此启动器必须关闭。智能应用控制会阻止没有签名的程序。要使用启动器，请在“Windows 安全中心”的“应用和浏览器控制”中关闭智能应用控制。在某些 Windows 版本上，不重装 Windows 就无法重新开启它。"
+
+msgid "Sun light strength (1 = game)"
+msgstr "阳光强度（1 = 游戏）"
+
+msgid "Sun light strength"
+msgstr "阳光强度"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "缩放地形、建筑、角色和水面上的直射阳光亮度。"
+
+msgid "Exposure (1 = game)"
+msgstr "曝光（1 = 游戏）"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "在自动曝光基础上，缩放色调映射前的整体画面亮度。"
+
+msgid "Custom curve"
+msgstr "自定义曲线"
+
+msgid "custom curve"
+msgstr "自定义曲线"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "自定义曲线：暗部（趾部）"
+
+msgid "Custom curve: shadows"
+msgstr "自定义曲线：暗部"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "加深自定义色调曲线的暗部对比（趾部）。"
+
+msgid "Custom curve: midtones (slope)"
+msgstr "自定义曲线：中间调（斜率）"
+
+msgid "Custom curve: midtones"
+msgstr "自定义曲线：中间调"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "调整自定义色调曲线中间调的亮度与斜率。"
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "自定义曲线：高光（肩部）"
+
+msgid "Custom curve: highlights"
+msgstr "自定义曲线：高光"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "控制自定义色调曲线高光滚降（肩部）的柔和程度。"
+
+msgid "Grading: saturation"
+msgstr "调色：饱和度"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "缩放色调映射后的色彩饱和度（1 = 中性）。"
+
+msgid "Grading: contrast"
+msgstr "调色：对比度"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "调整色调映射后以中灰为中心的 S 曲线对比度（1 = 中性）。"
+
+msgid "Grading: shadows"
+msgstr "调色：暗部"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "在色调映射后提亮或压暗暗部（0 = 中性）。"
+
+msgid "Grading: highlights"
+msgstr "调色：高光"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "在色调映射后提亮或抑制高光（0 = 中性）。"
+
+msgid "Titles"
+msgstr "å¤´è¡”"
+
+msgid "Requirements"
+msgstr "æ¡ä»¶"
+
+msgid "No titles available yet."
+msgstr "æš‚æ— å¯ç”¨å¤´è¡”ã€‚"
+
+msgid "Donate recruit"
+msgstr "äº¤å‡ºæ–°å…µ"
+
+msgid "Bring 1x {1}"
+msgstr "æºå¸¦ 1 Ã— {1}"
+
+msgid "Give {1}/10 recruits to the Slave Traders."
+msgstr "å‘å¥´éš¶è´©å­äº¤å‡º {1}/10 åæ–°å…µã€‚"
+
+msgid "One-time charter: {1} Cats"
+msgstr "ä¸€æ¬¡æ€§ç‰¹è®¸è´¹ï¼š{1} å–€ç‰¹"
+
+msgid "Create channel"
+msgstr "创建频道"
+
+msgid "Channel name"
+msgstr "频道名称"
+
+msgid "Password (optional)"
+msgstr "密码（可选）"
+
+msgid "Invite-only"
+msgstr "仅限邀请"
+
+msgid "Different mods"
+msgstr "不同的模组"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "“{1}”保存时使用的模组与当前模组列表不同。"
+
+msgid "Not enabled now: {1}"
+msgstr "当前未启用：{1}"
+
+msgid "Enabled since: {1}"
+msgstr "之后新启用：{1}"
+
+msgid "The load order has changed."
+msgstr "加载顺序已更改。"
+
+msgid "{1} (admin)"
+msgstr "{1} (管理员)"
+
+msgid "Make admin"
+msgstr "设为管理员"
+
+msgid "Remove admin"
+msgstr "移除管理员"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "将 {1} 设为管理员？该玩家将可使用管理工具和作弊功能。"
+
+msgid "Remove admin access from {1}?"
+msgstr "移除 {1} 的管理员权限？"
+
+msgid "The player is now an admin."
+msgstr "该玩家已成为管理员。"
+
+msgid "Admin access was removed."
+msgstr "已移除管理员权限。"
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "房主和你自己将保留当前的管理员权限。"
+
+msgid "That player must be connected to become an admin."
+msgstr "该玩家必须在线才能成为管理员。"
+
+msgid "That player is not an admin."
+msgstr "该玩家不是管理员。"
+
+msgid "Could not save the admin change."
+msgstr "无法保存管理员权限更改。"
+
+msgctxt "admin"
+msgid "Host"
+msgstr "房主"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "设为管理员"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "移除管理员"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "已授予 {1} 管理员权限。"
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "已移除 {1} 的管理员权限。"
+
+msgid "Deliver"
+msgstr "交付"
+
+msgid "Delivered {1} to {2}."
+msgstr "已将 {1} 交付给 {2}。"
+
+msgid "High Lord Phoenix"
+msgstr "圣主菲尼克斯"
+
+msgid "Emperor Tengu"
+msgstr "天狗皇帝"
+
+msgid "Esata the Stone Golem"
+msgstr "石魔埃萨塔"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "圣主菲尼克斯：已交付"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "圣主菲尼克斯：待完成"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "天狗皇帝：已交付"
+
+msgid "Emperor Tengu: Pending"
+msgstr "天狗皇帝：待完成"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "将每位领袖活捉并背至石魔埃萨塔附近，然后点击交付。"
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "圣国关系 +50。宗族仅限人类，且不得装配义肢。"
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "宗族中每位存活的人形角色必须为绿地人或焦土人，且不能装配机械义肢。"
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "租赁时背包内持有 1 个 {1}"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "确认租赁时，在当前选中角色的主背包或穿戴的背包内（不可在嵌套容器中）放置 1 个未锁定的 {1}。无需交给 NPC。"
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "向圣主菲尼克斯交付高于 {1} 喀特币的悬赏。"
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "将带有圣国未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至圣主菲尼克斯附近，然后点击交付。"
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "选中一名站在奴隶贩子附近的成员（需有另一名自由宗族成员在场），然后点击捐赠成员。"
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "向天狗皇帝交付高于 {1} 喀特币的悬赏。"
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "将带有联合城市未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至天狗皇帝附近，然后点击交付。"
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "针对你据点的敌对袭击必须抵达据点、与玩家交战并以失败告终，且结束时你有一名可控的存活角色在据点内处于战斗中或距上次战斗 2 分钟内。撤退和超时不计入。"
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "向石魔埃萨塔交付高于 {1} 喀特币的悬赏。"
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "将带有沙克王国未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至石魔埃萨塔附近，然后点击交付。活捉交付圣主菲尼克斯同样计入。"
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "将圣主菲尼克斯和天狗皇帝活捉带给埃萨塔。"
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "将 {1} 背负的俘虏交给 {2}？"

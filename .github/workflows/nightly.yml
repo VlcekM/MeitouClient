@@ -102,6 +102,14 @@ jobs:
         shell: pwsh
         run: ./tools/scripts/package-release.ps1 -Version "${{ needs.version.outputs.version }}" -Rid ${{ matrix.rid }} -LegacyMac:$${{ matrix.legacy }} -Output out -Cache "$env:RUNNER_TEMP/release-cache"
 
+      - name: Scan Windows packages with Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 15
+        run: >-
+          ./tools/scripts/scan-windows-release.ps1 -Directory out
+          -Required 'Meitou-*-win-x64.zip'
+
       - uses: actions/upload-artifact@v4
         with:
           name: zip-${{ matrix.package }}
@@ -112,6 +120,10 @@ jobs:
   release:
     needs: [version, package]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -127,6 +139,11 @@ jobs:
         with:
           name: changes
           path: ${{ runner.temp }}
+
+      - name: Attest release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'out/*.zip'
 
       # The notes list every commit already (the version step), so no generated notes.
       - name: Tag and release

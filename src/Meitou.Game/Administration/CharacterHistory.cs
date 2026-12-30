@@ -46,9 +46,15 @@ sealed class CharacterHistory : IDisposable
     /// <summary>
     /// Records an operator's cheat or world edit (RCON, the web console) as an <c>Admin</c> event naming no character.
     /// </summary>
-    internal void Admin(World world, string line) =>
-        _store.Append(new HistoryEntry(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventLog.Stamp(world).TrimEnd(), "", "server", "", 0, 0,
-            "Admin", line));
+    internal void Admin(World world, string line) => Admin(world, "server", "", 0, 0, line);
+
+    /// <summary>
+    /// Records an admin action taken in game (for example removing a player's building in the F10 level editor) as an <c>Admin</c> event naming
+    /// no character, with the actor's name, the affected faction and the world coordinates.
+    /// </summary>
+    internal void Admin(World world, string actor, string faction, int x, int z, string detail) =>
+        _store.Append(new HistoryEntry(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), EventLog.Stamp(world).TrimEnd(), "", actor, faction,
+            x, z, "Admin", detail));
 
     /// <summary>
     /// Most recent matching events before the supplied row, newest first.

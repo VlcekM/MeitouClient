@@ -148,10 +148,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         float endReach = combat.SwingReach(in st, cold);
         NotePathFailure(world, i, cold, new CharacterId(t, next[t].Generation), endReach);
         var tv = next[t].Velocity;
-        bool fleeing = UpdateRunning(cold, tc, d, tv, dt);
-
-        // In its footwork it faces its target whichever way its path takes it, and side-steps (docs/animation.md "Side steps"; MovementSystem).
-        if (!cold.CombatRunning) cold.FaceSlot = t;
+        bool fleeing = UpdateRunning(cold, tc, d, tv, dt, IsWaitState(world, in st));
         n.TaskTime -= dt;
 
         // Its swings are measured to where a target that is not fighting will be (CombatSystem.StartAttack's aim, AimLeadSeconds ahead), so standing
@@ -174,6 +171,10 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         // In its footwork, or leading a fleeing target, with a clear line to the target, the fight steering moves it (docs/game/combat.md "Fight
         // steering"): its state sets the band, no paths.
         if (Steer(world, i, ref n, cold, st, t, lead)) return;
+
+        // In its footwork it faces its target whichever way its path takes it, and side-steps (docs/animation.md "Side steps"; MovementSystem); a
+        // path chase (states 10/11) runs in plain movement mode facing its path.
+        if (!cold.CombatRunning && !CombatSystem.PathChasing(cold, t)) cold.FaceSlot = t;
 
         float stand = CombatTuning.StandGap(st.Reach, cold.Fighter?.WeaponLength ?? 0, cold.CombatRunning);
         bool inReach = !st.Ranged && !behind && aimGap <= stand && CombatTuning.Gap(n.Position, aim, cold, tc) <= endReach
@@ -205,16 +206,16 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     }
 
     /// <summary>
-    /// Whether the chaser runs (<see cref="CharacterCold.CombatRunning"/>): at the target out of the combat stance from RunGap, back to its footwork
-    /// under FootworkGap, and after a target that keeps moving away (faster than FleeingSpeed, out of a fight) for FleeingSeconds at any gap.
-    /// Returns whether the target counts as fleeing.
+    /// Whether the chaser runs (<see cref="CharacterCold.CombatRunning"/>): at the target out of the combat stance from RunGap (WaitRunGap while in
+    /// fight state 6, waiting), back to its footwork under FootworkGap, and after a target that keeps moving away (faster than FleeingSpeed, out of
+    /// a fight) for FleeingSeconds at any gap (<c>FUN_1402af1e0</c>). Returns whether the target counts as fleeing.
     /// </summary>
-    static bool UpdateRunning(CharacterCold cold, CharacterCold? tc, Vector3 d, Vector3 tv, float dt)
+    static bool UpdateRunning(CharacterCold cold, CharacterCold? tc, Vector3 d, Vector3 tv, float dt, bool waiting)
     {
-        float gap = MathF.Sqrt(d.X * d.X + d.Z * d.Z) - CombatTuning.Footprint(cold) - CombatTuning.Footprint(tc);
+        float gap = d.Length() - CombatTuning.Footprint(cold) - CombatTuning.Footprint(tc);
         bool away = tc is { InCombat: false } && tv.X * tv.X + tv.Z * tv.Z > CombatTuning.FleeingSpeed * CombatTuning.FleeingSpeed;
         cold.TargetFleeingTime = away ? cold.TargetFleeingTime + dt : 0;
-        if (gap > CombatTuning.RunGap) cold.CombatRunning = true;
+        if (gap > CombatTuning.RunGap) cold.CombatRunning = !waiting || gap > CombatTuning.WaitRunGap;
         else if (gap < CombatTuning.FootworkGap) cold.CombatRunning = false;
 
         bool fleeing = cold.TargetFleeingTime >= CombatTuning.FleeingSeconds;
@@ -222,6 +223,14 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
 
         return fleeing;
     }
+
+    /// <summary>
+    /// Whether the fighter is in melee fight state 6 (waiting): not ranged, not attacking, defending, stumbling, approaching or holding a defence
+    /// plan, and either not engaged or in its post-swing wait.
+    /// </summary>
+    static bool IsWaitState(World world, in CombatSlot st) =>
+        !st.Ranged && st.ReactTech < 0 && st.AttackTech < 0 && world.Tick >= st.StunUntil && world.Tick >= st.AskTick && !st.Approaching
+        && (!st.Engaged || InWait(world, in st));
 
     /// <summary>
     /// How far ahead of the target the chaser aims (seconds of the target's way, 0 unless it flees). After a fleeing target it aims ahead of it
@@ -321,10 +330,21 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         float side = across.X * -d.X + across.Y * -d.Z;
         float pass = CombatTuning.PassWidth * (CombatTuning.Footprint(cold) + CombatTuning.Footprint(tc));
         float offset = side > 0 || side == 0 && (i & 1) == 0 ? pass : -pass;
-        var goal = new Vector2(target.X, target.Z);
-        var ahead = goal + new Vector2(tv.X, tv.Z) * (lead + RepathSeconds) + across * offset;
 
-        return GroundAlong(world.Walkability, target, ahead) is { } height ? (ahead, height) : (goal, target.Y);
+        return PointAhead(world.Walkability, target, new Vector2(tv.X, tv.Z) * (lead + RepathSeconds) + across * offset);
+    }
+
+    /// <summary>
+    /// The point <paramref name="way"/> on from a moving <paramref name="target"/>, with the height of the ground there: a path asked to where the
+    /// target stands runs out behind it before the next request (<see cref="RepathSeconds"/>). The target's own place when the ground on the way is
+    /// broken.
+    /// </summary>
+    internal static (Vector2 Goal, float Height) PointAhead(IWalkability walk, Vector3 target, Vector2 way)
+    {
+        var goal = new Vector2(target.X, target.Z);
+        var ahead = goal + way;
+
+        return GroundAlong(walk, target, ahead) is { } height ? (ahead, height) : (goal, target.Y);
     }
 
     /// <summary>
@@ -490,8 +510,10 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
 
     /// <summary>
     /// The look-at it faces (<see cref="SteerState.Face"/>): its target while it swings (the attack start, <c>FUN_140666400</c>; the swing update
-    /// <c>FUN_14060a590</c>) and in its footwork (state 5, <c>FUN_1402b3180</c>), the swing its defence follows (the defence update, not during a
-    /// block of a rear direction), else the last one (the wait, state 6, writes none).
+    /// <c>FUN_14060a590</c>), in its footwork (state 5, <c>FUN_1402b3180</c>) and while waiting (state 6, <c>WaitingStateAI::update</c>
+    /// <c>FUN_1402b3800</c> calling <c>lookatTarget</c> <c>FUN_140666400</c>, which skips turning only while <c>+0x150</c> holds a rear block 7/8/9),
+    /// the swing its defence follows (the defence update, not during a block of a rear direction), else the last one (stumble and state 3
+    /// <c>startupState</c> <c>FUN_14060d0b0</c> write none).
     /// </summary>
     int LookAt(World world, in CombatSlot st, int t, int last)
     {
@@ -499,20 +521,28 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         if (st.ReactTech >= 0)
             return combat.DefenceFaces(st.ReactTech) && (uint)st.ReactedSlot < (uint)world.Characters.Previous.Length ? st.ReactedSlot : last;
 
+        if (world.Tick < st.StunUntil || st.AttackTech < 0 && world.Tick < st.AskTick) return last;
         if (st.Attacking || st.Engaged && !waiting) return t;
 
-        return last;
+        return st.HeldBlockTech >= 0 && !combat.DefenceFaces(st.HeldBlockTech) ? last : t;
     }
 
     /// <summary>
-    /// Whom the band is kept to (<c>FUN_14060a190</c>): a defender's is the swing its defence follows, unless it has a focused target (the player's
-    /// pick, CombatClassAI +0x2c8); in every other state the fight target.
+    /// Whom the band is kept to (<c>FUN_14060a190</c>, <c>CircleStateAI::update</c>): a focused fighter (<see cref="CombatSlot.Picked"/>,
+    /// CombatClassAI +0x2c8) anchors its blocking and circling band to its focused target even while temporarily turned onto another attacker, a
+    /// defender otherwise keeps its band to the swing its defence follows, and every other state uses the fight target.
     /// </summary>
     static int BandTarget(World world, in CombatSlot st, int t)
     {
+        var prev = world.Characters.Previous;
+        if (st.Picked && !st.Approaching && (uint)st.TaskSlot < (uint)prev.Length
+            && prev[st.TaskSlot].Alive && prev[st.TaskSlot].Generation == st.TaskGeneration)
+        {
+            return st.TaskSlot;
+        }
+
         int followed = st.ReactedSlot;
-        if (st.ReactTech < 0 || st.Picked || (uint)followed >= (uint)world.Characters.Previous.Length || !world.Characters.Previous[followed].Alive)
-            return t;
+        if (st.ReactTech < 0 || (uint)followed >= (uint)prev.Length || !prev[followed].Alive) return t;
 
         return followed;
     }

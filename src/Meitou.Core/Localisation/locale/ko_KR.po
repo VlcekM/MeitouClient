@@ -1929,6 +1929,12 @@ msgstr "랜드마크 거리"
 msgid "Landmark distance (Meitou)"
 msgstr "랜드마크 거리 (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "멀리서 보이는 스카이링크"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "잿빛 땅의 하늘로 뻗은 케이블인 스카이링크를 지도 멀리서도 표시합니다. 끔: 원작처럼 가까이에서만 표시합니다."
+
 msgid "Language"
 msgstr "언어"
 
@@ -3495,8 +3501,8 @@ msgstr "예약된 키입니다. 다른 키를 고르거나 Esc로 취소하세�
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS 모델. 기본값은 렌더링 배율에 따라 고릅니다. L과 M은 K보다 잔상이 적지만 부하가 더 큽니다."
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다. 내장 그래픽에서는 FSR이 아끼는 것보다 더 많은 시간을 쓸 수 있습니다. 그럴 때는 안티에일리어싱을 끄고 렌더링 배율을 낮추는 편이 더 빠릅니다."
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "사용할 FSR 4.1.2 네트워크입니다. 자동은 선택을 라이브러리에 맡깁니다. 네트워크를 강제로 지정할 수 있는 것은 Linux의 fsr4up-vk 라이브러리뿐입니다."
@@ -4856,8 +4862,8 @@ msgstr "세력이 습격대를 모을 때 포로로 잡힌 지도자는 건너�
 msgid "Guards stop passing bodies"
 msgstr "경비병이 몸을 주고받지 않음"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "경비병은 빈 우리가 있을 때만 기절한 죄수를 들어 올리며, 같은 세력의 경비병에게서 빼앗지 않습니다. 게임은 경비병이 그래도 죄수를 들어 올리고 붙잡게 해서, 꽉 찬 감옥에서는 같은 몸을 끝없이 주고받습니다."
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "체포할 때 경비병은 빈 우리가 있을 때만 죄수를 들쳐 메고, 같은 세력의 동료가 메고 있는 죄수를 빼앗지 않습니다. 덕분에 감옥이 가득 찼을 때 죄수를 끝없이 주고받지 않습니다. 플레이어의 전초기지가 마을과 겹쳐도 현상 수배범을 잡은 경비병은 마을로 돌아오면 수배범을 감옥에 가둘 수 있어 어깨에 멘 채 끝없이 순찰하는 일이 없습니다."
 
 #. machine-translated
 msgid "Split stacks"
@@ -6246,6 +6252,12 @@ msgstr "풀어준 노예는 자유로 남음"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "우리에서 풀어준 노예는 더 이상 주인에게 복종하지 않고 탈출한 노예로 표시되어 달아날 수 있습니다. 게임에서는 계속 복종하며, 농장 노예는 곧장 자기 우리로 돌아가고 우리는 뒤에서 잠깁니다."
 
+msgid "Medics share out patients"
+msgstr "의무병이 환자를 나눠 맡음"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "한 부상자를 동시에 치료하는 NPC 의무병은 최대 두 명이므로, 경비병들이 한 죄수 주위로 몰려들지 않습니다. 원래 게임에서는 경비 분대 전체가 같은 우리 주위에 무릎을 꿇을 수 있습니다."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "잠든 사람은 침대에 머묾"
@@ -6563,6 +6575,12 @@ msgstr "풀려난 포로는 항상 감사 인사를 한다"
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "대화한 직후에 풀어 준 포로도 감사 인사를 하고, 합류를 제안하면 동료가 됩니다. 게임에서는 마지막 대사가 아직 표시되는 동안 아무 말도 하지 않고, 풀려난 자리에 서 있기만 합니다."
 
+msgid "Regenerating squads keep survivors"
+msgstr "재생성 분대는 생존자를 유지"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "재생성 대상으로 표시된 마을이나 둥지 분대에 생존자가 남아 있으면 그대로 두고 빠진 인원만 새로 생성합니다. 원작에서는 생존자를 지우고 템플릿으로 분대 전체를 다시 만듭니다."
+
 msgid "Steady slave hunger"
 msgstr "노예 배고픔 수치 안정화"
 
@@ -6614,8 +6632,8 @@ msgstr "Faithful(게임과 동일): 작업자는 가득 찬 농장, 광산, 기�
 msgid "Workers carry what no storage takes"
 msgstr "창고가 받지 않는 산출물도 작업자가 들고 있기"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다. 산출물을 받는 창고나 기계로 운반하는 작업이 있는 작업자는 그곳이 가득 차 있는 동안 산출물을 그대로 두고 다음 작업으로 넘어갑니다."
 
 msgid "Stats & Vitals"
 msgstr "능력치 및 상태"
@@ -7489,6 +7507,9 @@ msgstr "일차"
 
 msgid "Only the server's host can do this."
 msgstr "서버 호스트만 할 수 있습니다."
+
+msgid "This tool works only in singleplayer."
+msgstr "이 도구는 싱글플레이에서만 사용할 수 있습니다."
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "클랜은 모든 플레이어가 각자 자신의 세력을 가진 동안에만 사용할 수 있습니다."
@@ -9423,6 +9444,12 @@ msgstr "서버가 {1}의 끼임을 해제했습니다."
 
 msgid "Pick Up (Admin only)"
 msgstr "들어 올리기 (관리자 전용)"
+
+msgid "Move Here"
+msgstr "여기로 이동"
+
+msgid "Teleport (Admin only)"
+msgstr "텔레포트 (관리자 전용)"
 
 msgid "Rusted"
 msgstr "녹슨"
@@ -13233,6 +13260,12 @@ msgstr "NPC 마을의 주택은 접속 중 게임 내 하루마다 감정가의 
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "부동산 목록에서 마을의 현재 판매가의 {1,num}%를 받고 주택을 마을에 되팔 수 있습니다."
+
+msgid "Fogmen share prisoner poles"
+msgstr "안개인이 죄수 기둥 공유"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "안개인이 자기 세력의 모든 둥지에서 죄수 기둥을 사용할 수 있습니다. 끄면 포로를 멘 채 둥지 사이를 계속 오갈 수 있습니다."
 
 msgid "Hide robot replies from organics"
 msgstr "유기체에게 로봇 전용 대사 숨기기"
@@ -17085,6 +17118,12 @@ msgstr "집계 등급"
 msgid "Man Counter"
 msgstr "카운터 지키기"
 
+msgid "Outline tint"
+msgstr "윤곽선 색칠"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "윤곽선이 그려진 캐릭터, 건물, 물건의 보이는 부분을 윤곽선 색으로 물들인다. 끄면 윤곽선만 남는다."
+
 msgid "Shop guard radius"
 msgstr "상점 경비병의 활동 반경"
 
@@ -17096,3 +17135,248 @@ msgstr "오류 때문에 런처를 닫아야 합니다: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows가 런처의 파일을 차단하여 런처를 닫아야 합니다. 스마트 앱 컨트롤은 서명이 없는 프로그램을 막습니다. 런처를 사용하려면 Windows 보안의 앱 및 브라우저 컨트롤에서 스마트 앱 컨트롤을 끄세요. 일부 Windows 버전에서는 Windows를 다시 설치해야만 다시 켤 수 있습니다."
+
+msgid "Sun light strength (1 = game)"
+msgstr "태양광 강도 (1 = 게임)"
+
+msgid "Sun light strength"
+msgstr "태양광 강도"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "지형, 건물, 캐릭터 및 수면에 비치는 직사광선의 밝기를 조절합니다."
+
+msgid "Exposure (1 = game)"
+msgstr "노출 (1 = 게임)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "자동 노출에 더해 톤 맵 이전 장면 전체의 밝기를 조절합니다."
+
+msgid "Custom curve"
+msgstr "사용자 지정 커브"
+
+msgid "custom curve"
+msgstr "사용자 지정 커브"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "사용자 지정 커브: 어두운 영역(토)"
+
+msgid "Custom curve: shadows"
+msgstr "사용자 지정 커브: 어두운 영역"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "사용자 지정 톤 커브의 어두운 영역 대비(토)를 깊게 조절합니다."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "사용자 지정 커브: 중간 톤(기울기)"
+
+msgid "Custom curve: midtones"
+msgstr "사용자 지정 커브: 중간 톤"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "사용자 지정 톤 커브의 중간 톤 밝기와 기울기를 조절합니다."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "사용자 지정 커브: 밝은 영역(숄더)"
+
+msgid "Custom curve: highlights"
+msgstr "사용자 지정 커브: 밝은 영역"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "사용자 지정 톤 커브에서 밝은 영역이 얼마나 부드럽게 압축될지(숄더) 조절합니다."
+
+msgid "Grading: saturation"
+msgstr "색 보정: 채도"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "톤 맵 이후 색의 선명도를 조절합니다 (1 = 기본)."
+
+msgid "Grading: contrast"
+msgstr "색 보정: 대비"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "톤 맵 이후 중간 회색 기준의 S커브 대비를 조절합니다 (1 = 기본)."
+
+msgid "Grading: shadows"
+msgstr "색 보정: 어두운 영역"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "톤 맵 이후 어두운 톤을 밝히거나 어둡게 조절합니다 (0 = 기본)."
+
+msgid "Grading: highlights"
+msgstr "색 보정: 밝은 영역"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "톤 맵 이후 밝은 하이라이트를 높이거나 억제합니다 (0 = 기본)."
+
+msgid "Titles"
+msgstr "ì¹­í˜¸"
+
+msgid "Requirements"
+msgstr "ì¡°ê±´"
+
+msgid "No titles available yet."
+msgstr "ì•„ì§ ì‚¬ìš©í•  ìˆ˜ ìžˆëŠ” ì¹­í˜¸ê°€ ì—†ìŠµë‹ˆë‹¤."
+
+msgid "Donate recruit"
+msgstr "ì‹ ë³‘ ì¸ê³„"
+
+msgid "Bring 1x {1}"
+msgstr "{1} 1ê°œ ì†Œì§€"
+
+msgid "Give {1}/10 recruits to the Slave Traders."
+msgstr "ë…¸ì˜ˆ ìƒì¸ì—ê²Œ ì‹ ë³‘ {1}/10ëª… ì¸ê³„."
+
+msgid "One-time charter: {1} Cats"
+msgstr "1íšŒì„± ì¹™í—ˆìž¥: {1} Cats"
+
+msgid "Create channel"
+msgstr "채널 만들기"
+
+msgid "Channel name"
+msgstr "채널 이름"
+
+msgid "Password (optional)"
+msgstr "비밀번호 (선택)"
+
+msgid "Invite-only"
+msgstr "초대 전용"
+
+msgid "Different mods"
+msgstr "다른 모드"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "'{1}'은(는) 현재 모드 목록과 다른 모드로 저장되었습니다."
+
+msgid "Not enabled now: {1}"
+msgstr "현재 비활성화됨: {1}"
+
+msgid "Enabled since: {1}"
+msgstr "이후 활성화됨: {1}"
+
+msgid "The load order has changed."
+msgstr "로드 순서가 변경되었습니다."
+
+msgid "{1} (admin)"
+msgstr "{1} (관리자)"
+
+msgid "Make admin"
+msgstr "관리자 지정"
+
+msgid "Remove admin"
+msgstr "관리자 해제"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "{1} 님을 관리자로 지정하시겠습니까? 관리 도구와 치트를 사용할 수 있게 됩니다."
+
+msgid "Remove admin access from {1}?"
+msgstr "{1} 님의 관리자 권한을 해제하시겠습니까?"
+
+msgid "The player is now an admin."
+msgstr "플레이어가 관리자가 되었습니다."
+
+msgid "Admin access was removed."
+msgstr "관리자 권한이 해제되었습니다."
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "호스트와 본인의 관리자 권한은 유지됩니다."
+
+msgid "That player must be connected to become an admin."
+msgstr "관리자로 지정하려면 플레이어가 접속해 있어야 합니다."
+
+msgid "That player is not an admin."
+msgstr "해당 플레이어는 관리자가 아닙니다."
+
+msgid "Could not save the admin change."
+msgstr "관리자 변경 사항을 저장하지 못했습니다."
+
+msgctxt "admin"
+msgid "Host"
+msgstr "호스트"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "관리자 지정"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "관리자 해제"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "{1} 님에게 관리자 권한을 부여했습니다."
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "{1} 님의 관리자 권한을 해제했습니다."
+
+msgid "Deliver"
+msgstr "인도"
+
+msgid "Delivered {1} to {2}."
+msgstr "{1}을(를) {2}에게 인도했습니다."
+
+msgid "High Lord Phoenix"
+msgstr "하이 로드 피닉스"
+
+msgid "Emperor Tengu"
+msgstr "황제 텐구"
+
+msgid "Esata the Stone Golem"
+msgstr "스톤 골렘 에사타"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "하이 로드 피닉스: 인도 완료"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "하이 로드 피닉스: 미완료"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "황제 텐구: 인도 완료"
+
+msgid "Emperor Tengu: Pending"
+msgstr "황제 텐구: 미완료"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "각 지도자를 살아 있는 상태로 스톤 골렘 에사타 근처로 데려온 뒤 인도를 누르세요."
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "홀리 네이션 +50. 클랜에 인간만 있어야 하며 의수/의족 착용 불가."
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "살아 있는 모든 인간형 클랜원은 그린랜더 또는 스코치랜더여야 하며 의수/의족을 장착하지 않아야 합니다."
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "대여 시 인벤토리에 {1} 1개 소지"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "대여를 확정할 때 선택한 캐릭터의 기본 인벤토리나 착용 중인 배낭(중첩 컨테이너 내부 제외)에 잠금 해제된 {1} 1개를 보관하세요. NPC에게 전달할 필요는 없습니다."
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "하이 로드 피닉스에게 {1} 캣츠 초과 현상금을 인도하세요."
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "홀리 네이션의 미수령 현상금이 {1} 캣츠를 넘는 포로(사망 시 절반)를 하이 로드 피닉스 근처로 데려온 뒤 인도를 누르세요."
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "노예 상인 근처에 서 있고 다른 자유 클랜원이 함께 있는 신병을 선택한 뒤 신병 기부를 누르세요."
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "황제 텐구에게 {1} 캣츠 초과 현상금을 인도하세요."
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "연합 도시의 미수령 현상금이 {1} 캣츠를 넘는 포로(사망 시 절반)를 황제 텐구 근처로 데려온 뒤 인도를 누르세요."
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "전초기지를 노린 적대 습격이 도착해 플레이어와 교전한 뒤 패배로 끝나야 하며, 이때 조종 가능한 살아 있는 캐릭터가 전초기지 안에서 전투 중이거나 전투 종료 2분 이내여야 합니다. 후퇴와 시간 초과는 인정되지 않습니다."
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "스톤 골렘 에사타에게 {1} 캣츠 초과 현상금을 인도하세요."
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "셰크 왕국의 미수령 현상금이 {1} 캣츠를 넘는 포로(사망 시 절반)를 스톤 골렘 에사타 근처로 데려온 뒤 인도를 누르세요. 하이 로드 피닉스를 살아 있는 상태로 인도해도 인정됩니다."
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "하이 로드 피닉스와 황제 텐구를 살아 있는 상태로 에사타에게 데려오세요."
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "{1}이(가) 업고 있는 포로를 {2}에게 인도하시겠습니까?"

@@ -582,7 +582,12 @@ public static class StandardSystems
             {
                 _systems.Add(StandardParts.Body, new BodySystem(_data.Bodies.Constants, _data.BodyOptions, _o.BodyTimeScale, _data.Db));
                 _systems.Add(StandardParts.Body,
-                    _weather = new WeatherSystem(_data.Bodies.Constants) { Db = _data.Db, Buildings = _o.RagdollEnvironment });
+                    _weather = new WeatherSystem(_data.Bodies.Constants)
+                    {
+                        Db = _data.Db,
+                        Buildings = _o.RagdollEnvironment,
+                        SightSource = _data.Sight,
+                    });
             }
         }
 

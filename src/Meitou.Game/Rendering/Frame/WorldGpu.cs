@@ -328,6 +328,23 @@ internal sealed class WorldGpu : IDisposable
     public Characters.CharacterRenderer? Characters;
 
     /// <summary>
+    /// Standalone object/debris motion camera state used when <see cref="Characters"/> is null (studio, <c>--no-population</c>, world viewer)
+    /// so animated and moving meshes still write per-object motion vectors into the temporal upscaler's motion target.
+    /// </summary>
+    internal Matrix4x4 MeshMotionRelative, MeshMotionRelativeUnjittered, PreviousMeshMotionRelativeUnjittered;
+
+    /// <summary>
+    /// Current and previous frame eyes for <see cref="MeshMotionRelative"/>.
+    /// </summary>
+    internal Vector3 MeshMotionEye, PreviousMeshMotionEye;
+
+    /// <summary>
+    /// State flags for standalone mesh motion when <see cref="Characters"/> is null: hooked onto the post chain, ready for this frame, and whether
+    /// a previous-frame camera has been recorded.
+    /// </summary>
+    internal bool MeshMotionHooked, MeshMotionReady, HavePreviousMeshMotion;
+
+    /// <summary>
     /// Streams the terrain's biome textures round the camera (null when not made).
     /// </summary>
     public TerrainStreamer? Streamer;

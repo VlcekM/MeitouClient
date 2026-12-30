@@ -3,6 +3,24 @@
 Original behaviour that is faithful but reads as a bug. Each entry gets a setting on the Fixes page that changes it (off keeps the
 original's behaviour), or is to get one.
 
+## Long patrols on servers
+
+- **Original** ([patrol task](game/factions-squads-towns.md#off-screen-world)). Saved homeless squads have no home tether.
+  The fallback can pick the first eligible active sector anywhere in their biome group.
+- **Multiplayer only**. More players can keep a large area active. The [local patrols server option](dedicated-server.md#server-config)
+  favours short trips without setting a hard boundary. Single-player keeps the original rules.
+
+## Fogmen carrying captives between nests (#4253)
+
+- **Original** (**Observed**, Kenshi 1.0.65 comparison in [#4253](https://github.com/VlcekM/MeitouClient/issues/4253), without mods):
+  Fogmen visiting another Fog Deathyard turn back towards their mission town. Outside the nest they can choose its poles again,
+  repeating the trip until they reach a pole or drop the captive ([goals 112 and 281](game/ai-tasks.md)).
+- **Fix** ("Fogmen share prisoner poles", `World.FogmenPolesFix`, on by default): a Fogman carrying a living captive can use a free
+  pole of its own faction in the current nest even when its mission points elsewhere. Pole positions and reservations stay unchanged.
+  **Verified** in `rebirth.mod` by reading Fog Deathyard's faction and debris building links to Fogmen (`18893-rebirth.mod`) and
+  Prisoner Pole (`18913-small_changes_otto.mod`). **Observed** in a replay of the #4253 save without mods, a visiting Fogman
+  chose a pole in the local nest while its mission still pointed to another nest and locked the captive there.
+
 ## Robot replies for organic talkers (#1468)
 
 - **Original** (**Verified**, rebirth.mod records and a headless probe of the #1468 save): the Skeleton Doctor's `skeleton doc` (64667-rebirth.mod) opens
@@ -64,6 +82,16 @@ original's behaviour), or is to get one.
   Traders' slave let out of its cage with obedience ended), it was back in the cage 17 ticks later, before its line switched its package to
   `Escaping slave- work together` (about 110 ticks), after which it follows its releaser.
 
+## A whole squad treats one prisoner
+
+- **Original** (**Verified**, [medic jobs](game/ai-tasks.md#medic-jobs)): the Medic finder's pass 5 (prisoners in the cages of the squad's home)
+  and pass 3 (the squad's own slaves) ask no sub-target list, so every medic of the squad takes the same patient: in the original 1.0.65 all 7
+  members of a Holy Nation cell block's squad knelt at one cage at once. Pass 1 only lowers a patient others of the squad work on, and squads
+  sharing the cage's building as their home all take it.
+- **Fix** (Fixes setting "Medics share out patients", `World.MedicsPerPatientFix`, on by default): an NPC medic skips a patient two medics of
+  any squad already treat (`FirstAidSystem.MedicsPerPatient`, `Crowded`), in every pass of the finder; one already treating it keeps it. A
+  player's medics are not limited.
+
 ## Wall tops joined across a parapet (#1566)
 
 - **Original** (**Verified**, harness on #1566's save, [pathfinding](game/pathfinding.md#generator-runtime-and-tool-time-navmesh-building)): where
@@ -80,6 +108,16 @@ original's behaviour), or is to get one.
   it carries it. A builder with no room for the material passes its builder job over until something makes room
   ([no room](game/buildings-production.md#material-delivery)).
 - **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).
+
+## Workers fill up while their storage is full
+
+- **Original** (**Verified**, [blocked output](game/buildings-production.md#blocked-output)): at a full crafting bench no storage serves, whether
+  none exists or all are full, the operator takes the finished items into its inventory until one no longer fits. At any other full machine it
+  stops.
+- **Fix** (Advanced settings `Workers carry what no storage takes`, on by default): the operator carries the output of any full machine, but takes
+  nothing from a machine or bench while its job list has a "Hauling to" job for a storage or machine that takes the item and is full, so its
+  inventory stays free for its other jobs. A job whose target is out of the storage finder's range of the machine does not count, so a miner in the
+  wild still fills up. Storages with room are used as before, assigned or not.
 
 ## Repair beds for skeletons (#3060)
 
@@ -365,6 +403,15 @@ original's behaviour), or is to get one.
   passes over a wanted item the worker has no room for and, with none left it can take, takes the finished item before another leftover, so the
   bench gets room. Off keeps the original's choice.
 
+## Guards carry prisoners past the jail
+
+- **Original** (**Verified** by decompiling `FUN_1405a51e0` and `FUN_1405a0f10`): a guard can keep an overlapping outpost as its
+  [status town](game/carry-loot.md#the-status-town) all the way home. [Cage goals](simulation.md#town-duties) score zero while that town
+  differs from the guard's mission town.
+- **Fix** ("Guards stop passing bodies", `ArrestSystem.LiftFix`, on by default): a bounty guard can choose a cage despite an outpost status
+  when its mission is its home town and its position resolves to that placed town. This leaves the status town and cage search unchanged.
+  **Verified** in `ArrestTests` with overlapping towns, including outside the home town and with the setting off.
+
 ## Town guards ignore resident shops of another faction
 
 - **Original** (**Verified**, merged base data `rebirth.mod` and decompile/simulation rules): `mini robot workshop adv` (Mongrel, `95790-rebirth.mod`)
@@ -381,6 +428,15 @@ original's behaviour), or is to get one.
   against their thieves (`CrimeSystem.LookForSuspects`) and defend them under `Protect allies` (`AiSystem.ScanAllies`), and neighbouring
   non-fence shops in the same town apply the same-faction fence penalty (`TradeSystem.FenceOdds`) instead of the `Adventurer` bypass. Off keeps
   the original faction-only checks.
+
+## Regenerating squads replace survivors
+
+- **Original** (**Verified**, disassembly of `FUN_1404ffad0` and `FUN_14092a020`): when a town or nest platoon marked for regeneration enters the
+  world, the game deletes its surviving characters and rebuilds the entire squad from its template, losing renamed or edited survivors.
+- **Fix** (Fixes setting "Regenerating squads keep survivors", `World.RegenerateMembersOnlyFix`, on by default): when a regenerating platoon still
+  has living members (`PopulationSystem.HasLivingToKeep`), it spawns its survivors as saved or stored and only spawns its missing template members
+  (`PopulationSystem.TopUpRegenerated`, promoting a saved platoon via `AdoptSaved`). Wiped squads still regenerate from scratch. Off keeps the
+  original full replacement.
 
 ## Groups split up and leave slow members behind
 

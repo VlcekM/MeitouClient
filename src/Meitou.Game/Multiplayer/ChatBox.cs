@@ -202,6 +202,16 @@ sealed class ChatBox(PlayerInterface player)
     public bool AllowGlobalOptOut => _roster.ServerFlags.HasFlag(ChatServerFlags.AllowGlobalOptOut);
 
     /// <summary>
+    /// Whether the server allows non-admin players to create custom chat channels.
+    /// </summary>
+    public bool AllowPlayerChannels => _roster.ServerFlags.HasFlag(ChatServerFlags.AllowPlayerChannels);
+
+    /// <summary>
+    /// Whether this player may create custom chat channels on the current server.
+    /// </summary>
+    public bool CanCreateChannels => Connection is { } conn && (conn.IsAdmin || AllowPlayerChannels);
+
+    /// <summary>
     /// Entries arrived in the current <see cref="ViewTopic"/> view (used to keep the scrollback steady when new lines arrive).
     /// </summary>
     internal int VisibleReceived { get; private set; }
@@ -937,6 +947,23 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// Requests creating a custom channel from the channels popup without setting <see cref="ChatChannelFlags.DefaultJoined"/> so public channels
+    /// never auto-join other players.
+    /// </summary>
+    public bool CreateChannel(string name, string password = "", bool inviteOnly = false)
+    {
+        if (!CanCreateChannels || Connection is not { } conn) return false;
+
+        string trimmed = name.Trim();
+        if (trimmed.Length == 0) return false;
+
+        var flags = ChatChannelFlags.AllowOptOut;
+        if (inviteOnly) flags |= ChatChannelFlags.InviteOnly;
+        conn.SendChatChannelAction(ChatChannelActionKind.Create, trimmed, password.Trim(), (byte)flags);
+        return true;
+    }
+
+    /// <summary>
     /// The next available topic (the one before with <paramref name="backwards"/>), cycling built-in and joined custom channels.
     /// </summary>
     void Cycle(bool backwards)
@@ -1253,9 +1280,12 @@ sealed class ChatBox(PlayerInterface player)
                 }
                 return true;
             case "/hub":
-            case "/titles":
-                if (player.Viewer.Projects is { } view) new ProjectMenu(player, view).Open(cmd);
+                if (player.Viewer.Projects is { Hub: true }) player.HubWindow.Open();
                 else Log.Notice(Loc.Tr("Disabled"));
+                return true;
+            case "/titles":
+            case "/title":
+                player.TitlesWindow.Open();
                 return true;
             case "/players":
                 player.Players.Open();

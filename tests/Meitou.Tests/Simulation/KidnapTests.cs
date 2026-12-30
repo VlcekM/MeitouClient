@@ -60,38 +60,86 @@ public class KidnapTests
     }
 
     /// <summary>
-    /// The jail town of the arrest tests with a cannibal-like squad whose package has goal 254 beside a knocked-out player character: lift, carry,
-    /// cage; pinned in <see cref="GoldenHashTests"/>.
+    /// The jail town of the arrest tests with a cannibal-like squad whose package has goal 254 beside a knocked-out player character.
+    /// </summary>
+    sealed class Raid : IDisposable
+    {
+        readonly PopulationSystem _population;
+
+        public SimWorld World { get; }
+        public KidnapSystem Kidnap { get; }
+        public CharacterId Raider { get; }
+        public CharacterId Victim { get; }
+
+        public Raid(int threads)
+        {
+            var data = ArrestTests.Town();
+            var carry = new CarrySystem(BaseGame, BodyOptions.Default, 1) { Relations = data.Relations };
+            _population = new PopulationSystem(data);
+            Kidnap = new KidnapSystem(data, _population, carry, new KidnapSettings { RecordLog = true });
+            var walk = new OpenGroundWalkability((_, _) => 150);
+            World = new SimWorld(new WorldSettings { Seed = 31, Threads = threads, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
+                [new PlayerSystem(), new AiSystem(data), new MovementSystem(new PathService(walk, true)), new BodySystem(BaseGame), carry, Kidnap,
+                        new TownDutySystem(data, _population, carry)]);
+            World.Fixtures.RegisterSite(World, data, 0);
+            int city = data.FactionIndex("50-a");
+
+            var board = new Blackboard([new(0, Kidnapping())]);
+            board.Update();
+            var raiders = new Squad { Id = World.Squads.NextId(), TemplateId = "t", Faction = city, Town = 0, Ai = board,
+                    HomeCentre = new Vector2(Centre.X, Centre.Z), HomeRadius = 500 };
+            World.Squads.Add(raiders);
+            var raider = new Combatant { Name = "raider" }.MakeCold();
+            raider.Faction = city;
+            Raider = Add(World, raider, new Vector2(0, 0), raiders);
+
+            var players = new Squad { Id = World.Squads.NextId(), TemplateId = "p", Faction = data.Relations.PlayerFaction };
+            World.Squads.Add(players);
+            var hero = new Combatant { Name = "hero" }.MakeCold();
+            hero.Faction = data.Relations.PlayerFaction;
+            hero.IsPlayer = true;
+            Victim = Add(World, hero, new Vector2(60, 0), players);
+            hero.Medical!.KnockOut(10000);
+        }
+
+        public bool Logged(KidnapEventKind kind) => Kidnap.Log.Any(e => e.Kind == kind && e.Victim == Victim);
+
+        public void Dispose()
+        {
+            World.Dispose();
+            _population.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// A carrier that walks takes its captive to the cage at a jog (docs/game/pathfinding.md "Force speed"), as the original's; measured there at 55
+    /// with a top speed of 87. Catches the walk to the cage having a mode of its own again: the carrier then runs at its top speed.
+    /// </summary>
+    [Fact]
+    public void A_walking_carrier_jogs_to_the_cage_with_its_captive()
+    {
+        using var raid = new Raid(1);
+        var table = raid.World.Characters;
+        var raider = table.Cold(raid.Raider.Slot)!;
+        bool ToCage() => raider.Running?.Row == TaskType.FindCageAndPutIn && table.Next[raid.Raider.Slot].Task == (byte)CharacterTask.GoTo;
+        for (int i = 0; i < 600 && !ToCage(); i++)
+        {
+            if (raid.Logged(KidnapEventKind.Lifted)) raider.RunSpeed = SpeedMode.Walk;
+            raid.World.RunTick();
+        }
+
+        Assert.True(ToCage());
+        Assert.Equal(raid.Victim, raider.Carrying);
+        Assert.Equal(SpeedMode.Run, table.Next[raid.Raider.Slot].Mode);
+    }
+
+    /// <summary>
+    /// The raid (<see cref="Raid"/>): lift, carry, cage; pinned in <see cref="GoldenHashTests"/>.
     /// </summary>
     internal static List<ulong> Scripted(int threads)
     {
-        var data = ArrestTests.Town();
-        var carry = new CarrySystem(BaseGame, BodyOptions.Default, 1) { Relations = data.Relations };
-        using var population = new PopulationSystem(data);
-        var kidnap = new KidnapSystem(data, population, carry, new KidnapSettings { RecordLog = true });
-        var walk = new OpenGroundWalkability((_, _) => 150);
-        using var world = new SimWorld(new WorldSettings { Seed = 31, Threads = threads, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
-            [new PlayerSystem(), new AiSystem(data), new MovementSystem(new PathService(walk, true)), new BodySystem(BaseGame), carry, kidnap,
-                    new TownDutySystem(data, population, carry)]);
-        world.Fixtures.RegisterSite(world, data, 0);
-        int city = data.FactionIndex("50-a");
-
-        var board = new Blackboard([new(0, Kidnapping())]);
-        board.Update();
-        var raiders = new Squad { Id = world.Squads.NextId(), TemplateId = "t", Faction = city, Town = 0, Ai = board,
-                HomeCentre = new Vector2(Centre.X, Centre.Z), HomeRadius = 500 };
-        world.Squads.Add(raiders);
-        var raider = new Combatant { Name = "raider" }.MakeCold();
-        raider.Faction = city;
-        Add(world, raider, new Vector2(0, 0), raiders);
-
-        var players = new Squad { Id = world.Squads.NextId(), TemplateId = "p", Faction = data.Relations.PlayerFaction };
-        world.Squads.Add(players);
-        var hero = new Combatant { Name = "hero" }.MakeCold();
-        hero.Faction = data.Relations.PlayerFaction;
-        hero.IsPlayer = true;
-        var victim = Add(world, hero, new Vector2(60, 0), players);
-        hero.Medical!.KnockOut(10000);
+        using var raid = new Raid(threads);
+        var world = raid.World;
 
         var hashes = new List<ulong>();
         foreach (int target in new[] { 1, 60, 300, 900, 1800 })
@@ -99,10 +147,9 @@ public class KidnapTests
             world.RunTicks(target - (int)world.Tick);
             hashes.Add(world.StateHash());
         }
-        var cold = world.Characters.Cold(victim.Slot)!;
+        var cold = world.Characters.Cold(raid.Victim.Slot)!;
         var seen = (Caged: cold.IsImprisoned && cold.InWhat is "0.0:cageA" or "0.0:cageB", cold.Kidnapped,
-            Logged: kidnap.Log.Any(e => e.Kind == KidnapEventKind.Lifted && e.Victim == victim)
-                    && kidnap.Log.Any(e => e.Kind == KidnapEventKind.Caged && e.Victim == victim));
+            Logged: raid.Logged(KidnapEventKind.Lifted) && raid.Logged(KidnapEventKind.Caged));
 
         // It covers what it is for: the downed player character was lifted, carried to a cage of the raiders' town and held there as kidnapped.
         Assert.True(seen.Caged && seen.Kidnapped && seen.Logged, $"{seen}");

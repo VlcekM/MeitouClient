@@ -26,7 +26,7 @@ public enum RaidOutcome
     /// </summary>
     ReturnedHome,
     /// <summary>
-    /// The campaign went straight to its end because it had no assault package.
+    /// The campaign went straight to its end because it had no assault package, or its target was gone and it found no other.
     /// </summary>
     NoAssault,
     /// <summary>

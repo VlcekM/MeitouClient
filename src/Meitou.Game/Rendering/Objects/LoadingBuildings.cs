@@ -82,6 +82,11 @@ sealed class LoadingBuildings
     public bool Contains(string placementId) => _loading.Contains(placementId);
 
     /// <summary>
+    /// Whether building <paramref name="placementId"/> is in the picture: a shell of it is drawable, and it is not held back for another part.
+    /// </summary>
+    public bool Shows(string placementId) => !_loading.Contains(placementId) && Stands(placementId);
+
+    /// <summary>
     /// A newly resolved instance: held while its textures are not all in.
     /// </summary>
     public void Resolved(ObjectStreamer.Instance inst)

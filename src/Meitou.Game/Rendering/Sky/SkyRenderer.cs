@@ -162,9 +162,9 @@ public sealed unsafe class SkyRenderer : IDisposable
     Vector3 _builtSun = new(float.NaN);
 
     /// <summary>
-    /// The planetshine and ambient settings the physical state was last built with.
+    /// The planetshine, sun and ambient settings the physical state was last built with.
     /// </summary>
-    (bool On, float Strength, Vector3 Albedo, bool Air, float Ambient, float NightAmbient) _builtPlanetshine;
+    (bool On, float Strength, Vector3 Albedo, bool Air, float Sun, float Ambient, float NightAmbient) _builtPlanetshine;
 
     /// <summary>
     /// The weather the physical state was last built with.
@@ -733,6 +733,11 @@ public sealed unsafe class SkyRenderer : IDisposable
     public float PlanetshineStrength { get; set; } = Enhancements.MeitouPlanetshineStrength;
 
     /// <summary>
+    /// A multiple of the sun's direct light (the sunlit colour every lit surface, cloud and water reads); 1 is the game's.
+    /// </summary>
+    public float SunStrength { get; set; } = 1;
+
+    /// <summary>
     /// A multiple of the sky's ambient light (the environment factor every lit surface, the probes and the GI resolve read); 1 is the game's.
     /// </summary>
     public float AmbientStrength { get; set; } = 1;
@@ -782,7 +787,8 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// The noon's light in the open, which the lit dust measures its own against (<see cref="Particles.ParticleRenderer.DustNoon"/>): x pi times the
     /// luminance of the sun's light at the zenith, y the environment light's factor at noon with the ambient slider.
     /// </summary>
-    public Vector2 NoonLight => new(MathF.PI * Meitou.Data.World.Planetshine.Luminance(KenshiLighting.SunLight(Vector3.UnitY)),
+    public Vector2 NoonLight => new(MathF.PI * Meitou.Data.World.Planetshine.Luminance(KenshiLighting.SunLight(Vector3.UnitY))
+        * MathF.Max(SunStrength, 0f),
         KenshiLighting.EnvironmentFactor(KenshiLighting.LightDirection(Vector3.UnitY)) * AmbientFor(1));
 
     /// <summary>
@@ -1219,8 +1225,14 @@ public sealed unsafe class SkyRenderer : IDisposable
     {
         var simple = SkyColours.For(sun);
         var light = simple.Lighting(fogDistance);
+        float sunScale = MathF.Max(SunStrength, 0f);
         float ambient = AmbientFor(sun.Y);
-        light = light with { AmbientSky = light.AmbientSky * ambient, AmbientGround = light.AmbientGround * ambient };
+        light = light with
+        {
+            SunColour = light.SunColour * sunScale,
+            AmbientSky = light.AmbientSky * ambient,
+            AmbientGround = light.AmbientGround * ambient,
+        };
         _state = new State
         {
             Sun = sun,
@@ -1244,7 +1256,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     void PreparePhysical(Vector3 sun, float fogDistance)
     {
         // SkyX's sky does not depend on the eye's height (its camera is fixed); the light only changes with the sun and the weather.
-        var planetshine = (Planetshine, PlanetshineStrength, PlanetAlbedo, NightAir, AmbientStrength, NightAmbientStrength);
+        var planetshine = (Planetshine, PlanetshineStrength, PlanetAlbedo, NightAir, SunStrength, AmbientStrength, NightAmbientStrength);
         bool changed = !_builtPhysical || !ReferenceEquals(_builtWeather, Weather) || _builtTint != SkyColourMultiplier
             || sun != _builtSun || _builtPlanetshine != planetshine;
         if (changed) RebuildPhysical(sun, fogDistance);
@@ -1263,9 +1275,9 @@ public sealed unsafe class SkyRenderer : IDisposable
         _builtSun = sun;
         _builtWeather = Weather;
         _builtTint = SkyColourMultiplier;
-        _builtPlanetshine = (Planetshine, PlanetshineStrength, PlanetAlbedo, NightAir, AmbientStrength, NightAmbientStrength);
+        _builtPlanetshine = (Planetshine, PlanetshineStrength, PlanetAlbedo, NightAir, SunStrength, AmbientStrength, NightAmbientStrength);
         _builtPhysical = true;
-        var sunLight = KenshiLighting.SunLight(sun);
+        var sunLight = KenshiLighting.SunLight(sun) * MathF.Max(SunStrength, 0f);
         var lightDir = KenshiLighting.LightDirection(sun);
         // The ambient stays the game's: its factor comes from the sun's own (clamped) direction, never the planet's, whose height of 12 degrees
         // would raise the night ambient fivefold. The ambient sliders scale it.

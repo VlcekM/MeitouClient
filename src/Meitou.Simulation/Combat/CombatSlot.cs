@@ -30,9 +30,15 @@ public struct CombatSlot
     public int AttackTech;
 
     /// <summary>
-    /// The tick the attack started, its length in ticks, and the tick after which a new action may start.
+    /// The tick the attack started, its ceiling length in ticks, and the tick after which a new action may start.
     /// </summary>
     public int AttackStart, AttackTicks, AttackEnd;
+
+    /// <summary>
+    /// The exact length of the current attack clip in ticks (<c>clip / (animSpeedMult * rate) / dt</c>), avoiding integer-tick ceiling bias on
+    /// progress and strike timing (<c>SingleAnimation::update</c> advances continuous float time). Zero falls back to <see cref="AttackTicks"/>.
+    /// </summary>
+    internal float AttackExactTicks;
 
     /// <summary>
     /// The blow (1 or 2) that arrives next, 0 when all have; the attack number (raised per attack, part of the roll keys).
@@ -56,9 +62,32 @@ public struct CombatSlot
     public float AttackSkill;
 
     /// <summary>
-    /// The reaction technique (index), -1 when not reacting; its start tick and length in ticks.
+    /// The reaction technique (index), -1 when not reacting; its start tick and ceiling length in ticks.
     /// </summary>
     public int ReactTech, ReactStart, ReactTicks;
+
+    /// <summary>
+    /// The exact length of the current reaction clip in ticks (<c>clip / (animSpeedMult * rate) / dt</c>). Zero falls back to
+    /// <see cref="ReactTicks"/>.
+    /// </summary>
+    internal float ReactExactTicks;
+
+    /// <summary>
+    /// The last plain block technique (the original's <c>+0x150</c>, never cleared by block-end or stumble, <c>FUN_140665fa0</c> / <c>FUN_1405b4bb0</c>),
+    /// -1 when none is held; its start tick and ceiling length in ticks.
+    /// </summary>
+    internal int HeldBlockTech, HeldBlockStart, HeldBlockTicks;
+
+    /// <summary>
+    /// The exact length of <see cref="HeldBlockTech"/>'s clip in ticks. Zero falls back to <see cref="HeldBlockTicks"/>.
+    /// </summary>
+    internal float HeldBlockExactTicks;
+
+    /// <summary>
+    /// Whether <see cref="HeldBlockTech"/>'s animation left the active list (<c>endCombatAnimation</c> / <c>removeAnimation</c>), where
+    /// <c>getAnimationProgress</c> (<c>FUN_1405b4bb0</c>) returns 1.01 (&gt; 0.5).
+    /// </summary>
+    internal bool HeldBlockEnded;
 
     /// <summary>
     /// The swing the defence follows (attacker slot, attack number, blow; the original's +0x1a8 and +0x1d0): a change of it makes the defence update
@@ -187,7 +216,8 @@ public struct CombatSlot
     public int RefusedTick;
 
     /// <summary>
-    /// The target is the player's pick (<see cref="AttackOrder.Picked"/>): it does not turn on a fighter that yields to it.
+    /// The fight has a player-picked focused target (<see cref="AttackOrder.Picked"/>, <see cref="TaskSlot"/>, CombatClassAI +0x2c8): it returns
+    /// to <see cref="TaskSlot"/> on the next pick after temporarily turning on a blocker or yielder, and ends when <see cref="TaskSlot"/> drops.
     /// </summary>
     public bool Picked;
 
@@ -272,6 +302,7 @@ public struct CombatSlot
         AttackTech = -1,
         CancelTick = -1,
         ReactTech = -1,
+        HeldBlockTech = -1,
         ReactedSlot = -1,
         ReactedSeq = -1,
         HitTick = -1,
@@ -283,6 +314,31 @@ public struct CombatSlot
         RefusedTick = -1,
         WonAskTick = -1,
     };
+
+    /// <summary>
+    /// Clears the held plain block (<see cref="HeldBlockTech"/>, the original's <c>+0x150</c>).
+    /// </summary>
+    internal void ClearHeldBlock()
+    {
+        HeldBlockTech = -1;
+        HeldBlockExactTicks = 0;
+        HeldBlockEnded = false;
+    }
+
+    /// <summary>
+    /// Exact length of the attack clip in ticks, falling back to <see cref="AttackTicks"/> when unset.
+    /// </summary>
+    internal readonly float AttackLength => AttackExactTicks > 0 ? AttackExactTicks : AttackTicks;
+
+    /// <summary>
+    /// Exact length of the reaction clip in ticks, falling back to <see cref="ReactTicks"/> when unset.
+    /// </summary>
+    internal readonly float ReactLength => ReactExactTicks > 0 ? ReactExactTicks : ReactTicks;
+
+    /// <summary>
+    /// Exact length of the held plain block clip in ticks, falling back to <see cref="HeldBlockTicks"/> when unset.
+    /// </summary>
+    internal readonly float HeldBlockLength => HeldBlockExactTicks > 0 ? HeldBlockExactTicks : HeldBlockTicks;
 
     /// <summary>
     /// Whether it has a target.
@@ -315,6 +371,7 @@ public struct CombatSlot
         h.Add(AttackTech);
         h.Add(AttackStart);
         h.Add(AttackTicks);
+        if (AttackExactTicks > 0) h.Add(AttackExactTicks);
         h.Add(AttackEnd);
         h.Add(NextBlow);
         h.Add(AttackSeq);
@@ -325,6 +382,15 @@ public struct CombatSlot
         h.Add(ReactTech);
         h.Add(ReactStart);
         h.Add(ReactTicks);
+        if (ReactExactTicks > 0) h.Add(ReactExactTicks);
+        if (HeldBlockTech >= 0)
+        {
+            h.Add(HeldBlockTech);
+            h.Add(HeldBlockStart);
+            h.Add(HeldBlockTicks);
+            if (HeldBlockExactTicks > 0) h.Add(HeldBlockExactTicks);
+            h.Add(HeldBlockEnded);
+        }   // only while a plain block is held, so worlds without melee blocks hash as before
         h.Add(ReactedSlot);
         h.Add(ReactedSeq);
         h.Add(ReactedBlow);

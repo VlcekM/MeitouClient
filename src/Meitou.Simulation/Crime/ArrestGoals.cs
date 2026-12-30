@@ -63,7 +63,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
         foreach (int s in world.SlowTurns(every))
         {
             if (!round) LookAt(world, s);
-            else if (Minded(world, s) is not null) _round.Take(s);
+            else if (BountyGuard(world, s) is not null) _round.Take(s);
             else _picks.Remove(s);
         }
     }
@@ -73,7 +73,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
     /// </summary>
     void LookAt(World world, int s)
     {
-        if (Minded(world, s) is not { } cold)
+        if (BountyGuard(world, s) is not { } cold)
         {
             _picks.Remove(s);
             return;
@@ -85,7 +85,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
     /// <summary>
     /// The character at <paramref name="s"/> when the look serves it (an NPC alive, with a mind of its own, that weighs 204), else null.
     /// </summary>
-    static CharacterCold? Minded(World world, int s)
+    internal static CharacterCold? BountyGuard(World world, int s)
     {
         var table = world.Characters;
         var cold = table.Next[s].Alive ? table.Cold(s) : null;

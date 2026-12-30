@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
@@ -436,6 +437,17 @@ sealed class HubDistrict
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Reserve the entire district from tier zero. The outer basin corner (-3420, 2070) reaches 4000 units, plus 105 for wall clearance.
+    /// </summary>
+    internal static void ReserveGround(List<PlacementTown> towns)
+    {
+        int index = towns.FindIndex(static town => town.Town.Id == HubWorks.Hub);
+        if (index < 0) return;
+
+        towns[index] = towns[index] with { ReservedRadius = 4000 + HubStreets.WallClearance };
     }
 
     /// <summary>

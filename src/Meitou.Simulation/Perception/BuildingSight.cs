@@ -22,6 +22,11 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     /// </summary>
     GroundShapes? _ground;
     /// <summary>
+    /// The placed buildings' surfaces the weather's shelter ray meets (<see cref="RoofAt"/>), read once each from <see cref="_collisions"/>
+    /// (null until first asked for).
+    /// </summary>
+    GroundShapes? _roofs;
+    /// <summary>
     /// The rooms and lights worked out ahead (<see cref="Prepare"/>), by building key, until <see cref="Lights"/> takes them.
     /// </summary>
     readonly ConcurrentDictionary<string, Prepared> _prepared = new(StringComparer.Ordinal);
@@ -105,6 +110,12 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     public GroundHit? TopAt(string record, string id, Vector3 position, Quaternion rotation, bool destroyed, Vector2 at,
         float from = float.PositiveInfinity) =>
         db.Find(record) is { } building ? Ground.Hit(building, id, position, rotation, destroyed, at, from) : null;
+
+    /// <inheritdoc/>
+    public GroundHit? RoofAt(string record, string id, Vector3 position, Quaternion rotation, bool destroyed, Vector2 at) =>
+        db.Find(record) is { } building
+            ? (_roofs ??= new GroundShapes(db, _collisions) { Roofs = true }).Hit(building, id, position, rotation, destroyed, at)
+            : null;
 
     /// <inheritdoc/>
     public (Vector2 Min, Vector2 Max)? TopBox(TownBuilding building, bool destroyed) => building.Resolved is { } r

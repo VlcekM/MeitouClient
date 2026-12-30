@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.World;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
@@ -80,6 +81,12 @@ public interface ISightSource
     GroundHit? TopAt(string record, string id, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, bool destroyed,
         System.Numerics.Vector2 at) =>
         TopAt(record, id, position, rotation, destroyed, at, float.PositiveInfinity);
+    /// <summary>
+    /// Where the weather's shelter ray cast straight down over <paramref name="at"/> (X, Z) meets a placed BUILDING <paramref name="record"/> first
+    /// (<see cref="BuildingShape.RoofTriangles"/>), cached by <paramref name="id"/>; null when nothing of it lies there (and by default).
+    /// </summary>
+    GroundHit? RoofAt(string record, string id, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, bool destroyed,
+        System.Numerics.Vector2 at) => null;
     /// <summary>
     /// The X/Z box outside which <see cref="TopAt(TownBuilding, bool, System.Numerics.Vector2, float)"/> meets nothing of the building; null when it is
     /// not known (and by default).
@@ -389,8 +396,9 @@ public sealed class SightMap
     void LampCells(int lamp, bool add)
     {
         var l = _lamps[lamp].Light;
-        for (int x = CellOf(l.Position.X - l.Radius); x <= CellOf(l.Position.X + l.Radius); x++)
-            for (int z = CellOf(l.Position.Z - l.Radius); z <= CellOf(l.Position.Z + l.Radius); z++)
+        float reach = l.Reach;
+        for (int x = CellOf(l.Position.X - reach); x <= CellOf(l.Position.X + reach); x++)
+            for (int z = CellOf(l.Position.Z - reach); z <= CellOf(l.Position.Z + reach); z++)
                 Toggle(_lampCells, (x, z), lamp, add);
     }
 
@@ -454,6 +462,7 @@ public sealed class SightMap
         _machines = world.Machines;
         _world = world;
         _relations = world.SystemOf<AggroSystem>()?.Relations;
+        _combat = world.SystemOf<CombatSystem>();
         _count = world.Characters.HighWater;
         if (_place.Length < _count) Grow();
 
@@ -774,6 +783,11 @@ public sealed class SightMap
     /// The relations <see cref="Contests"/> reads for treaties and coalitions between human factions (the aggro system's), null without them.
     /// </summary>
     FactionRelations? _relations;
+
+    /// <summary>
+    /// The turrets, whose lamps shine where their guns point (<see cref="CombatSystem.TurretTurn"/>); set at each update.
+    /// </summary>
+    CombatSystem? _combat;
     /// <summary>
     /// Each character's sight-cone forward: its drawn facing (<see cref="CharacterAnimation.DrawYaw"/>), else its facing.
     /// </summary>
@@ -923,14 +937,26 @@ public sealed class SightMap
         if (!Powered(lamp) || l.Interior != inside) return 0;
         // The original also matches the light's floor when both are inside; a lamp of another building's interior is taken as on another floor.
         if (inside && (room != _place[slot] || lampFloor != floor)) return 0;
-        float d2 = Vector3.DistanceSquared(l.Position, at), r2 = l.Radius * l.Radius;
+        // A lamp on a turret's gun shines where the gun points: the original's sampler reads the light node's place and direction as they are now
+        // (FUN_140a08da0, getDerivedPosition and getDerivedDirection, Verified).
+        var (source, direction) = (l.Position, l.Direction);
+        if (l.Joints is { } joints && _combat is { } combat)
+        {
+            float reach = l.Reach;
+            if (Vector3.DistanceSquared(l.Position, at) > reach * reach) return 0;
+
+            var turn = combat.TurretTurn(l.PlacementId, joints);
+            (source, direction) = (Vector3.Transform(source, turn), Vector3.TransformNormal(direction, turn));
+        }
+
+        float d2 = Vector3.DistanceSquared(source, at), r2 = l.Radius * l.Radius;
         if (d2 > r2) return 0;
         float f = 1 - d2 / r2;
         if (l.Type == WorldLightType.Spot)
         {
-            var to = at - l.Position;
+            var to = at - source;
             float len = to.Length();
-            float cos = len > 1e-4f ? Vector3.Dot(to / len, l.Direction) : 1;
+            float cos = len > 1e-4f ? Vector3.Dot(to / len, direction) : 1;
             float cosOuter = StrictMathF.Cos(l.OuterAngle * 0.5f), cosInner = StrictMathF.Cos(l.InnerAngle * 0.5f);
             f *= Math.Clamp(cosInner != cosOuter ? (cos - cosOuter) / (cosInner - cosOuter) : cos >= cosOuter ? 1 : 0, 0, 1);
         }
@@ -1138,8 +1164,9 @@ public sealed class SightMap
                 var l = room >= 0 ? placed with { Interior = true, Floor = site.Floor } : placed;
                 int lamp = _siteLamps.Count;
                 _siteLamps.Add(new Lamp(l, room, l.Floor, false, Clocked(_source!, l), site.Id));
-                for (int x = CellOf(l.Position.X - l.Radius); x <= CellOf(l.Position.X + l.Radius); x++)
-                    for (int z = CellOf(l.Position.Z - l.Radius); z <= CellOf(l.Position.Z + l.Radius); z++)
+                float reach = l.Reach;
+                for (int x = CellOf(l.Position.X - reach); x <= CellOf(l.Position.X + reach); x++)
+                    for (int z = CellOf(l.Position.Z - reach); z <= CellOf(l.Position.Z + reach); z++)
                         Into(_siteCells, (x, z), lamp);
             }
         }
@@ -1228,6 +1255,18 @@ public sealed class SightMap
     /// never work it out from its position by hand.
     /// </summary>
     public int FloorOfFixture(World world, Locks.Fixture fixture) => HeldFloor(world, fixture, HolderRoom(world, fixture));
+
+    /// <summary>
+    /// Whether a character at <paramref name="at"/> stands in the building <paramref name="fixture"/> is in (<see cref="BuildingOfFixture"/>; outdoors
+    /// for one in none) on the fixture's floor (<see cref="FloorOfFixture(World, Locks.Fixture)"/>).
+    /// </summary>
+    internal bool OnFloorOf(World world, Locks.Fixture fixture, Vector3 at)
+    {
+        int room = HolderRoom(world, fixture);
+        if (RoomAt(at) != room) return false;
+
+        return room < 0 || _rooms[room].Volume.FloorAt(at) == HeldFloor(world, fixture, room);
+    }
 
     /// <summary>
     /// The floor of a fixture's object in its own building (its <c>getFloor</c>): the floor it stores there
@@ -1369,6 +1408,25 @@ public sealed class SightMap
     /// a building the map does not hold.
     /// </summary>
     public bool Covers(string building, float x, float z) => _roomOf.TryGetValue(building, out int r) && _rooms[r].Volume.ContainsGround(x, z);
+
+    /// <summary>
+    /// The key of the building whose indoor volume a ray cast straight down over the ground point (<paramref name="x"/>, <paramref name="z"/>) meets
+    /// first, whatever the point's height (<c>UtilityT::isIndoors_forWaypoint</c>, <c>FUN_1409b2ab0</c>, <b>Verified</b>: from 1000 above, collision
+    /// group 13, the interior masks): the one with the highest top; null when none lies under it.
+    /// </summary>
+    internal string? BuildingUnder(float x, float z)
+    {
+        if (!_roomCells.TryGetValue((CellOf(x), CellOf(z)), out var list)) return null;
+
+        int top = -1;
+        foreach (int r in list)
+        {
+            var volume = _rooms[r].Volume;
+            if ((top < 0 || volume.YMax > _rooms[top].Volume.YMax) && volume.ContainsGround(x, z)) top = r;
+        }
+
+        return top >= 0 ? _rooms[top].Key : null;
+    }
 
     /// <summary>
     /// Whether the map holds an indoor volume for <paramref name="building"/> (the key of a fixture's building): its <c>isIndoors</c> handle is then

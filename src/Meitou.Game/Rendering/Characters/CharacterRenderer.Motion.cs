@@ -116,10 +116,9 @@ internal sealed unsafe partial class CharacterRenderer
         Matrix4x4? previousRelative = null;
         if (_motionHasRelative)
         {
-            var move = _havePreviousCamera ? new Vector3((float)((double)_motionEye.X - _previousEye.X),
-                (float)((double)_motionEye.Y - _previousEye.Y), (float)((double)_motionEye.Z - _previousEye.Z)) : Vector3.Zero;
-            previousRelative = Matrix4x4.CreateTranslation(move) * (_havePreviousCamera ? _previousRelativeUnjittered : _motionRelativeUnjittered);
-            (_previousRelativeUnjittered, _previousEye) = (_motionRelativeUnjittered, _motionEye);
+            bool hadPrev = _havePreviousCamera;
+            previousRelative = MotionCamera.Step(_motionRelative, _motionRelativeUnjittered, _motionEye,
+                ref _previousRelativeUnjittered, ref _previousEye, ref hadPrev).PreviousRelative;
         }
         (_previousUnjittered, _havePreviousCamera) = (_motionUnjittered, true);
 

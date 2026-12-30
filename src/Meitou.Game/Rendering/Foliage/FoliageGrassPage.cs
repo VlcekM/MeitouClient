@@ -20,6 +20,26 @@ sealed class FoliageGrassPage
     public FoliageGrassBuffer[]? Buffers;
 
     /// <summary>
+    /// Density fraction resident in <see cref="Buffers"/>. An increase streams replacements nearest first.
+    /// </summary>
+    public float Density;
+
+    /// <summary>
+    /// Whether this page can upload half the requested blades, and whether its resident buffers did so.
+    /// </summary>
+    public bool CanThin, Thinned;
+
+    /// <summary>
+    /// A page needs another upload when the density rises or it approaches the full-density range.
+    /// </summary>
+    public bool NeedsBlades(float density) => density > Density || Thinned && !CanThin;
+
+    /// <summary>
+    /// A replacement has its ranges reserved and is being uploaded. The previous buffers still draw until the last upload step.
+    /// </summary>
+    public FoliageGrassBuffer[]? Uploading;
+
+    /// <summary>
     /// When <see cref="Buffers"/> came in (<see cref="Environment.TickCount64"/>): the blades rise out of the ground from then.
     /// </summary>
     public long Born;
@@ -87,7 +107,7 @@ sealed class FoliageGrassBuffer
     public FoliageGrassGpu? Store;
 
     /// <summary>
-    /// The blades.
+    /// Number of packed blades resident in this range.
     /// </summary>
     public int Count;
 
@@ -121,4 +141,9 @@ sealed class FoliageGrassBuffer
     /// True once the page was freed from the grass store so traced-grass caches can reap orphaned entries immediately.
     /// </summary>
     public bool Dropped;
+
+    /// <summary>
+    /// An increased density can only draw the old prefix until the replacement finishes uploading. The GPU cull clamps the same way.
+    /// </summary>
+    public int ShownAt(float density) => Count == 0 ? 0 : Math.Min(Count, FoliageGrassField.PrefixCount(Prefixes, density));
 }

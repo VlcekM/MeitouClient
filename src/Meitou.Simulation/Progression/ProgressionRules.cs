@@ -39,8 +39,11 @@ public sealed record ProgressionRules
     {
         Dictionary<string, int>[] result =
         [
-            Bill(100000, 12000, 4000), Bill(250000, 24000, 8000), Bill(450000, 36000, 16000),
-            Bill(750000, 54000, 28000), Bill(1450000, 74000, 44000),
+            Bill(5_000_000, 12000, 4000, 800, 250, 150, 100, 250),
+            Bill(12_500_000, 24000, 8000, 1200, 450, 300, 200, 400),
+            Bill(22_500_000, 36000, 16000, 1600, 700, 500, 350, 600),
+            Bill(37_500_000, 54000, 28000, 2100, 1000, 750, 550, 850),
+            Bill(72_500_000, 74000, 44000, 2800, 1400, 1100, 800, 1200),
         ];
 
         try
@@ -73,8 +76,19 @@ public sealed record ProgressionRules
     }
 
     /// <summary>
-    /// Vanilla building material and iron plate IDs.
+    /// Vanilla construction and industrial material IDs: Building Material, Iron Plates, Fabrics, Steel Bars, Copper Alloy Plates,
+    /// Electrical Components, and Fuel.
     /// </summary>
-    static Dictionary<string, int> Bill(int cats, int materials, int plates) =>
-        new() { ["cats"] = cats, ["580-gamedata.base"] = materials, ["42159-gamedata.base"] = plates };
+    static Dictionary<string, int> Bill(int cats, int materials, int plates, int fabrics, int steel, int copperAlloy, int electrical, int fuel) =>
+        new()
+        {
+            ["cats"] = cats,
+            ["580-gamedata.base"] = materials,
+            ["42159-gamedata.base"] = plates,
+            ["584-gamedata.base"] = fabrics,
+            ["579-gamedata.base"] = steel,
+            ["42160-gamedata.base"] = copperAlloy,
+            ["42164-gamedata.base"] = electrical,
+            ["1514-gamedata.base"] = fuel,
+        };
 }

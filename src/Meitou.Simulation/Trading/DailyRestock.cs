@@ -12,7 +12,7 @@ internal static class DailyRestock
     /// Whether the shop has reached its scheduled midnight or its ordinary template deadline.
     /// </summary>
     public static bool Due(World world, Shop shop) =>
-        shop.RestockMidnight is { } midnight ? world.GameHours >= midnight : world.Tick >= shop.NextRestockTick;
+        shop.RestockMidnight is { } midnight ? world.GameHours >= midnight : world.ClockTick >= shop.NextRestockTick;
 
     /// <summary>
     /// Schedules from the completed fill. A deferred daily fill still targets the next midnight.
@@ -26,11 +26,11 @@ internal static class DailyRestock
         }
 
         shop.RestockMidnight = null;
-        shop.NextRestockTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
+        shop.NextRestockTick = world.ClockTick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
     }
 
     /// <summary>
-    /// Records a world-clock deadline and projects it onto the current tick rate for readers of <see cref="Shop.NextRestockTick"/>.
+    /// Records a world-clock deadline and projects it onto the clock ticks for readers of <see cref="Shop.NextRestockTick"/>.
     /// On load a missed midnight remains due, including a deferred restock.
     /// </summary>
     public static void ScheduleMidnight(World world, Shop shop, double? saved = null)
@@ -41,7 +41,7 @@ internal static class DailyRestock
 
         shop.RestockMidnight = next;
         double seconds = Math.Max(0, next - world.GameHours) * World.SecondsPerGameHour;
-        shop.NextRestockTick = world.Tick + (long)Math.Ceiling(seconds / world.TickSeconds);
+        shop.NextRestockTick = world.ClockTick + (long)Math.Ceiling(seconds / world.Settings.TickSeconds);
     }
 
     /// <summary>

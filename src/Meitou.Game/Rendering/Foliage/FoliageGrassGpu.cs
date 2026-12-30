@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.World;
@@ -92,7 +93,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
 
     /// <summary>
     /// Compiles the kernels and makes the per-view memory when the device has them, then the blade arena (<paramref name="arenaBytes"/>), the slot
-    /// table and its prefixes (<paramref name="slotCapacity"/> slots) and the counters' read-backs.
+    /// table and its density counts (<paramref name="slotCapacity"/> slots) and the counters' read-backs.
     /// </summary>
     public FoliageGrassGpu(IGpuContext ctx, ulong arenaBytes, int slotCapacity) : this(ctx, arenaBytes, slotCapacity, null, false)
     {
@@ -145,7 +146,11 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
             : new BufferArena(ctx, arenaBytes, arenaUse, "foliage grass blades");
         const BufferUse tableUse = BufferUse.Storage | BufferUse.TransferDst | BufferUse.TransferSrc;
         _slots = DeviceBuffer.Create(ctx, (ulong)slotCapacity * GrassSlot.Size, tableUse, "foliage grass slots");
-        _prefixes = DeviceBuffer.Create(ctx, (ulong)slotCapacity * PrefixStride * 4, tableUse, "foliage grass prefixes");
+        if (Kernels)
+        {
+            _counts = DeviceBuffer.Create(ctx, (ulong)slotCapacity * sizeof(int), tableUse, "foliage grass counts");
+            _prefixes = new int[slotCapacity][];
+        }
         _counted = new ReadbackBuffer?[ctx.FramesInFlight];
         _countedWritten = new int[ctx.FramesInFlight];
         if (takeOver && from is not null) TakeOver(from);
@@ -180,7 +185,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         }
         _arena.Dispose();
         _slots.Dispose();
-        _prefixes.Dispose();
+        _counts?.Dispose();
         foreach (var c in _counted) c?.Dispose();
     }
 
@@ -273,9 +278,25 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// </summary>
     public const int PrefixStride = FoliageGrassField.PrefixSteps + 1;
     /// <summary>
-    /// The slot table (<see cref="GrassSlot"/> records) and each slot's blade prefixes (<see cref="PrefixStride"/> counts).
+    /// The slot table (<see cref="GrassSlot"/> records). Its count is the number of blades actually resident.
     /// </summary>
-    readonly DeviceBuffer _slots, _prefixes;
+    readonly DeviceBuffer _slots;
+
+    /// <summary>
+    /// One count per slot at the selected density. Only the GPU cull reads it.
+    /// </summary>
+    readonly DeviceBuffer? _counts;
+
+    /// <summary>
+    /// References to the pages' CPU checkpoints for changing density without keeping all 65 counts per slot on the GPU.
+    /// </summary>
+    int[]?[] _prefixes = [];
+
+    /// <summary>
+    /// Fraction of maximum density in the count table. Before its first dispatch the table is empty.
+    /// </summary>
+    float _density = float.NaN;
+
     /// <summary>
     /// Guards <see cref="_freeSlots"/> and the counts (slots are given back from deferred deletes).
     /// </summary>
@@ -311,6 +332,11 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     public int SlotsUsed { get; private set; }
 
     /// <summary>
+    /// Device bytes of the tables accompanying a blade arena.
+    /// </summary>
+    internal ulong TableBytes(int slots) => (ulong)slots * (ulong)(GrassSlot.Size + (Kernels ? sizeof(int) : 0));
+
+    /// <summary>
     /// A free slot, or -1 when the table is full.
     /// </summary>
     public int AllocateSlot()
@@ -336,11 +362,50 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     public void WriteSlot(int slot, in GrassSlot record, ReadOnlySpan<int> prefix)
     {
         if (prefix.Length != PrefixStride) throw new ArgumentException($"{PrefixStride} prefix counts", nameof(prefix));
+        WritePageSlot(slot, in record, prefix.ToArray());
+    }
+
+    /// <summary>
+    /// Writes a page's slot, sharing its immutable CPU checkpoints with the cull.
+    /// </summary>
+    internal void WritePageSlot(int slot, in GrassSlot record, int[] prefix)
+    {
         Initialise();
         FlushZeroes();
         using var batch = _ctx.Uploads.Begin();
         batch.Write(_slots, (ulong)slot * GrassSlot.Size, MemoryMarshal.AsBytes(new ReadOnlySpan<GrassSlot>(in record)));
-        batch.Write(_prefixes, (ulong)slot * PrefixStride * 4, MemoryMarshal.AsBytes(prefix));
+        if (_counts is null) return;
+
+        _prefixes[slot] = prefix;
+        if (float.IsNaN(_density)) return;
+
+        int shown = FoliageGrassField.PrefixCount(prefix, _density);
+        batch.Write(_counts, (ulong)slot * sizeof(int), MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in shown)));
+    }
+
+    /// <summary>
+    /// On a density change all views, including motion, share one upload of the selected counts.
+    /// </summary>
+    void SelectDensity(int index, float fraction)
+    {
+        float density = (index + fraction) / FoliageGrassField.PrefixSteps;
+        if (_counts is null || _density == density) return;
+
+        var counts = ArrayPool<int>.Shared.Rent(SlotHigh);
+        try
+        {
+            for (int i = 0; i < SlotHigh; i++)
+                counts[i] = _prefixes[i] is { } p ? FoliageGrassField.PrefixCount(p, density) : 0;
+
+            using var batch = _ctx.Uploads.Begin();
+            Barrier(batch.Commands, Access.TransferDst | Access.StorageRead, Access.TransferDst);
+            batch.Write(_counts, 0, MemoryMarshal.AsBytes(counts.AsSpan(0, SlotHigh)));
+            _density = density;
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(counts);
+        }
     }
 
     /// <summary>
@@ -361,6 +426,14 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// </summary>
     public void FreeSlot(int slot)
     {
+        if (_successor is not null)
+        {
+            Current.FreeSlot(slot);
+            return;
+        }
+
+        if (_counts is not null) _prefixes[slot] = null;
+
         if (_initialised)
         {
             if (_ctx.Frame.Open)
@@ -429,8 +502,8 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     }
 
     /// <summary>
-    /// Takes <paramref name="from"/>'s slots (their numbers, the free list and counts) and copies its slot table, prefixes and blades on the GPU,
-    /// after the uploads already recorded and before the frame's work (the upload batch's commands); the table past the copy starts as zeros.
+    /// Takes <paramref name="from"/>'s slots and copies its slot table, density counts and blades on the GPU after the uploads already recorded
+    /// and before the frame's work. The table past the copy starts as zeros.
     /// </summary>
     void TakeOver(FoliageGrassGpu from)
     {
@@ -447,9 +520,15 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         using var batch = _ctx.Uploads.Begin();
         var cmd = batch.Commands;
         cmd.FillBuffer(_slots.Handle, 0, _slots.Size, 0);
-        Barrier(cmd, Access.TransferDst, Access.TransferDst);
+        Barrier(cmd, Access.TransferDst, Access.TransferSrc | Access.TransferDst);
         if (from._initialised) CopyHead(cmd, from._slots, _slots);
-        CopyHead(cmd, from._prefixes, _prefixes);
+        if (_counts is not null && from._counts is not null)
+        {
+            Array.Copy(from._prefixes, _prefixes, SlotHigh);
+            from._prefixes = [];
+            _density = from._density;
+            if (!float.IsNaN(_density)) CopyHead(cmd, from._counts, _counts);
+        }
         CopyHead(cmd, from._arena.Buffer, _arena.Buffer);
         Barrier(cmd, Access.TransferDst, Access.TransferSrc | Access.TransferDst);
         _initialised = true;
@@ -580,6 +659,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         if (planes.Length > 8) throw new ArgumentException("at most 8 planes", nameof(planes));
         Initialise();
         FlushZeroes();
+        SelectDensity(prefixIndex, fraction);
         CollectTimes();
         NewFrame();
         var scratch = this._scratch!;
@@ -593,13 +673,13 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         var draws = (Buffer: drawsBuffer, Offset: drawsOffset);
         var counters = (Buffer: countersBuffer, Offset: countersOffset);
         var boundsBinding = new GpuBufferBinding(boundsBuffer, boundsOffset, (ulong)n * 16);
-        var viewData = WriteCullView(planes, eye, n, pageSize, prefixIndex, fraction, motionScale, in occlusion);
+        var viewData = WriteCullView(planes, eye, n, pageSize, motionScale, in occlusion);
         *(Vector4*)(viewData.Pointer + ViewBytes - 16) = new Vector4(Clock, appearFade, bendMotionReach, 0);
 
         Span<GpuBufferBinding> b = stackalloc GpuBufferBinding[11];
         b[0] = new GpuBufferBinding(viewData.Handle, viewData.Offset, ViewBytes);
         b[1] = new GpuBufferBinding(_slots.Handle, 0, _slots.Size);
-        b[2] = new GpuBufferBinding(_prefixes.Handle, 0, _prefixes.Size);
+        b[2] = new GpuBufferBinding(_counts!.Handle, 0, _counts.Size);
         b[3] = new GpuBufferBinding(tables.Zones.Handle, tables.Zones.Offset, (ulong)Math.Max(tables.ZoneCount, 1) * 8);
         b[4] = new GpuBufferBinding(tables.Patches.Handle, tables.Patches.Offset, (ulong)tables.PatchCount * GrassPatchRow.Size64);
         b[5] = new GpuBufferBinding(keys.Buffer, keys.Offset, (ulong)n * 16);
@@ -614,10 +694,9 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     }
 
     /// <summary>
-    /// The kernels' view block for <see cref="Dispatch"/> in this frame's constants: the planes, the eye, the counts, the page size, the density
-    /// step, the motion scale, then the depth pyramid's vectors.
+    /// The kernels' view block with the planes, eye, counts, page size, motion scale and depth pyramid's vectors.
     /// </summary>
-    Transient WriteCullView(ReadOnlySpan<Vector4> planes, Vector2 eye, int n, float pageSize, int prefixIndex, float fraction, float motionScale,
+    Transient WriteCullView(ReadOnlySpan<Vector4> planes, Vector2 eye, int n, float pageSize, float motionScale,
         in OcclusionView occlusion)
     {
         var viewData = Vk.Frame.Constants.Allocate(ViewBytes, Align);
@@ -628,9 +707,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         rest[2] = (uint)planes.Length;
         rest[3] = (uint)n;
         ((float*)rest)[4] = pageSize;
-        ((float*)rest)[5] = fraction;
-        rest[6] = (uint)prefixIndex;
-        ((float*)rest)[7] = motionScale;
+        ((float*)rest)[5] = motionScale;
 
         // The pyramid's vectors (6 vec4, 3 uvec4); zeros (level count 0) without one.
         var hz = (Vector4*)(viewData.Pointer + 160);

@@ -894,7 +894,7 @@ public sealed class ModHost
     }
 
     /// <summary>
-    /// Counts an initialized mod as loaded, with its log line.
+    /// Counts an initialized mod as loaded, with its log line and one for each old part of the game's code it uses (<see cref="ModOldApi"/>).
     /// </summary>
     void Started(LoadedMod mod)
     {
@@ -903,6 +903,7 @@ public sealed class ModHost
         string assemblies = string.Join(", ", mod.Assemblies.Select(a => a.GetName().Name));
         string side = mod.Manifest.ServerOnly ? " [serverOnly]" : "";
         Console.WriteLine($"mod       {mod.Manifest.Id}: loaded from {mod.Info.Name}{side} ({assemblies})");
+        foreach (var line in ModOldApi.Lines(mod.Manifest.Id, mod.Assemblies)) Console.WriteLine(line);
     }
 
     /// <summary>

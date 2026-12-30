@@ -213,6 +213,23 @@ sealed class GameSettings
     }
 
     /// <summary>
+    /// Records in <c>multiplayer.gateways</c> that <paramref name="gateway"/> leads to the server listed at <paramref name="endpoint"/>: the game
+    /// keeps its lists per server under the listed address.
+    /// </summary>
+    public void SetMultiplayerGateway(string gateway, string endpoint)
+    {
+        if (_root["multiplayer"] is not JsonObject mp) _root["multiplayer"] = mp = [];
+        if (mp["gateways"] is not JsonObject gateways) mp["gateways"] = gateways = [];
+        gateways[gateway] = endpoint;
+    }
+
+    /// <summary>
+    /// Removes any stale <c>multiplayer.gateways</c> mapping for <paramref name="endpoint"/> when joining it directly.
+    /// </summary>
+    public bool ClearMultiplayerGateway(string endpoint) =>
+        _root["multiplayer"] is JsonObject mp && mp["gateways"] is JsonObject gateways && gateways.Remove(endpoint);
+
+    /// <summary>
     /// Removes a top-level key, so the game takes its default.
     /// </summary>
     public void Remove(string key) => _root.Remove(key);

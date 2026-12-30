@@ -55,8 +55,8 @@ public sealed record ArrestSettings
     /// character of the guard's faction carries it (<see cref="ArrestSystem.LiftHeld"/>, #339), and no goal lifts a body the character has no goal
     /// to take anywhere (<see cref="Kidnap.TownGoals.NowhereToTake"/>, #3443), and a member that lifted its squad's leader or a kidnap victim does
     /// not lay them down for a goal that 142 or 254 would interrupt to lift them again (<see cref="Ai.TierRungs"/>, #3605, #4202), and no kidnapper
-    /// lifts a victim while the cages it would go to are all full (<see cref="Kidnap.KidnapSystem.NowhereToTake"/>). Off: it lifts either
-    /// way, as the game does.
+    /// lifts a victim while the cages it would go to are all full (<see cref="Kidnap.KidnapSystem.NowhereToTake"/>). A bounty guard back home can
+    /// choose a cage despite an overlapping outpost (<see cref="Kidnap.TownDutySystem.CageDesire"/>). Off keeps the original rules.
     /// </summary>
     public bool LiftFix { get; init; } = true;
     /// <summary>
@@ -1528,7 +1528,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     }
 
     /// <summary>
-    /// Chooses the cage (the original's finder; other arrests' cages are reserved) and walks there; none: the captive is dropped.
+    /// Chooses the cage (the original's finder; other arrests' cages are reserved) and walks there in the mode of the move start
+    /// (<see cref="MoveStart.Start"/>: a guard that ran to the lift runs on, one that lifted where it stood jogs); none: the captive is dropped.
     /// </summary>
     bool ToCage(World world, Arrest a, int g)
     {
@@ -1536,7 +1537,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (cage is null) return Drop(world, a, g);
         a.Cage = cage.Id;
         var at = FixtureRegistry.CageApproach(world, g, cage);
-        TaskStart.Walk(world, g, at, SpeedMode.Free, TaskType.FindCageAndPutIn, TaskSource.Order);
+        TaskStart.Walk(world, g, at, MoveStart.Start(world.Characters.Cold(g)!), TaskType.FindCageAndPutIn, TaskSource.Order);
         return true;
     }
 

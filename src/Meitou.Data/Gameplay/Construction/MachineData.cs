@@ -218,7 +218,7 @@ public sealed record MachineData
 
     /// <summary>
     /// Whether the player may put an item of this record and type into the storage by hand (docs/game/buildings-production.md "Storage"): a listed
-    /// item when there is a <see cref="StorageLimit"/>, else a weapon in a WEAPON-limited storage and anything in any other; never an item a mod
+    /// item when there is a <see cref="StorageLimit"/>, else what its inventory section takes (<see cref="InventoryTakes"/>); never an item a mod
     /// keeps out of it (<see cref="ItemKeeping"/>).
     /// </summary>
     public bool TakesByHand(string item, FcsRecordType type) =>
@@ -242,11 +242,13 @@ public sealed record MachineData
     }
 
     /// <summary>
-    /// Whether a building's inventory section takes an item of <paramref name="type"/> (<c>FUN_14074ad80</c>, <b>Verified</b>): its section is type 7
-    /// "any" unless the building's <c>itemtype limit</c> is WEAPON (<c>FUN_140554530</c>; Meitou reads that as the item being a weapon).
+    /// Whether a building's inventory section takes an item of <paramref name="type"/> (<c>FUN_14074bc30</c>, by record <c>FUN_14074ad80</c>,
+    /// <b>Verified</b>): only ARMOUR when the building's <c>itemtype limit</c> is ARMOUR (<c>FUN_140554530</c> sets the section's
+    /// <c>armourOnly</c> flag <c>+0x38</c> then), only weapons when it is WEAPON (the section's type is 0 then; Meitou reads that as the item being
+    /// a weapon), anything otherwise (type 7 "any").
     /// </summary>
     public static bool InventoryTakes(FcsRecordType itemTypeLimit, FcsRecordType type) =>
-        itemTypeLimit != FcsRecordType.Weapon || type == FcsRecordType.Weapon;
+        itemTypeLimit is not (FcsRecordType.Weapon or FcsRecordType.Armour) || type == itemTypeLimit;
 
     /// <summary>
     /// Whether 184 Ditching loot puts an item of this record and type in the storage (<c>FUN_14059b040</c> asks the building's slot <c>0x4a0</c>,

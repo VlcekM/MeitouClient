@@ -731,6 +731,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FreedSlaveFix { get; set; } = true;
     /// <summary>
+    /// At most <see cref="FirstAid.FirstAidSystem.MedicsPerPatient"/> NPC medics treat one patient at a time (Fixes settings, Meitou); off, the medic
+    /// finder's own rules alone decide, under which a whole squad treats one caged prisoner, as the game does (docs/optional-fixes.md "A whole squad
+    /// treats one prisoner").
+    /// </summary>
+    public bool MedicsPerPatientFix { get; set; } = true;
+    /// <summary>
     /// An NPC lying in its bed keeps its bed goal (153, 239) while the goal's hours run and it still wants to sleep, and one loaded lying in its bed
     /// takes that goal up again (Fixes settings, Meitou, #1670; <see cref="Ai.TierRungs"/>); off, a goal that outscores the bed, as a leader's
     /// throne does, gets it up once the bed goal's commitment runs out, and at once after a load, as the game does (docs/optional-fixes.md "Leaders
@@ -781,6 +787,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool RobotReplyFix { get; set; } = true;
     /// <summary>
+    /// Visiting Fogmen can put captives on their faction's poles in the current nest even when their mission points elsewhere (#4253).
+    /// </summary>
+    public bool FogmenPolesFix { get; set; } = true;
+    /// <summary>
     /// A freed character's thanks (event 13) cuts in over a line of its own still on show (<see cref="Dialogue.DialogueSystem"/>; Fixes settings,
     /// Meitou, #2060); off, the thanks is dropped while that line shows, as the game does, so a prisoner whose join is in its thanks (Cat in the
     /// Tower of the Dust King) stays where it was freed (docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
@@ -792,6 +802,12 @@ public sealed partial class World : IDisposable
     /// game, so the raid is made round his cage (docs/optional-fixes.md "A raid led by a prisoner").
     /// </summary>
     public bool CaptiveLeaderFix { get; set; } = true;
+    /// <summary>
+    /// A regenerating town or nest squad that still has someone alive keeps its survivors and spawns only its missing members
+    /// (<see cref="Population.PopulationSystem"/>; Fixes settings, Meitou); off, it drops its old characters and builds the squad afresh, as the
+    /// game does (docs/optional-fixes.md "Regenerating squads replace survivors").
+    /// </summary>
+    public bool RegenerateMembersOnlyFix { get; set; } = true;
     /// <summary>
     /// Hunger drain stops at a character's free-food floor (<see cref="Bodies.MedicalContext.HoldHungerFloor"/>; Fixes settings, Meitou, #756,
     /// #1931) instead of dipping below it on one tick and bouncing back on the next, so a slave at 100 hunger does not flicker between Starving and
@@ -885,6 +901,11 @@ public sealed partial class World : IDisposable
     /// faction trades with its own share of an NPC trader's purse (<see cref="Trading.Shop.PurseFor"/>); off, all share one purse, as in the game.
     /// </summary>
     public bool PerPlayerVendorCats => Settings.Server?.PerPlayerVendorCats == true;
+
+    /// <summary>
+    /// Multiplier on the item count rolled when stocking or restocking NPC vendor shops (<c>--vendor-stock-mult</c>, Meitou, 1 by default).
+    /// </summary>
+    public float VendorStockMult => Settings.Server?.VendorStockMult ?? 1;
     /// <summary>
     /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead, imprisoned or
     /// unconscious for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
@@ -1086,7 +1107,8 @@ public sealed partial class World : IDisposable
     public bool RotateItems { get; set; }
 
     /// <summary>
-    /// A player's worker taking a machine's output or a bench's finished items to a storage carries as many as the storage has room for (Advanced
+    /// A player's worker taking a machine's output, a bench's finished items or a loose stack to a storage carries as many as the storage has room
+    /// for beside the loads others are bringing it (<see cref="Production.HaulClaims"/>), so it is not left with units that do not fit (Advanced
     /// settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s storage load); off, 5 per trip, as the game does
     /// (docs/game/buildings-production.md "NPC town machines").
     /// </summary>
@@ -1095,7 +1117,8 @@ public sealed partial class World : IDisposable
     /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
     /// full (Advanced settings, Meitou, on by default there; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the
     /// full machine, as the game does (#2428, docs/game/buildings-production.md "Hauling"), and always at another faction's machine whose goods are
-    /// stolen when taken by hand. A world starts with the game's rule until the host sets the switch from the settings.
+    /// stolen when taken by hand. On, an operator with a "Hauling to" job for a storage or machine that takes the output, but is full, leaves the
+    /// output where it is, at a crafting bench too. A world starts with the game's rule until the host sets the switch from the settings.
     /// </summary>
     public bool CarryUnstoredOutput { get; set; }
     /// <summary>
@@ -1257,7 +1280,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Bodies.HealthObservers HealthObservers { get; } = new();
     /// <summary>
-    /// The systems told of character lifecycle and state changes (knockout, limb state, carry, held state, faction, recruit, equip, removal).
+    /// The systems told of character lifecycle, state and status effect changes.
     /// </summary>
     internal CharacterStateObservers StateObservers { get; } = new();
     /// <summary>
@@ -1533,6 +1556,18 @@ public sealed partial class World : IDisposable
     /// The number of ticks run; during a tick, the number of the tick being run.
     /// </summary>
     public long Tick { get; private set; }
+
+    /// <summary>
+    /// The game time run so far in steps of the configured length (<see cref="WorldSettings.TickSeconds"/>): a tick under Slowshift counts as two.
+    /// Ages and deadlines of game hours are kept in it, so that a change of <see cref="TickSeconds"/> leaves them alone; <see cref="Tick"/> while
+    /// the length never changed.
+    /// </summary>
+    public long ClockTick { get; private set; }
+
+    /// <summary>
+    /// How far one tick moves <see cref="ClockTick"/>.
+    /// </summary>
+    internal int ClockStep { get; private set; } = 1;
 
     /// <summary>
     /// Begins a short burst on the worker pool so helpers stay warm across closely spaced parallel stages (such as send capture).
@@ -1886,6 +1921,7 @@ public sealed partial class World : IDisposable
         if (TickSeconds == seconds) return;
 
         TickSeconds = seconds;
+        ClockStep = Math.Max(1, (int)MathF.Round(seconds / Settings.TickSeconds));
         SteeringFilter = CombatSteering.FilterWeights(seconds);
         Claims.Configure(seconds);
     }
@@ -1933,14 +1969,14 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
-    /// Sets the table's watch on characters entering and leaving it (<see cref="CharacterWatch"/>) once a death observer, an experience filter
-    /// or a health change observer needs it, binding the stats of the characters already in it for the filters; none otherwise.
+    /// Sets the table's watch when a hook needs it, binding the stats of the characters already in it for experience filters.
     /// </summary>
     void WatchCharacters()
     {
         // A table handed over from another world drops that world's watch and its stats' bindings to it, so nothing reports to it or keeps it.
         if (Characters.Watch is { } foreign && !foreign.Of(this))
         {
+            foreign.WatchEffects(false);
             Characters.Watch = null;
             Bodies.ExperienceFilters.UnbindAll(this);
         }
@@ -1948,6 +1984,7 @@ public sealed partial class World : IDisposable
         if (!DeathObservers.Active && !ExperienceFilters.Active && !HealthObservers.Active && !StateObservers.Active) return;
 
         Characters.Watch ??= new CharacterWatch(this);
+        Characters.Watch.WatchEffects(StateObservers.Effects?.Hooks.Active == true);
         if (ExperienceFilters.Active) Bodies.ExperienceFilters.BindAll(this);
     }
 
@@ -2128,6 +2165,7 @@ public sealed partial class World : IDisposable
         // 8. Publish.
         Squads.Refresh(table, Player.Faction);
         Players.Prune(table, Squads);
+        Players.Exchange.SyncDeals(this);
         table.Phase = TablePhase.Outside;
         table.EndTick();
         StateObservers.Loaded?.TellPending(this);
@@ -2136,6 +2174,7 @@ public sealed partial class World : IDisposable
         ActionLog?.Observe(this);
         prof?.Part("end tick");   // F12: the squads, the prune, the table's end and the logs, apart from the snapshot
         Tick++;
+        ClockTick += ClockStep;
         GameHours += TickSeconds / SecondsPerGameHour;
         if (publish && Settings.PublishSnapshots) Publish(prof, farShared: true, views);
 
@@ -2330,6 +2369,7 @@ public sealed partial class World : IDisposable
     {
         table.Phase = TablePhase.Commit;
         ModFaults.Settle();   // a mod system that threw in a parallel phase stops here, before its effects of the tick are applied
+        StateObservers.Effects?.TellWaiting(this);   // status effects changed in the parallel phases
         DeathObservers.Sweep(this);   // the deaths of the parallel phases (and of the inputs), before the blows of the commit
 
         _effects.Clear();
@@ -2935,6 +2975,7 @@ public sealed partial class World : IDisposable
         h.Add(Seed);
         if (_freshRolls != 0) h.Add(_freshRolls);
         h.Add(Tick);
+        if (ClockTick != Tick) h.Add(ClockTick);
         foreach (var (_, part) in StateParts) part(this, ref h);
 
         return h.Value;
@@ -2992,9 +3033,10 @@ public sealed partial class World : IDisposable
     {
         _pool.Dispose();
 
-        // a stats object kept past the world (by a mod, say) must not keep the world alive through its experience binding
+        // Stats held by a mod must not keep a discarded world alive.
         if (Characters.Watch?.Of(this) != true) return;
 
+        Characters.Watch.WatchEffects(false);
         Bodies.ExperienceFilters.UnbindAll(this);
         Characters.Watch = null;
     }

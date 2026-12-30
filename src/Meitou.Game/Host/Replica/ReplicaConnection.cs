@@ -220,6 +220,16 @@ public sealed class ReplicaConnection : IDisposable
     public string? Motd => _link.Motd;
 
     /// <summary>
+    /// The server's optional Discord invite link (<c>--discord-url</c>); null when unset.
+    /// </summary>
+    public string? DiscordUrl => _link.DiscordUrl;
+
+    /// <summary>
+    /// The server's optional Ko-fi link (<c>--kofi-url</c>); null when unset.
+    /// </summary>
+    public string? KofiUrl => _link.KofiUrl;
+
+    /// <summary>
     /// The server's join rules when it sent any (<c>multiplayer/rules.txt</c>); null otherwise.
     /// </summary>
     public ServerRulesPayload? ServerRules => _link.ServerRules;

@@ -29,7 +29,7 @@ sealed class FoliageGrassStore
     const int GrassSlotCapacity = 8192;
 
     /// <summary>
-    /// Units at the default grass distance (4 × 16 MB = 64 MB).
+    /// Units at the default grass distance and maximum density (4 × 16 MB = 64 MB).
     /// </summary>
     const int DefaultGrassScale = 4;
 
@@ -39,12 +39,12 @@ sealed class FoliageGrassStore
     const int MaxGrassStoreScale = 32;
 
     /// <summary>
-    /// The share of the device's memory budget a larger store may take (an 11 GB card fits the largest, an 8 GB one 6 times the default).
+    /// Share of the device's memory budget available to the arena and the cull tables together.
     /// </summary>
     const ulong GrassStoreBudgetPercent = 8;
 
     /// <summary>
-    /// Minimum milliseconds between memory-pressure shrinks of the grass store.
+    /// Minimum milliseconds between pressure shrinks.
     /// </summary>
     const long PressureShrinkCooldownMs = 10_000;
 
@@ -64,14 +64,29 @@ sealed class FoliageGrassStore
     readonly ReflectedProgram _grassProgram, _grassMotionProgram;
 
     /// <summary>
-    /// The scale the store has, and the last one <see cref="VramGuard.Allows"/> refused (not asked again until the setting wants more).
+    /// Scale of the current blade arena.
     /// </summary>
-    int _grassStoreScale, _grassStoreRefused;
+    int _grassStoreScale;
+
+    /// <summary>
+    /// Earliest retry of a refused enlargement, and whether that refusal was already logged (0 until the first refusal).
+    /// </summary>
+    long _retryAfter;
 
     /// <summary>
     /// Timestamp (<see cref="Environment.TickCount64"/>) of the last shrink, and when a smaller unguarded scale first held (0 when not pending).
     /// </summary>
     long _lastShrinkAt, _shrinkSince;
+
+    /// <summary>
+    /// The capacity above the default distance can give up space before ranges shorten, even when the requested distance is far beyond the cap.
+    /// </summary>
+    readonly VramGuard.Yielder _yielder;
+
+    /// <summary>
+    /// Fraction of maximum density to upload. Jobs still generate the full sequence to preserve its density checkpoints and height bounds.
+    /// </summary>
+    public float Density { get; private set; } = 1;
 
     /// <summary>
     /// The store (replaced by a larger one when the grass distance grows, <see cref="Grow"/>).
@@ -149,6 +164,7 @@ sealed class FoliageGrassStore
         float grassRange, int areas)
     {
         (_gpu, _grassProgram, _grassMotionProgram, _uploads) = (gpu, grassProgram, grassMotionProgram, uploads);
+        _yielder = new VramGuard.Yielder(ExtraBytes);
         _grassStoreScale = 1;
         Store = new FoliageGrassGpu(gpu, GrassArenaBytes * (ulong)_grassStoreScale, GrassSlotCapacity * _grassStoreScale);
         MeshCpu = ArenaMesh(_grassProgram);
@@ -165,136 +181,184 @@ sealed class FoliageGrassStore
     }
 
     /// <summary>
-    /// Resizes the grass store when the configured range or kept places change. Under pressure it sizes for the eye's effective range.
-    /// The new store takes the pages over where they are (<see cref="Resize"/>), so a kept place coming or going leaves the grass drawn; only a
-    /// shrink under pressure whose pages lie past the smaller store drops them, to be made again nearest first. A shrink without pressure waits
-    /// until the pages fit.
+    /// Sizes the store for the requested range and density. Under pressure only the eye's range counts.
     /// </summary>
-    public void Grow(float grassRange, int areas, VramGuard? guard, Dictionary<ZoneCoordinate, FoliageZoneState> zones)
+    public void Grow(float grassRange, float density, int areas, VramGuard? guard)
     {
+        _yielder.Follow(guard);
+        if (density != Density)
+        {
+            Density = density;
+            Version++;
+        }
+
         ulong budget = guard is { BudgetBytes: > 0 } g ? (ulong)g.BudgetBytes : _gpu.VideoMemoryBudget;
         bool guarded = guard?.Active == true;
         float range = guard is { Active: true } active ? grassRange * active.RangeScale : grassRange;
-        int cap = StoreScale(range, guarded ? 1 : areas, budget), next = Math.Min(_grassStoreScale * 2, cap);
-        CanGrow = _grassStoreScale < cap && !GpuContext.DiagNoGrow && !guarded && next > _grassStoreRefused;
+        int cap = StoreScale(range, guarded ? 1 : areas, budget);
+        int next = Math.Min(_grassStoreScale * 2, cap);
+        long now = Environment.TickCount64;
+        bool cooling = _lastShrinkAt != 0 && now - _lastShrinkAt < PressureShrinkCooldownMs;
+        CanGrow = _grassStoreScale < cap && !GpuContext.DiagNoGrow && !guarded && !cooling;
+        if (CanGrow && _retryAfter != 0 && guard is not null)
+            CanGrow = guard.CanRetryGrowth(_retryAfter, now, StoreBytes(next));
 
         if (Full && _grassStoreScale < cap)
         {
             _shrinkSince = 0;
-            if (!CanGrow) return;
-
-            if (guard is { } vram && !vram.AllowsGrowth(GrassArenaBytes * (ulong)next))
-            {
-                _grassStoreRefused = next;
-                Console.WriteLine($"foliage   grass store not grown to {GrassArenaBytes * (ulong)next >> 20} MB: memory budget (VramGuard)");
-                return;
-            }
-            Resize(next, zones);
-            Console.WriteLine($"foliage   grass store grown to {GrassArenaBytes * (ulong)next >> 20} MB " +
-                $"for grass distance x {grassRange / FoliageRenderer.DefaultGrassRange:0.##}");
+            if (CanGrow) Expand(next, grassRange, guard, now);
             return;
         }
 
-        int shrinkTo = _grassStoreScale > cap ? cap
-            : !guarded && !Full && _grassStoreScale > 1 && Fits(_grassStoreScale / 2) ? _grassStoreScale / 2
-            : _grassStoreScale;
+        int shrinkTo = Math.Min(_grassStoreScale, cap);
+        if (!guarded && !Full && _grassStoreScale > 1 && Fits(_grassStoreScale / 2))
+            shrinkTo = Math.Min(shrinkTo, _grassStoreScale / 2);
 
-        if (shrinkTo >= _grassStoreScale)
+        if (!cooling) Shrink(shrinkTo, now, guard);
+    }
+
+    /// <summary>
+    /// Growth briefly needs the entire replacement alongside the old store, including the slot and count tables.
+    /// </summary>
+    void Expand(int next, float grassRange, VramGuard? guard, long now)
+    {
+        ulong bytes = GrassArenaBytes * (ulong)next;
+        if (guard is not null && !guard.AllowsGrowth(StoreBytes(next)))
+        {
+            if (_retryAfter == 0)
+                Console.WriteLine($"foliage   grass store not grown to {bytes >> 20} MB: memory budget (VramGuard)");
+
+            _retryAfter = now + VramGuard.GrowthRetryMs;
+            CanGrow = false;
+            return;
+        }
+
+        Replace(next, Slots(next));
+        float distance = grassRange / FoliageRenderer.DefaultGrassRange;
+        Console.WriteLine($"foliage   grass store grown to {bytes >> 20} MB for grass distance x {distance:0.##}");
+    }
+
+    /// <summary>
+    /// An idle shrink waits for a stable target. A pressure shrink can immediately reclaim a free tail. A page at the end of the arena
+    /// can be the nearest page to the eye after a density increase, so neither shrink evicts by address.
+    /// </summary>
+    void Shrink(int shrinkTo, long now, VramGuard? guard)
+    {
+        if (shrinkTo >= _grassStoreScale || guard is { Active: true, Pressure: false })
         {
             _shrinkSince = 0;
             return;
         }
 
-        long now = Environment.TickCount64;
-        if (guard?.Pressure == true)
-        {
-            _shrinkSince = 0;
-            if (_lastShrinkAt != 0 && now - _lastShrinkAt < PressureShrinkCooldownMs) return;
-        }
-        else if (!guarded)
+        if (guard?.Pressure != true)
         {
             if (_shrinkSince == 0) _shrinkSince = now;
-            if (now - _shrinkSince < IdleShrinkHoldMs || !Fits(shrinkTo)) return;
-        }
-        else
-        {
-            _shrinkSince = 0;
-            return;
+            if (now - _shrinkSince < IdleShrinkHoldMs) return;
         }
 
-        bool kept = Resize(shrinkTo, zones);
-        Console.WriteLine($"foliage   grass store shrunk to {GrassArenaBytes * (ulong)shrinkTo >> 20} MB" +
-            (kept ? "" : " (memory pressure: pages made again)"));
-        _grassStoreRefused = 0;
+        // Under pressure try the smallest safe store if the requested replacement would need too much temporary memory.
+        if (guard is { Pressure: true } && !HasOverlapRoom(guard, shrinkTo)) shrinkTo = 1;
+        shrinkTo = FittingScale(shrinkTo);
+        if (shrinkTo >= _grassStoreScale) return;
+
+        if (guard is not null)
+        {
+            if (!HasOverlapRoom(guard, shrinkTo)) return;
+
+            ulong bytes = StoreBytes(shrinkTo);
+            if (!(guard.Pressure ? guard.Allows(bytes) : guard.AllowsGrowth(bytes))) return;
+        }
+
+        Replace(shrinkTo, Slots(shrinkTo));
+        Console.WriteLine($"foliage   grass store shrunk to {Store.ArenaBytes >> 20} MB");
         _lastShrinkAt = now;
         _shrinkSince = 0;
     }
 
     /// <summary>
-    /// Maximum <see cref="GrassArenaBytes"/> units a grass distance may grow to: at the default grass distance 4 units (64 MB), scaling with the
-    /// square of the distance and <paramref name="areas"/> up to <see cref="MaxGrassStoreScale"/> (512 MB) and <see cref="GrassStoreBudgetPercent"/>
-    /// percent of the memory budget.
+    /// Old and new buffers overlap until frames in flight finish. Skip repeated reservations until the sampled headroom is sufficient.
     /// </summary>
-    static int StoreScale(float grassRange, int areas, ulong budget)
+    bool HasOverlapRoom(VramGuard guard, int scale)
     {
-        int fits = budget > 0 ? (int)Math.Clamp(budget * GrassStoreBudgetPercent / 100 / GrassArenaBytes, 1, MaxGrassStoreScale) : MaxGrassStoreScale;
+        double ceiling = guard.Pressure ? VramGuard.Ceiling : VramGuard.GrowthCeiling;
+        return guard.BudgetBytes <= 0 || StoreBytes(scale) <= (ceiling - guard.Fraction) * guard.BudgetBytes;
+    }
 
-        // Each place kept loaded besides the eye's (Areas) holds its own pages: the store cap is that many times larger, within the same limits.
+    /// <summary>
+    /// The requested area at full density, then its resident fraction. Applying the density after the distance cap keeps an extreme range
+    /// from refilling all the space saved by leaving out the unused blades.
+    /// </summary>
+    int StoreScale(float grassRange, int areas, ulong budget)
+    {
         const float defaultRange = FoliageRenderer.DefaultGrassRange;
         double ratio = grassRange * grassRange / (defaultRange * defaultRange) * areas * DefaultGrassScale;
-        return Math.Min((int)Math.Ceiling(Math.Clamp(ratio, DefaultGrassScale, MaxGrassStoreScale)), fits);
+        double extra = Math.Clamp(ratio, DefaultGrassScale, MaxGrassStoreScale) - DefaultGrassScale;
+        int scale = Math.Max(1, (int)Math.Ceiling((DefaultGrassScale + extra * _yielder.Share) * Density));
+        if (budget == 0) return scale;
+
+        ulong limit = budget * GrassStoreBudgetPercent / 100;
+        while (scale > 1 && StoreBytes(scale) > limit) scale--;
+        return scale;
     }
 
     /// <summary>
-    /// Whether a store of <paramref name="scale"/> times the default can take the pages over where they are.
+    /// Smallest store at or above the target that keeps all live ranges and slots, including pending uploads and deferred frees.
+    /// Usually the last unit is busy. Check it first so a blocked shrink costs one arena lookup and no page walk.
     /// </summary>
-    bool Fits(int scale) => Store.Fits(GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale);
-
-    /// <summary>
-    /// The store replaced by one of <paramref name="scale"/> times the default: it takes the pages over where they fit (always for a larger one),
-    /// otherwise every page is dropped. Returns whether the pages were kept.
-    /// </summary>
-    bool Resize(int scale, Dictionary<ZoneCoordinate, FoliageZoneState> zones)
+    int FittingScale(int target)
     {
-        bool keep = Fits(scale);
-        if (!keep)
+        int high = _grassStoreScale - 1;
+        if (target > high || !Fits(high)) return _grassStoreScale;
+
+        while (target < high)
         {
-            DropAllPages(zones);
-            DropVersion++;
+            int middle = (target + high) / 2;
+            if (Fits(middle)) high = middle;
+            else target = middle + 1;
         }
-        Replace(scale, keep);
-        return keep;
+        return target;
     }
 
     /// <summary>
-    /// Every page of <paramref name="zones"/> dropped for a new store: their jobs finish unread.
+    /// Blade arena and cull tables of a proposed replacement.
     /// </summary>
-    static void DropAllPages(Dictionary<ZoneCoordinate, FoliageZoneState> zones)
+    ulong StoreBytes(int scale) => GrassArenaBytes * (ulong)scale + Store.TableBytes(Slots(scale));
+
+    /// <summary>
+    /// Report only releasable capacity above the default distance. When the tail is occupied the guard can shorten ranges instead.
+    /// </summary>
+    long ExtraBytes()
     {
-        foreach (var state in zones.Values)
-        {
-            foreach (var page in state.Pages.Values)
-            {
-                page.Dropped = true;
-                if (page.Buffers is { } buffers)
-                    for (int i = 0; i < buffers.Length; i++) buffers[i].Dropped = true;
-                (page.PendingBlades, page.PendingPrefixes, page.Buffers) = (null, null, null);
-            }
-            state.Pages.Clear();
-            state.GrassRunning = 0;   // their jobs finish unread
-        }
+        int minimum = Math.Max(1, (int)Math.Ceiling(DefaultGrassScale * Density));
+        return (_grassStoreScale - FittingScale(minimum)) * (long)GrassArenaBytes;
     }
 
     /// <summary>
-    /// The store replaced by one of <paramref name="scale"/> times the default, taking the old one's pages over when <paramref name="keep"/> (the
-    /// old one disposed after the frames in flight).
+    /// At lower density the same pages need fewer blades but still one slot per nonempty patch.
     /// </summary>
-    void Replace(int scale, bool keep)
+    int Slots(int scale)
+    {
+        int units = Density <= 0 ? 1 : (int)Math.Ceiling(Math.Min(MaxGrassStoreScale, scale / Density));
+        int slots = GrassSlotCapacity * units;
+
+        // A density increase can grow the arena while the same pages still occupy their previous slots.
+        return scale > _grassStoreScale ? Math.Max(Store.SlotCapacity, slots) : slots;
+    }
+
+    /// <summary>
+    /// Whether a smaller store can take the pages over where they are.
+    /// </summary>
+    bool Fits(int scale) => Store.Fits(GrassArenaBytes * (ulong)scale, Slots(scale));
+
+    /// <summary>
+    /// The replacement takes the old store's pages over. Dispose the old one after the frames in flight.
+    /// </summary>
+    void Replace(int scale, int slots)
     {
         var old = Store;
+        _retryAfter = 0;
         _grassStoreScale = scale;
-        Store = new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale, old, takeOver: keep);
-        if (!keep) Store.Misses = old.Misses;
+        Store = new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, slots, old);
         MeshCpu = ArenaMesh(_grassProgram);
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
         if (GpuProgram is not null && MotionGpuProgram is not null)
@@ -329,6 +393,11 @@ sealed class FoliageGrassStore
     /// The renderer's upload queue (render thread, within a frame budget).
     /// </summary>
     readonly Queue<Action> _uploads;
+
+    /// <summary>
+    /// Replacements for resident pages after a density increase. These go ahead of distant pages already in the normal queue.
+    /// </summary>
+    public Queue<Action> Replacements { get; } = new();
 
     /// <summary>
     /// Numbers the pages placed (the slots' tie-break).
@@ -420,15 +489,19 @@ sealed class FoliageGrassStore
     }
 
     /// <summary>
-    /// A page out of range: its queued uploads free what they made instead of attaching it, and its blades go back to the store.
+    /// A page out of range gives all its reservations back, including uploads still queued.
     /// </summary>
     public void FreePage(FoliageGrassPage page)
     {
         Version++;
         DropVersion++;
-        page.Dropped = true;   // an upload still queued for it frees what it made instead of attaching it
-        page.PendingBlades = null;
-        page.PendingPrefixes = null;
+        page.Dropped = true;   // pending upload steps will skip their writes
+        if (page.Uploading is { } uploading) ReleaseBuffers(uploading);
+        page.Uploading = null;
+
+        if (page.PendingBlades is { } pending) ReturnBlades(pending);
+        (page.PendingBlades, page.PendingFloats, page.PendingPrefixes) = (null, null, null);
+
         if (page.Buffers is null) return;
         ReleaseBuffers(page.Buffers);
         page.Buffers = null;
@@ -458,81 +531,127 @@ sealed class FoliageGrassStore
     int AllocZone() => _freeGrassZones.Count > 0 ? _freeGrassZones.Pop() : _grassZoneHigh++;
 
     /// <summary>
-    /// A generated grass page into the store: its blade ranges and slots now (all or none: without room the blades wait in the page and
-    /// <see cref="FoliageRenderer.UpdateGrass"/> tries again, <see cref="FoliageGrassGpu.Misses"/>), then the blades in steps of about 512 KB so no
-    /// frame holds a whole page, then the slots, which make the page draw. Returns false when there was no room. (One method: the upload steps
-    /// share the page's captured state.)
+    /// Reserves all patches together. Without room they wait on the page for the nearest-first exchange to retry them.
     /// </summary>
     public bool QueuePage(FoliageZoneState state, int key, FoliageGrassPage page, float[][] blades, int[] floats, int[][] prefixes)
     {
-        var store = Store;
+        // The slider may have come back down while the denser page was generating or waiting for room.
+        if (page.Buffers is not null && !page.NeedsBlades(Density))
+        {
+            ReturnBlades(blades);
+            (page.PendingBlades, page.PendingFloats, page.PendingPrefixes) = (null, null, null);
+            return true;
+        }
+
         var buffers = new FoliageGrassBuffer[blades.Length];
-        if (!AllocateBuffers(store, buffers, floats, prefixes))
+        bool thin = page.CanThin;
+        if (!AllocateBuffers(Store, buffers, Density, prefixes, thin))
         {
             ReleaseBuffers(buffers.Where(b => b is not null).ToArray());
-            if (page.PendingBlades is null) store.Misses++;
+
+            // Keep the existing prefix drawing until growth or the nearest-page exchange makes room for its replacement.
+            if (page.PendingBlades is null) Store.Misses++;
             (page.PendingBlades, page.PendingFloats, page.PendingPrefixes) = (blades, floats, prefixes);
             return false;
         }
+
         (page.PendingBlades, page.PendingFloats, page.PendingPrefixes) = (null, null, null);
+        page.Uploading = buffers;
         if (state.GrassZone < 0) state.GrassZone = AllocZone();
-        uint zone = (uint)state.GrassZone, serial = ++_grassPageSerial;
-        float x0 = state.X0 + key % FoliageRenderer.PagesPerZone * FoliageRenderer.PageSize;
-        float z0 = state.Z0 + key / FoliageRenderer.PagesPerZone * FoliageRenderer.PageSize;
+
+        var corner = PageCorner(state, key);
         SpanHeights(state, page, blades, floats);
-        float pageMinY = page.MinY, pageMaxY = page.MaxY;
+        var uploads = page.Buffers is null ? _uploads : Replacements;
+        for (int i = 0; i < buffers.Length; i++)
+            QueueBlades(uploads, page, buffers[i], blades[i], corner);
+
+        float density = Density;
+        uint serial = ++_grassPageSerial;
+        uploads.Enqueue(() =>
+        {
+            ReturnBlades(blades);
+            if (page.Dropped) return;
+
+            page.Thinned = thin;
+            AttachPage(state, key, page, buffers, density, serial);
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// The page's origin at packing or attachment time. A shift in between leaves its page-local packed blades unchanged.
+    /// </summary>
+    static (float X, float Z) PageCorner(FoliageZoneState state, int key) =>
+        (state.X0 + key % FoliageRenderer.PagesPerZone * FoliageRenderer.PageSize,
+         state.Z0 + key / FoliageRenderer.PagesPerZone * FoliageRenderer.PageSize);
+
+    /// <summary>
+    /// The blades in steps of about 512 KB so no frame has to upload a whole large patch.
+    /// </summary>
+    void QueueBlades(Queue<Action> uploads, FoliageGrassPage page, FoliageGrassBuffer buffer, float[] data, (float X, float Z) corner)
+    {
         int slabBlades = (FoliageRenderer.SlabBytes / 4) / FoliageGrassGpu.BladeBytes;
+        for (int bladeStart = 0; bladeStart < buffer.Count; bladeStart += slabBlades)
+        {
+            int start = bladeStart, count = Math.Min(slabBlades, buffer.Count - bladeStart);
+            uploads.Enqueue(() =>
+            {
+                if (page.Dropped) return;
+
+                ushort[] packed = ArrayPool<ushort>.Shared.Rent(count * 4);
+                try
+                {
+                    PackBlades(data.AsSpan(start * FoliageGrassField.Stride, count * FoliageGrassField.Stride),
+                        packed.AsSpan(0, count * 4), corner.X, corner.Z, FoliageRenderer.PageSize, page.MinY, page.MaxY);
+                    Store.WriteBlades(buffer.Range, start * FoliageGrassGpu.BladeBytes, MemoryMarshal.AsBytes(packed.AsSpan(0, count * 4)));
+                }
+                finally
+                {
+                    ArrayPool<ushort>.Shared.Return(packed);
+                }
+            });
+        }
+    }
+
+    /// <summary>
+    /// All blade writes are done. Replace the old buffers and keep the original rise time on a density change.
+    /// </summary>
+    void AttachPage(FoliageZoneState state, int key, FoliageGrassPage page, FoliageGrassBuffer[] buffers, float density, uint serial)
+    {
+        if (page.Buffers is { } old) ReleaseBuffers(old);
+
+        long now = Environment.TickCount64;
+        if (page.Born == 0) page.Born = now;
+        float born = FoliageGrassGpu.Clock - (now - page.Born) / 1000f;
+        var (x0, z0) = PageCorner(state, key);
+
         for (int i = 0; i < buffers.Length; i++)
         {
             var b = buffers[i];
-            if (b.Count == 0) continue;
-            var data = blades[i];
-            int totalBlades = b.Count;
-            for (int bladeStart = 0; bladeStart < totalBlades; bladeStart += slabBlades)
-            {
-                int start = bladeStart, count = Math.Min(slabBlades, totalBlades - bladeStart);
-                _uploads.Enqueue(() =>
-                {
-                    if (page.Dropped) return;
+            if (b.Slot < 0) continue;
 
-                    ushort[] packed = ArrayPool<ushort>.Shared.Rent(count * 4);
-                    try
-                    {
-                        PackBlades(data.AsSpan(start * FoliageGrassField.Stride, count * FoliageGrassField.Stride),
-                            packed.AsSpan(0, count * 4), x0, z0, FoliageRenderer.PageSize, pageMinY, pageMaxY);
-                        store.Current.WriteBlades(b.Range, start * FoliageGrassGpu.BladeBytes,
-                            MemoryMarshal.AsBytes(packed.AsSpan(0, count * 4)));
-                    }
-                    finally
-                    {
-                        ArrayPool<ushort>.Shared.Return(packed);
-                    }
-                });
-            }
+            var slot = new GrassSlot
+            {
+                X0 = x0, Z0 = z0, YMin = page.MinY, YMax = page.MaxY, FirstBlade = b.FirstBlade,
+                Count = (uint)b.Count, Zone = (uint)state.GrassZone, Local = (uint)i, Tie = serial << 8 | (uint)i, Born = born
+            };
+            Store.WritePageSlot(b.Slot, in slot, b.Prefixes);
         }
-        _uploads.Enqueue(() =>
-        {
-            // Every blade write is done: the rented blades go back.
-            foreach (var data in blades) if (data.Length > 0) ArrayPool<float>.Shared.Return(data);
-            if (page.Dropped)
-            {
-                ReleaseBuffers(buffers);   // the page went out of range while its blades were being written
-                return;
-            }
-            float born = FoliageGrassGpu.Clock;
-            page.Born = Environment.TickCount64;
-            for (int i = 0; i < buffers.Length; i++)
-            {
-                var b = buffers[i];
-                if (b.Slot < 0) continue;
-                store.Current.WriteSlot(b.Slot, new GrassSlot { X0 = x0, Z0 = z0, YMin = pageMinY, YMax = pageMaxY, FirstBlade = b.FirstBlade,
-                    Count = (uint)b.Count, Zone = zone, Local = (uint)i, Tie = serial << 8 | (uint)i, Born = born }, b.Prefixes);
-            }
-            page.Buffers = buffers;
-            state.GrassVersion++;
-            Version++;
-        });
-        return true;
+
+        page.Buffers = buffers;
+        page.Density = density;
+        page.Uploading = null;
+        state.GrassVersion++;
+        Version++;
+    }
+
+    /// <summary>
+    /// The last upload is done or a waiting page was dropped.
+    /// </summary>
+    static void ReturnBlades(float[][] blades)
+    {
+        foreach (var data in blades)
+            if (data.Length > 0) ArrayPool<float>.Shared.Return(data);
     }
 
     /// <summary>
@@ -587,12 +706,13 @@ sealed class FoliageGrassStore
     /// Each patch's blade range and slot in <paramref name="store"/> (all or none: false at the first that finds no room, the ones made so far in
     /// <paramref name="buffers"/>).
     /// </summary>
-    static bool AllocateBuffers(FoliageGrassGpu store, FoliageGrassBuffer[] buffers, int[] floats, int[][] prefixes)
+    static bool AllocateBuffers(FoliageGrassGpu store, FoliageGrassBuffer[] buffers, float density, int[][] prefixes, bool thin)
     {
         bool room = true;
         for (int i = 0; i < buffers.Length && room; i++)
         {
-            var b = buffers[i] = new FoliageGrassBuffer { Count = floats[i] / FoliageGrassField.Stride, Prefixes = prefixes[i] };
+            int count = FoliageGrassField.PrefixCount(prefixes[i], density);
+            var b = buffers[i] = new FoliageGrassBuffer { Count = thin ? (count + 1) / 2 : count, Prefixes = prefixes[i] };
             if (b.Count == 0) continue;
             b.Store = store;
             b.Range = store.AllocateBlades(b.Count);
@@ -623,6 +743,7 @@ sealed class FoliageGrassStore
     public void Dispose()
     {
         Disposing = true;
+        _yielder.Dispose();
         GpuProgram?.Dispose();
         foreach (var program in _colourPrograms.Values) program.Dispose();
         _colourPrograms.Clear();

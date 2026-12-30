@@ -51,6 +51,11 @@ public sealed record ServerScaling
     public bool AdaptivePatrolSpawns { get; init; } = true;
 
     /// <summary>
+    /// Encourage wild patrols to stay within two sectors of their spawn when many players keep adjacent zones loaded.
+    /// </summary>
+    public bool LocalPatrols { get; init; } = true;
+
+    /// <summary>
     /// Maximum concurrent hostile campaigns against players across all factions. Zero holds new raids in the queue.
     /// </summary>
     public int RaidBudget { get; init; } = 20;
@@ -358,6 +363,21 @@ public sealed record ServerScaling
     /// for the rest (<c>--per-player-vendor-cats</c>; docs/simulation.md "Per-player vendor cats"); off: one purse, as in the game.
     /// </summary>
     public bool PerPlayerVendorCats { get; init; }
+
+    /// <summary>
+    /// Lowest multiplier accepted by <see cref="VendorStockMult"/>.
+    /// </summary>
+    public const float MinVendorStockMult = 0.1f;
+
+    /// <summary>
+    /// Highest multiplier accepted by <see cref="VendorStockMult"/>.
+    /// </summary>
+    public const float MaxVendorStockMult = 10;
+
+    /// <summary>
+    /// Multiplier on the item count rolled when stocking or restocking NPC vendor shops (<c>--vendor-stock-mult</c>; default 1, as in the game).
+    /// </summary>
+    public float VendorStockMult { get; init; } = 1;
 
     /// <summary>
     /// Explicit simultaneous melee attackers per NPC boss, or null to follow the server mode. Zero uses the game's normal attack slots.

@@ -67,7 +67,7 @@ static class MultiplayerLayouts
     /// </summary>
     public static readonly string[] ModerationWidgets =
     [
-        PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "lbReason", PlayersWindow.ReasonBox,
+        PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "AdminButton", "lbReason", PlayersWindow.ReasonBox,
         "WarnButton", "lbDuration", "DurationPrev", "DurationName", "DurationNext", "BanButton", "lbGive", "GivePrev", "GiveName", "GiveNext",
         "GiveButton", "OwnerButton", "lbBans", "lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton", "lbWarnings", "WarningsList",
         "StatusText",
@@ -189,9 +189,41 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// Shared support form. The request and answer use the space occupied by the editor in compose mode.
+    /// Chat titles modal dialog: available titles and active-badge controls above the unlock requirements.
+    /// </summary>
+    public static MyGuiLayout Titles()
+    {
+        var controls = new System.Text.StringBuilder();
+        controls.Append(Label("TitlesAvailableHeading", 0.04, 0.085, 0.92, 0.045));
+        controls.Append(Label("TitlesEmpty", 0.04, 0.14, 0.92, 0.06, "Center", wrap: false));
+        for (int i = 0; i < TitlesWindow.MaxOptions; i++)
+            controls.Append(Button(TitlesWindow.OptionButton(i), 0.04, 0.135 + i * 0.062, 0.92, 0.056));
+
+        controls.Append(Label("TitlesColorLabel", 0.04, 0.455, 0.22, 0.05));
+        for (int i = 0; i < TitlesWindow.ColorCount; i++)
+            controls.Append(Button(TitlesWindow.ColorButton(i), 0.27 + i * 0.115, 0.452, 0.105, 0.052));
+
+        controls.Append(Button("TitleRenew", 0.04, 0.515, 0.48, 0.055));
+        controls.Append(Button("TitleHide", 0.54, 0.515, 0.42, 0.055));
+
+        controls.Append(Label("TitlesReqHeading", 0.04, 0.585, 0.92, 0.045));
+        controls.Append(Label("TitlesRequirements", 0.04, 0.635, 0.92, 0.195, "Left Top"));
+        controls.Append(Button(TitlesWindow.DeliverButton(1), 0.04, 0.835, 0.295, 0.05));
+        controls.Append(Button(TitlesWindow.DeliverButton(2), 0.352, 0.835, 0.295, 0.05));
+        controls.Append(Button(TitlesWindow.DeliverButton(3), 0.665, 0.835, 0.295, 0.05));
+        controls.Append(Button("TitleDonate", 0.04, 0.895, 0.34, 0.07));
+        controls.Append(Button("CloseButton", 0.74, 0.895, 0.22, 0.07));
+        return MyGuiReader.ParseLayout(Window(0.50, 0.72, controls.ToString()));
+    }
+
+    /// <summary>
+    /// Shared support form. Players see a single-pane form; admins get a ticket browser on the left and the selected ticket on the right.
     /// </summary>
     public static MyGuiLayout Tickets() => MyGuiReader.ParseLayout(Window(0.60, 0.68, string.Concat(
+        Button(TicketWindow.FilterAllButton, 0.03, 0.095, 0.135, 0.052),
+        Button(TicketWindow.FilterOpenButton, 0.175, 0.095, 0.135, 0.052),
+        Button(TicketWindow.FilterResolvedButton, 0.32, 0.095, 0.14, 0.052),
+        List(TicketWindow.ListName, 0.03, 0.16, 0.43, 0.68),
         Label("TicketStatus", 0.04, 0.09, 0.92, 0.065, "Center"),
         Label("TicketText", 0.04, 0.17, 0.92, 0.29, "Left Top"),
         Label("TicketLabel", 0.04, 0.46, 0.92, 0.055),
@@ -276,6 +308,7 @@ static class MultiplayerLayouts
         Label("lbPlayerSearch", 0.02, 0.135, 0.1, 0.05), Edit(PlayersWindow.PlayerSearchBox, 0.13, 0.135, 0.36, 0.05, 64),
         List("PlayersList", 0.02, 0.195, 0.47, 0.19), List("PublicPlayers", 0.02, 0.195, 0.96, 0.655),
         Button("KickButton", 0.02, 0.395, 0.153, 0.055), Button("MuteButton", 0.183, 0.395, 0.112, 0.055),
+        Button("AdminButton", 0.305, 0.395, 0.185, 0.055),
         Label("lbReason", 0.02, 0.465, 0.105, 0.055), Edit(PlayersWindow.ReasonBox, 0.132, 0.465, 0.25, 0.055, 200),
         Button("WarnButton", 0.388, 0.465, 0.102, 0.055),
         Label("lbDuration", 0.02, 0.535, 0.105, 0.055), Button("DurationPrev", 0.132, 0.535, 0.031, 0.055),
@@ -325,7 +358,9 @@ static class MultiplayerLayouts
     /// </summary>
     public static MyGuiLayout Motd() => MyGuiReader.ParseLayout(Window(0.84, 0.82, string.Concat(
         Label("lbMotdHeading", 0.03, 0.09, 0.34, 0.04),
-        Label("MotdText", 0.03, 0.14, 0.34, 0.72, "Left Top"),
+        Label("MotdText", 0.03, 0.14, 0.34, 0.70, "Left Top"),
+        Button("DiscordButton", 0.03, 0.86, 0.165, 0.06),
+        Button("KofiButton", 0.205, 0.86, 0.165, 0.06),
         Label("lbGuideHeading", 0.40, 0.09, 0.44, 0.04),
         Label("SlideCounter", 0.85, 0.09, 0.12, 0.04, "Right VCenter"),
         Widget("ImageBox", "ImageBox", "SlideImage", 0.40, 0.14, 0.57, 0.48),
@@ -355,6 +390,7 @@ static class MultiplayerLayouts
             Button(FaithfulChatPanel.CustomTabPrefix + "4", 0.02, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.CustomTabPrefix + "5", 0.02, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.ChannelsButton, 0.65, 0.03, 0.08, 0.14),
+            Button(FaithfulChatPanel.TitlesButton, 0.65, 0.03, 0.08, 0.14),
             Button(FaithfulChatPanel.MuteVoiceToggle, 0.74, 0.03, 0.17, 0.14),
             Button(FaithfulChatPanel.ToggleButton, 0.92, 0.03, 0.06, 0.14));
         string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.19, 0.94, 0.61, "TextAlign", "Left Bottom", "WordWrap", "true");
@@ -391,6 +427,7 @@ static class MultiplayerLayouts
             popupItems.Append(Button(FaithfulChatPanel.PopupActPrefix + i, 0.72, y, 0.24, 0.082));
         }
         popupItems.Append(Button(FaithfulChatPanel.PopupPrev, 0.04, 0.89, 0.24, 0.08));
+        popupItems.Append(Button(FaithfulChatPanel.PopupCreate, 0.30, 0.89, 0.40, 0.08));
         popupItems.Append(Button(FaithfulChatPanel.PopupNext, 0.72, 0.89, 0.24, 0.08));
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">

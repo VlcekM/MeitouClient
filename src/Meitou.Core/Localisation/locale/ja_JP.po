@@ -1929,6 +1929,12 @@ msgstr "ランドマーク距離"
 msgid "Landmark distance (Meitou)"
 msgstr "ランドマーク距離（Meitou）"
 
+msgid "Skylink from afar"
+msgstr "遠くからのスカイリンク"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "アッシュランドの空へ伸びるケーブル、スカイリンクをマップのどこからでも表示します。オフ：原作と同じく近くでのみ表示します。"
+
 msgid "Language"
 msgstr "言語"
 
@@ -3495,8 +3501,8 @@ msgstr "そのキーは予約されています。別のキーを選ぶか、Esc
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS のモデル。デフォルトは描画スケールに応じて選びます。L と M は K より残像が少ない代わりに負荷が高くなります。"
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。"
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。 内蔵グラフィックスでは FSR の負荷が節約分を上回ることがあり、アンチエイリアスをオフにして描画スケールを下げるほうが速くなります。"
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "使う FSR 4.1.2 ネットワーク。自動では、選択をライブラリに任せます。ネットワークを強制指定できるのは、Linux の fsr4up-vk ライブラリのみです。"
@@ -4856,8 +4862,8 @@ msgstr "派閥が襲撃の部隊を集めるとき、囚われているリーダ
 msgid "Guards stop passing bodies"
 msgstr "看守が体を回し合わなくなる"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "看守は気絶した囚人を、その囚人のための檻が空いているときだけ拾い上げ、同じ勢力の看守から奪うことはありません。ゲームは看守にそれでも囚人を持ち上げたりつかんだりさせるため、満員の牢獄では同じ体を延々と回し合います。"
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "逮捕時、看守は空きの檻があるときだけ囚人を担ぎ、同じ勢力の仲間からは奪いません。これで監獄が満員のときに囚人を延々と受け渡すことがなくなります。プレイヤーの前哨基地が街と重なっていても、賞金首を捕らえた看守は街に戻ると囚人を牢に入れられるため、担いだまま巡回し続けることもなくなります。"
 
 #. machine-translated
 msgid "Split stacks"
@@ -6246,6 +6252,12 @@ msgstr "解放した奴隷は自由のまま"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "檻から解放した奴隷は持ち主に従わなくなり、脱走奴隷として扱われるため、逃げ出せるようになります。ゲームでは従い続け、農場の奴隷はすぐに自分の檻へ戻り、背後で檻が施錠されます。"
 
+msgid "Medics share out patients"
+msgstr "衛生兵が患者を分担する"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "1人の負傷者を同時に手当てするNPCの衛生兵は最大2人までになり、看守が全員1人の囚人の周りに群がらなくなります。元のゲームでは、看守の部隊全員が同じ檻の周りにひざまずくことがあります。"
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "寝ている者はベッドに留まる"
@@ -6563,6 +6575,12 @@ msgstr "解放した捕虜は必ず礼を言う"
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "話しかけた直後に解放した捕虜も礼を言い、申し出があれば仲間に加わります。ゲームでは最後の台詞が表示されている間は何も言わず、解放された場所に立ち尽くします。"
 
+msgid "Regenerating squads keep survivors"
+msgstr "再生部隊は生存者を維持する"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "再生対象になった町や巣の部隊に生存者がいる場合、その生存者を残して欠員だけを補充します。原作では生存者を削除し、テンプレートから部隊全体を作り直します。"
+
 msgid "Steady slave hunger"
 msgstr "奴隷の空腹度を安定させる"
 
@@ -6614,8 +6632,8 @@ msgstr "Faithful（ゲームと同じ）：作業者は満杯になった農場�
 msgid "Workers carry what no storage takes"
 msgstr "倉庫に入らない産出物も作業者が持つ"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。"
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。産出物を受け入れる倉庫や機械への運搬の仕事を持つ作業者は、そこが満杯の間は産出物を取らずに残し、次の仕事に移ります。"
 
 msgid "Stats & Vitals"
 msgstr "能力値と状態"
@@ -7489,6 +7507,9 @@ msgstr "日数"
 
 msgid "Only the server's host can do this."
 msgstr "これはサーバーのホストだけが行えます。"
+
+msgid "This tool works only in singleplayer."
+msgstr "このツールはシングルプレイでのみ使えます。"
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "クランは、各プレイヤーが自分の勢力を持っている間のみ利用できます。"
@@ -9423,6 +9444,12 @@ msgstr "サーバーにより {1} のスタックが解除されました。"
 
 msgid "Pick Up (Admin only)"
 msgstr "持ち上げる（管理者のみ）"
+
+msgid "Move Here"
+msgstr "ここへ移動"
+
+msgid "Teleport (Admin only)"
+msgstr "テレポート（管理者のみ）"
 
 msgid "Rusted"
 msgstr "錆び"
@@ -13233,6 +13260,12 @@ msgstr "NPCの街の家には、オンライン中、ゲーム内の1日ごと�
 
 msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
 msgstr "「所有・賃貸物件」から、街の現在の販売価格の{1,num}%で家を街に売り戻せます。"
+
+msgid "Fogmen share prisoner poles"
+msgstr "フォグマンが囚人拘束柱を共有する"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "フォグマンは自勢力のどの巣でも囚人拘束柱を使えます。オフにすると、捕虜を担いだまま巣の間を行き来し続けることがあります。"
 
 msgid "Hide robot replies from organics"
 msgstr "生身のキャラクターにロボット用の返答を隠す"
@@ -17085,6 +17118,12 @@ msgstr "対象等級"
 msgid "Man Counter"
 msgstr "カウンターに立つ"
 
+msgid "Outline tint"
+msgstr "縁取りの色付け"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "縁取られたキャラクター、建物、物の見えている部分を縁取りの色で染める。オフにすると縁取りだけが残る。"
+
 msgid "Shop guard radius"
 msgstr "店の護衛の行動半径"
 
@@ -17096,3 +17135,248 @@ msgstr "エラーのためランチャーを終了します: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windowsがランチャーのファイルをブロックしたため、ランチャーを終了します。スマート アプリ コントロールは署名のないプログラムを止めます。ランチャーを使うには、Windows セキュリティの「アプリとブラウザーの制御」でスマート アプリ コントロールをオフにしてください。Windowsのバージョンによっては、Windowsを再インストールしないと再び有効にできません。"
+
+msgid "Sun light strength (1 = game)"
+msgstr "太陽光の強さ（1 = ゲーム）"
+
+msgid "Sun light strength"
+msgstr "太陽光の強さ"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "地形・建物・キャラクター・水面に当たる直射日光の明るさを調整します。"
+
+msgid "Exposure (1 = game)"
+msgstr "露出（1 = ゲーム）"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "自動露出に加えて、トーンマップ前のシーン全体の明るさを調整します。"
+
+msgid "Custom curve"
+msgstr "カスタムカーブ"
+
+msgid "custom curve"
+msgstr "カスタムカーブ"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "カスタムカーブ：シャドウ（トウ）"
+
+msgid "Custom curve: shadows"
+msgstr "カスタムカーブ：シャドウ"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "カスタムトーンカーブの暗部コントラスト（トウ）の強さを調整します。"
+
+msgid "Custom curve: midtones (slope)"
+msgstr "カスタムカーブ：中間調（スロープ）"
+
+msgid "Custom curve: midtones"
+msgstr "カスタムカーブ：中間調"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "カスタムトーンカーブの中間調の明るさと傾き（スロープ）を調整します。"
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "カスタムカーブ：ハイライト（ショルダー）"
+
+msgid "Custom curve: highlights"
+msgstr "カスタムカーブ：ハイライト"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "カスタムトーンカーブで明るいハイライトがどれだけ滑らかに収まるか（ショルダー）を調整します。"
+
+msgid "Grading: saturation"
+msgstr "グレーディング：彩度"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "トーンマップ後の色の鮮やかさを調整します（1 = 標準）。"
+
+msgid "Grading: contrast"
+msgstr "グレーディング：コントラスト"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "トーンマップ後の中間グレーを中心としたS字コントラストを調整します（1 = 標準）。"
+
+msgid "Grading: shadows"
+msgstr "グレーディング：シャドウ"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "トーンマップ後の暗部を持ち上げたり暗くしたりします（0 = 標準）。"
+
+msgid "Grading: highlights"
+msgstr "グレーディング：ハイライト"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "トーンマップ後の明るいハイライトを持ち上げたり抑えたりします（0 = 標準）。"
+
+msgid "Titles"
+msgstr "ç§°å·"
+
+msgid "Requirements"
+msgstr "æ¡ä»¶"
+
+msgid "No titles available yet."
+msgstr "åˆ©ç”¨å¯èƒ½ãªç§°å·ã¯ã¾ã ã‚ã‚Šã¾ã›ã‚“ã€‚"
+
+msgid "Donate recruit"
+msgstr "ä»²é–“ã‚’å¼•ãæ¸¡ã™"
+
+msgid "Bring 1x {1}"
+msgstr "{1} x1 ã‚’æ‰€æŒ"
+
+msgid "Give {1}/10 recruits to the Slave Traders."
+msgstr "å¥´éš·å•†äººã«ä»²é–“ã‚’ {1}/10 äººå¼•ãæ¸¡ã™ã€‚"
+
+msgid "One-time charter: {1} Cats"
+msgstr "åˆå›žç‰¹è¨±æ–™: {1} Cats"
+
+msgid "Create channel"
+msgstr "チャンネルを作成"
+
+msgid "Channel name"
+msgstr "チャンネル名"
+
+msgid "Password (optional)"
+msgstr "パスワード（任意）"
+
+msgid "Invite-only"
+msgstr "招待制"
+
+msgid "Different mods"
+msgstr "異なるMOD"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "「{1}」は現在のMODリストとは異なるMODで保存されています。"
+
+msgid "Not enabled now: {1}"
+msgstr "現在無効: {1}"
+
+msgid "Enabled since: {1}"
+msgstr "以降に有効化: {1}"
+
+msgid "The load order has changed."
+msgstr "ロード順が変更されています。"
+
+msgid "{1} (admin)"
+msgstr "{1} (管理者)"
+
+msgid "Make admin"
+msgstr "管理者にする"
+
+msgid "Remove admin"
+msgstr "管理者を外す"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "{1} を管理者にしますか？管理ツールとチートが使用できるようになります。"
+
+msgid "Remove admin access from {1}?"
+msgstr "{1} の管理者権限を外しますか？"
+
+msgid "The player is now an admin."
+msgstr "プレイヤーが管理者になりました。"
+
+msgid "Admin access was removed."
+msgstr "管理者権限が解除されました。"
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "ホストとあなた自身の管理者権限は変更されません。"
+
+msgid "That player must be connected to become an admin."
+msgstr "管理者にするにはプレイヤーが接続している必要があります。"
+
+msgid "That player is not an admin."
+msgstr "そのプレイヤーは管理者ではありません。"
+
+msgid "Could not save the admin change."
+msgstr "管理者設定の変更を保存できませんでした。"
+
+msgctxt "admin"
+msgid "Host"
+msgstr "ホスト"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "管理者にする"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "管理者を外す"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "{1} に管理者権限を付与しました。"
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "{1} の管理者権限を解除しました。"
+
+msgid "Deliver"
+msgstr "引き渡す"
+
+msgid "Delivered {1} to {2}."
+msgstr "{1} を {2} に引き渡しました。"
+
+msgid "High Lord Phoenix"
+msgstr "ハイロード・フェニックス"
+
+msgid "Emperor Tengu"
+msgstr "テング皇帝"
+
+msgid "Esata the Stone Golem"
+msgstr "石のゴーレム・エサタ"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "ハイロード・フェニックス：引き渡し済み"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "ハイロード・フェニックス：未達成"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "テング皇帝：引き渡し済み"
+
+msgid "Emperor Tengu: Pending"
+msgstr "テング皇帝：未達成"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "各指導者を生きたまま石のゴーレム・エサタの近くまで運び、「引き渡す」を押してください。"
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "ホーリーネーション +50。クランは人間のみ、義肢装着不可。"
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "生存している人型のクランメンバー全員がグリーンランダーまたはスコーチランダーで、義肢を装着していない必要があります。"
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "レンタル時に {1} を 1 個インベントリに所持"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "レンタルを確定する際、選択中のキャラクターのメインインベントリか装備中のバックパック（入れ子コンテナ内は不可）にロック解除済みの {1} を 1 個入れてください。NPC への納品は不要です。"
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "{1} キャッツ超の賞金首をハイロード・フェニックスに引き渡す。"
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "ホーリーネーションの未受領賞金額が {1} キャッツを超える捕虜（死亡時は半額）をハイロード・フェニックスの近くへ運び、「引き渡す」を押してください。"
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "奴隷商人の近くに立ち、別の自由なクランメンバーがいる状態で新兵を選択し、「新兵を寄付」を押してください。"
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "{1} キャッツ超の賞金首をテング皇帝に引き渡す。"
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "都市連合の未受領賞金額が {1} キャッツを超える捕虜（死亡時は半額）をテング皇帝の近くへ運び、「引き渡す」を押してください。"
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "あなたの拠点を狙う敵対襲撃が拠点に到達し、プレイヤーと交戦したうえで敗北に終わる必要があります。その際、操作可能な生存キャラが拠点内で戦闘中か、戦闘終了から 2 分以内でなければなりません。撤退や時間切れは対象外です。"
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "{1} キャッツ超の賞金首を石のゴーレム・エサタに引き渡す。"
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "シェク王国の未受領賞金額が {1} キャッツを超える捕虜（死亡時は半額）を石のゴーレム・エサタの近くへ運び、「引き渡す」を押してください。ハイロード・フェニックスを生きたまま引き渡すことでも達成されます。"
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "ハイロード・フェニックスとテング皇帝を生きたままエサタに連れて行く。"
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "{1} が運んでいる捕虜を {2} に引き渡しますか？"

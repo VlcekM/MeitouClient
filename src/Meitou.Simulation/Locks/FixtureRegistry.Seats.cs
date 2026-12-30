@@ -6,7 +6,7 @@ using Meitou.Data.World;
 namespace Meitou.Simulation.Locks;
 
 /// <summary>
-/// A town chair or throne, in world space, for picking and the player's Use order.
+/// A chair or throne of a town or a camp, in world space, for picking and the player's Use order.
 /// </summary>
 public sealed record SeatSpot(string Id, string Building, string Record, Vector3 Position, int Owner, float Yaw)
 {
@@ -25,7 +25,7 @@ public sealed record SeatSpot(string Id, string Building, string Record, Vector3
 }
 
 /// <summary>
-/// The registry's town seats: the chairs and thrones of the town buildings.
+/// The registry's town seats: the chairs and thrones of the town buildings and of the camps.
 /// </summary>
 public sealed partial class FixtureRegistry
 {
@@ -83,12 +83,14 @@ public sealed partial class FixtureRegistry
         IsRegisterableSeat(spot) ? building.RuntimeKey ?? SeatIdOf(building, spot) : null;
 
     /// <summary>
-    /// The id of a chair or throne in a town building's layout, using the same numbering as registration. Null for an unregistered kind or spot.
+    /// The id of a chair or throne in a town building's layout, using the same numbering as registration, or of the nest round it
+    /// (<see cref="HomeSpot.SeatId"/>). Null for an unregistered kind or spot.
     /// Zero allocations in steady state via <see cref="SeatKeysByBuilding"/>.
     /// </summary>
     internal static string? SeatIdOf(TownBuilding building, HomeSpot spot)
     {
         if (!IsRegisterableSeat(spot)) return null;
+        if (spot.SeatId is { } own) return own;
 
         var keys = SeatKeysByBuilding.GetValue(building, static b => BuildSeatKeys(b));
         for (int i = 0; i < building.SeatCount; i++)
@@ -107,7 +109,7 @@ public sealed partial class FixtureRegistry
         int index = 0;
         for (int i = 0; i < building.SeatCount; i++)
         {
-            if (IsRegisterableSeat(building.SeatAt(i))) keys[i] = SeatId(building, index++);
+            if (IsRegisterableSeat(building.SeatAt(i))) keys[i] = SeatId(building.Key, index++);
         }
 
         return keys;
@@ -119,9 +121,14 @@ public sealed partial class FixtureRegistry
     static bool IsRegisterableSeat(HomeSpot spot) => spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && spot.Record is not null;
 
     /// <summary>
+    /// The id of the seat camp piece <paramref name="piece"/> is.
+    /// </summary>
+    internal static string CampSeatId(string piece) => SeatId(piece, 0);
+
+    /// <summary>
     /// The stable id of the numbered town seat.
     /// </summary>
-    static string SeatId(TownBuilding building, int index) => $"{building.Key}@seat{index.ToString(CultureInfo.InvariantCulture)}";
+    static string SeatId(string building, int index) => $"{building}@seat{index.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// Registers a town building's chairs and thrones as seats, numbered in the building's order.
@@ -131,14 +138,22 @@ public sealed partial class FixtureRegistry
         int index = 0;
         foreach (var spot in building.Spots.Concat(building.Furniture))
         {
-            if (!IsRegisterableSeat(spot)) continue;
-            string id = SeatId(building, index++);
-            _seatSpots[id] = new(id, building.Key, spot.Record!, spot.Position, owner, spot.Yaw) { PlacementYaw = spot.PlacementYaw,
-                    FaithfulYaw = spot.FaithfulYaw, Site = site };
+            if (IsRegisterableSeat(spot)) RegisterSeat(building.Key, index++, spot, site, owner);
         }
 
-        if (index > 0) _seatedBuildings.Add(building.Key);
+        _publishedSeats = null;
+        IdsRevision++;
+    }
 
+    /// <summary>
+    /// Registers the numbered seat <paramref name="spot"/> of <paramref name="building"/>, a town building or a camp's piece.
+    /// </summary>
+    void RegisterSeat(string building, int index, HomeSpot spot, int site, int owner)
+    {
+        string id = SeatId(building, index);
+        _seatSpots[id] = new(id, building, spot.Record!, spot.Position, owner, spot.Yaw) { PlacementYaw = spot.PlacementYaw,
+                FaithfulYaw = spot.FaithfulYaw, Site = site };
+        _seatedBuildings.Add(building);
         _publishedSeats = null;
         IdsRevision++;
     }

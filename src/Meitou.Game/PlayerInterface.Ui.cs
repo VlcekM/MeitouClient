@@ -300,6 +300,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
         FaithfulScreens.Register(Multiplayer.HubWindow.Screen, Multiplayer.MultiplayerLayouts.Hub(), modal: true);
+        FaithfulScreens.Register(Multiplayer.TitlesWindow.Screen, Multiplayer.MultiplayerLayouts.Titles(), modal: true);
         FaithfulScreens.Register(Multiplayer.TicketWindow.Screen, Multiplayer.MultiplayerLayouts.Tickets(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.WarningScreen, Multiplayer.MultiplayerLayouts.Warning(), modal: true);
@@ -1355,13 +1356,15 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// True while a native Meitou frontend modal dialog (<c>menu</c>, <c>new-game</c>, <c>load</c>, <c>import</c>, <c>save</c>, <c>dialogue</c>,
-    /// <c>message</c>, the Multiplayer window, the host menu, the players list, MOTD, or a warning prompt) is open.
+    /// <c>file</c>, <c>message</c>, the Multiplayer window, join queue, the host menu, the players list, titles, Hub contributions, MOTD, rules,
+    /// or a warning prompt) is open.
     /// </summary>
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
-            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen || Motd.IsOpen
-            || Warning.IsOpen || RulesPrompt.IsOpen);
+            || FaithfulScreens.IsOpen("file") || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen
+            || MultiplayerDialog.Joins?.QueueState is not null || HostMenu.IsOpen || Players.IsOpen || TitlesWindow.IsOpen
+            || HubWindow.IsOpen || Motd.IsOpen || Warning.IsOpen || RulesPrompt.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1472,7 +1475,9 @@ sealed partial class PlayerInterface
             if (HudScale != InterfaceScale) MarkHudScale(controls, layers);
         }
 
+        int hudEnd = controls.Count;
         AddScreens(controls, hud);
+        if (faithfulHud) InsertControls(controls, hudEnd, HubWindow.BannerControls(controls));
         if (layers is not null) AddPopupOverlays(controls, [.. layers[UiOverlayLayer.Popup]]);
 
         if (controls.Count == 0) return controls;
@@ -1553,6 +1558,7 @@ sealed partial class PlayerInterface
                 or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
+                or Multiplayer.TitlesWindow.Screen or Multiplayer.HubWindow.Screen
                 or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen
                 or Multiplayer.MultiplayerLayouts.RulesScreen or Building.ShopSignPicker.ScreenId
                 or DevTools.DebugRelationsLayout.Screen
@@ -1591,18 +1597,22 @@ sealed partial class PlayerInterface
     /// Adds the popup mod overlays over the screens just added. The native Meitou HUD paints the windows it skins over every control drawn in list
     /// order, so there they go under the first of those: the press goes to what is drawn on top, a popup over a mod's screen included.
     /// </summary>
-    void AddPopupOverlays(List<UiControl> controls, IReadOnlyList<UiControl> popups)
-    {
-        int at = _nativeSkinnedRanges.Count > 0 ? _nativeSkinnedRanges[0].Start : controls.Count;
-        controls.InsertRange(at, popups);
+    void AddPopupOverlays(List<UiControl> controls, IReadOnlyList<UiControl> popups) =>
+        InsertControls(controls, _nativeSkinnedRanges.Count > 0 ? _nativeSkinnedRanges[0].Start : controls.Count, popups);
 
-        // The screens' starts recorded at or after that place move along.
-        if (_modalControlsStart >= at) _modalControlsStart += popups.Count;
-        if (_messageControlsStart >= at) _messageControlsStart += popups.Count;
+    /// <summary>
+    /// Puts <paramref name="added"/> at <paramref name="at"/> among the arranged controls: the screens' starts recorded at or after that place move
+    /// along.
+    /// </summary>
+    void InsertControls(List<UiControl> controls, int at, IReadOnlyList<UiControl> added)
+    {
+        controls.InsertRange(at, added);
+        if (_modalControlsStart >= at) _modalControlsStart += added.Count;
+        if (_messageControlsStart >= at) _messageControlsStart += added.Count;
         for (int i = 0; i < _nativeSkinnedRanges.Count; i++)
         {
             var (start, end) = _nativeSkinnedRanges[i];
-            if (start >= at) _nativeSkinnedRanges[i] = (start + popups.Count, end + popups.Count);
+            if (start >= at) _nativeSkinnedRanges[i] = (start + added.Count, end + added.Count);
         }
     }
 
@@ -1785,7 +1795,7 @@ sealed partial class PlayerInterface
         || WorldMap.MapShown
         || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || (!NativeMeitouHud && RelationsEditor.Shown)
         || (!NativeMeitouHud && RulesPrompt.IsOpen && !RulesPrompt.TimerComplete)
-        || PortraitBar.PortraitFlashes.Count > 0
+        || PortraitBar.PortraitFlashes.Count > 0 || Exchange.IsFlashing
         || TutorialWindow.TutorialFlashes.Count > 0 || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
 
     #endregion
@@ -2109,6 +2119,7 @@ sealed partial class PlayerInterface
         else if (action == JobModButtons.Action) OrdersPanel.ModButtons.Press(argument);
         else if (action.StartsWith("building-", StringComparison.Ordinal) || action.StartsWith("machine-", StringComparison.Ordinal))
             BuildingSelection.BuildingAction(action, argument);
+        else if (action == Multiplayer.HubWindow.OpenAction) HubWindow.Open();
         else if (action == "tutorial") TutorialWindow.TutorialAction(argument);
         else if (action == "job-remove") OrdersPanel.RemoveJob(argument);
         else if (action == "job-reach") OrdersPanel.CycleJobReach(argument);
@@ -2465,8 +2476,11 @@ sealed partial class PlayerInterface
     public bool UiKey(Key key, bool ctrl = false, bool shift = false)
     {
         UiInput++;
+        GameHotkeys.KeyDown();
         if (!UiVisible) return false;
         if (Chat.KeyDown(key, ctrl, shift)) return true;
+        // A window that holds the keys leaves a key bound to a click to the pointer, before Enter or Delete does anything there of its own.
+        if ((ModalOpen || NativeFrontendDialogActive) && !UiEditing && key != Key.Escape && GameHotkeys.ClickKey(key, HeldModifiers)) return true;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.KeyDown(key, ctrl, shift))
             return true;
@@ -2489,6 +2503,7 @@ sealed partial class PlayerInterface
             return true;
         }
         if (key == Key.Escape && Build.CancelPlaceDrag()) return true;
+        if (key == Key.Escape && ContextMenuWindow.CloseContextMenu()) return true;
         if (key == Key.Escape && Chat.ClosePopup()) return true;
         if (key == Key.Escape && Build.Search.Escape()) return true;
         if (key == Key.Escape && (LevelEditorPanel.Records.Drop() || LevelEditorPanel.LevelEscape())) return true;
@@ -2748,7 +2763,7 @@ sealed partial class PlayerInterface
     public void UiText(char value)
     {
         UiInput++;
-        if (!UiVisible) return;
+        if (!UiVisible || GameHotkeys.DropsCharacter()) return;
         if (Chat.Text(value)) return;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.TextInput(value))

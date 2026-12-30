@@ -152,6 +152,27 @@ public class TradeTests
 
         public void Dispose() => World.Dispose();
 
+        /// <summary>
+        /// A new squad of the traders with a member of each CHARACTER or ANIMAL_CHARACTER record, made in this order.
+        /// </summary>
+        public Squad Made(params string[] records)
+        {
+            var squad = new Squad { Id = World.Squads.NextId(), TemplateId = "p", Faction = Data.FactionIndex("f-t"), Town = 0 };
+            World.Squads.Add(squad);
+            foreach (string record in records)
+            {
+                var cold = new Combat.Combatant { Name = record }.MakeCold();
+                cold.Faction = squad.Faction;
+                cold.RecordId = record;
+                cold.SquadId = squad.Id;
+                squad.Members.Add(World.Characters.Spawn(new CharacterHot { Position = new Vector3(0, 150, 0), Health = 100, MaxSpeed = 60,
+                        WalkSpeed = 15, Task = (byte)CharacterTask.Idle }, cold, 0));
+            }
+
+            squad.Leader = squad.Members[0];
+            return squad;
+        }
+
         public CharacterId Spawn(string name, Vector2 at, int faction, bool player, string template = "p")
         {
             var squad = new Squad { Id = World.Squads.NextId(), TemplateId = template, Faction = faction, Town = 0, HomeCentre = at,
@@ -310,6 +331,31 @@ public class TradeTests
         b.World.RunTicks(30);
         Assert.Equal(["Show me."], Talk());   // the shop it got does not make it a trader
         Assert.Single(b.SquadOf(boss).Shop!.Stock.Items);   // never filled
+    }
+
+    /// <summary>
+    /// The last member made decides a new squad's money (docs/game/economy.md "Wages"): a caravan, whose pack animals come last, has none, a squad
+    /// ending in a waged guard has the guard's wages. Catches the last member that has wages being taken instead, and wages overwriting the money a
+    /// code mod spawned such a squad with.
+    /// </summary>
+    [Fact]
+    public void The_last_member_made_decides_a_new_squads_money()
+    {
+        using var b = new Bazaar(
+            Rec("guard-t", FcsRecordType.Character, r => r.Ints["wages"] = 1500),
+            Rec("porter-t", FcsRecordType.Character),
+            Rec("beast-t", FcsRecordType.AnimalCharacter));
+        b.World.RunTicks(1);   // the first check only notes the squads already there
+
+        var caravan = b.Made("guard-t", "guard-t", "beast-t");
+        var unwaged = b.Made("guard-t", "porter-t");
+        var guards = b.Made("porter-t", "guard-t");
+        var modded = b.Made("guard-t", "beast-t");
+        modded.Money = 777;
+
+        b.World.RunTicks(b.Trade.Settings.CheckEveryTicks);
+
+        Assert.Equal((0, 0, 1500, 777), (caravan.Money, unwaged.Money, guards.Money, modded.Money));
     }
 
     /// <summary>

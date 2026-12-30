@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Simulation.Progression;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -21,10 +22,11 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     internal const string RootName = "ChatPanel", LinesBox = "ChatLines", InputBox = "ChatInput",
         TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
         TabCoalition = "ChatTabCoalition", CustomTabPrefix = "ChatTabCustom", ChannelsButton = "ChatChannelsButton",
-        MuteVoiceToggle = "ChatMuteVoice", ToggleButton = "ChatToggleButton", ResizeGrip = "ChatResizeGrip",
+        TitlesButton = "ChatTitlesButton", MuteVoiceToggle = "ChatMuteVoice", ToggleButton = "ChatToggleButton", ResizeGrip = "ChatResizeGrip",
         SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText",
         PopupRoot = "ChatChannelsPopup", PopupTitle = "ChatPopupTitle", PopupClose = "ChatPopupClose",
-        PopupRowPrefix = "ChatPopupRow", PopupActPrefix = "ChatPopupAct", PopupPrev = "ChatPopupPrev", PopupNext = "ChatPopupNext";
+        PopupRowPrefix = "ChatPopupRow", PopupActPrefix = "ChatPopupAct", PopupPrev = "ChatPopupPrev", PopupCreate = "ChatPopupCreate",
+        PopupNext = "ChatPopupNext";
 
     /// <summary>
     /// Maximum visible custom channel tabs and popup rows per page.
@@ -134,7 +136,8 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
         bool collapsed = chat.Collapsed && !chat.Typing && !chat.ChannelsPopupOpen;
         bool hasContent = chat.Log.Lines.Count > 0 || chat.ViewTopic is not null || chat.Typing || chat.ChannelsPopupOpen
-            || player.Voice.ServerEnabled || chat.Roster.Channels.Count > 0 || chat.AllowGlobalOptOut;
+            || player.Voice.ServerEnabled || chat.Roster.Channels.Count > 0 || chat.AllowGlobalOptOut
+            || chat.CanCreateChannels || player.TitlesWindow.View is not null;
         if (!collapsed && !hasContent)
         {
             LastBounds = default;
@@ -290,9 +293,23 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             return true;
         }
 
+        if (c.Name == TitlesButton)
+        {
+            chat.ChannelsPopupOpen = false;
+            player.TitlesWindow.Open();
+            return true;
+        }
+
         if (c.Name == PopupClose)
         {
             chat.ChannelsPopupOpen = false;
+            return true;
+        }
+
+        if (c.Name == PopupCreate)
+        {
+            chat.ChannelsPopupOpen = false;
+            PromptCreateChannel(chat);
             return true;
         }
 
@@ -328,7 +345,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// Whether a popup widget name receives pointer clicks.
     /// </summary>
     internal static bool IsPopupInteractive(string name) =>
-        name is PopupRoot or PopupClose or PopupPrev or PopupNext
+        name is PopupRoot or PopupClose or PopupPrev or PopupCreate or PopupNext
         || name.StartsWith(PopupRowPrefix, StringComparison.Ordinal)
         || name.StartsWith(PopupActPrefix, StringComparison.Ordinal);
 
@@ -338,8 +355,27 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
     static bool IsInteractive(string name) =>
         name is TabAll or TabGlobal or TabLocal or TabFaction or TabCoalition
-            or ChannelsButton or MuteVoiceToggle or ToggleButton or ResizeGrip
+            or ChannelsButton or TitlesButton or MuteVoiceToggle or ToggleButton or ResizeGrip
         || name.StartsWith(CustomTabPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Opens a modal text prompt to create a custom channel (public or invite-only) from the Faithful channels popup.
+    /// </summary>
+    void PromptCreateChannel(ChatBox chat)
+    {
+        if (!chat.CanCreateChannels) return;
+
+        player.PromptText(
+            Loc.Tr("Create channel"),
+            Loc.Tr("Channel name"),
+            Loc.Tr("Channel name"),
+            "",
+            HubProtocol.MaxChannelNameChars,
+            name => chat.CreateChannel(name, "", inviteOnly: false),
+            Loc.Tr("Create"),
+            Loc.Tr("Cancel"),
+            (Loc.Tr("Invite-only"), name => chat.CreateChannel(name, "", inviteOnly: true)));
+    }
 
     bool TryClickCustomTab(ChatBox chat, string name)
     {
@@ -500,6 +536,21 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         }
         else b.Hidden.Add(MuteVoiceToggle);
 
+        if (player.TitlesWindow.View is { } titlesView)
+        {
+            float titlesW = Math.Clamp(tabH + 4f, 24f, 28f);
+            rightEdge -= titlesW;
+            b.LocalPositions[TitlesButton] = new UiRect(rightEdge, pad, titlesW, tabH);
+            bool hasBadge = titlesView.Badge != 0;
+            string glyph = ChatInk.Insignia(hasBadge ? titlesView.Badge : ChatBadge.Veteran).Trim();
+            b.Text[TitlesButton] = hasBadge
+                ? PlayerInterface.Tag(ChatInk.BadgeInk(ChatBadge.Style(titlesView.Badge, titlesView.Ink))) + MyGuiColours.Literal(glyph)
+                : MyGuiColours.Literal(glyph);
+            b.Properties[TitlesButton] = TabProperties(player.TitlesWindow.IsOpen, 0f, false);
+            rightEdge -= gap;
+        }
+        else b.Hidden.Add(TitlesButton);
+
         float plusW = Math.Clamp(tabH + 4f, 24f, 30f);
         float plusX = rightEdge - plusW;
         b.LocalPositions[ChannelsButton] = new UiRect(plusX, pad, plusW, tabH);
@@ -652,6 +703,8 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         b.Text[PopupClose] = "X";
         b.Text[PopupPrev] = Loc.Tr("Prev");
         b.Text[PopupNext] = Loc.Tr("Next");
+        if (chat.CanCreateChannels) b.Text[PopupCreate] = Loc.Tr("Create");
+        else b.Hidden.Add(PopupCreate);
 
         _popupItems.Clear();
         if (chat.AllowGlobalOptOut || !chat.GlobalJoined) _popupItems.Add((true, null));

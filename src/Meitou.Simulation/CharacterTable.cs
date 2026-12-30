@@ -134,6 +134,11 @@ public sealed class CharacterCold
     CharacterTable? _table;
 
     /// <summary>
+    /// The world observing this character's effects, if any.
+    /// </summary>
+    internal World? EffectWorld => _table?.Watch?.EffectWorld;
+
+    /// <summary>
     /// The table's columns of the values the sweeps test first while the record is in the table (<see cref="ColdColumns"/>); null outside it.
     /// </summary>
     ColdColumns? _columns;
@@ -706,6 +711,14 @@ public sealed class CharacterCold
 
             if (value is null) _stats?.UnbindExperience();
             else value.TakeExperienceBinding(_stats);
+
+            if (EffectWorld is not null)
+            {
+                // The stats may already have moved to another character.
+                if (_stats?.EffectsOrNull is { } old && old.Owner == this) old.Owner = null;
+                if (value?.EffectsOrNull is { } next) next.Owner = this;
+            }
+
             _stats = value;
         }
     }
@@ -946,8 +959,9 @@ public sealed class CharacterCold
     public Items.Inventory? Inventory { get; set; }
 
     /// <summary>
-    /// The tick it died at (-1: alive); the corpse decays 12 game hours later (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while
-    /// it is carried or held). Its sign tells dead from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
+    /// The <see cref="World.ClockTick"/> it died at (-1: alive); the corpse decays 12 game hours later
+    /// (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while it is carried or held). Its sign tells dead
+    /// from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
     /// </summary>
     public long DiedTick
     {
@@ -977,8 +991,8 @@ public sealed class CharacterCold
     public long DiedEarlierTicks { get; set; }
 
     /// <summary>
-    /// How many ticks it has lain dead at <paramref name="tick"/>, -1 while alive: the one way to read a corpse's age; never subtract
-    /// <see cref="DiedTick"/> from a tick directly.
+    /// How many ticks it has lain dead at the <see cref="World.ClockTick"/> <paramref name="tick"/>, -1 while alive: the one way to
+    /// read a corpse's age; never subtract <see cref="DiedTick"/> from a tick directly.
     /// </summary>
     public long DeadTicks(long tick) => DiedTick < 0 ? -1 : tick - DiedTick + DiedEarlierTicks;
 
@@ -1798,6 +1812,12 @@ public sealed class CharacterCold
     /// below 0); cleared with the task. Runtime only; hashed with the task.
     /// </summary>
     public Carrying.LootStart LootFlags { get; set; }
+
+    /// <summary>
+    /// The seat (<see cref="Player.PlayerSeat.Id"/>) whose window a loot with <see cref="Carrying.LootStart.OpensWindow"/> opens; means nothing
+    /// without the flag. Runtime only; hashed with the flag.
+    /// </summary>
+    internal int LootSeat { get; set; }
 
     /// <summary>
     /// The character, told to open an inventory window (loot or container), was in combat or had an ally near it in combat when told
@@ -2646,7 +2666,7 @@ public sealed class CharacterCold
     }
 
     /// <summary>
-    /// The world tick at which <see cref="Mouth"/> was taken.
+    /// The <see cref="World.ClockTick"/> at which <see cref="Mouth"/> was taken.
     /// </summary>
     public long MouthSinceTick { get; set; }
 
@@ -2810,6 +2830,14 @@ public sealed class CharacterCold
     /// Hashed with <see cref="HaulTo"/>.
     /// </summary>
     public int? HaulItem { get; set; }
+
+    /// <summary>
+    /// The weapon the character took on its back to carry it to a storage, as it fits no grid (<see cref="Production.ProductionSystem"/>, #4450):
+    /// its record and the row of the back it lies in, as the character's own weapon may lie in the other (null: none, what lies there is its own).
+    /// Forgotten once that weapon is off that row (<see cref="Bodies.CharacterAssembly.RefreshEquipment"/>). Hashed and saved
+    /// (<see cref="Saving.BackLoadSave"/>).
+    /// </summary>
+    public (string Record, int Row)? BackLoad { get; set; }
 
     /// <summary>
     /// The clip the operator plays while it works (the functionality's <c>animation</c>).
@@ -3882,6 +3910,7 @@ public sealed class CharacterTable
             if (k.ConsentedLift) hasher.Add(0x436F6E4C);
             if (k.Foraging) hasher.Add(0x466F7267);
             if (k.LootFlags != 0) hasher.Add(0x4C6F6F74 ^ (int)k.LootFlags);
+            if ((k.LootFlags & Carrying.LootStart.OpensWindow) != 0) hasher.Add(k.LootSeat);
         }
     }
 
@@ -4203,6 +4232,11 @@ public sealed class CharacterTable
 
         if (k.HaulTo is { } haulTo) hasher.Add(Rng.StableHash(haulTo));
         if (k.HaulItem is { } haulItem) hasher.Add(haulItem);
+        if (k.BackLoad is { } backLoad)
+        {
+            hasher.Add(Rng.StableHash(backLoad.Record));
+            hasher.Add(backLoad.Row);
+        }
     }
 
     /// <summary>

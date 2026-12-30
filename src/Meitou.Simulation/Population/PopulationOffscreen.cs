@@ -313,7 +313,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     void RecoverStored(World world, StoredSquad stored)
     {
-        float hours = (world.Tick - stored.StoredTick) * BodySystem.HoursPerTick;
+        float hours = (world.ClockTick - stored.StoredTick) * BodySystem.HoursPerTick;
         foreach (var m in stored.Members)
         {
             if (m.Cold is { Medical: { } medical } cold && world.Modifiers.RaceOf(cold) is { } race)
@@ -328,7 +328,7 @@ public sealed partial class PopulationSystem
             }
         }
 
-        stored.StoredTick = world.Tick;
+        stored.StoredTick = world.ClockTick;
     }
 
     /// <summary>
@@ -345,7 +345,7 @@ public sealed partial class PopulationSystem
         }
         else if (p.Saved is { StoredTick: >= 0 } saved)
         {
-            float hours = (world.Tick - saved.StoredTick) * BodySystem.HoursPerTick;
+            float hours = (world.ClockTick - saved.StoredTick) * BodySystem.HoursPerTick;
             foreach (var m in saved.Members)
             {
                 if (m.Medical is not { } medical || m.Gone || m.Dead || _data.Db.Find(m.Source.RecordId) is not { } record) continue;
@@ -366,7 +366,7 @@ public sealed partial class PopulationSystem
                 medical.Recover(hours, context);
             }
 
-            saved.StoredTick = world.Tick;
+            saved.StoredTick = world.ClockTick;
         }
     }
 }

@@ -294,6 +294,7 @@ sealed class CharacterAssembly(PopulationData data)
     public void RefreshEquipment(CharacterCold cold)
     {
         if (cold.Inventory is not { } inventory) return;
+        if (cold.BackLoad is not null && !inventory.Items.Exists(i => i.Section == "back" && cold.BackLoad == (i.Record, i.Y))) cold.BackLoad = null;
         var fighter = cold.Fighter is { IsAnimal: true } animal
             ? MakeAnimalFighter((animal.HipWeapon, animal.WeaponDrawn), inventory)
             : FighterOf(data.Db.Find(cold.RecordId), inventory, cold.Medical, cold.Race?.StringId, 0);

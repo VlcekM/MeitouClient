@@ -59,6 +59,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--hub-costs <json>` | object | [tier bills](dedicated-server.md#clans-progression) | Replace selected bills. The flag replaces the file's entire `hubCosts` object. |
 | `--raid-scaling <mode>` | `outposts`, `tier`, `off` | `outposts` | Clans only. [Scale raid size by the clan's outpost count or the target's tier](replication.md#server-rules). |
 | `--adaptive-patrol-spawns` | `on`, `off` | on | Allow closer [wild patrol spawns](dedicated-server.md#server-config) away from cameras on crowded servers. |
+| `--local-patrols` | `on`, `off` | on | [Wild patrols](dedicated-server.md#server-config) favour destinations within two sectors of their spawn. |
 | `--raid-budget` | `<n>` | 20 | Server-wide limit on marching and assaulting player raids. Zero holds new starts. |
 | `--no-offline-raids` | `[on\|off]` | on | Block hostile campaigns against offline factions and recall active raids. |
 | `--no-offline-break-ins [on\|off]` | `on`, `off` | on | Stop NPCs from bashing doors, gates or walls, or picking/cutting locks, to enter an offline faction's base ([server rules](replication.md#server-rules)). |
@@ -101,6 +102,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--rent-grace-hours <hours>` | 0-2400 | `24` (0 immediate) | With `--server`: game hours an overdue house lease or inn rental rent is retried before ending ([renting](simulation.md#renting)). |
 | `--real-day-billing` | | off | With `--server`: bill NPC-town property upkeep, outpost upkeep, house leases and inn rentals per real UTC day (24 real hours) instead of per in-game day ([property upkeep](simulation.md#property-upkeep), [renting](simulation.md#renting)). |
 | `--per-player-vendor-cats` | | off | With `--server`: each player faction trades with its own share of a trader's purse; without it all share one, as in the game ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)). |
+| `--vendor-stock-mult <x>` | 0.1-10 | `1` | With `--server`: multiplier on the item count rolled when stocking or restocking NPC vendor shops. |
 | `--vendor-leash <metres>` | 0-500 | `30` in Clans, `0` in Co-op | With `--server`, [shop squads](simulation.md#shop-pursuit-meitou-only) limit combat and aid to the shop and a radius around it. Guards use the full radius, vendors 1/3 and other staff 2/3. Zero disables it. |
 | `--vendor-respawn [hours]` | 0-2400 | `0` (off; bare flag / `true`: `12`) | With `--server`: a town shop (a slave shop too) whose vendor is dead, caged or carried off for that many game hours gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
 | `--boss-attack-slots <n>` | 0-5 | `1` in Clans, `0` in Co-op | With `--server`, maximum simultaneous melee attackers per NPC boss (`0`: use normal game and race attack slots). A swinging or staggered boss still has one slot. |
@@ -155,6 +157,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-road-building` | | off | With `--server`: blocks placing or moving exterior buildings within 25 m (250 world units) beyond any road's half-width ([server rules](replication.md#server-rules)); interior furniture and non-obstacle camp items stay allowed. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
+| `--discord-url <url>` | Discord invite URL (`https://discord.gg/…` or `https://discord.com/invite/…`) | off | Optional Discord invite button shown in the MOTD window (protocol 165). |
+| `--kofi-url <url>` | Ko-fi URL (`https://ko-fi.com/…`) | off | Optional Ko-fi link button shown in the MOTD window (protocol 165). |
 | `--ticket-webhook <url>` | Discord webhook | off | Dedicated [ticket notifications](dedicated-server.md#admin-tickets-and-discord). Prefer `ticketWebhook` in the server config. |
 | `--moderation-webhook <url or outbox>` | Discord webhook or `outbox` | off | Dedicated [ban and warning notices](dedicated-server.md#admin-tickets-and-discord). Prefer `moderationWebhook` in the server config. |
 | `--send-rate <n>` | integer | `15` | With `--listen`, target updates per real second at every game speed (`ServerScaling.SendRate`). |
@@ -460,6 +464,7 @@ the preset, and neither flag writes it or the look back.
 | `--bench-orbit <px>` | pixels/frame | | Orbit speed when `--bench-motion orbit` is used. |
 | `--bench-serial` | | off | Waits for GPU completion every frame (measures CPU + GPU together). |
 | `--bench-tris` | | off | With `--bench-frames`: counts triangles rendered per pass. |
+| `--bench-shader-stats` | | off | With `--bench-frames`: writes `VK_KHR_pipeline_executable_properties` metrics to `<bench-out>.shaders.json` (bypasses `pipeline-cache.bin`; no fingerprint impact). |
 | `--bench-compare <a.json> <b.json>` | two JSON files | | Prints a side-by-side comparison of two benchmark JSON files and exits. |
 | `--no-gpu-lock` | | off | Skips waiting on `%TEMP%\meitou-gpu.lock`. |
 | `--fly-benchmark <frames>` | frames | off | Flies the camera in a circle offscreen and prints frame-time percentiles. |

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -65,7 +66,7 @@ public sealed record ConversationView(CharacterId Npc, CharacterId Player, Chara
 {
     /// <summary>
     /// Whether the player started it: opened by a player character's talk order (the menu's Talk, a walk to the NPC ending in it); false for a
-    /// conversation an NPC's approach, a bail or any other event opened (docs/modding.md "Dialogue replies").
+    /// conversation an NPC's approach or any other event opened (docs/modding.md "Dialogue replies").
     /// </summary>
     public bool PlayerStarted { get; init; }
 }
@@ -115,7 +116,7 @@ public interface IDialogueSource
     /// </summary>
     DialogueRequest? PublishRequest();
     /// <summary>
-    /// The open character trading window (DA 41 / 42; null: none).
+    /// The open character trading window (DA 41 / 42 / 43 / 48; null: none).
     /// </summary>
     CharacterTradeView? PublishCharacterTrade() => null;
     /// <summary>
@@ -202,6 +203,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// The dialogue records (the data's).
     /// </summary>
     readonly DialogueDatabase _dialogue;
+
+    /// <summary>
+    /// Whether a Talk tree can roll a speaker's personality, by the immutable event list shared by characters of the same dialogue set.
+    /// </summary>
+    readonly ConcurrentDictionary<IReadOnlyList<DialogueNode>, bool> _checksPersonality = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Orders per-clan dialogue keys by human faction ordinal, then node string id.
     /// </summary>
@@ -435,16 +442,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         public PlayerFaction? Side { get; init; }
 
         /// <summary>
-        /// The desk and talker whose bail list opens in this window after action 43 ends the conversation.
-        /// </summary>
-        public (CharacterId Npc, CharacterId Player)? BailAfter;
-
-        /// <summary>
-        /// Prisoners indexed by the choices in this seat's bail window, null for a regular conversation.
-        /// </summary>
-        public CharacterId[]? BailList { get; init; }
-
-        /// <summary>
         /// The contract whose end the first line answers (<see cref="DialogueEvent.EndedContract"/>); null once that line is said.
         /// </summary>
         public string? EndedContract { get; set; }
@@ -457,7 +454,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         /// A line's chances (<c>chance temporary</c>, a <c>chance permanent</c> not rolled yet) pass when they are above 0: the pick answers whether
         /// a talk can open, the same each time it is asked (<see cref="CanTalk"/>).
         /// </summary>
-        public bool HoldChances { get; init; }
+        public bool HoldChances { get; set; }
         /// <summary>
         /// Opened by a player character's talk order (<see cref="ConversationView.PlayerStarted"/>).
         /// </summary>
@@ -1038,7 +1035,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <summary>
     /// Whether a character of CHARACTER record <paramref name="recordId"/> in a squad of template <paramref name="templateId"/>, leading it or not,
-    /// would serve players without a shop's stock (<see cref="DialogueSet.Serves"/>): slaves, animals or a new look.
+    /// would serve players without a shop's stock (<see cref="DialogueSet.Serves"/>): slaves, animals, a new look or faction membership.
     /// </summary>
     internal bool WouldServe(string recordId, string templateId, bool leader) => _dialogue.SetFor(recordId, templateId, leader, false, false).Serves;
 
@@ -1073,6 +1070,17 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     sealed class TrialState
     {
+        /// <summary>
+        /// Reused only for line checks. The walk can retarget the player, enter a root and choose interjectors.
+        /// </summary>
+        public readonly Conversation Trial = new()
+        {
+            Npc = CharacterId.None,
+            Player = CharacterId.None,
+            Event = DialogueEvents.PlayerTalkToMe,
+            DryRun = true,
+        };
+
         /// <summary>
         /// Dry-run roll counter isolated to the current thread.
         /// </summary>
@@ -1109,24 +1117,49 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         state.Permanent.Clear();
         s_trial = state;
 
-        var trial = new Conversation
-        {
-            Npc = npc,
-            Player = player,
-            Event = DialogueEvents.PlayerTalkToMe,
-            DryRun = true,
-            HoldChances = holdChances,
-        };
+        var trial = state.Trial;
+        trial.Npc = npc;
+        trial.Player = player;
+        trial.HoldChances = holdChances;
+        Array.Fill(trial.Interjectors, CharacterId.None);
 
         try
         {
-            return Pick(world, trial, roots);
+            return Pick(world, trial, roots, firstOnly: holdChances && CanStopAtFirstLine(roots));
         }
         finally
         {
             s_trial = previous;
+            trial.Root = null;
             state.Permanent.Clear();
         }
+    }
+
+    /// <summary>
+    /// Keep the full walk for custom callbacks and trees where a later line can set a speaker's first personality roll, even in a dry run.
+    /// </summary>
+    bool CanStopAtFirstLine(IReadOnlyList<DialogueNode> roots)
+    {
+        if (Extensions?.DialogueConditions.Count > 0) return false;
+
+        var states = _population?.States ?? _data.States;
+        if (states is not WorldStates && !ReferenceEquals(states, IWorldStates.None)) return false;
+
+        return !_checksPersonality.GetOrAdd(roots, ChecksAnyPersonality);
+    }
+
+    /// <summary>
+    /// Whether a check in any of these trees can call <see cref="Personality.Of"/> for the NPC or an interjector.
+    /// </summary>
+    static bool ChecksAnyPersonality(IReadOnlyList<DialogueNode> roots)
+    {
+        var seen = new HashSet<DialogueNode>();
+        foreach (var root in roots)
+        {
+            if (LeadsTo(root, ChecksPersonality, seen)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1254,17 +1287,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         && line.TargetRace.All(id => _data.Db.Find(id)?.GetBool("is robot") == true);
 
     /// <summary>
-    /// Answers choice <paramref name="index"/> of <paramref name="c"/>: a bail list's pick, a reply said and its next line, or <c>[...]</c>
+    /// Answers choice <paramref name="index"/> of <paramref name="c"/>: a reply said and its next line, or <c>[...]</c>
     /// and <c>[Leave]</c>.
     /// </summary>
     void Choose(World world, Conversation c, int index)
     {
         if ((uint)index >= (uint)c.Choices.Count) return;
-        if (c.BailList is not null)
-        {
-            ChooseBail(world, c, index);
-            return;
-        }
+
         var (reply, text, chosen) = c.Choices[index];
         if (reply is not null && !StillOffered(world, c, reply)) return;
 
@@ -1319,7 +1348,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <summary>
     /// Ends the open conversation <paramref name="c"/> (<c>FUN_140674830</c>): the event counter and its time, the speaker squad's memory of the
-    /// partner; nobody's AI is reset. Opens the seat's queued character trading window or bail list.
+    /// partner; nobody's AI is reset. Opens the seat's queued character trading window.
     /// </summary>
     void End(World world, Conversation c)
     {
@@ -1331,9 +1360,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         world.DialogueLines.Line(world, "talk", $"{EventLog.Who(world, c.Npc)} with {EventLog.Who(world, c.Player)}: conversation ends");
         if (c.Seat == 0) _view = null;
 
-        // the bail list closing: the conversation was counted already
-        if (c.BailList is not null) return;
-
         var key = (c.Npc, c.Event);
         var (count, _) = _counters.GetValueOrDefault(key);
         _counters[key] = (count + 1, world.GameHours);
@@ -1341,8 +1367,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (c.Event == DialogueEvents.PlayerTalkToMe && world.Characters.TryResolveNext(c.Npc, out int n)
             && world.Characters.Cold(n) is { SquadId: >= 0 } nc)
             Memory.Remember(world, nc.SquadId, c.Player, MemoryTag.None);
-
-        OpenBail(world, c);
 
         _characterTrading.OpenCharacterTrade(world, c.Seat);
     }

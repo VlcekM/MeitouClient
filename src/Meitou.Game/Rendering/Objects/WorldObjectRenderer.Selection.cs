@@ -204,7 +204,9 @@ public sealed partial class WorldObjectRenderer
     void DrawSelectionMask((float Floor, Vector4 Colour) outline, int width, int height, Matrix4x4 view, float fieldOfView, Vector3 eye,
         WorldRenderOptions options, bool outlineOnly = false, int ghost = 0)
     {
-        var (near, far, spheres) = SelectionPlanes(eye);
+        var spheres = new List<(Vector3 Centre, float Radius)>(_maskDraws.Count);
+        foreach (var d in _maskDraws) spheres.Add((d.Centre, d.Radius));
+        var (near, far) = HoverOutlineRenderer.Planes(spheres, eye, view);
         var projection = DepthConvention.Perspective(fieldOfView, width / (float)height, near, far);
         var (colourTarget, depthTarget) = SelectionTarget(_selectionMasks.Count, width, height);
         var counters = (DrawCalls, DrawnTriangles, untexturedDraws: _untexturedDraws);
@@ -244,22 +246,6 @@ public sealed partial class WorldObjectRenderer
     /// displaced by the eye's position, off the picture, so no building or object outline ever showed.
     /// </summary>
     internal static Matrix4x4 EyeRelative(Matrix4x4 viewProjection, Vector3 eye) => Matrix4x4.CreateTranslation(eye) * viewProjection;
-
-    /// <summary>
-    /// The mask's instances' bounding spheres and the planes round them, as the characters' masks have theirs.
-    /// </summary>
-    (float Near, float Far, List<(Vector3 Centre, float Radius)> Spheres) SelectionPlanes(Vector3 eye)
-    {
-        var spheres = new List<(Vector3 Centre, float Radius)>(_maskDraws.Count);
-        float near = float.MaxValue, far = 0;
-        foreach (var d in _maskDraws)
-        {
-            spheres.Add((d.Centre, d.Radius));
-            float distance = Vector3.Distance(eye, d.Centre);
-            (near, far) = (Math.Min(near, distance - d.Radius * 2), Math.Max(far, distance + d.Radius * 2));
-        }
-        return (Math.Max(0.25f, near), far, spheres);
-    }
 
     /// <summary>
     /// The mask's draws as the only batches, all cut (<see cref="SelectionView"/>), their matrices in this frame's constants (the frame's next

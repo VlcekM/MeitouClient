@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Game.Host.Input;
 using Meitou.Simulation;
 using Meitou.Simulation.Player;
@@ -97,7 +98,85 @@ sealed class GameHotkeys(PlayerInterface player)
     /// A game hotkey: member selection (a double tap centres), build mode, focus, select all, next and previous, then the orders (not from the free
     /// camera).
     /// </summary>
-    public void Key(EngineKey key, bool shift) => Trigger(key, shift, player.HeldModifiers);
+    public void Key(EngineKey key, bool shift)
+    {
+        if (!ClickKey(key, player.HeldModifiers)) Trigger(key, shift, player.HeldModifiers);
+    }
+
+    /// <summary>
+    /// The key held as each click (Select's as the left button, Command's as the right one), with the modifiers that are the key's own.
+    /// </summary>
+    readonly Dictionary<MouseButton, (EngineKey Key, KeyModifiers Own)> _clickKeys = [];
+
+    /// <summary>
+    /// Whether the last key down was a click: its character is no text for the box it clicked. Any other key clears it.
+    /// </summary>
+    bool _clickTyped;
+
+    /// <summary>
+    /// A Select click at a point on a panel the host draws over the interface; true when one took it.
+    /// </summary>
+    internal Func<Vector2, bool>? HostPanelClick { private get; set; }
+
+    /// <summary>
+    /// A key goes down, before anything takes it (<see cref="DropsCharacter"/>).
+    /// </summary>
+    internal void KeyDown() => _clickTyped = false;
+
+    /// <summary>
+    /// Whether a typed character is a click key's own, also repeated while the key is held.
+    /// </summary>
+    internal bool DropsCharacter() => _clickTyped;
+
+    /// <summary>
+    /// Whether a key is held as <paramref name="click"/> (the left button for Select, the right one for Command).
+    /// </summary>
+    internal bool ClickKeyHeld(MouseButton click) => _clickKeys.ContainsKey(click);
+
+    /// <summary>
+    /// A key bound to Select or Command is that mouse button at the pointer, down until the key is released (<see cref="ReleaseClickKeys"/>); true
+    /// when taken. A panel of the host's over the interface takes Select's first. The modifiers of a chord, or a modifier key bound itself, are not
+    /// the click's (Shift queues orders, Ctrl picks up, Highlight loots).
+    /// </summary>
+    internal bool ClickKey(EngineKey key, KeyModifiers held)
+    {
+        var action = Bound(InputAction.Select, key, held) ? InputAction.Select : InputAction.Command;
+        if (!Bound(action, key, held)) return false;
+
+        _clickTyped = true;
+        var click = action == InputAction.Select ? MouseButton.Left : MouseButton.Right;
+        if (_clickKeys.ContainsKey(click)) return true;
+
+        var bindings = player.Session.Bindings;
+        bool chord = held != KeyModifiers.None && bindings.Get(action).Contains(Binding.Of(key).With(held));
+        if (chord) bindings.KeepChord(key, held);
+        player.Session.Input.SetKey(key, true);
+        if (click == MouseButton.Left && HostPanelClick?.Invoke(player.Mouse) == true) return true;
+
+        var own = chord ? held : InputBindings.Modifiers(key is EngineKey.LeftControl or EngineKey.RightControl,
+            key is EngineKey.LeftShift or EngineKey.RightShift, key is EngineKey.LeftAlt or EngineKey.RightAlt);
+        _clickKeys[click] = (key, own);
+        held &= ~own;
+        player.MouseDown(click, player.Mouse, (held & KeyModifiers.Shift) != 0, (held & KeyModifiers.Ctrl) != 0,
+            player.AltHeld && (own & KeyModifiers.Alt) == 0);
+        return true;
+    }
+
+    /// <summary>
+    /// Once a frame: a click whose key is up is released at the pointer.
+    /// </summary>
+    internal void ReleaseClickKeys()
+    {
+        if (_clickKeys.Count == 0) return;
+
+        foreach (var (click, (key, own)) in _clickKeys)
+        {
+            if (player.Session.Input.IsHeld(Binding.Of(key))) continue;
+
+            _clickKeys.Remove(click);
+            player.MouseUp(click, player.Mouse, (player.HeldModifiers & ~own & KeyModifiers.Shift) != 0);
+        }
+    }
 
     /// <summary>
     /// Dispatches a keyboard or mouse-button hotkey (<paramref name="binding"/>) with <paramref name="held"/> modifiers; returns true when a game

@@ -230,7 +230,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The game hour of the world clock (ticks since the world began).
     /// </summary>
-    static double Hours(World world) => world.Tick * (double)BodySystem.HoursPerTick;
+    static double Hours(World world) => world.ClockTick * (double)BodySystem.HoursPerTick;
 
     /// <summary>
     /// Every pool grows (the slow phase, every <see cref="PopulationSettings.RoamCheckTicks"/>).
@@ -379,8 +379,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Town wipe-out (<c>TownPopulationManager::vfunc_4</c> <c>FUN_1408f7a80</c>, docs/game/factions-squads-towns.md "Town wipe"): a started town in
     /// a loaded zone that is not yet <c>ded</c>, whose roaming pool is at most 3 and whose roaming platoons have at most 25 living, and none of whose
-    /// resident squads (any with a home; engine reading of the resident pool) is intact (<see cref="ResidentIntact"/>: the platoon's flag, which a
-    /// squad with a member held keeps true; a mod's guest counts for neither), is <c>ded</c> for good: it remakes no depleted squads
+    /// resident squads (pool 1: its residents and its bar squads, homeless ones too, <b>Verified</b>) is intact (<see cref="ResidentIntact"/>: the
+    /// platoon's flag, which a squad with a member held keeps true; a mod's guest counts for neither), is <c>ded</c> for good: it remakes no depleted squads
     /// (<see cref="CheckRegeneration"/>) and its <c>regenerates</c> squads die. Nothing is posted (the town's <c>setDead</c> is empty).
     /// </summary>
     void CheckTownWipes(World world)
@@ -395,9 +395,7 @@ public sealed partial class PopulationSystem
 
             if (p.Pinned)
             {
-                if (p.Stored is { HomeBuilding: null }) continue;
-
-                if (RoamingMilitary(p.TemplateId)) roamers[p.Origin] += LivingOf(world, p);
+                if (RoamsAtHome(world, p)) roamers[p.Origin] += LivingOf(world, p);
                 else if (ResidentIntact(world, p)) resident[p.Origin] = true;
             }
             else if (PoolOf(p) == 2)
@@ -410,9 +408,12 @@ public sealed partial class PopulationSystem
         {
             foreach (int id in _states[s].Squads)
             {
-                if (world.Squads.Find(id) is not { HomeBuilding: not null } squad) continue;
+                if (world.Squads.Find(id) is not { } squad) continue;
 
-                if (RoamingMilitary(squad.TemplateId))
+                bool roams = world.Platoons.Find(squad.PlatoonId) is { } own
+                    ? RoamsAtHome(world, own)
+                    : RoamingMilitary(squad.TemplateId) || MadeAsPrisoners(world, squad);
+                if (roams)
                     roamers[s] += squad.PlatoonId < 0 ? squad.Members.Count(m => Living(world, m)) : 0;   // a platoon's own are counted above
                 else if ((squad.Ai?.Intact ?? true) && squad.Members.Any(m => Living(world, m))) resident[s] = true;
             }
@@ -448,6 +449,21 @@ public sealed partial class PopulationSystem
     /// takes it into account at the town wipe: it is no resident there and counts with the roaming living.
     /// </summary>
     bool RoamingMilitary(string templateId) => _data.Db.Find(templateId)?.GetBool("roaming military") == true;
+
+    /// <summary>
+    /// Whether a platoon that stands in its town is in the town's roaming pool all the same: of a <c>roaming military</c> template
+    /// (<see cref="RoamingMilitary"/>), a template's <c>prisoners</c> (<see cref="MadeAsPrisoners"/>), or saved with <c>sqt</c> 2.
+    /// </summary>
+    bool RoamsAtHome(World world, Platoon p) =>
+        RoamingMilitary(p.TemplateId) || p.Saved?.Source.Record.Ints.GetValueOrDefault("sqt", 1) >= 2
+            || world.Squads.Find(p.SquadId) is { } squad && MadeAsPrisoners(world, squad);
+
+    /// <summary>
+    /// Whether a squad was made from a template's <c>prisoners</c>, which the factory registers in the roaming pool (<c>FUN_140583a10</c>,
+    /// <b>Verified</b>). Told by the sentence it gives those it cages (<see cref="SpawnSentence"/>), which a save keeps.
+    /// </summary>
+    static bool MadeAsPrisoners(World world, Squad squad) =>
+        squad.Members.Exists(m => world.Characters.TryResolveNext(m, out int slot) && world.Characters.Cold(slot)?.SentenceLength == SpawnSentence);
 
     /// <summary>
     /// Whether a resident platoon keeps its town from being wiped: <c>Platoon::isIntact</c> (<c>FUN_1407ac7b0</c>, <b>Verified</b>), false once
@@ -572,15 +588,10 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// A platoon's size as the pass reads it (platoon <c>+0xa4</c>): its template's expected size, at least 1, which <c>FUN_1407ed0f0</c> sets for
-    /// a new platoon and a save's alike (<c>FUN_1408fe0f0</c>, <see cref="SquadFactory.ExpectedSize"/>; nothing else writes it, <b>Verified</b>).
+    /// A platoon's size as the pass reads it (<see cref="SquadFactory.PlatoonSize"/>).
     /// </summary>
-    int PoolSize(Platoon p)
-    {
-        if (_data.Db.Find(p.TemplateId) is not { } record) return 1;
-
-        return Math.Max(1, SquadFactory.ExpectedSize(SquadTemplate.From(record), _settings.SquadSizeMultiplier));
-    }
+    int PoolSize(Platoon p) =>
+        SquadFactory.PlatoonSize(_data.Db.Find(p.TemplateId) is { } record ? SquadTemplate.From(record) : null, _settings.SquadSizeMultiplier);
 
     /// <summary>
     /// A platoon's count as the pools read it (<c>FUN_140792f90</c>): its living while in the world, else the count it kept (<c>+0xa0</c>): a
@@ -817,17 +828,18 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// One new pinned squad of <paramref name="template"/> in the loaded town at <paramref name="site"/>, homed in <paramref name="home"/> as a
     /// resident squad the town made is (<see cref="HouseResidents"/>: built from the template, at a spot of the building, stamped on it, its slaves
-    /// with it, or those its cages still hold): the server's replacement guards and shop squads. Null when the template plans no one.
+    /// with it, or those its cages still hold): the server's replacement guards and shop squads. With <paramref name="resident"/> it is that member
+    /// alone and the planned <paramref name="slaves"/>. Null when the template plans no one.
     /// Serial.
     /// </summary>
     internal Squad? SpawnTownSquad(World world, TownSite site, SquadTemplate template, TownBuilding home,
-        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, MemberPlan? resident = null)
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, MemberPlan? resident = null, IReadOnlyList<SquadPlan>? slaves = null)
     {
         var townFactionRecord = TownFaction(site);
         int townFaction = townFactionRecord is null ? -1 : _data.FactionIndex(site.Town.Faction!);
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(world.Characters.PeekNextId()));
         var (at, nearY) = SpotIn(home, world.Seed, key);
-        var plan = resident is null ? null : new SquadPlan(template, [resident with { Index = 0, Offset = default }], [], []);
+        var plan = resident is null ? null : new SquadPlan(template, [resident with { Index = 0, Offset = default }], slaves ?? [], []);
         var built = BuildOne(template, townFaction, townFactionRecord, key, world.Seed, at, siteIndex: site.Index,
             customizers: CustomizersOf(world), tick: world.Tick, residentPlan: plan);
         if (built is null) return null;
@@ -1169,6 +1181,108 @@ public sealed partial class PopulationSystem
     /// </summary>
     static int SavedLiving(Saving.SavedPlatoon saved) =>
         saved.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
+
+    /// <summary>
+    /// Whether an unloaded platoon still has living members to preserve on regeneration (<see cref="World.RegenerateMembersOnlyFix"/>).
+    /// </summary>
+    bool HasLivingToKeep(World world, Platoon p) =>
+        p.Stored is not null ? LivingOf(world, p) > 0 : p.Saved is { } sp && SavedLiving(sp) > 0;
+
+    /// <summary>
+    /// Counts living members of <paramref name="squad"/> by record id and returns the remaining room toward <paramref name="target"/>.
+    /// </summary>
+    internal static (Dictionary<string, int> Counts, int Room) CountLiving(World world, Squad? squad, int target)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        int room = target;
+        if (squad is null) return (counts, room);
+
+        foreach (var id in squad.Members)
+        {
+            if (NotDead(world, id) is not { } cold) continue;
+
+            counts[cold.RecordId] = counts.GetValueOrDefault(cold.RecordId) + 1;
+            room--;
+        }
+
+        return (counts, room);
+    }
+
+    /// <summary>
+    /// Spawns only the missing members of a regenerating squad into <paramref name="squad"/>, leaving living survivors untouched (including renamed
+    /// or edited characters).
+    /// </summary>
+    void TopUpRegenerated(World world, Platoon p, Squad squad)
+    {
+        if (_data.Db.Find(p.TemplateId) is not { } record || !SquadFactory.IsTemplate(record)) return;
+
+        var template = SquadTemplate.From(record);
+        var states = StatesOf(p);
+        ulong key = Rng.Mix(SeedSalts.RoamingPool ^ (ulong)p.Id << 8 ^ (ulong)world.Tick << 24);
+        var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, states);
+        var missing = MissingForTopUp(world, p, squad, plan, states);
+        if (missing.Count == 0) return;
+
+        AdoptSaved(world, squad);
+        bool atHome = p.Origin >= 0 && p.Pinned && squad.HomeBuilding is not null;
+        int added = 0;
+        foreach (var member in missing)
+        {
+            if (!TryPrepareTopUpMember(world, squad, member)) continue;
+
+            SpawnResident(world, squad, member.RecordId, member.Role, atHome: atHome,
+                spawnKind: CharacterSpawnKind.PlatoonRegenerate, isRespawn: true);
+            added++;
+        }
+
+        if (added == 0) return;
+
+        p.Size = Math.Max(p.Size, plan.TotalMembers);
+        string place = p.Origin >= 0 && p.Origin < _data.Sites.Count ? _data.Sites[p.Origin].Town.Name : squad.Name;
+        Log($"{place}: {squad.Name} topped up (+{added})");
+    }
+
+    /// <summary>
+    /// Lists the template members absent from <paramref name="squad"/>, preserving living survivors and respecting member caps and world states.
+    /// </summary>
+    List<MemberPlan> MissingForTopUp(World world, Platoon p, Squad squad, SquadPlan plan, IWorldStates states)
+    {
+        var (counts, room) = CountLiving(world, squad, plan.Members.Count);
+        int living = plan.Members.Count - room;
+        var missing = new List<MemberPlan>();
+        foreach (var member in plan.Members)
+        {
+            if (p.MemberCap > 0 && living + missing.Count >= p.MemberCap) break;
+            if (counts.GetValueOrDefault(member.RecordId) > 0)
+            {
+                counts[member.RecordId]--;
+                continue;
+            }
+
+            if (room <= 0 && (counts.ContainsKey(member.RecordId) || plan.Template.ChooseFrom.Any(c => c.Id == member.RecordId))) continue;
+            if (_data.Db.Find(member.RecordId) is null || SquadFactory.Gated(_data.Db, states, member.RecordId)) continue;
+
+            if (room <= 0) counts[member.RecordId] = 0;
+            room--;
+            missing.Add(member);
+        }
+
+        return missing;
+    }
+
+    /// <summary>
+    /// Claims an available unique record and retires any absent former vendor before spawning <paramref name="member"/>.
+    /// </summary>
+    bool TryPrepareTopUpMember(World world, Squad squad, MemberPlan member)
+    {
+        if (_data.Db.Find(member.RecordId) is not { } record) return false;
+        if (UniqueCharacters.IsUnique(record) && !world.Uniques.TryClaim(member.RecordId)) return false;
+
+        if (squad.Shop is not null && _vendors.IsVendorPost(world, squad.TemplateId, member.RecordId))
+            ShopVendorRespawn.RetireAway(world, squad, [new VendorPost(member.RecordId, member.Role)]);
+
+        return true;
+    }
 
     /// <summary>
     /// A town's squad marked for regeneration comes into the world made afresh from its template, in the home it had (<see cref="AtHome"/>) or

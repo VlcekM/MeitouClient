@@ -1687,7 +1687,7 @@ storage for backpacks gets a carried one whole. Meitou's haulers start no trip w
 for a storage without a list leaves a filled backpack on the ground (engine choice, as fetching from the ground for it at all is); the player's hand
 (drag or put, refusal "Invalid container type.", code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives
 type 7 "any" unless `itemtype limit` is WEAPON
-(Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
+(Meitou reads it as the item being a weapon) and marks `armourOnly` (`+0x38`) when it is ARMOUR (`FUN_140554530`; the test then takes ARMOUR records alone), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
 it with them. A town's container of either function has the same section, so a ruin's copper alloy storage takes nothing but its plates, from the player or from the
 [artifact](economy.md#artifacts) distribution (whose add is the section's, `FUN_14074c8b0`, **Verified**). Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player); for a container fixture `ContainerAccess.Takes`. 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
@@ -1747,6 +1747,14 @@ stolen goods of any type a player could put in (**Verified**, decompile; `Machin
   It asks no owner, marks nothing as stolen and books no crime, whatever the machine holds and whoever made it (**Verified**, decompile: the unit
   leaves by `FUN_14074ab30` and enters by the character's slot `0x168` `FUN_1405cb400`; `isStealing`, `FUN_140711740`, is called by the
   inventory window alone), so an operator's take at another faction's machine is free where the same take from its window is a theft.
+- **A weapon carried on the back** (**Verified**, decompile): the room test `FUN_14074afa0` and the give `FUN_1405cb400` (through `FUN_14074bd20`) go
+  over the slots that take the item's type first, then the main grid, then the worn backpack, so a smith whose back is free takes a weapon too wide
+  for the 8 x 10 main grid (a Polearm, 10 x 1) without a backpack. The put into a storage of weapons (`FUN_140343780`, type `+0x440` 2) moves the
+  unworn weapons and the one on the back (`FUN_140747e00`), a character's own one too. Whether it carries a weapon for the storage (slot `0x2f8`
+  `FUN_1405cc560`, asked by 67 and 89) counts the one on the back only with a worn backpack less than 10 cells wide (`FUN_1405cc4b0`; KenshiLib:
+  `ifImASmithShouldIDitchMyBackWeapon`). Meitou (`ProductionSystem.CanCarry`, `IsBackLoad`, #4450): only a weapon wider than the main grid goes on
+  the back, when the worn backpack has no room for it either, one at a time, and only a weapon taken that way (`CharacterCold.BackLoad`, the save
+  key `meitou back load`) is put away from there, with or without a backpack (engine choice: a hauler keeps its own weapon).
 - **State evaluators** (**Observed**, read from the decompile, meanings of the virtual calls inferred): 66 `FUN_140597530` the character carries the machine's output item (a building with no `StorageBuilding` cast: false; 68 has the same evaluator, **Verified** `FUN_140610250`); 67 `FUN_1405a45f0` it carries an item the machine (an input) or storage accepts;
   82 `FUN_14059bd80` inventory or worn backpack has room for the target's item (a machine: its output item); 105 `FUN_1405a2c40` machine output empty; 169 `FUN_1405975d0` input invalid
   (production type 6 flag). 89 `haveSomeResourcesFromThisMachineButWantThemGoneIfPossible` (`FUN_1405a2c90`, registered in `FUN_140610250`): for a target with a StorageBuilding cast
@@ -1800,8 +1808,10 @@ when a storage of the town takes ore, and none when nothing in the town wants it
 `TakeForHaul`) counts for the target it carries to (`ProductionSystem.TakeCount`): 5 for a storage, which is one of the count's candidates,
 else the machine's input room or the town's count when more, so a player's miner carries 5 ore per trip to a storage, not a full load, and a
 farmer 5 crops (#2085; each pass moves one unit, `FUN_14074ab30` splitting it off a stack, **Verified** by decompile). Meitou's "Haulers
-carry full loads" (Advanced settings, `World.FullHaulLoads`, on; Faithful off) takes as many as the storage has room for instead, at least 5
-(`ProductionSystem.StorageLoad`, #2099). A
+carry full loads" (Advanced settings, `World.FullHaulLoads`, on; Faithful off) takes as many as the storage has room for instead
+(`ProductionSystem.StorageLoad`, #2099), a loose stack included, beside the loads others are already bringing it (`HaulClaims`, read off their trips
+and inventories, so nothing is saved and a trip that ends frees its room); at a machine target, no more than the reachable targets together have
+room for (`RoomWithin`). So no worker is left holding units that did not fit. A
 fetch that takes nothing asks a
 replan (the failed flag `+0x26d`, handler `FUN_14050d080`); a walk that ended short also ignores the source for 20 s. The player's hauling fetch (`NearestSource`) walks the
 finder's inputs in list order for a "Hauling to" job (an operator's only the empty ones), takes storages before producers and skips the machine's own record; a producer counts with any of the item in its output, the one the fetcher operates too. Power share: a town machine that draws power works at a share of 1 (its draw is the frame's pseudo consumer, `NpcDraws`); only a layout's battery bank is a member of the frame. A resident staying home at a workstation of its house (221) operates that layout object's machine as a worker of 190 does (`HomePretenders`, [town goals](ai-tasks.md#town-goals)).
@@ -1853,6 +1863,9 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   Not at another faction's machine whose goods the Loot window would mark as stolen (`TheftMark`: one in a house somebody lives in): there the
   operator stands idle as in the game, since his take is no crime and the switch would empty the house for free (engine choice). A town's
   outdoor mine marks nothing, so the switch holds there.
+  With the switch on, an operator with a 124 job, within the finder's range of the machine, for a storage or machine that takes the item but is
+  full leaves the output where it is, at a crafting bench too, and its list passes on (`ProductionSystem.WaitsForStorage`,
+  [optional fixes](../optional-fixes.md#workers-fill-up-while-their-storage-is-full)).
 - **Fuel generators**: automatic with `consumes` (Small Generator, Generator II: Fuel 10, rate 100), so 152 Auto-Haul, with Shift 152 plus 124
   (Generator class slot 131, [ui-input](ui-input.md#building-picking-and-selection)). Meitou: `MachineData.IsFuelGenerator` makes them `Operable`
   and `IsHauledAutomatic`; wind generators and batteries get no verb. A generator has no output, so 152's finder finds nothing there (**Verified**,
@@ -1880,7 +1893,12 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   **Engine**: another human faction's storage marked for [public use](../simulation.md#public-use) is a candidate of the player's finders (the
   operator's output and fetch, 242 and its kept trip, a builder making room, a 124 job's machine source) only as the active job's `PermaJob.HaulReach`
   (or, when unset or outside a list job, the faction's Haul to storage) takes it (`PlayerRoster.StoreReachOf`).
-- **Observed** (the original 1.0.68, no mods, 2026-11-23): an operator's job 87 at an empty machine fetches nothing. A Copper Alloy Bench with
+- **Observed** (the original 1.0.65, live, no mods; 2 runs): an operator with a job 87 and no backpack at an empty Grog Machine, water in a Water
+  Tank and Wheatstraw in its storage outside the house: he fetched 2 Water, put them in, fetched 2 Wheatstraw, put them in and worked. With the
+  house door locked he stayed Aimless. Given one Water by hand he put it in, also a second one while the machine held one, and also with no
+  Wheatstraw anywhere, then stood Aimless. Meitou: a carried item an input has room for counts as supplied (`ProductionSystem.Unsupplied`,
+  `CarriesFill`): 2 Water leave no room for Wheatstraw, and a job blocked for that put the water back, trip after trip (#4436).
+- **Observed** (the original 1.0.68, no mods, 2026-11-23): at a bench an operator's job 87 fetched nothing. A Copper Alloy Bench with
   its Copper input emptied by hand and a General Storage Chest in the same room holding Iron Plates (listed first) and 11 Copper: the operator,
   with jobs on and nothing else to do, stayed Aimless beside the bench for two game hours and never went to the chest.
 - **Sources of 124** (**Verified**, decompile): 124 needs state 67 at its storage, which row 94 Try filling machine achieves (its list A), so the
@@ -1913,8 +1931,8 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   ([no room](#material-delivery), the original's plan failing) runs anyway with its squad's Ditch items on and a storage the 242 finder finds
   within 1200 (`ProductionSystem.CanMakeRoom`, `MakeRoomRange`, the loose-item reach): it ditches as a step of that job
   (`ProductionSystem.MakeRoom`), then fetches. Off, as the original: the job is passed over until something makes room.
-- Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling". As the original's operator fetches nothing, no
-  124 job of its own takes such a fetch over there; with Auto haul the same test leaves out an item the character's running operate work takes
+- Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling". With Auto haul the same test
+  of a 124 job leaves out an item the character's running operate work takes
   while an input of that machine has room for it (`ProductionSystem.ForMachine`, engine choice, #3428): a hauling job higher in the list than
   the machine's put each fetch straight back into the storage, and the machine never got any.
 

@@ -24,7 +24,10 @@ Half resolution;96 samples (integrated64), step<=500, transmission early-out<1%,
 cap500000. Shallow rays only integrate first48000/32000 units. Beer-Lambert extinction,
 four key-light samples, forward/back lobes and approximate multiple scattering. Sun/planet key
 and sky ambient feed HDR; source ceiling8, haze scale65000. Premultiplied colour/opacity composites
-over atmosphere/stars/planets before weather fog, with geometry drawn over the sky.
+over atmosphere/stars/planets before weather fog on sky pixels, and a depth-tested pass (`PostProcessShaders.CloudComposite`,
+both Vulkan and Metal, run before light shafts and placed fog volumes) composites the in-front optical fraction of the slab over
+opaque geometry that pierces or rises above it (such as `Ashland_Skylink.mesh`, which reaches world Y ~81,640 above the 12,000..19,000
+slab) using the same `atmoCloudHorizon` + `atmoSkyVolume` transform so cloud pixels match adjacent sky without a seam.
 
 ## Temporal, fog and shadows
 
@@ -62,7 +65,8 @@ with it): without it the shadow map was mirrored in z about the eye, and the his
 
 ## Limits and verification
 
-Free camera inside/above slab does not occlude foreground geometry with clouds. Short shallow
+Over-geometry cloud compositing (`PostProcessShaders.CloudComposite`) splits the resolved slab opacity by the depth fraction along
+`[tEnter, tExit]` rather than re-marching per pixel depth. Short shallow
 march interval can omit distant clouds. Fog/haze/overcast tuning is Meitou appearance, not proven
 original parity. Test horizon, sunset/night, rainy colour, clock/region cuts, reflection and
 above-cloud views; compare temporal baseline noise. [Weather](formats/weather.md), [bench](bench.md).

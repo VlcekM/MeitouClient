@@ -465,6 +465,12 @@ internal sealed class ZoneGeometry
     public List<(int First, int Last)> Floor0Ranges { get; } = [];
 
     /// <summary>
+    /// The triangle ranges of what the original's ground seed ray meets besides the terrain (FUN_1403d8ac0, mask 0x84244): floor-0 building parts
+    /// (group 9) and furniture on floor 0 (19), foliage collision (6 and 14) and map features (14).
+    /// </summary>
+    public List<(int First, int Last)> GroundCoverRanges { get; } = [];
+
+    /// <summary>
     /// Hash of the zone's buildings (placement, rotation, record), the cache key of the built mesh (<see cref="ZoneGeometryGatherer.BuildingHash"/>);
     /// 0 for an interior mesh.
     /// </summary>

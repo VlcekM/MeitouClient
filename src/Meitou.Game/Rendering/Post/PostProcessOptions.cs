@@ -323,19 +323,69 @@ public sealed class PostOptions
     public float ToneMix = 0.75f;
 
     /// <summary>
+    /// Default shadow toe strength for <see cref="ToneMapOperator.Custom"/> (0 linear shadows, 1 deep filmic toe).
+    /// </summary>
+    public const float DefaultToneToe = 0.35f;
+
+    /// <summary>
+    /// Default midtone slope/gain for <see cref="ToneMapOperator.Custom"/> (0.5..2.0).
+    /// </summary>
+    public const float DefaultToneSlope = 1.15f;
+
+    /// <summary>
+    /// Default highlight shoulder softness for <see cref="ToneMapOperator.Custom"/> (0 crisp knee, 1 soft filmic roll-off).
+    /// </summary>
+    public const float DefaultToneShoulder = 0.55f;
+
+    /// <summary>
+    /// Shadow toe strength of <see cref="ToneMapOperator.Custom"/> (0..1; higher deepens dark tones).
+    /// </summary>
+    public float ToneToe = DefaultToneToe;
+
+    /// <summary>
+    /// Midtone slope/gain of <see cref="ToneMapOperator.Custom"/> (0.5..2.0).
+    /// </summary>
+    public float ToneSlope = DefaultToneSlope;
+
+    /// <summary>
+    /// Highlight shoulder softness of <see cref="ToneMapOperator.Custom"/> (0..1; higher rolls off bright highlights sooner).
+    /// </summary>
+    public float ToneShoulder = DefaultToneShoulder;
+
+    /// <summary>
     /// Our saturation / contrast grade after the tone map, on in Meitou (the <c>tonemap</c> switch; the game has no grading); 1 / 1 change nothing.
     /// </summary>
     public bool Grade = true;
 
     /// <summary>
-    /// The grade's saturation (see <see cref="Grade"/>).
+    /// The grade's default saturation (see <see cref="Grade"/>).
     /// </summary>
     public const float Saturation = 1.06f;
 
     /// <summary>
-    /// The grade's contrast (see <see cref="Grade"/>).
+    /// The grade's default contrast (see <see cref="Grade"/>).
     /// </summary>
     public const float Contrast = 1.05f;
+
+    /// <summary>
+    /// Colour grading saturation multiplier (0 monochrome, 1 unchanged, up to 2; default <see cref="Saturation"/>).
+    /// </summary>
+    public float GradeSaturation = Saturation;
+
+    /// <summary>
+    /// Colour grading contrast exponent about mid-grey (0.5 flat, 1 unchanged, up to 2; default <see cref="Contrast"/>).
+    /// </summary>
+    public float GradeContrast = Contrast;
+
+    /// <summary>
+    /// Colour grading shadow curve adjustment (-0.5 deeper shadows, 0 unchanged, +0.5 lifted shadows).
+    /// </summary>
+    public float GradeShadows;
+
+    /// <summary>
+    /// Colour grading highlight curve adjustment (-0.5 compressed highlights, 0 unchanged, +0.5 boosted highlights).
+    /// </summary>
+    public float GradeHighlights;
 
     /// <summary>
     /// The Meitou <c>nightgrade</c> switch (docs/render-post.md "Night grading"); Faithful is the game's: no grading.
@@ -805,7 +855,14 @@ public sealed class PostOptions
         AdaptiveExposureStrength = other.AdaptiveExposureStrength;
         ToneMap = other.ToneMap;
         ToneMix = other.ToneMix;
+        ToneToe = other.ToneToe;
+        ToneSlope = other.ToneSlope;
+        ToneShoulder = other.ToneShoulder;
         Grade = other.Grade;
+        GradeSaturation = other.GradeSaturation;
+        GradeContrast = other.GradeContrast;
+        GradeShadows = other.GradeShadows;
+        GradeHighlights = other.GradeHighlights;
         HeatHazeStrength = other.HeatHazeStrength;
         NightGradeStrength = other.NightGradeStrength;
         BloomStrength = other.BloomStrength;
@@ -933,8 +990,15 @@ public sealed class PostOptions
                 : "on";
         string shafts = LightShafts ? $"{ShaftStrength:0.##} ({ShaftCells}x{ShaftSlices}x{ShaftSamples})" : "off";
         string tonemap = ToneMapUsed.ToString().ToLowerInvariant();
-        string mix = ToneMapUsed == ToneMapOperator.Hybrid ? $" {ToneMix:0.##}" : "";
-        string grade = GradeUsed ? $"saturation {Saturation:0.##} contrast {Contrast:0.##}" : "off";
+        string mix = ToneMapUsed switch
+        {
+            ToneMapOperator.Hybrid => $" {ToneMix:0.##}",
+            ToneMapOperator.Custom => $" ({ToneToe:0.##}/{ToneSlope:0.##}/{ToneShoulder:0.##})",
+            _ => "",
+        };
+        string grade = GradeUsed
+            ? string.Create(CultureInfo.InvariantCulture, $"sat={GradeSaturation:0.##}/con={GradeContrast:0.##}")
+            : "off";
         string nightGrade = NightGradeAmount > 0 ? NightGradeAmount.ToString("0.##", CultureInfo.InvariantCulture) : "off";
         string bloom = BloomAmount > 0 ? BloomAmount.ToString("0.###", CultureInfo.InvariantCulture) : "off";
         string focus = DepthOfField ? "f/" + DofAperture.ToString("0.##", CultureInfo.InvariantCulture) : "off";
@@ -994,4 +1058,10 @@ public enum ToneMapOperator
     /// Sobotka's AgX at KenshiNative's exposure (<see cref="PostProcessShaders.AgX"/>): bright colours turn towards white as film does, a paler sky.
     /// </summary>
     AgX,
+
+    /// <summary>
+    /// User-tunable monotonic filmic curve parameterized by <see cref="PostOptions.ToneToe"/>, <see cref="PostOptions.ToneSlope"/> and
+    /// <see cref="PostOptions.ToneShoulder"/>.
+    /// </summary>
+    Custom,
 }

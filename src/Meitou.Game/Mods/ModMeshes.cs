@@ -234,7 +234,7 @@ sealed class ModMeshHost
             _transforms.Add(Turned(made.Meshes[i].Transform, made.Joints[i], pose, rotors, made.Site?[i], transform) * transform);
 
         Show(key, made, 0, carrier);
-        if (site is not null && made.Lights.Length > 0) Light(host, made, site, transform);
+        if (site is not null && made.Lights.Length > 0) Light(host, made, site, pose, rotors, transform);
         return true;
     }
 
@@ -251,11 +251,12 @@ sealed class ModMeshHost
     }
 
     /// <summary>
-    /// The lamps of a building drawn as the site <paramref name="site"/> at <paramref name="transform"/>: each where it is drawn, at the power
+    /// The lamps of a building drawn as the site <paramref name="site"/> at <paramref name="transform"/>: each where it is drawn, turned with the
+    /// part that holds it as the meshes are (<see cref="Turned"/>, by <paramref name="pose"/> and <paramref name="rotors"/>), at the power
     /// the site's machine gives its lamps (<see cref="Game.Host.WorldSync.BuildingSync.LampPower"/>; dark without), by the night rule a
     /// building's lights outdoors have.
     /// </summary>
-    void Light(Game.GameHost host, Made made, string site, in Matrix4x4 transform)
+    void Light(Game.GameHost host, Made made, string site, TurretPose? pose, RotatingParts? rotors, in Matrix4x4 transform)
     {
         float power = 1;
         foreach (var m in host.Session.CurrentSnapshot.Machines)
@@ -271,10 +272,9 @@ sealed class ModMeshHost
         foreach (var placed in made.Lights)
         {
             var lamp = WorldLights.FromPlaced(placed, interior: false);
-            _lamps.Add(lamp with
+            var turn = Turned(Matrix4x4.Identity, placed.Joints, pose, rotors, made.Site?.FirstOrDefault(), transform);
+            _lamps.Add(lamp.Turned(turn * transform) with
             {
-                Position = Vector3.Transform(lamp.Position, transform),
-                Direction = Vector3.Normalize(Vector3.TransformNormal(lamp.Direction, transform)),
                 Intensity = lamp.Intensity * power,
                 PlacementId = site,
             });
@@ -412,10 +412,7 @@ sealed class ModMeshHost
             float angle = joints[k].Rotor is null ? pose?.AngleOf(joints[k].PartId) ?? 0
                 : rotors is not null && site is not null ? rotors.Turn(site, joints[k], carried)
                 : 0;
-            if (angle == 0) continue;
-
-            var pivot = joints[k].Pivot;
-            m *= Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(joints[k].Axis, angle) * Matrix4x4.CreateTranslation(pivot);
+            if (angle != 0) m *= joints[k].TurnBy(angle);
         }
 
         return m;

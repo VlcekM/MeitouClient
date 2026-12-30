@@ -7,6 +7,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Crime;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -1313,27 +1314,32 @@ public sealed partial class FixtureRegistry
         int dummy = 0;
         foreach (var piece in b.Furniture)
         {
-            if (piece.Kind != HomeSpotKind.Training || piece.Record is not { } dummyRecord) continue;
+            if (piece.Kind != HomeSpotKind.Training || piece.Record is null) continue;
             if (!layoutObjects && piece.Piece is not null)
             {
                 dummy++;
                 continue;
             }
 
-            list.Add(new Fixture
-            {
-                Id = DummyId(b.Key, dummy++),
-                Building = b.Key,
-                Kind = FixtureKind.Training,
-                Site = site,
-                Owner = owner,
-                Position = piece.Position,
-                Yaw = piece.Yaw,
-                RecordId = dummyRecord,
-                HostRecordId = b.BuildingId,
-            });
+            list.Add(DummyOf(b.Key, dummy++, piece, site, owner, host: b.BuildingId));
         }
     }
+
+    /// <summary>
+    /// The fixture of the <paramref name="index"/>th training dummy of <paramref name="building"/>, a building of record <paramref name="host"/>.
+    /// </summary>
+    static Fixture DummyOf(string building, int index, HomeSpot dummy, int site, int owner, string host) => new()
+    {
+        Id = DummyId(building, index),
+        Building = building,
+        Kind = FixtureKind.Training,
+        Site = site,
+        Owner = owner,
+        Position = dummy.Position,
+        Yaw = dummy.Yaw,
+        RecordId = dummy.Record!,
+        HostRecordId = host,
+    };
 
     /// <summary>
     /// Indexes the building's fixtures and drops the lists derived from them (<see cref="DropDerivedLists"/>).
@@ -1532,7 +1538,8 @@ public sealed partial class FixtureRegistry
     static FixtureFloor? FloorOf(Construction.BuildSite site) => site.Parent is { } parent ? new FixtureFloor(parent, site.Floor) : null;
 
     /// <summary>
-    /// Registers a camp building's cage, lock or bed (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit camp's bedroll, #362),
+    /// Registers a camp building's cage, lock, bed, training dummy or seat (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit
+    /// camp's bedroll, #362),
     /// owned by the camp's faction: a nest's is marked (<see cref="Fixture.Nest"/>) and has its <paramref name="wild"/> site, a town's has the town's
     /// <paramref name="site"/>. Then binds the held characters whose <see cref="CharacterCold.InWhat"/> names it. A piece with none is left out.
     /// </summary>
@@ -1553,14 +1560,17 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Registers the cage, lock and bed of one camp building; it binds nobody.
+    /// Registers the cage, lock, bed, training dummy or seat of one camp building; it binds nobody.
     /// </summary>
     void RegisterCampPiece(World world, PopulationData data, NestPiece piece, int owner, int site, int wild)
     {
         if (_byBuilding.ContainsKey(piece.Id) || data.Db.Find(piece.Record) is not { } record) return;
         var kind = Lockable(data.Db, record);
         var bed = BedDataOf(data.Db, record);
-        if (kind is null && bed is null) return;
+        var furniture = TownBuildings.FurnitureSpot(data.Db, record, piece.Position, TownBuildings.YawOf(piece.Rotation));
+        bool seat = furniture is { } sat && IsRegisterableSeat(sat);
+        bool dummy = furniture is { Kind: HomeSpotKind.Training };
+        if (kind is null && bed is null && !seat && !dummy) return;
         var list = new List<Fixture>();
         if (kind is { } k)
         {
@@ -1571,6 +1581,8 @@ public sealed partial class FixtureRegistry
         }
 
         if (bed is { } b) list.Add(BedOf(data.Db, piece.Id, record, site, owner, piece.Position, piece.Rotation, b, floor: null));
+        if (dummy) list.Add(DummyOf(piece.Id, 0, furniture!.Value, site, owner, host: record.StringId));
+        if (seat) RegisterSeat(piece.Id, 0, furniture!.Value, site, owner);
         foreach (var f in list)
         {
             f.Nest = site < 0;
@@ -1903,10 +1915,12 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on a floor within
-    /// <see cref="WorkHeight"/> of the container in its room (the original walks to <c>getPositionMarker</c>, docs/game/buildings-production.md
-    /// "Work distance"), else its position; null for no container. Never walk to a container's position: it lies in the container's collision, its
-    /// floor point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
+    /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on the container's own floor
+    /// (<see cref="Perception.SightMap.OnFloorOf"/>) in its room, also for one stacked on other furniture, else that floor beside the furniture that
+    /// covers the nodes; for one without use nodes, that floor beside its position (#4416); failing those, a node on any floor within
+    /// <see cref="WorkHeight"/> of it there, else its position; null for no container. The original walks to <c>getPositionMarker</c>
+    /// (docs/game/buildings-production.md "Work distance"). Never walk to a container's position: it lies in the container's collision, its floor
+    /// point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
     /// </summary>
     internal static Vector3? WalkSpot(World world, GameDatabase db, string id, Vector3 from)
     {
@@ -1915,7 +1929,64 @@ public sealed partial class FixtureRegistry
         Vector3? Stand(Vector3 node) =>
             world.Walkability.FloorNear(node.X, node.Z, box.Position.Y, WorkHeight) is { } floor && InStoreRoom(world, box, floor) ? floor : null;
 
-        return NodeNear(db, box, from, Stand) ?? box.Position;
+        // On top of a tall chest the box can be nearer the level above than its own floor.
+        const float stacked = ContainerAccess.StackedHeight;
+        Vector3? OnItsFloor(Vector2 at)
+        {
+            var floor = world.Walkability.FloorNear(at.X, at.Y, box.Position.Y, WorkHeight);
+            if (floor is not { } level || !world.Sight.OnFloorOf(world, box, level))
+                floor = world.Walkability.FloorNear(at.X, at.Y, box.Position.Y - stacked / 2, stacked / 2);
+
+            return floor is { } f && ContainerAccess.SameFloor(world, box, f) && world.Sight.OnFloorOf(world, box, f) && InStoreRoom(world, box, f)
+                ? f
+                : null;
+        }
+
+        // The furniture under it can cover every spot: the first floor going outward, a step at a time (engine choice), from which the container is
+        // still in use range.
+        float reach = MathF.Min(StillReachFactor * MathF.Max(box.UseRange, ContainerAccess.ContainerReach), ContainerAccess.TradingRange);
+        var origin = new Vector2(box.Position.X, box.Position.Z);
+        Vector3? Outward(Vector2 at, Vector2 way)
+        {
+            for (float step = 5; step < reach; step += 5)
+            {
+                if (OnItsFloor(at + way * step) is not { } floor) continue;
+
+                var stand = new Vector2(floor.X, floor.Z);
+                if (Vector2.Distance(stand, at) < reach && Vector2.Distance(stand, origin) <= ContainerAccess.TradingRange) return floor;
+            }
+
+            return null;
+        }
+
+        Vector3? Beside(Vector3 node)
+        {
+            var way = new Vector2(node.X, node.Z) - origin;
+            return way.Length() < 1 ? null : Outward(new(node.X, node.Z), Vector2.Normalize(way));
+        }
+
+        // Without a use node its reach is measured from its position: of the floors found in eight directions (engine choice), the one nearest the
+        // walker.
+        Vector3? Around()
+        {
+            if (db.Find(box.RecordId) is { } record && UseNodes(db, record) is not null) return null;
+
+            Vector3? best = null;
+            for (int i = 0; i < 8; i++)
+            {
+                var way = new Vector2(StrictMathF.Cos(i * MathF.PI / 4), StrictMathF.Sin(i * MathF.PI / 4));
+                if (Outward(origin, way) is { } floor
+                    && (best is not { } b || Vector3.DistanceSquared(floor, from) < Vector3.DistanceSquared(b, from)))
+                {
+                    best = floor;
+                }
+            }
+
+            return best;
+        }
+
+        return NodeNear(db, box, from, node => OnItsFloor(new(node.X, node.Z))) ?? NodeNear(db, box, from, Beside) ?? NodeNear(db, box, from, Stand)
+                ?? Around() ?? box.Position;
     }
 
     /// <summary>
@@ -2134,7 +2205,8 @@ public sealed partial class FixtureRegistry
     /// prisoner suspended with its offline player (<see cref="CharacterTable.Suspend"/>) takes its cage too, as it keeps one it was already bound to
     /// (<see cref="Holds"/>); a suspended sleeper takes its bed when its player is back (<see cref="BindReturned"/>, <paramref name="returned"/>), if
     /// it is still free: whoever lay down in it meanwhile stays. A nest's prisoners take the cages they stand at first (<see cref="BindByPlace"/>);
-    /// whoever its standing nest then has no cage or bed for goes free, unless more of its pieces may still come (<paramref name="wholeCamp"/>).
+    /// whoever its standing nest then has no cage or bed for goes free, unless more of its pieces may still come (<paramref name="wholeCamp"/>), and
+    /// so does the prisoner of a nest that moved away (<see cref="Population.PopulationSystem.CampGone"/>).
     /// </summary>
     internal void Bind(World world, bool returned = false, bool wholeCamp = true)
     {
@@ -2142,6 +2214,7 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         var next = table.Next;
         List<(int Slot, Fixture Bed)>? boundBeds = null;
+        var population = world.SystemOf<PopulationSystem>();
         foreach (int s in table.AnyBitSlots(ColdColumn.Held, 0xFF))
         {
             if (table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c
@@ -2159,8 +2232,10 @@ public sealed partial class FixtureRegistry
             if (f is null || (returned || nest ? !IsFree(table, f) : !Claims(world, f, id, c)))
             {
                 // Its nest stands and has no cage or bed for it: it goes free (engine choice). Held by nothing it stood at the old spot for good,
-                // where nobody could reach it, and the cage there counted as empty and took another (#3970).
-                if (nest && wholeCamp) ReleaseHeld(world, id);
+                // where nobody could reach it, and the cage there counted as empty and took another (#3970). The same when a server's nest moved
+                // while it was out of the world: no cage is left where it stands (#4554).
+                if (nest && wholeCamp || f is null && c.InSomething == HeldState.Imprisoned && population?.CampGone(world, what) == true)
+                    ReleaseHeld(world, id);
                 continue;
             }
 
@@ -3838,7 +3913,7 @@ public sealed partial class FixtureRegistry
     /// <c>Task_GetOutOfBed</c> (<c>FUN_140345760</c> start, <c>FUN_140348480</c> update, <b>Verified</b>): a bed whose clip is
     /// <see cref="GoToBedClip"/> keeps the sleeper while the clip plays backwards (<see cref="CharacterCold.LeavingBed"/>, the animation system sets
     /// <see cref="CharacterCold.BedExitDone"/> under a tenth of the clip), then it leaves; any other bed (every base one: <c>sleepinbed</c>) is left
-    /// at once (<see cref="LeaveBed"/>). True once the character is out.
+    /// at once (<see cref="LeaveBed"/>), as any is by an animal, which has no such clip (engine choice). True once the character is out.
     /// </summary>
     public bool GetOutOfBed(World world, CharacterId sleeper)
     {
@@ -3846,7 +3921,7 @@ public sealed partial class FixtureRegistry
         if (!table.TryResolveNext(sleeper, out int s) || table.Cold(s) is not { InSomething: HeldState.Bed } c)
             return true;
 
-        bool backwards = c.InWhat is { } id && Find(id) is { } bed && bed.Bed.Clip == GoToBedClip;
+        bool backwards = c.InWhat is { } id && Find(id) is { } bed && bed.Bed.Clip == GoToBedClip && !Factions.SquadRegistry.IsAnimal(c);
         if (!backwards || c.BedExitDone) return LeaveBed(world, sleeper);
         c.LeavingBed = true;
         return false;

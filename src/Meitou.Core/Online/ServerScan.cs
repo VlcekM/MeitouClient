@@ -95,9 +95,9 @@ public sealed record ScannedServer(ServerEntry Entry, ServerInfo Info, int PingM
     public static readonly string OfficialTooltip = Loc.Mark("This is the official Meitou Community Server");
 
     /// <summary>
-    /// Only the directory verifies this DNS name against the announcing IPv4. A server's own UDP answer cannot grant the shield.
+    /// Whether the shield is shown (<see cref="ServerEntry.IsOfficial"/>).
     /// </summary>
-    public bool IsOfficial => Entry.PublicHost == "play.cmp.martinvlcek.sk" && Entry.Port == 27015;
+    public bool IsOfficial => Entry.IsOfficial;
 
     /// <summary>
     /// The name and advertised DNS address as shown in both browsers.
@@ -248,11 +248,13 @@ public sealed class ServerScan(HttpClient http)
         try
         {
             var entries = await FetchDirectory(run.Token).ConfigureAwait(false);
-            Publish(run, [.. entries.Select(entry => new ScannedServer(entry, entry.Info, ScannedServer.NotAsked))]);
+            var gateways = new ServerGateways(entries, AnswerWait, Questions);
+            var earlier = Servers;
+            Publish(run, [.. entries.Select(entry => new ScannedServer(gateways.Recall(entry, earlier), entry.Info, ScannedServer.NotAsked))]);
 
             var options = new ParallelOptions { MaxDegreeOfParallelism = AskedAtOnce, CancellationToken = run.Token };
-            await Parallel.ForEachAsync(Enumerable.Range(0, entries.Count), options, (index, cancel) => Ask(run, entries[index], index, cancel))
-                .ConfigureAwait(false);
+            await Parallel.ForEachAsync(Enumerable.Range(0, entries.Count), options,
+                (index, cancel) => Ask(run, entries[index], index, gateways, cancel)).ConfigureAwait(false);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || (e is TaskCanceledException && !run.IsCancellationRequested))
         {
@@ -280,12 +282,35 @@ public sealed class ServerScan(HttpClient http)
     }
 
     /// <summary>
-    /// Asks the server of <paramref name="entry"/> what it is and puts its answer, or that none came, at <paramref name="index"/>.
+    /// Asks the server of <paramref name="entry"/> what it is and puts its answer, or that none came, at <paramref name="index"/>. The
+    /// address the directory verified and the gateway its name leads to from here are asked side by side; a gateway that answers is the way in.
     /// </summary>
-    async ValueTask Ask(CancellationTokenSource run, ServerEntry entry, int index, CancellationToken cancel)
+    async ValueTask Ask(CancellationTokenSource run, ServerEntry entry, int index, ServerGateways gateways, CancellationToken cancel)
     {
         var address = new IPEndPoint(IPAddress.Parse(entry.Host), entry.Port);
-        var answer = await ServerPing.AskAsync(address, AnswerWait, Questions, cancel).ConfigureAwait(false);
+        using var directCancel = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var direct = ServerPing.AskAsync(address, AnswerWait, Questions, directCancel.Token);
+        var gateway = await gateways.AskAsync(entry, cancel).ConfigureAwait(false);
+
+        ServerAnswer? answer;
+        if (gateway is { } found)
+        {
+            await directCancel.CancelAsync().ConfigureAwait(false);
+            answer = found.Answer;
+            try
+            {
+                await direct.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+            {
+            }
+        }
+        else
+        {
+            answer = await direct.ConfigureAwait(false);
+        }
+
+        entry = entry with { Gateway = gateway?.Host };
         var server = answer is null
             ? new ScannedServer(entry, entry.Info, ScannedServer.NoAnswer)
             : new ScannedServer(entry, answer.Info, answer.PingMs);

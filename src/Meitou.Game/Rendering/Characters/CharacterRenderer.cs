@@ -445,12 +445,16 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         !Deferred(c) && (LoadingFocus is not null || _portraitKeys.Contains(c.Key) || WantsAsset(c, eye, reach));
 
     /// <summary>
-    /// Current appearances still being prepared/uploaded, or textures still being loaded. Failed assets count as finished. Only looks an update
-    /// builds (<see cref="BuildsLook"/>) count: one out of the eye's reach on the title, never built, held its screen up for good.
+    /// Current appearances still being prepared/uploaded (<see cref="LooksPending"/>), or textures still being loaded.
     /// </summary>
-    public bool ContentPending => Draws.Items.Any(c => !_assets.ContainsKey(c.Appearance) && BuildsLook(c, _buildEye, _buildReach))
-        || Draws.Distant.Any(c => !_assets.ContainsKey(c.Appearance) && BuildsLook(c, _buildEye, _buildReach))
-        || _content.Textures.AwaitedCount > 0 || _content.Textures.UnresidentUsedCount > 0;
+    public bool ContentPending => LooksPending || _content.Textures.AwaitedCount > 0 || _content.Textures.UnresidentUsedCount > 0;
+
+    /// <summary>
+    /// Current appearances still being prepared/uploaded. Failed assets count as finished. Only looks an update builds (<see cref="BuildsLook"/>)
+    /// count: one out of the eye's reach on the title, never built, held its screen up for good.
+    /// </summary>
+    public bool LooksPending => Draws.Items.Any(c => !_assets.ContainsKey(c.Appearance) && BuildsLook(c, _buildEye, _buildReach))
+        || Draws.Distant.Any(c => !_assets.ContainsKey(c.Appearance) && BuildsLook(c, _buildEye, _buildReach));
 
     /// <summary>
     /// Whether the last draw list holds a character under <paramref name="key"/> (its own instance, not a hidden one listed beside it). With
@@ -2885,7 +2889,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (has[CharacterShaders.SlotEmissive]) r.VestCount |= CharacterShaders.HasEmissiveMapBit;
 
         bool swizzled = (r.Flags & CharacterShaders.NormalSwizzled) != 0;
-        if (m.OpenGlNormals || (m.LegacyMewaNormals && !swizzled)) r.VestCount |= CharacterShaders.PbrOpenGlNormalsBit;
+        bool body = m.Shading == CharacterShaders.ShadeBody;
+        if (m.Pbr.ShouldFlipNormalGreen(bodyOrHead: body, swizzled: swizzled))
+            r.VestCount |= CharacterShaders.PbrFlipNormalGreenBit;
     }
 
     /// <summary>
@@ -2894,16 +2900,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     static void WriteBody(PartMaterial m, ReadOnlySpan<bool> has, bool colouriseAll, ref CharacterMaterialRecord r)
     {
-        var head = m.HeadPbrChannels ?? m.PbrChannels;
+        var head = m.HeadPbr ?? m.Pbr;
         bool swizzled = !head.IsPbr || m.Tex[CharacterShaders.SlotHeadNormal] is { Swizzled: true };
-        bool greenUp = m.HeadPbrChannels is null ? m.OpenGlNormals : m.HeadOpenGlNormals;
-        bool legacy = m.HeadPbrChannels is null ? m.LegacyMewaNormals : m.HeadLegacyMewaNormals;
-        float emissive = m.HeadPbrChannels is null ? m.EmissiveMult : m.HeadEmissiveMult;
 
-        r.AlphaChannel.Y = head.Packed;
-        r.AlphaThreshold = PbrMaterialMode.PackEmissiveMult7(emissive) * 0.125f;
+        r.AlphaChannel.Y = head.Channels.Packed;
+        r.AlphaThreshold = PbrMaterialMode.PackEmissiveMult7(head.EmissiveMult) * 0.125f;
         if (swizzled) r.VestCount |= CharacterShaders.HeadSwizzledBit;
-        if (greenUp || (legacy && !swizzled)) r.VestCount |= CharacterShaders.HeadOpenGlNormalsBit;
+        if (head.ShouldFlipNormalGreen(bodyOrHead: true, swizzled: swizzled))
+            r.VestCount |= CharacterShaders.HeadFlipNormalGreenBit;
         if (has[CharacterShaders.SlotHeadOrm]) r.VestCount |= CharacterShaders.HasHeadOrmBit;
         if (has[CharacterShaders.SlotHeadEmissive]) r.VestCount |= CharacterShaders.HasHeadEmissiveBit;
 
@@ -2914,7 +2918,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             r.VestCount |= CharacterShaders.HasOrmBit;
         }
 
-        if (head.HasWildcard && m.Tex[CharacterShaders.SlotHeadOrm] is null && has[CharacterShaders.SlotHeadMask])
+        if (head.Channels.HasWildcard && m.Tex[CharacterShaders.SlotHeadOrm] is null && has[CharacterShaders.SlotHeadMask])
         {
             r.Tex[CharacterShaders.SlotHeadOrm] = r.Tex[CharacterShaders.SlotHeadMask];
             r.VestCount |= CharacterShaders.HasHeadOrmBit;

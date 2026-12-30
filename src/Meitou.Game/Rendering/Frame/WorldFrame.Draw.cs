@@ -541,6 +541,7 @@ static partial class WorldFrame
         if (f.Gpu.Foliage is not { } foliage) return;
         foliage.LodPixelsPerRadian = f.Render.TerrainPixelScale;   // the generated mesh levels measure their deviation in rendered pixels
         foliage.GroundUnderEye = f.GroundUnderEye;
+        foliage.KeepGrassForSun = f.Gpu.Traced && f.Post.Options.TracedGrass;
         foliage.Update(f.Eye);
     }
 
@@ -1724,6 +1725,35 @@ static partial class WorldFrame
                     placed?.DrawMotion(t, c);
                 };
         }
+        else if (post.Temporal && (gpu.Debris is not null || gpu.Objects is not null))
+        {
+            if (!gpu.MeshMotionHooked)
+            {
+                gpu.MeshMotionHooked = true;
+                post.ObjectMotion = t =>
+                {
+                    gpu.Foliage?.DrawGrassMotion(t);
+                    DrawStandaloneMeshMotion(gpu, t);
+                };
+            }
+            (gpu.MeshMotionRelative, gpu.MeshMotionRelativeUnjittered, gpu.MeshMotionEye) = (relative, relativeUnjittered, f.Eye);
+            gpu.MeshMotionReady = true;
+        }
+    }
+
+    /// <summary>
+    /// Draws debris and moving world-object motion vectors when <see cref="WorldGpu.Characters"/> is absent (e.g. graphics studio,
+    /// <c>--no-population</c> or the world viewer without a crowd).
+    /// </summary>
+    static void DrawStandaloneMeshMotion(WorldGpu gpu, Post.MotionTargets targets)
+    {
+        if (!gpu.MeshMotionReady) return;
+
+        gpu.MeshMotionReady = false;
+        var camera = MotionCamera.Step(gpu.MeshMotionRelative, gpu.MeshMotionRelativeUnjittered, gpu.MeshMotionEye,
+            ref gpu.PreviousMeshMotionRelativeUnjittered, ref gpu.PreviousMeshMotionEye, ref gpu.HavePreviousMeshMotion);
+        gpu.Debris?.DrawMotion(targets, camera);
+        gpu.Objects?.DrawMotion(targets, camera);
     }
 
     /// <summary>
@@ -1807,6 +1837,10 @@ static partial class WorldFrame
         StageClock.Lap(14, "reflections");
         DrawSeeThrough(ref f);
         RecordTextureFeedbackCopy(ref f);
+
+        // Volumetric clouds in front of distant opaque geometry that pierces or rises above the cloud slab (e.g. the Ashlands space elevator),
+        // before light shafts and placed fog volumes.
+        post.RunCloudComposite(gpu.Sky.Clouds.CloudVolume);
 
         if (gpu.Shadow is { Enabled: true })
         {

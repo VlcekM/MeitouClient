@@ -41,8 +41,8 @@ static class ServerConfigFile
         ("--public", false), ("--server-name", true), ("--public-port", true), ("--public-host", true),
         ("--pause-when-empty", false), ("--admin-pause-key", true),
         ("--release-normal-speed", true), ("--slowshift", true), ("--adaptive-send-rate", true),
-        ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", true),
-        ("--adaptive-patrol-spawns", true),
+        ("--send-rate", true), ("--motd", true), ("--discord-url", true), ("--kofi-url", true), ("--freeze-offline", false), ("--no-offline-raids", true),
+        ("--adaptive-patrol-spawns", true), ("--local-patrols", true),
         ("--raid-budget", true), ("--no-offline-break-ins", true), ("--local-raid-spawns", true),
         ("--clan-progression", true), ("--hub-restoration", true), ("--admin-hub-tier", true), ("--chat-titles", true), ("--hub-costs", true),
         ("--raid-scaling", true), ("--no-offline-war", false), ("--offline-cages-open", false),
@@ -53,7 +53,7 @@ static class ServerConfigFile
         ("--nav-prebake-radius", true), ("--nav-zone-budget", true), ("--nav-background-rebuild", true),
         ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--sim-threads", true),
         ("--pin-cores", true), ("--huge-pages", true), ("--vendor-respawn", true),
-        ("--daily-restock", false), ("--per-player-vendor-cats", false),
+        ("--daily-restock", false), ("--per-player-vendor-cats", false), ("--vendor-stock-mult", true),
         ("--daily-npc-wages", false), ("--npc-shopping-allowance", true), ("--npc-consume-purchases", false),
         ("--npc-price-ceiling", true), ("--market-order-expiry", true), ("--hide-unfunded-buy-orders", false),
         ("--suspend-abandoned-shops", false),
@@ -305,7 +305,7 @@ static class ServerConfigFile
         bool onOff = option is "--clan-progression" or "--hub-restoration" or "--admin-hub-tier" or "--chat-titles"
             or "--free-orphaned-slaves" or "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key"
             or "--npc-door-repair" or "--remove-empty-outposts" or "--local-raid-spawns"
-            or "--adaptive-patrol-spawns" or "--no-offline-raids" or "--no-offline-break-ins"
+            or "--adaptive-patrol-spawns" or "--local-patrols" or "--no-offline-raids" or "--no-offline-break-ins"
             or "--nav-background-rebuild";
         if (onOff && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];

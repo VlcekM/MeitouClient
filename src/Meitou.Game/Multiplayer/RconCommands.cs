@@ -51,6 +51,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("revoketitle", "revoketitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "remove a permanent chat badge"),
         ("mute", "mute <player|identity>", "mute a player in chat"),
         ("unmute", "unmute <player|identity>", "unmute a player in chat"),
+        ("grantadmin", "grantadmin <player|identity>", "make a player an admin without the password"),
+        ("revokeadmin", "revokeadmin <player|identity>", "remove a player's admin access"),
         ("unstuck", "unstuck <player|identity> [character|--all] [--release]",
             "relocate a player's selected, named or all living characters to a safe spot (--release also frees imprisoned characters)"),
         ("saves", "saves [--json]", "list available saves on the server"),
@@ -169,6 +171,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "revoketitle" => Award(args, HostRequestKind.RevokeTitle),
             "mute" => ModerateTarget(args, HostRequestKind.Mute, "mute <player|identity>"),
             "unmute" => ModerateTarget(args, HostRequestKind.Unmute, "unmute <player|identity>"),
+            "grantadmin" => ModerateTarget(args, HostRequestKind.GrantAdmin, "grantadmin <player|identity>"),
+            "revokeadmin" => ModerateTarget(args, HostRequestKind.RevokeAdmin, "revokeadmin <player|identity>"),
             "ban" => Ban(args),
             "warn" => Warn(args),
             "unban" => Unban(args),
@@ -282,7 +286,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         foreach (var p in players)
         {
             string state = p.Connected ? $"{p.PingMs}ms" : "away";
-            string flags = (p.IsHost ? " [host]" : "") + (p.Muted ? " [muted]" : "");
+            string flags = (p.IsHost ? " [host]" : p.IsAdmin ? " [admin]" : "") + (p.Muted ? " [muted]" : "");
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"#{p.Seat} {p.Name} ({p.PlayerId}) faction={p.Faction} {state}{flags}"));
         }
 

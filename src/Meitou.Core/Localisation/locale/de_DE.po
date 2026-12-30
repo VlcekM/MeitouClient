@@ -1923,6 +1923,12 @@ msgstr "Wahrzeichenentfernung"
 msgid "Landmark distance (Meitou)"
 msgstr "Wahrzeichenentfernung (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "Skylink aus der Ferne"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "Den Ashland Skylink, das Kabel in den Himmel über den Aschlanden, quer über die Karte anzeigen. Aus: nur in der Nähe, wie im Original."
+
 msgid "Language"
 msgstr "Sprache"
 
@@ -3489,8 +3495,8 @@ msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrec
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Das DLSS-Modell. Standard wählt nach Renderskalierung; L und M ziehen weniger Schlieren als K und kosten mehr."
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
-msgstr "Welches FSR läuft. Auto wählt FSR 4 auf AMD-Grafikkarten, die es ausführen, sonst FSR 3.1."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgstr "Welches FSR läuft. Auto wählt FSR 4 auf AMD-Grafikkarten, die es ausführen, sonst FSR 3.1. Auf integrierter Grafik kann FSR mehr kosten, als es einspart: Dort ist es ohne Kantenglättung und mit niedriger Renderskalierung schneller."
 
 msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "Welches FSR-4.1.2-Netzwerk läuft. Auto überlässt die Wahl der Bibliothek; ein erzwungenes Netzwerk wirkt nur mit der fsr4up-vk-Bibliothek unter Linux."
@@ -4852,8 +4858,8 @@ msgstr "Wenn eine Fraktion einen Überfall sammelt, wird ein Anführer, der gefa
 msgid "Guards stop passing bodies"
 msgstr "Wachen reichen keine Körper mehr weiter"
 
-msgid "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end."
-msgstr "Eine Wache hebt einen bewusstlosen Gefangenen nur auf, wenn ein Käfig für ihn frei ist, und nimmt nie einen von einer Wache ihrer eigenen Fraktion. Das Spiel lässt Wachen Gefangene trotzdem aufheben und greifen, sodass sie in einem vollen Gefängnis denselben Körper endlos herumreichen."
+msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgstr "Bei Festnahmen heben Wachen Gefangene nur auf, wenn ein Käfig frei ist. Sie nehmen sie niemandem aus ihrer eigenen Fraktion ab. So reichen sie bei vollem Gefängnis keine Gefangenen mehr hin und her. Überschneidet sich ein Spieleraußenposten mit ihrer Stadt, können heimkehrende Wachen gesuchte Personen trotzdem einsperren, statt sie endlos auf Patrouille mitzuschleppen."
 
 #. machine-translated
 msgid "Split stacks"
@@ -6243,6 +6249,12 @@ msgstr "Befreite Sklaven bleiben frei"
 msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
 msgstr "Ein Sklave, den du aus einem Käfig befreist, gehorcht seinem Besitzer nicht mehr und gilt als entflohener Sklave, sodass er fliehen kann. Im Spiel gehorcht er weiter, und ein Farmsklave geht sofort zurück in seinen Käfig, der sich hinter ihm verschließt."
 
+msgid "Medics share out patients"
+msgstr "Sanitäter teilen sich die Patienten auf"
+
+msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgstr "Höchstens zwei NPC-Sanitäter versorgen gleichzeitig einen Verwundeten, damit sich nicht alle Wachen um einen Gefangenen drängen. Im Spiel kann ein ganzer Wachtrupp um denselben Käfig knien."
+
 #. machine-translated
 msgid "Sleepers stay in bed"
 msgstr "Schläfer bleiben im Bett"
@@ -6560,6 +6572,12 @@ msgstr "Befreite Gefangene danken immer"
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "Ein Gefangener, den du direkt nach einem Gespräch befreist, dankt dir und schließt sich dir an, wenn er es anbietet. Im Spiel schweigt er, solange sein letzter Satz noch zu sehen ist, und bleibt stehen, wo er befreit wurde."
 
+msgid "Regenerating squads keep survivors"
+msgstr "Regenerierende Trupps behalten Überlebende"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "Hat ein zur Regeneration markierter Stadt- oder Nesttrupp noch lebende Mitglieder, behält er sie und erzeugt nur die fehlenden neu. Im Originalspiel löscht er die Überlebenden und baut den ganzen Trupp aus seiner Vorlage neu auf."
+
 msgid "Steady slave hunger"
 msgstr "Stabiler Sklavenhunger"
 
@@ -6611,8 +6629,8 @@ msgstr "Faithful, wie im Spiel: Ein Arbeiter bringt pro Gang 5 Stück der vollen
 msgid "Workers carry what no storage takes"
 msgstr "Arbeiter tragen, was kein Lager nimmt"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, wie im Spiel: Ein Arbeiter hört an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager ihre Ausbeute nimmt. Meitou: Er trägt die Ausbeute selbst und arbeitet weiter, bis sein Inventar voll ist."
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgstr "Faithful, wie im Spiel: Ein Arbeiter hört an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager ihre Ausbeute nimmt. Meitou: Er trägt die Ausbeute selbst und arbeitet weiter, bis sein Inventar voll ist. Ein Arbeiter mit einem Transportauftrag für ein Lager oder eine Maschine, die die Ausbeute nimmt, lässt sie liegen, solange dort alles voll ist, und geht zu seinem nächsten Auftrag über."
 
 msgid "Stats & Vitals"
 msgstr "Werte & Vitalität"
@@ -7486,6 +7504,9 @@ msgstr "Tage"
 
 msgid "Only the server's host can do this."
 msgstr "Das kann nur der Host des Servers tun."
+
+msgid "This tool works only in singleplayer."
+msgstr "Dieses Werkzeug funktioniert nur im Einzelspieler."
 
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "Clans gibt es nur, solange jeder Spieler eine eigene Fraktion hat."
@@ -9420,6 +9441,12 @@ msgstr "{1} wurde vom Server befreit."
 
 msgid "Pick Up (Admin only)"
 msgstr "Aufheben (nur Admin)"
+
+msgid "Move Here"
+msgstr "Hierher bewegen"
+
+msgid "Teleport (Admin only)"
+msgstr "Teleportieren (nur Admin)"
 
 msgid "Rusted"
 msgstr "Verrostet"
@@ -13238,6 +13265,12 @@ msgstr "{1} nicht verfügbar (siehe Protokoll), {2} wird verwendet"
 
 msgid "{1} ({2})"
 msgstr "{1} ({2})"
+
+msgid "Fogmen share prisoner poles"
+msgstr "Gemeinsame Gefangenenstangen der Nebelschwärmer"
+
+msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgstr "Nebelschwärmer können Gefangenenstangen in jedem Nest ihrer Fraktion nutzen. Sonst tragen sie Gefangene womöglich zwischen Nestern hin und her."
 
 msgid "Hide robot replies from organics"
 msgstr "Roboter-Antworten für Organische ausblenden"
@@ -17094,6 +17127,12 @@ msgstr "Qualität zählen"
 msgid "Man Counter"
 msgstr "Tresen besetzen"
 
+msgid "Outline tint"
+msgstr "Umriss-Färbung"
+
+msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgstr "Färbt die sichtbaren Teile von Figuren, Gebäuden und Gegenständen mit Umriss in der Farbe des Umrisses. Aus lässt nur den Umriss."
+
 msgid "Shop guard radius"
 msgstr "Radius der Ladenwachen"
 
@@ -17105,3 +17144,248 @@ msgstr "Der Launcher muss wegen eines Fehlers beendet werden: {1}"
 
 msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
 msgstr "Windows hat eine Datei des Launchers blockiert, daher muss er beendet werden. Smart App Control hält Programme ohne Signatur auf. Um den Launcher zu benutzen, schalte Smart App Control in der Windows-Sicherheit unter App- und Browsersteuerung aus. Unter manchen Windows-Versionen lässt es sich ohne eine Neuinstallation von Windows nicht wieder einschalten."
+
+msgid "Sun light strength (1 = game)"
+msgstr "Stärke des Sonnenlichts (1 = Spiel)"
+
+msgid "Sun light strength"
+msgstr "Stärke des Sonnenlichts"
+
+msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgstr "Skaliert die Helligkeit des direkten Sonnenlichts auf Gelände, Gebäuden, Charakteren und Wasser."
+
+msgid "Exposure (1 = game)"
+msgstr "Belichtung (1 = Spiel)"
+
+msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgstr "Skaliert die Gesamthelligkeit der Szene vor dem Tonemapping zusätzlich zur automatischen Belichtung."
+
+msgid "Custom curve"
+msgstr "Eigene Kurve"
+
+msgid "custom curve"
+msgstr "Eigene Kurve"
+
+msgid "Custom curve: shadows (toe)"
+msgstr "Eigene Kurve: Schatten (Fußpunkt)"
+
+msgid "Custom curve: shadows"
+msgstr "Eigene Kurve: Schatten"
+
+msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgstr "Verstärkt den Schattenkontrast (Fußpunkt) der eigenen Tonwertkurve."
+
+msgid "Custom curve: midtones (slope)"
+msgstr "Eigene Kurve: Mitteltöne (Steigung)"
+
+msgid "Custom curve: midtones"
+msgstr "Eigene Kurve: Mitteltöne"
+
+msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgstr "Passt Helligkeit und Steigung der Mitteltöne auf der eigenen Tonwertkurve an."
+
+msgid "Custom curve: highlights (shoulder)"
+msgstr "Eigene Kurve: Lichter (Schulter)"
+
+msgid "Custom curve: highlights"
+msgstr "Eigene Kurve: Lichter"
+
+msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgstr "Steuert, wie sanft helle Lichter auf der eigenen Tonwertkurve abrollen (Schulter)."
+
+msgid "Grading: saturation"
+msgstr "Farbkorrektur: Sättigung"
+
+msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgstr "Skaliert die Farbsättigung nach dem Tonemapping (1 = neutral)."
+
+msgid "Grading: contrast"
+msgstr "Farbkorrektur: Kontrast"
+
+msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgstr "Passt den S-Kurven-Kontrast um Mittelgrau nach dem Tonemapping an (1 = neutral)."
+
+msgid "Grading: shadows"
+msgstr "Farbkorrektur: Schatten"
+
+msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgstr "Hellt Schattentöne nach dem Tonemapping auf oder dunkelt sie ab (0 = neutral)."
+
+msgid "Grading: highlights"
+msgstr "Farbkorrektur: Lichter"
+
+msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgstr "Hellt helle Lichter nach dem Tonemapping auf oder dämpft sie (0 = neutral)."
+
+msgid "Titles"
+msgstr "Titel"
+
+msgid "Requirements"
+msgstr "Voraussetzungen"
+
+msgid "No titles available yet."
+msgstr "Noch keine Titel verfÃ¼gbar."
+
+msgid "Donate recruit"
+msgstr "Rekrut Ã¼berlassen"
+
+msgid "Bring 1x {1}"
+msgstr "1x {1} mitbringen"
+
+msgid "Give {1}/10 recruits to the Slave Traders."
+msgstr "{1}/10 Rekruten den SklavenhÃ¤ndlern Ã¼berlassen."
+
+msgid "One-time charter: {1} Cats"
+msgstr "Einmalige Urkunde: {1} Cats"
+
+msgid "Create channel"
+msgstr "Kanal erstellen"
+
+msgid "Channel name"
+msgstr "Kanalname"
+
+msgid "Password (optional)"
+msgstr "Passwort (optional)"
+
+msgid "Invite-only"
+msgstr "Nur auf Einladung"
+
+msgid "Different mods"
+msgstr "Andere Mods"
+
+msgid "'{1}' was saved with different mods than your current mod list."
+msgstr "„{1}“ wurde mit anderen Mods als deiner aktuellen Mod-Liste gespeichert."
+
+msgid "Not enabled now: {1}"
+msgstr "Jetzt nicht aktiviert: {1}"
+
+msgid "Enabled since: {1}"
+msgstr "Seitdem aktiviert: {1}"
+
+msgid "The load order has changed."
+msgstr "Die Ladereihenfolge hat sich geändert."
+
+msgid "{1} (admin)"
+msgstr "{1} (Admin)"
+
+msgid "Make admin"
+msgstr "Zum Admin machen"
+
+msgid "Remove admin"
+msgstr "Admin entfernen"
+
+msgid "Make {1} an admin? They can use moderation tools and cheats."
+msgstr "{1} zum Admin machen? Diese Person kann Moderationswerkzeuge und Cheats nutzen."
+
+msgid "Remove admin access from {1}?"
+msgstr "Admin-Rechte von {1} entfernen?"
+
+msgid "The player is now an admin."
+msgstr "Der Spieler ist jetzt Admin."
+
+msgid "Admin access was removed."
+msgstr "Die Admin-Rechte wurden entfernt."
+
+msgid "The host and you yourself keep your current admin access."
+msgstr "Der Host und du selbst behalten die aktuellen Admin-Rechte."
+
+msgid "That player must be connected to become an admin."
+msgstr "Dieser Spieler muss verbunden sein, um Admin zu werden."
+
+msgid "That player is not an admin."
+msgstr "Dieser Spieler ist kein Admin."
+
+msgid "Could not save the admin change."
+msgstr "Die Admin-Änderung konnte nicht gespeichert werden."
+
+msgctxt "admin"
+msgid "Host"
+msgstr "Host"
+
+msgctxt "admin"
+msgid "Make admin"
+msgstr "Zum Admin machen"
+
+msgctxt "admin"
+msgid "Remove admin"
+msgstr "Admin entfernen"
+
+msgctxt "admin"
+msgid "Granted admin to {1}."
+msgstr "{1} wurde Admin-Zugriff gewährt."
+
+msgctxt "admin"
+msgid "Removed admin from {1}."
+msgstr "Admin-Zugriff von {1} entfernt."
+
+msgid "Deliver"
+msgstr "Übergeben"
+
+msgid "Delivered {1} to {2}."
+msgstr "{1} an {2} übergeben."
+
+msgid "High Lord Phoenix"
+msgstr "Hochlord Phoenix"
+
+msgid "Emperor Tengu"
+msgstr "Kaiser Tengu"
+
+msgid "Esata the Stone Golem"
+msgstr "Esata der Steingolem"
+
+msgid "High Lord Phoenix: Delivered"
+msgstr "Hochlord Phoenix: Übergeben"
+
+msgid "High Lord Phoenix: Pending"
+msgstr "Hochlord Phoenix: Ausstehend"
+
+msgid "Emperor Tengu: Delivered"
+msgstr "Kaiser Tengu: Übergeben"
+
+msgid "Emperor Tengu: Pending"
+msgstr "Kaiser Tengu: Ausstehend"
+
+msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
+msgstr "Trage jeden Anführer lebend in die Nähe von Esata dem Steingolem und klicke auf Übergeben."
+
+msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
+msgstr "Heilige Nation +50. Nur Menschen, keine angelegten Prothesen im Clan."
+
+msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
+msgstr "Jedes lebende humanoide Clanmitglied muss ein Grünländer oder Aschelandbewohner ohne angelegte Roboterprothesen sein."
+
+msgid "Have 1x {1} in inventory when renting"
+msgstr "1x {1} beim Mieten im Inventar haben"
+
+msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn backpack (not inside a nested container) when confirming the rental. No NPC delivery needed."
+msgstr "Halte 1x {1} ungesperrt im Hauptinventar oder im getragenen Rucksack des gewählten Charakters (nicht in einem verschachtelten Behälter), wenn du die Miete bestätigst. Keine Übergabe an einen NPC nötig."
+
+msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
+msgstr "Liefere ein Kopfgeld über {1} Cats bei Hochlord Phoenix ab."
+
+msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
+msgstr "Trage einen Gefangenen mit einem nicht eingelösten Kopfgeld der Heiligen Nation über {1} Cats (tote Ziele zahlen die Hälfte) in die Nähe von Hochlord Phoenix und klicke auf Übergeben."
+
+msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
+msgstr "Wähle einen Rekruten in der Nähe eines Sklavenhändlers, während ein weiteres freies Clanmitglied anwesend ist, und klicke auf Rekruten spenden."
+
+msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
+msgstr "Liefere ein Kopfgeld über {1} Cats bei Kaiser Tengu ab."
+
+msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
+msgstr "Trage einen Gefangenen mit einem nicht eingelösten Kopfgeld der Vereinigten Städte über {1} Cats (tote Ziele zahlen die Hälfte) in die Nähe von Kaiser Tengu und klicke auf Übergeben."
+
+msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
+msgstr "Ein feindlicher Überfall auf deinen Außenposten muss ihn erreichen, Spieler bekämpfen und mit einer Niederlage enden, während sich ein lebender von dir gesteuerter Charakter im Außenposten im Kampf oder höchstens 2 Minuten nach dem Kampf befindet. Rückzüge und Zeitüberschreitungen zählen nicht."
+
+msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
+msgstr "Liefere ein Kopfgeld über {1} Cats bei Esata dem Steingolem ab."
+
+msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
+msgstr "Trage einen Gefangenen mit einem nicht eingelösten Kopfgeld des Shek-Königreichs über {1} Cats (tote Ziele zahlen die Hälfte) in die Nähe von Esata dem Steingolem und klicke auf Übergeben. Hochlord Phoenix lebend abzuliefern zählt ebenfalls."
+
+msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
+msgstr "Bringe Hochlord Phoenix und Kaiser Tengu lebend zu Esata."
+
+msgid "Hand over the captive carried by {1} to {2}?"
+msgstr "Den von {1} getragenen Gefangenen an {2} übergeben?"

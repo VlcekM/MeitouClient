@@ -30,6 +30,57 @@ public enum ProjectAction : byte
     /// Give an eligible recruit to the Slave Traders.
     /// </summary>
     Donate,
+    /// <summary>
+    /// Hand a carried bounty or faction leader to the target title's faction leader.
+    /// </summary>
+    Deliver,
+}
+
+/// <summary>
+/// Persistent per-member delivery proof bits for faction titles.
+/// </summary>
+public static class TitleProofs
+{
+    /// <summary>
+    /// Delivered a bounty over 50,000 Cats to High Lord Phoenix.
+    /// </summary>
+    public const int InquisitorBounty = 1;
+
+    /// <summary>
+    /// Delivered a bounty over 50,000 Cats to Emperor Tengu.
+    /// </summary>
+    public const int NobleBounty = 2;
+
+    /// <summary>
+    /// Delivered a bounty over 50,000 Cats to Esata the Stone Golem.
+    /// </summary>
+    public const int UnbrokenBounty = 4;
+
+    /// <summary>
+    /// Delivered High Lord Phoenix alive to Esata the Stone Golem.
+    /// </summary>
+    public const int UnbrokenPhoenix = 8;
+
+    /// <summary>
+    /// Delivered Emperor Tengu alive to Esata the Stone Golem.
+    /// </summary>
+    public const int UnbrokenTengu = 16;
+
+    /// <summary>
+    /// Returns the bounty-delivery proof bit for faction badge <paramref name="badge"/>.
+    /// </summary>
+    public static int BountyBit(int badge) => badge switch
+    {
+        ChatBadge.Inquisitor => InquisitorBounty,
+        ChatBadge.Noble => NobleBounty,
+        ChatBadge.Unbroken => UnbrokenBounty,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// Whether <paramref name="proofs"/> contains <paramref name="bit"/>.
+    /// </summary>
+    public static bool Has(int proofs, int bit) => bit != 0 && (proofs & bit) != 0;
 }
 
 /// <summary>
@@ -41,6 +92,16 @@ public sealed record ProjectOrder(ProjectAction Action, int Value, int Selection
 /// One line of the currently open community bill.
 /// </summary>
 public sealed record ProjectCost(string Id, string Name, int Paid, int Target);
+
+/// <summary>
+/// One clan's cumulative donated total for a Hub resource.
+/// </summary>
+public sealed record ContributorRank(string Clan, long Amount);
+
+/// <summary>
+/// Ranked contributor list for a single Hub resource (<see cref="Id"/>: <c>"cats"</c> or item record ID).
+/// </summary>
+public sealed record ResourceLeaderboard(string Id, string Name, IReadOnlyList<ContributorRank> Ranks);
 
 /// <summary>
 /// Independent paid terms. Only the selected badge can renew.
@@ -85,6 +146,21 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     /// Permanent awards for the viewer's server identity.
     /// </summary>
     public int Awards { get; init; }
+
+    /// <summary>
+    /// Delivery proof bits (<see cref="TitleProofs"/>) for the viewer's current clan membership.
+    /// </summary>
+    public int Proofs { get; init; }
+
+    /// <summary>
+    /// Minimum bounty payout required for each faction title (strictly greater than this amount).
+    /// </summary>
+    public const int BountyThreshold = 50_000;
+
+    /// <summary>
+    /// Per-resource contributor leaderboards, ordered by resource and then descending contribution amount.
+    /// </summary>
+    public IReadOnlyList<ResourceLeaderboard> Leaderboard { get; init; } = [];
 
     /// <summary>
     /// Deadline of the selected badge. Awards and plain chat have no deadline.

@@ -609,10 +609,20 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             bool stale = (n.Flags & (ushort)MoveFlags.HasPath) == 0
                     || Vector2.DistanceSquared(goal, n.Goal) > PursuitSystem.RepathDistance * PursuitSystem.RepathDistance;
             if (asking || !stale || n.TaskTime > 0) continue;
+
+            // A patient carried off is aimed ahead of by its carrier's way until the next request (row 67 Running re-aims at its target all the
+            // time): on a path to where it was, the medic stood at the path's end twice a second and trailed the carrier for an hour (#4238).
+            float height = spot.Y;
+            if (table.TryResolveNext(table.Cold(t)!.CarriedBy, out int carrier) && Speed2(next[carrier].Velocity) > 0)
+            {
+                var way = new Vector2(next[carrier].Velocity.X, next[carrier].Velocity.Z) * PursuitSystem.RepathSeconds;
+                (goal, height) = PursuitSystem.PointAhead(world.Walkability, spot, way);
+            }
+
             n.Goal = goal;
 
             // the spot's floor: an upstairs patient is walked to up the stairs, not to the ground below it
-            (cold.GoalHeight, cold.GoalHeightAt) = (spot.Y, goal);
+            (cold.GoalHeight, cold.GoalHeightAt) = (height, goal);
             n.Mode = MoveStart.Start(cold, MoveStart.Running);
             n.Flags |= (ushort)MoveFlags.NeedPath;
             n.TaskTime = PursuitSystem.RepathSeconds;
@@ -1204,15 +1214,15 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         row == TaskType.JobRepairRobot ? RoboticsPick(world, slot, taken, round) : JobFinder(world, slot, row, taken, round);
 
     /// <summary>
-    /// The Robotics job's pick: <c>FUN_14099f690</c> with flag 1 takes organic patients too (with a first aid kit held), but the job's effect is
-    /// <c>!133</c> (60 Repairing), which an organic patient already meets, so the job treats only a pick that needs robot first aid
-    /// (<see cref="NeedsRobotAid"/>); none otherwise (<b>Observed</b>, the original 1.0.65 through the Kenshi harness, #1962: a skeleton with
-    /// Robotics then Operating machine, a first aid kit and a repair kit went to its machine past a knocked-out human squad mate 8 units away).
+    /// The Robotics job's pick: <c>FUN_14099f690</c> with flag 1 takes organic patients too (with a first aid kit held), but the job's plan is 60
+    /// Repairing on the pick, whose desire (<see cref="TreatOrderDesire"/>) is the patient's robot need alone, so the job starts only on a pick with
+    /// robotic parts to repair, a person's robotic limb among them; none otherwise (<b>Observed</b>, the original 1.0.65, a skeleton with Robotics,
+    /// both kinds of kit: it repaired a Hive worker's robotic arm and left one with flesh wounds alone, #4567, #1962).
     /// </summary>
     (int Slot, float Score) RoboticsPick(World world, int slot, SquadGoals? taken, bool round)
     {
         var pick = JobFinder(world, slot, TaskType.JobRepairRobot, taken, round);
-        if (pick.Slot < 0 || world.Characters.Cold(pick.Slot) is not { } patient || !NeedsRobotAid(patient)) return (-1, 0);
+        if (pick.Slot < 0 || TreatOrderDesire(world, slot, world.Characters.IdOf(pick.Slot), robot: true) <= 0) return (-1, 0);
 
         return pick;
     }
@@ -1239,12 +1249,6 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         TaskType.JobRepairRobot => FindPatient(world, slot, taken, robotics: true),
         _ => FindPatient(world, slot, taken, robotics: false),
     };
-
-    /// <summary>
-    /// State 133 <c>needsFirstAid_robot</c> (<c>FUN_14099da00</c>, <b>Verified</b>): a patient of a robot race whose robot first aid need is above
-    /// <see cref="MedicalState.AidNeedFloor"/>.
-    /// </summary>
-    bool NeedsRobotAid(CharacterCold c) => c.Race is { IsRobot: true } && AidNeed(c, robotKit: true) > MedicalState.AidNeedFloor;
 
     /// <summary>
     /// The row providing a medic job row's effect (TaskData lists, <c>FUN_140319a60</c>): 58's <c>!22</c> is 25 First aid's, 57's <c>!133</c> 60
@@ -1391,9 +1395,9 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
     /// <summary>
     /// Whether a running job's treatment goes on (<see cref="StillTreats"/>) with its finder's <paramref name="pick"/> (-1: none). A running Robotics
-    /// job is kept by its plain finder, which takes a robot patient at any need above 0: the <c>!133</c> test of <see cref="RoboticsPick"/> is the
-    /// plan's for a new treatment, and the running 60 Repairing is never finished (TaskData <c>+0x15</c>, <c>FUN_14032dee0</c>), so the repair runs
-    /// to its own end rather than stop a limb's 2% (a vital part's 1%) short of full (#2830).
+    /// job is kept by its plain finder: the test of <see cref="RoboticsPick"/> is the plan's for a new treatment, and the running 60 Repairing is
+    /// never finished (TaskData <c>+0x15</c>, <c>FUN_14032dee0</c>), so it runs to its own end, the flesh wounds of a patient with a robotic limb
+    /// dressed too (<b>Observed</b>, the original 1.0.65).
     /// </summary>
     bool TreatsOn(World world, int slot, CharacterCold cold, TaskType type, int pick)
     {

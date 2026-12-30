@@ -254,6 +254,10 @@ replacements (`WorldTextureCache.AwaitedCount`: the finer image is drawn until o
 textures upload and appearances build for up to 16 ms a frame instead of the play budgets.
 A game's loading screen waits for every look within `LoadingReach` (3000) of the camera's focus, so those are built whatever the eye's draw reach
 and tiny-cull; building only the eye's reach left looks waited for but never built (the screen stayed up).
+Content the VRAM guard holds back is waited for until its pressure has lasted 5 s in all (`SceneTransitions.GuardWait`, engine choice), breaks
+left out: a pressure may end after 4 s and begin again with the next refused texture, so counted without a break the wait could go on for good.
+The character editor's cover then waits for the looks alone (`CharacterRenderer.LooksPending`) and, up to 15 s of pressure (`BarWait`, engine
+choice), for the bar behind it, whose ground may never be laid out past the budget: the editor then opens on its stage.
 Each level's triangles are put in `TriangleOrder`'s order when a mesh is prepared (after the disk cache; a permutation, so the picture is the same). A GPU shares a
 vertex only within a batch of neighbouring triangles (32 vertices and 96 indices are assumed). **Observed** (RTX 4070, 2500 against 2500, 22 million triangles in view):
 the lists as they came ran 1.46 vertices a triangle by that measure, ordered 1.10; the characters' GPU time went from 9.3 to 7.6 ms. The id pass there is bound by its

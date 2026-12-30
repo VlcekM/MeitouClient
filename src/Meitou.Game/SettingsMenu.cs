@@ -997,7 +997,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         bool S(string prefix) => label.StartsWith(prefix, StringComparison.Ordinal);
 
-        if (label == WorldFrame.SunShadowsChoice || label == WorldFrame.SunSizeSlider || S("Shadow")) return "Lighting";
+        if (label == WorldFrame.SunShadowsChoice || label == WorldFrame.SunSizeSlider || label == WorldFrame.SunStrengthSlider || S("Shadow"))
+            return "Lighting";
         if (WorldFrame.ChoiceSliders.Contains(label) || S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine"))
             return "Lighting";
         if (S("Water") || S("Far water") || label == WorldFrame.ReflectionRangeSlider || label == WorldFrame.ReflectionSamplesSlider)
@@ -1009,7 +1010,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (S("Haze") || S("Volumetric haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
             || WorldFrame.HighCloudSliders.Contains(label) || WorldFrame.ParticleSliders.Contains(label))
             return "Sky & weather";
-        if (S("Tone map") || S("Hybrid") || S("Grading") || S("Night grading") || S("Adaptive exposure")) return "Colour";
+        if (label == WorldFrame.ExposureSlider || S("Tone map") || S("Hybrid") || S("Custom curve") || S("Grading") || S("Night grading")
+            || S("Adaptive exposure"))
+            return "Colour";
         if (S("Bloom") || S("Depth of field") || S("Heat haze") || S("Vignette") || S("Film grain") || S("Letterbox")) return "Post FX";
         if (label == WorldFrame.CharacterDistanceSlider) return "Characters";
 
@@ -1184,7 +1187,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
             WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider
                 or WorldFrame.WaterGridSlider or WorldFrame.WaterOceanSlider => SwitchOn("Water"),
-            WorldFrame.LandmarkDistanceSlider => SwitchOn("Draw distances"),
+            WorldFrame.LandmarkDistanceSlider or WorldFrame.SkylinkSlider => SwitchOn("Draw distances"),
             WorldFrame.FoliageLodSlider => SwitchOn("Foliage levels"),
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),
@@ -1199,6 +1202,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.ToneMapSlider or WorldFrame.GradingSlider => SwitchOn("Tone map and grade"),
             WorldFrame.ToneMixSlider => SwitchOn("Tone map and grade")
                 && ChoiceAt(WorldFrame.ToneMapSlider) is -1 or (int)ToneMapOperator.Hybrid,
+            WorldFrame.ToneToeSlider or WorldFrame.ToneSlopeSlider or WorldFrame.ToneShoulderSlider => SwitchOn("Tone map and grade")
+                && ChoiceAt(WorldFrame.ToneMapSlider) is -1 or (int)ToneMapOperator.Custom,
+            WorldFrame.GradeSaturationSlider or WorldFrame.GradeContrastSlider or WorldFrame.GradeShadowsSlider
+                or WorldFrame.GradeHighlightsSlider => SwitchOn("Tone map and grade") && ChoiceAt(WorldFrame.GradingSlider) != 0,
             WorldFrame.NightGradeStrengthSlider => SwitchOn("Night grading"),
             WorldFrame.AdaptiveExposureSlider => SwitchOn("Adaptive exposure"),
             WorldFrame.BloomStrengthSlider => SwitchOn(WorldFrame.BloomSwitch),
@@ -1277,7 +1284,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             return new("Shadows", hint, Segmented: true, Choice: faithfulShadows, Raw: choice.Label);
         }
 
-        var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i => SetEffect(choice, 2, i));
+        // Off keeps no range to measure a tier by: from and to it, the choice alone sets the distance.
+        var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i =>
+        {
+            if (i == 0 || choice.Get() < 0.5f) SetEffect(choice, 2, i);
+            else Tiers.KeepTier("Shadows", () => SetEffect(choice, 2, i));
+        });
 
         return new("Shadows", hint, Segmented: true, Choice: shadows, Raw: choice.Label);
     }
@@ -1297,7 +1309,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         return label is not null && Values.Sliders.FirstOrDefault(s => s.Label == label) is { } choice
             ? toggle with { Set = v => SetEffect(choice, 1, v ? 1 : 0) }
-            : toggle;
+            : toggle with { Set = v => Tiers.KeepTier(toggle.Label, () => toggle.Set(v)) };
     }
 
     /// <summary>
@@ -2460,6 +2472,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.HoverOutline = true;
         Config.HighlightReach = Simulation.Player.PlayerSeat.DefaultHighlightReach;
         Config.HighlightToggles = false;
+        Config.OutlineTint = true;
         Config.BuildingOutline = true;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Player.BoxSelectInspects = Config.BoxSelectInspects = true;

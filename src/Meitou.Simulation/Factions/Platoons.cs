@@ -187,6 +187,11 @@ public sealed class Platoon
     /// </summary>
     public bool AwaitsLeave { get; set; }
     /// <summary>
+    /// A regenerating platoon whose survivors are kept (<see cref="World.RegenerateMembersOnlyFix"/>): after its squad enters the world, only its
+    /// missing members are spawned into it. Not saved.
+    /// </summary>
+    internal bool TopUp { get; set; }
+    /// <summary>
     /// A save's town squad the game never made (<see cref="Saving.SaveLoader"/> "unmade": no file, <c>never been activated</c>, a <c>char count</c>
     /// and a home building): a stand-in made from its template when it activates (<c>FUN_1404ffad0</c>), into this same platoon: it then keeps the
     /// save's record (<see cref="Saved"/>, no members) and holds its squad as a population's own (<see cref="Stored"/>), and this is cleared. Not
@@ -312,6 +317,17 @@ public sealed class Platoon
     /// The goal <see cref="Route"/> was worked out for.
     /// </summary>
     public Vector2? RouteGoal { get; set; }
+
+    /// <summary>
+    /// Forgets the off-screen route, so the next step off screen works one out from where the platoon stands then.
+    /// </summary>
+    internal void DropRoute()
+    {
+        RouteGoal = null;
+        Route = null;
+        RouteStep = 0;
+    }
+
     /// <summary>
     /// A code mod moves it off screen (<c>PopulationSystem.HoldPlatoon</c>, engine API): the population gives it no trips and moves no stand-in of
     /// it (the mod's <see cref="ModGoal"/> does); loaded, its members run their package's full minds as any platoon's. It still loads, unloads and
@@ -448,7 +464,7 @@ public sealed class StoredSquad
     /// </summary>
     public Vector2 Anchor { get; set; }
     /// <summary>
-    /// The tick the members were stored at (see <see cref="Anchor"/>).
+    /// The <see cref="World.ClockTick"/> the members were stored at (see <see cref="Anchor"/>).
     /// </summary>
     public long StoredTick { get; set; }
     /// <summary>
@@ -713,6 +729,7 @@ public sealed class PlatoonRegistry
                 h.Add(stored.Anchor);
                 h.Add(stored.Pinned);
             }
+            if (p.Saved?.PatrolOrigin is { } origin) h.Add(origin);
             if (!p.IntactFlag) h.Add(0x496E7463);   // likewise while not intact
             if (p.MovedOut) h.Add(0x4D764F74);   // only once its house was bought, so worlds without a sale hash as before
             if (p.Persistent) h.Add(0x50657273);   // only a split-off prisoner's, likewise

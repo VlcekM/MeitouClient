@@ -567,6 +567,12 @@ sealed class WorldOptions
     public bool BenchTris;
 
     /// <summary>
+    /// --bench-shader-stats: captures <c>VK_KHR_pipeline_executable_properties</c> metrics (bypasses the disk pipeline cache) and writes a
+    /// <c>&lt;bench-out&gt;.shaders.json</c> sidecar without altering <c>BenchmarkSpec.Fingerprint</c> or <c>result.json</c>.
+    /// </summary>
+    public bool BenchShaderStats;
+
+    /// <summary>
     /// <c>--bench-compare</c>: the two bench result files to print side by side.
     /// </summary>
     public (string A, string B)? BenchCompare;

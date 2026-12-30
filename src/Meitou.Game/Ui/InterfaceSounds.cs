@@ -318,7 +318,8 @@ sealed class InterfaceSounds(PlayerInterface player)
         }
         else if (action is "floor-up" or "floor-down") Sound("Change_Level");
         else if (action == "extendedstats") Sound("Stats_Preview", "Stats_Preview", player.InfoExpanded ? "Stats_Down" : "Stats_Up");
-        else if (action is "member" or "job-remove" || action.StartsWith("runspeed.", StringComparison.Ordinal)) Sound("General_Click");
+        else if (action is "member" or "job-remove" or Multiplayer.HubWindow.OpenAction || action.StartsWith("runspeed.", StringComparison.Ordinal))
+            Sound("General_Click");
         else if (action.StartsWith("order.", StringComparison.Ordinal) && Enum.TryParse(action[6..], out CharacterOrders order))
             SoundForOrder(order);
     }

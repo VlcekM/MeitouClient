@@ -446,7 +446,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         if (cold.Mouth is { } before)
             world.GroundItems.Drop(before, world.Characters.Next[slot].Position, world.Characters.Next[slot].Yaw);
         cold.Mouth = item;
-        cold.MouthSinceTick = world.Tick;
+        cold.MouthSinceTick = world.ClockTick;
         cold.MouthTone = tone;
     }
 
@@ -457,7 +457,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// </summary>
     static bool MouthDue(World world, CharacterCold cold, MedicalState med, bool playerSide)
     {
-        double minutes = (world.Tick - cold.MouthSinceTick) * BodySystem.HoursPerTick * 60;
+        double minutes = (world.ClockTick - cold.MouthSinceTick) * BodySystem.HoursPerTick * 60;
         float f = cold.Age;
         if (f > 0.9f && playerSide) return med.Fed <= 0 && med.Hunger < 2.6f || minutes > 15;
         return med.Fed <= 0 && minutes > 45 || minutes > (1 - f) * 120 + 60;

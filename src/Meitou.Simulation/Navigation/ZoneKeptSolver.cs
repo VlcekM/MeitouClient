@@ -199,8 +199,8 @@ internal sealed class ZoneKeptSolver(NavBuildSettings settings)
             var target = new ZoneCoordinate(source.X + dx, source.Y + dz);
             if (!full.TryGetValue(target, out var targetMesh) || only?.Contains(target) == false) continue;
 
-            var grown = (bool[])_keep[target].Clone();
-            if (!ZoneKeptClosure.GrowAcross(full[source], from, targetMesh, grown, dx, dz)) continue;
+            var grown = ZoneKeptClosure.GrowBorder(full[source], from, targetMesh, _keep[target], dx, dz, copy: true);
+            if (grown is null) continue;
 
             _keep[target] = grown;
             _fedBy[target] = _fedBy.TryGetValue(target, out var feeders) ? [.. feeders, source] : [source];

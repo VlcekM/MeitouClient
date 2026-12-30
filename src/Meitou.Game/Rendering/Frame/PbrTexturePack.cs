@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-using Meitou.Content;
 using Meitou.Data.Ogre;
 using Meitou.Data.Textures;
 
@@ -45,14 +43,9 @@ sealed class PbrTexturePack
     const int MaxSide = 16384;
 
     /// <summary>
-    /// A resolved source file and its DDS surface offsets when available.
-    /// </summary>
-    sealed record Source(string Path, DdsFile? Layout);
-
-    /// <summary>
     /// AO, roughness or gloss, and metallic in output channel order.
     /// </summary>
-    readonly Source?[] _maps = new Source?[3];
+    readonly TextureSource?[] _maps = new TextureSource?[3];
 
     /// <summary>
     /// A gloss map has to be inverted to give roughness.
@@ -85,40 +78,23 @@ sealed class PbrTexturePack
     }
 
     /// <summary>
-    /// DDS files are recognized by their magic, as in the regular world texture loader. PNG and TGA use the image decoder's header reader.
+    /// Checks the dimensions of a single source and tracks the maximum size for the packed mask.
     /// </summary>
-    Source? ReadSource(string name)
+    TextureSource? ReadSource(string name)
     {
         if (name.Length == 0) return null;
 
-        string path = GameFiles.Resolve(name);
-        using var file = File.OpenRead(path);
-        Span<byte> magic = stackalloc byte[4];
-        file.ReadExactly(magic);
-        DdsFile? layout = null;
-        int width, height;
+        var source = TextureSource.Read(name);
+        if (source.Layout is { } layout && (layout.IsVolume || layout.IsCubemap || layout.ImageCount != 1))
+            throw new InvalidDataException("Expected a single 2D PBR texture.");
 
-        if (BinaryPrimitives.ReadUInt32LittleEndian(magic) == DdsReader.Magic)
-        {
-            layout = DdsReader.ReadLayout(file.SafeFileHandle);
-            if (layout.IsVolume || layout.IsCubemap || layout.ImageCount != 1)
-                throw new InvalidDataException("Expected a single 2D PBR texture.");
-
-            (width, height) = (layout.Width, layout.Height);
-        }
-        else
-        {
-            file.Position = 0;
-            var info = StbImageSharp.ImageInfo.FromStream(file) ?? throw new InvalidDataException("Invalid PBR image header.");
-            (width, height) = (info.Width, info.Height);
-        }
-
+        var (width, height) = (source.Width, source.Height);
         if (width is <= 0 or > MaxSide || height is <= 0 or > MaxSide)
             throw new InvalidDataException($"Invalid PBR map dimensions {width}x{height}.");
 
         Width = Math.Max(width, Width);
         Height = Math.Max(height, Height);
-        return new Source(path, layout);
+        return source;
     }
 
     #endregion
@@ -181,7 +157,7 @@ sealed class PbrTexturePack
     /// <summary>
     /// Only one decoded source is live alongside the destination. A source may be smaller than the other two maps.
     /// </summary>
-    static void CopyChannel(Source source, RgbaImage dst, int channel, bool invert)
+    static void CopyChannel(TextureSource source, RgbaImage dst, int channel, bool invert)
     {
         var src = source.Layout is { } layout
             ? ReadMip(source.Path, layout, dst.Width, dst.Height)

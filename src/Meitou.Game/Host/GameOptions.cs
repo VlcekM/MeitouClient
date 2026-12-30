@@ -32,6 +32,11 @@ sealed class GameOptions
     public bool AdaptivePatrolSpawns { get; set; } = Simulation.ServerScaling.Default.AdaptivePatrolSpawns;
 
     /// <summary>
+    /// Favour local destinations for wild patrols on a server.
+    /// </summary>
+    public bool LocalPatrols { get; set; } = Simulation.ServerScaling.Default.LocalPatrols;
+
+    /// <summary>
     /// Server-wide hostile campaign limit.
     /// </summary>
     public int RaidBudget { get; set; } = Simulation.ServerScaling.Default.RaidBudget;
@@ -243,6 +248,12 @@ sealed class GameOptions
     /// <see cref="Simulation.ServerScaling.PerPlayerVendorCats"/>).
     /// </summary>
     public bool PerPlayerVendorCats { get; set; }
+
+    /// <summary>
+    /// Multiplier on the item count rolled when stocking or restocking NPC vendor shops (<c>--vendor-stock-mult</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.VendorStockMult"/>); 1: normal.
+    /// </summary>
+    public float VendorStockMult { get; set; } = 1;
 
     /// <summary>
     /// Maximum simultaneous melee attackers per NPC boss (null follows mode: 1 in Clans, 0 in Co-op; 0 uses normal game attack slots).
@@ -545,6 +556,16 @@ sealed class GameOptions
     /// The server greeting shown to each joining player in a message box.
     /// </summary>
     public string? Motd { get; set; }
+
+    /// <summary>
+    /// Optional Discord invite URL shown in the MOTD window (<c>--discord-url</c>).
+    /// </summary>
+    public string? DiscordUrl { get; set; }
+
+    /// <summary>
+    /// Optional Ko-fi page URL shown in the MOTD window (<c>--kofi-url</c>).
+    /// </summary>
+    public string? KofiUrl { get; set; }
 
     /// <summary>
     /// Optional staff-only webhook for a new ticket number.
@@ -1017,6 +1038,14 @@ sealed class GameOptions
     /// </summary>
     public bool StudioCompare;
     /// <summary>
+    /// <c>--studio-spin</c>: rotates the studio asset smoothly on a circular turntable platform (6 s per full revolution; captures 60 FPS frames under <c>--screenshot</c>).
+    /// </summary>
+    public bool StudioSpin;
+    /// <summary>
+    /// <c>--look-preset &lt;name|path&gt;</c>: applies a saved look preset (from the presets folder or a JSON file path) in headless screenshots and studio runs.
+    /// </summary>
+    public string? LookPreset;
+    /// <summary>
     /// <c>--terrain-sandbox [x,z]</c>: the empty world round a flat spot whose ground is a field of tiles, one per ground texture
     /// (GroundRelief.FieldCentre).
     /// </summary>
@@ -1208,6 +1237,7 @@ sealed class GameOptions
           --hub-costs <json>  Replacement tier bills keyed by tier number then item ID or cats.
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
           --adaptive-patrol-spawns <on|off>  Allow closer wild patrol spawns away from cameras when crowded (default on).
+          --local-patrols <on|off>  Encourage wild patrols to stay within two sectors of their spawn (default on).
           --raid-budget <n>          Maximum concurrent raids across the server (default 20, 0 queues all).
           --no-offline-raids [on|off]  Prevent hostile campaigns against offline factions (default on).
           --no-offline-break-ins [on|off]  Clans: stop NPCs breaking into offline clans' bases (default on).
@@ -1244,6 +1274,7 @@ sealed class GameOptions
           --real-day-billing         with --server: bill property upkeep, outpost upkeep and player rent per real UTC day instead of per game day
           --town-house-buyback <pct> with --server: NPC town buyback percentage of house price, 0-100 (default 75, 0 disables)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
+          --vendor-stock-mult <x>    with --server: multiplier on NPC vendor shop stock amounts, 0.1-10 (default 1)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
           --boss-regear <hours>      with --server: a looted or partially looted unique boss re-gears emptied slots after that many game hours unless kidnapped (default 72, 0: never)
@@ -1285,6 +1316,8 @@ sealed class GameOptions
           --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
+          --discord-url <url>        Optional Discord invite link shown in the MOTD window.
+          --kofi-url <url>           Optional Ko-fi link shown in the MOTD window.
           --ticket-webhook <url>     Private Discord notifications for new tickets.
           --moderation-webhook <url|outbox>  Send bans and warnings to Discord or a local bot.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
@@ -1682,6 +1715,9 @@ sealed class GameOptions
             case "--adaptive-patrol-spawns":
                 g.AdaptivePatrolSpawns = ParseOnOff(Next(), a);
                 break;
+            case "--local-patrols":
+                g.LocalPatrols = ParseOnOff(Next(), a);
+                break;
             case "--raid-budget":
                 if (!int.TryParse(Next(), out int budget) || budget < 0)
                     throw new ArgumentException("--raid-budget must be a nonnegative integer");
@@ -1797,6 +1833,9 @@ sealed class GameOptions
                 break;
             case "--per-player-vendor-cats":
                 g.PerPlayerVendorCats = true;
+                break;
+            case "--vendor-stock-mult":
+                g.VendorStockMult = ParseVendorStockMult(Next());
                 break;
             case "--boss-attack-slots":
                 g.BossAttackSlots = int.Parse(Next(), CultureInfo.InvariantCulture);
@@ -1994,6 +2033,12 @@ sealed class GameOptions
             case "--motd":
                 g.Motd = Next();
                 break;
+            case "--discord-url":
+                g.DiscordUrl = Simulation.Replication.Protocol.MotdLinks.ParseDiscord(Next());
+                break;
+            case "--kofi-url":
+                g.KofiUrl = Simulation.Replication.Protocol.MotdLinks.ParseKofi(Next());
+                break;
             default:
                 return ParseConnectionOption(g, a, args, ref index);
         }
@@ -2130,6 +2175,18 @@ sealed class GameOptions
     /// </summary>
     static bool TransportConflicts(string transport, string address) =>
         TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
+
+    /// <summary>
+    /// The multiplier of <c>--vendor-stock-mult</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinVendorStockMult"/> to
+    /// <see cref="Simulation.ServerScaling.MaxVendorStockMult"/>.
+    /// </summary>
+    static float ParseVendorStockMult(string value)
+    {
+        float mult = float.Parse(value, CultureInfo.InvariantCulture);
+        if (mult is >= Simulation.ServerScaling.MinVendorStockMult and <= Simulation.ServerScaling.MaxVendorStockMult) return mult;
+
+        throw new ArgumentException("--vendor-stock-mult must be from 0.1 to 10");
+    }
 
     /// <summary>
     /// The multiplier of <c>--sparring-xp</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinSparringXp"/> to
@@ -2399,6 +2456,7 @@ sealed class GameOptions
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
             AdaptivePatrolSpawns = AdaptivePatrolSpawns,
+            LocalPatrols = LocalPatrols,
             RaidBudget = RaidBudget,
             NoOfflineBreakIns = NoOfflineBreakIns,
             LocalRaidSpawnsOverride = LocalRaidSpawns,
@@ -2430,6 +2488,7 @@ sealed class GameOptions
             RealDayBilling = RealDayBilling,
             TownHouseBuybackOverride = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
+            VendorStockMult = VendorStockMult,
             BossAttackSlotsOverride = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
@@ -2890,6 +2949,12 @@ sealed class GameOptions
             case "--studio-compare":
                 g.StudioCompare = true;
                 break;
+            case "--studio-spin":
+                g.StudioSpin = true;
+                break;
+            case "--look-preset":
+                g.LookPreset = Next();
+                break;
             case "--terrain-sandbox":
                 g.TerrainSandbox = TerrainSandboxSpot;
                 if (i + 1 < args.Length && args[i + 1] == "cliffs")
@@ -2992,7 +3057,7 @@ sealed class GameOptions
                 g.Scene = Next().ToLowerInvariant();
                 break;
             case "--scene-frames":
-                g.SceneFrames = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 1, 200);
+                g.SceneFrames = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 1, 720);
                 break;
             case "--scene-every":
                 g.SceneEvery = Math.Max(int.Parse(Next(), CultureInfo.InvariantCulture), 1);

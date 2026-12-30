@@ -315,6 +315,13 @@ public static class SquadFactory
     }
 
     /// <summary>
+    /// A platoon's size (<c>+0xa4</c>), the one place to read it: its template's expected size, at least 1, which <c>FUN_1407ed0f0</c> sets for a
+    /// new platoon and a save's alike (nothing else writes it, <b>Verified</b>); never the members it has left. 1 without a template.
+    /// </summary>
+    internal static int PlatoonSize(SquadTemplate? template, float multiplier) =>
+        template is null ? 1 : Math.Max(1, ExpectedSize(template, multiplier));
+
+    /// <summary>
     /// An entry's weight in <see cref="WeightedPick"/>: v0, 0 counting as 100.
     /// </summary>
     public static int PickWeight(RecordLink entry) => entry.V0 == 0 ? 100 : entry.V0;

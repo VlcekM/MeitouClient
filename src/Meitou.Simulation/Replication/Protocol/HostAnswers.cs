@@ -21,6 +21,11 @@ public sealed record HostPlayer(int Seat, string PlayerId, string Faction, int P
     /// Whether the player is muted in the chat.
     /// </summary>
     public bool Muted { get; init; }
+
+    /// <summary>
+    /// Whether the player has admin access (connected as an admin, or remembered as one on a dedicated server).
+    /// </summary>
+    public bool IsAdmin { get; init; }
 }
 
 /// <summary>
@@ -89,30 +94,46 @@ public static class HostAnswers
     /// <summary>
     /// The most entries a list holds.
     /// </summary>
-    const int MaxEntries = 512;
+    const int MaxEntries = 8192;
 
     /// <summary>
     /// The flag bits of a player entry.
     /// </summary>
-    const byte HostFlag = 1, ConnectedFlag = 2, MutedFlag = 4;
+    const byte HostFlag = 1, ConnectedFlag = 2, MutedFlag = 4, AdminFlag = 8;
 
     /// <summary>
-    /// Writes the players list.
+    /// Writes the players list, connected players first so any truncation drops offline seats before online ones.
     /// </summary>
     public static void WritePlayers(WireWriter writer, IReadOnlyList<HostPlayer> players)
     {
         int count = Math.Min(players.Count, MaxEntries);
         writer.WriteVarUInt((ulong)count);
-        for (int i = 0; i < count; i++)
+        int written = WritePlayerGroup(writer, players, connected: true, count);
+        WritePlayerGroup(writer, players, connected: false, count - written);
+    }
+
+    /// <summary>
+    /// Writes up to <paramref name="limit"/> players matching <paramref name="connected"/>, returning how many were written.
+    /// </summary>
+    static int WritePlayerGroup(WireWriter writer, IReadOnlyList<HostPlayer> players, bool connected, int limit)
+    {
+        int written = 0;
+        for (int i = 0; i < players.Count && written < limit; i++)
         {
             var player = players[i];
+            if (player.Connected != connected) continue;
+
             writer.WriteVarUInt((ulong)player.Seat);
             writer.WriteString(player.PlayerId);
             writer.WriteString(player.Name);
             writer.WriteString(player.Faction);
             writer.WriteVarUInt((ulong)(player.PingMs + 1));
-            writer.WriteByte((byte)((player.IsHost ? HostFlag : 0) | (player.Connected ? ConnectedFlag : 0) | (player.Muted ? MutedFlag : 0)));
+            writer.WriteByte((byte)((player.IsHost ? HostFlag : 0) | (player.Connected ? ConnectedFlag : 0) | (player.Muted ? MutedFlag : 0)
+                | (player.IsAdmin ? AdminFlag : 0)));
+            written++;
         }
+
+        return written;
     }
 
     /// <summary>
@@ -134,6 +155,7 @@ public static class HostAnswers
             {
                 Name = name,
                 Muted = (flags & MutedFlag) != 0,
+                IsAdmin = (flags & AdminFlag) != 0,
             };
             players.Add(player);
         }

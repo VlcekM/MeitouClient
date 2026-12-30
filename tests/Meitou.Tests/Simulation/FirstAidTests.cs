@@ -8,6 +8,7 @@ using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.FirstAid;
@@ -716,6 +717,113 @@ public class FirstAidTests
     }
 
     /// <summary>
+    /// Raiders in the open, the first with a wounded, knocked-out captive on its shoulder, the others with a first aid kit. Their patrol scores 1
+    /// (0.25 at weight 4) and the Medic goal weighs 1.7, as the way home and Medic do in the raid packages.
+    /// </summary>
+    sealed class WayHome : IDisposable
+    {
+        public SimWorld World { get; }
+        public CharacterId[] Raiders { get; }
+        public CharacterId Captive { get; }
+        public MedicalState Body => World.Characters.Cold(Captive.Slot)!.Medical!;
+
+        /// <summary>
+        /// How many of the raiders treat now.
+        /// </summary>
+        public int Treating => Raiders.Count(r => (CharacterTask)World.Characters.Previous[r.Slot].Task == CharacterTask.Treat);
+
+        /// <summary>
+        /// The raiders stand <paramref name="gap"/> apart. With <paramref name="deaf"/> the carrier is alone in a squad without goals, so it does not
+        /// stop for a medic.
+        /// </summary>
+        public WayHome(int raiders, float gap, bool deaf = false)
+        {
+            var data = ArrestTests.Town();
+            int city = data.FactionIndex("50-a");
+            var walk = new OpenGroundWalkability((_, _) => 150);
+            var items = new ItemFactory(KitDatabase(), BaseGame);
+            World = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
+            [
+                new AiSystem(data), new PlayerSystem(), new MovementSystem(new PathService(walk, true)),
+                new CarrySystem(BaseGame, BodyOptions.Default, 1) { Relations = data.Relations },
+                new FirstAidSystem(BaseGame, BodyOptions.Default, items) { Relations = data.Relations }, new BodySystem(BaseGame, BodyOptions.Default),
+            ]);
+            Raiders = [Spawn(0, city, deaf ? 3 : 1, null),
+                    .. Enumerable.Range(1, raiders - 1).Select(k => Spawn(gap * k, city, 1, items.Create("72-t")))];
+            Captive = Spawn(0, data.FactionIndex("204-gamedata.base"), 2, null);
+
+            Body.Parts[RLeg].Flesh = Body.Parts[RLeg].MaxHp * 0.6f;
+            Body.KnockOut(100_000);
+            World.Characters.Cold(Captive.Slot)!.CarriedBy = Raiders[0];
+            World.Characters.Cold(Raiders[0].Slot)!.Carrying = Captive;
+
+            static AiGoal Weighed(TaskType type, float weight) =>
+                new(new AiTask("t", type.ToString(), type, TaskPriority.NonUrgent, TaskTargetType.Specific, TaskEndEvent.Nothing), 0, 100, weight);
+            Package(World, 1, [Weighed(TaskType.Patrol, 4), Weighed(TaskType.JobMedic, 1.7f)]);
+        }
+
+        CharacterId Spawn(float behind, int faction, int squad, ItemInstance? kit)
+        {
+            var stats = new CharacterStats();
+            stats[StatsEnumerated.Medic] = 50;
+            stats[StatsEnumerated.Strength] = 50;
+            var cold = new CharacterCold { Name = "C" + squad, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
+                    Inventory = new Inventory(), Faction = faction, SquadId = squad };
+            if (kit is not null) cold.Inventory.Add(kit);
+            var id = World.Characters.Spawn(new CharacterHot { Position = new Vector3(2000, 150, 9000 - behind), MaxSpeed = 77, WalkSpeed = 15,
+                    Task = (byte)CharacterTask.Idle }, cold, 0);
+            if (World.Squads.Find(squad) is not { } members)
+                World.Squads.Add(members = new Squad { Id = squad, TemplateId = "t", Faction = faction, Leader = id });
+            members.Members.Add(id);
+            return id;
+        }
+
+        public void Dispose() => World.Dispose();
+    }
+
+    /// <summary>
+    /// docs/game/ai-tasks.md "Medic jobs" (#4238): the Medic goal scores its desire while there is a patient, however small the need, so raiders with
+    /// free hands leave their way for a captive on a squad mate's shoulder; the crowd factor keeps the others on it. Catches the need lowering the
+    /// goal's score (nobody treats) and a crowd counted only on the package cadence (the whole squad starts together).
+    /// </summary>
+    [Fact]
+    public void A_few_raiders_bandage_the_captive_on_a_squad_mates_shoulder()
+    {
+        using var home = new WayHome(raiders: 7, gap: 20);
+        int most = 0;
+        for (int t = 0; t < 900 && home.Body.NeedsAid(Human, false); t++)
+        {
+            home.World.RunTick();
+            most = Math.Max(most, home.Treating);
+        }
+
+        Assert.False(home.Body.NeedsAid(Human, false), "the captive is bandaged up");
+        Assert.Equal(home.Raiders[0], home.World.Characters.Cold(home.Captive.Slot)!.CarriedBy);
+        Assert.InRange(most, 1, 3);
+    }
+
+    /// <summary>
+    /// A medic running at 70 comes close to a carrier walking off at 55 that does not stop for it (docs/game/ai-tasks.md "Medic jobs", #4238).
+    /// Catches a walk aimed at where the patient was: the medic then stays further behind for good.
+    /// </summary>
+    [Fact]
+    public void A_medic_catches_up_with_the_carrier_of_its_patient()
+    {
+        using var home = new WayHome(raiders: 2, gap: 100, deaf: true);
+        home.World.Commands.Enqueue(new MoveOrder([home.Raiders[0]], new Vector3(2000, 0, 20_000)) { Tick = 0 });
+        var places = home.World.Characters;
+        float nearest = float.MaxValue;
+        for (int t = 0; t < 900; t++)
+        {
+            home.World.RunTick();
+            nearest = Math.Min(nearest, Vector3.Distance(places.Previous[home.Raiders[1].Slot].Position, places.Previous[home.Captive.Slot].Position));
+        }
+
+        Assert.True(places.Previous[home.Raiders[0].Slot].Position.Z > 10_000, "the carrier walks on");
+        Assert.InRange(nearest, 0, 25);   // 18 here, 30 on paths to where the patient was
+    }
+
+    /// <summary>
     /// #2704: in multiplayer, shift-clicking Medic must inspect the commanding seat's active squad (not seat 0's) so a joined client whose squad
     /// includes a robot receives the Robotics job even when the host's squad has no robot.
     /// </summary>
@@ -800,5 +908,131 @@ public class FirstAidTests
         Assert.Single(inv.Items);
         Assert.Equal(15f, inv.Items[0].Charges);
         Assert.Equal(0f, med.Fed);
+    }
+
+    /// <summary>
+    /// docs/game/ai-tasks.md "Medic jobs" (pass 2): a prisoner whose cage passes only by its faction (no squad of the faction has a home holding
+    /// it) is treated by one medic at a time, not by a medic of every squad in sight (engine choice; a camp's guards, 125 of them, treated two caged
+    /// slaves at once).
+    /// </summary>
+    [Fact]
+    public void A_prisoner_caged_by_the_faction_alone_is_treated_by_one_squad_not_every_squad()
+    {
+        var (squads, most) = MedicCrowd(homes: false);
+
+        Assert.Single(squads);
+        Assert.Equal(1, most);
+    }
+
+    /// <summary>
+    /// docs/game/ai-tasks.md "Medic jobs" (pass 5, <b>Verified</b> in the original: a whole squad treats one caged prisoner): squads whose home holds
+    /// the cage all treat it, as before.
+    /// </summary>
+    [Fact]
+    public void Squads_whose_home_holds_the_cage_all_treat_its_prisoner()
+    {
+        var (squads, most) = MedicCrowd(homes: true, cap: false);
+
+        Assert.Equal(4, squads.Count);
+        Assert.True(most > 4, $"most treating at once: {most}");
+    }
+
+    /// <summary>
+    /// docs/optional-fixes.md "A whole squad treats one prisoner": with the fix, no more than two medics treat the prisoner at once, where the four
+    /// squads whose home holds its cage all knelt at it.
+    /// </summary>
+    [Fact]
+    public void With_the_fix_at_most_two_medics_treat_one_prisoner()
+    {
+        var (squads, most) = MedicCrowd(homes: true, cap: true);
+
+        Assert.NotEmpty(squads);
+        Assert.InRange(most, 1, FirstAidSystem.MedicsPerPatient);
+    }
+
+    /// <summary>
+    /// Four squads of three guards of the cage's faction by a wounded unshackled slave in a cage of that faction; with <paramref name="homes"/> every
+    /// squad's home is the cage's building, else no squad has a home; <paramref name="cap"/> is
+    /// <see cref="SimWorld.MedicsPerPatientFix"/>. Returns the squads that treated it within 10 s and the most treating at once.
+    /// </summary>
+    static (HashSet<int> Squads, int Most) MedicCrowd(bool homes, bool cap = false)
+    {
+        var data = ArrestTests.Town();
+        int city = data.FactionIndex("50-a"), enemy = data.FactionIndex("204-gamedata.base");
+        data.Relations.Set(city, enemy, -100);
+        data.Relations.Set(enemy, city, -100);
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        var items = new ItemFactory(KitDatabase(), BaseGame);
+        ITickSystem[] systems =
+        [
+            new AiSystem(data), new PlayerSystem(), new MovementSystem(new PathService(walk, true)),
+            new FirstAidSystem(BaseGame, BodyOptions.Default, items) { Relations = data.Relations },
+            new BodySystem(BaseGame, BodyOptions.Default),
+        ];
+        using var world = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false, MinPartitionSize = 1 }, walk, systems);
+        world.MedicsPerPatientFix = cap;
+        world.Fixtures.RegisterSite(world, data, 0);
+        var cage = world.Fixtures.Find("0.0:cageA")!;
+        var home = data.Sites[0].Buildings.First(b => b.Key == cage.Building);
+        world.Sight.Add(new BoxSight(home, 400), home);
+
+        CharacterId Spawn(Vector3 at, int faction, int squad)
+        {
+            var stats = new CharacterStats();
+            stats[StatsEnumerated.Medic] = 50;
+            stats[StatsEnumerated.Strength] = 50;
+            var cold = new CharacterCold { Name = "C" + squad, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
+                    Inventory = new Inventory(), Faction = faction, SquadId = squad };
+            var hot = new CharacterHot { Position = at, MaxSpeed = 40, WalkSpeed = 15, Task = (byte)CharacterTask.Idle };
+            var id = world.Characters.Spawn(hot, cold, 0);
+            if (world.Squads.Find(squad) is { } existing)
+            {
+                existing.Members.Add(id);
+            }
+            else
+            {
+                world.Squads.Add(new Squad { Id = squad, TemplateId = "t", Faction = faction, HomeBuilding = homes && faction == city ? home : null,
+                        Members = { id } });
+            }
+            return id;
+        }
+
+        var guards = new List<CharacterId>();
+        for (int squad = 1; squad <= 4; squad++)
+        {
+            for (int g = 0; g < 3; g++) guards.Add(Spawn(cage.Position + new Vector3(g * 20 + squad * 70, 0, 150), city, squad));
+        }
+
+        var prisoner = Spawn(cage.Position, enemy, 9);
+        var slave = world.Characters.Cold(prisoner.Slot)!;
+
+        Assert.True(world.Fixtures.Imprison(world, prisoner, cage));
+
+        FixtureRegistry.Enslave(world, slave, city, 1);
+        slave.Medical!.Parts[RLeg].Flesh = slave.Medical.Parts[RLeg].MaxHp * 0.4f;
+        for (int squad = 1; squad <= 4; squad++) Package(world, squad, [Goal(TaskType.JobMedic, TaskPriority.Urgent)]);
+        world.RunTick();
+        world.Sight.Update(world);
+
+        var squads = new HashSet<int>();
+        int most = 0;
+        for (int t = 0; t < 300; t++)
+        {
+            world.RunTick();
+            int treating = 0;
+            foreach (var g in guards)
+            {
+                var c = world.Characters.Cold(g.Slot)!;
+                if ((CharacterTask)world.Characters.Previous[g.Slot].Task != CharacterTask.Treat || c.TreatTarget != prisoner)
+                    continue;
+
+                squads.Add(c.SquadId);
+                treating++;
+            }
+
+            most = Math.Max(most, treating);
+        }
+
+        return (squads, most);
     }
 }

@@ -549,7 +549,8 @@ Meitou: [ground items](../simulation.md#items-and-eating).
   houses nobody, and its squads moved out when it was bought ([purchase](ui-screens.md#selected-building)).
 - **Driver** (`FUN_1409370d0`): re-owns the buildings to the town's faction; priority 5 down to 0, each entry with count
   left gets one building per pass, passes repeat while one placed and has more. An entry with no building left makes
-  no more squads (Stack: civilians v0 9, 2 made). A squad counts only when the housing succeeds (**Verified**): a chosen building that refuses
+  no more squads (Stack: civilians v0 9, 2 made), so a camp in the open has none of its faction's `residents`, only its bar squads (**Observed** in an
+  original save: `Exile Camp`, whose faction lists 7 `Band of bones squad`, has none of them; Meitou houses none there either, `PopulationData.HasTownBuildings`). A squad counts only when the housing succeeds (**Verified**): a chosen building that refuses
   (a gate not offering the template's `layout interior`, which the chooser does not test for gates) stays free, is chosen again, and the entry
   houses nobody more. Then every free building whose interiors take the default resident's
   `layout interior` gets it (`FUN_14092e4b0`).
@@ -781,7 +782,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     the +8 flag skipped), scored by distance minus a pull towards the travel direction (reversed for the exit) of clamp(w, 0.2, 0.9), and must not
     fall on the same road and segment (`FUN_14045a8b0`). The road is
     taken when the two access legs together, and the legs plus w × the A* road length (`FUN_14045da60`), are each no longer
-    than the straight line; the mover then heads for the first waypoint, keeping the final destination. Road data: ROAD records (`start`, `end`,
+    than the straight line; the mover then heads for the first waypoint, keeping the final destination. No route outlives a stay in the loaded
+    zones: a load deletes the off-screen part (`FUN_1407ebdf0`), and an unload makes a new one where the squad stands, with the road its leader
+    walks and his destination (`FUN_1407ef4b0`, `FUN_14065ff00`, **Verified**). Road data: ROAD records (`start`, `end`,
     `length`, `width`, `weight`, `hidden`), their instances the polyline points ([by number](../formats/zones.md), not file order); `start`/`end` are junction numbers, each road one edge costing its
     `length` (not its polyline; `weight` unread), the A* heuristic the straight distance to the goal, and `hidden` never read by routing (**Verified**).
     The junctions are one map by number for the whole level (the road list loader `FUN_14045eb80` makes it, the road loader `FUN_14045e760` looks
@@ -838,8 +841,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   nothing is shown; a dead town skips the remake pass at activation and its `regenerates` squads die. The loop over the resident set (**Verified**): a platoon that resolves and is intact
   (`isIntact` `FUN_1407ac7b0`: false once `dead`, else the flag +0x100, which a loaded platoon recomputes with the squad-intact rule `FUN_1407a5be0`: a member held in a cage or carried by a
   non-ally keeps it intact, and a platoon of the player's faction is always intact, `FUN_14079acf0`) keeps the town at once; one that resolves and is not intact is skipped; a handle that does not resolve to a
-  platoon counts, and with any counted (or over 200) the town is kept. The flag is saved as `intact`. Meitou (`CheckTownWipes`, each roam check): resident = any town squad or pinned platoon with a home that is
-  intact (a loaded squad's AI flag, an unloaded platoon's flag; for the unloaded Meitou also wants someone alive, as its off-screen fights kill members the flag never saw), except a `roaming military` template's squads, which are roaming-pool members (counted with the roaming living); a town still loading is not judged; a resident platoon (one with a BUILDING `homebuilding`) of the save that stays in the save only, its base town no TOWN of the data (a removed mod's), keeps the town as the original's unresolved handle does (`SavedPopulation.UnplacedResidents`).
+  platoon counts, and with any counted (or over 200) the town is kept. The flag is saved as `intact`. Meitou (`CheckTownWipes`, each roam check): resident = any town squad or pinned platoon, its bar squads too (they are in pool 1: an
+  original save has `Exile Camp` started, not `ded`, with `pop` 0 and two `Band of bones base`, `sqt` 1 and no `homebuilding`, **Observed**), that is
+  intact (a loaded squad's AI flag, an unloaded platoon's flag; for the unloaded Meitou also wants someone alive, as its off-screen fights kill members the flag never saw), except a `roaming military` template's squads and a template's `prisoners` (`sqt` 2; Meitou knows them by the sentence of 9999999 h), which are roaming-pool members (counted with the roaming living); a town still loading is not judged; a resident platoon (one with a BUILDING `homebuilding`) of the save that stays in the save only, its base town no TOWN of the data (a removed mod's), keeps the town as the original's unresolved handle does (`SavedPopulation.UnplacedResidents`).
   The check runs only while the zone at the town's position is loaded (zone byte +0xb1, **Verified** `FUN_1408f6760`). There is no faction test anywhere on the path (**Verified**: the town list's tick `FUN_14092d850`
   -> each town `FUN_14092cd20` -> `FUN_1408f6760` runs the check for every town whose zone is loaded), so Meitou judges the player's towns too.
 - **`regenerates`** (SQUAD_TEMPLATE, 18 true; `Platoon::declareDead`, **Verified**): when the last member dies and the home town is not `ded`, the platoon is not declared
@@ -921,7 +925,7 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     seconds (engine choice, `PopulationSystem.LayoutWaitSeconds`): zones are built one at a time, those with a player's characters in them first, so
     with squads all over the map and no cached meshes a neighbour can take many minutes. It is then laid on what is loaded, as the original does,
     which waits for the nest's own zone only. The items are loose ground items, laid once per camp in this world and only in a zone the
-    loaded save has no file of. Its pieces are fixtures: cages, locked containers and beds (a bandit camp's Camp Beds, #362). A standing nest is a town for the cage finders (the status town `+0x88` of a character in it, radius 625 x 1.1:
+    loaded save has no file of. Its pieces are fixtures: cages, locked containers, beds (a bandit camp's Camp Beds, #362), seats and training dummies, and its turrets are manned as a town's (`FixtureRegistry.RegisterCampPiece`, `TurretManning`, #4535). A standing nest is a town for the cage finders (the status town `+0x88` of a character in it, radius 625 x 1.1:
     [economy 11.7](economy.md#117-arrest)) and for the fogman worship finder (nest markers skipped). Not modelled: the dedupe of a town's saved pieces (Meitou makes them again, not saving them).
 - **Homeless squads** (area tick `FUN_1408f9240`, every 2 s, per island: the loaded zones joined by their four sides,
   `ZoneManager::_calculateIslands` `FUN_140a0a3f0`, **Verified**): the island's load (sum over its loaded sectors of intact +
@@ -993,6 +997,8 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   and takes the fallback (step 3), a point of its own group, and walks back. Meitou (`Squad.PatrolGroup`, `PopulationSystem.PatrolGroupOf`): a save's
   platoon's `map area sid` (an unknown id as an empty one), else the group of its wild site or of the sector it stands in at its first patrol pass
   (any loaded squad's, patrolling or not), kept with a kept wild squad and written as a new wild platoon's map area; with no neighbour of its group where it stands, `GroupSpot` (#2655: a Shem beak squad patrolled the Deadlands).
+  **Observed** in the base game's `areasmap.tga` and BIOME_GROUP records (`BiomeMap`, counting sectors connected by sides or corners):
+  the Great Desert has 182 connected sectors, with a maximum Chebyshev distance of 18 sectors between them. The group alone allows long patrols.
   The picker is reached only through `CharMovement::setPatrolInput` (`FUN_14065eaa0`) in mode 3, which `FUN_1405c6b30` sets when the caller passes the platoon's `PatrolInfo` (+0x1e8); the only callers that do are `Task_Patrol`'s start, update and resume (`FUN_140335fd0`, `FUN_140336120`, `FUN_140336210`, its vtable at `Task_Patrol::vftable`), while the three that pass none (`FUN_140336370`, `FUN_1403364b0`, `FUN_1403365b0`) are the town patrols; off screen uses `FUN_1407ee790` (**Verified**, Ghidra references). So every loaded character acting goal 22 PATROL walks sector to sector, homeless or not, in any package (a town guard included, bound by its home's tether below), and goals 36 Patrolling town and 216 Ransacking (`Task_PatrolTownViolent`) never do. Meitou tests the squad leader's goal (members follow; engine reading). Meitou: `PopulationSystem.PatrolStep` for the homeless sectors' squads and `PatrolLoadedSquads` for all others (a town's, a platoon's).
   1. A coin flip takes the four diagonal or the four straight neighbouring sectors; those of the same biome group with sector flag
      +0x32 clear and weight > 0 enter a cumulative pick.
@@ -1012,15 +1018,16 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
      where a spot is placed, else a spot of a random sector of the group; it ignores the tether. The caller uses the point whether or not
      the last spot was placed.
   **The town waypoint is outside the town gates** (**Verified**, decompile): `getPositionForWaypoint` (Town vtable +0x38, `FUN_140927120`) caches its point
-  (`TownPositionCacher`, Town +0xc0) and, for a town with gates (vtable +0x2f0 `hasGates`: its gate set Town +0x390 is not empty), takes
+  for 4 game hours (`TownPositionCacher`, Town +0xc0, interval +0xc8 = 4.0, `FUN_140926b30`) and, for a town with gates (vtable +0x2f0 `hasGates`: its gate set Town +0x390 is not empty), takes
   `Town::getPositionOutsideTownGates(200)` (vtable +0x290, `FUN_140929560`): one pass over the gate set (the `is gateway` buildings only,
   [dialogue](dialogue.md#conditions) DC 49), returning at the first entry that is either a gateway (`isGate`, Building slot 123) with
   `amInsideTownWalls` 0 and a door (`getDoor`), whose outer marker `doorClosedPositionOut` +0x3bc is moved 200 along the flattened, normalised
   +0x3bc − +0x3c8 (outer minus inner marker, [door markers](pathfinding.md#gate-codes)), so through the gate whatever the town's position, or another
   building that is a wall (`isAWall`) whose BUILDING record has `interior` references (`myInterior` +0x1f0, created only then by `Building::setup`
   `FUN_140551b20`), whose position is moved 200 along its position minus the town's (**Verified**, disassembly of `FUN_140929560`); the point's height
-  is the ground's (`FUN_1409b3710`); a gateway inside the walls or without a door (a ruin, [locks](locks.md#doors)) is passed over, never taken as a wall; the pass has no completion test, and an unfinished building has its doors ([locks](locks.md#save-keys)), so a gate still being built gives the point; neither: the town position. A town without gates: a door point of the object under the town position
-  (`FUN_1409b2ab0`, a ray from 1000 above), else the position. So the Hub, whose gate set holds only its two `Defensive Gate IV`, gets a point beyond one of
+  is the ground's (`FUN_1409b3710`); a gateway inside the walls or without a door (a ruin, [locks](locks.md#doors)) is passed over, never taken as a wall; the pass has no completion test, and an unfinished building has its doors ([locks](locks.md#save-keys)), so a gate still being built gives the point; neither: the town position. A town without gates: A + (A − B) × 3 (`DAT_14168a254`; A = +0x3bc, B = +0x3c8, so 105 from the leaf)
+  of the first door (`Building::getDoor`, slot 124) of the building `UtilityT::isIndoors_forWaypoint` (`FUN_1409b2ab0`) finds under the town position: the closest hit of a ray straight down from 1000 above it against
+  collision group 13 alone (mask 0x2000, the `interior mask` hulls, whatever their height); the door's lock is not read; no such building or no door: the position (**Verified**, disassembly of `FUN_140927120`). So the Hub, whose gate set holds only its two `Defensive Gate IV`, gets a point beyond one of
   them while it has a door, else its town position, and Skinhouse HQ, which has no gateway building (its first wall with an interior, a `Defensive Wall IV` 3700 from its centre, is none), takes the gateless branch
   (**Verified**, the data).
   The set is a boost `unordered_set` of building handles walked from the head of its one chain (**Verified**, decompile): a new entry goes to the head unless its hash bucket
@@ -1032,9 +1039,12 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   [gate codes](pathfinding.md#gate-codes) "Applying"; `FUN_140929560` tests that, not the code under the gate's origin). **Observed** (Meitou's pass, a Meitou save of
   #1399 with the Hub's two gates stood up by The Hub Re-Established's residents, `gatecode0` 1 on both): they label [1, 0] with both origins in region 1, so the
   point is beyond the first, not the town position inside the walls (where 273 would lift the intruders 274 drops).
-  Meitou: `TownExit` (Town +0x38 and +0x290 alike: the patrols, the intruder errand 274, the travel rows 53 / 130, the war point and the homeward walks; placed towns by
+  274 and a doorless home's 224 ask +0x38 too, not +0x290 (**Verified**, `FUN_140335480`).
+  Of the base game's 304 placed towns two take a door point: Cactus Den (its Watchtower) and Lost Armoury (its Outpost s-IV), 124 and 282 from their positions; four others stand on a building without a door (**Verified**, the merged data as Meitou lays it out).
+  Meitou: `TownExit` (the patrols, the intruder errand 274, the travel rows 53 / 130, the war point and the homeward walks; placed towns by
   their level buildings in list order, a player town by its sites built or not, ruins left out (one being rebuilt too: engine choice); a gate's own code and door markers from the last labelling that listed it (`IGateRegions.SidesOf`), unknown counting as outside; engine
-  readings: list order for a placed town's set, a player town's sites from the last to the first, the town position for the door point of a town without gates, and an unlisted gate's point 200 beyond its origin away from the town position).
+  readings: list order for a placed town's set, a player town's sites from the last to the first, and an unlisted gate's point 200 beyond its origin away from the town position; the point is worked out on each call, not kept for 4 hours).
+  A gateless town's building is `SightMap.BuildingUnder`: a placed town's from when it registers, so until its zone was loaded once the position stands; a player building once it is complete.
   The move: `CharMovement::setPatrolInput` (`FUN_14065eaa0`, vtable +0xa0) in mode 3 (a `PatrolInfo` with a biome group) draws the point
   above and sends the character to it exactly; it redraws (up to 10 times) only a point whose ground is present and below 95 when the
   byte at +0x79 of the object at Character +0x2e0 is set (a race flag, water below 95: **Observed**), else accepts it (**Verified**). The
@@ -1289,11 +1299,12 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   `FUN_1407ee790` asks first, so 5 for the lead platoon and 6 for the others, and loading drops the off-screen part, +0x1e0, `FUN_1407ebdf0`;
   **Verified**, decompile; Meitou `MissionFormation.ColumnTogether`), else stops within 8294.4 of its destination (plain distance), else
   walks; its task is done when its movement arrives, and it is finished at once for the campaign leader (`FUN_140349de0`), so the scorer drops it once
-  131 holds; a follower's never finishes on its own. Speed modes: WALK default, JOG 55, RUN and GROUPED 999 (no cap), NO_SPEED_CHANGE unchanged.
+  131 holds; a follower's never finishes on its own. Speed modes: WALK default, JOG 55, RUN and GROUPED 999 (no cap), NO_SPEED_CHANGE unchanged
+  (the mode setter writes nothing for 4): each update first gives every member, the campaign leader too, the pace above (mode 1 at 100 or more), then the leader's own, so its NO_SPEED_CHANGE is a
+  jog at 55 whatever its speed was before (**Verified**, disassembly of `FUN_140349e70` and `FUN_140665150`).
   The campaign leader's package target is the campaign's town, so it walks to the town's waypoint point (Town vfunc 0x38, `FUN_140927120`, cached
   on a timer, [the town waypoint](#off-screen-world)): for a town with gates 200 outward through the first entry of its gate set that is a gate outside the walls or a
-  wall with an interior (vfunc 0x290 with 200, `TownExit`), else 3 × (A − B) beyond the first door of the building `FUN_1409b2ab0` finds at the town's position,
-  else the town's position. 131 reads the same point and holds within 250 of it, so coming from inside the town the leader stops at the gate and announces there.
+  wall with an interior (vfunc 0x290 with 200, `TownExit`), else 3 × (A − B) beyond the first door of the building under the town's position, else that position. 131 reads the same point and holds within 250 of it, so coming from inside the town the leader stops at the gate and announces there.
   **Verified** in the original 1.0.65 with the [Kenshi harness](../../tools/KenshiHarness/README.md) on #1735's feedback save (a Western Hive "Merchant Hive visit
   (materials)" at the player's outpost, its only gateway an unfinished Defensive Gate II at about -41610,54947, the caravan in the town south of it): the Hive
   Caravan Boss walked under goal 129 with act 215 to about -41601,54932 and announced there; Meitou headless, -41606,54928. A follower platoon's mission target is
@@ -1337,6 +1348,9 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
 - **The phase-0 wait** (`FUN_1409c70f0`, **Verified**): with a `dialog announcement` (`FUN_1409c6fc0`) the campaign stays in phase 0 until the lead
   platoon's effective leader (`FUN_14079aea0`) exists and `FUN_140673830(its dialogue, 2)` is true, with no time limit and no "has arrived" line of its
   own; an unloaded leader platoon resolves no leader character (**Observed**), so it waits. So a talk with the leader holds phase 0 until it ends.
+  A target town that no longer resolves counts as reached (**Verified**, the same function: the radius test is skipped and no arrival line is
+  said). In Meitou its leader platoon stays where it is until the redirect has looked for another town, and the campaign ends (phase 2, outcome
+  `NoAssault`) when there is none (`PopulationSystem.Redirect`, engine choice: the original waits for the announcement or assaults no town).
   Platoon slot 25 (`FUN_1409c4570`) sets a phase-0 campaign of the platoon to phase 2, its phase start now; the conversation end's call
   (`FUN_140674830`, events 1 and 2) goes through slot 22 of the object at the speaker's ActivePlatoon `+0x78`, which is `FUN_1407f22f0`
   (returns null) in 1.0.68's `Platoon` vtable (**Observed**: that object is a `Platoon` by RTTI in 1.0.65 with `kh peek`; `FUN_140791b10`'s

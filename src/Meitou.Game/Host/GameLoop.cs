@@ -174,9 +174,25 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     IReadOnlyList<Silk.NET.Input.IMouse> _mice = [];
     /// <summary>
-    /// The temporary X11 pointer grab for Alt-clicks on ground item labels.
+    /// The temporary X11 pointer grab for Alt-clicks (<see cref="UpdateAltClickGrab"/>).
     /// </summary>
-    X11PointerGrab? _itemLabelGrab;
+    X11PointerGrab? _altClickGrab;
+    /// <summary>
+    /// The last <see cref="OverAltClickTarget"/>.
+    /// </summary>
+    bool _altClickOver;
+    /// <summary>
+    /// Where the pointer was when it was last picked for the grab.
+    /// </summary>
+    Vector2 _altClickAt;
+    /// <summary>
+    /// The real time (seconds) of that pick.
+    /// </summary>
+    double _altClickTime = double.NegativeInfinity;
+    /// <summary>
+    /// The real seconds a pick for the grab holds under a still pointer, as the pointer's own (<c>PointerView.RepickSeconds</c>).
+    /// </summary>
+    const double AltClickRepickSeconds = 0.1;
     /// <summary>
     /// The headless run's clipboard (no keyboard to hold one).
     /// </summary>
@@ -217,9 +233,9 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     Silk.NET.Input.CursorMode _cursorBeforeOrbit = Silk.NET.Input.CursorMode.Normal;
     /// <summary>
-    /// A drag on the settings panel is under way, Shift is held, and a click went to the profiler or the debug menu (their releases are not the game's).
+    /// A drag on the settings panel is under way, Shift is held, and a click went to a debug panel (their releases are not the game's).
     /// </summary>
-    bool _panelDrag, _shiftDown, _profilerClick, _debugMenuClick;
+    bool _panelDrag, _shiftDown, _debugMenuClick;
     /// <summary>
     /// The window has the focus: the highlight shows only then.
     /// </summary>
@@ -827,6 +843,7 @@ sealed class GameLoop(GameHost host)
         // PageUp/PageDown zoom the lens and Home puts it back in these cameras; in the strategy camera PageUp/PageDown are the game's floor keys.
         _cinema.LensKeys = () => host.Session.Camera.IsFree || _cinemaHolds;
         _cinema.Load();
+        host.Input.LoopPanelClick = CinemaClick;
         _tour = new SquadTour();
         _photo = host.Photo = new PhotoMode(host)
         {
@@ -906,7 +923,7 @@ sealed class GameLoop(GameHost host)
         _silkInput = _window is null ? null : Silk.NET.Input.InputWindowExtensions.CreateInput(_window);
         _keyboards = _silkInput is null ? [] : _silkInput.Keyboards;
         _mice = _silkInput is null ? [] : _silkInput.Mice;
-        _itemLabelGrab = X11PointerGrab.ForWindow(_window);
+        _altClickGrab = X11PointerGrab.ForWindow(_window);
         host.Player.ClipboardRead = () => _keyboards.Count > 0 ? ClipboardText.Read(_keyboards[0]) : _headless ? _headlessClipboard : null;
         host.Player.ClipboardWrite = text =>
         {
@@ -934,7 +951,7 @@ sealed class GameLoop(GameHost host)
                 host.Input.CancelSharedPress();
                 host.Session.Input.ReleaseAll();
                 ReleaseOrbitLock(_mice.FirstOrDefault());
-                _itemLabelGrab?.Update(false);
+                _altClickGrab?.Update(false);
                 host.Player.GroundItemPicks.LabelPress = null;
             }
         };
@@ -1119,7 +1136,7 @@ sealed class GameLoop(GameHost host)
                 _panel?.KeyUp(key);
                 host.Player.Build.BuildKeyUp(key);
             }
-            if (_itemLabelGrab is { Active: true } && !ItemLabelModifierHeld()) _itemLabelGrab.Update(false);
+            if (_altClickGrab is { Active: true } && !AltClickHeld()) _altClickGrab.Update(false);
         };
         TypedCharacters.Connect(_window, kb, OnKeyChar);
     }
@@ -1524,35 +1541,14 @@ sealed class GameLoop(GameHost host)
         }
         if (PanelLive() && _panel?.Contains(at) == true) return;
         if (physical is { } bound && HostButton(bound)) return;
-        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere closes an open dropdown, else is the interface's and the world's.
-        if (select && PanelLive() && _overlay is not null && host.DebugMenu.DebugMenuOpen)
+        // The debug menu, F12's legend and F11's checkboxes.
+        if (select && host.Input.PanelClick(at, menuDrawn: PanelLive() && _overlay is not null))
         {
-            if (host.DebugMenu.DebugMenuContains(at))
-            {
-                host.DebugMenu.DebugMenuClick(at);
-                _debugMenuClick = true;
-                return;
-            }
-            if (host.DebugMenu.ClosePopup())
-            {
-                _debugMenuClick = true;
-                return;
-            }
+            _debugMenuClick = true;
+            return;
         }
         if (select && PanelLive() && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true) return;
         if (select && PanelLive() && host.Sandbox.SandboxToggleClick(at)) return;
-        // F12's legend opens and closes rows
-        if (select && host.DebugMenu.Profiler?.Click(at) == true)
-        {
-            _profilerClick = true;
-            return;
-        }
-        // F11's character boxes and paths
-        if (select && host.DebugOverlays.StatsToggleClick(at))
-        {
-            _profilerClick = true;
-            return;
-        }
         // The cinema's editor: its clicks never select or move characters.
         if (select && _cinema.MouseDown(at)) return;
         if (_cinema.Contains(at)) return;
@@ -1565,6 +1561,17 @@ sealed class GameLoop(GameHost host)
             if (host.Player.MouseDown(host.Input.PlayerButton(button), at, _shiftDown, ctrl, alt)) return;
             host.Session.Input.SetMouseButton(button, true);
         }
+    }
+
+    /// <summary>
+    /// A key's Select click on the cinema's editor, over at once; true when the editor lies there.
+    /// </summary>
+    bool CinemaClick(Vector2 at)
+    {
+        if (!_cinema.Contains(at)) return false;
+
+        if (_cinema.MouseDown(at)) _cinema.MouseUp();
+        return true;
     }
 
     /// <summary>
@@ -1668,11 +1675,10 @@ sealed class GameLoop(GameHost host)
         bool cinemaDrag = _cinema.MouseUp();
         bool selectUp = physical is { } lifted && host.Input.PlayerButton(lifted) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
-        bool suppressPlayerUp = host.Transitions.Covered || cinemaDrag || pickerRelease || _panelDrag || _profilerClick || _debugMenuClick
+        bool suppressPlayerUp = host.Transitions.Covered || cinemaDrag || pickerRelease || _panelDrag || _debugMenuClick
             || _panel?.Modal == true;
         if (physical is { } released && !host.Input.SharedPointerUp(released, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
             host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
-        _profilerClick = false;
         _debugMenuClick = false;
         _panel?.MouseUp(at, physical);
         _panelDrag = false;
@@ -1684,7 +1690,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnMouseMove(Silk.NET.Input.IMouse m, Vector2 p)
     {
-        UpdateItemLabelGrab(m, Pixels(p));
+        UpdateAltClickGrab(m, _altClickOver);
         if (_orbitAnchor is not null)
         {
             // Locked: p is GLFW's virtual position, only its movement counts, and not under a loading screen or the interface (as below).
@@ -1743,7 +1749,7 @@ sealed class GameLoop(GameHost host)
             _orbitLocking = true;
             host.Session.Input.SetMousePosition(_lastMouse!.Value.X, _lastMouse.Value.Y);
             _cursorBeforeOrbit = _windowCursor;
-            _itemLabelGrab?.Update(false);
+            _altClickGrab?.Update(false);
             m.Cursor.CursorMode = _windowCursor = Silk.NET.Input.CursorMode.Disabled;
             _lastMouse = m.Position;
             return;
@@ -1810,7 +1816,7 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.BenchLap(5);
         if (_display.BeginFrame(size.X, size.Y)) DrawFrame(size, pointer, takeFile);
         else host.AgentChannel.FrameNotDrawn();
-        if (pointer.Mouse is { } mouse) UpdateItemLabelGrab(mouse, pointer.At);
+        if (pointer.Mouse is { } mouse) UpdateAltClickGrab(mouse, _altClickOver = OverAltClickTarget(pointer.At));
         UpdateStats(dt);
         _totalFrames++;
         if (host.GameOptions.QuitAfter is { } quitAfter && now >= quitAfter)
@@ -2073,28 +2079,45 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Cinnamon's Alt-drag can take the mouse press before GLFW gets it. Grab over the label while Alt and Highlight are held, retaining the
-    /// grab through a label press so the normal release handler can finish it even if the pointer moves off the label.
+    /// A window manager's Alt-drag (Cinnamon's, Xfce's) takes the mouse press before GLFW gets it. Grab the pointer while Alt and Highlight are held
+    /// over anything the click acts on (an item label, a chest, a door, #4417), in full screen over everything, where there is no window to drag.
+    /// The grab stays until the button is up again, so the normal release handler finishes the press.
     /// </summary>
-    void UpdateItemLabelGrab(Silk.NET.Input.IMouse mouse, Vector2 at)
+    void UpdateAltClickGrab(Silk.NET.Input.IMouse mouse, bool overTarget)
     {
-        if (_itemLabelGrab is not { } grab) return;
+        if (_altClickGrab is not { } grab) return;
 
-        var labels = host.Player.GroundItemPicks;
         bool enabled = _windowFocused && !host.Transitions.Covered && PanelLive() && !host.GameOptions.NoPopulation && !_photo.Active
             && _orbitAnchor is null && !host.Input.MouseLook() && _panel?.Modal != true && !host.Player.ModalOpen && !host.Player.TitleOpen
-            && labels.HighlightFocus is not null && ItemLabelModifierHeld();
-        bool overLabel = enabled && labels.LabelAt(at) is not null && _panel?.Contains(at) != true && !_cinema.Contains(at)
-            && !host.Player.OverHud(at);
+            && AltClickHeld();
+        bool pressed = mouse.SupportedButtons.Any(mouse.IsButtonPressed);
+        grab.Update(enabled && (pressed ? grab.Active : FullScreenOn() || overTarget));
+    }
 
-        grab.Update(overLabel && (grab.Active || !mouse.SupportedButtons.Any(mouse.IsButtonPressed))
-            || enabled && grab.Active && labels.LabelPress is not null);
+    /// <summary>
+    /// The pointer is over an item label or an object of the world, not over the interface: asked once a frame, and picked again under a still
+    /// pointer only every <see cref="AltClickRepickSeconds"/>. False without a grab to take (not on X11), without Alt and in full screen, where the
+    /// grab needs no target.
+    /// </summary>
+    bool OverAltClickTarget(Vector2 at)
+    {
+        if (_altClickGrab is null || !_windowFocused || host.Transitions.Covered || FullScreenOn() || !AltClickHeld()) return false;
+
+        double now = host.RealTime.Elapsed.TotalSeconds;
+        if (at == _altClickAt && now - _altClickTime < AltClickRepickSeconds) return _altClickOver;
+
+        (_altClickAt, _altClickTime) = (at, now);
+        if (_panel?.Contains(at) == true || _cinema.Contains(at) || host.ReplaysDialog.IsOpen || host.Replays.Bar.Contains(at) || host.Player.OverHud(at))
+            return false;
+
+        var labels = host.Player.GroundItemPicks;
+        return labels.HighlightFocus is not null && labels.LabelAt(at) is not null || host.Player.Picking.PickAt(at).Kind != WorldPicking.Picked.None;
     }
 
     /// <summary>
     /// A physical Alt key is down and the player's bound Highlight action is held.
     /// </summary>
-    bool ItemLabelModifierHeld() => host.Input.HighlightHeld() && Held(SilkKey.AltLeft, SilkKey.AltRight);
+    bool AltClickHeld() => host.Input.HighlightHeld() && Held(SilkKey.AltLeft, SilkKey.AltRight);
 
     /// <summary>
     /// Headless: the pointer is the control channel's <c>mouse &lt;x&gt; &lt;y&gt;</c> (none until it is given).
@@ -2157,6 +2180,7 @@ sealed class GameLoop(GameHost host)
         bool outlines = !host.Session.Camera.IsFree && !host.AgentChannel.InterfaceHidden && !_cinema.Clean
             && !host.ScreenshotRequested && takeFile is null;
         bool outlining = host.Config.HoverOutline && outlines;
+        if (host.Gpu.HoverOutline is { } renderer) renderer.Tints = host.Config.OutlineTint;
         if (outlining && highlighting)
             host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
                 .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];
@@ -3006,7 +3030,7 @@ sealed class GameLoop(GameHost host)
             Console.WriteLine($"paths     {paths.Searches} searches, {paths.Expanded / paths.Searches} polygons each on average, "
                 + $"{paths.Exhausted} ran to the limit of {Simulation.Navigation.NavQuery.MaxIterations}");
         }
-        _itemLabelGrab?.Update(false);
+        _altClickGrab?.Update(false);
         host.DebugMenu.Profiler?.Dispose();
         host.Player.DisposeUi();
         host.Loader.EndLoadingScreen();

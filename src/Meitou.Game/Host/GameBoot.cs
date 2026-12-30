@@ -428,13 +428,14 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// Takes the install's controls.cfg and the config's bindings, then moves those of older saved configs off the keys the game has since given
-    /// to other actions.
+    /// Takes the install's controls.cfg and the config's bindings, then moves legacy full-list configs off keys the game has since given to other
+    /// actions. Modern diff-only configs and controls.cfg choices are left untouched.
     /// </summary>
     internal void MigrateBindings()
     {
         var bindings = host.Session.Bindings;
         UseSavedBindings(bindings, host.Install, host.Config, host.Modding.KeyActions);
+        if (!InputBindings.IsLegacyBindingList(host.Config.Bindings)) return;
 
         // Left Control orbits as the middle button does (mouse_rotate, FUN_1403636c0: only code 0x1d); older saved configs had the middle
         // button alone.
@@ -475,6 +476,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         // Without the renderer, the host's ground (the whole heightmap, --no-gpu).
         Func<float, float, float> pickGround = host.Gpu is null ? host.ActiveGround : host.Gpu.Terrain.HeightAt;
         host.Player = new PlayerInterface(host.Session, pickGround, host.Characters.DrawnPosition);
+        host.Player.GameHotkeys.HostPanelClick = host.Input.KeyClick;
         host.Player.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         ApplyPlayerConfig(host.Player, host.Config, () => host.Gpu?.Guard?.Active == true);

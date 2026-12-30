@@ -525,13 +525,14 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         if (!table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b) is not { Medical: { } medical } body || body.CarriedBy != me.Id) return;
 
         bool cages = me.Weighs(BitFindCageAndPutIn | BitFindCageAndPutDeadguyIn);
-        float cage = cages ? owner.CageDesire(world, slot, b) : 0;
+        int poleSite = -1;
+        float cage = cages ? owner.ScoreCaging(world, slot, b, out poleSite) : 0;
         bool outs = me.Weighs(BitTakeIntruderOutside | BitTakeIntruderOutsideTown);
         float throwOut = outs ? owner.ThrowOutDesire(world, slot, b) : 0;
         var beds = me.Weighs(BitFindBedAndPutIn) ? owner.Beds(world) : null;
         float bed = beds?.PutInDesire(world, slot) ?? 0;
 
-        var cageAt = cage > 0 ? owner.Cage(world, slot, cold, me.At) : null;
+        var cageAt = cage > 0 ? owner.Cage(world, slot, cold, me.At, poleSite) : null;
         var bedAt = bed > 0 ? beds!.FindForCarrier(world, slot) : null;
         look.Load = new LoadPick(me.Id, cold.Carrying, medical.Dead, owner.Carry.Friendly(cold, body), cage, throwOut, bed, cageAt, bedAt);
     }

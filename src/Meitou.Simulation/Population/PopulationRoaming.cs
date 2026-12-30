@@ -627,6 +627,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     void Travel(Platoon p, Vector2 goal, float step)
     {
+        // A road the squad's leader was on as it unloaded is kept on a short trip, which looks for no new one (0x14065fbf0 leaves the follower).
+        bool handed = p.RouteGoal is null && p.Route is not null && Vector2.Distance(p.Position, goal) <= RoadNetwork.MinTrip;
+        if (handed) p.RouteGoal = goal;
         if (p.RouteGoal != goal)
         {
             p.RouteGoal = goal;
@@ -1145,14 +1148,34 @@ public sealed partial class PopulationSystem
             return;
         }
 
+        var road = LeaderRoad(world, squad);
         KeepCharacters(world, p, squad);
 
         foreach (var m in squad.Members) { world.Uniques.Left(m); RemoveMember(world, m); }
         BecomeStandIn(world, p, squad);
+        p.Route = road;
     }
 
     /// <summary>
-    /// The platoon's squad, its characters gone, is released and the platoon goes on as a stand-in.
+    /// The rest of the road the squad's leader walks, which its stand-in goes on along (<c>FUN_1407ef4b0</c>, <b>Verified</b>: the leader's road
+    /// follower is handed to the new mover); null when he follows none.
+    /// </summary>
+    List<Vector2>? LeaderRoad(World world, Squad squad)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(EffectiveLeader(world, squad), out int slot) || table.Cold(slot) is not { } cold) return null;
+        if (MovementSystem.NextRoadWaypoints(in table.Next[slot], cold, out int start) is not { } road) return null;
+
+        // The last point is the walk's own goal, not the road's.
+        var rest = new List<Vector2>();
+        for (int i = start; i < road.Length - 1; i++) rest.Add(new Vector2(road[i].Position.X, road[i].Position.Z));
+
+        return rest.Count > 0 ? rest : null;
+    }
+
+    /// <summary>
+    /// The platoon's squad, its characters gone, is released and the platoon goes on as a stand-in from where the squad stood: the route it had
+    /// before it was loaded lies behind it, so it is dropped (<c>FUN_1407ef4b0</c>, <b>Verified</b>: each unload makes a new mover there).
     /// </summary>
     void BecomeStandIn(World world, Platoon p, Squad squad)
     {
@@ -1162,6 +1185,7 @@ public sealed partial class PopulationSystem
         p.DwellLeft = 5;
         p.SquadId = -1;
         p.UnloadAtTick = -1;
+        p.DropRoute();
     }
 
     /// <summary>
@@ -1585,23 +1609,31 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        // A town's or nest's squad that lost too many: made afresh (its characters are gone). Not behind the loading screen, where the original's
-        // Loading... panel shows: it then brings the squad in as it is and keeps the mark for its next activation (FUN_1404ffad0), so a save's
-        // squad loads with its saved characters (#1744).
+        // A town's or nest's squad that lost too many: made afresh (its characters are gone), or with the fix only its missing members return while
+        // someone survives. Not behind the loading screen, where the original's Loading... panel shows: it then brings the squad in as it is and
+        // keeps the mark for its next activation (FUN_1404ffad0), so a save's squad loads with its saved characters (#1744).
         if (p.Regenerate && !_preparingLoad)
         {
-            bool bossReturned = _bosses.BeforeRegenerate(world, p);
-            p.Regenerate = false;
-            using var setup = world.BeginCharacterSetup();
-            var remade = p.Origin < 0 ? RegenerateWild(world, p)
-                : p.Pinned ? Regenerate(world, p)
-                : RenewRoamer(world, p);
-            setup.Complete();
-            if (remade is not null)
+            if (world.RegenerateMembersOnlyFix && HasLivingToKeep(world, p))
             {
-                if (bossReturned) _bosses.ResetLoot(world, remade.Town, remade.HomeBuilding);
-                return;
-            }   // else (the template plans no one now) it comes back as it is
+                p.Regenerate = false;
+                p.TopUp = true;
+            }
+            else
+            {
+                bool bossReturned = _bosses.BeforeRegenerate(world, p);
+                p.Regenerate = false;
+                using var setup = world.BeginCharacterSetup();
+                var remade = p.Origin < 0 ? RegenerateWild(world, p)
+                    : p.Pinned ? Regenerate(world, p)
+                    : RenewRoamer(world, p);
+                setup.Complete();
+                if (remade is not null)
+                {
+                    if (bossReturned) _bosses.ResetLoot(world, remade.Town, remade.HomeBuilding);
+                    return;
+                }   // else (the template plans no one now) it comes back as it is
+            }
         }
 
         if (OffscreenHealing) Recover(world, p);
@@ -1737,6 +1769,7 @@ public sealed partial class PopulationSystem
 
         if (squad is null)
         {
+            p.TopUp = false;
             if (HoldsDead(p) || HoldsAwaited(world, p)) return;
 
             // Nobody to spawn: the pool is free to make another (a saved platoon whose members are all dead lies as corpses with no squad; a save
@@ -1763,6 +1796,12 @@ public sealed partial class PopulationSystem
         {
             var originSite = _data.Sites[p.Origin];
             MakeSlavesForPlatoon(world, made, squad, p, originSite, originSite.Town.SizeRadius * originSite.Town.TownRadiusMult);
+        }
+
+        if (p.TopUp)
+        {
+            p.TopUp = false;
+            if (world.RegenerateMembersOnlyFix) TopUpRegenerated(world, p, squad);
         }
     }
 

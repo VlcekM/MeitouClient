@@ -2235,7 +2235,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
   - <a id="object-outlines"></a>**Object outlines** (`ModFrame.Outline(objectId, colour)`, Meitou only): outlines a building, furniture piece or
     container for this frame as the selected building is outlined ([hover outline](game/ui-input.md#hover-outline)), through walls, with its
-    seen parts tinted. The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a level building's key, a town layout piece's
+    seen parts tinted (unless the player turned Outline tint off). The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a
+    level building's key, a town layout piece's
     `<house key>/<index>` (`<house key>/exterior/<index>` outside, `PlacedMesh.PieceId`); a bed's or seat's fixture id less its
     `@bed`/`@seat` suffix names its building. `colour`: rgb 0 to 1, alpha the outline's strength 0 to 1. Kept one frame (cleared before the frame callbacks), so a mod asks every frame it should show; a repeat replaces
     the object's colour. Shown where the hover outlines are (not in the free camera, saved pictures, with the interface hidden), whatever the
@@ -2731,8 +2732,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   one of the mods' pooled objects at the muzzle; a `.wav` on a pooled object at the shooter's place or the muzzle (it does not follow), through
   the SFX bus as `PostSound`'s (the shot plays through the same placement as a posted sound). `sounds` names the `.wav` files a filter may
   play, read at load; one it does not name is read the first time it plays, on the host thread, as `PostSound` reads one. Display only:
-  the simulation never reads it and it is not hashed; the shot's record id already travels with its sound to multiplayer clients, so each
-  client hears what its own data and mods choose. With no record naming a sound and no filter, every shot plays as before. To enter the field in
+  the simulation never reads it and it is not hashed; a multiplayer client knows the weapon record too (the crossbow the character is seen with), so each client
+  hears what its own data and mods choose. With no record naming a sound and no filter, every shot plays as before. To enter the field in
   the construction set, add `meitou shoot sound: "" "Meitou: this weapon's own shot sound"` under `[CROSSBOW]` and `[GUN_DATA]` in the
   install's `fcs.def` (kept as the weapon fields above are). Engine API, not in the original.
 - **Status effects:** `AddStatusEffect(new StatusEffect(id, name) { Description, Tone, Stacking, MaxStacks, Modifiers, Terms, Tags, Priority })`
@@ -2764,6 +2765,24 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   an unknown operation, a trait with an operation other than `Set`, two terms on one target and operation, or an amount not finite at
   `MaxStacks`. With no effect registered the tick step does nothing, and a save without effect keys makes, saves and hashes nothing. Engine API,
   not in the original.
+- <a id="status-effect-observers"></a>**Status effect observers.** A system implementing `IStatusEffectObserver` (`Meitou.Simulation.Bodies`) receives
+  `StatusEffectChanged(World, in StatusEffectChange)` once per successful operation on a character in the table, after its modifier entries change.
+  The change gives `Tick`, `Character`, `EffectId`, `Kind` and the `Before` and `After` states (ticks left and stacks).
+  `Applied` has no previous state. Applying a held effect again is `Reapplied` even if the values stay the same, as on a derived effect's refresh.
+  `Expired` reports the timer running out. `Before.TicksLeft` counts clock steps before that tick, so it can be 2 under Slowshift.
+  `Removed` reports an explicit `Remove` or `StatusEffects.Forget`,
+  including a forgotten orphan id. Both endings have no new state. A call to `Forget` on attached stats reports even while the character is
+  suspended for a tick. In that case the effect and its entries are already gone, but computed stats such as strength can still include its
+  terms until the next active modifier update after `Inputs`. Detached stats, loading, unloading and ordinary countdown ticks send nothing.
+  Calls run immediately in system order in serial phases, even during another system's `IWorldReady` before yours. Only read the world,
+  record changes in your own state and defer gameplay actions to `Inputs`. No change is refused for its timing. One made while observers are being
+  told (by another mod's hook answering an observer, say) takes effect at once and is told next, so all observers hear every change in order;
+  the effects may then be past `After`, and `effect.On(world, character)` gives their state now. An observer that answers one change with over
+  10,000 of its own is disabled (engine choice). A change made in a parallel phase, where mods should not change effects, is told at the commit,
+  in slot order. Effects ending on one tick have all ended before the first is told.
+  A throw disables that observer for the world and enters the state hash. For effects already present at load, read the character's stats in
+  `ICharacterLoadedObserver.Loaded` with `effect.On(stats)`. **Verified** by `StatusEffectObserverTests` (lifecycle, modifier order, observer
+  faults and isolation, parallel and nested writes, stats replacement, loading and table handoff). Engine API, not in the original.
 - **Commands:** a mod's own `SimCommand` types, queued with `Enqueue` and handled in its system's `Inputs`. Every system's `Inputs` gets every due
   command (`World.RunInputs`), so a system picks its own by type. A type is its load context's: each mod loads its assemblies into its own context
   ([loading](#loading)), so another mod's command type, even from a copy of the same DLL in another mod folder, is a different type and does not
@@ -3044,7 +3063,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and an any-range target taken past the reach. A chooser goal's act-out (below) drives its character with what the engine's own duties use:
   `TaskStart.Walk`, `CharacterOrders.Sneak` on `Orders` (speed, sight and spot meters follow it for any faction), `LockSystem.Picking.Step` (books the Burglary
   a witness answers), `LockSystem.WorkSpot(world, fixture, from)` (where to stand to work a fixture's lock and how near counts: a door's
-  side nearer `from`, out from the leaf, within `DoorWorkReach`; any other fixture its own place within its `UseRange` plus `Reach`),
+  side nearer `from`, out from the leaf, within `DoorWorkReach`; a container's use node nearest `from`, any other fixture its own place, within its `UseRange` plus `Reach`),
   `CrimeSystem.Pickpocket`, `CarrySystem.BeginPickUp` / `BeginPutDown`, `ArrestSystem.TakeOver(enslave: true)` (a guard takes the carried
   body to a cage as its faction's slave), `AggroSystem.Spotted` / `Unseen`. `CharacterCold.FedTo` is a free hunger level that comes before the
   game's rule (not saved), for a captive the mod's squad carries. `CharacterCold.ContestedSneak` makes the player's characters spot that
@@ -3386,7 +3405,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   rack and a mod's change). Engine API, not in the original.
 - **Dialogue choices** (`IDialogueChoiceFilter`, `IDialogueChoiceObserver`): any `ITickSystem` implementing `IDialogueChoiceFilter` is asked
   serially before `DialogueSystem.Choose` runs a player's reply; returning `true` claims the choice (ending the conversation without running
-  vanilla effects or advancing). `IDialogueChoiceObserver.ChoicePicked` runs serially for every non-bail choice. Faulting hooks are disabled for
+  vanilla effects or advancing). `IDialogueChoiceObserver.ChoicePicked` runs serially for every dialogue choice. Faulting hooks are disabled for
   that world and enter the state hash. Engine API, not in the original.
 - **Audio modulation** (`ModContext.SetAudioModulation`, `ModContext.ClearAudioModulation`, `AudioModulation`): modulates active sound playback
   rate/pitch (`0.1` to `4`), low-pass muffle coefficient (`0.01` to `1`), and volume gain (`0` to `2`). Applies to world and ambience sounds by
@@ -3544,6 +3563,36 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   replaced by a version with an added optional parameter (`Inventory.HasRoomFor(ItemInstance)`) is reported as removed (CP0002).
 - `MeitouApiBaseline` is the last full release: `release.yml` refuses a release while it names an older one. Raise it once a release's
   package is on nuget.org and regenerate the suppression files.
+
+### Retiring a hook
+
+Where two hooks should be one, widen one and keep the other working as a redirect onto it:
+
+- **One path.** The old hook is a thin adapter, with no logic or list of its own.
+- **Same behaviour.** It gets the same values at the same moment, on the same thread, with the same power to change the answer. Where the wider
+  hook covers more cases, the old one still fires only where it did.
+- **Same order.** Mods on both hooks share one load order, so moving to the new hook never changes who goes first. A mod on both is called once
+  per event.
+- **Marked.** The old member is `[Obsolete]`, its message naming the replacement, the release that brought it and the date the old one may go. A
+  date, because releases come too quickly for a version alone to give fair notice. An author who builds against the new release gets it as a
+  compiler warning.
+- **Logged.** When a mod has loaded, the game writes one line to its log for each `[Obsolete]` type or member the mod's assemblies, and its own
+  libraries they refer to, name, override or implement, with that message (`ModOldApi`): `mod <id>: uses <member>, which is old and may be
+  removed. <message>`. It reads metadata only: nothing runs during play, and a session without code mods reads nothing. It does not see a
+  constant (the compiler copies its value into the mod) or a name given as text, to reflection or Harmony.
+- **Listed.** The table below names it, with what to use instead and its date.
+- **Removal.** Nothing goes before its date, or while a known published mod uses it. A redirect that costs nothing may stay.
+
+A redirect that cannot reproduce the old behaviour exactly is a breaking change: say so in the pull request and the changelog. A Harmony patch on
+a method the game stops calling does nothing and reports no error, so search known published mods for patches before moving logic out of a method,
+and name the move in the changelog.
+
+| Old | Use instead | May go |
+|---|---|---|
+| `BodyPartTemplate.PanelOrder` | `BodyPartTemplate.PartOrder` | no date |
+| `CharacterCold.BedCommitUntil` | `ImplicitCommitUntil` with `Running` | no date |
+| `InventoryCommands.SiteGridRefusal` | `SlotRefusal` with the receiving section | no date |
+| `PlayerSeat.HighlightRadius` | `HighlightReach` | no date |
 
 ## Platforms
 

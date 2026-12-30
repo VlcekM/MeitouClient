@@ -3,6 +3,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.World;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Construction;
 
 namespace Meitou.Simulation.Weather;
 
@@ -38,15 +39,20 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     public Dialogue.DialogueSystem? Talk { get; set; }
 
     /// <summary>
-    /// The records, to read <c>is shelter</c> of the player's buildings (null: no building shelters).
+    /// The records, to read <c>is shelter</c> of the built sites (null: none of them shelters).
     /// </summary>
     public Data.GameDatabase? Db { get; set; }
 
     /// <summary>
-    /// The buildings' collision, for the shelter's roof (null: no building shelters; the combat system's,
+    /// The buildings' collision, for the roofs of the level's shelters (null: none of them shelters; the combat system's,
     /// <see cref="Combat.CombatSystem.Buildings"/>).
     /// </summary>
     public Ragdolls.IRagdollEnvironment? Buildings { get; set; }
+
+    /// <summary>
+    /// What reads the roof of a built shelter (<see cref="Perception.ISightSource.RoofAt"/>; null: no built site shelters).
+    /// </summary>
+    internal Perception.ISightSource? SightSource { get; set; }
 
     /// <summary>
     /// The dialogue events' pause per character and event, in seconds (<b>engine choice</b>). The original fires its weather events every tick the
@@ -62,8 +68,7 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     public const int AcidFeetEvent = 61, AcidRainEvent = 62, AcidWaterEvent = 63, GasEvent = 65, BurningEvent = 69;
 
     /// <summary>
-    /// How far a shelter's roof may be from the character (<b>engine choice</b>: the original's ray asks the building it hits, here the nearest
-    /// complete shelter of the player's must be this close).
+    /// How far a built shelter's position may be from the character for its roof to be tested (<b>engine choice</b>, a cheap first test).
     /// </summary>
     public const float ShelterReach = 120;
 
@@ -71,6 +76,11 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     /// The roof must be more than this over the character's feet (the original's <c>+10</c>).
     /// </summary>
     public const float RoofClearance = 10;
+
+    /// <summary>
+    /// How far over the character the original's shelter ray starts.
+    /// </summary>
+    const float ShelterRayHeight = 1000;
 
     /// <summary>
     /// Meitou (<b>engine choice</b>): a character is updated every this many ticks, on its slot's turn, with that many ticks of time (the original
@@ -83,9 +93,26 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     /// </summary>
     readonly Dictionary<(CharacterId, int), long> _eventAfter = [];
     /// <summary>
-    /// Whether each building record is a shelter (<c>is shelter</c>), read once.
+    /// The built shelters last gathered (<see cref="Shelters"/>).
     /// </summary>
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _shelterRecords = new(StringComparer.Ordinal);
+    KnownShelters? _shelters;
+
+    /// <summary>
+    /// The shelters among the world's sites and camp buildings at one <see cref="BuildingRegistry.Revision"/> and
+    /// <see cref="Population.NestBuildings.Revision"/>.
+    /// </summary>
+    sealed record KnownShelters(World Of, long Sites, long Camps, BuiltShelter[] All);
+
+    /// <summary>
+    /// A shelter that is no part of the level: a site the player builds (<paramref name="Site"/>), else a standing camp's.
+    /// </summary>
+    readonly record struct BuiltShelter(string Record, string Id, Vector3 Position, Quaternion Rotation, BuildSite? Site)
+    {
+        /// <summary>
+        /// Whether it stands: a camp's does, a site's once it is built and until it is destroyed.
+        /// </summary>
+        public bool Stands => Site is null or { Complete: true, Destroyed: false, Ruined: false };
+    }
 
     /// <summary>
     /// Reused per-chunk event lists collected in parallel during <see cref="SlowWorld"/> and fired serially in slot order.
@@ -355,7 +382,7 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
             if (cold.IsPlayer && here.Strength * (1 - protection) > 0)
                 (cold.WeatherNotice, cold.WeatherNoticeProtection) = (WeatherNotice.Dust, protection);
         }
-        else if (kind == WeatherAffecting.Acid && !Sheltered(world, i, at))
+        else if (kind == WeatherAffecting.Acid && !Sheltered(world, at))
         {
             if (medical.AcidRain(dt, protection, Constants))
                 Hurt(world, i, cold, WeatherNotice.AcidRain, protection, AcidRainEvent, events);
@@ -395,43 +422,50 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     }
 
     /// <summary>
-    /// Whether a roof of a shelter is over the character (<c>FUN_1405cf790</c>: a ray down from 1000 above hits a building more than 10 over the feet
-    /// whose record has <c>is shelter</c>). <b>Engine choice</b>: the collision query does not say which building a triangle belongs to, so a
-    /// player's complete building with <c>is shelter</c> within <see cref="ShelterReach"/> of the character is the one assumed hit, and the ray
-    /// counts when it meets the collision of groups 23..26 (the passable parts and the parts of buildings paths ignore:
-    /// <see cref="Ragdolls.IRagdollEnvironment.Roofs"/>, the ray's include mask 0x7800000, <b>Verified</b>) more than <see cref="RoofClearance"/>
-    /// over the feet. Buildings of the towns are not asked (the base game has none with the flag; the three that have it are the player's tents of a
-    /// mod).
+    /// Whether a shelter's roof is over the character (<c>FUN_1405cf790</c>, <b>Verified</b>: a ray down from <see cref="ShelterRayHeight"/> above on
+    /// collision groups 23..26 hits a building more than <see cref="RoofClearance"/> over the feet whose record has <c>is shelter</c>). The
+    /// player's tents and a camp's are asked one by one (<see cref="Perception.ISightSource.RoofAt"/>), since one that paths ignore never enters the
+    /// zones' geometry; the level's own come from <see cref="Ragdolls.IRagdollEnvironment.Roofs"/>.
+    /// <b>Engine choice</b>: only shelters are tested, so another building's passable part over a shelter does not take the ray first, and nobody
+    /// burns while the level's are still being read.
     /// </summary>
-    bool Sheltered(World world, int slot, Vector3 at)
+    bool Sheltered(World world, Vector3 at)
     {
-        if (Db is null || Buildings is null || world.Buildings.Count == 0) return false;
-
-        bool near = false;
-        float reach2 = ShelterReach * ShelterReach;
-
-        foreach (var site in world.Buildings.All)
+        if (SightSource is { } source)
         {
-            if (!site.Complete || site.Destroyed || site.Ruined
-                || Vector2.DistanceSquared(new Vector2(site.Position.X, site.Position.Z), new Vector2(at.X, at.Z)) > reach2)
+            foreach (var tent in Shelters(world))
             {
-                continue;
+                if (tent.Stands
+                    && Vector2.DistanceSquared(new Vector2(tent.Position.X, tent.Position.Z), new Vector2(at.X, at.Z)) <= ShelterReach * ShelterReach
+                    && source.RoofAt(tent.Record, tent.Id, tent.Position, tent.Rotation, destroyed: false, new Vector2(at.X, at.Z)) is { } roof
+                    && roof.Y - at.Y is > RoofClearance and < ShelterRayHeight)
+                {
+                    return true;
+                }
             }
-
-            if (!_shelterRecords.TryGetValue(site.Record, out bool shelter))
-                _shelterRecords[site.Record] = shelter = Db.Find(site.Record)?.GetBool("is shelter") == true;
-            if (!shelter) continue;
-
-            near = true;
-            break;
         }
 
-        if (!near) return false;
+        if (Buildings is null) return false;
 
-        var from = new Vector3(at.X, at.Y + 1000, at.Z);
-        var seg = new Vector3(0, -(1000 - RoofClearance), 0);
-        Combat.SolidHits.Hit(world.Walkability, Buildings, from, seg, 50, out bool building, roofs: true);
-        return building;
+        bool roofed = Combat.SolidHits.RoofOver(Buildings, at with { Y = at.Y + RoofClearance }, ShelterRayHeight - RoofClearance, out bool ready);
+        return roofed || !ready;
+    }
+
+    /// <summary>
+    /// The sites and camp buildings whose record has <c>is shelter</c>, gathered again when either change. Any thread: the list is replaced whole.
+    /// </summary>
+    BuiltShelter[] Shelters(World world)
+    {
+        var (known, sites, camps) = (_shelters, world.Buildings.Revision, world.NestBuildings.Revision);
+        if (known is not null && ReferenceEquals(known.Of, world) && known.Sites == sites && known.Camps == camps) return known.All;
+
+        BuiltShelter[] all = Db is null
+            ? []
+            : [.. world.Buildings.All.Select(static site => new BuiltShelter(site.Record, site.Id, site.Position, site.Rotation, site))
+                .Concat(world.NestBuildings.Published().Select(static p => new BuiltShelter(p.Record, p.Id, p.Position, p.Rotation, null)))
+                .Where(tent => Db.Find(tent.Record)?.GetBool("is shelter") == true)];
+        _shelters = new KnownShelters(world, sites, camps, all);
+        return all;
     }
 
     /// <summary>

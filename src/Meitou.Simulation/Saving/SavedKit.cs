@@ -445,6 +445,7 @@ public static class SavedKit
             Crossbow = loadout.Crossbow,
         };
         copy.Clothing.AddRange(loadout.Clothing);
+        copy.SpareCrossbows.AddRange(loadout.SpareCrossbows);
         copy.Weapons.AddRange(loadout.Weapons);
         copy.Carried.AddRange(loadout.Carried);
         loadout.Limbs.CopyTo(copy.Limbs, 0);
@@ -484,6 +485,7 @@ public static class SavedKit
             Crossbow = rolled.Crossbow,
         };
         loadout.Clothing.AddRange(rolled.Clothing);
+        loadout.SpareCrossbows.AddRange(rolled.SpareCrossbows);
         loadout.Weapons.AddRange(rolled.Weapons);
         rolled.Limbs.CopyTo(loadout.Limbs, 0);
         return loadout;
@@ -618,8 +620,14 @@ public static class SavedKit
             {
                 var weapon = new LoadoutWeapon(record) { Section = s.Section, Row = s.Y, Level = s.Level, Manufacturer = Find(s.CompanyId),
                     Model = Find(s.MaterialId) };
-                if (record.Type == FcsRecordType.Crossbow) loadout.Crossbow ??= weapon;
-                else loadout.Weapons.Add(weapon);
+                if (record.Type != FcsRecordType.Crossbow) loadout.Weapons.Add(weapon);
+                // the one a fight fires: the one on the back first (CharacterAssembly)
+                else if (loadout.Crossbow is null || loadout.Crossbow.Section != "back" && weapon.Section == "back")
+                {
+                    if (loadout.Crossbow is { } spare) loadout.SpareCrossbows.Add(spare);
+                    loadout.Crossbow = weapon;
+                }
+                else loadout.SpareCrossbows.Add(weapon);
             }
         }
 

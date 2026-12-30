@@ -1463,7 +1463,7 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Dialogue.ConversationView? Conversation { get; init; }
     /// <summary>
-    /// The open character trading window (slaves bought or sold; null: none).
+    /// The open character trading window (slave trading, prisoner bail or animal buying; null: none).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Dialogue.CharacterTradeView? CharacterTrade { get; init; }

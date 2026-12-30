@@ -59,9 +59,9 @@ sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data, stri
     }
 
     /// <summary>
-    /// Puts the item in when the container's section takes it (a WEAPON-limited one only weapons, a limited one only its list;
-    /// <see cref="MachineData.TakesByHand"/>; a worn backpack refuses a bag holding items, <see cref="InventoryCommands.FitsInBag"/>) and it fits; a
-    /// stack that fits in part leaves the rest in the item.
+    /// Puts the item in when the container's section takes it (a WEAPON- or ARMOUR-limited one only that type, a listed one only its
+    /// list; <see cref="MachineData.TakesByHand"/>; a worn backpack refuses a bag holding items, <see cref="InventoryCommands.FitsInBag"/>) and it
+    /// fits; a stack that fits in part leaves the rest in the item.
     /// </summary>
     public bool Take(ItemInstance item)
     {

@@ -607,6 +607,11 @@ public sealed partial class PopulationSystem : IStateHashed
     bool Exists(World world, CampaignTown t) => t.Site >= 0 ? t.Site < _data.Sites.Count : world.Buildings.FindTown(t.PlayerTown) is not null;
 
     /// <summary>
+    /// Whether a campaign's town no longer is (its base was taken down). A nest's marker (<see cref="CampaignTown.Nest"/>) is not looked up.
+    /// </summary>
+    bool Gone(World world, CampaignTown t) => t.Nest <= 0 && !Exists(world, t);
+
+    /// <summary>
     /// Whether the town is of the player's faction: an outpost of it, or a placed town whose faction it is (the original's "player town" tests read
     /// the town's faction, Faction +0x250, not its kind).
     /// </summary>
@@ -2023,9 +2028,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
             var point = Rng.PointInDisc(Rng.Mix(p.Key), rally, CampaignSpawnRadius / 2);
             p.Position = WalkableSpots.GroundLevel(world.Walkability, point) is null ? rally : point;
-            p.RouteGoal = null;
-            p.Route = null;
-            p.RouteStep = 0;
+            p.DropRoute();
             if (p.State == PlatoonState.Loaded && world.Squads.Find(p.SquadId) is { } squad)
                 PlaceRaiders(world, squad, p.Position);
         }
@@ -2164,15 +2167,17 @@ public sealed partial class PopulationSystem : IStateHashed
     /// The redirect (<c>FUN_1409d62f0</c>, docs/game/factions-squads-towns.md "Campaigns"): a running campaign whose target town is gone, or is a
     /// town of the player's faction that is not active (<see cref="TownActive"/>, Town slot 70: the player has left it), looks for another every 0.2
     /// game hours (the timer starts when it is first found so, and restarts after each look, the original's +0xf0); a different target found
-    /// replaces it with "{1} has redirected to {2}". The home stays. None found keeps the old target.
+    /// replaces it with "{1} has redirected to {2}". The home stays. None found keeps the old target. True when the target is gone and there is no
+    /// other to go to.
     /// </summary>
-    void Redirect(World world, CampaignData c, CampaignInstance inst, double now)
+    bool Redirect(World world, CampaignData c, CampaignInstance inst, double now)
     {
         bool lost = inst.Target.IsNone || !Exists(world, inst.Target) || OfPlayerFaction(world, inst.Target) && !TownActive(world, inst.Target);
-        if (!lost || inst.Enemy < 0) return;   // engine choice: with no target faction there is nothing to look in
+        if (!lost) return false;
+        if (inst.Enemy < 0) return Gone(world, inst.Target);   // engine choice: with no target faction there is nothing to look in
 
         if (inst.RedirectStart < 0) inst.RedirectStart = now;
-        if (now - inst.RedirectStart < RedirectHours) return;
+        if (now - inst.RedirectStart < RedirectHours) return false;
 
         if (FindTarget(world, inst.Faction, c, inst.Enemy, out var target, out _) && target != inst.Target)
         {
@@ -2181,6 +2186,7 @@ public sealed partial class PopulationSystem : IStateHashed
         }
 
         inst.RedirectStart = now;
+        return Gone(world, inst.Target);
     }
 
     /// <summary>
@@ -2213,7 +2219,14 @@ public sealed partial class PopulationSystem : IStateHashed
             return false;
         }
 
-        Redirect(world, c, inst, now);
+        // Engine choice: a campaign on its way to a town that is gone ends once the redirect found no other. The original counts such a target as
+        // reached and starts the assault at no town (FUN_1409c70f0, Verified).
+        if (Redirect(world, c, inst, now) && inst.Phase == 0)
+        {
+            EndRaid(world, c, inst, now, RaidOutcome.NoAssault);
+            return false;
+        }
+
         var leader = inst.Leader >= 0 ? world.Platoons.Find(inst.Leader) : null;
 
         // Engine choice: a campaign with no platoon left is defeated (the original keeps it waiting for a leader that cannot come).
@@ -2312,10 +2325,12 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// The phase-0 arrival (<c>FUN_1409c70f0</c>): the lead platoon strictly inside 0.8 × the target's radius (<c>FUN_140926d50</c>); a nest marker,
-    /// whose radius is 0, is never inside.
+    /// whose radius is 0, is never inside, nor is a target that is gone (<see cref="Redirect"/>).
     /// </summary>
     bool Arrived(World world, CampaignInstance inst, Platoon leader)
     {
+        if (Gone(world, inst.Target)) return false;
+
         float arrival = 0.8f * RadiusOf(world, inst.Target);
         return Vector2.DistanceSquared(leader.Position, CentreOf(world, inst.Target)) < arrival * arrival;
     }
@@ -2665,7 +2680,8 @@ public sealed partial class PopulationSystem : IStateHashed
             if (table.Cold(s) is { } c && Ai.SquadIntact.Able(world, c, false)) up++;
         }
 
-        return Ai.SquadIntact.Decide(up, squad.Members.Count, !squad.Leader.IsNone, Ai.SquadIntact.Down(table, squad.Leader), persistentHome: false);
+        return Ai.SquadIntact.Decide(up, squad.Ai?.Size ?? squad.Members.Count, !squad.Leader.IsNone, Ai.SquadIntact.Down(table, squad.Leader),
+            persistentHome: false, squad.Ai is { AnimalsOnly: true });
     }
 
     /// <summary>
@@ -2795,7 +2811,8 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 if (CampaignOf(inst.CampaignId) is not { } c || world.Platoons.Find(inst.Leader) is not { } leader) continue;
 
-                var target = inst.Phase == 2 ? CentreOf(world, inst.Home) : CentreOf(world, inst.Target);
+                var goalTown = inst.Phase == 2 ? inst.Home : inst.Target;
+                var target = Gone(world, goalTown) ? leader.Position : CentreOf(world, goalTown);
                 int count = inst.Platoons.Count, slots = count > TrailSlots ? count + 1 : TrailSlots, follower = 0;
                 LayTrail(world, inst, leader.Position, slots, count);
                 foreach (int id in inst.Platoons)
@@ -2804,8 +2821,8 @@ public sealed partial class PopulationSystem : IStateHashed
 
                     bool leads = p == leader;
 
-                    // Follower i keeps i × slots × 150 / N back along the leader's trail
-                    // (engine choice for the Unknown: the trail point, not the leader platoon).
+                    // A leader whose target is gone stays where it is (engine choice). Follower i keeps i × slots × 150 / N back along the leader's
+                    // trail (engine choice for the Unknown: the trail point, not the leader platoon).
                     var goal = leads ? target : TrailPoint(inst, ++follower * slots * TrailStep / count);
                     p.CampaignGoal = goal;
 
@@ -2877,7 +2894,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (!table.TryResolveNext(speaker, out int s) || table.Cold(s)?.Ai?.Squad is not { PlatoonId: >= 0 } squad) return false;
         if (world.Platoons.Find(squad.PlatoonId) is not { Campaign: { } inst } || CampaignOf(inst.CampaignId) is not { } c) return false;
 
-        if (arrival && inst.Target is { IsNone: false, Nest: 0 })
+        if (arrival && Exists(world, inst.Target))
             PostCampaign(world, inst, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
         return TryAnnounce(world, inst, c, speaker, table.Next[s].Position);

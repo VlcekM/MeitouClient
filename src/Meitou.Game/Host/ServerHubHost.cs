@@ -157,6 +157,8 @@ sealed class ServerHubHost : IDisposable
             NoPlayerShops = options.NoPlayerShops,
             MutualWar = options.MutualWar,
             Motd = options.Motd,
+            DiscordUrl = options.DiscordUrl,
+            KofiUrl = options.KofiUrl,
             ModParity = parity,
             HostToken = ResolveHostToken(options),
             LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,

@@ -484,18 +484,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         && (!AsksFilters(world, world.Characters.IdOf(looter)) || AccessOf(world, world.Characters.IdOf(looter), target).Open);
 
     /// <summary>
-    /// The seat whose <see cref="OpenLootOrder"/> the loot task of slot <paramref name="i"/> walks (it opens the window instead of taking all), or
-    /// null for a task that is no such walk.
+    /// The seat whose <see cref="OpenLootOrder"/> the loot task of slot <paramref name="i"/> acts out (it opens the window instead of taking all), or
+    /// null for a task that is no such order's. The loot's own start says so (<see cref="LootStart.OpensWindow"/>), never the seat's
+    /// <see cref="PlayerSeat.OpeningLoot"/>, which a second walker of the seat takes over: the first would take everything and butcher an animal
+    /// nobody asked it to (#4495).
     /// </summary>
     static PlayerSeat? OpeningSeat(World world, int i)
     {
-        var id = world.Characters.IdOf(i);
-        var target = world.Characters.Cold(i)!.CarryTarget;
-        foreach (var seat in world.Players.Seats)
-        {
-            if (seat.LootWalker == id && seat.OpeningLoot == target) return seat;
-        }
-        return null;
+        var cold = world.Characters.Cold(i)!;
+        return (cold.LootFlags & LootStart.OpensWindow) != 0 ? world.Players.Seat(cold.LootSeat) ?? world.Players.SeatOrFirst(cold) : null;
     }
 
     /// <summary>
@@ -555,7 +552,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// Outdoors at this reach the height only parts a cliff's top from its foot. A body's height is its ragdoll root's, which a big body holds well
     /// off the ground: the floor under it counts too (<see cref="FloorUnder"/>).
     /// </summary>
-    static bool InReach(World world, in CharacterHot a, in CharacterHot b, float reach) =>
+    internal static bool InReach(World world, in CharacterHot a, in CharacterHot b, float reach) =>
         Gap(a, b) <= reach && (Level(a.Position.Y, b.Position.Y) || Level(a.Position.Y, FloorUnder(world, b.Position)));
 
     /// <summary>
@@ -617,7 +614,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     PutLoot(world, seat, put);
                     break;
                 case CloseContainer when world.Players.SeatOf(command) is { } seat:
-                    seat.OpenLoot = seat.OpeningLoot = CharacterId.None;
+                    seat.OpenLoot = CharacterId.None;
                     break;
                 case StealthKoOrder ko:
                     BeginKnockOut(world, ko);
@@ -873,8 +870,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 }
                 break;
             case TaskType.LootTarget when order.Detail == OpenInventory:
-                Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle);
                 var walks = world.Players.Seat(order.Seat) ?? world.Players.SeatOrFirst(cold);
+                if (Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle))
+                    (cold.LootFlags, cold.LootSeat) = (LootStart.OpensWindow, walks.Id);
                 (walks.OpenLoot, walks.OpeningLoot, walks.LootWalker) = (CharacterId.None, order.Target, table.IdOf(slot));
                 OpenAtBody(world, slot);
                 break;
@@ -1115,7 +1113,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The act-out's start of a pick-up, a loot or a stealth knock-out (serial phases): the character stands, then walks to the target.
+    /// The act-out's start of a pick-up, a loot or a stealth knock-out (serial phases): the character stands, then walks to the target. A lifter
+    /// already in reach has no walk, so its plan has no row 67 Running and its mover keeps its mode (docs/game/pathfinding.md "Force speed").
     /// </summary>
     static void Approach(World world, int slot, CharacterId target, CharacterTask task)
     {
@@ -1124,7 +1123,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
         table.SetTask(slot, task);
-        n.Mode = ApproachMode(cold, task == CharacterTask.PickUp);
+        if (task != CharacterTask.PickUp) n.Mode = ApproachMode(cold, lifting: false);   // a lift's run begins with its walk (Schedule)
         n.TaskTime = 0;
         cold.CarryTarget = target;
         cold.LiftTime = -1;
@@ -1772,11 +1771,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// The open-loot walker's window opens for <paramref name="seat"/>: <see cref="PlayerSeat.OpenLoot"/> is its body, the looter holds it
-    /// (<see cref="LootStart.WindowHeld"/>) and, the player's, is selected (<see cref="InventoryPause.Focus"/>).
+    /// (<see cref="LootStart.WindowHeld"/>) and, the player's, is selected (<see cref="InventoryPause.Focus"/>). Another looter's window of the seat
+    /// closes for it, which ends that looter's hold (<see cref="HoldWindow"/>).
     /// </summary>
     static void OpenWindow(World world, PlayerSeat seat, int slot, CharacterCold cold)
     {
-        (seat.OpenLoot, seat.LootOpener, seat.OpeningLoot) = (seat.OpeningLoot, seat.LootWalker, CharacterId.None);
+        var id = world.Characters.IdOf(slot);
+        (seat.OpenLoot, seat.LootOpener) = (cold.CarryTarget, id);
+        if (seat.LootWalker == id) seat.OpeningLoot = CharacterId.None;
         cold.LootFlags |= LootStart.WindowHeld;
         InventoryPause.Focus(world, seat, slot);
     }
@@ -2030,14 +2032,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         OpenLootPair(world, seat) is var (i, t) ? (world.Characters.IdOf(i), world.Characters.IdOf(t)) : null;
 
     /// <summary>
-    /// A held item of <paramref name="seat"/> that came out of its open loot's body went to someone else (placed in a window or given; its stolen
-    /// mark is the held item's, <see cref="PlayerSeat.Held"/>): a death item butchers a live body (<paramref name="death"/>: it was one), and the
-    /// looting may be seen (<see cref="Looted"/>), as a right click's take.
+    /// A held item of <paramref name="seat"/> that <paramref name="looter"/> took out of the loot of <paramref name="body"/> went to someone else
+    /// (placed in a window or given) or to the ground; its stolen mark is the held item's (<see cref="PlayerSeat.Held"/>): a death item butchers a
+    /// live body (<paramref name="death"/>: it was one), and the looting may be seen (<see cref="Looted"/>), as a right click's take.
     /// </summary>
-    internal void TookHeld(World world, PlayerSeat seat, bool death)
+    internal void TookHeld(World world, PlayerSeat seat, CharacterId looter, CharacterId body, bool death)
     {
-        if (OpenLootPair(world, seat) is not var (i, t)) return;
-        var victim = world.Characters.Cold(t)!;
+        var table = world.Characters;
+        if (!table.TryResolveNext(looter, out int i) || !table.TryResolveNext(body, out int t)) return;
+
+        var victim = table.Cold(t)!;
         if (death && victim.Medical is { Dead: false } medical && CharacterFacts.Down(victim))
         {
             medical.Butcher();

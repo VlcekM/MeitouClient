@@ -104,6 +104,23 @@ position and calls `Light::setDirection(instance rotation × Vector3::NEGATIVE_U
 points that way in the parent's space, and `getDerivedDirection` is the derived orientation × +Z. So a spot points along the instance rotation applied to −Y,
 turned by the holder's node. The walk's other branch (no holder node) instead sets the node's orientation outright, so +Z of that orientation. Meitou: `WorldObjectLayout.PlaceLight` (−Y for every light).
 
+### Lights on turning parts
+
+**Verified** (`FUN_140553dc0`): a light made for a holder that has an entity hangs under that entity's scene node (`getParentSceneNode`), so it turns with a
+part that turns; the sight sampler (`FUN_140a08da0`) reads the node's derived position and the light's derived direction. In the base game (probe of the
+records) these are the lamps of the `[light]` turrets: Mounted Crossbow mkII, Harpoon Turret MkII and Double-Barrel Harpoon Turret, whose `Turret Light` part
+hangs from the gun. Meitou: `PlacedLight.Joints` / `WorldLight.Joints`, turned by `TurnJoint.TurnBy`; drawn where the part is drawn (`WorldLamps.TurnLamps`,
+rotating parts included), and sampled where the simulation's turret points (`CombatSystem.TurretTurn`; the simulation does not turn rotating parts).
+
+A lamp on a gun shines along the barrel. The lamp's part has no `rotation function` of its own but hangs from one that has (5), so it is a `RotatingEnt` too and
+rolls a random start angle about its axis like every other ([rotating parts](../game/buildings-production.md)). **Verified** (`TurretBuilding::createPhysical`
+`14043b690`): the turret then looks through its part list for the turning parts, keeps the first as its hinge (`+0x498`) and the last as its gun (`+0x4a0`), and sets
+both nodes back to the identity. On a `[light]` turret the last one is the lamp, so the lamp loses its random angle and the gun keeps its own until the turret first
+aims. **Observed** (original, the wall turrets of the Waystation in the Grey Desert at night): right after loading a lamp shone back onto the walkway, and once the
+guns had turned to their lookout every lamp shone out over the wall, along its gun. Meitou draws the guns level from the start and leaves every part that hangs from
+a turning turret part as it was modelled (**engine choice**: the original straightens only the last one, so a second lamp of a mod's turret would keep its random
+angle).
+
 ### Emissive parts
 
 **Verified** (decompilation; constants read from the binary): a building part whose material has `material type` 4 (EMISSIVE) takes its shader `brightness`

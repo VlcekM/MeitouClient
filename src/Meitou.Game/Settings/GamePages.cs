@@ -1164,8 +1164,9 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Prisoners don't lead raids", () => menu.WorldConfig.FixCaptiveLeader,
                 v => menu.SetWorldSwitch(WorldSwitch.CaptiveLeader, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards stop passing bodies",
-            "A guard picks up a knocked-out prisoner only when a cage is free for them, and never takes one from a guard of his own faction. "
-            + "The game lets guards lift and grab prisoners anyway, so at a full prison they hand the same body round without end.",
+            "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. "
+            + "This keeps guards from passing prisoners back and forth at a full jail. "
+            + "Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever.",
             Toggle: new("Guards stop passing bodies", () => menu.WorldConfig.FixArrestLifts,
                 v => menu.SetWorldSetting(nameof(UserConfig.FixArrestLifts), c => c.FixArrestLifts = v), Remaster: true, OnOff: true)));
         result.Add(new("Guards give up lost suspects",
@@ -1336,6 +1337,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.WorldConfig.FixFreedSlaves,
                 v => menu.SetWorldSwitch(WorldSwitch.FreedSlaves, v), Remaster: true, OnOff: true)));
+        result.Add(new("Medics share out patients",
+            "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. "
+            + "In the game a whole squad of guards can kneel around the same cage.",
+            Toggle: new("Medics share out patients", () => menu.WorldConfig.FixMedicsPerPatient,
+                v => menu.SetWorldSwitch(WorldSwitch.MedicsPerPatient, v), Remaster: true, OnOff: true)));
     }
 
     /// <summary>
@@ -1382,11 +1388,20 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game, an organic talker whose squad includes a skeleton can say robot repair lines.",
             Toggle: new("Hide robot replies from organics", () => menu.WorldConfig.FixRobotReply,
                 v => menu.SetWorldSwitch(WorldSwitch.RobotReply, v), Remaster: true, OnOff: true)));
+        result.Add(new("Fogmen share prisoner poles",
+            "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests.",
+            Toggle: new("Fogmen share prisoner poles", () => menu.WorldConfig.FixFogmenPoles,
+                v => menu.SetWorldSwitch(WorldSwitch.FogmenPoles, v), Remaster: true, OnOff: true)));
         result.Add(new("Freed prisoners always thank you",
             "A prisoner you free right after talking to them thanks you, and joins you if they offer to. "
             + "In the game they stay silent while their last line is still showing, and stand where they were freed.",
             Toggle: new("Freed prisoners always thank you", () => menu.WorldConfig.FixFreedThanks,
                 v => menu.SetWorldSwitch(WorldSwitch.FreedThanks, v), Remaster: true, OnOff: true)));
+        result.Add(new("Regenerating squads keep survivors",
+            "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. "
+            + "In the game it deletes the survivors and rebuilds the whole squad from its template.",
+            Toggle: new("Regenerating squads keep survivors", () => menu.WorldConfig.FixRegenerateMembersOnly,
+                v => menu.SetWorldSwitch(WorldSwitch.RegenerateMembersOnly, v), Remaster: true, OnOff: true)));
         result.Add(new("Steady slave hunger",
             "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below "
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",
@@ -1785,7 +1800,8 @@ sealed class GamePages(SettingsMenu menu)
                 v => menu.SetWorldSwitch(WorldSwitch.FullHaulLoads, v), Remaster: true)));
         result.Add(new("Workers carry what no storage takes",
             "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. "
-            + "Meitou: it carries the output and keeps working until its inventory is full.",
+            + "Meitou: it carries the output and keeps working until its inventory is full. "
+            + "A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job.",
             Toggle: new("Workers carry what no storage takes", () => menu.WorldConfig.CarryUnstoredOutput,
                 v => menu.SetWorldSwitch(WorldSwitch.CarryUnstoredOutput, v), Remaster: true)));
         result.Add(new("Copper drills",
@@ -1831,6 +1847,9 @@ sealed class GamePages(SettingsMenu menu)
             "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, "
             + "like a character under the cursor, except while its interior is shown.",
             Toggle: new("Building outline", () => menu.Config.BuildingOutline, v => menu.Config.BuildingOutline = v, Remaster: true, OnOff: true)));
+        result.Add(new("Outline tint",
+            "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline.",
+            Toggle: new("Outline tint", () => menu.Config.OutlineTint, v => menu.Config.OutlineTint = v, OnOff: true)));
         result.Add(new("Click away deselects",
             "A left click on the ground ends the selection of the selected building and closes its panels. In the game the building stays selected.",
             Toggle: new("Click away deselects", () => menu.Config.DeselectBuildings,

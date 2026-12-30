@@ -387,7 +387,7 @@ Engine feature behind the same switch (`BodyOptions.AdvancedRagdolls`; Faithful:
 - **No freezing in the air**: until age 30 a whole body resting on nothing (`RagdollSystem.Rests`: no body centre within its shape's reach + 3 above the terrain or a
   building's collision under it) does not freeze, and its freeze window starts again each tick ([Sleep and limits](#sleep-and-limits)). The timers run on game time and the physics
   on real time, so at 5x the window ends 1.4 real seconds after the fall: a body thrown off a wall was frozen 55 over the ground by the ray (upstream #1574, the report's save:
-  age 7.033, ray start 1072, terrain 995), and a body thrown up froze at the top of its arc by the still share (Meitou's share reads the bodies' speed, not a sleep flag).
+  age 7.033, ray start 1072, terrain 995), and a body thrown up froze at the top of its arc when the freeze check used instantaneous speeds.
 
 ### Rest poses of the spine
 
@@ -450,10 +450,13 @@ Driver `FUN_1405b8180` (AnimationClass), update `FUN_1407d3c00`:
 ## Sleep and limits
 
 Freeze = every body put to sleep and updates skipped (`FUN_1407d1f70`), WHOLE only:
-- after 2 s of ragdoll, within the next 5 s when ≥ 60% of bodies sleep; after 5 s a downward ray
-  from 20 above the node against groups 2, 9–12, 15–22 (mask 0x7f9e04) decides (`FUN_1407d2440`, **Verified** by decompile): it freezes when
-  the hit is within 100 of the ray's start, else the 5 s window starts again (a body still falling falls on), and a ray still pending sets the
-  window to 4.6 s (asked again 0.4 s later). Meitou: `RagdollSystem.Settles` (the ragdolls' ground and building collision for the ray);
+- After 2 s, for the next 5 s it freezes when at least floor(0.6 × body count) bodies sleep. **Verified** in 1.0.68:
+  `FUN_1407d2440` truncates the product at `1407d25f5` and counts actor slot `+0x280` at `1407d260b`. In the shipped
+  `PhysXCore64.dll` this queries the same sleep state as `+0x278` used by `FUN_1407d2050`. Meitou checks Bepu's
+  `!Awake` because a falling body can be momentarily slow. A moving deck uses speeds relative to the deck.
+- After the window, a downward ray from 20 above the node against groups 2, 9–12, 15–22 (mask 0x7f9e04) decides
+  (`FUN_1407d2440`, **Verified** by decompile). A hit within 100 freezes the ragdoll, a miss restarts the 5 s window,
+  and a pending ray sets the window to 4.6 s (retry in 0.4 s). Meitou's `RagdollSystem.Settles` uses ground and building collision.
 - at once when the terrain tile under it is not loaded (`FUN_1405b8180`). `FUN_1405d2c30` drains the character's animation request queue and then calls `FUN_1405b8180` (**Verified**; the earlier note that this is the AI task manager was wrong). Meitou: a new whole ragdoll waits until its zone is in `World.ActiveZones`, one already falling freezes if its zone leaves `ActiveZones` and thaws when that zone loads again, and a saved frozen ragdoll under `FreezeEarliest` thaws on load to finish settling (`RagdollSystem`).
 
 The frozen flag clears when a body wakes (`FUN_1407d2050`). `FUN_1407d4270` (reset timers, wake all
@@ -504,7 +507,7 @@ WHOLE from the loaded animated pose.
 
 Meitou adds GAMESTATE_CHARACTER string `meitou ragdoll` for a whole-body (not carried) ragdoll: `frozen age n`, then per body (definition order)
 position x y z and rotation x y z w, invariant floats; absent otherwise (a world without ragdolls keeps the loaded key); the original ignores it. **Observed** (headless, real data, a knocked-out
-human frozen after 61 ticks): save → load gives the same 13 body poses (offset 0), frozen flag and age; without the key it falls again from the clip.
+human frozen after settling): save → load gives the same 13 body poses (offset 0), frozen flag and age; without the key it falls again from the clip.
 An unsettled pose (flag 0, frozen under `FreezeEarliest`, or frozen resting on nothing, `RagdollSystem.Rests`, as saves made before the falling test hold, #1574) settles again from where it was with a new ragdoll's timers (age 0), as the original's ragdoll made on load:
 its bodies start still, and with the saved age the freeze test passed on the first tick that had no physics step. **Observed** (headless, #1388: a goat dropped from a
 carrier knocked out at 5x, saved in the air with flag 0 at age 2.17, loaded at 5x): with the saved age it froze at once with its root 9 above the floor and was saved

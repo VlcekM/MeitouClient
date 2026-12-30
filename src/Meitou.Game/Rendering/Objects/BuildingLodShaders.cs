@@ -241,7 +241,7 @@ static class BuildingLodShaders
                 float id = 1.0 / gl_FragCoord.w;
                 bool irFloor = ir.g < 0.0 && -ir.g >= ir.a - 0.3;
                 float irBack = (irFloor ? ir.a + 24.0 : ir.a) + 1.5;
-                if (ir.a > 0.0 && id < irBack && id > interiorFront(ir)) groundBlendOn = false;
+                if (ir.a > 0.0 && id < irBack && id > interiorFront(ir) || interiorFromEye(ir, id)) groundBlendOn = false;
             }
             float groundBlendBand = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
             """);
@@ -360,7 +360,7 @@ static class BuildingLodShaders
             uniform bool uIsPbr;
             uniform uint uPbrChannels;
             uniform uint uPbrChannels2;
-            uniform bool uOpenGlNormals;
+            uniform bool uFlipNormalGreen;
             uniform float uEmissiveMult;
             {{PbrChannels.PickShader}}
 
@@ -391,7 +391,7 @@ static class BuildingLodShaders
             """);
         return Literal(f, "vec3 tn = decodeNormal(nm);", """
             vec3 tn = decodeNormal(nm);
-            if (uOpenGlNormals) tn.y = -tn.y;
+            if (uFlipNormalGreen) tn.y = -tn.y;
             """);
     }
 
@@ -707,7 +707,7 @@ static class BuildingLodShaders
         ["uIsPbr"] = "((pc.fadeMode & 8) != 0)",
         ["uPbrChannels"] = "(uint(pc.alphaChannel) >> 8u)",
         ["uPbrChannels2"] = "(uint(pc.greyChannel) >> 8u)",
-        ["uOpenGlNormals"] = "((pc.fadeMode & 32) != 0)",
+        ["uFlipNormalGreen"] = "((pc.fadeMode & 32) != 0)",
         ["uEmissiveMult"] = "(float(pc.spare >> 24u) * (1.0 / 16.0))",
         // The scaffold grid (construction.dds): bits 8..23 of pc.spare hold its bindless index + 1 (WorldObjectRenderer.RecordDraws); read only
         // when not 0 (bits 24..31 carry quantized emissiveMult).

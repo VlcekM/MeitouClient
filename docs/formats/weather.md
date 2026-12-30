@@ -175,10 +175,12 @@ Meitou (`WeatherSystem.Hurt`, `HudPanels.WeatherText`): the same texts and condi
 character at most every 8 s per event (`WeatherSystem.EventPause`, **engine choice**: the original fires every hurt tick and relies on the refusals and the lines' repetition limits).
 
 **Shelter** (`FUN_1405cf790`, **Verified (decompiled)**): a ray 1000 above the character straight down; a hit more than 10 over its feet on a building whose BUILDING record has
-`is shelter` stops acid rain (the holder is still set). **Verified** probe: 3 of 603 buildings in the merged data have the flag, all tents of the mod `small_changes_otto` (`Tente
-Mercenaire`, `Abri Plat`, `Tente de fortune`; no function, 2 parts, no interior mask), so the base game has no shelter. Meitou (`WeatherSystem.Sheltered`, **engine choice**): the
-collision query does not say which building a triangle belongs to, so a complete shelter of the player's within 120 units of the character is assumed to be the one hit, and the ray
-counts when it meets the collision of groups 23..26 more than 10 over the feet (the ray's include mask is 0x7800000, **Verified**: the passable parts and every part of a path-mode IGNORE building, not the ragdoll set; `ZoneGeometryGatherer.RoofTriangles`, `IRagdollEnvironment.Roofs`); town buildings are not asked.
+`is shelter` stops acid rain (the holder is still set). The ray's include mask is 0x7800000 (**Verified**): collision groups 23..26, the passable parts and every part of a
+path-mode IGNORE building, not the ragdoll set. **Verified** (data): 3 buildings of the base game have the flag, the camping tents Mercenary Tent, Flat Shelter and Scrap Tent
+(`18028`, `18026` and `18027-small_changes_otto.mod`; path mode IGNORE, no function, 2 parts, no interior mask). The player builds them, and the level data places them in the world.
+Meitou (`WeatherSystem.Sheltered`): the player's and a camp's built shelters are tested against their own collision parts (`ISightSource.RoofAt`, `BuildingShape.RoofTriangles`),
+the level's through the zones' geometry (`ZoneGeometryGatherer.RoofTriangles`, `IRagdollEnvironment.Roofs`: the shelters' parts alone). **Engine choice**: another building's passable
+part over a shelter does not take the ray first, and nobody burns while a zone's shelters are still being read.
 
 ### WEATHER (type 80; Verified: fcs.def and the loader FUN_1409de7b0)
 

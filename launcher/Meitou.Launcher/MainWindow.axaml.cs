@@ -600,9 +600,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Gives the Servers page the window's HTTP client, the version Play starts and the game's start on a server.
+    /// Gives the Servers page the version Play starts and the game's start on a server.
     /// </summary>
-    void AttachServers() => ServersPage.Attach(new ServersHost(Http, () => PlayVersion, (join, mods) => StartGame(false, join, mods)));
+    void AttachServers() => ServersPage.Attach(new ServersHost(() => PlayVersion, (join, mods) => StartGame(false, join, mods)));
 
     /// <summary>
     /// Gives the Benchmark page the window's HTTP client, installer, settings, release list, Kenshi folder, the game Play starts (for its tier
@@ -4163,7 +4163,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Starts the played version with the newest save's mods for Continue or the server's advertised order for Join.
+    /// Starts the played version with the newest save for Continue or the server's advertised order for Join.
     /// </summary>
     async Task StartGame(bool continueSave, JoinTarget? join = null, string[]? launchMods = null)
     {
@@ -4192,14 +4192,13 @@ public sealed partial class MainWindow : Window
         SaveModSlot? save = null;
         if (continueSave)
         {
-            if (await ContinueTarget(_install) is not { } targetSave) return;
-
-            (save, launchMods) = targetSave;
+            save = await ContinueTarget(_install);
+            if (save is null) return;
         }
 
-        if (launchMods is not null && !await ConfirmCodeMods(launchMods, continueSave)) return;
+        if (launchMods is not null && !await ConfirmCodeMods(launchMods)) return;
         if (_removingOlderVersions || _running is { HasExited: false }) return;
-        if (!TryWriteLaunchMods(launchMods, continueSave, out var modsPath)) return;
+        if (!TryWriteLaunchMods(launchMods, out var modsPath)) return;
 
         if (!SaveMods()) return;
         if (_graphicsSave?.IsEnabled == true) SaveGame();

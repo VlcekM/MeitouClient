@@ -52,6 +52,12 @@ static class SolidHits
     }
 
     /// <summary>
+    /// The fraction of <paramref name="seg"/> from <paramref name="from"/> where it goes under the terrain, whatever buildings stand there (sampled
+    /// every <paramref name="step"/> units), -1 when it stays above it.
+    /// </summary>
+    public static float GroundHit(IWalkability walk, Vector3 from, Vector3 seg, float step) => Terrain(walk, null, from, seg, step);
+
+    /// <summary>
     /// The fraction of <paramref name="seg"/> from <paramref name="from"/> where it first meets a building's collision (and with
     /// <paramref name="includeFeatures"/> map features and group-14 walkable foliage), -1 for none; <paramref name="ready"/> false while some of it
     /// is still being read.
@@ -60,6 +66,29 @@ static class SolidHits
     {
         ready = true;
         return Buildings(buildings, from, seg, 1, false, ref ready, features: includeFeatures, walkableFoliage: includeFeatures);
+    }
+
+    /// <summary>
+    /// Whether a line straight up from <paramref name="from"/> over <paramref name="height"/> units meets a shelter's roof
+    /// (<see cref="IRagdollEnvironment.Roofs"/>); <paramref name="ready"/> false while collision near it is still being read. One look at the cell
+    /// column over the point.
+    /// </summary>
+    public static bool RoofOver(IRagdollEnvironment buildings, Vector3 from, float height, out bool ready)
+    {
+        var seg = new Vector3(0, height, 0);
+        var scan = new PieceScan(from, seg, 0, 1);
+        RagdollGeometry.RayCells cells = default;
+        try
+        {
+            ready = Visit(buildings, from - Vector3.One, from + seg + Vector3.One, roofs: true, features: false, foliage: false, walkableFoliage: false,
+                ref scan, ref cells);
+        }
+        finally
+        {
+            cells.Dispose();
+        }
+
+        return scan.Best <= 1;
     }
 
     /// <summary>

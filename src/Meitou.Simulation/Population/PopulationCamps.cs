@@ -54,7 +54,7 @@ public sealed partial class PopulationSystem
         var at = new Vector2(site.Position.X, site.Position.Z);
         int owner = _data.FactionOfSite(site.Index);
         var layout = town.SpawnInTownCentre
-            ? NestFurniture.Scatter(_data.Db, town, at, world.Walkability, world.Seed, $"town{site.Index}:")
+            ? NestFurniture.Scatter(_data.Db, town, at, world.Walkability, world.Seed, $"{TownCampPrefix}{site.Index}:")
             : new NestLayout([], [], []);
         if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) Stale(layout.Drops);
 
@@ -91,7 +91,7 @@ public sealed partial class PopulationSystem
             var ray = PlacementRayOf(world, home, layout, ground ??= new CampGround(world, _data, site));
             foreach (var link in nests)
             {
-                var nest = NestAt(world, home.Position, link.TargetStringId, $"town{site.Index}:{home.Key}:{link.TargetStringId}:", ray);
+                var nest = NestAt(world, home.Position, link.TargetStringId, $"{TownCampPrefix}{site.Index}:{home.Key}:{link.TargetStringId}:", ray);
                 if (nest is not null) Merge(layout, nest, fresh, home, HomeFurniture(furniture, home.Key));
             }
         }
@@ -123,7 +123,9 @@ public sealed partial class PopulationSystem
         foreach (var piece in nest.Pieces)
         {
             if (_data.Db.Find(piece.Record) is not { } record) continue;
-            if (TownBuildings.FurnitureSpot(_data.Db, record, piece.Position, TownBuildings.YawOf(piece.Rotation)) is { } spot) furniture.Add(spot);
+            if (TownBuildings.FurnitureSpot(_data.Db, record, piece.Position, TownBuildings.YawOf(piece.Rotation)) is { } spot)
+                furniture.Add(spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat
+                    ? spot with { SeatId = Locks.FixtureRegistry.CampSeatId(piece.Id) } : spot);
         }
     }
 
@@ -293,7 +295,7 @@ public sealed partial class PopulationSystem
             .SelectMany(t => t.GetReferences(NestLinks))
             .Select(n => n.TargetStringId)
             .Distinct(StringComparer.Ordinal);
-        foreach (string id in nests) drops.AddRange(NestAt(world, site.Position, id, $"town{site.Index}:{id}:")?.Drops ?? []);
+        foreach (string id in nests) drops.AddRange(NestAt(world, site.Position, id, $"{TownCampPrefix}{site.Index}:{id}:")?.Drops ?? []);
         if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) Stale(drops);
 
         return drops;

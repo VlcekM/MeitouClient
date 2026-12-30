@@ -212,8 +212,8 @@ public sealed partial class NavmeshWalkability : IWalkability
     }
 
     /// <summary>
-    /// As <see cref="IsWalkable(float, float, float)"/>, without the polygon within <see cref="EdgeTolerance"/>: a walker that stands only by it is
-    /// at the edge of a hole in the mesh.
+    /// As <see cref="IsWalkable(float, float, float)"/>, without the polygon within <see cref="EdgeTolerance"/> nor a floor's edge beside a layer
+    /// below it (<see cref="OnlyBeside"/>): a walker that stands only by those is at the edge of a hole in the mesh.
     /// </summary>
     public bool IsOnSurface(float x, float z, float nearY)
     {
@@ -286,7 +286,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         var filter = _interiorFilter;
         if (filter?.World != w) _interiorFilter = filter = new InteriorFilter(w, this);
 
-        if (!w.TryFindPolygon(at, reach, out var face, out _, filter.Skip)) return null;
+        if (!w.TryFindPolygon(at, reach, out var face, filter.Skip)) return null;
 
         var m = w.Mesh(face.Zone);
         return m.BuildingOf is { } of && of[face.Polygon] is var b and >= 0 ? m.BuildingIds![b] : null;
@@ -381,6 +381,8 @@ public sealed partial class NavmeshWalkability : IWalkability
             if (offMesh && OverAir(w, x, z, h, nearY)) continue;
 
             float s = near ? SurfaceNear(w, x, z, h, nearY) : Snap(w, x, z, h, out _);
+            if (!edges && OnlyBeside(w, x, z, h, s, nearY)) continue;
+
             lowest = MathF.Min(lowest, s);
             float reach = MathF.Min(h, s);
             if (reach > nearY + StandRise || reach <= layer || near && MathF.Max(h, s) < nearY - StandDrop) continue;
@@ -405,6 +407,19 @@ public sealed partial class NavmeshWalkability : IWalkability
 
         y = lowest;
         return true;
+    }
+
+    /// <summary>
+    /// Whether a mesh layer at height <paramref name="h"/>, itself out of reach of a character at <paramref name="nearY"/>, has its surface at
+    /// <paramref name="s"/> only from a floor's edge beside the spot (<see cref="NavSurfaces.EdgeReach"/>), with neither walkable collision nor the
+    /// terrain at that height under it: a stair 15 below the opening in a floor, whose rim is beside it, is not what one over the opening stands on
+    /// (#4420).
+    /// </summary>
+    bool OnlyBeside(NavWorld w, float x, float z, float h, float s, float nearY)
+    {
+        if (h <= nearY + StandRise && h >= nearY - StandDrop) return false;
+
+        return !w.HasSurfaceUnder(x, z, s, EdgeHeightSlack) && MathF.Abs(Ground(w, x, z) - s) > EdgeHeightSlack;
     }
 
     /// <summary>
@@ -696,7 +711,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     static bool Arrives(NavWorld w, Vector3 end, Vector3 goal)
     {
         if (Arrives(end, goal)) return true;
-        if (w.TryFindPolygon(goal, NavQuery.GoalSnap, out _, out _)) return false;
+        if (w.TryFindPolygon(goal, NavQuery.GoalSnap, out _)) return false;
 
         return w.TryFindGoalPolygon(goal, out _, out var snapped) && Arrives(end, snapped);
     }
@@ -717,7 +732,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         if (!ReferenceEquals(hit.World, w) || hit.Doors != doors || !Fresh(hit.At)) return null;
 
         // The same ground: the walker's start polygon is one the failed search covered.
-        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) || !NavKeyRange.Contains(hit.Ground, start.Key))
+        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start) || !NavKeyRange.Contains(hit.Ground, start.Key))
             return null;
 
         // The remembered point is the nearest to the goal asked for then. Within this goal's snap too it is the path's end; one that ended a path
@@ -1792,7 +1807,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// Whether the mesh within <paramref name="reach"/> of <paramref name="p"/> is on <paramref name="ground"/>, the polygons a search reached.
     /// </summary>
     static bool Reached(NavWorld w, NavKeyRange[] ground, Vector3 p, float reach) =>
-        w.TryFindPolygon(p, reach, out var polygon, out _) && NavKeyRange.Contains(ground, polygon.Key);
+        w.TryFindPolygon(p, reach, out var polygon) && NavKeyRange.Contains(ground, polygon.Key);
 
     /// <summary>
     /// Whether <paramref name="end"/> lies within <see cref="NavQuery.GoalSnap"/> of <paramref name="target"/> (X/Z).

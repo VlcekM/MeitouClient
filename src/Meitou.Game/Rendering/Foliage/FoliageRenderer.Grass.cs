@@ -136,7 +136,7 @@ public sealed unsafe partial class FoliageRenderer
         int segment = SegmentId(GrassKind, p, targets, state);
         NewTextureSegment();
         var tables = BindRows(0);
-        var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(Math.Min(GrassDensitySetting, MaxGrassDensity) / MaxGrassDensity);
+        var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(GrassDensityFraction);
         var result = _grass.Store.Dispatch(frustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables,
             0, FoliageGrassGpu.OcclusionCull ? Occlusion : default, AppearFade);
         var view = new ViewConstants { ViewProjection = Projected(viewProjection, eye), Eye = eye, LightDir = light, FogColour = fogColour,
@@ -291,7 +291,7 @@ public sealed unsafe partial class FoliageRenderer
         };
         NewTextureSegment();
         var tables = BindRows(NearDepthIndex(targets.Depth));
-        var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(Math.Min(GrassDensitySetting, MaxGrassDensity) / MaxGrassDensity);
+        var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(GrassDensityFraction);
         var result = _grass.Store.Dispatch(_motionFrustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables, _motionScale, default,
             AppearFade, bendMotionReach);
         _grass.Frame!.Bind(cmd, p, in view, [tables.Patches.Binding, result.IsEmpty ? tables.Patches.Binding : result.Bounds]);

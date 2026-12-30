@@ -790,11 +790,12 @@ public sealed class AnimationSystem(
     #region Combat stance
 
     /// <summary>
-    /// Whether a fighter is running at its target out of the combat stance (<see cref="CharacterCold.CombatRunning"/>, set by the pursuit system): it
-    /// keeps the plain walk and run clips until it is near (docs/game/combat.md "Combat stance").
+    /// Whether a fighter is running at its target out of the combat stance (<see cref="CharacterCold.CombatRunning"/> or a path chase
+    /// <see cref="Combat.SteerState.ChaseTarget"/>, states 10/11): it keeps the plain walk and run clips until it is near and on a clear line
+    /// (docs/game/combat.md "Combat stance").
     /// </summary>
     internal bool Approaching(CharacterTable table, int slot, CharacterCold cold) =>
-        cold.InCombat && cold.CombatRunning && table.Next[slot].Task == (byte)CharacterTask.Attack;
+        cold.InCombat && (cold.CombatRunning || cold.Steer is { ChaseTarget: >= 0 }) && table.Next[slot].Task == (byte)CharacterTask.Attack;
 
     /// <summary>
     /// Seconds the side-stepping state holds after it flips (<c>CombatMovementController::combatMovementUpdate</c>, <b>Observed</b>).
@@ -2198,7 +2199,8 @@ public sealed class AnimationSystem(
     /// One tick of an animal's animation (docs/simulation.md "Animation", animals): its own clips only. Moving, the movement clips of its list by
     /// speed (unsynched: F x <c>play speed</c> x v clip seconds per second, F = 1 / its size: the humanoid F = (2 - H) / g with H = 1 and g the
     /// size, an <b>engine reading</b>); standing (in a fight too), one of its idles; a creature technique the combat system plays, over everything;
-    /// down or asleep on the ground, its <c>gotosleep</c> once, then <c>sleep</c> (or the fall's last frame held); no hit reactions (no animal
+    /// down, asleep on the ground or in a bed, its <c>gotosleep</c> once, then <c>sleep</c> (or the fall's last frame held), in a bed on the first
+    /// step after a load <c>sleep</c> at once; no hit reactions (no animal
     /// record has <c>stumbles</c>); getting up it fades back to standing in its idles (its get-up clip is one of its idles, whose time the combat
     /// system holds it for, <see cref="AnimalGetUpSeconds"/>; the idle shown is drawn on its own, an engine choice). Standing in a job's clip (a
     /// spider eating a body), its own clip of that name. Root motion of an attack is scaled by the size. F and the movement clips' speeds follow the live size, so an
@@ -2206,20 +2208,17 @@ public sealed class AnimationSystem(
     /// </summary>
     Vector2 UpdateAnimal(CharacterAnimation a, CharacterCold cold, AnimalPlan plan, float speed, float dt, ulong seed, ulong key, long tick,
         List<(int Index, float Weight)> wanted, in CombatView fight, RagdollView ragdoll, CharacterTask task, AnimationIntent? remote = null,
-        float remoteScale = 1, bool remoteCaged = false)
+        float remoteScale = 1, bool remoteCaged = false, bool remoteInBed = false)
     {
         float size = remote is not null ? remoteScale : cold.Medical?.ScaleK ?? 1;
         if (!(size > 0.01f)) size = 1;
+        bool laid = a.Rate == 0 && plan.Lying >= 0 && (remote is not null ? remoteInBed : LiesInBed(cold));
         a.Rate = 1 / size;
         bool carried = !cold.CarriedBy.IsNone;
         bool down = remote is not null ? remote.Has(AnimationIntentFlags.Down) : cold.Medical?.Incapacitated ?? false;
         bool caged = remote is not null ? remoteCaged : cold.InSomething == Locks.HeldState.Imprisoned;
 
-        // Asleep on the ground it lies as a downed one does, its fall once and then its lying clip: Task_SleepOnFloor names the sleeponfloor
-        // records (FUN_140348170, Verified), a Skimmer's its burrowed sleep.
-        bool sleeping = remote is not null
-            ? !carried && remote.Has(AnimationIntentFlags.AnimalSleeping)
-            : !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+        bool sleeping = remote is not null ? !carried && remote.Has(AnimationIntentFlags.AnimalSleeping) : AnimalSleeps(cold, task);
         bool lies = down || sleeping;
 
         // Held in a cage or on a pole, an animal is left as it is: the original shows a still frame there, no idle and no fall
@@ -2227,7 +2226,7 @@ public sealed class AnimationSystem(
         // ragdoll).
         if (caged && !_cagedAnimalFix) return Vector2.Zero;
         if (!caged && HoldsForRagdoll(a, down, carried, ragdoll)) return Vector2.Zero;
-        if (lies && !a.WasDown && !carried && !ragdoll.Has && !caged) StartAction(a, plan.Fall, false);
+        if (lies && !a.WasDown && !carried && !ragdoll.Has && !caged && !laid) StartAction(a, plan.Fall, false);
         if (carried || !lies || caged) a.Action = -1;   // the fall is an animal's only one-shot clip
         a.WasDown = lies;
         if (caged) speed = 0;
@@ -2283,6 +2282,19 @@ public sealed class AnimationSystem(
         }
         return Settle(a, wanted, 0, -1, 0, technique, fight, v, dt, plan.Lengths, size, seed, key, tick);
     }
+
+    /// <summary>
+    /// Whether an animal lies as a downed one does, its fall once and then its lying clip: asleep on the ground (Task_SleepOnFloor names the
+    /// <c>sleeponfloor</c> records, <c>FUN_140348170</c>, Verified; a Skimmer's is its burrowed sleep) or in a bed (#4419). A bedroll's own clip is
+    /// <c>sleeponfloor</c> too; a raised bed's <c>sleepinbed</c> no animal has, so it lies in one the same way (engine choice).
+    /// </summary>
+    static bool AnimalSleeps(CharacterCold cold, CharacterTask task) =>
+        cold.CarriedBy.IsNone && (LiesInBed(cold) || task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep);
+
+    /// <summary>
+    /// Whether the character is in a bed and not on its way out.
+    /// </summary>
+    static bool LiesInBed(CharacterCold cold) => cold is { InSomething: Locks.HeldState.Bed, LeavingBed: false };
 
     /// <summary>
     /// The animal's own clip for the job clip it stands in (<see cref="CharacterCold.ActionClip"/>, Task_EatPrisoner's <c>eat</c>): the library's
@@ -2637,12 +2649,13 @@ public sealed class AnimationSystem(
     {
         float size = cold.Medical?.ScaleK ?? 1;
         if (!(size > 0.01f)) size = 1;
+        bool laid = a.Rate == 0 && plan.Lying >= 0 && LiesInBed(cold);
         a.Rate = 1 / size;
 
         bool carried = !cold.CarriedBy.IsNone;
         bool down = cold.Medical?.Incapacitated ?? false;
         bool caged = cold.InSomething == Locks.HeldState.Imprisoned;
-        bool sleeping = !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+        bool sleeping = AnimalSleeps(cold, task);
         bool lies = down || sleeping;
         ushort flags = PackAnimalFlags(ragdoll, down, sleeping);
 
@@ -2662,7 +2675,7 @@ public sealed class AnimationSystem(
 
         int prevAction = a.Action;
         float prevActionTime = a.ActionTime;
-        if (lies && !a.WasDown && !carried && !ragdoll.Has && !caged) StartAction(a, plan.Fall, false);
+        if (lies && !a.WasDown && !carried && !ragdoll.Has && !caged && !laid) StartAction(a, plan.Fall, false);
         if (carried || !lies || caged) a.Action = -1;
         a.WasDown = lies;
 
@@ -3161,7 +3174,7 @@ public sealed class AnimationSystem(
         if (Library.Animal(cold.RecordId) is { } animal)
         {
             UpdateAnimal(a, cold, _animalPlans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId), speed, dt, seed, key, tick, lower,
-                fight, ragdoll, snapshot.Task, intent, snapshot.Scale, snapshot.Imprisoned);
+                fight, ragdoll, snapshot.Task, intent, snapshot.Scale, snapshot.Imprisoned, snapshot.InBed);
             return;
         }
 

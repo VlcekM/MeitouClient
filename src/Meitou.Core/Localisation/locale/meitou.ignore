@@ -577,6 +577,7 @@ Paid c.{1} for bed rental.
 Paid c.{1}k
 Passive
 Pause Game
+Pay
 Pay Bounty
 Pay c.{1,num}
 Perception
@@ -1327,6 +1328,7 @@ max faction size
 max squad size
 max squads
 meitou world states
+not supported in this version of your compiler
 npc range
 run lower
 run upper

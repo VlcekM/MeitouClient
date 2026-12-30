@@ -225,7 +225,7 @@ internal sealed class TownTravel(PopulationData data)
     }
 
     /// <summary>
-    /// The town's waypoint: a nest's centre, any other town's point outside its gates (Town vfunc 0x38, <see cref="TownExit.Of"/>).
+    /// The town's waypoint (Town vfunc 0x38, <see cref="TownExit"/>); a nest's centre.
     /// </summary>
     Vector2 Waypoint(AiSystem system, World world, CampaignTown town)
     {

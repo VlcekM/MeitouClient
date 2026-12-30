@@ -2099,11 +2099,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             if (m.Burning && IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) FurnaceStep(world, m, dt);
 
-            float metal = FurnaceMetal(m.Storage!);
-            if (metal == m.Metal) return;
-
-            m.Metal = metal;
-            world.Machines.Touch();
+            KeepMetal(world, m, m.Storage!);
         }
     }
 

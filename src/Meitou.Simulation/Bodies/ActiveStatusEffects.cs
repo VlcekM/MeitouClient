@@ -15,6 +15,11 @@ public sealed class ActiveStatusEffects
     readonly SortedList<string, ActiveStatusEffect> _effects = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Character attached to this store while observed, so Forget(stats, id) can report without searching the table.
+    /// </summary>
+    internal CharacterCold? Owner { get; set; }
+
+    /// <summary>
     /// The number of effects held.
     /// </summary>
     public int Count => _effects.Count;
@@ -36,26 +41,61 @@ public sealed class ActiveStatusEffects
     public ActiveStatusEffect? Get(string id) => _effects.TryGetValue(id, out var a) ? a : null;
 
     /// <summary>
-    /// Puts <paramref name="entry"/>'s effect on for <paramref name="ticks"/> (-1: until removed) by its stacking rule, and its stat amounts on
-    /// <paramref name="stats"/>.
+    /// Applies the stacking rule for <paramref name="ticks"/> (-1 means until removed) and updates both sets of modifiers before notification.
     /// </summary>
-    internal void Apply(StatusEffectEntry entry, long ticks, int stacks, CharacterStats stats)
+    internal void Apply(StatusEffectEntry entry, long ticks, int stacks, CharacterStats stats, World world, CharacterId who)
     {
         var effect = entry.Effect;
-        var next = _effects.TryGetValue(effect.Id, out var had) ? Again(effect, had, ticks, stacks) : First(effect, ticks, stacks);
-        _effects[effect.Id] = next;
+        int index = _effects.IndexOfKey(effect.Id);
+        ActiveStatusEffect? before = null;
+        ActiveStatusEffect next;
+        if (index >= 0)
+        {
+            before = _effects.GetValueAtIndex(index);
+            next = Again(effect, before.Value, ticks, stacks);
+            _effects.SetValueAtIndex(index, next);
+        }
+        else
+        {
+            next = First(effect, ticks, stacks);
+            _effects.Add(effect.Id, next);
+        }
+
         SetModifiers(entry, next.Stacks, stats);
+        if (entry.Terms.Length > 0) SetTerms(entry, next.Stacks, world.Modifiers.ForCharacter(who));
+
+        if (world.StateObservers.Effects is not { Hooks.Active: true } observers || world.Characters.Watch?.Of(world) != true) return;
+
+        Owner ??= world.Characters.Cold(who.Slot);
+        var kind = before.HasValue ? StatusEffectChangeKind.Reapplied : StatusEffectChangeKind.Applied;
+        observers.Add(world, new StatusEffectChange(world.Tick, who, kind, before, next));
+        observers.TellWaiting(world);
     }
 
     /// <summary>
-    /// Takes effect <paramref name="id"/> off, and its stat amounts off <paramref name="stats"/>; false when it was not held.
+    /// Takes effect <paramref name="id"/> off, and its stat amounts off <paramref name="stats"/>; false when it was not held. An expiry's notice
+    /// waits for the rest of the tick's (<see cref="Tick"/>).
     /// </summary>
-    internal bool Remove(string id, CharacterStats stats)
+    internal bool Remove(string id, CharacterStats stats, StatusEffectChangeKind kind = StatusEffectChangeKind.Removed)
     {
-        if (!_effects.Remove(id)) return false;
+        var owner = Owner;
+        var world = owner?.EffectWorld;
+
+        int index = _effects.IndexOfKey(id);
+        if (index < 0) return false;
+
+        var before = world is null ? default : _effects.GetValueAtIndex(index);
+        _effects.RemoveAt(index);
 
         stats.ModifiersOrNull?.RemoveAll(StatusEffects.ModifierPrefix + id);
         stats.TableModifiers?.RemoveAll(StatusEffects.ModifierPrefix + id);
+
+        if (world?.StateObservers.Effects is { Hooks.Active: true } observers && owner?.Stats == stats)
+        {
+            observers.Add(world, new StatusEffectChange(world.Tick, owner.Id, kind, before, null));
+            if (kind != StatusEffectChangeKind.Expired) observers.TellWaiting(world);
+        }
+
         return true;
     }
 
@@ -87,23 +127,27 @@ public sealed class ActiveStatusEffects
     }
 
     /// <summary>
-    /// One tick: every registered effect with a time loses a tick; those left with none end (in id order).
+    /// One tick: every registered effect with a time loses the tick's steps (<see cref="World.ClockStep"/>); those left with none end (in id order).
+    /// The observers are told once all have ended, so an effect one of them puts on again in answer is a new one and stays.
     /// </summary>
-    internal void Tick(CharacterStats stats)
+    internal void Tick(World world, CharacterStats stats)
     {
+        int steps = world.ClockStep;
         List<string>? ended = null;
         for (int k = 0; k < _effects.Count; k++)
         {
             var a = _effects.GetValueAtIndex(k);
             if (a.Forever || StatusEffects.EntryOf(a.Id) is null) continue;
 
-            var next = a with { TicksLeft = a.TicksLeft - 1 };
-            _effects.SetValueAtIndex(k, next);
-            if (next.TicksLeft <= 0) (ended ??= []).Add(a.Id);
+            // Keep TicksLeft intact on expiry so observers can see how much time was left before this tick.
+            if (a.TicksLeft <= steps) (ended ??= []).Add(a.Id);
+            else _effects.SetValueAtIndex(k, a with { TicksLeft = a.TicksLeft - steps });
         }
 
         if (ended is null) return;
-        foreach (string id in ended) Remove(id, stats);
+        foreach (string id in ended) Remove(id, stats, StatusEffectChangeKind.Expired);
+
+        world.StateObservers.Effects?.TellWaiting(world);
     }
 
     /// <summary>

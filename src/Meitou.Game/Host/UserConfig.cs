@@ -1171,6 +1171,12 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixFreedSlaves { get; set; } = true;
     /// <summary>
+    /// At most two NPC medics treat one patient at a time (Fixes settings, <see cref="Simulation.World.MedicsPerPatientFix"/>; off: a whole squad
+    /// may treat one prisoner, as the game does; docs/optional-fixes.md "A whole squad treats one prisoner").
+    /// </summary>
+    [WorldSetting]
+    public bool FixMedicsPerPatient { get; set; } = true;
+    /// <summary>
     /// An NPC lying in its bed stays there for its bed hours, also after a load (Fixes settings, <see cref="Simulation.World.SleepersStayFix"/>;
     /// off: a goal that outscores the bed, as a leader's throne, gets it up, as the game does; docs/optional-fixes.md "Leaders get up from bed to
     /// reign").
@@ -1226,6 +1232,11 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixRobotReply { get; set; } = true;
     /// <summary>
+    /// Let Fogmen use prisoner poles in other nests of their faction (Fixes settings, <see cref="Simulation.World.FogmenPolesFix"/>).
+    /// </summary>
+    [WorldSetting]
+    public bool FixFogmenPoles { get; set; } = true;
+    /// <summary>
     /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
     /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
     /// </summary>
@@ -1238,6 +1249,13 @@ sealed class UserConfig
     /// </summary>
     [WorldSetting]
     public bool FixCaptiveLeader { get; set; } = true;
+    /// <summary>
+    /// A regenerating town or nest squad that still has someone alive keeps its survivors and spawns only its missing members (Fixes settings,
+    /// <see cref="Simulation.World.RegenerateMembersOnlyFix"/>; off: it drops its old characters and builds the squad afresh, as the game does;
+    /// docs/optional-fixes.md "Regenerating squads replace survivors").
+    /// </summary>
+    [WorldSetting]
+    public bool FixRegenerateMembersOnly { get; set; } = true;
     /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
@@ -1335,7 +1353,7 @@ sealed class UserConfig
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
     /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
-    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
+    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>), unless it has a hauling job for a full storage that takes it.
     /// </summary>
     [WorldSetting]
     public bool CarryUnstoredOutput { get; set; } = true;
@@ -1595,6 +1613,11 @@ sealed class UserConfig
     /// Meitou only).
     /// </summary>
     public bool BuildingOutline { get; set; } = true;
+    /// <summary>
+    /// Tint the visible parts of outlined characters, buildings and objects (hover, Highlight key, selection, code mods' outlines) in the outline's
+    /// colour; off keeps only the outline (Advanced settings; Meitou only, default on).
+    /// </summary>
+    public bool OutlineTint { get; set; } = true;
     /// <summary>
     /// A left click on the ground (nothing picked) ends the building's selection (Advanced settings; Faithful off: it stays selected, as in the
     /// game).

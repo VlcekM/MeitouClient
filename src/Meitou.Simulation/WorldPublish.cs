@@ -1594,13 +1594,15 @@ public sealed partial class World
         s.ModSkills = detailed && Bodies.ModSkills.All.Count > 0 && cold!.Stats is { } modStats
             ? Array.AsReadOnly(Bodies.ModSkills.Levels(modStats))
             : [];
-        s.Effects = detailed && cold!.Stats is { EffectsOrNull.Count: > 0 } effectStats ? Bodies.StatusEffects.Shown(effectStats, TickSeconds) : [];
+        s.Effects = detailed && cold!.Stats is { EffectsOrNull.Count: > 0 } effectStats
+            ? Bodies.StatusEffects.Shown(effectStats, Settings.TickSeconds)
+            : [];
         var dismemberment = (SystemOf<BodySystem>()?.Options ?? BodyOptions.Default).Dismemberment;
         s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy
             ? HealthPartsOf(cold, health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
-            ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
+            ? Crime.CrimeSystem.Lines(cold, ClockTick, Settings.TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
             : [];
         s.Disguise = detailed && cold!.Faction == viewerFaction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
             ? DisguiseOf(cold, state[i].Position, population)
@@ -1828,26 +1830,30 @@ public sealed partial class World
         int i = source.Id.Slot;
         var v = Viewed(i, f);
         var common = new Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot>();
-        ViewedCharacter previous = default;
+        Span<ViewedCharacter> views = viewers.Length <= 128 ? stackalloc ViewedCharacter[viewers.Length] : new ViewedCharacter[viewers.Length];
 
+        // The first viewer of a group can keep its shared snapshot. Make every copy before adding any seat-private values.
         for (int k = 0; k < viewers.Length; k++)
         {
-            var seen = ViewedBy(in v, in viewers[k]);
-
-            if (k > 0 && seen == previous && CanShareFill(v.Id, in seen, in viewers[k - 1], in viewers[k]))
+            var seen = views[k] = ViewedBy(in v, in viewers[k]);
+            if (k > 0 && seen == views[k - 1] && CanShareFill(v.Id, in seen, in viewers[k - 1], in viewers[k]))
             {
                 filled[k] = filled[k - 1];
                 continue;
             }
 
-            previous = seen;
             var key = (viewers[k].Viewer.Faction, seen);
+            if (common.TryGetValue(key, out var shared))
+                filled[k] = shared.Copy();
+            else
+                filled[k] = common[key] = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
+        }
 
-            if (!common.TryGetValue(key, out var shared))
-                common[key] = shared = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
+        for (int k = 0; k < viewers.Length; k++)
+        {
+            if (k > 0 && ReferenceEquals(filled[k - 1], filled[k])) continue;
 
-            filled[k] = shared.Copy();
-            FillOwn(filled[k], i, in v, in seen, in f, in viewers[k]);
+            FillOwn(filled[k], i, in v, in views[k], in f, in viewers[k]);
         }
     }
 

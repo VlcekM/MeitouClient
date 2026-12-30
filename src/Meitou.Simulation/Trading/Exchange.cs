@@ -552,7 +552,7 @@ internal sealed class Exchange
             && !item.LockedOn
             && !item.Death
             && !InventoryCommands.IsLimbSection(held.Section)
-            && item.Contents is not { Items.Count: > 0 };
+            && InventoryCommands.FitsInBag(item);
 
         world.SystemOf<PlayerSystem>()?.ReturnHeldItem(world, seat);
         if (!eligible) return;
@@ -671,7 +671,31 @@ internal sealed class Exchange
     /// </summary>
     void Show(World world, PopulationData data, Deal deal)
     {
+        deal.Left.StampCarried(world);
+        deal.Right.StampCarried(world);
         foreach (var seat in world.Players.Seats) ShowSeat(world, data, deal, seat);
+    }
+
+    /// <summary>
+    /// Reconciles active barter deals with live character inventories each tick so adding or removing equipped or carried items on an offered
+    /// character (or removing an individually offered item) immediately resets approvals and republishes the updated trade view.
+    /// </summary>
+    internal void SyncDeals(World world)
+    {
+        if (_deals.Count == 0) return;
+        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return;
+
+        foreach (var (faction, deal) in _deals)
+        {
+            if (faction != deal.A) continue;
+
+            bool leftChanged = deal.Left.SyncWithInventories(world);
+            bool rightChanged = deal.Right.SyncWithInventories(world);
+            if (!leftChanged && !rightChanged) continue;
+
+            deal.Left.Ready = deal.Right.Ready = false;
+            Show(world, data, deal);
+        }
     }
 
     /// <summary>
@@ -984,9 +1008,116 @@ sealed class Offer(PlayerFaction owner)
     bool _allTechs;
 
     /// <summary>
+    /// Last published 64-bit fingerprint of the carried and equipped items of every offered character in <see cref="_members"/>.
+    /// </summary>
+    ulong _carriedFingerprint;
+
+    /// <summary>
     /// Consenting player.
     /// </summary>
     internal PlayerSeat? Signer { get; set; }
+
+    /// <summary>
+    /// Records the current carried/equipped items fingerprint of <see cref="_members"/> so subsequent ticks detect inventory changes.
+    /// </summary>
+    internal void StampCarried(World world) => _carriedFingerprint = CarriedFingerprint(world);
+
+    /// <summary>
+    /// Reconciles individually offered items with live inventories and checks whether any offered character's carried or equipped gear changed.
+    /// </summary>
+    internal bool SyncWithInventories(World world)
+    {
+        bool changed = false;
+
+        if (_items.Count > 0)
+        {
+            List<ItemInstance>? removed = null;
+            List<(ItemInstance Item, CharacterId Holder, int Count)>? clamped = null;
+
+            foreach (var (item, (holderId, count)) in _items)
+            {
+                var bag = world.Characters.Cold(holderId.Slot)?.Inventory;
+                bool stillHeld = bag is not null && OfferableItems(bag).Any(g => ReferenceEquals(g.Item, item));
+                if (!stillHeld || item.Quantity <= 0)
+                {
+                    (removed ??= []).Add(item);
+                    changed = true;
+                }
+                else if (item.Quantity < count)
+                {
+                    (clamped ??= []).Add((item, holderId, item.Quantity));
+                    changed = true;
+                }
+            }
+
+            if (removed is not null)
+            {
+                foreach (var item in removed) _items.Remove(item);
+            }
+
+            if (clamped is not null)
+            {
+                foreach (var (item, holderId, count) in clamped) _items[item] = (holderId, count);
+            }
+        }
+
+        ulong fingerprint = CarriedFingerprint(world);
+        if (fingerprint != _carriedFingerprint)
+        {
+            _carriedFingerprint = fingerprint;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Computes a 64-bit FNV-1a fingerprint of the grouped carried and equipped items of every offered character in <see cref="_members"/>.
+    /// </summary>
+    ulong CarriedFingerprint(World world)
+    {
+        if (_members.Count == 0) return 0;
+
+        ulong hash = 14695981039346656037ul;
+        foreach (var id in _members.Keys)
+        {
+            hash = Mix(hash, (ulong)id.Slot);
+            hash = Mix(hash, (ulong)id.Generation);
+            if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
+
+            foreach (var (sample, where, count) in GroupCarried(bag))
+            {
+                hash = MixString(hash, sample.Record);
+                hash = MixString(hash, sample.MaterialId);
+                hash = MixString(hash, sample.CompanyId);
+                hash = MixString(hash, sample.Tags);
+                hash = MixString(hash, where);
+                hash = Mix(hash, (ulong)sample.GearLevel);
+                hash = Mix(hash, (ulong)count);
+                hash = Mix(hash, (ulong)sample.Mark.Faction);
+                hash = Mix(hash, (ulong)sample.Mark.Owner.Slot);
+                hash = Mix(hash, (ulong)sample.Mark.Owner.Generation);
+                hash = Mix(hash, (ulong)sample.Mark.Squad);
+            }
+        }
+
+        return hash;
+    }
+
+    /// <summary>
+    /// Mixes a 64-bit value into an FNV-1a hash.
+    /// </summary>
+    static ulong Mix(ulong hash, ulong value) => (hash ^ value) * 1099511628211ul;
+
+    /// <summary>
+    /// Mixes a string into an FNV-1a hash.
+    /// </summary>
+    static ulong MixString(ulong hash, string text)
+    {
+        hash = Mix(hash, (ulong)text.Length);
+        for (int i = 0; i < text.Length; i++) hash = Mix(hash, text[i]);
+        return hash;
+    }
 
     /// <summary>
     /// Only a leader or owner can sign away faction property or technologies. Any member can sign for incoming property or technologies.
@@ -1372,7 +1503,7 @@ sealed class Offer(PlayerFaction owner)
             {
                 foreach (var inner in pack.Items)
                 {
-                    if (inner.Quantity > 0 && !inner.LockedOn && !inner.Death && inner.Contents is null)
+                    if (inner.Quantity > 0 && !inner.LockedOn && !inner.Death && InventoryCommands.FitsInBag(inner))
                         yield return (inner, Loc.Tr("Backpack"));
                 }
 
@@ -2381,9 +2512,10 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Unequipped goods without nested inventories.
+    /// Unequipped goods; a bag only while it is empty (<see cref="InventoryCommands.FitsInBag"/>), as in a trader's window.
     /// </summary>
-    internal static IEnumerable<ItemInstance> Goods(Inventory bag) => bag.Items.Where(i => i.Section == "main" && i.Contents is null && i.Quantity > 0);
+    internal static IEnumerable<ItemInstance> Goods(Inventory bag) =>
+        bag.Items.Where(i => i.Section == "main" && InventoryCommands.FitsInBag(i) && i.Quantity > 0);
 
     /// <summary>
     /// What a character can put on a counter: the <see cref="Goods"/> of its inventory, then those in its worn backpack.
@@ -2392,7 +2524,7 @@ sealed class Counter(PlayerFaction owner)
     {
         var pack = bag.Backpack?.Contents?.Items ?? [];
 
-        return Goods(bag).Concat(pack.Where(i => i.Contents is null && i.Quantity > 0 && !i.LockedOn && !i.Death));
+        return Goods(bag).Concat(pack.Where(i => InventoryCommands.FitsInBag(i) && i.Quantity > 0 && !i.LockedOn && !i.Death));
     }
 
     /// <summary>

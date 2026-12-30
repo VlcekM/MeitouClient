@@ -102,7 +102,8 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
 - The top bar is the original layout, centred at the top. TOWN PLACEMENT, BUILDINGS, ITEMS, FIX STUFF, RESET POPULATION, NAVMESH TOOLS, TERRAIN
-  FEATURES, TERRAIN FOG, SAVE MOD and EXIT all work. Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the
+  FEATURES, TERRAIN FOG, SAVE MOD and EXIT all work. On a server TOWN PLACEMENT, ITEMS, FIX STUFF and NAVMESH TOOLS say that they work only in
+  singleplayer, to the host too: they work on level data a client does not hold. A client shows the towns where a loaded save's edits put them. Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the
   town's) and `Ruin`.
   The mod box lists the active mods and `Meitou Level Editor`; the choice is kept (`UserConfig.LevelEditorMod`). Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
@@ -119,7 +120,8 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   characters to 66, all of wild squads; the town stays empty after a save and load.
 - **TOWN PLACEMENT** (`LevelRecordWindow`, `LevelEditorTowns`, `LevelTownEdits`) is the original's. The town changes in the level data and by command in
   the running world (`DebugPutTown`, `DebugRemoveTown`): `PopulationData.Sites` is swapped for a changed copy, in which a new town comes last and a
-  deleted one stays as a null town, so no other town's number changes; then the buildings round the old and the new place whose town is another now
+  deleted one stays as a null town marked `Removed`, which nothing counts as a town (a null town of the game data still keeps a new outpost at its
+  distance), so no other town's number changes; then the buildings round the old and the new place whose town is another now
   follow (`DebugPlaceBuilding`). The town's state gets the zones its buildings stand in, 6 at most. The edits are kept in the game save
   (`meitou-level-edits/leveldata.level`), whose towns the next world's data has before its systems are built (`LevelEditorTowns.ForNextWorld`), and
   SAVE MOD writes them over the mod's own `leveldata/leveldata.level`. Buildings already drawn keep their town's material, and trees stay as they

@@ -22,6 +22,10 @@ flipped above the pointer near the screen's bottom covered the cursor and took t
   [legacy compatibility](macos-port.md#running) builds for both architectures.
 - The manual game release runs Linux quick tests and Windows and macOS replay checks by default. `skip_tests` skips those checks
   for that run only. Version and changelog checks still apply.
+- Windows packaging (including build-only and nightly runs) requires a clean Defender scan of the downloads and unpacked archives
+  before upload (`scan-windows-release.ps1`). The independent reference package has the same check. Skipping game tests never skips scanning.
+- Before publishing, the release jobs create GitHub build provenance for the launcher assets, game zips and pre-upload reference package.
+  Verify the build origin of a GitHub release download with `gh attestation verify <file> --repo VlcekM/MeitouClient`.
 - Both tag the commit the run started on with `GITHUB_TOKEN`. **Verified** (throwaway test workflow, 2026-10-22): GitHub refuses that
   token a tag or release (HTTP 403 "Resource not accessible by integration") on a commit whose `.github/workflows/` files differ from
   the current master, as it lacks the `workflows` permission. So pushing a workflow edit while a release runs fails its release step;
@@ -143,6 +147,9 @@ ad-hoc signed, runtime debug symbols (`*.dbg`, ~250 MB) are dropped.
 Native dependencies off Windows:
 - Bundled from NuGet runtimes (**Verified** in the linux-x64 publish output): `libopenal.so`/`.dylib` (OpenAL Soft 1.23.1),
   `libglfw.so.3`/`.3.dylib` (GLFW 3.4), `libshaderc_shared`.
+  On Linux the bundled GLFW is loaded before a system one (`NativeLibraryPaths`): Fedora builds its own with assertions on, and that build
+  aborts the game at a mouse button past `GLFW_MOUSE_BUTTON_LAST` (`_glfwInputMouseClick`), which the bundled build ignores.
+  The bundled one opens a native Wayland window in a Wayland session, where a distribution's X11 build of GLFW 3.3 gave an XWayland one (below, the Steam overlay).
 - Only in the win-x64 zip: DLSS/Streamline 2.14.16 (`sl.*.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) and FSR 3/4 (SDK 1.1.4 `amd_fidelityfx_vk.dll` and SDK 2.4.0 loader, upscaler and frame-generation DLLs),
   copied from vendor SDKs by `package-release.ps1`; both load via `NativeLibrary.TryLoad` and report a reason when missing. `FfxApi` also loads the Vulkan loader by name (`vulkan-1.dll`, `libvulkan.1.dylib` on macOS).
 - Only in the linux-x64 zip: the DLSS model `libnvidia-ngx-dlss.so.310.9.16` (NVIDIA DLSS SDK 310.9.16, `lib/Linux_x86_64/rel`) and NGX's
@@ -223,7 +230,8 @@ folder containing `data/gamedata.base`. DepotDownloader is not bundled or automa
 - Settings → **Launch as Kenshi on Steam** (Windows, Linux and macOS, `LaunchAsSteamKenshi`, on by default; also asked in the first-start dialog) gates this. Off, Play sets no app ID, removes inherited `SteamAppId`/`SteamGameId` and a leftover `steam_appid.txt` holding `233860`, so the game skips Steamworks (no overlay or play time).
 - On, for Kenshi installs that include `steam_api64.dll` (the Steam copy; on Linux too, as Steam installs the Windows build), Play writes `steam_appid.txt` (`233860`) in the working directory and beside the Meitou executable (not on macOS: it is inside the app bundle) and sets `SteamAppId`/`SteamGameId` for the game, then removes the files when Meitou exits (or on the next Play, if the launcher closed first). If either place already holds another ID, it writes nothing and sets no variables. The game (not for `--screenshot` or a start listing) loads the Steam API library (`SteamApiLibrary`: the install's `steam_api64.dll` on Windows, [below](#linux-steam-api-library) on Linux) and calls `SteamAPI_InitFlat` when exported, else `SteamAPI_Init`, before creating its graphics device, and `SteamAPI_Shutdown` on exit. macOS, and a missing library, skip it with a `Steamworks: skipped (...)` log line; on macOS the App ID serves only the connection to the Steam client (lobbies, below), so no overlay or screenshot key.
 - **Unknown** (from the [Steamworks API](https://partner.steamgames.com/doc/sdk/api) and [overlay](https://partner.steamgames.com/doc/features/overlay) docs, not yet checked against a Steam run): a direct launch with `steam_appid.txt` counts as Kenshi play time, needs a Kenshi licence and a running Steam client, and gets the overlay on Vulkan, whose FPS counter is under Steam Settings → In Game.
-- On Linux, Play also adds the overlay renderer, `~/.steam/bin64/gameoverlayrenderer.so`, to the game's `LD_PRELOAD` (`SteamOverlay`), because Steam
+- On Linux, while the Steam client runs (`~/.steam/steam.pid` names a live `steam` process; without it the renderer's input queue fills up and
+  mouse movement stalls, #4441), Play also adds the overlay renderer, `~/.steam/bin64/gameoverlayrenderer.so`, to the game's `LD_PRELOAD` (`SteamOverlay`), because Steam
   preloads it only into a game that Steam starts. Steam keeps `bin64` linked to the folder of the client that runs. An inherited preload stays, and a
   renderer that Steam already preloaded is not added again. **Observed** (X11, native Steam client, Meitou 0.46.2, RADV): with the renderer the overlay
   opens, also without `libsteam_api.so`; without it, or with the older renderer in `ubuntu12_64`, nothing shows.
@@ -611,8 +619,8 @@ the names, what happens to workshop and local mods; Cancel / Remove) comes first
 and game exit. A newer join shows the server and player count, refreshed every 30 seconds while active. Clicking checks again before
 using [Join](#servers). An unanswered query shows *Unavailable* and leaves Continue available to retry. History records connection
 attempts, not confirmed seats. For a local save it starts the played version with
-`--load <folder>` and the save's CAMERA mod order (the button's tooltip says so) in a separate `--mods-cfg <data folder>/continue-mods.cfg`. Missing installed mods,
-no mod list, an unreadable save or conflicting start arguments stop the launch with a status message.
+`--load <folder>` and the player's current mod list; when the save's CAMERA mod list differs from the active mods or their order,
+a prompt lists what changed and asks before continuing. A missing save or conflicting start arguments stop the launch with a status message.
 
 ## News
 
@@ -658,7 +666,7 @@ marked. Join remembers the join time and starts the played version with `+connec
 count opens the load order. For nonzero counts the launcher asks the server for it (`ClientMessage.ModList`, which every build from protocol 105
 on answers whatever the launcher's own protocol; an older server's list is *Unavailable*) and checks
 the returned manifest against the scan. Join uses the server order via `--mods-cfg` and the [multiplayer session list](replication.md#mod-parity),
-empty for vanilla. If the manifest is unavailable the game handles parity. Join and Continue preserve the regular selection and ask
+empty for vanilla. If the manifest is unavailable the game handles parity. Join preserves the regular selection and asks
 before enabling disabled C# mods.
 
 ## Benchmark

@@ -824,9 +824,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Applies the host's session commands, the debug spawns and the chosen shop signs among <paramref name="commands"/>, in their order, and
-    /// nothing else of the population's inputs: the paused interface step's part (<see cref="World.ApplyPausedInterfaceCommands"/>, which takes no
-    /// spawns) and an operator's (<see cref="World.ApplyOperatorCommands"/>).
+    /// Applies the host's session commands, the debug spawns, the shop counters' and barters' menu commands and the chosen shop signs among
+    /// <paramref name="commands"/>, in their order, and nothing else of the population's inputs: the paused interface step's part
+    /// (<see cref="World.ApplyPausedInterfaceCommands"/>, which takes no spawns) and an operator's (<see cref="World.ApplyOperatorCommands"/>).
+    /// A held seat (<see cref="OfflineProtection.Held(World, PlayerSeat)"/>) trades nothing: a tick suspends its characters, this step does not.
     /// </summary>
     internal void ApplySessionCommands(World world, IReadOnlyList<SimCommand> commands)
     {
@@ -836,6 +837,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (command is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (command is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
             else if (command is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);
+            else if (command is Trading.ExchangeCommand or Trading.ShopOrderCommand)
+            {
+                if (world.Players.SeatOf(command) is not { } seat || OfflineProtection.Held(world, seat)) continue;
+
+                if (command is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
+                else if (command is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
+            }
         }
     }
 
@@ -3295,7 +3303,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         ApplyRecordSlave(world, cold, record, site);
 
         // A new character's bounties, the player's start characters too (economy.md 11.2; engine: not the sandbox's idle spawns).
-        if (!idle) cold.Bounties = Crime.SpawnBounties.Roll(_data, record, world.Seed, table.PeekNextId(), world.Tick);
+        if (!idle) cold.Bounties = Crime.SpawnBounties.Roll(_data, record, world.Seed, table.PeekNextId(), world.ClockTick);
         var id = table.Spawn(hot, cold, world.Tick);
         if (cold.Inventory is { } kit) Items.ItemCreatedObservers.ReportAll(world, Items.ItemCreatedKind.SpawnEquipment, kit.Items, id);
 

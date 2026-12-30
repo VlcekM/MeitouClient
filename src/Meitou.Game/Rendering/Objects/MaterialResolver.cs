@@ -134,13 +134,27 @@ public sealed record SurfaceMaterial
     }
 
     /// <summary>
-    /// Whether to reverse tangent-space green when decoding the normal map.
+    /// Explicit tangent-space normal convention override (sets <see cref="PbrMaterialSpec.HasNormalOverride"/>).
+    /// </summary>
+    public Frame.NormalSpace NormalSpace
+    {
+        get => Pbr.Normals;
+        init => Pbr = Pbr with { Normals = value, HasNormalOverride = true };
+    }
+
+    /// <summary>
+    /// Legacy boolean view of <see cref="NormalSpace"/>: <c>true</c> for OpenGL green-up, <c>false</c> for DirectX green-down.
     /// </summary>
     public bool OpenGlNormals
     {
         get => Pbr.Normals == Frame.NormalSpace.OpenGl;
         init => Pbr = Pbr with { Normals = value ? Frame.NormalSpace.OpenGl : Frame.NormalSpace.DirectX, HasNormalOverride = true };
     }
+
+    /// <summary>
+    /// Whether the object shader must negate tangent-space normal Y relative to Kenshi's OpenGL green-up <c>objects.hlsl</c> baseline.
+    /// </summary>
+    internal bool FlipNormalGreen => Pbr.ShouldFlipNormalGreen();
 
     /// <summary>
     /// A see-through item's opacity map (MATERIAL_SPECS_CLOTHING <c>opacity map</c>, Meitou's own field: red 1 solid, 0 clear); null: none.
@@ -335,10 +349,19 @@ public sealed class MaterialResolver
     }
 
     /// <summary>
-    /// What makes two candidates the same look: their maps (case-insensitive) and where the alpha comes from.
+    /// What makes two candidates the same look: everything but the record they came from, the maps' names case-insensitive. Two records can name
+    /// the same maps and lay them out differently (a foliage rock's and a map feature's, <see cref="SurfaceMaterial.Triplanar"/>), so the maps
+    /// alone would drop the placed record's own look (#4499).
     /// </summary>
-    static (string?, string?, string?, AlphaSource, string?) Identity(SurfaceMaterial m) =>
-        (m.Diffuse?.ToLowerInvariant(), m.Normal?.ToLowerInvariant(), m.Diffuse2?.ToLowerInvariant(), m.Alpha, m.Opacity?.ToLowerInvariant());
+    static SurfaceMaterial Identity(SurfaceMaterial m) => m with
+    {
+        Description = "",
+        Diffuse = m.Diffuse?.ToLowerInvariant(),
+        Normal = m.Normal?.ToLowerInvariant(),
+        Diffuse2 = m.Diffuse2?.ToLowerInvariant(),
+        Normal2 = m.Normal2?.ToLowerInvariant(),
+        Opacity = m.Opacity?.ToLowerInvariant(),
+    };
 
     /// <summary>
     /// The materials a record gives for the mesh named in its <paramref name="field"/>: by record type (foliage, map features, birds, hair, races,

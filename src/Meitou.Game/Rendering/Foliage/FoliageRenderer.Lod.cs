@@ -154,7 +154,25 @@ public sealed unsafe partial class FoliageRenderer
     {
         // The upload path needs a frame the host owns; Metal's generated levels are not wired yet.
         _lodJobs.Pump(Lod && GpuCull && Gpu is GpuContext, _assetsByMesh.Values);
-        foreach (var (a, main, set) in _lodJobs.Finished) QueueLodUpload(a, main, set);
+        foreach (var (a, main, set) in _lodJobs.Finished)
+        {
+            if (LevelsFit(set)) QueueLodUpload(a, main, set);
+            else a.LodDone = false;   // the finished job keeps the levels: asked again with the next pump
+        }
+    }
+
+    /// <summary>
+    /// Whether a mesh's levels may be uploaded now: with the driver's figure past the budget (<see cref="VramGuard.StreamsNear"/>) only into the
+    /// room free in the memory held already, all parts together in one place of it.
+    /// </summary>
+    bool LevelsFit(FoliageLodSet set)
+    {
+        if (_guard is not { StreamsNear: false, Allocator: not null } full) return true;
+
+        ulong bytes = 0;
+        foreach (var levels in set.Indices)
+            foreach (var level in levels) bytes += (ulong)level.Length * sizeof(uint);
+        return full.FitsHeld(bytes);
     }
 
     /// <summary>
@@ -165,6 +183,11 @@ public sealed unsafe partial class FoliageRenderer
         _uploads.Enqueue(() =>
         {
             if (!a.Resident || !ReferenceEquals(a.Main, main) || a.Lod is not null) return;
+            if (!LevelsFit(set))
+            {
+                a.LodDone = false;
+                return;
+            }
             Gpu.EnsureFrame();
             var parts = new FoliagePartLod[main.Parts.Count];
             long bytes = 0;

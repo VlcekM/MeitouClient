@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Replica;
 using Meitou.Game.Title;
@@ -65,6 +66,7 @@ sealed class TicketWindow(PlayerInterface player)
 
         _page = null;
         _saving = _failed = _compose = false;
+        _filter = TicketFilter.All;
     }
 
     /// <summary>
@@ -104,6 +106,27 @@ sealed class TicketWindow(PlayerInterface player)
     #region Support form
 
     /// <summary>
+    /// Which tickets the admin browser list displays.
+    /// </summary>
+    enum TicketFilter
+    {
+        /// <summary>
+        /// Open tickets oldest first, then resolved tickets newest first.
+        /// </summary>
+        All,
+
+        /// <summary>
+        /// Only unresolved tickets.
+        /// </summary>
+        Open,
+
+        /// <summary>
+        /// Only resolved tickets.
+        /// </summary>
+        Resolved,
+    }
+
+    /// <summary>
     /// The modal shared by the Faithful and Meitou painters.
     /// </summary>
     public const string Screen = "tickets";
@@ -119,9 +142,47 @@ sealed class TicketWindow(PlayerInterface player)
     public const string Editor = "TicketBody";
 
     /// <summary>
+    /// Admin ticket browser list widget name.
+    /// </summary>
+    public const string ListName = "TicketList";
+
+    /// <summary>
+    /// Admin browser filter button names.
+    /// </summary>
+    public const string FilterAllButton = "TicketFilterAll", FilterOpenButton = "TicketFilterOpen", FilterResolvedButton = "TicketFilterResolved";
+
+    /// <summary>
+    /// Muted colour for resolved rows in the admin browser list.
+    /// </summary>
+    const string ResolvedColour = "0.58 0.58 0.58";
+
+    /// <summary>
+    /// Relative positions for the admin two-pane layout.
+    /// </summary>
+    static readonly (string Name, UiRect Rect)[] AdminLayout =
+    [
+        ("Root", new(0.11f, 0.13f, 0.78f, 0.74f)),
+        ("TicketStatus", new(0.48f, 0.095f, 0.49f, 0.06f)),
+        ("TicketText", new(0.48f, 0.165f, 0.49f, 0.285f)),
+        ("TicketLabel", new(0.48f, 0.46f, 0.49f, 0.05f)),
+        ("TicketReply", new(0.48f, 0.52f, 0.49f, 0.265f)),
+        (Editor, new(0.48f, 0.52f, 0.49f, 0.265f)),
+        ("TicketError", new(0.48f, 0.795f, 0.49f, 0.055f)),
+        ("PreviousTicket", new(0.03f, 0.86f, 0.14f, 0.095f)),
+        ("NextTicket", new(0.18f, 0.86f, 0.14f, 0.095f)),
+        ("SubmitTicket", new(0.48f, 0.86f, 0.30f, 0.095f)),
+        ("CloseButton", new(0.80f, 0.86f, 0.17f, 0.095f)),
+    ];
+
+    /// <summary>
     /// Whether the player chose to write another request after a resolution.
     /// </summary>
     bool _compose;
+
+    /// <summary>
+    /// Active status filter for the admin ticket browser.
+    /// </summary>
+    TicketFilter _filter = TicketFilter.All;
 
     /// <summary>
     /// The server advertises support by sending the first page when it seats the player.
@@ -189,13 +250,28 @@ sealed class TicketWindow(PlayerInterface player)
 
         switch (e.Widget)
         {
-            case "PreviousTicket" when page.Previous > 0:
-                Send(TicketAction.Show, page.Previous);
+            case ListName when page.Admin && e.Action == "select":
+                if (Draft.Length == 0 && int.TryParse(e.Text, CultureInfo.InvariantCulture, out int id) && id > 0 && id != page.Id)
+                    Send(TicketAction.Show, id);
                 break;
-            case "NextTicket" when page.Next > 0:
-                Send(TicketAction.Show, page.Next);
+            case FilterAllButton when page.Admin:
+                SetFilter(TicketFilter.All, page);
                 break;
-            case "SubmitTicket" when page.Admin && page.Id > 0:
+            case FilterOpenButton when page.Admin:
+                SetFilter(TicketFilter.Open, page);
+                break;
+            case FilterResolvedButton when page.Admin:
+                SetFilter(TicketFilter.Resolved, page);
+                break;
+            case "PreviousTicket":
+                int previous = page.Admin ? AdjacentId(FilteredItems(page), page.Id, -1) : page.Previous;
+                if (previous > 0) Send(TicketAction.Show, previous);
+                break;
+            case "NextTicket":
+                int next = page.Admin ? AdjacentId(FilteredItems(page), page.Id, 1) : page.Next;
+                if (next > 0) Send(TicketAction.Show, next);
+                break;
+            case "SubmitTicket" when page.Admin && page.Id > 0 && page.Reply.Length == 0:
                 Send(TicketAction.Resolve, page.Id, Draft);
                 break;
             case "SubmitTicket" when !page.Admin && page.Open == 0:
@@ -206,7 +282,7 @@ sealed class TicketWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Displays one ticket at a time. Navigation is locked while a draft is being edited.
+    /// Displays the current ticket and, for admins, the filterable ticket browser list. Navigation is locked while a draft is being edited.
     /// </summary>
     public void Bind(UiBindings b)
     {
@@ -217,21 +293,127 @@ sealed class TicketWindow(PlayerInterface player)
         b.Text["lbTitle"] = Caption;
         if (_failed) b.Text["TicketError"] = Loc.Tr("Ticket update failed. Please try again.");
 
+        IReadOnlyList<TicketListEntry> filtered = page.Admin ? FilteredItems(page) : [];
+        if (page.Admin) BindAdminBrowser(b, page, filtered);
+        else b.Hidden.UnionWith([FilterAllButton, FilterOpenButton, FilterResolvedButton, ListName]);
+
         bool compose = !page.Admin && (page.Id == 0 || _compose);
         if (!compose) BindTicket(b, page);
 
-        bool edit = compose || page.Admin && page.Id != 0;
+        bool edit = compose || page.Admin && page.Id != 0 && page.Reply.Length == 0;
         if (edit) BindEditor(b, compose);
         else b.Hidden.Add(Editor);
 
+        int previous = page.Admin ? AdjacentId(filtered, page.Id, -1) : page.Previous;
+        int next = page.Admin ? AdjacentId(filtered, page.Id, 1) : page.Next;
         bool canMove = !_saving && !compose && Draft.Length == 0;
-        BindButton(b, "PreviousTicket", Loc.Tr("Previous"), page.Previous != 0 && !compose, canMove);
-        BindButton(b, "NextTicket", Loc.Tr("Next"), page.Next != 0 && !compose, canMove);
+        BindButton(b, "PreviousTicket", Loc.Tr("Previous"), previous != 0 && !compose, canMove);
+        BindButton(b, "NextTicket", Loc.Tr("Next"), next != 0 && !compose, canMove);
 
         string submit = page.Admin ? Loc.Tr("Reply and resolve")
             : compose ? Loc.Tr("Send ticket")
             : Loc.Tr("New ticket");
         BindButton(b, "SubmitTicket", submit, edit || !page.Admin && page.Open == 0, !_saving && (!edit || !string.IsNullOrWhiteSpace(Draft)));
+    }
+
+    /// <summary>
+    /// Switches the admin browser filter and opens the first matching ticket when the current selection is hidden.
+    /// </summary>
+    void SetFilter(TicketFilter filter, TicketPage page)
+    {
+        if (_filter == filter) return;
+
+        _filter = filter;
+        if (Draft.Length > 0) return;
+
+        var items = FilteredItems(page);
+        if (items.Count > 0 && !items.Any(item => item.Id == page.Id))
+            Send(TicketAction.Show, items[0].Id);
+    }
+
+    /// <summary>
+    /// Returns the admin's tickets matching the active status filter.
+    /// </summary>
+    List<TicketListEntry> FilteredItems(TicketPage page) => _filter switch
+    {
+        TicketFilter.Open => [.. page.Items.Where(item => !item.Resolved)],
+        TicketFilter.Resolved => [.. page.Items.Where(item => item.Resolved)],
+        _ => [.. page.Items],
+    };
+
+    /// <summary>
+    /// Finds the neighbour ticket id in <paramref name="items"/> relative to <paramref name="currentId"/>, or zero when at the edge.
+    /// </summary>
+    static int AdjacentId(IReadOnlyList<TicketListEntry> items, int currentId, int step)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Id != currentId) continue;
+
+            int target = i + step;
+            return target >= 0 && target < items.Count ? items[target].Id : 0;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Arranges the two-pane admin layout and binds the filter tabs and ticket browser table.
+    /// </summary>
+    void BindAdminBrowser(UiBindings b, TicketPage page, IReadOnlyList<TicketListEntry> items)
+    {
+        var layout = player.FaithfulScreens.Layout(Screen);
+        foreach (var (name, rect) in AdminLayout)
+            if (layout.Widgets.FirstOrDefault(w => w.Name == name) is { } widget) b.RelativePositions[widget] = rect;
+
+        BindFilterButton(b, FilterAllButton, Loc.TrIn("admin", "All"), _filter == TicketFilter.All);
+        BindFilterButton(b, FilterOpenButton, Loc.TrIn("admin", "Open"), _filter == TicketFilter.Open);
+        BindFilterButton(b, FilterResolvedButton, Loc.TrIn("admin", "Resolved"), _filter == TicketFilter.Resolved);
+
+        float scale = player.UiScale;
+        b.Columns[ListName] =
+        [
+            new("#", 76 * scale),
+            new(Loc.Tr("Player"), 108 * scale),
+            new(Loc.Tr("Status"), 74 * scale),
+            new(Loc.TrIn("admin", "Request"), 120 * scale, MyGuiResizingPolicy.Fill),
+        ];
+
+        var rows = new List<UiListItem>(items.Count);
+        int selected = -1;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item.Id == page.Id) selected = i;
+
+            string key = item.Id.ToString(CultureInfo.InvariantCulture);
+            string idText = "#" + key;
+            string name = MyGuiColours.Literal(item.Name);
+            string status = item.Resolved ? Loc.TrIn("admin", "Resolved") : Loc.TrIn("admin", "Open");
+            string preview = MyGuiColours.Literal(item.Preview);
+            string[] cells = [idText, name, status, preview];
+            string[] sortKeys =
+            [
+                item.Id.ToString("D10", CultureInfo.InvariantCulture),
+                item.Name.ToLowerInvariant(),
+                item.Resolved ? "1" : "0",
+                item.Preview.ToLowerInvariant(),
+            ];
+            rows.Add(new(key, idText, cells, sortKeys, item.Resolved ? ResolvedColour : null));
+        }
+
+        b.Lists[ListName] = rows;
+        b.SelectedItems[ListName] = selected;
+    }
+
+    /// <summary>
+    /// Binds one toggle button in the admin filter bar.
+    /// </summary>
+    static void BindFilterButton(UiBindings b, string name, string label, bool selected)
+    {
+        b.Text[name] = label;
+        FrontendScreens.Enable(b, name);
+        b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = selected ? "true" : "false" };
     }
 
     /// <summary>
@@ -241,17 +423,17 @@ sealed class TicketWindow(PlayerInterface player)
     {
         if (page.Id == 0)
         {
-            b.Text["TicketStatus"] = Loc.Tr("No open tickets");
+            b.Text["TicketStatus"] = page.Admin ? Loc.TrIn("admin", "No tickets found") : Loc.Tr("No open tickets");
             return;
         }
 
-        string status = page.Reply.Length == 0 ? Loc.Tr("Open") : Loc.Tr("Resolved");
-        b.Text["TicketStatus"] = Loc.Tr("#{1} · {2} · {3}", page.Id, page.Name.Replace("#", "##"), status);
-        b.Text["TicketText"] = page.Request.Replace("#", "##");
+        string status = page.Reply.Length == 0 ? Loc.TrIn("admin", "Open") : Loc.TrIn("admin", "Resolved");
+        b.Text["TicketStatus"] = Loc.Tr("#{1} · {2} · {3}", page.Id, MyGuiColours.Literal(page.Name), status);
+        b.Text["TicketText"] = MyGuiColours.Literal(page.Request);
         if (page.Reply.Length == 0) return;
 
         b.Text["TicketLabel"] = Loc.Tr("Admin reply");
-        b.Text["TicketReply"] = page.Reply.Replace("#", "##");
+        b.Text["TicketReply"] = MyGuiColours.Literal(page.Reply);
     }
 
     /// <summary>

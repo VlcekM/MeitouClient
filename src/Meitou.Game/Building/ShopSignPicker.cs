@@ -151,8 +151,9 @@ sealed class ShopSignPicker(PlayerInterface player)
     internal static ShopSignPlacement? SpotOf(PlayerInterface player, string counter)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Buildings.FirstOrDefault(s => s.Id == counter) is not { Complete: true, Parent: { } parent } site) return null;
-        if (site.Owner != snapshot.Viewer.Faction) return null;
+        var site = snapshot.Buildings.FirstOrDefault(s => s.Id == counter);
+        if (site is null || site.Owner != snapshot.Viewer.Faction) return null;
+        if (player.Build.ShopCounterParent(site) is not { } parent) return null;
 
         // The signs name a town house by its key, the counter by its instance id.
         string? house = player.PopulationOf?.Invoke()?.NearestBuilding(parent, site.Position)?.Building.Key;

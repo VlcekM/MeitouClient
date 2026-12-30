@@ -84,7 +84,7 @@ public sealed class HoverOutlineRenderer : IDisposable
         uniform vec2 uScenePlanes;
         uniform vec4 uColour;
         uniform int uRadius;
-        uniform int uThrough;            // 1: the characters as drawn where the scene hides them, no outline (HoverMask.Through)
+        uniform int uThrough;            // 1: the characters as drawn where the scene hides them, no outline (HoverMask.Through); 3: no tint
         uniform vec4 uWater;             // the water's surface (WaterSurface)
         uniform vec2 uToClip;            // the picture's pixels to clip space, from -1 at its first row and column
         """ + DepthConvention.Glsl + """
@@ -116,6 +116,7 @@ public sealed class HoverOutlineRenderer : IDisposable
             ivec2 p = ivec2(gl_FragCoord.xy);
             if (coverage(p) > 0.5)
             {
+                if (uThrough == 3) discard;
                 bool hidden = covered(p);
                 if (uThrough == 1)
                 {
@@ -193,6 +194,12 @@ public sealed class HoverOutlineRenderer : IDisposable
     readonly SamplerSlot _mask, _maskLinear, _maskDepth, _sceneDepth;
 
     /// <summary>
+    /// Whether a mask's visible parts are tinted in its colour (Advanced → Outline tint, <c>UserConfig.OutlineTint</c>); off leaves only the outline.
+    /// Build mode ghosts and through-wall masks keep their own look.
+    /// </summary>
+    internal bool Tints { get; set; } = true;
+
+    /// <summary>
     /// Makes the program, its pipelines and its uniform and sampler handles.
     /// </summary>
     public HoverOutlineRenderer(IGpuContext gpu)
@@ -250,7 +257,7 @@ public sealed class HoverOutlineRenderer : IDisposable
                 _program.Set(_scenePlanes, sceneNear, sceneFar);
                 _program.Set(_colour, hover.Tint.X, hover.Tint.Y, hover.Tint.Z, hover.Tint.W);
                 _program.Set(_radius, outline);
-                _program.Set(_through, hover.Through ? 1 : hover.OutlineOnly ? 2 : 0);
+                _program.Set(_through, Mode(hover, Tints));
                 _program.Set(_water, water.X, _gpu.RenderTargetsBottomUp ? water.Y : -water.Y, water.Z, water.W);
                 _program.Set(_toClip, 2f / width, 2f / height);
                 var state = DrawState.For(over.Formats, _gpu.DepthClamp,
@@ -266,6 +273,15 @@ public sealed class HoverOutlineRenderer : IDisposable
     }
 
     /// <summary>
+    /// The shader's mode for <paramref name="mask"/>: 1 through walls, 2 a build ghost's outline, 0 outline and tint, 3 the outline alone (no
+    /// tint, <paramref name="tints"/> off).
+    /// </summary>
+    internal static int Mode(HoverMask mask, bool tints) => mask.Through ? 1
+        : mask.OutlineOnly ? 2
+        : tints ? 0
+        : 3;
+
+    /// <summary>
     /// The water's surface at <paramref name="height"/> for <see cref="Record"/>, seen from <paramref name="eye"/>: XYZ times (clip x, clip y, 1) is
     /// how far a view ray climbs per unit of view depth, W the surface's height over the eye; a point whose climb is less is under water. Nothing is
     /// when there is no water (null) or the eye itself is under it.
@@ -274,6 +290,25 @@ public sealed class HoverOutlineRenderer : IDisposable
         height is { } surface && eye.Y > surface
             ? new Vector4(view.M21 / projection.M11, view.M22 / projection.M22, -view.M23, surface - eye.Y)
             : new Vector4(0, 0, 0, -1);
+
+    /// <summary>
+    /// The planes of a mask's projection, close round its <paramref name="spheres"/> seen from <paramref name="eye"/> along
+    /// <paramref name="view"/>: by view depth, as the projection clips. The straight distance is longer the further a sphere is from the middle of
+    /// the picture, so planes set by it cut away what stands at the sides (#4447).
+    /// </summary>
+    internal static (float Near, float Far) Planes(IReadOnlyList<(Vector3 Centre, float Radius)> spheres, Vector3 eye, in Matrix4x4 view)
+    {
+        var forward = -new Vector3(view.M13, view.M23, view.M33);
+        float near = float.MaxValue, far = 0;
+        foreach (var (centre, radius) in spheres)
+        {
+            float depth = Vector3.Dot(centre - eye, forward);
+            (near, far) = (Math.Min(near, depth - radius * 2), Math.Max(far, depth + radius * 2));
+        }
+
+        near = Math.Max(0.25f, near);
+        return (near, Math.Max(far, near + 1));
+    }
 
     /// <summary>
     /// Replaces overlapping rectangles by their bounding rectangle until none overlap.

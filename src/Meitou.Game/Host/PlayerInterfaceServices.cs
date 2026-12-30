@@ -211,11 +211,11 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// <summary>
     /// Reads a per-server string list from <paramref name="map"/> (case-insensitive server address key).
     /// </summary>
-    static IReadOnlyList<string> GetServerList(Dictionary<string, List<string>>? map, string remote)
+    IReadOnlyList<string> GetServerList(Dictionary<string, List<string>>? map, string remote)
     {
         if (map is null) return [];
 
-        string key = remote.Trim().ToLowerInvariant();
+        string key = ListedAddress(remote);
         foreach (var (k, list) in map)
         {
             if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase) && list is not null) return list;
@@ -225,13 +225,26 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
+    /// The key of the per-server lists for the server at <paramref name="remote"/> (<c>udp://host:port</c>): its listed address when it was
+    /// joined through a gateway (<see cref="Multiplayer.MultiplayerSettings.Gateways"/>), else <paramref name="remote"/>, lower-cased.
+    /// </summary>
+    string ListedAddress(string remote)
+    {
+        string address = remote.Trim().ToLowerInvariant();
+        int scheme = address.IndexOf("://", StringComparison.Ordinal);
+        string prefix = scheme < 0 ? "" : address[..(scheme + 3)];
+
+        return host.Config.Multiplayer?.Gateways?.GetValueOrDefault(address[prefix.Length..]) is { } listed ? prefix + listed : address;
+    }
+
+    /// <summary>
     /// Adds or removes <paramref name="value"/> (case-insensitive) in a per-server string list and persists <see cref="GameHost.Config"/>.
     /// </summary>
     void SetServerList(Dictionary<string, List<string>>? map, string remote, string value, bool include)
     {
         if (map is null) return;
 
-        string key = remote.Trim().ToLowerInvariant();
+        string key = ListedAddress(remote);
         string? existingKey = map.Keys.FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
         List<string>? list = existingKey is not null ? map[existingKey] : null;
         if (list is null)

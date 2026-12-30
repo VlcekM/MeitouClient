@@ -74,6 +74,29 @@ identify subpixel work that draw counts conceal.
 Details: [renderer-native.md](renderer-native.md), [render-shafts.md](render-shafts.md),
 [render-distance-benchmark.md](render-distance-benchmark.md).
 
+Shader metrics via `VK_KHR_pipeline_executable_properties` (`PipelineExecutableMetrics`) have three separate capture modes, all preserving
+`BenchmarkSpec.Fingerprint`, `result.json` and `frames.csv`:
+- `--bench-shader-stats` (with `--bench-frames`): deletes any prior `<bench-out-stem>.shaders.json` sidecar before saving the new benchmark
+  result, prints a summary sorted by spills, occupancy, VGPRs and code size, and atomically publishes `<bench-out-stem>.shaders.json` for
+  `--bench-compare`.
+- `MEITOU_PIPELINE_STATS=1`: captures metrics in any Vulkan run and prints a summary on `VulkanDisplay.Dispose()`; writes no sidecar.
+- `MEITOU_PIPELINE_STATS=<file.json>`: captures metrics in any Vulkan run, atomically writes JSON to `<file.json>`, and prints a summary on
+  `VulkanDisplay.Dispose()`; does not write the automatic `<bench-out-stem>.shaders.json` sidecar.
+
+`--bench-compare a.json b.json` diffs matching `.shaders.json` sidecars when both exist, warning on GPU/driver mismatches, matching pipelines
+by deterministic state/specialization variant as well as label, reporting added/removed executables and counters across the union on non-RADV
+drivers, and flagging spill increases (`! SPILL`) or occupancy drops (`! WAVES-`) on RADV.
+- **Verified** (RADV Mesa 26.3.3, `AMD Radeon 610M`, `PipelineExecutableMetricsTests`): captures 26 exact `uint64` ACO stats per executable:
+  `Driver pipeline hash`, `SGPRs`, `VGPRs`, `Pre-Sched SGPRs`, `Pre-Sched VGPRs`, `Spilled SGPRs`, `Spilled VGPRs`, `Code size`,
+  `LDS size` (bytes/workgroup), `Scratch size` (bytes/subgroup), `Subgroups per SIMD`, `Combined inputs`, `Combined outputs`, `Hash` (CRC32),
+  `Instructions`, `Copies`, `Branches`, `Latency` (rounded integer matching `ACO_DEBUG=perfinfo`), `Inverse Throughput`, `VMEM Clause`,
+  `SMEM Clause`, `VALU`, `SALU`, `VMEM`, `SMEM`, `VOPD`.
+- **Verified** (same host, comparing `ACO_DEBUG=perfinfo` output): still requires `ACO_DEBUG=perfinfo` for `vmem_usage`, `lds_usage` (cycle
+  demand, distinct from `LDS size` in bytes), `valu_usage`, `valu_complex_usage`, `salu_smem_usage`, `branch_sendmsg_usage`,
+  `export_gds_usage`, `parallelism`, `max_utilization`, `wave64_per_cycle`, and per-instruction `(N clk)` schedule annotations.
+- Enabling stats bypasses `pipeline-cache.bin` (see [renderer-native.md](renderer-native.md#device-frame-and-lifetime)). Non-RADV drivers emit
+  raw stats only; `llvmpipe` and Metal omit the extension.
+
 ## Loading and runtime settings
 
 Measure cold and warm starts separately. `--no-load-cache` bypasses cache reads/writes.

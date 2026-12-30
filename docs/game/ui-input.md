@@ -129,9 +129,11 @@ outside the build map (these, the time controls or any other) is the game's, not
 `--duel` keeps the whole numpad for the cinema. The orders hotkeys are not given from the free camera (engine choice). Code mods' key actions
 follow the game's rows ([modding](../modding.md), "Key actions").
 
-Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
+Mouse buttons (Meitou only, **Observed**; `InputBindings.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
-right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right.
+right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right, or to the
+other one's default when that one took its button. A key bound to Select or Command is that click at the pointer, held until the key is released
+(`GameHotkeys.ClickKey`, #4518); with only keys bound, the default button clicks too while nothing else has it.
 The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button, except that `Orbit` and `Command` may share a mouse button (`InputBindings.CanShare`): pressing it in the world and dragging past `DragThreshold` orbits the camera and suppresses the command, releasing within the threshold runs the command, and holding still opens the target's context menu.
 Every button is a binding like a key in the original: **Verified** (`FUN_14082a090`, the mouse-press listener) each press, any OIS button, goes through
 the binding lookup `FUN_140360b30` as code (button + 1) * 0x1000, so `Mouse4` / `Mouse5` raise any action. Meitou: a button other than
@@ -426,9 +428,9 @@ pointer (`PointerView.PointedItem`, `GroundItemPicks.AddItemLabels`), with the l
 The original drops the name as soon as the mouse is on neither, and leaves a gap between a small item and its name (4 units over its middle). In it another item under the mouse takes over. Meitou keeps the
 name there too, over the item's width down to its middle, unless a character is met (`GroundItemPicks.KeptNameAt`, engine choice). Saved pictures show no label; on the Metal build one still shows the hovered item's.
 
-**Observed** ([#1505](https://github.com/VlcekM/MeitouClient/issues/1505)): Cinnamon's Alt-drag shortcut intercepts the click.
-**Verified** (Meitou on Xvfb with a Cinnamon-style XInput2 button grab): while Alt and Highlight are held, Meitou temporarily grabs the pointer
-over a clickable item label on X11. The click picks up the item and the window manager receives clicks away from labels.
+**Observed** ([#1505](https://github.com/VlcekM/MeitouClient/issues/1505)): Cinnamon's Alt-drag shortcut intercepts the click. Alt + right click on a locked chest or door is lost the same way ([#4417](https://github.com/VlcekM/MeitouClient/issues/4417)).
+**Verified** (Meitou on Xvfb with a Cinnamon-style XInput2 button grab, and Xfce's window manager): while Alt and Highlight are held, Meitou temporarily grabs the pointer
+over a clickable item label or object on X11, in full screen over everything (`GameLoop.UpdateAltClickGrab`). The click picks up the item or picks the lock, and the window manager receives clicks on the ground and the interface of a windowed game.
 
 **Observed** (decompile: ctor `FUN_1401649e0`, hover `FUN_140162950`, colour `FUN_1401628e0` / `FUN_1401625c0`, colour load `FUN_140162e60`) colours, plate = root tint, text = `ItemNameText`:
 
@@ -460,13 +462,17 @@ building's, [economy](economy.md#fencing-stealing-and-smuggling), else the facti
 ### Hover outline
 
 Meitou only (Advanced → Hover outline, `HoverOutline`, default on; the game has none). The character under the cursor is drawn alone into a
-mask (lightweight silhouette pass writing alpha 1 and depth — through-wall mod masks still use the full colour pass for RGB — live pose, picture levels, own depth planes round it) right after the portraits, then after the tone map an outline
+mask (lightweight silhouette pass writing alpha 1 and depth — through-wall mod masks still use the full colour pass for RGB — live pose, picture levels, own depth planes round it by view depth, `HoverOutlineRenderer.Planes`) right after the portraits, then after the tone map an outline
 (about 2.5 px at 1080p, 60 % strength fading outward) is blended round the silhouette, through walls, and its visible part tinted at 11 %, visible meaning its
 linear depth within 1 % + 1 unit of the scene depth (jittered, render size). Outline and tint take the pointer's order's colour: attack red (orange/amber for a hostile multi-member squad's acting leader under an attack or knockout pointer, `CharacterSnapshot.IsSquadLeader`, #2944), treat green, talk gold, carry/loot blue, else white (no selection or no order). No name or goal label is shown over a character (**Observed** by the owner in play, not traced in the exe: the original shows none for ordinary NPCs, only the outline; Meitou had a plain name and goal label until 2026-10-17). Holding the Highlight key (Alt, which also lights up signs) outlines the same way every character (the squad's too, people and animals, except non-player skimmers asleep in the sand) within the Highlight range setting (Advanced, below Hover outline: 250 to 4000 units, default 1000, Meitou's choice; formerly a fixed 500) of the camera's focus (with **Highlight toggles**, Advanced, off by default, one press shows this, the lit signs and the ground item labels until the next short press, one held longer than 0.35 s keeps them so that a labelled item can be stolen with the key held; orders still read the held key: `HighlightLatch`), ignoring sneaking so neutrals keep their talk/neutral/loot colours instead of turning red (#3709) (own hurt green, downed or carried blue, trader or someone to talk to gold, hostile red or orange/amber for its squad's leader, else white; all white with no selection); one mask per colour, overlapping outline rectangles joined. The pointer and hovered character are picked again when the mouse, the camera or Ctrl/Alt changed, else every 3rd tick (engine choice; a pick costs about 0.5 ms with ~1000 characters). Off in the free camera, with the interface hidden and in
 screenshots and cinema takes. Not in the Shift+F1 switch list (a game setting, like Attackers per target).
 Cost: a pixel outside the mask first reads the mask's alpha with one bilinear tap per 2 x 2 texels of the outline's square and skips the
 per-texel search when all are 0 (the same result: alpha is never negative). **Observed** (Metal System Trace, orbit, 4K picture): the
 outline encoder 0.34 -> 0.16 ms.
+
+With **Outline tint** off (Advanced, `OutlineTint`, default on, Meitou's choice; `HoverOutlineRenderer.Tints`) none of these outlines
+(characters, buildings, code mods' object outlines, photo mode's chosen character) tints the visible parts inside it: only the outline is
+drawn. Build mode ghosts and mods' through-wall tints keep their look.
 
 The selected building ([selection](#building-picking-and-selection)) gets the same outline and tint in white (Advanced → Building outline, `BuildingOutline`, default
 on; Meitou only), under the same conditions, but none while the interior view shows it (occupied or held open). The building under the cursor (no character or ground item there, picked as

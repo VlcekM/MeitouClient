@@ -164,6 +164,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _linearLight?.Dispose();
         _groundSidePass?.Dispose();
         _aoApplyPass?.P.Dispose();
+        _cloudCompositePass?.P.Dispose();
     }
 
     #endregion
@@ -216,6 +217,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The fog volumes pass.
     /// </summary>
     readonly FogPass _fogPass;
+    /// <summary>
+    /// The volumetric clouds over distant opaque geometry pass (<see cref="RunCloudComposite"/>), made on first use.
+    /// </summary>
+    CloudCompositePass? _cloudCompositePass;
     /// <summary>
     /// The GI resolve passes, each made the first time the GI resolve runs with it, by gihybrid's parts: bit 0 relocated probes, bit 1 the radiance
     /// cache.
@@ -352,8 +357,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         /// <c>uToneMix</c>, <c>uGrade</c>, <c>uSaturation</c>, <c>uContrast</c>, <c>uNight</c>, <c>uBalance</c>, <c>uBloomStrength</c>,
         /// <c>uHdrPeak</c>, <c>uUseFire</c>, <c>uFireOffset</c>.
         /// </summary>
-        public readonly UniformHandle Auto, Exposure, UseAo, Dither, SceneSize, Sharpen, Tone, ToneMix, Grade, Saturation, Contrast, Night, Balance,
-            BloomStrength, HdrPeak, UseFire, FireOffset;
+        public readonly UniformHandle Auto, Exposure, UseAo, Dither, SceneSize, Sharpen, Tone, ToneMix, ToneCurve, Grade, Saturation, Contrast,
+            GradeCurve, Night, Balance, BloomStrength, HdrPeak, UseFire, FireOffset;
         /// <summary>
         /// The program's uniforms <c>uFilterR</c>, <c>uFilterG</c>, <c>uFilterB</c>, <c>uFilterContrast</c>, <c>uVignette</c>, <c>uGrain</c>.
         /// </summary>
@@ -367,8 +372,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             (SceneSize, Sharpen) = (P.Uniform("uSceneSize"), P.Uniform("uSharpen"));
             (Auto, Exposure, UseAo, Dither) = (P.Uniform("uAuto"), P.Uniform("uExposure"), P.Uniform("uUseAo"), P.Uniform("uDither"));
             HdrPeak = P.Uniform("uHdrPeak");
-            (Tone, ToneMix, Grade, Saturation, Contrast) = (P.Uniform("uTone"), P.Uniform("uToneMix"), P.Uniform("uGrade"), P.Uniform("uSaturation"),
-                P.Uniform("uContrast"));
+            (Tone, ToneMix, ToneCurve, Grade, Saturation, Contrast, GradeCurve) = (P.Uniform("uTone"), P.Uniform("uToneMix"), P.Uniform("uToneCurve"),
+                P.Uniform("uGrade"), P.Uniform("uSaturation"), P.Uniform("uContrast"), P.Uniform("uGradeCurve"));
             (Night, Balance) = (P.Uniform("uNight"), P.Uniform("uBalance"));
             (Bloom, BloomStrength) = (P.Sampler("uBloom"), P.Uniform("uBloomStrength"));
             (Fire, UseFire, FireOffset) = (P.Sampler("uFire"), P.Uniform("uUseFire"), P.Uniform("uFireOffset"));
@@ -576,6 +581,30 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The contact shadows' pass (made at its first use).
     /// </summary>
     ContactPass? _contactPass;
+
+    /// <summary>
+    /// Volumetric clouds composited over distant opaque geometry that pierces or rises above the cloud slab (<see cref="PostProcessShaders.CloudComposite"/>).
+    /// </summary>
+    sealed class CloudCompositePass : FullscreenProgram
+    {
+        /// <summary>
+        /// The program's samplers <c>uNearDepth</c>, <c>uClouds</c>.
+        /// </summary>
+        public readonly SamplerSlot NearDepth, Clouds;
+        /// <summary>
+        /// The program's uniforms <c>uNearPlanes</c>, <c>uTan</c>, <c>uRight</c>, <c>uUp</c>, <c>uBack</c>, <c>uEye</c>, <c>uCloudSlab</c>.
+        /// </summary>
+        public readonly UniformHandle NearPlanes, Tan, Right, Up, Back, Eye, CloudSlab;
+        /// <summary>
+        /// Compiles the program and resolves its handles.
+        /// </summary>
+        public CloudCompositePass(GpuContext gpu) : base(gpu, PostProcessShaders.CloudComposite, "post cloud composite")
+        {
+            (NearDepth, Clouds) = (P.Sampler("uNearDepth"), P.Sampler("uClouds"));
+            (NearPlanes, Tan, Right, Up, Back, Eye, CloudSlab) = (P.Uniform("uNearPlanes"), P.Uniform("uTan"),
+                P.Uniform("uRight"), P.Uniform("uUp"), P.Uniform("uBack"), P.Uniform("uEye"), P.Uniform("uCloudSlab"));
+        }
+    }
 
     /// <summary>
     /// The placed fog volumes in one full-screen pass over the scene (<see cref="PostProcessShaders.FogVolumes"/>).
@@ -1515,10 +1544,12 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         c.P.Set(c.Dither, o.Dither ? 1 : 0);
         c.P.Set(c.Tone, (int)o.ToneMapUsed);
         c.P.Set(c.ToneMix, Math.Clamp(o.ToneMix, 0, 1));
+        c.P.Set(c.ToneCurve, Math.Clamp(o.ToneToe, 0, 1), Math.Clamp(o.ToneSlope, 0.05f, 4f), Math.Clamp(o.ToneShoulder, 0, 1));
         c.P.Set(c.HdrPeak, o.HdrPeak);
         c.P.Set(c.Grade, o.GradeUsed ? 1 : 0);
-        c.P.Set(c.Saturation, PostOptions.Saturation);
-        c.P.Set(c.Contrast, PostOptions.Contrast);
+        c.P.Set(c.Saturation, Math.Clamp(o.GradeSaturation, 0, 2));
+        c.P.Set(c.Contrast, Math.Clamp(o.GradeContrast, 0.5f, 2));
+        c.P.Set(c.GradeCurve, Math.Clamp(o.GradeShadows, -0.5f, 0.5f), Math.Clamp(o.GradeHighlights, -0.5f, 0.5f));
         c.P.Set(c.Night, auto ? Math.Clamp(o.NightGradeAmount, 0, 1) : 0f);
         c.P.Set(c.Balance, o.Balance);
         Bind(c.P, c.Bloom, bloom);
@@ -2514,6 +2545,32 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     internal static readonly DrawState FogState = PassState with { Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.SrcAlpha),
         ColourMask = DrawState.Rgb };
+
+    /// <summary>
+    /// Composites this frame's volumetric clouds in front of distant opaque geometry that pierces or rises above the cloud slab (such as the Ashlands
+    /// space elevator), before the light shafts and placed fog volumes.
+    /// </summary>
+    public void RunCloudComposite(CloudVolume? clouds)
+    {
+        if (clouds is not { } c || c.Image.IsNull || _sceneColour is null || !_haveScene) return;
+
+        var p = _cloudCompositePass ??= new CloudCompositePass(Gpu);
+        Bind(p.P, p.NearDepth, _sceneDepth);
+        p.P.Bind(p.Clouds, c.Image);
+        p.P.Set(p.NearPlanes, _planes.X, _planes.Y);
+        float tanY = MathF.Tan(_fovNow * 0.5f);
+        p.P.Set(p.Tan, ViewWindow.Tan(tanY * _aspectNow, tanY));
+        var r = _viewRotation;
+        p.P.Set(p.Right, r.M11, r.M21, r.M31);
+        p.P.Set(p.Up, r.M12, r.M22, r.M32);
+        p.P.Set(p.Back, ViewWindow.BackFor(r, _fovNow, _aspectNow));
+        p.P.Set(p.Eye, _eyeNow);
+        p.P.Set(p.CloudSlab, c.Bottom, c.Top, c.Coverage, 0f);
+        p.P.ApplyGlobals();
+        Draw(p.P, _sceneColour.Attachment, _sceneColour.Format, _width, _height, _width, _height, FogState);
+        Stamp("clouds");
+        CloseSegment();
+    }
 
     /// <summary>
     /// The placed fog volumes (docs/formats/fogfeatures.md), in one full-screen pass over the finished scene: after the opaque geometry, the water

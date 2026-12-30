@@ -209,8 +209,8 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         uniform vec4 uSoft;                         // x: 0 hard (the game's), 1 fade the alpha, 2 the colour and alpha (additive), 3 towards white (modulate); y, z: the scene depth's near, far; w 0, or with no depth attached (the draws over the upscaler's output) uSoftDepth's pixels per pixel of this target, negative for a material without depth_check (no test)
         uniform float uCoverageMax, uCoverageGain;
         uniform int uCoverage;                      // 0: colour; 1: the particle's alpha, 2: its brightest channel (the upscalers' reactive mask); 3 / 4: the low-resolution target's premultiplied alpha / additive; 5: the fire's light (its brightest channel as drawn)
-        uniform sampler2D uInteriorMask;            // the interior cut's depth range (InteriorMaskRenderer): r the nearest near-side mask face's depth + 1 (none: above 60000, read as 0), a the farthest far-side one's, b minus the farthest open building's
-        uniform vec4 uInterior;                     // x 1: the material clips inside buildings (CLIP_INTERIOR); y, z: the mask's pixels per pixel of this target; w 1: also cut in front of open buildings (full-size camera rain/ash)
+        uniform sampler2D uInteriorMask;            // the interior cut's depth range (InteriorMaskRenderer): r the nearest near-side mask face's depth + 1 (none: above 60000, read as 0), a the farthest far-side one's, b minus the farthest open building's, or the nearest far-side one's while the eye is in a mask
+        uniform vec4 uInterior;                     // x 1: the material clips inside buildings (CLIP_INTERIOR); y, z: the mask's pixels per pixel of this target; w 1: also cut in front of open buildings (full-size camera rain/ash), 2: the same with the eye in one (its farthest face is a)
         """ + DepthConvention.Glsl + InteriorMaskRenderer.FrontGlsl + """
         // Whether the fragment's blend leaves the target as it is (the sprite's transparent texels, its soft fade at 0): an alpha blend or a
         // coverage that adds or keeps the larger value, at alpha 0; an additive blend at black. Left out, the target is the same to the bit and the
@@ -250,16 +250,17 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 vec4 interiorRange = texelFetch(uInteriorMask, maskCoord, 0);
                 float interiorDepth = 1.0 / gl_FragCoord.w;
                 float interiorNear = interiorFront(interiorRange);
-                if (interiorDepth < interiorRange.a && interiorDepth > interiorNear) discard;
+                if (interiorDepth < interiorRange.a && interiorDepth > interiorNear || interiorFromEye(interiorRange, interiorDepth)) discard;
                 // Meitou: camera rain and ash in front of a building whose roof is hidden too, so no streaks fall over the open room (b is 0 where
                 // there is none). When the scene depth is available, keep streaks over surfaces clearly in front of the building (its outer wall or
                 // a foreground structure) or behind it (sky or distant terrain seen through a hidden upper floor's mask).
-                if (uInterior.w > 0.5 && interiorRange.b < 0.0 && interiorDepth < -interiorRange.b)
+                float openBack = uInterior.w > 1.5 ? interiorRange.a : -interiorRange.b;
+                if (uInterior.w > 0.5 && interiorDepth < openBack)
                 {
                     if (uSoft.x <= 0.0) discard;
                     float sceneZ = uSoft.w != 0.0 ? lateScene : depthViewZ(texelFetch(uSoftDepth, ivec2(gl_FragCoord.xy), 0).r, uSoft.yz);
                     float frontMargin = 2.0 + 0.002 * interiorNear;
-                    if (sceneZ >= interiorNear - frontMargin && sceneZ <= -interiorRange.b + 24.0) discard;
+                    if (sceneZ >= interiorNear - frontMargin && sceneZ <= openBack + 24.0) discard;
                 }
             }
             // basic.hlsl: texture * colour * vertex colour. A recoloured burst (negative vertex rgb, Burst's recolour) takes that colour instead of the texture's hue, keeping its brightness.
@@ -1861,7 +1862,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
             return;
         }
 
-        float frontCut = d.Camera && divisor == 1 ? 1f : 0f;
+        float frontCut = !d.Camera || divisor != 1 ? 0f : InteriorCut.EyeInOpen ? 2f : 1f;
         _program.Set(_interior, 1f, (float)range.Width / viewport.Width, (float)range.Height / viewport.Height, frontCut);
         _program.Bind(_interiorSlot, range.Texture);
     }

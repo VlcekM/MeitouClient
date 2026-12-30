@@ -109,8 +109,8 @@ public enum AiBehaviour : byte
     /// </summary>
     Fight = 20,
     /// <summary>
-    /// JOB_MEDIC (58, the Medic goal of most packages, docs/game/ai-tasks.md "Medic jobs"): wanted at the patient finder's score
-    /// (<see cref="FirstAid.FirstAidSystem.FindPatient"/>, run on the NPC's sweep turn and kept in <see cref="AiMind.MedicScore"/>); the think asks
+    /// JOB_MEDIC (58, the Medic goal of most packages, docs/game/ai-tasks.md "Medic jobs"): wanted while the patient finder has one
+    /// (<see cref="FirstAid.FirstAidSystem.FindPatient"/>, run on the NPC's sweep turn and kept in <see cref="AiMind.MedicPatient"/>); the think asks
     /// for the treatment (<see cref="AiMind.MedicAsk"/>) and the serial step starts it, row 58's Treat.
     /// </summary>
     Medic = 21,

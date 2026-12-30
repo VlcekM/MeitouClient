@@ -301,6 +301,7 @@ static class WorldShaderPrecompile
             legacy.Add((vs, LightShaftShaders.Resolve));
         }
         if (Sky.LightModel.Linear) legacy.Add((vs, LinearLightPass.Merge));
+        if (world.Sky.LitClouds) legacy.Add((vs, PostProcessShaders.CloudComposite));
 
         legacy.Add((vs, PostProcessShaders.FogRateDistance));
         legacy.Add((vs, PostProcessShaders.FogRate));

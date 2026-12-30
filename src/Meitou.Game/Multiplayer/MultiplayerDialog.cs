@@ -759,7 +759,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
             return;
         }
 
-        ConnectTo(server.Entry.Endpoint, rememberAddress: false, server.Info.PasswordRequired, server.Entry.Address);
+        if (server.Entry.Gateway is not null) Settings.Gateways[server.Entry.JoinEndpoint] = server.Entry.Endpoint;
+        else Settings.Gateways.Remove(server.Entry.Endpoint);
+        ConnectTo(server.Entry.JoinEndpoint, rememberAddress: false, server.Info.PasswordRequired, server.Entry.Address);
     }
 
     /// <summary>

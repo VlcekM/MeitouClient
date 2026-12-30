@@ -96,8 +96,7 @@ public sealed partial class MainWindow
         if (slot is null) return;
 
         ContinueSaveText.Text = slot.Name;
-        ToolTip.SetTip(ContinueButton, string.Join(Environment.NewLine, slot.Name, slot.ModifiedUtc.ToLocalTime().ToString("g"),
-            Tr("Starts with the mods and the load order stored in the save.")));
+        ToolTip.SetTip(ContinueButton, string.Join(Environment.NewLine, slot.Name, slot.ModifiedUtc.ToLocalTime().ToString("g")));
     }
 
     /// <summary>
@@ -185,9 +184,9 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The newest save and its load order, or null with the reason in the status.
+    /// The newest save, or null when cancelled or unavailable (with the reason in the status).
     /// </summary>
-    async Task<(SaveModSlot Slot, string[] Names)?> ContinueTarget(GameInstall gameInstall)
+    async Task<SaveModSlot?> ContinueTarget(GameInstall gameInstall)
     {
         if (!ModsReady()) return null;
         if (SplitArguments(_config.LaunchArguments).FirstOrDefault(StartOptions.Contains) is { } option)
@@ -196,47 +195,57 @@ public sealed partial class MainWindow
             return null;
         }
 
-        try
+        var slot = await Task.Run(() => NewestSave(gameInstall));
+        if (slot is null)
         {
-            var slot = await Task.Run(() => NewestSave(gameInstall));
-            if (slot is null)
-            {
-                Status(Tr("No save to continue."));
-                return null;
-            }
-
-            var saved = await Task.Run(() => SaveModList.Read(slot.Folder));
-            if (saved is null)
-            {
-                Status(Tr("The save '{1}' has no mod list.", slot.Name));
-                return null;
-            }
-
-            var installed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var mod in _mods) installed.TryAdd(mod.Name, mod.Name);
-
-            var missing = saved.Where(name => !installed.ContainsKey(name)).ToList();
-            if (missing.Count > 0)
-            {
-                Status(slot.Name + NotOnDisk(missing));
-                return null;
-            }
-
-            var exact = _mods.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-
-            return (slot, saved.Select(name => exact.Contains(name) ? name : installed[name]).ToArray());
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            Status(Tr("Could not read the last save: {1}", ex.Message));
+            Status(Tr("No save to continue."));
             return null;
         }
+
+        return await ConfirmSaveMods(slot) ? slot : null;
     }
 
     /// <summary>
-    /// A remote server or imported save must not silently enable a disabled executable mod.
+    /// Asks before continuing when <paramref name="slot"/> was saved under different mods than the active list.
     /// </summary>
-    async Task<bool> ConfirmCodeMods(string[] names, bool continueSave)
+    async Task<bool> ConfirmSaveMods(SaveModSlot slot)
+    {
+        List<string>? saved;
+        try
+        {
+            saved = await Task.Run(() => SaveModList.Read(slot.Folder));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return true;
+        }
+
+        if (saved is null) return true;
+
+        var active = _mods.Where(m => m.Enabled).Select(m => m.Name).ToArray();
+        var savedSet = new HashSet<string>(saved, StringComparer.OrdinalIgnoreCase);
+        var activeSet = new HashSet<string>(active, StringComparer.OrdinalIgnoreCase);
+
+        var added = active.Where(name => !savedSet.Contains(name)).ToArray();
+        var missing = saved.Where(name => !activeSet.Contains(name)).ToArray();
+        bool orderChanged = added.Length == 0 && missing.Length == 0
+            && !saved.SequenceEqual(active, StringComparer.OrdinalIgnoreCase);
+
+        if (added.Length == 0 && missing.Length == 0 && !orderChanged) return true;
+
+        var lines = new List<string> { Tr("'{1}' was saved with different mods than your current mod list.", slot.Name) };
+        if (missing.Length > 0) lines.Add(Tr("Not enabled now: {1}", string.Join(", ", Shortened(missing, 8))));
+        if (added.Length > 0) lines.Add(Tr("Enabled since: {1}", string.Join(", ", Shortened(added, 8))));
+        if (orderChanged) lines.Add(Tr("The load order has changed."));
+
+        return await AskAsync(Tr("Different mods"), string.Join(Environment.NewLine + Environment.NewLine, lines),
+            Tr("Continue"), Tr("Cancel"));
+    }
+
+    /// <summary>
+    /// A remote server must not silently enable a disabled executable mod.
+    /// </summary>
+    async Task<bool> ConfirmCodeMods(string[] names)
     {
         if (!ModsReady()) return false;
 
@@ -246,22 +255,22 @@ public sealed partial class MainWindow
         if (code.Length == 0) return true;
 
         return await AskAsync(Tr("Code mod: runs C# code of its own"), string.Join(Environment.NewLine, code),
-            continueSave ? Tr("Continue") : Tr("Join"), Tr("Cancel"));
+            Tr("Join"), Tr("Cancel"));
     }
 
     /// <summary>
-    /// Keep a launch-specific order separate from the player's list. The game recognises the multiplayer path when switching back.
+    /// Keep a server's order separate from the player's list. The game recognises the multiplayer path when switching back.
     /// </summary>
-    bool TryWriteLaunchMods(string[]? names, bool continueSave, out string? path)
+    bool TryWriteLaunchMods(string[]? names, out string? path)
     {
         path = null;
         if (names is null) return true;
 
         try
         {
-            if (!continueSave) ModSession.RememberPlayerList(null);
+            ModSession.RememberPlayerList(null);
 
-            path = continueSave ? Path.Combine(LauncherConfig.DataDirectory, "continue-mods.cfg") : ModSession.ModsCfgPath;
+            path = ModSession.ModsCfgPath;
             ModList.WriteModsCfg(path, names);
 
             return true;

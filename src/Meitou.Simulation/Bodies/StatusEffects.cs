@@ -208,13 +208,13 @@ public static class StatusEffects
     }
 
     /// <summary>
-    /// The ticks of <paramref name="hours"/> game hours, at least 1, rounded up; -1 for positive infinity.
+    /// The steps of <see cref="World.ClockTick"/> in <paramref name="hours"/> game hours, at least 1, rounded up; -1 for positive infinity.
     /// </summary>
     internal static long Ticks(World world, double hours)
     {
         if (double.IsPositiveInfinity(hours)) return -1;
 
-        double ticks = Math.Ceiling(hours * World.SecondsPerGameHour / world.TickSeconds);
+        double ticks = Math.Ceiling(hours * World.SecondsPerGameHour / world.Settings.TickSeconds);
         return ticks >= long.MaxValue ? long.MaxValue : Math.Max(1, (long)ticks);
     }
 
@@ -233,7 +233,7 @@ public static class StatusEffects
             if (world.Offline.Frozen(cold.Faction)) continue;
 
             if (!stats.Effects.TermsSet) stats.Effects.SetTerms(world, new CharacterId(slot, table.Next[slot].Generation));
-            stats.Effects.Tick(stats);
+            stats.Effects.Tick(world, stats);
         }
     }
 

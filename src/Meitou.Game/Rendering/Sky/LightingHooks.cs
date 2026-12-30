@@ -201,7 +201,7 @@ static class LightingHooks
     /// <summary>
     /// The line that adds the lamps' light: the hooks keep its diffuse share after it.
     /// </summary>
-    const string LampLine = "lit += albedo * lampDiffuse + lampSpecular;";
+    const string LampLine = "lit += lampBase * lampDiffuse + lampSpecular;";
 
     /// <summary>
     /// The line that adds linear lighting's lamps before the lighting function returns: the hooks act before it, so they see the rest of the light
@@ -210,9 +210,22 @@ static class LightingHooks
     const string ReturnLine = "lit = atmoLinearLamps(lit, lampLinear);";
 
     /// <summary>
-    /// What goes before <see cref="SumLine"/> and after <see cref="LampLine"/>: the lamps' diffuse light, which the lamps' block keeps to itself.
+    /// What goes before <see cref="SumLine"/>: declares the lamps' diffuse light, which the lamps' block keeps to itself.
     /// </summary>
-    const string BeforeSum = "vec3 mhLamp = vec3(0.0); ", AfterLamp = " mhLamp = lampDiffuse;";
+    const string BeforeSum = "vec3 mhLamp = vec3(0.0); ";
+
+    /// <summary>
+    /// What goes after <see cref="LampLine"/>: records the lamps' diffuse share with the same baked AO as <c>lampBase</c>.
+    /// </summary>
+    const string AfterLamp = """
+
+        #if (defined(OBJ_PBR_MASKS) && !defined(GI_IN_SHADER)) || defined(CHAR_PBR_MASKS)
+        mhLamp = lampDiffuse * atmoAo;
+        #else
+        mhLamp = lampDiffuse;
+        #endif
+
+        """;
 
     /// <summary>
     /// What goes before <see cref="ReturnLine"/>, run only while a hook is on. The lit colour is taken apart into the albedo times its diffuse
@@ -248,7 +261,11 @@ static class LightingHooks
             vec3 mhEffective = mhAlbedo * meitouHookRatio(mhLight, mhDirect) * mhGain;
             if ((giAlbedoOut.z & 65535u) != 0u || (giAlbedoOut.w & 255u) != 0u)
             {
+                #if !defined(LIGHTING_NO_PROBES) && ((defined(OBJ_PBR_MASKS) && !defined(GI_IN_SHADER)) || defined(CHAR_PBR_MASKS))
+                uvec3 mhStored = uvec3(sqrt(clamp(mhEffective * atmoAo, 0.0, 1.0)) * 255.0 + 0.5);
+                #else
                 uvec3 mhStored = uvec3(sqrt(clamp(mhEffective, 0.0, 1.0)) * 255.0 + 0.5);
+                #endif
                 giAlbedoOut.z = (giAlbedoOut.z & 4294901760u) | mhStored.r | (mhStored.g << 8);
                 giAlbedoOut.w = (giAlbedoOut.w & 4294967040u) | mhStored.b;
             }
@@ -300,7 +317,7 @@ static class LightingHooks
 
         // Back to front, so the earlier places stay where they were found.
         string text = functions.Insert(end, BeforeReturn.ReplaceLineEndings("\n"));
-        text = text.Insert(lamp + LampLine.Length, AfterLamp);
+        text = text.Insert(lamp + LampLine.Length, AfterLamp.ReplaceLineEndings("\n"));
         text = text.Insert(sum, BeforeSum);
         return text.Insert(head, Block(s_hooks) + "\n");
     }
