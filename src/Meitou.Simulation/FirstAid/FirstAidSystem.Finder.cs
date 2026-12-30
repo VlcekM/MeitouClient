@@ -441,6 +441,12 @@ public sealed partial class FirstAidSystem
     #region The finder
 
     /// <summary>
+    /// The most medics of any squads that treat one patient at once under <see cref="World.MedicsPerPatientFix"/> (engine choice;
+    /// docs/optional-fixes.md "A whole squad treats one prisoner").
+    /// </summary>
+    internal const int MedicsPerPatient = 2;
+
+    /// <summary>
     /// The Medic / Robotics finder (<c>FUN_14099f690</c>; 58 passes <paramref name="robotics"/> false, 57 true) and the Medic button's one look.
     /// Gates: awake, not carried and not fighting; an NPC also waits while it carries someone, and one the AI does not weigh the goal for while its
     /// squad fights (stand-ins for the goal's desire <c>FUN_140998410</c>, <see cref="AiSystem.MedicDesire"/>: 0.01 under threat, 0.05 with
@@ -511,11 +517,11 @@ public sealed partial class FirstAidSystem
         SquadSlaves(look, taken, ref best, ref bestScore);
 
         // Pass 4: someone of its faction carries a patient, only while the medic's current town (vfunc 0x78, its status town) is none.
-        if (best < 0 && cold.StatusTown.IsNone) CarriedPatients(look, healCarried, ref best, ref bestScore);
+        if (best < 0 && cold.StatusTown.IsNone) CarriedPatients(look, taken, healCarried, ref best, ref bestScore);
 
         // Pass 5 (FUN_14099f690, Verified): in its squad's home building (its location, on top included), the prisoners in that building's cages,
         // flat weight; skips unreachable/dead prisoners, no sub-target check so the squad treats together (#1335).
-        CagedPrisoners(look, ref best, ref bestScore);
+        CagedPrisoners(look, taken, ref best, ref bestScore);
 
         return best >= 0 ? (best, bestScore) : (-1, 0);
     }
@@ -763,6 +769,7 @@ public sealed partial class FirstAidSystem
                 return true;
             }
 
+            if (Crowded(look, taken, s)) continue;
             if (OthersOn(table, taken, i, s) > 0) score *= TakenWeight;
             if (score > bestScore)
             {
@@ -870,7 +877,7 @@ public sealed partial class FirstAidSystem
                 return true;
             }
 
-            if (Busy(table, taken, i, s, shared) || score <= bestScore) continue;
+            if (Busy(table, taken, i, s, shared) || Crowded(look, taken, s) || score <= bestScore) continue;
             best = s;
             bestScore = score;
         }
@@ -886,6 +893,30 @@ public sealed partial class FirstAidSystem
     /// </summary>
     static bool Busy(CharacterTable table, SquadGoals taken, int medic, int patient, bool shared) =>
         shared ? taken.WorkingAny(table.IdOf(medic), GoalTarget.Of(table.IdOf(patient))) > 0 : OthersOn(table, taken, medic, patient) > 0;
+
+    /// <summary>
+    /// Whether an NPC medic skips patient <paramref name="patient"/> because <see cref="MedicsPerPatient"/> other medics already treat it
+    /// (<see cref="World.MedicsPerPatientFix"/>, Meitou fix; docs/optional-fixes.md "A whole squad treats one prisoner"). A medic already treating
+    /// it is not counted, so it keeps its patient; non-medic claims on the shared goal list (looters, carriers, captors) are not counted. The
+    /// original has no such cap: a whole squad treats one caged prisoner (pass 5) or owned slave (pass 3). A player's medics are left to the player.
+    /// </summary>
+    static bool Crowded(in MedicLook look, SquadGoals taken, int patient)
+    {
+        if (!look.World.MedicsPerPatientFix || look.Cold.IsPlayer) return false;
+
+        var table = look.World.Characters;
+        var patientId = table.IdOf(patient);
+        if (taken.WorkingAny(table.IdOf(look.Slot), GoalTarget.Of(patientId)) < MedicsPerPatient) return false;
+
+        int medics = 0;
+        foreach (int m in table.TaskSlots(CharacterTask.Treat))
+        {
+            if (m == look.Slot || m == patient || table.Cold(m)?.TreatTarget != patientId) continue;
+            if (++medics >= MedicsPerPatient) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Pass 3, the squad's own chained slaves in sight.
@@ -917,6 +948,7 @@ public sealed partial class FirstAidSystem
             if (MasterUnknown(cold, other) && taken.WorkingAny(table.IdOf(i), GoalTarget.Of(table.IdOf(s))) > 0
                     && OthersOn(table, taken, i, s) == 0)
                 continue;
+            if (Crowded(look, taken, s)) continue;
             float need = WeightNeed(world, i, s, kitNeed);
             if (need <= 0) continue;
             float score = need * Nearness(world, i, cold, s);
@@ -932,7 +964,7 @@ public sealed partial class FirstAidSystem
     /// Pass 4, the patients someone of the medic's faction carries (the caller holds it to a medic in no town); without <paramref name="healCarried"/>
     /// (Meitou-only, <see cref="SquadAi.SkipCarried"/> set) only those of its own or an allied faction.
     /// </summary>
-    void CarriedPatients(in MedicLook look, bool healCarried, ref int best, ref float bestScore)
+    void CarriedPatients(in MedicLook look, SquadGoals taken, bool healCarried, ref int best, ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -956,7 +988,7 @@ public sealed partial class FirstAidSystem
             if (other.Race!.IsRobot && !robotics) continue;
             if (!CarriedByOwn(look, other)) continue;
             if (!SeenOrHeard(world, i, s)) continue;   // :363-365
-            if (!healCarried && CarriedStranger(look, s, other)) continue;
+            if (!healCarried && CarriedStranger(look, s, other) || Crowded(look, taken, s)) continue;
 
             float need = WeightNeed(world, i, s, kitNeed);
             if (need <= 0) continue;
@@ -972,7 +1004,7 @@ public sealed partial class FirstAidSystem
     /// <summary>
     /// Pass 5, the prisoners in the cages of the squad's home building while the medic is in it, at a flat weight.
     /// </summary>
-    void CagedPrisoners(in MedicLook look, ref int best, ref float bestScore)
+    void CagedPrisoners(in MedicLook look, SquadGoals taken, ref int best, ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -986,7 +1018,7 @@ public sealed partial class FirstAidSystem
             foreach (var f in world.Fixtures.OfBuilding(homeKey))
             {
                 if (f.Kind != FixtureKind.Cage || FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)
-                        || table.Cold(s) is not { } other || Skip(look, s, other))
+                        || table.Cold(s) is not { } other || Skip(look, s, other) || Crowded(look, taken, s))
                     continue;
 
                 float need = Need(world, i, s, organic, robotic) * CagedWeight;

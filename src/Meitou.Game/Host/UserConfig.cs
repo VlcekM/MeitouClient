@@ -1171,6 +1171,12 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixFreedSlaves { get; set; } = true;
     /// <summary>
+    /// At most two NPC medics treat one patient at a time (Fixes settings, <see cref="Simulation.World.MedicsPerPatientFix"/>; off: a whole squad
+    /// may treat one prisoner, as the game does; docs/optional-fixes.md "A whole squad treats one prisoner").
+    /// </summary>
+    [WorldSetting]
+    public bool FixMedicsPerPatient { get; set; } = true;
+    /// <summary>
     /// An NPC lying in its bed stays there for its bed hours, also after a load (Fixes settings, <see cref="Simulation.World.SleepersStayFix"/>;
     /// off: a goal that outscores the bed, as a leader's throne, gets it up, as the game does; docs/optional-fixes.md "Leaders get up from bed to
     /// reign").
