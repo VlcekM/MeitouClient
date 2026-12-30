@@ -9866,6 +9866,12 @@ msgstr "{1} foi desatolado pelo servidor."
 msgid "Pick Up (Admin only)"
 msgstr "Pegar (somente Admin)"
 
+msgid "Move Here"
+msgstr "Mover para cá"
+
+msgid "Teleport (Admin only)"
+msgstr "Teleportar (somente Admin)"
+
 msgid "Rusted"
 msgstr "Enferrujada"
 

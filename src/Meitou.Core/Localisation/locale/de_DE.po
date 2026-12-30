@@ -9442,6 +9442,12 @@ msgstr "{1} wurde vom Server befreit."
 msgid "Pick Up (Admin only)"
 msgstr "Aufheben (nur Admin)"
 
+msgid "Move Here"
+msgstr "Hierher bewegen"
+
+msgid "Teleport (Admin only)"
+msgstr "Teleportieren (nur Admin)"
+
 msgid "Rusted"
 msgstr "Verrostet"
 

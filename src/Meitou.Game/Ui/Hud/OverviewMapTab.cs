@@ -158,7 +158,7 @@ internal sealed class OverviewMapTab
         HandleMapInput(canvas, player, map, viewport, drawerR, editorR, filtersR, marketsR, s);
 
         var ptr = canvas.Input.Pointer;
-        bool overOverlay = OverAnyOverlay(ptr, drawerR, editorR, filtersR, marketsR);
+        bool overOverlay = OverAnyOverlay(ptr, drawerR, editorR, filtersR, marketsR) || player.ContextMenuWindow.ContextMenuOpen;
         bool showPlacingCursor = _placingPin && !canvas.Input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
         map.PlacingPinCursor = showPlacingCursor;
 
@@ -426,7 +426,7 @@ internal sealed class OverviewMapTab
     {
         var input = canvas.Input;
         var ptr = input.Pointer;
-        bool overOverlay = OverAnyOverlay(ptr, drawerR, editorR, filtersR, marketsR);
+        bool overOverlay = OverAnyOverlay(ptr, drawerR, editorR, filtersR, marketsR) || player.ContextMenuWindow.ContextMenuOpen;
         bool inside = !input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
 
         if (!overOverlay)
@@ -466,7 +466,7 @@ internal sealed class OverviewMapTab
             }
         }
 
-        if (right) _rightPressed = true;
+        if (right && (_placingPin || !map.TryAdminRightDown(ptr))) _rightPressed = true;
         if (_rightPressed && input.RightJustReleased)
         {
             _rightPressed = false;

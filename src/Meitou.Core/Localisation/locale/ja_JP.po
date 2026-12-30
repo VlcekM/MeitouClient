@@ -9445,6 +9445,12 @@ msgstr "サーバーにより {1} のスタックが解除されました。"
 msgid "Pick Up (Admin only)"
 msgstr "持ち上げる（管理者のみ）"
 
+msgid "Move Here"
+msgstr "ここへ移動"
+
+msgid "Teleport (Admin only)"
+msgstr "テレポート（管理者のみ）"
+
 msgid "Rusted"
 msgstr "錆び"
 

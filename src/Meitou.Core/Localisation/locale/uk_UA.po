@@ -9424,6 +9424,12 @@ msgstr "Сервер витяг {1} із застрягання."
 msgid "Pick Up (Admin only)"
 msgstr "Підняти (лише адміністратор)"
 
+msgid "Move Here"
+msgstr "Йти сюди"
+
+msgid "Teleport (Admin only)"
+msgstr "Телепортувати (лише адміністратор)"
+
 msgid "Rusted"
 msgstr "Іржаве"
 

@@ -46,6 +46,16 @@ sealed class ContextMenuWindow(PlayerInterface player)
     internal const string AdminPickUpCaption = "Pick Up (Admin only)";
 
     /// <summary>
+    /// The caption of the map context menu's move-here verb.
+    /// </summary>
+    internal static readonly string MapMoveHereCaption = Loc.Mark("Move Here");
+
+    /// <summary>
+    /// The caption of the admin-only map teleport verb.
+    /// </summary>
+    internal static readonly string AdminTeleportCaption = Loc.Mark("Teleport (Admin only)");
+
+    /// <summary>
     /// Captions of the player pick-up request verbs, placed at the top of the menu away from faction buttons.
     /// </summary>
     const string OfferPickUpCaption = "Offer to Pick Up",
@@ -657,14 +667,19 @@ sealed class ContextMenuWindow(PlayerInterface player)
         && !player.OrderTakers().Any(c => c.Carrying == target.Id);
 
     /// <summary>
+    /// Wraps <paramref name="give"/> in the blue admin-only highlight (<see cref="AdminVerbInk"/>).
+    /// </summary>
+    internal static (string Caption, Action Give) AdminVerb(string caption, Action give) =>
+        (caption, new InkedVerb(AdminVerbInk, give, highlight: true).Choose);
+
+    /// <summary>
     /// The admin-only pick-up verb for another player's character, highlighted in blue: sends <see cref="PickUpOrder"/> with
     /// <see cref="PickUpOrder.Admin"/> set so it lifts in any state.
     /// </summary>
     internal (string Caption, Action Give) AdminPickUpVerb(CharacterSnapshot target)
     {
         var id = target.Id;
-        Action give = () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick, Admin = true });
-        return (AdminPickUpCaption, new InkedVerb(AdminVerbInk, give, highlight: true).Choose);
+        return AdminVerb(AdminPickUpCaption, () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick, Admin = true }));
     }
 
     /// <summary>

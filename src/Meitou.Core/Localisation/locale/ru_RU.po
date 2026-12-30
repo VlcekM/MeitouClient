@@ -9451,6 +9451,12 @@ msgstr "{1} вызволен сервером."
 msgid "Pick Up (Admin only)"
 msgstr "Поднять (только админ)"
 
+msgid "Move Here"
+msgstr "Идти сюда"
+
+msgid "Teleport (Admin only)"
+msgstr "Телепортировать (только админ)"
+
 msgid "Rusted"
 msgstr "Ржавое"
 

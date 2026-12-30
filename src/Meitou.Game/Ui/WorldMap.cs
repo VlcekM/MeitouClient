@@ -339,15 +339,41 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// The right button does nothing until it comes up (<see cref="MapRightUp"/>).
+    /// The right button starts the admin map context menu when a server admin has characters selected (<see cref="TryAdminRightDown"/>);
+    /// otherwise it waits for release (<see cref="MapRightUp"/>).
     /// </summary>
     internal bool MapRightDown(Vector2 p)
     {
         if (!OverMap(p) || OverMapControl(p)) return false;
         if (ModMapPress(p, MouseButton.Right)) return true;
+        if (TryAdminRightDown(p)) return true;
 
         MapRightPressed = true;
         return true;
+    }
+
+    /// <summary>
+    /// For a multiplayer server admin with characters selected, starts a right-click hold on the map at <paramref name="p"/>: a quick release
+    /// moves the selection there, while holding opens a context menu with Move Here and Teleport (Admin only).
+    /// </summary>
+    internal bool TryAdminRightDown(Vector2 p)
+    {
+        if (!player.IsServerAdmin || player.SelectedIds().Count == 0 || !_mapViewport.Contains(p.X, p.Y)) return false;
+
+        var at = ClampedMapWorld(p);
+        return player.ContextMenuWindow.ContextPressOn(p, Build, () => IssueMoveOrderWorld(at));
+
+        ContextMenuWindow.ContextMenu? Build(Vector2 menuAt)
+        {
+            if (!player.IsServerAdmin || player.SelectedIds().Count == 0) return null;
+
+            List<(string Caption, Action Give)> verbs =
+            [
+                (ContextMenuWindow.MapMoveHereCaption, () => IssueMoveOrderWorld(at)),
+                ContextMenuWindow.AdminVerb(ContextMenuWindow.AdminTeleportCaption, () => TeleportSelectedTo(at)),
+            ];
+            return new ContextMenuWindow.ContextMenu(FormatCoords(at.X, at.Z), menuAt, verbs);
+        }
     }
 
     /// <summary>
@@ -408,15 +434,7 @@ sealed class WorldMap(PlayerInterface player)
         MapRightPressed = false;
         if (!OverMap(p)) return true;
 
-        if (player.SelectedIds().Count > 0)
-        {
-            var at = MapWorld(Vector2.Clamp(_mapView.At(_mapViewport, p), Vector2.Zero, Vector2.One));
-            at.Y = MathF.Max(player.Ground(at.X, at.Z), 100);
-            player.Move(at, queued: false);
-            _movementMarker = at;
-            _movementMarkerUntil = Stopwatch.GetTimestamp() + (long)(MovementMarkerSeconds * Stopwatch.Frequency);
-        }
-
+        IssueMoveOrderWorld(ClampedMapWorld(p));
         return true;
     }
 
@@ -711,7 +729,11 @@ sealed class WorldMap(PlayerInterface player)
             player.Say(new SeenDiscoveriesCommand { Tick = player.Session.CommandTick });
         }
 
-        if (!shown && MapShown) ModMapClosed();
+        if (!shown && MapShown)
+        {
+            ModMapClosed();
+            player.ContextMenuWindow.CloseContextMenu();
+        }
 
         if (!shown)
         {
@@ -1094,17 +1116,43 @@ sealed class WorldMap(PlayerInterface player)
     internal void PanBy(Vector2 delta) => _mapView.Pan(_mapViewport, delta);
 
     /// <summary>
+    /// Converts screen point <paramref name="p"/> to a world position clamped inside the map bounds.
+    /// </summary>
+    Vector3 ClampedMapWorld(Vector2 p) => MapWorld(Vector2.Clamp(_mapView.At(_mapViewport, p), Vector2.Zero, Vector2.One));
+
+    /// <summary>
     /// Issues a map right-click move order at screen point <paramref name="p"/> (same logic as <see cref="MapRightUp"/>).
     /// </summary>
     internal void IssueMoveOrderAt(Vector2 p)
     {
-        if (!_mapViewport.Contains(p.X, p.Y) || player.SelectedIds().Count == 0) return;
+        if (!_mapViewport.Contains(p.X, p.Y)) return;
 
-        var at = MapWorld(Vector2.Clamp(_mapView.At(_mapViewport, p), Vector2.Zero, Vector2.One));
+        IssueMoveOrderWorld(ClampedMapWorld(p));
+    }
+
+    /// <summary>
+    /// Issues a map move order for the selected characters to world position <paramref name="at"/> and shows the movement marker.
+    /// </summary>
+    void IssueMoveOrderWorld(Vector3 at)
+    {
+        if (player.SelectedIds().Count == 0) return;
+
         at.Y = MathF.Max(player.Ground(at.X, at.Z), 100);
         player.Move(at, queued: false);
         _movementMarker = at;
         _movementMarkerUntil = Stopwatch.GetTimestamp() + (long)(MovementMarkerSeconds * Stopwatch.Frequency);
+    }
+
+    /// <summary>
+    /// Teleports the selected characters to map world position <paramref name="at"/> (server admins only) and centres the camera there.
+    /// </summary>
+    void TeleportSelectedTo(Vector3 at)
+    {
+        if (!player.IsServerAdmin || player.SelectedIds().Count == 0) return;
+
+        player.Say(new DebugTeleport([], at) { Tick = player.Session.CommandTick });
+        var view = player.Session.Camera.Current;
+        player.Session.Camera.Place(new Vector2(at.X, at.Z), view.Yaw, view.Pitch, view.Distance);
     }
 
     /// <summary>

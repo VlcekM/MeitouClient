@@ -9445,6 +9445,12 @@ msgstr "서버가 {1}의 끼임을 해제했습니다."
 msgid "Pick Up (Admin only)"
 msgstr "들어 올리기 (관리자 전용)"
 
+msgid "Move Here"
+msgstr "여기로 이동"
+
+msgid "Teleport (Admin only)"
+msgstr "텔레포트 (관리자 전용)"
+
 msgid "Rusted"
 msgstr "녹슨"
 

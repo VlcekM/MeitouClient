@@ -9448,6 +9448,12 @@ msgstr "{1} a été débloqué par le serveur."
 msgid "Pick Up (Admin only)"
 msgstr "Ramasser (Admin uniquement)"
 
+msgid "Move Here"
+msgstr "Déplacer ici"
+
+msgid "Teleport (Admin only)"
+msgstr "Téléporter (Admin uniquement)"
+
 msgid "Rusted"
 msgstr "Rouillée"
 

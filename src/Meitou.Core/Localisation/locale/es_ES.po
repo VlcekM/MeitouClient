@@ -9448,6 +9448,12 @@ msgstr "El servidor ha desatascado a {1}."
 msgid "Pick Up (Admin only)"
 msgstr "Recoger (solo Admin)"
 
+msgid "Move Here"
+msgstr "Mover aquí"
+
+msgid "Teleport (Admin only)"
+msgstr "Teletransportar (solo Admin)"
+
 msgid "Rusted"
 msgstr "Oxidada"
 

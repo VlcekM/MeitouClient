@@ -10257,6 +10257,12 @@ msgstr "服务器已使{1}脱离卡死。"
 msgid "Pick Up (Admin only)"
 msgstr "抱起（仅管理员）"
 
+msgid "Move Here"
+msgstr "移动到这里"
+
+msgid "Teleport (Admin only)"
+msgstr "传送（仅管理员）"
+
 msgid "Rusted"
 msgstr "生锈"
 
