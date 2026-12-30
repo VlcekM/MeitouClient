@@ -48,7 +48,7 @@ static class ModOldApi
         {
             try
             {
-                foreach (var library in Collect(assembly, used))
+                foreach (var library in Collect(mod, assembly, used, lines))
                     if (seen.Add(library)) queue.Enqueue(library);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -68,7 +68,7 @@ static class ModOldApi
     /// Adds the old types and members <paramref name="assembly"/> names, overrides or implements to <paramref name="used"/>, and gives the mod's own
     /// libraries it refers to.
     /// </summary>
-    static unsafe List<Assembly> Collect(Assembly assembly, SortedDictionary<string, string> used)
+    static unsafe List<Assembly> Collect(string mod, Assembly assembly, SortedDictionary<string, string> used, List<string> lines)
     {
         var old = Old.Value;
         if (old.ByToken.Count == 0 || !assembly.TryGetRawMetadata(out byte* blob, out int length)) return [];
@@ -94,19 +94,30 @@ static class ModOldApi
                 if (Resolved(module, handle) is Type { IsInterface: false } type) NoteImplemented(type, used);
         }
 
-        return Libraries(assembly, md);
+        return Libraries(mod, assembly, md, lines);
     }
 
     /// <summary>
-    /// The assemblies <paramref name="assembly"/> refers to that come from the mod's own folder, listed in its manifest or not.
+    /// The assemblies <paramref name="assembly"/> refers to that come from the mod's own folder, listed in its manifest or not. One that fails to
+    /// load is logged and skipped so the rest are still checked.
     /// </summary>
-    static List<Assembly> Libraries(Assembly assembly, MetadataReader md)
+    static List<Assembly> Libraries(string mod, Assembly assembly, MetadataReader md, List<string> lines)
     {
         var libraries = new List<Assembly>();
         if (AssemblyLoadContext.GetLoadContext(assembly) is not ModLoadContext context) return libraries;
 
         foreach (var handle in md.AssemblyReferences)
-            if (context.FromFolder(md.GetString(md.GetAssemblyReference(handle).Name)) is { } library) libraries.Add(library);
+        {
+            string name = md.GetString(md.GetAssemblyReference(handle).Name);
+            try
+            {
+                if (context.FromFolder(name) is { } library) libraries.Add(library);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                lines.Add($"mod       {mod}: {name} could not be checked for old parts of the game's code: {e.Message}");
+            }
+        }
         return libraries;
     }
 
@@ -143,9 +154,9 @@ static class ModOldApi
         if (GenericDefinition(md, (TypeSpecificationHandle)reference.Parent) is not { } definition) return;
         if (Resolved(module, definition) is not Type type) return;
 
-        int? parameters = ParameterCount(md.GetBlobReader(reference.Signature));
+        var arity = MethodArity(md.GetBlobReader(reference.Signature));
         foreach (var member in type.GetMember(md.GetString(reference.Name), Declared))
-            if ((member as MethodBase)?.GetParameters().Length == parameters) Note(member, used);
+            if (MemberArity(member) == arity) Note(member, used);
     }
 
     /// <summary>
@@ -161,31 +172,47 @@ static class ModOldApi
     }
 
     /// <summary>
-    /// How many parameters a member reference's signature takes; null for a field's.
+    /// How many type parameters and regular parameters a member reference's signature takes; null for a field's.
     /// </summary>
-    static int? ParameterCount(BlobReader signature)
+    static (int Generic, int Parameters)? MethodArity(BlobReader signature)
     {
         var header = signature.ReadSignatureHeader();
         if (header.Kind != SignatureKind.Method) return null;
 
-        if (header.IsGeneric) signature.ReadCompressedInteger();
-        return signature.ReadCompressedInteger();
+        int generic = header.IsGeneric ? signature.ReadCompressedInteger() : 0;
+        return (generic, signature.ReadCompressedInteger());
     }
 
     /// <summary>
+    /// The arity of a reflected member in the same form as <see cref="MethodArity"/>; null for a non-method member.
+    /// </summary>
+    static (int Generic, int Parameters)? MemberArity(MemberInfo member) =>
+        member is MethodBase method
+            ? (method.IsGenericMethodDefinition ? method.GetGenericArguments().Length : 0, method.GetParameters().Length)
+            : null;
+
+    /// <summary>
     /// Notes the old interface members a mod's class provides, itself or through a base class, which it does without naming them. One left to the
-    /// interface's own body, or by an abstract class to those derived from it, does not count.
+    /// interface's own body, or by an abstract class to those derived from it, does not count. A type whose interfaces cannot load (e.g. an optional
+    /// dependency) is skipped so the rest of the assembly is still checked.
     /// </summary>
     static void NoteImplemented(Type type, SortedDictionary<string, string> used)
     {
-        foreach (var contract in type.GetInterfaces())
+        try
         {
-            var definition = contract.IsGenericType ? contract.GetGenericTypeDefinition() : contract;
-            if (!Old.Value.Interfaces.Contains(definition)) continue;
+            foreach (var contract in type.GetInterfaces())
+            {
+                var definition = contract.IsGenericType ? contract.GetGenericTypeDefinition() : contract;
+                if (!Old.Value.Interfaces.Contains(definition)) continue;
 
-            var map = type.GetInterfaceMap(contract);
-            for (int i = 0; i < map.TargetMethods.Length; i++)
-                if (map.TargetMethods[i] is { DeclaringType.IsInterface: false }) Note(map.InterfaceMethods[i], used);
+                var map = type.GetInterfaceMap(contract);
+                for (int i = 0; i < map.TargetMethods.Length; i++)
+                    if (map.TargetMethods[i] is { DeclaringType.IsInterface: false }) Note(map.InterfaceMethods[i], used);
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or MissingMemberException or TypeLoadException or IOException or BadImageFormatException
+            or NotSupportedException)
+        {
         }
     }
 
@@ -253,7 +280,7 @@ static class ModOldApi
             var attribute = md.GetCustomAttribute(handle);
             if (!IsObsolete(md, attribute.Constructor)) continue;
 
-            string advice = Message(md.GetBlobReader(attribute.Value));
+            string advice = Message(md, attribute);
             if (advice.Contains(CompilersOwn, StringComparison.Ordinal)) continue;
             if (Marked(assembly.ManifestModule, md, attribute.Parent) is { } member) Add(member, advice, old);
         }
@@ -267,18 +294,25 @@ static class ModOldApi
         if (constructor.Kind != HandleKind.MemberReference) return false;
 
         var parent = md.GetMemberReference((MemberReferenceHandle)constructor).Parent;
-        return parent.Kind == HandleKind.TypeReference
-            && md.StringComparer.Equals(md.GetTypeReference((TypeReferenceHandle)parent).Name, nameof(ObsoleteAttribute));
+        if (parent.Kind != HandleKind.TypeReference) return false;
+
+        var type = md.GetTypeReference((TypeReferenceHandle)parent);
+        return md.StringComparer.Equals(type.Name, nameof(ObsoleteAttribute))
+            && md.StringComparer.Equals(type.Namespace, nameof(System));
     }
 
     /// <summary>
-    /// An <c>[Obsolete]</c> attribute's message, its first argument; empty when it has none.
+    /// An <c>[Obsolete]</c> attribute's message, its first positional argument; empty when the parameterless constructor was used (even with named
+    /// arguments such as <c>DiagnosticId</c>).
     /// </summary>
-    static string Message(BlobReader value)
+    static string Message(MetadataReader md, CustomAttribute attribute)
     {
-        // The two-byte prolog; without a message only the two-byte count of named arguments follows.
+        var ctor = md.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+        if (MethodArity(md.GetBlobReader(ctor.Signature)) is not { Parameters: > 0 }) return "";
+
+        var value = md.GetBlobReader(attribute.Value);
         value.ReadUInt16();
-        return value.RemainingBytes > sizeof(ushort) ? value.ReadSerializedString() ?? "" : "";
+        return value.ReadSerializedString() ?? "";
     }
 
     /// <summary>
@@ -317,7 +351,12 @@ static class ModOldApi
     /// </summary>
     static void Add(MemberInfo member, string advice, OldMembers old)
     {
-        string name = member is Type type ? ShownName(type) : ShownName(member.DeclaringType!) + "." + member.Name;
+        string name = member switch
+        {
+            Type type => ShownName(type),
+            ConstructorInfo => ShownName(member.DeclaringType!) + "()",
+            _ => ShownName(member.DeclaringType!) + "." + member.Name,
+        };
         MemberInfo[] named = member switch
         {
             PropertyInfo property => property.GetAccessors(nonPublic: true),
