@@ -6563,6 +6563,12 @@ msgstr "解放した捕虜は必ず礼を言う"
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "話しかけた直後に解放した捕虜も礼を言い、申し出があれば仲間に加わります。ゲームでは最後の台詞が表示されている間は何も言わず、解放された場所に立ち尽くします。"
 
+msgid "Regenerating squads keep survivors"
+msgstr "再生部隊は生存者を維持する"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "再生対象になった町や巣の部隊に生存者がいる場合、その生存者を残して欠員だけを補充します。原作では生存者を削除し、テンプレートから部隊全体を作り直します。"
+
 msgid "Steady slave hunger"
 msgstr "奴隷の空腹度を安定させる"
 

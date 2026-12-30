@@ -6547,6 +6547,12 @@ msgstr "Звільнені в'язні завжди дякують"
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "В'язень, якого ви звільнили одразу після розмови, дякує вам і приєднується, якщо пропонує. У грі він мовчить, поки ще видно його останню репліку, і стоїть там, де його звільнили."
 
+msgid "Regenerating squads keep survivors"
+msgstr "Загони при відновленні зберігають вцілілих"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "Якщо в загоні міста чи гнізда, позначеному для відновлення, ще є живі бійці, він зберігає їх і створює лише відсутніх. В оригінальній грі вцілілі видаляються, а весь загін створюється заново за шаблоном."
+
 msgid "Steady slave hunger"
 msgstr "Рівний голод рабів"
 

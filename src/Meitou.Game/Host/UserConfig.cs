@@ -1239,6 +1239,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixCaptiveLeader { get; set; } = true;
     /// <summary>
+    /// A regenerating town or nest squad that still has someone alive keeps its survivors and spawns only its missing members (Fixes settings,
+    /// <see cref="Simulation.World.RegenerateMembersOnlyFix"/>; off: it drops its old characters and builds the squad afresh, as the game does;
+    /// docs/optional-fixes.md "Regenerating squads replace survivors").
+    /// </summary>
+    [WorldSetting]
+    public bool FixRegenerateMembersOnly { get; set; } = true;
+    /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
     /// docs/optional-fixes.md "Slave hunger flickers at the floor").

@@ -160,18 +160,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
     /// </summary>
     IEnumerable<MemberPlan> Deficit(World world, SquadPlan plan, Squad? squad)
     {
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        int room = plan.Members.Count;
-        if (squad is not null)
-        {
-            foreach (var id in squad.Members)
-            {
-                if (PopulationSystem.NotDead(world, id) is not { } cold) continue;
-
-                counts[cold.RecordId] = counts.GetValueOrDefault(cold.RecordId) + 1;
-                room--;
-            }
-        }
+        var (counts, room) = PopulationSystem.CountLiving(world, squad, plan.Members.Count);
 
         foreach (var member in plan.Members)
         {

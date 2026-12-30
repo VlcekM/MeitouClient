@@ -793,6 +793,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CaptiveLeaderFix { get; set; } = true;
     /// <summary>
+    /// A regenerating town or nest squad that still has someone alive keeps its survivors and spawns only its missing members
+    /// (<see cref="Population.PopulationSystem"/>; Fixes settings, Meitou); off, it drops its old characters and builds the squad afresh, as the
+    /// game does (docs/optional-fixes.md "Regenerating squads replace survivors").
+    /// </summary>
+    public bool RegenerateMembersOnlyFix { get; set; } = true;
+    /// <summary>
     /// Hunger drain stops at a character's free-food floor (<see cref="Bodies.MedicalContext.HoldHungerFloor"/>; Fixes settings, Meitou, #756,
     /// #1931) instead of dipping below it on one tick and bouncing back on the next, so a slave at 100 hunger does not flicker between Starving and
     /// Hungry or Wounded (docs/optional-fixes.md "Slave hunger flickers at the floor").

@@ -382,6 +382,15 @@ original's behaviour), or is to get one.
   non-fence shops in the same town apply the same-faction fence penalty (`TradeSystem.FenceOdds`) instead of the `Adventurer` bypass. Off keeps
   the original faction-only checks.
 
+## Regenerating squads replace survivors
+
+- **Original** (**Verified**, disassembly of `FUN_1404ffad0` and `FUN_14092a020`): when a town or nest platoon marked for regeneration enters the
+  world, the game deletes its surviving characters and rebuilds the entire squad from its template, losing renamed or edited survivors.
+- **Fix** (Fixes setting "Regenerating squads keep survivors", `World.RegenerateMembersOnlyFix`, on by default): when a regenerating platoon still
+  has living members (`PopulationSystem.HasLivingToKeep`), it spawns its survivors as saved or stored and only spawns its missing template members
+  (`PopulationSystem.TopUpRegenerated`, promoting a saved platoon via `AdoptSaved`). Wiped squads still regenerate from scratch. Off keeps the
+  original full replacement.
+
 ## Groups split up and leave slow members behind
 
 - **Original** (**Observed** in play): each character of a move order searches for itself, so a group can take different ways round an obstacle.

@@ -1387,6 +1387,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game they stay silent while their last line is still showing, and stand where they were freed.",
             Toggle: new("Freed prisoners always thank you", () => menu.WorldConfig.FixFreedThanks,
                 v => menu.SetWorldSwitch(WorldSwitch.FreedThanks, v), Remaster: true, OnOff: true)));
+        result.Add(new("Regenerating squads keep survivors",
+            "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. "
+            + "In the game it deletes the survivors and rebuilds the whole squad from its template.",
+            Toggle: new("Regenerating squads keep survivors", () => menu.WorldConfig.FixRegenerateMembersOnly,
+                v => menu.SetWorldSwitch(WorldSwitch.RegenerateMembersOnly, v), Remaster: true, OnOff: true)));
         result.Add(new("Steady slave hunger",
             "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below "
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",

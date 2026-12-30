@@ -1340,7 +1340,9 @@ Implemented (`PopulationRoaming.cs`):
     8 rolls. A `regenerates` squad of that pool is marked at any loss, past the share and budget tests. The town's own roamers out of the world follow
     (their pool's budget, the running living shared), each marked one coming in rolled from its template into the same platoon. A nest's load runs the same pass over the
     save's platoons of the nest (its roaming pool: share and budget tests only), and a marked one comes back made afresh into the same platoon, round the nest, at its
-    place ([off-screen world](game/factions-squads-towns.md#off-screen-world)). A save's `regenerates` platoon that comes in with only its dead stays as its corpses
+    place ([off-screen world](game/factions-squads-towns.md#off-screen-world)). With the Fixes setting
+    "Regenerating squads keep survivors" (`World.RegenerateMembersOnlyFix`, on by default, [optional fixes](optional-fixes.md)), a marked squad
+    that still has living members keeps them and spawns only its missing template members instead. A save's `regenerates` platoon that comes in with only its dead stays as its corpses
     and is made afresh when it next comes in after leaving the world.
   - **Nests**: the pool starts at 0.7 × `nest resident population` (or the save's `pop2`); a load fills it to `floor(pop2)` members, unless a player character is within 1250 of the centre it picks (then
     it only weighs, as a top-up; engine choice, the original has no load fill: #731, a save loaded beside a nest made squads 150 from the player); one nest a tick in turn (tick mod nest count; the tick stands in for the original's frame),

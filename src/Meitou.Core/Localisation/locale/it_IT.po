@@ -6566,6 +6566,12 @@ msgstr "I prigionieri liberati ringraziano sempre"
 msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
 msgstr "Un prigioniero che liberi subito dopo averci parlato ti ringrazia e si unisce a te se lo propone. Nel gioco resta in silenzio finché la sua ultima frase è ancora visibile, e rimane fermo dove è stato liberato."
 
+msgid "Regenerating squads keep survivors"
+msgstr "Le squadre rigenerate mantengono i sopravvissuti"
+
+msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgstr "Quando una squadra di città o di nido contrassegnata per la rigenerazione ha ancora membri vivi, li mantiene e genera solo quelli mancanti. Nel gioco originale elimina i sopravvissuti e ricostruisce l'intera squadra dal modello."
+
 msgid "Steady slave hunger"
 msgstr "Fame stabile degli schiavi"
 

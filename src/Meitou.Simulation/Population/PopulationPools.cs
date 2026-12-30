@@ -1183,6 +1183,108 @@ public sealed partial class PopulationSystem
         saved.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
 
     /// <summary>
+    /// Whether an unloaded platoon still has living members to preserve on regeneration (<see cref="World.RegenerateMembersOnlyFix"/>).
+    /// </summary>
+    bool HasLivingToKeep(World world, Platoon p) =>
+        p.Stored is not null ? LivingOf(world, p) > 0 : p.Saved is { } sp && SavedLiving(sp) > 0;
+
+    /// <summary>
+    /// Counts living members of <paramref name="squad"/> by record id and returns the remaining room toward <paramref name="target"/>.
+    /// </summary>
+    internal static (Dictionary<string, int> Counts, int Room) CountLiving(World world, Squad? squad, int target)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        int room = target;
+        if (squad is null) return (counts, room);
+
+        foreach (var id in squad.Members)
+        {
+            if (NotDead(world, id) is not { } cold) continue;
+
+            counts[cold.RecordId] = counts.GetValueOrDefault(cold.RecordId) + 1;
+            room--;
+        }
+
+        return (counts, room);
+    }
+
+    /// <summary>
+    /// Spawns only the missing members of a regenerating squad into <paramref name="squad"/>, leaving living survivors untouched (including renamed
+    /// or edited characters).
+    /// </summary>
+    void TopUpRegenerated(World world, Platoon p, Squad squad)
+    {
+        if (_data.Db.Find(p.TemplateId) is not { } record || !SquadFactory.IsTemplate(record)) return;
+
+        var template = SquadTemplate.From(record);
+        var states = StatesOf(p);
+        ulong key = Rng.Mix(SeedSalts.RoamingPool ^ (ulong)p.Id << 8 ^ (ulong)world.Tick << 24);
+        var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, states);
+        var missing = MissingForTopUp(world, p, squad, plan, states);
+        if (missing.Count == 0) return;
+
+        AdoptSaved(world, squad);
+        bool atHome = p.Origin >= 0 && p.Pinned && squad.HomeBuilding is not null;
+        int added = 0;
+        foreach (var member in missing)
+        {
+            if (!TryPrepareTopUpMember(world, squad, member)) continue;
+
+            SpawnResident(world, squad, member.RecordId, member.Role, atHome: atHome,
+                spawnKind: CharacterSpawnKind.PlatoonRegenerate, isRespawn: true);
+            added++;
+        }
+
+        if (added == 0) return;
+
+        p.Size = Math.Max(p.Size, plan.TotalMembers);
+        string place = p.Origin >= 0 && p.Origin < _data.Sites.Count ? _data.Sites[p.Origin].Town.Name : squad.Name;
+        Log($"{place}: {squad.Name} topped up (+{added})");
+    }
+
+    /// <summary>
+    /// Lists the template members absent from <paramref name="squad"/>, preserving living survivors and respecting member caps and world states.
+    /// </summary>
+    List<MemberPlan> MissingForTopUp(World world, Platoon p, Squad squad, SquadPlan plan, IWorldStates states)
+    {
+        var (counts, room) = CountLiving(world, squad, plan.Members.Count);
+        int living = plan.Members.Count - room;
+        var missing = new List<MemberPlan>();
+        foreach (var member in plan.Members)
+        {
+            if (p.MemberCap > 0 && living + missing.Count >= p.MemberCap) break;
+            if (counts.GetValueOrDefault(member.RecordId) > 0)
+            {
+                counts[member.RecordId]--;
+                continue;
+            }
+
+            if (room <= 0 && (counts.ContainsKey(member.RecordId) || plan.Template.ChooseFrom.Any(c => c.Id == member.RecordId))) continue;
+            if (_data.Db.Find(member.RecordId) is null || SquadFactory.Gated(_data.Db, states, member.RecordId)) continue;
+
+            if (room <= 0) counts[member.RecordId] = 0;
+            room--;
+            missing.Add(member);
+        }
+
+        return missing;
+    }
+
+    /// <summary>
+    /// Claims an available unique record and retires any absent former vendor before spawning <paramref name="member"/>.
+    /// </summary>
+    bool TryPrepareTopUpMember(World world, Squad squad, MemberPlan member)
+    {
+        if (_data.Db.Find(member.RecordId) is not { } record) return false;
+        if (UniqueCharacters.IsUnique(record) && !world.Uniques.TryClaim(member.RecordId)) return false;
+
+        if (squad.Shop is not null && _vendors.IsVendorPost(world, squad.TemplateId, member.RecordId))
+            ShopVendorRespawn.RetireAway(world, squad, [new VendorPost(member.RecordId, member.Role)]);
+
+        return true;
+    }
+
+    /// <summary>
     /// A town's squad marked for regeneration comes into the world made afresh from its template, in the home it had (<see cref="AtHome"/>) or
     /// without one at its place, into the same platoon (<see cref="TakeRemade"/>: its record kept, its old characters gone). Returns its squad
     /// (null when the template plans no one).

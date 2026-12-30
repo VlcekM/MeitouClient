@@ -1609,23 +1609,31 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        // A town's or nest's squad that lost too many: made afresh (its characters are gone). Not behind the loading screen, where the original's
-        // Loading... panel shows: it then brings the squad in as it is and keeps the mark for its next activation (FUN_1404ffad0), so a save's
-        // squad loads with its saved characters (#1744).
+        // A town's or nest's squad that lost too many: made afresh (its characters are gone), or with the fix only its missing members return while
+        // someone survives. Not behind the loading screen, where the original's Loading... panel shows: it then brings the squad in as it is and
+        // keeps the mark for its next activation (FUN_1404ffad0), so a save's squad loads with its saved characters (#1744).
         if (p.Regenerate && !_preparingLoad)
         {
-            bool bossReturned = _bosses.BeforeRegenerate(world, p);
-            p.Regenerate = false;
-            using var setup = world.BeginCharacterSetup();
-            var remade = p.Origin < 0 ? RegenerateWild(world, p)
-                : p.Pinned ? Regenerate(world, p)
-                : RenewRoamer(world, p);
-            setup.Complete();
-            if (remade is not null)
+            if (world.RegenerateMembersOnlyFix && HasLivingToKeep(world, p))
             {
-                if (bossReturned) _bosses.ResetLoot(world, remade.Town, remade.HomeBuilding);
-                return;
-            }   // else (the template plans no one now) it comes back as it is
+                p.Regenerate = false;
+                p.TopUp = true;
+            }
+            else
+            {
+                bool bossReturned = _bosses.BeforeRegenerate(world, p);
+                p.Regenerate = false;
+                using var setup = world.BeginCharacterSetup();
+                var remade = p.Origin < 0 ? RegenerateWild(world, p)
+                    : p.Pinned ? Regenerate(world, p)
+                    : RenewRoamer(world, p);
+                setup.Complete();
+                if (remade is not null)
+                {
+                    if (bossReturned) _bosses.ResetLoot(world, remade.Town, remade.HomeBuilding);
+                    return;
+                }   // else (the template plans no one now) it comes back as it is
+            }
         }
 
         if (OffscreenHealing) Recover(world, p);
@@ -1761,6 +1769,7 @@ public sealed partial class PopulationSystem
 
         if (squad is null)
         {
+            p.TopUp = false;
             if (HoldsDead(p) || HoldsAwaited(world, p)) return;
 
             // Nobody to spawn: the pool is free to make another (a saved platoon whose members are all dead lies as corpses with no squad; a save
@@ -1787,6 +1796,12 @@ public sealed partial class PopulationSystem
         {
             var originSite = _data.Sites[p.Origin];
             MakeSlavesForPlatoon(world, made, squad, p, originSite, originSite.Town.SizeRadius * originSite.Town.TownRadiusMult);
+        }
+
+        if (p.TopUp)
+        {
+            p.TopUp = false;
+            if (world.RegenerateMembersOnlyFix) TopUpRegenerated(world, p, squad);
         }
     }
 

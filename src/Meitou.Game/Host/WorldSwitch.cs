@@ -160,6 +160,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.CaptiveLeaderFix, (w, on) => w.CaptiveLeaderFix = on);
 
     /// <summary>
+    /// "Regenerating squads keep survivors" (<see cref="UserConfig.FixRegenerateMembersOnly"/>, <see cref="World.RegenerateMembersOnlyFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch RegenerateMembersOnly = new(c => c.FixRegenerateMembersOnly, (c, on) => c.FixRegenerateMembersOnly = on,
+        w => w.RegenerateMembersOnlyFix, (w, on) => w.RegenerateMembersOnlyFix = on);
+
+    /// <summary>
     /// "Steady slave hunger" (<see cref="UserConfig.FixHungerFloor"/>, <see cref="World.HungerFloorFix"/>).
     /// </summary>
     internal static readonly WorldSwitch HungerFloor = new(c => c.FixHungerFloor, (c, on) => c.FixHungerFloor = on,
@@ -298,7 +304,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     [
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch, CaptiveLeader,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FreedThanks, HungerFloor, ShopRestockClear,
+        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FreedThanks, RegenerateMembersOnly, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, ProstheticLegKo, DogPlayLeash, LeftoverSkip, TownProtectsShops,
         CounterTalk,
         AnimalsEatLimbs, KeepGroupSpeedInCombat,
