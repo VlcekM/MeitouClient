@@ -1035,7 +1035,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <summary>
     /// Whether a character of CHARACTER record <paramref name="recordId"/> in a squad of template <paramref name="templateId"/>, leading it or not,
-    /// would serve players without a shop's stock (<see cref="DialogueSet.Serves"/>): slaves, animals or a new look.
+    /// would serve players without a shop's stock (<see cref="DialogueSet.Serves"/>): slaves, animals, a new look or faction membership.
     /// </summary>
     internal bool WouldServe(string recordId, string templateId, bool leader) => _dialogue.SetFor(recordId, templateId, leader, false, false).Serves;
 

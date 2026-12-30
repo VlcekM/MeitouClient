@@ -148,6 +148,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
             foreach (var member in Deficit(world, plan, squad))
             {
                 if (isTrader && vendors.IsVendorPost(world, template.Id, member.RecordId)) continue;
+                if (world.VendorRespawn && vendors.IsServicePost(world, template.Id, member.RecordId)) continue;
                 yield return new Vacancy(household, member);
             }
         }

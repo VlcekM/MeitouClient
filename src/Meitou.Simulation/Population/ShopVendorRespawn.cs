@@ -118,22 +118,33 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// The watched squads of <paramref name="site"/> with no shop (a slave shop's, which sells no goods) that have someone alive but nobody at their
-    /// posts (<see cref="WatchedPosts"/>), whose vendor can be made. One with nobody alive is a missing squad
-    /// (<see cref="MissingShop"/>).
+    /// The watched squads of <paramref name="site"/> with no shop (a slave shop's, which sells no goods) whose service post is absent, plus stocked
+    /// shop squads missing an additional service post (such as a Shinobi Thieves boss or guild plastic surgeon), when someone is alive and the post
+    /// can be made. One with nobody alive is a missing squad (<see cref="MissingShop"/>).
     /// </summary>
     List<(Squad Squad, IReadOnlyList<VendorPost> Posts)> Vacant(World world, Dialogue.DialogueSystem talk, TownSite site)
     {
         var vacant = new List<(Squad Squad, IReadOnlyList<VendorPost> Posts)>();
         foreach (var squad in world.Squads.All)
         {
-            if (squad.Town != site.Index || squad.Shop is not null || !Watched(world, squad)) continue;
+            if (squad.Town != site.Index || !Watched(world, squad) || PopulationSystem.AllDead(world, squad)) continue;
 
-            var posts = WatchedPosts(talk, squad.TemplateId);
-            if (posts.Count == 0 || OnDuty(world, squad, posts) || PopulationSystem.AllDead(world, squad)) continue;
-            if (posts.Any(p => world.Uniques.IsClaimed(p.Record))) continue;
+            if (squad.Shop is null)
+            {
+                var posts = WatchedPosts(talk, squad.TemplateId);
+                if (posts.Count == 0 || OnDuty(world, squad, posts) || posts.Any(p => world.Uniques.IsClaimed(p.Record))) continue;
 
-            vacant.Add((squad, posts));
+                vacant.Add((squad, posts));
+                continue;
+            }
+
+            foreach (var post in ExtraServicePosts(talk, squad.TemplateId))
+            {
+                if (world.Uniques.IsClaimed(post.Record)) continue;
+
+                VendorPost[] single = [post];
+                if (!OnDuty(world, squad, single)) vacant.Add((squad, single));
+            }
         }
 
         return vacant;
@@ -159,7 +170,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
             if (squad.MovedOut || !Watched(world, squad)) continue;
 
             bool shop = squad.Shop is not null || squad.HomeBuilding is { IsShop: true } or { IsBar: true };
-            var posts = WatchedPosts(talk, squad.TemplateId, stockedOnly: !shop);
+            var posts = LeashedPosts(talk, squad.TemplateId, stockedOnly: !shop);
             if (posts.Count > 0) world.ResidentLeash.RegisterShop(squad, radius, posts);
         }
     }
@@ -257,28 +268,75 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     readonly Dictionary<string, IReadOnlyList<VendorPost>> _posts = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The posts watched of each squad template, as <see cref="WatchedPosts"/> found them.
+    /// The posts watched of each squad template, as <see cref="WatchedPosts"/> found them, together with any additional service posts alongside a
+    /// stocked shop (<see cref="ExtraServicePosts"/>).
     /// </summary>
-    readonly Dictionary<string, (bool Stocked, IReadOnlyList<VendorPost> Posts)> _watched = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (bool Stocked, IReadOnlyList<VendorPost> Posts, IReadOnlyList<VendorPost> Extra, IReadOnlyList<VendorPost> All)> _watched =
+        new(StringComparer.Ordinal);
 
     /// <summary>
     /// The posts the respawn keeps filled for a squad template: its vendors (<see cref="PostsOf"/>) when it keeps a shop
-    /// (<see cref="SquadTemplate.HasShop"/>), else whoever sells or buys slaves, sells animals or changes looks
+    /// (<see cref="SquadTemplate.HasShop"/>), else whoever sells or buys slaves, sells animals, changes looks or grants faction membership
     /// (<see cref="Dialogue.DialogueSystem.WouldServe"/>), which needs no stock. Empty for a template with neither (a bank).
     /// </summary>
     IReadOnlyList<VendorPost> WatchedPosts(Dialogue.DialogueSystem talk, string templateId, bool stockedOnly = false)
     {
-        if (!_watched.TryGetValue(templateId, out var known))
-        {
-            var template = TradeSystem.TemplateRecord(data, templateId);
-            bool stocked = template is { HasShop: true };
-            var posts = stocked ? PostsOf(talk, templateId) : [];
-            if (posts.Count == 0 && template is not null) posts = PlannedPosts(template, talk.WouldServe);
+        var known = TemplatePosts(talk, templateId);
+        return stockedOnly && !known.Stocked ? [] : known.Posts;
+    }
 
-            _watched[templateId] = known = (stocked, posts);
+    /// <summary>
+    /// Additional non-trading service posts in a stocked shop squad (such as a Shinobi Thieves boss or guild plastic surgeon) that
+    /// <see cref="Vacant"/> watches independently of the shop's trader post.
+    /// </summary>
+    IReadOnlyList<VendorPost> ExtraServicePosts(Dialogue.DialogueSystem talk, string templateId) => TemplatePosts(talk, templateId).Extra;
+
+    /// <summary>
+    /// All vendor and service posts of <paramref name="templateId"/> for shop pursuit limits (<see cref="RegisterShops"/>).
+    /// </summary>
+    IReadOnlyList<VendorPost> LeashedPosts(Dialogue.DialogueSystem talk, string templateId, bool stockedOnly)
+    {
+        var known = TemplatePosts(talk, templateId);
+        return stockedOnly && !known.Stocked ? [] : known.All;
+    }
+
+    /// <summary>
+    /// Resolves and caches <see cref="WatchedPosts"/>, <see cref="ExtraServicePosts"/> and their union for <paramref name="templateId"/>.
+    /// </summary>
+    (bool Stocked, IReadOnlyList<VendorPost> Posts, IReadOnlyList<VendorPost> Extra, IReadOnlyList<VendorPost> All) TemplatePosts(
+        Dialogue.DialogueSystem talk, string templateId)
+    {
+        if (_watched.TryGetValue(templateId, out var known)) return known;
+
+        var template = TradeSystem.TemplateRecord(data, templateId);
+        bool stocked = template is { HasShop: true };
+        var posts = stocked ? PostsOf(talk, templateId) : [];
+        IReadOnlyList<VendorPost> extra = [];
+        IReadOnlyList<VendorPost> all = posts;
+        if (template is not null)
+        {
+            var served = PlannedPosts(template, talk.WouldServe);
+            if (posts.Count == 0)
+            {
+                posts = served;
+                all = posts;
+            }
+            else if (served.Count > 0)
+            {
+                var additional = new List<VendorPost>();
+                foreach (var post in served)
+                    if (!posts.Any(p => p.Record == post.Record)) additional.Add(post);
+
+                if (additional.Count > 0)
+                {
+                    extra = additional;
+                    all = [.. posts, .. additional];
+                }
+            }
         }
 
-        return stockedOnly && !known.Stocked ? [] : known.Posts;
+        _watched[templateId] = known = (stocked, posts, extra, all);
+        return known;
     }
 
     /// <summary>
@@ -327,6 +385,20 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
         if (world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return false;
 
         foreach (var post in PostsOf(talk, templateId))
+            if (post.Record == recordId) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="recordId"/> is an extra service post watched by vendor respawn alongside a stocked shop
+    /// (<see cref="ExtraServicePosts"/>).
+    /// </summary>
+    internal bool IsServicePost(World world, string templateId, string recordId)
+    {
+        if (world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return false;
+
+        foreach (var post in ExtraServicePosts(talk, templateId))
             if (post.Record == recordId) return true;
 
         return false;

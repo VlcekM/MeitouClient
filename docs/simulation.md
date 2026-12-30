@@ -3912,10 +3912,12 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   Its vendor posts are the CHARACTERs its template plans (`leader` as leader, `choosefrom` as leader when it names none, else as members, `squad`,
   `squad2`) that trade in that role (`is trader`, or their dialogue reaches a Trade line: `DialogueSystem.WouldTrade`).
 - Vendors without a stock: a template that keeps no shop (no `vendors`, or no `is trader`) or plans nobody who trades has as its posts the
-  CHARACTERs whose talk opens another window: selling or buying slaves, buying animals, the character editor (`DialogueSystem.WouldServe`). In the
-  base data these are the slave shops and slave platforms (`Slaver Boss`: `Slaver Shop`, `Slaver Shop w/ workers`, `Slaver Shop (override)`,
-  `Slave platform sales`), Rebirth's `Holy Slave Processing`, the `hospital` without `is trader`, `Crab Man Shop`, `Farmer family`,
-  `farm village barracks peasant` and `tinfist hq`. A template with neither (a bank) is not watched.
+  CHARACTERs whose talk offers another service: selling or buying slaves, buying animals, the character editor or raising faction rank
+  (Shinobi Thieves membership, `DialogueSystem.WouldServe`). In the base data these are the slave shops and slave platforms (`Slaver Boss`:
+  `Slaver Shop`, `Slaver Shop w/ workers`, `Slaver Shop (override)`, `Slave platform sales`), Rebirth's `Holy Slave Processing`, the `hospital`
+  without `is trader`, `Crab Man Shop`, `Farmer family`, `farm village barracks peasant` and `tinfist hq`. A stocked shop squad with additional
+  service posts (`Thieves Guild`'s `Thief Boss` and `Guild Plastic Surgeon`) also has each missing service post restored through `Vacant` (and
+  `respawnvendor`) and leashed under `vendorLeash`. A template with neither (a bank) is not watched.
 - On duty: a member of a post's record, not replaced, alive, not caged and not carried off by a stranger (the captive split's `CarriedAway`);
   knocked out at home counts. Without one the shop's wait starts (`Shop.VendorGoneHours`), naming the vendor that went (a post's member in the
   squad, else in a squad split off it: given a [lasting id](formats/save.md#character-ids), its record noted); one back on duty ends it.
