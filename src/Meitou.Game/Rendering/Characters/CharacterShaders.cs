@@ -1229,6 +1229,8 @@ static class CharacterShaders
             atmoMetalness = metal;
             #ifdef CHAR_PBR_MASKS
             atmoAo = surfaceAo;
+            atmoIsPbr = isPbr;
+            atmoIsMewa = pbrIsMewa(pbrCh);
             #endif
             atmoReceiver = 3;
             if (view.fogDistance > 0.0 && uAtmoParams.x > 0.5)
