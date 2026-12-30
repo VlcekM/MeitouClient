@@ -521,7 +521,12 @@ ground at 395); that polygon's only exits were narrower than the radius, the nex
 <a id="shoved-into-furniture"></a>A walker whose next step finds no surface at its height, itself on none (shoved into something that cuts a hole in the mesh; a floor below the
 hole is not a surface at its height) or only within `EdgeTolerance` of one once a step there was refused and its path asked again (at the hole's edge; one pushed to the side
 of a table first gets a path round it), may step only nearer its path's current point, and only when it can stand there (engine choice, `MovementSystem.EscapesToward`,
-`IWalkability.IsOnSurface`); back on the mesh the normal rule holds. **Observed** (#460, the issue's save, a
+`IWalkability.IsOnSurface`); back on the mesh the normal rule holds. A layer out of the walker's reach that has its surface only from a floor's
+edge beside the spot is none it stands on (`NavmeshWalkability.OnlyBeside`, engine choice; **Observed**, #4420's save: a character at the rim of a
+stair opening, the stair 15 below it, was held there). One in a hole whose step was
+refused comes right up to its path's first point, on the mesh beside the hole, before it heads for the next (`MovementSystem.BackOntoMesh`, engine
+choice; **Observed**, #4464's save: a character 1.7 off the side of a stair passed that point where it stood and never moved).
+**Observed** (#460, the issue's save, a
 chest on the upper floor of a Storm House at Stack, -55386,1220,-12848, scratch probe): the walker stood within 2 of a floor polygon, the first 1.25 units of its path
 crossed the chest's hole (the ground floor 66 below), every step was refused and it stood for good; with the rule it walks out and arrives. **Observed** (Hub market stall
 -51119,2797, scratch sim, PR #230): its path was found, every step was refused, the GoTo dropped after 3 asks and it stood for good; with the rule it walks out and arrives.
@@ -1461,8 +1466,10 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
       ([optional fixes](../optional-fixes.md#wall-tops-joined-across-a-parapet-1566)).
     - job type 1: two ground seeds on each edge of the job's box (corner table DAT_1416ccd30).
     - ground seeds (FUN_1403d8ac0): terrain height at (x, z), raised to the water level, then a ray down against
-      groups 2, 6, 9, 14, 19 (mask 0x84244); the seed is added only when the ray finds nothing (or a hit of one
-      particular kind).
+      groups 2, 6, 9, 14, 19 (mask 0x84244) from 100 over it; the seed is added only when the ray finds nothing or the terrain
+      (group 2) first (**Verified**), so none lands inside furniture on floor 0, a floor-0 part, a tree or a map feature. Meitou:
+      `ZoneGeometryGatherer.AddGroundSeed`, the grid's and the walls' ground seeds. A grid seed inside a player's Iron Refinery IV kept the
+      closed ground in its shell, so workers were taken in there and had no way out (**Observed**, #4464's save).
     - interior jobs (**Verified**, FUN_1403cbfa0 from 0x1403cc57c): the door's inner marker point, else the first node of the building
       with type 0 or 1, else a PhysX ray from 1000 units above the building's origin along its own down axis (orientation ×
       NEGATIVE_UNIT_Y), unlimited length, against group 9 only (mask 0x200): the nearest hit, raised to the water level, is the seed;

@@ -452,6 +452,7 @@ internal sealed partial class ZoneGeometryGatherer
             AddShape(g, shape, node, walkable ? BuildingSlopeDegrees : 0, carve: CarveConvexObstacles && !walkable, meshSolid: open && walkable);
             if (group is 9 or 10 && g.TriangleCount > shapeFirst) g.FloorRanges.Add((shapeFirst, g.TriangleCount));
             if (group == 9 && interior is null && g.TriangleCount > shapeFirst) g.Floor0Ranges.Add((shapeFirst, g.TriangleCount));
+            if (group is 9 or 19 && g.TriangleCount > shapeFirst) g.GroundCoverRanges.Add((shapeFirst, g.TriangleCount));
         }
         if (g.TrackParts && g.TriangleCount > firstTriangle)
             g.PartRanges.Add((owner.Name, part.Name, path, firstTriangle, g.TriangleCount));

@@ -3060,7 +3060,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
             else
             {
-                reached = CornerPassed(walk, p, n, cold, to, dist, near, climbs, pass, s.Dt, s.Acceleration);
+                reached = CornerPassed(walk, p, n, cold, to, dist, near, climbs, pass, s.Dt, s.Acceleration)
+                    && !BackOntoMesh(walk, p.Position, n, cold, dist);
             }
 
             if (reached)
@@ -3138,6 +3139,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             || AtFeet(p.Position, next)
             || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, acceleration))
             || near && ShortLegPassed(walk, p.Position, cold, n.PathCursor, pass);
+    }
+
+    /// <summary>
+    /// Whether a walker in a hole in the mesh, a step of it already refused, must first come right up to its path's first point
+    /// <paramref name="dist"/> away, where the path starts on the mesh beside the hole (engine choice): it may leave the hole only toward a point at
+    /// its own height (<see cref="EscapesToward"/>), and a stair's next point is not. One pushed 1.7 off the side of a stair passed the first point
+    /// where it stood, and every step along the stair was refused (#4464).
+    /// </summary>
+    static bool BackOntoMesh(IWalkability walk, Vector3 at, in CharacterHot n, CharacterCold cold, float dist)
+    {
+        if (n.PathCursor != 0 || cold.BlockedRepaths == 0 || dist <= FinalArrive || walk.IsWalkable(at.X, at.Z, at.Y)) return false;
+
+        var start = cold.Path[0];
+        return walk.TryStand(start.X, start.Z, at.Y, out _);
     }
 
     /// <summary>
