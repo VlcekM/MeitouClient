@@ -48,6 +48,16 @@ public class KidnapTests
         return new AiPackage { Id = "kidnap", Name = "kidnap", Roles = [[kidnap, cage], [kidnap, cage], [kidnap, cage], [], []] };
     }
 
+    /// <summary>
+    /// A package whose every role list holds only goal 254, with no goal that takes a carried body on (112, 281, 224, 274).
+    /// </summary>
+    static AiPackage KidnapOnly(int signal = 0)
+    {
+        var kidnap = new AiGoal(new AiTask("t", "kidnap", TaskType.FinalKidnapperCageJob, TaskPriority.Urgent, TaskTargetType.Specific,
+                TaskEndEvent.Nothing), 0, 100, 1);
+        return new AiPackage { Id = "kidnap-only", Name = "kidnap-only", Signal = signal, Roles = [[kidnap], [kidnap], [kidnap], [], []] };
+    }
+
     static CharacterId Add(SimWorld world, CharacterCold cold, Vector2 at, Squad squad)
     {
         cold.Race = Person;
@@ -71,20 +81,30 @@ public class KidnapTests
         public CharacterId Raider { get; }
         public CharacterId Victim { get; }
 
-        public Raid(int threads)
+        public Raid(int threads, AiPackage? package = null, bool? liftFix = null, float koSeconds = 10000)
         {
             var data = ArrestTests.Town();
             var carry = new CarrySystem(BaseGame, BodyOptions.Default, 1) { Relations = data.Relations };
             _population = new PopulationSystem(data);
             Kidnap = new KidnapSystem(data, _population, carry, new KidnapSettings { RecordLog = true });
             var walk = new OpenGroundWalkability((_, _) => 150);
-            World = new SimWorld(new WorldSettings { Seed = 31, Threads = threads, PublishSnapshots = false, MinPartitionSize = 1 }, walk,
-                [new PlayerSystem(), new AiSystem(data), new MovementSystem(new PathService(walk, true)), new BodySystem(BaseGame), carry, Kidnap,
-                        new TownDutySystem(data, _population, carry)]);
+            var systems = new List<ITickSystem>
+            {
+                new PlayerSystem(),
+                new AiSystem(data),
+                new MovementSystem(new PathService(walk, true)),
+                new BodySystem(BaseGame),
+                carry,
+                Kidnap,
+                new TownDutySystem(data, _population, carry),
+            };
+            if (liftFix is { } fix)
+                systems.Add(new ArrestSystem(new CrimeSystem(data.Relations), BaseGame, new ArrestSettings { LiftFix = fix }) { Carry = carry });
+            World = new SimWorld(new WorldSettings { Seed = 31, Threads = threads, PublishSnapshots = false, MinPartitionSize = 1 }, walk, systems);
             World.Fixtures.RegisterSite(World, data, 0);
             int city = data.FactionIndex("50-a");
 
-            var board = new Blackboard([new(0, Kidnapping())]);
+            var board = new Blackboard([new(0, package ?? Kidnapping())]);
             board.Update();
             var raiders = new Squad { Id = World.Squads.NextId(), TemplateId = "t", Faction = city, Town = 0, Ai = board,
                     HomeCentre = new Vector2(Centre.X, Centre.Z), HomeRadius = 500 };
@@ -99,7 +119,7 @@ public class KidnapTests
             hero.Faction = data.Relations.PlayerFaction;
             hero.IsPlayer = true;
             Victim = Add(World, hero, new Vector2(60, 0), players);
-            hero.Medical!.KnockOut(10000);
+            hero.Medical!.KnockOut(koSeconds);
         }
 
         public bool Logged(KidnapEventKind kind) => Kidnap.Log.Any(e => e.Kind == kind && e.Victim == Victim);
@@ -131,6 +151,41 @@ public class KidnapTests
         Assert.True(ToCage());
         Assert.Equal(raid.Victim, raider.Carrying);
         Assert.Equal(SpeedMode.Run, table.Next[raid.Raider.Slot].Mode);
+    }
+
+    /// <summary>
+    /// A mod package listing goal 254 without any goal that takes a carried body on (112, 281, 224, 274) leaves the victim stuck on the shoulder
+    /// even after waking; with <see cref="ArrestSettings.LiftFix"/> enabled, 254 must not lift.
+    /// </summary>
+    [Fact]
+    public void Goal_254_without_cage_or_putdown_goal_does_not_lift_when_lift_fix_is_on()
+    {
+        using var raid = new Raid(1, package: KidnapOnly(), liftFix: true, koSeconds: 10);
+        raid.World.RunTicks(600);
+
+        var raider = raid.World.Characters.Cold(raid.Raider.Slot)!;
+        var victim = raid.World.Characters.Cold(raid.Victim.Slot)!;
+        Assert.True(raider.Carrying.IsNone, $"raider stayed carrying victim (lifted={raid.Logged(KidnapEventKind.Lifted)}, victimAwake={!victim.Medical!.Incapacitated})");
+        Assert.False(raid.Logged(KidnapEventKind.Lifted));
+    }
+
+    /// <summary>
+    /// Preserves vanilla lift behavior when <see cref="ArrestSettings.LiftFix"/> is off, and during war assaults whose phase ends by carriers.
+    /// </summary>
+    [Fact]
+    public void Goal_254_without_cage_goal_still_lifts_when_lift_fix_is_off_or_in_war_assault()
+    {
+        using (var off = new Raid(1, package: KidnapOnly(), liftFix: false, koSeconds: 10000))
+        {
+            off.World.RunTicks(600);
+            Assert.True(off.Logged(KidnapEventKind.Lifted), "LiftFix=false should keep vanilla 254 lift");
+        }
+
+        using (var assault = new Raid(1, package: KidnapOnly(signal: 32), liftFix: true, koSeconds: 10000))
+        {
+            assault.World.RunTicks(600);
+            Assert.True(assault.Logged(KidnapEventKind.Lifted), "WarAssaultCannibal should still lift under LiftFix=true");
+        }
     }
 
     /// <summary>

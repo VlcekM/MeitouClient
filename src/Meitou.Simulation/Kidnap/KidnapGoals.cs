@@ -185,10 +185,14 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     /// empty target (<c>FUN_1405a0f10</c>: 0 while the running package's mission town is set and is not this town,
     /// <see cref="TownDutySystem.OtherMissionTown"/>; else 1.0) times the free-cage finder (<c>FUN_1408d0d30</c>: 1.0 with a free cage it may use,
     /// <see cref="KidnapSystem.HasCage"/>, else 0); anywhere else 1.0, or 0 with nowhere to take the victim
-    /// (<see cref="KidnapSystem.NowhereToTake"/>, engine choice).
+    /// (<see cref="KidnapSystem.NowhereToTake"/>, engine choice). Under <see cref="Crime.ArrestSettings.LiftFix"/>, also returns 0 outside war
+    /// assaults when the member weighs no goal that takes a carried body on (<see cref="TownGoals.NowhereToTake"/>).
     /// </summary>
     float TownFactor(World world, int slot, CharacterCold cold, Blackboard board)
     {
+        if (board.CurrentClass is not (PackageClass.WarAssault or PackageClass.WarAssaultCannibal) && TownGoals.NowhereToTake(world, slot))
+            return 0;
+
         var at = world.Characters.Next[slot].Position;
         var here = AiSystem.HeldStatusTown(data, world, cold, at);
         var squad = cold.Ai!.Squad;
