@@ -4101,6 +4101,12 @@ msgstr "阴影级联（Meitou）"
 msgid "Landmark distance (Meitou)"
 msgstr "地标距离（Meitou）"
 
+msgid "Skylink from afar"
+msgstr "远处可见天空缆索"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "在地图各处都能看到灰烬之地上空通往天际的缆索（Skylink）。关闭：与原版相同，仅在附近可见。"
+
 msgid "Distant towns (zones)"
 msgstr "远处城镇（区域）"
 

@@ -1929,6 +1929,12 @@ msgstr "랜드마크 거리"
 msgid "Landmark distance (Meitou)"
 msgstr "랜드마크 거리 (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "멀리서 보이는 스카이링크"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "잿빛 땅의 하늘로 뻗은 케이블인 스카이링크를 지도 멀리서도 표시합니다. 끔: 원작처럼 가까이에서만 표시합니다."
+
 msgid "Language"
 msgstr "언어"
 

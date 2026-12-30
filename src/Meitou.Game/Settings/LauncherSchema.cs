@@ -115,6 +115,8 @@ static class LauncherSchema
         // World
         Graphics(WorldFrame.ObjectDistanceSlider, 1000, 400000, 100, Enhancements.MeitouObjectDistance) with { Logarithmic = true },
         Graphics(WorldFrame.LandmarkDistanceSlider, 1000, 400000, 100, Enhancements.MeitouLandmarkDistance) with { Logarithmic = true },
+        Graphics(WorldFrame.SkylinkSlider, 0, 1, 1, 1) with
+            { Labels = ["Off", "On"], ShownWhen = new() { Key = SettingsMenu.SwitchKey("Draw distances"), Value = 1 } },
         Graphics(WorldFrame.DistantTownsSlider, 0, ObjectRanges.MaxDistantTownRangeZones * 10, 1, ObjectRanges.MaxDistantTownRangeZones) with
             { Suffix = " zones" },
         Graphics(WorldFrame.CharacterDistanceSlider, Rendering.Characters.CharacterRenderer.MinDrawDistance,

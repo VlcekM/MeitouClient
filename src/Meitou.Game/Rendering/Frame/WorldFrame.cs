@@ -499,6 +499,7 @@ static partial class WorldFrame
     /// </summary>
     public const string
         LandmarkDistanceSlider = "Landmark distance (Meitou)",
+        SkylinkSlider = "Skylink from afar",
         DistantTownsSlider = "Distant towns (zones)",
         CharacterDistanceSlider = "Character draw distance",
         ObjectLodSlider = "Object LOD distance x",
@@ -929,6 +930,8 @@ static partial class WorldFrame
             sliders.Add(new Slider(LandmarkDistanceSlider, 1000, 400000, () => objects.LandmarkDistance,
                     v => objects.LandmarkDistance = MathF.Round(v / 100) * 100,
                 "0", Logarithmic: true, Faithful: 0, Meitou: Enhancements.MeitouLandmarkDistance));
+            sliders.Add(new Slider(SkylinkSlider, 0, 1, () => objects.SkylinkFar ? 1 : 0, v => objects.SkylinkFar = v >= 0.5f,
+                Text: v => v >= 0.5f ? "on" : "off"));
         }
 
         sliders.Add(new Slider(DistantTownsSlider, 0, ObjectRanges.MaxDistantTownRangeZones * 10,

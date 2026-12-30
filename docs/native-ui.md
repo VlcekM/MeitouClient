@@ -123,7 +123,7 @@ rows above its tabs:
   among traced grass come with the traced grass shadows. The far cascades past the traced sun are off at every tier. High sets render scale Quality 0.67
   (`UpscaleOptions.DefaultScale`; 1 without TAA, FSR or DLSS), not counted when reading the tier; Medium, Ultra and Extreme leave
   the scale; distances that follow a switch's side (Draw distances, Shadows) are multiples of that side's mark, so a tier reads
-  the same in either look. The ground parallax is on from High ([cost](render-terrain.md#ground-relief)). **Low** is to look like
+  the same in either look, and flipping such a switch at a tier takes its distances to that tier on the new side (`QualityTiers.KeepTier`). The ground parallax is on from High ([cost](render-terrain.md#ground-relief)). **Low** is to look like
   the original on a weak card: the whole ground material at the game's default texture quality, the game's sun shadows (its cascades at half their
   distance, 1024², the simple filter), the landscape in the water, FXAA at full size, half-size particles. **Potato** is what `--low-end` sets (`WorldOptions.LowEnd*`): the simple
   ground, no shadows, reflection or anti-aliasing, 0.75 render scale, the shortest distances, quarter-size particles; and, not with `--low-end`,

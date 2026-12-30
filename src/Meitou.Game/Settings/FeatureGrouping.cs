@@ -90,8 +90,8 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new(WorldFrame.NearTreeFadeSwitch, WorldFrame.NearTreeFadeSwitch, [WorldFrame.NearTreeFadeDistanceSlider]),
 
         // Objects
-        new("Draw distances", "Draw distances", [WorldFrame.ObjectDistanceSlider, "Landmark distance (Meitou)", "Distant towns (zones)",
-            "Object LOD distance x"]),
+        new("Draw distances", "Draw distances", [WorldFrame.ObjectDistanceSlider, "Landmark distance (Meitou)", WorldFrame.SkylinkSlider,
+            "Distant towns (zones)", "Object LOD distance x"]),
         new("Mesh welding", "Mesh welding", []),
         new("Metal on buildings", "Metal on buildings", []),
         new("Glass bottles", "Glass bottles", []),

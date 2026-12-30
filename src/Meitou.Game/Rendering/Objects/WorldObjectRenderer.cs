@@ -384,6 +384,18 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public bool MeitouReach { get; set; } = true;
 
     /// <summary>
+    /// Draw the Ashland Skylink to the landmark distance, as the other landmarks; off, only from <see cref="SkylinkNear"/>
+    /// (<see cref="SkylinkWeight"/>).
+    /// </summary>
+    public bool SkylinkFar { get; set; } = true;
+
+    /// <summary>
+    /// How near its foot the Skylink is drawn with <see cref="SkylinkFar"/> off (engine choice): the Faithful object distance, which stands for the
+    /// game's loading a map feature with the zones around the camera (<see cref="ObjectRanges.FeatureRangeZones"/>).
+    /// </summary>
+    const float SkylinkNear = Enhancements.FaithfulObjectDistance;
+
+    /// <summary>
     /// Stand-ins and distant towns take over at this distance when it is past <see cref="ObjectDistance"/> (0: at the object distance). The water
     /// reflection sets it to the scene's object distance while it draws real objects to its own shorter reach, so a building the scene still shows
     /// as built never mirrors as its stand-in (#668); between the two it mirrors nothing.
@@ -1677,7 +1689,6 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             if (ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, eye) > range) continue;
             QueueRayZone(zone.Real, landmarks: false);
         }
-
         if (_streamer.LandmarkZone is { } landmarks) QueueRayZone(landmarks.Real, landmarks: true);
         while (_rayResults.Count < _rayChunks.Count) _rayResults.Add([]);
 
@@ -1726,7 +1737,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
             float distance = Vector3.Distance(inst.Centre, eye) - inst.Radius;
             if (distance <= MathF.Min(range, inst.Limit) && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst)
-                && (chunk.Landmarks || !UnderConstruction(inst)) && !Arriving(inst))
+                && (chunk.Landmarks || !UnderConstruction(inst)) && !Arriving(inst) && SkylinkWeight(inst, eye) > 0)
             {
                 into.Add(DescribeRay(inst, distance, lamps, casterEye));
             }
@@ -2459,6 +2470,19 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// How much is drawn from <paramref name="eye"/> of an instance that is the Skylink, beside its range's edge: with <see cref="SkylinkFar"/> off,
+    /// or landmarks drawn no farther than other objects (Faithful), it fades out at <see cref="SkylinkNear"/> along the ground (it is so tall that
+    /// the distance to its bounds stays small from far off). 1 for every other instance.
+    /// </summary>
+    float SkylinkWeight(ObjectStreamer.Instance inst, Vector3 eye)
+    {
+        if (!inst.Skylink || (SkylinkFar && MeitouReach && LandmarkDistance > ObjectDistance)) return 1;
+
+        float ground = Vector2.Distance(new Vector2(inst.Centre.X, inst.Centre.Z), new Vector2(eye.X, eye.Z));
+        return ObjectRanges.EdgeWeight(ground, SkylinkNear, SkylinkNear * 0.1f);
+    }
+
+    /// <summary>
     /// How much of the instance the sun's rays take as a caster: what the colour pass draws of it from <paramref name="eye"/>, its range's edge
     /// (<see cref="DrawReal"/>'s weight) times its fade in.
     /// </summary>
@@ -2466,7 +2490,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         float limit = Math.Min(inst.Landmark ? LandmarkReach : RealRange, inst.Limit);
         float edge = ObjectRanges.EdgeWeight(Vector3.Distance(inst.Centre, eye) - inst.Radius, limit, Math.Clamp(limit * 0.1f, 50, 1500));
-        return edge * AppearWeight(inst, Environment.TickCount64);
+        return edge * SkylinkWeight(inst, eye) * AppearWeight(inst, Environment.TickCount64);
     }
 
     /// <summary>
@@ -2904,7 +2928,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             if (value >= inst.Limit && value < range) PartLimited++;   // stopped by the game's part distance, not the object distance (benchmark)
             return;
         }
-        float w = ObjectRanges.EdgeWeight(value, limit, Math.Clamp(limit * 0.1f, 50, 1500)) * AppearWeight(inst, now);
+        float w = ObjectRanges.EdgeWeight(value, limit, Math.Clamp(limit * 0.1f, 50, 1500)) * AppearWeight(inst, now) * SkylinkWeight(inst, eye);
         if (w <= 0) return;
         // a far shadow cascade: no finer a level than ShadowLod.ObjectLodFloor; a farm plant always at its finest (the game's farm batch has
         // no levels)
@@ -4381,7 +4405,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         {
             var inst = zone.Real[i];
             if (inst.Gpu is not { } gpu || !ReferenceEquals(inst.Mesh.Gpu, gpu)) continue;
-            if (Vector3.Distance(inst.Centre, eye) - inst.Radius >= Math.Min(reach, inst.Limit)) continue;
+            if (Vector3.Distance(inst.Centre, eye) - inst.Radius >= Math.Min(reach, inst.Limit) || SkylinkWeight(inst, eye) <= 0) continue;
             spheres.Add(new Vector4(inst.Centre, inst.Radius));
             key = key * 31 + i + 1;
         }

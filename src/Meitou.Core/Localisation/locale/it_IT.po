@@ -1929,6 +1929,12 @@ msgstr "Distanza dei punti di riferimento"
 msgid "Landmark distance (Meitou)"
 msgstr "Distanza dei punti di riferimento (Meitou)"
 
+msgid "Skylink from afar"
+msgstr "Skylink da lontano"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "Mostra l'Ashland Skylink, il cavo che sale nel cielo sopra le Terre delle Ceneri, da tutta la mappa. Disattivato: solo da vicino, come nell'originale."
+
 msgid "Language"
 msgstr "Lingua"
 

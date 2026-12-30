@@ -1187,7 +1187,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
             WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider
                 or WorldFrame.WaterGridSlider or WorldFrame.WaterOceanSlider => SwitchOn("Water"),
-            WorldFrame.LandmarkDistanceSlider => SwitchOn("Draw distances"),
+            WorldFrame.LandmarkDistanceSlider or WorldFrame.SkylinkSlider => SwitchOn("Draw distances"),
             WorldFrame.FoliageLodSlider => SwitchOn("Foliage levels"),
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),
@@ -1284,7 +1284,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             return new("Shadows", hint, Segmented: true, Choice: faithfulShadows, Raw: choice.Label);
         }
 
-        var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i => SetEffect(choice, 2, i));
+        // Off keeps no range to measure a tier by: from and to it, the choice alone sets the distance.
+        var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i =>
+        {
+            if (i == 0 || choice.Get() < 0.5f) SetEffect(choice, 2, i);
+            else Tiers.KeepTier("Shadows", () => SetEffect(choice, 2, i));
+        });
 
         return new("Shadows", hint, Segmented: true, Choice: shadows, Raw: choice.Label);
     }
@@ -1304,7 +1309,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         return label is not null && Values.Sliders.FirstOrDefault(s => s.Label == label) is { } choice
             ? toggle with { Set = v => SetEffect(choice, 1, v ? 1 : 0) }
-            : toggle;
+            : toggle with { Set = v => Tiers.KeepTier(toggle.Label, () => toggle.Set(v)) };
     }
 
     /// <summary>

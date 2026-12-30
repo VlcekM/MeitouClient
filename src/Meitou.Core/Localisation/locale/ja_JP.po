@@ -1929,6 +1929,12 @@ msgstr "ランドマーク距離"
 msgid "Landmark distance (Meitou)"
 msgstr "ランドマーク距離（Meitou）"
 
+msgid "Skylink from afar"
+msgstr "遠くからのスカイリンク"
+
+msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgstr "アッシュランドの空へ伸びるケーブル、スカイリンクをマップのどこからでも表示します。オフ：原作と同じく近くでのみ表示します。"
+
 msgid "Language"
 msgstr "言語"
 
