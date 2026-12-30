@@ -4170,6 +4170,7 @@ Engine rules (`Population/NestRespawn`, each roam check, serial, loaded or not):
   the old camp and a walkable spot in the same zone and biome at least 1250 units away. Each check tries up to 16 spots, avoiding players,
   cameras, towns, outposts and other nests. The outpost check applies at the destination. Fixed-marker and ungrouped nests respawn in place.
   Moving a camp resets discovery for every faction and moves its furniture without granting fresh loot.
+  Whoever its cages held goes free, a prisoner out of the world meanwhile when it comes back (`PopulationSystem.CampGone`).
 - Saved: the clock in the nest's state ([save keys](formats/save.md)). A save without it starts a `ded` nest's clock at the first check after
   the load.
 

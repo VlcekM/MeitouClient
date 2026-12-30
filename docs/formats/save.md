@@ -1159,7 +1159,7 @@ of the record 33 away). A building of the player's is known by its zone and inst
 (only a Meitou save whose load left the original's prisoner out, its keys kept as read, while Meitou caged another there): the one held by Meitou's keys
 takes it and the other is let go where it stands (**engine choice**, `FixtureRegistry.Claims`). A nest's buildings are in no save and are numbered in the order
 they were kept when it was laid, so after another load or visit a number can name another piece: the prisoners of a nest take the cages they stand at, then the others the one their
-number names, where they are put; one for whom the standing nest has neither free goes free (**engine choice**, `FixtureRegistry.BindByPlace`, #3970). Meitou-only keys `meitou in something` (int) /
+number names, where they are put; one for whom the standing nest has neither free goes free (**engine choice**, `FixtureRegistry.BindByPlace`, #3970), and so does one whose nest a server moved to another place meanwhile (`--relocate-nests`, `PopulationSystem.CampGone`, #4554). Meitou-only keys `meitou in something` (int) /
 `meitou in what` (fixture id) carry the rest and win on load. A prisoner in a layout cage is written with `in what` naming the cage's
 entry when the save holds it (the house's saved interior, else the one `InteriorSave` writes, [Zone files](#zone-files)), the entry's
 `locked` and `lock lvl` as the cage's lock is now; a prisoner of a platoon the save leaves as read gets it too. The held characters are bound (`FixtureRegistry.Bind`) when a town registers

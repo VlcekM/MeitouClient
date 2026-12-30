@@ -2205,7 +2205,8 @@ public sealed partial class FixtureRegistry
     /// prisoner suspended with its offline player (<see cref="CharacterTable.Suspend"/>) takes its cage too, as it keeps one it was already bound to
     /// (<see cref="Holds"/>); a suspended sleeper takes its bed when its player is back (<see cref="BindReturned"/>, <paramref name="returned"/>), if
     /// it is still free: whoever lay down in it meanwhile stays. A nest's prisoners take the cages they stand at first (<see cref="BindByPlace"/>);
-    /// whoever its standing nest then has no cage or bed for goes free, unless more of its pieces may still come (<paramref name="wholeCamp"/>).
+    /// whoever its standing nest then has no cage or bed for goes free, unless more of its pieces may still come (<paramref name="wholeCamp"/>), and
+    /// so does the prisoner of a nest that moved away (<see cref="Population.PopulationSystem.CampGone"/>).
     /// </summary>
     internal void Bind(World world, bool returned = false, bool wholeCamp = true)
     {
@@ -2213,6 +2214,7 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         var next = table.Next;
         List<(int Slot, Fixture Bed)>? boundBeds = null;
+        var population = world.SystemOf<PopulationSystem>();
         foreach (int s in table.AnyBitSlots(ColdColumn.Held, 0xFF))
         {
             if (table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c
@@ -2230,8 +2232,10 @@ public sealed partial class FixtureRegistry
             if (f is null || (returned || nest ? !IsFree(table, f) : !Claims(world, f, id, c)))
             {
                 // Its nest stands and has no cage or bed for it: it goes free (engine choice). Held by nothing it stood at the old spot for good,
-                // where nobody could reach it, and the cage there counted as empty and took another (#3970).
-                if (nest && wholeCamp) ReleaseHeld(world, id);
+                // where nobody could reach it, and the cage there counted as empty and took another (#3970). The same when a server's nest moved
+                // while it was out of the world: no cage is left where it stands (#4554).
+                if (nest && wholeCamp || f is null && c.InSomething == HeldState.Imprisoned && population?.CampGone(world, what) == true)
+                    ReleaseHeld(world, id);
                 continue;
             }
 
