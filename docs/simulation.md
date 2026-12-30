@@ -1803,6 +1803,8 @@ The counter holds stock and deliveries. The faction treasury pays and receives c
 empty, as in a trader's window (`Counter.Goods`); one with something inside is not listed.
 The counter's Trade switch, Sell to townsfolk setting, sale prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
 [house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
+Counters and barters also work while the game is paused (`World.ApplyPausedInterfaceCommands`, #4578); goods moved then take back a barter's
+approvals as at a tick's end (`Exchange.SyncDeals`), and a player still creating their character trades nothing.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
 with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name;
 each `MarketOrderEntry` also carries `ShopName` so multi-shop outposts and towns identify which building holds each listing.

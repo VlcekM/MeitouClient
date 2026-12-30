@@ -1,10 +1,15 @@
 using System.Numerics;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.World;
 using Meitou.Simulation;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
+using Meitou.Simulation.Production;
 using Meitou.Simulation.Trading;
 using SimWorld = Meitou.Simulation.World;
 
@@ -93,5 +98,69 @@ public class ExchangeTests
         Assert.False(offer.Receive(world, [(seller, Nodachi()), (seller, oversized)], undo, changed));
         while (undo.TryPop(out var snap)) snap.Restore();
         Assert.DoesNotContain(buyerBag.Items, i => i.Record == "nodachi");
+    }
+
+    /// <summary>
+    /// Opening a player shop counter and toggling <see cref="ExchangeRowKind.ShopTownsfolkToggle"/> work while the game is paused
+    /// (<see cref="SimWorld.ApplyPausedInterfaceCommands"/>, #4578).
+    /// </summary>
+    [Fact]
+    public void Shop_counter_townsfolk_toggle_applies_while_paused()
+    {
+        var db = SyntheticTown.Database();
+        var data = SyntheticTown.Data(db);
+        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
+        using var population = new PopulationSystem(data);
+        using var world = new SimWorld(new WorldSettings { Seed = 46, Threads = 1, PublishSnapshots = true }, walk,
+            [new PlayerSystem(), population]);
+        world.Player.Faction = data.PlayerFaction;
+        world.RunTick();
+        long pausedAt = world.Tick;
+
+        var site = new BuildSite
+        {
+            Id = "counter-1",
+            Record = "counter",
+            Owner = data.PlayerFaction,
+            Parent = "house-1",
+            Complete = true,
+            Materials = [],
+        };
+        world.Buildings.Add(site);
+        world.Machines.Add(new Machine
+        {
+            Site = site.Id,
+            Data = new MachineData { Id = "counter", Name = "Shop Counter", Function = TownBuildings.ShopFunction, HasInventory = true },
+            Storage = new Inventory(),
+        });
+
+        world.Commands.Enqueue(new ExchangeCommand(-1, site.Id, 0, 0, 0, 0) { Tick = pausedAt });
+        world.ApplyPausedInterfaceCommands();
+
+        var view = world.Snapshot.Viewer.Exchange;
+        Assert.Equal(pausedAt, world.Tick);
+        Assert.NotNull(view);
+        Assert.True(view.Shop);
+        Assert.False(view.SellToTownsfolk);
+
+        int toggleRow = -1;
+        for (int i = 0; i < view.Rows.Count; i++)
+        {
+            if (view.Rows[i].Kind == ExchangeRowKind.ShopTownsfolkToggle)
+            {
+                toggleRow = i;
+                break;
+            }
+        }
+        Assert.True(toggleRow >= 0);
+
+        world.Commands.Enqueue(new ExchangeCommand(-1, "", view.Revision, toggleRow, 0, 0) { Tick = pausedAt });
+        world.ApplyPausedInterfaceCommands();
+
+        var updated = world.Snapshot.Viewer.Exchange;
+        Assert.Equal(pausedAt, world.Tick);
+        Assert.NotNull(updated);
+        Assert.True(updated.SellToTownsfolk);
+        Assert.True(world.Players.Exchange.SellsToTownsfolk(world, site));
     }
 }
