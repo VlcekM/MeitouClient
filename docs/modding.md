@@ -3555,6 +3555,36 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
 - `MeitouApiBaseline` is the last full release: `release.yml` refuses a release while it names an older one. Raise it once a release's
   package is on nuget.org and regenerate the suppression files.
 
+### Retiring a hook
+
+Where two hooks should be one, widen one and keep the other working as a redirect onto it:
+
+- **One path.** The old hook is a thin adapter, with no logic or list of its own.
+- **Same behaviour.** It gets the same values at the same moment, on the same thread, with the same power to change the answer. Where the wider
+  hook covers more cases, the old one still fires only where it did.
+- **Same order.** Mods on both hooks share one load order, so moving to the new hook never changes who goes first. A mod on both is called once
+  per event.
+- **Marked.** The old member is `[Obsolete]`, its message naming the replacement, the release that brought it and the date the old one may go. A
+  date, because releases come too quickly for a version alone to give fair notice. An author who builds against the new release gets it as a
+  compiler warning.
+- **Logged.** When a mod has loaded, the game writes one line to its log for each `[Obsolete]` type or member the mod's assemblies, and its own
+  libraries they refer to, name, override or implement, with that message (`ModOldApi`): `mod <id>: uses <member>, which is old and may be
+  removed. <message>`. It reads metadata only: nothing runs during play, and a session without code mods reads nothing. It does not see a
+  constant (the compiler copies its value into the mod) or a name given as text, to reflection or Harmony.
+- **Listed.** The table below names it, with what to use instead and its date.
+- **Removal.** Nothing goes before its date, or while a known published mod uses it. A redirect that costs nothing may stay.
+
+A redirect that cannot reproduce the old behaviour exactly is a breaking change: say so in the pull request and the changelog. A Harmony patch on
+a method the game stops calling does nothing and reports no error, so search known published mods for patches before moving logic out of a method,
+and name the move in the changelog.
+
+| Old | Use instead | May go |
+|---|---|---|
+| `BodyPartTemplate.PanelOrder` | `BodyPartTemplate.PartOrder` | no date |
+| `CharacterCold.BedCommitUntil` | `ImplicitCommitUntil` with `Running` | no date |
+| `InventoryCommands.SiteGridRefusal` | `SlotRefusal` with the receiving section | no date |
+| `PlayerSeat.HighlightRadius` | `HighlightReach` | no date |
+
 ## Platforms
 
 - Managed DLLs run unchanged on the Windows, Linux and macOS builds.
