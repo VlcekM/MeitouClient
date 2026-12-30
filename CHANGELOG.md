@@ -5,6 +5,12 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.59.1
+
+### Interface
+
+- Fixed Hub contributions, Titles, the character import dialog, and the join queue ignoring mouse, scroll, and keyboard input in the native Meitou UI.
+
 ## v0.59.0
 
 ### Clans progression and Hub

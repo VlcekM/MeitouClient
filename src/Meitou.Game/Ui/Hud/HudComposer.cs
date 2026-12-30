@@ -815,12 +815,7 @@ internal sealed class HudComposer : IDisposable
         _lastPlayer = player;
         bool messageOpen = player.FaithfulScreens.IsOpen("message");
         bool queueOpen = player.MultiplayerDialog.Joins?.QueueState is not null;
-        bool hasDialog = player.UiVisible
-            && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
-                || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
-                || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
-                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || queueOpen || player.HostMenu.IsOpen
-                || player.Players.IsOpen || player.TitlesWindow.IsOpen || player.HubWindow.IsOpen || player.Motd.IsOpen || player.Warning.IsOpen || player.RulesPrompt.IsOpen || messageOpen);
+        bool hasDialog = player.UiVisible && player.NativeFrontendDialogActive;
         _frontendDialogActive = hasDialog;
 
         _canvas.Tokens = ThemeTokens;
