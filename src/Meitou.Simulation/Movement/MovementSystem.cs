@@ -1638,25 +1638,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static int Join(IWalkability walk, Vector3 at, Vector3 start, Vector3[] path)
     {
         var here = new Vector2(at.X, at.Z);
-        var a = new Vector2(start.X, start.Z);
-        float moved = Vector2.Distance(a, here);
-        float reach = moved + JoinSlack, along = 0, best = JoinSlack;
-        int join = 0;
-
-        for (int k = 0; k < path.Length && along <= reach; k++)
-        {
-            var b = new Vector2(path[k].X, path[k].Z);
-            float gap = SegmentDistance(here, a, b);
-
-            if (gap < best)
-            {
-                best = gap;
-                join = k;
-            }
-
-            along += Vector2.Distance(a, b);
-            a = b;
-        }
+        float moved = Vector2.Distance(new Vector2(start.X, start.Z), here);
+        float reach = moved + JoinSlack;
+        int join = NearestLeg(here, start, path, reach, JoinSlack);
 
         if (join > 0 && CanCut(walk, at, path[join])) return join;
         if (moved <= JoinSlack) return 0;
@@ -1671,29 +1655,33 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static int JoinMoved(IWalkability walk, Vector3 at, Vector2 here, Vector3 start, Vector3[] path, float reach)
     {
-        var a = new Vector2(start.X, start.Z);
-        float along = 0, best = MathF.Min(reach, MaxMovedGap);
-        int join = 0;
-
-        for (int k = 0; k < path.Length && along <= reach; k++)
-        {
-            var b = new Vector2(path[k].X, path[k].Z);
-            float gap = SegmentDistance(here, a, b);
-
-            if (gap < best)
-            {
-                best = gap;
-                join = k;
-            }
-
-            along += Vector2.Distance(a, b);
-            a = b;
-        }
-
+        int join = NearestLeg(here, start, path, reach, MathF.Min(reach, MaxMovedGap));
         if (join <= 0) return 0;
 
         float dist = Vector2.Distance(here, new Vector2(path[join].X, path[join].Z));
         return CanCut(walk, at, path[join], MathF.Min(dist, MaxMovedCut)) ? join : 0;
+    }
+
+    /// <summary>
+    /// The end of the leg of <paramref name="path"/> (from <paramref name="start"/>) nearest <paramref name="here"/>, among the legs that begin within
+    /// <paramref name="reach"/> along it and lie nearer than <paramref name="gap"/>; 0 when none does.
+    /// </summary>
+    static int NearestLeg(Vector2 here, Vector3 start, Vector3[] path, float reach, float gap)
+    {
+        var a = new Vector2(start.X, start.Z);
+        float along = 0, best = gap;
+        int leg = 0;
+
+        for (int k = 0; k < path.Length && along <= reach; k++)
+        {
+            var b = new Vector2(path[k].X, path[k].Z);
+            float distance = SegmentDistance(here, a, b);
+            if (distance < best) (best, leg) = (distance, k);
+            along += Vector2.Distance(a, b);
+            a = b;
+        }
+
+        return leg;
     }
 
     /// <summary>

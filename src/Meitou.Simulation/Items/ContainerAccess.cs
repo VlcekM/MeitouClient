@@ -67,7 +67,7 @@ public static class ContainerAccess
         // A locked container not the player's, an unowned one too, is picked (76) with Alt (the original's FUN_1407fc6e0 tests only the player's
         // ownership, FUN_140546dd0); the rest is 26 Loot (the original's container order), or a 29 walk to it.
         var row = locked && !own && order.Alt ? Meitou.Data.Gameplay.Ai.TaskType.PickLock : Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
-        int best = Nearest(world, order, row, fixture.Position);
+        int best = PlayerOrders.NearestTaker(world, order, order.Characters, row, fixture.Position, NoInventory);
         if (best < 0) return;
         InventoryPause.Told(world, best);
         var walker = world.Characters.Cold(best)!;
@@ -111,33 +111,11 @@ public static class ContainerAccess
         }
 
         var row = Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
-        int best = Nearest(world, order, row, site.Position);
+        int best = PlayerOrders.NearestTaker(world, order, order.Characters, row, site.Position, NoInventory);
         if (best < 0) return;
 
         InventoryPause.Told(world, best);
         PlayerOrders.Give(world, best, new OrderEntry(row, owner) { Site = site.Id, Point = site.Position, Seat = seat.Id }, order.Queued);
-    }
-
-    /// <summary>
-    /// Of the order's characters (the selection when it names none) who may take row <paramref name="row"/> (awake, with an inventory, free, not
-    /// carried), the one nearest <paramref name="at"/> on the X/Z plane; -1 for none.
-    /// </summary>
-    static int Nearest(World world, Items.OpenContainerOrder order, Meitou.Data.Gameplay.Ai.TaskType row, Vector3 at)
-    {
-        var table = world.Characters;
-        int best = -1;
-        float bestDistance = float.MaxValue;
-        foreach (var id in world.Ordered(order, order.Characters))
-        {
-            if (!table.TryResolveNext(id, out int s)
-                    || table.Cold(s) is not { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } c
-                            || !c.CarriedBy.IsNone
-                || !TaskStart.Eligible(world, c, row)) continue;
-            float d = Vector2.Distance(Flat(table.Next[s].Position), Flat(at));
-            if (d < bestDistance) (best, bestDistance) = (s, d);
-        }
-
-        return best;
     }
 
     /// <summary>
@@ -485,6 +463,11 @@ public static class ContainerAccess
         world.PostAbout(world.Characters.Cold(slot), "Out of trading range.");
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> has no inventory to take things into, so it is not sent to a container.
+    /// </summary>
+    static bool NoInventory(CharacterCold c) => c.Inventory is null;
 
     /// <summary>
     /// A point on the ground plane (X, Z).
