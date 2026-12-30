@@ -1791,7 +1791,8 @@ offer is no longer open (the menu, price or order changed since it was shown, th
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu
 that an earlier click just replaced trades the same offer at the same terms in the new menu, so quick clicks each trade or get the same
 refusal (`Exchange.Panel.Finds`, #3660).
-The counter holds stock and deliveries. The faction treasury pays and receives cats.
+The counter holds stock and deliveries. The faction treasury pays and receives cats. A bag can be priced, sold and ordered like other goods while it is
+empty, as in a trader's window (`Counter.Goods`); one with something inside is not listed.
 The counter's Trade switch, Sell to townsfolk setting, sale prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
 [house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
