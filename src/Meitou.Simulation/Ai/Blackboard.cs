@@ -809,6 +809,21 @@ public sealed class Blackboard
     }
 
     /// <summary>
+    /// Whether any package on any slot's list (<see cref="_slots"/>, running or not) matches <paramref name="match"/>; a non-allocating pass
+    /// where <paramref name="state"/> carries the caller's values so a static lambda can answer.
+    /// </summary>
+    internal bool AnySlottedPackage<TState>(TState state, Func<TState, AiPackage, bool> match)
+    {
+        foreach (var (_, list) in _slots)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (match(state, list[i])) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Starts a package in <paramref name="slot"/> (-1: a contract): ends the one it replaces, loads its roles, bumps the version, resets the home,
     /// bar table, mission town, destination and refugee state, then tells the rules it started.
     /// </summary>
