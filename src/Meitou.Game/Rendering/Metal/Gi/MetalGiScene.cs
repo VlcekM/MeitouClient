@@ -335,12 +335,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
         if (items.Length <= ObjectInstances)
         {
             foreach (ref readonly var item in items)
-                if (!TryAddMetalObject(in item, objects)) break;
+                if (!TryAddMetalObject(in item, eye, objects)) break;
             return;
         }
 
         foreach (int i in _objectSort.Order(items, ObjectPriority))
-            if (!TryAddMetalObject(in items[i], objects)) break;
+            if (!TryAddMetalObject(in items[i], eye, objects)) break;
     }
 
     /// <summary>
@@ -356,11 +356,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// Adds one object instance to the Metal scene while instances and records remain; false when full.
     /// </summary>
-    bool TryAddMetalObject(in RayObject item, WorldObjectRenderer objects)
+    bool TryAddMetalObject(in RayObject item, Vector3 eye, WorldObjectRenderer objects)
     {
         if (_instances.Count >= ObjectInstances) return false;
 
-        var entry = ObjectEntry(item.Instance.Gpu!);
+        var entry = ObjectEntry(item.Instance.Gpu!, objects.RayLevel(item.Instance, eye));
         if (entry is null) return true;
         if (_records.Count + entry.Records.Length > MaxRecords) return false;
 
@@ -413,32 +413,36 @@ internal sealed unsafe class MetalGiScene : IDisposable
     }
 
     /// <summary>
-    /// The mesh's bottom level, built now when the frame's budget allows (null: not yet, or nothing to trace).
+    /// The mesh's bottom level at <paramref name="requestedLevel"/>, built now when the frame's budget allows (falling back to an already-built base
+    /// entry if over budget; null when not yet built or nothing to trace).
     /// </summary>
-    MetalBottomLevel? ObjectEntry(GpuObjectMesh gpu)
+    MetalBottomLevel? ObjectEntry(GpuObjectMesh gpu, int requestedLevel)
     {
+        var source = GiScene.ObjectSource(gpu, requestedLevel, out int sourceLevel);
+        object key = source.RayKey(sourceLevel);
+
         // As in the Vulkan gather, the streamer only replaces buffers between updates.
-        _meshes.TryGetValue(gpu, out var entry);
+        _meshes.TryGetValue(key, out var entry);
         if (entry is not null && entry.LastUsed == _frame) return entry;
 
-        var source = GiScene.ObjectSource(gpu, out int sourceLevel);
         if (entry is not null)
         {
             if (GiScene.BuiltFrom(entry.Sources, source)) return entry;
 
-            Drop(gpu, entry);
+            Drop(key, entry);
         }
 
         int meshBudget = _frame <= 2 ? MaxBuildsPerFrame : LiveBuildsPerFrame;
-        if (_builds.Count >= meshBudget) return null;
+        if (_builds.Count >= meshBudget)
+            return _meshes.TryGetValue(gpu, out var fallback) && GiScene.BuiltFrom(fallback.Sources, gpu) ? fallback : null;
 
-        return BuildObject(gpu, source, sourceLevel);
+        return BuildObject(gpu, key, source, sourceLevel);
     }
 
     /// <summary>
-    /// A mesh's bottom level from <paramref name="source"/>'s parts at <paramref name="level"/>, a record per part.
+    /// A mesh's bottom level from <paramref name="source"/>'s parts at <paramref name="level"/>, kept under <paramref name="key"/>, a record per part.
     /// </summary>
-    MetalBottomLevel? BuildObject(GpuObjectMesh gpu, GpuObjectMesh source, int level)
+    MetalBottomLevel? BuildObject(GpuObjectMesh gpu, object key, GpuObjectMesh source, int level)
     {
         var geometries = new List<MTLAccelerationStructureTriangleGeometryDescriptor>();
         var records = new List<GeometryRecord>();
@@ -470,10 +474,10 @@ internal sealed unsafe class MetalGiScene : IDisposable
         if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining)
         {
             foreach (var g in geometries) g.Dispose();
-            return null;
+            return _meshes.TryGetValue(gpu, out var costFallback) && GiScene.BuiltFrom(costFallback.Sources, gpu) ? costFallback : null;
         }
         var sources = source.Parts.Select(p => (object)p.Vertices).Prepend(source).ToArray();
-        var built = Keep(gpu, "metal gi object", geometries, records, parts, resident, sources);
+        var built = Keep(key, "metal gi object", geometries, records, parts, resident, sources);
         if (built is not null)
         {
             _blasBuiltAny = true;

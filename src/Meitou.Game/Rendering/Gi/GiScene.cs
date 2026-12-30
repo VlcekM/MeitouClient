@@ -835,7 +835,7 @@ internal sealed unsafe class GiScene : IDisposable
         else SunChanges.ClearFoliage();
         GiDiagnostics.Lap(ref lap, GiDiag.CpuFoliage);
         BeginStep("gi scene, far objects");
-        if (objects is not null) AddFarObjects(objects);
+        if (objects is not null) AddFarObjects(eye, objects);
         SunChanges.Finish();
         GiDiagnostics.Lap(ref lap, GiDiag.CpuFarObjects);
         BeginStep("gi scene, blas queries");
@@ -1003,7 +1003,7 @@ internal sealed unsafe class GiScene : IDisposable
                 continue;
             }
 
-            if (!TryAddObject(in item, objects, MaxInstances)) break;
+            if (!TryAddObject(in item, eye, objects, MaxInstances)) break;
         }
     }
 
@@ -1280,25 +1280,25 @@ internal sealed unsafe class GiScene : IDisposable
     /// The objects past <see cref="ProbeRange"/> (<see cref="_farObjects"/>), sorted by angular size (largest/nearest on screen first) while room
     /// is left for the grass and the characters.
     /// </summary>
-    void AddFarObjects(WorldObjectRenderer objects)
+    void AddFarObjects(Vector3 eye, WorldObjectRenderer objects)
     {
         int room = MaxInstances - DynamicReserve;
         if (_instances.Count >= room) return;
 
         var items = CollectionsMarshal.AsSpan(_farObjects);
         foreach (int i in _objectSort.Order(items, static item => item.Priority))
-            if (!TryAddObject(in items[i], objects, room)) break;
+            if (!TryAddObject(in items[i], eye, objects, room)) break;
     }
 
     /// <summary>
     /// The object into the scene when it has a structure (built now within the frame's budget) and the instances stay under
     /// <paramref name="limit"/>; false when full.
     /// </summary>
-    bool TryAddObject(in RayObject item, WorldObjectRenderer objects, int limit)
+    bool TryAddObject(in RayObject item, Vector3 eye, WorldObjectRenderer objects, int limit)
     {
         if (_instances.Count >= limit) return false;
 
-        var entry = EntryFor(item.Instance.Gpu!);
+        var entry = EntryFor(item.Instance.Gpu!, objects.RayLevel(item.Instance, eye));
         if (entry is null) return true;
         if (_records.Count + entry.Records.Length > MaxRecords) return false;
 
@@ -1692,33 +1692,40 @@ internal sealed unsafe class GiScene : IDisposable
     int MeshBuildBudget => _frame <= 2 ? MaxBuildsPerFrame : Math.Min(MaxBuildsPerFrame, 4);
 
     /// <summary>
-    /// The mesh's structure, built now when there is budget left this frame (null: not yet, or nothing to trace).
+    /// The mesh's structure at <paramref name="requestedLevel"/>, built now when there is budget left this frame (falling back to an already-built
+    /// base entry if over budget so crossing an LOD boundary never drops the caster for a frame; null when not yet built or nothing to trace).
     /// </summary>
-    MeshEntry? EntryFor(GpuObjectMesh gpu)
+    MeshEntry? EntryFor(GpuObjectMesh gpu, int requestedLevel)
     {
-        // The streamer cannot replace a buffer within a gather. Check a mesh once, even when it supplies thousands of instances.
-        _meshes.TryGetValue(gpu, out var entry);
-        if (entry is not null && entry.LastUsed == _frame) return entry;
-        if (entry is null && BuiltThisFrame >= MeshBuildBudget) return null;
+        var source = ObjectSource(gpu, requestedLevel, out int sourceLevel);
+        object key = source.RayKey(sourceLevel);
 
-        var source = ObjectSource(gpu, out int sourceLevel);
+        // The streamer cannot replace a buffer within a gather. Check a mesh once, even when it supplies thousands of instances.
+        _meshes.TryGetValue(key, out var entry);
+        if (entry is not null && entry.LastUsed == _frame) return entry;
+        if (entry is null && BuiltThisFrame >= MeshBuildBudget)
+            return _meshes.TryGetValue(gpu, out var fallback) && BuiltFrom(fallback.Sources, gpu) ? fallback : null;
+
         if (entry is not null)
         {
             if (BuiltFrom(entry.Sources, source)) return entry;
 
-            Drop(gpu, entry);
-            if (BuiltThisFrame >= MeshBuildBudget) return null;
+            Drop(key, entry);
+            if (BuiltThisFrame >= MeshBuildBudget)
+                return _meshes.TryGetValue(gpu, out var dropFallback) && BuiltFrom(dropFallback.Sources, gpu) ? dropFallback : null;
         }
 
-        return BuildObject(gpu, source, sourceLevel);
+        return BuildObject(gpu, key, source, sourceLevel);
     }
 
     /// <summary>
-    /// The finest level the mesh holds, using the manual mesh when one stands in at that level. Both tracing backends use the same source.
+    /// The mesh's source and part level for <paramref name="requestedLevel"/> (clamped to <see cref="GpuObjectMesh.MinLevel"/>), using the manual
+    /// mesh when one stands in at that level. Both tracing backends use the same source.
     /// </summary>
-    internal static GpuObjectMesh ObjectSource(GpuObjectMesh gpu, out int sourceLevel)
+    internal static GpuObjectMesh ObjectSource(GpuObjectMesh gpu, int requestedLevel, out int sourceLevel)
     {
-        int level = Math.Clamp(gpu.MinLevel, 0, Math.Max(gpu.LevelCount - 1, 0));
+        int maxLevel = Math.Max(gpu.LevelCount - 1, 0);
+        int level = Math.Clamp(Math.Max(requestedLevel, gpu.MinLevel), 0, maxLevel);
         var source = gpu.Manual.Length > level && gpu.Manual[level] is { } manual ? manual : gpu;
         sourceLevel = ReferenceEquals(source, gpu) ? level : 0;
 
@@ -1728,7 +1735,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// Builds the object's bottom level from its resident triangles if the frame has the budget for them.
     /// </summary>
-    MeshEntry? BuildObject(GpuObjectMesh gpu, GpuObjectMesh source, int sourceLevel)
+    MeshEntry? BuildObject(GpuObjectMesh gpu, object key, GpuObjectMesh source, int sourceLevel)
     {
         var sources = source.Parts.Select(p => (object)p.Vertices).Prepend(source).ToArray();
         var geometries = new List<TriangleGeometry>();
@@ -1751,8 +1758,9 @@ internal sealed unsafe class GiScene : IDisposable
             partOf.Add(p);
         }
         int cost = triangles * 2 + geometries.Count * 2_500;
-        if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining) return null;
-        var built = Build(gpu, sources, geometries, recs, partOf, "gi object", isFoliage: false);
+        if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining)
+            return _meshes.TryGetValue(gpu, out var costFallback) && BuiltFrom(costFallback.Sources, gpu) ? costFallback : null;
+        var built = Build(key, sources, geometries, recs, partOf, "gi object", isFoliage: false);
         if (built is not null)
         {
             _blasBuiltAny = true;

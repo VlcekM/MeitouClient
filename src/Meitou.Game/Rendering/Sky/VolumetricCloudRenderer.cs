@@ -223,6 +223,7 @@ public sealed class VolumetricCloudRenderer : IDisposable
     {
         _main.Frame = _mirror.Frame = -10;
         MainMotion = null;
+        MainVolume = null;
     }
 
     /// <summary>
@@ -232,6 +233,7 @@ public sealed class VolumetricCloudRenderer : IDisposable
     {
         _main.Frame = -10;
         MainMotion = null;
+        MainVolume = null;
     }
 
     /// <summary>
@@ -240,6 +242,12 @@ public sealed class VolumetricCloudRenderer : IDisposable
     /// world units and the frame they were made in; null when the main view's history restarted.
     /// </summary>
     public CloudMotion? MainMotion { get; private set; }
+
+    /// <summary>
+    /// The main view's resolved clouds for compositing in front of distant opaque geometry that pierces or rises above the cloud slab (e.g. the
+    /// Ashlands space elevator); null when the main view did not march this frame.
+    /// </summary>
+    public CloudVolume? MainVolume { get; private set; }
 
     /// <summary>
     /// Before opening the scene host. The reflection has its own size, eye and history. <paramref name="fogSkip"/>: texels whose sky the placed fog
@@ -255,6 +263,7 @@ public sealed class VolumetricCloudRenderer : IDisposable
         if (!reflection)
         {
             MainMotion = null;
+            MainVolume = null;
             if (_mirror.Current is not null && Environment.TickCount64 - _mirrorLastUsedMs > MirrorIdleReleaseMs)
             {
                 _mirror.Dispose();
@@ -302,8 +311,13 @@ public sealed class VolumetricCloudRenderer : IDisposable
         _resolve.Set(_resolve.Uniform("uHistoryWeight"), valid ? 0.85f : 0);
         Draw(_resolve, _resolveSegment, h.B!);
         (h.A, h.B) = (h.B, h.A);
-        if (!reflection && valid)
-            MainMotion = new CloudMotion(Sample(h.A!), Sample(h.Distance!), windDelta * VolumetricClouds.PatternPeriod, _gpu.Frame.Number);
+        if (!reflection)
+        {
+            var resolved = Sample(h.A!);
+            MainVolume = new CloudVolume(resolved, Bottom, Bottom + VolumetricClouds.Thickness, coverage, _gpu.Frame.Number);
+            if (valid)
+                MainMotion = new CloudMotion(resolved, Sample(h.Distance!), windDelta * VolumetricClouds.PatternPeriod, _gpu.Frame.Number);
+        }
         (h.Previous, h.Eye, h.Key, h.Light, h.Ambient, h.Forward, h.Wind, h.Coverage, h.Bottom, h.Frame) =
             (viewProjection, eye, key, light, ambient, forward, wind, coverage, Bottom, _gpu.Frame.Number);
         timer.End();
@@ -375,3 +389,9 @@ public sealed class VolumetricCloudRenderer : IDisposable
 /// One frame's volumetric clouds for the motion vectors (<see cref="VolumetricCloudRenderer.MainMotion"/>).
 /// </summary>
 public readonly record struct CloudMotion(SampledTexture Clouds, SampledTexture Distance, Vector2 Wind, long Frame);
+
+/// <summary>
+/// One frame's volumetric clouds for compositing over distant opaque geometry that pierces or rises above the cloud slab
+/// (<see cref="VolumetricCloudRenderer.MainVolume"/>).
+/// </summary>
+public readonly record struct CloudVolume(SampledTexture Image, float Bottom, float Top, float Coverage, long Frame);

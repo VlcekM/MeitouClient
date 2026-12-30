@@ -164,6 +164,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _linearLight?.Dispose();
         _groundSidePass?.Dispose();
         _aoApplyPass?.P.Dispose();
+        _cloudCompositePass?.P.Dispose();
     }
 
     #endregion
@@ -216,6 +217,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The fog volumes pass.
     /// </summary>
     readonly FogPass _fogPass;
+    /// <summary>
+    /// The volumetric clouds over distant opaque geometry pass (<see cref="RunCloudComposite"/>), made on first use.
+    /// </summary>
+    CloudCompositePass? _cloudCompositePass;
     /// <summary>
     /// The GI resolve passes, each made the first time the GI resolve runs with it, by gihybrid's parts: bit 0 relocated probes, bit 1 the radiance
     /// cache.
@@ -576,6 +581,30 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The contact shadows' pass (made at its first use).
     /// </summary>
     ContactPass? _contactPass;
+
+    /// <summary>
+    /// Volumetric clouds composited over distant opaque geometry that pierces or rises above the cloud slab (<see cref="PostProcessShaders.CloudComposite"/>).
+    /// </summary>
+    sealed class CloudCompositePass : FullscreenProgram
+    {
+        /// <summary>
+        /// The program's samplers <c>uNearDepth</c>, <c>uClouds</c>.
+        /// </summary>
+        public readonly SamplerSlot NearDepth, Clouds;
+        /// <summary>
+        /// The program's uniforms <c>uNearPlanes</c>, <c>uTan</c>, <c>uRight</c>, <c>uUp</c>, <c>uBack</c>, <c>uEye</c>, <c>uCloudSlab</c>.
+        /// </summary>
+        public readonly UniformHandle NearPlanes, Tan, Right, Up, Back, Eye, CloudSlab;
+        /// <summary>
+        /// Compiles the program and resolves its handles.
+        /// </summary>
+        public CloudCompositePass(GpuContext gpu) : base(gpu, PostProcessShaders.CloudComposite, "post cloud composite")
+        {
+            (NearDepth, Clouds) = (P.Sampler("uNearDepth"), P.Sampler("uClouds"));
+            (NearPlanes, Tan, Right, Up, Back, Eye, CloudSlab) = (P.Uniform("uNearPlanes"), P.Uniform("uTan"),
+                P.Uniform("uRight"), P.Uniform("uUp"), P.Uniform("uBack"), P.Uniform("uEye"), P.Uniform("uCloudSlab"));
+        }
+    }
 
     /// <summary>
     /// The placed fog volumes in one full-screen pass over the scene (<see cref="PostProcessShaders.FogVolumes"/>).
@@ -2516,6 +2545,32 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     internal static readonly DrawState FogState = PassState with { Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.SrcAlpha),
         ColourMask = DrawState.Rgb };
+
+    /// <summary>
+    /// Composites this frame's volumetric clouds in front of distant opaque geometry that pierces or rises above the cloud slab (such as the Ashlands
+    /// space elevator), before the light shafts and placed fog volumes.
+    /// </summary>
+    public void RunCloudComposite(CloudVolume? clouds)
+    {
+        if (clouds is not { } c || c.Image.IsNull || _sceneColour is null || !_haveScene) return;
+
+        var p = _cloudCompositePass ??= new CloudCompositePass(Gpu);
+        Bind(p.P, p.NearDepth, _sceneDepth);
+        p.P.Bind(p.Clouds, c.Image);
+        p.P.Set(p.NearPlanes, _planes.X, _planes.Y);
+        float tanY = MathF.Tan(_fovNow * 0.5f);
+        p.P.Set(p.Tan, ViewWindow.Tan(tanY * _aspectNow, tanY));
+        var r = _viewRotation;
+        p.P.Set(p.Right, r.M11, r.M21, r.M31);
+        p.P.Set(p.Up, r.M12, r.M22, r.M32);
+        p.P.Set(p.Back, ViewWindow.BackFor(r, _fovNow, _aspectNow));
+        p.P.Set(p.Eye, _eyeNow);
+        p.P.Set(p.CloudSlab, c.Bottom, c.Top, c.Coverage, 0f);
+        p.P.ApplyGlobals();
+        Draw(p.P, _sceneColour.Attachment, _sceneColour.Format, _width, _height, _width, _height, FogState);
+        Stamp("clouds");
+        CloseSegment();
+    }
 
     /// <summary>
     /// The placed fog volumes (docs/formats/fogfeatures.md), in one full-screen pass over the finished scene: after the opaque geometry, the water

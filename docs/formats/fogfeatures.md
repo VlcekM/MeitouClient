@@ -44,9 +44,7 @@ clamps0..1, hidden at0. Sphere radius grows/fog-distance drops from10r during fa
 distance; colour alpha unchanged. Effects' local-node contains test and inside-camera visibility
 have special cases. Original weather particles are not automatically fogged like opaque geometry.
 
-Meitou ray-clips and blends placed/effect volumes in matching order, with near/far depth and
-world coordinates. Fog hide distances used for culling/shadows must be conservative in all view
-directions and include colour/additive cases. Engine choice: a block is boxed from y-1000 up, so a ray from outside it that
+Meitou ray-clips placed/effect volumes with near/far depth and world coordinates. Single-volume rays keep the exact original formula; when multiple volumes intersect a ray (such as the four overlapping Swamp blocks or Arach's `Hellish Cylinder` + `Hellish small central Block`), `fogVolumesAccumulate` integrates front-to-back across elementary ray intervals without local arrays (combining overlapping rates in quadrature `sqrt(sum(r_i^2))` to match the quadratic ease curve's original visibility distance while staying `>= max(r_i)`, weighting colours by `r_i^2`, and stopping once cumulative optical thickness reaches `1.0`) so hidden geometry beyond an opaque volume cannot punch inverted silhouettes through a thinner overlapping volume or pop when culled or re-sorted. `FogVolumes` packs volumes nearest-boundary first (`OutsideDistance`, densest first when containing the eye, using beam midpoints for `SortCentre`), keeping fog hide distances conservative for culling and shadows. Engine choice: a block is boxed from y-1000 up, so a ray from outside it that
 meets it only below that (through cut-away ground) misses it. Effect ground movement, exact inside-beam behaviour
 and uncertain visibility flags remain scoped in source evidence/unknowns.
 

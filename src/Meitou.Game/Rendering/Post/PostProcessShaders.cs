@@ -412,6 +412,66 @@ static class PostProcessShaders
         """;
 
     /// <summary>
+    /// Composites the volumetric cloud layer (<see cref="VolumetricCloudRenderer.MainVolume"/>) in front of distant opaque geometry that pierces or
+    /// rises above the cloud slab (such as the Ashlands space elevator, whose mesh reaches Y 81 640 above the 12 000..19 000 slab). Sky pixels
+    /// already composited the clouds in <see cref="SkyRenderer"/> and are discarded; geometry in front of the slab's entry plane is discarded;
+    /// geometry inside or beyond the slab blends the in-front optical fraction with the same horizon and atmospheric fog transform as the sky pass so
+    /// there is no seam against adjacent sky clouds. Output is <c>(premultiplied cloud colour, transmittance)</c> for <see cref="PostProcess.FogState"/>.
+    /// </summary>
+    public static readonly string CloudComposite = "#version 330 core\n" + AtmosphereShaders.Functions + DepthConvention.Glsl + """
+
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uNearDepth;
+        uniform sampler2D uClouds;
+        uniform vec2 uNearPlanes;               // near, far of the scene depth
+        uniform vec2 uTan;                      // tan(fov/2) * aspect, tan(fov/2)
+        uniform vec3 uRight, uUp, uBack;        // the camera's axes in the world
+        uniform vec3 uEye;
+        uniform vec4 uCloudSlab;                // x base, y top, z coverage, w 1 to flip cloud uv.y (Metal top-down post targets)
+
+        void main()
+        {
+            float d = textureLod(uNearDepth, vUv, 0.0).r;
+            if (depthIsSky(d)) discard;
+
+            vec2 cloudUv = vec2(vUv.x, uCloudSlab.w > 0.5 ? 1.0 - vUv.y : vUv.y);
+            vec4 cloud = textureLod(uClouds, cloudUv, 0.0);
+            if (cloud.a <= 0.001) discard;
+
+            vec2 ndc = vUv * 2.0 - 1.0;
+            vec3 perZ = uRight * ndc.x * uTan.x + uUp * ndc.y * uTan.y - uBack;
+            float len = length(perZ);
+            vec3 dir = perZ / len;
+            float sceneDist = depthViewZ(d, uNearPlanes) * len;
+
+            float tEnter, tExit;
+            if (abs(dir.y) < 1e-6)
+            {
+                if (uEye.y <= uCloudSlab.x || uEye.y >= uCloudSlab.y) discard;
+                tEnter = 0.0;
+                tExit = 500000.0;
+            }
+            else
+            {
+                vec2 hits = (uCloudSlab.xy - uEye.y) / dir.y;
+                tEnter = max(min(hits.x, hits.y), 0.0);
+                tExit = min(max(hits.x, hits.y), 500000.0);
+                if (tExit <= tEnter) discard;
+            }
+            if (sceneDist <= tEnter) discard;
+
+            float f = sceneDist >= tExit ? 1.0 : clamp((sceneDist - tEnter) / max(tExit - tEnter, 1.0), 0.0, 1.0);
+            float aFront = f >= 1.0 ? cloud.a : 1.0 - pow(max(1.0 - cloud.a, 1e-4), f);
+            if (aFront <= 0.001) discard;
+
+            vec3 cloudRgb = cloud.rgb / max(cloud.a, 1e-5);
+            cloudRgb = atmoSkyVolume(atmoCloudHorizon(cloudRgb, dir, uCloudSlab.z), dir);
+            fragColour = vec4(cloudRgb * aFront, 1.0 - aFront);
+        }
+        """;
+
+    /// <summary>
     /// The placed fog volumes (docs/formats/fogfeatures.md), one pass over the whole scene instead of a term in every world shader. The pixel's
     /// world offset is rebuilt from the scene depth as SSAO does (none: the sky, at the far clip D). The water plane does not count: the game's
     /// volumes read the G-buffer, which holds no water (drawn after it, queue 81), so over water they run to the ground under it, and to D where

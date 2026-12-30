@@ -48,6 +48,12 @@ public sealed class SkyClouds : IDisposable
     public CloudMotion? CloudMotion => _volume?.MainMotion is { } m && m.Frame == _gpu.Frame.Number ? m : null;
 
     /// <summary>
+    /// This frame's main-view volumetric clouds for compositing in front of distant opaque geometry that reaches into or above the cloud slab, or
+    /// null (no volume, or not marched this frame).
+    /// </summary>
+    public CloudVolume? CloudVolume => _volume?.MainVolume is { } v && v.Frame == _gpu.Frame.Number ? v : null;
+
+    /// <summary>
     /// The host's loading warm-up: the volume and its shadow map are drawn whatever the weather and the hour (a clear sky draws them empty), so that
     /// their pipelines are made under the loading cover and not when the first clouds come (seconds with a cold driver cache; docs/bench.md "Play
     /// benchmark").

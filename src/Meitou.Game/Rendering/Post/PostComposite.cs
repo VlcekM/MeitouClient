@@ -46,6 +46,11 @@ sealed class PostComposite : IDisposable
     LegacyProgram? _letterboxProgram;
 
     /// <summary>
+    /// The volumetric clouds over distant opaque geometry pass (<see cref="RunCloudComposite"/>), made on first use.
+    /// </summary>
+    CloudCompositePass? _cloudCompositeP;
+
+    /// <summary>
     /// The composite, luminance and adaptation programs.
     /// </summary>
     readonly LegacyProgram _composite, _luminance, _adapt;
@@ -645,6 +650,36 @@ sealed class PostComposite : IDisposable
     #endregion
 
     #region Light shafts, fog and SSAO
+
+    /// <summary>
+    /// Composites this frame's volumetric clouds in front of distant opaque geometry that pierces or rises above the cloud slab (e.g. the Ashlands
+    /// space elevator), before the light shafts and placed fog volumes.
+    /// </summary>
+    public void RunCloudComposite(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, CloudVolume clouds)
+    {
+        if (clouds.Image.IsNull) return;
+
+        var p = _cloudCompositeP ??= new CloudCompositePass(_ctx, _vertex);
+        BindOrDummy(p.P, p.NearDepth, depth, _pointSampler);
+        p.P.Bind(p.Clouds, clouds.Image);
+        p.P.Set(p.NearPlanes, i.Near, i.Far);
+        float tanY = MathF.Tan(i.FieldOfView * 0.5f);
+        var r = i.View with { M41 = 0, M42 = 0, M43 = 0 };
+        p.P.Set(p.Tan, ViewWindow.Tan(tanY * i.Aspect, tanY));
+        p.P.Set(p.Right, r.M11, r.M21, r.M31);
+        p.P.Set(p.Up, UpAxis(r));
+        p.P.Set(p.Back, ViewWindow.BackFor(r, i.FieldOfView, i.Aspect));
+        p.P.Set(p.Eye, i.Eye);
+        p.P.Set(p.CloudSlab, clouds.Bottom, clouds.Top, clouds.Coverage, _flipY ? 1f : 0f);
+        p.P.ApplyGlobals();
+
+        var state = DrawState.For(new AttachmentFormats(scene.Desc.Format, InternalFormat.None), false) with
+        {
+            Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.SrcAlpha),
+            ColourMask = DrawState.Rgb,
+        };
+        Fullscreen(cmd, p.P, scene, scene.Desc.Width, scene.Desc.Height, state, LoadOp.Load);
+    }
 
     /// <summary>
     /// The Meitou light shafts (docs/render-shafts.md): the shadow samples in a froxel grid, their sums front to back and
@@ -1310,6 +1345,7 @@ sealed class PostComposite : IDisposable
     {
         _modPasses?.Dispose();
         _letterboxProgram?.Dispose();
+        _cloudCompositeP?.P.Dispose();
         _luminanceTarget?.Dispose();
         _adaptA?.Dispose();
         _adaptB?.Dispose();
@@ -1390,6 +1426,30 @@ sealed class PostComposite : IDisposable
                 P.Uniform("uRadius"), P.Uniform("uStrength"), P.Uniform("uFadeStart"), P.Uniform("uFadeEnd"));
             (Right, Up, Back, Eye) = (P.Uniform("uRight"), P.Uniform("uUp"), P.Uniform("uBack"), P.Uniform("uSsaoEye"));
             (Contact, Taps) = (P.Uniform("uContact"), P.Uniform("uSsaoTaps"));
+        }
+    }
+
+    /// <summary>
+    /// Volumetric clouds composited over distant opaque geometry (<see cref="PostProcessShaders.CloudComposite"/>).
+    /// </summary>
+    sealed class CloudCompositePass : Pass
+    {
+        /// <summary>
+        /// The program's samplers <c>uNearDepth</c>, <c>uClouds</c>.
+        /// </summary>
+        public readonly SamplerSlot NearDepth, Clouds;
+        /// <summary>
+        /// The program's uniforms <c>uNearPlanes</c>, <c>uTan</c>, <c>uRight</c>, <c>uUp</c>, <c>uBack</c>, <c>uEye</c>, <c>uCloudSlab</c>.
+        /// </summary>
+        public readonly UniformHandle NearPlanes, Tan, Right, Up, Back, Eye, CloudSlab;
+        /// <summary>
+        /// Compiles the program and resolves its handles.
+        /// </summary>
+        public CloudCompositePass(IGpuContext ctx, string vertex) : base(ctx, vertex, PostProcessShaders.CloudComposite, "post cloud composite")
+        {
+            (NearDepth, Clouds) = (P.Sampler("uNearDepth"), P.Sampler("uClouds"));
+            (NearPlanes, Tan, Right, Up, Back, Eye, CloudSlab) = (P.Uniform("uNearPlanes"), P.Uniform("uTan"),
+                P.Uniform("uRight"), P.Uniform("uUp"), P.Uniform("uBack"), P.Uniform("uEye"), P.Uniform("uCloudSlab"));
         }
     }
 

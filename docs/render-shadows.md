@@ -234,8 +234,7 @@ fading instance's share into the frame's copy of its records.
 (bolts, dropped items) and birds (no caster in any mode; the mods' moving meshes are world objects and cast, [modding](modding.md#moving-meshes)), particles, objects past the range or their own part distance (`ObjectStreamer.Instance.Limit`, which the frame does not draw either) or drawn only as impostors, foliage past the shadows' range (nearest first within the instance budget; small foliage and characters under 3 pixels across), grass
 past the reach, characters past the 128 nearest. Landmarks keep their map.
 
-**Limits.** Blood on surfaces (`RecordSurfaces`) blends before the sun is added. The objects' traced transforms and level are the GI's: rotors and doors are frozen as the
-GI sees them; an object's texture tile is not read in the alpha test. The penumbra filter works on what the screen shows: a blocker's shadow whose taps fall on another
+**Limits.** Blood on surfaces (`RecordSurfaces`) blends before the sun is added. Objects are traced at each instance's drawn LOD level (`WorldObjectRenderer.RayLevel`, keyed per `(source, level)` in `GiScene` and `MetalGiScene` so manual and generated LODs such as `Bones_Town_Ribs_Lo01.mesh` do not self-shadow against LOD 0); rotors and doors keep their GI transforms, and an object's texture tile is not read in the alpha test. The penumbra filter works on what the screen shows: a blocker's shadow whose taps fall on another
 surface keeps its hard edge there. **Observed** costs: see Measured.
 
 **Observed** (RTX 4090, 1920 x 1080 with DLSS, the median GPU frame time of 36, a still camera, shafts on). Cascades / traced / Off: the Hub at 17:12
