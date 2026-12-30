@@ -68,12 +68,15 @@ static class SteamAppIdFiles
     }
 
     /// <summary>
-    /// Linux: adds the Steam overlay's renderer to the game's preloaded libraries, as Steam does for a game it starts itself.
+    /// Linux: adds the Steam overlay's renderer to the game's preloaded libraries, as Steam does for a game it starts itself. Only while Steam runs:
+    /// with nobody to read it, the renderer's input queue fills up and every mouse movement then waits for room in it (#4441).
     /// </summary>
     static void PreloadOverlay(ProcessStartInfo start)
     {
         start.Environment.TryGetValue(SteamOverlay.PreloadVariable, out string? inherited);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!SteamOverlay.ClientRuns(home)) return;
+
         if (SteamOverlay.AddRenderer(inherited, home) is { } preload) start.Environment[SteamOverlay.PreloadVariable] = preload;
     }
 
