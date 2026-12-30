@@ -5,6 +5,49 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.60.0
+
+### Multiplayer and dedicated servers
+
+- Added `--vendor-stock-mult` (`vendorStockMult`, default `1`, 0.1-10) to scale NPC vendor shop stock amounts.
+- Added an admin-only right-click hold context menu on the world map with Move Here and Teleport (Admin only).
+- Added optional Discord and Ko-fi community link buttons to the server MOTD, placed in the titlebar in Meitou UI (protocol 165).
+- Logged F10 level-editor player building removals to server admin history and log, and noted singleplayer-only editor tools on servers (#4560).
+- Reserved the Hub's full expansion area from tier zero on Clans restoration servers.
+- Respawned Shinobi Thieves bosses and shop service posts under vendor respawn, and recovered town thieves, slavers, warriors, and household slaves (#4486).
+- Kept multiplayer wild patrols closer to their spawn with a soft two-sector preference.
+- Stopped finished attacks from keeping a logged-off player's body in the world (#4513).
+- Shortened large faction name tags to three player names and a count (#4524).
+
+### Gameplay and controls
+
+- Added optional fixes for medics sharing out patients (#4338), Fogmen using prisoner poles across faction nests (#4253), and smart output hauling (#4367).
+- Made player shop counters process exchanges and orders while paused, notice moved goods, offer empty backpacks, and block players still in creation (#4485, #4578).
+- Made squads following another squad's member keep their own formation shape behind it (#4342).
+- Matched combat targeting and path-chase stance with original Kenshi (#4469), and let closing crossbowmen see far ground behind their target (#4533).
+- Fixed workers putting carried inputs into their machine before fetching more (#4436), carrying large finished weapons on their back (#4450), and dropping ground seeds inside machines (#4464).
+- Fixed paused machine totals (#4437), armor storage accepting only armor (#4460), crafted items keeping distinct mod tags in separate stacks (#4454), and shop signs only appearing on completed counters (#4278).
+- Fixed Robotics repairing a character's robotic limbs (#4567), tents blocking acid rain (#4529), slave traders shackling only on their own floor (#4564), and downed animals not being butchered when opening their inventory (#4495).
+- Fixed walkers stuck beside tiny navmesh gaps (#4577) or pushed off stair rims (#4420, #4464), downed characters teleported in debug mode getting up in place (#4475), and sleeping ragdolls freezing on the ground (#4271).
+- Fixed deleted towns blocking building (#4562), usable camp stools, dummies, and turrets (#4535), houseless camps and bar squad counts (#4274), freed prisoners of moved nests (#4554), and surviving members kept on squad regeneration.
+- Fixed bounty guards jailing prisoners home past overlapping outposts, homeless squad dialogue homes (#4456), ended campaigns whose target base is gone, and full-inventory swap drops counting as taken.
+- Fixed key bindings preserved across startup migrations (#4312), keys bound to Select or Command acting as clicks (#4518), and F showing the focused character's floor (#4527).
+
+### Interface, graphics, and performance
+
+- Added an **Outline tint** setting to toggle object fill tinting separately from hover and selection outlines (#4350), and a switch for the distant Ashland Skylink (#4168).
+- Preserved quality-level draw distances when toggling Draw distances or Shadows (#4309).
+- Showed portraits, factions, and stats when selecting prisoners for bail (#4026), and added the Swimming level to Stats & Vitals (#4551).
+- Fixed Faithful UI shop stock, trade access, and job reach buttons (#4504), kept the Hub contributions button under open windows (#4497), and closed the squad's building when returning to the title screen.
+- Fixed crossbows hidden on hips and backs (#4503), turret lamps pointing along the gun (#4561), outlines clipping at screen edges (#4447), and interior ground cutaways round corners.
+- Fixed cloud occlusion, object LOD ray-traced self-shadowing, overlapping fog volumes (#4463), PBR mask AO in lighting hooks (#4385), and map features inheriting foliage materials (#4499).
+- Reduced grass and terrain VRAM usage, restored visible texture detail first (#4478), halved finest light-cache traces, and stopped flickering lamps from resetting indirect light (#4459).
+- Prevented a full disk from crashing the game through its log file.
+
+### Modding
+
+- Logged deprecated game API usage per code mod at load time (#4401).
+
 ## v0.59.2
 
 ### Clans progression and Titles
