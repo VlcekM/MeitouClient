@@ -1090,6 +1090,15 @@ sealed class HeldItems(PopulationData? data)
             return;
         }
 
+        TakeToGround(world, seat, held, at, slot, caught: false);
+    }
+
+    /// <summary>
+    /// The held item leaves another's window for the ground: the theft mark, the death-item flag cleared and a downed body butchered for it, and the
+    /// goods-taken report (one that <paramref name="caught"/> the thief was made with the roll).
+    /// </summary>
+    static void TakeToGround(World world, PlayerSeat seat, HeldItem held, Vector3 at, int slot, bool caught)
+    {
         var item = held.Item;
         bool death = item.Death;
         int units = item.Quantity;
@@ -1098,7 +1107,26 @@ sealed class HeldItems(PopulationData? data)
         Ground(world, item, at, slot);
 
         HeldItemTheft.LeftLoot(world, seat, held, death);
-        HeldItemTheft.ReportTake(world, seat, held, units, caught: false);
+        if (!caught) HeldItemTheft.ReportTake(world, seat, held, units, caught: false);
+    }
+
+    /// <summary>
+    /// The held item falls to the ground because its window has no room left to take it back (something swapped in lies in its place). Out of
+    /// another's window it is a take with <see cref="World.DropFromLoot"/> (Meitou), or a swap would rob a full inventory unseen: rolled, marked and
+    /// reported as <see cref="DropLoot"/>, but it falls even when the thief is caught, for nothing holds it. Off, it just falls, as in the original.
+    /// </summary>
+    static void FallOut(World world, PlayerSeat seat, HeldItem held)
+    {
+        if (DropSpot(world, held) is not var (at, slot)) return;
+
+        if (!world.DropFromLoot || HeldItemTheft.FromPlayerWindow(world, seat, held))
+        {
+            Ground(world, held.Item, at, slot);
+            return;
+        }
+
+        bool caught = HeldItemTheft.Caught(world, seat, held, Crime.CrimeSystem.TakeKind.Drag);
+        TakeToGround(world, seat, held, at, slot, caught);
     }
 
     /// <summary>
@@ -1235,7 +1263,7 @@ sealed class HeldItems(PopulationData? data)
                 || InventoryCommands.ArrangeSection(world, root, "backpack_content", held.From, InventoryArrangeReason.MakeRoom)
                 && root.AddTo("backpack_content", item))
                 return;
-            if (DropSpot(world, held) is var (spot, slot)) Ground(world, item, spot, slot);
+            FallOut(world, seat, held);
             return;
         }
 
@@ -1245,7 +1273,7 @@ sealed class HeldItems(PopulationData? data)
         bool canAdd = !shut || item.Contents is not { Items.Count: > 0 };
         if (canAdd && root.Add(item, shut)) return;
         if (canAdd && MakeRoom(world, root, held.From, shut) && root.Add(item, shut)) return;
-        if (DropSpot(world, held) is var (at, from)) Ground(world, item, at, from);
+        FallOut(world, seat, held);
     }
 
     /// <summary>
