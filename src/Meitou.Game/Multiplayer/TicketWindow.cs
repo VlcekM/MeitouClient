@@ -373,7 +373,7 @@ sealed class TicketWindow(PlayerInterface player)
         float scale = player.UiScale;
         b.Columns[ListName] =
         [
-            new("#", 46 * scale),
+            new("#", 76 * scale),
             new(Loc.Tr("Player"), 108 * scale),
             new(Loc.Tr("Status"), 74 * scale),
             new(Loc.TrIn("admin", "Request"), 120 * scale, MyGuiResizingPolicy.Fill),
