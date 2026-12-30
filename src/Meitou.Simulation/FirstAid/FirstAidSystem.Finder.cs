@@ -441,6 +441,12 @@ public sealed partial class FirstAidSystem
     #region The finder
 
     /// <summary>
+    /// The most medics of any squads that treat one patient at once under <see cref="World.MedicsPerPatientFix"/> (engine choice;
+    /// docs/optional-fixes.md "A whole squad treats one prisoner").
+    /// </summary>
+    internal const int MedicsPerPatient = 2;
+
+    /// <summary>
     /// The Medic / Robotics finder (<c>FUN_14099f690</c>; 58 passes <paramref name="robotics"/> false, 57 true) and the Medic button's one look.
     /// Gates: awake, not carried and not fighting; an NPC also waits while it carries someone, and one the AI does not weigh the goal for while its
     /// squad fights (stand-ins for the goal's desire <c>FUN_140998410</c>, <see cref="AiSystem.MedicDesire"/>: 0.01 under threat, 0.05 with
@@ -889,19 +895,28 @@ public sealed partial class FirstAidSystem
         shared ? taken.WorkingAny(table.IdOf(medic), GoalTarget.Of(table.IdOf(patient))) > 0 : OthersOn(table, taken, medic, patient) > 0;
 
     /// <summary>
-    /// The most medics of any squads that treat one patient at once under <see cref="World.MedicsPerPatientFix"/> (the owner's figure).
-    /// </summary>
-    internal const int MedicsPerPatient = 2;
-
-    /// <summary>
     /// Whether an NPC medic skips patient <paramref name="patient"/> because <see cref="MedicsPerPatient"/> other medics already treat it
     /// (<see cref="World.MedicsPerPatientFix"/>, Meitou fix; docs/optional-fixes.md "A whole squad treats one prisoner"). A medic already treating
-    /// it is not counted, so it keeps its patient. The original has no such cap: a whole squad treats one caged prisoner (pass 5) or owned slave
-    /// (pass 3). A player's medics are left to the player.
+    /// it is not counted, so it keeps its patient; non-medic claims on the shared goal list (looters, carriers, captors) are not counted. The
+    /// original has no such cap: a whole squad treats one caged prisoner (pass 5) or owned slave (pass 3). A player's medics are left to the player.
     /// </summary>
-    static bool Crowded(in MedicLook look, SquadGoals taken, int patient) =>
-        look.World.MedicsPerPatientFix && !look.Cold.IsPlayer
-        && taken.WorkingAny(look.World.Characters.IdOf(look.Slot), GoalTarget.Of(look.World.Characters.IdOf(patient))) >= MedicsPerPatient;
+    static bool Crowded(in MedicLook look, SquadGoals taken, int patient)
+    {
+        if (!look.World.MedicsPerPatientFix || look.Cold.IsPlayer) return false;
+
+        var table = look.World.Characters;
+        var patientId = table.IdOf(patient);
+        if (taken.WorkingAny(table.IdOf(look.Slot), GoalTarget.Of(patientId)) < MedicsPerPatient) return false;
+
+        int medics = 0;
+        foreach (int m in table.TaskSlots(CharacterTask.Treat))
+        {
+            if (m == look.Slot || m == patient || table.Cold(m)?.TreatTarget != patientId) continue;
+            if (++medics >= MedicsPerPatient) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Pass 3, the squad's own chained slaves in sight.
