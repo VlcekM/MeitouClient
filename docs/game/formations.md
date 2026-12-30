@@ -60,6 +60,14 @@ leader box clear keeps the AI tab's Formation.
 With the leader box ticked, whoever is followed walks alone in front and the shape of the others follows one gap behind
 (`FollowSlots.Of(..., ahead: true)`).
 
+## Following another squad
+
+With Formation drag on, a player squad whose members mostly follow one character of another squad (Follow or Bodyguard; on a tie the one its
+leader follows) marches behind that character's squad in its own shape and spacing (`MovementSystem.OutsideFollow`, `FollowSlots.Behind`,
+`Squad.OutsideSlots`): the front of its shape one gap behind the farthest back of the followed squad's followers in their places, or behind the
+followed character alone when no squad follows it in shape. With the leader box ticked its leader walks alone between them. The original gives a
+follower of a character outside its squad no place: each keeps its own distance round the target, so a bodyguard squad crowds round it.
+
 ## Saving
 
 The shape, leader box and gap are kept on the squad's platoon ([save](../formats/save.md#player-platoons-meitou-mapping), `FormationSave`).
