@@ -292,12 +292,22 @@ public sealed class ReplicaLink : IDisposable
     /// <summary>
     /// The server's greeting (<see cref="ServerMessage.Motd"/>) when it sent one; null otherwise.
     /// </summary>
-    public string? Motd => Volatile.Read(ref _motd);
+    public string? Motd => Volatile.Read(ref _motd)?.Text is { Length: > 0 } text ? text : null;
 
     /// <summary>
-    /// <see cref="Motd"/>'s value.
+    /// Optional verified Discord invite URL from <see cref="ServerMessage.Motd"/>; null when unset.
     /// </summary>
-    string? _motd;
+    public string? DiscordUrl => Volatile.Read(ref _motd)?.DiscordUrl is { Length: > 0 } url ? url : null;
+
+    /// <summary>
+    /// Optional verified Ko-fi URL from <see cref="ServerMessage.Motd"/>; null when unset.
+    /// </summary>
+    public string? KofiUrl => Volatile.Read(ref _motd)?.KofiUrl is { Length: > 0 } url ? url : null;
+
+    /// <summary>
+    /// The received <see cref="ServerMessage.Motd"/> payload.
+    /// </summary>
+    MotdPayload? _motd;
 
     /// <summary>
     /// The server's join rules (<see cref="ServerMessage.ServerRules"/>) when configured; null otherwise.
@@ -494,7 +504,7 @@ public sealed class ReplicaLink : IDisposable
                     ChatChannelNoticeReceived?.Invoke(HubProtocol.ReadChatChannelNotice(_reader));
                     return false;
                 case ServerMessage.Motd:
-                    Volatile.Write(ref _motd, _reader.ReadString());
+                    Volatile.Write(ref _motd, HubProtocol.ReadMotd(_reader));
                     return false;
                 case ServerMessage.Voice:
                     VoiceReceived?.Invoke(HubProtocol.ReadServerVoice(_reader));

@@ -341,7 +341,10 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         client.NeedsResync = true;
         client.Phase = ClientPhase.Active;
         replies.Welcome(client, new Welcome(seat.Id, epoch, world.Tick, sendRate));
-        if (!string.IsNullOrWhiteSpace(settings.Motd)) replies.Greet(client, settings.Motd);
+        if (!string.IsNullOrWhiteSpace(settings.Motd)
+            || !string.IsNullOrWhiteSpace(settings.DiscordUrl)
+            || !string.IsNullOrWhiteSpace(settings.KofiUrl))
+            replies.Greet(client, settings.Motd, settings.DiscordUrl, settings.KofiUrl);
         rules.Remind(client);
         moderation.Remind(client);
         tickets.Refresh(client);

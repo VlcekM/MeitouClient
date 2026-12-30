@@ -358,7 +358,9 @@ static class MultiplayerLayouts
     /// </summary>
     public static MyGuiLayout Motd() => MyGuiReader.ParseLayout(Window(0.84, 0.82, string.Concat(
         Label("lbMotdHeading", 0.03, 0.09, 0.34, 0.04),
-        Label("MotdText", 0.03, 0.14, 0.34, 0.72, "Left Top"),
+        Label("MotdText", 0.03, 0.14, 0.34, 0.70, "Left Top"),
+        Button("DiscordButton", 0.03, 0.86, 0.165, 0.06),
+        Button("KofiButton", 0.205, 0.86, 0.165, 0.06),
         Label("lbGuideHeading", 0.40, 0.09, 0.44, 0.04),
         Label("SlideCounter", 0.85, 0.09, 0.12, 0.04, "Right VCenter"),
         Widget("ImageBox", "ImageBox", "SlideImage", 0.40, 0.14, 0.57, 0.48),

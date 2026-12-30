@@ -16,6 +16,16 @@ public sealed record HubSettings
     public string? Motd { get; init; }
 
     /// <summary>
+    /// Optional Discord invite URL shown in the MOTD window (<c>--discord-url</c>).
+    /// </summary>
+    public string? DiscordUrl { get; init; }
+
+    /// <summary>
+    /// Optional Ko-fi page URL shown in the MOTD window (<c>--kofi-url</c>).
+    /// </summary>
+    public string? KofiUrl { get; init; }
+
+    /// <summary>
     /// Enables the dedicated server's support inbox.
     /// </summary>
     public string? TicketFile { get; init; }

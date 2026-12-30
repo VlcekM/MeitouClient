@@ -33,12 +33,13 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
-    /// Sends the configured greeting to the new seat alone.
+    /// Sends the configured greeting and optional community links to the new seat alone.
     /// </summary>
-    public void Greet(HubClient client, string message)
+    public void Greet(HubClient client, string? message, string? discordUrl = null, string? kofiUrl = null)
     {
         _writer.Reset();
-        HubProtocol.WriteMotd(_writer, message.ReplaceLineEndings("\n").Trim());
+        string text = string.IsNullOrWhiteSpace(message) ? "" : message.ReplaceLineEndings("\n").Trim();
+        HubProtocol.WriteMotd(_writer, text, discordUrl, kofiUrl);
         client.Connection.TrySend(_writer.Written);
     }
 

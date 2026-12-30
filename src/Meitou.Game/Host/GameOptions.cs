@@ -547,6 +547,16 @@ sealed class GameOptions
     public string? Motd { get; set; }
 
     /// <summary>
+    /// Optional Discord invite URL shown in the MOTD window (<c>--discord-url</c>).
+    /// </summary>
+    public string? DiscordUrl { get; set; }
+
+    /// <summary>
+    /// Optional Ko-fi page URL shown in the MOTD window (<c>--kofi-url</c>).
+    /// </summary>
+    public string? KofiUrl { get; set; }
+
+    /// <summary>
     /// Optional staff-only webhook for a new ticket number.
     /// </summary>
     public string? TicketWebhook { get; set; }
@@ -1293,6 +1303,8 @@ sealed class GameOptions
           --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
+          --discord-url <url>        Optional Discord invite link shown in the MOTD window.
+          --kofi-url <url>           Optional Ko-fi link shown in the MOTD window.
           --ticket-webhook <url>     Private Discord notifications for new tickets.
           --moderation-webhook <url|outbox>  Send bans and warnings to Discord or a local bot.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
@@ -2001,6 +2013,12 @@ sealed class GameOptions
                 break;
             case "--motd":
                 g.Motd = Next();
+                break;
+            case "--discord-url":
+                g.DiscordUrl = Simulation.Replication.Protocol.MotdLinks.ParseDiscord(Next());
+                break;
+            case "--kofi-url":
+                g.KofiUrl = Simulation.Replication.Protocol.MotdLinks.ParseKofi(Next());
                 break;
             default:
                 return ParseConnectionOption(g, a, args, ref index);

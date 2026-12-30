@@ -999,12 +999,18 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A single scrollable message box listing clickable links (<see cref="Title.MessageLinkList"/>); clicking a link opens it in the browser
     /// without closing the box, and <paramref name="ok"/> closes it.
     /// </summary>
-    internal void ShowLinks(string title, string intro, IReadOnlyList<Title.MessageLink> links, string ok = "OK")
+    internal void ShowLinks(string title, string intro, IReadOnlyList<Title.MessageLink> links, string ok = "OK") =>
+        PlainMessageLinks(title, Loc.Tr(intro), links, ok);
+
+    /// <summary>
+    /// <see cref="ShowLinks"/> with <paramref name="intro"/> shown as given, untranslated (a server's greeting with links).
+    /// </summary>
+    internal void PlainMessageLinks(string title, string intro, IReadOnlyList<Title.MessageLink> links, string ok = "OK")
     {
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), "", () => { }, TitleMenu.UpperTr(ok))
         {
             OkOnly = true,
-            Links = new Title.MessageLinkList(Loc.Tr(intro), links),
+            Links = new Title.MessageLinkList(intro, links),
         };
         FaithfulScreens.Open("message");
         UpdateMenuPause();
