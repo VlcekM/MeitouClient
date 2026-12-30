@@ -32,6 +32,11 @@ sealed class GameOptions
     public bool AdaptivePatrolSpawns { get; set; } = Simulation.ServerScaling.Default.AdaptivePatrolSpawns;
 
     /// <summary>
+    /// Favour local destinations for wild patrols on a server.
+    /// </summary>
+    public bool LocalPatrols { get; set; } = Simulation.ServerScaling.Default.LocalPatrols;
+
+    /// <summary>
     /// Server-wide hostile campaign limit.
     /// </summary>
     public int RaidBudget { get; set; } = Simulation.ServerScaling.Default.RaidBudget;
@@ -1226,6 +1231,7 @@ sealed class GameOptions
           --hub-costs <json>  Replacement tier bills keyed by tier number then item ID or cats.
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
           --adaptive-patrol-spawns <on|off>  Allow closer wild patrol spawns away from cameras when crowded (default on).
+          --local-patrols <on|off>  Encourage wild patrols to stay within two sectors of their spawn (default on).
           --raid-budget <n>          Maximum concurrent raids across the server (default 20, 0 queues all).
           --no-offline-raids [on|off]  Prevent hostile campaigns against offline factions (default on).
           --no-offline-break-ins [on|off]  Clans: stop NPCs breaking into offline clans' bases (default on).
@@ -1701,6 +1707,9 @@ sealed class GameOptions
                 break;
             case "--adaptive-patrol-spawns":
                 g.AdaptivePatrolSpawns = ParseOnOff(Next(), a);
+                break;
+            case "--local-patrols":
+                g.LocalPatrols = ParseOnOff(Next(), a);
                 break;
             case "--raid-budget":
                 if (!int.TryParse(Next(), out int budget) || budget < 0)
@@ -2425,6 +2434,7 @@ sealed class GameOptions
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
             AdaptivePatrolSpawns = AdaptivePatrolSpawns,
+            LocalPatrols = LocalPatrols,
             RaidBudget = RaidBudget,
             NoOfflineBreakIns = NoOfflineBreakIns,
             LocalRaidSpawnsOverride = LocalRaidSpawns,

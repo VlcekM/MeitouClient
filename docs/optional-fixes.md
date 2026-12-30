@@ -3,6 +3,13 @@
 Original behaviour that is faithful but reads as a bug. Each entry gets a setting on the Fixes page that changes it (off keeps the
 original's behaviour), or is to get one.
 
+## Long patrols on servers
+
+- **Original** ([patrol task](game/factions-squads-towns.md#off-screen-world)). Saved homeless squads have no home tether.
+  The fallback can pick the first eligible active sector anywhere in their biome group.
+- **Multiplayer only**. More players can keep a large area active. The [local patrols server option](dedicated-server.md#server-config)
+  favours short trips without setting a hard boundary. Single-player keeps the original rules.
+
 ## Fogmen carrying captives between nests (#4253)
 
 - **Original** (**Observed**, Kenshi 1.0.65 comparison in [#4253](https://github.com/VlcekM/MeitouClient/issues/4253), without mods):

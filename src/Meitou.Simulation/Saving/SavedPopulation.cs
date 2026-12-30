@@ -127,6 +127,14 @@ public sealed class SavedPlatoon
     /// </summary>
     public const string GuestAnchorKey = "meitou guest anchor";
     /// <summary>
+    /// Original spawn point of a server's wild sector patrol.
+    /// </summary>
+    internal const string PatrolOriginKey = "meitou patrol origin";
+    /// <summary>
+    /// The fixed patrol origin across loads and activations, independent of the platoon's latest position.
+    /// </summary>
+    internal Vector2? PatrolOrigin { get; set; }
+    /// <summary>
     /// Set on a platoon that was split off another (<see cref="PopulationSystem.SplitOff"/>), beside its <c>separated</c> hand, which is null once
     /// the platoon it was split from is gone.
     /// </summary>

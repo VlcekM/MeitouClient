@@ -95,6 +95,12 @@ public sealed record TownData
     public TownType Type { get; init; }
 
     /// <summary>
+    /// The level editor took the town off the map: the place left in the list of towns, a null town by its <see cref="Type"/>, is no town at all to
+    /// whatever counts a null town of the game data (which still keeps a new outpost at its distance, as in the original).
+    /// </summary>
+    public bool Removed { get; init; }
+
+    /// <summary>
     /// <c>faction</c>, the first link; null when the town has none.
     /// </summary>
     public string? Faction { get; init; }

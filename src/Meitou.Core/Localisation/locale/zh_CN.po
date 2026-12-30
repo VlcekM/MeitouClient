@@ -8326,6 +8326,9 @@ msgstr "天数"
 msgid "Only the server's host can do this."
 msgstr "只有服务器主机才能执行此操作。"
 
+msgid "This tool works only in singleplayer."
+msgstr "此工具只能在单人游戏中使用。"
+
 msgid "Clans are only available while every player has a faction of their own."
 msgstr "只有在每位玩家各有自己的帮派时，才能使用氏族。"
 

@@ -681,8 +681,9 @@ sealed class BuildingSync(GameHost host)
                 ClanOutpost = clans && !outpost.Twin,
             });
         }
-        foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
-        if (data is null)
+        if (LivePopData is { } live)
+            towns.AddRange(live.Sites.Select(static s => new PlacementTown(s.Town, new Vector2(s.Position.X, s.Position.Z))));
+        else
             towns.AddRange(ReplicaTowns(sites).Select(t => new PlacementTown(t.Town, new Vector2(t.Site.Position.X, t.Site.Position.Z))));
 
         _placementTowns = (data, player, outposts, sites, treaties, coalitions, clans, towns);
@@ -690,7 +691,7 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
-    /// The one way to read a replica's (no population data) level towns: each of the snapshot's towns with its place in that list and its TOWN record
+    /// The one way to read a replica's level towns (its population data, when it has any, is its own boot's): each of the snapshot's towns with its place in that list and its TOWN record
     /// read from the game data; a town whose record is not there is left out.
     /// </summary>
     internal IEnumerable<(int Index, SiteView Site, Data.Gameplay.TownData Town)> ReplicaTowns(IReadOnlyList<SiteView> sites)
@@ -711,8 +712,8 @@ sealed class BuildingSync(GameHost host)
 
     /// <summary>
     /// The placed towns as the shown world has them (the map's). A replica's population data is the boot's, whose towns are never replaced, so it
-    /// first takes the version of every town the server's snapshot names, whenever that list changed (#4358: a town that changed hands kept its
-    /// old name, owner and color on a client's map).
+    /// first takes the place and the version of every town the server's snapshot names, whenever that list changed (#4358: a town that changed
+    /// hands kept its old name, owner and color on a client's map; #4562: one the level editor deleted or moved stayed there).
     /// </summary>
     internal IReadOnlyList<TownSite> ShownTowns()
     {
@@ -723,8 +724,12 @@ sealed class BuildingSync(GameHost host)
 
         if (host.Scene.Database is not { } db) return data.Sites;
 
-        for (int i = 0; i < sites.Count && i < data.Sites.Count; i++)
+        var boot = sites.Count > 0 ? host.LevelEditorHost.Towns.Boot : [];
+        for (int i = 0; i < sites.Count; i++)
         {
+            data.FollowSite(i, sites[i], boot);
+            if (i >= data.Sites.Count || data.Sites[i].Record.Removed) continue;
+
             var version = sites[i].ReplacementIn(db);
             var known = data.Sites[i];
             if (known.Replacement?.Id != version?.Id || version is not null && known.Town.Faction != version.Faction) data.SetReplacement(i, version);

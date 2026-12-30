@@ -1700,6 +1700,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   "{1} is offline." (`ProductionSystem.OwnerOffline`), and a job there is passed over with the same line in the job queue. What an inn tenant
   rents follows the tenant's presence instead of the landlord's.
 - `adaptivePatrolSpawns` (default on) lets new wild patrols use [closer positions](simulation.md#off-screen-tier) on crowded servers.
+- `localPatrols` (default on) keeps [wild patrols](dedicated-server.md#server-config) closer to their spawn across connected player areas.
 - `raidBudget` limits simultaneous hostile campaigns against players across the server (default 20). Queued and returning raids cost no slots.
   See [raid administration](dedicated-server.md#rcon).
 - `noOfflineRaids` (default on) independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.

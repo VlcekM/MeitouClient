@@ -39,9 +39,9 @@ internal sealed class TownSiteIndex
     readonly int _minX, _minY, _columns, _rows;
 
     /// <summary>
-    /// Indexes the sites whose type <paramref name="counts"/> takes, as <paramref name="version"/> stands.
+    /// Indexes the sites whose town <paramref name="counts"/> takes, as <paramref name="version"/> stands.
     /// </summary>
-    public TownSiteIndex(IReadOnlyList<TownSite> sites, int version, Predicate<TownType> counts)
+    public TownSiteIndex(IReadOnlyList<TownSite> sites, int version, Predicate<TownData> counts)
     {
         Version = version;
         _centres = new Vector2[sites.Count];
@@ -49,7 +49,7 @@ internal sealed class TownSiteIndex
         for (int i = 0; i < sites.Count; i++)
         {
             _centres[i] = new Vector2(sites[i].Position.X, sites[i].Position.Z);
-            if (counts(sites[i].Town.Type)) eligible.Add(i);
+            if (counts(sites[i].Town)) eligible.Add(i);
         }
 
         if (eligible.Count == 0)

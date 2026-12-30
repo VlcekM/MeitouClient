@@ -142,20 +142,10 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     {
         if (world.Players.SeatOf(order) is not { } seat || world.GroundItems.Find(order.Item) is not { } item) return;
         if (Trading.BlueprintReading.Refuses(world, item.Item, seat.Faction)) return;
-        var table = world.Characters;
         bool walkOnly = !order.Alt && item.OwnedBy >= 0 && item.OwnedBy != seat.Faction.Index;
         if (walkOnly) world.Post(order, "Hold down the ALT key to steal items");
-        int best = -1;
-        float bestDistance = float.MaxValue;
-        foreach (var id in world.Ordered(order, order.Characters))
-        {
-            if (!table.TryResolveNext(id, out int s)
-                    || table.Cold(s) is not { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } c
-                            || !c.CarriedBy.IsNone
-                || !TaskStart.Eligible(world, c, Meitou.Data.Gameplay.Ai.TaskType.Pickup) || !MayPickUp(c, item.Item)) continue;
-            float d = Vector2.Distance(Flat(table.Next[s].Position), Flat(item.Position));
-            if (d < bestDistance) (best, bestDistance) = (s, d);
-        }
+        int best = PlayerOrders.NearestTaker(world, order, order.Characters, Meitou.Data.Gameplay.Ai.TaskType.Pickup, item.Position,
+            c => c.Inventory is null || !MayPickUp(c, item.Item));
         if (best < 0) return;
         if (walkOnly && world.SystemOf<MovementSystem>() is { } movement)
         {

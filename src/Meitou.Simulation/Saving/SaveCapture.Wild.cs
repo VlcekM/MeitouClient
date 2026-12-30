@@ -314,7 +314,7 @@ public static partial class SaveCapture
                 writer.Write(site, squad.TemplateId, squad.Faction, squad.Purse, squad.Ai?.Current?.Id,
                     [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
                     SnapshotOf(world, squad.Id), dead: dead, stay: Ai.TownStay.Of(squad), ai: AiSave.OfSquad(squad), squadId: squad.Id,
-                    canRegenerate: !squad.SlaveCreated, patrolGroup: squad.PatrolGroup);
+                    canRegenerate: !squad.SlaveCreated, patrolGroup: squad.PatrolGroup, patrolOrigin: squad.PatrolOrigin);
             }
 
             // Kept while the site is unloaded (the Meitou KeepWild switch, an occupier or a code mod's veto): their characters as they were stored,
@@ -328,7 +328,7 @@ public static partial class SaveCapture
                 writer.Write(site, k.TemplateId, k.Faction, k.Purse, k.Stored.Package,
                     [.. every.Select((m, i) => (m.Cold, m.Position, m.Yaw, CharacterId.None, m.Leader || !hasLeader && i == 0))],
                         k.Stored.Memory, stay: k.Stay, ai: k.Stored.Ai, squadId: k.Stored.SquadId, canRegenerate: !k.SlaveCreated,
-                        patrolGroup: k.PatrolGroup);
+                        patrolGroup: k.PatrolGroup, patrolOrigin: k.PatrolOrigin);
             }
         }
     }
@@ -405,12 +405,13 @@ public static partial class SaveCapture
         /// town and arrival hour (none: the new record's null handle and 0), and <paramref name="ai"/> its dialogue-given contract and
         /// <c>change AI</c>, written as every platoon's are (<see cref="WriteAi"/>), so a bought slave's contract outlives a load;
         /// <paramref name="squadId"/> is the squad whose slaves make its slave list (<see cref="NoteSlaves"/>, -1: none);
-        /// <paramref name="patrolGroup"/> its patrol's group (<see cref="Squad.PatrolGroup"/>, -1: none yet), written as its map area.
+        /// <paramref name="patrolGroup"/> its patrol's group (<see cref="Squad.PatrolGroup"/>, -1: none yet), written as its map area,
+        /// <paramref name="patrolOrigin"/> its original spawn on servers with local patrols.
         /// </summary>
         public void Write(WildSite? site, string templateId, int factionIndex, SquadPurse purse, string? package,
             List<(CharacterCold Cold, Vector3 Position, float Yaw, CharacterId Id, bool Leader)> members, SquadMemoryData? memory = null,
             bool persistent = false, bool dead = false, Ai.TownStay? stay = null, AiSave? ai = null, int squadId = -1,
-            bool canRegenerate = true, int patrolGroup = -1)
+            bool canRegenerate = true, int patrolGroup = -1, Vector2? patrolOrigin = null)
         {
             var faction = data.FactionRecord(factionIndex);
             factions.TryGetValue(faction.Id, out var state);
@@ -432,6 +433,7 @@ public static partial class SaveCapture
             }
 
             WriteMapArea(record, data, at, patrolGroup);
+            WritePatrolOrigin(record, patrolOrigin);
             if (package is not null) record.Strings["currentPackage"] = package;
             WriteAi(record, ai);
             if (stay is { } held) WriteCurrentTown(record, held);
@@ -460,6 +462,14 @@ public static partial class SaveCapture
 
                 SetCharCount(job.Platoon);
             });
+    }
+
+    /// <summary>
+    /// Keeps the server patrol's original point separate from the position at which its members will load.
+    /// </summary>
+    static void WritePatrolOrigin(FcsRecord record, Vector2? origin)
+    {
+        if (origin is { } p) record.Vector3S[SavedPlatoon.PatrolOriginKey] = new Vector3(p.X, 0, p.Y);
     }
 
     /// <summary>

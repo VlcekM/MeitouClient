@@ -452,6 +452,31 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
 public static class PlayerOrders
 {
     /// <summary>
+    /// The one way to pick who carries out an order at a place: of the characters <paramref name="who"/> names (the selection of
+    /// <paramref name="order"/>'s seat when empty), the awake, uncaged, uncarried one whose repertoire has <paramref name="row"/>, that
+    /// <paramref name="refuse"/> does not turn down, nearest <paramref name="at"/> on the ground; its slot, -1 when none.
+    /// </summary>
+    internal static int NearestTaker(World world, SimCommand order, IReadOnlyList<CharacterId> who, TaskType row, Vector3 at,
+        Func<CharacterCold, bool>? refuse = null)
+    {
+        var table = world.Characters;
+        int best = -1;
+        float bestDistance = float.MaxValue;
+        foreach (var id in world.Ordered(order, who))
+        {
+            if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c
+                || !c.CarriedBy.IsNone || !TaskStart.Eligible(world, c, row) || refuse?.Invoke(c) == true)
+                continue;
+
+            var there = table.Next[s].Position;
+            float d = Vector2.Distance(new Vector2(there.X, there.Z), new Vector2(at.X, at.Z));
+            if (d < bestDistance) (best, bestDistance) = (s, d);
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// Gives a character an order (serial phases only): without <paramref name="queued"/> the queue is cleared first; the order is queued and, at the
     /// front, started when it can run, else its failure text is shown (<paramref name="show"/>). The character's task is left alone while the order
     /// cannot run. Any character takes orders; an NPC's front starts only while its chooser runs (<see cref="DecisionSystem.TakesOrders"/>), else it

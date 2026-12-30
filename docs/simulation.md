@@ -1361,6 +1361,11 @@ Implemented (`PopulationRoaming.cs`):
     A squad belongs to the sector it stands in: one that walks into an unloaded sector leaves the world (after the roaming
     10 s grace outside the active zones, ≥ 1382.4 from every player character), kept there with
     `KeepWild` up to that sector's count (the limit of every squad the switch keeps, above), else dropped, unless a code mod's veto keeps it (`WildSquadDropped`). The area tick refills each island of loaded sectors by itself (`IslandsOfSectors`: the loaded zones joined by their sides, so players far apart have islands of their own): while below the sum of its sectors' shares one sector is drawn by weight and, if it makes no squad (no spot), the next in the same look, as the original. Sectors a town stands in (re-read each refill, not Ruins or points of interest) and the one under the camera focus are never refilled; a town's sector makes none at load either (#1311).
+    **Server patrols** (`localPatrols`, default on). For ordinary sector patrols, count straight and diagonal steps from the
+    [original spawn](formats/save.md#wild-and-nest-platoons-meitou-mapping). Keep the faction home tether only if its centre is within one sector of spawn.
+    Across an edge whose farther end is d > 2 sectors from spawn, multiply the inward weight by (d − 1)² and divide the outward weight by it.
+    Equal-distance moves keep their crowd weights. If placement fails, try the nearest usable sector of the same group, breaking ties toward
+    spawn. This affects only PATROL waypoints, leaving combat, trader routes, campaigns, town and nest squads alone.
     **Server placement** (`adaptivePatrolSpawns`, default on). For initial wild patrols and refills, take the first valid point at least
     1382.4 world units from all living player characters. If none of the 40 rolls qualifies, take the valid point farthest from its nearest
     player, down to 500 units. Both passes exclude every counting camera's sector and points within 1382.4 of its focus, even across a
@@ -3245,6 +3250,8 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   any building) of the floor under the cage's use node nearest the worker (`FixtureRegistry.FloorMarker`), not of the cage's origin: rebirth's Storm House cages stand 17 to 19 over their floor (**Observed**, #1383).
   A cage a squad mate works on or the slave ignores is passed over; another squad's work does not count (172 and 245, `FUN_1408db510` with limit 0 on the squad's own
   blackboard, `FUN_1402690e0`, **Verified**).
+  A job on a body lying free (167, 168, processing a loose slave, eating a body) does the same: it walks onto the floor the body lies on and is at it only there (`CaptiveSystem.AtBody`,
+  `WalkToBody`): their rows reach a character through `isAtLocation`, `AI::isWithinChoppingRange` (`FUN_14059c6d0`, **Verified**: the flat distance and the same floor, or heights close enough), #4564.
 - **Packages** (`PackageClass` 8 to 11, rules in `AiSystem.Captives.cs` as the facts): cannibal retreat (1, 25; it ends when the effective leader's status town is of the squad's faction, so a wiped
   squad keeps it), cannibals at home (27), prisoner gathering (10, 24), slave shipping (11, 28); the cannibal patrol (4) does not start while the town's cages
   are full. A squad's slaves are its live slave members in slave state 1 (engine reading of the platoon's slave list).
@@ -4165,6 +4172,7 @@ Engine rules (`Population/NestRespawn`, each roam check, serial, loaded or not):
   the old camp and a walkable spot in the same zone and biome at least 1250 units away. Each check tries up to 16 spots, avoiding players,
   cameras, towns, outposts and other nests. The outpost check applies at the destination. Fixed-marker and ungrouped nests respawn in place.
   Moving a camp resets discovery for every faction and moves its furniture without granting fresh loot.
+  Whoever its cages held goes free, a prisoner out of the world meanwhile when it comes back (`PopulationSystem.CampGone`).
 - Saved: the clock in the nest's state ([save keys](formats/save.md)). A save without it starts a `ded` nest's clock at the first check after
   the load.
 
