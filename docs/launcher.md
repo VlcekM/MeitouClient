@@ -22,6 +22,10 @@ flipped above the pointer near the screen's bottom covered the cursor and took t
   [legacy compatibility](macos-port.md#running) builds for both architectures.
 - The manual game release runs Linux quick tests and Windows and macOS replay checks by default. `skip_tests` skips those checks
   for that run only. Version and changelog checks still apply.
+- Windows packaging (including build-only and nightly runs) requires a clean Defender scan of the downloads and unpacked archives
+  before upload (`scan-windows-release.ps1`). The independent reference package has the same check. Skipping game tests never skips scanning.
+- Before publishing, the release jobs create GitHub build provenance for the launcher assets, game zips and pre-upload reference package.
+  Verify the build origin of a GitHub release download with `gh attestation verify <file> --repo VlcekM/MeitouClient`.
 - Both tag the commit the run started on with `GITHUB_TOKEN`. **Verified** (throwaway test workflow, 2026-10-22): GitHub refuses that
   token a tag or release (HTTP 403 "Resource not accessible by integration") on a commit whose `.github/workflows/` files differ from
   the current master, as it lacks the `workflows` permission. So pushing a workflow edit while a release runs fails its release step;

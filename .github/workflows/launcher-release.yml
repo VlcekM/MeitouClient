@@ -157,6 +157,14 @@ jobs:
           vpk pack --packId "$pack_id" --packVersion "$VERSION" --packTitle "$pack_title" --packDir pub \
             --mainExe "$EXE" --channel "$CHANNEL" --outputDir "out/$CHANNEL" "${icon[@]}"
 
+      - name: Scan Windows packages with Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 15
+        run: >-
+          ./tools/scripts/scan-windows-release.ps1 -Directory out/win-x64
+          -Required 'MeitouLauncher-win-x64-Setup.exe','MeitouLauncher-win-x64-Portable.zip','MeitouLauncher-*-win-x64-full.nupkg'
+
       - uses: actions/upload-artifact@v4
         with:
           name: launcher-${{ matrix.channel }}
@@ -167,6 +175,10 @@ jobs:
     if: ${{ !inputs.build_only }}
     needs: [version, package]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -187,6 +199,11 @@ jobs:
           cd out
           find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 shasum -a 256 > SHA256SUMS
           sed -i 's#  \./#  #' SHA256SUMS
+
+      - name: Attest release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'out/**/*'
 
       - name: Tag and release
         env:
