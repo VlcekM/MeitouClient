@@ -22,10 +22,16 @@ public enum ModScreen
     /// The build window (build mode on, as the B key).
     /// </summary>
     Build,
+
+    /// <summary>
+    /// The Tutorials window (F1) on row <see cref="ScreenTarget.Tab"/>, at its first page: the game's tutorials in their order, then the mods'
+    /// (<see cref="ModTutorial.Row"/>).
+    /// </summary>
+    Tutorials,
 }
 
 /// <summary>
-/// What a screen opens on: the characters an editor edits, the tab an overview shows. A kind reads only its own fields.
+/// What a screen opens on: the characters an editor edits, the tab an overview shows, the Tutorials window's row. A kind reads only its own fields.
 /// </summary>
 public readonly record struct ScreenTarget(IReadOnlyList<CharacterId>? Characters = null, int Tab = 0)
 {

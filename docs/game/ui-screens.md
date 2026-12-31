@@ -1979,7 +1979,8 @@ screen on tab 3 unless a crafting building is complete (then it drops itself); 2
 bench; 29 a blueprint on a PC (quirk: any backpack wearer passes); 31 a player building at construction 0; 32 the prospecting window; 33 the
 selected character has a stump. In Meitou multiplayer a PC is one of the viewer's own faction's characters, and the facts the world
 finds (town, items, prison) are counted per human faction. Reset Tutorials: nothing active, all pending, the file deleted; pages are kept. ACTIVATE (Tutorials window) puts
-an item back from page 0 (the recruit and prison items only clear their memory).
+an item back from page 0 (the recruit and prison items only clear their memory). Meitou lists code mods' tutorials after the 34, read-only
+(no ACTIVATE; [modding](../modding.md#tutorials)).
 
 **Pages** (**Verified**: the item and page constructors; texts matched to `main.pot`): each page is a `kenshi/TutorialsData.cpp` source line, a
 skippable byte (Next reads SKIP when 0, CONTINUE when 1, FINISH on the last page) and its class; the table is `TutorialCatalog.Items`. Most pages

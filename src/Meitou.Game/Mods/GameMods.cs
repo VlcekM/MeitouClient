@@ -439,6 +439,7 @@ sealed class GameMods(GameHost host)
         if (Mods.JobTypeTexts.Count > 0) ui.OrdersPanel.JobTypeTexts = Mods.JobTypeTexts;
         if (Mods.JobTypeLabels.Count > 0) ui.OrdersPanel.JobTypeLabels = Mods.JobTypeLabels;
         if (Mods.StatsContent.Any) ui.ModStats = Mods.StatsContent;
+        if (Mods.Tutorials.Count > 0) ui.TutorialWindow.ModTutorials = Mods.Tutorials;
         foreach (var notice in Mods.Notices) ui.Notice(notice, true);
     }
 
