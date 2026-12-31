@@ -267,7 +267,6 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         this._device = device;
         this._queue = queue;
         this._presentFormat = presentFormat;
-        Meitou.Game.Rendering.Frame.DepthConvention.Reversed = false;   // Metal keeps the conventional scene depth (docs/renderer-native.md)
 
         // Metal supports 2x/4x (and 8x on some discrete Macs) for the colour and depth targets the reflection uses. Ask the
         // device rather than assuming 4: the same reflection pass must fall back cleanly on a Mac without MSAA support.

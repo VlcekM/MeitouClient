@@ -249,10 +249,16 @@ public sealed class MetalShaders : IGpuShaders
     /// <summary>
     /// The compiler the programs go through: Metal's own options (fragment binding base <see cref="MetalShaderLayout.LegacyFragmentBase"/> so
     /// legacy vertex and fragment set-0 bindings stay disjoint in <see cref="LegacyProgram"/>, shifted back to 0 before MSL translation; no cache
-    /// shared with Vulkan's; no <c>DepthReversed</c>: Metal's scene depth is conventional).
+    /// shared with Vulkan's; <c>DepthReversed</c> matching <see cref="Frame.DepthConvention"/>).
     /// </summary>
     public GlslProgramCompiler Compiler { get; } =
-        new(new ShaderCompileOptions { FragmentBindingBase = MetalShaderLayout.LegacyFragmentBase, UseDiskCache = false, HalfPrecision = true });
+        new(new ShaderCompileOptions
+        {
+            FragmentBindingBase = MetalShaderLayout.LegacyFragmentBase,
+            UseDiskCache = false,
+            HalfPrecision = true,
+            DepthReversed = true,
+        });
 
     /// <summary>
     /// The backend's identity of a program handle (the internals resolve through this).

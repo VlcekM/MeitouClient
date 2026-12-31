@@ -130,6 +130,11 @@ sealed class PostComposite : IDisposable
     /// </summary>
     readonly SceneLayersPass _sceneLayersP;
     /// <summary>
+    /// The merged scene layers pass with GTAO (<see cref="PostProcessShaders.SceneLayersGtao"/>), used when GTAO runs without traced sun kept out
+    /// of the occlusion.
+    /// </summary>
+    readonly SceneLayersGtaoPass _sceneLayersGtaoP;
+    /// <summary>
     /// The characters' mask at the occlusion's half size.
     /// </summary>
     readonly OccludersPass _occludersP;
@@ -267,6 +272,7 @@ sealed class PostComposite : IDisposable
         _shaftScatterP = new ShaftScatterPass(ctx, vertex);
         _layersHalfP = new LayersHalfPass(ctx, vertex);
         _sceneLayersP = new SceneLayersPass(ctx, vertex);
+        _sceneLayersGtaoP = new SceneLayersGtaoPass(ctx, vertex);
         _occludersP = new OccludersPass(ctx, vertex);
         _fxaa = new FxaaPass(ctx, vertex);
         _stretch = new StretchPass(ctx, vertex);
@@ -368,8 +374,9 @@ sealed class PostComposite : IDisposable
     /// <summary>
     /// The light shafts' apply, the placed fog volumes and the SSAO over the finished scene, before the temporal resolve (<see cref="ApplyLayers"/>). A
     /// separate native segment or the caller's command list may record it; the passes load the scene colour instead of clearing it. With
-    /// <paramref name="gtao"/> GTAO stands in for the SSAO: the layers run without the occlusion and it is multiplied over them (the order shafts,
-    /// fog, occlusion is kept; the merged pass's grey factor cannot carry its colour).
+    /// <paramref name="gtao"/> GTAO stands in for the SSAO: when traced sun is not kept out of the occlusion and shafts or fog volumes are pending,
+    /// its depth-upsampled visibility merges into the scene layers pass (<see cref="PostProcessShaders.SceneLayersGtao"/>), saving a full-resolution
+    /// load+store pass; otherwise the layers run without occlusion and GTAO applies over them.
     /// </summary>
     public void ApplyScene(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs inputs, bool volumes, bool ssaoOn,
         Vector4 contact = default, CompositeGtao.Frame? gtao = null)
@@ -377,6 +384,12 @@ sealed class PostComposite : IDisposable
         EnsureScene(scene.Desc.Width, scene.Desc.Height);
         if (ssaoOn && gtao is { } g)
         {
+            if (g.ApplyKeepingSun is null && (volumes || ShaftsPending))
+            {
+                ApplyLayersWithGtao(cmd, scene, depth, inputs, volumes, g);
+                return;
+            }
+
             ApplyLayers(cmd, scene, depth, inputs, volumes, false, contact);
             RunGtao(cmd, scene, depth, inputs, g);
             return;
@@ -838,9 +851,9 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// GTAO's gather at half or full size, its blur, and its apply over <paramref name="scene"/>.
+    /// GTAO's gather at half or full size and its blur into <see cref="_aoA"/>.
     /// </summary>
-    void RunGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, in CompositeGtao.Frame f)
+    void RunGtaoGather(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, in CompositeGtao.Frame f)
     {
         int w = f.FullSize ? scene.Desc.Width : Math.Max((scene.Desc.Width + 1) / 2, 1);
         int h = f.FullSize ? scene.Desc.Height : Math.Max((scene.Desc.Height + 1) / 2, 1);
@@ -848,6 +861,14 @@ sealed class PostComposite : IDisposable
 
         _gtao.Gather(this, cmd, scene, depth, _aoA!, i, f, UpAxis(i.View));
         _gtao.Blur(this, cmd, scene, _aoA!, _aoB!, i, f, UpAxis(i.View));
+    }
+
+    /// <summary>
+    /// GTAO's gather at half or full size, its blur, and its apply over <paramref name="scene"/>.
+    /// </summary>
+    void RunGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, in CompositeGtao.Frame f)
+    {
+        RunGtaoGather(cmd, scene, depth, i, f);
         if (f.ApplyKeepingSun?.Invoke(cmd, _aoA!) != true) _gtao.Apply(this, cmd, scene, depth, _aoA!, i);
     }
 
@@ -942,6 +963,20 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
+    /// GTAO gather and blur followed by the merged shafts, fog volumes and depth-upsampled GTAO pass in one blend over <paramref name="scene"/>
+    /// (<see cref="PostProcessShaders.SceneLayersGtao"/>).
+    /// </summary>
+    void ApplyLayersWithGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, bool volumes, in CompositeGtao.Frame g)
+    {
+        RunGtaoGather(cmd, scene, depth, i, g);
+
+        var shafts = _pendingShafts;
+        _pendingShafts = null;
+        if (volumes) RunLayersHalf(cmd, scene, depth, i, shafts);
+        RunSceneLayersGtao(cmd, scene, depth, i, shafts, volumes);
+    }
+
+    /// <summary>
     /// The fog volumes (and the shafts' apply, when pending) at half the render size: each texel is the pixel at twice its coordinates.
     /// </summary>
     void RunLayersHalf(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, PendingShafts? shafts)
@@ -972,6 +1007,32 @@ sealed class PostComposite : IDisposable
         BindOrDummy(p.P, p.Half, volumes ? _layerHalf : null, _pointSampler);
         BindOrDummy(p.P, p.Ao, ssaoOn ? _aoA : null, _plainSampler);
         p.P.Set(p.Layers, shafts is null ? 0f : 1f, volumes ? 1f : 0f, ssaoOn ? 1f : 0f, 0f);
+        p.P.Set(p.HalfHolds, volumes && shafts is not null ? 1f : 0f, volumes ? 1f : 0f, 0f, 0f);
+        p.P.ApplyGlobals();
+
+        var state = DrawState.For(new AttachmentFormats(scene.Desc.Format, InternalFormat.None), false) with
+        {
+            Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.SrcAlpha),
+            ColourMask = DrawState.Rgb,
+        };
+        Fullscreen(cmd, p.P, scene, scene.Desc.Width, scene.Desc.Height, state, LoadOp.Load);
+    }
+
+    /// <summary>
+    /// The merged shafts, fog volumes and GTAO pass over the scene colour, blended as <c>(scene * factor + colour) * visibility</c>.
+    /// </summary>
+    void RunSceneLayersGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, PendingShafts? shafts, bool volumes)
+    {
+        var p = _sceneLayersGtaoP;
+        SetLayerCommon(p, scene, depth, i, shafts);
+        BindOrDummy(p.P, p.Half, volumes ? _layerHalf : null, _pointSampler);
+        p.P.Bind(p.Ao, _pointSampler with { View = _aoA!.View() });
+        p.P.Set(p.AoSize, (float)_aoA.Desc.Width, (float)_aoA.Desc.Height);
+
+        // A half-size texel's gather read the depth texel past its centre (GtaoShaders' floor): a quarter of that texel.
+        float shift = _aoA.Desc.Width < scene.Desc.Width ? 0.25f : 0f;
+        p.P.Set(p.Curve, PostOptions.GtaoPower, PostOptions.GtaoStrength, 0f, shift);
+        p.P.Set(p.Layers, shafts is null ? 0f : 1f, volumes ? 1f : 0f, 0f, 0f);
         p.P.Set(p.HalfHolds, volumes && shafts is not null ? 1f : 0f, volumes ? 1f : 0f, 0f, 0f);
         p.P.ApplyGlobals();
 
@@ -1084,7 +1145,7 @@ sealed class PostComposite : IDisposable
     {
         if (_luminanceTarget is null)
         {
-            _luminanceTarget = _ctx.CreateTexture(new TextureDesc(InternalFormat.R32F, LuminanceSize, LuminanceSize, LuminanceLevels,
+            _luminanceTarget = _ctx.CreateTexture(new TextureDesc(InternalFormat.R16F, LuminanceSize, LuminanceSize, LuminanceLevels,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: "post luminance"));
             _adaptA = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rg32F, 1, 1,
                 Use: TextureUse.ColourTarget | TextureUse.Sampled | TextureUse.TransferSrc, Name: "post exposure adapted"));
@@ -1375,6 +1436,7 @@ sealed class PostComposite : IDisposable
         _shaftScatterP.P.Dispose();
         _layersHalfP.P.Dispose();
         _sceneLayersP.P.Dispose();
+        _sceneLayersGtaoP.P.Dispose();
         _occludersP.P.Dispose();
         _fxaa.P.Dispose();
         _stretch.P.Dispose();
@@ -1616,6 +1678,30 @@ sealed class PostComposite : IDisposable
         {
             (Half, Ao) = (P.Sampler("uLayerHalf"), P.Sampler("uAo"));
             HalfHolds = P.Uniform("uHalf");
+        }
+    }
+
+    /// <summary>
+    /// The merged shafts, fog volumes and GTAO pass over the scene colour (<see cref="PostProcessShaders.SceneLayersGtao"/>).
+    /// </summary>
+    sealed class SceneLayersGtaoPass : LayerPass
+    {
+        /// <summary>
+        /// The program's samplers <c>uLayerHalf</c>, <c>uAo</c>.
+        /// </summary>
+        public readonly SamplerSlot Half, Ao;
+        /// <summary>
+        /// The program's uniforms <c>uHalf</c>, <c>uAoSize</c>, <c>uCurve</c>.
+        /// </summary>
+        public readonly UniformHandle HalfHolds, AoSize, Curve;
+        /// <summary>
+        /// Compiles the program and resolves its handles.
+        /// </summary>
+        public SceneLayersGtaoPass(IGpuContext ctx, string vertex)
+            : base(ctx, vertex, PostProcessShaders.SceneLayersGtao, "post scene layers gtao")
+        {
+            (Half, Ao) = (P.Sampler("uLayerHalf"), P.Sampler("uAo"));
+            (HalfHolds, AoSize, Curve) = (P.Uniform("uHalf"), P.Uniform("uAoSize"), P.Uniform("uCurve"));
         }
     }
 
