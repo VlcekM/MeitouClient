@@ -175,7 +175,7 @@ internal sealed class MeitouInventoryWindows
             }
             else if (IsScrollPart(c))
             {
-                DrawScrollPart(canvas, c, ptr, s);
+                DrawScrollPart(canvas, player, screenId, controls, paperRects, c, ptr, s);
             }
             else if (c.Type == "Button" && c.Name.StartsWith(InventoryLayout.SlotTogglePrefix, StringComparison.Ordinal))
             {
@@ -890,25 +890,55 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
-    /// Draws a scrollbar track or thumb (such as the Trader stock scroll view) in Meitou's forged style.
+    /// Draws a scrollbar (such as the Trader stock or bag scroll view) using the unified slim <see cref="KitCanvas.DrawSlimScrollbar"/> style.
+    /// Drawn once per bar when visiting the thumb so track and thumb share one hover/drag expansion animation.
     /// </summary>
-    static void DrawScrollPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    static void DrawScrollPart(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls,
+        List<UiRect> paperRects, UiControl c, Vector2 ptr, float s)
     {
         string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
-        if (part == "Track" || c.Name.EndsWith("-thumb", StringComparison.Ordinal))
+        bool isThumb = part == "Track" || c.Name.EndsWith("-thumb", StringComparison.Ordinal);
+        if (!isThumb) return;
+
+        string? owner = c.Properties.GetValueOrDefault("TemplateOwner");
+        var trackR = FindScrollTrackBounds(player, screenId, controls, owner, c);
+        bool hov = trackR.Contains(ptr.X, ptr.Y) || c.Bounds.Contains(ptr.X, ptr.Y);
+        bool dragging = owner is not null
+            ? player.FaithfulScreens.IsDraggingScrollBar(screenId, owner)
+            : player.ScrollBars.ScrollDrag is { Screen: var dragScreen } && dragScreen == screenId;
+
+        bool onLightPaper = !canvas.Tokens.DarkPaper && InsideAny(paperRects, trackR);
+        float anchorX = trackR.X + trackR.Width * 0.5f;
+        float thumbH = MathF.Min(trackR.Height, MathF.Max(12f * s, c.Bounds.Height));
+        float thumbY = Math.Clamp(c.Bounds.Y, trackR.Y, trackR.Y + MathF.Max(0f, trackR.Height - thumbH));
+        ulong id = KitMotion.Id(0x4200u, StringComparer.Ordinal.GetHashCode(owner ?? screenId));
+
+        canvas.DrawSlimScrollbar(id, anchorX, trackR.Y, trackR.Height, thumbY, thumbH, hov, dragging, alignRight: false,
+            onLightPaper: onLightPaper);
+    }
+
+    /// <summary>
+    /// Finds the vertical track bounds for a scrollbar thumb: its sibling <c>TrackPlace</c> for a MyGUI <c>ScrollBar</c>, else its entry in
+    /// <see cref="ScrollBars.InventoryTracks"/>.
+    /// </summary>
+    static UiRect FindScrollTrackBounds(PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, string? owner, UiControl thumb)
+    {
+        if (owner is not null)
         {
-            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
-            float pad = 2f * s;
-            var thumbR = new UiRect(c.Bounds.X + pad, c.Bounds.Y + 1f, MathF.Max(4f, c.Bounds.Width - pad * 2f), MathF.Max(12f, c.Bounds.Height - 2f));
-            var col = hov ? canvas.Tokens.PaperLight with { W = 0.85f } : canvas.Tokens.PlateRim with { W = 0.65f };
-            canvas.Renderer.Rect(thumbR, col, thumbR.Width * 0.5f);
+            for (int i = 0; i < controls.Count; i++)
+            {
+                var sibling = controls[i];
+                if (sibling.Properties.GetValueOrDefault("TemplateOwner") == owner
+                    && sibling.Properties.GetValueOrDefault("TemplatePart") == "TrackPlace")
+                    return sibling.Bounds;
+            }
         }
-        else if (part == "TrackPlace" || c.Name.EndsWith("-track", StringComparison.Ordinal))
+        else if (player.ScrollBars.InventoryTracks.TryGetValue(screenId, out var track))
         {
-            float pad = 3f * s;
-            var trackR = new UiRect(c.Bounds.X + pad, c.Bounds.Y, MathF.Max(3f, c.Bounds.Width - pad * 2f), c.Bounds.Height);
-            canvas.Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.55f), trackR.Width * 0.5f);
+            return track.Track;
         }
+
+        return thumb.Bounds;
     }
 
     /// <summary>
