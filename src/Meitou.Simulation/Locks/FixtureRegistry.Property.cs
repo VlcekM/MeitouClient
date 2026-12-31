@@ -342,6 +342,29 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Transfers a town home building (house property or non-property houseable building such as a gatehouse) and its fixtures to
+    /// <paramref name="faction"/> without emptying or opening doors.
+    /// </summary>
+    internal void GiveTownHome(World world, TownBuilding home, int faction)
+    {
+        if (faction < 0) return;
+
+        if (_properties.TryGetValue(home.Key, out var p))
+        {
+            if (p.Owner != faction)
+            {
+                p.Owner = faction;
+                OwnersRevision++;
+            }
+
+            if (p.Construction is { } site) site.Owner = faction;
+        }
+
+        GiveFixtures(home.Key, faction);
+        world.ItemSlots.TransferBuilding(world, home, faction);
+    }
+
+    /// <summary>
     /// The fixtures of <paramref name="building"/> (its doors, own lock, beds, cages, containers, dummies) become <paramref name="faction"/>'s; the
     /// lists derived from their owners are made again.
     /// </summary>

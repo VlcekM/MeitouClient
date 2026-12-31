@@ -2941,11 +2941,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         var centre = new Vector2(site.Position.X, site.Position.Z);
         for (int i = from; i < end; i++)
         {
-            var made = town.Squads[i];
-            // A gate has no nodes and its origin is inside the wall, ~110 from the opening: its residents are made at their gate guard's post
-            // (engine choice).
-            var built = made.Home is { IsGate: true } gate && !HasNode(gate) && Ai.AiSystem.PostOf(world, gate, centre) is { } post
-                && Ai.AiSystem.FrontOf(post) is var front ? made with { Position = new Vector2(front.X, front.Z), NearY = front.Y + SpotLift } : made;
+            var built = PlaceAtGate(world, town.Squads[i], centre);
             using var setup = world.BeginCharacterSetup();
             var squad = SpawnSquad(world, built, site, radius);
             state.Squads.Add(squad.Id);
