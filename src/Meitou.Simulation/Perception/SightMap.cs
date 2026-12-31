@@ -864,9 +864,10 @@ public sealed class SightMap
     int RoomAt(Vector3 at)
     {
         if (!_roomCells.TryGetValue((CellOf(at.X), CellOf(at.Z)), out var list)) return -1;
+        int room = -1;
         foreach (int r in list)
-            if (_rooms[r].Volume.Contains(at)) return r;
-        return -1;
+            if (_rooms[r].Volume.Contains(at) && _rooms[r].Volume.Within(room < 0 ? null : _rooms[room].Volume)) room = r;
+        return room;
     }
 
     /// <summary>
@@ -1314,7 +1315,8 @@ public sealed class SightMap
     internal bool NearRoom(int room, Vector3 at, float margin) => _rooms[room].Volume.Contains(at, margin);
 
     /// <summary>
-    /// The nearest room (<see cref="PlaceAt"/>) within <paramref name="margin"/> of <paramref name="at"/>, to a quarter of it; -1 when there is none.
+    /// The nearest room (<see cref="PlaceAt"/>) within <paramref name="margin"/> of <paramref name="at"/>, to a quarter of it, the smaller of
+    /// two as near (<see cref="InteriorVolume.Within"/>); -1 when there is none.
     /// </summary>
     internal int RoomNear(Vector3 at, float margin)
     {
@@ -1329,6 +1331,7 @@ public sealed class SightMap
                 foreach (int r in list)
                 {
                     while (nearest > 1 && NearRoom(r, at, margin * (nearest - 1) / steps)) (room, nearest) = (r, nearest - 1);
+                    if (room >= 0 && r != room && _rooms[r].Volume.Within(_rooms[room].Volume) && NearRoom(r, at, margin * nearest / steps)) room = r;
                 }
             }
         }

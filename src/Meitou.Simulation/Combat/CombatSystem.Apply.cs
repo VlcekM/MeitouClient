@@ -140,7 +140,7 @@ public sealed partial class CombatSystem
         else if (aSlot.AttackSeq == seq) Pause(world, ref aSlot, outcome, now);
 
         // Any blow at a character ends its attack slot at the attacker, whatever the outcome (FUN_14060a2f0).
-        _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), table.IdOf(d));
+        _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), table.IdOf(d), by: a);
 
         // A blow that lands or is blocked takes the defender off the attacker's list of fighters it lets close in (attackImpactCheck →
         // CombatClass::removeAttackerH on the attacker's own list, docs/game/combat.md "Attack slots and circling"): a defender fighting the attacker
@@ -286,6 +286,7 @@ public sealed partial class CombatSystem
         var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, part, events, table.IdOf(a), xpScale);
         if (ShackledKnockOut(world, a, seq, blow, d, dc, medical, ctx)) knockout = true;
 
+        bool outsideGettingUp = dSlot.TargetSlot < 0 && !dc.InCombat && CharacterFacts.GettingUp(dc, now);
         BlowReaction(world, ref dSlot, d, dc, medical, damage, toughness, now, table.IdOf(a), seq, blow);
         GainCombatXp(world, a, d, ac, dc, XpEvent.HitDealt, XpEvent.HitTaken, packet.Cut + packet.Blunt + packet.Pierce + packet.Stun, xpScale);
 
@@ -304,6 +305,11 @@ public sealed partial class CombatSystem
         bool newlyDown = (!wasIncapacitated && medical.Incapacitated) || (wasAlive && death);
         world.Players.BossClaims.RecordHit(world, ac.Faction, table.IdOf(d), dealt, newlyDown);
         if (newlyDown && ac.IsPlayer && dc.IsPlayer) world.Players.Wars.RecordCasualty(world, ac.Faction, dc.Faction);
+
+        // FUN_140439836 -> FUN_14099a0c7: a hit on a character getting up outside a fight runs the 10% knock-down roll after BlowConsequences so
+        // alarms, speech interrupts, and casualty checks see the pre-knock-down state.
+        if (outsideGettingUp && !medical.Incapacitated)
+            UnderAttackGettingUp(world, d, dc, ((ulong)(uint)a << 32) ^ ((ulong)(uint)seq << 4) ^ (ulong)(uint)blow);
         Record(now, a, d, blow, BlowOutcome.Hit, part, damage, knockout, death);
         if (observe && part >= 0)
         {
@@ -645,17 +651,12 @@ public sealed partial class CombatSystem
         // The debug "No stumbling": a player character keeps its swing, reaction and task, whatever the hit.
         if (dc.IsPlayer && world.Players.OfCharacter(dc) is { NoStumble: true }) return;
 
-        // Outside a fight (docs/game/combat.md "Stagger outside a fight"): one getting up is left alone; any other drops its task, which is planned
-        // again from its start behind the Stumbling order 147, unless it mans a turret (shooting at a live target).
+        // Outside a fight (docs/game/combat.md "Stagger outside a fight"): one getting up is left alone here (its 10% knock-down roll runs after
+        // BlowConsequences in LandBlow); any other drops its task behind Stumbling order 147, including turret gunners (0x14043944e..0x1404394b4).
         bool outsideFight = dSlot.TargetSlot < 0 && !dc.InCombat;
-        if (outsideFight && CharacterFacts.GettingUp(dc, now))
-        {
-            if (!bolt) UnderAttackGettingUp(world, d, dc, counter);
-            return;
-        }
+        if (outsideFight && CharacterFacts.GettingUp(dc, now)) return;
 
-        bool stumbles = outsideFight && dc.Gunning is null;
-        if (stumbles)
+        if (outsideFight && dc.Gunning is null)
         {
             // a put-down is finished by the hit, a lift past its attach keeps the body
             world.SystemOf<Carrying.CarrySystem>()?.Interrupted(world, d);
@@ -665,7 +666,7 @@ public sealed partial class CombatSystem
         HitReaction(world, ref dSlot, d, dc, heavy, now, counter);
 
         // forceOrderInsert pushes 147 to the front and replans, after the clip set the stumble's hold (its task ends with it)
-        if (stumbles) BodyOrders.Stumble(world, d);
+        if (outsideFight) BodyOrders.Stumble(world, d);
     }
 
     /// <summary>
@@ -789,7 +790,7 @@ public sealed partial class CombatSystem
     /// </summary>
     float StrengthFactor(CharacterCold c, Fighter f) => f.Unarmed
         ? 1 - f.EncumbranceFactor
-        : _xp.WeaponWeightStrengthFactor(f.Weapon!.Stats.CombatWeight, c.Stats![StatsEnumerated.Strength],
+        : _xp.WeaponWeightStrengthFactor(f.Weapon!.Stats.CombatWeight, c.Stats![StatsEnumerated.Strength] * c.Stats.Scale,
             c.Medical!.StatMultiplier(StatsEnumerated.Strength));
 
     #endregion

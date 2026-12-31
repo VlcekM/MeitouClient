@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Combat;
 
@@ -45,6 +46,12 @@ public sealed class SteerState
     /// How many seconds of a fleeing target's way it seeks ahead of it (0: not leading; <see cref="PursuitSystem"/>, <c>FUN_1404354d0</c>).
     /// </summary>
     public float LeadSeconds;
+
+    /// <summary>
+    /// On Block (<see cref="Orders.Defending"/>): it neither walks in nor backs off, and half the crowd's push is left (the flag
+    /// <c>FUN_14065ffa0</c> passes to <c>FUN_1402af1e0</c>, <b>Verified</b>).
+    /// </summary>
+    public bool NoSeek;
 
     /// <summary>
     /// The tick of the next same-place and clear-line check, and its answer.
@@ -94,6 +101,7 @@ public sealed class SteerState
         h.Add(PowerThrough);
         h.Add(Margin);
         if (LeadSeconds != 0) h.Add(LeadSeconds);
+        if (NoSeek) h.Add(NoSeek);
         h.Add(LineTick);
         h.Add(LineClear);
         for (int k = 0; k < CombatSteering.FilterLength; k++)
@@ -150,6 +158,11 @@ public static class CombatSteering
     /// 40, <c>FUN_14065ffa0</c>, <c>DAT_141685344</c>). Which enemies it may take as its target at all is <c>Orders.HoldPost</c>'s wider test.
     /// </summary>
     public const float HoldWalkIn = 40;
+
+    /// <summary>
+    /// The share of the crowd's push left without a seek (<b>Verified</b>, <c>FUN_1402af1e0</c>; <see cref="SteerState.NoSeek"/>).
+    /// </summary>
+    public const float NoSeekPush = 0.5f;
 
     /// <summary>
     /// How far beyond the two radii from the lead point the fleeing target's own push on its chaser reaches (<b>Verified</b> literal 40,
@@ -308,9 +321,13 @@ public static class CombatSteering
         public bool Turn;
 
         /// <summary>
-        /// Only bodies that push go in (the second, full pass), else every body near enough by distance alone.
+        /// On the second pass only bodies that push go in, after the ones the first pass already tested.
         /// </summary>
         public bool Pushers;
+        /// <summary>
+        /// Last body tested on the first pass: squared distance and slot. On each retry the slot becomes -1 once its tie has been visited.
+        /// </summary>
+        public (float DistanceSquared, int Slot) SkipThrough;
 
         /// <summary>
         /// The nearest bodies so far, by squared distance, ascending (ties: the first seen first); <see cref="Overflow"/> once one was left out.
@@ -339,6 +356,20 @@ public static class CombatSteering
                 Overflow = true;
                 return;
             }
+
+            // The grid visits ties in the same order at every radius. Keep ties after the last body of the first pass.
+            if (Pushers)
+            {
+                if (distance < SkipThrough.DistanceSquared) return;
+                if (distance == SkipThrough.DistanceSquared && SkipThrough.Slot >= 0)
+                {
+                    if (c == SkipThrough.Slot) SkipThrough.Slot = -1;
+                    return;
+                }
+
+                if (!Repulsion(in this, c, out _, out _)) return;
+            }
+
             if (Count == Capacity)
             {
                 Overflow = true;
@@ -359,7 +390,7 @@ public static class CombatSteering
     /// The push of body <paramref name="c"/> on the fighter (<c>getRepulsionVector</c>), false when it is out of the flocking list or too far to
     /// push.
     /// </summary>
-    static bool Repulsion(ref Push p, int c, out Vector2 v, out bool enemy)
+    static bool Repulsion(in Push p, int c, out Vector2 v, out bool enemy)
     {
         (v, enemy) = (Vector2.Zero, false);
         var table = p.World.Characters;
@@ -387,9 +418,9 @@ public static class CombatSteering
     /// <summary>
     /// Adds body <paramref name="c"/>'s push to the enemies' or the allies' sum; 1 when it pushes, else 0.
     /// </summary>
-    static int Add(ref Push p, int c, ref Vector2 enemies, ref Vector2 allies)
+    static int Add(in Push p, int c, ref Vector2 enemies, ref Vector2 allies)
     {
-        if (!Repulsion(ref p, c, out var v, out bool enemy)) return 0;
+        if (!Repulsion(in p, c, out var v, out bool enemy)) return 0;
         if (enemy) enemies += v;
         else allies += v;
         return 1;
@@ -406,33 +437,32 @@ public static class CombatSteering
         if (!o.Alive || MathF.Abs(o.Position.Y - p.At.Y) >= FlockHeight) return;
         float dx = o.Position.X - p.At.X, dz = o.Position.Z - p.At.Z;
         if (dx * dx + dz * dz >= p.Reach * p.Reach) return;
-        if (p.Pushers && !Repulsion(ref p, c, out _, out _)) return;
         p.Add(c, Vector3.DistanceSquared(o.Position, p.At));
     }
 
     /// <summary>
-    /// The nearest bodies <see cref="Gather"/> takes within <paramref name="reach"/> of <paramref name="me"/>: those of a circle of
-    /// <see cref="NearFirst"/>, twice as wide while it does not hold <see cref="Push.Capacity"/> of them nearer than its radius (none outside it is
-    /// nearer), the whole reach last. Those beyond the circle count as left out (when only these are in reach, the pushers' pass finds the same
-    /// ones).
+    /// The nearest bodies <see cref="Gather"/> takes within <paramref name="reach"/> of <paramref name="me"/>. Double the circle until it holds
+    /// <see cref="Push.Capacity"/> of them nearer than its radius (none outside it is nearer), or reaches the full extent. A second pass starts
+    /// at the radius the first one reached, so it sees the whole prefix to skip.
     /// </summary>
     static void Nearest(World world, Vector3 me, float reach, ref Push q)
     {
-        for (float r = NearFirst; ; r *= 2)
+        int lastTie = q.SkipThrough.Slot;
+        for (float r = q.Reach; ; r *= 2)
         {
             (q.Count, q.Overflow, q.Reach) = (0, false, MathF.Min(r, reach));
+            q.SkipThrough.Slot = lastTie;
 
             // Gather turns away anyone not nearer than the reach on the ground plane before it changes anything, so the grid may pass over
             // those beyond it.
             world.Grid.QueryWithin(me.X, me.Z, q.Reach, ref q, Gather);
-            if (r >= reach) break;
+            if (!(r < reach)) break;
             if (q.Count == q.Capacity && q.Distances[q.Capacity - 1] < r * r)
             {
                 q.Overflow = true;
                 break;
             }
         }
-        q.Reach = reach;
     }
 
     /// <summary>
@@ -469,10 +499,25 @@ public static class CombatSteering
         float radius = Radius(cold);
         float rs = radius + Radius(tc);
         float d = Vector3.Distance(me, to);
+
+        // Prone/crawling steering (0x14066036a -> 0x1402aefe0, Verified): direct minimal seek without standing repulsions or side-step snap.
+        if (cold.Medical is { Prone: true })
+        {
+            float crawl = Seek(s, d, rs, mult, leading);
+            if (crawl <= 0) return Vector2.Zero;
+
+            return line * MathF.Min(crawl * mult, maxSpeed);
+        }
+
         var (enemyDist, allyDist, stop, start) = Draws(world.Seed, Rng.Key(world.Characters.IdOf(i)), cold);
-        float seek = Seek(s, d, rs, mult, leading);
-        var drive = leading ? line * seek + PassPush(prev[t], me, rs, d, seek, mult) : line * seek;
-        var vel = Repulsions(world, combat, i, cold, s, me, rs, radius, line, (enemyDist, allyDist)) + drive;
+        var vel = Repulsions(world, combat, i, cold, s, me, rs, radius, line, (enemyDist, allyDist));
+        if (s.NoSeek) vel *= NoSeekPush;
+        else
+        {
+            float seek = Seek(s, d, rs, mult, leading);
+            vel += leading ? line * seek + PassPush(prev[t], me, rs, d, seek, mult) : line * seek;
+            if (Orders.Has(cold, CharacterOrders.Block) || Orders.Holding(cold) && d > HoldWalkIn) vel *= 0.5f;
+        }
 
         // The dead zone: under STOP while moving, under START while standing, it stands.
         if (!s.PowerThrough && vel.Length() < (moving ? stop : start)) vel = Vector2.Zero;
@@ -488,7 +533,7 @@ public static class CombatSteering
 
     /// <summary>
     /// The point fighter <paramref name="i"/> seeks: the lead point while <paramref name="leading"/> (<see cref="LeadPoint"/>), else its band
-    /// target's place, or that target's <see cref="CombatTuning.Aim"/> point when it is out of a fight and that point is farther away
+    /// target's place, or that target's <see cref="CombatTuning.Aim"/> point when it is not in combat footwork and that point is farther away
     /// (<paramref name="aimedAhead"/>; engine rule, docs/game/combat.md "Fight steering": <c>StartAttack</c> measures reach to that point, so a
     /// fighter seeking the target itself paced just outside reach behind a crawling or limping enemy, #2678).
     /// </summary>
@@ -499,7 +544,7 @@ public static class CombatSteering
 
         var prev = world.Characters.Previous;
         var target = prev[s.Target].Position;
-        if (tc is not { InCombat: false }) return target;
+        if (CombatSystem.InFootwork(tc)) return target;
 
         var me = prev[i].Position;
         var aim = CombatTuning.Aim(target, prev[s.Target].Velocity, inCombat: false);
@@ -565,28 +610,40 @@ public static class CombatSteering
             Turn = s.PowerThrough,
             EnemyReach = rs + dist.Enemy,
             AllyReach = rs + dist.Ally,
+            Reach = NearFirst,
+            Capacity = Gathered,
         };
 
         // The repulsion takes the nearest MaxRepulsions bodies that push (they push hardest). A body pushes only within both the flocking list's
         // reach and its own reach, so nothing farther than the nearer of the two (plus a large body's radius) is looked at. First the nearest by
-        // distance alone, the flocking list's tests only for those; when too many of them are out of it to leave 26, again with the tests on every
-        // body (a crowd of the fallen).
+        // distance alone, the flocking list's tests only for those.
         float reach = MathF.Min(radius + FlockReach, MathF.Max(q.EnemyReach, q.AllyReach)) + CombatTuning.DefaultFootprint * 4;
-        q.Capacity = Gathered;
         Nearest(world, me, reach, ref q);
         Vector2 enemies = Vector2.Zero, allies = Vector2.Zero;
         int pushes = 0;
         for (int k = 0; k < q.Count && pushes < MaxRepulsions; k++)
-            pushes += Add(ref q, q.Slots[k], ref enemies, ref allies);
+            pushes += Add(in q, q.Slots[k], ref enemies, ref allies);
+
+        // Too few push (e.g. a crowd of the fallen). Keep both sums and append only the missing contributions in the same order.
         if (pushes < MaxRepulsions && q.Overflow)
         {
-            (q.Capacity, q.Pushers) = (MaxRepulsions, true);
+            CheckGather(q.Count == Gathered, "Overflow without a full first pass.");
+            q.SkipThrough = (q.Distances[q.Count - 1], q.Slots[q.Count - 1]);
+            (q.Capacity, q.Pushers) = (MaxRepulsions - pushes, true);
             Nearest(world, me, reach, ref q);
-            (enemies, allies) = (Vector2.Zero, Vector2.Zero);
-            for (int k = 0; k < q.Count; k++) Add(ref q, q.Slots[k], ref enemies, ref allies);
+            CheckGather(pushes + q.Count <= MaxRepulsions, "Too many repulsion contributors.");
+            for (int k = 0; k < q.Count; k++) Add(in q, q.Slots[k], ref enemies, ref allies);
         }
 
         return (enemies + allies * AllyWeight) * RepulsionDamping;
+    }
+
+    /// <summary>
+    /// A broken shortlist would change which bodies push a fighter.
+    /// </summary>
+    static void CheckGather(bool valid, string reason)
+    {
+        if (!valid) Environment.FailFast(reason);
     }
 
     /// <summary>

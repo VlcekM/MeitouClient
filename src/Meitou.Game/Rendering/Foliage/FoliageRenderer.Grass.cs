@@ -138,7 +138,7 @@ public sealed unsafe partial class FoliageRenderer
         var tables = BindRows(0);
         var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(GrassDensityFraction);
         var result = _grass.Store.Dispatch(frustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables,
-            0, FoliageGrassGpu.OcclusionCull ? Occlusion : default, AppearFade);
+            0, FoliageGrassGpu.OcclusionCull ? Occlusion : default, AppearFade, 0, ReliefDisplaceSink);
         var view = new ViewConstants { ViewProjection = Projected(viewProjection, eye), Eye = eye, LightDir = light, FogColour = fogColour,
             FogDistance = fogDistance, Time = SwayPhase() };
         if (!_depthPass) InteriorMaskRenderer.Apply(ref view, InteriorCut);
@@ -293,7 +293,7 @@ public sealed unsafe partial class FoliageRenderer
         var tables = BindRows(NearDepthIndex(targets.Depth));
         var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(GrassDensityFraction);
         var result = _grass.Store.Dispatch(_motionFrustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables, _motionScale, default,
-            AppearFade, bendMotionReach);
+            AppearFade, bendMotionReach, ReliefDisplaceSink);
         _grass.Frame!.Bind(cmd, p, in view, [tables.Patches.Binding, result.IsEmpty ? tables.Patches.Binding : result.Bounds]);
         if (!result.IsEmpty)
         {

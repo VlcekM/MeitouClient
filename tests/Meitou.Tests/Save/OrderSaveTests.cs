@@ -8,6 +8,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.FirstAid;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
@@ -76,6 +77,11 @@ public class OrderSaveTests
     {
         using var a = NewGame();
         var (medic, patient) = (a.Squad.Members[0], a.Squad.Members[1]);
+
+        // Without a kit the First Aid order would be refused.
+        var kit = new ItemInstance { Record = "kit", Name = "kit", Type = FcsRecordType.Item, ItemFunction = ItemInfo.FirstAidKitFunction, Charges = 100 };
+        a.World.Characters.Cold(medic.Slot)!.Inventory!.Add(kit);
+
         long t = a.World.Tick;
         a.World.Commands.Enqueue(new MoveOrder([medic], First) { Tick = t });
         a.World.Commands.Enqueue(new MoveOrder([medic], Second) { Tick = t, Queued = true });

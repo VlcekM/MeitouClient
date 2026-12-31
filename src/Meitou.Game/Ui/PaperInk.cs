@@ -75,5 +75,5 @@ static class PaperInk
     /// <summary>
     /// The Rec. 709 luminance of an sRGB-encoded colour, without decoding it.
     /// </summary>
-    static float Luminance(Vector4 c) => 0.2126f * c.X + 0.7152f * c.Y + 0.0722f * c.Z;
+    internal static float Luminance(Vector4 c) => 0.2126f * c.X + 0.7152f * c.Y + 0.0722f * c.Z;
 }

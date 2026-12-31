@@ -197,7 +197,7 @@ sealed partial class BloodDecals(GameHost host)
         for (int i = 0; i < _floorHeights.Count; i++)
         {
             float h = _floorHeights[i];
-            if (h <= at.Y + 1f && at.Y - h <= 15f && h > best) best = h;
+            if (h <= at.Y + 2f && at.Y - h <= 15f && h > best) best = h;
         }
 
         return best > float.NegativeInfinity ? best : at.Y;

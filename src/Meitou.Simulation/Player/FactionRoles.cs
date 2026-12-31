@@ -13,13 +13,13 @@ public enum FactionRole : byte
     Member = 0,
 
     /// <summary>
-    /// A leader, promoted by the owner: also declares war for the faction.
+    /// A leader, promoted by the owner: also declares war, manages alliances, invites players and assigns squad control for the faction.
     /// </summary>
     Leader = 1,
 
     /// <summary>
-    /// The owner: a leader who also promotes and demotes the others, picks who controls each squad and controls every squad they did not step back
-    /// from.
+    /// The owner: a leader who also promotes and demotes the others, kicks members, transfers ownership and controls every squad they did not step
+    /// back from.
     /// </summary>
     Owner = 2,
 }
@@ -238,7 +238,13 @@ public sealed class FactionRoles
     /// </summary>
     internal void PruneSquads(SquadRegistry squads)
     {
-        if (_steppedBack.Count > 0) _steppedBack.RemoveWhere(squad => squads.Find(squad) is null);
+        if (_steppedBack.Count > 0)
+        {
+            // Capture a block-local reference so an empty set needs no closure.
+            var registry = squads;
+            _steppedBack.RemoveWhere(squad => registry.Find(squad) is null);
+        }
+
         if (_squads.Count == 0) return;
 
         List<int>? gone = null;

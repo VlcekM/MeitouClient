@@ -1074,8 +1074,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         var town = TownOf(world, ask.Slot);
         bool home = ask.Type == TaskType.TakeIntruderOutside;
-        Vector2? goal = home ? HomeDoor(world, cold) : town.IsNone ? null : Outside(world, town);
-        if (goal is not { } spot) return false;
+        if (WayOut(world, cold, home, town) is not { } spot) return false;
 
         _duties.Add(new TownDuty
         {
@@ -1101,6 +1100,25 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var town = HomeTown(world, squad, home);
         return town.IsNone ? null : Outside(world, town);
     }
+
+    /// <summary>
+    /// Where a body is carried out to: past the home's door for 224 (<paramref name="home"/>, <see cref="HomeDoor"/>), else 274's point outside
+    /// the gates of <paramref name="town"/> (<see cref="Outside"/>); null with no such point.
+    /// </summary>
+    Vector2? WayOut(World world, CharacterCold cold, bool home, CampaignTown town)
+    {
+        if (home) return HomeDoor(world, cold);
+
+        return town.IsNone ? null : Outside(world, town);
+    }
+
+    /// <summary>
+    /// Whether 224 (<paramref name="home"/>) or 274 would let a body go inside the member's own home: the point it walks to lies in that home's
+    /// indoor volume. So it is in a home with no door that stands over the centre of a town with no gates, which is that town's exit point.
+    /// </summary>
+    internal bool OutIsInHome(World world, CharacterCold cold, bool home, CampaignTown town) =>
+        world.Squads.Find(cold.SquadId) is { HomeBuilding: { } building } && WayOut(world, cold, home, town) is { } spot
+        && world.Sight.Covers(building.Key, spot.X, spot.Y);
 
     /// <summary>
     /// The town a home building belongs to (<c>FUN_1400f6c20</c>: its root object's town, else the nearest town): a player-built one's by
@@ -2360,7 +2378,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         bool friendly = world.SystemOf<Dialogue.DialogueSystem>() is { } dialogue
             ? dialogue.RegardsFriendly(world, table.IdOf(carrier), c, table.IdOf(body), b, disguise: true)
             : carry.Friendly(c, b);
-        if (friendly) return 0;
+
+        // A disguise can start working again on the shoulder. With the lift fix the arresting guard still knows its prisoner.
+        if (friendly && world.SystemOf<Crime.ArrestSystem>()?.IsGuardPrisoner(world, carrier, c, body, b) != true) return 0;
+
         return b.Medical is { Dead: true } ? DeadDesire : AliveDesire;
     }
 

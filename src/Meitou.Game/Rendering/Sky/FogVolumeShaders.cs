@@ -373,7 +373,10 @@ static class FogVolumeShaders
             dist = min(dist, uAtmoFog.w);
 
             // Pass 1: count hitting volumes and track earliest entry. Most rays hit 0 or 1 volume and skip the multi-volume sweep.
+            // The first four hit are kept with their spans: a sweep over no more than that tests no volume again.
             int hits = 0, firstO = 0, firstType = 0;
+            ivec4 hitAt = ivec4(0);
+            vec4 hitFrom = vec4(0.0), hitTo = vec4(0.0);
             float tMin = dist;
             int o = 0;
             while (o < used)
@@ -389,6 +392,7 @@ static class FogVolumeShaders
                 if (hit)
                 {
                     if (hits == 0) { firstO = o; firstType = type; }
+                    if (hits < 4) { hitAt[hits] = o; hitFrom[hits] = t0; hitTo[hits] = t1; }
                     hits++;
                     tMin = min(tMin, t0);
                 }
@@ -402,6 +406,7 @@ static class FogVolumeShaders
             }
 
             // Pass 2: front-to-back ray-interval sweep across overlapping volumes (zero local arrays for Metal register pressure).
+            bool kept = hits <= 4;
             float tCur = tMin;
             float tau = 0.0;
             for (int seg = 0; seg < 16; seg++)
@@ -415,13 +420,15 @@ static class FogVolumeShaders
                 float tNext = dist;
                 float rawRateSq = 0.0;
                 o = 0;
-                while (o < used)
+                for (int v = 0; kept ? v < hits : o < used; v++)
                 {
+                    if (kept) o = hitAt[v];
                     int type = int(uFogVolumeData[o].w);
                     float t0, t1, e0, e1;
                     bool hit = false;
                     int step = 0;
-                    if (type == 1) { hit = fogVolumeBlockSpan(o, eye, d, dist, t0, t1); step = 10; }
+                    if (kept) { hit = true; t0 = hitFrom[v]; t1 = hitTo[v]; }
+                    else if (type == 1) { hit = fogVolumeBlockSpan(o, eye, d, dist, t0, t1); step = 10; }
                     else if (type == 2) { hit = fogVolumeSphereSpan(o, eye, d, dist, t0, t1); step = 3; }
                     else if (type == 3) { hit = fogVolumeBeamSpan(o, eye, d, dist, t0, t1, e0, e1); step = 4; }
                     else break;
@@ -459,15 +466,17 @@ static class FogVolumeShaders
                 vec3 hazeSum = vec3(0.0);
                 vec3 addGlow = vec3(0.0);
                 o = 0;
-                while (o < used)
+                for (int v = 0; kept ? v < hits : o < used; v++)
                 {
+                    if (kept) o = hitAt[v];
                     int type = int(uFogVolumeData[o].w);
                     float t0, t1, e0nd, e1nd;
                     bool hit = false;
                     int step = 0;
-                    if (type == 1) { hit = fogVolumeBlockSpan(o, eye, d, dist, t0, t1); step = 10; }
+                    if (type == 3) { hit = fogVolumeBeamSpan(o, eye, d, dist, t0, t1, e0nd, e1nd); step = 4; }
+                    else if (kept) { hit = true; t0 = hitFrom[v]; t1 = hitTo[v]; }
+                    else if (type == 1) { hit = fogVolumeBlockSpan(o, eye, d, dist, t0, t1); step = 10; }
                     else if (type == 2) { hit = fogVolumeSphereSpan(o, eye, d, dist, t0, t1); step = 3; }
-                    else if (type == 3) { hit = fogVolumeBeamSpan(o, eye, d, dist, t0, t1, e0nd, e1nd); step = 4; }
                     else break;
 
                     if (hit && t0 <= tCur + 1e-3 && t1 >= tStep - 1e-3)

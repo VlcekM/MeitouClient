@@ -441,9 +441,8 @@ public sealed class BuildingFootprints
         var points = new List<Vector3>();
         foreach (var mesh in WorldObjectLayout.Building(_db, building, "footprint", Vector3.Zero, Quaternion.Identity, new BuildingState()))
         {
-            if (MeshFile(mesh.MeshPath) is not { } path
-                    || !Data.Ogre.OgreMeshReader.TryReadBounds(path, out var b))
-                continue;
+            if (PartBounds(mesh.MeshPath) is not { } b) continue;
+
             for (int corner = 0; corner < 8; corner++)
                 points.Add(Vector3.Transform(new Vector3((corner & 1) == 0 ? b.Min.X : b.Max.X, (corner & 2) == 0 ? b.Min.Y : b.Max.Y,
                         (corner & 4) == 0 ? b.Min.Z : b.Max.Z), mesh.Transform));
@@ -483,20 +482,7 @@ public sealed class BuildingFootprints
     {
         if (MeshFile(meshPath) is not { } file) return null;
 
-        try
-        {
-            var bounds = Data.Ogre.OgreMeshReader.TryReadBounds(file, out var fast)
-                ? fast
-                : Data.Ogre.OgreMeshReader.ReadFile(file).Bounds;
-            if (bounds is not { } b) return null;
-            if (!float.IsFinite(b.Min.X + b.Min.Y + b.Min.Z + b.Max.X + b.Max.Y + b.Max.Z)) return null;
-
-            return b.Max.X >= b.Min.X && b.Max.Y >= b.Min.Y && b.Max.Z >= b.Min.Z ? (b.Min, b.Max) : null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Data.Ogre.OgreFormatException)
-        {
-            return null;
-        }
+        return Data.Ogre.OgreMeshReader.StoredBounds(file) is { } b ? (b.Min, b.Max) : null;
     }
 
     /// <summary>

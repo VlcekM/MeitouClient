@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Loader;
 using FreeTypeSharp;
 using Meitou.Data.Ui;
 using StbTrueTypeSharp;
@@ -18,9 +21,19 @@ internal sealed unsafe class FreeTypeFace
     public static readonly object Gate = new();
 
     /// <summary>
+    /// The system's FreeType on Linux, by the name every installation has (the plain <c>libfreetype.so</c> comes only with the development package).
+    /// </summary>
+    const string SystemLibrary = "libfreetype.so.6";
+
+    /// <summary>
     /// The FreeType library, made on first use (<see cref="EnsureLibrary"/>).
     /// </summary>
     static FT_LibraryRec_* s_library;
+
+    /// <summary>
+    /// Whether <see cref="UseSystemLibraryAsFallback"/> has run.
+    /// </summary>
+    static bool s_fallbackSet;
 
     /// <summary>
     /// The faces opened, by full path.
@@ -78,6 +91,8 @@ internal sealed unsafe class FreeTypeFace
     {
         if (s_library != null) return;
 
+        UseSystemLibraryAsFallback();
+
         FT_LibraryRec_* created;
         if (FT_Init_FreeType(&created) != FT_Error.FT_Err_Ok) throw new InvalidOperationException("Could not initialise FreeType.");
 
@@ -87,6 +102,30 @@ internal sealed unsafe class FreeTypeFace
             Interpreter35 = FT_Property_Set(created, module, property, &version) == FT_Error.FT_Err_Ok;
 
         s_library = created;
+    }
+
+    /// <summary>
+    /// Lets the system's FreeType stand in on Linux where FreeTypeSharp packs none (<c>linux-arm64</c>). Its resolver looks in the package's
+    /// folders and for <c>libfreetype.so</c>, then asks the runtime for <c>freetype</c>; the runtime raises this event when that fails too, so a
+    /// packed library is always the one used.
+    /// </summary>
+    static void UseSystemLibraryAsFallback()
+    {
+        if (s_fallbackSet || !OperatingSystem.IsLinux()) return;
+
+        var context = AssemblyLoadContext.GetLoadContext(typeof(FT).Assembly) ?? AssemblyLoadContext.Default;
+        context.ResolvingUnmanagedDll += ResolveSystemLibrary;
+        s_fallbackSet = true;
+    }
+
+    /// <summary>
+    /// The system's FreeType when <paramref name="name"/> is FreeTypeSharp's library and it loads, else nothing.
+    /// </summary>
+    static nint ResolveSystemLibrary(Assembly assembly, string name)
+    {
+        if (name != LibName) return 0;
+
+        return NativeLibrary.TryLoad(SystemLibrary, out nint library) ? library : 0;
     }
 
     /// <summary>

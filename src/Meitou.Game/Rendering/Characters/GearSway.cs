@@ -52,16 +52,78 @@ static class GearSway
     const float JumpLevers = 6;
 
     /// <summary>
+    /// Upper cap (world units) on the pivot jump distance that resets sway, so a near-balanced weapon's long pendulum lever still resets on
+    /// teleport.
+    /// </summary>
+    const float MaxJumpDistance = 80f;
+
+    /// <summary>
+    /// Exponential smoothing time constant (seconds) for the posed tip's velocity (<see cref="State.RestSpeed"/>): filters single-frame animation
+    /// seams, IK steps and micro-dt jitter out of the damping reference while keeping steady-walk lag at zero.
+    /// </summary>
+    const float RestSpeedTau = 0.04f;
+
+    /// <summary>
+    /// Maximum rotational speed (radians per second) of the posed arm admitted into <see cref="State.RestSpeed"/>, preventing single-frame bone
+    /// snaps from whipping the spring.
+    /// </summary>
+    const float MaxRestAngular = 8f;
+
+    /// <summary>
+    /// Maximum swing angular speed (radians per second) relative to the posed tip's velocity.
+    /// </summary>
+    const float MaxSwingAngular = 10f;
+
+    /// <summary>
+    /// Maximum multiple of half-length (<c>radius</c>) returned by <see cref="Pendulum"/>, keeping float precision stable when a weapon's pivot lies
+    /// almost at its centre.
+    /// </summary>
+    const float MaxPendulumRadius = 20f;
+
+    /// <summary>
     /// Characters smaller than this on screen (pixels tall) are not swayed: the swing would not show (their gear is drawn as posed).
     /// </summary>
     public const float MinPixels = 40;
 
     /// <summary>
-    /// One point's hanging gear: the tip's place and speed in the world, the pivot and posed tip at the last update, and whether they hold.
+    /// One point's hanging gear: the tip's place and speed in the world, the pivot, posed tip and filtered posed-tip speed at the last update, the
+    /// smoothed limb-avoidance push angle (radians), and whether they hold.
     /// </summary>
     public struct State
     {
-        public Vector3 Tip, Velocity, Pivot, Rest;
+        /// <summary>
+        /// Current tip position in world space.
+        /// </summary>
+        public Vector3 Tip;
+
+        /// <summary>
+        /// Current tip velocity in world space.
+        /// </summary>
+        public Vector3 Velocity;
+
+        /// <summary>
+        /// Pivot position in world space at the previous update.
+        /// </summary>
+        public Vector3 Pivot;
+
+        /// <summary>
+        /// Posed rest tip position in world space at the previous update.
+        /// </summary>
+        public Vector3 Rest;
+
+        /// <summary>
+        /// Low-pass filtered velocity of the posed rest tip in world space.
+        /// </summary>
+        public Vector3 RestSpeed;
+
+        /// <summary>
+        /// Smoothed limb-avoidance push angle in radians.
+        /// </summary>
+        public float Push;
+
+        /// <summary>
+        /// True after the state has been initialized from a valid pose.
+        /// </summary>
         public bool Valid;
     }
 
@@ -81,24 +143,32 @@ static class GearSway
         if (length < 1e-4f || !Matrix4x4.Invert(point, out var toPoint)) return Quaternion.Identity;
         var rest = pivot + arm;
 
-        if (!s.Valid || !(dt >= 0) || dt > LongGap || Vector3.Distance(pivot, s.Pivot) > JumpLevers * length)
+        float jump = MathF.Min(JumpLevers * length, MaxJumpDistance);
+        if (!s.Valid || !(dt >= 0) || dt > LongGap || Vector3.Distance(pivot, s.Pivot) > jump)
         {
-            s = new State { Tip = rest, Pivot = pivot, Rest = rest, Valid = true };
+            s = new State { Tip = rest, Pivot = pivot, Rest = rest, Push = s.Push, Valid = true };
             return Quaternion.Identity;
         }
         if (dt == 0) return Swing(s, pivot, toPoint, lever);   // posed again with no time gone (paused): as it hangs
 
+        var prevRestSpeed = s.RestSpeed;
+        var pivotSpeed = (pivot - s.Pivot) / dt;
+        var armSpeed = ClampLength((arm - (s.Rest - s.Pivot)) / dt, MaxRestAngular * length);
+        float restAlpha = 1f - MathF.Exp(-dt / RestSpeedTau);
+        s.RestSpeed = Vector3.Lerp(prevRestSpeed, pivotSpeed + armSpeed, restAlpha);
+
         int steps = Math.Max(1, (int)MathF.Ceiling(dt / Step));
-        float h = dt / steps, limit = MathF.Cos(spring.MaxAngle);
-        var restSpeed = (rest - s.Rest) / dt;
+        float h = dt / steps, limit = MathF.Cos(spring.MaxAngle), maxRelSpeed = MaxSwingAngular * length;
         for (int k = 1; k <= steps; k++)
         {
             float f = (float)k / steps;
             var p = Vector3.Lerp(s.Pivot, pivot, f);
             var target = Vector3.Lerp(s.Rest, rest, f);
+            var restSpeed = Vector3.Lerp(prevRestSpeed, s.RestSpeed, f);
 
-            // A damped spring toward the posed tip, damped against the posed tip's own speed so steady walking leaves no lag.
+            // A damped spring toward the posed tip, damped against the filtered posed tip's speed so steady walking leaves no lag.
             s.Velocity += (spring.Stiffness * (target - s.Tip) + spring.Damping * (restSpeed - s.Velocity)) * h;
+            s.Velocity = restSpeed + ClampLength(s.Velocity - restSpeed, maxRelSpeed);
             s.Tip += s.Velocity * h;
 
             // On the sphere of the lever's length round the pivot, no farther than the spring's angle from the posed direction.
@@ -107,15 +177,19 @@ static class GearSway
             way = way.LengthSquared() > 1e-10f ? Vector3.Normalize(way) : restWay;
             if (spring.Backed)
             {
-                // The body is in the way: the tip stops at its posed place on that side, and keeps no speed into it; away from the body it stops at
-                // the spring's outward angle.
-                float into = Vector3.Dot(way - restWay, wall), away = -MathF.Sin(spring.Outward);
-                if (into > 0 || into < away)
+                // Keep the wall tangent to the lever sphere so sloped levers (e.g. backpacks) do not drift when normalized.
+                var tangentWall = wall - restWay * Vector3.Dot(wall, restWay);
+                if (tangentWall.LengthSquared() > 1e-8f)
                 {
-                    way -= wall * (into > 0 ? into : into - away);
-                    way = way.LengthSquared() > 1e-10f ? Vector3.Normalize(way) : restWay;
-                    float speedInto = Vector3.Dot(s.Velocity - restSpeed, wall);
-                    if (into > 0 ? speedInto > 0 : speedInto < 0) s.Velocity -= wall * speedInto;
+                    tangentWall = Vector3.Normalize(tangentWall);
+                    float into = Vector3.Dot(way, tangentWall), away = -MathF.Sin(spring.Outward);
+                    if (into > 0 || into < away)
+                    {
+                        way -= tangentWall * (into > 0 ? into : into - away);
+                        way = way.LengthSquared() > 1e-10f ? Vector3.Normalize(way) : restWay;
+                        float speedInto = Vector3.Dot(s.Velocity - restSpeed, tangentWall);
+                        if (into > 0 ? speedInto > 0 : speedInto < 0) s.Velocity -= tangentWall * speedInto;
+                    }
                 }
             }
             float cos = Vector3.Dot(way, restWay);
@@ -124,7 +198,8 @@ static class GearSway
                 var side = way - restWay * cos;
                 side = side.LengthSquared() > 1e-10f ? Vector3.Normalize(side) : Vector3.Zero;
                 way = restWay * limit + side * MathF.Sin(spring.MaxAngle);
-                s.Velocity = restSpeed + (s.Velocity - restSpeed) * 0.5f;   // a soft stop, no bounce off the limit
+                float outSpeed = Vector3.Dot(s.Velocity - restSpeed, side);
+                if (outSpeed > 0) s.Velocity -= side * outSpeed;   // stop outward motion at the limit, independent of substep rate
             }
             s.Tip = p + way * length;
             var relative = s.Velocity - restSpeed;
@@ -132,6 +207,15 @@ static class GearSway
         }
         (s.Pivot, s.Rest) = (pivot, rest);
         return Swing(s, pivot, toPoint, lever);
+    }
+
+    /// <summary>
+    /// Clamps <paramref name="v"/>'s magnitude to at most <paramref name="maxLength"/>.
+    /// </summary>
+    static Vector3 ClampLength(Vector3 v, float maxLength)
+    {
+        float lenSq = v.LengthSquared();
+        return lenSq > maxLength * maxLength ? v * (maxLength / MathF.Sqrt(lenSq)) : v;
     }
 
     /// <summary>
@@ -166,7 +250,8 @@ static class GearSway
         float l = lever.Length();
         if (l < 1e-4f) return Vector3.Zero;
         float k = 0.58f * radius;
-        return lever * ((k * k + l * l) / (l * l));
+        float effective = MathF.Min((k * k + l * l) / l, MathF.Max(l, MaxPendulumRadius * radius));
+        return lever * (effective / l);
     }
 
     #region Keeping gear out of the wearer
@@ -180,6 +265,41 @@ static class GearSway
     /// The turns tried up to <see cref="MaxPush"/>.
     /// </summary>
     const int PushSteps = 14;
+
+    /// <summary>
+    /// Angle penalty (model units of clearance per radian) in <see cref="PushAngle"/>: stops a shallow grazing contact with a folded limb (e.g.
+    /// sitting or kneeling) from snapping the gear out to a large angle for minimal gain, while real limb intersections still clear cleanly.
+    /// </summary>
+    const float PushAnglePenalty = 0.6f;
+
+    /// <summary>
+    /// Exponential smoothing time constant (seconds) for <see cref="SmoothPush"/>.
+    /// </summary>
+    const float PushTau = 0.07f;
+
+    /// <summary>
+    /// Maximum angular slew rate (radians per second) for <see cref="SmoothPush"/>.
+    /// </summary>
+    const float MaxPushRate = 4f;
+
+    /// <summary>
+    /// Smoothly tracks <paramref name="target"/> limb-avoidance push angle in <see cref="State.Push"/> with rate limiting so abrupt limb-collider
+    /// transitions never snap the gear in a single frame.
+    /// </summary>
+    public static float SmoothPush(ref State s, float target, float dt)
+    {
+        if (!s.Valid || !(dt >= 0) || dt > LongGap)
+        {
+            s.Push = target;
+            return target;
+        }
+        if (dt == 0) return s.Push;
+
+        float step = (target - s.Push) * (1f - MathF.Exp(-dt / PushTau));
+        float maxStep = MaxPushRate * dt;
+        s.Push = Math.Clamp(s.Push + Math.Clamp(step, -maxStep, maxStep), 0f, MaxPush);
+        return s.Push;
+    }
 
     /// <summary>
     /// The shortest distance between the segments a0-a1 and b0-b1.
@@ -275,9 +395,10 @@ static class GearSway
         Span<PosedLimb> all = limbs.Length <= MostLimbs ? stackalloc PosedLimb[limbs.Length] : new PosedLimb[limbs.Length];
         var near = all[..PoseLimbs(limbs, skin, ownBone, thickness, pivot, reach, all)];
 
-        if (Turned(near, pivot, from, to, side, axis, 0) >= floor) return 0;
+        float clear0 = Turned(near, pivot, from, to, side, axis, 0);
+        if (clear0 >= floor) return 0;
 
-        float last = 0, best = 0, bestClear = float.MinValue;
+        float last = 0, best = 0, bestCost = floor - clear0;
         for (int k = 1; k <= PushSteps; k++)
         {
             float angle = MaxPush * k / PushSteps, clear = Turned(near, pivot, from, to, side, axis, angle);
@@ -290,9 +411,10 @@ static class GearSway
                     float mid = (low + high) / 2;
                     if (Turned(near, pivot, from, to, side, axis, mid) >= floor) high = mid; else low = mid;
                 }
-                return high;
+                return PushAnglePenalty * high < bestCost ? high : best;
             }
-            if (clear > bestClear) (best, bestClear) = (angle, clear);
+            float cost = (floor - clear) + PushAnglePenalty * angle;
+            if (cost < bestCost) (best, bestCost) = (angle, cost);
             last = angle;
         }
         return best;

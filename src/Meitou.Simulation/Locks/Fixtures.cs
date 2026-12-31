@@ -300,6 +300,11 @@ public sealed class LockState
     internal LockState Copy() => new() { Level = Level, Hardness = Hardness, Locked = Locked, Broken = Broken, OwnerBroken = OwnerBroken };
 
     /// <summary>
+    /// Takes the level, hardness, locked and broken flags of <paramref name="left"/>, the lock this one stands in for; picking starts over.
+    /// </summary>
+    internal void Take(LockState left) => (Level, Hardness, Locked, Broken) = (left.Level, left.Hardness, left.Locked, left.Broken);
+
+    /// <summary>
     /// Adds the lock's state to the world's state hash.
     /// </summary>
     internal void Hash(ref StateHasher h)

@@ -61,8 +61,13 @@ public static class CorpseDisposal
 
             int faction = data.FactionOfSite(town.Index);
             foreach (var b in town.Buildings)
-                foreach (var machine in OfBuilding(world, data, b, town.Index, faction))
+            {
+                if (b.Function != TownBuildings.CorpseDisposalFunction && b.Disposals.Count == 0) continue;
+                if (world.Fixtures.IsDestroyed(b)) continue;
+
+                foreach (var machine in OfBuilding(data, b, town.Index, faction))
                     yield return machine;
+            }
         }
 
         foreach (var machine in OfCamps(world)) yield return machine;
@@ -89,10 +94,8 @@ public static class CorpseDisposal
     /// <summary>
     /// A standing town building's disposals: itself when it is one, and its interior's; owned by its state's faction, else its town's.
     /// </summary>
-    static IEnumerable<CorpseMachine> OfBuilding(World world, PopulationData data, TownBuilding b, int site, int townFaction)
+    static IEnumerable<CorpseMachine> OfBuilding(PopulationData data, TownBuilding b, int site, int townFaction)
     {
-        if (b.Function != TownBuildings.CorpseDisposalFunction && b.Disposals.Count == 0 || world.Fixtures.IsDestroyed(b)) yield break;
-
         int owner = b.OwnerFactionId is { } id && data.FactionIndex(id) is >= 0 and var known ? known : townFaction;
         if (b.Function == TownBuildings.CorpseDisposalFunction)
         {

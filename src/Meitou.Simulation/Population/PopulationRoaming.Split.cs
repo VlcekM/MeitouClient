@@ -496,7 +496,7 @@ public sealed partial class PopulationSystem
         if (!table.TryResolveNext(id, out int slot) || !table.Next[slot].Alive) return false;
         if (table.Cold(slot) is not { IsPlayer: false, InCombat: false, DiedTick: < 0 } cold) return false;
 
-        return Replaced(cold) && Free(cold) && Bodies.MedicalClock.CameraSees(world, table.Next[slot].Position, gigantic: false) != true;
+        return Replaced(cold) && Free(cold) && Bodies.MedicalClock.CameraSees(world, cold, table.Next[slot].Position, gigantic: false) != true;
     }
 
     /// <summary>

@@ -40,6 +40,10 @@ sealed partial class GameHost(
     /// </summary>
     internal readonly GameInstall Install = install;
     /// <summary>
+    /// Writes the player's screenshots on a worker; finished when the game ends.
+    /// </summary>
+    internal readonly ScreenshotWriter Screenshots = new(install.Root);
+    /// <summary>
     /// The world's data and level (replaced when the host reads it itself).
     /// </summary>
     internal WorldScene Scene = scene;
@@ -811,6 +815,7 @@ sealed partial class GameHost(
         }
         finally
         {
+            Screenshots.Finish();
             AgentChannel.Socket?.Dispose();
             Sound.DisposeAudio();
             Discord.Dispose();

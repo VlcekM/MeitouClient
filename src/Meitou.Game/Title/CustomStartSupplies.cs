@@ -96,7 +96,7 @@ internal sealed class CustomStartSupplies
     /// <summary>
     /// The scopes of the quantity sliders (by row) and of the item list's rows.
     /// </summary>
-    const uint QuantityScope = 0x8484u, ItemRowScope = 0x8485u;
+    const uint QuantityScope = 0x8484u, ItemRowScope = 0x8487u;
 
     /// <summary>
     /// The entries of the item list matching <see cref="_search"/>.

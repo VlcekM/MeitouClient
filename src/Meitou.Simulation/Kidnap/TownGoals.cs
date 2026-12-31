@@ -22,9 +22,10 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     #region Picks
 
     /// <summary>
-    /// A body a lift finder found (273, 223, 138), or none, and whether 273's desire lets the asker's town have it lifted (<see cref="TownLets"/>).
+    /// A body a lift finder found (273, 223, 138), or none, and whether the goal's desire lets it be lifted: 273's by the asker's town
+    /// (<see cref="TownDutySystem.TownLets"/>), 223's by <see cref="BackInHome"/>.
     /// </summary>
-    readonly record struct BodyPick(CharacterId Id, CharacterId Body, Vector3 At, bool TownLets);
+    readonly record struct BodyPick(CharacterId Id, CharacterId Body, Vector3 At, bool Lets);
 
     /// <summary>
     /// A carrier's body as its goals weigh it: dead, friendly, the desires of the cage (112 / 281), throw-out (224 / 274) and bed (106) goals and
@@ -497,12 +498,45 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
 
         int guest = me.Squad.HomeBuilding is { } home && me.Weighs(BitPickupIntruders)
             ? owner.HomeIntruder(world, slot, cold, home) : -1;
-        look.Guest = BodyPickOf(world, me.Id, guest, false, true);
+        if (guest >= 0 && me.ReadOnly)
+        {
+            look.Serial = true;   // the way out's gate cache and the cage finder's registration
+            return;
+        }
+
+        look.Guest = BodyPickOf(world, me.Id, guest, false, guest < 0 || !BackInHome(me, guest));
 
         bool corpses = me.Weighs(BitFindADeadGuy | BitDeadGuysGoInThePot);
         bool seeks = corpses && (cold.Orders & CharacterOrders.Hold) == 0
             && MayRegister(me, me.ReadOnly && owner.CandidateTownsRegistered(world, slot, cold), ref look);
         look.Corpse = BodyPickOf(world, me.Id, seeks ? owner.Corpse(world, slot, cold) : -1, false, true);
+    }
+
+    /// <summary>
+    /// Whether the body in <paramref name="body"/>, lifted for 223, would only come to lie in the member's home again: its way out ends inside
+    /// that home (<see cref="OutIsInHome"/>) and no cage takes it, so 223 would find and lift it again without end. Engine choice (#4626, as
+    /// #3443): the desire is then 0. The original's finder (<c>FUN_14099c110</c>) and way out (<c>FUN_140335480</c>) hold no such test
+    /// (<b>Verified</b>).
+    /// </summary>
+    bool BackInHome(in Looker me, int body)
+    {
+        if (!OutIsInHome(me)) return false;
+        if (!me.Weighs(BitFindCageAndPutIn | BitFindCageAndPutDeadguyIn)) return true;
+
+        return owner.ScoreCaging(me.World, me.Slot, body, out int poleSite) <= 0
+            || owner.Cage(me.World, me.Slot, me.Cold, me.At, poleSite) is null;
+    }
+
+    /// <summary>
+    /// Whether 224, or 274 for a member without it, would let a body go inside the member's own home
+    /// (<see cref="TownDutySystem.OutIsInHome"/>), with the Fixes option <see cref="Crime.ArrestSettings.LiftFix"/>.
+    /// </summary>
+    bool OutIsInHome(in Looker me)
+    {
+        if (me.World.SystemOf<Crime.ArrestSystem>() is { LiftFix: false }) return false;
+
+        bool door = me.Weighs(BitTakeIntruderOutside);
+        return (door || me.Weighs(BitTakeIntruderOutsideTown)) && owner.OutIsInHome(me.World, me.Cold, door, me.Town);
     }
 
     /// <summary>
@@ -534,6 +568,10 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
 
         var cageAt = cage > 0 ? owner.Cage(world, slot, cold, me.At, poleSite) : null;
         var bedAt = bed > 0 ? beds!.FindForCarrier(world, slot) : null;
+
+        // A way out that ends in the home again gives way to the free cage, whatever the tiers of the two goals.
+        if (throwOut > 0 && cageAt is not null && OutIsInHome(me)) throwOut = 0;
+
         look.Load = new LoadPick(me.Id, cold.Carrying, medical.Dead, owner.Carry.Friendly(cold, body), cage, throwOut, bed, cageAt, bedAt);
     }
 
@@ -726,7 +764,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
             hasher.Add(p.Id);
             hasher.Add(p.Body);
             hasher.Add(p.At);
-            hasher.Add(p.TownLets);
+            hasher.Add(p.Lets);
         }
     }
 
@@ -855,6 +893,49 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         && !AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutIn) && !TakesAnyBodyOn(world, slot);
 
     /// <summary>
+    /// <see cref="NowhereToTake"/> widened for 254's kidnap factor to the carried-body goals on any package of the squad's blackboard, not only
+    /// the running package's lists (<see cref="NowhereToTake"/> itself is unchanged for 68/204/223/273, which ask for the running lists). A
+    /// modded squad with 254 on a patrol, plain or override package and 112 (or 281, 224, 274) on a CannibalRetreat or CannibalsAtHome package
+    /// of the same board otherwise deadlocks under <see cref="Crime.ArrestSettings.LiftFix"/>: CannibalRetreat starts only once someone
+    /// carries, so refusing the lift until 112 is weighed prevents the very package holding 112 from starting.
+    /// </summary>
+    internal static bool NowhereToTakeOnBlackboard(World world, int slot, Blackboard board) =>
+        NowhereToTake(world, slot) && !BlackboardListsBodyGoal(world, slot, board);
+
+    /// <summary>
+    /// Whether any slot package of <paramref name="board"/> holds a cage or carry-out goal (112, 281, 224, 274) in the member's own role list
+    /// in this hour's window (the list that member would weigh if that package were the running one).
+    /// </summary>
+    static bool BlackboardListsBodyGoal(World world, int slot, Blackboard board)
+    {
+        if (world.Characters.Cold(slot) is not { Ai: { } mind } cold) return false;
+
+        int role = (int)AiSystem.RoleOf(world, mind.Squad, world.Characters.IdOf(slot), cold);
+        int hour = world.Hour;
+        return board.AnySlottedPackage((Role: role, Hour: hour), static (key, package) =>
+            key.Role < package.Roles.Length && ListTakesBodyOn(package.Roles[key.Role], key.Hour));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="goals"/> holds 112, 281, 224 or 274 in <paramref name="hour"/>'s window (pure read, no allocation).
+    /// </summary>
+    static bool ListTakesBodyOn(IReadOnlyList<AiGoal>? goals, int hour)
+    {
+        if (goals is null) return false;
+
+        for (int i = 0; i < goals.Count; i++)
+        {
+            var g = goals[i];
+            if (!g.InWindow(hour)) continue;
+            if (g.Task.Type is TaskType.FindCageAndPutIn or TaskType.FindCageAndPutDeadguyIn
+                or TaskType.TakeIntruderOutside or TaskType.TakeIntruderOutsideTown)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// A finder's answer: the act-out's planned target while the goal holds the asker (the original keeps the current goal's finder hand), else
     /// <paramref name="picked"/>; factor 1 with a target, else 0.
     /// </summary>
@@ -975,7 +1056,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         /// that, 0 where its town test fails (<see cref="TownDutySystem.TownLets"/>); 138's (<b>Verified</b>) 1.0, 0 on Hold or while carrying, and
         /// (engine choice, #2265) 0 when the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274) so it does
         /// not lift a corpse only for another goal to put it down again in a loop. 273's and 223's are 0 too while no goal takes the body on
-        /// (<see cref="NowhereToTake"/>).
+        /// (<see cref="NowhereToTake"/>), and 223's while the body would come back to the home (<see cref="BackInHome"/>).
         /// </summary>
         public float Desire(World world, in DutyAsk ask)
         {
@@ -985,9 +1066,11 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
 
             float lift = LiftDesire(world, ask, goals.Held(ask) is not null);
             if (lift <= 0 || NowhereToTake(world, ask.Slot)) return 0;
-            if (ask.Type == TaskType.PickupIntruders) return lift;
 
-            return PickOf(picks, ask, p => p.Id) is { TownLets: true } ? lift : 0;
+            var pick = PickOf(picks, ask, p => p.Id);
+            if (ask.Type == TaskType.PickupIntruders) return pick is { Lets: false } ? 0 : lift;
+
+            return pick is { Lets: true } ? lift : 0;
         }
 
         /// <summary>

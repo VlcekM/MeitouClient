@@ -47,6 +47,18 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     const string Lantern = "5332-gamedata.base";
 
     /// <summary>
+    /// Planned cumulative civilian walker count at <paramref name="tier"/>.
+    /// </summary>
+    internal static int Walkers(int tier)
+    {
+        int count = 0;
+        int limit = Math.Clamp(tier, 0, Corners.Length);
+        for (int i = 0; i < limit; i++) count += Corners[i].Length;
+
+        return count * HubPedestrians.WalkersPerCorner;
+    }
+
+    /// <summary>
     /// Keep a lane through the east gate at Z = -82 and run the cross streets between the shop fronts.
     /// </summary>
     internal void Furnish()

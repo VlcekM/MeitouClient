@@ -27,6 +27,10 @@ static partial class GameConsole
     /// </summary>
     const int PolicyBlocked = unchecked((int)0x800711C7);
     /// <summary>
+    /// The Visual C++ runtime library that glfw3.dll and freetype.dll import (<see cref="ExplainMissingRuntime"/>).
+    /// </summary>
+    const string VisualCppRuntime = "vcruntime140.dll";
+    /// <summary>
     /// The message box's <c>MB_ICONERROR</c>, <c>MB_SETFOREGROUND</c> and <c>MB_TOPMOST</c>.
     /// </summary>
     const uint MessageBoxIconError = 0x10, MessageBoxSetForeground = 0x10000, MessageBoxTopmost = 0x40000;
@@ -75,7 +79,11 @@ static partial class GameConsole
         if (!s_unhandledRegistered)
         {
             s_unhandledRegistered = true;
-            AppDomain.CurrentDomain.UnhandledException += (_, e) => ExplainBlocked(e.ExceptionObject as Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                var error = e.ExceptionObject as Exception;
+                if (!ExplainBlocked(error)) ExplainMissingRuntime(error);
+            };
             AppDomain.CurrentDomain.UnhandledException += (_, e) => s_log?.WriteLine($"unhandled {e.ExceptionObject}");
         }
 
@@ -128,11 +136,11 @@ static partial class GameConsole
 
     /// <summary>
     /// When Windows refused one of our files, says so in a message box before the game closes: our binaries are not code-signed, and Smart App
-    /// Control blocks unsigned files it has no reputation for. Anything else is left to the log.
+    /// Control blocks unsigned files it has no reputation for. False for anything else.
     /// </summary>
-    static void ExplainBlocked(Exception? e)
+    static bool ExplainBlocked(Exception? e)
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) return false;
         for (; e is not null; e = e.InnerException)
         {
             if (e is not FileLoadException { HResult: PolicyBlocked } blocked) continue;
@@ -145,8 +153,28 @@ static partial class GameConsole
                 "If Smart App Control is already off, an App Control policy set by your organisation blocked the file.";
             Console.Error.WriteLine($"blocked   {text.Replace("\n\n", " ")}");
             ShowErrorBox(text);
-            return;
+            return true;
         }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Says so in a message box when a library the game cannot do without failed to load for want of the Visual C++ runtime, which a fresh Windows
+    /// lacks (#4657): the window's (glfw3.dll; Silk.NET then finds no window platform) or the fonts' (freetype.dll). Anything else is left to the log.
+    /// </summary>
+    static void ExplainMissingRuntime(Exception? e)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        while (e is not (null or PlatformNotSupportedException or DllNotFoundException)) e = e.InnerException;
+        if (e is null || NativeLibrary.TryLoad(VisualCppRuntime, out _)) return;
+
+        const string text = "Windows is missing the Microsoft Visual C++ runtime, so Meitou has to close.\n\n" +
+            "Install the \"Microsoft Visual C++ Redistributable\" (x64) from Microsoft, then start Meitou again:\n" +
+            "https://aka.ms/vs/17/release/vc_redist.x64.exe";
+        Console.Error.WriteLine($"runtime   {text.Replace("\n\n", " ").Replace('\n', ' ')}");
+        ShowErrorBox(text);
     }
 
     /// <summary>

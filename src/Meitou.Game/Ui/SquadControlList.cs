@@ -10,9 +10,9 @@ namespace Meitou.Game.Ui;
 
 /// <summary>
 /// Who may control each squad, on the squad boxes of the faithful overview's Squads tab (docs/simulation.md "Ownership and leadership"; Meitou
-/// only): for the faction's owner, a CONTROL button in the box's lower right corner opens a list of the faction's players, the owner first, over the
-/// portraits, each row saying whether they may control the squad; a click on a row lets them or stops them (<see cref="SquadControlCommand"/>). One
-/// list at a time; a second click on the button closes it. Host thread.
+/// only): for the faction's owner and leaders, a CONTROL button in the box's lower right corner opens a list of the faction's controllable players,
+/// the viewer first, over the portraits, each row saying whether they may control the squad; a click on a row lets them or stops them
+/// (<see cref="SquadControlCommand"/>). One list at a time; a second click on the button closes it. Host thread.
 /// </summary>
 sealed class SquadControlList(PlayerInterface player)
 {
@@ -76,7 +76,7 @@ sealed class SquadControlList(PlayerInterface player)
     {
         var snapshot = player.Session.CurrentSnapshot;
         var members = ClanSection.ControlMembers(snapshot, squad);
-        if (members.Count == 0) return;
+        if (members.Count == 0 && (!ClanSection.LeadsFaction(snapshot) || squad.OfflineControllers <= 0)) return;
 
         string id = squad.Id.ToString(CultureInfo.InvariantCulture);
         controls.Add(SquadShapeControls.Button($"squad-{id}-control", SquadShapeControls.Part(box, ButtonShare), Loc.Tr("CONTROL"),

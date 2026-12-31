@@ -28,6 +28,11 @@ sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data, stri
     }
 
     /// <summary>
+    /// The worn backpack whose contents <see cref="Grid"/> is, for a member's bag (<c>backpack_content</c>); null for any other box.
+    /// </summary>
+    public ItemInstance? Bag { get; init; }
+
+    /// <summary>
     /// Its lock's level; 0 without a lock.
     /// </summary>
     public int LockLevel => Fixture?.Lock?.Level ?? 0;
@@ -60,13 +65,14 @@ sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data, stri
 
     /// <summary>
     /// Puts the item in when the container's section takes it (a WEAPON- or ARMOUR-limited one only that type, a listed one only its
-    /// list; <see cref="MachineData.TakesByHand"/>; a worn backpack refuses a bag holding items, <see cref="InventoryCommands.FitsInBag"/>) and it
-    /// fits; a stack that fits in part leaves the rest in the item.
+    /// list; <see cref="MachineData.TakesByHand"/>; a worn backpack refuses a bag holding items and what a mod keeps out of it,
+    /// <see cref="InventoryCommands.FitsInBag(ItemInstance, ItemInstance?)"/>) and it fits; a stack that fits in part leaves the rest in the item.
     /// </summary>
     public bool Take(ItemInstance item)
     {
         if (Data?.TakesByHand(item.Record, item.Type) == false) return false;
-        if (Section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return false;
+        if (Fixture is { } fixture && !InventoryCommands.KeptIn(fixture.RecordId, item)) return false;
+        if (Section == "backpack_content" && !InventoryCommands.FitsInBag(item, Bag)) return false;
 
         return Grid.AddTo(Section, item);
     }

@@ -5,8 +5,8 @@ namespace Meitou.Simulation.Factions;
 
 /// <summary>
 /// Who runs each human faction (<see cref="FactionRoles"/>; docs/simulation.md "Ownership and leadership", <b>Engine</b>): the owner promotes and
-/// demotes leaders and picks who controls each squad (<see cref="LeadershipCommand"/>), only leaders declare war, and a faction without an owner
-/// gets one. Inputs phase; a refusal is posted to the seat's faction, a change to the whole faction.
+/// demotes leaders and transfers ownership, owners and leaders invite players, assign per-squad control (<see cref="LeadershipCommand"/>) and
+/// declare war, and a faction without an owner gets one. Inputs phase; a refusal is posted to the seat's faction, a change to the whole faction.
 /// </summary>
 static class Leadership
 {
@@ -59,12 +59,18 @@ static class Leadership
     #region Commands
 
     /// <summary>
-    /// Applies the owner's <paramref name="command"/>: a promotion or demotion, or a squad's control.
+    /// Applies <paramref name="command"/>: the owner's role or ownership change, or a leader's squad control change.
     /// </summary>
     internal static void Apply(World world, LeadershipCommand command)
     {
         var players = world.Players;
         if (players.SeatOf(command) is not { Faction.Exists: true } seat) return;
+
+        if (command is SquadControlCommand control)
+        {
+            ApplySquadControl(world, seat, control);
+            return;
+        }
 
         if (!Owns(world, seat))
         {
@@ -72,28 +78,56 @@ static class Leadership
             return;
         }
 
-        if (command is SquadControlCommand { Member: SquadControlCommand.OfflineMembers } offline)
-        {
-            ClearOfflineControl(world, seat, offline);
-            return;
-        }
-
-        int member = command switch
-        {
-            FactionRoleCommand role => role.Member,
-            TransferOwnershipCommand transfer => transfer.Member,
-            _ => ((SquadControlCommand)command).Member,
-        };
-        if (players.Seat(member) is not { } other || other.Faction != seat.Faction
-            || other == seat && (command is not SquadControlCommand || seat.Faction.Roles.Owner != seat.MemberKey))
+        int member = command is FactionRoleCommand role ? role.Member : ((TransferOwnershipCommand)command).Member;
+        if (players.Seat(member) is not { } other || other.Faction != seat.Faction || other == seat)
         {
             world.Post(command, Loc.Tr("That player is not another member of your faction."));
             return;
         }
 
         if (command is FactionRoleCommand change) SetRole(world, seat.Faction, other, change.Leader);
-        else if (command is TransferOwnershipCommand) TransferOwnership(world, other, seat);
-        else Control(world, seat, other, (SquadControlCommand)command);
+        else TransferOwnership(world, other, seat);
+    }
+
+    /// <summary>
+    /// Applies a leader's <paramref name="command"/> to change who controls a squad or clear its unseated offline controllers. Only the owner may
+    /// step back from or retake a squad for the owner's own role.
+    /// </summary>
+    static void ApplySquadControl(World world, PlayerSeat seat, SquadControlCommand command)
+    {
+        if (!Leads(seat))
+        {
+            world.Post(command, Loc.Tr("Only your faction's leaders can change squad control."));
+            return;
+        }
+
+        if (command.Member == SquadControlCommand.OfflineMembers)
+        {
+            ClearOfflineControl(world, seat, command);
+            return;
+        }
+
+        if (world.Players.Seat(command.Member) is not { } other || other.Faction != seat.Faction)
+        {
+            world.Post(command, Loc.Tr("That player is not another member of your faction."));
+            return;
+        }
+
+        // Only the owner toggles the owner's own step-back, and seat 0 cannot toggle itself in the squad list when another player owns the faction.
+        bool targetIsOwner = seat.Faction.Roles.Owner == other.MemberKey;
+        if (targetIsOwner && !Owns(world, seat))
+        {
+            world.Post(command, Loc.Tr("Only the owner of your faction can do that."));
+            return;
+        }
+
+        if (other == seat && seat.Id == 0 && !targetIsOwner)
+        {
+            world.Post(command, Loc.Tr("That player is not another member of your faction."));
+            return;
+        }
+
+        Control(world, seat, other, command);
     }
 
     /// <summary>
@@ -134,7 +168,7 @@ static class Leadership
     }
 
     /// <summary>
-    /// Makes <paramref name="member"/> a leader or a member again and tells the faction.
+    /// Makes <paramref name="member"/> a leader or a member again and tells the faction. Demoting withdraws any pending invitations they sent.
     /// </summary>
     static void SetRole(World world, PlayerFaction faction, PlayerSeat member, bool leader)
     {
@@ -142,17 +176,18 @@ static class Leadership
         bool changed = leader ? roles.Promote(member.MemberKey) : roles.Demote(member.MemberKey);
         if (!changed) return;
 
+        if (!leader) world.Players.Invites.RemoveGivenBy(member.Id);
         world.Post(faction, leader
             ? Loc.Tr("{1} is now a leader of the faction.", member.Name)
             : Loc.Tr("{1} is no longer a leader of the faction.", member.Name));
     }
 
     /// <summary>
-    /// Lets <paramref name="member"/> (the owner too) control the faction's squad the command names, or not.
+    /// Lets <paramref name="member"/> control the faction's squad the command names, or not.
     /// </summary>
-    static void Control(World world, PlayerSeat owner, PlayerSeat member, SquadControlCommand command)
+    static void Control(World world, PlayerSeat leader, PlayerSeat member, SquadControlCommand command)
     {
-        var faction = owner.Faction;
+        var faction = leader.Faction;
         if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != faction.Index)
         {
             world.Post(command, Loc.Tr("That squad is not your faction's."));
@@ -170,11 +205,11 @@ static class Leadership
     /// <summary>
     /// Removes every unseated offline member from the control list of the squad named by <paramref name="command"/>.
     /// </summary>
-    static void ClearOfflineControl(World world, PlayerSeat owner, SquadControlCommand command)
+    static void ClearOfflineControl(World world, PlayerSeat leader, SquadControlCommand command)
     {
         if (command.Allowed) return;
 
-        var faction = owner.Faction;
+        var faction = leader.Faction;
         if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != faction.Index)
         {
             world.Post(command, Loc.Tr("That squad is not your faction's."));
@@ -192,8 +227,8 @@ static class Leadership
     #region War and alliances
 
     /// <summary>
-    /// Whether <paramref name="seat"/> leads its faction for war, alliances, shop counters and outgoing property transfers. This includes the
-    /// owner, promoted leaders and the host's seat 0.
+    /// Whether <paramref name="seat"/> leads its faction for invitations, squad control, war, alliances, shop counters and outgoing property
+    /// transfers. This includes the owner, promoted leaders and the host's seat 0.
     /// </summary>
     internal static bool Leads(PlayerSeat seat) => seat.Id == 0 || seat.Faction.Roles.Leads(seat.MemberKey);
 

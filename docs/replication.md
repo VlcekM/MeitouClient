@@ -540,10 +540,11 @@ of the faction and a BUILDING with `is sign` whose family the building has a spo
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
 `ReleaseCarriedCommand` 210 (`Seat`, a character id; `ClanShield`, docs/simulation.md "Mutual war") acts only on a character of the giving seat's faction.
 
-**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction (squad control also the owner's own), or
+**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming a seat of the faction, or
 `SquadControlCommand.OfflineMembers` (-1) with `Allowed = false` to clear unseated offline controllers; applied by `Leadership` in the
-population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; the handler takes them only from
-the faction's owner (or seat 0). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
+population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; `FactionRoleCommand`
+and `TransferOwnershipCommand` are accepted only from the faction's owner (or seat 0), while `SquadControlCommand` is accepted from the owner or
+any leader (only the owner may toggle the owner's own step-back). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
 null: open to every player), and the count of unseated offline members on that list (`SquadView.OfflineControllers`),
 and whether the owner stepped back from the squad (`SquadView.OwnerSteppedBack`, protocol 157).
 
@@ -653,7 +654,7 @@ name. Without either, an interactive launch opens the title to ask for a name be
   an admin's Shift+click on a speed button forces it (`SetTimeScale.Forced`, which `CommandGate` clears from a connection that is no admin's): the clock follows it over every
   other vote, in either mode, until the admin Shift+clicks it again, clicks another speed plainly, logs out of admin, or leaves. Otherwise, in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
-  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed on` (default `off`), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). **Observed** in `LoadSpeedLimit`. The server steps down even a forced vote when the next lower speed already fills the tick budget.
+  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed on` (default `off`), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds by default (`--release-normal-seconds`, 1-3600) while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). **Observed** in `LoadSpeedLimit`. The server steps down even a forced vote when the next lower speed already fills the tick budget.
   At 30 Hz, 2x falls to 1x at 33.3 ms per step and 5x falls to 2x at 16.7 ms. At 15 Hz these thresholds double.
   A new vote or a cadence change reevaluates the requested speed immediately. Otherwise a change must hold for three unpaused seconds,
   with recovery below 80% of the threshold. The votes stay as cast (the buttons count them; the lit one is the speed that runs), and a player with no vote who pauses asks for the speed the votes set, not the held one. The operator's `speed` is not stepped down. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
@@ -1070,7 +1071,9 @@ world load); `ReplicaLink` drops frames after one it could not apply until the n
 and player-hosted servers with `MaxPlayers > 0`) is above 0. Remembered admins and the host bypass the login queue and `HubSettings.MaxPlayers`; a queued client that proves `AdminAuth` is admitted immediately on the next step without consuming the join-rate slot. Queued clients are admitted in FIFO order at the configured rate (capped at 0.5/s while `ServerWorkload` is over budget, slowshift or
 `ReduceBackgroundWork` is active) while capacity allows, receiving periodic `ServerMessage.QueueStatus` updates (holding `JoinTimeout` and the
 client's 60 s wait while keep-alives keep the link open). If `Admit` finds the server full while `MaxQueue > 0` and queue space remains, the client is returned to `ClientPhase.Queued` rather than rejected. On the client, waiting in a login queue or receiving a `"the server is full"` or `"the login queue is full"` refusal (too many players logging in at once, with or without a player limit) opens the join queue UI (`MeitouJoinQueueWindow` in Meitou UI, a live message box in Faithful UI) with position/retry countdown, elapsed time and Cancel; interactive startup `--connect` / invite joins hand off to the title screen when full, queued or refused for the server's password instead of failing with an error box. Once admitted, a proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
-is reused on reconnect, closing the old connection and taking the new name. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
+is reused on reconnect, closing the old connection and taking the new name. A name another connected player already goes by (any case) is numbered,
+"Name (2)" and so on, for as long as the player stays connected (engine choice, `SeatJoiner.FreeName`, #4672): whispers, channel invites, ignores and the
+server's console find a player by the name shown. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
 as it stands, with no creation (a binding from an earlier session still wins);
@@ -1645,9 +1648,10 @@ once. Only the owner can mark an answer read. Writes commit before notification.
 - **Kick**: every connection of the identity is closed with "kicked by <name> for 10 minutes", and its joins are refused for 10 minutes ("kicked: you can rejoin in
   <n> minutes"); kicks are kept in memory only.
 - **Ban** (text: identity, minutes with 0 for good, reason, and an optional 4th line `noip` or `ip:<address>`; line breaks between): bans by identity and
-  routable IP by default (using the player's connected or last-seen IP this run, normalized with IPv4-mapped IPv6 mapped to IPv4; loopback, non-IP remotes such as
+  routable IP by default (using the player's connected, last-seen this run, or stored `players_seen`/prior-ban IP, normalized with IPv4-mapped IPv6 mapped to IPv4; loopback, non-IP remotes such as
   Steam peers, and IPs shared with the host or banning actor are skipped unless an explicit `ip:<address>` is given, where an invalid/loopback IP is `BadText` and
-  a host/actor IP is `Protected`). Written to the moderation file first (a write that fails is `NoModerationFile` and closes nothing), then every connection of the
+  a host/actor IP is `Protected`). Offline moderation records and alerts resolve display names from connected clients and active seats first, then `players_seen`
+  and prior rules acceptances, tickets, warnings, mutes or bans. Written to the moderation file first (a write that fails is `NoModerationFile` and closes nothing), then every connection of the
   identity and every non-protected connection from the banned IP is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC:
   <reason>" ("for good" in place of the date, "no reason given" for none). Joins matching either the banned identity or the banned IP are refused (the host is never
   refused). A ban of an identity replaces its earlier one; lifting it (`Unban`) removes both the identity and IP ban; one that ended is dropped at the next write.
@@ -1655,8 +1659,7 @@ once. Only the owner can mark an answer read. Writes commit before notification.
   leaves every member of the banned player's faction permanently banned, the hub immediately reclaims the faction's NPC-town houses by eminent domain
   (`HouseReclaims.ReclaimBannedFactionNow`) and removes its player-built buildings (`ConstructionSystem.OperatorDismantleBulk`), leaving shared clans
   with unbanned members untouched.
-- **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`; a muted player's chat messages are
-  refused ([Chat](#chat)).
+- **Mute** (text: identity, or identity, a line break and minutes with 0 for good): kept by identity in the moderation file with an optional `until` expiry, shown in the players list and asked with `ReplicationHub.IsMuted`; blocks both text chat ([Chat](#chat)) and proximity voice chat ([Proximity voice chat](#proximity-voice-chat)). Expired mutes stop applying immediately and are dropped on the next write.
 - **Warn** (text: identity, reason; a line break between; an empty reason is `BadText`): written to the moderation file under the next number (one more than the
   highest), then sent (`ServerMessage.Warning`: number, reason, who, when) to every seated connection of the identity; a seat that joins is sent each of its warnings
   not confirmed yet, the oldest first, after the greeting. The client queues them (`ReplicaConnection.TryTakeWarning`) and shows one at a time, before the greeting,
@@ -1876,7 +1879,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 `interactionTime`, `motd`) are moved there the first time the window opens (`ServerRules.AdoptOlderSettings`).
 
 - **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
-  `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
+  `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `releaseNormalSeconds`, `noVoice`, `voiceRadius`,
   `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, `outpostUpkeep` (0 by default in Co-op), [`logoutNearEnemies`](simulation.md#logging-off).
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
@@ -2069,9 +2072,9 @@ while present, with no arrears. Badges give no gameplay privileges.
   with no living clan member matching `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic), one CPU Unit once (unlocked in the selected
   character's main inventory or worn backpack grid when confirming the rental), and delivering an unclaimed Holy Nation bounty paying over 50,000
   cats to High Lord Phoenix (`17225-Dialogue.mod`). Losing eligibility suppresses the icon and cancels renewal.
-- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slave Trader with another free clan member
-  present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`),
-  and a one-time 250,000 cats charter. Each transfer needs confirmation.
+- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slaver Boss `54572-rebirth.mod` or
+  Slave Trader `5288-gamedata.base` with another free clan member present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty
+  paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`), and a one-time 250,000 cats charter. Each transfer needs confirmation.
 - Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat (a surviving controlled
   character must be in the outpost and fighting or within two simulation minutes of combat), delivering an unclaimed Shek Kingdom bounty paying over
   50,000 cats to Esata the Stone Golem (`43159-Dialogue.mod`), and delivering both High Lord Phoenix and Emperor Tengu alive to Esata (tracked

@@ -148,13 +148,13 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         float endReach = combat.SwingReach(in st, cold);
         NotePathFailure(world, i, cold, new CharacterId(t, next[t].Generation), endReach);
         var tv = next[t].Velocity;
-        bool fleeing = UpdateRunning(cold, tc, d, tv, dt, IsWaitState(world, in st));
+        bool fleeing = UpdateRunning(cold, tc, d, tv, dt, world.Tick, IsWaitState(world, in st));
         n.TaskTime -= dt;
 
-        // Its swings are measured to where a target that is not fighting will be (CombatSystem.StartAttack's aim, AimLeadSeconds ahead), so standing
+        // Its swings are measured to where a target not in footwork will be (CombatSystem.StartAttack's aim, AimLeadSeconds ahead), so standing
         // and the run past are too: stood within reach of the target itself, a runner's aim point would be out of reach and the chaser would stand
         // there idle while the runner got away.
-        var aim = CombatTuning.Aim(next[t].Position, tv, tc is not { InCombat: false });
+        var aim = CombatTuning.Aim(next[t].Position, tv, CombatSystem.InFootwork(tc));
         var da = aim - n.Position;
         float aimGap = MathF.Sqrt(da.X * da.X + da.Z * da.Z) - CombatTuning.Footprint(cold) - CombatTuning.Footprint(tc);
 
@@ -210,10 +210,11 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// fight state 6, waiting), back to its footwork under FootworkGap, and after a target that keeps moving away (faster than FleeingSpeed, out of
     /// a fight) for FleeingSeconds at any gap (<c>FUN_1402af1e0</c>). Returns whether the target counts as fleeing.
     /// </summary>
-    static bool UpdateRunning(CharacterCold cold, CharacterCold? tc, Vector3 d, Vector3 tv, float dt, bool waiting)
+    static bool UpdateRunning(CharacterCold cold, CharacterCold? tc, Vector3 d, Vector3 tv, float dt, long tick, bool waiting)
     {
-        float gap = d.Length() - CombatTuning.Footprint(cold) - CombatTuning.Footprint(tc);
-        bool away = tc is { InCombat: false } && tv.X * tv.X + tv.Z * tv.Z > CombatTuning.FleeingSpeed * CombatTuning.FleeingSpeed;
+        float gap = d.Length() - CombatSteering.Radius(cold) - CombatSteering.Radius(tc);
+        bool movingFast = tv.X * tv.X + tv.Z * tv.Z > CombatTuning.FleeingSpeed * CombatTuning.FleeingSpeed;
+        bool away = tc is not null && !CombatSystem.InFootwork(tc) && tick >= tc.StaggeredUntil && movingFast;
         cold.TargetFleeingTime = away ? cold.TargetFleeingTime + dt : 0;
         if (gap > CombatTuning.RunGap) cold.CombatRunning = !waiting || gap > CombatTuning.WaitRunGap;
         else if (gap < CombatTuning.FootworkGap) cold.CombatRunning = false;
@@ -373,7 +374,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// (<see cref="OnPathChase"/>): its paths are dropped and its fight state sets the band (<c>combatMovementOffensive</c>'s callers,
     /// docs/game/combat.md "Fight steering"). A stumble holds it still (engine choice: the hit reaction carries it). A holder on its
     /// feet whose target is more than <see cref="CombatSteering.HoldWalkIn"/> away, and any holder behind a blocked line, stands where it is
-    /// (<see cref="Stand"/>). False: it walks paths.
+    /// (<see cref="Stand"/>). One on Block never walks to its target on a clear line (<see cref="SteerState.NoSeek"/>). False: it walks paths.
     /// </summary>
     bool Steer(World world, int i, ref CharacterHot n, CharacterCold cold, in CombatSlot st, int t, float lead)
     {
@@ -388,21 +389,24 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         // motion only), so it stands in its place (CombatSystem.FaceTechnique turns it).
         if (st.Ranged || st.Down || st.AttackTech >= 0 || combat.IsDodge(st.ReactTech)) return false;
 
-        int band = BandTarget(world, in st, t);
+        int band = BandTarget(world, i, cold, in st, t);
         bool holds = HoldsFrom(cold, in st, world.Characters.Next, t);
         if (OnPathChase(world, i, steer, t, band, holds)) return holds && Stand(ref n, cold);   // on Hold no path chase (FUN_14060c8b0)
 
         // The steering's caller gives it no seek on Hold for a target out of its reach (FUN_14065ffa0, Verified): the enemy comes to it. One that
         // crawls or stays low is not asked for Hold there and goes on.
         if (holds && Bodies.CharacterFacts.PostureZero(cold)
-            && Vector3.DistanceSquared(n.Position, world.Characters.Next[band].Position) > HoldWalkIn2)
+            && Vector3.DistanceSquared(n.Position, world.Characters.Next[t].Position) > HoldWalkIn2)
             return Stand(ref n, cold);
+
+        // On Block it gets no seek at any distance, whoever picked the target (the same caller, Verified): it stays and lets the enemy come.
+        steer.NoSeek = Orders.Defending(cold);
 
         // A runner on a clear line runs its path to the target, unless it leads a fleeing one: that it steers at (CharMovement mode 1 in every
         // state but the path chase, FUN_1402af1e0 seeking the lead point).
-        if (cold.CombatRunning && lead <= 0) return false;
+        if (cold.CombatRunning && lead <= 0 && !steer.NoSeek) return false;
 
-        SetBand(world, cold, steer, in st, t, band);
+        SetBand(world, i, cold, steer, in st, t, band);
         steer.LeadSeconds = lead;
         if ((n.Flags & PathFlags) != 0) DropPath(ref n, cold);
 
@@ -472,25 +476,111 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// <summary>
     /// The steering band of the fighter's state round <paramref name="t"/>: plain block (CombatClassAI slot 12; dodges do not steer), told to
     /// defend with no blow to meet yet (<c>FUN_14060d0b0</c>), walking in to swing (<c>FUN_1402b4af0</c>, half the engaged band), engaged (attack
-    /// start, state 5), else waiting (state 6).
+    /// start, state 5 with <c>+12</c> forward-blocker standoff and bodyguard protectee tether), else waiting (state 6).
     /// </summary>
-    void SetBand(World world, CharacterCold cold, SteerState steer, in CombatSlot st, int t, int band)
+    void SetBand(World world, int i, CharacterCold cold, SteerState steer, in CombatSlot st, int t, int band)
     {
         if (steer.Margin <= 0) steer.Begin(cold);   // a fight set up without its start (the fight task's Start)
 
         float r = CombatTuning.Footprint(cold);
         float m = CombatSteering.LaterMargin * CombatSteering.Radius(cold);
-        float reach = CombatTuning.StandGap(st.Reach, cold.Fighter?.WeaponLength ?? 0, false);
         bool waiting = InWait(world, in st);
+        bool blocker = st.Engaged && !waiting && st.CircleState && !st.Picked && HasForwardBlocker(world, i, cold, t);
+        float reach = CombatTuning.StandGap(st.Reach, cold.Fighter?.WeaponLength ?? 0, blocker);
         var held = WaitBand(world, t);
+        bool tethered = !st.Picked && cold.Guarding && band != t && band != st.ReactedSlot;
 
-        var (near, far, through, limit) = st.ReactTech >= 0 ? (r + 7.5f, r + 19, st.Picked, st.Picked ? 18f : 16f)
+        var (near, far, through, limit) = st.ReactTech >= 0
+            ? (r + 7.5f, tethered ? 70f : r + 19, st.Picked, st.Picked ? 18f : 16f)
             : st.AttackTech < 0 && world.Tick < st.AskTick ? (r + 7.5f, r + 19, false, 200f)
             : st.Approaching ? (0.5f * m, 0.5f * (reach + m), true, 200f)
-            : st.Engaged && !waiting ? (m, reach + m, !st.CircleState, 200f)
+            : st.Engaged && !waiting
+                ? (tethered ? reach + m : m, tethered ? 50f : reach + m, !st.CircleState, 200f)
             : (held.Near, held.Far, false, 200f);
         (steer.Min, steer.Max) = CombatSteering.BandWithin(near, far, steer.Margin);
         (steer.PowerThrough, steer.Limit, steer.Target) = (through, limit, band);
+    }
+
+    /// <summary>
+    /// State of <see cref="HasForwardBlocker"/>'s grid scan.
+    /// </summary>
+    struct BlockerScan
+    {
+        /// <summary>
+        /// The combat system, for the enemy test.
+        /// </summary>
+        public CombatSystem Combat;
+        /// <summary>
+        /// The world read from.
+        /// </summary>
+        public World World;
+        /// <summary>
+        /// The fighter's slot and its target's slot.
+        /// </summary>
+        public int Me, Target;
+        /// <summary>
+        /// The fighter's cold data and position.
+        /// </summary>
+        public CharacterCold Cold;
+        /// <summary>
+        /// The fighter's position and flat forward direction toward its target.
+        /// </summary>
+        public Vector3 At;
+        /// <summary>
+        /// Flat unit vector toward the target.
+        /// </summary>
+        public Vector2 Forward;
+        /// <summary>
+        /// The fighter's scaled radius.
+        /// </summary>
+        public float Radius;
+        /// <summary>
+        /// True once a non-enemy blocker is found within 20 units inside the 60-degree forward cone.
+        /// </summary>
+        public bool Found;
+    }
+
+    /// <summary>
+    /// Whether a non-enemy stands within 20 units inside a 60-degree cone ahead of fighter <paramref name="i"/> toward <paramref name="t"/>
+    /// (<c>0x1402b327e</c> -&gt; <c>0x1402aebf0</c>, <b>Verified</b>): triggers the <c>+12</c> standoff in <c>CircleStateAI</c>.
+    /// </summary>
+    bool HasForwardBlocker(World world, int i, CharacterCold cold, int t)
+    {
+        var prev = world.Characters.Previous;
+        var me = prev[i].Position;
+        var to = prev[t].Position - me;
+        var flat = new Vector2(to.X, to.Z);
+        float len = flat.Length();
+        if (len < 1e-4f) return false;
+
+        var scan = new BlockerScan
+        {
+            Combat = combat,
+            World = world,
+            Me = i,
+            Target = t,
+            Cold = cold,
+            At = me,
+            Forward = flat / len,
+            Radius = CombatSteering.Radius(cold),
+        };
+        float search = 20 + scan.Radius + RangedTuning.MaxBodyRadius;
+        world.Grid.QueryWithin(me.X, me.Z, search, ref scan, static (int c, ref BlockerScan q) =>
+        {
+            if (q.Found || c == q.Me || c == q.Target) return;
+
+            var table = q.World.Characters;
+            ref readonly var p = ref table.Previous[c];
+            if (!p.Alive || MathF.Abs(p.Position.Y - q.At.Y) >= 20) return;
+            if (table.Cold(c) is not { } oc || CombatSteering.OutOfFlock(p, oc)) return;
+            if (q.Combat.IsEnemyOf(q.World, c, oc, q.Me, q.Cold.Faction)) return;
+
+            var delta = new Vector2(p.Position.X - q.At.X, p.Position.Z - q.At.Z);
+            float dist = delta.Length();
+            if (dist < 1e-4f || dist - q.Radius - CombatSteering.Radius(oc) >= 20) return;
+            if (Vector2.Dot(delta, q.Forward) >= 0.5f * dist) q.Found = true;
+        });
+        return scan.Found;
     }
 
     /// <summary>
@@ -529,16 +619,24 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
 
     /// <summary>
     /// Whom the band is kept to (<c>FUN_14060a190</c>, <c>CircleStateAI::update</c>): a focused fighter (<see cref="CombatSlot.Picked"/>,
-    /// CombatClassAI +0x2c8) anchors its blocking and circling band to its focused target even while temporarily turned onto another attacker, a
-    /// defender otherwise keeps its band to the swing its defence follows, and every other state uses the fight target.
+    /// CombatClassAI +0x2c8) anchors its blocking and circling band to its focused target even while temporarily turned onto another attacker; an
+    /// unfocused bodyguard tethers to its protectee while blocking or in <see cref="CombatSlot.CircleState"/> (<c>0x1402b330f</c>,
+    /// <c>0x14060a23b</c>, <b>Verified</b>); a defender otherwise keeps its band to the swing its defence follows, and every other state uses the
+    /// fight target.
     /// </summary>
-    static int BandTarget(World world, in CombatSlot st, int t)
+    static int BandTarget(World world, int i, CharacterCold cold, in CombatSlot st, int t)
     {
         var prev = world.Characters.Previous;
         if (st.Picked && !st.Approaching && (uint)st.TaskSlot < (uint)prev.Length
             && prev[st.TaskSlot].Alive && prev[st.TaskSlot].Generation == st.TaskGeneration)
         {
             return st.TaskSlot;
+        }
+
+        if (!st.Picked && cold.Guarding && (st.ReactTech >= 0 || st.Engaged && !InWait(world, in st) && st.CircleState)
+            && world.Characters.TryResolveNext(cold.FollowOrder, out int p) && p != i && (uint)p < (uint)prev.Length && prev[p].Alive)
+        {
+            return p;
         }
 
         int followed = st.ReactedSlot;

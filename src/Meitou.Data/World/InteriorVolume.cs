@@ -158,6 +158,35 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     }
 
     /// <summary>
+    /// Whether a point both volumes hold counts as inside this one rather than <paramref name="other"/>: the one that takes less room, so a hut that
+    /// stands within a larger building's trigger is a place of its own (true without another). Every search for the building a point is in takes the
+    /// winner of this, never the first volume that holds it. Engine choice: the original's trigger callback writes down each building whose
+    /// trigger a character touches and keeps the last one of the frame (<c>PhysicsActual::TriggerCallback::onTrigger</c>, <c>FUN_1404cd6c0</c>,
+    /// <b>Verified</b>), in an order the physics engine decides.
+    /// </summary>
+    public bool Within(InteriorVolume? other) => other is null || _room < other._room;
+
+    /// <summary>
+    /// The footprint's area times the height range (<see cref="Within"/>).
+    /// </summary>
+    readonly float _room = AreaOf(Footprint) * (YMax - YMin);
+
+    /// <summary>
+    /// The area of a convex outline.
+    /// </summary>
+    static float AreaOf(Vector2[] outline)
+    {
+        float twice = 0;
+        for (int i = 0; i < outline.Length; i++)
+        {
+            var (a, b) = (outline[i] - outline[0], outline[(i + 1) % outline.Length] - outline[0]);
+            twice += a.X * b.Y - a.Y * b.X;
+        }
+
+        return MathF.Abs(twice) / 2;
+    }
+
+    /// <summary>
     /// How far <paramref name="p"/> is from the volume's box (footprint box by height range): a point nearer than that to it is still outside
     /// (<see cref="Contains"/>, no margin).
     /// </summary>

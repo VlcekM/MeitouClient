@@ -184,6 +184,12 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public float HealMult { get; init; } = 1;
 
     /// <summary>
+    /// Downed or carried player-faction animal (<c>FUN_140652000</c> at <c>0x14065258a..0x1406525ca</c>, <b>Verified</b>): sets both organic and
+    /// robotic heal multipliers to 2.
+    /// </summary>
+    internal bool AnimalDownHeal { get; init; }
+
+    /// <summary>
     /// The repair rate when at a repair object, for wear repair (0 = none).
     /// </summary>
     public float RepairRate { get; init; }

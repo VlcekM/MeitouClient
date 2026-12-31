@@ -30,6 +30,7 @@ internal sealed class OverviewTechTreeTab
         public string? Category;
         public string Search = "";
         public bool ShowThumbnails;
+        public bool HideCompleted;
         public readonly List<LayoutNode> Nodes = [];
         public readonly Dictionary<string, int> ById = new(StringComparer.Ordinal);
         public readonly List<(int From, int To)> Edges = [];
@@ -50,9 +51,19 @@ internal sealed class OverviewTechTreeTab
     static readonly ulong IdSearchClear = KitMotion.Id(0x7805u);
 
     /// <summary>
+    /// High-contrast green ink for completed research statuses, unlock summaries, and held costs on dark cards.
+    /// </summary>
+    static readonly Vector4 CompletedInk = UiTokens.Hex(0xd4f2a2);
+
+    /// <summary>
+    /// High-contrast coral-red ink for blocked research statuses and missing costs on dark cards.
+    /// </summary>
+    static readonly Vector4 BlockedInk = UiTokens.Hex(0xffa08c);
+
+    /// <summary>
     /// Node card dimensions and spacing in graph units (with thumbnails vs compact text-only).
     /// </summary>
-    const float FullNodeW = 224f, FullNodeH = 68f, CompactNodeW = 204f, CompactNodeH = 48f;
+    const float FullNodeW = 224f, FullNodeH = 74f, CompactNodeW = 204f, CompactNodeH = 56f;
     const float ColGap = 38f, RowGap = 12f, GraphPadX = 20f, GraphPadY = 44f;
 
     /// <summary>
@@ -99,6 +110,11 @@ internal sealed class OverviewTechTreeTab
     /// True when showing the <c>Lx</c> tech-level badge on tree node cards (default off).
     /// </summary>
     bool _showTechLevels;
+
+    /// <summary>
+    /// True when completed research is filtered out of the Tree and List views (default off).
+    /// </summary>
+    bool _hideCompleted;
 
     /// <summary>
     /// Horizontal scroll offset (px) for the top category pill rail in tree view.
@@ -308,8 +324,8 @@ internal sealed class OverviewTechTreeTab
     #region Top Category & View Controls
 
     /// <summary>
-    /// Draws the right-aligned view mode toggles (Tree / List, Thumbnails, Tech levels, and <c>Fit</c> / <c>-</c> / <c>+</c> zoom controls in tree
-    /// view), the live search match counter, and the scrollable category filter pills (<c>All</c> + each matching category).
+    /// Draws the right-aligned view mode toggles (Tree / List, Thumbnails, Hide completed, Tech levels, and <c>Fit</c> / <c>-</c> / <c>+</c> zoom
+    /// controls in tree view), the live search match counter, and the scrollable category filter pills (<c>All</c> + each matching category).
     /// </summary>
     void DrawTopControls(KitCanvas canvas, List<string> categories, UiRect searchR, bool searching, int matchCount, UiRect r, float s)
     {
@@ -337,10 +353,18 @@ internal sealed class OverviewTechTreeTab
             _needsFit = true;
         }
 
-        float leftEnd = thumbBtnR.X - 10f * s;
+        // Hide completed toggle button (available in both Tree and List layouts).
+        var hideBtnR = new UiRect(thumbBtnR.X - gap - iconBtnW, r.Y, iconBtnW, r.Height);
+        if (DrawViewModeButton(canvas, KitMotion.Id(0x7800u, 7), hideBtnR, mode: 4, selected: _hideCompleted, Loc.Tr("Hide completed"), s))
+        {
+            _hideCompleted = !_hideCompleted;
+            _needsFit = true;
+        }
+
+        float leftEnd = hideBtnR.X - 10f * s;
         if (!_listView)
         {
-            var lvlBtnR = new UiRect(thumbBtnR.X - gap - iconBtnW, r.Y, iconBtnW, r.Height);
+            var lvlBtnR = new UiRect(hideBtnR.X - gap - iconBtnW, r.Y, iconBtnW, r.Height);
             if (DrawViewModeButton(canvas, KitMotion.Id(0x7800u, 6), lvlBtnR, mode: 3, selected: _showTechLevels, Loc.Tr("Tech levels"), s))
                 _showTechLevels = !_showTechLevels;
 
@@ -484,7 +508,7 @@ internal sealed class OverviewTechTreeTab
 
     /// <summary>
     /// Draws a compact forged icon toggle button: <c>mode 0</c> = tree graph, <c>mode 1</c> = classic list, <c>mode 2</c> = thumbnails,
-    /// <c>mode 3</c> = tech-level (<c>L#</c>) badge.
+    /// <c>mode 3</c> = tech-level (<c>L#</c>) badge, <c>mode 4</c> = hide completed.
     /// </summary>
     static bool DrawViewModeButton(KitCanvas canvas, ulong id, UiRect r, int mode, bool selected, string tooltip, float s)
     {
@@ -541,10 +565,20 @@ internal sealed class OverviewTechTreeTab
                 new Vector2(frameR.X + 10.6f * s, baseY),
                 col);
         }
-        else
+        else if (mode == 3)
         {
             // Tech-level badge glyph ("L#").
             canvas.DrawCenteredText("L#", drawR, 10.5f * s, col, 0.2f * s);
+        }
+        else
+        {
+            // Completed filter icon: a checkmark crossed by a diagonal slash.
+            float cxL = cx - 4.2f * s;
+            float checkLowY = cy + 1.0f * s;
+            float checkHighY = cy - 4.0f * s;
+            canvas.Renderer.Line(new Vector2(cxL, checkLowY), new Vector2(cx - 1.2f * s, cy + 3.8f * s), 1.7f * s, col);
+            canvas.Renderer.Line(new Vector2(cx - 1.2f * s, cy + 3.8f * s), new Vector2(cx + 5.0f * s, checkHighY), 1.7f * s, col);
+            canvas.Renderer.Line(new Vector2(cx - 6.2f * s, cy - 4.6f * s), new Vector2(cx + 6.2f * s, cy + 5.2f * s), 1.3f * s, col);
         }
 
         return clicked;
@@ -574,7 +608,7 @@ internal sealed class OverviewTechTreeTab
 
         if (_layout.Nodes.Count == 0)
         {
-            string empty = searching ? Loc.Tr("No matching research") : Loc.Tr("No research available");
+            string empty = EmptyResearchText(searching);
             canvas.DrawCenteredText(empty, viewR, 13f * s, canvas.Tokens.GreyedBright);
             return;
         }
@@ -884,12 +918,14 @@ internal sealed class OverviewTechTreeTab
             }
         }
 
-        // Middle row: unlocked building/item summary (only in full thumbnail mode; compact mode keeps cards to name + meta)
+        // Middle rows: unlock summary (full thumbnail mode) and the visible cost line so prices never need hovering.
+        float contentY = r.Y + padY + canvas.Renderer.LineHeight(titlePx) + 2f * effScale;
         if (_showThumbnails)
         {
-            DrawNodeUnlockLine(canvas, node, textLeft, textAvailW, r.Y + padY + canvas.Renderer.LineHeight(titlePx) + 2f * effScale,
-                isAvailable, isLocked, effScale);
+            DrawNodeUnlockLine(canvas, node, textLeft, textAvailW, contentY, isAvailable, isLocked, effScale);
+            if (node.UnlockPreviews.Count > 0) contentY += canvas.Renderer.LineHeight(UnlockSummaryPx(effScale)) + 1f * effScale;
         }
+        DrawNodeCostLine(canvas, node, textLeft, MathF.Max(10f, textAvailW - rightReserve), contentY, isAvailable, effScale);
 
         // Bottom row: optional tech level + repeat count + Status / Time (locked nodes stay grayed out without stamping "Locked")
         float metaY = r.Y + r.Height - padY - canvas.Renderer.LineHeight(metaPx) - (node.Progress > 0.005f ? 3f * effScale : 0f);
@@ -951,10 +987,10 @@ internal sealed class OverviewTechTreeTab
     /// </summary>
     static Vector4 NodeStatusColour(KitCanvas canvas, ResearchTreeNode node) => node.State switch
     {
-        ResearchTreeNodeState.Completed => canvas.Tokens.Good,
+        ResearchTreeNodeState.Completed => CompletedInk,
         ResearchTreeNodeState.Queued => UiTokens.Hex(0xe8d5a8),
         ResearchTreeNodeState.Available => canvas.Tokens.Secondary,
-        ResearchTreeNodeState.Blocked => UiTokens.Hex(0xe07a68),
+        ResearchTreeNodeState.Blocked => BlockedInk,
         _ => canvas.Tokens.GreyedBright,
     };
 
@@ -983,6 +1019,117 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
+    /// Font size of an unlock preview line at <paramref name="scale"/>.
+    /// </summary>
+    static float UnlockSummaryPx(float scale) => MathF.Max(8.8f, 10.2f * scale);
+
+    /// <summary>
+    /// Font size of a cost summary line at <paramref name="scale"/>.
+    /// </summary>
+    static float CostSummaryPx(float scale) => MathF.Max(8.5f, 10f * scale);
+
+    /// <summary>
+    /// Draws the cost line on a tree card or list row so the player sees what a research takes (or that it is free or paid) without hovering:
+    /// each <c>Item xN</c> in green when the benches hold it and red when missing, or <c>Free</c> / <c>Paid</c>.
+    /// </summary>
+    static void DrawNodeCostLine(KitCanvas canvas, ResearchTreeNode node, float x, float maxW, float y, bool onPaper, float scale)
+    {
+        if (node.State == ResearchTreeNodeState.Completed || maxW <= 4f) return;
+
+        float px = CostSummaryPx(scale);
+        var good = onPaper ? canvas.Tokens.GoodOnPaper : CompletedInk;
+        var bad = onPaper ? canvas.Tokens.Bad : BlockedInk;
+        var sepCol = onPaper ? canvas.Tokens.Secondary : canvas.Tokens.GreyedBright;
+
+        if (node.Paid)
+        {
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr("Paid"), maxW, px), x, y, px, good);
+            return;
+        }
+
+        if (node.Cost.Count == 0)
+        {
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(Loc.Tr("Free"), maxW, px), x, y, px, good);
+            return;
+        }
+
+        DrawCostItems(canvas, node.Cost, x, maxW, y, px, good, bad, sepCol);
+    }
+
+    /// <summary>
+    /// Draws as many of <paramref name="cost"/>'s <c>Name xN</c> entries as fit in <paramref name="maxW"/>, green when held and red when missing,
+    /// collapsing the overflow into a <c>+N</c> marker coloured red when any omitted item is missing.
+    /// </summary>
+    static void DrawCostItems(KitCanvas canvas, IReadOnlyList<(string Name, int Count, bool Held)> cost, float x, float maxW, float y,
+        float px, Vector4 good, Vector4 bad, Vector4 sepCol)
+    {
+        float endX = x + maxW;
+        float curX = x;
+        float sepW = canvas.Renderer.MeasureText(", ", px);
+        for (int i = 0; i < cost.Count; i++)
+        {
+            var (name, count, held) = cost[i];
+            float sepDrawW = i > 0 ? sepW : 0f;
+            float avail = endX - curX - sepDrawW;
+            if (avail <= 1f) break;
+
+            string label = string.Format(CultureInfo.InvariantCulture, "{0} x{1}", name, count);
+            float labelW = canvas.Renderer.MeasureText(label, px);
+            if (labelW <= avail)
+            {
+                if (i > 0) canvas.Renderer.DrawText(", ", curX, y, px, sepCol);
+                canvas.Renderer.DrawText(label, curX + sepDrawW, y, px, held ? good : bad);
+                curX += sepDrawW + labelW;
+                continue;
+            }
+
+            int remaining = cost.Count - i;
+            if (i > 0 && remaining > 1)
+            {
+                string more = string.Format(CultureInfo.InvariantCulture, "+{0}", remaining);
+                if (canvas.Renderer.MeasureText(more, px) <= avail)
+                {
+                    bool allHeld = true;
+                    for (int j = i; j < cost.Count; j++) allHeld &= cost[j].Held;
+                    canvas.Renderer.DrawText(", ", curX, y, px, sepCol);
+                    canvas.Renderer.DrawText(more, curX + sepDrawW, y, px, allHeld ? good : bad);
+                    return;
+                }
+            }
+
+            if (i == 0 && remaining > 1)
+            {
+                string tail = string.Format(CultureInfo.InvariantCulture, ", +{0}", remaining - 1);
+                float tailW = canvas.Renderer.MeasureText(tail, px);
+                if (avail - tailW > 18f)
+                {
+                    string head = canvas.Renderer.FitText(label, avail - tailW, px);
+                    if (head.Length > 0)
+                    {
+                        bool tailHeld = true;
+                        for (int j = 1; j < cost.Count; j++) tailHeld &= cost[j].Held;
+                        canvas.Renderer.DrawText(head, curX, y, px, held ? good : bad);
+                        float headW = canvas.Renderer.MeasureText(head, px);
+                        canvas.Renderer.DrawText(", ", curX + headW, y, px, sepCol);
+                        canvas.Renderer.DrawText(string.Format(CultureInfo.InvariantCulture, "+{0}", remaining - 1),
+                            curX + headW + sepW, y, px, tailHeld ? good : bad);
+                        return;
+                    }
+                }
+            }
+
+            string fitted = canvas.Renderer.FitText(label, avail, px);
+            if (fitted.Length > 0)
+            {
+                if (i > 0) canvas.Renderer.DrawText(", ", curX, y, px, sepCol);
+                canvas.Renderer.DrawText(fitted, curX + sepDrawW, y, px, held ? good : bad);
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>
     /// Draws the middle unlock preview line on a tree node: weapon quality grades in Kenshi's exact grade colour (<c>ItemGrade0..4</c>), or a
     /// concise summary of unlocked buildings/items (e.g. <c>Storm House</c>, <c>Armour Storage +4</c>).
     /// </summary>
@@ -991,7 +1138,7 @@ internal sealed class OverviewTechTreeTab
         var unlocks = node.UnlockPreviews;
         if (unlocks.Count == 0) return;
 
-        float px = MathF.Max(8.8f, 10.2f * effScale);
+        float px = UnlockSummaryPx(effScale);
 
         // Prioritize weapon quality grade unlocks so weapon smithing tiers display their grade name in Kenshi's grade colour.
         int gradeIdx = -1;
@@ -1023,7 +1170,7 @@ internal sealed class OverviewTechTreeTab
             ? canvas.Tokens.GreyedBright with { W = 0.82f }
             : onPaper
                 ? canvas.Tokens.GoodOnPaper
-                : UiTokens.Hex(0xb8c49a, 0.92f);
+                : CompletedInk;
         string fittedSummary = canvas.Renderer.FitText(summary, maxW, px);
         canvas.Renderer.DrawText(fittedSummary, x, y, px, textCol);
     }
@@ -1086,9 +1233,9 @@ internal sealed class OverviewTechTreeTab
         float px = 10f * s;
         float ty = legR.Y + (legR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.PaperLight, Loc.Tr("Available"), s);
-        DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.Good, Loc.Tr("Completed"), s);
+        DrawNodeKey(canvas, ref x, legR, ty, px, CompletedInk, Loc.Tr("Completed"), s);
         DrawNodeKey(canvas, ref x, legR, ty, px, UiTokens.Hex(0xe8d5a8), Loc.Tr("Queued"), s);
-        DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.BadBright, Loc.Tr("Blocked"), s);
+        DrawNodeKey(canvas, ref x, legR, ty, px, BlockedInk, Loc.Tr("Blocked"), s);
         DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.GreyedBright, Loc.Tr("Locked"), s);
     }
 
@@ -1310,9 +1457,11 @@ internal sealed class OverviewTechTreeTab
             }
         }
 
-        // While searching without hovering another node, preview the first matching node if the prior selection is filtered out.
-        if (searchTerms.Length > 0 && _hoveredId is null && shown is { } current
-            && (!MatchesCategory(current, _category) || !MatchesSearch(current, searchTerms)))
+        // While searching without hovering another node, preview the first matching node if the prior selection is filtered out. A completed
+        // selection also gives way when it is hidden by the completed filter.
+        if (_hoveredId is null && shown is { } current
+            && ((searchTerms.Length > 0 && (!MatchesCategory(current, _category) || !MatchesSearch(current, searchTerms)))
+                || IsCompletedHidden(current)))
         {
             shown = null;
         }
@@ -1324,7 +1473,7 @@ internal sealed class OverviewTechTreeTab
         {
             for (int i = 0; i < research.Tree.Count; i++)
             {
-                if (MatchesCategory(research.Tree[i], _category) && MatchesSearch(research.Tree[i], searchTerms))
+                if (MatchesVisible(research.Tree[i], _category, searchTerms))
                 {
                     shown = research.Tree[i];
                     break;
@@ -1334,7 +1483,9 @@ internal sealed class OverviewTechTreeTab
 
         if (shown is not { } node)
         {
-            string empty = searchTerms.Length > 0 ? Loc.Tr("No matching research") : Loc.Tr("Select a node to inspect its blueprint");
+            string empty = searchTerms.Length > 0 ? Loc.Tr("No matching research")
+                : _hideCompleted ? Loc.Tr("No unfinished research")
+                : Loc.Tr("Select a node to inspect its blueprint");
             canvas.DrawCenteredText(empty, r, 12f * s, canvas.Tokens.Secondary with { W = 0.65f });
             return;
         }
@@ -1396,6 +1547,12 @@ internal sealed class OverviewTechTreeTab
                 canvas.Tokens.Secondary, canvas.Tokens.GoodOnPaper);
             y += lineH;
         }
+        else if (node.Cost.Count == 0)
+        {
+            DrawDossierRow(canvas, contentR.X, y, contentR.Width, px, Loc.Tr("Cost:"), Loc.Tr("Free"),
+                canvas.Tokens.Secondary, canvas.Tokens.GoodOnPaper);
+            y += lineH;
+        }
         else
         {
             for (int i = 0; i < node.Cost.Count; i++)
@@ -1453,7 +1610,7 @@ internal sealed class OverviewTechTreeTab
             {
                 var u = node.UnlockPreviews[i];
                 string cap = Loc.Tr(ProductionWindows.UnlockCaptions.GetValueOrDefault(u.Field, u.Field));
-                var valCol = u.Grade is int grade ? GradeColour(grade, onPaper: true) : canvas.Tokens.GoodOnPaper;
+                var valCol = u.Grade is int grade ? GradeColour(grade, onPaper: !canvas.Tokens.DarkPaper) : canvas.Tokens.GoodOnPaper;
                 var iconBoxR = new UiRect(contentR.X, y + (lineH - miniIconSz) * 0.5f, miniIconSz, miniIconSz);
                 bool hasIcon = !string.IsNullOrEmpty(u.RecordId);
                 if (hasIcon)
@@ -1640,14 +1797,13 @@ internal sealed class OverviewTechTreeTab
         var items = new List<ResearchTreeNode>(research.Tree.Count);
         for (int i = 0; i < research.Tree.Count; i++)
         {
-            if (MatchesCategory(research.Tree[i], _category) && MatchesSearch(research.Tree[i], searchTerms))
+            if (MatchesVisible(research.Tree[i], _category, searchTerms))
                 items.Add(research.Tree[i]);
         }
 
         if (items.Count == 0)
         {
-            string empty = searchTerms.Length > 0 ? Loc.Tr("No matching research") : Loc.Tr("No research available");
-            canvas.DrawCenteredText(empty, innerR, 13f * s, canvas.Tokens.GreyedBright);
+            canvas.DrawCenteredText(EmptyResearchText(searchTerms.Length > 0), innerR, 13f * s, canvas.Tokens.GreyedBright);
             return;
         }
 
@@ -1676,7 +1832,7 @@ internal sealed class OverviewTechTreeTab
         }
 
         float headerH = 22f * s;
-        float rowH = (_showThumbnails ? 38f : 28f) * s;
+        float rowH = (_showThumbnails ? 52f : 38f) * s;
         float rowGap = 4f * s;
         float contentH = tierHeaders * (headerH + rowGap) + items.Count * (rowH + rowGap) + 4f * s;
         ulong scrollId = KitMotion.Id(0x79A0u);
@@ -1766,8 +1922,8 @@ internal sealed class OverviewTechTreeTab
 
         if (_showThumbnails && PickNodeIconUnlock(node) is { } iconUnlock)
         {
-            float boxSz = r.Height - 6f * s;
-            var boxR = new UiRect(r.X + padX, r.Y + 3f * s, boxSz, boxSz);
+            float boxSz = MathF.Min(r.Height - 8f * s, 34f * s);
+            var boxR = new UiRect(r.X + padX, r.Y + (r.Height - boxSz) * 0.5f, boxSz, boxSz);
             canvas.Renderer.Rect(boxR, UiTokens.Rgba(16, 13, 11, 0.90f), 2.5f * s, canvas.Tokens.PlateRimSoft, 0.9f);
             MeitouPanelHelpers.TryDrawUnlockIcon(canvas, player, iconUnlock,
                 new UiRect(boxR.X + 1.5f * s, boxR.Y + 1.5f * s, boxSz - 3f * s, boxSz - 3f * s), radius: 1.5f * s);
@@ -1806,17 +1962,22 @@ internal sealed class OverviewTechTreeTab
             : node.Name;
         var titleCol = isLocked ? canvas.Tokens.GreyedBright : isAvailable ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
 
-        if (_showThumbnails && node.UnlockPreviews.Count > 0)
+        bool showUnlock = _showThumbnails && node.UnlockPreviews.Count > 0;
+        bool hasCost = node.State != ResearchTreeNodeState.Completed;
+        float titleH = canvas.Renderer.LineHeight(px);
+        float unlockH = showUnlock ? canvas.Renderer.LineHeight(UnlockSummaryPx(s)) : 0f;
+        float costH = hasCost ? canvas.Renderer.LineHeight(CostSummaryPx(s)) : 0f;
+        float progressNudge = node.Progress > 0.005f && hasCost ? 1.5f * s : 0f;
+        float lineY = r.Y + MathF.Max(2f * s, (r.Height - titleH - unlockH - costH) * 0.5f - progressNudge);
+
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(title, nameMaxW, px), textLeft, lineY, px, titleCol);
+        lineY += titleH;
+        if (showUnlock)
         {
-            float nameY = r.Y + 4f * s;
-            canvas.Renderer.DrawText(canvas.Renderer.FitText(title, nameMaxW, px), textLeft, nameY, px, titleCol);
-            DrawNodeUnlockLine(canvas, node, textLeft, nameMaxW, nameY + canvas.Renderer.LineHeight(px) + 1f * s, onPaper: false, isLocked, s);
+            DrawNodeUnlockLine(canvas, node, textLeft, nameMaxW, lineY, onPaper: false, isLocked, s);
+            lineY += unlockH;
         }
-        else
-        {
-            float ny = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-            canvas.Renderer.DrawText(canvas.Renderer.FitText(title, nameMaxW, px), textLeft, ny, px, titleCol);
-        }
+        if (hasCost) DrawNodeCostLine(canvas, node, textLeft, nameMaxW, lineY, onPaper: false, s);
 
         if (node.Progress > 0.005f && node.State != ResearchTreeNodeState.Completed)
         {
@@ -1835,14 +1996,15 @@ internal sealed class OverviewTechTreeTab
 
     /// <summary>
     /// Collects distinct research categories sorted alphabetically, placing <c>Core</c> first and appending <see cref="UncategorizedKey"/> if any
-    /// modded research has an empty category.
+    /// modded research has an empty category; completed research is left out while <see cref="_hideCompleted"/> is on.
     /// </summary>
-    static List<string> CollectCategories(IReadOnlyList<ResearchTreeNode> tree)
+    List<string> CollectCategories(IReadOnlyList<ResearchTreeNode> tree)
     {
         bool hasUncategorized = false;
         var cats = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < tree.Count; i++)
         {
+            if (IsCompletedHidden(tree[i])) continue;
             if (string.IsNullOrWhiteSpace(tree[i].Category)) hasUncategorized = true;
             else cats.Add(tree[i].Category);
         }
@@ -1854,6 +2016,25 @@ internal sealed class OverviewTechTreeTab
         if (hasUncategorized) ordered.Add(UncategorizedKey);
         return ordered;
     }
+
+    /// <summary>
+    /// Returns whether <paramref name="node"/> is completed research hidden by the Hide completed toggle.
+    /// </summary>
+    bool IsCompletedHidden(ResearchTreeNode node) =>
+        _hideCompleted && node.State == ResearchTreeNodeState.Completed;
+
+    /// <summary>
+    /// Returns whether <paramref name="node"/> passes the active category, search, and Hide completed filters.
+    /// </summary>
+    bool MatchesVisible(ResearchTreeNode node, string? category, string[] terms) =>
+        !IsCompletedHidden(node) && MatchesCategory(node, category) && MatchesSearch(node, terms);
+
+    /// <summary>
+    /// Returns the empty-view message for the active search and completed filter.
+    /// </summary>
+    string EmptyResearchText(bool searching) => searching ? Loc.Tr("No matching research")
+        : _hideCompleted ? Loc.Tr("No unfinished research")
+        : Loc.Tr("No research available");
 
     /// <summary>
     /// Returns whether <paramref name="node"/> belongs to the active <paramref name="category"/> filter.
@@ -1913,14 +2094,15 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Collects the subset of <paramref name="categories"/> containing at least one node matching <paramref name="terms"/>, preserving their order.
+    /// Collects the subset of <paramref name="categories"/> containing at least one visible node matching <paramref name="terms"/>, preserving their
+    /// order.
     /// </summary>
-    static List<string> CollectMatchingCategories(IReadOnlyList<ResearchTreeNode> tree, List<string> categories, string[] terms)
+    List<string> CollectMatchingCategories(IReadOnlyList<ResearchTreeNode> tree, List<string> categories, string[] terms)
     {
         var matched = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < tree.Count; i++)
         {
-            if (!MatchesSearch(tree[i], terms)) continue;
+            if (!MatchesVisible(tree[i], null, terms)) continue;
 
             string key = string.IsNullOrWhiteSpace(tree[i].Category) ? UncategorizedKey : tree[i].Category;
             matched.Add(key);
@@ -1936,28 +2118,30 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Counts nodes in <paramref name="tree"/> matching both <paramref name="category"/> and <paramref name="terms"/>.
+    /// Counts visible nodes in <paramref name="tree"/> matching both <paramref name="category"/> and <paramref name="terms"/>.
     /// </summary>
-    static int CountMatchingNodes(IReadOnlyList<ResearchTreeNode> tree, string? category, string[] terms)
+    int CountMatchingNodes(IReadOnlyList<ResearchTreeNode> tree, string? category, string[] terms)
     {
         int count = 0;
         for (int i = 0; i < tree.Count; i++)
         {
-            if (MatchesCategory(tree[i], category) && MatchesSearch(tree[i], terms)) count++;
+            if (MatchesVisible(tree[i], category, terms)) count++;
         }
 
         return count;
     }
 
     /// <summary>
-    /// Recomputes the topological column/row DAG layout when the research snapshot tree, active category, search query, or thumbnail mode changes.
+    /// Recomputes the topological column/row DAG layout when the research snapshot tree, active category, search query, thumbnail mode, or
+    /// completed filter changes.
     /// </summary>
     void EnsureLayout(IReadOnlyList<ResearchTreeNode> tree, string? category, string searchKey, string[] searchTerms)
     {
         if (ReferenceEquals(_layout.SourceTree, tree)
             && string.Equals(_layout.Category, category, StringComparison.Ordinal)
             && string.Equals(_layout.Search, searchKey, StringComparison.Ordinal)
-            && _layout.ShowThumbnails == _showThumbnails)
+            && _layout.ShowThumbnails == _showThumbnails
+            && _layout.HideCompleted == _hideCompleted)
         {
             return;
         }
@@ -1966,6 +2150,7 @@ internal sealed class OverviewTechTreeTab
         _layout.Category = category;
         _layout.Search = searchKey;
         _layout.ShowThumbnails = _showThumbnails;
+        _layout.HideCompleted = _hideCompleted;
         _layout.Nodes.Clear();
         _layout.ById.Clear();
         _layout.Edges.Clear();
@@ -1974,7 +2159,7 @@ internal sealed class OverviewTechTreeTab
         var filtered = new List<int>(tree.Count);
         for (int i = 0; i < tree.Count; i++)
         {
-            if (MatchesCategory(tree[i], category) && MatchesSearch(tree[i], searchTerms))
+            if (MatchesVisible(tree[i], category, searchTerms))
                 filtered.Add(i);
         }
 
@@ -2277,6 +2462,12 @@ internal sealed class OverviewTechTreeTab
 
             if (_category is not null && !MatchesCategory(tree[i], _category))
                 _category = string.IsNullOrWhiteSpace(tree[i].Category) ? UncategorizedKey : tree[i].Category;
+
+            if (IsCompletedHidden(tree[i]))
+            {
+                _hideCompleted = false;
+                _needsFit = true;
+            }
 
             break;
         }

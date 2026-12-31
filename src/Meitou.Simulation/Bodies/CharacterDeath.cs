@@ -84,25 +84,45 @@ public interface ICharacterDeathObserver : ITickSystem
 }
 
 /// <summary>
-/// A code mod's own report of a death it caused (docs/modding.md "Deaths").
+/// A code mod's death helpers (docs/modding.md "Deaths"): killing characters in place without crime attribution
+/// (<see cref="Kill(World, CharacterId)"/>) and reporting a death immediately (<see cref="Report"/>).
 /// </summary>
 public static class Deaths
 {
     /// <summary>
-    /// Kills each character in place, leaving its body and inventory for the normal death handling.
+    /// Kills <paramref name="character"/> in place without blaming any attacker or booking a crime, leaving its body and inventory for normal
+    /// death handling (the world's death sweep reports <see cref="DeathSite.Other"/> with no killer unless <see cref="Report"/> is called first).
+    /// Returns false, changing nothing, during the parallel phase or for an unknown, already-dead or raceless character. Serial phases only.
     /// </summary>
-    internal static void Kill(World world, IEnumerable<CharacterId> characters)
+    public static bool Kill(World world, CharacterId character)
     {
         var table = world.Characters;
+        if (table.Phase == TablePhase.Parallel) return false;
+        if (!table.TryResolveNext(character, out int slot)) return false;
+        if (table.Cold(slot) is not { Medical: { Dead: false } medical, Race: not null } cold) return false;
+
+        medical.Kill();
+        medical.DeathCharged = true;
+        BodySystem.PutDown(table, slot, cold);
+        return true;
+    }
+
+    /// <summary>
+    /// Kills each character in <paramref name="characters"/> in place without crime attribution (<see cref="Kill(World, CharacterId)"/>), leaving
+    /// its body and inventory for normal death handling. Returns how many characters were killed (0 during the parallel phase). Serial phases only.
+    /// </summary>
+    public static int Kill(World world, IEnumerable<CharacterId> characters)
+    {
+        ArgumentNullException.ThrowIfNull(characters);
+        if (world.Characters.Phase == TablePhase.Parallel) return 0;
+
+        int killed = 0;
         foreach (var id in characters)
         {
-            if (!table.TryResolveNext(id, out int slot)) continue;
-            if (table.Cold(slot) is not { Medical: { Dead: false } medical, Race: not null }) continue;
-
-            medical.Kill();
-            Movement.MovementSystem.Stop(table, slot);
-            table.Next[slot].Velocity = System.Numerics.Vector3.Zero;
+            if (Kill(world, id)) killed++;
         }
+
+        return killed;
     }
 
     /// <summary>

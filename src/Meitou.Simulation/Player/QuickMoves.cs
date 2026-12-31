@@ -93,7 +93,8 @@ sealed class QuickMoves(PopulationData? data)
         if (cold.Medical?.LimbPart(fitted) is not { Limb: Bodies.LimbState.Replaced } part || part.ReplacementItem != item)
             return;
         holder.Items.Remove(item);
-        if (!root.AddTo("main", item) && !(bag?.AddTo("backpack_content", item) ?? false))
+        bool intoBag = bag is not null && InventoryCommands.FitsInBag(item, root.Backpack) && bag.AddTo("backpack_content", item);
+        if (!root.AddTo("main", item) && !intoBag)
         {
             holder.Items.Add(item);
             return;
@@ -143,14 +144,14 @@ sealed class QuickMoves(PopulationData? data)
         if (worn)
         {
             return !shut && root.AddTo("main", unit)
-                || unit.Contents != bag && InventoryCommands.FitsInBag(unit) && (bag?.AddTo("backpack_content", unit) ?? false);
+                || unit.Contents != bag && InventoryCommands.FitsInBag(unit, root.Backpack) && (bag?.AddTo("backpack_content", unit) ?? false);
         }
         if (InventoryCommands.TryEquip(root, unit, cold)) return true;
         if (from == "main" && InventoryCommands.TryWearBag(root, unit, cold)) return true;
         if (data is not null && InventoryCommands.TryFitLimb(root, unit, cold, data.Items) is { } fitted) return fitted;
         if (from == "backpack_content") return !shut && root.AddTo("main", unit);   // out of the open bag into the main grid
 
-        return from == "main" && bag is not null && InventoryCommands.FitsInBag(unit) && bag.AddTo("backpack_content", unit);
+        return from == "main" && bag is not null && InventoryCommands.FitsInBag(unit, root.Backpack) && bag.AddTo("backpack_content", unit);
     }
 
     /// <summary>

@@ -153,7 +153,8 @@ Rename) is the GAMESTATE_BUILDING string `meitou custom name`, written only when
 A tier V defensive wall, wall piece or gate has the GAMESTATE_BUILDING bool `meitou full size`: whether it stands at the scale 1 of before v0.54.0.
 Without the key its size is told by its joints ([stock buildings](../game/buildings-production.md), `Saving/FullSizeWalls`).
 A player building marked for [public use](../simulation.md#public-use) has the GAMESTATE_BUILDING bool `meitou public use` (true), written only when
-set; a missing key reads as private (`Saving/BuildingSave`).
+set; a missing key reads as private (`Saving/BuildingSave`). A town building kept intact across an override takeover by a code mod
+(`ApplyTownBuildings`) has the GAMESTATE_BUILDING bool `meitou kept building` (true), written only while kept (`Locks/FixtureRegistry.Ruins`).
 **Observed** (headless, that save under the install's load order, which lacks all 68 of its mods): saves 1, 2 and 3 of an unchanged load write
 the same 183 zone files byte for byte; the first keeps every inventory and item record of the buildings it keeps and drops, with their inventories,
 the 166 player buildings whose BUILDING the data lacks, as the original does ([placement](../game/buildings-production.md#placement)).
@@ -397,8 +398,9 @@ or has a faction whose owner is not the host's seat or that has leaders
   and its other leaders' member keys; [ownership and leadership](../simulation.md#ownership-and-leadership)), `haulReach` (`{ faction, reach }`: a
   human faction's id, the player faction's too, and its Haul to storage, `HaulReach` 1 ally, 2 public or 3 coalition; Private, the default and what a save without the
   row loads as, is not written; [public use](../simulation.md#public-use)), `coalitions` (`{ id, name, leader, members, formedAt }`: active coalitions by faction id strings), and `wars` (`{ id, name, sideALeader, sideBLeader, sideA, sideB, startedAt, casualties }`: active N-to-N wars; older saves without `wars` migrate pairwise `treaty == 2` edges on load). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
-  `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags }`: the wild site, its TOWN
-  record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
+  `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags, x?, z? }`: the wild site, its TOWN
+  record, the `TownKnowledge` flags and the nest's place, by which a load finds the camp's nest again, the sites being numbered anew: one whose nest is gone is
+  forgotten, one without a place, from an older save, is taken by its number in the layout that still counts the wiped-out nests and gets its nest's place), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
   the buildings the clan built; `items` what its machine holds, each `{ keys, contents? }`: the key bag of the INVENTORY_ITEM_STATE the original's
   writer makes of the player's item, in the "Machine inventory sections", a container item's contents nested), `properties` (`{ building, state }`,
   level buildings it owns, by building key), `rocks`, `mapsRead` (the MAP_ITEM ids the clan read under
@@ -895,7 +897,7 @@ PLATOON keys (**Verified**):
 ### Wild and nest platoons (Meitou mapping)
 
 A wild platoon is one whose `basetown` is no placed town: its `hometown` naming a nest of the [town list](#nests-town-list) makes it that nest's, no `hometown` and no
-placed `basetown` makes it homeless (in the samples `basetown` is the nest's TOWN or empty). **Observed** census: one save holds 6 nest and 5 homeless platoons
+placed `basetown` makes it homeless (in the samples `basetown` is the nest's TOWN or empty), and so does a nest the save no longer holds ([wiped-out nests](#wiped-out-nests)). **Observed** census: one save holds 6 nest and 5 homeless platoons
 (49 characters, 8 dead), a second 0 and 4 (10), a third 4 and 3 (67), all `sqt` 2. Meitou (`SaveLoader.LoadWildPlatoon`, `PopulationWild.cs`) loads each as a stand-in
 at its saved place that travels only for a code mod and is made as its saved characters when its zone is active: a nest's counts its living members against the nest's pool (as the
 original), a homeless one, but one a code mod drafted, counts as one of the squads of the sector it stands in (the original files a platoon in the sector of its position, **Verified** by code
@@ -949,6 +951,22 @@ nest moves to the rolling group and takes its place there; if its cell's group w
 of the same TOWN within 1 of an earlier one is a twin: its platoons go to the earlier one's site, and it gets no site, camp or items of its own. Twins come from
 older Meitou saves, whose load missed such a nest and wrote it again as a new entry (#2653). **Observed** (a multiplayer server's save after several restarts):
 five `Nest of Beak Things` entries at one spot 3 × Mourn's radius out, in another group's cell, with 125 eggs on its 22 places.
+
+#### Wiped-out nests
+
+- The original writes no entry for a wiped-out nest: `Nest`'s state maker (`FUN_14036e8f0`, slot 17) returns an empty one when slot 81 (`FUN_140927470`: the
+  `ded` byte +8 of the population manager at +0xe0) is set. **Verified** (1.0.65, disassembly; `Town` has another slot 17, so placed towns keep `ded`).
+  So every load, in the same run or after a restart, replaces it by the area tick ([nests](../game/factions-squads-towns.md#off-screen-world)).
+  **Observed** (1.0.65 through KenshiHarness, no gameplay mods): in 8 loads 11 wiped-out nests (Beak Things, Wolf Den, Dust Bandit Camp) gave 11 others of
+  the same TOWN, none at an old place; in 4 loads a wiped `Fog Deathyard` at a fixed marker gave one at another free marker; without a load
+  none came in 52 game hours.
+- What it leaves (**Observed**, same runs): its meshes and buildings are gone, its loose items stay with their `persist` handle, which names nothing
+  now. A squad it still had loads where it stood, without a home: the next save writes a null `hometown`, `basetown` kept.
+- An entry with `ded` set, which only Meitou writes, loads as a dead nest and is missing from the original's next save (**Observed**).
+- Meitou: the entry stays in the save with `ded`, as the mark of a spent roll, since the same seed would put the nest back at its place at every load.
+  A load (`SaveLoader.ReadNests`) makes no nest of it, gives it no place in the group's count and leaves its roll out; its squads load homeless. A group with
+  fixed markers takes wiped-out nests' markers last. The new nest comes from the group's next roll, so loading the same save again gives the
+  same one (engine choice; the original draws anew each time). A server's [nest respawn](../simulation.md#nest-respawn-meitou-only) keeps the `ded` nests.
 
 ### Zone files
 
@@ -1027,8 +1045,24 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   after Stoat's Yabuta override stands 3 of half destroyed's ruins up (`39.16:12`, `:24`, `:30-Newwworld-INGAME`) those 3 states lose it.
 - Slot list: the last level layer's list (a layer without one empties it), plus slots allocated in play (the lists Meitou makes this way are within the saved ones in 181 of 183 files, the other two lack
   one slot each). `nextId` can be above the highest record id.
-- Nest buildings are not saved (no type-85 `town` handle in a base-game save's 133 files); nest debris are `1-itemlist` ITEMs whose `persist` handle is the nest (222 in that save).
-  Meitou stands the nest buildings and debris meshes up again each load ([nest furniture](../game/factions-squads-towns.md)), writing neither; a nest's
+- **Observed** in Kenshi 1.0.65, a Fog Islands nest at 17:00, camera on a player prisoner being eaten. The occupied Prisoner Pole has a
+  `0-buildinglist` entry at the prisoner's X/Z with Y 0. Its building state names the nest by a type-85 `town` handle and has `locked` true
+  and `lock lvl` 27. The prisoner's `in what` resolves to that entry. Three live loads showed Locked (lvl: 27).
+  **Observed** after Escape in the same scene. A new original save had no building entry for that pole. The character loaded free.
+  Left until the nest unloaded and visited again (4 returns), none of its poles was locked.
+- **Which scattered pieces a zone file holds** (**Verified** by code): a building whose `town` is a nest, or that `FUN_140930120` scattered (Building `+0x241`), is written
+  only when it is a cage (function 8) with a user (`FUN_140550120`, asked by `FUN_14036c9e0`), whoever it is. A load gives the pole its saved `locked` and `lock lvl` and puts
+  the prisoner back (`FUN_140627b30`, or each frame until the pole stands, `FUN_140797ec0`) without locking it. **Observed**, 1.0.65: a player's character that got onto a
+  scattered pole and a Dust Bandit put on one, each saved and loaded: held, locked, same level. Keys: `flags` 4, `is inside building` false, Y 0 with the ground's height as `world Y pos`.
+  Meitou writes the same entry for the cages of wild nests only, not of towns (`InteriorSave.WriteNestCages`), also while the nest is out of the world, and the
+  prisoner's `in what` names it.
+  Meitou restores saved cages at terrain height when that nest loads at its saved centre, retaining their zone keys and lock states.
+  Each takes the place of the closest generated cage of the same record (**engine choice**, `NestFurniture.RestoreCage`). If there
+  are too few, the remaining saved cages still stand. An imported pole retained in a Meitou save after escape loads empty and unlocked.
+  A cage that holds somebody, or that came from the save, keeps its lock as it was left when its nest leaves the world, on return and in a save made
+  meanwhile (`FixtureRegistry.RestoreCage`).
+  Another base-game save had no such handles in 133 files. Nest debris are `1-itemlist` ITEMs whose `persist` handle is the nest (222 in that save).
+  Meitou regenerates the remaining nest buildings and debris meshes each load ([nest furniture](../game/factions-squads-towns.md)), writing neither; a nest's
   real items are loose items of the zone's list (`GroundItem.Camp`, kept past the dropped-item limit), written with the nest's `persist` handle (type 85; a
   `spawn in town centre` town's: its type-13 state `hand`, as the original copies the town's own handle onto debris and loot alike, `FUN_140937510`, `FUN_140938440`). The item's `persist` is
   its `hand` at +0x198: written as `persist` unless it is the item's own (`persistant` true) or null (`FUN_1407609e0`, read by `FUN_140761550`; **Verified** by code).
@@ -1129,6 +1163,7 @@ and it is the owner character (`CharacterCold.SlaveOwnerCharacter`) when it is a
 a squad handle is not mapped. The original writes the owner handle (character `+0x328`) under `slaver` for every character (**Verified**, `FUN_1406280a0`). Meitou writes the
 owner character there, else the leader of the squad the slave obeys (`ObedientSlave.OwnerOf`, `SaveCapture`); a slave with no known master keeps the read keys until it is freed or handed to another master, then the null handle.
 A state-1 NPC slave a DA 28 split took job 187 from (`CharacterCold.ObedienceLost`, [Obedient Slave](../game/ai-tasks.md#slave-work-shout-and-capture)) is saved with Meitou's `meitou slave disobeys` bool, written only while set.
+A slave, escaped slave or ex-slave the player let out with the freed slaves fix on (`CharacterCold.SlaveLetOut`) is saved with `meitou slave let out`, written only while set.
 A state-1 slave with Meitou's owner key and a null `slaver` (a Meitou save that wrote no owner) takes as its master the nearest squad of its owner faction whose
 template lists the slave's squad template under `slaves` (engine choice, `CaptiveSystem.RestoreLostSlaver`), and is not made escaped for want of an owner meanwhile; one whose squad template no template lists under `slaves`
 (a captured player character) has no such squad to wait for and escapes. `CrimeSave` reads and writes `tn` (`CharacterCold.Freed`, written always).
@@ -1157,7 +1192,7 @@ the shop's `interior layout name`, the next cage 27.8 away. A sleeper's generate
 of the record 33 away). A building of the player's is known by its zone and instance in the zones' states but by its instance alone in Meitou, so an
 `in what` naming one resolves to the cage or bed of that instance (`FixtureRegistry.PlayerBuildingFixture`, #1271). Two prisoners naming one cage
 (only a Meitou save whose load left the original's prisoner out, its keys kept as read, while Meitou caged another there): the one held by Meitou's keys
-takes it and the other is let go where it stands (**engine choice**, `FixtureRegistry.Claims`). A nest's buildings are in no save and are numbered in the order
+takes it and the other is let go where it stands (**engine choice**, `FixtureRegistry.Claims`). A nest's generated buildings are numbered in the order
 they were kept when it was laid, so after another load or visit a number can name another piece: the prisoners of a nest take the cages they stand at, then the others the one their
 number names, where they are put; one for whom the standing nest has neither free goes free (**engine choice**, `FixtureRegistry.BindByPlace`, #3970), and so does one whose nest a server moved to another place meanwhile (`--relocate-nests`, `PopulationSystem.CampGone`, #4554). Meitou-only keys `meitou in something` (int) /
 `meitou in what` (fixture id) carry the rest and win on load. A prisoner in a layout cage is written with `in what` naming the cage's
@@ -1428,6 +1463,7 @@ its platoons walk home for the ended phase's 3 h before they are released (engin
 
 Meitou keeps operator queue numbers in `meitou req id<i>` and `meitou next request` (integers per attacker). Older requests get numbers in list order.
 A PLATOON float `meitou raid release` marks server raid reinforcements and stores the release hour (-1 before first release).
+A PLATOON bool `meitou mod split` (true) marks an unloaded platoon created by a code mod's `SplitUnloadedPlatoon`, written only when set (`Saving/SavedPopulation`).
 
 For campaign `poss sid<i>`, `poss time<i>` remains the first player's repeat clock. Additional clocks pair `meitou poss clan <i> <j>`
 (faction id) with `meitou poss time <i> <j>` (float game hour), numbered from zero per campaign. Older saves start other clans without a cooldown.

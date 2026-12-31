@@ -174,13 +174,11 @@ a stumbling one breaks out only into the `is stumble dodge`
 rows, after a roll of `FUN_140885d80` against the strongest attacker whose swing is at 10-99 % (`FUN_1406085e0`). A blow from behind is met as
 direction 7 (from 1) or 9 (from 2/3) (`FUN_1404356c0`). A target playing a hit reaction grants 1 attack slot (`FUN_1406661d0`).
 **Verified**: after an attack the fighter waits 0.6 s after a hit, 0.3 s blocked, 0.2 s dodged
-(`FUN_14060a2f0`, `FUN_14060d6a0`; flat, no stats). The wait starts at the later of two points: the clip past 0.98 (`FUN_14060a590` arms +0x144 once
-`FUN_1405b4c00` calls the clip done and `+0x14c <= 0`; if `+0x14c > 0`, `+0x144` is skipped and the fighter returns to state 4 with no wait once the clip leaves the active list, **Verified** `FUN_14060a590`, `FUN_1405b3ae0`) and the clip's end marker, the technique's `acceptable end time` (`FUN_1405b34b0`: a clip is
+(`FUN_14060a2f0`, `FUN_14060d6a0`; flat, no stats). The wait starts at the later of two points: the clip past 0.98 and `+0x14c <= 0` (`FUN_14060a590` `0x14060a8cb..0x14060a90b`: when `+0x14c > 0`, a full swing stays in state 0 until `+0x14c` clears and then always arms `+0x144`; a stop-frame cut calls `setState(4)` immediately, arming `+0x144` when `+0x14c <= 0` and skipping it only while `+0x14c > 0`, **Verified** disassembly; live, 1.0.65, every frame of melee fights between people and against Beak Things: 879 of 923 cut swings went into the wait, with no defence inside it and a median 0.6 s to the next swing) and the clip's end marker, the technique's `acceptable end time` (`FUN_1405b34b0`: a clip is
 busy while its progress is under the marker, and the wait counts only while none is busy; a record that stores 0, as most mods' do, is never busy). While +0x144 is set the
 fighter is forced into state 6 every tick (`FUN_14060d6a0`, the pause block before the decide step), so it neither decides nor starts a defence: a blow at it in its wait is
-met with no block or dodge (state 6's "attacked" test, `FUN_1402b3800`, sets state 4 and the pause block puts it back). Only a hit reaction (`FUN_14060cf60` clears +0x144)
-or the wait's end releases it; a swing stopped at a stop frame (attacked) waits the same way: `FUN_14060a590` sets state 4, which takes the clip off the playing list (`FUN_14060ccd0`, `FUN_1405b36f0`), and falls through to the same
-clip-done test, so +0x144 is set (**Verified** disassembly; live, 1.0.65, every frame of melee fights between people and against Beak Things: 879 of 923 cut swings went into the wait, with no defence inside it and a median 0.6 s to the next swing). Meitou: `CombatSlot.PauseUntil`, `CombatTuning.SwingFinished`.
+met only by a plain block still held in `+0x150` (state 6's "attacked" test, `FUN_1402b3800`, sets state 4 and the pause block puts it back). Only a hit reaction (`FUN_14060cf60` clears +0x144)
+or the wait's end releases it. Meitou: `CombatSlot.PauseUntil`, `CombatTuning.SwingFinished`.
 **Verified** (`FUN_14060d6a0`, technique +0x40 = `acceptable end time` / `num frames` from `FUN_1406684c0`): a target that goes down, dies or is caged mid-swing is dropped
 only once the clip's own progress reaches that marker; then the clip fades (`FUN_1405b3c60`), the fighter re-decides on the same tick and the chooser, its opponent pointer
 just cleared, picks a new target at once. The drop comes before 0.98 arms +0x144, so a kill has no post-swing wait: the clip's tail is the pause, and a later blow of the
@@ -504,18 +502,23 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   person, 39 or more for an animal.
 - Both states also start a 1.5–4.5 s timer. State 6 does not use it; state 5 uses it only in Block mode
   (CharStats +0x128, standing), clearing its own slots each time it runs out.
+- **Whose turn it is** (**Observed**, read live on 1.0.65 every frame, one fighter against seven with melee weapons only, 30 fights): the turn goes round. A blow gives the slot back inside the striker's own
+  update, and in the same frame the next ready fighter after the striker takes it, in one order that stays the same for the whole fight and differs from load to load (the update order). One circle explains every turn
+  with two or more ready ones in 27 fights (445 turns) and 89 to 93 % of them in the other three; a random taker 74 %. A place among the five let close in is given the same way, counted from the target,
+  whose blow makes the room (19 of 20 cases with one place and two or more left out).
 
 Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 
+- **Round**: `AttackSlotTable.AsksFirst`, in the order of the character table, from the one in whose update the slot was given back (`GivenBackBy`), which for a join is the target. When the lowest table slot always asked
+  first, one of the seven on average never attacked (0.96; the original 0.13, the round 0.13) and the busiest began 28 % of the attacks (22 %, 22 %) (**Observed**, headless, 72 fights each).
 - **Slots**: `AttackSlotTable` keeps each owner's five holders as the original does (granted and given back in the serial commit, `ExpireSlots` before the tick's asks), the extra ones for good. A server
   boss's own limit is all timed. Before #3406 only a swing held a slot, so after a lost contest the other fighters round the target asked too, each with a roll of its own, and
   a skilled fighter alone in a mob gave most swings up to defend (**Observed**, eight Hungry Bandits on a fighter with attack 48, healed for 60 s,
-  eight starts: 16.5 swings thrown a minute before, 20.6 after). On the same tick, fighters
-  with lower table slots ask first (engine choice for update order). Fighters are counted within 300 units. Those
-  lower asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
+  eight starts: 16.5 swings thrown a minute before, 20.6 after). On the same tick the fighters
+  ask in the round above. Fighters are counted within 300 units. The earlier asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
   the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within the asking range,
-  engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
-  never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
+  engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked fighters
+  never lock the later ones out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
 - **Circling in** (`CombatSystem.CirclesIn`, `CombatSlot.CircleState`): a circling fighter's ask only takes it back to deciding, where it asks again on the next tick, so it
   has to win the contest there to swing. The first answer still tells on the target (`FUN_140666a30` writes the target's plan): one that loses the contest defends
   (`CombatSystem.AskedAndLost`), one that wins it has the turn, unless it is in the wait after its swing. **Observed** (the original's fighters read tick by tick, one fighter with
@@ -545,7 +548,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 - **First path**: a fight's pursuit path is asked for at once, and again at once on a new target (`CombatSystem.Engage`, the re-pick). The repath wait
   in `TaskTime` (`PursuitSystem`) is not the idle or wander wait (3 to 10 s) a character was in, nor the 2 s wait after a failed path to the old target; left in it a
   fighter stood still for that long before its first step (**Observed**, Meitou: 25 to 79 ticks at 30 per second at the start of a fight, 3 ticks after the change).
-- **Joining**: a lower table slot asks first; one not yet in is counted ahead only when it may decide this tick (not staggered,
+- **Joining**: in the round after the target; one not yet in is counted ahead only when it may decide this tick (not staggered,
   defending, or swinging past its abort point), so nobody is left out for a fighter that does not ask (engine choice).
   A path chaser (`CombatSystem.PathChasing`, the original's states 10/11) neither joins nor counts ahead for a list place or an attack slot
   (**Verified**, `FUN_14060c8b0`: with the blocked-line flag set it takes state 10 and returns before the ask `FUN_14060c670`). Its line is tested running too (`Fighting.OnPathChase`): before, a runner never took the chase, so guards running in from
@@ -712,7 +715,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 | 17 | Ranged | +0x129 |
 
 Readers: Block (`isDefensiveMode`: +0x128 and prone state 0) feeds the block chance, melee defence and dodge (exe tooltip: never attacks,
-+20 defence), makes the ask answer 0 and runs the state-5 timer. Hold (`holdPositionMode`: +0x12b, not sneaking) feeds the post test
++20 defence), makes the ask answer 0, runs the state-5 timer and takes the seek from the [fight steering](#fight-steering), so with a clear line it never walks to its target. Hold (`holdPositionMode`: +0x12b, not sneaking) feeds the post test
 `AI::isTargetInRangeForHOLDMode_hostiles` ([perception](perception.md#the-attack-on-sight-tests)), the score's ×0.01, the 0.3 s re-pick and
 the melee desire; the toggle itself (sneaking or not) keeps a fighter from walking to a target over 40 away ([fight steering](#fight-steering)). Passive and Taunt act through the desires and the target score above; Ranged through the shooting desire and the shooting
 gate ([ranged](#unknowns-of-the-ranged-path)). Neither reads Block, so a Block character with Ranged on still shoots (**Verified**: no +0x128 read in the
@@ -765,7 +768,8 @@ Each frame it builds a velocity from forces, not a path:
   `FUN_1402b2b50`) at any distance, and on Hold (CharStats `+0x12b` itself, sneaking or not) while the band target is over 40 away (`DAT_141685344`, 3D between the centres), unless that target is the fight's
   focused one (CombatClassAI `+0x2c8`, the player's pick). Both tests are of posture 0 (vfunc `0x368`): one that crawls or stays low is steered by `FUN_1402aefe0` with no flag, so on Hold it goes on to its target. With the flag the seek is 0, neither walking in nor backing off, and what is left, the repulsion, is halved. So a fighter on Hold
   stands until its target is within 40 and then walks in as any other; the 80 and 140 of the post test ([perception](perception.md#the-attack-on-sight-tests)) only choose whom it fights. A blocked line starts no path chase on Hold without a focused target
-  (`FUN_14060c8b0` and `FUN_14060d0b0` by `FUN_1402b2b90`, Hold while not sneaking; state 5 `FUN_1402b3180` by the flag itself), on Block it does. Meitou: `PursuitSystem.Steer`, `CombatSteering.HoldWalkIn`, one test for all (the flag itself: a sneaking holder's path chase from those first two is **not modelled**, it stands); such a fighter stands, the halved repulsion left out (engine reading: the dead zone nearly always swallows it). The Block half is **not modelled**: a Meitou fighter on Block still walks to its target.
+  (`FUN_14060c8b0` and `FUN_14060d0b0` by `FUN_1402b2b90`, Hold while not sneaking; state 5 `FUN_1402b3180` by the flag itself), on Block it does. Meitou: `PursuitSystem.Steer`, `CombatSteering.HoldWalkIn`, one test for all (the flag itself: a sneaking holder's path chase from those first two is **not modelled**, it stands); such a fighter stands, the halved repulsion left out (engine reading: the dead zone nearly always swallows it). On Block the steering stays on with no seek and half the repulsion (`SteerState.NoSeek`, `Orders.Defending`). **Verified** with the harness on the original 1.0.65 (3 runs each, open desert, a new character with Block on given order 5):
+  on a wanderer about 295 away it entered the fight and never moved, Hold or not; on a Dust Bandit that came to it, it moved only under blows and body contact; with a locked Longhouse between them it walked round it until the line cleared and, with its target still far, stood there.
 - **Dead zone** (unless `powerThrough`): under STOP (+0x104) while moving, or START (+0x108) while standing, the velocity is 0. STOP = 3 + 3u,
   START = 30 + 3 STOP + 12u; for a humanoid both × (1 − `encumbranceMult`) × 2 / × 3, + 1; STOP is kept in 0..20, START ≤ 90 and ≥ STOP + 10.
 - **Facing** (**Verified**, disassembly of `FUN_1402af1e0`'s tail `1402afc..`): the heading it writes into the movement's +0xd0 starts as last tick's. Not running (+0xe4 clear) and the
@@ -783,7 +787,7 @@ Each frame it builds a velocity from forces, not a path:
   in both steering branches, so a race with a mult over 1 fights and chases no faster than its run speed. Meitou: `MovementSystem.SteerFight`
   cuts it to the mover's top speed; before, a Skimmer chased a runner at over its run speed (#1584).
 
-Meitou (`CombatSteering`, `Fighting.Steer`, `MovementSystem`): melee fighters in the footwork (not running, not stunned, not standing on Hold), and runners leading a fleeing target ([Combat stance](#combat-stance)), steer
+Meitou (`CombatSteering`, `Fighting.Steer`, `MovementSystem`): melee fighters in the footwork (not running, not stunned, not standing on Hold; on Block, without a seek, at any distance), and runners leading a fleeing target ([Combat stance](#combat-stance)), steer
 this way while in the same place as the target with a clear navmesh line of sight to it (`CombatSystem.SteersAt` → `IWalkability.LineOfSight`, `NavLineOfSight`: the original's face walk, [Combat stance](#combat-stance): a line of no width from the face nearest each character, within 4, walked across edges into the face behind, a neighbour or a tile or zone link as the path search's portals, near-miss seams and interior joins included; blocked across an edge with nothing behind, on any closed door's face it starts on, crosses or ends on (face data 5: the walk `FUN_140d065c0` asks the world's `EdgeFilter` `FUN_1403b58e0` of its current face at every step, the start and the goal included, and the line query's mode ends the walk on a refusal, **Verified** decompile; Meitou takes the face under each character, so one lying in a closed gate's door area is out of every fighter's line, #1691) or when it ends in a face other than the target's; a target with no face near on its own floor, asleep in a bed over the hole the bed cuts, is taken at the mesh's point nearest it when that lies within a swing's reach of it, `NavLineOfSight.TryFindGoal`, and from the same place within a swing of a target with no mesh under it the line counts as clear whatever lies between, `CombatSystem.ClearLine` (whoever is in or on its building is in the place of one in a bed or cage, as a bed may stand on a roof terrace, `CombatSystem.InPlaceOf`); any other character with no face near blocks the line. The original counts the line of a character without a face as clear at any distance and in any place; the two limits are an engine choice, as the path chase a blocked line keeps is what gives up a target on a slope too steep to climb or in a locked house; no height test; outside the loaded zones it is clear. **Observed** on 3000 random outdoor point pairs 10-100 apart round Heft and the Hub: about 99% clear, within 0.5% of the step-and-sweep test it replaced); rechecked
 every 0.5 s in the footwork, every tick on a path chase, which a blocked line met at a new pick or in the footwork starts for 2 s at least: `SteerState.PathUntil`, not for a Hold order; engine reading: a different place counts as a blocked line there, the original arms the timer on the line query only; outdoors against inside a building with a door open or broken, `CombatSystem.AcrossOpenDoor`, the line test alone decides, #632: a fighter on a bar's broken-door step and its foe inside path-chased each other on paths that ended where they stood and never swung); otherwise they walk paths. Engine readings: one band per Meitou fight state (swing, defence, engaged, waiting); the forced
 point and leading offsets are not modelled; the separation push and body contact stay on while steering (the repulsion alone, damped to 0.105 and capped at 18, let a packed crowd walk into each other and contact shove them back each tick: they shook); the 26 contributions are one cap for enemies and the rest together, the nearest that push, looked for only within the nearer of the flocking reach and the push reach, in a 20-unit circle first, doubled until it holds them (the same bodies as a scan of the whole reach, at a crowd's cost); the smoothing runs per
@@ -964,8 +968,7 @@ update, and list B 145 `using any turret` (`FUN_140997d60`, **Verified** by disa
 (`FUN_140437470`) and the turret's in-use flag. Row 146 is never done (+0x15), so an appended 235 waits behind a running 146 order. Meitou: `ShootAtOrder` gives 235 through the queue
 (`Combat.ShootAt`); it runs only on a manned turret (blocked otherwise: 146 plans no turret on a character target, Meitou's reading), takes over the operate task as row 235,
 and the turret's target choice returns its target while it lives and is free (not down: row 235's list A is state 7 `isTargetDown`, so a knocked-out, dead, carried, caged or crawling target
-ends the order, **Verified** row table), instead of scoring candidates, and the gunner does not regard it as friendly (`vfunc 0x3f0`, `FUN_140437f40`, **Verified**; otherwise the gunner
-chooses normally that tick), and waits while it is out of range or blocked. The order ends when the target is down or the gunner stops manning, and the operate task with it.
+ends the order, **Verified** row table), instead of scoring candidates (`FUN_140437f40` `0x140437f8e..0x140437ff6`, **Verified** disassembly: an explicit `Shoot At` order does not reject friendly targets), and waits while it is out of range or blocked. The order ends when the target is down or the gunner stops manning, and the operate task with it.
 
 Controller phases reload → steady aim → fire; target motion/range, skill/injury, equipment and
 line of sight determine timing/spread. Bolts retain launch/direction/velocity/impact/friendly-hit
@@ -1021,7 +1024,7 @@ values; trajectory, aim timing and obstruction uncertainties remain labelled.
   is written each controller tick by `FUN_14051e4e0`: cleared, then (target set, not walking, not reloading, the character's near-camera flag `+0x1a9` set) the shooter turns to the
   target and the flag is the aim clip's weight > 0.9. With the timer out, the line of fire ([below](#line-of-fire-and-the-hit-shape)) decides: 1 fire, 2 hold, 0 blocked (walk).
 - **Fire gate** each frame: the reload `FUN_140437ce0` (an empty gun reloads clamp(lerp(s, max, min)), s = 0.01 (0.6 skill + 0.4 dex); XP stat and dexterity while it runs;
-  ammo only used when the gun has an ammo record); while loaded the aim point (target `Bip01 Spine2` + lead, `FUN_140436d10`) goes to the building (slot 5 → `+0x4a8`); with the fire flag, the shot.
+  ammo is consumed only when the gun has an ammo record **and** the shooter is of the player's faction (`0x140437da8`: NPC crossbowmen never run dry once carrying >=1 bolt, **Verified** disassembly)); while loaded the aim point (target `Bip01 Spine2` + lead, `FUN_140436d10`) goes to the building (slot 5 → `+0x4a8`); with the fire flag, the shot. Bolt hits (`FUN_140439c90`) call full `Character::_startStumble` (`FUN_1404391f0`, light staggers on sub-threshold hits and 25% shackled KO included, and turret gunners stumble in place), award toughness XP on post-mitigation damage, and pass the shooter's melee attack rating (`FUN_140884ee0`) to defence/dodge XP (**Verified** disassembly).
   **Observed** (decompile, Ghidra field writes): the controller's reload timer `+0x78` and reloading flag `+0x80` are written only by the reload step and the constructor
   `FUN_140439f20`; the task-end clear `FUN_140437470` leaves them, so a reload cut off by a lost target or a switch to melee resumes where it stopped the next time the controller runs.
   The fire gate needs only the active flag `+0x36` and the trigger `+0x34`, which the controller tick sets before it looks for a target, so the reload runs on in state 3 (no

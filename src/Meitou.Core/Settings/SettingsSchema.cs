@@ -292,9 +292,33 @@ public sealed class SettingsLooks
     /// </summary>
     public List<string> Keys { get; set; } = [];
     /// <summary>
+    /// The technique choices that stand for one of the look's switches (none in older schemas): the choice has the row, the preset holds the switch.
+    /// </summary>
+    public List<SettingsLookChoice> Choices { get; set; } = [];
+    /// <summary>
     /// The Meitou version a preset saved now is marked with (<c>meitou</c> in its file).
     /// </summary>
     public string Made { get; set; } = "";
+}
+
+/// <summary>
+/// A technique choice whose place says whether a look's switch, listed nowhere else, is on: in Meitou it is, in Faithful it is not, and a preset may
+/// say either. Which technique is on is the quality preset's.
+/// </summary>
+public sealed class SettingsLookChoice
+{
+    /// <summary>
+    /// The choice's <c>graphics</c> key.
+    /// </summary>
+    public string Key { get; set; } = "";
+    /// <summary>
+    /// The switch's <c>graphics</c> key, as presets hold it.
+    /// </summary>
+    public string Switch { get; set; } = "";
+    /// <summary>
+    /// The choice's value with the switch off; any above it means on, and one below says nothing of the switch (the sun's shadows off).
+    /// </summary>
+    public float Off { get; set; }
 }
 
 /// <summary>

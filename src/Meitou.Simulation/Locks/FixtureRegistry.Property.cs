@@ -342,6 +342,29 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Transfers a town home building (house property or non-property houseable building such as a gatehouse) and its fixtures to
+    /// <paramref name="faction"/> without emptying or opening doors.
+    /// </summary>
+    internal void GiveTownHome(World world, TownBuilding home, int faction)
+    {
+        if (faction < 0) return;
+
+        if (_properties.TryGetValue(home.Key, out var p))
+        {
+            if (p.Owner != faction)
+            {
+                p.Owner = faction;
+                OwnersRevision++;
+            }
+
+            if (p.Construction is { } site) site.Owner = faction;
+        }
+
+        GiveFixtures(home.Key, faction);
+        world.ItemSlots.TransferBuilding(world, home, faction);
+    }
+
+    /// <summary>
     /// The fixtures of <paramref name="building"/> (its doors, own lock, beds, cages, containers, dummies) become <paramref name="faction"/>'s; the
     /// lists derived from their owners are made again.
     /// </summary>
@@ -595,10 +618,15 @@ public sealed partial class FixtureRegistry
     /// and <c>squad template</c>: the last squad's that took it as home (<see cref="StampResidents"/>), else a town override's housing, else a
     /// loaded save's, else the boot's housing (<see cref="TownBuilding.ResidentsTemplate"/>).
     /// </summary>
-    public string ResidentsTemplate(TownBuilding b) =>
-        _residentStamps.TryGetValue(b.Key, out string? stamped) ? stamped
+    public string ResidentsTemplate(TownBuilding b) => ResidentsTemplate(b, b.Key);
+
+    /// <summary>
+    /// Uses the same resolved runtime key as the owner lookup when collecting map demographics.
+    /// </summary>
+    internal string ResidentsTemplate(TownBuilding b, string key) =>
+        _residentStamps.TryGetValue(key, out string? stamped) ? stamped
         : b.Naming is { } naming ? naming.SquadTemplate
-        : Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) ?? b.ResidentsTemplate;
+        : Saved?.GetValueOrDefault(key)?.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) ?? b.ResidentsTemplate;
 
     /// <summary>
     /// The squad template <paramref name="b"/>, of town <paramref name="site"/>, was housed for, whose goods it holds ("" none): the one it
@@ -780,9 +808,15 @@ public sealed partial class FixtureRegistry
         var state = p.Building.LevelState;
 
         // FUN_14029c500 (Verified): a building that carries no template is for sale, else its template's `sell home` decides.
+        // It also requires a real interior (Interior+0x2c clear, docs/game/ui-screens.md): blank-interior platforms are never for sale.
         bool sale = data.Db.Find(ResidentsTemplate(p.Building))?.GetBool("sell home") ?? true;
         bool inside = saved is not null ? saved.Bools.GetValueOrDefault("is inside building") : state?.GetBool("is inside building") ?? false;
-        if (!sale || inside || data.Db.Find(p.Building.BuildingId) is not { } record) return null;
+        if (!sale || inside || data.Db.Find(p.Building.BuildingId) is not { } record
+            || !InteriorVolume.HasRealInterior(data.Db, record))
+        {
+            return null;
+        }
+
         return HousePrice(data, record, data.FactionRecord(p.Owner).Id, RuinOrUnfinished(p.Building));
     }
 
@@ -797,8 +831,10 @@ public sealed partial class FixtureRegistry
             return null;
 
         if (data.Db.Find(site.Record) is not { } record || record.GetBool("is wall gate") || record.GetBool("links together")
-            || !IsHouse(data.Db, record, _functions))
+            || !IsHouse(data.Db, record, _functions) || !InteriorVolume.HasRealInterior(data.Db, record))
+        {
             return null;
+        }
 
         return HousePrice(data, record, data.FactionId(site.Owner), RuinOrUnfinished(site));
     }
@@ -928,6 +964,7 @@ public sealed partial class FixtureRegistry
         bool ruin = IsDestroyed(p.Building);
         p.Purchased = true;
         _resetBuildings.Remove(key);
+        _transferredOwners.Remove(key);
         _rebuilt.Remove(key);
         TakeOver(world, p, faction);
         PropertyTransfers.GiveContents(world, key, faction);
@@ -955,6 +992,7 @@ public sealed partial class FixtureRegistry
         }
 
         p.TakenOver = true;
+        _transferredOwners.Remove(building);
         TakeOver(world, p, faction);
         PropertyTransfers.GiveContents(world, building, faction);
 
@@ -1059,6 +1097,7 @@ public sealed partial class FixtureRegistry
     public void TownReplaced(World world, PopulationData data, int site)
     {
         var town = data.Sites[site];
+        ClearKeptBuildings(town);
         var swapped = SwapBuildings(world, data, site, reset: true);
         var reset = town.Buildings
             .Where(b => b.Zone == town.Zone && !HumanOwned(data, site, b, world))
@@ -1112,7 +1151,12 @@ public sealed partial class FixtureRegistry
         }
 
         foreach (var b in town.Buildings)
-            if (reset.Contains(b.Key)) _resetBuildings[b.Key] = (b, data, data.LevelOwnerOf(b, townFaction));
+        {
+            if (!reset.Contains(b.Key)) continue;
+
+            _transferredOwners.Remove(b.Key);
+            _resetBuildings[b.Key] = (b, data, data.LevelOwnerOf(b, townFaction));
+        }
     }
 
     /// <summary>
@@ -1221,6 +1265,59 @@ public sealed partial class FixtureRegistry
     readonly Dictionary<string, (TownBuilding Building, PopulationData Data, int Owner)> _resetBuildings = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Non-human town buildings whose owner changed in a kept town version switch without a full zone reset
+    /// (<see cref="TransferTownOwners"/>), so a save over a pre-cloned zone record still writes the new owner without resetting locks or contents.
+    /// </summary>
+    readonly Dictionary<string, (PopulationData Data, int Owner)> _transferredOwners = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Transfers every non-human building of <paramref name="site"/> (its saved owner, property, doors, cages, containers, and item slots) to its
+    /// level owner under the town's current faction without resetting locks, interiors or contents. Returns whether any building was updated.
+    /// </summary>
+    bool TransferTownOwners(World world, PopulationData data, int site)
+    {
+        var town = data.Sites[site];
+        int townFaction = data.FactionOfSite(site);
+        bool registered = _sites.Contains(site);
+        bool any = false;
+        Dictionary<string, FcsRecord>? updatedSaved = null;
+        foreach (var b in town.Buildings)
+        {
+            if (HumanOwned(data, site, b, world)) continue;
+
+            int owner = data.LevelOwnerOf(b, townFaction);
+            _transferredOwners[b.Key] = (data, owner);
+            if (Saved is { } states && states.GetValueOrDefault(b.Key) is { } saved)
+            {
+                // Clone before mutating: a save being prepared may be copying the loaded dictionary concurrently.
+                var whole = saved.Clone();
+                if ((uint)owner < (uint)data.Factions.Count) whole.Strings[OwnerKey] = data.FactionRecord(owner).Id;
+                else if (!data.Relations.IsClan(owner)) whole.Strings.Remove(OwnerKey);
+                updatedSaved ??= new Dictionary<string, FcsRecord>(states, StringComparer.Ordinal);
+                updatedSaved[b.Key] = whole;
+            }
+
+            if (registered)
+            {
+                if (_properties.TryGetValue(b.Key, out var p))
+                {
+                    p.Owner = owner;
+                    if (p.Construction is { } rebuild) rebuild.Owner = owner;
+                }
+
+                GiveFixtures(b.Key, owner);
+                world.ItemSlots.TransferBuilding(world, b, owner);
+            }
+
+            any = true;
+        }
+
+        if (updatedSaved is not null) Saved = updatedSaved;
+        if (any && registered) DropOwnedLists();
+        return any;
+    }
+
+    /// <summary>
     /// Whether a town override reset the building to the level (<see cref="TownReplaced"/>) and the player has not bought it since.
     /// </summary>
     public bool IsReset(string building) => _resetBuildings.ContainsKey(building);
@@ -1248,6 +1345,16 @@ public sealed partial class FixtureRegistry
     {
         foreach (var building in _resetBuildings.Keys)
             if (states.TryGetValue(building, out var state)) WriteReset(building, state);
+
+        foreach (var (building, (data, transferred)) in _transferredOwners)
+        {
+            if (_resetBuildings.ContainsKey(building) || !states.TryGetValue(building, out var state)) continue;
+
+            int owner = PropertyOwner(building) ?? OfBuilding(building).FirstOrDefault()?.Owner ?? transferred;
+            if ((uint)owner < (uint)data.Factions.Count)
+                state.Strings["owner faction ID"] = data.FactionRecord(owner).Id;
+            else if (!data.Relations.IsClan(owner)) state.Strings.Remove("owner faction ID");
+        }
 
         // A rebuilt or ruined home with no live objects has no WriteBuilding pass to strip its old keys.
         foreach (var building in _rebuilt)

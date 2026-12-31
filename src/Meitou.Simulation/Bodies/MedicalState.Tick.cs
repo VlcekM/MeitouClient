@@ -378,10 +378,10 @@ public sealed partial class MedicalState
         float chance = ctx.Options.ChanceOfDeath;
 
         // Part healing rates. In a bed (kinds 6 and 0x19) degeneration is 0 and the bed scales the organic or the robotic rate; state 2 doubles the
-        // organic rate (HealMult).
+        // organic rate (HealMult); downed/carried player animals set both rates to 2x (0x14065258a..0x1406525ca, Verified).
         float degMult = ctx.Bed != BedKind.None ? 0 : DegenerationMult(c, ctx.Toughness);
-        float organic = heal * (ctx.Bed == BedKind.Bed ? ctx.BedFactor : 1) * ctx.HealMult;
-        float robotic = heal * (ctx.Bed == BedKind.RepairBed ? ctx.BedFactor : 1);
+        float organic = heal * (ctx.AnimalDownHeal ? 2 : (ctx.Bed == BedKind.Bed ? ctx.BedFactor : 1) * ctx.HealMult);
+        float robotic = heal * (ctx.AnimalDownHeal ? 2 : ctx.Bed == BedKind.RepairBed ? ctx.BedFactor : 1);
         bool conscious = !Unconscious;
         float dtb = medicalTime * ctx.BodyTimeScale;
         return new PartRates(dtb, degMult, organic, robotic, conscious, chance);

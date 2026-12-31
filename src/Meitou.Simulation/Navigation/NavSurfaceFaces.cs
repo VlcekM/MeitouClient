@@ -52,9 +52,9 @@ static class NavSurfaceFaces
         walk is NavAdapter adapter && GateFaces.TryFaceAbove(adapter.Navmesh.World, at, out _);
 
     /// <summary>
-    /// Whether <paramref name="at"/>, a point on the navmesh, lies on a face of the terrain that reaches out over the water: a terrain triangle
-    /// (<see cref="NavTerrainTriangles"/>, 36 units wide) with one corner under the water is dry ground to the navmesh. False on a deck or a rock
-    /// over the water, and when the walkability is a stand-in without a navmesh.
+    /// Whether <paramref name="at"/>, a point on the navmesh, lies on the terrain's own faces (<see cref="NavTerrainTriangles"/>, 36 units wide) where
+    /// the ground dips under the water between their corners. False on a deck or a rock over the water, and when the walkability is a stand-in without
+    /// a navmesh.
     /// </summary>
     internal static bool IsShore(IWalkability walk, Vector3 at) =>
         walk is NavAdapter adapter

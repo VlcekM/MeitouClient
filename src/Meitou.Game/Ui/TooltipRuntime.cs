@@ -184,7 +184,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
-    /// The hovered item's tooltip, and with Item comparison the matching worn item beside it and the number-row differences.
+    /// The hovered item's tooltip, and with Item comparison (or Shift held) the matching worn item beside it and the number-row differences.
     /// </summary>
     void ShowItemTooltip(List<UiControl> controls, ItemTip item, TooltipKind kind, UiRect? panel, IReadOnlyList<UiRect>? avoidRects,
         bool showIcon = false)
@@ -206,10 +206,22 @@ sealed class TooltipRuntime(PlayerInterface player)
             ItemComparison.AddDeltas(lines, wornLines, prices);
         }
 
-        var first = PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects, icon: icon);
+        var hovered = PrepareTooltip(lines, kind, panel, avoidRects: null, icon: icon);
+        if (hovered is null) return;
+
         wornLines.Insert(0, ItemComparison.EquippedHeading());
         var wornIcon = showIcon ? player.ItemCells.TryResolveIcon(wornTip.Record, wornTip.Material, wornTip.Colour) : null;
-        PlaceTooltip(controls, wornLines, TooltipKind.Inventory, first, "tooltip-compare", icon: wornIcon);
+        var worn = PrepareTooltip(wornLines, TooltipKind.Inventory, null, icon: wornIcon);
+        if (worn is null) return;
+
+        // Both panels stay in the same order, hovered on the left and equipped on the right, whichever side of the window the pair takes.
+        float gap = MathF.Round(8f * (player.Height / 1080f * player.InterfaceScale));
+        UiRect? anchor = kind == TooltipKind.Fixed ? HudTooltipAnchor() : panel;
+        float maxHeight = MathF.Max(hovered.Layout.Panel.Height, worn.Layout.Panel.Height);
+        var (x, top) = UiTooltips.PlacePair(kind, anchor, player.Mouse, hovered.Layout.Panel.Width, worn.Layout.Panel.Width, maxHeight,
+            player.Width, player.Height, gap, avoidRects);
+        AddPreparedTooltip(controls, "tooltip", hovered with { Layout = hovered.Layout.MovedTo(x, top) }, null);
+        AddPreparedTooltip(controls, "tooltip-compare", worn with { Layout = worn.Layout.MovedTo(x + hovered.Layout.Panel.Width, top) }, null);
     }
 
     /// <summary>
@@ -394,7 +406,25 @@ sealed class TooltipRuntime(PlayerInterface player)
         string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null, IReadOnlyList<UiRect>? avoidRects = null,
         (Dictionary<string, string> Image, int Width, int Height)? icon = null)
     {
-        if (!player.CanMeasureUiText) return default;
+        if (PrepareTooltip(lines, kind, given, point, avoidRects, icon) is not { } prepared) return default;
+
+        AddPreparedTooltip(controls, prefix, prepared, valueColours);
+        return prepared.Layout.Panel;
+    }
+
+    /// <summary>
+    /// A tooltip translated and laid out for the frame, ready to be added or moved as part of a comparison pair.
+    /// </summary>
+    sealed record PreparedTooltip(IReadOnlyList<TooltipLine> Lines, TooltipLayout Layout, bool Meitou, float Minimum, TooltipKind Kind,
+        (Dictionary<string, string> Image, int Width, int Height)? Icon);
+
+    /// <summary>
+    /// Translates and lays out a tooltip at its default position; null when text cannot be measured.
+    /// </summary>
+    PreparedTooltip? PrepareTooltip(IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given, Vector2? point = null,
+        IReadOnlyList<UiRect>? avoidRects = null, (Dictionary<string, string> Image, int Width, int Height)? icon = null)
+    {
+        if (!player.CanMeasureUiText) return null;
 
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
 
@@ -415,15 +445,20 @@ sealed class TooltipRuntime(PlayerInterface player)
         var iconSize = icon is { Width: > 0, Height: > 0 } resolved ? new Vector2(resolved.Width, resolved.Height) : default;
         var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
             compact: meitou, avoidRects: avoidRects, iconSize: iconSize);
-        var panel = layout.Panel;
-        float scale = player.UiScale;
 
-        AddTooltipPanel(controls, kind, meitou, panel, prefix, scale);
-        if (icon is { } tipIcon && layout.IconArea is { Width: > 0f, Height: > 0f } iconArea)
+        return new(lines, layout, meitou, minimum, kind, icon);
+    }
+
+    /// <summary>
+    /// Adds a prepared tooltip's panel, optional header icon and rows to <paramref name="controls"/>.
+    /// </summary>
+    void AddPreparedTooltip(List<UiControl> controls, string prefix, PreparedTooltip tip, IReadOnlyList<string?>? valueColours)
+    {
+        AddTooltipPanel(controls, tip.Kind, tip.Meitou, tip.Layout.Panel, prefix, player.UiScale);
+        if (tip.Icon is { } tipIcon && tip.Layout.IconArea is { Width: > 0f, Height: > 0f } iconArea)
             AddTooltipIcon(controls, prefix, iconArea, tipIcon);
 
-        AddTooltipRows(controls, lines, layout, prefix, meitou, minimum, valueColours);
-        return panel;
+        AddTooltipRows(controls, tip.Lines, tip.Layout, prefix, tip.Meitou, tip.Minimum, valueColours);
     }
 
     /// <summary>

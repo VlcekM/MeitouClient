@@ -30,7 +30,8 @@ public enum UiMenuTargetKind
     Door,
 
     /// <summary>
-    /// A player-built building, placed piece or piece of furniture with a site (<see cref="UiMenuTarget.Id"/> is the site's building id).
+    /// A building, placed piece or piece of furniture with a site (<see cref="UiMenuTarget.Id"/> is the site id, prefixed with
+    /// <c>townwork:</c> for town and camp machines).
     /// </summary>
     Building,
 

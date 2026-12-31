@@ -24,10 +24,11 @@ namespace Meitou.Tests.Simulation;
 public class OrdersTests
 {
     /// <summary>
-    /// A player character at the origin and a bandit <paramref name="distance"/> away that attacks it at tick 0; <paramref name="orders"/> set on the
-    /// player first.
+    /// A player character at the origin and a bandit <paramref name="distance"/> away that attacks it at tick 0, unless <paramref name="attacks"/> is
+    /// false; <paramref name="orders"/> set on the player first.
     /// </summary>
-    static (SimWorld World, CombatSystem Combat, CharacterId Player, CharacterId Bandit) Attacked(CharacterOrders orders, float distance = 30)
+    static (SimWorld World, CombatSystem Combat, CharacterId Player, CharacterId Bandit) Attacked(CharacterOrders orders, float distance = 30,
+        bool attacks = true)
     {
         var combat = new CombatSystem(KatanaTechniques(), Constants, BaseGame, BodyOptions.Default, DuelFixture.Lengths,
                 new CombatOptions { SelfApproach = false, TickMedical = false });
@@ -59,7 +60,7 @@ public class OrdersTests
         var bandit = Make("bandit", new Vector3(1000 + distance, 150, 1000), false);
         if (orders != CharacterOrders.None)
             world.Commands.Enqueue(new OrdersCommand([player], orders, true) { Tick = 0 });
-        world.Commands.Enqueue(new AttackOrder([bandit], player) { Tick = 0 });
+        if (attacks) world.Commands.Enqueue(new AttackOrder([bandit], player) { Tick = 0 });
         return (world, combat, player, bandit);
     }
 
@@ -83,6 +84,29 @@ public class OrdersTests
             // Passive keeps a character out of others' fights, not out of its own defence (Self preservation ignores it).
             Assert.True(passiveCombat.StateOf(p2).Thrown > 0, "a passive character attacked swings back");
         }
+    }
+
+    /// <summary>
+    /// On Block a fighter gets no seek (docs/game/combat.md "No seek on Hold and Block"): ordered to attack someone 200 away on open ground it takes
+    /// up the fight and stays where it is; with Block off the same fighter walks to its target. Catches Block losing its hold on the walk.
+    /// </summary>
+    [Fact]
+    public void Block_keeps_an_ordered_attacker_in_place_until_it_is_turned_off()
+    {
+        var (world, combat, player, bandit) = Attacked(CharacterOrders.Block, distance: 200, attacks: false);
+        using var w = world;
+        var start = world.Characters.Next[player.Slot].Position;
+        world.Commands.Enqueue(new AttackOrder([player], bandit) { Tick = 0, Picked = true });
+        world.RunTicks(90);
+
+        Assert.Equal(bandit.Slot, combat.StateOf(player).TargetSlot);
+        Assert.InRange(Vector3.Distance(start, world.Characters.Next[player.Slot].Position), 0, 1);
+
+        world.Commands.Enqueue(new OrdersCommand([player], CharacterOrders.Block, false) { Tick = world.Tick });
+        world.RunTicks(90);
+
+        Assert.Equal(bandit.Slot, combat.StateOf(player).TargetSlot);
+        Assert.True(Vector3.Distance(start, world.Characters.Next[player.Slot].Position) > 50, "with Block off it walks to its target");
     }
 
     /// <summary>

@@ -42,12 +42,13 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
     internal ObjectStreamer.Zone? ZoneAt(ZoneCoordinate coordinate) => zones.GetValueOrDefault(coordinate);
 
     /// <summary>
-    /// The indoor volume of a loaded building that contains <paramref name="p"/> (widened by <paramref name="margin"/>), preferring the building
-    /// <paramref name="prefer"/> names (a site's id or a level building's instance id) when its volume is one of them; null for none.
+    /// The indoor volume of a loaded building that contains <paramref name="p"/> (widened by <paramref name="margin"/>): the building
+    /// <paramref name="prefer"/> names (a site's id or a level building's instance id) when its volume is one of them, else the innermost
+    /// (<see cref="InteriorVolume.Within"/>); null for none.
     /// </summary>
     internal InteriorVolume? At(Vector3 p, float margin, string? prefer)
     {
-        InteriorVolume? first = null;
+        InteriorVolume? inner = null;
 
         // The zones within 200 units of the point (a building may stand over its zone's edge): the one it is in and at most three beside it.
         var (lo, hi) = (WorldLayout.ZoneOf(p.X - Over, p.Z - Over), WorldLayout.ZoneOf(p.X + Over, p.Z + Over));
@@ -60,11 +61,11 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
                 foreach (var v in zone.Interiors)
                     if (v.Contains(p, margin))
                     {
-                        if (prefer is null || IsKeyOf(v.PlacementId, prefer)) return v;
-                        first ??= v;
+                        if (prefer is not null && IsKeyOf(v.PlacementId, prefer)) return v;
+                        if (v.Within(inner)) inner = v;
                     }
             }
-        return first;
+        return inner;
     }
 
     /// <summary>

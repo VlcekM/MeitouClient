@@ -421,14 +421,16 @@ static class FoliageShaders
                 albedo = wetSurface.rgb;
                 grassGloss = wetSurface.a * 0.6;
             }
+            // Geometric quad face normal toward the eye (reused by wetFoliage droplets and Frostbite backlit light distortion).
+            vec3 viewDir = normalize(uEye - vWorld);
+            vec3 crossFace = cross(dFdx(vWorld), dFdy(vWorld));
+            float faceLen2 = dot(crossFace, crossFace);
+            vec3 face = faceLen2 > 1e-12 ? crossFace * inversesqrt(faceLen2) : vec3(0.0, 1.0, 0.0);
+            if (dot(face, viewDir) < 0.0) face = -face;
             // The wet world (Meitou, the "Rain drops and puddles" row): the drops' glints on the blades, over the game's wetness as it is.
             #ifndef NO_WET_WORLD
             if (uWetWorld > 0.5 && uFogDistance > 0.0)
-            {
-                vec3 face = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-                if (dot(face, uEye - vWorld) < 0.0) face = -face;
                 wetFoliage(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), face, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), grassNormal, albedo, grassGloss);
-            }
             #endif
             // Lit as the shared mesh shader lights a surface facing straight up (foliage.hlsl writes the normal (0, 1, 0)).
             vec3 l = normalize(uLightDir);
@@ -439,19 +441,37 @@ static class FoliageShaders
             // World view, game sky: the game's deferred lighting of what foliage.hlsl writes for grass: normal straight up, gloss 0 (grass_fs zeroes the
             // diffuse alpha before writing it × 0.6; only rain would raise it).
             atmoReceiver = 1;
+            float depth = clamp(vUv.y, 0.0, 1.0);   // 0 at the tip, 1 at the root
+            bool meitouGrass = uLightModel.x > 0.5 || uWetWorld > 0.5;
+            // Ground the thick rooted base into the soil (lower half tapering to 0.50 at root) while keeping the upper blades at full brightness.
+            float rootScale = meitouGrass ? mix(1.0, 0.50, smoothstep(0.50, 1.0, depth)) : 1.0;
             // Past the reach of the traced sun's rays no blade shades another, and the grass read flat and bright beside the near, shaded grass. There the sun on a blade is
             // what the grass over it lets down: all of it at the tip, less towards the root and under a low sun (Beer's law through the blades above); the sky's light a
             // little less towards the root too. It comes in over the band where the rays' grass fades out (TracedSunShaders: the last quarter of the reach).
             if (uGrassRayReach > 0.0)
             {
                 float far = smoothstep(0.7, 1.0, distance(uEye.xz, vWorld.xz) / uGrassRayReach);
-                float depth = clamp(vUv.y, 0.0, 1.0);   // 0 at the tip, 1 at the root
                 atmoSelfShadow = mix(1.0, exp(-0.55 * depth / max(l.y, 0.4)), far);
-                albedo *= mix(1.0, 1.0 - 0.25 * depth, far);
+                rootScale = min(rootScale, mix(1.0, 1.0 - 0.25 * depth, far));
             }
+            albedo *= rootScale;
             if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
             {
-                colour = kenshiLight(albedo, grassNormal, normalize(uEye - vWorld), grassGloss, vWorld);
+                vec3 lightDir = uAtmoLight.xyz;
+                float sunNl = clamp(dot(atmoSunNormal(grassNormal), lightDir), 0.0, 1.0);
+                vec3 grassDiffuseNl = vec3(sunNl);
+                if (meitouGrass)
+                {
+                    // Frostbite-style forward-scattered transmission: light direction slightly distorted by the blade face, dropping cleanly to 0 over
+                    // the thick rooted base (depth >= 0.68) so roots stay opaque and grounded with no light leak while upper blades and tips glow.
+                    vec3 scatterLight = normalize(lightDir + face * 0.25);
+                    float back = pow(clamp(dot(-viewDir, scatterLight), 0.0, 1.0), 2.2);
+                    float thin = smoothstep(0.68, 0.10, depth);
+                    float lowSun = smoothstep(0.0, 0.06, lightDir.y);
+                    vec3 tint = mix(vec3(1.0, 0.95, 0.74), vec3(1.0), smoothstep(-0.05, -0.15, uAtmoSun.y));
+                    grassDiffuseNl += tint * (back * thin * lowSun * 2.8);
+                }
+                colour = kenshiLight(albedo, grassNormal, viewDir, grassGloss, vWorld, grassDiffuseNl);
                 giAlbedoOut.w |= 131072u;   // a blade, the traced sun's receiver 1 even where it does not reach (GtaoShaders: its normal is up)
             }
             colour = colour * vHazeMul + vHazeAdd;

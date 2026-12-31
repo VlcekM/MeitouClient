@@ -127,6 +127,13 @@ machine while other unsigned files loaded; its verdict is per-file cloud reputat
 then shows a message box (`GameConsole.ExplainBlocked`) saying to turn Smart App Control off, and closes. Code signing every Windows
 binary in `package-release.ps1` is the real fix (not set up).
 
+## Windows without the Visual C++ runtime
+
+A fresh Windows has no Visual C++ 2015-2022 runtime (`VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, `MSVCP140.dll`), which some native libraries we
+ship import: `soft_oal.dll` (sound, launcher and game), `glfw3.dll` (the window) and `freetype.dll` (fonts). The launcher opens without it, its
+news videos silent (`NativeLibraries.Load`, #4657). The game cannot open a window, so it says what to install in a message box
+(`GameConsole.ExplainMissingRuntime`) and closes.
+
 ## Launcher errors
 
 The launcher has no console, so an error nothing catches would close it without a word, above all one before its window opens (its native
@@ -334,7 +341,10 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   saved indirect light stayed on under Faithful. Choosing one writes them, so the rows show it at once and the game counts no change from
   it; at Potato and Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
   reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look
-  slider's Default writes the look's value.
+  slider's Default writes the look's value. A value of a setting not in `looks.keys` (a tier's, a saving) is written only when the side changes.
+  `looks.choices` (none in older schemas) lists the technique choices that stand for a look switch (ambient occlusion type, sun shadows): the
+  choice's row is marked while it turns the `switch` the other way than the look, a preset holds the `switch`, and choosing the preset moves the
+  choice to `off` or back to its start value. Which technique is on stays the quality preset's.
 - `presets` (null in older schemas: no row) is the Quality list over the top-level `graphicsPreset`. The game saves the preset its
   settings sit at (Custom when none) and at start applies a saved one they do not sit at (not under `--low-end`, `--benchmark-baseline`, `--meitou` or `--faithful`), so a preset chosen in
   the launcher takes effect on the next start; choosing one (or Detect, or a look while a preset is set) also writes the preset's
@@ -660,7 +670,8 @@ The Servers page (`ServersPage.cs`) shows the public server list ([replication](
 worker (`Meitou.Online.ServerScan`): a favorite star, each server's name and optional DNS address (full address on hover), players, mode,
 mod count, version, relative last-joined time and ping. Favorites stay at the top; the list opens sorted by players descending,
 and clicking any column header sorts by that column (flipping direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
-out; Refresh reads the list again. Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
+out; Refresh reads the list again. While the servers are asked the rows are drawn again as the answers come, but not while the player is at a
+row's button (over it, pressing it, waiting for its Join or reading its popup), so no click is lost (#4634). Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
 than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
 marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. Clicking the mod
 count opens the load order. For nonzero counts the launcher asks the server for it (`ClientMessage.ModList`, which every build from protocol 105

@@ -279,6 +279,11 @@ public sealed class Platoon
     /// </summary>
     public bool SlaveCreated { get; set; }
     /// <summary>
+    /// Created by a code mod's split (<c>PopulationSystem.SplitUnloadedPlatoon</c>, saved as <c>meitou mod split</c>): non-regenerating without being
+    /// mistaken for a child <see cref="SlaveCreated"/> platoon on load.
+    /// </summary>
+    internal bool ModSplit { get; set; }
+    /// <summary>
     /// The non-pinned master platoon whose stand-in this slave platoon follows off screen (-1: none). Cleared when the master is gone or no living
     /// member obeys it.
     /// </summary>
@@ -734,6 +739,7 @@ public sealed class PlatoonRegistry
             if (p.MovedOut) h.Add(0x4D764F74);   // only once its house was bought, so worlds without a sale hash as before
             if (p.Persistent) h.Add(0x50657273);   // only a split-off prisoner's, likewise
             if (!p.CanRegenerate) h.Add(0x4E6F5267);   // only when cleared, so worlds without slave or prisoner platoons hash as before
+            if (p.ModSplit) h.Add(0x4D53706C);   // only when split by a code mod, likewise
             if (p.SlaveCreated) h.Add(0x536C7650);
             if (p.MasterPlatoon >= 0) h.Add(p.MasterPlatoon);
             if (p.Dead) h.Add(0x44656164);   // only once declared dead, so worlds without one hash as before

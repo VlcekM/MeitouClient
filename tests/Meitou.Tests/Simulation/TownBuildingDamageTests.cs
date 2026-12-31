@@ -60,6 +60,7 @@ public class TownBuildingDamageTests
             Rec("owner", FcsRecordType.Faction),
             Rec("town", FcsRecordType.Town, r => { r.Ints["type"] = 2; r.References["faction"] = [new("owner", 0, 0, 0)]; }),
             Rec("shell", FcsRecordType.BuildingFunctionality, r => r.Ints["function"] = 19),
+            Rec("house-interior", FcsRecordType.BuildingPart, r => r.Filenames["phs or mesh"] = "interior.mesh"),
             Rec("house", FcsRecordType.Building, r => Building(r, "ruin.mesh")),
             Rec("shack", FcsRecordType.Building, r => Building(r, null)),
             Rec("door", FcsRecordType.Building),
@@ -85,6 +86,7 @@ public class TownBuildingDamageTests
 
         r.Filenames["destroyed mesh"] = destroyedMesh;
         r.References["functionality"] = [new("shell", 0, 0, 0)];
+        r.References["interior"] = [new("house-interior", 0, 0, 0)];
     }
 
     /// <summary>

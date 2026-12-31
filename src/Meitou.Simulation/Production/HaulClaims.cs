@@ -4,43 +4,99 @@ using Meitou.Simulation.Movement;
 namespace Meitou.Simulation.Production;
 
 /// <summary>
-/// The loads on their way to a storage or machine (<see cref="World.FullHaulLoads"/>, Meitou; docs/game/buildings-production.md "Hauling"), so a
-/// worker takes no more than what is left of the room once they arrive. A load is read off its carrier's trip and inventory, never stored: it is
-/// there from the take to the delivery, and gone when the trip ends, however it ends.
+/// Active haul reservations read off the characters' live trips, never stored mutably:
+/// <list type="bullet">
+/// <item>Outbound delivery loads on their way to a storage or machine (<see cref="World.FullHaulLoads"/>, Meitou;
+/// docs/game/buildings-production.md "Hauling"), so a worker takes no more than what is left of the room once they arrive.</item>
+/// <item>Inbound operator fetch claims on a storage or producer (<see cref="FetchClaimed"/>), so multiple operators do not race for the same
+/// units at a source.</item>
+/// </list>
+/// Each reservation exists for the life of its living trip and disappears as soon as the trip ends, however it ends.
 /// </summary>
 internal sealed class HaulClaims
 {
     /// <summary>
-    /// The loads by the storage or machine they go to, tagged by carrier, made once for a round of job checks (null: none is open, so each ask reads
-    /// the trips).
+    /// The delivery loads by the storage or machine they go to, tagged by carrier, made once for a round of job checks (null: none is open, so each
+    /// ask reads the trips).
     /// </summary>
     Dictionary<string, List<(CharacterCold Carrier, ItemInstance Item)>>? _round;
 
     /// <summary>
-    /// Reads every trip's load for the job checks that run on the workers, on the tick thread.
+    /// The operator fetch claims by source site and item record, tagged by fetcher, made once for a round of job checks (null: none is open, so each
+    /// ask reads the live trips).
+    /// </summary>
+    Dictionary<(string Site, string Record), List<(CharacterCold Fetcher, int Units)>>? _fetchRound;
+
+    /// <summary>
+    /// Reads every trip's delivery load and fetch claim for the job checks that run on the workers, on the tick thread.
     /// </summary>
     public void BeginRound(World world)
     {
         _round = null;
-        if (!world.FullHaulLoads) return;
+        _fetchRound = null;
 
-        var loads = new Dictionary<string, List<(CharacterCold, ItemInstance)>>(StringComparer.Ordinal);
+        bool fullLoads = world.FullHaulLoads;
+        var loads = fullLoads ? new Dictionary<string, List<(CharacterCold, ItemInstance)>>(StringComparer.Ordinal) : null;
+        Dictionary<(string Site, string Record), List<(CharacterCold, int)>>? fetches = null;
         var table = world.Characters;
         foreach (int i in table.Slots(ColdColumn.Operator))
         {
-            if (Delivering(table, i) is not { HaulSite: { } to } cold || world.Machines.Find(to) is not { } store) continue;
+            if (loads is not null && Delivering(table, i) is { HaulSite: { } to } carrier && world.Machines.Find(to) is { } store)
+            {
+                if (!loads.TryGetValue(to, out var list)) loads[to] = list = [];
+                foreach (var item in ProductionSystem.HaulLoad(world, carrier, store)) list.Add((carrier, item));
+            }
 
-            if (!loads.TryGetValue(to, out var list)) loads[to] = list = [];
-            foreach (var item in ProductionSystem.HaulLoad(world, cold, store)) list.Add((cold, item));
+            if (Fetching(table, i) is { HaulSite: { } from, HaulFetch: { } record } fetcher)
+            {
+                int units = ProductionSystem.FetchTripClaim(world, fetcher);
+                if (units <= 0) continue;
+
+                fetches ??= [];
+                var key = (from, record);
+                if (!fetches.TryGetValue(key, out var list)) fetches[key] = list = [];
+                list.Add((fetcher, units));
+            }
         }
 
         _round = loads;
+        _fetchRound = fetches ?? [];
     }
 
     /// <summary>
     /// The round's checks are over.
     /// </summary>
-    public void EndRound() => _round = null;
+    public void EndRound()
+    {
+        _round = null;
+        _fetchRound = null;
+    }
+
+    /// <summary>
+    /// The units of <paramref name="record"/> at <paramref name="site"/> that living operator fetches other than <paramref name="fetcher"/>'s own
+    /// will take.
+    /// </summary>
+    public int FetchClaimed(World world, string site, string record, CharacterCold fetcher)
+    {
+        int total = 0;
+        if (_fetchRound is { } round)
+        {
+            if (!round.TryGetValue((site, record), out var entries)) return 0;
+
+            foreach (var (who, units) in entries)
+                if (!ReferenceEquals(who, fetcher)) total += units;
+            return total;
+        }
+
+        var table = world.Characters;
+        foreach (int i in table.TaskSlots(CharacterTask.Operate))
+        {
+            if (Fetching(table, i) is { } cold && cold.HaulSite == site && cold.HaulFetch == record && !ReferenceEquals(cold, fetcher))
+                total += ProductionSystem.FetchTripClaim(world, cold);
+        }
+
+        return total;
+    }
 
     /// <summary>
     /// The loads others bring to <paramref name="store"/>, as <paramref name="by"/> sees them: none with the setting off, and never
@@ -88,5 +144,17 @@ internal sealed class HaulClaims
             CharacterTask.Haul when cold.HaulTo == to => cold,
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// The character at <paramref name="slot"/> when it is a living operator currently fetching an input from its
+    /// <see cref="CharacterCold.HaulSite"/>; else null.
+    /// </summary>
+    static CharacterCold? Fetching(CharacterTable table, int slot)
+    {
+        ref readonly var n = ref table.Next[slot];
+        if (!n.Alive || (CharacterTask)n.Task != CharacterTask.Operate) return null;
+
+        return table.Cold(slot) is { HaulSite: not null, HaulFetch: not null } cold ? cold : null;
     }
 }

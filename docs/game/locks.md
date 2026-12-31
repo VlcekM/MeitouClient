@@ -480,8 +480,8 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
 
 - **Entering** (`FUN_140330600` with a building, from Task_UseCage / Task_PutInSomething; **Verified**): `Character+0x2f8 = 2`,
   the prison handle at +0x300 (handle type +0x308 = 0 for a building), the character is moved to the cage position and placed
-  at its node; AI movement flags 0x10 when `restrains movement` (pole), else 4. The cage's lock is set **locked** when the
-  cage has one (all cages do). A prisoner with an owner handle (`+0x330` not 11: a slave, escaped slave or ex-slave) becomes the cage owner's slave (owner
+  at its node; AI movement flags 0x10 when `restrains movement` (pole), else 4. The two tasks set the cage's lock **locked** when the
+  cage has one (all cages do; `FUN_140358040`, `FUN_140358670`), so a prisoner put back by a load finds the lock as it was saved. A prisoner with an owner handle (`+0x330` not 11: a slave, escaped slave or ex-slave) becomes the cage owner's slave (owner
   `FUN_14032e430`, state 1) when the `residents` hand (`+0xd0`, the hand the building state saves under `residents`, `FUN_140552320`) of the cage's building (its parent's,
   `FUN_1400d5fa0`) names a character or squad (type 1 or 0x22) that resolves (`FUN_140792890`) and that building's designation `+0xc4` is not 7, the police
   station (**Verified** by decompile; Meitou `FixtureRegistry.TakesSlave`, the resident squad of the cage's building, `CageMaster`). A cage nobody lives at changes
@@ -532,7 +532,8 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
   and by buying a slave free ([economy 11.5](economy.md#115-bail-and-sentence), [12](economy.md#12-slaves-prisoners-animals)); the release and the buy clear the hold
   themselves right after the give, so only a bailed prisoner leaves through it. Meitou: `FixtureRegistry.GetOut` (207, 256) and `GetOutLegit` (133, the act-out of
   the order `Locks.FreedPrisoner` owns, given by the bail, the release and the buy), both through `LeaveCage`; the AI's are the escape goals' act-outs ([simulation](../simulation.md#engine-goals)). Lifting a prisoner out of another faction's cage (`FUN_14034fbe0`; **Observed**, Kenshi harness, 1.0.65, a Slave Traders cage at Sho-Battai holding an awake chained Outlaw slave: the cage's menu offers Pick Up on the occupant while the cage is unlocked and the player's character lifts it out and carries it; with the cage locked the menu has Pick Lock / Use Tools / Use Strength and no Pick Up): the lifter gets code 7; the prisoner gets the escaped flag and a code 0xc call made while it is still
-  held (`+0x2f8` = 2), which the setter refuses ([carry-loot](carry-loot.md)), so no pending crime (**Verified**).
+  held (`+0x2f8` = 2), which the setter refuses ([carry-loot](carry-loot.md)), so no pending crime (**Verified**). All three only when the lifter's
+  faction is the player's (`+0x250`) and the cage's owner is a real faction (`+0x1d0` = 0): a fogman's pole leaves no escaped flag (**Verified**).
   **Observed** (player report #2670, the same save loaded in the original): that save's prisoners in cages and on prisoner poles, which
   Meitou 0.32.0 offered no Pick Up on, are offered it and lifted out there. Meitou: Pick Up out of an unlocked cage or the player's own cage,
   locked too, and lifting out of the lifter's own locked cage unlocks it (`FixtureRegistry.LiftOut`), as Set Free does.

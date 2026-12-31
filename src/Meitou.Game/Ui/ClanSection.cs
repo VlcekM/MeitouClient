@@ -182,10 +182,10 @@ sealed class ClanSection(PlayerInterface player)
 
             if (member.Role == FactionRole.Leader)
                 lines.Add(new(label, Loc.Tr("Demote"), Action: ActionPrefix + "demote:" + seat, ButtonWidth: 0.3f,
-                    Tooltip: Loc.Tr("Make this player a member again: they can no longer declare war.")));
+                    Tooltip: Loc.Tr("Make this player a member again: they can no longer lead diplomacy, invite players or assign squad control.")));
             else
                 lines.Add(new(label, Loc.Tr("Promote"), Action: ActionPrefix + "promote:" + seat, ButtonWidth: 0.3f,
-                    Tooltip: Loc.Tr("Make this player a leader: leaders can declare war.")));
+                    Tooltip: Loc.Tr("Make this player a leader: leaders can declare war, make alliances, invite players and assign squad control.")));
 
             lines.Add(new(BoxLabel, Loc.Tr("Make owner"), Action: ActionPrefix + "owner:" + seat, ButtonWidth: 0.3f,
                 Tooltip: Loc.Tr("Transfer faction ownership to this player; you become a leader.")));
@@ -213,22 +213,35 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The players the control ticks of <paramref name="squad"/> name (both UI styles) when the viewer owns the faction: the viewer, then the
-    /// faction's others; none otherwise. An owner alone in the faction has ticks only while the squad has offline controllers or they stepped back
-    /// from it, so they can take it up again.
+    /// The players the control ticks of <paramref name="squad"/> name (both UI styles) when the viewer leads the faction: the viewer first, then
+    /// the faction's others; none otherwise. Leaders who do not own the faction cannot change the owner's control (and seat 0 cannot toggle itself
+    /// when another player owns the faction), so those rows are omitted. A solo seated owner has ticks only while the squad has offline controllers
+    /// or they stepped back from it, so they can take it up again.
     /// </summary>
     internal static List<SeatListing> ControlMembers(WorldSnapshot snapshot, SquadView squad)
     {
-        if (!OwnsFaction(snapshot)) return [];
+        if (!LeadsFaction(snapshot)) return [];
 
         var viewer = snapshot.Viewer;
+        bool owns = OwnsFaction(snapshot);
+        int factionPlayers = 0;
+        var members = new List<SeatListing>();
+        foreach (var p in snapshot.Players)
+        {
+            if (p.Faction != viewer.Faction) continue;
+
+            factionPlayers++;
+            if (!owns && (p.Role == FactionRole.Owner || p.Seat == viewer.SeatId && viewer.SeatId == 0)) continue;
+
+            members.Add(p);
+        }
 
         // The viewer first (true sorts last, so descending); the rest keep their order.
-        var members = snapshot.Players
-            .Where(p => p.Faction == viewer.Faction)
+        var ordered = members
             .OrderByDescending(p => p.Seat == viewer.SeatId)
             .ToList();
-        return members.Count > 1 || squad.OfflineControllers > 0 || squad.OwnerSteppedBack ? members : [];
+        bool show = factionPlayers > 1 || squad.OfflineControllers > 0 || (owns ? squad.OwnerSteppedBack : !ViewerControls(snapshot, squad));
+        return show ? ordered : [];
     }
 
     /// <summary>
@@ -238,7 +251,8 @@ sealed class ClanSection(PlayerInterface player)
         squad.ControlledBy(member.Seat, member.Role == FactionRole.Owner);
 
     /// <summary>
-    /// Whether the viewer leads the faction for diplomacy and property transfers, matching the server's <c>Leadership.Leads</c>.
+    /// Whether the viewer leads the faction for invitations, squad control, diplomacy and property transfers, matching the server's
+    /// <c>Leadership.Leads</c>.
     /// </summary>
     internal static bool LeadsFaction(WorldSnapshot snapshot) =>
         snapshot.Viewer.SeatId == 0 || RoleOf(snapshot, snapshot.Viewer.SeatId) != FactionRole.Member;
@@ -379,7 +393,7 @@ sealed class ClanSection(PlayerInterface player)
     /// </summary>
     int AddInvitable(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
     {
-        if (!OwnsFaction(snapshot)) return -1;
+        if (!LeadsFaction(snapshot)) return -1;
 
         var others = snapshot.Players.Where(p => Invitable(snapshot.Viewer, p)).ToList();
         if (others.Count == 0) return -1;
@@ -439,7 +453,7 @@ sealed class ClanSection(PlayerInterface player)
     /// <summary>
     /// The context menu rows that invite the player of <paramref name="target"/>, a character of another human faction, to the viewer's faction in
     /// the free clans mode (docs/simulation.md "Players", Meitou only): Invite to Faction, or with several players in that faction one row naming
-    /// each. Only owners invite, but every member can trade with another faction.
+    /// each. Only owners and leaders invite, while every member can trade with another faction.
     /// </summary>
     internal List<(string Caption, Action Give)> InviteVerbs(CharacterSnapshot target)
     {
@@ -447,7 +461,7 @@ sealed class ClanSection(PlayerInterface player)
         var viewer = snapshot.Viewer;
         if (viewer.Mode != PlayerMode.FreeClans || !target.IsPlayer || target.Body is { Dead: true }) return [];
 
-        var seats = OwnsFaction(snapshot)
+        var seats = LeadsFaction(snapshot)
             ? snapshot.Players.Where(p => p.Faction == target.Faction && Invitable(viewer, p)).ToList()
             : [];
         var verbs = seats.Select(seat => InviteVerb(snapshot, seat, seats.Count == 1)).ToList();

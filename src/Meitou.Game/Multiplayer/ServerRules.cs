@@ -347,6 +347,13 @@ static class ServerRules
             OnArguments = ["--release-normal-speed", "on"],
             Category = ServerRuleCategory.Server,
         },
+        Number("--release-normal-seconds", ServerRuleScope.Both, Host.ServerClockPolicy.MinNormalSpeedTimeoutSeconds,
+            Host.ServerClockPolicy.MaxNormalSpeedTimeoutSeconds,
+            Host.ServerClockPolicy.NormalSpeedTimeoutSeconds.ToString(CultureInfo.InvariantCulture), Loc.Mark("Release idle seconds"),
+            Loc.Mark("Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30).")) with
+        {
+            Category = ServerRuleCategory.Server,
+        },
         Choice("--dye-all-gear", ServerRuleScope.Both, "per-item",
             [("off", Loc.Mark("Off")), ("per-item", Loc.Mark("Per item")), ("on", Loc.Mark("On"))],
             Loc.Mark("Dye all colourable player gear"),

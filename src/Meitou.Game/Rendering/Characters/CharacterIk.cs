@@ -108,6 +108,11 @@ internal static class CharacterIk
         public float PelvisShiftX;
 
         /// <summary>
+        /// How a biped's hips trail its turns and how it leans into them.
+        /// </summary>
+        public CharacterIkTurn Turn;
+
+        /// <summary>
         /// Smoothed world-space macro ground normal for quadruped/crawler body alignment.
         /// </summary>
         public Vector3 BodyNormal = Vector3.UnitY;
@@ -176,6 +181,7 @@ internal static class CharacterIk
             PelvisOffsetY = 0;
             PelvisShiftX = 0;
             SharedGroundY = 0;
+            Turn = default;
             BodyNormal = Vector3.UnitY;
             Array.Clear(LegValid);
         }
@@ -237,7 +243,12 @@ internal static class CharacterIk
         var rootWorld = Vector3.Transform(new Vector3(0, modelGroundY, 0), world);
         var forwardWorld = NormalizeOr(Vector3.TransformNormal(Vector3.UnitZ, world), Vector3.UnitZ);
 
+        var (lastAt, lastRoot, lastForward) = (state.At, state.LastRootPos, state.LastForward);
         float dt = StepClock(state, rootWorld, forwardWorld, safeScale, snap, clock, out bool snapNow);
+        if (ikRig.IsBiped && mode == CharacterIkMode.Full)
+            StepTurn(state, rootWorld - lastRoot, lastForward, forwardWorld, safeScale, dt, snapNow, held: clock == lastAt && !snap);
+        else
+            state.Turn = default;
         bool roomFloor = inCutRoom && ground.OnRoomFloor(rootWorld);
         if (mode == CharacterIkMode.GroundAlign)
         {
@@ -328,6 +339,20 @@ internal static class CharacterIk
         state.LastRootPos = rootWorld;
         state.LastForward = forwardWorld;
         return snapNow ? 0f : dt;
+    }
+
+    /// <summary>
+    /// Advances the hips' trail behind a turn (<see cref="CharacterIkTurn"/>); <paramref name="held"/>: the motion clock stands still (a pause), and
+    /// the hips keep where they are.
+    /// </summary>
+    static void StepTurn(State state, Vector3 moved, Vector3 lastForward, Vector3 forward, float scale, float dt, bool snapNow, bool held)
+    {
+        if (!snapNow)
+        {
+            float speed = new Vector2(moved.X, moved.Z).Length() / (scale * MathF.Max(dt, 1e-4f));
+            state.Turn.Step(CharacterIkTurn.YawBetween(lastForward, forward), speed, dt);
+        }
+        else if (!held) state.Turn = default;
     }
 
     /// <summary>
@@ -718,7 +743,8 @@ internal static class CharacterIk
 
         // 3. Full-body balance first: natural hip roll raises the uphill socket and lowers the downhill socket while the spine counter-rolls to
         //    keep the upper torso and shoulders upright (no slouching).
-        if (needDetail) ApplyBipedBalance(scratch, rig, ikRig, probes, invWorld, scale, weight * detailWeight);
+        var turnedHips = Quaternion.Identity;
+        if (needDetail) turnedHips = ApplyBipedBalance(scratch, rig, ikRig, probes, state.Turn, invWorld, scale, weight * detailWeight);
 
         // 4. Reach-based pelvis height (drops only for genuine reach deficit beyond the leg's straight standing extension, or lifts gently within
         //    spare reach to minimise uphill knee bend) + subtle lateral weight shift.
@@ -745,6 +771,10 @@ internal static class CharacterIk
         {
             ref readonly var probe = ref probes[k];
             if (!probe.Active || !probe.Hit) continue;
+
+            // The hips turned the whole leg: the foot keeps the animation's direction.
+            if (!turnedHips.IsIdentity)
+                RotateSubtree(scratch, ikRig.Legs[k].Foot, ikRig.Legs[k].Descendants[^1], Quaternion.Inverse(turnedHips));
             SolveOneLeg(scratch, ikRig.Legs[k], probe, animFootRots[k], world, invWorld, scale, upModel, upModel, pinHorizontal: true, weight,
                 detailWeight);
         }
@@ -914,16 +944,22 @@ internal static class CharacterIk
 
     /// <summary>
     /// Applies natural biped hip roll (raising the uphill hip socket and lowering the downhill socket to minimise knee crouch), with full spine
-    /// counter-roll so the shoulders and upper body stay tall and level (no slouching).
+    /// counter-roll so the shoulders and upper body stay tall and level (no slouching). In a turn the hips also trail by <paramref name="turn"/>, the
+    /// spine turning back so the chest keeps the animation's facing, and the body leans into it. Returns the turn's part of the hips' rotation.
     /// </summary>
-    static void ApplyBipedBalance(
-        PoseScratch scratch, SkeletonRig rig, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, in Matrix4x4 invWorld, float scale, float weight)
+    static Quaternion ApplyBipedBalance(
+        PoseScratch scratch, SkeletonRig rig, CharacterIkRig ikRig, ReadOnlySpan<LegProbe> probes, in CharacterIkTurn turn, in Matrix4x4 invWorld,
+        float scale, float weight)
     {
-        if (ikRig.Pelvis < 0 || probes.Length < 2) return;
+        if (ikRig.Pelvis < 0 || probes.Length < 2) return Quaternion.Identity;
 
         float bothPlanted = probes[0].Hit && probes[1].Hit ? MathF.Min(probes[0].PlantWeight, probes[1].PlantWeight) : 0;
         float anyPlanted = MathF.Max(probes[0].Hit ? probes[0].PlantWeight : 0, probes[1].Hit ? probes[1].PlantWeight : 0);
-        if (anyPlanted <= 1e-3f) return;
+
+        // The hips turn only over two legs that can keep their feet in place.
+        float turnWeight = probes[0].Hit && probes[1].Hit ? MathF.Min(probes[0].Share, probes[1].Share) * weight : 0;
+        bool turning = turnWeight > 1e-3f && turn.Visible;
+        if (anyPlanted <= 1e-3f && !turning) return Quaternion.Identity;
 
         // Lateral hip roll (+Z axis in model space lifts +X left hip and lowers -X right hip; kept subtle so skirts and belts never skew).
         float hipRoll = 0;
@@ -941,7 +977,7 @@ internal static class CharacterIk
         var slopeModel = NormalizeOr(Vector3.TransformNormal(NormalizeOr(avgWorldNormal, Vector3.UnitY), invWorld), Vector3.UnitY);
         float slopePitch = Math.Clamp(-slopeModel.Z * 0.09f, -0.05f, 0.07f) * anyPlanted * weight;
 
-        if (MathF.Abs(hipRoll) < 1e-4f && MathF.Abs(slopePitch) < 1e-4f) return;
+        if (MathF.Abs(hipRoll) < 1e-4f && MathF.Abs(slopePitch) < 1e-4f && !turning) return Quaternion.Identity;
 
         var pelvisDelta = Quaternion.Normalize(
             Quaternion.CreateFromAxisAngle(Vector3.UnitZ, hipRoll)
@@ -958,19 +994,33 @@ internal static class CharacterIk
         var neckDelta = ikRig.Neck >= 0 ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.45f) : Quaternion.Identity;
         var headDelta = ikRig.Head >= 0 ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch * 0.55f) : Quaternion.Identity;
 
+        var turnedHips = Quaternion.Identity;
+        if (turning)
+        {
+            // Without a spine to turn back, the hips would take the chest with them: such a body only leans.
+            float lag = spineCount > 0 ? turn.HipLag * turnWeight : 0, lean = turn.Lean * turnWeight;
+            turnedHips = Quaternion.Normalize(
+                Quaternion.CreateFromAxisAngle(Vector3.UnitY, lag) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, lean));
+            pelvisDelta = Quaternion.Normalize(turnedHips * pelvisDelta);
+            if (spineCount > 0)
+                spineDelta = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -lag / spineCount) * spineDelta);
+            headDelta = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -0.6f * lean) * headDelta);
+        }
+
         // Propagate pelvis, spine, neck and head deltas in a single topological pass (exact equivalent of sequential RotateSubtree calls, visiting
         // each bone once instead of re-transforming upper-body descendants up to 6 times).
         int boneCount = rig.BoneCount;
         if (boneCount <= 128)
         {
             ApplyBipedBalanceSinglePass(scratch, rig, ikRig, pelvisDelta, spineDelta, neckDelta, headDelta);
-            return;
+            return turnedHips;
         }
 
         RotateSubtree(scratch, ikRig.Pelvis, ikRig.PelvisDescendants, pelvisDelta);
         for (int i = 0; i < spineCount; i++) RotateSubtree(scratch, ikRig.Spine[i], ikRig.SpineDescendants[i], spineDelta);
         if (ikRig.Neck >= 0) RotateSubtree(scratch, ikRig.Neck, ikRig.NeckDescendants, neckDelta);
         if (ikRig.Head >= 0) RotateSubtree(scratch, ikRig.Head, ikRig.HeadDescendants, headDelta);
+        return turnedHips;
     }
 
     /// <summary>

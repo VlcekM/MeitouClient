@@ -68,6 +68,12 @@ candidates (`FUN_14051d660` flag argument 1 from `FUN_14051d8e0` for the upper l
 `walk/jog carrying left` blend. The `hand2*` records of `gamedata.quack` (`hand2shoulder`, `hand2leftshoulder`, `hand2chest`, `hand2ribs`, `hand2stomach`, `hand2head`; layer overlay, not idle, `uses left/right arm`,
 `override L arm`, left leg 0..100) hold a hand to a body part; they are the injury holds ([animation](../animation.md#injury-holds)); a carrier plays only its carrying arm overlay, never a hold.
 
+### Who is lifted awake
+
+**Verified** in 1.0.65 with the Kenshi harness (held right click and order 225, open desert; 5 runs each on a neutral, 7 on a bandit whose squad had fought the carrier): Pick Up is offered on a knocked-out
+character of another faction, not on a standing neutral. One that wakes while the carrier is on the way is lifted all the same, getting up or standing, and rides on awake. Meitou:
+`CarrySystem.AwakeNpc`, for a player's order given while the target was down; a kidnap (246) of a target that wakes still ends.
+
 ### Lift and put-down timing
 
 **Verified** (decompile; constants read from the binary). The lift task starts (`FUN_14034f990`) by playing the whole-body clip `shoulder lift <side>` on the carrier at

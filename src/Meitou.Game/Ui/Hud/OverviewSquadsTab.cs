@@ -261,7 +261,7 @@ internal sealed class OverviewSquadsTab
             if (searching && !squadNameMatch && shownMembers.Count == 0) continue;
 
             bool collapsed = !searching && _collapsedSquads.Contains(sq.Id);
-            float strip = ControlStripHeight(ControlSlots(sq, ClanSection.ControlMembers(snapshot, sq)), innerR.Width - 8f * s, s);
+            float strip = ControlStripHeight(ControlSlots(snapshot, sq, ClanSection.ControlMembers(snapshot, sq)), innerR.Width - 8f * s, s);
             float h;
             if (collapsed)
             {
@@ -312,7 +312,8 @@ internal sealed class OverviewSquadsTab
 
     /// <summary>
     /// Draws one squad card: worn parchment header strip (collapse toggle, editable name, optional formations, Select button, member count, Delete
-    /// button), for the faction's owner the strip of who may control the squad, then the portrait grid well (both omitted when collapsed).
+    /// button), for the faction's owner and leaders the strip of who may control the squad, then the portrait grid well (both omitted when
+    /// collapsed).
     /// </summary>
     void DrawSquadCard(KitCanvas canvas, PlayerInterface player, SquadView squad, int squadIndex, List<CharacterId> members, bool collapsed,
         int maxSquadSize, Dictionary<CharacterId, CharacterSnapshot> byId, Dictionary<CharacterId, int> cellIndex,
@@ -333,7 +334,7 @@ internal sealed class OverviewSquadsTab
         float gridY = headerR.Y + headerR.Height + 7f * s;
         var snapshot = player.Session.CurrentSnapshot;
         var controlMembers = ClanSection.ControlMembers(snapshot, squad);
-        int controlSlots = ControlSlots(squad, controlMembers);
+        int controlSlots = ControlSlots(snapshot, squad, controlMembers);
         if (controlSlots > 0)
         {
             float stripH = ControlStripHeight(controlSlots, headerR.Width, s);
@@ -430,17 +431,21 @@ internal sealed class OverviewSquadsTab
     }
 
     /// <summary>
-    /// Why the viewer may not control a squad: they stepped back from it as the faction's owner, or the owner has not let them.
+    /// Why the viewer may not control a squad: they stepped back from it as the faction's owner, or the faction's leaders have not let them.
     /// </summary>
     static string NoControlTip(WorldSnapshot snapshot) =>
         ClanSection.OwnsFaction(snapshot)
             ? Loc.Tr("You chose not to control this squad.")
-            : Loc.Tr("The faction's owner has not let you control this squad.");
+            : Loc.Tr("Your faction's leaders have not let you control this squad.");
 
     /// <summary>
-    /// How many ticks the control strip of <paramref name="squad"/> holds: one per player of <paramref name="members"/>, and the offline one.
+    /// How many ticks the control strip of <paramref name="squad"/> holds for a leading viewer: one per player of <paramref name="members"/>, and
+    /// the offline one; 0 for non-leaders or when nothing can be toggled.
     /// </summary>
-    static int ControlSlots(SquadView squad, List<SeatListing> members) => members.Count + (squad.OfflineControllers > 0 ? 1 : 0);
+    static int ControlSlots(WorldSnapshot snapshot, SquadView squad, List<SeatListing> members) =>
+        ClanSection.LeadsFaction(snapshot) && (members.Count > 0 || squad.OfflineControllers > 0)
+            ? members.Count + (squad.OfflineControllers > 0 ? 1 : 0)
+            : 0;
 
     /// <summary>
     /// How many players a row of a control strip <paramref name="width"/> wide holds.
@@ -459,8 +464,9 @@ internal sealed class OverviewSquadsTab
     }
 
     /// <summary>
-    /// Draws the owner's control strip in <paramref name="r"/>: its caption, then a tick and name for each player of the faction (the owner first) in
-    /// rows, lit while they may control the squad; a click lets them or stops them (<see cref="SquadControlCommand"/>).
+    /// Draws the control strip in <paramref name="r"/> for the faction's owner or leaders: its caption, then a tick and name for each controllable
+    /// player in <paramref name="members"/> (the viewer first) in rows, lit while they may control the squad; a click lets them or stops them
+    /// (<see cref="SquadControlCommand"/>).
     /// </summary>
     static void DrawControlStrip(KitCanvas canvas, PlayerInterface player, SquadView squad, List<SeatListing> members, UiRect r, float s)
     {

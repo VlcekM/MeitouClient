@@ -82,10 +82,10 @@ public sealed record PathResult(IReadOnlyList<Vector3> Points)
 internal readonly record struct RoadWaypoint(Vector3 Position, float Width);
 
 /// <summary>
-/// Cached proof that the road exit reaches the final goal on a specific navmesh snapshot (<see cref="World"/>) and door table version
+/// Cached proof that the road exit reaches the final goal on a specific navmesh snapshot (<see cref="WorldStamp"/>) and door table version
 /// (<see cref="DoorsVersion"/>); transient, never saved or hashed.
 /// </summary>
-internal readonly record struct RoadExitProof(object? World, int DoorsVersion);
+internal readonly record struct RoadExitProof(long WorldStamp, int DoorsVersion);
 
 /// <summary>
 /// Where characters can stand and walk (docs/simulation.md, "Movement and paths"). The open-ground stand-in comes first;

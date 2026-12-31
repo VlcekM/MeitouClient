@@ -65,6 +65,7 @@ computes that value; that it lands in +0x5c rests on a reading of the stack argu
   human's F is Meitou's 2 − H. Meitou: `CharacterAnimation.PhaseRate`, `AnimationSystem.Settle`. The planted foot of a clip moves at 0.4 to 0.73 of the ground speed by the data's `play speed` (measured against the
   skeleton clips, **Observed**), and the rate formula is the original's, so the original slides alike; no stride correction exists in the code read.
 - layers: both managers' lists are vectors that double when full (`@ 1405b5270`): no cap was found (**Verified**); Meitou keeps up to `CharacterAnimation.MaxLayers` 16 (engine choice; a base-game fight needs 5).
+- root motion (`LayerMgr::update` `0x1405b635d..0x1405b6375`, `AnimationClass::update` `0x1405b68c0`, **Verified** disassembly): extracts a single relocating layer unweighted (weight 1.0, active preferred over fading) and rotates by the drawn node orientation (`DrawYaw`), never scaling animal root motion by `ScaleK` (`AnimationSystem.AdvanceLayers`, `Relocate`, `UpdateAnimal`).
 
 ### Speed the animations see, and the drawn facing
 

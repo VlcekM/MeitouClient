@@ -34,7 +34,8 @@ sealed class AgentModeration(GameHost host)
             (args, con) => Carry(con, HostRequestKind.GrantTitle, string.Join(' ', args)));
         add("server-revoketitle", "server-revoketitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "remove a permanent chat badge",
             (args, con) => Carry(con, HostRequestKind.RevokeTitle, string.Join(' ', args)));
-        add("server-mute", "server-mute <identity>", "mutes the identity in the chat", Request(HostRequestKind.Mute));
+        add("server-mute", "server-mute <identity> [duration|0]",
+            "mutes the identity in text and voice chat (minutes, or Nm/Nh/Nd; 0 or omitted: permanent)", ControlMute);
         add("server-unmute", "server-unmute <identity>", "lifts the identity's mute", Request(HostRequestKind.Unmute));
         add("server-grantadmin", "server-grantadmin <identity>", "grants admin access to the identity without the password",
             Request(HostRequestKind.GrantAdmin));
@@ -99,6 +100,22 @@ sealed class AgentModeration(GameHost host)
         }
 
         Carry(con, HostRequestKind.Ban, Multiplayer.RconCommands.BanPayload(identity, minutes, reason, option));
+    }
+
+    /// <summary>
+    /// The <c>server-mute</c> command (usage and help at its registration in <see cref="Register"/>).
+    /// </summary>
+    void ControlMute(IReadOnlyList<string> args, DevConsole con)
+    {
+        const string usage = "usage: server-mute <identity> [duration|0] (minutes, or Nm/Nh/Nd)";
+        int minutes = 0;
+        if (args.Count is < 1 or > 2 || (args.Count == 2 && !Multiplayer.RconCommands.TryParseMuteDuration(args[1], out minutes)))
+        {
+            con.Error(usage);
+            return;
+        }
+
+        Carry(con, HostRequestKind.Mute, Multiplayer.RconCommands.MutePayload(args[0], minutes));
     }
 
     /// <summary>

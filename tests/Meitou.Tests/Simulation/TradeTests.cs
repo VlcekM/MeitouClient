@@ -591,4 +591,94 @@ public class TradeTests
         Assert.Equal(1000 + goods.Price, b.World.Player.Money);
         Assert.Empty(b.Bag(hero).All());
     }
+
+    /// <summary>
+    /// Buying and selling an item a mod keeps out of every bag but a carrier (docs/modding.md "Where an item may be kept"): dropped on a pack's cell
+    /// or right-clicked into an open pack it never lands in the pack; with no room in the grid either the buy is refused, and the purse, the shop's
+    /// money and both sides' goods stay exactly as they were; with room it lands in the grid, and with a carrier worn a right click puts it in the
+    /// carrier. Selling it back pays as for any item. Catches the trade's own placement (a cell of the bag, the open bag) skipping the rule.
+    /// </summary>
+    [Fact]
+    public void A_kept_item_is_bought_only_into_the_grid_or_a_named_bag_and_a_refused_buy_changes_nothing()
+    {
+        string baby = $"baby-{Guid.NewGuid():N}";
+        using var b = new Bazaar(BackpackRecord(), Rec(baby, FcsRecordType.Item, r =>
+                {
+                    r.Ints["value"] = 100;
+                    r.Ints["slot"] = (int)Meitou.Data.Characters.AttachSlot.None;   // worn nowhere, so a right click does not wear it
+                }), Rec("carrier-t",
+                FcsRecordType.Container, r =>
+                {
+                    r.Ints["inventory footprint width"] = 4;
+                    r.Ints["inventory footprint height"] = 4;
+                    r.Ints["storage size width"] = 6;
+                    r.Ints["storage size height"] = 8;
+                    r.Ints["slot"] = 12;
+                }));
+        Meitou.Data.Gameplay.ItemKeeping.Claim(baby, ["carrier-t"]);
+        var hero = b.Spawn("hero", Vector2.Zero, b.Data.PlayerFaction, true);
+        var trader = b.Spawn("trader", new(10, 0), b.Data.FactionIndex("f-t"), false, "shop-t");
+        var cold = b.World.Characters.Cold(hero.Slot)!;
+        var filler = b.Data.Items.Create("junk-t")!;
+        var pack = b.Data.Items.Create("bag-t")!;
+        pack.Section = "backpack_attach";
+        cold.Inventory = new Inventory(filler.Width, filler.Height);
+        Assert.True(cold.Inventory.Add(filler));
+        cold.Inventory.Items.Add(pack);
+        b.World.RunTick();
+        var shop = b.SquadOf(trader).Shop!;
+        shop.Stock.Items.Clear();
+        Assert.True(shop.Stock.Add(b.Data.Items.Create(baby)!));
+        b.Say(new OpenTrade(hero, trader) { Tick = 0 });
+        b.World.RunTicks(2);
+        b.World.TakeMessages();
+        long playerMoney = b.World.Player.Money, shopMoney = b.SquadOf(trader).Money;
+
+        void Refused(BuyItem buy)
+        {
+            b.Say(buy);
+            b.World.RunTick();
+            Assert.Contains("No room for that item.", b.World.TakeMessages());
+            Assert.Equal((playerMoney, shopMoney), (b.World.Player.Money, b.SquadOf(trader).Money));
+            Assert.Equal(baby, Assert.Single(shop.Window.Items).Record);
+            Assert.Equal(baby, Assert.Single(b.View.Stock).Record);
+            Assert.Empty(pack.Contents!.Items);
+            Assert.Equal([filler, pack], cold.Inventory.Items);
+        }
+
+        var stock = Assert.Single(b.View.Stock);
+        Refused(new BuyItem(stock.Token, 1) { Tick = 0, Section = "backpack_content", X = 0, Y = 0 });
+        Refused(new BuyItem(stock.Token, 1) { Tick = 0, Equip = true, IntoBag = true });
+        Refused(new BuyItem(stock.Token, 1) { Tick = 0 });
+
+        // Room in the grid: dropped on the pack's cell it lands there instead, and costs its price.
+        cold.Inventory.Remove(filler);
+        b.World.RunTick();
+        b.Say(new BuyItem(b.View.Stock.Single().Token, 1) { Tick = 0, Section = "backpack_content", X = 0, Y = 0 });
+        b.World.RunTick();
+        var bought = cold.Inventory.Items.Single(i => i.Record == baby);
+        Assert.Equal("main", bought.Section);
+        Assert.Empty(pack.Contents!.Items);
+        Assert.Equal(playerMoney - stock.Price, b.World.Player.Money);
+        Assert.Equal(shopMoney + stock.Price, b.SquadOf(trader).Money);
+        Assert.Empty(b.View.Stock);
+
+        // Sold back, it leaves the hero and pays.
+        b.Say(new SellItem(b.View.Goods.Single(g => g.Record == baby).Token, 1) { Tick = 0 });
+        b.World.RunTick();
+        Assert.DoesNotContain(cold.Inventory.All(), i => i.Record == baby);
+        Assert.Equal(playerMoney, b.World.Player.Money);   // its buy-back price
+        Assert.Equal(shopMoney, b.SquadOf(trader).Money);
+
+        // With a carrier worn and the grid full, a right click puts it in the carrier.
+        var carrier = b.Data.Items.Create("carrier-t")!;
+        carrier.Section = "backpack_attach";
+        cold.Inventory.Items.Remove(pack);
+        cold.Inventory.Items.Add(carrier);
+        Assert.True(cold.Inventory.Add(filler));
+        b.World.RunTick();
+        b.Say(new BuyItem(b.View.Stock.Single(s => s.Record == baby).Token, 1) { Tick = 0, Equip = true, IntoBag = true });
+        b.World.RunTick();
+        Assert.Equal(baby, Assert.Single(carrier.Contents!.Items).Record);
+    }
 }

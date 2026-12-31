@@ -44,22 +44,42 @@ static class SightRay
     /// (<see cref="Player.PlayerRoster.WithHuman"/>), the target sneaks, or the
     /// target (in <paramref name="targetSlot"/>, at <paramref name="targetAt"/>) is in view (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>;
     /// never in a world never told a camera). So an NPC on a roof, which sees into every building, does not see one shut inside a house on screen
-    /// through its walls (#1262). The original also casts it for a target that is down or in a few other states, and skips it for a looker whose
-    /// squad has no current town while the target's has one; Meitou leaves those out.
+    /// through its walls (#1262). Before all that but the first it is skipped for a looker outside every town and a target whose squad is in one
+    /// (<see cref="LooksIntoTown"/>). The original also casts it for a target that is a slave or in a few other states; Meitou leaves those out.
     /// </summary>
     public static bool Applies(World world, CharacterCold looker, int targetSlot, CharacterCold target, Vector3 targetAt) =>
-        AppliesToPair(world, world.Players.OfCharacter(looker), world.Players.WithWhom(world, looker), targetSlot, target, targetAt);
+        AppliesToPair(world, looker, world.Players.OfCharacter(looker), world.Players.WithWhom(world, looker), targetSlot, target, targetAt);
 
     /// <summary>
     /// The ray test with the looker's own and contracted sides already resolved for a whole look.
     /// </summary>
-    internal static bool AppliesToPair(World world, PlayerFaction? own, PlayerFaction? withSide, int targetSlot, CharacterCold target, Vector3 targetAt)
+    internal static bool AppliesToPair(
+        World world, CharacterCold looker, PlayerFaction? own, PlayerFaction? withSide, int targetSlot, CharacterCold target, Vector3 targetAt)
     {
-        if (world.Players.OfCharacter(target) is { } side) return side != own;
-        if (withSide is not null || (target.Orders & CharacterOrders.Sneak) != 0) return true;
+        var side = world.Players.OfCharacter(target);
+        if (side is not null && side == own) return false;
 
-        return world.View is not null && MedicalClock.InView(world, targetSlot, target, targetAt);
+        bool casts = side is not null || withSide is not null || (target.Orders & CharacterOrders.Sneak) != 0
+            || world.View is not null && MedicalClock.InView(world, targetSlot, target, targetAt);
+        return casts && !LooksIntoTown(world, looker, target);
     }
+
+    /// <summary>
+    /// Whether the looker's squad is in no town while the target's is in one (their blackboards' current towns <c>+0x138</c>,
+    /// <see cref="Ai.Blackboard.InTown"/>, or <see cref="Factions.Squad.StayTown"/> for player squads without a blackboard): can-see then ends
+    /// without the ray, whoever the target is (<c>FUN_140857b10</c>, <b>Verified</b> by disassembly), so a patrol or raid outside sees the people of
+    /// a town over the ground between them.
+    /// </summary>
+    static bool LooksIntoTown(World world, CharacterCold looker, CharacterCold target) =>
+        TownOf(world, target) && !TownOf(world, looker);
+
+    /// <summary>
+    /// Whether the squad of <paramref name="cold"/> has a current town (<see cref="Ai.Blackboard.InTown"/>, or <see cref="Factions.Squad.StayTown"/>
+    /// for player squads without a blackboard).
+    /// </summary>
+    static bool TownOf(World world, CharacterCold cold) =>
+        cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { } squad
+            && !(squad.Ai is { } board ? board.InTown : squad.StayTown).IsNone;
 
     /// <summary>
     /// <see cref="SightMap.Sees"/> followed by the ray where <see cref="Applies"/> asks for it: 0 when the ray is blocked.

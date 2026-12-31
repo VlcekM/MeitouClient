@@ -300,19 +300,22 @@ the `.phs` point's fixed offset and discard the returned TagPoint; the exe has n
 bones), and a backpack is a worn mesh skinned to the spine (**Verified**, the CONTAINER meshes of `data/items`: 83 to 100 % of their weight on `Bip01 Spine1` / `Spine2`, the
 rest on the clavicles, upper arms and neck along the straps).
 
-Meitou (`GearSway`, `CharacterRenderer.Sway`), common to both: a hanging mass is a point on a damped spring toward where the pose holds it (damped against the posed tip's own
-speed, so a steady walk leaves no lag), kept at its lever's length and within a largest angle of the posed direction, stepped at 120 Hz or finer in game time (`MotionClock`:
-the game clock plus the tick fraction). The lever stepped is the equivalent pendulum's, `(k² + l²) / l` with `l` from the pivot to the mass's centre and `k` 0.58 of its radius
-(`GearSway.Pendulum`): a long thing held near its middle hardly swings. At rest again after a first pose, a snap back on screen, a gap over 0.25 s or a pivot jump over 6 lever
-lengths; off for animals, portraits, ragdolls and characters under 40 px tall.
+Meitou (`GearSway`, `CharacterRenderer.Sway`), common to both: a hanging mass is a point on a damped spring toward where the pose holds it (damped against a low-pass filtered
+and angular-rate-capped copy of the posed tip's velocity, `State.RestSpeed`, so steady walks leave no lag while single-frame pose seams, IK adjustments or small `dt` jitter do not
+whip the spring), kept at its lever's length and within a largest angle of the posed direction (removing outward cone velocity without substep-dependent halving, and orthogonalizing
+the body-side wall tangent to the lever sphere), stepped at 120 Hz or finer in game time (`MotionClock`:
+the game clock plus the tick fraction). The lever stepped is the equivalent pendulum's, `(k² + l²) / l` capped at `20 × radius` with `l` from the pivot to the mass's centre and `k` 0.58 of its radius
+(`GearSway.Pendulum`): a long thing held near its middle hardly swings without losing float precision. At rest again after a first pose, a snap back on screen, a gap over 0.25 s or a pivot jump over 6 lever
+lengths (capped at 80 world units); off for animals, portraits, ragdolls and characters under 40 px tall.
 
-- **Weapons** (1.6 Hz, damping ratio 0.3, 22° at most along the body, never past the posed place towards the wearer and 6° at most away from it; towards the wearer is from the hanging mass to the bone, across the lever, so it follows the trunk's lean; swinging both ways a long weapon on the back went through the back and the legs, **Observed** by the user): each weapon point other than `hands` (`hip`, `back`, `back2`) is a sway group (`CharacterAsset.Sways`). Its pivot is where
+- **Weapons** (1.6 Hz, damping ratio 0.3, 22° at most along the body, never past the posed place towards the wearer and 6° at most away from it; towards the wearer is from the pivot to the bone, across the lever, so it follows the trunk's lean without lever-length float cancellation; swinging both ways a long weapon on the back went through the back and the legs, **Observed** by the user): each weapon point other than `hands` (`hip`, `back`, `back2`) is a sway group (`CharacterAsset.Sways`). Its pivot is where
   the gear lies against the wearer (`HangSways`, in the binding pose): the place on the gear's long axis (through the point and the centre of the group's largest part, over that
   part's length) nearest the bone the point is on (the belt, for a hip point) or, for gear that passes a shoulder joint within 2.5 units (a weapon across the back), nearest that
   shoulder: hung from the middle of the back, a blade the hips pushed out turned its upper end into the shoulder (**Observed** by the user).
-  Before the swing the gear is turned out of the wearer (`GearSway.PushAngle`): the pelvis, thighs and calves are capsules from the body's own boxes by bone
+  Before the swing the gear is turned out of the wearer (`GearSway.PushAngle`, smoothed and slew-rate-limited by `GearSway.SmoothPush`): the pelvis, thighs and calves are capsules from the body's own boxes by bone
   (`AddSwayColliders`, `SwayCollider`), the gear its span along its axis with half its box's least side; it turns about its pivot, away from the bone it hangs from, by the
-  least angle up to 40° that gives it the clearance it has in the binding pose (at most 0: gear placed touching a limb stays so), and the swing hangs from there. The pose
+  least angle up to 40° minimizing penetration plus an angle penalty (`0.6` model units/rad, including staying at `0°` so a shallow graze against a folded sitting/kneeling leg never
+  snaps out to 40° for negligible gain) that gives it the clearance it has in the binding pose (at most 0: gear placed touching a limb stays so), and the swing hangs from there. The pose
   fixes the gear to one bone and the others move into it: a long blade on the back went through the hips and the legs in a stance that pushes them back, in the original
   too (**Observed**, a user's save, four views, sway off against on: through the trousers off, along the buttock and thigh on, the guard in place at the
   shoulder). The point itself is the weapon's grip, which a hip point holds out in front of the hip: turned about it the sheath left the belt. The swing turns every part of

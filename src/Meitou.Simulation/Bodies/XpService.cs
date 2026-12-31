@@ -268,7 +268,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     {
         if (xp.WeaponStat == StatsEnumerated.None) return;
 
-        float own = stats.Stored(xp.WeaponStat) * race.StatMultiplier(StatsEnumerated.Weapons);
+        float own = stats.Stored(xp.WeaponStat) * stats.Scale * race.StatMultiplier(StatsEnumerated.Weapons);
         float difference = SkillDifferenceFactor(own, xp.OpponentDefence ?? xp.OpponentSkill, xp.Opponents);
         CombatGain(stats, xp.WeaponStat, EventUnit * options.GlobalDamageMultiplier * xp.Multiplier * share * difference);
     }
@@ -409,9 +409,9 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
         Continuous(stats, race, StatsEnumerated.Swimming, dtSeconds, carrying ? 10 : 5, ExperienceSource.Movement);
 
     /// <summary>
-    /// Stealth while sneaking (<c>FUN_1408c65a0</c>, from the sneaker's sense update): the continuous entry with amount 0.2 when no hostile NPC is
-    /// about, 0.9 when one has it within sight range unseen, 1.5 when a looker's spot meter on it is filling or full (Verified literals; the "about"
-    /// and "seen" gates are <b>Observed</b> readings of the original's flags). The per-hearing-check gain of <c>FUN_1408c7330</c> is
+    /// Stealth while sneaking (<c>FUN_1408c65a0</c>, from the sneaker's sense update): the continuous entry with amount 0.2 while it is
+    /// not observed, 0.9 while it is, 1.5 when a looker's spot meter on it is filling or full besides (<b>Verified</b>;
+    /// <see cref="BodySystem.PaidExposureOf"/>). The per-hearing-check gain of <c>FUN_1408c7330</c> is
     /// <see cref="HearingCheck"/>.
     /// </summary>
     public float Sneaking(CharacterStats stats, RaceData race, StealthExposure exposure, float dtSeconds, bool moving = true) =>

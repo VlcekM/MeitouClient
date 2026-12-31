@@ -615,6 +615,22 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Keeps items of <paramref name="record"/> (an item record's string id) out of every bag, container and building storage but
+    /// <paramref name="holders"/> (their record ids; none: a character's own grid only) (docs/modding.md "Where an item may be kept"): a
+    /// character's own grid and worn slots and the ground still take it, and any holder another mod names for it takes it too. Every path in
+    /// follows it: a drag, a right click, a give, a pick-up, a loot, a buy, a hauler's or stasher's choice. Items already in another holder stay
+    /// until taken out. Claimed once <see cref="IMod.Initialize"/> returns, as the other registrations: a mod that throws claims nothing.
+    /// </summary>
+    public void KeepItemIn(string record, params IReadOnlyList<string> holders)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(holders);
+        if (string.IsNullOrWhiteSpace(record)) throw new ArgumentException("Keeping an item needs its record id.", nameof(record));
+        if (holders.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("A holder needs a record id.", nameof(holders));
+        Pending.Keeping.Add((record, [.. holders]));
+    }
+
+    /// <summary>
     /// A job type of the mod's own (docs/modding.md "Mod jobs"): a task type number (<see cref="SimulationExtensions.FirstModCode"/> and up, so
     /// never a game task), which the mod puts in characters' job lists and runs itself. The jobs panel names it <paramref name="name"/>; a save keeps
     /// it in its place in the list under Meitou keys (the original's list never holds it), and a load puts it back while the type is registered.
@@ -1215,6 +1231,27 @@ public sealed class ModContext
         if (string.IsNullOrWhiteSpace(label))
             throw new ArgumentException("A debug command needs a label.", nameof(label));
         Pending.DebugCommands.Add(new ModDebugCommand(Id, label, hasField, run));
+    }
+
+    /// <summary>
+    /// A tutorial of the mod's in the Tutorials window (F1; docs/modding.md "Tutorials"): a row titled <paramref name="title"/> after the game's own
+    /// tutorials, paged through <paramref name="pages"/> in order. Both are written in English and shown through <see cref="Tr(string)"/> each time
+    /// they are drawn. Read-only: ACTIVATE stays off on its row, it never enters the tutorial panel or <c>__tutorials.data</c>. Open the window on
+    /// it with <see cref="ModInterface.OpenScreen"/> (<see cref="ModScreen.Tutorials"/>, its <see cref="ModTutorial.Row"/>). During
+    /// <see cref="IMod.Initialize"/>.
+    /// </summary>
+    public ModTutorial AddTutorial(string title, params string[] pages)
+    {
+        CheckOpen();
+        CheckNotServerOnly(nameof(AddTutorial));
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(pages);
+        if (pages.Length == 0 || pages.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("A tutorial needs at least one page, and no page may be blank.", nameof(pages));
+
+        var tutorial = new ModTutorial(Id, title, [.. pages], Tr);
+        Pending.Tutorials.Add(tutorial);
+        return tutorial;
     }
 
     /// <summary>

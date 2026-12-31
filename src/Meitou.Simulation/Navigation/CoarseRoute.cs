@@ -466,18 +466,20 @@ public sealed class CoarseRoute
     static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
 
     /// <summary>
-    /// Whether the terrain (the water surface where it is lower) between <paramref name="a"/> and <paramref name="b"/> rises or falls more than
-    /// <paramref name="rise"/> per <see cref="SlopeStep"/> between any two samples.
+    /// Whether the terrain between <paramref name="a"/> and <paramref name="b"/> rises or falls more than <paramref name="rise"/> per
+    /// <see cref="SlopeStep"/> between any two samples. Between two samples under the water it does not: the surface is flat. A bank counts with the
+    /// ground's real height on both sides of the water level, as the navmesh tests it (<see cref="ZoneGeometryGatherer"/>'s <c>AddTerrain</c>).
     /// </summary>
     internal static bool TooSteep(Func<float, float, float> terrain, Vector2 a, Vector2 b, float rise)
     {
         int steps = Math.Max(1, (int)MathF.Ceiling(Vector2.Distance(a, b) / SlopeStep));
-        float previous = MathF.Max(terrain(a.X, a.Y), WorldWater.Height);
+        float previous = terrain(a.X, a.Y);
         for (int i = 1; i <= steps; i++)
         {
             var p = Vector2.Lerp(a, b, i / (float)steps);
-            float h = MathF.Max(terrain(p.X, p.Y), WorldWater.Height);   // the water surface is flat: swimming has no slope
-            if (MathF.Abs(h - previous) > rise * (Vector2.Distance(a, b) / steps) / SlopeStep) return true;
+            float h = terrain(p.X, p.Y);
+            bool swims = MathF.Max(h, previous) <= WorldWater.Height;
+            if (!swims && MathF.Abs(h - previous) > rise * (Vector2.Distance(a, b) / steps) / SlopeStep) return true;
             previous = h;
         }
         return false;

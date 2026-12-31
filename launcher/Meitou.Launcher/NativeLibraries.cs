@@ -19,6 +19,11 @@ static class NativeLibraries
     const string Prefix = "native/";
 
     /// <summary>
+    /// OpenAL Soft's file names (Windows, macOS, Linux, the macOS system's own), without extension where the embedded file has one.
+    /// </summary>
+    static readonly string[] OpenAlNames = ["soft_oal", "libopenal", "libopenal.so.1", "/System/Library/Frameworks/OpenAL.framework/OpenAL"];
+
+    /// <summary>
     /// Writes the embedded native libraries to their content-hash folder (once) and loads them from there; nothing in a Debug build.
     /// </summary>
     public static void Load()
@@ -48,7 +53,7 @@ static class NativeLibraries
         {
             string[] candidates = library switch
             {
-                "openal" => ["soft_oal", "libopenal", "libopenal.so.1", "/System/Library/Frameworks/OpenAL.framework/OpenAL"],
+                "openal" => OpenAlNames,
                 "vpx" =>
                     ["vpx", "libvpx.so.9", "libvpx.so.8", "libvpx.so.7", "libvpx", "/opt/homebrew/lib/libvpx.dylib", "/usr/local/lib/libvpx.dylib"],
                 _ => [],
@@ -64,7 +69,8 @@ static class NativeLibraries
 
     /// <summary>
     /// Writes the embedded libraries to the content-named folder (a changed one is written again) and loads each by its full path. Returns the
-    /// folder.
+    /// folder. OpenAL Soft may fail to load: only the news videos' sound uses it, and on Windows it needs the Visual C++ runtime, which a fresh
+    /// install lacks (#4657); the videos are silent then (<see cref="VideoAudio.TryOpen"/>).
     /// </summary>
     static string WriteLibraries(Assembly assembly, string[] names, Dictionary<string, IntPtr> handles)
     {
@@ -76,7 +82,9 @@ static class NativeLibraries
             WriteLibrary(assembly, name, path);
 
             // Loaded by full path now: ANGLE is then found by name (Windows reuses a loaded module), Skia and HarfBuzz through the resolver.
-            handles[Path.GetFileNameWithoutExtension(path)] = NativeLibrary.Load(path);
+            var library = Path.GetFileNameWithoutExtension(path);
+            if (!OpenAlNames.Contains(library)) handles[library] = NativeLibrary.Load(path);
+            else if (NativeLibrary.TryLoad(path, out var openAl)) handles[library] = openAl;
         }
 
         return directory;

@@ -330,7 +330,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Per-slot cache of <see cref="AtSite"/> within a tick, so an operator that did not move between <see cref="Schedule"/> and
-    /// <see cref="SlowWorld"/> reuses its arrival answer without running <see cref="UseNodeMarker"/> and <see cref="SameRoom"/> twice.
+    /// <see cref="SlowWorld"/> reuses its arrival answer without running <see cref="UseNodeMarker"/> and <see cref="InWorkRoom"/> twice.
     /// </summary>
     (long Tick, Vector3 Position, ushort MoveFlag, string? Site, bool Result)[] _atSiteCache = [];
 
@@ -1051,14 +1051,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Whether <paramref name="a"/> and <paramref name="b"/> stand on the same building's interior navmesh, or both outside any
-    /// (<see cref="IWalkability.InteriorNear"/>). Two closest-face queries, asked by <see cref="AtSite"/> only for a machine inside a building once
-    /// the worker is within its reach.
-    /// </summary>
-    static bool SameRoom(IWalkability walk, Vector3 a, Vector3 b) =>
-        string.Equals(walk.InteriorNear(a, SiteReach.RoomFaceReach), walk.InteriorNear(b, SiteReach.RoomFaceReach), StringComparison.Ordinal);
-
-    /// <summary>
     /// Where a rock's operator at <paramref name="from"/> walks to (<c>getPosWithinChoppingRange</c> <c>FUN_14059bf30</c>, the foliage branch,
     /// <b>Verified</b>): <see cref="RockApproach"/> from the rock's position <paramref name="origin"/> toward the walker, put on the navmesh
     /// (<see cref="RockSnap"/>), at the height found there; the rock's position when no surface lies within reach. The rock's middle or position is
@@ -1420,7 +1412,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var (spot, _) = ShopCounterPose(world, site);
         if (!SiteReach.SameFloorOutdoors(world, slot, n, site) && !SiteReach.AtHeight(n, site, spot.Y, door: false)) return false;
-        if (SiteReach.InBuilding(site) && !InWorkRoom(world, site, n.Position, spot)) return false;
+        if (SiteReach.InBuilding(site) && !InWorkRoom(world, site, n.Position, spot, out _)) return false;
 
         float gap = Gap(n.Position, spot);
         if (gap <= DirectSpotReach) return true;
@@ -1447,9 +1439,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             if (!SiteReach.Within(n, Gap(n.Position, marker), m.Data.UseRange)) return false;
             if (!SiteReach.AtHeight(n, site, marker.Y, door) && !OnGroundOf(world, slot, n, site)) return false;
-            if (inside && !SameRoom(world.Walkability, n.Position, marker)) return false;
+            bool usedRoomMap = false;
+            if (inside && !InWorkRoom(world, site, n.Position, marker, out usedRoomMap)) return false;
 
-            _arrivals.Remember(arrival, marker);
+            // The room map can change without a navmesh revision, including when the room first loads (#4605).
+            if (!usedRoomMap) _arrivals.Remember(arrival, marker);
             return true;
         }
 
@@ -1647,7 +1641,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
         else if (TryOwnSpot(world, slot, site, m, out var spot, out bool registered, claim: true))
         {
-            if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtWork(world, slot, in n, cold, site, m, in spot))
+            if (!SetsOutFirst(world, slot, cold, n.Position, site, m, autoHaul) && !AtWork(world, slot, in n, cold, site, m, in spot))
                 WalkToSite(ref n, cold, site, spot.At);
         }
         else if (registered)
@@ -1655,7 +1649,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             End(world, slot);
             return;
         }
-        else if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtSite(world, n, site, m))
+        else if (!SetsOutFirst(world, slot, cold, n.Position, site, m, autoHaul) && !AtSite(world, n, site, m))
         {
             WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
         }
@@ -2210,8 +2204,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (!AtSiteCached(world, i, n, haul.Site, haul.Machine)) return;
 
             // The walk stops at the storage, as a hauler's does (StopWalk), so the walk back starts after the beat.
-            HaulAt(world, cold, n.Position, site, m, haul.Machine);
+            bool empty = HaulAt(world, cold, n.Position, site, m, haul.Machine);
             StopWalk(ref n, cold);
+            if (empty) FetchElsewhere(world, i, cold, n.Position, site, m);
             return;
         }
 
@@ -2911,8 +2906,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     internal static bool FarmNeedsNoWork(Machine m)
     {
-        if (m.Farm is not { } f) return false;
-        if (f.Harvested < f.Plants.Length && (f.Death >= m.Data.Farm!.DeathThreshold || f.Growth >= 1)) return false;
+        if (m.Farm is null || m.CropDue) return false;
 
         return !m.HasEmptyInputs;
     }
@@ -4394,7 +4388,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (m.Storage is not { } storage || m.Closed || item.Contents is not null && item.Section == "backpack_attach") return false;
 
-        if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type))
+        if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type) || !InventoryCommands.KeptIn(m.Data.Id, item))
         {
             world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");
             return false;

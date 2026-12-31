@@ -544,7 +544,7 @@ public sealed partial class CombatSystem : IProjectileSource
         }
         else cold.RangedCombatMode = false;
         s.RangedState = want ? (byte)RangedStates.Aiming : (byte)0;
-        s.Steady = want ? RangedFormulas.SteadyAim : 0;
+        s.Steady = want ? RangedFormulas.SteadyAim + RangedFormulas.AimRaise : 0;
         s.ClearTime = 0;
         cold.DrawnWeapon = want ? HandHold.OfCategory((int)WeaponCategory.Bow).Weapon : MeleeDrawn(fighter);
     }
@@ -604,18 +604,27 @@ public sealed partial class CombatSystem : IProjectileSource
         var prev = world.Characters.Previous;
         var x = cold.Fighter!.Crossbow!;
         var barrel = Barrel(prev[i]);
-        float h = RangedFormulas.HeightFactor(barrel.Y, prev[t].Position.Y);
+        float h = RangedFormulas.HeightFactor(prev[i].Position.Y, prev[t].Position.Y);
         var (range, _) = Flight(x, s.LoadedKind);
         bool inRange = RangedFormulas.InRange(Vector3.DistanceSquared(prev[i].Position, prev[t].Position), range, h);
         if (s.RangedState == (byte)RangedStates.Closing)
         {
-            Close(world, i, t, ref s, barrel, inRange, dt);
-            return;
+            if (Orders.Holding(cold))
+            {
+                s.ClearTime = 0;
+                s.RangedState = (byte)RangedStates.Aiming;
+                s.Steady = RangedFormulas.SteadyAim + RangedFormulas.AimRaise;
+            }
+            else
+            {
+                Close(world, i, t, ref s, barrel, inRange, dt);
+                return;
+            }
         }
 
         if (!inRange)
         {
-            StartClosing(ref s);
+            if (!Orders.Holding(cold)) StartClosing(ref s);
             return;
         }
 
@@ -656,9 +665,10 @@ public sealed partial class CombatSystem : IProjectileSource
         s.Loaded = x.NumShots;
         s.LoadedKind = LoadedKind(cold, x);
         cold.CrossbowShots = s.Loaded;
-        s.Steady = RangedFormulas.SteadyAim;
+        s.Steady = RangedFormulas.SteadyAim + RangedFormulas.AimRaise;
         s.RangedState = (byte)RangedStates.Aiming;
-        if (!x.InfiniteAmmo) effects.Emit(i, i, ReloadEffect);
+        // RangedController::updateReload (0x140437da8, Verified): only player-faction shooters spend carried bolts.
+        if (!x.InfiniteAmmo && cold.IsPlayer) effects.Emit(i, i, ReloadEffect);
     }
 
     /// <summary>
@@ -688,7 +698,7 @@ public sealed partial class CombatSystem : IProjectileSource
     {
         s.RangedState = (byte)RangedStates.Closing;
         s.ClearTime = 0;
-        s.Steady = RangedFormulas.SteadyAim;
+        s.Steady = RangedFormulas.SteadyAim + RangedFormulas.AimRaise;
     }
 
     /// <summary>
@@ -768,7 +778,7 @@ public sealed partial class CombatSystem : IProjectileSource
         switch (decision)
         {
             case 0:
-                StartClosing(ref s);
+                if (!Orders.Holding(cold)) StartClosing(ref s);
                 return;
             case 2:
                 return;
@@ -842,7 +852,7 @@ public sealed partial class CombatSystem : IProjectileSource
         }
 
         speed = Filtered(world, a, CombatSpeedKind.Projectile, speed);
-        _projectiles.Add(NewBolt(table, a, ac, t, StatsEnumerated.Crossbows) with
+        _projectiles.Add(NewBolt(world, table, a, ac, t) with
         {
             Position = barrel,
             Direction = dir,
@@ -858,10 +868,10 @@ public sealed partial class CombatSystem : IProjectileSource
 
     /// <summary>
     /// A bolt of <paramref name="shooter"/> meant for <paramref name="target"/>, numbered next in firing order: who fired it and at whom, the
-    /// shooter's level in <paramref name="skill"/> (Crossbows, or Turrets for a harpoon) and its friendly-fire avoidance. Its flight, damage and
-    /// mesh are the caller's to set.
+    /// shooter's melee attack rating (<c>FUN_140884ee0</c>, <b>Verified</b>: passed to the victim's defence/dodge XP on hit) and its friendly-fire
+    /// avoidance. Its flight, damage and mesh are the caller's to set.
     /// </summary>
-    Projectile NewBolt(CharacterTable table, int shooter, CharacterCold cold, int target, StatsEnumerated skill)
+    Projectile NewBolt(World world, CharacterTable table, int shooter, CharacterCold cold, int target)
     {
         var prev = table.Previous;
 
@@ -874,7 +884,7 @@ public sealed partial class CombatSystem : IProjectileSource
             TargetGeneration = prev[target].Generation,
             ShooterFaction = cold.Faction,
             ShooterIsPlayer = cold.IsPlayer,
-            ShooterSkill = Eff(cold, skill),
+            ShooterSkill = cold.Fighter is { } bf ? AttackRating(world, shooter, cold, bf) : 0,
             Avoidance = RangedFormulas.FriendlyAvoidance(Eff(cold, StatsEnumerated.FriendlyFire)),
             Passed = -1,
             Mesh = "",
@@ -884,10 +894,10 @@ public sealed partial class CombatSystem : IProjectileSource
     /// <summary>
     /// Meitou (docs/modding.md "Shots"): a mod fires <paramref name="bolt"/> in its shooter's name, an engine choice as the original has no such
     /// shot. It is that character's bolt from then on: it flies, passes or hits friends, sticks and lands as a crossbow's does
-    /// (<see cref="ProjectileFlight.Fly"/>, <see cref="BoltHit"/>), with the shooter's Crossbows level and friendly-fire avoidance, and its target
-    /// notices the shooter (<see cref="ShotAt"/>). A <see cref="ModBolt.Turret"/> is a turret's instead: the Turrets level, a player shooter's
-    /// Assault (<see cref="TurretAssault"/>) and the harpoon's shot handler (<see cref="HarpoonAlert"/>), whose engaged-list entry the mod ends
-    /// with <see cref="ModShotOver"/>. Its sound is the mod's unless it names one of the game's (<see cref="ModBolt.ShootSound"/>). Returns the
+    /// (<see cref="ProjectileFlight.Fly"/>, <see cref="BoltHit"/>), with the shooter's melee attack rating (for victim XP) and friendly-fire
+    /// avoidance, and its target notices the shooter (<see cref="ShotAt"/>). A <see cref="ModBolt.Turret"/> is a turret's instead: a player
+    /// shooter's Assault (<see cref="TurretAssault"/>) and the harpoon's shot handler (<see cref="HarpoonAlert"/>), whose engaged-list entry the mod
+    /// ends with <see cref="ModShotOver"/>. Its sound is the mod's unless it names one of the game's (<see cref="ModBolt.ShootSound"/>). Returns the
     /// bolt's number (the projectile snapshot's and the hit's <c>Sequence</c>), -1 when nothing was fired (no such shooter or target, or one not
     /// alive, as a crossbow fires at none; no direction, no speed, a start not finite). Slots of the character table; serial phases.
     /// </summary>
@@ -899,8 +909,7 @@ public sealed partial class CombatSystem : IProjectileSource
         if (table.Cold(bolt.Shooter) is not { } cold || table.Cold(bolt.Target) is null) return -1;
         if (!table.Previous[bolt.Shooter].Alive || !table.Previous[bolt.Target].Alive || !Flies(bolt)) return -1;
 
-        var skill = bolt.Turret ? StatsEnumerated.Turrets : StatsEnumerated.Crossbows;
-        var fired = NewBolt(table, bolt.Shooter, cold, bolt.Target, skill) with
+        var fired = NewBolt(world, table, bolt.Shooter, cold, bolt.Target) with
         {
             Turret = bolt.Turret,
             Position = bolt.From,
@@ -992,7 +1001,7 @@ public sealed partial class CombatSystem : IProjectileSource
         var ctx = MakeContext(world, v, dc);
         var events = _hitEvents;
         events.Clear();
-        float toughness = dc.Stats is { } ds ? ds[StatsEnumerated.Toughness] * dc.Medical.StatMultiplier(StatsEnumerated.Toughness) : 0;
+        float toughness = dc.Stats?.ScaledToughness ?? 0;
         var armour = world.ArmourFilters.Pieces(world, CombatHitSource.Projectile, table.IdOf(v), dc.Fighter);
         var cover = new BoltCover(world.Seed, Rng.Key(table.IdOf(v)), p.Id);
         bool observe = world.WantsCombatHits;
@@ -1015,15 +1024,17 @@ public sealed partial class CombatSystem : IProjectileSource
         // From behind: the bolt flies the way the victim faces.
         d.HitBehind = p.Direction.X * StrictMathF.Sin(prev[v].Yaw) + p.Direction.Z * StrictMathF.Cos(prev[v].Yaw) > 0;
         var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, part, events, shooter);
+        if (ShackledKnockOut(world, p.Shooter, p.Id, -1, v, dc, dc.Medical, ctx)) knockout = true;
         if (knockout || death) Knockdown(world, v, dc, new Vector2(p.Direction.X, p.Direction.Z), damage.Cut + damage.Blunt + damage.Pierce, part);
 
+        float dealt = damage.Cut + damage.Blunt + damage.Pierce + damage.ExtraStun;
         BoltReaction(world, ref d, v, dc, dc.Medical, p, damage, toughness, death, now);
         if (dc.Stats is { } vs && dc.Fighter is { } vf)
         {
             _xp.Combat(vs, dc.Race, new CombatXp(XpEvent.HitTaken, vf.Unarmed, StatsEnumerated.None, p.ShooterSkill, StrengthFactor(dc, vf))
             {
                 OwnSkill = DefenceRating(world, v, dc, vf, guard: false),
-                DamageTaken = p.Damage,
+                DamageTaken = dealt,
                 Opponents = FightersAt(world, v),
             });
             if (vf.Unarmed && dc.Race is not null) DodgeXp(world, v, dc, p.ShooterSkill, dodged: false);   // stat-set kind 5 (FUN_1408c6980 event 4)
@@ -1047,7 +1058,6 @@ public sealed partial class CombatSystem : IProjectileSource
                 -1, false, intended, wasAlive, wasIncapacitated));
         }
 
-        float dealt = damage.Cut + damage.Blunt + damage.Pierce + damage.ExtraStun;
         bool newlyDown = (!wasIncapacitated && dc.Medical.Incapacitated) || (wasAlive && death);
         world.Players.BossClaims.RecordHit(world, p.ShooterFaction, table.IdOf(v), dealt, newlyDown);
         if (newlyDown && p.ShooterIsPlayer && dc.IsPlayer) world.Players.Wars.RecordCasualty(world, p.ShooterFaction, dc.Faction);
@@ -1075,11 +1085,12 @@ public sealed partial class CombatSystem : IProjectileSource
         }
         else
         {
-            // Only a heavy bolt staggers (engine choice: the original's reaction to a bolt was not traced), unless a reaction filter says otherwise.
+            // takeBoltHit (0x140439ecf..0x140439ee4, Verified) calls full Character::_startStumble, applying light staggers on sub-threshold hits too.
             float stagger = damage.Cut + damage.Blunt + damage.Pierce + damage.ExtraStun;
             float threshold = DamageFormulas.StumbleThreshold(toughness, _combat);
             var kind = ReactionOf(world, new BlowReactionAsk(world.Tick, CombatHitSource.Projectile, new CharacterId(p.Shooter, p.ShooterGeneration),
-                world.Characters.IdOf(v), p.Id, -1, damage, stagger, threshold, stagger > threshold ? BlowReactionKind.Heavy : BlowReactionKind.None));
+                world.Characters.IdOf(v), p.Id, -1, damage, stagger, threshold,
+                stagger > threshold ? BlowReactionKind.Heavy : BlowReactionKind.Light));
             if (kind != BlowReactionKind.None)
                 Stagger(world, ref d, v, dc, kind == BlowReactionKind.Heavy, now, (ulong)(uint)p.Id ^ 0x424F4C54UL, bolt: true);
         }

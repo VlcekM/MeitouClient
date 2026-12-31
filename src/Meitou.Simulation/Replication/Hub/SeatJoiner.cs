@@ -68,7 +68,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             {
                 if (Seat(world, client, seat, clients, epoch, sendRate)) anySeated = true;
             }
-            else if (!WaitForRecovery(world.Players, client, clients)) AskJoin(world, client);
+            else if (!WaitForRecovery(world.Players, client, clients)) AskJoin(world, client, clients);
         }
 
         if (anySeated) chatChannels.BroadcastRosters(clients);
@@ -276,11 +276,12 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     }
 
     /// <summary>
-    /// Enqueues the host's join for the player, once; the seat shows up in a later pump. A clan founded for it is named after the player
-    /// (<see cref="Factions.ClanMembership.DefaultName"/>); its id is a free one, never the player's identity (which every player would see). The
-    /// host's connection on a world loaded from a save names the player faction instead, so the host plays the save's own party.
+    /// Enqueues the host's join for the player, once, under a name no other player goes by (<see cref="FreeName"/>); the seat shows up in a later
+    /// pump. A clan founded for it is named after the player (<see cref="Factions.ClanMembership.DefaultName"/>); its id is a free one, never the
+    /// player's identity (which every player would see). The host's connection on a world loaded from a save names the player faction instead, so the
+    /// host plays the save's own party.
     /// </summary>
-    void AskJoin(World world, HubClient client)
+    void AskJoin(World world, HubClient client, IReadOnlyList<HubClient> clients)
     {
         if (client.JoinRequested) return;
 
@@ -293,7 +294,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         string name = client.PlayerName!;
         string clanName = Factions.ClanMembership.DefaultName(name.Length > MaxClanName ? name[..MaxClanName] : name);
         string? clanId = client.IsHost && world.Start.FromSave ? PlayerFactionId(world) : null;
-        world.Commands.Enqueue(new SeatJoinCommand(clanId, clanName) { PlayerId = id, PlayerName = name, Tick = world.Tick });
+        client.PlayerName = FreeName(client, clients);
+        world.Commands.Enqueue(new SeatJoinCommand(clanId, clanName) { PlayerId = id, PlayerName = client.PlayerName, Tick = world.Tick });
     }
 
     /// <summary>
@@ -303,8 +305,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
 
     /// <summary>
     /// Gives <paramref name="client"/> <paramref name="seat"/>: any other connection holding it is closed, the seat takes the name the player joined
-    /// with now, the players are told it joined unless it took the seat over or was told before a load (<see cref="SeatAnnouncer"/>), the client is
-    /// welcomed and its view starts at its characters. Returns true when a roster broadcast is needed.
+    /// with now (<see cref="FreeName"/>), the players are told it joined unless it took the seat over or was told before a load
+    /// (<see cref="SeatAnnouncer"/>), the client is welcomed and its view starts at its characters. Returns true when a roster broadcast is needed.
     /// </summary>
     bool Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
     {
@@ -315,6 +317,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         }
 
         client.RecoverySince = 0;
+        client.PlayerName = FreeName(client, clients);
         seat.PlayerName = client.PlayerName;
         bool held = false;
         foreach (var other in clients.Where(c => c != client && c.Seat == seat))
@@ -349,6 +352,30 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         moderation.Remind(client);
         tickets.Refresh(client);
         return !awaitingRules;
+    }
+
+    /// <summary>
+    /// The name <paramref name="client"/> goes by in the world: its own, or, while another player seated or joining goes by it (any case),
+    /// "Name (2)", "Name (3)" and so on. The same player's older connection does not count. Whispers, channel invites, ignores and the server's console
+    /// find a player by the name shown, so two of one name could not be reached (engine choice, #4672). The player keeps it while connected.
+    /// </summary>
+    static string FreeName(HubClient client, IReadOnlyList<HubClient> clients)
+    {
+        string name = client.PlayerName!;
+        var taken = clients
+            .Where(c => c != client && c.MemberId != client.MemberId && c.PlayerName is not null && Counted(c))
+            .Select(c => c.PlayerName!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string free = name;
+        for (int n = 2; taken.Contains(free); n++)
+        {
+            string suffix = $" ({n})";
+            string start = name;
+            while (!HubProtocol.IsPlayerId(start + suffix)) start = start[..^1];
+            free = start + suffix;
+        }
+
+        return free;
     }
 
     /// <summary>

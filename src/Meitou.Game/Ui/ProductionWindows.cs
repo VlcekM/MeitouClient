@@ -1093,11 +1093,6 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// Miles per hour per world unit per second (the original's 0.22369362: a unit is a metre).
-    /// </summary>
-    internal const float MphPerUnit = 0.22369362f;
-
-    /// <summary>
     /// More of the exe's static colour tags (with MainTag and TitleTag): tooltip texts carry them as text, so they are the tags, not the palette's
     /// colours.
     /// </summary>
@@ -1341,7 +1336,7 @@ sealed class ProductionWindows(PlayerInterface player)
         {
             if (status == "Normal") (status, bad) = TurretStatus(m, gun);
         }
-        else if (m.Power is { } pw) AddPowerLines(m, pw, stats, ref status, ref bad);
+        else if (m.Power is { } pw) AddPowerLines(m, pw, stats, ref status, ref bad, player.SpeedUnit);
 
         // getGUIPower section 6 on the player's machine with a power figure: a consumer's Battery toggle, then Power (FUN_140307bf0).
         if (own && m.Power is { } toggled) AddPowerToggles(m, toggled, stats);
@@ -1420,7 +1415,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// A powered machine's status word (a generator's or battery's) and its power line: the wind speed or a consumer's granted power.
     /// </summary>
-    static void AddPowerLines(MachineSnapshot m, PowerView pw, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad)
+    static void AddPowerLines(MachineSnapshot m, PowerView pw, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad, SpeedUnit unit)
     {
         if (m.Wind is not null || pw.Kind is PowerKind.Generator or PowerKind.Battery)
         {
@@ -1436,7 +1431,7 @@ sealed class ProductionWindows(PlayerInterface player)
         // (BuildingSelection.AddPowerRows).
         if (m.Wind is { } wind)
         {
-            stats.Add(new("Wind Speed", Loc.Tr("{1,num=fix,p=1} mph", wind.Speed * MphPerUnit), PlayerInterface.MainColour,
+            stats.Add(new("Wind Speed", WindUnits.Building(wind.Speed, unit), PlayerInterface.MainColour,
                 Tooltip: "The current wind speed"));
         }
         else if (pw.Kind == PowerKind.Consumer && pw.Demand > 0)

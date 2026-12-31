@@ -242,6 +242,53 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     border:1px solid #4b433b;border-radius:4px;background:#12110f;color:var(--ink)}
 #ticketReplyActions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #ticketError{color:#ff9883;font-size:13px}
+#hub{display:grid;gap:10px}
+#hub h3{font-weight:600;font-size:13px;line-height:1.5;letter-spacing:1px;text-transform:uppercase;color:#cfc4ae;margin:0 0 10px}
+#hubSummary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px;margin:0}
+#hubSummary dt{font-size:13px;color:var(--muted)}
+#hubSummary dd{margin:0;font-size:17px;color:#f3f1ee;font-variant-numeric:tabular-nums}
+#hubSummary .ok dd{color:var(--olive)}
+#hubSummary .shift dd{color:var(--brass)}
+#hubSummary .warn dd{color:#ff9883}
+.hubBadges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hubPill{font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;padding:2px 7px;border-radius:3px;border:1px solid var(--rim);color:var(--brass)}
+.hubPill.done{color:var(--olive);border-color:#a8b77455}
+.hubPill.warn{color:#ffab94;border-color:#ed887355}
+.hubPill.muted{color:var(--muted)}
+#hubStepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.hubStep{padding:9px 10px;border-radius:4px;border:1px solid #3a342e;background:#12100e;text-align:center;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
+.hubStep small{display:block;font-weight:400;text-transform:none;letter-spacing:0;margin-top:2px;font-size:11px}
+.hubStep.done{background:#182419;border-color:#a8b77466;color:var(--olive)}
+.hubStep.active{background:#2a2218;border-color:#baa87f88;color:var(--ink)}
+.hubStep.active small{color:var(--brass)}
+#hubNotice{display:block;margin-top:10px}
+#hubBillList{display:grid;gap:8px}
+.hubCost{padding:10px 12px;border:1px solid #34302b;border-radius:4px;background:#12100e}
+.hubCost.done{background:#141d15;border-color:#a8b77455}
+.hubCostHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:7px;font-variant-numeric:tabular-nums}
+.hubCostHead strong{color:var(--ink);font-weight:600}
+.hubCost.done .hubCostHead strong,.hubCost.done .hubCostHead span{color:var(--olive)}
+.hubBar{height:8px;border-radius:4px;background:#26211d;overflow:hidden}
+.hubBar b{display:block;height:100%;border-radius:4px;background:var(--brass)}
+.hubCost.done .hubBar b{background:var(--olive)}
+.hubScroll{overflow:auto;max-height:360px;scrollbar-color:#51483e transparent;scrollbar-width:thin}
+#hub table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#hub th{text-align:left;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid #493e32;white-space:nowrap}
+#hub td{padding:6px 8px;border-bottom:1px solid #2b2621;white-space:nowrap}
+#hub td.num,#hub th.num{text-align:right}
+#hub tr.done td:first-child{color:var(--olive)}
+#hub tr.active td:first-child{color:var(--ink);font-weight:600}
+#hubBoard{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:12px;align-items:start}
+#hubBoardRes{display:grid;gap:5px;max-height:360px;overflow:auto;scrollbar-color:#51483e transparent;scrollbar-width:thin}
+#hubBoardRes button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:#12100e;border:1px solid #34302b;border-radius:4px;padding:8px 10px;color:#d9ceb8;font-weight:400;font-variant-numeric:tabular-nums}
+#hubBoardRes button:hover{background:#211b18;color:var(--ink)}
+#hubBoardRes button[aria-current=true]{background:#332a23;border-color:#baa87f88;color:var(--ink);font-weight:600}
+#hubBoardRes button small{color:var(--brass);white-space:nowrap}
+#hubBoardRes button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hubBoardHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#hubBoardHead strong{color:var(--ink)}
+#hubBoardHead small{font-variant-numeric:tabular-nums;color:var(--brass)}
+@media(max-width:980px){#hubBoard{grid-template-columns:minmax(0,1fr)}#hubStepper{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
 @media(max-width:1200px){#load .charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:980px){
     #liveStats,.grid,#operations{grid-template-columns:minmax(0,1fr)}
@@ -316,6 +363,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <nav id="tabs" aria-label="Server" role="tablist">
         <button role="tab" id="tab-overview" aria-controls="overview" data-tr>Overview</button>
         <button role="tab" id="tab-economy" aria-controls="economy" data-tr>Economy</button>
+        <button role="tab" id="tab-hub" aria-controls="hub" hidden data-tr>Hub</button>
         <button role="tab" id="tab-world" aria-controls="world" data-tr>Map</button>
         <button role="tab" id="tab-chat" aria-controls="messages" data-tr>Chat<span id="unread"></span></button>
         <button role="tab" id="tab-players" aria-controls="roster" data-tr>Players</button>
@@ -442,6 +490,38 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <h3 data-tr>Unusual wealth growth alerts</h3>
     <small id="econAlertNote" class="note" style="margin-top:0;margin-bottom:8px"></small>
     <div class="econScroll" id="econAlerts"></div>
+</section>
+</div>
+<div id="hub" role="tabpanel" aria-labelledby="tab-hub" hidden>
+<section id="hubSummary">
+    <div class="sectionHead">
+        <h2 data-tr>The Hub</h2>
+        <div class="hubBadges" id="hubBadges"></div>
+    </div>
+    <dl id="hubKpis"><small data-tr>Loading Hub progress…</small></dl>
+    <div id="hubStepper"></div>
+    <small id="hubNotice" role="status"></small>
+</section>
+<section id="hubBill">
+    <div class="sectionHead">
+        <h3 data-tr>Current bill</h3>
+        <small id="hubBillSummary"></small>
+    </div>
+    <div id="hubBillList"></div>
+</section>
+<section>
+    <h3 data-tr>Milestones</h3>
+    <div class="hubScroll" id="hubMilestones"></div>
+</section>
+<section>
+    <h3 data-tr>Contributor leaderboard</h3>
+    <div id="hubBoard">
+        <div id="hubBoardRes"></div>
+        <div>
+            <div id="hubBoardHead"></div>
+            <div class="hubScroll" id="hubBoardTable"></div>
+        </div>
+    </div>
 </section>
 </div>
 <div class="grid" id="world" role="tabpanel" aria-labelledby="tab-world" hidden>
@@ -1017,9 +1097,13 @@ for (const button of document.querySelectorAll("#terminal nav button")) {
 }
 
 
-// The titles and commands of the moderation dialog: a kick asks nothing more, a ban its length and a reason, a warning its reason (required).
+// The titles and commands of the moderation dialog: a kick asks nothing more, a mute its length, a ban its length and a reason, a warning its reason (required).
 const moderations = {
     kick: {title: name => tr("Kick {1} for 10 minutes?", name), command: player => "kick " + player.identity},
+    mute: {
+        title: name => tr("Mute {1}?", name),
+        command: player => "mute " + player.identity + " " + find("#minutes").value
+    },
     ban: {
         title: name => tr("Ban {1}?", name),
         command: player => "ban " + player.identity + " " + find("#minutes").value + " " + find("#reason").value
@@ -1032,8 +1116,8 @@ function moderate(player, kind) {
     const moderation = moderations[kind];
     form.reset();
     find("#title").textContent = moderation.title(player.name);
-    find("#duration").hidden = kind !== "ban";
-    find("#reason").hidden = kind === "kick";
+    find("#duration").hidden = kind !== "ban" && kind !== "mute";
+    find("#reason").hidden = kind === "kick" || kind === "mute";
     find("#reason").required = kind === "warn";
     form.onsubmit = event => {
         event.preventDefault();
@@ -1077,7 +1161,7 @@ function playerRow(player) {
         article.append(action(adminLabel, () => run((player.admin ? "revokeadmin " : "grantadmin ") + player.identity)));
     }
     const mute = player.muted ? tr("Unmute") : tr("Mute");
-    article.append(action(mute, () => run((player.muted ? "unmute " : "mute ") + player.identity)));
+    article.append(action(mute, () => player.muted ? run("unmute " + player.identity) : moderate(player, "mute")));
     if (player.connected) article.append(action(tr("Kick"), () => moderate(player, "kick")));
     article.append(action(tr("Warn"), () => moderate(player, "warn")));
     const ban = action(tr("Ban"), () => moderate(player, "ban"));
@@ -1929,16 +2013,257 @@ find("#ticketStatus").onchange = () => {
 };
 find("#findTicket").oninput = renderTickets;
 
+let hubData = null, hubVersion = "", hubEnabled = false, hubSelectedResource = "", hubRenderedKey = "";
+let hubRequestedFromHash = location.hash === "#view=hub";
+const hubTab = find("#tab-hub");
+
+function hubResourceName(item) {
+    return item.id === "cats" ? tr("Cats") : item.name || item.id;
+}
+
+function hubStatusInfo(data) {
+    if (!data) return {label: tr("Loading…"), cls: "muted", note: ""};
+    if (data.status === "disabled") return {label: tr("Disabled"), cls: "muted", note: tr("Hub restoration is not enabled on this server.")};
+    if (data.status === "loading") return {label: tr("Loading…"), cls: "muted", note: tr("Loading world…")};
+    if (data.status === "not_clans") return {label: tr("Unavailable"), cls: "warn", note: tr("Hub restoration requires Clans mode.")};
+    if (data.status === "unavailable") return {label: tr("Unavailable"), cls: "warn", note: tr("The Hub site is overridden by a mod or unavailable.")};
+    if (data.paused) return {label: tr("Paused"), cls: "warn", note: ""};
+    if (data.tier >= data.maxTier) return {label: tr("Completed"), cls: "done", note: ""};
+    if (data.due > 0) return {label: tr("Under construction"), cls: "", note: tr("Construction ends {1}", new Date(data.due * 1000).toLocaleString(locale))};
+    return {label: tr("Funding"), cls: "", note: ""};
+}
+
+function hubPill(label, cls = "") {
+    const pill = element("span", label);
+    pill.className = cls ? "hubPill " + cls : "hubPill";
+    return pill;
+}
+
+function updateHub(data) {
+    hubData = data;
+    hubVersion = String(data.version);
+    hubEnabled = Boolean(data.enabled);
+    hubTab.hidden = !hubEnabled;
+    if (hubRequestedFromHash) {
+        hubRequestedFromHash = false;
+        if (hubEnabled) {
+            openTab(hubTab, false);
+            return;
+        }
+    }
+    if (!hubEnabled && active("hub")) {
+        openTab(find("#tab-overview"), false);
+        return;
+    }
+    renderHub();
+}
+
+function renderHub() {
+    if (!active("hub")) return;
+
+    const data = hubData;
+    const status = hubStatusInfo(data);
+    const badges = [];
+    badges.push(hubPill(status.label, status.cls));
+    if (data?.adminHubTier) badges.push(hubPill(tr("F10 tier control enabled"), "muted"));
+    find("#hubBadges").replaceChildren(...badges);
+
+    const notice = find("#hubNotice");
+    notice.textContent = status.note;
+    notice.hidden = !status.note;
+
+    if (!data || !data.active) {
+        const empty = status.note || tr("Loading Hub progress…");
+        find("#hubKpis").replaceChildren(element("small", empty));
+        find("#hubStepper").replaceChildren();
+        find("#hubBillSummary").textContent = "";
+        find("#hubBillList").replaceChildren(element("small", empty));
+        find("#hubMilestones").replaceChildren();
+        find("#hubBoardRes").replaceChildren();
+        find("#hubBoardHead").replaceChildren();
+        find("#hubBoardTable").replaceChildren();
+        hubRenderedKey = "";
+        return;
+    }
+
+    const countdown = data.due > 0
+        ? lasted(Math.max(0, data.due - Math.floor(Date.now() / 1000)))
+        : data.tier >= data.maxTier ? tr("Completed") : tr("Funding");
+    const bonus = data.tier > 0 ? tr("+{1} Cats", num(data.tier * 10000)) : tr("None");
+    find("#hubKpis").replaceChildren(
+        econTile(tr("Tier"), num(data.tier) + " / " + num(data.maxTier), data.tier >= data.maxTier ? "ok" : "shift"),
+        econTile(tr("Status"), countdown, data.due > 0 ? "shift" : data.tier >= data.maxTier ? "ok" : ""),
+        econTile(tr("Contributing clans"), num(data.contributors)),
+        econTile(tr("Restored ruins"), num(data.restoredHomes)),
+        econTile(tr("Built plots"), num(data.builtPlots)),
+        econTile(tr("Vendor bonus"), bonus),
+    );
+
+    const key = [data.version, hubSelectedResource].join("|");
+    if (key === hubRenderedKey) return;
+    hubRenderedKey = key;
+
+    const steps = data.milestones.map(m => {
+        const box = document.createElement("div");
+        const state = m.completed ? "done" : m.building || (data.due === 0 && m.tier === data.tier + 1) ? "active" : "";
+        box.className = state ? "hubStep " + state : "hubStep";
+        const sub = m.completed ? tr("Completed")
+            : m.building ? tr("Building")
+            : data.due === 0 && m.tier === data.tier + 1 ? tr("Funding")
+            : tr("Locked");
+        box.append(tr("Tier {1}", num(m.tier)), element("small", sub));
+        return box;
+    });
+    find("#hubStepper").replaceChildren(...steps);
+
+    renderHubBill(data);
+    renderHubMilestones(data);
+    renderHubBoard(data);
+    hubRenderedKey = [data.version, hubSelectedResource].join("|");
+}
+
+function renderHubBill(data) {
+    const summary = find("#hubBillSummary");
+    const list = find("#hubBillList");
+    if (data.tier >= data.maxTier) {
+        summary.textContent = tr("Completed");
+        list.replaceChildren(element("small", tr("All five tiers completed.")));
+        return;
+    }
+    if (!data.costs.length) {
+        summary.textContent = "";
+        list.replaceChildren(element("small", tr("No active bill.")));
+        return;
+    }
+
+    const funded = data.costs.filter(c => c.paid >= c.target).length;
+    summary.textContent = tr("{1} / {2} funded", num(funded), num(data.costs.length));
+    const cards = data.costs.map(cost => {
+        const done = cost.paid >= cost.target;
+        const pct = cost.target > 0 ? Math.min(100, cost.paid * 100 / cost.target) : 100;
+        const card = document.createElement("div");
+        card.className = done ? "hubCost done" : "hubCost";
+
+        const head = document.createElement("div");
+        head.className = "hubCostHead";
+        const right = num(cost.paid) + " / " + num(cost.target) + (done ? "  ✓" : "  (" + num(Math.floor(pct)) + "%)");
+        head.append(element("strong", hubResourceName(cost)), element("span", right));
+
+        const bar = document.createElement("div");
+        bar.className = "hubBar";
+        const fill = document.createElement("b");
+        fill.style.width = pct.toFixed(1) + "%";
+        bar.append(fill);
+
+        card.append(head, bar);
+        return card;
+    });
+    list.replaceChildren(...cards);
+}
+
+function renderHubMilestones(data) {
+    const host = find("#hubMilestones");
+    const table = document.createElement("table");
+    const thead = document.createElement("thead");
+    const hrow = document.createElement("tr");
+    for (const [label, isNum] of [
+        [tr("Tier"), false], [tr("State"), false], [tr("Guards"), true], [tr("Walkers"), true],
+        [tr("Homes"), true], [tr("Merchants"), true], [tr("Vendor bonus"), true],
+    ]) {
+        const th = element("th", label);
+        if (isNum) th.className = "num";
+        hrow.append(th);
+    }
+    thead.append(hrow);
+
+    const tbody = document.createElement("tbody");
+    for (const m of data.milestones) {
+        const isCurrent = data.due === 0 && m.tier === data.tier + 1;
+        const trNode = document.createElement("tr");
+        if (m.completed) trNode.className = "done";
+        else if (m.building || isCurrent) trNode.className = "active";
+
+        const stateText = m.completed ? tr("Completed")
+            : m.building ? tr("Building")
+            : isCurrent ? tr("Funding")
+            : tr("Locked");
+        const cells = [
+            [tr("Tier {1}", num(m.tier)), ""],
+            [stateText, ""],
+            [num(m.guards), "num"],
+            [num(m.walkers), "num"],
+            [num(m.homes), "num"],
+            [num(m.merchants), "num"],
+            [tr("+{1} Cats", num(m.vendorBonus)), "num"],
+        ];
+        for (const [text, cls] of cells) {
+            const td = element("td", text);
+            if (cls) td.className = cls;
+            trNode.append(td);
+        }
+        tbody.append(trNode);
+    }
+    table.append(thead, tbody);
+    host.replaceChildren(table);
+}
+
+function renderHubBoard(data) {
+    const resList = find("#hubBoardRes");
+    const head = find("#hubBoardHead");
+    const tableHost = find("#hubBoardTable");
+    const boards = data.leaderboard || [];
+    if (!boards.length) {
+        resList.replaceChildren();
+        head.replaceChildren();
+        tableHost.replaceChildren(element("small", tr("No contributions recorded yet.")));
+        return;
+    }
+
+    const activeBoard = boards.find(b => b.id === hubSelectedResource) || boards[0];
+    hubSelectedResource = activeBoard.id;
+
+    const buttons = boards.map(board => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-current", board.id === activeBoard.id ? "true" : "false");
+        button.append(element("span", hubResourceName(board)), element("small", board.total > 0 ? num(board.total) : tr("None")));
+        button.onclick = () => {
+            hubSelectedResource = board.id;
+            renderHub();
+        };
+        return button;
+    });
+    resList.replaceChildren(...buttons);
+
+    head.replaceChildren(
+        element("strong", hubResourceName(activeBoard)),
+        element("small", tr("Total") + ": " + num(activeBoard.total)),
+    );
+
+    const rows = activeBoard.ranks.map((r, i) => {
+        const share = activeBoard.total > 0 ? econPct(r.amount / activeBoard.total) : tr("N/A");
+        return [
+            {text: num(i + 1), cls: "num muted"},
+            {text: r.clan},
+            {text: num(r.amount), cls: "num"},
+            {text: share, cls: "num"},
+        ];
+    });
+    econTable(tableHost, [["#", true], [tr("Clan"), false], [tr("Total"), true], [tr("Share"), true]], rows,
+        tr("No contributors for this resource yet."));
+}
+
 async function refresh() {
     const online = find("#online");
     try {
         const tasks = [
             rcon("players --json"),
             request("/api/chat" + (newest ? "?latest=" + newest : "")),
-            request("/api/tickets" + (ticketVersion !== "" ? "?version=" + ticketVersion : ""))
+            request("/api/tickets" + (ticketVersion !== "" ? "?version=" + ticketVersion : "")),
+            request("/api/hub" + (hubVersion !== "" ? "?version=" + hubVersion : ""))
         ];
         if (active("roster")) tasks.push(rcon("bans --json"), rcon("warnings --json"));
-        const [players, chat, tickets, bans, warned] = await Promise.all(tasks);
+        const [players, chat, tickets, hubText, bans, warned] = await Promise.all(tasks);
         roster = JSON.parse(players);
         online.textContent = tr("{1} online", num(roster.filter(p => p.connected).length));
         online.dataset.state = "connected";
@@ -1948,6 +2273,8 @@ async function refresh() {
         }
         showPlayers();
         if (tickets) updateTickets(JSON.parse(tickets));
+        if (hubText) updateHub(JSON.parse(hubText));
+        else if (active("hub") && hubData?.due > 0) renderHub();
         if (chat && (newest || !snapshot || chat !== "[]")) transcript(JSON.parse(chat));
     } catch {
         online.textContent = tr("Disconnected · retrying");
@@ -3084,6 +3411,7 @@ function openTab(tab, push = true) {
     tip.style.display = "none";
     showPlayers();
     if (active("inbox")) renderTickets();
+    if (active("hub")) renderHub();
     if (active("messages") && following) follow();
     if (active("overview")) drawLoad();
     if (active("economy")) loadEconomy();
@@ -3097,17 +3425,25 @@ function tabAddress(tab) {
 }
 
 function restoreTab() {
-    openTab(tabs.find(tab => tabAddress(tab) === location.hash) || tabs[0], false);
+    const target = tabs.find(tab => tabAddress(tab) === location.hash && !tab.hidden);
+    if (!target && location.hash === "#view=hub" && !hubData) {
+        hubRequestedFromHash = true;
+        openTab(tabs[0], false);
+        return;
+    }
+    openTab(target || tabs[0], false);
 }
 
-tabs.forEach((tab, index) => {
+tabs.forEach(tab => {
     tab.onclick = () => openTab(tab);
     tab.onkeydown = event => {
-        const keys = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1};
+        const visible = tabs.filter(item => !item.hidden);
+        const index = visible.indexOf(tab);
+        const keys = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: visible.length - 1};
         if (!Object.hasOwn(keys, event.key)) return;
 
         event.preventDefault();
-        const next = tabs[(keys[event.key] + tabs.length) % tabs.length];
+        const next = visible[(keys[event.key] + visible.length) % visible.length];
         openTab(next);
         next.focus({preventScroll: true});
     };

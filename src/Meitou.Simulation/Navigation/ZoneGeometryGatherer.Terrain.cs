@@ -14,6 +14,11 @@ internal sealed partial class ZoneGeometryGatherer
     #region Terrain
 
     /// <summary>
+    /// The least y of the normal of a walkable terrain triangle.
+    /// </summary>
+    static readonly float TerrainWalkableNormalY = StrictMathF.Cos(TerrainSlopeDegrees * MathF.PI / 180);
+
+    /// <summary>
     /// The zone's heightmap samples at full resolution, one sample past each edge.
     /// </summary>
     public HeightWindow ZoneHeights(ZoneCoordinate zone)
@@ -24,9 +29,11 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// Adds the terrain over the zone and its margin on every second heightmap sample, each quad cut along the same diagonal as the original's; under
-    /// the water the vertices stand on the water surface and the triangles take the water areas by depth. <see cref="NavTerrainTriangles"/> reads
-    /// heights off the same triangles (it builds no geometry, so the cut and the water rule are written there too).
+    /// Adds the terrain over the zone and its margin on every second heightmap sample, each quad cut along the same diagonal as the original's, and
+    /// the flat water over it: a triangle the water level crosses is cut along it, its dry part walkable by the slope of the real ground, as the
+    /// original's generator lays a flat sheet of water over the terrain's own heights (docs/game/pathfinding.md, "Terrain").
+    /// <see cref="NavTerrainTriangles"/> reads heights off the same triangles (it builds no geometry, so the cut and the water rule are written
+    /// there too).
     /// </summary>
     void AddTerrain(ZoneGeometry g)
     {
@@ -39,65 +46,102 @@ internal sealed partial class ZoneGeometryGatherer
         int cols = (c1 - c0 + step - 1) / step + 1;
         int rows = (r1 - r0 + step - 1) / step + 1;
         var win = _map.ReadWindow(c0, r0, cols, rows, step);
-        float water = WorldWater.Height;
-        var index = new int[cols * rows];
-        var depth = new float[cols * rows]; // under the water level; 0 or less: dry
+
+        var ground = new Vector3[cols * rows];
         for (int j = 0; j < rows; j++)
-        {
             for (int i = 0; i < cols; i++)
-            {
-                var p = win.Position(i, j);
-                depth[j * cols + i] = water - p.Y;
-                if (p.Y < water)
-                    p.Y = water; // the water surface replaces the ground under it
+                ground[j * cols + i] = win.Position(i, j);
 
-                index[j * cols + i] = g.AddVertex(p);
-            }
-        }
-
-        float cosTerrain = StrictMathF.Cos(TerrainSlopeDegrees * MathF.PI / 180);
-        var v = g.Vertices;
         for (int j = 0; j < rows - 1; j++)
         {
             for (int i = 0; i < cols - 1; i++)
             {
-                int a = j * cols + i;
-                int b = a + 1;
-                int c = a + cols;
-                int d = c + 1;
+                var a = ground[j * cols + i];
+                var b = ground[j * cols + i + 1];
+                var c = ground[(j + 1) * cols + i];
+                var d = ground[(j + 1) * cols + i + 1];
 
                 // Cut from the cell's (i, j) corner to (i + 1, j + 1): the original's outlines follow this diagonal
                 // (docs/game/pathfinding.md, "Terrain").
-                Tri(a, c, d);
-                Tri(a, d, b);
+                AddTerrainTriangle(g, a, c, d);
+                AddTerrainTriangle(g, a, d, b);
             }
         }
+    }
 
-        void Tri(int p, int q, int r)
+    /// <summary>
+    /// Adds one triangle of the ground (<paramref name="p"/>, <paramref name="q"/>, <paramref name="r"/>, at their real heights): ground where it is
+    /// dry, the water's surface where it lies under it, both parts where the water level crosses it.
+    /// </summary>
+    static void AddTerrainTriangle(ZoneGeometry g, Vector3 p, Vector3 q, Vector3 r)
+    {
+        const float water = WorldWater.Height;
+        if (p.Y <= water && q.Y <= water && r.Y <= water)
         {
-            int n = (depth[p] >= 0 ? 1 : 0) + (depth[q] >= 0 ? 1 : 0) + (depth[r] >= 0 ? 1 : 0);
-            byte area;
-
             // Banded by its shallowest corner (engine choice: a triangle across a band edge costs the cheaper band).
-            if (n >= 2)
-            {
-                area = NavArea.OfWetState(Speed.WetStateOfDepth(MathF.Min(depth[p], MathF.Min(depth[q], depth[r]))));
-                g.Stats.WaterTriangles++;
-            }
-            else
-            {
-                int ia = index[p] * 3;
-                int ib = index[q] * 3;
-                int ic = index[r] * 3;
-                var e0 = new Vector3(v[ib] - v[ia], v[ib + 1] - v[ia + 1], v[ib + 2] - v[ia + 2]);
-                var e1 = new Vector3(v[ic] - v[ia], v[ic + 1] - v[ia + 1], v[ic + 2] - v[ia + 2]);
-                var normal = Vector3.Normalize(Vector3.Cross(e0, e1));
-                area = normal.Y >= cosTerrain ? NavArea.Ground : NavArea.Null;
-                g.Stats.TerrainTriangles++;
-            }
-
-            g.AddTriangle(index[p], index[q], index[r], area);
+            float depth = water - MathF.Max(p.Y, MathF.Max(q.Y, r.Y));
+            AddWater(g, p, q, r, NavArea.OfWetState(Speed.WetStateOfDepth(depth)));
+            return;
         }
+
+        var normal = Vector3.Normalize(Vector3.Cross(q - p, r - p));
+        byte area = normal.Y >= TerrainWalkableNormalY ? NavArea.Ground : NavArea.Null;
+        if (p.Y >= water && q.Y >= water && r.Y >= water)
+        {
+            AddDry(g, p, q, r, area);
+            return;
+        }
+
+        // Turned so that p is the corner alone on its side of the water level, the order kept.
+        if (p.Y >= water == r.Y >= water)
+            (p, q, r) = (q, r, p);
+        else if (p.Y >= water == q.Y >= water)
+            (p, q, r) = (r, p, q);
+
+        var pq = AtWaterLevel(p, q);
+        var pr = AtWaterLevel(p, r);
+        if (p.Y >= water)
+        {
+            AddDry(g, p, pq, pr, area);
+            AddWater(g, pq, q, r, NavArea.Water);
+            AddWater(g, pq, r, pr, NavArea.Water);
+        }
+        else
+        {
+            AddWater(g, p, pq, pr, NavArea.Water);
+            AddDry(g, pq, q, r, area);
+            AddDry(g, pq, r, pr, area);
+        }
+    }
+
+    /// <summary>
+    /// The point at the water level on the edge between a corner above it and one below; the same from either end, so two triangles meet there.
+    /// </summary>
+    static Vector3 AtWaterLevel(Vector3 a, Vector3 b)
+    {
+        if (a.Y > b.Y) (a, b) = (b, a);
+
+        var at = Vector3.Lerp(a, b, (WorldWater.Height - a.Y) / (b.Y - a.Y));
+        return at with { Y = WorldWater.Height };
+    }
+
+    /// <summary>
+    /// Adds a triangle of dry terrain.
+    /// </summary>
+    static void AddDry(ZoneGeometry g, Vector3 a, Vector3 b, Vector3 c, byte area)
+    {
+        g.AddTriangle(g.AddVertex(a), g.AddVertex(b), g.AddVertex(c), area);
+        g.Stats.TerrainTriangles++;
+    }
+
+    /// <summary>
+    /// Adds a triangle of the water's surface over the ground's corners.
+    /// </summary>
+    static void AddWater(ZoneGeometry g, Vector3 a, Vector3 b, Vector3 c, byte area)
+    {
+        const float water = WorldWater.Height;
+        g.AddTriangle(g.AddVertex(a with { Y = water }), g.AddVertex(b with { Y = water }), g.AddVertex(c with { Y = water }), area);
+        g.Stats.WaterTriangles++;
     }
 
     #endregion

@@ -21,6 +21,7 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
         ModScreen.CharacterEditor => OpenEditor(target),
         ModScreen.Overview => OpenOverview(target.Tab),
         ModScreen.Build => OpenBuild(),
+        ModScreen.Tutorials => !player.FaithfulScreens.HasModal && player.TutorialWindow.OpenTutorialsWindow(target.Tab),
         _ => false,
     };
 
@@ -63,6 +64,7 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
         ModScreen.CharacterEditor => player.CharacterEditor.EditorOpen,
         ModScreen.Overview => player.FaithfulScreens.IsOpen("overview"),
         ModScreen.Build => player.Build.Active && player.FaithfulScreens.IsOpen("build"),
+        ModScreen.Tutorials => player.FaithfulScreens.IsOpen("tutorials"),
         _ => false,
     };
 
@@ -72,6 +74,7 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
         ModScreen.CharacterEditor => player.FaithfulScreens.PlacedBounds("editor"),
         ModScreen.Overview => player.FaithfulScreens.PlacedBounds("overview"),
         ModScreen.Build => player.Build.Active ? player.FaithfulScreens.PlacedBounds("build") : null,
+        ModScreen.Tutorials => player.FaithfulScreens.PlacedBounds("tutorials"),
         _ => null,
     };
 

@@ -36,8 +36,7 @@ static class LauncherSchema
     /// The launcher's Exclusive full screen hint (the game's Display page has the choice and the Resolution row).
     /// </summary>
     const string ExclusiveHint =
-        "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless "
-            + "does not work for you.";
+        "Switches the monitor to the game's resolution instead of using a borderless window. Use this if borderless doesn't work well for you.";
 
     /// <summary>
     /// The switches that need tessellation shaders: Vulkan only (the Metal renderer has none, docs/metal-backend.md "Tessellation").
@@ -442,15 +441,13 @@ static class LauncherSchema
         new()
         {
             Key = Key(nameof(UserConfig.FrameGeneration)), Kind = SettingKind.Toggle, Name = "Frame generation",
-            Description = "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay.",
+            Description = "Adds a generated frame between rendered ones. Nearly twice the frame rate, a little more input delay.",
             Default = defaults.FrameGeneration ? 1 : 0, On = "On", Off = "Off", Renderer = VulkanRenderer,
         },
         new()
         {
             Key = Key(nameof(UserConfig.FrameGenerationVendor)), Kind = SettingKind.Slider, Name = "Frame generation by",
-            Description = "FSR 3: any GPU, needs the FidelityFX library. "
-                + "DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. "
-                + "FSR 4: RX 9000 or later, needs the optional ML frame generation library.",
+            Description = "FSR 3: any GPU, DLSS: Windows with an RTX 40xx or later. FSR 4: RX 9000 or later, slightly experimental.",
             Default = (int)defaults.FrameGenerationVendor, Shown = (int)defaults.FrameGenerationVendor, Min = 0, Max = 2, Step = 1,
             Labels = ["FSR 3", "DLSS", "FSR 4"], Renderer = VulkanRenderer,
         },
@@ -687,9 +684,20 @@ static class LauncherSchema
             Keys = [.. keys.Where(k => IsSwitch(k)
                 ? LookPresets.IsLook(k[SettingsMenu.SwitchKeyPrefix.Length..], true)
                 : LookPresets.IsLook(k, false))],
+            Choices = [.. LookChoices().Where(c => shown.ContainsKey(c.Key))],
             Made = LookPresets.MeitouVersion,
         };
     }
+
+    /// <summary>
+    /// The technique choices that stand for a look switch (the ambient occlusion, the Meitou shadows), each with its place while that switch is off.
+    /// The indirect light's switch is the quality tier's.
+    /// </summary>
+    static IEnumerable<SettingsLookChoice> LookChoices() =>
+        from label in WorldFrame.ChoiceDrivenSwitches
+        where LookPresets.IsLook(label, true)
+        let choice = WorldFrame.ChoiceOf(label)!
+        select new SettingsLookChoice { Key = choice, Switch = SettingsMenu.SwitchKey(label), Off = WorldFrame.FaithfulChoices[choice] };
 
     /// <summary>
     /// Every listed setting's description by key, and its place in the schema's order.

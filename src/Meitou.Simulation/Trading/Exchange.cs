@@ -3007,7 +3007,7 @@ sealed class Counter(PlayerFaction owner)
         var unit = Unit(item);
         foreach (var (grid, storage) in stocks)
         {
-            if (storage is not null && !storage.Data.Accepts(item.Record, item.Type)) continue;
+            if (storage is not null && !Production.ProductionSystem.Keeps(storage, unit)) continue;
             if (grid.Add(unit)) return true;
         }
 

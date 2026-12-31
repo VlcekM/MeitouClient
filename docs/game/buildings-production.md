@@ -236,7 +236,8 @@ off its origin on the wall, so builders standing on the origin, 164 off the hull
 materials for four game hours. A player machine with two or more use nodes is measured instead from its position marker
 (`ProductionSystem.UseNodeMarker`: the node nearest the worker that stands on the machine's floor within the height limit above, others
 passed over), and its operator or hauler walks to that node; for a machine inside a building the worker must also stand on that building's
-floor, as the node does (`IWalkability.InteriorNear`, engine choice). **Observed** (original 1.0.68, #1180: a Copper Alloy Bench against a
+floor, as the node does (`IWalkability.InteriorNear`, engine choice). When the node has no interior tag, `ProductionSystem.InWorkRoom`
+checks the worker against the building's room if known (#4605). **Observed** (original 1.0.68, #1180: a Copper Alloy Bench against a
 Storm House's inner wall, a worker on its operate job standing against the wall outside, about 33 from the nearest node, within the reach
 rule above once stopped): the worker walked round through the door and worked the bench from inside. The arrival rule is one for a bench and a
 storage (**Verified**: every Building slot `FUN_14059c6d0` asks is the same function in the vtables of `CraftingBuilding`, `StorageBuilding` and
@@ -496,8 +497,11 @@ shows the first failing message in this order (**Verified** unless marked):
     failure outdoors is "down + up < 0" ("Ground needs to be more level.", `FUN_1404d1640`), and buildings sink into slopes
     by themselves. The margins are skipped for interior-only furniture, inside a building (`FUN_14042def0`), and when
     `PreviewBuilding +0x48` is set (never seen set outside the build-mode object).
+  - **Lift off the terrain** (`FUN_1404d5420`): the lift is zeroed each frame the cursor's ray meets anything but the terrain (0xe) or type 2,
+    so the depth a ghost settled to on the ground never follows it onto a floor. Meitou (`BuildMode.PlaceGhost`): zeroed when the
+    ghost comes onto a floor or a raised walkway from anything else; from there the height keys lift it (engine choice).
   - **Not modelled:** ghosts on a building's floor (Meitou takes the floor as level, the original measures against the terrain
-    under them), the indoor lift reset, parts nested under another part (the node position is the whole chain's, the
+    under them), parts nested under another part (the node position is the whole chain's, the
     original's the part's own scene node), and a mesh whose bounds file is missing (the part is left out).
   - **Observed** (base-game `data/buildings/windmill/windmill03.mesh`, fast versus full reader): the fast bounds walk fails for the
     windmill base although the structural mesh reader returns its bounds. `BuildingFootprints.PartBounds` falls back to that reader;
@@ -1105,7 +1109,8 @@ building, 300 on a stool or a partition, 120 on a fence).
   records with no walkable way in (Moor
   houses, Tallhouse, Raised House, Double House, Outpost Prison and the Outpost s- buildings), machines whose data does not do what they look like
   (indoor farms that grow wheat, ore mines with no node, electric lights that draw no power, oil machines with no function), pieces that look usable
-  but have no function, signs, landmarks, pieces of other buildings, and broken records.
+  but have no function, signs, landmarks, pieces of other buildings (the Outpost Heavy Gate among them: its posts stand 230 to 337 above its origin,
+  117 to 222 beside it), and broken records.
 - A record whose own price is in line with the player's buildings of its kind is listed itself, so upgrade chains keep working (Defensive Wall and
   Gate IV to V, Stone Mine VI to VII, Basic Wall to Concrete Wall). One whose price is a placeholder, or whose name is a file name, gets a copy
   instead, id `<town id>.STOCK`, with every field of the record and its instances (snap nodes, use nodes, lights), a new price and, where it
@@ -1124,6 +1129,10 @@ building, 300 on a stool or a partition, 120 on a fence).
   from black at one end to white at the other, and walkway, gate and ramp are mostly black (tiers III and IV have none of it). The original multiplies
   the texture by them ([materials](../formats/runtime-materials.md)), so a row of walls would show a dark end at every joint. Engine choice (#4188):
   `StockBuildings` marks the materials of the walls it lists with the bool `meitou no vertex colours`, and `BuildingMaterial` draws those without them.
+- Two lamps are repaired in their copies (engine choice, #4640). The Lamp Indoor Gas' collision file (`Indoor_Gas-Lamp_COL.xml`) is a hundred times
+  its model's size (962 across, 3,018 to 5,755 up, against 9.6 across, 30 to 58 up), so no room ever held it: its copy has its own copy of the part
+  (`<part id>.STOCK`) without a collision file, as the ceiling fans and carpets have none. The Flourescent Light's model already hangs 38 to 55 over
+  its origin, yet the record has `ceiling placement`, which hung it above the ceiling: its copy stands on the floor's height as the gas lamp does.
 - A building some research already lists, from a data file or a code mod's data phase, is left to that mod: nothing more lists it, nor anything of the
   table that refers to it unless that is a mod's unlock too; its copy is still made, so a save holding one keeps it.
 - Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades leave
@@ -1298,6 +1307,9 @@ the [layout's plant count](#farm-plants), not `amount`.
   coverages (1 when slot 59 names a building, see Setup), farming the operator's effective stat (**Verified**: the 0.01 at `141682ad8` and the call order).
 - **Clearing**: d >= `death threshold`: clear progress += health x powerSat x P x dt x s x clear rate; at 1 one plant is
   cleared as if harvested.
+- **No water while the crop is due** (**Verified**, the farm's slot 149 `FUN_1400df280`): the empty-input test (state 62) is asked only while
+  growth < 1 and d <= `death threshold`, or no plant is left. A ripe or dead crop is harvested or cleared with the water spent, so its worker
+  needs no way to a well first (#4650). Meitou: `Machine.CropDue`.
 - **Status** (`+0x468`): 3 growing with water, 0 no water, 2 harvestable or dead, 1 output full.
 - **Save** (GAMESTATE_BUILDING, after the [production keys](#production)): floats `plant growth` (farm growth), `plant death` (d),
   `plant start`, `save time` (game hours); int `plants harvested`. A load with more than an hour since `save time`
@@ -1488,13 +1500,15 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
   Sound intensity = the share. State (`getGUIState`): the production state, then "No Wind" ("There is currently not enough wind to drive the
   machine.") while the share is 0. Panel (`getGUIPower`), only with rated output (`getMaxPower`: `power output` + research) above 0: section 4 (the condition
   panel) rows `Wind`, `{int(share x 100)}%` with the share as the bar's first layer, tooltip "The current amount of wind." and, with a ROTATION_WIND_SPEED
-  part, a new line "Operating wind speed is between {1,num=fix,p=2} mph and {2,num=fix,p=2} mph." (wind min, max x 0.22369362); `Power Output`, int(output),
+  part, a new line "Operating wind speed is between {1,num=fix,p=2} mph and {2,num=fix,p=2} mph." (wind min, max x 0.22369362;
+  Meitou follows the Speed units setting: km/h x 0.36, `WindUnits.Range`); `Power Output`, int(output),
   output / rated as the second layer, tooltip "Power is switched off." when off, else "Power output is at maximum." unless output <= rated − 1, then "Power output
   is running at reduced efficiency due to damage." when the share is above 0 (so also in light wind) or "Currently not enough wind to generate any power".
   Meitou names the cause instead of always blaming damage (`BuildingSelection.WindOutputTip`): with wind but a share below 1, "Power output is
   reduced by light wind." at full condition, "Power output is reduced by damage and light wind." when also damaged; the damage line only in full wind.
   Section 6 (stats): `Wind Speed` `{1,num=fix,p=1} mph` of the region's wind at the building, tooltip "The current wind speed". Meitou
-  (`PlayerInterface`): the same for the player's built wind generators, `Wind` in the green layer and `Power Output` in the yellow one ([layers](ui-screens.md#selected-building)), the rows after
+  (`PlayerInterface`): the same for the player's built wind generators, in the Speed units setting's unit (`WindUnits.Building`: km/h x
+  0.36 when km/h), `Wind` in the green layer and `Power Output` in the yellow one ([layers](ui-screens.md#selected-building)), the rows after
   the condition row (order **Verified**, below), the state words and tooltips per [ui-screens](ui-screens.md#selected-building) (slot 114).
 - **Generator and battery panel rows** (**Verified**, decompile and disassembly: section 4 of slot 40 `FUN_1402ffeb0`, shared by the
   GeneratorBuilding and WindGeneratorBuilding vtables, calls slot 114, slot 115 (Condition and, while unfinished, the material rows), then slot 153

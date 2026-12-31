@@ -1573,10 +1573,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// An empty input the operator cannot fill (<see cref="Unsupplied"/>) as a stuck cause naming its item; null when every input is supplied.
+    /// An empty input the operator cannot fill (<see cref="Unsupplied"/>) as a stuck cause naming its item; null when every input is supplied. No
+    /// cause when a source holds the item but others' fetches have claimed it all (<see cref="Claimed"/>): the well is not dry.
     /// </summary>
-    JobStuck? NoSupply(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null) =>
-        Unsupplied(world, site, m, cold, reach) is { } missing ? Stuck(JobStuckKind.NoSupply, ShownItemName(missing)) : null;
+    JobStuck? NoSupply(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
+    {
+        if (Unsupplied(world, site, m, cold, reach) is not { } missing) return null;
+        if (Settings.AutoHaul && NearestSource(world, site, missing, cold, reach, claimed: false) is not null) return Nothing;
+
+        return Stuck(JobStuckKind.NoSupply, ShownItemName(missing));
+    }
 
     /// <summary>
     /// Leftovers in a drawn section of a bench (state 169): hauled away only with AutoHaul and room to carry the first listed record
@@ -1804,7 +1810,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool StoresLoose(Machine store, Items.ItemInstance item) =>
         !item.LockedOn && !store.Closed
-            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type))
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : Keeps(store, item))
             && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
@@ -1819,14 +1825,14 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool Accepted(Machine store, Items.ItemInstance item) =>
         InGrid(item) && !store.Closed
-            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type));
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : Keeps(store, item));
 
     /// <summary>
     /// Whether an open storage takes the load a hauler has on its back (<see cref="IsBackLoad"/>), room aside: one for weapons, or one that takes
     /// the weapon among other things, since the hauler took it up for a storage that does (<see cref="HaulCarries"/>).
     /// </summary>
     static bool AcceptsBackLoad(CharacterCold cold, Machine store, Items.ItemInstance item) =>
-        store is { Closed: false, Storage: not null, Data.IsFurnace: false } && IsBackLoad(cold, item) && store.Data.Accepts(item.Record, item.Type);
+        store is { Closed: false, Storage: not null, Data.IsFurnace: false } && IsBackLoad(cold, item) && Keeps(store, item);
 
     /// <summary>
     /// A stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it, out of
@@ -1834,7 +1840,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     internal static bool StoresLoot(Machine store, Items.ItemInstance item) =>
         MovesLoot(item, !store.Data.IsStorageBuilding, store.Data.ItemTypeLimit) && store.Data.TakesLoot(item.Record, item.Type)
-            && store.Storage is { } grid && Fits(grid, item);
+            && InventoryCommands.KeptIn(store.Data.Id, item) && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
     /// Whether 184 Ditching loot moves the item out of where its carrier has it (#3578). Into a <paramref name="general"/> storage (function 13)

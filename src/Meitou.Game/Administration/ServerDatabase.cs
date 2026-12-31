@@ -17,6 +17,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     readonly SqliteConnection _connection;
 
     /// <summary>
+    /// Serializes connection access between the hub thread and <see cref="Host.DiscordAlerts"/>.
+    /// </summary>
+    readonly Lock _gate = new();
+
+    /// <summary>
     /// Last external revision read for moderation.
     /// </summary>
     long _revision = -1;
@@ -56,15 +61,25 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     static void Initialize(ServerTables tables)
     {
         long version = tables.Number("PRAGMA user_version");
-        if (version == 2) return;
+        if (version == 4) return;
         if (version == 0) Import(tables);
-        else if (version != 1) throw new IOException("Unsupported server.sqlite3 version.");
+        else if (version is not (1 or 2 or 3)) throw new IOException("Unsupported server.sqlite3 version.");
+
+        if (version < 2)
+        {
+            tables.Execute("""
+                CREATE TABLE admin_password(salt BLOB NOT NULL, verifier BLOB NOT NULL);
+                CREATE TABLE admin_logins(login TEXT NOT NULL, signing_key TEXT NOT NULL, granted INTEGER NOT NULL, blue INTEGER NOT NULL,
+                    PRIMARY KEY(login, signing_key));
+                """);
+        }
+
+        if (!tables.HasColumn("mutes", "until")) tables.Execute("ALTER TABLE mutes ADD COLUMN until INTEGER;");
+        if (!tables.HasColumn("tickets", "discord_message")) tables.Execute("ALTER TABLE tickets ADD COLUMN discord_message TEXT;");
 
         tables.Execute("""
-            CREATE TABLE admin_password(salt BLOB NOT NULL, verifier BLOB NOT NULL);
-            CREATE TABLE admin_logins(login TEXT NOT NULL, signing_key TEXT NOT NULL, granted INTEGER NOT NULL, blue INTEGER NOT NULL,
-                PRIMARY KEY(login, signing_key));
-            PRAGMA user_version = 2;
+            CREATE TABLE IF NOT EXISTS players_seen(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, ip TEXT, last_seen INTEGER NOT NULL);
+            PRAGMA user_version = 4;
             """);
     }
 
@@ -151,6 +166,16 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     public void SaveTicket(SupportTicket ticket, int? removed) => Write(t => t.ChangeTicket(ticket, removed));
 
     /// <summary>
+    /// Reads the saved Discord webhook message ID for <paramref name="id"/>, if any.
+    /// </summary>
+    internal string? TicketMessage(int id) => Run(t => t.TicketMessage(id));
+
+    /// <summary>
+    /// Stores or clears the Discord webhook message ID for <paramref name="id"/>.
+    /// </summary>
+    internal void SetTicketMessage(int id, string? messageId) => Write(t => t.SetTicketMessage(id, messageId));
+
+    /// <summary>
     /// SQLite changes data_version only for commits by another connection.
     /// </summary>
     public ModerationFile.Content? RefreshModeration()
@@ -179,23 +204,36 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     public void SaveChannels(ChatChannelsFile.Content channels) => Write(t => t.SaveChannels(channels));
 
     /// <summary>
+    /// Updates the player's last-seen display name, routable IP address and timestamp.
+    /// </summary>
+    public void RememberPlayer(string playerId, string name, string? ip, DateTime at) => Write(t => t.RememberPlayer(playerId, name, ip, at));
+
+    /// <summary>
+    /// Reads the player's latest known display name and routable IP address.
+    /// </summary>
+    public (string? Name, string? Ip) LastSeenPlayer(string playerId) => Run(t => t.LastSeenPlayer(playerId));
+
+    /// <summary>
     /// Convert provider errors to the hub's persistence failure contract.
     /// </summary>
     T Run<T>(Func<ServerTables, T> action, bool snapshot = false, bool write = false)
     {
-        try
+        lock (_gate)
         {
-            if (!snapshot && !write) return action(new(_connection));
+            try
+            {
+                if (!snapshot && !write) return action(new(_connection));
 
-            using var transaction = _connection.BeginTransaction(deferred: !write);
-            var result = action(new(_connection, transaction));
-            transaction.Commit();
-            return result;
-        }
-        catch (Exception e) when (e is SqliteException or InvalidCastException or OverflowException or FormatException
-            or InvalidOperationException or ArgumentException)
-        {
-            throw new IOException(e.Message, e);
+                using var transaction = _connection.BeginTransaction(deferred: !write);
+                var result = action(new(_connection, transaction));
+                transaction.Commit();
+                return result;
+            }
+            catch (Exception e) when (e is SqliteException or InvalidCastException or OverflowException or FormatException
+                or InvalidOperationException or ArgumentException)
+            {
+                throw new IOException(e.Message, e);
+            }
         }
     }
 
@@ -214,5 +252,8 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     /// <summary>
     /// Release the file at server shutdown.
     /// </summary>
-    public void Dispose() => _connection.Dispose();
+    public void Dispose()
+    {
+        lock (_gate) _connection.Dispose();
+    }
 }
