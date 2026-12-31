@@ -5,6 +5,54 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.61.0
+
+### Multiplayer and dedicated servers
+
+- Added `--release-normal-seconds` (`releaseNormalSeconds`) to release idle 1x speed votes after a timeout (#4161), and `--hide-speed-voters` (`hideSpeedVoters`) so only admins see who votes for a speed.
+- Allowed faction leaders to invite players and assign squad control.
+- Added timed mutes and persisted offline player names and IPs for moderation.
+- Added a Hub restoration tab to the dedicated server admin dashboard, and updated resolved Discord ticket embeds to green with the reply.
+- Accepted Slaver Bosses for Noble title donations, and clarified the Restart confirmation for shared vs solo factions.
+- Gave players joining a server unique-start characters (#4621), showed modded character portraits (#4636), and numbered duplicate player names (#4672).
+
+### Gameplay and controls
+
+- Improved group travel with better long-range routes, smarter group routing, and stability fixes (#4649).
+- Matched melee, animal, armour, ranged, root-motion, and medical combat parity with original Kenshi (#4678).
+- Made group fighters take turns attacking (#4712) and kept fighters with Block enabled standing ground (#4595), matching the original.
+- Kept raids outside player bases with an optional outer-gate fix (#4658), and required gates for passing town assaults and occupations (#4610, #4648).
+- Made farm operators claim well water before fetching (#4501) and harvest ripe or dead crops before looking for water (#4650).
+- Stopped idle orders from sending characters walking (#4659), kept remaining queued orders when one cannot run (#4653), and resumed pick-up orders if the target wakes up (#4663).
+- Matched original Stealth XP near neutrals (#4674), squads seeing into towns (#4534), singleplayer visibility (#4550), patrol leaders moving out (#4528), and steep river bank boundaries (#4591).
+- Kept prisoner pole locks on nest poles (#4628), replaced wiped-out nests on load (#4539), stopped fogman-pole rescues from marking captives escaped (#4655), and kept player-freed slaves out of cages (#4692).
+- Prevented carry chains during lifts (#4573), improved guard arrest handling under the optional arrest lift fix (#4572), and stopped guards hauling bodies into their own home (#4626).
+- Fixed research through walls on untagged benches (#4605), `IN_MY_BUILDING` dialogue checks (#4461), blank-interior house sales, huts inside larger houses (#4594), stock building lamps (#4640), and build ghost depth on floors (#4559).
+- Stopped dead player squad members from keeping zones loaded (#4709), kept normal goods under multiplied shop stock (#4704), and let loot respawn refill shops whose traders are gone (#4703).
+
+### Interface, graphics, and performance
+
+- Added a **Hide completed** filter and visible research costs (#4511), and improved completed and blocked status legibility on research cards (#4682).
+- Kept item comparisons in a fixed order and added Shift-to-compare (#4531).
+- Folded settings search results into Meitou and Mods groups (#4505), followed the Speed units setting for wind speeds (#4448), and clarified settings descriptions and in-game refill/restock times.
+- Fixed look presets saving non-tier settings (#4631), item card readability on dark mod UIs (#4676), selecting the first Custom Start supply (#4630), Christmas lights covering the speed tag (#4639), and missing Visual C++ runtime messages (#4657).
+- Fixed loading screens stalling on slow-frame machines (#4705), portraits and character editor texture loading (#4698), hair hidden under CrownOrHood headgear (#4521), and untranslated UI strings and `.po` mojibake (#4683).
+- Improved full-body IK so a turning character's hips trail behind the chest over planted feet (#4622).
+- Fixed PBR metallic reflections and MEWA lighting (#4588), smoothed traced-sun light shaft movement (#4633), and fixed caustics, gear sway, floor blood, curved GI, backlit grass, interior wetness, and farm shadows (#4651).
+- Reduced water shader texture fetches (#4398) and overlapping fog volume cost (#4629), and moved PNG screenshot writes off the frame thread (#4623).
+- Lowered the High preset's ground relief quality on Vulkan and Metal (#4403).
+- Improved Metal and macOS support: sky transitions, Faithful title stage, mod hooks, battle mode, GPU timestamps, 8192 bindless textures, and memoryless MSAA (#4378, #4379, #4386, #4394).
+- Optimized Metal rendering and loading: shader precompilation under the loading screen, Reversed-Z, terrain Early-Z, merged GTAO, MetalFX/TAA LOD bias, and startup stall fixes (#4369, #4410, #4422, #4442, #4444).
+- Fell back to the system FreeType library on Linux architectures without a bundled copy (#4598).
+- Fixed a navigation mesh memory leak in cached road exits (#4656) and reduced simulation tick latency, collision overhead, and recurring allocations (#4549, #4566, #4632).
+
+### Modding
+
+- Added town-takeover, unloaded platoon, and body placement hooks for code mods (#4701).
+- Allowed code mods to add tutorials to the Tutorials window (#4675).
+- Allowed code mods to restrict an item to specific bags, containers, and storages (#4608).
+- Exposed town and camp machine menus to `AddMenuVerbs` (#4468).
+
 ## v0.60.0
 
 ### Multiplayer and dedicated servers

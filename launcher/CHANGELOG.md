@@ -3,6 +3,13 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.35.0
+
+- Allowed the launcher to start on Windows without the Visual C++ runtime installed (#4657).
+- Kept server list buttons stable under clicks while the list is loading (#4634).
+- Saved and restored non-tier look settings in look presets (#4631).
+- Preloaded the Steam overlay on Linux only while the Steam client is running (#4441).
+
 ## v1.34.0
 
 ### Servers

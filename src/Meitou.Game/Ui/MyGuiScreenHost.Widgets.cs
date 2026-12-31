@@ -135,6 +135,12 @@ public sealed partial class MyGuiScreenHost
     Grab? _grab;
 
     /// <summary>
+    /// Whether the player is currently dragging the thumb of scroll bar <paramref name="bar"/> on <paramref name="screen"/>.
+    /// </summary>
+    internal bool IsDraggingScrollBar(string screen, string? bar) =>
+        _grab is { Thumbing: true } g && g.Screen == screen && (bar is null || g.Bar == bar);
+
+    /// <summary>
     /// The legacy slider being dragged; null for none.
     /// </summary>
     LegacySlide? _legacy;

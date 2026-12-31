@@ -499,25 +499,38 @@ internal sealed class KitCanvas
         if (contentHeight <= vh + 1f) return;
 
         var (hovered, dragging, scroll) = Input.ScrollbarState(id);
-        float expandTarget = dragging ? 1f : hovered ? 0.55f : 0f;
-        float expand = Motion.Approach(id ^ 0x5CB0UL, expandTarget, KitMotion.HoverTau);
-        float dragGlow = Motion.Approach(id ^ 0x5CB1UL, dragging ? 1f : 0f, KitMotion.HoverTau);
-
-        float trackW = (3.5f + 4.5f * expand) * Scale;
         float pad = padY * Scale;
         float trackH = MathF.Max(16f * Scale, wellR.Height - pad * 2f);
         float rightEdge = wellR.X + wellR.Width - insetRight * Scale;
-        float trackX = rightEdge - trackW;
         float trackY = wellR.Y + pad;
 
         float maxScroll = MathF.Max(1f, contentHeight - vh);
         float thumbH = Math.Clamp(trackH * (vh / contentHeight), MathF.Min(trackH, 20f * Scale), trackH);
         float thumbY = trackY + Math.Clamp(scroll / maxScroll, 0f, 1f) * (trackH - thumbH);
 
-        var trackCol = Tokens.Main with { W = 0.08f + 0.12f * expand };
-        var restThumb = Tokens.PlateRim with { W = 0.52f };
-        var hoverThumb = Tokens.PaperLight with { W = 0.84f };
-        var dragThumb = Tokens.BrassLight with { W = 0.96f };
+        DrawSlimScrollbar(id, rightEdge, trackY, trackH, thumbY, thumbH, hovered, dragging, alignRight: true);
+    }
+
+    /// <summary>
+    /// Draws the slim expanding vertical scrollbar track and thumb at <paramref name="anchorX"/> (right edge when <paramref name="alignRight"/> is
+    /// true, horizontal centre otherwise), animating width and brightness from <paramref name="hovered"/> and <paramref name="dragging"/>.
+    /// </summary>
+    public void DrawSlimScrollbar(ulong id, float anchorX, float trackY, float trackH, float thumbY, float thumbH, bool hovered, bool dragging,
+        bool alignRight = false, bool onLightPaper = false)
+    {
+        float expandTarget = dragging ? 1f : hovered ? 0.55f : 0f;
+        float expand = Motion.Approach(id ^ 0x5CB0UL, expandTarget, KitMotion.HoverTau);
+        float dragGlow = Motion.Approach(id ^ 0x5CB1UL, dragging ? 1f : 0f, KitMotion.HoverTau);
+
+        float trackW = (3.5f + 4.5f * expand) * Scale;
+        float trackX = alignRight ? anchorX - trackW : anchorX - trackW * 0.5f;
+
+        var trackCol = onLightPaper
+            ? Tokens.Secondary with { W = 0.22f + 0.16f * expand }
+            : Tokens.Main with { W = 0.08f + 0.12f * expand };
+        var restThumb = onLightPaper ? Tokens.Secondary with { W = 0.62f } : Tokens.PlateRim with { W = 0.52f };
+        var hoverThumb = onLightPaper ? Tokens.Secondary with { W = 0.82f } : Tokens.PaperLight with { W = 0.84f };
+        var dragThumb = onLightPaper ? Tokens.PaperEdge with { W = 0.94f } : Tokens.BrassLight with { W = 0.96f };
         var thumbCol = Vector4.Lerp(Vector4.Lerp(restThumb, hoverThumb, expand), dragThumb, dragGlow);
 
         float rad = trackW * 0.5f;
