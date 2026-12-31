@@ -2269,7 +2269,8 @@ place of these (`SquadAiRules.For`, [modding](../modding.md#registration-surface
 - **Heal Allies** (+0x110): the medic finder's other-faction test, pass 1 only ([Medic jobs](#medic-jobs)); "Characters with the medic job will also heal characters of allied factions".
 - Meitou-only lines after the nine (not in the original): **Heal Neutrals**, a player medic's pass 2 takes any free downed stranger that is no enemy and not carried by one, without the
   `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Players**, the same for a stranger of another
-  player faction only (a clan's or the host's, started and not dissolved, never the medic's own: other players' characters without random ones);
+  player faction only (a clan's or the host's, started and not dissolved, never the medic's own: other players' characters without random ones). All
+  three take the downed animals of another player faction too (Heal Neutrals only when that faction is no enemy); every other animal stays out of pass 2, as in the original;
   **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
   unticked (`SquadAi.SkipCarried`), a player medic's passes 2 and 4 skip a patient its own faction carries that is neither of its faction nor allied (#1562), with Heal Neutrals on as well. CAMERA bools
   `meitou heal neutrals` / `meitou heal all` / `meitou heal players` / `meitou skip carried`, written only while on; the
