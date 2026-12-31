@@ -299,7 +299,8 @@ public static class SaveNavSeed
                 ruins[b.Key] = FixtureRegistry.SavedDestroyed(b, saved, playerId);
             else if (!b.Destroyed && saved.Bools.GetValueOrDefault("destroyed") && !FixtureRegistry.SavedLevelRuin(b, saved))
                 ruins[b.Key] = true;
-            else if (FixtureRegistry.SavedStanding(data.Db, b, saved))
+            else if (FixtureRegistry.SavedStanding(data.Db, b, saved)
+                     || b.Destroyed && saved.Bools.GetValueOrDefault(BuildingConditions.StoodKey))
                 ruins[b.Key] = false;
         }
 
@@ -356,6 +357,8 @@ public static class SaveNavSeed
 
             bool inOwnZone = b.Zone == site.Zone;
             var saved = states.GetValueOrDefault(b.Key);
+            if (saved is not null && BuildingConditions.SetByMod(saved)) continue;   // the mod's state holds (FixtureRegistry.ChangedSince)
+
             bool home = homes.TryGetValue(b.Key, out var template);
             if (inOwnZone && data.Layouts is not null && b.Resolved is not null && b.LevelState is not null
                 && saved?.Strings.ContainsKey(ResidentRuins.InteriorKey) != true)

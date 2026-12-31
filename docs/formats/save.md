@@ -190,7 +190,7 @@ No extra instance or outpost is created. **Verified** by `HouseRepairTests` agai
 and a save/read round trip. Persistent job targets use its zone-qualified identity; queued work orders are saved as the [order queue](#order-queue).
 **Building condition** (Meitou float `meitou condition` on a town building's GAMESTATE_BUILDING, absent: whole): the condition 0 to 1 code mods'
 damage left (`FixtureRegistry.Condition`, [modding](../modding.md) "Damaging town buildings"), written for every building with one below 1 and
-dropped from the others; 0 with `destroyed` true is a ruin a mod made. Bool `meitou stood up` (absent: false) marks a level-file ruin a mod stood up:
+dropped from the others; 0 with `destroyed` true is a ruin a mod made. Bool `meitou stood up` (absent: false) marks a ruin a mod stood up:
 its saved `destroyed` false then holds, as a repair's does (`FixtureRegistry.SavedDestroyed`); dropped when it is ruined again. **Verified** by
 `TownBuildingDamageTests` (save/read round trips). The original ignores both keys.
 **Bought or taken over**: a level building a human faction bought or was given, in this session or an earlier one, is written with `destroyed` as it

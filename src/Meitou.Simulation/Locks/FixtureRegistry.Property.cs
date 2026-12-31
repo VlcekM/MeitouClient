@@ -1083,7 +1083,10 @@ public sealed partial class FixtureRegistry
         DropDerivedLists();
         SetPublic(key, false);
         RegisterTownConstruction(world, p, ruin);
-        DropRuin(key);
+
+        // Whole again, but the mark of a ruin a mod stood up stays: once the building is back with its city, a load must not ruin it again.
+        _conditions.Set(key, 1);
+        Unlist(key);
         if (!ruin && Saved?.GetValueOrDefault(key) is { } saved) saved.Bools["destroyed"] = false;   // a town override stood it up since the load
     }
 

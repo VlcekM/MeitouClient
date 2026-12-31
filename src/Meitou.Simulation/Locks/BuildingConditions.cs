@@ -4,7 +4,7 @@ namespace Meitou.Simulation.Locks;
 
 /// <summary>
 /// The condition code mods' damage left on town buildings (<see cref="FixtureRegistry.DamageBuilding"/>, docs/modding.md "Damaging town
-/// buildings"), by building key: 0 to 1 of whole, only below 1 kept; and the level-file ruins a code mod stood up
+/// buildings"), by building key: 0 to 1 of whole, only below 1 kept; and the ruins a code mod stood up
 /// (<see cref="FixtureRegistry.SetRuined"/>). Saved as Meitou's float <c>meitou condition</c> and bool <c>meitou stood up</c> on the building's GAMESTATE_BUILDING (docs/formats/save.md
 /// "Building condition"), which the original ignores. Engine API, not in the original.
 /// </summary>
@@ -16,7 +16,7 @@ sealed class BuildingConditions
     internal const string SaveKey = "meitou condition";
 
     /// <summary>
-    /// The Meitou GAMESTATE_BUILDING key of a level-file ruin a code mod stood up (absent: none): its saved <c>destroyed</c> false holds then
+    /// The Meitou GAMESTATE_BUILDING key of a ruin a code mod stood up (absent: none): its saved <c>destroyed</c> false holds then
     /// (<see cref="FixtureRegistry.SavedDestroyed(Data.World.TownBuilding, FcsRecord, string)"/>).
     /// </summary>
     internal const string StoodKey = "meitou stood up";
@@ -27,7 +27,7 @@ sealed class BuildingConditions
     readonly Dictionary<string, float> _kept = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The level-file ruins a code mod stood up, by building key.
+    /// The ruins a code mod stood up, by building key.
     /// </summary>
     readonly HashSet<string> _stood = new(StringComparer.Ordinal);
 
@@ -47,18 +47,24 @@ sealed class BuildingConditions
     internal float Of(string building) => _kept.GetValueOrDefault(building, 1);
 
     /// <summary>
-    /// Whether a code mod set the building's ruin state (a ruin it made, condition 0, or a level-file ruin it stood up): a load keeps it so under a
+    /// Whether a code mod set the building's ruin state (a ruin it made, condition 0, or a ruin it stood up): a load keeps it so under a
     /// town override.
     /// </summary>
     internal bool SetByMod(string building) => Of(building) <= 0 || Stood(building);
 
     /// <summary>
-    /// Whether the building is a level-file ruin a code mod stood up.
+    /// <see cref="SetByMod(string)"/> from a saved state, for a reader that runs before the registry has the save (the navmesh seed).
+    /// </summary>
+    internal static bool SetByMod(FcsRecord saved) =>
+        saved.Floats.GetValueOrDefault(SaveKey, 1) <= 0 || saved.Bools.GetValueOrDefault(StoodKey);
+
+    /// <summary>
+    /// Whether the building is a ruin a code mod stood up.
     /// </summary>
     internal bool Stood(string building) => _stood.Contains(building);
 
     /// <summary>
-    /// Marks a level-file ruin a code mod stood up, or (<paramref name="stood"/> false) forgets the mark.
+    /// Marks a ruin a code mod stood up, or (<paramref name="stood"/> false) forgets the mark.
     /// </summary>
     internal void MarkStood(string building, bool stood)
     {
