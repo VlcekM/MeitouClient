@@ -84,7 +84,7 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     /// </summary>
     internal void Create() => Execute("""
         CREATE TABLE tickets(id INTEGER PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, request TEXT NOT NULL,
-            at INTEGER NOT NULL, reply TEXT NOT NULL, responder TEXT, resolved INTEGER, acknowledged INTEGER NOT NULL);
+            at INTEGER NOT NULL, reply TEXT NOT NULL, responder TEXT, resolved INTEGER, acknowledged INTEGER NOT NULL, discord_message TEXT);
         CREATE UNIQUE INDEX open_ticket ON tickets(owner) WHERE reply='';
         CREATE TABLE bans(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL,
             actor_name TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER, ip TEXT);
@@ -156,16 +156,29 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     /// <summary>
     /// Preserve the ticket allocator's ordering.
     /// </summary>
-    internal List<SupportTicket> Tickets() => Rows("SELECT * FROM tickets ORDER BY id", r =>
-        new SupportTicket(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), Time(r, 4), r.GetString(5),
-            OptionalText(r, 6), OptionalTime(r, 7), r.GetBoolean(8)));
+    internal List<SupportTicket> Tickets() => Rows(
+        "SELECT id, owner, name, request, at, reply, responder, resolved, acknowledged FROM tickets ORDER BY id", r =>
+            new SupportTicket(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), Time(r, 4), r.GetString(5),
+                OptionalText(r, 6), OptionalTime(r, 7), r.GetBoolean(8)));
 
     /// <summary>
     /// Insert without overwriting an existing request.
     /// </summary>
     internal void InsertTicket(SupportTicket t) =>
-        Execute("INSERT INTO tickets VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8)",
+        Execute("INSERT INTO tickets(id, owner, name, request, at, reply, responder, resolved, acknowledged) VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8)",
             t.Id, t.Owner, t.Name, t.Request, t.At.Ticks, t.Reply, t.By, t.Resolved?.Ticks, t.Read);
+
+    /// <summary>
+    /// Returns the stored Discord webhook message ID for ticket <paramref name="id"/>, if any.
+    /// </summary>
+    internal string? TicketMessage(int id) =>
+        Rows("SELECT discord_message FROM tickets WHERE id=$p0", r => OptionalText(r, 0), id).FirstOrDefault();
+
+    /// <summary>
+    /// Stores or clears the Discord webhook message ID for ticket <paramref name="id"/>.
+    /// </summary>
+    internal void SetTicketMessage(int id, string? messageId) =>
+        Execute("UPDATE tickets SET discord_message=$p1 WHERE id=$p0", id, messageId);
 
     /// <summary>
     /// Only transition an open ticket to answered, or an answered ticket to acknowledged.

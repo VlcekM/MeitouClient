@@ -38,6 +38,7 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
         if (saved is null) return null;
 
         Version++;
+        NotifyResolved(ModerationActor.Server.Name, saved);
         Publish(sender: null, clients, saved, TicketAction.Resolve);
         return saved;
     }
@@ -80,8 +81,15 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
 
         Version++;
         if (action == TicketAction.Submit) settings.Notify?.Invoke(new(saved.At, saved.Id, saved.Name, Reason: saved.Request));
+        else if (action == TicketAction.Resolve) NotifyResolved(client.PlayerName ?? "", saved);
         Publish(client, clients, saved, action);
     }
+
+    /// <summary>
+    /// Emits the resolution notice carrying the original ticket details, answering admin name and reply text.
+    /// </summary>
+    void NotifyResolved(string actor, SupportTicket saved) =>
+        settings.Notify?.Invoke(new(saved.At, saved.Id, saved.Name, actor, saved.Request) { Reply = saved.Reply });
 
     /// <summary>
     /// Refreshes the sender and viewers affected by the change without disturbing another moderator's selection.

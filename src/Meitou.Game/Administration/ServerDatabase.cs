@@ -17,6 +17,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     readonly SqliteConnection _connection;
 
     /// <summary>
+    /// Serializes connection access between the hub thread and <see cref="Host.DiscordAlerts"/>.
+    /// </summary>
+    readonly Lock _gate = new();
+
+    /// <summary>
     /// Last external revision read for moderation.
     /// </summary>
     long _revision = -1;
@@ -56,9 +61,9 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     static void Initialize(ServerTables tables)
     {
         long version = tables.Number("PRAGMA user_version");
-        if (version == 3) return;
+        if (version == 4) return;
         if (version == 0) Import(tables);
-        else if (version is not (1 or 2)) throw new IOException("Unsupported server.sqlite3 version.");
+        else if (version is not (1 or 2 or 3)) throw new IOException("Unsupported server.sqlite3 version.");
 
         if (version < 2)
         {
@@ -70,10 +75,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
         }
 
         if (!tables.HasColumn("mutes", "until")) tables.Execute("ALTER TABLE mutes ADD COLUMN until INTEGER;");
+        if (!tables.HasColumn("tickets", "discord_message")) tables.Execute("ALTER TABLE tickets ADD COLUMN discord_message TEXT;");
 
         tables.Execute("""
             CREATE TABLE IF NOT EXISTS players_seen(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, ip TEXT, last_seen INTEGER NOT NULL);
-            PRAGMA user_version = 3;
+            PRAGMA user_version = 4;
             """);
     }
 
@@ -160,6 +166,16 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     public void SaveTicket(SupportTicket ticket, int? removed) => Write(t => t.ChangeTicket(ticket, removed));
 
     /// <summary>
+    /// Reads the saved Discord webhook message ID for <paramref name="id"/>, if any.
+    /// </summary>
+    internal string? TicketMessage(int id) => Run(t => t.TicketMessage(id));
+
+    /// <summary>
+    /// Stores or clears the Discord webhook message ID for <paramref name="id"/>.
+    /// </summary>
+    internal void SetTicketMessage(int id, string? messageId) => Write(t => t.SetTicketMessage(id, messageId));
+
+    /// <summary>
     /// SQLite changes data_version only for commits by another connection.
     /// </summary>
     public ModerationFile.Content? RefreshModeration()
@@ -202,19 +218,22 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     /// </summary>
     T Run<T>(Func<ServerTables, T> action, bool snapshot = false, bool write = false)
     {
-        try
+        lock (_gate)
         {
-            if (!snapshot && !write) return action(new(_connection));
+            try
+            {
+                if (!snapshot && !write) return action(new(_connection));
 
-            using var transaction = _connection.BeginTransaction(deferred: !write);
-            var result = action(new(_connection, transaction));
-            transaction.Commit();
-            return result;
-        }
-        catch (Exception e) when (e is SqliteException or InvalidCastException or OverflowException or FormatException
-            or InvalidOperationException or ArgumentException)
-        {
-            throw new IOException(e.Message, e);
+                using var transaction = _connection.BeginTransaction(deferred: !write);
+                var result = action(new(_connection, transaction));
+                transaction.Commit();
+                return result;
+            }
+            catch (Exception e) when (e is SqliteException or InvalidCastException or OverflowException or FormatException
+                or InvalidOperationException or ArgumentException)
+            {
+                throw new IOException(e.Message, e);
+            }
         }
     }
 
@@ -233,5 +252,8 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     /// <summary>
     /// Release the file at server shutdown.
     /// </summary>
-    public void Dispose() => _connection.Dispose();
+    public void Dispose()
+    {
+        lock (_gate) _connection.Dispose();
+    }
 }

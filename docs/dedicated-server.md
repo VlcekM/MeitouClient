@@ -263,8 +263,8 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 ### Server database
 
-**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances, last-seen player names and routable IPs (`players_seen`,
-schema v3), custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder. World loads leave these records intact.
+**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances, last-seen player names and routable IPs (`players_seen`),
+custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v4, with `tickets.discord_message` for Discord edits). World loads leave these records intact.
 
 On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
 Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched
@@ -294,7 +294,8 @@ can read answers after reconnecting. The server keeps the latest ten tickets per
 staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
 
 - `ticketWebhook` (`--ticket-webhook`) sends a Discord embed with the ticket number, player name, sanitized request text, server name,
-  timestamp and in-game reply instructions. Replies stay on the server. Mentions are disabled.
+  timestamp and in-game reply instructions. Resolving a ticket in game or in web administration edits that message in place to green with
+  the answering admin's name and sanitized reply (tracked across restarts in `tickets.discord_message` in `multiplayer/server.sqlite3`). Mentions are disabled.
 - `moderationWebhook` (`--moderation-webhook`) sends successful bans and warnings with the player, actor, reason and ban length.
   Web administration and RCON actions show the server as actor. Mentions and link previews are disabled.
 
