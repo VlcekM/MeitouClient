@@ -1299,6 +1299,9 @@ the [layout's plant count](#farm-plants), not `amount`.
   coverages (1 when slot 59 names a building, see Setup), farming the operator's effective stat (**Verified**: the 0.01 at `141682ad8` and the call order).
 - **Clearing**: d >= `death threshold`: clear progress += health x powerSat x P x dt x s x clear rate; at 1 one plant is
   cleared as if harvested.
+- **No water while the crop is due** (**Verified**, the farm's slot 149 `FUN_1400df280`): the empty-input test (state 62) is asked only while
+  growth < 1 and d <= `death threshold`, or no plant is left. A ripe or dead crop is harvested or cleared with the water spent, so its worker
+  needs no way to a well first (#4650). Meitou: `Machine.CropDue`.
 - **Status** (`+0x468`): 3 growing with water, 0 no water, 2 harvestable or dead, 1 output full.
 - **Save** (GAMESTATE_BUILDING, after the [production keys](#production)): floats `plant growth` (farm growth), `plant death` (d),
   `plant start`, `save time` (game hours); int `plants harvested`. A load with more than an hour since `save time`
