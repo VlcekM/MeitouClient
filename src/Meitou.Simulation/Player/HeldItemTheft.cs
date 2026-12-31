@@ -126,15 +126,16 @@ static class HeldItemTheft
         ClearsMarks(world, seat.Faction, site) ? StolenMark.None : PutMark(item, OwnerOf(world, seat, site));
 
     /// <summary>
-    /// Whether an item added to the storage at <paramref name="site"/> loses its stolen mark: a machine of the acting human
-    /// <paramref name="faction"/> that the original builds as a <c>ProductionBuilding</c>
+    /// Whether an item a character of the human <paramref name="faction"/> adds to the storage at <paramref name="site"/> loses its stolen mark: a
+    /// machine of any human faction, an ally's in clans too, that the original builds as a <c>ProductionBuilding</c>
     /// (<see cref="Data.Gameplay.Construction.MachineData.IsProductionBuilding"/>), so a resource storage such as a weapon or armour rack, not a
     /// general storage. The original clears the owner of an item added to such a building's inventory section (auto-add <c>FUN_14074c8b0</c>, a
     /// drag's drop <c>FUN_140715560</c>; <b>Verified</b> in the decompile: the holder's faction has <c>+0x250</c> set and its vfunc <c>0x2f8</c>
     /// cast is not null), whoever puts it there.
     /// </summary>
     internal static bool ClearsMarks(World world, PlayerFaction? faction, string site) =>
-        faction is not null && world.Machines.Find(site) is { Data.IsProductionBuilding: true } && OwnerOf(world, faction, site) == faction.Index;
+        faction is not null && world.Machines.Find(site) is { Data.IsProductionBuilding: true }
+        && world.Players.IsHuman(OwnerOf(world, faction, site));
 
     /// <summary>
     /// The held item leaves another faction's container or character for another owner: the pending crime of the move (a container: against its
