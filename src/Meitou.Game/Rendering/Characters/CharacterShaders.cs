@@ -635,6 +635,7 @@ static class CharacterShaders
         {
             if (idx < 4096u && texFeedback.need[idx] < req) atomicMax(texFeedback.need[idx], req);
         }
+        {{CharacterLookTints.FeedbackFunction}}
         void recordCharFeedback(CharMaterial m, float fbUvLod)
         {
             if (frame.texFeedbackSeed <= 0.5) return;
@@ -662,6 +663,7 @@ static class CharacterShaders
                 recordCharTexSlot(m.tex[8], fbReq);
                 recordCharTexSlot(m.tex[18], fbReq);
                 recordCharTexSlot(m.tex[19], fbReq);
+                {{CharacterLookTints.FeedbackCall}}
                 for (uint vi = 0u; vi < 3u; vi++)
                 {
                     if (((m.vestCount >> vi) & 1u) == 0u) continue;

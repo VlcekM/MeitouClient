@@ -411,6 +411,41 @@ public sealed record LookTint(LookArea Area, Vector2 Centre, float Radius, Vecto
 }
 
 /// <summary>
+/// How a <see cref="LookDecal"/>'s image is laid over the skin.
+/// </summary>
+public enum LookDecalBlend
+{
+    /// <summary>
+    /// The skin is multiplied by the image's colour (ink: the skin's own detail and tone show through, white leaves it as it is).
+    /// </summary>
+    Multiply,
+    /// <summary>
+    /// The image's colour is laid over the skin (a scar or pale mark lighter than the skin under it).
+    /// </summary>
+    Over
+}
+
+/// <summary>
+/// An image a code mod lays over a character's skin (<see cref="LookExtras"/>): a tattoo, scar or mark painted on <see cref="Area"/>'s texture
+/// layout. The image covers the whole of that texture (its own size need not match), so a mark is painted where it goes on the race's texture;
+/// its alpha is the coverage, by <see cref="Strength"/>. It is laid after the skin tone and the tints, under clothing.
+/// </summary>
+/// <param name="Area">The texture whose layout the image follows.</param>
+/// <param name="Texture">The image, a file found as a race's own textures are (an FCS path).</param>
+public sealed record LookDecal(LookArea Area, string Texture)
+{
+    /// <summary>
+    /// How much of the image is laid, 0..1.
+    /// </summary>
+    public float Strength { get; init; } = 1;
+
+    /// <summary>
+    /// How the image's colour is laid over the skin.
+    /// </summary>
+    public LookDecalBlend Blend { get; init; }
+}
+
+/// <summary>
 /// A body a code mod draws in place of the race's (<see cref="LookExtras.Body"/>): its mesh and the files that go with that mesh's uv layout, each
 /// an FCS path found as a race's own (null: none). The race's strong and skinny normal maps are left out with it, being made for the race's mesh.
 /// </summary>
@@ -440,7 +475,7 @@ public sealed record LookBody(string Mesh)
 
 /// <summary>
 /// What a code mod adds to how a look is drawn (<see cref="LookExtrasSource"/>): pose weights (face and body shape keys, by pose name, set over the
-/// look's own), colour tints, a body in place of the race's, radial body bulges and body regions to hide.
+/// look's own), colour tints, images laid over the skin, a body in place of the race's, radial body bulges and body regions to hide.
 /// </summary>
 public sealed record LookExtras
 {
@@ -453,6 +488,11 @@ public sealed record LookExtras
     /// Colour tints, drawn in order.
     /// </summary>
     public IReadOnlyList<LookTint> Tints { get; init; } = [];
+
+    /// <summary>
+    /// Images laid over the skin (<see cref="LookDecal"/>), in order, each over the ones before.
+    /// </summary>
+    public IReadOnlyList<LookDecal> Decals { get; init; } = [];
 
     /// <summary>
     /// The body drawn in place of the race's, or null to keep it.
@@ -476,11 +516,13 @@ public sealed record LookExtras
 /// </summary>
 /// <param name="PoseWeights">Pose weights by name, later mods' set over earlier ones'.</param>
 /// <param name="Tints">The tints in order, at most <see cref="ModLooks.MaxTints"/>.</param>
+/// <param name="Decals">The images laid over the skin in order, at most <see cref="ModLooks.MaxDecals"/>.</param>
 /// <param name="Body">The last mod's body that names one, or null.</param>
 /// <param name="Bulges">The non-zero bulges in registration order.</param>
 /// <param name="HiddenRegions">Every mod's hidden regions together.</param>
 internal sealed record MergedLookExtras(
-    Dictionary<string, float> PoseWeights, List<LookTint> Tints, LookBody? Body, List<LookBulge> Bulges, BodyRegions HiddenRegions);
+    Dictionary<string, float> PoseWeights, List<LookTint> Tints, List<LookDecal> Decals, LookBody? Body, List<LookBulge> Bulges,
+    BodyRegions HiddenRegions);
 
 /// <summary>
 /// What an extras source is asked with (<see cref="LookExtrasSource"/>): a person's look as it is built.
@@ -801,6 +843,11 @@ public static class ModLooks
     public const int MaxTints = 4;
 
     /// <summary>
+    /// The most images one look lays over its skin, of all mods together; the ones past it are left out.
+    /// </summary>
+    public const int MaxDecals = 4;
+
+    /// <summary>
     /// Every mod's pose weights and tints for <paramref name="context"/> (<see cref="Merged"/>); null without a source.
     /// </summary>
     public static (Dictionary<string, float> PoseWeights, List<LookTint> Tints)? Extras(LookExtrasContext context) =>
@@ -820,13 +867,14 @@ public static class ModLooks
     }
 
     /// <summary>
-    /// <paramref name="answers"/> merged in order: pose weights set over one another, tints in order, at most <see cref="MaxTints"/>, the last
-    /// body named, non-zero bulges in order and every hidden region.
+    /// <paramref name="answers"/> merged in order: pose weights set over one another, tints in order, at most <see cref="MaxTints"/>, images in
+    /// order, at most <see cref="MaxDecals"/>, the last body named, non-zero bulges in order and every hidden region.
     /// </summary>
     internal static MergedLookExtras Merge(IEnumerable<LookExtras> answers)
     {
         var poses = new Dictionary<string, float>(StringComparer.Ordinal);
         var tints = new List<LookTint>();
+        var decals = new List<LookDecal>();
         LookBody? body = null;
         var bulges = new List<LookBulge>();
         var hidden = BodyRegions.None;
@@ -835,14 +883,16 @@ public static class ModLooks
             hidden |= extras.HiddenRegions;
             foreach (var (name, weight) in extras.PoseWeights) poses[name] = weight;
             tints.AddRange(extras.Tints);
+            decals.AddRange(extras.Decals);
             body = extras.Body ?? body;
             foreach (var bulge in extras.Bulges)
                 if (bulge.Push != 0) bulges.Add(bulge);
         }
 
         if (tints.Count > MaxTints) tints.RemoveRange(MaxTints, tints.Count - MaxTints);
+        if (decals.Count > MaxDecals) decals.RemoveRange(MaxDecals, decals.Count - MaxDecals);
 
-        return new MergedLookExtras(poses, tints, body, bulges, hidden & BodyRegions.All);
+        return new MergedLookExtras(poses, tints, decals, body, bulges, hidden & BodyRegions.All);
     }
 
     /// <summary>
@@ -871,17 +921,19 @@ public static class ModLooks
     }
 
     /// <summary>
-    /// What makes a source's extras unusable, or null: a pose weight that is not a number, a body without a mesh, a tint that is not valid or a
-    /// bulge that is not valid (<see cref="LookBulge.Problem"/>).
+    /// What makes a source's extras unusable, or null: a pose weight that is not a number, a body without a mesh, a tint or image that is not
+    /// valid or a bulge that is not valid (<see cref="LookBulge.Problem"/>).
     /// </summary>
     internal static string? ExtrasProblem(LookExtras extras)
     {
-        if (extras.PoseWeights is null || extras.Tints is null || extras.Bulges is null)
-            return "no pose weights, tints or bulges list";
+        if (extras.PoseWeights is null || extras.Tints is null || extras.Decals is null || extras.Bulges is null)
+            return "no pose weights, tints, decals or bulges list";
         if (extras.PoseWeights.Any(p => !float.IsFinite(p.Value))) return "a pose weight that is not a number";
         if (extras.Body is { } body && string.IsNullOrWhiteSpace(body.Mesh)) return "a body without a mesh";
         if (extras.Tints.Select(t => t is null ? "a null tint" : Problem(t)).FirstOrDefault(p => p is not null) is { } tintProblem)
             return tintProblem;
+        if (extras.Decals.Select(d => d is null ? "a null decal" : Problem(d)).FirstOrDefault(p => p is not null) is { } decalProblem)
+            return decalProblem;
         return extras.Bulges.Select(b => b.Problem()).FirstOrDefault(p => p is not null);
     }
 
@@ -897,6 +949,18 @@ public static class ModLooks
         if (t.Radius <= 0) return "a tint radius not above 0";
         if (t.Strength is < 0 or > 1 || t.Softness is < 0 or > 1 || t.MaxLightness is < 0 or > 1)
             return "a tint strength, softness or lightness outside 0..1";
+
+        return null;
+    }
+
+    /// <summary>
+    /// What makes an image unusable, or null: an area or blend that does not exist, no file, or a strength that is not a number or is outside 0..1.
+    /// </summary>
+    static string? Problem(LookDecal d)
+    {
+        if (!Enum.IsDefined(d.Area) || !Enum.IsDefined(d.Blend)) return "a decal's area or blend";
+        if (string.IsNullOrWhiteSpace(d.Texture)) return "a decal without a texture";
+        if (!float.IsFinite(d.Strength) || d.Strength is < 0 or > 1) return "a decal strength outside 0..1";
 
         return null;
     }

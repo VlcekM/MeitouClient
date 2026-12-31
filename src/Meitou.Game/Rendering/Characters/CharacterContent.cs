@@ -414,6 +414,20 @@ internal sealed class PartMaterial
     /// </summary>
     public int TintSlot = -1;
     /// <summary>
+    /// A body's code mod images over the skin (<see cref="CharacterAppearance.Decals"/>), drawn from the tint companion record
+    /// (<see cref="CharacterLookTints"/>).
+    /// </summary>
+    public IReadOnlyList<LookDecal> Decals = [];
+    /// <summary>
+    /// The images' textures, one per entry of <see cref="Decals"/> (null past them).
+    /// </summary>
+    public readonly WorldTexture?[] DecalTex = new WorldTexture?[ModLooks.MaxDecals];
+    /// <summary>
+    /// The images' bindless indices and the bit of each resident one, as the record was last written (<see cref="CharacterRenderer"/>); the
+    /// companion record carries them.
+    /// </summary>
+    public CharacterLookDecals Bound;
+    /// <summary>
     /// The renderer's update stamp in which the material was last drawn; <see cref="CharacterMaterialTable"/> retires slots unused since a given
     /// stamp.
     /// </summary>
@@ -453,6 +467,8 @@ internal sealed class PartMaterial
             _textureMask = default;
             foreach (var t in Tex)
                 if (t is not null) _textureMask |= TextureBit(t);
+            foreach (var t in DecalTex)
+                if (t is not null) _textureMask |= TextureBit(t);
         }
 
         return PendingClipNormal ? Vector256<ulong>.AllBitsSet : _textureMask;
@@ -475,6 +491,8 @@ internal sealed class PartMaterial
         if (previous > version || PendingClipNormal) return true;
 
         foreach (var t in Tex)
+            if (t is not null && NeedsBinding(t, previous)) return true;
+        foreach (var t in DecalTex)
             if (t is not null && NeedsBinding(t, previous)) return true;
 
         return false;
@@ -3085,11 +3103,13 @@ internal sealed class CharacterContent : IDisposable
             SkinDefault = CharacterRenderer.SkinByDefault(c.Race),
             Race = c.Race.StringId,
             Tints = c.Tints,
+            Decals = c.Decals,
         };
 
         if (c.BodyTexture is null) WarnUntextured(c);
 
         BindBodyMaps(m, c, effectiveHair, headTextureField);
+        BindDecals(m);
         BindVests(m, c);
 
         // A robot body's metal share (the character's Metal shine, LookMetalShine) in the sheen's free w: a body has no plate of its own.
@@ -3153,6 +3173,15 @@ internal sealed class CharacterContent : IDisposable
         m.HeadLegacyMewaNormals = head.Spec.LegacyMewaNormals;
         m.Tex[CharacterShaders.SlotHeadOrm] = Texture(head.Mask, true);
         m.Tex[CharacterShaders.SlotHeadEmissive] = Texture(head.Emissive, true);
+    }
+
+    /// <summary>
+    /// The code mods' images over the skin (<see cref="PartMaterial.Decals"/>): their files, bordered as the body's own textures, streamed in like the
+    /// rest.
+    /// </summary>
+    void BindDecals(PartMaterial m)
+    {
+        for (int i = 0; i < m.Decals.Count && i < m.DecalTex.Length; i++) m.DecalTex[i] = Texture(m.Decals[i].Texture, true);
     }
 
     /// <summary>

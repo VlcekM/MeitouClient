@@ -1313,7 +1313,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   asked each time a person's look is built (`CharacterAppearance.Build`: in the world, the editor's previews, a loaded save; not animals), with
   `LookExtrasContext`: the `Look` record (read only, so a value from the mod's editor rows is at hand), `Race`, `Female`, the `Head` drawn and the
   `Worn` ARMOUR records. It answers null, or `LookExtras` with `PoseWeights` (shape keys by pose name, set over the look's own; 0 takes one off),
-  `Tints`, `Body`, `Bulges` (bind-space `LookBulge` lists drawn live in the world, portraits and character editor previews) and `HiddenRegions`
+  `Tints`, `Decals`, `Body`, `Bulges` (bind-space `LookBulge` lists drawn live in the world, portraits and character editor previews) and
+  `HiddenRegions`
   ([hidden body regions](characters.md#hidden-body-regions), added to the worn items' and every other mod's).
   A `LookBody(Mesh) { Texture, Normal, Mask, PartMap }` is drawn in place of the race's body (FCS paths found as a race's own; null: none; the
   race's strong and skinny normal maps are left out, being made for its mesh), so an editor row can offer body types within one race; the last
@@ -1321,15 +1322,22 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `texture map`), centred at `Centre` (0..1 across and down the texture image), `Radius` a fraction of its width; the texel keeps its
   brightness (its largest channel) and takes the `Colour`'s hue and
   saturation by `Strength`, fading over the outer `Softness` of the radius and above `MaxLightness`; `Side` (`Both`, `Left`, `Right`: the
-  character's own, by the side of the mesh) limits it to one half, as both eyes share one patch of the head texture. Every mod's extras are merged
-  in registration order (pose weights set over one another, `Bulges` concatenated in registration order with zero-push entries skipped), at most
-  `ModLooks.MaxTints` (4) tints a look. The renderer reads them when it builds the look (on load, equipment change or an editor step, throttled to
+  character's own, by the side of the mesh) limits it to one half, as both eyes share one patch of the head texture. A `LookDecal(Area, Texture)`
+  lays an image over the skin (a tattoo, scar or mark): `Texture` an FCS path found as a race's own, covering the whole of `Area`'s texture (body,
+  or the HEAD's `texture map`) whatever its size, so a mark is painted where it goes on that texture's layout; its alpha is the coverage, by
+  `Strength` (0..1). `Blend` `Multiply` (default) multiplies the skin by the image's colour (ink: the skin's detail and tone show through, white
+  leaves it), `Over` lays the colour on (a mark lighter than the skin). Images are laid after the skin tone and the tints, each over the ones
+  before, under worn clothing; one streaming in is left out until resident. Every mod's extras are merged in registration order (pose weights
+  set over one another, `Bulges` concatenated in registration order with zero-push entries skipped), at most `ModLooks.MaxTints` (4) tints and
+  `ModLooks.MaxDecals` (4) images a look. The renderer reads them when it builds the look (on load, equipment change or an editor step, throttled to
   at most every 0.12 s while a slider is dragged), so they cost nothing per frame once settled: the body's material gets a companion record in the
-  material table with the tints (`CharacterLookTints`), the shaders get the tints' code only when a source is registered, and `Bulges` are baked
+  material table with the tints and images (`CharacterLookTints`), the shaders get their code only when a source is registered, and `Bulges` are baked
   once on the GPU (`CharacterBulgeArena`) with editor slider glides reusing a scratch ring. A look is built again whenever it changes (an editor
   change, equipment, a load), so a source answers from the look alone. It may run on any thread: quick, no world state, the same answer for the
-  same arguments; a throw, a pose weight that is not a number, a body without a mesh, an invalid bulge (`LookBulge.Problem()`) or a tint out of
-  its ranges adds nothing to that look and is logged once. Engine API, not in the original.
+  same arguments; a throw, a pose weight that is not a number, a body without a mesh, an invalid bulge (`LookBulge.Problem()`), a tint out of
+  its ranges or an image without a file or out of its ranges adds nothing to that look and is logged once. Engine API, not in the original.
+  **Verified** by `LookDecalTests` (merge order and caps, refusals, the companion record) and `LookDecalShaderTests` (the colour program with
+  the images compiles, with the texture feedback, and translates to Metal; none of it without a source).
 - <a id="look-bulges"></a>**Look bulges:** in `Initialize`, `context.AddLookBulges()` returns the mod's own layer (`ModLookBulges`,
   `src/Meitou.Simulation`; only from there); a mod may add several (muscle, weight). In a serial phase its systems call `layer.Set(cold, bulges)`
   with a list of `LookBulge(Bone, Offset, Radius, Push) { Direction, Stretch, AlongBone }` (`src/Meitou.Data/Characters`), `layer.Clear(cold)`

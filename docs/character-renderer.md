@@ -33,8 +33,9 @@ Each `PartMaterial` keeps its record until its fields (blend, body build), a tex
 (LOD bias, stand-in, sampler generation, visibility buffer, skin and colour settings) change. The records live
 in `CharacterMaterialTable`, a persistent storage buffer (binding 7) with a slot per material: a record that came out different goes to a
 new slot (frames in flight still read the old one), uploaded in one copy; a slot comes back FramesInFlight + 1 frames after its material
-changed or went 600 updates undrawn. A body with code mod tints ([modding](modding.md), "Look extras") places a companion record of
-them with it (`CharacterLookTints`), named in the body record's `alphaChannel.x` with material flag bit 31. An update lists the parts it draws (`CollectSlotParts`): those shown in the world and, for a
+changed or went 600 updates undrawn. A body with code mod tints or images ([modding](modding.md), "Look extras") places a companion
+record of them with it (`CharacterLookTints`), named in the body record's `alphaChannel.x` with material flag bit 31; an image's texture
+streams as the body's own and is drawn once resident. An update lists the parts it draws (`CollectSlotParts`): those shown in the world and, for a
 character with a portrait request, the stowed weapon its portrait shows while the weapon is in the hands; a part drawn unlisted would read
 a stale record or slot -1. A new epoch, a material marked stale (`PartMaterial.MarkStale`) or 150 updates trigger a whole walk.
 Otherwise the renderer checks changed parts (`CharState.MaterialParts`) and, when the texture cache version changes, characters whose

@@ -2517,11 +2517,31 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         }
 
         Write(m, ref record);
+        bool decals = BindDecals(m);
         m.RecordEpoch = _materialEpoch;
-        if (m.Slot >= 0 && SameRecord(in record, in m.Record)) return;
+        if (m.Slot >= 0 && !decals && SameRecord(in record, in m.Record)) return;
 
         m.Record = record;
         table.Place(m);
+    }
+
+    /// <summary>
+    /// <paramref name="m"/>'s code mod images' bindless indices and a bit per resident one (<see cref="PartMaterial.Bound"/>), for the tint companion
+    /// (<see cref="CharacterLookTints"/>); true when they changed since the record was last placed.
+    /// </summary>
+    bool BindDecals(PartMaterial m)
+    {
+        var bound = default(CharacterLookDecals);
+        for (int i = 0; i < m.Decals.Count && i < ModLooks.MaxDecals; i++)
+        {
+            bound.Index[i] = Index(m.DecalTex[i], out bool present);
+            if (present) bound.Mask |= 1u << i;
+        }
+
+        if (bound.Same(in m.Bound)) return false;
+
+        m.Bound = bound;
+        return true;
     }
 
     /// <summary>
@@ -2965,7 +2985,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (has[CharacterShaders.SlotBodyMask]) flags |= CharacterShaders.HasBodyMask;
         if (has[CharacterShaders.SlotHairOverlay]) flags |= CharacterShaders.HasHair;
         if (has[CharacterShaders.SlotBeardOverlay]) flags |= CharacterShaders.HasBeard;
-        if (m.Tints.Count > 0) flags |= CharacterLookTints.Flag;
+        if (CharacterLookTints.Needed(m)) flags |= CharacterLookTints.Flag;
         if (m.ClipOnNormalAlpha && has[CharacterShaders.SlotNormal]) flags |= CharacterShaders.ClipNormalAlpha;
         if (m.Dyed && (!m.DyeExempt || colouriseAll) && (has[CharacterShaders.SlotColourMap] || m.PbrChannels.HasWildcard))
             flags |= CharacterShaders.Dyed;

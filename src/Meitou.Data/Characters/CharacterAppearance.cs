@@ -656,6 +656,11 @@ public sealed class CharacterAppearance
     public IReadOnlyList<LookTint> Tints { get; private set; } = [];
 
     /// <summary>
+    /// The images code mods lay over the skin (<see cref="LookExtras.Decals"/>, docs/modding.md "Look extras"), in order; none without them.
+    /// </summary>
+    public IReadOnlyList<LookDecal> Decals { get; private set; } = [];
+
+    /// <summary>
     /// The combined radial edits code mods apply to this look (<see cref="LookExtras.Bulges"/> and <see cref="WithBulges"/>); empty when none.
     /// </summary>
     public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
@@ -942,7 +947,8 @@ public sealed class CharacterAppearance
 
     /// <summary>
     /// The code mods' extras for a person's look (docs/modding.md "Look extras"): their pose weights set over the body's (0 takes one off), their
-    /// tints, their body in place of the race's, their radial bulges and the body regions they hide; asked with the ARMOUR worn.
+    /// tints and images over the skin, their body in place of the race's, their radial bulges and the body regions they hide; asked with the
+    /// ARMOUR worn.
     /// </summary>
     static void AddExtras(CharacterAppearance result, AppearanceFile body, GameRecord race, bool female, List<GameRecord> worn)
     {
@@ -959,6 +965,7 @@ public sealed class CharacterAppearance
         }
 
         result.Tints = extras.Tints;
+        result.Decals = extras.Decals;
         if (extras.Bulges.Count > 0)
         {
             result.Bulges = extras.Bulges.AsReadOnly();
@@ -1835,6 +1842,7 @@ public sealed class CharacterAppearance
             BeardColour = BeardColour,
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
+            Decals = Decals,
             Bulges = Bulges,
             BaseBulgeCount = BaseBulgeCount,
             HideableBulges = HideableBulges,
