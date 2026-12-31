@@ -505,14 +505,14 @@ public sealed partial class CombatSystem
     public void Act(World world, Partition part, EffectBuffer effects)
     {
         var table = world.Characters;
-        var prev = table.Previous;
         int now = (int)world.Tick;
         float dt = world.TickSeconds;
+        var refusal = JoinRefusal.None;
         foreach (int i in world.Awake(part))
         {
             var cold = table.Cold(i)!;
             if (cold.Fighter is null || cold.Stats is null || cold.Medical is null || cold.Race is null) continue;
-            ActOne(world, i, cold, ref _write[i], now, dt, effects);
+            ActOne(world, i, cold, ref _write[i], now, dt, effects, ref refusal);
         }
     }
 
@@ -520,7 +520,7 @@ public sealed partial class CombatSystem
     /// One fighter's decisions this tick: a hit reaction it may break out of, the target, the crossbow or melee mode, the swing in progress and
     /// what it does next.
     /// </summary>
-    void ActOne(World world, int i, CharacterCold cold, ref CombatSlot s, int now, float dt, EffectBuffer effects)
+    void ActOne(World world, int i, CharacterCold cold, ref CombatSlot s, int now, float dt, EffectBuffer effects, ref JoinRefusal refusal)
     {
         // Walking in to swing lasts only while each tick takes it up again: whatever ends the tick early (a stumble, the crossbow) ends it.
         bool approaching = s.Approaching;
@@ -560,7 +560,7 @@ public sealed partial class CombatSystem
             && AskedAndLost(world, i, now) >= 0)
             WaitAsDefender(world, ref s, now);
 
-        Decide(world, i, ref s, cold, key, now, dt, effects, fighting, aborted, approaching, incoming);
+        Decide(world, i, ref s, cold, key, now, dt, effects, fighting, aborted, approaching, incoming, ref refusal);
     }
 
     /// <summary>
@@ -943,7 +943,7 @@ public sealed partial class CombatSystem
     /// Step 5: deciding tries attacking first; only when that fails does the fighter defend, or a defence in progress follows the next blow.
     /// </summary>
     void Decide(World world, int i, ref CombatSlot s, CharacterCold cold, ulong key, int now, float dt, EffectBuffer effects, bool fighting,
-            bool aborted, bool approaching, float incoming)
+            bool aborted, bool approaching, float incoming, ref JoinRefusal refusal)
     {
         // 5. Deciding tries attacking first (asking the target, StartAttack); only when that fails does a fighter defend against the blows
         // coming at it, from anyone (docs/game/combat.md "Pacing"). Being attacked cuts the pause after an attack short; an opponent that lost
@@ -965,9 +965,13 @@ public sealed partial class CombatSystem
             // (PursuitSystem) and asks again each tick. A path chaser does not decide (states 10/11), so it neither joins nor is refused (#776).
             if (fighting && !blocked && !s.Engaged && !given && !holds)
             {
-                s.Engaged = MayJoin(world, i, s.TargetSlot, now);
+                s.Engaged = MayJoin(world, i, s.TargetSlot, now, in refusal);
                 if (s.Engaged) s.JoinedEpoch = _read[s.TargetSlot].ListEpoch;
-                else s.RefusedTick = now;
+                else
+                {
+                    s.RefusedTick = now;
+                    refusal = new JoinRefusal(new CharacterId(s.TargetSlot, s.TargetGeneration), i);
+                }
             }
             bool paused = now < s.PauseUntil;
             if (holds) s.CircleState = false;
@@ -1763,7 +1767,7 @@ public sealed partial class CombatSystem
         if (c?.Fighter is not { CanAttack: true } || Orders.Has(c, CharacterOrders.Block)) return false;
         if (OtherFloor(world, other, prev[other].Position, t, at)) return false;
         if (o.Reach > 0 && !CombatTuning.InAskRange(prev[other].Position, at, o.Reach, c, tc)) return false;
-        if (!Listed(in o, in _read[t]) && !MayJoin(world, other, t, now) || ChasesOnPath(world, other, in o, t))
+        if (!Listed(in o, in _read[t]) && !MayJoin(world, other, t, now, in JoinRefusal.None) || ChasesOnPath(world, other, in o, t))
             return false;
 
         float space = NearestFriend(world, other, in o, c), room = BodyRoom(c);
@@ -1818,6 +1822,17 @@ public sealed partial class CombatSystem
     internal static bool Listed(in CombatSlot o, in CombatSlot target) => o.Engaged && o.JoinedEpoch == target.ListEpoch;
 
     /// <summary>
+    /// The last direct refusal in one partition's <see cref="Act"/>. Its awake fighters ask in ascending slot order.
+    /// </summary>
+    readonly record struct JoinRefusal(CharacterId Target, int Applicant)
+    {
+        /// <summary>
+        /// No prior refusal, also used for <see cref="MayAskOther"/>'s out-of-order requests.
+        /// </summary>
+        public static readonly JoinRefusal None = new(CharacterId.None, -1);
+    }
+
+    /// <summary>
     /// Whether <paramref name="i"/> may join the fighters its target lets close in (<see cref="MaxEngaged"/>, <c>FUN_140666e20</c>): it joins while
     /// fewer are in. The ones that are not in yet ask whenever they decide; those with a lower slot ask first (engine choice for the original's
     /// update order), counted only when they may decide this tick (not staggered, blocking or dodging, or swinging past the point where it could
@@ -1825,7 +1840,7 @@ public sealed partial class CombatSystem
     /// (<see cref="AlertedAttackers"/>) that do not fight <paramref name="t"/> and are still on the list take room too, and one the alert put there
     /// already is in (<c>FUN_140666e20</c>'s contains test comes first).
     /// </summary>
-    bool MayJoin(World world, int i, int t, int now)
+    bool MayJoin(World world, int i, int t, int now, in JoinRefusal refusal)
     {
         var prev = world.Characters.Previous;
         int generation = prev[t].Generation, count = 0;
@@ -1835,6 +1850,12 @@ public sealed partial class CombatSystem
             if (a == i) return true;
             if (a >= 0 && !(_read[a].TargetSlot == t && _read[a].TargetGeneration == generation)) count++;
         }
+
+        if (count >= MaxEngaged) return false;
+
+        // The read buffer, alerts and post-move path checks stay fixed during Act. Everyone counted against a lower slot still counts
+        // against a higher one, unless the latter was itself on the list. Alerts above admit their own members even on a full list.
+        if (refusal.Target == new CharacterId(t, generation) && i > refusal.Applicant && !_read[i].Engaged) return false;
 
         var range = world.Grid.Range(prev[t].Position.X, prev[t].Position.Z, CombatTuning.EngageScanRadius);
         foreach (var (_, x, z, other) in _index.AttackersOf(t))
@@ -1846,7 +1867,7 @@ public sealed partial class CombatSystem
             if (++count >= MaxEngaged) return false;
         }
 
-        return count < MaxEngaged;
+        return true;
     }
 
     /// <summary>
