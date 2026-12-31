@@ -326,6 +326,19 @@ public static class InventoryCommands
     public static bool FitsInBag(ItemInstance item) => item.Contents is not { Items.Count: > 0 };
 
     /// <summary>
+    /// Whether <paramref name="item"/> may go into the bag <paramref name="bag"/> (none: any bag): <see cref="FitsInBag(ItemInstance)"/>, and the
+    /// bag is one a mod lets keep it (<see cref="Meitou.Data.Gameplay.ItemKeeping"/>).
+    /// </summary>
+    public static bool FitsInBag(ItemInstance item, ItemInstance? bag) => FitsInBag(item) && (bag is null || KeptIn(bag.Record, item));
+
+    /// <summary>
+    /// Whether the bag, container or building <paramref name="holder"/> (its record id) may keep <paramref name="item"/> and whatever the item
+    /// holds (<see cref="Data.Gameplay.ItemKeeping"/>): a bag holding an item kept out of it stays out too.
+    /// </summary>
+    public static bool KeptIn(string holder, ItemInstance item) =>
+        Meitou.Data.Gameplay.ItemKeeping.Holds(holder, item.Record) && (item.Contents is not { } contents || contents.Items.All(i => KeptIn(holder, i)));
+
+    /// <summary>
     /// Always null: a building's or a container's grid takes a bag holding items, as the original's does (it refuses one only into a CONTAINER's
     /// inventory, <see cref="SlotRefusal(string, ItemInstance, bool)"/> with <c>backpack_content</c>). Kept for built mods.
     /// </summary>
@@ -343,7 +356,7 @@ public static class InventoryCommands
     {
         int w = item.Rotated ? item.Height : item.Width;
         int h = item.Rotated ? item.Width : item.Height;
-        return bagFirst && FitsInBag(item) && into.Backpack?.Contents is { } bag && bag.HasRoomIn("backpack_content", item, ignoreDeath: true)
+        return bagFirst && FitsInBag(item, into.Backpack) && into.Backpack?.Contents is { } bag && bag.HasRoomIn("backpack_content", item, ignoreDeath: true)
             || EquipCell(into, item, w, h, wearer) is not null
             || CanWearBag(into, item, wearer)
             || !MainClosed(wearer) && into.HasRoomIn("main", item, ignoreDeath: true);
@@ -825,7 +838,7 @@ public static class InventoryCommands
             if (last) owner.Items.RemoveAt(at);
             unit.Death = false;
             bool worn = false;
-            bool intoBag = FitsInBag(unit);
+            bool intoBag = FitsInBag(unit, into.Backpack);
             bool placed = bagOnly ? intoBag && into.Backpack?.Contents is { } only && only.AddTo("backpack_content", unit)
                 : bagFirst && intoBag && into.Backpack?.Contents is { } bag && bag.AddTo("backpack_content", unit)
                         || (worn = TryEquip(into, unit, wearer) || TryWearBag(into, unit, wearer))

@@ -702,6 +702,10 @@ sealed class HeldItems(PopulationData? data)
                 && InventoryCommands.MainClosed(target.Owner)) refusal = "";   // a live animal's grid (the original leaves it out of the window)
         if (refusal is null && target.Machine is { Data.IsStorage: true } storage && !storage.Data.TakesByHand(item.Record, item.Type))
             refusal = "Invalid container type.";
+        if (refusal is null && target.Machine is { } machine && !InventoryCommands.KeptIn(machine.Data.Id, item))
+            refusal = "Invalid container type.";
+        if (refusal is null && target.Section == "backpack_content" && !InventoryCommands.FitsInBag(item, target.Root.Backpack))
+            refusal = "Invalid container type.";
         if (refusal is null && target.Container is { } container && !ContainerAccess.Takes(world, data?.Db, into.Site, container, item))
             refusal = "Invalid container type.";
         if (refusal is null && InventoryCommands.LimbSlotOf(target.Section) is >= 0 and var limbSlot)

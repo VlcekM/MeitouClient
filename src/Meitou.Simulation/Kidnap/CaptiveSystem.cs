@@ -1932,7 +1932,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     static void HandOver(World world, Vector3 at, ItemInstance item, CharacterCold wc)
     {
         var into = wc.Inventory;
-        if (InventoryCommands.FitsInBag(item) && into?.Backpack?.Contents is { } bag && bag.AddTo("backpack_content", item))
+        if (InventoryCommands.FitsInBag(item, into?.Backpack) && into?.Backpack?.Contents is { } bag && bag.AddTo("backpack_content", item))
             return;
         if (into is not null && AddToInventory(into, item, wc)) return;
 

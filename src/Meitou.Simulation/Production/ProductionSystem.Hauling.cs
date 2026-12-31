@@ -323,7 +323,7 @@ public sealed partial class ProductionSystem
         {
             foreach (var item in CarriedMade(cold, inv, machine).ToList())
             {
-                if (!store.Data.Accepts(item.Record, item.Type)) continue;
+                if (!Keeps(store, item)) continue;
                 bool onBack = IsBackLoad(cold, item);
                 inv.Remove(item);
                 int before = item.Quantity;
@@ -353,7 +353,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     internal static bool Brings(World world, CharacterCold cold, Machine target, ItemInstance item)
     {
-        bool taken = target.Storage is not null ? target.Data.Accepts(item.Record, item.Type)
+        bool taken = target.Storage is not null ? Keeps(target, item)
             : Array.Exists(target.Inputs, input => input.Takes(item.Record));
         if (!taken) return false;
 
@@ -586,6 +586,14 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Whether the storage <paramref name="store"/> takes <paramref name="item"/> from a hauler
+    /// (<see cref="Data.Gameplay.Construction.MachineData.Accepts(string, FcsRecordType)"/>) and may keep it and what it holds
+    /// (<see cref="InventoryCommands.KeptIn"/>: a bag holding an item a mod keeps out stays out too).
+    /// </summary>
+    internal static bool Keeps(Machine store, ItemInstance item) =>
+        store.Data.Accepts(item.Record, item.Type) && InventoryCommands.KeptIn(store.Data.Id, item);
+
+    /// <summary>
     /// <see cref="Placed(Inventory, ItemInstance)"/> for a right click's take out of a machine: with <paramref name="bagFirst"/> (the bag window
     /// open) the units go into the worn bag first, as the original's move into a character does (<c>FUN_14070dcd0</c>; a container holding items
     /// never, <see cref="InventoryCommands.FitsInBag"/>), what is left as <see cref="Inventory.Add"/> places it (#1481);
@@ -594,7 +602,7 @@ public sealed partial class ProductionSystem
     internal static int Placed(Inventory into, ItemInstance item, bool bagFirst, bool mainShut)
     {
         int before = item.Quantity;
-        var bag = bagFirst && InventoryCommands.FitsInBag(item) ? into.Backpack?.Contents : null;
+        var bag = bagFirst && InventoryCommands.FitsInBag(item, into.Backpack) ? into.Backpack?.Contents : null;
         if (bag is not null && bag.AddTo("backpack_content", item)) return before;
 
         return into.Add(item, mainShut) ? before : before - item.Quantity;
@@ -903,7 +911,7 @@ public sealed partial class ProductionSystem
     /// room to carry (<see cref="CanCarry"/>).
     /// </summary>
     bool HaulCarries(World world, Machine store, CharacterCold by, Inventory inv, ItemInstance? unit) =>
-        unit is not null && store.Data.Accepts(unit.Record, unit.Type) && store.Storage is { } grid && Fits(grid, unit)
+        unit is not null && Keeps(store, unit) && store.Storage is { } grid && Fits(grid, unit)
             && CanCarry(by, inv, unit) && RoomLeft(world, store, unit, by);
 
     /// <summary>
@@ -938,7 +946,7 @@ public sealed partial class ProductionSystem
     static bool AcceptsOutput(Machine m, string? own, ItemInstance item)
     {
         if (!m.IsPutTarget) return false;
-        if (m.Data.IsStorage) return m.Storage is not null && m.Data.Accepts(item.Record, item.Type);
+        if (m.Data.IsStorage) return m.Storage is not null && Keeps(m, item);
 
         return m.Data.Id != own && m.Craft is not { NextCraft: null } && Array.Exists(m.Inputs, i => i.Rate > 0 && i.Takes(item.Record));
     }

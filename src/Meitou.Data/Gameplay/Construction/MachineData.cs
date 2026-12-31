@@ -197,7 +197,7 @@ public sealed record MachineData
     /// Whether the storage takes an item of this record and type from a hauler (<see cref="Accepts(FcsRecordType, IReadOnlyList{string}, string,
     /// FcsRecordType)"/>).
     /// </summary>
-    public bool Accepts(string item, FcsRecordType type) => Accepts(ItemTypeLimit, StorageLimit, item, type);
+    public bool Accepts(string item, FcsRecordType type) => ItemKeeping.Holds(Id, item) && Accepts(ItemTypeLimit, StorageLimit, item, type);
 
     /// <summary>
     /// Whether a storage of type <paramref name="limit"/> with the list <paramref name="listed"/> (empty: none) takes an item of this record and
@@ -218,12 +218,14 @@ public sealed record MachineData
 
     /// <summary>
     /// Whether the player may put an item of this record and type into the storage by hand (docs/game/buildings-production.md "Storage"): a listed
-    /// item when there is a <see cref="StorageLimit"/>, else what its inventory section takes (<see cref="InventoryTakes"/>).
+    /// item when there is a <see cref="StorageLimit"/>, else what its inventory section takes (<see cref="InventoryTakes"/>); never an item a mod
+    /// keeps out of it (<see cref="ItemKeeping"/>).
     /// </summary>
     public bool TakesByHand(string item, FcsRecordType type) =>
-        StorageLimit.Count > 0
+        ItemKeeping.Holds(Id, item)
+        && (StorageLimit.Count > 0
             ? StorageLimit.Contains(item)
-            : InventoryTakes(ItemTypeLimit, type);
+            : InventoryTakes(ItemTypeLimit, type));
 
     /// <summary>
     /// <see cref="TakesByHand(string, FcsRecordType)"/> of a building read from its record alone: a town's container, which is no machine, or a
@@ -231,6 +233,8 @@ public sealed record MachineData
     /// </summary>
     public static bool TakesByHand(GameDatabase db, GameRecord building, string item, FcsRecordType type)
     {
+        if (!ItemKeeping.Holds(building.StringId, item)) return false;
+
         var limits = Limits(db, building);
         return limits.Count > 0
             ? limits.Any(r => r.TargetStringId == item)
