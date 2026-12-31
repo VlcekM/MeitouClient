@@ -4218,7 +4218,7 @@ loose-item slots and trader shops respawn by themselves and are not touched.
   - Never filled, the clock ending at the next check with nothing done: a building with no stock container, a human faction's, a bought or
     ruined one, a trader's shop (it restocks itself) and a template that stocks nothing.
   - Each container of a building whose clock runs publishes the hour (`ContainerSpot.RefillDue`, protocol 31); the pointer over it shows
-    "Refills in:" with the time left and "Items left inside are removed." (`PointerView.AddPointerRefill`).
+    "Refills in:" with the in-game time left (`(in-game)`) and "Items left inside are removed." (`PointerView.AddPointerRefill`).
 - A refill destroys the [lost blueprint recovery](game/loot-recovery.md#recovery)'s tracked copies in the cleared containers as a shop fill
   does, and its own blueprints are not tracked.
 - Saved: the camp clock in the nest's or town's state, the home clock in the building's state ([save keys](formats/save.md)).

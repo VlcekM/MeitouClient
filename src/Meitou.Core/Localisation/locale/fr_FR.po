@@ -9036,6 +9036,9 @@ msgstr "Réassort dans :"
 msgid "Refills in:"
 msgstr "Réapprovisionnement dans :"
 
+msgid "{1} (in-game)"
+msgstr "{1} (jeu)"
+
 msgid "Items left inside are removed."
 msgstr "Les objets laissés à l'intérieur sont retirés."
 

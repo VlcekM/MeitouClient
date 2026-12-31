@@ -9039,6 +9039,9 @@ msgstr "Пополнение через:"
 msgid "Refills in:"
 msgstr "Пополнится через:"
 
+msgid "{1} (in-game)"
+msgstr "{1} (игр.)"
+
 msgid "Items left inside are removed."
 msgstr "Оставленные внутри предметы будут удалены."
 

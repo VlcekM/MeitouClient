@@ -9036,6 +9036,9 @@ msgstr "Rifornimento tra:"
 msgid "Refills in:"
 msgstr "Si riempie tra:"
 
+msgid "{1} (in-game)"
+msgstr "{1} (gioco)"
+
 msgid "Items left inside are removed."
 msgstr "Gli oggetti lasciati all'interno vengono rimossi."
 
