@@ -1,4 +1,6 @@
 using System.Numerics;
+using Meitou.Data.World;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Navigation;
 
@@ -20,10 +22,12 @@ static class RouteRequests
         if (me.Alone || NavmeshWalkability.Of(world.Walkability) is not { } nav) return false;
 
         bool walking = (next.Flags & (ushort)MoveFlags.HasPath) != 0;
+        // On an earlier order's way still, it has to keep its wish: that way ends at the old goal.
+        bool onItsWay = walking && cold.PathGoal == next.Goal;
         int tries = Math.Max(cold.BlockedRepaths, cold.ProvisionalBlocked);
         if (LeadPending(world, group) && group.Leader != me)
         {
-            Wait(ref next, walking);
+            Wait(ref next, onItsWay);
             return true;
         }
 
@@ -48,7 +52,7 @@ static class RouteRequests
             && (world.Characters.Next[l].Flags & (ushort)MoveFlags.NeedPath) != 0 && tries == 0)
         {
             // The leader is about to ask this very tick.
-            Wait(ref next, walking);
+            Wait(ref next, onItsWay);
             return true;
         }
 
@@ -66,7 +70,7 @@ static class RouteRequests
         if (walking && Bumped(world, nav, slot, next, cold, spot)) return false;
 
         if (!me.Stops.Exists(s => Vector3.Distance(s.At, spot) < 8)) me.Stops.Add((spot, Surroundings.Of(nav, spot)));
-        if (!RouteCheck.AddSnag(nav, group, spot, CombatSteering.Radius(cold)) || !walking) return false;
+        if (!RouteCheck.AddSnag(nav, group, spot, CombatSteering.Radius(cold), world.GroupTravel) || !walking) return false;
 
         Lead(paths, world, nav, group, me, slot, ref next, cold, round: Rest(next, cold));
         return true;
@@ -104,7 +108,9 @@ static class RouteRequests
         var plan = new FollowPlan
         {
             Nav = nav, Needs = GroupNeeds.Of(world, group), Before = cold.Path, Way = group.Way!, Skip = Math.Max(0, tries - 1),
+            GuessFailed = tries >= 3 && tries % 2 == 1 && next.PathCursor >= cold.PathExact,
             MayLead = world.Tick >= group.RerouteTick && (!me.Astray || tries > 0), Avoid = StopsOf(nav, me),
+            Climb = tries > MovementSystem.BlockedRepathLimit ? ++me.Climbs : 0, GoesOn = GoesOn(world, group, next, cold),
         };
         cold.SplicePath = null;
         cold.MoveRoute = null;
@@ -166,7 +172,12 @@ static class RouteRequests
     {
         bool onFloor = cold.GoalHeightAt == next.Goal && !float.IsNaN(cold.GoalHeight);
         float nearY = onFloor ? cold.GoalHeight : next.Position.Y;
-        return new(next.Goal.X, MovementSystem.GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
+        float y = MovementSystem.GoalHeight(world.Walkability, next.Goal, nearY, onFloor);
+
+        // Over deep water the walkable map lies on the surface, where people swim, not on the bed: a way that ends there has got to the goal.
+        if (world.GroupTravel.StopsNear && y < WorldWater.Height - Speed.DeepWaterDepth && y <= world.Walkability.TerrainHeight(next.Goal.X, next.Goal.Y) + NavmeshWalkability.WaterFloorReach)
+            y = WorldWater.Height;
+        return new(next.Goal.X, y, next.Goal.Y);
     }
 
     #endregion
@@ -201,12 +212,12 @@ static class RouteRequests
             if (m != me && GroupRoutes.Active(world, m, out int s)) others.Add(world.Characters.Next[s].Position);
 
         // The whole way is planned again though nothing stops the walker: it only turns for a real gain.
-        bool onItsWay = round is null && splice is null && road is null && group.Way is not null && cold.PathGoal == next.Goal
-            && (next.Flags & (ushort)MoveFlags.HasPath) != 0 && Math.Max(cold.BlockedRepaths, cold.ProvisionalBlocked) == 0
-            && next.PathCursor < cold.Path.Length;
+        bool onItsWay = round is null && splice is null && road is null && IsOnItsWay(group, next, cold);
         var plan = new LeadPlan
         {
-            Nav = nav, Needs = needs, Before = cold.Path, Round = round, Others = [.. others], Stretch = splice is not null,
+            Nav = nav, Needs = needs, Before = cold.Path, Round = round, NearBy = BlockedWay.NearFor(next.MaxSpeed, nav) + 20,
+            Others = [.. others], Stretch = splice is not null,
+            GoesOn = GoesOn(world, group, next, cold),
             Current = onItsWay ? Rest(next, cold) : null,
             Rough = splice is not null && cold.PathExact < cold.Path.Length && !MovementSystem.HasRoadRoute(next, cold)
                 ? cold.Path[Math.Max(0, Math.Max(next.PathCursor, cold.PathExact) - 1)..] : null,
@@ -222,6 +233,39 @@ static class RouteRequests
     }
 
     /// <summary>
+    /// Whether a member of a group with a route is walking along a path to its goal that nothing stopped it on.
+    /// </summary>
+    static bool GoesOn(World world, RouteGroup group, in CharacterHot next, CharacterCold cold) =>
+        world.GroupTravel.SmarterRoutes && IsOnItsWay(group, next, cold);
+
+    static bool IsOnItsWay(RouteGroup group, in CharacterHot next, CharacterCold cold) =>
+        group.Way is not null && cold.PathGoal == next.Goal && (next.Flags & (ushort)MoveFlags.HasPath) != 0
+        && Math.Max(cold.BlockedRepaths, cold.ProvisionalBlocked) == 0 && next.PathCursor < cold.Path.Length;
+
+    /// <summary>
+    /// Has the front lead the group by a plan that is ready.
+    /// </summary>
+    internal static void LeadBy(PathService paths, World world, RouteGroup group, RouteMember me, int slot, ref CharacterHot next, CharacterCold cold,
+        RoutePlan plan)
+    {
+        cold.MoveRoute = null;
+        group.Water = plan.Needs.Water;
+        Submit(paths, world, me, slot, ref next, cold, Goal(world, next, cold), plan, null, 0, cold.EffectiveRoadPreference);
+        cold.SplicePath = null;
+        me.Asked = group.Version + 1;
+        group.Extends = false;
+        group.Leader = me;
+        group.LeadRequest = cold.PathRequest;
+    }
+
+    /// <summary>
+    /// Has the path threads work on a plan whose answer the character does not wait for: it goes on as it is, and drops the answer.
+    /// </summary>
+    internal static void Ask(PathService paths, World world, RouteMember me, int slot, in CharacterHot next, CharacterCold cold, RoutePlan plan) =>
+        paths.Submit(me.Id, MovementSystem.PathOwner(world, slot, cold), next.Position, Goal(world, next, cold), CombatSteering.Radius(cold),
+            WaterCost.Of(cold), 0, null, squad: SquadRoute.Carrying(plan));
+
+    /// <summary>
     /// Hands a plan to the path threads as the character's request.
     /// </summary>
     static void Submit(PathService paths, World world, RouteMember me, int slot, ref CharacterHot next, CharacterCold cold, Vector3 to, RoutePlan plan,
@@ -229,7 +273,8 @@ static class RouteRequests
     {
         var carrier = SquadRoute.Carrying(plan);
         cold.PathRequest = paths.Submit(me.Id, MovementSystem.PathOwner(world, slot, cold), next.Position, to, CombatSteering.Radius(cold),
-            WaterCost.Of(cold), roadPreference, null, road, roadIndex, road is not null ? cold.RoadExitChecked : default, carrier);
+            WaterCost.Of(cold), roadPreference, null, road, roadIndex, road is not null ? cold.RoadExitChecked : default, carrier,
+            nearest: cold.OrderMove && plan is not LeadPlan { Stretch: true });
         me.Plan = plan;
         me.Request = cold.PathRequest;
         next.Flags = (ushort)((next.Flags & ~(ushort)MoveFlags.NeedPath) | (ushort)MoveFlags.Pending);
@@ -375,7 +420,7 @@ static class RouteRequests
             // Before its time only when something is different: the route, the map or doors where it failed, or what kept it off is not ahead any more.
             if (world.Tick < m.RejoinTick)
             {
-                if (m.FailedAt.Route == group.Route && m.FailedAt.Then == Surroundings.Of(nav, m.FailedAt.At)
+                if (m.FailedAt.Route == group.Route && SameAsFailed(nav, m)
                     && !(m.Kept && !StopAhead(shared, m, n.Position))) continue;
 
                 m.Failed = 0;
@@ -397,10 +442,27 @@ static class RouteRequests
     }
 
     /// <summary>
+    /// Whether the place of a member's last failed try is still as it was then; looked up again only after the map or a door changed.
+    /// </summary>
+    internal static bool SameAsFailed(NavmeshWalkability nav, RouteMember m)
+    {
+        var (world, doors) = (nav.World, nav.Doors.Version);
+        if (NavWorld.Is(m.FailedSeen.World, world) && m.FailedSeen.Doors == doors) return true;
+        if (m.FailedAt.Then != Surroundings.Of(nav, m.FailedAt.At)) return false;
+
+        m.FailedSeen = (new(world), doors);
+        return true;
+    }
+
+    /// <summary>
     /// The spots that stopped a member and are still as they were then.
     /// </summary>
     static Vector3[] StopsOf(NavmeshWalkability nav, RouteMember m)
     {
+        var (world, doors) = (nav.World, nav.Doors.Version);
+        if (NavWorld.Is(m.StopsSeen.World, world) && m.StopsSeen.Doors == doors) return [.. m.Stops.Select(s => s.At)];
+
+        m.StopsSeen = (new(world), doors);
         m.Stops.RemoveAll(s => Surroundings.Of(nav, s.At) is { Mesh: not null } now && now != s.Then);
         return [.. m.Stops.Select(s => s.At)];
     }
@@ -411,12 +473,37 @@ static class RouteRequests
     internal static void NotBack(World world, RouteGroup group, RouteMember m, Vector3 at, bool again)
     {
         m.Failed = again ? m.Failed + 1 : 0;
+        m.FailedSeen = default;
         float wait = MathF.Min(MostRejoinSeconds, RejoinSeconds * MathF.Pow(2, Math.Min(m.Failed, 10)));
         m.RejoinTick = world.Tick + (long)(wait / world.TickSeconds);
         var place = m.Stops.Count > 0 ? m.Stops[^1].At : at;
         m.FailedAt = (place, NavmeshWalkability.Of(world.Walkability) is { } nav ? Surroundings.Of(nav, place) : default, group.Route);
         m.Kept = group.Way is { } shared && StopAhead(shared, m, at);
     }
+
+    /// <summary>
+    /// The first wait after a search that found no way at all, in seconds: twice as long after each one more, up to <see cref="MostRejoinSeconds"/>.
+    /// </summary>
+    const float NoWaySeconds = 1;
+
+    /// <summary>
+    /// A search from where a member stands found no way at all. It asks again after a while, or once the route, the map or a door there changes:
+    /// asking at once would search the same ground every tick.
+    /// </summary>
+    internal static void NoWay(World world, RouteGroup group, RouteMember m, Vector3 at)
+    {
+        float wait = MathF.Min(MostRejoinSeconds, NoWaySeconds * MathF.Pow(2, Math.Min(m.NoWays++, 10)));
+        m.NoWayUntil = world.Tick + (long)(wait / world.TickSeconds);
+        m.FailedSeen = default;
+        m.FailedAt = (at, NavmeshWalkability.Of(world.Walkability) is { } nav ? Surroundings.Of(nav, at) : default, group.Route);
+    }
+
+    /// <summary>
+    /// Whether a member found no way a moment ago and nothing has changed since.
+    /// </summary>
+    internal static bool WaitsForWay(World world, RouteGroup group, RouteMember m) =>
+        world.Tick < m.NoWayUntil && m.FailedAt.Route == group.Route
+        && NavmeshWalkability.Of(world.Walkability) is { } nav && SameAsFailed(nav, m);
 
     /// <summary>
     /// Whether the shared route, from where it is nearest to a member on, goes through a spot that stopped that member.
@@ -456,6 +543,31 @@ static class RouteRequests
     }
 
     /// <summary>
+    /// How much farther than two bodies the neighbour grid is searched: it holds where everyone was a tick ago, and bodies differ in size.
+    /// </summary>
+    const float NearReach = 200;
+
+    /// <summary>
+    /// Whether another character's body is within <paramref name="reach"/> of a spot, at about the height of <paramref name="from"/>.
+    /// </summary>
+    static bool SomeoneAt(World world, int slot, Vector3 from, Vector3 spot, float reach)
+    {
+        var look = (World: world, Slot: slot, From: from, Spot: spot, Reach: reach, Near: false);
+        world.Grid.QueryWithinWhile(spot.X, spot.Z, NearReach + reach, ref look,
+            static (int s, ref (World World, int Slot, Vector3 From, Vector3 Spot, float Reach, bool Near) look) =>
+            {
+                var table = look.World.Characters;
+                if (s == look.Slot || !table.IsAlive(table.IdOf(s)) || table.Cold(s) is not { } other) return true;
+
+                var at = table.Next[s].Position;
+                look.Near = MathF.Abs(at.Y - look.From.Y) < 40
+                    && Vector2.Distance(new(at.X, at.Z), new(look.Spot.X, look.Spot.Z)) < CombatSteering.Radius(other) + look.Reach;
+                return !look.Near;
+            });
+        return look.Near;
+    }
+
+    /// <summary>
     /// Whether a walker was stopped at a spot only because another character is in the way: one stands right by it, and the walker's body fits
     /// through otherwise. That one moves on, so the spot is not remembered.
     /// </summary>
@@ -465,17 +577,8 @@ static class RouteRequests
         if (n.PathCursor >= cold.Path.Length) return false;
 
         float radius = CombatSteering.Radius(cold);
-        bool near = false;
-        for (int s = 0; s < world.Characters.HighWater && !near; s++)
-        {
-            if (s == slot || !world.Characters.IsAlive(world.Characters.IdOf(s)) || world.Characters.Cold(s) is not { } other) continue;
-
-            var at = world.Characters.Next[s].Position;
-            near = MathF.Abs(at.Y - n.Position.Y) < 40
-                && Vector2.Distance(new(at.X, at.Z), new(spot.X, spot.Z)) < CombatSteering.Radius(other) + radius + close;
-        }
-
-        return near && !new Ghost(n.Position, n.PathCursor).StopsAt(nav, cold.Path, Math.Min(cold.PathExact, cold.Path.Length), radius, spot);
+        return SomeoneAt(world, slot, n.Position, spot, radius + close)
+            && !new Ghost(n.Position, n.PathCursor).StopsAt(nav, cold.Path, Math.Min(cold.PathExact, cold.Path.Length), radius, spot);
     }
 
     #endregion

@@ -16,10 +16,45 @@ public static class SafePoint
         && NativeLibrary.TryGetExport(ntdll, "wine_get_version", out _);
 
     /// <summary>
-    /// Under Wine, yields on every 256th <paramref name="step"/> of a loop.
+    /// What ends this thread's loops early; null: nothing does.
+    /// </summary>
+    [ThreadStatic]
+    static StopSign? s_stop;
+
+    /// <summary>
+    /// On every 256th <paramref name="step"/> of a loop: yields under Wine, and ends the loop when its thread is to stop (<see cref="EndsWith"/>).
     /// </summary>
     public static void Every(int step)
     {
-        if (Wine && (step & 255) == 0) Thread.Yield();
+        if ((step & 255) != 0) return;
+
+        if (Wine) Thread.Yield();
+        if (s_stop is { Stopped: true }) throw new OperationCanceledException();
+    }
+
+    /// <summary>
+    /// Has this thread's long loops end with an <see cref="OperationCanceledException"/> at their next safe point once <paramref name="stop"/> says so
+    /// (null clears it).
+    /// </summary>
+    public static void EndsWith(StopSign? stop) => s_stop = stop;
+}
+
+/// <summary>
+/// Tells long loops on other threads to end.
+/// </summary>
+public sealed class StopSign
+{
+    /// <summary>
+    /// Backing flag for <see cref="Stopped"/>.
+    /// </summary>
+    volatile bool _stopped;
+
+    /// <summary>
+    /// Whether they are to end.
+    /// </summary>
+    public bool Stopped
+    {
+        get => _stopped;
+        set => _stopped = value;
     }
 }

@@ -230,6 +230,34 @@ public sealed class TiffImage : IDisposable
     }
 
     /// <summary>
+    /// Reads the samples of a row from <paramref name="column"/> on into <paramref name="destination"/>, as many as it holds (8-bit samples widen to
+    /// 0..255), without the rest of the row.
+    /// </summary>
+    public void ReadRowPart(int row, int column, Span<ushort> destination)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Height);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(column + destination.Length, Width);
+        int size = BitsPerSample / 8;
+        var bytes = System.Buffers.ArrayPool<byte>.Shared.Rent(destination.Length * size);
+        try
+        {
+            lock (_gate)
+            {
+                _stream.Position = RowOffset(row) + (long)column * size;
+                _stream.ReadExactly(bytes, 0, destination.Length * size);
+            }
+
+            for (int x = 0; x < destination.Length; x++) destination[x] = size == 1 ? bytes[x] : U16(bytes.AsSpan(x * 2), LittleEndian);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(bytes);
+        }
+    }
+
+    /// <summary>
     /// Reads the sample at (<paramref name="column"/>, <paramref name="row"/>).
     /// </summary>
     public ushort ReadSample(int column, int row)

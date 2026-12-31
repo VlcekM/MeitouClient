@@ -119,6 +119,17 @@ internal sealed class MetalStage : IDisposable
     }
 
     /// <summary>
+    /// Compiles the stage if unclaimed and waits for compilation to finish without throwing, returning any compile error (used by loading
+    /// pre-warm so a speculative stage's error is logged and does not abort loading).
+    /// </summary>
+    internal Exception? Wait()
+    {
+        Compile();
+        _done.Wait();
+        return _error;
+    }
+
+    /// <summary>
     /// The library and its entry point.
     /// </summary>
     void Make()

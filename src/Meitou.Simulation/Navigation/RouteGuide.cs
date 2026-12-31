@@ -27,6 +27,11 @@ abstract class RouteGuide
     }
 
     /// <summary>
+    /// Told that the way along a road goes far round, so the road is shut there. Whether to leave it; false: the way goes on along it.
+    /// </summary>
+    public virtual bool LeavesRoad() => false;
+
+    /// <summary>
     /// The route over the terrain grid (<see cref="CoarseRoute"/>), round the cells <paramref name="shut"/> tells.
     /// </summary>
     public virtual List<Vector3> Rough(NavmeshWalkability nav, Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut) =>

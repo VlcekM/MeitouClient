@@ -34,6 +34,12 @@ public readonly record struct PathRequest(
     /// Cached exit-reachability proof from the character's previous road answer so unchanged worlds skip re-checking the exit.
     /// </summary>
     internal RoadExitProof RoadExitChecked { get; init; }
+
+    /// <summary>
+    /// A player's move order: when its goal cannot be reached the way to the nearest place that can is asked for
+    /// (<see cref="NavmeshWalkability.StopsNear"/>).
+    /// </summary>
+    internal bool Nearest { get; init; }
 }
 
 /// <summary>
@@ -121,6 +127,11 @@ public sealed class PathService : IDisposable
     /// Set under <see cref="_gate"/> when the service stops: the threads answer what is queued and end.
     /// </summary>
     bool _closed;
+
+    /// <summary>
+    /// Ends the searches under way when the service stops.
+    /// </summary>
+    readonly Threading.StopSign _stop = new();
 
     /// <summary>
     /// The requests held back since <see cref="BeginBatch"/>, in the order asked.
@@ -220,7 +231,7 @@ public sealed class PathService : IDisposable
     /// </summary>
     internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference,
         byte[]? route, RoadWaypoint[]? roadWaypoints = null, int roadStartIndex = 0, RoadExitProof roadExitChecked = default,
-        SquadRoute? squad = null)
+        SquadRoute? squad = null, bool nearest = false)
     {
         long id = Interlocked.Increment(ref _nextId);
         var request = new PathRequest(id, character, from, to, radius, water, roadPreference)
@@ -230,6 +241,7 @@ public sealed class PathService : IDisposable
             RoadWaypoints = roadWaypoints,
             RoadStartIndex = roadStartIndex,
             RoadExitChecked = roadExitChecked,
+            Nearest = nearest,
         };
 
         if (IsSynchronous)
@@ -354,6 +366,18 @@ public sealed class PathService : IDisposable
     /// </summary>
     PathAnswer Answer(PathRequest r)
     {
+        var answer = Search(r);
+        if (!r.Nearest || !answer.Path.Unreachable || answer.Path.GoesOn || NavmeshWalkability.Of(_walkability) is not { StopsNear: true } nav)
+            return answer;
+
+        return answer with { Path = nav.NearestTo(r.From, r.To, NavAdapter.AgentFor(r.Radius, r.Water, 0)) };
+    }
+
+    /// <summary>
+    /// The path of a request as the search finds it.
+    /// </summary>
+    PathAnswer Search(PathRequest r)
+    {
         if (r.Squad?.PathFor(r) is { } shared) return new(r.Id, r.Character, shared);
 
         if (r.RoadWaypoints is { } waypoints
@@ -397,17 +421,25 @@ public sealed class PathService : IDisposable
     /// </summary>
     void Work(bool nearOnly)
     {
-        while (Take(nearOnly) is { } r)
+        Threading.SafePoint.EndsWith(_stop);
+        try
         {
-            if (IsStale(r))
-                Interlocked.Increment(ref _skipped);
-            else
+            while (Take(nearOnly) is { } r)
             {
-                _answers.Enqueue(AnswerOrNone(r));
-                _newest.TryRemove(new KeyValuePair<CharacterId, long>(r.Character, r.Id));
-            }
+                if (IsStale(r))
+                    Interlocked.Increment(ref _skipped);
+                else
+                {
+                    _answers.Enqueue(AnswerOrNone(r));
+                    _newest.TryRemove(new KeyValuePair<CharacterId, long>(r.Character, r.Id));
+                }
 
-            Interlocked.Decrement(ref _pending);
+                Interlocked.Decrement(ref _pending);
+            }
+        }
+        finally
+        {
+            Threading.SafePoint.EndsWith(null);
         }
     }
 
@@ -437,22 +469,41 @@ public sealed class PathService : IDisposable
     }
 
     /// <summary>
+    /// How often a search that failed with an error is made again, as an ordinary one: no path means the order is lost, and an error does not say
+    /// that there is none.
+    /// </summary>
+    const int Again = 2;
+
+    /// <summary>
     /// <see cref="Answer"/> on a path thread, where a search that throws would end the process: it is answered as no path (the walker hears what
     /// it hears of an unreachable goal) and the first <see cref="ReportedFailures"/> are reported.
     /// </summary>
-    PathAnswer AnswerOrNone(PathRequest r)
+    PathAnswer AnswerOrNone(PathRequest r, int again = Again)
     {
         try
         {
             return Answer(r);
+        }
+        catch (OperationCanceledException)
+        {
+            return new(r.Id, r.Character, PathResult.NotFound);
         }
         catch (Exception e)
         {
             if (Interlocked.Increment(ref _failed) <= ReportedFailures)
                 Console.Error.WriteLine($"paths     the search from {r.From} to {r.To} failed: {e}");
 
-            return new(r.Id, r.Character, PathResult.NotFound);
+            return again > 0 ? AnswerOrNone(Ordinary(r), again - 1) : new(r.Id, r.Character, PathResult.NotFound);
         }
+    }
+
+    /// <summary>
+    /// The request without its group's plan, its road and the client's route: what the ordinary search answers. The walker goes that way by itself.
+    /// </summary>
+    static PathRequest Ordinary(PathRequest r)
+    {
+        r.Squad?.Failed();
+        return r with { Squad = null, Route = null, RoadWaypoints = null };
     }
 
     /// <summary>
@@ -479,6 +530,11 @@ public sealed class PathService : IDisposable
         lock (_gate)
         {
             _closed = true;
+            // Nobody waits for the answers any more: what is queued goes, and the searches under way end at their next safe point.
+            int dropped = _queue.Clear();
+            Interlocked.Add(ref _skipped, dropped);
+            Interlocked.Add(ref _pending, -dropped);
+            _stop.Stopped = true;
             Monitor.PulseAll(_gate);
         }
 

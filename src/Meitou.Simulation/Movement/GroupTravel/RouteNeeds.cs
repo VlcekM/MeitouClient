@@ -9,6 +9,11 @@ namespace Meitou.Simulation.Movement.GroupTravel;
 sealed record RouteNeeds(GroupTravelRules Rules, float[] Radii, WaterCost Water, IReadOnlySet<string> Barred, Snag[] Snags, WayMemory Memory)
 {
     /// <summary>
+    /// Whether the water on the way burns a member that swims in it (a region with acid water).
+    /// </summary>
+    public bool Burns { get; init; }
+
+    /// <summary>
     /// The farthest from a snag that crossings are closed for a way round it.
     /// </summary>
     const float WideReach = 60;
@@ -26,12 +31,19 @@ sealed record RouteNeeds(GroupTravelRules Rules, float[] Radii, WaterCost Water,
     {
         PathResult? found = null;
         float size = 0;
-        foreach (float radius in stretch ? Radii.Take(1) : Radii)
+        foreach (float radius in stretch ? Radii.Take(1) : Radii.Length > 2 ? [Radii[0], Radii[^1], .. Radii[1..^1]] : Radii)
         {
-            if (Planned(nav, r, roads, radius, out bool deadEnd) is not { } route) continue;
+            bool smallest = radius == Radii[^1];
+            if (Planned(nav, r, roads, radius, out bool deadEnd) is not { } route)
+            {
+                // Where the smallest finds no way, nobody in between does.
+                if (smallest) break;
+                continue;
+            }
+
             // For the largest even a way that only goes on into the unknown, unless a smaller member has a better one.
             if (found is null || !deadEnd) (found, size) = (route, radius);
-            if (!deadEnd) break;
+            if (deadEnd ? smallest : !smallest || Radii.Length == 1) break;
         }
 
         if (found is null) return null;
@@ -39,6 +51,16 @@ sealed record RouteNeeds(GroupTravelRules Rules, float[] Radii, WaterCost Water,
         found = Refine(nav, found, NavAdapter.AgentFor(size, Water, 0));
         return current is not null ? RouteLoyalty.Choose(nav, this, current, found, size) : found;
     }
+
+    /// <summary>
+    /// Water that costs no more than land.
+    /// </summary>
+    public static readonly WaterCost FreeWater = WaterCost.Uniform(1);
+
+    /// <summary>
+    /// Whether a way through water may do where one round it does not: not where the water burns, nor where it slows nobody.
+    /// </summary>
+    public bool MaySwim => Rules.SmarterRoutes && !Burns && MathF.Max(Water.Shallow, MathF.Max(Water.Waist, Water.Deep)) > 1.01f;
 
     /// <summary>
     /// The route for one size, planned again round each dead end it runs into. <paramref name="deadEnd"/>: the last one still ends in one.
@@ -63,7 +85,9 @@ sealed record RouteNeeds(GroupTravelRules Rules, float[] Radii, WaterCost Water,
                 continue;
             }
 
-            if (Memory.Version == known || !next.IsProvisional) break;
+            // A road that ends at a dead end known before teaches nothing new, and is left all the same.
+            bool roadEnds = Rules.SmarterRoutes && deadEnd && next.RoadWaypoints is not null;
+            if (Memory.Version == known && !roadEnds || !next.IsProvisional) break;
             if (next.RoadWaypoints is not null) Memory.OffRoads = true;
         }
 

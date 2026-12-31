@@ -527,7 +527,7 @@ public sealed unsafe partial class PostProcess
 
         _gtaoGuideTarget?.Texture.Dispose();   // released after the frames in flight
         using var batch = Gpu.Uploads.Begin();
-        _gtaoGuideTarget = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gtao guide",
+        _gtaoGuideTarget = Make(batch, w, h, InternalFormat.Rgba8, TextureMinFilter.Nearest, "post gtao guide",
             transient: TransientLifetime.Single(TransientPhase.FogAndAo));
     }
 

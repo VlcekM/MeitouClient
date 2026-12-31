@@ -190,15 +190,14 @@ them to Vulkan (the front face flips: GL's counter-clockwise is Vulkan's clockwi
 depth is a 32-bit float). A second backend maps them to itself.
 Depth: clip depth is 0..1 on both backends (no `VK_EXT_depth_clip_control`, no vertex remap); the stored depth is z/w. The scene
 targets (scene depth, reflection, hover mask, markers, the particle and water depth copies derived from the scene's) are one
-reversed 32-bit float buffer on Vulkan: cleared to 0, near plane 1, far plane (the view distance) 0, compared GREATER/GEQUAL.
+reversed 32-bit float buffer on both Vulkan and Metal: cleared to 0, near plane 1, far plane (the view distance) 0, compared GREATER/GEQUAL.
 `DepthConvention` is the one place for the clear, the compare, the projection (`Perspective`, `Apply`), the wireframe bias
 (`TowardViewer`) and the GLSL helper (`Glsl`: `depthIsSky`, `depthViewZ`, `depthOf`, `depthStep`, `DEPTH_SKY`/`DEPTH_NEAREST`, selected
-by the `MEITOU_DEPTH_REVERSED` define the Vulkan compiler adds). Renderers keep stating GL compare semantics; `GlConventions` maps them
-literally. Shadow maps, previews, icons and bakes stay conventional (clear 1, Less). Metal is conventional (`DepthConvention.Reversed`
-false). View-depth step of one float ulp, derived: reversed `1.2e-7 z` at any distance; conventional `1.2e-7 z^2 / near`.
-The scene's near clip plane is `WorldCamera.ClipNear` = `n f / (2 f - n)` (about half of `Near`): **Verified** (swamp-low screenshot,
+by the `MEITOU_DEPTH_REVERSED` define both backends' compilers add). Renderers keep stating GL compare semantics; `GlConventions` / `MetalConventions` map them
+literally. Shadow maps, previews, icons and bakes stay conventional (clear 1, Less). View-depth step of one float ulp, derived: reversed `1.2e-7 z` at any distance; conventional `1.2e-7 z^2 / near`.
+The scene's near clip plane is `WorldCamera.ClipNear` = `n f / (2 f - n)` (about half of `Near`) on both backends: **Verified** (swamp-low screenshot,
 master against the branch, mean difference 4.0 -> 0.04) that the former -1..1 clip volume over a 0..1 depth matrix drew down to there, and a
-near chimney vanished when the reversed scene clipped at `Near`. Metal (always 0..1) keeps `Near`. `Near` stays the rule for the shadows'
+near chimney vanished when the reversed scene clipped at `Near`. `Near` stays the rule for the shadows'
 fit and the close particles.
 The resources and the commands below them are the same question: [resource-layer](resource-layer.md).
 

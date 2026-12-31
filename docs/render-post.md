@@ -294,7 +294,7 @@ runs of one build differ. Metal: the same passes, untested. Sky/far-depth edges 
 transparent water/particles require explicit exclusion/compositing rules. The water writes no depth, so a surface below the
 water plane fades out of the occlusion over the water's last 2 units along the ray, as the water's edge does
 ([water](render-water.md) "Edges"). Passes rebuild view depth through `DepthConvention.Glsl` (`depthViewZ`, `depthIsSky`):
-reversed on Vulkan, conventional on Metal; no shader hand-writes the mapping.
+reversed on both Vulkan and Metal; no shader hand-writes the mapping.
 SSAO: radius 6 units or 3 % of the distance, fade from 1600 to 6600 units, 8, 12 or 20 taps by the ambient occlusion quality (`PostOptions.SsaoTaps`,
 the same row as GTAO's, 12 at the default; the taps are a loop over the `uSsaoTaps` uniform, so one program serves all three, on Vulkan and Metal).
 Depth-rebuilt normals in SSAO and contact shadows orient toward the eye (`dot(n, -p) < 0`), not `+Z`: a wall parallel to the view axis has `n.z == 0`, so `n.z < 0` flipped the normal across Halton jitter phases and pulsed grazing wall creases every 8 render frames.
@@ -306,7 +306,9 @@ and that of what lies behind it (where the fog volumes end). [Fog volumes](forma
 
 **Metal** (`PostComposite`, region "Merged scene layers"): the same merge, always on, with no `layers-lean` split. `RunLightShafts` builds the atlases and
 holds the apply back; `ApplyScene` then runs the SSAO gather (half size), and with fog volumes in view `LayersHalf` (fog and the shafts' apply at half size, one
-texel per 2 x 2 pixels), then `SceneLayers` over the scene colour (upsample by depth, full size where no texel fits, times the occlusion). Without fog
+texel per 2 x 2 pixels), then `SceneLayers` over the scene colour (upsample by depth, full size where no texel fits, times the occlusion). With GTAO on and
+traced sun not kept out of the occlusion, `ApplyScene` runs the GTAO gather and blur first and merges its depth-upsampled visibility into `SceneLayersGtao`
+alongside shafts and fog volumes, avoiding a second full-resolution `RGBA16F` read-modify-write pass. Without fog
 volumes the shafts and the occlusion share the full-size pass; with neither, only the occlusion's multiply runs. The SSAO taps read `SsaoOccluders` as on Vulkan.
 Row order: the Metal passes draw with `vUv` flipped (`flipY`), so a pass that rebuilds a ray from `vUv` or a pixel's row gets clip y negated; `PostComposite.UpAxis` gives
 those passes (SSAO, the shafts' atlases, the merged layers) the negated up axis, which makes `-up * -y` the true ray. Before, the rays were mirrored about the horizontal:
@@ -369,8 +371,8 @@ targets; the Metal panel's Ground-truth occlusion row. The Metal side of the blu
   `shark-flyby` Ultra/Extreme: `gpu_post` -0.32 to -0.33 ms; Metal compiles with `-p:MeitouMetal=true`, untested on a Mac).
 - **Characters' gathered light** (`PostOptions.CharacterOcclusion`, **on**, the GI traced on characters switch; needs the GI resolve, a probe trace this frame and the characters in the traced scene; `PostProcess.RunCharacterOcclusion`, `Gi.CharacterOcclusionPass.Apply`): rays gather the indirect light each character pixel (surface bit 19, hair excluded) takes from the scene and from the character itself, and the apply replaces the ambient light `kenshiLight` gave it by that gather, the sky's gloss included. The method, the apply and the measurements are in [render-gi](render-gi.md#characters). The apply is full size over the scene colour, with the haze's transmittance and `CharacterOcclusionStrength` 1.
 - **Same rules as SSAO**: character occluder share and mask, distance fade, air and water visibility, 1 on the sky.
-- **Blur** (`BlurGuide`, `Blur`): KenshiNative's `fx_ao_guide_ps` and `fx_gtao_blur_ps` (**Verified**, its shaders and the Pipi preset): a guide at the
-  occlusion's size holds each texel's normal (a blade's straight up) and view depth; then two separable passes of 4 taps a side, one occlusion texel
+- **Blur** (`BlurGuide`, `Blur`): KenshiNative's `fx_ao_guide_ps` and `fx_gtao_blur_ps` (**Verified**, its shaders and the Pipi preset): an `Rgba8` guide at the
+  occlusion's size holds each texel's normal (encoded in `[0, 1]`, a blade's straight up) and validity flag in alpha (view depth comes from `uAo.g`); then two separable passes of 4 taps a side, one occlusion texel
   apart (two render pixels at full size), each tap weighted by `exp2(-i^2 / 16)` and by `1 - |depth difference| / (depth x 0.056)`, refused where the
   normals' dot is below 0.866, the sky left open. The character mask is taken off in the second pass, as the SSAO's.
 - **Depth** (`Pack`): a pass at the render size writes each pixel's view depth, 0 on the sky, negative on a character's pixel (the scene's alpha), and the gather's taps read that alone: the character mask was a second, filtered lookup of the half-size mask at every tap (36 a pixel at 3 x 6). The occluder share is now by the tap's own pixel, not the mask's blur. **Observed** (desert close-up, 2560x1440, quality 2): the occlusion 0.945 -> 0.840 ms of GPU; the ground of a paused view unchanged.
