@@ -29,20 +29,18 @@ sealed class GroupTravelRows(SettingsMenu menu)
         if (menu.Player.PlaysOnServer) return;
 
         result.Add(Switch("Groups keep to one route",
-            "Characters who start near each other on the same order share one route all the way, and change it together. "
-            + "In the game each soon finds a route of its own, so a group can split up around an obstacle.",
+            "Characters moving together on the same order share one path and replan together instead of splitting up around obstacles.",
             r => r.SharedRoutes, (r, on) => r with { SharedRoutes = on }));
         if (Rules.SharedRoutes) RouteDetails(result);
 
         result.Add(Switch("Groups wait for slow members",
-            "In Group speed, characters ahead slow down while someone falls behind. "
-            + "In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on.",
+            "In Group speed, faster characters slow down if someone falls behind, such as a slow-starting Garru. Requires Groups keep to one route.",
             r => r.WaitsForSlow, (r, on) => r with { WaitsForSlow = on }));
         if (Rules.SharedRoutes && Rules.WaitsForSlow) PaceDetails(result);
 
         result.Add(Switch("Everyone starts and turns alike",
-            "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. "
-            + "In the game large animals take far longer to get going and swing wide around corners.",
+            "Everyone, including large animals and other factions, accelerates and turns as briskly as humans instead of starting slowly and "
+                + "swinging wide around corners.",
             r => r.SameAcceleration, (r, on) => r with { SameAcceleration = on }));
     }
 
@@ -52,16 +50,17 @@ sealed class GroupTravelRows(SettingsMenu menu)
     void RouteDetails(List<SettingsMenu.Entry> result)
     {
         result.Add(Detail("Check the way ahead",
-            "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there.",
+            "Checks the path ahead using the group's largest member so tight gaps are caught before the group gets stuck.",
             r => r.ChecksAhead, (r, on) => r with { ChecksAhead = on }));
         if (Rules.ChecksAhead)
         {
-            result.Add(Metres("Distance checked ahead", "How far ahead of the group's front its way is tested.",
+            result.Add(Metres("Distance checked ahead", "How far ahead of the group the path is checked for obstacles.",
                 GroupTravelRules.MinCheckMetres, GroupTravelRules.MaxCheckMetres, r => r.CheckMetres, (r, v) => r with { CheckMetres = v }, 10));
-            result.Add(Number("Places checked at once", "How many places along that distance are tested at the same time. More find a block sooner.",
+            result.Add(Number("Places checked at once", "How many points along that distance are tested at once. Higher values spot blockages "
+                + "sooner.",
                 GroupTravelRules.MinGhosts, GroupTravelRules.MaxGhosts, r => r.Ghosts, (r, v) => r with { Ghosts = v }, v => $"{v:0}", 1));
         }
-        result.Add(Detail("Remember dead ends", "Dead ends a group has found are avoided on later trips too, and kept in your saves.",
+        result.Add(Detail("Remember dead ends", "Groups remember dead ends they've hit and avoid them on future trips, even across saves.",
             r => r.RemembersDeadEnds, (r, on) => r with { RemembersDeadEnds = on }));
     }
 
@@ -70,13 +69,13 @@ sealed class GroupTravelRows(SettingsMenu menu)
     /// </summary>
     void PaceDetails(List<SettingsMenu.Entry> result)
     {
-        result.Add(Metres("Slow down from a gap of", "The gap to the next character behind at which one starts to slow down.",
+        result.Add(Metres("Slow down from a gap of", "Distance to the character behind where a leader starts slowing down.",
             GroupTravelRules.MinGapMetres, GroupTravelRules.MaxGapMetres, r => r.SlowFromMetres, (r, v) => r with { SlowFromMetres = v }, 1));
-        result.Add(Metres("Full speed again at a gap of", "The gap to the next character behind at which one stops slowing down.",
+        result.Add(Metres("Full speed again at a gap of", "Distance to the character behind where a slowed character returns to full speed.",
             GroupTravelRules.MinGapMetres, GroupTravelRules.MaxGapMetres, r => r.SlowUntilMetres, (r, v) => r with { SlowUntilMetres = v }, 1));
-        result.Add(Number("Largest slowdown", "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits.",
+        result.Add(Number("Largest slowdown", "How much slower than the slowest member a character ahead can go. At 100% they stop and wait.",
             0, 100, r => r.MostSlowdownPercent, (r, v) => r with { MostSlowdownPercent = v }, v => $"{v:0}%", 5));
-        result.Add(Metres("Largest slowdown at a gap of", "The gap to the next character behind at which the slowdown is largest.",
+        result.Add(Metres("Largest slowdown at a gap of", "Distance to the character behind where the maximum slowdown kicks in.",
             GroupTravelRules.MinMostSlowdownMetres, GroupTravelRules.MaxMostSlowdownMetres, r => r.MostSlowdownMetres,
             (r, v) => r with { MostSlowdownMetres = v }, 5));
     }

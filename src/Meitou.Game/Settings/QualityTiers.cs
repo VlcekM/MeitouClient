@@ -298,7 +298,7 @@ sealed class QualityTiers(SettingsMenu menu)
     /// The quality preset choice's hint.
     /// </summary>
     internal const string PresetHint =
-        "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end.";
+        "Sets draw distances, shadows, detail and Meitou effects together for your graphics card. Potato matches --low-end.";
 
     /// <summary>
     /// The sliders only Potato and Low set, and what they were before.

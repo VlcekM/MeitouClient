@@ -60,7 +60,7 @@ sealed class LookPresets(SettingsMenu menu)
     /// <summary>
     /// The look choice's hint.
     /// </summary>
-    internal const string LookHint = "The game as it ships, or Meitou; either with a look preset.";
+    internal const string LookHint = "Switch between vanilla Kenshi visuals and Meitou's look, with optional look presets.";
 
     /// <summary>
     /// The Faithful / Meitou switches whose reading stays put when set (Indirect light without ray queries); the all switch ignores them.

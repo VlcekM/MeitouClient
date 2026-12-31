@@ -541,8 +541,15 @@ sealed class FrontendScreens(PlayerInterface player)
     /// Asks before restarting in a new clan from the server's start (the one its game was begun with), confirming against the faction shown now so
     /// a later seat change cannot kill the new faction.
     /// </summary>
-    void ConfirmRestart() =>
-        AskRestart("Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared.");
+    void ConfirmRestart()
+    {
+        bool spared = RestartSparesFaction(player.Session.CurrentSnapshot, player.Viewer.Faction);
+        string text = spared
+            ? "Leave this faction and start a new solo faction with a fresh character? "
+                + "Nobody in your current faction will be harmed, even if other members are offline."
+            : "Start a new faction? All characters in your current faction will die and leave corpses, and your faction will be dissolved.";
+        AskRestart(text, spared);
+    }
 
     /// <summary>
     /// Requests multiplayer character unstuck for the seat's currently selected character(s) and closes the Esc menu if open.
@@ -559,25 +566,38 @@ sealed class FrontendScreens(PlayerInterface player)
     /// <summary>
     /// Offers a player whose faction has nobody left (<see cref="Simulation.Player.SeatView.NobodyLeft"/>) a new clan, as the Restart button does.
     /// </summary>
-    internal void OfferRestart() => AskRestart("Nobody is left in your faction. Start a new one?");
+    internal void OfferRestart()
+    {
+        bool spared = RestartSparesFaction(player.Session.CurrentSnapshot, player.Viewer.Faction);
+        AskRestart("Nobody is left in your faction. Start a new one?", spared);
+    }
+
+    /// <summary>
+    /// Whether the viewer's current faction stays intact on a restart: it is shared with another player (online or offline) or is the main faction,
+    /// matching the server's <c>SessionCommands.Alone</c>.
+    /// </summary>
+    static bool RestartSparesFaction(Simulation.WorldSnapshot snapshot, int faction) =>
+        !Ui.ClanSection.IsSolo(snapshot) || snapshot.HumanFactions.Any(hf => hf.Index == faction && !hf.Clan);
 
     /// <summary>
     /// The Restart message box with the question <paramref name="text"/>; confirming opens a second confirmation with a 5-second countdown before
     /// sending the command for the faction shown now.
     /// </summary>
-    void AskRestart(string text)
+    void AskRestart(string text, bool spared)
     {
         if (!CanRestart) return;
 
         int faction = player.Viewer.Faction;
+        string second = spared
+            ? "Are you really sure you want to leave this faction and start a new one? "
+                + "Your current faction will not be harmed, and this cannot be undone."
+            : "Are you really sure you want to restart your faction? This cannot be undone.";
         player.Confirm("Restart", text, AskReallySure, "Restart");
 
         void AskReallySure()
         {
             long unlockAt = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(5.0 * System.Diagnostics.Stopwatch.Frequency);
-            player.Confirm("Are you really sure?",
-                "Are you really sure you want to restart your faction? This cannot be undone.",
-                Restart, "Restart", confirmUnlockAt: unlockAt);
+            player.Confirm("Are you really sure?", second, Restart, "Restart", confirmUnlockAt: unlockAt);
         }
 
         void Restart()
