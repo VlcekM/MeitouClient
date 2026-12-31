@@ -899,7 +899,7 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   - Per centre, per `debris building` entry: count from v0 (0: one on a coin flip; 1: one; more: v0 + an int in [-v0/2, v0/2]); each piece (`FUN_140930120`)
     a random direction × uniform [v1, v2] from the centre, put 25 from a piece of the same entry within 17 (the list is cleared per entry), then moved to
     the closest navmesh point (**Verified**, `FUN_1403a3ac0`: cube of half size 60 round the point at the centre's height, extent 5, water and door faces skipped, so
-    a piece keeps to the banks, in the water only where a dry face, a terrain triangle with one corner under water, reaches over it), dropped when there is none or a piece of the entry is within 12 of the moved point; ground and
+    a piece keeps to the banks, in the water only where the ground dips under it within a dry face, its triangles being 36 wide), dropped when there is none or a piece of the entry is within 12 of the moved point; ground and
     normal from a ray down from 10000; facing a random yaw, tilted to the normal, a tilt over the BUILDING's `max slope` (degrees) slerped back to it
     (t = max slope / tilt); owned by the nest's faction (the nest's vtable +0x58, **Observed**).
   - `debris` (`spawnDebris` `FUN_140937510`, disassembly for the arguments): per entry v0 to v1 clusters (`Rand_IntInRange`: lo + a uniform step over

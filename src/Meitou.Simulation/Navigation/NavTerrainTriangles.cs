@@ -4,7 +4,7 @@ namespace Meitou.Simulation.Navigation;
 
 /// <summary>
 /// The terrain the navmesh is built from (docs/game/pathfinding.md, "Terrain"): triangles over every <see cref="SampleStep"/>-th heightmap sample
-/// (36 units), on even samples, each quad cut from its (i, j) corner to its (i + 1, j + 1) corner, each corner raised to the water's height. The
+/// (36 units), on even samples, each quad cut from its (i, j) corner to its (i + 1, j + 1) corner, with the flat water over what lies under it. The
 /// builder adds them as geometry (<see cref="ZoneGeometryGatherer"/>'s <c>AddTerrain</c>); <see cref="TryHeightAt"/> reads their height at a point.
 /// </summary>
 internal static class NavTerrainTriangles
@@ -28,13 +28,14 @@ internal static class NavTerrainTriangles
         if (!TryQuad(column, ground.Column0, ground.Columns, out int i, out float fu)) return false;
         if (!TryQuad(row, ground.Row0, ground.Rows, out int j, out float fv)) return false;
 
-        float a = Corner(ground, i, j);
-        float b = Corner(ground, i + SampleStep, j);
-        float c = Corner(ground, i, j + SampleStep);
-        float d = Corner(ground, i + SampleStep, j + SampleStep);
+        float a = ground.Height(i, j);
+        float b = ground.Height(i + SampleStep, j);
+        float c = ground.Height(i, j + SampleStep);
+        float d = ground.Height(i + SampleStep, j + SampleStep);
 
         // The quad's triangles (a, c, d) and (a, d, b) meet along its a-d diagonal, as AddTerrain cuts it.
-        height = fv >= fu ? a + fu * (d - c) + fv * (c - a) : a + fu * (b - a) + fv * (d - b);
+        float y = fv >= fu ? a + fu * (d - c) + fv * (c - a) : a + fu * (b - a) + fv * (d - b);
+        height = MathF.Max(y, WorldWater.Height);
         return true;
     }
 
@@ -57,11 +58,6 @@ internal static class NavTerrainTriangles
         index = corner - first;
         return true;
     }
-
-    /// <summary>
-    /// A triangle corner's height: the window's sample, the water's height where the ground lies under it (as AddTerrain puts the vertex).
-    /// </summary>
-    static float Corner(HeightWindow ground, int i, int j) => MathF.Max(ground.Height(i, j), WorldWater.Height);
 
     /// <summary>
     /// <paramref name="value"/> rounded down to a multiple of <paramref name="step"/> (towards negative infinity).
