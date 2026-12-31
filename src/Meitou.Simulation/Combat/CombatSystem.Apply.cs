@@ -140,7 +140,7 @@ public sealed partial class CombatSystem
         else if (aSlot.AttackSeq == seq) Pause(world, ref aSlot, outcome, now);
 
         // Any blow at a character ends its attack slot at the attacker, whatever the outcome (FUN_14060a2f0).
-        _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), table.IdOf(d));
+        _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), table.IdOf(d), by: a);
 
         // A blow that lands or is blocked takes the defender off the attacker's list of fighters it lets close in (attackImpactCheck →
         // CombatClass::removeAttackerH on the attacker's own list, docs/game/combat.md "Attack slots and circling"): a defender fighting the attacker
