@@ -599,6 +599,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (!ReadScene()) return 1;
             BootWorld();
             BootInterface();
+            PrecompileActiveShaders();
             return null;
         }
         catch (LoadingHost.LoadingCancelledException)
@@ -607,6 +608,35 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Loader.EndLoadingScreen();
             _ctx.Finish();
             return 0;
+        }
+    }
+
+    /// <summary>
+    /// Precompiles the active settings' cold SPIR-V/MSL shaders and Metal libraries in parallel under the loading screen while pumping macOS
+    /// window events (<see cref="LoadingHost.AwaitLoading"/>), preventing multi-second Frame-0 stalls and multiplayer <c>netlag</c>.
+    /// </summary>
+    void PrecompileActiveShaders()
+    {
+        if (host.GameOptions.NoPrecompile) return;
+
+        if (host.Loader.DrawsLoadingFrames) host.Loader.LoadingStep("shaders");
+        int compiled = 0, total = 0;
+        var work = Task.Run(() => MetalPipelineWarmup.Run(_ctx, _worldGpu, host.Render, (done, count) =>
+        {
+            Volatile.Write(ref compiled, done);
+            Volatile.Write(ref total, count);
+        }));
+        if (host.Loader.DrawsLoadingFrames)
+        {
+            host.Loader.AwaitLoading(work, () =>
+            {
+                int count = Volatile.Read(ref total);
+                if (count > 0) host.Loader.Screen?.Report(Volatile.Read(ref compiled) / (double)count, null);
+            });
+        }
+        else
+        {
+            work.GetAwaiter().GetResult();
         }
     }
 
@@ -744,6 +774,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The shared world owns terrain (and its textures), sky, weather surfaces, particles, lamps, objects, foliage,
         // water, characters, interior masks, streamer and shadow. Metal's post chain and the picture target are local.
         host.Gpu?.Dispose();
+        _ctx.Shaders.DisposePrewarmedStages();
         _postChain.Dispose();
         _composite.Dispose();
         _taa.Dispose();
