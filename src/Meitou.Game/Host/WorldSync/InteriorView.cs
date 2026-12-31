@@ -672,14 +672,26 @@ sealed partial class InteriorView(GameHost host)
     }
 
     /// <summary>
-    /// The viewed or held-open building <paramref name="at"/> is in (a loop: a lambda here made a closure and a delegate per character per frame).
+    /// The viewed or held-open building <paramref name="at"/> is in, the smaller where one stands within another
+    /// (<see cref="InteriorVolume.Within"/>).
     /// </summary>
     internal InteriorVolume? ViewedAt(System.Numerics.Vector3 at)
     {
-        foreach (var b in _viewed) if (b.Contains(at, InsideMargin)) return b;
-        foreach (var b in _furnished) if (b.Contains(at, InsideMargin)) return b;
-        foreach (var b in _held) if (b.Contains(at, InsideMargin)) return b;
-        return null;
+        InteriorVolume? best = null;
+        InnermostAt(_viewed, at, ref best);
+        InnermostAt(_furnished, at, ref best);
+        InnermostAt(_held, at, ref best);
+        return best;
+    }
+
+    /// <summary>
+    /// <see cref="ViewedAt"/>'s step over one list: a building of <paramref name="list"/> that holds <paramref name="at"/> and stands within
+    /// <paramref name="best"/> becomes it (a loop: a lambda here made a closure and a delegate per character per frame).
+    /// </summary>
+    static void InnermostAt(List<InteriorVolume> list, System.Numerics.Vector3 at, ref InteriorVolume? best)
+    {
+        foreach (var b in list)
+            if (b.Within(best) && b.Contains(at, InsideMargin)) best = b;
     }
 
     /// <summary>

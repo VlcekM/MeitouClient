@@ -419,6 +419,13 @@ original's behaviour), or is to get one.
   a bounty with its faction or is its current or former slave. **Observed** on a multiplayer save at Rebirth near midnight, camera
   over the town centre. Two Holy Sentinels with no cage goal went shopping or stood idle with former slaves, one in disguise.
   With the fix both jailed their prisoners.
+- **Original** (**Verified** by decompiling `FUN_14099c110`, `FUN_140335480` and `FUN_140927120`): Remove Home Intruder (223) lifts a
+  knocked-out stranger in the squad's home, and 224 carries it past the home's first door. For a home with no door it takes it to the
+  [exit point](simulation.md#town-duties) of the home's town, which is the town's centre when it has no gates. Nothing asks whether that
+  point lies in the home itself. **Observed** in Meitou on the #4626 save: the Genesis mod's Scraphouse has its centre inside the doorless
+  factory its guards live in, so three guards laid the same bodies down and lifted them again about every second.
+- **Guards stop passing bodies** also leaves such a body where it lies (`TownGoals.BackInHome`). A guard who can cage it still lifts it and
+  takes it to the cage. **Observed** on the same save: the guards kept to their posts and the bodies stayed down.
 
 ## Town guards ignore resident shops of another faction
 

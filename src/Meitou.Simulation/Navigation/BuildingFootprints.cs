@@ -441,9 +441,8 @@ public sealed class BuildingFootprints
         var points = new List<Vector3>();
         foreach (var mesh in WorldObjectLayout.Building(_db, building, "footprint", Vector3.Zero, Quaternion.Identity, new BuildingState()))
         {
-            if (MeshFile(mesh.MeshPath) is not { } path
-                    || !Data.Ogre.OgreMeshReader.TryReadBounds(path, out var b))
-                continue;
+            if (PartBounds(mesh.MeshPath) is not { } b) continue;
+
             for (int corner = 0; corner < 8; corner++)
                 points.Add(Vector3.Transform(new Vector3((corner & 1) == 0 ? b.Min.X : b.Max.X, (corner & 2) == 0 ? b.Min.Y : b.Max.Y,
                         (corner & 4) == 0 ? b.Min.Z : b.Max.Z), mesh.Transform));

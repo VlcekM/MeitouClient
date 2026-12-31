@@ -2905,8 +2905,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     internal static bool FarmNeedsNoWork(Machine m)
     {
-        if (m.Farm is not { } f) return false;
-        if (f.Harvested < f.Plants.Length && (f.Death >= m.Data.Farm!.DeathThreshold || f.Growth >= 1)) return false;
+        if (m.Farm is null || m.CropDue) return false;
 
         return !m.HasEmptyInputs;
     }

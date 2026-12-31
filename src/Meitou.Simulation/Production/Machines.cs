@@ -463,13 +463,22 @@ public sealed class Machine : IPowerDraw
     public static bool IsEmptyInput(InputSlot input) => input.Rate > 0 && input.Count == 0 && input.Level <= 0.001f;
 
     /// <summary>
+    /// Whether a farm's crop is ripe or dead with plants left to harvest or clear: the operator works it without water (the farm's slot 149
+    /// <c>FUN_1400df280</c> and <c>dontNeedWorkRightNow</c> <c>FUN_1400f6e00</c>, <b>Verified</b>). False for any other machine.
+    /// </summary>
+    public bool CropDue =>
+        Farm is { } f && f.Harvested < f.Plants.Length && (f.Growth >= 1 || f.Death >= Data.Farm!.DeathThreshold);
+
+    /// <summary>
     /// <c>machineHasEmptyInputs</c> (slot 149 <c>FUN_140298b70</c>, <b>Verified</b>): some rated input holds no item and its level is spent (0.001
-    /// or less).
+    /// or less). A farm's own (<c>FUN_1400df280</c>, <b>Verified</b>) is false while its crop is due (<see cref="CropDue"/>).
     /// </summary>
     public bool HasEmptyInputs
     {
         get
         {
+            if (CropDue) return false;
+
             foreach (var input in Inputs)
                 if (IsEmptyInput(input)) return true;
             return false;

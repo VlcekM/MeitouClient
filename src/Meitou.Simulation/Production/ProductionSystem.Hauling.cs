@@ -149,7 +149,6 @@ public sealed partial class ProductionSystem
     {
         if (!Settings.AutoHaul || autoHaul || cold.Inventory is not { } inv) return false;
         if (m.Inputs.Length == 0 || m.Craft is { NextCraft: null } || Array.Exists(m.Inputs, i => i.Invalid) || IsOutputFull(m)) return false;
-        if (m.Farm is { } farm && (farm.Growth >= 1 || farm.Death >= m.Data.Farm!.DeathThreshold)) return false;
 
         bool unstocked = !HaulsTo(cold) || m.HasUnstockedInput;
         foreach (var input in m.Inputs)
@@ -163,14 +162,17 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
     /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
-    /// (docs/game/buildings-production.md "Hauling"). Without room for a unit of it, carried output goes to a storage first (unless
-    /// <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the fetch picks something up instead of looping empty-handed. True when
-    /// the character set off.
+    /// (docs/game/buildings-production.md "Hauling"), and none for a farm whose crop is due (<see cref="Machine.CropDue"/>): he harvests or clears
+    /// it first. Without room for a unit of it, carried output goes to a storage first (unless <paramref name="unloaded"/>:
+    /// <see cref="StartHaul"/> tried that) so the fetch picks something up instead of looping empty-handed. True when the character set off.
     /// </summary>
     bool FetchInput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool unloaded,
         Player.HaulReach? reach = null)
     {
-        bool unstocked = !HaulsTo(cold) || m.HasUnstockedInput;
+        bool fills = HaulsTo(cold);
+        if (!fills && m.CropDue) return false;
+
+        bool unstocked = !fills || m.HasUnstockedInput;
         foreach (var input in m.Inputs)
         {
             if (!Refills(input, unstocked) || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;

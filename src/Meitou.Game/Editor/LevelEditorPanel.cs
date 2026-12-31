@@ -730,7 +730,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 worldPos.Y, yaw);
         }
 
-        if (placement.Plot(b.BuildingId) is { } plot) return Ui.WorldPicking.PlotT(ray, plot.Place(worldPos, yaw), terrain);
+        if (placement.Plot(b.BuildingId) is { } plot) return Ui.WorldPicking.BareT(ray, plot, worldPos, yaw, terrain, built: false);
         return Ui.WorldPicking.RaySegment(ray.Origin, ray.Direction, worldPos, worldPos + new Vector3(0f, 16f, 0f), 12f);
     }
 

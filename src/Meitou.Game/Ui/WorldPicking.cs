@@ -894,6 +894,23 @@ sealed class WorldPicking(PlayerInterface player)
     }
 
     /// <summary>
+    /// Where the ray meets a building without collision by its mesh bounds <paramref name="plot"/>, standing at <paramref name="at"/> turned by
+    /// <paramref name="yaw"/>: one that hangs clear above its base, or below it (a ceiling lamp or fan), in those bounds, as the floor under it or
+    /// the ceiling over it is no place to click a lamp; any other on its supporting surface (<see cref="PlotT"/>), which is the height of
+    /// <paramref name="at"/> when it was <paramref name="built"/> in or on a building.
+    /// </summary>
+    internal static float? BareT((Vector3 Origin, Vector3 Direction) ray, BuildingFootprint plot, Vector3 at, Quaternion yaw, float? ground,
+        bool built)
+    {
+        const float clear = 1;
+        var hull = plot.Place(at, yaw);
+        if (plot.YMin > clear || plot.YMax < clear && plot.YMin < -clear)
+            return BuildMode.RayPrism(ray.Origin, ray.Direction, hull, at.Y + plot.YMin, at.Y + plot.YMax);
+
+        return PlotT(ray, hull, ground, built ? at.Y : null);
+    }
+
+    /// <summary>
     /// The nearest hit of the ray on the triangles (double sided), the mesh turned by <paramref name="rotation"/> and put at <paramref name="at"/>;
     /// null for none.
     /// </summary>
