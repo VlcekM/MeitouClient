@@ -3503,10 +3503,10 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The occupant of an unlocked cage, or of a locked one of the lifter's faction (which unlocks it), is lifted out by the character in
     /// <paramref name="lifter"/> (locks.md "Cages and beds", <c>FUN_14034fbe0</c>, <b>Observed</b>): it is no longer held (the carry link is the
-    /// caller's). Out of the cage of another faction than the lifter's, the lifter gets a pending code 7 against the cage owner and the freed one a
-    /// pending Escaping Prison and the escaped flag. False when it is not imprisoned or another faction's cage's lock keeps it in
-    /// (<see cref="LocksIn"/>). <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it steps out of the cage
-    /// (<see cref="StepOut"/>), as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
+    /// caller's). Lifted by a player's character out of a real faction's cage other than its own, the lifter gets a pending code 7 against the cage
+    /// owner and the freed one a pending Escaping Prison and the escaped flag (<b>Verified</b>). False when it is not imprisoned or another
+    /// faction's cage's lock keeps it in (<see cref="LocksIn"/>). <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it steps
+    /// out of the cage (<see cref="StepOut"/>), as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
     /// </summary>
     public bool LiftOut(World world, CharacterId prisoner, int lifter, CrimeSystem? crimes = null, bool stepOut = false)
     {
@@ -3525,7 +3525,9 @@ public sealed partial class FixtureRegistry
             world.EmitSound(SoundKind.Unlocked, lifter, table.Next[lifter].Position);
         }
 
-        bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction && !VoluntaryRack(cage);
+        // A not-real owner's cage (a fogman's pole) makes no escapee and no crime, nor does a lifter no player plays (#4655).
+        bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction && !VoluntaryRack(cage) && world.Players.IsPlayed(lc.Faction)
+            && crimes?.Factions.NotReal(cage.Owner) != true;
         if (foreign && crimes is not null)
         {
             crimes.SetPending(world, lifter, CrimeCode.Terrorism, cage!.Owner, prisoner, CrimeSystem.MinTimer);

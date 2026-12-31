@@ -532,7 +532,8 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
   and by buying a slave free ([economy 11.5](economy.md#115-bail-and-sentence), [12](economy.md#12-slaves-prisoners-animals)); the release and the buy clear the hold
   themselves right after the give, so only a bailed prisoner leaves through it. Meitou: `FixtureRegistry.GetOut` (207, 256) and `GetOutLegit` (133, the act-out of
   the order `Locks.FreedPrisoner` owns, given by the bail, the release and the buy), both through `LeaveCage`; the AI's are the escape goals' act-outs ([simulation](../simulation.md#engine-goals)). Lifting a prisoner out of another faction's cage (`FUN_14034fbe0`; **Observed**, Kenshi harness, 1.0.65, a Slave Traders cage at Sho-Battai holding an awake chained Outlaw slave: the cage's menu offers Pick Up on the occupant while the cage is unlocked and the player's character lifts it out and carries it; with the cage locked the menu has Pick Lock / Use Tools / Use Strength and no Pick Up): the lifter gets code 7; the prisoner gets the escaped flag and a code 0xc call made while it is still
-  held (`+0x2f8` = 2), which the setter refuses ([carry-loot](carry-loot.md)), so no pending crime (**Verified**).
+  held (`+0x2f8` = 2), which the setter refuses ([carry-loot](carry-loot.md)), so no pending crime (**Verified**). All three only when the lifter's
+  faction is the player's (`+0x250`) and the cage's owner is a real faction (`+0x1d0` = 0): a fogman's pole leaves no escaped flag (**Verified**).
   **Observed** (player report #2670, the same save loaded in the original): that save's prisoners in cages and on prisoner poles, which
   Meitou 0.32.0 offered no Pick Up on, are offered it and lifted out there. Meitou: Pick Up out of an unlocked cage or the player's own cage,
   locked too, and lifting out of the lifter's own locked cage unlocks it (`FixtureRegistry.LiftOut`), as Set Free does.
