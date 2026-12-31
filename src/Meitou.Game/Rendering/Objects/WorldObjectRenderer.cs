@@ -161,6 +161,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             "objects depth", RowLocation);
         _blendedProg = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BlendedNative(),
             "objects see-through", RowLocation);
+        Display.WindowKeepAlive.Tick();
         if (_feedback is not null)
         {
             GpuSetLayout[] fbOwn = [_feedback.SetLayout];
@@ -170,12 +171,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 BuildingLodShaders.FragmentNative(solid: true, feedback: true), "objects solid feedback", RowLocation, fbOwn);
             _blendedFb = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BlendedNative(feedback: true),
                 "objects see-through feedback", RowLocation, fbOwn);
+            Display.WindowKeepAlive.Tick();
         }
         _glassScene = new GlassScene(gpu);
         _textureCache = new WorldTextureCache(gpu, assets, "object textures") { Share = TextureShare.For(gpu), Feedback = _feedback };
         var library = assets.Materials;
         _resolver = new MaterialResolver(objects.Database, library, assets);
         _meshes = new ObjectMeshCache(gpu, assets, _uploads);
+        Display.WindowKeepAlive.Tick();
         _meshes.Unloaded = gpu =>
         {
             _unloadedMeshes.Add(gpu);

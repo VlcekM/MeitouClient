@@ -28,6 +28,11 @@ public static unsafe class RelaxedToHalf
     static readonly Lazy<Api> Native = new(LoadApi);
 
     /// <summary>
+    /// Whether this system's shaderc library exports the optimizer: macOS's does, Windows' does not.
+    /// </summary>
+    internal static bool Available => NativeLibrary.TryGetExport(GlslProgramCompiler.ShadercLibrary, "spvOptimizerCreate", out _);
+
+    /// <summary>
     /// The last message the optimizer gave on this thread.
     /// </summary>
     [ThreadStatic]

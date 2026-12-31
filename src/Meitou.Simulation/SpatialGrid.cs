@@ -144,14 +144,13 @@ public sealed class SpatialGrid
     /// <summary>
     /// The cell column and row of a point (the cell <see cref="Build"/> files it in).
     /// </summary>
-    internal (int X, int Z) Cell(Vector3 at) => ((int)MathF.Floor(at.X / _cellSize), (int)MathF.Floor(at.Z / _cellSize));
+    internal (int X, int Z) Cell(Vector3 at) => (Index(at.X), Index(at.Z));
 
     /// <summary>
     /// The cells <see cref="Query"/> visits for a circle: a character is visited exactly when its <see cref="Cell"/> lies in this range.
     /// </summary>
     internal CellRange Range(float x, float z, float radius) =>
-        new((int)MathF.Floor((x - radius) / _cellSize), (int)MathF.Floor((x + radius) / _cellSize), (int)MathF.Floor((z - radius) / _cellSize),
-            (int)MathF.Floor((z + radius) / _cellSize));
+        new(Index(x - radius), Index(x + radius), Index(z - radius), Index(z + radius));
 
     /// <summary>
     /// A rectangle of cells, the ends included.
@@ -306,7 +305,13 @@ public sealed class SpatialGrid
     /// <summary>
     /// The packed cell of a point.
     /// </summary>
-    long CellOf(float x, float z) => Pack((int)MathF.Floor(x / _cellSize), (int)MathF.Floor(z / _cellSize));
+    long CellOf(float x, float z) => Pack(Index(x), Index(z));
+
+    /// <summary>
+    /// The column or row of a coordinate. One absurdly far out, or not a number, counts as at the limit: short of where a loop over cells could
+    /// never pass its end, and near nobody.
+    /// </summary>
+    int Index(float at) => (int)MathF.Max(float.MinNumber(MathF.Floor(at / _cellSize), 1e9f), -1e9f);
 
     /// <summary>
     /// Packs a cell's column and row into one sort key (the row unsigned).

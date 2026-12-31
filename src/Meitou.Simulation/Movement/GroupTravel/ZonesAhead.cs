@@ -16,11 +16,6 @@ static class ZonesAhead
     internal const int LookTicks = 10;
 
     /// <summary>
-    /// The least way ahead (units) whose zones are asked for: the farthest the ghosts can be set to go, so a zone is ready before they need it.
-    /// </summary>
-    const float Least = GroupTravelRules.MaxCheckMetres * 10;
-
-    /// <summary>
     /// The way beyond the ghosts' reach whose zones are asked for: a detailed stretch ends short of ground that is not loaded.
     /// </summary>
     const float Past = 2 * NavmeshWalkability.HandoverStep;
@@ -46,7 +41,7 @@ static class ZonesAhead
     public static ZoneCoordinate[] Of(IEnumerable<(Vector3 At, Vector3[] Path, int Cursor, float Reach)> fronts, IEnumerable<ZoneCoordinate> others)
     {
         var zones = new HashSet<ZoneCoordinate>(others);
-        foreach (var (at, path, cursor, reach) in fronts) Along(at, path, cursor, MathF.Max(Least, reach) + Past, zones);
+        foreach (var (at, path, cursor, reach) in fronts) Along(at, path, cursor, reach + Past, zones);
 
         return [.. zones];
     }
@@ -59,6 +54,8 @@ static class ZonesAhead
     {
         for (int i = cursor; i < path.Length && length > 0; i++)
         {
+            if (!Places.Valid(at) || !Places.Valid(path[i])) return;
+
             float leg = Vector2.Distance(new(at.X, at.Z), new(path[i].X, path[i].Z)), walked = MathF.Min(leg, length);
             for (float d = 0; ; d = MathF.Min(d + SampleStep, walked))
             {

@@ -124,6 +124,12 @@ sealed unsafe class MetalGiResolve(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
+    /// <paramref name="shader"/> with its reconstruction's y turned round for top-down targets when it contains <see cref="NdcLine"/>, else unchanged.
+    /// </summary>
+    internal static string FlipIfNeeded(string shader) =>
+        shader.Contains(NdcLine, StringComparison.Ordinal) ? Flip(shader) : shader;
+
+    /// <summary>
     /// What both passes read of the depth, the surface and the camera.
     /// </summary>
     internal void SetView(Pass p, GpuTexture depth, GpuTexture surface, in View view, int width, int height, int divisor)
@@ -299,12 +305,7 @@ sealed unsafe class MetalGiResolve(MetalContext ctx) : IDisposable
     /// <summary>
     /// A fullscreen GI pass of <paramref name="fragment"/> (its reconstruction's y turned round), for passes over the GI surfaces beside the resolve.
     /// </summary>
-    internal Pass Program(string fragment, string name)
-    {
-        string source = fragment.Contains(NdcLine, StringComparison.Ordinal) ? Flip(fragment) : fragment;
-
-        return new Pass(ctx, source, name);
-    }
+    internal Pass Program(string fragment, string name) => new(ctx, FlipIfNeeded(fragment), name);
 
     /// <summary>
     /// The nearest clamped sampler the passes read their inputs with.

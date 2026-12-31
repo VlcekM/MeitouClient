@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.World;
 using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Player;
 
@@ -9,6 +10,16 @@ namespace Meitou.Simulation.Movement.GroupTravel;
 /// </summary>
 sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
 {
+    /// <summary>
+    /// Something went wrong in its work: its members travel by themselves (<see cref="GroupRoutes.GiveUp"/>).
+    /// </summary>
+    public bool GivenUp;
+
+    /// <summary>
+    /// The key of the running pace its members share when they come from a save, which keeps none; -1: their order's.
+    /// </summary>
+    public int RestoredPace = -1;
+
     #region Members
 
     /// <summary>
@@ -20,6 +31,16 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     /// Everyone who set off with the group, those no longer on the trip included.
     /// </summary>
     public readonly List<RouteMember> Members = [];
+
+    /// <summary>
+    /// The size of the largest active member, found together with <see cref="Front"/>.
+    /// </summary>
+    public float Largest;
+
+    /// <summary>
+    /// The buildings that keep the group's animals out, for these doors and these kinds of animals.
+    /// </summary>
+    public (ILookup<string, Locks.Fixture> Doors, bool Common, bool Cavernous, IReadOnlySet<string> Buildings)? Barred;
 
     /// <summary>
     /// Every group of the same move order.
@@ -109,6 +130,21 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     #region The check ahead
 
     /// <summary>
+    /// The member in front, for the rest of the group's step of this tick; null: not worked out.
+    /// </summary>
+    public (RouteMember? Member, long Tick)? Front;
+
+    /// <summary>
+    /// The map the snags were looked up on last, held weakly so replaced snapshots are not kept alive.
+    /// </summary>
+    public WeakReference<NavWorld>? SnagsWorld;
+
+    /// <summary>
+    /// The spot on the way last looked at from near by (<see cref="BlockedWay"/>); null: none.
+    /// </summary>
+    public Vector3? SnagNear;
+
+    /// <summary>
     /// The front's path the ghosts walk; null: none yet.
     /// </summary>
     public Vector3[]? Checked;
@@ -134,6 +170,51 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     public readonly List<Ghost> Ghosts = [];
 
     /// <summary>
+    /// This tick's check; null: none.
+    /// </summary>
+    public RouteCheck.Check? Look;
+
+    /// <summary>
+    /// The spot the farthest ghost ran into this tick; null: none.
+    /// </summary>
+    public Vector3? Spot;
+
+    /// <summary>
+    /// The second look at the way the farthest ghost has passed, after something on it changed; null: none under way.
+    /// </summary>
+    public Ghost? Retest;
+
+    /// <summary>
+    /// Start of the stretch of the way to look at again, in units along it.
+    /// </summary>
+    public float LookAgainFrom;
+
+    /// <summary>
+    /// End of the stretch of the way to look at again, in units along it; equal to <see cref="LookAgainFrom"/> when none.
+    /// </summary>
+    public float LookAgainTo;
+
+    /// <summary>
+    /// The maps (held weakly) and closed doors of the zones along the tested way.
+    /// </summary>
+    public Dictionary<ZoneCoordinate, (WeakReference<ZoneNavMesh>? Mesh, bool[]? Shut, float From, float To)> Tested = [];
+
+    /// <summary>
+    /// The world snapshot <see cref="Tested"/> was last compared against, held weakly.
+    /// </summary>
+    public WeakReference<NavWorld>? TestedWorld;
+
+    /// <summary>
+    /// The door version <see cref="Tested"/> was last compared against.
+    /// </summary>
+    public int TestedDoors;
+
+    /// <summary>
+    /// The farthest ghost's zone when <see cref="Tested"/> was last compared.
+    /// </summary>
+    public ZoneCoordinate TestedZone;
+
+    /// <summary>
     /// Whether the front member is not on the group's new route yet; the ghosts then start again from it on every new path.
     /// </summary>
     public bool NewRoute;
@@ -142,6 +223,30 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     /// Until this tick the next stretch is not asked for again because a ghost waits for it.
     /// </summary>
     public long ExtendTick;
+
+    #endregion
+
+    #region The shortcut
+
+    /// <summary>
+    /// The search for a shorter way to a later part of the route (<see cref="Shortcut"/>); null: none is under way.
+    /// </summary>
+    public ShortcutPlan? Cut;
+
+    /// <summary>
+    /// The tick <see cref="Cut"/> was submitted.
+    /// </summary>
+    public long CutTick;
+
+    /// <summary>
+    /// Where the front was at the last shortcut search.
+    /// </summary>
+    public Vector3 CutAt;
+
+    /// <summary>
+    /// How far the front walks on before the next shortcut search.
+    /// </summary>
+    public float CutWait;
 
     #endregion
 
@@ -232,6 +337,17 @@ sealed class RouteMember(CharacterId id, OrderEntry order, Vector3 start)
     public int Failed;
 
     /// <summary>
+    /// How many searches in a row found no way at all, and the tick up to which it does not ask again (<see cref="RouteRequests.NoWay"/>).
+    /// </summary>
+    public int NoWays;
+    public long NoWayUntil;
+
+    /// <summary>
+    /// How many times it was still held up off the navmesh past the ordinary tries: each asks for another place on the route to climb down to.
+    /// </summary>
+    public int Climbs;
+
+    /// <summary>
     /// Where the last one failed, what was there, and the route it was for.
     /// </summary>
     public (Vector3 At, Surroundings Then, int Route) FailedAt;
@@ -247,6 +363,12 @@ sealed class RouteMember(CharacterId id, OrderEntry order, Vector3 start)
     public readonly List<(Vector3 At, Surroundings Then)> Stops = [];
 
     #endregion
+
+    /// <summary>
+    /// The map and doors <see cref="Stops"/> and <see cref="FailedAt"/> were compared with last; the map held weakly, since it may be long gone
+    /// before the member looks again.
+    /// </summary>
+    public (WeakReference<NavWorld>? World, int Doors) StopsSeen, FailedSeen;
 
     #region Pace
 

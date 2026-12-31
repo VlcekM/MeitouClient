@@ -78,7 +78,7 @@ sealed class MetalReflections(MetalContext ctx) : IDisposable
     /// <summary>
     /// <paramref name="march"/> with its projection to a pixel turned round for top-down targets.
     /// </summary>
-    static string TopDown(string march)
+    internal static string TopDown(string march)
     {
         if (!march.Contains(PixelLine, StringComparison.Ordinal))
             throw new InvalidOperationException("MetalReflections: no pixel line in the march");

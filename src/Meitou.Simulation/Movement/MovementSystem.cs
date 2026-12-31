@@ -1309,6 +1309,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         _ = world.Fixtures.DoorPicks;   // the door spots and the doors by building, for the followers of a leader shut in (Think reads them)
         _ = world.Fixtures.DoorsByBuilding;
 
+        if (world.Tick % RestLookTicks == 0) RestNearGoal(world);
+        long dropTicks = Math.Max(1L, (long)(Navigation.ZoneRooms.DropSeconds / world.TickSeconds));
+        if (world.Tick % dropTicks == 0 && Navigation.NavmeshWalkability.Of(world.Walkability) is { } nav)
+            Navigation.ZoneRooms.DropUnused(nav.World);
         Paths.BeginBatch();
         try
         {
@@ -1322,6 +1326,62 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // The synchronous service has the answers already.
         if (Paths.IsSynchronous) ApplyAnswers(world);
         _groupRoutes.Tick(world);
+    }
+
+    /// <summary>
+    /// Seconds without getting anywhere after which a move order ends near the last point of a way that stops short of its goal (engine choice).
+    /// </summary>
+    internal const float RestSeconds = 10;
+
+    /// <summary>
+    /// How near (units) the end of a shortened path a walker must be for <see cref="RestSeconds"/> to count (engine choice).
+    /// </summary>
+    internal const float RestNear = 100;
+
+    /// <summary>
+    /// Ticks between two <see cref="RestNearGoal"/> checks (engine choice).
+    /// </summary>
+    const int RestLookTicks = 15;
+
+    /// <summary>
+    /// A move order to a place that cannot be reached leads to the nearest place that can (<see cref="NavmeshWalkability.StopsNear"/>), and that may
+    /// lie in a corner or a crowd where not everybody fits: a walker that stops getting anywhere close to it is there. One that waits for a path,
+    /// opens a door, fights or lies on the ground is not counted.
+    /// </summary>
+    static void RestNearGoal(World world)
+    {
+        if (Navigation.NavmeshWalkability.Of(world.Walkability) is not { StopsNear: true }) return;
+
+        var table = world.Characters;
+        var next = table.Next;
+        for (int i = 0; i < next.Length; i++)
+        {
+            ref var n = ref next[i];
+            if (table.Cold(i) is not { IsPlayer: true } cold) continue;
+
+            if (!n.Alive || n.Task != (byte)CharacterTask.GoTo || !cold.OrderMove)
+            {
+                if (cold.NearEnd.Tick != 0) cold.NearEnd = default;
+                continue;
+            }
+
+            var at = new Vector2(n.Position.X, n.Position.Z);
+            bool walks = (n.Flags & (ushort)(MoveFlags.HasPath | MoveFlags.NeedPath | MoveFlags.Pending)) == (ushort)MoveFlags.HasPath
+                && !cold.InCombat && cold.DoorSpot is null && cold.CarriedBy.IsNone && world.Tick >= cold.StaggeredUntil
+                && world.Tick >= cold.GettingUpUntil && cold.PathGoal == n.Goal && cold.PathExact >= cold.Path.Length && cold.Path is [.., var end]
+                && Vector2.DistanceSquared(new(end.X, end.Z), n.Goal) > Navigation.NavQuery.GoalSnap * Navigation.NavQuery.GoalSnap
+                && Vector2.DistanceSquared(new(end.X, end.Z), at) < RestNear * RestNear;
+            if (!walks || cold.NearEnd.Tick == 0 || Vector2.DistanceSquared(at, cold.NearEnd.At) > ArriveRadius * ArriveRadius)
+            {
+                cold.NearEnd = (at, walks ? world.Tick : 0);
+                continue;
+            }
+
+            if ((world.Tick - cold.NearEnd.Tick) * world.TickSeconds < RestSeconds) continue;
+
+            cold.NearEnd = default;
+            FinishWalk(world, i);
+        }
     }
 
     /// <summary>
@@ -1391,7 +1451,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, slot, cold), next.Position, to,
             CombatSteering.Radius(cold), WaterCost.Of(cold), cold.EffectiveRoadPreference, route, roadWaypoints, roadStartIndex,
-            roadWaypoints is not null ? cold.RoadExitChecked : default, squad);
+            roadWaypoints is not null ? cold.RoadExitChecked : default, squad,
+            nearest: cold.OrderMove && !toDoor && splice is null);
 
         if (splice is null) cold.SplicePath = null;
         else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
@@ -1570,11 +1631,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 TakePath(world.Walkability, ref n, cold, answer.Path);
                 RepathIfCrossedLoaded(ref n, cold, answer.Id);
             }
-            else if (RetryAfterZoneLoad(in n, cold, answer.Id))
+            else if (answer.Path.GoesOn && Walks(n.Task) || RetryAfterZoneLoad(in n, cold, answer.Id))
             {
                 n.Flags |= (ushort)MoveFlags.NeedPath;
             }
-            else
+            else if (!ReferenceEquals(answer.Path, PathResult.GoOn) || (n.Flags & (ushort)MoveFlags.HasPath) == 0)
             {
                 NoPathFound(world, slot, ref n, cold, answer.Path.Unreachable);
             }
@@ -2881,11 +2942,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float HumanAcceleration = 24;
 
     /// <summary>
-    /// As <see cref="PathAcceleration(CharacterCold)"/>, a human's for everyone when <paramref name="world"/>'s rules say so
+    /// As <see cref="PathAcceleration(CharacterCold)"/>, a human's for all of a player's characters when <paramref name="world"/>'s rules say so
     /// (<see cref="GroupTravelRules.SameAcceleration"/>; not on a server, whose players' machines foresee the race's own).
     /// </summary>
     static float PathAcceleration(World world, CharacterCold cold) =>
-        world.GroupTravel.SameAcceleration && world.Settings.Server is null ? HumanAcceleration * 10 : PathAcceleration(cold);
+        cold.IsPlayer && world.GroupTravel.SameAcceleration && world.Settings.Server is null ? HumanAcceleration * 10 : PathAcceleration(cold);
 
     /// <summary>
     /// The fastest a walker <paramref name="dist"/> from its last point may go this tick and still stop on it at <paramref name="acceleration"/>:
@@ -4130,6 +4191,25 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
+    /// How far (units) a cut is tested over open ground (engine choice). A leg that climbs is tested whole for the stairs it may lead up, but over
+    /// hills it can be thousands of units long, and one walker's step took up to 10 ms at such a corner.
+    /// </summary>
+    const float OpenGroundCut = 300;
+
+    /// <summary>
+    /// Whether a leg ends on open ground. One that ends on a stair or a floor is tested whole: from beside the foot of a long stair the way to its top
+    /// runs over the ground for hundreds of units before it meets the stair's side.
+    /// </summary>
+    static bool LeadsToOpenGround(IWalkability walk, Vector3 end) =>
+        walk.TryStand(end.X, end.Z, end.Y, out float y) && OnOpenGround(walk, end with { Y = y });
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is on the terrain or the water over it, not on a floor, a stair or a ramp.
+    /// </summary>
+    static bool OnOpenGround(IWalkability walk, Vector3 at) =>
+        OnTerrain(walk, at with { Y = at.Y <= WorldWater.Height + OnTerrainSlack ? MathF.Min(at.Y, walk.TerrainHeight(at.X, at.Z)) : at.Y });
+
+    /// <summary>
     /// Whether a walker at <paramref name="from"/> can step straight toward <paramref name="to"/> for <paramref name="probe"/> units (at least
     /// <see cref="ArriveRadius"/>), its height carried on as each step's is: a corner is cut early only then (engine choice; Observed: zone 22.10, a
     /// walker beside a door stair's foot cut its corner up the stair's side and stood there), never onto another layer than the leg's own
@@ -4138,6 +4218,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <see cref="ArriveRadius"/>, as closely as it steps from a stand (engine choice, #4577: a follower stood with a gap in the mesh under half a
     /// unit wide before its feet, which the test at every unit missed: it left out the first two points of each new path, which led round the gap,
     /// and its first step landed in it, for good).
+    /// Past <see cref="OpenGroundCut"/> the test ends on open ground, when the leg does too.
     /// </summary>
     static bool CanCut(IWalkability walk, Vector3 from, Vector3 to, bool held, float probe = ArriveRadius)
     {
@@ -4153,6 +4234,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (flat && CrossesWall(walk, from, leg * (most / length))) return false;
 
         float px = from.X, pz = from.Z;
+        bool? toGround = null;
         for (float d = held ? HeldProbeStep : 1; d <= most; d += held && d < ArriveRadius ? HeldProbeStep : 1)
         {
             float t = d / length;
@@ -4160,6 +4242,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             if (!flat && CrossesWall(walk, new(px, y, pz), new(x - px, z - pz))) return false;
             if (!walk.TryStand(x, z, y, out y) || LeavesLeg(walk, x, z, y, float.Lerp(from.Y, to.Y, t))) return false;
             (px, pz) = (x, z);
+            if (d >= OpenGroundCut && (toGround ??= LeadsToOpenGround(walk, to)) && OnOpenGround(walk, new(x, y, z))) return true;
         }
 
         if (!flat)

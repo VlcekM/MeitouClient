@@ -97,6 +97,28 @@ sealed record SharedWay(Vector3[] Points, int Exact, int Version)
     }
 
     /// <summary>
+    /// How far along each point is; worked out at the first need.
+    /// </summary>
+    float[]? _lengths;
+
+    float[] Lengths
+    {
+        get
+        {
+            if (_lengths is { } known) return known;
+
+            var lengths = new float[Points.Length];
+            for (int i = 1; i < lengths.Length; i++) lengths[i] = lengths[i - 1] + Vector2.Distance(Flat(Points[i - 1]), Flat(Points[i]));
+            return _lengths = lengths;
+        }
+    }
+
+    /// <summary>
+    /// The length of the whole route on the X/Z plane.
+    /// </summary>
+    public float Whole => Lengths[^1];
+
+    /// <summary>
     /// How far along the route the point nearest <paramref name="at"/> lies. Where the route comes back beside itself, the place nearest
     /// <paramref name="last"/>, the one found before, unless the member has clearly left that one.
     /// </summary>
@@ -105,7 +127,21 @@ sealed record SharedWay(Vector3[] Points, int Exact, int Version)
         const float beside = 40, most = 100;
         var p = Flat(at);
         float length = 0, best = float.MaxValue, found = 0;
-        for (int i = 1; i < Points.Length; i++)
+        if (last is { } near)
+        {
+            // Any place farther from the last one counts at least the most on top, so nothing beyond these legs is better than one that counts less.
+            var lengths = Lengths;
+            int first = Array.BinarySearch(lengths, near - beside - most), i = Math.Max(1, first < 0 ? ~first : first);
+            for (; i < lengths.Length && lengths[i - 1] <= near + beside + most; i++) Look(i, lengths[i - 1]);
+            if (best < most) return found;
+
+            (best, found) = (float.MaxValue, 0);
+        }
+
+        for (int i = 1; i < Points.Length; i++) length = Look(i, length);
+        return found;
+
+        float Look(int i, float length)
         {
             var (a, b) = (Flat(Points[i - 1]), Flat(Points[i]));
             float leg = Vector2.Distance(a, b);
@@ -114,10 +150,8 @@ sealed record SharedWay(Vector3[] Points, int Exact, int Version)
             float along = i == 1 && t == 0 ? -off : length + leg * t;
             float score = last is { } before ? off + Math.Clamp(MathF.Abs(along - before) - beside, 0, most) : off;
             if (score < best) (best, found) = (score, along);
-            length += leg;
+            return length + leg;
         }
-
-        return found;
     }
 
     /// <summary>

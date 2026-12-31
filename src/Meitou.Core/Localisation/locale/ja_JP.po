@@ -9036,6 +9036,9 @@ msgstr "入荷まで:"
 msgid "Refills in:"
 msgstr "補充まで:"
 
+msgid "{1} (in-game)"
+msgstr "{1} (ゲーム内)"
+
 msgid "Items left inside are removed."
 msgstr "中に残したアイテムは消去されます。"
 
@@ -16278,11 +16281,29 @@ msgstr "グループは遅い仲間を待つ"
 msgid "In Group speed, faster characters slow down if someone falls behind, such as a slow-starting Garru. Requires Groups keep to one route."
 msgstr "グループ速度では、誰かが遅れている間、前のキャラクターが速度を落とします。ゲームではガルのように動き出しの遅い者は置いていかれます。「グループは同じ道を進む」がオンのときだけ働きます。"
 
-msgid "Everyone starts and turns alike"
-msgstr "全員が同じように加速し曲がる"
+msgid "Start and turn alike"
+msgstr "同じように加速して曲がる"
 
-msgid "Everyone, including large animals and other factions, accelerates and turns as briskly as humans instead of starting slowly and swinging wide around corners."
-msgstr "動物や他の勢力も含め、全員が人間と同じ速さで加速し、向きを変えます。ゲームでは大型の動物は走り出すまでにずっと時間がかかり、角を大きく膨らんで曲がります。"
+msgid "All your characters, animals included, speed up and turn as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "動物を含むあなたのキャラクター全員が、人間と同じ速さで加速し、向きを変えます。元のゲームでは、大型の動物は動き出すまでにずっと時間がかかり、角を大回りします。"
+
+msgid "Walk as near as possible"
+msgstr "できるだけ近くまで歩く"
+
+msgid "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. In the game the order is dropped."
+msgstr "到達できない場所への移動を命じると、行ける範囲で最も近い地点まで歩きます。元のゲームでは命令が取り消されます。"
+
+msgid "Better long routes"
+msgstr "より良い長い経路"
+
+msgid "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, and a search that runs out of steps is tried again. In the game a long trip can turn back from a dead end more than once."
+msgstr "長い経路を全員についてより細かく計画するため、狭い隙間を見つけ、行き止まりに入ることが減ります。手数が尽きた探索はもう一度試します。元のゲームでは、長い移動中に行き止まりから何度も引き返すことがあります。"
+
+msgid "Smarter group routes"
+msgstr "より賢いグループの経路"
+
+msgid "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. Without it a group can walk farther, or turn back sooner than it has to."
+msgstr "グループは通りがかりの近道を使い、進めなくなった地点から回り道を探し、下りる道のない段差からも下ります。オフにすると、余計に歩いたり、必要より早く引き返したりすることがあります。"
 
 msgid "Check the way ahead"
 msgstr "進む先を確認する"

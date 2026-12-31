@@ -21,7 +21,9 @@ static class RouteLoyalty
     /// </summary>
     public static PathResult Choose(NavmeshWalkability nav, RouteNeeds needs, PathResult current, PathResult found, float radius)
     {
-        float left = Cost(nav, needs.Water, current.Points), other = Cost(nav, needs.Water, found.Points);
+        bool smart = needs.Rules.SmarterRoutes;
+        float left = Cost(nav, needs.Water, current.Points, current.RoadWaypoints is not null, smart),
+            other = Cost(nav, needs.Water, found.Points, found.RoadWaypoints is not null, smart);
         bool worse = needs.Stopped(found, radius) && !needs.Stopped(current, radius);
         if (!worse && left - other >= MathF.Max(LeastUnits, left * LeastGain)) return found;
 
@@ -33,7 +35,12 @@ static class RouteLoyalty
     /// </summary>
     static PathResult? Kept(NavmeshWalkability nav, RouteNeeds needs, PathResult current, float radius)
     {
-        var agent = NavAdapter.AgentFor(radius, needs.Water, 0);
+        return Kept(nav, needs, current, radius, needs.Water) ?? (needs.MaySwim ? Kept(nav, needs, current, radius, RouteNeeds.FreeWater) : null);
+    }
+
+    static PathResult? Kept(NavmeshWalkability nav, RouteNeeds needs, PathResult current, float radius, WaterCost water)
+    {
+        var agent = NavAdapter.AgentFor(radius, water, 0);
         var world = nav.World;
         var query = new NavQuery(world, nav.Doors);
         List<Vector3> route = [.. current.Points];
@@ -69,24 +76,46 @@ static class RouteLoyalty
     /// <summary>
     /// The length of a way with its water counted as the group's time through it.
     /// </summary>
-    static float Cost(NavmeshWalkability nav, WaterCost water, IReadOnlyList<Vector3> points)
+    /// <param name="closely">Looks closer together, and tells a bridge from a leg that runs high over a valley (<see cref="GroupTravelRules.SmarterRoutes"/>).</param>
+    internal static float Cost(NavmeshWalkability nav, WaterCost water, IReadOnlyList<Vector3> points, bool road, bool closely = true)
     {
-        const float step = 60;
+        float step = closely ? 36 : 60;
+        var heights = new List<float>();
         float cost = 0;
         for (int i = 1; i < points.Count; i++)
         {
             var (a, b) = (points[i - 1], points[i]);
             float length = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
+            if (closely && nav.Coarse.IsDry(a, b))
+            {
+                cost += length;
+                continue;
+            }
+
             int parts = Math.Max(1, (int)(length / step));
             for (int k = 0; k < parts; k++)
             {
                 var p = Vector3.Lerp(a, b, (k + 0.5f) / parts);
                 float depth = WorldWater.Height - nav.TerrainHeight(p.X, p.Z);
-                int state = depth > 0 && p.Y < WorldWater.Height + 20 ? Speed.WetStateOfDepth(depth) : 0;
+                int state = depth > 0 && !(closely ? OnBridge(p) : p.Y >= WorldWater.Height + 20) ? Speed.WetStateOfDepth(depth) : 0;
                 cost += length / parts * (state > 0 ? MathF.Max(1, water[state]) : 1);
             }
         }
 
         return cost;
+
+        // A leg over a valley from one hill to another runs high above the water it goes through: only a floor above the water keeps out of it.
+        bool OnBridge(Vector3 p)
+        {
+            heights.Clear();
+            nav.World.HeightsAt(p.X, p.Z, heights);
+            if (heights.Count == 0) return road && p.Y >= WorldWater.Height + 20;
+
+            float nearest = WorldWater.Height;
+            foreach (float height in heights)
+                if (MathF.Abs(height - p.Y) < MathF.Abs(nearest - p.Y)) nearest = height;
+
+            return nearest > WorldWater.Height + Bodies.Speed.WaterSlack;
+        }
     }
 }

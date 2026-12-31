@@ -733,7 +733,7 @@ static partial class WorldFrame
     /// <summary>
     /// The buildings' particle effects, handed to the world's particles once their background read finishes.
     /// </summary>
-    static void TakeBuildingEffects(WorldGpu gpu)
+    internal static void TakeBuildingEffects(WorldGpu gpu)
     {
         if (gpu.BuildingEffects is not { IsCompleted: true } effectsLoad) return;
         gpu.BuildingEffects = null;

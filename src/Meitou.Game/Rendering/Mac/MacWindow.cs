@@ -345,9 +345,14 @@ public sealed unsafe class MacWindow : IMacWindow
     /// <see cref="KeepAlivePeriod"/>. Nothing is drawn, so the window keeps its last picture, but it moves, takes the focus and leaves no
     /// spinning pointer.
     /// </summary>
-    public void KeepAlive()
+    public void KeepAlive() => KeepAlive("a wait");
+
+    /// <summary>
+    /// <see cref="KeepAlive()"/> attributing any overdue gap to <paramref name="during"/> (for example the active loading step).
+    /// </summary>
+    public void KeepAlive(string during)
     {
-        if (Stopwatch.GetElapsedTime(_eventsStamp) >= KeepAlivePeriod) HandleEvents("a wait");
+        if (Stopwatch.GetElapsedTime(_eventsStamp) >= KeepAlivePeriod) HandleEvents(during);
     }
 
     #endregion

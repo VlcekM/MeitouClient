@@ -4041,7 +4041,7 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
 
 - NPC shops restock at midnight each game day regardless of trading or the template interval. A delayed refill still schedules
   the next midnight. Player faction shops keep their template interval.
-- The trader window shows the remaining game time beside the money box (`TradeView.RestockHours`, protocol 30).
+- The trader window shows the remaining in-game time (`(in-game)`) beside the money box (`TradeView.RestockHours`, protocol 30).
   Building shops restock even with players inside, waiting only while a container window in the building is open or a stock item is held
   (showing 0 once due).
 - The [saved deadline](formats/save.md#npc-platoons-meitou-mapping) preserves an overdue midnight on load.
@@ -4219,7 +4219,7 @@ loose-item slots and trader shops respawn by themselves and are not touched.
     ruined one, a shop a trader's squad still keeps (it restocks itself) and a template that stocks nothing. A shop whose traders are all dead or
     gone is filled from their template (`LostShopTemplate`).
   - Each container of a building whose clock runs publishes the hour (`ContainerSpot.RefillDue`, protocol 31); the pointer over it shows
-    "Refills in:" with the time left and "Items left inside are removed." (`PointerView.AddPointerRefill`).
+    "Refills in:" with the in-game time left (`(in-game)`) and "Items left inside are removed." (`PointerView.AddPointerRefill`).
 - A refill destroys the [lost blueprint recovery](game/loot-recovery.md#recovery)'s tracked copies in the cleared containers as a shop fill
   does, and its own blueprints are not tracked.
 - Saved: the camp clock in the nest's or town's state, the home clock in the building's state ([save keys](formats/save.md)).

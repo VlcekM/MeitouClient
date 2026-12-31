@@ -73,6 +73,7 @@ sealed class FoliageColourPrograms : IDisposable
 
             _faulted[bits] = LeanLighting.AfterFault(gpu, Name(bits, LightingMode.Full));
             if (!_faulted[bits]) _programs[(bits, LightingMode.Full)] = Make(bits, LightingMode.Full);
+            Display.WindowKeepAlive.Tick();
         }
     }
 

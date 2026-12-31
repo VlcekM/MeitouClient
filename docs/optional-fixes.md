@@ -461,8 +461,15 @@ original's behaviour), or is to get one.
 
 - **Original** (**Observed** in play): each character of a move order searches for itself, so a group can take different ways round an obstacle.
   In Group speed all are given the slowest one's top speed, but a race with a low acceleration (Garru) reaches it much later and stays behind.
-- **Fix** (Fixes settings "Groups keep to one route", "Groups wait for slow members" and "Everyone starts and turns alike",
-  `UserConfig.GroupTravel`, on by default, not on servers): [group travel](game/group-travel.md).
+- **Fix** (Fixes settings "Groups keep to one route", with "Smarter group routes" below it, and "Groups wait for slow members", on by default, and
+  "Start and turn alike", off by default; `UserConfig.GroupTravel`, not on servers): [group travel](game/group-travel.md).
+
+## Long routes lead into dead ends, and orders out of reach are dropped
+
+- **Original** (**Observed** in play): a long trip can turn back from a dead end more than once, and a move order to a place that cannot be reached
+  is dropped.
+- **Fix** (Fixes settings "Better long routes" and "Walk as near as possible", `UserConfig.GroupTravel`, on by default, not on servers):
+  [long routes and goals out of reach](game/group-travel.md#long-routes-and-goals-out-of-reach).
 
 ## Raids activate and announce inside bases
 

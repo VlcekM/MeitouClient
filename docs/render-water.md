@@ -231,7 +231,7 @@ along the view ray from the surface to what is behind it, from the scene depth c
 (a pond in the dunes, Metal against Vulkan): the same clear shallows, blue deeper water and wet band.
 Faithful uses it as the game's alpha. Meitou absorbs along it and fades the last 2 units into the scene behind
 (0.5 for the swash); both widen that fade to the two stored depths' precision (`2 * depthStep`, derived: 2.4e-7 z on
-Vulkan's reversed float depth, 0.03 units at 120000; 2.4e-7 z^2 / near on Metal's conventional one), so distant shores
+both backends' reversed float depth, 0.03 units at 120000), so distant shores
 do not shimmer. Ground relief, rocks and legs meet the water without a line. Near an exposed shore the surface is
 raised to the swash's highest reach; the vertex stage passes that lift and the breaker hump on, and the raise above the
 higher of the hump and this moment's run-up is no water. Beside the beach it is subtracted from the depth, else the water

@@ -55,7 +55,7 @@ sealed class QualityTiers(SettingsMenu menu)
         new(WorldFrame.DistantTownsSlider, 5, 6, float.NaN, Potato: WorldOptions.LowEndDistantZones),
         new(WorldFrame.ObjectLodSlider, 0.5f, 0.6f, 2, Potato: WorldOptions.LowEndObjectLod),
         new(WorldFrame.TerrainErrorSlider, 1.5f, 1.5f, 0.6f, Mode: "Draw distances", Potato: WorldOptions.LowEndTerrainError, PotatoFixed: true),
-        new(WorldFrame.GroundReliefQualitySlider, 0, 1, 2, High: 2),
+        new(WorldFrame.GroundReliefQualitySlider, 0, 1, 2, High: 1),
         new(WorldFrame.GroundReliefDepthSlider, float.NaN, float.NaN, float.NaN, High: 20),
         new(WorldFrame.FoliageDistanceSlider, 0.5f, 0.5f, 2, Scale: true, Potato: WorldOptions.LowEndFoliageRange, PotatoFixed: true),
         new(WorldFrame.FoliageLodSlider, 0.6f, 0.75f, 2, Potato: WorldOptions.LowEndFoliageLod),

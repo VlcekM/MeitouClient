@@ -300,6 +300,7 @@ public sealed partial class World : IDisposable
         SetTickSeconds(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
+        _groupTravel.ApplyTo(this);
         Players = new PlayerRoster(Player);
         LastingIds = new LastingIds(this);
         CharacterTags = new CharacterTags(this);
@@ -1089,9 +1090,22 @@ public sealed partial class World : IDisposable
     public bool KeepGroupSpeedInCombat { get; set; } = true;
 
     /// <summary>
+    /// Backing field for <see cref="GroupTravel"/>.
+    /// </summary>
+    Movement.GroupTravel.GroupTravelRules _groupTravel = new();
+
+    /// <summary>
     /// How the player's characters travel together (Fixes settings; docs/game/group-travel.md).
     /// </summary>
-    public Movement.GroupTravel.GroupTravelRules GroupTravel { get; set; } = new();
+    public Movement.GroupTravel.GroupTravelRules GroupTravel
+    {
+        get => _groupTravel;
+        set
+        {
+            _groupTravel = value;
+            value.ApplyTo(this);
+        }
+    }
 
     /// <summary>
     /// The dead ends the player's groups have found (<see cref="Movement.GroupTravel.GroupTravelRules.RemembersDeadEnds"/>), kept in the save.

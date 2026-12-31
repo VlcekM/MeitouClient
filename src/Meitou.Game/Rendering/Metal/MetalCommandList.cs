@@ -37,6 +37,32 @@ public sealed class MetalCommandList : IGpuCommandList
     readonly List<string> _commandGroups = [];
 
     /// <summary>
+    /// Whether this command list attaches per-encoder timestamp counter samples (true for the frame's scene and pre-frame lists; false for upload
+    /// batches that run on separate command buffers and worker threads).
+    /// </summary>
+    readonly bool _trackTimestamps;
+
+    /// <summary>
+    /// Stream index handed to <see cref="MetalTimestamps"/> (0 = main scene commands, 1 = pre-frame commands) for per-stream monotonic ordering.
+    /// </summary>
+    readonly byte _timestampStream;
+
+    /// <summary>
+    /// Queries recorded before the next encoder opened (or right after an encoder, as a fallback if that encoder performed no GPU work).
+    /// </summary>
+    readonly List<QuerySlot> _pendingStartStamps = [];
+
+    /// <summary>
+    /// Whether at least one encoder has already reserved end counter samples on this command list since <see cref="Rebind"/>.
+    /// </summary>
+    bool _hasLastEnd;
+
+    /// <summary>
+    /// Hardware counter sample indices of the most recently opened encoder's end boundary (-1 when unused).
+    /// </summary>
+    int _lastEndA = -1, _lastEndB = -1;
+
+    /// <summary>
     /// The command buffer the encoders record into.
     /// </summary>
     MTLCommandBuffer _command;
@@ -163,13 +189,27 @@ public sealed class MetalCommandList : IGpuCommandList
     readonly float[] _fragmentSamplerBias = new float[64];
 
     /// <summary>
+    /// The bindless fragment LOD bias last pushed to <see cref="MslTranslator.LodBiasBinding"/> on the current render encoder, and whether it has
+    /// been bound yet.
+    /// </summary>
+    float _fragmentLodBias;
+
+    /// <summary>
+    /// See <see cref="_fragmentLodBias"/>.
+    /// </summary>
+    bool _fragmentLodBiasSet;
+
+    /// <summary>
     /// Made by the context (the frame's) or an upload batch (its own command buffer, its blit shared).
     /// </summary>
-    internal MetalCommandList(MetalContext ctx, string name, MTLCommandBuffer command, MTLBlitCommandEncoder? sharedBlit = null)
+    internal MetalCommandList(MetalContext ctx, string name, MTLCommandBuffer command, MTLBlitCommandEncoder? sharedBlit = null,
+        bool trackTimestamps = false, byte timestampStream = 0)
     {
         this._ctx = ctx;
         this._name = name;
         this._command = command;
+        _trackTimestamps = trackTimestamps;
+        _timestampStream = timestampStream;
 
         if (sharedBlit.HasValue)
         {
@@ -226,6 +266,7 @@ public sealed class MetalCommandList : IGpuCommandList
         if (!d.Extra3.IsNull) SetColourAttachment(descriptor, 3, d.Extra3);
         if (!d.Depth.IsNull) SetDepthAttachment(descriptor, d.Depth);
 
+        AttachRenderSamples(descriptor);
         _render = _command.RenderCommandEncoder(descriptor);
         _render.Label = EncoderLabel();
         _encoderSerial++;
@@ -250,7 +291,17 @@ public sealed class MetalCommandList : IGpuCommandList
         var attachment = attachments.Object(index);
         attachment.Texture = _ctx.ViewTexture(target.View);
         attachment.LoadAction = LoadAction(target.Load);
-        attachment.StoreAction = _ctx.StoreActionFor(target.View, depth: false);
+        if (!target.Resolve.IsNull)
+        {
+            attachment.ResolveTexture = _ctx.ViewTexture(target.Resolve);
+            attachment.ResolveLevel = 0;
+            attachment.ResolveSlice = 0;
+            attachment.StoreAction = _ctx.StoreAll && !_ctx.IsMemoryless(target.View)
+                ? MTLStoreAction.StoreAndMultisampleResolve
+                : MTLStoreAction.MultisampleResolve;
+        }
+        else attachment.StoreAction = _ctx.StoreActionFor(target.View, depth: false);
+
         attachment.ClearColor = new MTLClearColor { red = target.Clear.R, green = target.Clear.G, blue = target.Clear.B, alpha = target.Clear.A };
         attachments.SetObject(attachment, index);
     }
@@ -285,6 +336,7 @@ public sealed class MetalCommandList : IGpuCommandList
         Array.Clear(_fragmentTextureState);
         Array.Clear(_fragmentSamplerState);
         Array.Clear(_fragmentSamplerBias);
+        _fragmentLodBiasSet = false;
         _pushSent.Clear();
     }
 
@@ -882,6 +934,20 @@ public sealed class MetalCommandList : IGpuCommandList
                 BindVertexBuffer(MslTranslator.TableBinding, vertex, 0);
             if (_ctx.BindlessTable.BufferFor(backend.FragmentTable, slot) is { } fragment)
                 BindFragmentBuffer(MslTranslator.TableBinding, fragment, 0);
+
+            // Push the upscaler's bindless LOD bias once per render encoder (or when it changes): later pipelines in the same segment
+            // share this bindless bind without calling BindBindlessTable again, and slot 29 is reserved solely for LodBiasBinding.
+            float bias = _ctx.LodBias;
+            if (!CacheEncoderState || !_fragmentLodBiasSet || _fragmentLodBias != bias)
+            {
+                unsafe
+                {
+                    var values = stackalloc float[2] { bias, MathF.Pow(2f, bias) };
+                    _render.SetFragmentBytes((nint)values, 8, MslTranslator.LodBiasBinding);
+                }
+
+                (_fragmentLodBias, _fragmentLodBiasSet) = (bias, true);
+            }
         }
 
         var bindless = _ctx.BindlessTable;
@@ -985,9 +1051,58 @@ public sealed class MetalCommandList : IGpuCommandList
     }
 
     /// <summary>
-    /// Writes a timestamp into a query slot (the frame's timings). Metal records none yet (<see cref="MetalTimestamps"/>).
+    /// Writes a timestamp into <paramref name="slot"/> at encoder stage boundaries (<see cref="MetalTimestamps"/>). Calls inside an open render
+    /// pass are skipped cleanly because Apple Silicon TBDR does not support <c>AtDrawBoundary</c> counter sampling and splitting a render pass would
+    /// flush tile memory.
     /// </summary>
-    public void Timestamp(IGpuTimestamps arena, in QuerySlot slot, GpuStage stage = GpuStage.All) { }
+    public void Timestamp(IGpuTimestamps arena, in QuerySlot slot, GpuStage stage = GpuStage.All)
+    {
+        if (!_trackTimestamps || !slot.IsValid || arena is not MetalTimestamps ts || !ts.Enabled) return;
+        if (_render.NativePtr != IntPtr.Zero) return;
+
+        // Close an open compute or owned blit encoder so its EndOfEncoder sample bounds the preceding work.
+        EndCompute();
+        if (_ownsBlit) EndBlit();
+
+        ts.BindQuery(slot, _timestampStream, _hasLastEnd ? _lastEndA : -1, _hasLastEnd ? _lastEndB : -1);
+        _pendingStartStamps.Add(slot);
+    }
+
+    /// <summary>
+    /// Attaches start-of-vertex, end-of-vertex and end-of-fragment counter sample slots to a render pass descriptor so both draw passes and
+    /// clear-only/depth-only passes produce valid stage-boundary timestamps.
+    /// </summary>
+    void AttachRenderSamples(MTLRenderPassDescriptor descriptor)
+    {
+        if (!_trackTimestamps || !_ctx.Timestamps.TryReserveSamples(3, out int first)) return;
+
+        var attachments = descriptor.SampleBufferAttachments;
+        var attachment = attachments.Object(0);
+        attachment.SampleBuffer = _ctx.Timestamps.CurrentBuffer;
+        attachment.StartOfVertexSampleIndex = (ulong)first;
+        attachment.EndOfVertexSampleIndex = (ulong)(first + 1);
+        attachment.StartOfFragmentSampleIndex = MetalTimestamps.CounterDontSample;
+        attachment.EndOfFragmentSampleIndex = (ulong)(first + 2);
+        attachments.SetObject(attachment, 0);
+        NoteEncoderSamples(first, first + 1, first + 2);
+    }
+
+    /// <summary>
+    /// Completes any pending start-of-encoder timestamp bindings and updates the latest encoder's end sample indices.
+    /// </summary>
+    void NoteEncoderSamples(int startSample, int endA, int endB)
+    {
+        if (_pendingStartStamps.Count > 0)
+        {
+            var ts = _ctx.Timestamps;
+            foreach (var pending in _pendingStartStamps) ts.SetFallbackStart(pending, startSample);
+            _pendingStartStamps.Clear();
+        }
+
+        _hasLastEnd = true;
+        _lastEndA = endA;
+        _lastEndB = endB;
+    }
 
     #endregion
 
@@ -1149,6 +1264,7 @@ public sealed class MetalCommandList : IGpuCommandList
         attachment.LoadAction = MTLLoadAction.Load;
         attachment.StoreAction = MTLStoreAction.MultisampleResolve;
         attachments.SetObject(attachment, 0);
+        AttachRenderSamples(descriptor);
         var encoder = _command.RenderCommandEncoder(descriptor);
         encoder.EndEncoding();
     }
@@ -1334,7 +1450,21 @@ public sealed class MetalCommandList : IGpuCommandList
         if (_render.NativePtr != IntPtr.Zero) throw new InvalidOperationException("a transfer inside a rendering");
 
         EndCompute();
-        _blit = _command.BlitCommandEncoder();
+        if (_trackTimestamps && _ctx.Timestamps.TryReserveSamples(2, out int first))
+        {
+            var descriptor = new MTLBlitPassDescriptor(
+                ObjectiveC.IntPtr_objc_msgSend(ObjectiveC.objc_getClass("MTLBlitPassDescriptor"), "blitPassDescriptor"));
+            var attachments = descriptor.SampleBufferAttachments;
+            var attachment = attachments.Object(0);
+            attachment.SampleBuffer = _ctx.Timestamps.CurrentBuffer;
+            attachment.StartOfEncoderSampleIndex = (ulong)first;
+            attachment.EndOfEncoderSampleIndex = (ulong)(first + 1);
+            attachments.SetObject(attachment, 0);
+            _blit = _command.BlitCommandEncoder(descriptor);
+            NoteEncoderSamples(first, first + 1, -1);
+        }
+        else _blit = _command.BlitCommandEncoder();
+
         _blit.Label = EncoderLabel();
         _ownsBlit = true;
         return _blit;
@@ -1359,6 +1489,9 @@ public sealed class MetalCommandList : IGpuCommandList
     {
         _command = next;
         _commandGroups.Clear();
+        _pendingStartStamps.Clear();
+        _hasLastEnd = false;
+        _lastEndA = _lastEndB = -1;
     }
 
     /// <summary>
@@ -1394,7 +1527,21 @@ public sealed class MetalCommandList : IGpuCommandList
         EndBlit();
         if (_render.NativePtr != IntPtr.Zero) throw new InvalidOperationException("a compute pass inside a rendering");
 
-        _compute = _command.ComputeCommandEncoder();
+        if (_trackTimestamps && _ctx.Timestamps.TryReserveSamples(2, out int first))
+        {
+            var descriptor = new MTLComputePassDescriptor(
+                ObjectiveC.IntPtr_objc_msgSend(ObjectiveC.objc_getClass("MTLComputePassDescriptor"), "computePassDescriptor"));
+            var attachments = descriptor.SampleBufferAttachments;
+            var attachment = attachments.Object(0);
+            attachment.SampleBuffer = _ctx.Timestamps.CurrentBuffer;
+            attachment.StartOfEncoderSampleIndex = (ulong)first;
+            attachment.EndOfEncoderSampleIndex = (ulong)(first + 1);
+            attachments.SetObject(attachment, 0);
+            _compute = _command.ComputeCommandEncoder(descriptor);
+            NoteEncoderSamples(first, first + 1, -1);
+        }
+        else _compute = _command.ComputeCommandEncoder();
+
         _compute.Label = EncoderLabel();
         _encoderSerial++;
         _pushSent.Clear();

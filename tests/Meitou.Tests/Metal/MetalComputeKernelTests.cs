@@ -16,7 +16,12 @@ public class MetalComputeKernelTests
     /// <summary>
     /// The Metal backend's compiler options.
     /// </summary>
-    static readonly GlslProgramCompiler Compiler = new(new ShaderCompileOptions { FragmentBindingBase = 0, UseDiskCache = false });
+    static readonly GlslProgramCompiler Compiler = new(new ShaderCompileOptions
+    {
+        FragmentBindingBase = 0,
+        UseDiskCache = false,
+        DepthReversed = true,
+    });
 
     [Fact]
     public void EveryStaticKernelTranslates()

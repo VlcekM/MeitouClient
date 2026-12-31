@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Meitou.Data.World;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
 using SharpMetal.Foundation;
@@ -63,13 +66,21 @@ internal sealed class MetalProgram : IDisposable
     /// A graphics program: the two stages (compiling in the background) and their MSL, with the table and set layouts read from the MSL.
     /// </summary>
     public MetalProgram(ProgramInfo info, MetalStage vertex, string vertexMsl, MetalStage fragment, string fragmentMsl, bool argumentBuffers)
+        : this(info, vertex, vertexMsl, MetalTableLayout.Parse(vertexMsl), MetalSetLayout.Parse(vertexMsl),
+            fragment, fragmentMsl, MetalTableLayout.Parse(fragmentMsl), MetalSetLayout.Parse(fragmentMsl), argumentBuffers)
+    {
+    }
+
+    /// <summary>
+    /// A graphics program whose MSL table and set layouts were already parsed (e.g. during parallel loading pre-warm).
+    /// </summary>
+    public MetalProgram(ProgramInfo info, MetalStage vertex, string vertexMsl, MetalTableLayout vertexTable, MetalSetLayout vertexSets,
+        MetalStage fragment, string fragmentMsl, MetalTableLayout fragmentTable, MetalSetLayout fragmentSets, bool argumentBuffers)
     {
         ArgumentBuffers = argumentBuffers;
         Info = info;
-        (_vertex, VertexMsl) = (vertex, vertexMsl);
-        (_fragment, FragmentMsl) = (fragment, fragmentMsl);
-        (VertexTable, FragmentTable) = (MetalTableLayout.Parse(vertexMsl), MetalTableLayout.Parse(fragmentMsl));
-        (VertexSets, FragmentSets) = (MetalSetLayout.Parse(vertexMsl), MetalSetLayout.Parse(fragmentMsl));
+        (_vertex, VertexMsl, VertexTable, VertexSets) = (vertex, vertexMsl, vertexTable, vertexSets);
+        (_fragment, FragmentMsl, FragmentTable, FragmentSets) = (fragment, fragmentMsl, fragmentTable, fragmentSets);
     }
 
     /// <summary>
@@ -231,6 +242,39 @@ public sealed class MetalShaders : IGpuShaders
     /// The programs by handle index.
     /// </summary>
     readonly List<MetalProgram> _programs = [];
+    /// <summary>
+    /// Guards <see cref="_programs"/> so loading-screen pre-warm and pipeline lookup stay thread-safe.
+    /// </summary>
+    readonly object _programsGate = new();
+    /// <summary>
+    /// Pre-translated native vertex/fragment stage artifacts (patched SPIR-V, reflection, MSL and layouts), keyed by rewritten GLSL source.
+    /// </summary>
+    readonly ConcurrentDictionary<(string Glsl, bool Fragment, bool Bindless), NativeStageArtifact> _nativeArtifacts = new();
+    /// <summary>
+    /// Pre-translated legacy program artifacts (compiled SPIR-V, remapped SPIR-V, MSL and layouts), keyed by raw GLSL pair.
+    /// </summary>
+    readonly ConcurrentDictionary<(string VertexGlsl, string FragmentGlsl), LegacyProgramArtifact> _legacyArtifacts = new();
+    /// <summary>
+    /// Pre-translated compute kernel artifacts, keyed by source and binding mode.
+    /// </summary>
+    readonly ConcurrentDictionary<(string Glsl, uint? DiscreteSet, bool Bindless), MetalShaderLayout.ComputeTranslation> _computeArtifacts = new();
+    /// <summary>
+    /// Pre-warmed <see cref="MetalStage"/>s compiling or already compiled in the background; claimed once by the first matching program.
+    /// </summary>
+    readonly ConcurrentDictionary<string, MetalStage> _prewarmedStages = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// One pre-translated native graphics stage: patched SPIR-V, reflection, MSL, parsed table/set layouts and stage cache key.
+    /// </summary>
+    sealed record NativeStageArtifact(byte[] Spirv, ShaderReflection Reflection, string Msl, MetalTableLayout Table, MetalSetLayout Sets,
+        string Key);
+
+    /// <summary>
+    /// One pre-translated legacy graphics program pair: compiled pair, remapped SPIR-V, MSL, parsed table/set layouts and stage cache keys.
+    /// </summary>
+    sealed record LegacyProgramArtifact(CompiledProgram Compiled, byte[] VertexSpirv, byte[] FragmentSpirv, string VertexMsl, string FragmentMsl,
+        MetalTableLayout VertexTable, MetalSetLayout VertexSets, MetalTableLayout FragmentTable, MetalSetLayout FragmentSets, string VertexKey,
+        string FragmentKey);
 
     /// <summary>
     /// The shaded character cut-outs must reject alpha before committing depth (docs/metal-backend.md).
@@ -238,43 +282,53 @@ public sealed class MetalShaders : IGpuShaders
     public bool DiscardNeedsLateDepth => true;
 
     /// <summary>
-    /// Shaders compiled on <paramref name="device"/>; logs the fast-math override when one is set.
+    /// Shaders compiled on <paramref name="device"/>; enables the SPIR-V disk cache unless <see cref="LoadCaches.Disabled"/> and logs any
+    /// fast-math override.
     /// </summary>
     public MetalShaders(MTLDevice device)
     {
         this._device = device;
+        if (!LoadCaches.Disabled)
+            Compiler = new(Compiler.DefaultOptions with { UseDiskCache = true });
         if (FastMath is { } fast) Console.WriteLine($"metal     shaders fast math {fast.ToString().ToLowerInvariant()} (MEITOU_METAL_FAST_MATH)");
     }
 
     /// <summary>
     /// The compiler the programs go through: Metal's own options (fragment binding base <see cref="MetalShaderLayout.LegacyFragmentBase"/> so
     /// legacy vertex and fragment set-0 bindings stay disjoint in <see cref="LegacyProgram"/>, shifted back to 0 before MSL translation; no cache
-    /// shared with Vulkan's; no <c>DepthReversed</c>: Metal's scene depth is conventional).
+    /// shared with Vulkan's; <c>DepthReversed</c> matching <see cref="Frame.DepthConvention"/>).
     /// </summary>
     public GlslProgramCompiler Compiler { get; } =
-        new(new ShaderCompileOptions { FragmentBindingBase = MetalShaderLayout.LegacyFragmentBase, UseDiskCache = false, HalfPrecision = true });
+        new(new ShaderCompileOptions
+        {
+            FragmentBindingBase = MetalShaderLayout.LegacyFragmentBase,
+            UseDiskCache = false,
+            HalfPrecision = true,
+            DepthReversed = true,
+        });
 
     /// <summary>
     /// The backend's identity of a program handle (the internals resolve through this).
     /// </summary>
-    internal MetalProgram Backend(GpuProgram program) => _programs[program.Index];
+    internal MetalProgram Backend(GpuProgram program)
+    {
+        lock (_programsGate) return _programs[program.Index];
+    }
 
     /// <inheritdoc/>
     public GpuProgram Legacy(string vertexGlsl, string fragmentGlsl, string name)
     {
-        var c = Compiler.Compile(vertexGlsl, fragmentGlsl);
-
-        // The default blocks move to set 1 (vertex binding 0, fragment binding 1), as the Vulkan path's do (SpirvPatch, VkGl's step);
-        // then both stages' bindings flatten onto Metal's one table per stage (the vertex stage's blocks above the vertex buffers).
-        byte[] v = SpirvPatch.RemapBindings(c.Vertex.DefaultBlock is null ? c.VertexSpirv : SpirvPatch.MoveDefaultBlock(c.VertexSpirv, 0),
-            MetalShaderLayout.VertexBlockBase, 0, MetalShaderLayout.SetStride);
-        byte[] f = RemapLegacyFragment(c.FragmentSpirv, c.Fragment.DefaultBlock is not null);
+        var art = GetOrBuildLegacyArtifact(vertexGlsl, fragmentGlsl);
+        var c = art.Compiled;
+        byte[] v = art.VertexSpirv, f = art.FragmentSpirv;
 
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dir)
         {
             Directory.CreateDirectory(dir);
             File.WriteAllBytes(Path.Combine(dir, $"{name}.vert.spv"), v);
             File.WriteAllBytes(Path.Combine(dir, $"{name}.frag.spv"), f);
+            File.WriteAllText(Path.Combine(dir, $"{name}.vert.msl"), art.VertexMsl);
+            File.WriteAllText(Path.Combine(dir, $"{name}.frag.msl"), art.FragmentMsl);
         }
 
         // The program's sets in the engine's words, as ShaderLibrary.Legacy builds them for Vulkan — off Metal's own reflection.
@@ -293,32 +347,33 @@ public sealed class MetalShaders : IGpuShaders
         if (c.Vertex.DefaultBlock is not null) defaultSlots.Add(new GpuSlot(0, GpuSlotKind.UniformBuffer, GpuStage.Vertex, 1, OffsetAtBind: true));
         if (c.Fragment.DefaultBlock is not null) defaultSlots.Add(new GpuSlot(1, GpuSlotKind.UniformBuffer, GpuStage.Fragment, 1,
                 OffsetAtBind: true));
-        var info = new ProgramInfo
-        {
-            Index = _programs.Count, Name = name, Model = ShaderModel.Legacy, VertexCode = v, FragmentCode = f, Compiled = c,
-            VertexReflection = c.Vertex, FragmentReflection = c.Fragment,
-            NeutralSets = [GpuSetLayout.Written([.. slots]), GpuSetLayout.Fixed([.. defaultSlots])],
-        };
 
-        // One library per stage: spirv-cross names both entry points the same, so two stages in one source collide (docs/metal-backend.md).
-        var vertexMsl = MslTranslator.Translate(v, "vertex_main", ExecutionModel.Vertex);
-        var fragmentMsl = MslTranslator.Translate(f, "fragment_main", ExecutionModel.Fragment);
-        if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dump)
-        {
-            Directory.CreateDirectory(dump);
-            File.WriteAllText(Path.Combine(dump, $"{name}.vert.msl"), vertexMsl);
-            File.WriteAllText(Path.Combine(dump, $"{name}.frag.msl"), fragmentMsl);
-        }
-        var program = new MetalProgram(info, Stage(v, vertexMsl, "vertex_main", name), vertexMsl, Stage(f, fragmentMsl, "fragment_main", name),
-            fragmentMsl, false);
+        var vertexStage = Stage(v, art.VertexMsl, "vertex_main", name, art.VertexKey);
+        var fragmentStage = Stage(f, art.FragmentMsl, "fragment_main", name, art.FragmentKey);
+        MetalStage? biasFreeStage = null;
         if (BiasFreeSource(fragmentGlsl) is { } biasFree)
         {
             var b = Compiler.Compile(vertexGlsl, biasFree);
             byte[] bf = RemapLegacyFragment(b.FragmentSpirv, b.Fragment.DefaultBlock is not null);
-            program.BiasFreeFragment = BiasFreeStage(bf, fragmentMsl, null, name);
+            biasFreeStage = BiasFreeStage(bf, art.FragmentMsl, null, name);
         }
-        _programs.Add(program);
-        return new GpuProgram(info.Index, info);
+
+        lock (_programsGate)
+        {
+            var info = new ProgramInfo
+            {
+                Index = _programs.Count, Name = name, Model = ShaderModel.Legacy, VertexCode = v, FragmentCode = f, Compiled = c,
+                VertexReflection = c.Vertex, FragmentReflection = c.Fragment,
+                NeutralSets = [GpuSetLayout.Written([.. slots]), GpuSetLayout.Fixed([.. defaultSlots])],
+            };
+            var program = new MetalProgram(info, vertexStage, art.VertexMsl, art.VertexTable, art.VertexSets,
+                fragmentStage, art.FragmentMsl, art.FragmentTable, art.FragmentSets, false)
+            {
+                BiasFreeFragment = biasFreeStage,
+            };
+            _programs.Add(program);
+            return new GpuProgram(info.Index, info);
+        }
     }
 
     /// <summary>
@@ -381,13 +436,9 @@ public sealed class MetalShaders : IGpuShaders
     /// </summary>
     GpuProgram Compute(string glsl, string name, uint? discreteSet, GpuSetLayout[] extraSets)
     {
-        var t = MetalShaderLayout.TranslateCompute(Compiler, glsl, discreteSet, extraSets.Any(s => s.IsBindless));
+        bool bindless = extraSets.Any(s => s.IsBindless);
+        var t = GetOrBuildComputeArtifact(glsl, discreteSet, bindless);
         uint pc = (uint)(t.Reflection.Blocks.FirstOrDefault(b => b.Kind == BlockKind.PushConstant)?.Size ?? 0);
-        var info = new ProgramInfo
-        {
-            Index = _programs.Count, Name = name, Model = ShaderModel.Compute, ComputeCode = t.Code, ComputeReflection = t.Reflection,
-            PushConstantBytes = pc, NeutralSets = [GpuSetLayout.Written([]), .. extraSets],
-        };
 
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dump)
         {
@@ -396,12 +447,24 @@ public sealed class MetalShaders : IGpuShaders
             File.WriteAllText(Path.Combine(dump, $"{name}.comp.msl"), t.Msl);
         }
 
-        var program = new MetalProgram(info, Stage(t.Code, t.Msl, "compute_main", name), t.Msl, LocalSize(glsl))
+        string key = StageKey(t.Code, "compute_main", Frame.NativeShaders.BindlessSet, discreteSet);
+        var computeStage = Stage(t.Code, t.Msl, "compute_main", name, key);
+        var threads = LocalSize(glsl);
+
+        lock (_programsGate)
         {
-            SamplerSlots = t.SamplerSlots, PlainBindings = t.PlainBindings,
-        };
-        _programs.Add(program);
-        return new GpuProgram(info.Index, info);
+            var info = new ProgramInfo
+            {
+                Index = _programs.Count, Name = name, Model = ShaderModel.Compute, ComputeCode = t.Code, ComputeReflection = t.Reflection,
+                PushConstantBytes = pc, NeutralSets = [GpuSetLayout.Written([]), .. extraSets],
+            };
+            var program = new MetalProgram(info, computeStage, t.Msl, threads)
+            {
+                SamplerSlots = t.SamplerSlots, PlainBindings = t.PlainBindings,
+            };
+            _programs.Add(program);
+            return new GpuProgram(info.Index, info);
+        }
     }
 
     /// <summary>
@@ -426,19 +489,15 @@ public sealed class MetalShaders : IGpuShaders
             fs = MetalShaderLayout.RewriteBindless(fs);
         }
 
-        Compiler.PrecompileNative([(vs, "vertex"), (fs, "fragment")]);
-        var v = SpirvPatch.RemapBindings(Compiler.CompileNative(vs, fragment: false), MetalShaderLayout.VertexBlockBase, 0, MetalShaderLayout.SetStride);
-        if (bindless) v = SpirvPatch.BindlessFetchImages(v, Frame.NativeShaders.BindlessSet, MetalShaderLayout.TableTotal);
-        var f = SpirvPatch.RemapBindings(Compiler.CompileNative(fs, fragment: true), 0, 0, MetalShaderLayout.SetStride);
-        if (bindless) f = SpirvPatch.BindlessFetchImages(f, Frame.NativeShaders.BindlessSet, MetalShaderLayout.TableTotal);
-        if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dir)
-        {
-            Directory.CreateDirectory(dir);
-            File.WriteAllBytes(Path.Combine(dir, $"{name}.vert.spv"), v);
-            File.WriteAllBytes(Path.Combine(dir, $"{name}.frag.spv"), f);
-        }
-        var rv = SpirvReflection.Parse(v);
-        var rf = SpirvReflection.Parse(f);
+        if (!_nativeArtifacts.ContainsKey((vs, false, bindless)) || !_nativeArtifacts.ContainsKey((fs, true, bindless)))
+            Compiler.PrecompileNative([(vs, "vertex"), (fs, "fragment")]);
+
+        var va = GetOrBuildNativeArtifact(vs, fragment: false, bindless);
+        var fa = GetOrBuildNativeArtifact(fs, fragment: true, bindless);
+        var v = va.Spirv;
+        var f = fa.Spirv;
+        var rv = va.Reflection;
+        var rf = fa.Reflection;
         foreach (var block in rv.Blocks.Concat(rf.Blocks))
         {
             if (block.Kind == BlockKind.PushConstant && block.Size > pushConstantBytes)
@@ -448,30 +507,41 @@ public sealed class MetalShaders : IGpuShaders
             }
         }
 
-        var info = new ProgramInfo
-        {
-            Index = _programs.Count, Name = name, Model = ShaderModel.Native, VertexCode = v, FragmentCode = f,
-            VertexReflection = rv, FragmentReflection = rf, PushConstantBytes = pushConstantBytes, NeutralSets = setLayouts,
-        };
-        uint? tableSet = bindless ? Frame.NativeShaders.BindlessSet : null;
-        var vertexMsl = MslTranslator.Translate(v, "vertex_main", ExecutionModel.Vertex, argumentBufferSet: tableSet);
-        var fragmentMsl = MslTranslator.Translate(f, "fragment_main", ExecutionModel.Fragment, argumentBufferSet: tableSet);
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dump)
         {
             Directory.CreateDirectory(dump);
-            File.WriteAllText(Path.Combine(dump, $"{name}.vert.msl"), vertexMsl);
-            File.WriteAllText(Path.Combine(dump, $"{name}.frag.msl"), fragmentMsl);
+            File.WriteAllBytes(Path.Combine(dump, $"{name}.vert.spv"), v);
+            File.WriteAllBytes(Path.Combine(dump, $"{name}.frag.spv"), f);
+            File.WriteAllText(Path.Combine(dump, $"{name}.vert.msl"), va.Msl);
+            File.WriteAllText(Path.Combine(dump, $"{name}.frag.msl"), fa.Msl);
         }
-        var program = new MetalProgram(info, Stage(v, vertexMsl, "vertex_main", name), vertexMsl, Stage(f, fragmentMsl, "fragment_main", name),
-            fragmentMsl, bindless);
+
+        uint? tableSet = bindless ? Frame.NativeShaders.BindlessSet : null;
+        var vertexStage = Stage(v, va.Msl, "vertex_main", name, va.Key);
+        var fragmentStage = Stage(f, fa.Msl, "fragment_main", name, fa.Key);
+        MetalStage? biasFreeStage = null;
         if (BiasFreeSource(fs) is { } biasFree)
         {
             var bf = SpirvPatch.RemapBindings(Compiler.CompileNative(biasFree, fragment: true), 0, 0, MetalShaderLayout.SetStride);
             if (bindless) bf = SpirvPatch.BindlessFetchImages(bf, Frame.NativeShaders.BindlessSet, MetalShaderLayout.TableTotal);
-            program.BiasFreeFragment = BiasFreeStage(bf, fragmentMsl, tableSet, name);
+            biasFreeStage = BiasFreeStage(bf, fa.Msl, tableSet, name);
         }
-        _programs.Add(program);
-        return new GpuProgram(info.Index, info);
+
+        lock (_programsGate)
+        {
+            var info = new ProgramInfo
+            {
+                Index = _programs.Count, Name = name, Model = ShaderModel.Native, VertexCode = v, FragmentCode = f,
+                VertexReflection = rv, FragmentReflection = rf, PushConstantBytes = pushConstantBytes, NeutralSets = setLayouts,
+            };
+            var program = new MetalProgram(info, vertexStage, va.Msl, va.Table, va.Sets,
+                fragmentStage, fa.Msl, fa.Table, fa.Sets, bindless)
+            {
+                BiasFreeFragment = biasFreeStage,
+            };
+            _programs.Add(program);
+            return new GpuProgram(info.Index, info);
+        }
     }
 
     /// <summary>
@@ -492,6 +562,8 @@ public sealed class MetalShaders : IGpuShaders
         if (programs.Count == 0) return;
 
         var stages = new List<(string Glsl, string Stage)>(programs.Count * 2);
+        var unique = new HashSet<(string Glsl, bool Fragment)>();
+        var translate = new List<(string Glsl, bool Fragment)>(programs.Count * 2);
         for (int i = 0; i < programs.Count; i++)
         {
             var (vs, fs) = InterfaceLocations.Apply(programs[i].VertexGlsl, programs[i].FragmentGlsl);
@@ -503,9 +575,20 @@ public sealed class MetalShaders : IGpuShaders
 
             stages.Add((vs, "vertex"));
             stages.Add((fs, "fragment"));
+            if (unique.Add((vs, false)) && !_nativeArtifacts.ContainsKey((vs, false, bindless))) translate.Add((vs, false));
+            if (unique.Add((fs, true)) && !_nativeArtifacts.ContainsKey((fs, true, bindless))) translate.Add((fs, true));
         }
 
         Compiler.PrecompileNative(stages);
+        if (translate.Count == 0) return;
+
+        var opts = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) };
+        Parallel.For(0, translate.Count, opts, i =>
+        {
+            var (glsl, isFrag) = translate[i];
+            var art = GetOrBuildNativeArtifact(glsl, isFrag, bindless);
+            PrewarmStage(art.Spirv, art.Msl, isFrag ? "fragment_main" : "vertex_main", "prewarm", art.Key);
+        });
     }
 
     /// <inheritdoc/>
@@ -515,9 +598,25 @@ public sealed class MetalShaders : IGpuShaders
         IReadOnlyList<string> compute,
         IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacy,
         Action<int, int>? progress = null,
+        bool bindless = true) =>
+        PrecompileMetalBatch(native, compute, [], legacy, progress, bindless);
+
+    /// <summary>
+    /// Precompiles native, standard compute, discrete-set GI compute (<see cref="ComputeDiscrete"/>) and legacy shaders in parallel into the
+    /// SPIR-V, MSL and <see cref="MetalStage"/> caches. Individual compile or translation failures are logged and skipped so warmup never aborts
+    /// startup.
+    /// </summary>
+    internal void PrecompileMetalBatch(
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> native,
+        IReadOnlyList<string> compute,
+        IReadOnlyList<string> discreteCompute,
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacy,
+        Action<int, int>? progress = null,
         bool bindless = true)
     {
-        var stages = new List<(string Glsl, string Stage)>(native.Count * 2 + compute.Count);
+        var spirvStages = new List<(string Glsl, string Stage)>(native.Count * 2 + compute.Count + discreteCompute.Count);
+        var uniqueNative = new HashSet<(string Glsl, bool Fragment)>();
+        var nativeWork = new List<(string Glsl, bool Fragment)>(native.Count * 2);
         for (int i = 0; i < native.Count; i++)
         {
             var (vs, fs) = InterfaceLocations.Apply(native[i].VertexGlsl, native[i].FragmentGlsl);
@@ -527,13 +626,184 @@ public sealed class MetalShaders : IGpuShaders
                 fs = MetalShaderLayout.RewriteBindless(fs);
             }
 
-            stages.Add((vs, "vertex"));
-            stages.Add((fs, "fragment"));
+            spirvStages.Add((vs, "vertex"));
+            spirvStages.Add((fs, "fragment"));
+            if (uniqueNative.Add((vs, false)) && !_nativeArtifacts.ContainsKey((vs, false, bindless))) nativeWork.Add((vs, false));
+            if (uniqueNative.Add((fs, true)) && !_nativeArtifacts.ContainsKey((fs, true, bindless))) nativeWork.Add((fs, true));
         }
 
-        for (int i = 0; i < compute.Count; i++) stages.Add((compute[i], "compute"));
+        var computeWork = new List<(string Glsl, uint? DiscreteSet, bool Bindless)>(compute.Count + discreteCompute.Count);
+        var uniqueCompute = new HashSet<(string, uint?, bool)>();
+        for (int i = 0; i < compute.Count; i++)
+        {
+            string glsl = compute[i];
+            bool isBindless = glsl.Contains($"layout(set = {Frame.NativeShaders.BindlessSet},", StringComparison.Ordinal);
+            spirvStages.Add((isBindless ? MetalShaderLayout.RewriteBindless(glsl) : glsl, "compute"));
+            if (uniqueCompute.Add((glsl, null, isBindless)) && !_computeArtifacts.ContainsKey((glsl, null, isBindless)))
+                computeWork.Add((glsl, null, isBindless));
+        }
 
-        Compiler.PrecompileBatch(stages, legacy, progress);
+        for (int i = 0; i < discreteCompute.Count; i++)
+        {
+            string glsl = discreteCompute[i];
+            spirvStages.Add((MetalShaderLayout.RewriteBindless(glsl), "compute"));
+            if (uniqueCompute.Add((glsl, 0u, true)) && !_computeArtifacts.ContainsKey((glsl, 0u, true)))
+                computeWork.Add((glsl, 0u, true));
+        }
+
+        var legacyWork = new List<(string VertexGlsl, string FragmentGlsl)>(legacy.Count);
+        var uniqueLegacy = new HashSet<(string, string)>();
+        for (int i = 0; i < legacy.Count; i++)
+        {
+            if (uniqueLegacy.Add(legacy[i]) && !_legacyArtifacts.ContainsKey(legacy[i])) legacyWork.Add(legacy[i]);
+        }
+
+        int mslTotal = nativeWork.Count + computeWork.Count + legacyWork.Count;
+        int spirvTotal = 0;
+        Compiler.PrecompileBatch(spirvStages, legacy, (done, total) =>
+        {
+            spirvTotal = total;
+            progress?.Invoke(done, total + mslTotal);
+        }, ignoreErrors: true);
+
+        if (mslTotal == 0) return;
+
+        int mslDone = 0;
+        int totalWork = spirvTotal + mslTotal;
+        var opts = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) };
+        Parallel.For(0, mslTotal, opts, i =>
+        {
+            try
+            {
+                if (i < nativeWork.Count)
+                {
+                    var (glsl, isFrag) = nativeWork[i];
+                    var art = GetOrBuildNativeArtifact(glsl, isFrag, bindless);
+                    PrewarmStage(art.Spirv, art.Msl, isFrag ? "fragment_main" : "vertex_main", "prewarm", art.Key);
+                }
+                else if (i < nativeWork.Count + computeWork.Count)
+                {
+                    var (glsl, discrete, isBindless) = computeWork[i - nativeWork.Count];
+                    var t = GetOrBuildComputeArtifact(glsl, discrete, isBindless);
+                    string key = StageKey(t.Code, "compute_main", Frame.NativeShaders.BindlessSet, discrete);
+                    PrewarmStage(t.Code, t.Msl, "compute_main", "prewarm", key);
+                }
+                else
+                {
+                    var (vs, fs) = legacyWork[i - nativeWork.Count - computeWork.Count];
+                    var art = GetOrBuildLegacyArtifact(vs, fs);
+                    PrewarmStage(art.VertexSpirv, art.VertexMsl, "vertex_main", "prewarm", art.VertexKey);
+                    PrewarmStage(art.FragmentSpirv, art.FragmentMsl, "fragment_main", "prewarm", art.FragmentKey);
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"metal     precompile skipped shader: {e.Message}");
+            }
+
+            progress?.Invoke(spirvTotal + Interlocked.Increment(ref mslDone), totalWork);
+        });
+    }
+
+    /// <summary>
+    /// Finishes compiling all currently prewarmed <see cref="MetalStage"/> libraries in parallel so Frame 0 never blocks on library compilation.
+    /// Any library that failed to compile is logged, evicted from the prewarmed cache and disposed.
+    /// </summary>
+    internal void DrainPrewarmedStages(Action<int, int>? progress = null)
+    {
+        var entries = _prewarmedStages.ToArray();
+        if (entries.Length == 0) return;
+
+        int done = 0;
+        var opts = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 6) };
+        Parallel.ForEach(entries, opts, entry =>
+        {
+            if (entry.Value.Wait() is { } error)
+            {
+                Console.WriteLine($"metal     precompile skipped library: {error.Message}");
+                if (_prewarmedStages.TryRemove(entry.Key, out var failed)) failed.Dispose();
+            }
+
+            progress?.Invoke(Interlocked.Increment(ref done), entries.Length);
+        });
+    }
+
+    /// <summary>
+    /// Releases any prewarmed <see cref="MetalStage"/>s that were never claimed by a program (called on clean shutdown).
+    /// </summary>
+    internal void DisposePrewarmedStages()
+    {
+        foreach (string key in _prewarmedStages.Keys.ToArray())
+            if (_prewarmedStages.TryRemove(key, out var stage)) stage.Dispose();
+    }
+
+    /// <summary>
+    /// The cached (or newly translated) native stage artifact for <paramref name="glsl"/>.
+    /// </summary>
+    NativeStageArtifact GetOrBuildNativeArtifact(string glsl, bool fragment, bool bindless) =>
+        _nativeArtifacts.GetOrAdd((glsl, fragment, bindless), key =>
+        {
+            uint blockBase = key.Fragment ? 0u : MetalShaderLayout.VertexBlockBase;
+            var spirv = SpirvPatch.RemapBindings(Compiler.CompileNative(key.Glsl, fragment: key.Fragment), blockBase, 0,
+                MetalShaderLayout.SetStride);
+            if (key.Bindless) spirv = SpirvPatch.BindlessFetchImages(spirv, Frame.NativeShaders.BindlessSet, MetalShaderLayout.TableTotal);
+
+            var reflection = SpirvReflection.Parse(spirv);
+            uint? tableSet = key.Bindless ? Frame.NativeShaders.BindlessSet : null;
+            string entry = key.Fragment ? "fragment_main" : "vertex_main";
+            var model = key.Fragment ? ExecutionModel.Fragment : ExecutionModel.Vertex;
+            string msl = MslTranslator.Translate(spirv, entry, model, argumentBufferSet: tableSet);
+            string stageKey = StageKey(spirv, entry, tableSet, null);
+
+            return new NativeStageArtifact(spirv, reflection, msl, MetalTableLayout.Parse(msl), MetalSetLayout.Parse(msl), stageKey);
+        });
+
+    /// <summary>
+    /// The cached (or newly translated) legacy program artifact for <paramref name="vertexGlsl"/> and <paramref name="fragmentGlsl"/>.
+    /// </summary>
+    LegacyProgramArtifact GetOrBuildLegacyArtifact(string vertexGlsl, string fragmentGlsl) =>
+        _legacyArtifacts.GetOrAdd((vertexGlsl, fragmentGlsl), key =>
+        {
+            var c = Compiler.Compile(key.VertexGlsl, key.FragmentGlsl);
+
+            // The default blocks move to set 1 (vertex binding 0, fragment binding 1), as the Vulkan path's do (SpirvPatch, VkGl's step);
+            // then both stages' bindings flatten onto Metal's one table per stage (the vertex stage's blocks above the vertex buffers).
+            byte[] v = SpirvPatch.RemapBindings(c.Vertex.DefaultBlock is null ? c.VertexSpirv : SpirvPatch.MoveDefaultBlock(c.VertexSpirv, 0),
+                MetalShaderLayout.VertexBlockBase, 0, MetalShaderLayout.SetStride);
+            byte[] f = RemapLegacyFragment(c.FragmentSpirv, c.Fragment.DefaultBlock is not null);
+
+            // One library per stage: spirv-cross names both entry points the same, so two stages in one source collide (docs/metal-backend.md).
+            string vMsl = MslTranslator.Translate(v, "vertex_main", ExecutionModel.Vertex);
+            string fMsl = MslTranslator.Translate(f, "fragment_main", ExecutionModel.Fragment);
+
+            return new LegacyProgramArtifact(c, v, f, vMsl, fMsl,
+                MetalTableLayout.Parse(vMsl), MetalSetLayout.Parse(vMsl),
+                MetalTableLayout.Parse(fMsl), MetalSetLayout.Parse(fMsl),
+                StageKey(v, "vertex_main", null, null), StageKey(f, "fragment_main", null, null));
+        });
+
+    /// <summary>
+    /// The cached (or newly translated) compute translation for <paramref name="glsl"/>.
+    /// </summary>
+    MetalShaderLayout.ComputeTranslation GetOrBuildComputeArtifact(string glsl, uint? discreteSet, bool bindless) =>
+        _computeArtifacts.GetOrAdd((glsl, discreteSet, bindless),
+            key => MetalShaderLayout.TranslateCompute(Compiler, key.Glsl, key.DiscreteSet, key.Bindless));
+
+    /// <summary>
+    /// Stable cache key for a translated stage's compiled <see cref="MetalStage"/>.
+    /// </summary>
+    static string StageKey(byte[] spirv, string entry, uint? argumentBufferSet, uint? discreteSet) =>
+        $"{entry}|{argumentBufferSet?.ToString() ?? "-"}|{discreteSet?.ToString() ?? "-"}|{Convert.ToHexString(SHA256.HashData(spirv))}";
+
+    /// <summary>
+    /// Enqueues a <see cref="MetalStage"/> for background library compilation during pre-warm unless one is already cached for <paramref name="key"/>.
+    /// </summary>
+    void PrewarmStage(byte[] spirv, string msl, string entry, string name, string key)
+    {
+        if (_prewarmedStages.ContainsKey(key)) return;
+
+        var stage = new MetalStage(_device, msl, entry, name, FastMath, MetalShaderLayout.NeedsStrictMath(spirv, msl));
+        if (!_prewarmedStages.TryAdd(key, stage)) stage.Dispose();
     }
 
     /// <summary>
@@ -550,12 +820,16 @@ public sealed class MetalShaders : IGpuShaders
     }
 
     /// <summary>
-    /// A stage of the program <paramref name="name"/>: its MSL compiles into a library in the background (with the fast-math override, or strict
-    /// math when <paramref name="spirv"/>/<paramref name="msl"/> require it); the stage's entry point throws Metal's error when it did not
-    /// compile, or when the MSL has no <paramref name="entry"/>.
+    /// A stage of the program <paramref name="name"/>: claims an already-prewarmed stage when <paramref name="cacheKey"/> matches, else compiles
+    /// its MSL into a library in the background (with the fast-math override, or strict math when <paramref name="spirv"/>/<paramref name="msl"/>
+    /// require it).
     /// </summary>
-    MetalStage Stage(byte[] spirv, string msl, string entry, string name) =>
-        new(_device, msl, entry, name, FastMath, MetalShaderLayout.NeedsStrictMath(spirv, msl));
+    MetalStage Stage(byte[] spirv, string msl, string entry, string name, string? cacheKey = null)
+    {
+        if (cacheKey is not null && _prewarmedStages.TryRemove(cacheKey, out var ready)) return ready;
+
+        return new MetalStage(_device, msl, entry, name, FastMath, MetalShaderLayout.NeedsStrictMath(spirv, msl));
+    }
 
     #endregion
 }

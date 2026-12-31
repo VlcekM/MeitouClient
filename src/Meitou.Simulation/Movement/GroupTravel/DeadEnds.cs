@@ -37,6 +37,22 @@ sealed class DeadEnds
     /// By the step: its cell times 4 plus its direction, 0 to 3.
     /// </summary>
     readonly Dictionary<int, float> _steps = [];
+
+    /// <summary>
+    /// The steps by the zone they begin in, and the roads by the zone their way on led to: a look at a zone goes through its own only.
+    /// </summary>
+    readonly Dictionary<ZoneCoordinate, HashSet<int>> _stepsIn = [];
+    readonly Dictionary<ZoneCoordinate, List<SaveDeadEnds.RoadEnd>> _roadsIn = [];
+
+    /// <summary>
+    /// The file as it was written last; null: something has changed since.
+    /// </summary>
+    byte[]? _file;
+
+    /// <summary>
+    /// Counts the changes.
+    /// </summary>
+    int _edits;
     /// <summary>
     /// The roads that do not lead on.
     /// </summary>
@@ -72,12 +88,111 @@ sealed class DeadEnds
     }
 
     /// <summary>
+    /// Whether a walker gets from one place on a route to the next, across the edge of two cells whose middles may have a wall between.
+    /// </summary>
+    public static bool Passes(NavmeshWalkability nav, Vector3 a, Vector3 b, float radius) =>
+        Way(nav, OnGround(nav, a), OnGround(nav, b), Beside, radius, []) == Found.Open;
+
+    static Vector3 OnGround(NavmeshWalkability nav, Vector3 p) => p with { Y = MathF.Max(nav.TerrainHeight(p.X, p.Z), WorldWater.Height) };
+
+    /// <summary>
+    /// Drops a step that a route gets across after all.
+    /// </summary>
+    public void Drop(int step)
+    {
+        lock (_lock) Remove(step);
+    }
+
+    /// <summary>
+    /// Saves a step. The caller holds the lock, as for all of these.
+    /// </summary>
+    void Put(int step, float radius)
+    {
+        (_file, _edits) = (null, _edits + 1);
+        if (!_steps.ContainsKey(step))
+        {
+            var zone = ZoneOf(step);
+            if (!_stepsIn.TryGetValue(zone, out var there)) _stepsIn[zone] = there = [];
+            there.Add(step);
+        }
+
+        _steps[step] = radius;
+    }
+
+    void Remove(int step)
+    {
+        if (!_steps.Remove(step)) return;
+
+        (_file, _edits) = (null, _edits + 1);
+        _stepsIn[ZoneOf(step)].Remove(step);
+    }
+
+    void Add(SaveDeadEnds.RoadEnd road)
+    {
+        (_file, _edits) = (null, _edits + 1);
+        _roads.Add(road);
+        var zone = WorldLayout.ZoneOf(road.To.X, road.To.Z);
+        if (!_roadsIn.TryGetValue(zone, out var there)) _roadsIn[zone] = there = [];
+        there.Add(road);
+    }
+
+    void Remove(SaveDeadEnds.RoadEnd road)
+    {
+        if (!_roads.Remove(road)) return;
+
+        (_file, _edits) = (null, _edits + 1);
+        _roadsIn[WorldLayout.ZoneOf(road.To.X, road.To.Z)].Remove(road);
+    }
+
+    static ZoneCoordinate ZoneOf(int step)
+    {
+        var c = Centre(step / 4);
+        return WorldLayout.ZoneOf(c.X, c.Y);
+    }
+
+    /// <summary>
+    /// The roads known not to lead on for this radius that end within <paramref name="reach"/> of a road's stretches.
+    /// </summary>
+    List<SaveDeadEnds.RoadEnd> RoadsNear(IReadOnlyList<RoadWaypoint> road, int from, float radius, float reach)
+    {
+        var zones = new HashSet<ZoneCoordinate>();
+        for (int i = Math.Max(1, from); i < road.Count; i++)
+        {
+            var (a, b) = (road[i - 1].Position, road[i].Position);
+            var min = WorldLayout.ZoneOf(MathF.Min(a.X, b.X) - reach, MathF.Min(a.Z, b.Z) - reach);
+            var max = WorldLayout.ZoneOf(MathF.Max(a.X, b.X) + reach, MathF.Max(a.Z, b.Z) + reach);
+            for (int z = min.Y; z <= max.Y; z++)
+                for (int x = min.X; x <= max.X; x++) zones.Add(new(x, z));
+        }
+
+        return [.. zones.Where(_roadsIn.ContainsKey).SelectMany(z => _roadsIn[z]).Where(r => r.Radius <= radius)];
+    }
+
+    /// <summary>
     /// The save's file of dead ends; null when none is known.
     /// </summary>
     public byte[]? Write()
     {
+        // Planning waits for the copy only, not for the sorting.
+        int[] steps;
+        float[] radii;
+        SaveDeadEnds.RoadEnd[] roads;
+        int edits;
         lock (_lock)
-            return new SaveDeadEnds(CoarseRoute.Side, [.. _steps.OrderBy(s => s.Key).Select(s => (s.Key, s.Value))], [.. _roads]).Write();
+        {
+            if (_file is { } same) return same;
+
+            steps = [.. _steps.Keys];
+            radii = [.. _steps.Values];
+            roads = [.. _roads];
+            edits = _edits;
+        }
+
+        Array.Sort(steps, radii);
+        var file = new SaveDeadEnds(CoarseRoute.Side, [.. steps.Zip(radii)], roads).Write();
+        lock (_lock)
+            if (_edits == edits) _file = file;
+        return file;
     }
 
     /// <summary>
@@ -91,15 +206,23 @@ sealed class DeadEnds
         {
             _steps.Clear();
             _roads.Clear();
+            _stepsIn.Clear();
+            _roadsIn.Clear();
+            (_file, _edits) = (null, _edits + 1);
             if (saved is null) return false;
             if (saved.GridSide != CoarseRoute.Side) return true;
 
             foreach (var (step, radius) in saved.Steps)
-                if (step >= 0 && step < CoarseRoute.Side * CoarseRoute.Side * 4) _steps[step] = radius;
-            _roads.AddRange(saved.Roads);
+                if (IsStep(step) && float.IsFinite(radius)) Put(step, radius);
+            foreach (var road in saved.Roads)
+                if (Places.Valid(road.End) && Places.Valid(road.To) && float.IsFinite(road.Radius)) Add(road);
         }
 
         return true;
+
+        // A damaged file may hold anything.
+        static bool IsStep(int step) => step >= 0 && step < CoarseRoute.Side * CoarseRoute.Side * 4
+            && Next(step / 4, step % 4) is >= 0 and < CoarseRoute.Side * CoarseRoute.Side;
     }
 
     #region Steps
@@ -146,14 +269,7 @@ sealed class DeadEnds
     /// </summary>
     public List<int> InZoneOf(int step, float radius)
     {
-        var zone = Zone(step);
-        lock (_lock) return [.. _steps.Where(s => s.Value <= radius && Zone(s.Key) == zone).Select(s => s.Key)];
-
-        static ZoneCoordinate Zone(int step)
-        {
-            var c = Centre(step / 4);
-            return WorldLayout.ZoneOf(c.X, c.Y);
-        }
+        lock (_lock) return _stepsIn.TryGetValue(ZoneOf(step), out var there) ? [.. there.Where(s => _steps[s] <= radius)] : [];
     }
 
     /// <summary>
@@ -175,7 +291,7 @@ sealed class DeadEnds
 
             if (found == Found.Open)
             {
-                _steps.Remove(step);
+                Remove(step);
                 return found;
             }
         }
@@ -183,7 +299,7 @@ sealed class DeadEnds
         if (least < radius && Way(nav, from, to, Beside, least, missing) == Found.Open)
         {
             lock (_lock)
-                if (_steps.TryGetValue(step, out float now) && now < radius) _steps[step] = radius;
+                if (_steps.TryGetValue(step, out float now) && now < radius) Put(step, radius);
         }
 
         return found;
@@ -196,6 +312,16 @@ sealed class DeadEnds
     /// <param name="steps">The steps with their far cell, the one not reached.</param>
     public void Save(NavmeshWalkability nav, NavWorld world, Vector3 end, Vector3 to, float radius, IEnumerable<(int Step, int Far)> steps, bool road)
     {
+        // A trip comes to the same dead end again and again: what is saved needs no search from the far side.
+        List<(int Step, int Far)> fresh;
+        lock (_lock)
+        {
+            fresh = [.. steps.Where(s => !_steps.TryGetValue(s.Step, out float least) || least > radius)];
+            road = road && _roads.Count < MostRoads && !_roads.Exists(r => Vector3.Distance(r.To, to) < 100 && Vector3.Distance(r.End, end) < 100);
+        }
+
+        if (fresh.Count == 0 && !road) return;
+
         var agent = NavAdapter.AgentFor(radius, default, 0);
         var query = new NavQuery(world);
         var back = query.FindPathToward(to, end, agent);
@@ -207,10 +333,10 @@ sealed class DeadEnds
             lock (_lock)
                 if (_roads.Count < MostRoads && !_roads.Exists(r => Vector3.Distance(r.To, to) < 100 && Vector3.Distance(r.End, end) < 100))
                 {
-                    _roads.Add(new(end, to, least));
+                    Add(new SaveDeadEnds.RoadEnd(end, to, least));
                 }
 
-        foreach (var (step, far) in steps)
+        foreach (var (step, far) in fresh)
         {
             if (!world.TryFindPolygon(Ground(nav, far), CoarseRoute.Cell / 2, out var face, out _) || !NavKeyRange.Contains(ground, face.Key)) continue;
 
@@ -221,7 +347,7 @@ sealed class DeadEnds
             {
                 if (_steps.TryGetValue(step, out float before) ? before <= size : _steps.Count >= MostSteps) continue;
 
-                _steps[step] = size;
+                Put(step, size);
             }
         }
 
@@ -254,7 +380,7 @@ sealed class DeadEnds
         lock (_lock)
             if (_steps.TryGetValue(step, out float before) ? size < before : _steps.Count < MostSteps)
             {
-                _steps[step] = size;
+                Put(step, size);
             }
 
         return found;
@@ -275,7 +401,7 @@ sealed class DeadEnds
     public bool ShutsRoad(NavmeshWalkability nav, IReadOnlyList<RoadWaypoint> road, int from, float radius, ICollection<ZoneCoordinate> missing)
     {
         SaveDeadEnds.RoadEnd[] known;
-        lock (_lock) known = [.. _roads.Where(r => r.Radius <= radius)];
+        lock (_lock) known = [.. RoadsNear(road, from, radius, 60)];
         foreach (var r in known)
         {
             bool on = false;
@@ -287,7 +413,7 @@ sealed class DeadEnds
 
             lock (_lock)
             {
-                _roads.Remove(r);
+                Remove(r);
             }
         }
 

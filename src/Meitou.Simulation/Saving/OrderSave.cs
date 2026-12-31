@@ -328,6 +328,7 @@ public static class OrderSave
             TaskPoint = ObjectRow(row) ? default : o.Point,
             Detail = owner.LoadDetail(world, world.Characters.IdOf(slot), row, o.Kind, target),
             Reach = o.Reach,
+            Restored = true,
         };
     }
 

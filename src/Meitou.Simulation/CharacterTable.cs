@@ -415,6 +415,12 @@ public sealed class CharacterCold
     public Vector2 BlockedAt { get; set; }
 
     /// <summary>
+    /// Where a walker near the end of a way that stops short of its goal last got anywhere, and when (<see cref="MovementSystem.RestSeconds"/>). Not
+    /// hashed.
+    /// </summary>
+    internal (Vector2 At, long Tick) NearEnd { get; set; }
+
+    /// <summary>
     /// Position at the start of the NPC's current stretch of walking without advancing a final arrival radius. Not hashed.
     /// </summary>
     internal Vector3 WalkAnchor { get; set; }
@@ -781,6 +787,11 @@ public sealed class CharacterCold
     /// Derived each tick: not hashed, not saved.
     /// </summary>
     public WaterCost WaterTime { get; set; }
+
+    /// <summary>
+    /// Its top speed out of the water, also while it is in it (0 before its first body step). Set with <see cref="WaterTime"/>, derived like it.
+    /// </summary>
+    public float DrySpeed { get; set; }
 
     /// <summary>
     /// Its faction's FACTION <c>road preference</c> (0: none), with which trips over 1000 take the roads (<see cref="RoadNetwork.Route"/>).

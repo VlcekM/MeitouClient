@@ -31,6 +31,12 @@ public static unsafe class MslTranslator
     public const uint TableBinding = 28;
 
     /// <summary>
+    /// The reserved discrete descriptor set and fragment buffer index for the Metal bindless LOD bias uniform block
+    /// (<see cref="MetalLodBiasPatch"/>: 8 bytes <c>(bias, exp2(bias))</c>, pushed by <c>MetalCommandList.BindBindlessTable</c>).
+    /// </summary>
+    public const uint LodBiasSet = 7, LodBiasBinding = 29;
+
+    /// <summary>
     /// An argument buffer's parameter in the generated MSL (<c>spvDescriptorSetBufferN</c>), with its buffer index.
     /// </summary>
     static readonly System.Text.RegularExpressions.Regex ArgumentBuffer =
@@ -70,6 +76,10 @@ public static unsafe class MslTranslator
         uint? argumentBufferSet = null, uint? discreteSet = null)
     {
         ArgumentNullException.ThrowIfNull(spirv);
+        bool lodBiasPatched = false;
+        if (stage == ExecutionModel.Fragment && argumentBufferSet is not null)
+            (spirv, lodBiasPatched) = MetalLodBiasPatch.Apply(spirv, LodBiasSet, LodBiasBinding);
+
         var cross = Cross.GetApi();
 
         Context* context = null;
@@ -108,6 +118,7 @@ public static unsafe class MslTranslator
                 cross.CompilerOptionsSetUint(options, CompilerOption.MslArgumentBuffersTier, 2);
                 cross.CompilerInstallCompilerOptions(compiler, options);
                 if (discreteSet is { } plain) cross.CompilerMslAddDiscreteDescriptorSet(compiler, plain);
+                if (lodBiasPatched) cross.CompilerMslAddDiscreteDescriptorSet(compiler, LodBiasSet);
             }
             else
                 cross.CompilerInstallCompilerOptions(compiler, options);

@@ -302,15 +302,23 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     }
 
     /// <summary>
-    /// A discrete-set compute program (its reconstruction's y turned round) and its pipeline.
+    /// Turns <paramref name="glsl"/>'s NDC reconstruction y round for top-down targets when present and substitutes <paramref name="capacity"/>.
     /// </summary>
-    (MetalProgram, GpuComputePipeline) Pass(string glsl, string name)
+    internal static string PrepareSource(string glsl, int capacity)
     {
         if (glsl.Contains(NdcLine, StringComparison.Ordinal))
             glsl = glsl.Replace(NdcLine, NdcLine + "\n    ndc.y = -ndc.y;", StringComparison.Ordinal);
 
+        return GiCacheShaders.ForCapacity(glsl, capacity);
+    }
+
+    /// <summary>
+    /// A discrete-set compute program (its reconstruction's y turned round) and its pipeline.
+    /// </summary>
+    (MetalProgram, GpuComputePipeline) Pass(string glsl, string name)
+    {
         var shaders = (MetalShaders)ctx.Shaders;
-        var program = shaders.ComputeDiscrete(GiCacheShaders.ForCapacity(glsl, capacity), name);
+        var program = shaders.ComputeDiscrete(PrepareSource(glsl, capacity), name);
         return (shaders.Backend(program), ctx.Pipelines.Get(new ComputePipelineDesc(program, name)));
     }
 

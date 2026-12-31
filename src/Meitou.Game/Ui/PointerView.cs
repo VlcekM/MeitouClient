@@ -501,7 +501,7 @@ sealed class PointerView(PlayerInterface player)
 
         var lines = new List<TooltipLine>
         {
-            new(Loc.Tr("Refills in:"), FactionWindow.TotalTime(hours)),
+            new(Loc.Tr("Refills in:"), Loc.Tr("{1} (in-game)", FactionWindow.TotalTime(hours))),
             new(Loc.Tr("Items left inside are removed."), Paragraph: true),
         };
         var corner = new Vector2(player.Mouse.X - PointerRefillGap * player.UiScale, player.Mouse.Y);

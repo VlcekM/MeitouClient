@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Characters;
@@ -73,7 +74,14 @@ public sealed class NavSystem : IDisposable
             routeTerrain: ReadRouteTerrain,
             routeObstacles: () =>
                 [.. _footprints.Value.Obstacles(levels.Buildings(), levels, _placementHeight),
-                .. _footprints.Value.FeatureObstacles(_placementHeight)]);
+                .. _footprints.Value.FeatureObstacles(_placementHeight)])
+        {
+            RouteGround = ReadRouteGround,
+        };
+        _routeGround = new RouteGround(() => TerrainHeightmap.PathOf(_install), () => Runtime.Terrain.Current, _terrainHeight)
+        {
+            Recovered = () => Walkability.Coarse.ForgetGround(),
+        };
         _terrainSeen = TerrainEditLayer.Shared.Current;
         _mapsSeen = TerrainEditLayer.Shared.Maps;
         Runtime.Terrain.Publish(_terrainSeen);
@@ -87,6 +95,11 @@ public sealed class NavSystem : IDisposable
     /// Optional work allowed by the dedicated loop's last measurement.
     /// </summary>
     internal NavBackgroundBudget BackgroundBudget => _service.BackgroundBudget;
+
+    /// <summary>
+    /// The heightmap as the finely planned part of a route reads it.
+    /// </summary>
+    readonly RouteGround _routeGround;
 
     /// <summary>
     /// The walkability to hand to the simulation: the loaded zones' navmesh, the open-ground stand-in elsewhere and the long-range grid.
@@ -311,6 +324,12 @@ public sealed class NavSystem : IDisposable
         var grid = new HeightWindow(0, 0, 2, size, size, raw);
         return (x, z) => grid.TryHeightAt(x, z, out float h) ? h : _terrainHeight(x, z);
     }
+
+    /// <summary>
+    /// The terrain between two corners (world X/Z) as <see cref="ReadRouteTerrain"/> has it, for the finely planned part of a route; the simulation's
+    /// terrain height when the file cannot be read.
+    /// </summary>
+    Func<float, float, float> ReadRouteGround(Vector2 min, Vector2 max) => _routeGround.Read(min, max);
 
     /// <summary>
     /// Works the long-range grid out again where the navmesh's terrain patches changed since it last stood on them; nothing before its terrain is
@@ -721,5 +740,9 @@ public sealed class NavSystem : IDisposable
     /// <summary>
     /// Stops the zone builder.
     /// </summary>
-    public void Dispose() => _service.Dispose();
+    public void Dispose()
+    {
+        _service.Dispose();
+        _routeGround.Dispose();
+    }
 }
