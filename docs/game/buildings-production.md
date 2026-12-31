@@ -236,7 +236,8 @@ off its origin on the wall, so builders standing on the origin, 164 off the hull
 materials for four game hours. A player machine with two or more use nodes is measured instead from its position marker
 (`ProductionSystem.UseNodeMarker`: the node nearest the worker that stands on the machine's floor within the height limit above, others
 passed over), and its operator or hauler walks to that node; for a machine inside a building the worker must also stand on that building's
-floor, as the node does (`IWalkability.InteriorNear`, engine choice). **Observed** (original 1.0.68, #1180: a Copper Alloy Bench against a
+floor, as the node does (`IWalkability.InteriorNear`, engine choice). When the node has no interior tag, `ProductionSystem.InWorkRoom`
+checks the worker against the building's room if known (#4605). **Observed** (original 1.0.68, #1180: a Copper Alloy Bench against a
 Storm House's inner wall, a worker on its operate job standing against the wall outside, about 33 from the nearest node, within the reach
 rule above once stopped): the worker walked round through the door and worked the bench from inside. The arrival rule is one for a bench and a
 storage (**Verified**: every Building slot `FUN_14059c6d0` asks is the same function in the vtables of `CraftingBuilding`, `StorageBuilding` and

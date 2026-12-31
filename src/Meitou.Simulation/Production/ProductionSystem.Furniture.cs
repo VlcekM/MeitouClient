@@ -160,7 +160,7 @@ public sealed partial class ProductionSystem
 
         bool door = world.Fixtures.DoorsByBuilding[site.Id].Any(), inside = SiteReach.InBuilding(site);
         if (!SiteReach.SameFloorOutdoors(world, slot, n, site) && !SiteReach.AtHeight(n, site, spot.At.Y, door)) return false;
-        if (inside && !InWorkRoom(world, site, n.Position, spot.At)) return false;
+        if (inside && !InWorkRoom(world, site, n.Position, spot.At, out _)) return false;
 
         float gap = Gap(n.Position, spot.At);
         if (gap <= DirectSpotReach) return true;
@@ -174,11 +174,12 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Whether <paramref name="worker"/> stands in the same room as indoor work spot <paramref name="spot"/>: uses the navmesh interior tag when the
     /// spot has a walkable face nearby, falling back to <see cref="Perception.SightMap.InRoomOfSite"/> when furniture cuts a hole in the navmesh
-    /// under the spot.
+    /// under the spot. <paramref name="usedRoomMap"/> marks an answer that can change independently of the navmesh.
     /// </summary>
-    static bool InWorkRoom(World world, BuildSite site, Vector3 worker, Vector3 spot)
+    static bool InWorkRoom(World world, BuildSite site, Vector3 worker, Vector3 spot, out bool usedRoomMap)
     {
         string? spotInterior = world.Walkability.InteriorNear(spot, SiteReach.RoomFaceReach);
+        usedRoomMap = spotInterior is null;
         if (spotInterior is not null)
             return string.Equals(world.Walkability.InteriorNear(worker, SiteReach.RoomFaceReach), spotInterior, StringComparison.Ordinal);
 
