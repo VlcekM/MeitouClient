@@ -1,7 +1,15 @@
 using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Meitou.Content;
 using Meitou.Game;
 using Meitou.Game.Host;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Characters;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Session;
 #if MEITOU_METAL
 using SilkKey = Silk.NET.Input.Key;
 #endif
@@ -9,11 +17,13 @@ using SilkKey = Silk.NET.Input.Key;
 namespace Meitou.Tests.Metal;
 
 /// <summary>
-/// Regression tests for the shared boot, display-override preservation and Metal input rules fixed for <c>MetalGameLoop</c> parity.
-/// Cross-platform rules run on every OS; Metal-specific helpers compile under <c>MEITOU_METAL</c>.
+/// Regression tests for the shared boot, display-override preservation, camera/preview parity and Metal input/visibility rules fixed for
+/// <c>MetalGameLoop</c> parity. Cross-platform rules run on every OS; Metal-specific helpers compile under <c>MEITOU_METAL</c>.
 /// </summary>
 public class MetalGameLoopParityTests
 {
+    #region Shared host parity
+
     /// <summary>
     /// <see cref="GameBoot.ApplyPlayerConfig"/> transfers every gameplay and interface setting from <see cref="UserConfig"/>, including the fields
     /// Metal previously omitted (such as <c>AutoOpenBags</c>, <c>SingleplayerMapPins</c>, <c>ShowNames</c>, <c>BigHeadMode</c>, and
@@ -113,7 +123,196 @@ public class MetalGameLoopParityTests
         Assert.Equal(120, config.FpsLimit);
     }
 
+    /// <summary>
+    /// <see cref="CameraSync.SendView"/> skips <see cref="CameraViewCommand"/> on sessions without a local world (remote replicas and replays) and
+    /// enqueues it on a local <see cref="WorldSession"/>.
+    /// </summary>
+    [Fact]
+    public void CameraSync_SendView_skips_sessions_without_world_and_enqueues_on_WorldSession()
+    {
+        var host = MakeMinimalHost(drawDistance: 2500f);
+        var sync = new CameraSync(host);
+
+        using var remote = new RecordingRemoteSession();
+        host.Session = remote;
+        sync.SendView();
+        Assert.Empty(remote.Enqueued);
+
+        using var local = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0);
+        host.Session = local;
+        sync.SendView();
+        var sent = local.World.Commands.LastDue<CameraViewCommand>(local.CommandTick);
+        Assert.NotNull(sent);
+        Assert.Equal(2500f, sent.NpcRange);
+    }
+
+    /// <summary>
+    /// <see cref="WorldFrameRunner.SyncPreviewLook"/> updates <see cref="CharacterRenderer.Look"/> and returns cleanly when
+    /// <see cref="GameHost.Player"/> is null (for example a Metal still run without a HUD).
+    /// </summary>
+    [Fact]
+    public void WorldFrameRunner_SyncPreviewLook_updates_look_without_throwing_when_player_is_null()
+    {
+        var host = MakeMinimalHost(drawDistance: 2000f);
+        host.WorldOptions.Post.Exposure = 1.35f;
+        host.Player = null!;
+
+        var runner = new WorldFrameRunner(host);
+        runner.SyncPreviewLook();
+
+        Assert.Equal(PreviewLook.Of(host.WorldOptions.Post), host.Gpu.Characters!.Look);
+    }
+
+    /// <summary>
+    /// Minimal <see cref="GameHost"/> holding only the non-GPU services needed by <see cref="CameraSync"/> and <see cref="WorldFrameRunner"/>.
+    /// </summary>
+    static GameHost MakeMinimalHost(float drawDistance)
+    {
+        var install = (GameInstall)RuntimeHelpers.GetUninitializedObject(typeof(GameInstall));
+        var host = new GameHost(install, null!, null!, new WorldOptions(), new GameOptions(), new UserConfig(), null)
+        {
+            Camera = new WorldCamera(),
+            Gpu = (WorldGpu)RuntimeHelpers.GetUninitializedObject(typeof(WorldGpu)),
+        };
+        host.Battle = new(host);
+        host.Duel = new(host);
+        var characters = (CharacterRenderer)RuntimeHelpers.GetUninitializedObject(typeof(CharacterRenderer));
+        var portraitShown = typeof(CharacterRenderer).GetField("_portraitShown", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        portraitShown.SetValue(characters, Activator.CreateInstance(portraitShown.FieldType));
+        characters.DrawDistance = drawDistance;
+        host.Gpu.Characters = characters;
+        return host;
+    }
+
+    /// <summary>
+    /// Read-only <see cref="ClientSession"/> without a local world (<see cref="ClientSession.HasWorld"/> is false) that records any enqueued command.
+    /// </summary>
+    sealed class RecordingRemoteSession() : ClientSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, 30, null)
+    {
+        /// <summary>
+        /// Commands handed to <see cref="Enqueue"/>.
+        /// </summary>
+        public List<SimCommand> Enqueued { get; } = [];
+
+        /// <inheritdoc/>
+        public override void Dispose()
+        {
+        }
+
+        /// <inheritdoc/>
+        public override int AdvanceSimulation(double realSeconds) => 0;
+
+        /// <inheritdoc/>
+        protected override void TakeClockActions(ActionState actions)
+        {
+        }
+
+        /// <inheritdoc/>
+        public override IWalkability Walkability => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        public override bool InsideCutRoom(Vector3 at) => false;
+
+        /// <inheritdoc/>
+        public override (IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events) FactionInfo(
+            Func<int, string?> factionName) => ([], []);
+
+        /// <inheritdoc/>
+        public override bool Luckyren { get; set; }
+
+        /// <inheritdoc/>
+        public override int GroundItemLimit { set { } }
+
+        /// <inheritdoc/>
+        public override bool InteriorLampsAllDay { set { } }
+
+        /// <inheritdoc/>
+        public override WorldSnapshot CurrentSnapshot => WorldSnapshot.Empty;
+
+        /// <inheritdoc/>
+        public override WorldSnapshot PreviousSnapshot => WorldSnapshot.Empty;
+
+        /// <inheritdoc/>
+        public override long ShownTick => 0;
+
+        /// <inheritdoc/>
+        public override float SimulationAlpha => 0;
+
+        /// <inheritdoc/>
+        public override long Epoch => 1;
+
+        /// <inheritdoc/>
+        public override long CommandTick => 1;
+
+        /// <inheritdoc/>
+        public override ISessionEvents Events => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        public override void Enqueue(SimCommand command) => Enqueued.Add(command);
+
+        /// <inheritdoc/>
+        public override SimulationClock Simulation => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        public override GameClock Clock => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        public override void RequestSpeed(double speed)
+        {
+        }
+
+        /// <inheritdoc/>
+        public override void RequestPause()
+        {
+        }
+
+        /// <inheritdoc/>
+        public override void RequestTogglePause()
+        {
+        }
+
+        /// <inheritdoc/>
+        public override bool MenuPauseRequested { get; set; }
+
+        /// <inheritdoc/>
+        public override bool PausesForWindows => false;
+
+        /// <inheritdoc/>
+        public override CharacterId Pointed { get; set; }
+
+        /// <inheritdoc/>
+        public override Vector3? HighlightCentre { get; set; }
+
+        /// <inheritdoc/>
+        public override IReadOnlyList<string> ShownMachines { get; set; } = [];
+
+        /// <inheritdoc/>
+        public override bool AllSelectedGrids { get; set; }
+
+        /// <inheritdoc/>
+        public override Vector3? ViewEye { get; set; }
+
+        /// <inheritdoc/>
+        public override IReadOnlySet<string>? ShownInteriors { get; set; }
+
+        /// <inheritdoc/>
+        public override bool StorageLevelsApply { get; set; }
+
+        /// <inheritdoc/>
+        public override Func<(float Near, float Gigantic)?>? NearReach { get; set; }
+
+        /// <inheritdoc/>
+        public override bool FormationDrag { get; set; }
+
+        /// <inheritdoc/>
+        public override bool SquadFormations { get; set; }
+    }
+
+    #endregion
+
 #if MEITOU_METAL
+    #region Metal loop predicates
+
     /// <summary>
     /// <see cref="MetalGameLoop.KeyRepeats"/> repeats erase and navigation keys while a text field or the debug menu is active, and never repeats
     /// movement or non-editing keys or during plain gameplay.
@@ -135,5 +334,41 @@ public class MetalGameLoopParityTests
     {
         Assert.Equal(expected, MetalGameLoop.KeyRepeats(key, textHasKeys, debugMenuOpen));
     }
+
+    /// <summary>
+    /// <see cref="MetalGameLoop.IsRevealing"/> is true only while the loading screen is exiting over a finished scene with no active load, warm-up
+    /// or sky arrival.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false, false, false, true)]
+    [InlineData(false, false, false, false, false)]
+    [InlineData(true, true, false, false, false)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, false, false, true, false)]
+    public void MetalGameLoop_IsRevealing_matches_transition_state_matrix(bool screenExiting, bool sceneLoading, bool warming, bool skyArrival,
+        bool expected)
+    {
+        Assert.Equal(expected, MetalGameLoop.IsRevealing(screenExiting, sceneLoading, warming, skyArrival));
+    }
+
+    /// <summary>
+    /// <see cref="MetalGameLoop.IsUiShown"/> hides the HUD during covered transitions (such as a sky arrival or active scene load), allows it back
+    /// during the final reveal, and keeps it hidden when F7 (<c>interfaceHidden</c>) or <c>--no-population</c> is set.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false, false, true)]
+    [InlineData(false, false, true, false, false)]
+    [InlineData(false, false, true, true, true)]
+    [InlineData(true, false, false, false, false)]
+    [InlineData(true, false, true, true, false)]
+    [InlineData(false, true, false, false, false)]
+    [InlineData(false, true, true, true, false)]
+    public void MetalGameLoop_IsUiShown_matches_cover_and_reveal_matrix(bool interfaceHidden, bool noPopulation, bool covered, bool revealing,
+        bool expected)
+    {
+        Assert.Equal(expected, MetalGameLoop.IsUiShown(interfaceHidden, noPopulation, covered, revealing));
+    }
+
+    #endregion
 #endif
 }
