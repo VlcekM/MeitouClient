@@ -2360,7 +2360,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         bool friendly = world.SystemOf<Dialogue.DialogueSystem>() is { } dialogue
             ? dialogue.RegardsFriendly(world, table.IdOf(carrier), c, table.IdOf(body), b, disguise: true)
             : carry.Friendly(c, b);
-        if (friendly) return 0;
+
+        // A disguise can start working again on the shoulder. With the lift fix the arresting guard still knows its prisoner.
+        if (friendly && world.SystemOf<Crime.ArrestSystem>()?.IsGuardPrisoner(world, carrier, c, body, b) != true) return 0;
+
         return b.Medical is { Dead: true } ? DeadDesire : AliveDesire;
     }
 

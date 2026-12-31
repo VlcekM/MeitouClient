@@ -411,6 +411,14 @@ original's behaviour), or is to get one.
 - **Fix** ("Guards stop passing bodies", `ArrestSystem.LiftFix`, on by default): a bounty guard can choose a cage despite an outpost status
   when its mission is its home town and its position resolves to that placed town. This leaves the status town and cage search unchanged.
   **Verified** in `ArrestTests` with overlapping towns, including outside the home town and with the setting off.
+- **Original** (**Verified** by disassembly of [DA 29](game/economy.md#117-arrest) and decompilation of
+  [goal 112](game/ai-tasks.md#arrest-and-prison-rows) and `FUN_14059e1a0`). A new capture clears the order queue. The lift scores
+  zero with full hands. The cage check can count a disguised prisoner as friendly.
+- **Guards stop passing bodies** also keeps a second arrest from replacing the current prisoner's cage order. At home, a guard with
+  no orders and no cage goal resumes delivery when a cage is free. The guard sees through the uniform of a living captive who has
+  a bounty with its faction or is its current or former slave. **Observed** on a multiplayer save at Rebirth near midnight, camera
+  over the town centre. Two Holy Sentinels with no cage goal went shopping or stood idle with former slaves, one in disguise.
+  With the fix both jailed their prisoners.
 
 ## Town guards ignore resident shops of another faction
 

@@ -2853,7 +2853,8 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   container id and serial, `+0xc` / `+0x10` as `FUN_1400d1c20` writes them, are the guard's platoon's) is 0 and the order leaves the queue, then the 112 behind it with nothing carried (**Verified**). So at a full station
   guards can pass one body round. Meitou fix, Fixes option **Guards stop passing bodies** (`ArrestSystem.LiftFix`, on by default):
   240's desire is also 0 while its downed target is carried by another character of the guard's faction or no cage is free for it
-  (`ArrestSystem.LiftHeld`, `GuardCage`), so the order leaves the queue unlifted (#339); off lifts as the original does. A hand-over's 213
+  (`ArrestSystem.LiftHeld`, `GuardCage`), so the order leaves the queue unlifted (#339); off lifts as the original does.
+  The same switch [keeps and resumes interrupted cage orders](optional-fixes.md#guards-carry-prisoners-past-the-jail). A hand-over's 213
   (bounty desk, below) is never held: the guard lifts the body whether or not a cage is free and rides on with it, so the player is not left
   carrying a body already paid for and handed over (#1866). Once the guard
   carries the target, 240 leaves the queue (that desire is 0 while carrying) and 112 starts (on the arrest's carry); 112 leaves the

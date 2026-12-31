@@ -56,7 +56,8 @@ public sealed record ArrestSettings
     /// to take anywhere (<see cref="Kidnap.TownGoals.NowhereToTake"/>, #3443), and a member that lifted its squad's leader or a kidnap victim does
     /// not lay them down for a goal that 142 or 254 would interrupt to lift them again (<see cref="Ai.TierRungs"/>, #3605, #4202), and no kidnapper
     /// lifts a victim while the cages it would go to are all full (<see cref="Kidnap.KidnapSystem.NowhereToTake"/>). A bounty guard back home can
-    /// choose a cage despite an overlapping outpost (<see cref="Kidnap.TownDutySystem.CageDesire"/>). Off keeps the original rules.
+    /// choose a cage despite an overlapping outpost (<see cref="Kidnap.TownDutySystem.CageDesire"/>). Guards finish interrupted deliveries
+    /// (<see cref="ArrestSystem.ResumeDeliveries"/>). Off keeps the original rules.
     /// </summary>
     public bool LiftFix { get; init; } = true;
     /// <summary>
@@ -446,6 +447,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             UpdateKidnapVictims(world);
             EscapeFarFromOwner(world);
             Kidnap.SlaveEscape.Step(world);
+
+            if (LiftFix) ResumeDeliveries(world);
         }
         _goals?.Step(world);
         _goals?.Look(world, world.Every(DutyEveryTicks));
@@ -1036,6 +1039,10 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         var gc = table.Cold(g)!;
         var guard = table.IdOf(g);
         var target = table.IdOf(t);
+
+        // A second arrest clears the first one's queue. Its lift then fails with full hands and its 112 names the wrong prisoner.
+        if (KeepsDelivery(gc)) return;
+
         if (capture)
         {
             PlayerOrders.Give(world, g, new OrderEntry(TaskType.LiftPersonSnatchingAllowedInTownOnly, this) { Target = target }, queued: false);
@@ -1063,6 +1070,62 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// </summary>
     OrderEntry CageOrder(CharacterId body, bool enslave = false) =>
         new(TaskType.FindCageAndPutIn, this) { Target = body, Detail = enslave ? Enslaving : null };
+
+    /// <summary>
+    /// With the lift fix, keep the caging order for the actual passenger whether running or still queued behind the lift.
+    /// </summary>
+    internal bool KeepsDelivery(CharacterCold guard)
+    {
+        if (!LiftFix || guard.Carrying.IsNone) return false;
+
+        foreach (var order in guard.OrderQueue)
+        {
+            if (order.Owner != this || order.Row != TaskType.FindCageAndPutIn) continue;
+            if (order.Target == guard.Carrying) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A save keeps the carry link but not the arrest. A guard whose package has no cage goal can then spend the rest of the game shopping
+    /// with its prisoner. On the spotting pass, give an otherwise unordered guard the missing 112 when a cage becomes available.
+    /// </summary>
+    void ResumeDeliveries(World world)
+    {
+        if (Carry is null || TownDuties(world) is not { } duties) return;
+
+        var table = world.Characters;
+        foreach (int g in table.Slots(ColdColumn.Carrying))
+        {
+            if (!table.Next[g].Alive || table.Next[g].Dormant) continue;
+            if (table.Cold(g) is not { Ai.PlayerSide: false, OrderQueue.Count: 0, Medical.Incapacitated: false } guard) continue;
+            if (guard.IsImprisoned || guard.InCombat || guard.Fleeing || !guard.CarriedBy.IsNone) continue;
+            if (!table.TryResolveNext(guard.Carrying, out int t) || table.Cold(t) is not { } body) continue;
+            if (!IsGuardPrisoner(world, g, guard, t, body)) continue;
+
+            if (AiSystem.WeighsGoal(world, g, TaskType.FindCageAndPutIn)) continue;
+            if (AiSystem.WeighsGoal(world, g, TaskType.FindCageAndPutDeadguyIn)) continue;
+            if (duties.CageDesire(world, g, t) <= 0 || !HasGuardCage(world, g, null)) continue;
+
+            PlayerOrders.Give(world, g, CageOrder(guard.Carrying), queued: true);
+        }
+    }
+
+    /// <summary>
+    /// A living prisoner already on a home guard's shoulder. Use the actual relation here: a uniform can start working again during the carry.
+    /// Look for a bounty with the guard's faction or a current or former slave of that faction even after the order is lost.
+    /// </summary>
+    internal bool IsGuardPrisoner(World world, int g, CharacterCold guard, int t, CharacterCold body)
+    {
+        if (!LiftFix || guard.Carrying != world.Characters.IdOf(t) || body.CarriedBy != world.Characters.IdOf(g)) return false;
+        if (body.Medical is not { Dead: false } || body.CarriedByConsent || world.Players.IsHumanSide(guard)) return false;
+
+        bool slave = body.SlaveState != 0 && body.SlaveOwner == guard.Faction;
+        if (!slave && CrimeSystem.BountyWith(world, t, guard.Faction, Crimes.Factions) <= 0) return false;
+
+        return Crimes.IsPoliceLike(world, guard) && CapturesInTown(world, body.CarriedBy, body) && !Crimes.RegardsFriendly(world, g, t);
+    }
 
     /// <summary>
     /// The arrest orders' checks; 108 is the player's put in cage (<see cref="CanCage"/>). 240 and 213 need their target there and not caged (240
