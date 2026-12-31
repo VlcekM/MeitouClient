@@ -108,7 +108,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     arrow); a left click on the run speed label steps the selection's mode forward, a right click back. Meitou's; the classic bar keeps the arrows only.
     The speed buttons carry no numbers, since the fast speeds are the player's to set: a small dark tag (`SpeedButtonTag`, e.g. `2x`) names a
     play-speed button's live speed above it while it is hovered, and above the newly chosen one whenever the speed changes (click, key or
-    other) for 1.5 s, then fades out over 0.4 s; the pause button has none. It takes no input and is drawn after the dock's cached slice.
+    other) for 1.5 s, then fades out over 0.4 s; the pause button has none. It takes no input and is drawn after the dock's cached slice and the Christmas lights on its rim.
     Job queue: every row is drawn alike (the top one is not marked); a job the jobs switch turns off is muted (every row while every job is off).
     JOBS also takes a right click, every job off ([order toggles](simulation.md#order-toggles)): its pip and rim then show in the bright bad tone. A grip of six dots at each row's
     left marks it draggable (`QueueRowDrag`, shared with the Overview's Crafting and Research queues, #2817): a row held and moved 4 px lifts under

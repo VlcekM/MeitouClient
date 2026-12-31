@@ -130,7 +130,6 @@ internal sealed class CommandDock
             ulong hash = DockStateHash(canvas, player, bounds, s, runSpeedLabels, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
-                DrawSpeedTag(canvas, player, bounds, s);
                 canvas.Scale = prevScale;
                 return;
             }
@@ -146,8 +145,6 @@ internal sealed class CommandDock
 
         if (recording) canvas.Renderer.EndDock();
 
-        // After the cached slice, so the slice never holds the tag.
-        DrawSpeedTag(canvas, player, bounds, s);
         canvas.Scale = prevScale;
     }
 
@@ -401,16 +398,20 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws <see cref="_speedTag"/> over the speed button it names, if it names one now.
+    /// Draws <see cref="_speedTag"/> over the speed button it names, if it names one now, at the dock's scale <paramref name="s"/>. Called after
+    /// <see cref="Draw"/> and what decorates the dock's rim (<see cref="ChristmasLights.DrawDock"/>), which would hide it; so the dock's cached
+    /// slice never holds it either.
     /// </summary>
-    void DrawSpeedTag(KitCanvas canvas, PlayerInterface player, UiRect bounds, float s)
+    public void DrawSpeedTag(KitCanvas canvas, PlayerInterface player, float s)
     {
         int button = _speedTag.Shown(canvas.Motion.Time, canvas.Motion.Instant, out float opacity);
         if (button <= 0) return;
 
-        var buttonR = SpeedButtonRect(SpeedPlateRect(StripRect(bounds, s), s), button, s);
+        var buttonR = SpeedButtonRect(SpeedPlateRect(StripRect(LastBounds, s), s), button, s);
         string text = SpeedText(player.ButtonSpeed(button));
+        (float prevScale, canvas.Scale) = (canvas.Scale, s);
         SpeedButtonTag.Draw(canvas, buttonR, text, opacity, s);
+        canvas.Scale = prevScale;
     }
 
     /// <summary>
