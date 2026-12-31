@@ -152,6 +152,10 @@ sealed class ModRegistrations
     /// </summary>
     public Dictionary<IUiExtension, Localisation.ModTranslations> UiTexts { get; } = new(ReferenceEqualityComparer.Instance);
     /// <summary>
+    /// The mod's tutorials for the Tutorials window, in the order added.
+    /// </summary>
+    public List<ModTutorial> Tutorials { get; } = [];
+    /// <summary>
     /// The debug menu's commands.
     /// </summary>
     public List<ModDebugCommand> DebugCommands { get; } = [];
@@ -384,6 +388,10 @@ sealed class ModRegistry
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>> JobTypeLabels { get; } = [];
     /// <summary>
+    /// Every mod's tutorials, in load order: the Tutorials window's rows after the game's own.
+    /// </summary>
+    public List<ModTutorial> Tutorials { get; } = [];
+    /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public List<ModDebugCommand> DebugCommands { get; } = [];
@@ -606,6 +614,11 @@ sealed class ModRegistry
         foreach (var (extension, folder) in r.UiFolders) UiFolders[extension] = folder;
         foreach (var extension in r.Ui) UiOwners[extension] = mod;
         foreach (var (extension, texts) in r.UiTexts) UiTexts[extension] = texts;
+        foreach (var tutorial in r.Tutorials)
+        {
+            tutorial.Row = Data.Ui.TutorialCatalog.Items.Length + Tutorials.Count;
+            Tutorials.Add(tutorial);
+        }
         DebugCommands.AddRange(r.DebugCommands);
         ConsoleCommands.AddRange(r.ConsoleCommands);
         foreach (var command in r.Commands) Simulation.Commands.Add(command);

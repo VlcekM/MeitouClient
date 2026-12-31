@@ -1234,6 +1234,27 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A tutorial of the mod's in the Tutorials window (F1; docs/modding.md "Tutorials"): a row titled <paramref name="title"/> after the game's own
+    /// tutorials, paged through <paramref name="pages"/> in order. Both are written in English and shown through <see cref="Tr(string)"/> each time
+    /// they are drawn. Read-only: ACTIVATE stays off on its row, it never enters the tutorial panel or <c>__tutorials.data</c>. Open the window on
+    /// it with <see cref="ModInterface.OpenScreen"/> (<see cref="ModScreen.Tutorials"/>, its <see cref="ModTutorial.Row"/>). During
+    /// <see cref="IMod.Initialize"/>.
+    /// </summary>
+    public ModTutorial AddTutorial(string title, params string[] pages)
+    {
+        CheckOpen();
+        CheckNotServerOnly(nameof(AddTutorial));
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(pages);
+        if (pages.Length == 0 || pages.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("A tutorial needs at least one page, and no page may be blank.", nameof(pages));
+
+        var tutorial = new ModTutorial(Id, title, [.. pages], Tr);
+        Pending.Tutorials.Add(tutorial);
+        return tutorial;
+    }
+
+    /// <summary>
     /// A dev console command (docs/modding.md "Console commands"): typed as <paramref name="name"/> (letters, digits and dashes) with its words after
     /// it; <paramref name="usage"/> and <paramref name="help"/> are what <c>help</c> shows. <paramref name="run"/> runs on the host's thread while a
     /// tick may be in flight: it must not touch the world, only read the context and queue commands; its return is printed. A name another mod

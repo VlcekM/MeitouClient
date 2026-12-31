@@ -1694,13 +1694,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   row, hit feed): `OpenScreen(ModScreen kind, ScreenTarget target)` opens `CharacterEditor` (a recruit's edit, free with race and gender kept,
   of `target.Characters`; false while no listed character is in the snapshot yet, so a mod opening it on a character made this tick tries again
   on later frames, or while an editor or a modal screen is open), `Overview` (tab `target.Tab`: 0 map, 1 faction, 2 research, 3 crafting, 4
-  squads) or `Build` (build mode, as B); `IsOpen(kind)` and `ScreenBounds(kind)` (the window's last placed rectangle in pixels, null while
+  squads), `Build` (build mode, as B) or `Tutorials` (the F1 window on row `target.Tab` at its first page; false for a row it does not list or
+  over a modal screen); `IsOpen(kind)` and `ScreenBounds(kind)` (the window's last placed rectangle in pixels, null while
   closed) read them; `BuildEntries()` lists the build window's buildings in its own order (`UiBuildEntry`: BUILDING id, name, category, group,
   group index; none while it is closed; only what its search row keeps), `BuildChoice` is the building it holds chosen and `ChooseBuild(id)` chooses
   one as clicks on its category, group and variant, emptying the search when it hides that building (false when the window is closed or does not
   list it). A call off the host's thread or without an interface
   answers false, empty or null and is logged once per mod and problem. Display state only: nothing enters the state hash or a save. New
   `ModScreen` kinds are added at the end. Engine API, not in the original.
+- <a id="tutorials"></a>**Tutorials:** `AddTutorial(title, params pages)` during `Initialize` adds a row to the Tutorials window (F1) after
+  the game's 34 tutorials and the earlier mods' rows, in load order, and returns its `ModTutorial` (`Mod`, `Title`, `Pages`, and `Row`, its row
+  once the mod's registrations are taken, -1 before). The title and pages are English, shown through the mod's `Tr` each time the window is drawn,
+  and paged with the window's own buttons. A mod's row is read-only: ACTIVATE stays off, so it never enters the tutorial panel, has no trigger
+  or highlight and is not written to `__tutorials.data`. `Interface.OpenScreen(ModScreen.Tutorials, new ScreenTarget(Tab: tutorial.Row))` opens
+  the window on it. A blank title, no pages or a blank page throws; refused in a server-only plugin. Engine API, not in the original.
 - **Game speed:** `context.Interface` also sets the game clock through the speed buttons' and pause key's own path, on the host's thread as
   above. `Speed` (0 while paused by the player), `Paused` (no ticks run: the player, a menu or the loading pause) and `Speeds` (1 and the
   player's two fast speeds) read it; `SetSpeed(speed)` is a speed button (0 the pause button; above `MaxSpeed`, 20, refused); `Pause(true)` is
