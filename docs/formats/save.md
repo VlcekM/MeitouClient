@@ -1146,6 +1146,7 @@ and it is the owner character (`CharacterCold.SlaveOwnerCharacter`) when it is a
 a squad handle is not mapped. The original writes the owner handle (character `+0x328`) under `slaver` for every character (**Verified**, `FUN_1406280a0`). Meitou writes the
 owner character there, else the leader of the squad the slave obeys (`ObedientSlave.OwnerOf`, `SaveCapture`); a slave with no known master keeps the read keys until it is freed or handed to another master, then the null handle.
 A state-1 NPC slave a DA 28 split took job 187 from (`CharacterCold.ObedienceLost`, [Obedient Slave](../game/ai-tasks.md#slave-work-shout-and-capture)) is saved with Meitou's `meitou slave disobeys` bool, written only while set.
+A slave, escaped slave or ex-slave the player let out with the freed slaves fix on (`CharacterCold.SlaveLetOut`) is saved with `meitou slave let out`, written only while set.
 A state-1 slave with Meitou's owner key and a null `slaver` (a Meitou save that wrote no owner) takes as its master the nearest squad of its owner faction whose
 template lists the slave's squad template under `slaves` (engine choice, `CaptiveSystem.RestoreLostSlaver`), and is not made escaped for want of an owner meanwhile; one whose squad template no template lists under `slaves`
 (a captured player character) has no such squad to wait for and escapes. `CrimeSave` reads and writes `tn` (`CharacterCold.Freed`, written always).

@@ -72,8 +72,10 @@ original's behaviour), or is to get one.
   job) and marks it an escaped slave at once, unless it still sits in its unlocked cage (`LockSystem.StayFreeIfSlave`) (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
   owner kept, wanted marker 250 s, the hour stamped). It is then treated as any escaped slave: the owner's guards and slavers who see it
   while marked wanted call it out (event 36) and catch it, its owner's watchers take it up for processing, and it lies low into an ex-slave
-  after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
-  stays out until its line runs. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
+  after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage until it is enslaved again or free (`CharacterCold.SlaveLetOut`), as a
+  slave (1), an escaped slave (2) or an ex-slave (3). The status mark "freed" did not hold it: it ends outside every town, and an ex-slave was not covered, so a slave
+  freed the day before was found back in a cage and walked in again after each release (#4692). An escaped slave or ex-slave the player lets out of a cage is treated
+  the same way and keeps its state. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
   and the freed slave stood still; a slaver who sees it while the `slave escape` dialogue's 0.33 h repetition limit runs tags it escaping in
   silence (state 2 resets the obedience mark), and it walked back into a cage (#2054). **Observed** (headless probe of the #2054 save, a
   Slave Traders' shop slave let out next to the Slaver Boss): with the fix it runs off out of town (goal 127 Run away hometown). The finder half is for the slavers' shop slaves (Slave

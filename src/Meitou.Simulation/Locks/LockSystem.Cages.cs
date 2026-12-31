@@ -223,7 +223,7 @@ public sealed partial class LockSystem
         if (world.Characters.Cold(p) is { } released) released.AccessPassUntil = world.GameHours + AccessPassHours;
 
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        StayFreeIfSlave(world, faction, prisoner, talk);
+        StayFreeIfSlave(world, faction, prisoner, talk, fromCage: true);
 
         // The release message goes with Create_Character on the interface, for a player-faction prisoner with no slave state.
         if (world.Characters.Cold(p) is { IsPlayer: true, SlaveState: 0 })
@@ -251,21 +251,27 @@ public sealed partial class LockSystem
     /// <summary>
     /// Runs <see cref="StayFree"/> when a player faction frees an NPC slave under <see cref="World.FreedSlaveFix"/> (releasing it from a cage, or
     /// picking, cutting or breaking its cage's lock or its shackles), marking it freed so it leaves the slave squad and stays out of cages (#2693).
+    /// An escaped slave or ex-slave (states 2 and 3) let out of a cage is freed the same way and keeps its state; one at large that only had its
+    /// shackles undone keeps its squad too, and is marked as let out (#4692).
     /// Skipped while the slave is still held in a locked cage (its shackles undone before its cage). Still in an unlocked cage, it is not tagged an
     /// escaped slave here (<see cref="FixtureRegistry.TagEscaped"/>), so the owner's slavers near the cage do not take it up again at once; the
     /// escape rules of <see cref="Crime.ArrestSystem"/> tag it as any slave (seen escaping, out of its owner's reach, or with no owner out of an
     /// owned cage).
     /// </summary>
-    static void StayFreeIfSlave(World world, int workerFaction, CharacterId prisoner, Dialogue.DialogueSystem? talk = null)
+    static void StayFreeIfSlave(World world, int workerFaction, CharacterId prisoner, Dialogue.DialogueSystem? talk = null, bool fromCage = false)
     {
         if (!world.FreedSlaveFix || !world.Players.IsPlayed(workerFaction)) return;
-        if (!world.Characters.TryResolveNext(prisoner, out int p) || world.Characters.Cold(p) is not { IsPlayer: false, SlaveState: 1 } slave)
+        if (!world.Characters.TryResolveNext(prisoner, out int p) || world.Characters.Cold(p) is not { IsPlayer: false, SlaveState: not 0 } slave)
             return;
         if (slave.IsImprisoned && slave.InWhat is { } cageId && world.Fixtures.Find(cageId) is { } cage && FixtureRegistry.LocksIn(world, cage, slave))
             return;
 
+        slave.SlaveLetOut = true;
+        if (slave.SlaveState > 1 && !fromCage && !slave.IsImprisoned) return;
+
         slave.Freed = true;
-        StayFree(world, talk ?? world.SystemOf<Dialogue.DialogueSystem>(), prisoner, slave, tagEscaped: !slave.IsImprisoned);
+        StayFree(world, talk ?? world.SystemOf<Dialogue.DialogueSystem>(), prisoner, slave,
+            tagEscaped: slave is { SlaveState: 1, IsImprisoned: false });
     }
 
     /// <summary>
