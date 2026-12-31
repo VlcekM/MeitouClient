@@ -675,7 +675,11 @@ internal sealed class HudComposer : IDisposable
             runSpeedLabels, modPills, new DockButtons(ModHost, ctx), cacheAllowed, themeHash);
 
         if (inspector.Visible) ChristmasLights.DrawDock(player, _canvas, _inspector.LastBounds, baseScale * inspector.Scale);
-        if (command.Visible) ChristmasLights.DrawDock(player, _canvas, _command.LastBounds, baseScale * command.Scale);
+        if (command.Visible)
+        {
+            ChristmasLights.DrawDock(player, _canvas, _command.LastBounds, baseScale * command.Scale);
+            _command.DrawSpeedTag(_canvas, player, baseScale * command.Scale);
+        }
 
         var outpostPlacement = layout.GetOrCreate(HudLayoutConfig.OutpostId);
         bool outpostWasCollapsed = outpostPlacement.Collapsed;

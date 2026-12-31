@@ -50,6 +50,7 @@ public static class ObedientSlave
     internal static void StateChanged(World world, CharacterCold cold, byte state)
     {
         cold.ObedienceLost = false;
+        if (state <= 1) cold.SlaveLetOut = false;   // an escaped slave or ex-slave keeps it
         if (!cold.IsPlayer)
         {
             if (state == 1) ObeyAgain(cold);
@@ -81,7 +82,7 @@ public static class ObedientSlave
     /// </summary>
     internal static void Reset(World world, CharacterCold cold)
     {
-        cold.ObedienceLost = false;
+        cold.ObedienceLost = cold.SlaveLetOut = false;
         if (!cold.IsPlayer)
         {
             ObeyAgain(cold);

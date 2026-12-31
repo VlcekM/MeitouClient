@@ -8,7 +8,7 @@ namespace Meitou.Game.Ui.Hud;
 /// The small dark tag with a downward pointer that names a Command dock speed button's speed (<c>2x</c>), since the speeds are the player's to
 /// set and the buttons carry no numbers: over the button whose speed was just chosen (a click, a key or anything else that changed the speed)
 /// for <see cref="ShowSeconds"/>, then fading out over <see cref="FadeSeconds"/>; over a play-speed button while it is hovered, which wins.
-/// The pause button gets none. It takes no input and is drawn after the dock's cached slice, so the cache never freezes it.
+/// The pause button gets none. It takes no input and is drawn after the dock's cached slice, so the cache never freezes it, and after the Christmas lights on the rim.
 /// </summary>
 internal sealed class SpeedButtonTag
 {

@@ -224,6 +224,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     float _ghostYaw, _ghostLift, _ghostTilt = DefaultTilt;
     /// <summary>
+    /// What the ghost last stood on: the terrain, a raised walkway or a building's floor.
+    /// </summary>
+    (bool Walkway, bool Floor) _ghostStand;
+    /// <summary>
     /// How far the ghost may still sink and rise at its last place (PlacementCheck.Margins, after the nudge); the height keys stop at them.
     /// </summary>
     PlacementCheck.VerticalMargins _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
@@ -1116,6 +1120,13 @@ sealed class BuildMode(PlayerInterface player)
     void PlaceGhost(BuildServices host, BuildingBuildData building, (Vector3 Origin, Vector3 Direction) ray, Vector3 terrainHit)
     {
         var (hit, on, surface, stoodOn) = GhostStand(host, building, ray, terrainHit);
+
+        // The lift that settled the ghost into the ground ends where it comes onto a floor or a walkway (FUN_1404d5420 zeroes the lift while the
+        // cursor meets anything but the terrain): kept, it buried the ghost in a floor. The height keys still work there (engine choice).
+        var stand = (Walkway: surface is not null, Floor: on is not null);
+        if (stand != _ghostStand && stand != default) _ghostLift = 0;
+        _ghostStand = stand;
+
         var origin = hit - Vector3.Transform(GhostCentre(host, building), Quaternion.CreateFromAxisAngle(Vector3.UnitY, _ghostYaw));
         var footprint = host.Placement.Footprint(building.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));

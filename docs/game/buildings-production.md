@@ -497,8 +497,11 @@ shows the first failing message in this order (**Verified** unless marked):
     failure outdoors is "down + up < 0" ("Ground needs to be more level.", `FUN_1404d1640`), and buildings sink into slopes
     by themselves. The margins are skipped for interior-only furniture, inside a building (`FUN_14042def0`), and when
     `PreviewBuilding +0x48` is set (never seen set outside the build-mode object).
+  - **Lift off the terrain** (`FUN_1404d5420`): the lift is zeroed each frame the cursor's ray meets anything but the terrain (0xe) or type 2,
+    so the depth a ghost settled to on the ground never follows it onto a floor. Meitou (`BuildMode.PlaceGhost`): zeroed when the
+    ghost comes onto a floor or a raised walkway from anything else; from there the height keys lift it (engine choice).
   - **Not modelled:** ghosts on a building's floor (Meitou takes the floor as level, the original measures against the terrain
-    under them), the indoor lift reset, parts nested under another part (the node position is the whole chain's, the
+    under them), parts nested under another part (the node position is the whole chain's, the
     original's the part's own scene node), and a mesh whose bounds file is missing (the part is left out).
   - **Observed** (base-game `data/buildings/windmill/windmill03.mesh`, fast versus full reader): the fast bounds walk fails for the
     windmill base although the structural mesh reader returns its bounds. `BuildingFootprints.PartBounds` falls back to that reader;

@@ -3998,7 +3998,7 @@ public sealed partial class FixtureRegistry
 
         // Chaining and processing add job 187 again whatever the old state (FUN_14032e590, FUN_14035aa20): a slave re-chained by its own master after
         // a split obeys again.
-        if (master >= 0) c.ObedienceLost = false;
+        if (master >= 0) c.ObedienceLost = c.SlaveLetOut = false;
 
         // Handed to another master, or caught by another after an escape (engine choice: the original resets and re-adds job 187 where it chains or
         // processes, FUN_14032e590, FUN_14035aa20): its job names the new one.
@@ -4117,7 +4117,8 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// A character lying low is free: no slave state, owner faction, master squad or owner character.
     /// </summary>
-    static void Unowned(CharacterCold c) => (c.SlaveState, c.SlaveOwner, c.SlaveMaster, c.SlaveOwnerCharacter) = (0, -1, -1, CharacterId.None);
+    static void Unowned(CharacterCold c) =>
+        (c.SlaveState, c.SlaveOwner, c.SlaveMaster, c.SlaveOwnerCharacter, c.SlaveLetOut) = (0, -1, -1, CharacterId.None, false);
 
     /// <summary>
     /// The whole game hours an escaped slave or ex-slave has left to lie low (<c>FUN_140598b10</c>, <b>Verified</b> by decompile, constants read

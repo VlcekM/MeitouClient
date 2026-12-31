@@ -2330,6 +2330,14 @@ public sealed class CharacterCold
     public bool ObedienceLost { get; set; }
 
     /// <summary>
+    /// A player faction let this NPC slave, escaped slave or ex-slave out (<see cref="Locks.LockSystem.FreeBy"/>, under <see cref="World.FreedSlaveFix"/>,
+    /// a Meitou fix): it goes to no cage by itself (<see cref="Kidnap.CaptiveSystem.FreedStaysOut"/>) until it is enslaved again or free.
+    /// <see cref="Freed"/> does not tell it: that mark ends outside every town and any releaser sets it. Saved as <c>meitou slave let out</c>
+    /// (<see cref="Saving.SlaveSave"/>).
+    /// </summary>
+    public bool SlaveLetOut { get; set; }
+
+    /// <summary>
     /// Its head is shaven (<c>CharacterHuman::isHeadShaven</c>, Character vslot 124 <c>0x3e0</c>: the appearance's <c>shaved</c>, <b>Verified</b>;
     /// false in every other class). Processing a slave shaves it and an ex-slave's hair grows back once it is free
     /// (<see cref="Kidnap.CaptiveSystem"/>, <see cref="Locks.FixtureRegistry.LayLow"/>) or the in-play editor opens on it
@@ -4061,6 +4069,7 @@ public sealed class CharacterTable
         }
         if (k.KidnapVictim) hasher.Add(0x4B696476);
         if (k.Freed) hasher.Add(0x46726564);
+        if (k.SlaveLetOut) hasher.Add(0x534C4F74);
         if (k.AccessPassUntil > 0)
         {
             hasher.Add(0x50617373);
