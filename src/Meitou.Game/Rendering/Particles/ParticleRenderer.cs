@@ -166,10 +166,12 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
             vGlow = 1.0;
             vLight = vec3(1.0);
             vec3 centre = uParticleEye + position + right * middle.x + up * middle.y;
+            float worldLen = length(world);
+            vec3 worldDir = worldLen > 1e-4 ? world / worldLen : vec3(0.0, 1.0, 0.0);
             if (uDustLight.x > 0.5)
             {
-                float glow = 1.0 + uLitVertex.z * pow(max(dot(normalize(world), uAtmoSun.xyz), 0.0), 8.0);
-                vLight = dustLight(centre, normalize(-world), particleSun(centre, max(width, height)), glow);
+                float glow = 1.0 + uLitVertex.z * pow(max(dot(worldDir, uAtmoSun.xyz), 0.0), 8.0);
+                vLight = dustLight(centre, -worldDir, particleSun(centre, max(width, height)), glow);
             }
             if (uLitVertex.x > 0.5)
             {
@@ -177,13 +179,12 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 atmoApplyCoefficients(uParticleEye, uParticleEye + world, vHazeMul, vHazeAdd);
                 // And the placed fog volumes and the effects' fog spheres in front of it, blended over that as the game blends them over the hazed scene
                 // (the sprites came after them, so a dust cloud behind a fog bank showed through it).
-                float dist = length(world);
                 vec3 fogAdd;
                 float fogTrans;
-                fogVolumesAccumulate(uParticleEye, world / max(dist, 1e-3), dist, fogAdd, fogTrans);
+                fogVolumesAccumulate(uParticleEye, world / max(worldLen, 1e-3), worldLen, fogAdd, fogTrans);
                 vHazeMul *= fogTrans;
                 vHazeAdd = vHazeAdd * fogTrans + fogAdd;
-                vGlow = 1.0 + uLitVertex.z * pow(max(dot(normalize(world), uAtmoSun.xyz), 0.0), 8.0);
+                vGlow = 1.0 + uLitVertex.z * pow(max(dot(worldDir, uAtmoSun.xyz), 0.0), 8.0);
             }
         }
         """;
@@ -248,7 +249,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
             {
                 ivec2 maskCoord = clamp(ivec2(gl_FragCoord.xy * uInterior.yz), ivec2(0), textureSize(uInteriorMask, 0) - 1);
                 vec4 interiorRange = texelFetch(uInteriorMask, maskCoord, 0);
-                float interiorDepth = 1.0 / gl_FragCoord.w;
+                float interiorDepth = 1.0 / max(gl_FragCoord.w, 1e-5);
                 float interiorNear = interiorFront(interiorRange);
                 if (interiorDepth < interiorRange.a && interiorDepth > interiorNear || interiorFromEye(interiorRange, interiorDepth)) discard;
                 // Meitou: camera rain and ash in front of a building whose roof is hidden too, so no streaks fall over the open room (b is 0 where
@@ -311,6 +312,11 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// The farthest a unit is drawn.
     /// </summary>
     public const float DrawRange = 20400;
+    /// <summary>
+    /// Whether the close particle pass runs on Metal (env opt-out <c>MEITOU_METAL_CLOSE_PARTICLES=0</c>).
+    /// </summary>
+    static readonly bool MetalCloseParticles =
+        Environment.GetEnvironmentVariable("MEITOU_METAL_CLOSE_PARTICLES") is not ("0" or "false");
 
     /// <summary>
     /// The device the particles are drawn on.
@@ -1212,11 +1218,9 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 int written = sim.Collect(t, _scratch.AsSpan(0, n), material.Blend == ParticleBlend.Add ? tint * shown : tint,
                     EffectOpacity(u.Effect.Name) * shown, offset, Math.Min(u.Pending, MaxDrawAhead));
                 if (written == 0) continue;
-                int close = PartitionByDepth(_scratch.AsSpan(0, written), forward, nearPlane);
-
-                // Metal's near-plane particle path is not safe yet: a large dust sprite crossing the close projection
-                // produced a black frame and a GPU reset. Draw only the normal-depth set until that path is ported.
-                if (_gpu is not GpuContext) close = 0;
+                written = FilterAndPartitionClose(_scratch, written, forward, nearPlane, ModeOf(def.Renderer.BillboardType) == 0, out int close);
+                if (written == 0) continue;
+                if (_gpu is not GpuContext && !MetalCloseParticles) close = 0;
                 var instances = frame.AllocateConstants((ulong)(written * InstanceBytes), 16);
                 _scratch.AsSpan(0, written).CopyTo(new Span<ParticleInstance>(instances.Pointer, written));
                 long collected = Stopwatch.GetTimestamp() - collectStart;
@@ -1351,7 +1355,9 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 Height = length, Colour = t.Colour };
         }
         if (n == 0) return;
-        int close = _gpu is not GpuContext ? 0 : PartitionByDepth(_scratch.AsSpan(0, n), forward, nearPlane);
+        n = FilterAndPartitionClose(_scratch, n, forward, nearPlane, pointBillboard: false, out int close);
+        if (n == 0) return;
+        if (_gpu is not GpuContext && !MetalCloseParticles) close = 0;
         var instances = frame.AllocateConstants((ulong)(n * InstanceBytes), 16);
         _scratch.AsSpan(0, n).CopyTo(new Span<ParticleInstance>(instances.Pointer, n));
         _draws.Add(new DrawItem { Instances = instances, Count = n, Close = close, Technique = TracerTechnique, Material = TracerMaterial,
@@ -1445,7 +1451,9 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         }
         if (n == 0) return;
 
-        int close = _gpu is not GpuContext ? 0 : PartitionByDepth(_scratch.AsSpan(0, n), forward, nearPlane);
+        n = FilterAndPartitionClose(_scratch, n, forward, nearPlane, pointBillboard: false, out int close);
+        if (n == 0) return;
+        if (_gpu is not GpuContext && !MetalCloseParticles) close = 0;
         var instances = frame.AllocateConstants((ulong)(n * InstanceBytes), 16);
         _scratch.AsSpan(0, n).CopyTo(new Span<ParticleInstance>(instances.Pointer, n));
         _draws.Add(new DrawItem { Instances = instances, Count = n, Close = close, Technique = RibbonTechnique, Material = material,
@@ -1948,6 +1956,31 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         foreach (var p in planes)
             if (p.X * centre.X + p.Y * centre.Y + p.Z * centre.Z + p.W < -radius * new Vector3(p.X, p.Y, p.Z).Length()) return false;
         return true;
+    }
+
+    /// <summary>
+    /// Drops particles lying behind the close projection's near plane (<c>min(0.5, nearPlane * 0.5)</c>), compacts the survivors in place, and
+    /// partitions those under <paramref name="nearPlane"/> to the front (<paramref name="close"/>); returns the surviving count.
+    /// </summary>
+    internal static int FilterAndPartitionClose(Span<ParticleInstance> instances, int count, Vector3 forward, float nearPlane,
+        bool pointBillboard, out int close)
+    {
+        float closeNear = Math.Min(0.5f, nearPlane * 0.5f);
+        int kept = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var p = ref instances[i];
+            float depth = Vector3.Dot(p.Position, forward);
+            float reach = pointBillboard ? 0f : 0.75f * MathF.Max(p.Width, p.Height);
+            if (depth + reach < closeNear) continue;
+
+            if (kept != i) instances[kept] = p;
+            kept++;
+        }
+
+        close = PartitionByDepth(instances[..kept], forward, nearPlane);
+        return kept;
     }
 
     /// <summary>

@@ -71,6 +71,12 @@ of original appearance. Reduced-resolution particles use depth-aware composition
 changes emission/population. [Post](../render-post.md), [weather](weather.md).
 The draws are recorded far to near in their order (blending needs it); a draw records only the state, uniforms and textures that differ from
 the previous one's, and reaches its instance rows by first instance from one vertex-buffer binding of the frame's constants.
+Particles nearer than the main camera's near plane (`Camera.Near`) are partitioned to a depth-unchecked close pass using the close projection
+(`min(0.5, nearPlane * 0.5)`). `ParticleRenderer.FilterAndPartitionClose` drops instances behind that close near plane (accounting for
+oriented/tracer/ribbon extent), `ParticleRenderer.Vertex` guards `length(world) > 1e-4` against zero-length `normalize(world)`, and
+`ParticleRenderer.Fragment` guards `1.0 / max(gl_FragCoord.w, 1e-5)` without `isnan`/`isinf` (preserving Metal fast-math). The close pass is
+enabled on both Vulkan and Metal (`MEITOU_METAL_CLOSE_PARTICLES=0` disables it on Metal; **Verified** on Apple M1 Pro under `MTL_DEBUG_LAYER=1`
+and Release).
 
 ### Grammar (Verified)
 
