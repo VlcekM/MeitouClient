@@ -880,9 +880,12 @@ waits silently until it is up; one with a provider is a step the act-out carries
   (`GiveFront`) still go in. A load takes at most 100 into the second list. A save writes every queue in full and the chooser ranks the whole second list, so
   without the limit one player with an automatic clicker held up the whole server (**Observed**, 20 characters, 1,000 Shift clicks a second): a save took 2.6 s after 32 s of
   clicking and 27 s after 4 minutes (0.2 s without), and a server started from the first of those saves ran no tick once that player's clan was back.
-- A blocked front shows its text (a bark, or a posted message) and stays queued; the character's task is left alone, so its jobs, goals and reactions go on (S5). `Gone` pops it,
+- A blocked front shows its text (a bark, or a posted message) and stays queued; the character's jobs, goals and reactions go on (S5). `Gone` pops it,
   except a front not started whose target character or site resolves to nothing now and whose plan fails on that (`ListTests.BlockedOnGone`): it stays blocked, as the
   original's order keeps its hand ([vanished targets](game/ai-tasks.md#precedence)).
+- A front that is done or whose desire is 0 leaves before it starts (`PlayerOrders.TryFront`), as First Aid on a healthy person and the Medic button with nobody to treat. When an
+  order that emptied the queue starts nothing, blocked or gone, the task of the order it replaced ends (`PlayerOrders.EndReplaced`), so a walker stops
+  ([orders with nothing to do](game/ai-tasks.md#order-givers)).
   An order given to a character out cold waits queued (the chooser does not run while it is carried, out cold or dead, `DecisionSystem.Down`, for the player's
   characters too) and is wiped when it wakes outside a bed or cage (the wake's get-up order has the clear flag, below).
 - **The body's orders** (`Combat.BodyOrders`, the original's engine order givers, [order givers](game/ai-tasks.md#order-givers); any character, the player's

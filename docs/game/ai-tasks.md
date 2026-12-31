@@ -1400,6 +1400,10 @@ except where said.
   with the splint kit takes it. With the kit, one arm for 5, or the left arm for 225 the order replaces the queue. Meitou: `OrderRefusal`, asked first by `PlayerOrders.Give`
   for the arm and kit rows (the Medic button's look as 58, or 57 with a robot kit alone; the Rescue button's as 148).
 - `FUN_140507530`: the receiver's `+0x10` hand to none, the second list deleted, a current goal force-cleared; not the order queue.
+- **Orders with nothing to do. Verified** in 1.0.65 with the Kenshi harness (a medic with every kit walking away from a squad mate, then the order; 5 runs each): 25, 249 and 60 on a
+  healthy patient, 25 on one with all its damage bandaged, and the Medic (58) and Rescue (148) buttons with nobody to help leave the queue at once with the move before them, and the
+  medic brakes to a stand within 6 to 13 units. 31 on somebody knocked out stops it the same way and stays queued. 25 on a part at 99 of 100 is carried out. A patient healed while the medic is on the way: the order leaves the queue and the medic
+  still walks up. Meitou: `PlayerOrders.TryFront` and `EndReplaced`.
 
 | Site | Trigger and conditions | Receiver | Order | Clear | Perm |
 |---|---|---|---|---|---|

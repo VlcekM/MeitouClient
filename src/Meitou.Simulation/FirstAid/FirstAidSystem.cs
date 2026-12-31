@@ -231,7 +231,11 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     {
         var table = world.Characters;
         var cold = table.Cold(slot)!;
-        if (order.Detail is ButtonLook) return OrderCheck.Run;
+        if (order.Detail is ButtonLook button)
+        {
+            int pick = FindPatient(world, slot, SquadGoals.Of(world), button.Robotics, ordered: true).Slot;
+            return pick >= 0 ? OrderCheck.Run : OrderCheck.Gone;
+        }
 
         if (order.Row == TaskType.Rest) return CanAct(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         if (IsJobEntry(order.Row)) return JobEntryCheck(world, slot, cold, order.Row);
