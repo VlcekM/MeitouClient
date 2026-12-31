@@ -65,38 +65,62 @@ public sealed partial class PopulationSystem
         var town = _data.Sites[site];
         if (!town.Buildings.Any(b => b.CanHouse)) return 0;
 
-        int factionIndex = town.Town.Faction is { } fid ? _data.FactionIndex(fid) : -1;
+        int factionIndex = _data.FactionOfSite(site);
         var faction = factionIndex >= 0 ? _data.FactionRecord(factionIndex) : null;
         string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
         var baseAdmit = _data.ResidentAdmit(site, _data.PlayerFactionAt(world, site));
         Predicate<SquadTemplate> admit = t => !t.BuildingRuined && baseAdmit?.Invoke(t) != false;
-        var excluded = UnavailableHomes(world, town);
-        var housed = ResidentHomes.Assign(_data.Db, town.Town, faction, town.Buildings, player, excluded, admit);
+        var housed = ResidentHomes.Assign(_data.Db, town.Town, faction, town.Buildings, player, UnavailableHomes(world, town), admit);
         if (housed.Count == 0) return 0;
 
         EnsurePools(world);
         world.Fixtures.RegisterSite(world, _data, site);
+        var squads = BuildEmptyHomeSquads(world, town, faction, factionIndex, housed);
+        StampEmptyHomes(world, site, factionIndex, housed, squads);
+        var sizes = SpawnEmptyHomeSquads(world, state, town, squads);
 
+        if (sizes.Count > 0 || housed.Count > 0)
+        {
+            MadeTown(world, site, sizes);
+            if (sizes.Count > 0 && PoolsOf(site) is { } pools) pools.Ded = false;
+        }
+
+        return sizes.Count;
+    }
+
+    /// <summary>
+    /// Builds the resident squads planned for newly populated empty homes of <paramref name="town"/>.
+    /// </summary>
+    List<BuiltSquad> BuildEmptyHomeSquads(World world, TownSite town, FactionData? faction, int factionIndex,
+        List<(TownBuilding Building, SquadTemplate Template)> housed)
+    {
         var customizers = CustomizersOf(world);
         var squads = new List<BuiltSquad>();
         foreach (var (b, template, baseKey) in ResidentPlans(town, housed, world.Seed))
         {
             ulong key = Rng.Mix(baseKey ^ Rng.StableHash(b.Key));
             var (at, nearY) = SpotIn(b, world.Seed, key);
-            if (BuildOne(template, factionIndex, faction, key, world.Seed, at, siteIndex: site,
+            if (BuildOne(template, factionIndex, faction, key, world.Seed, at, siteIndex: town.Index,
                 customizers: customizers, tick: world.Tick) is { } one)
             {
                 squads.Add(one with { NearY = nearY, Home = b });
             }
         }
 
+        return squads;
+    }
+
+    /// <summary>
+    /// Stamps newly populated empty homes with their resident template, transfers their ownership and stocks unstaffed shops.
+    /// </summary>
+    void StampEmptyHomes(World world, int site, int factionIndex, List<(TownBuilding Building, SquadTemplate Template)> housed,
+        List<BuiltSquad> squads)
+    {
         var trade = world.SystemOf<Trading.TradeSystem>();
         var stocked = squads.Where(s => s.Home is not null).Select(s => s.Home!.Key).ToHashSet(StringComparer.Ordinal);
-        var homeOwners = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (home, template) in housed)
         {
             int homeOwner = template.Faction is { } tf && _data.FactionIndex(tf) is >= 0 and var ti ? ti : factionIndex;
-            homeOwners[home.Key] = homeOwner;
             bool wasStamped = world.Fixtures.ResidentsTemplate(home).Length > 0;
             world.Fixtures.StampResidents(home, template.Id);
             world.Fixtures.GiveTownHome(world, home, homeOwner);
@@ -104,7 +128,13 @@ public sealed partial class PopulationSystem
             world.Fixtures.NoteMade(home.Key, template);
             if (!stocked.Contains(home.Key) && !wasStamped) trade?.StockEmptyHome(world, home, template, site, factionIndex);
         }
+    }
 
+    /// <summary>
+    /// Spawns built empty-home resident squads, prisoners and slaves into loaded <paramref name="town"/> and returns non-empty squad sizes.
+    /// </summary>
+    List<int> SpawnEmptyHomeSquads(World world, SiteState state, TownSite town, List<BuiltSquad> squads)
+    {
         float radius = town.Town.SizeRadius * town.Town.TownRadiusMult;
         var centre = new Vector2(town.Position.X, town.Position.Z);
         var sizes = new List<int>(squads.Count);
@@ -121,21 +151,13 @@ public sealed partial class PopulationSystem
             }
 
             state.Squads.Add(squad.Id);
-            if (built.Home is { } home && homeOwners.TryGetValue(home.Key, out int homeOwner) && homeOwner >= 0)
-                world.ItemSlots.TransferBuilding(world, home, homeOwner);
             MakePrisoners(world, built, squad, town, radius, state);
             MakeSlaves(world, built, squad, town, radius, state);
             setup.Complete();
             sizes.Add(squad.Members.Count);
         }
 
-        if (sizes.Count > 0 || housed.Count > 0)
-        {
-            MadeTown(world, site, sizes);
-            if (sizes.Count > 0 && PoolsOf(site) is { } pools) pools.Ded = false;
-        }
-
-        return sizes.Count;
+        return sizes;
     }
 
     /// <summary>

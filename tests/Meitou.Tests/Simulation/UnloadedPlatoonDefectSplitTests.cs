@@ -145,12 +145,13 @@ public class UnloadedPlatoonDefectSplitTests
             string defectedName = defectedOnly.Saved!.Name;
             string bothName = both.Saved!.Name;
             int bothTotal = both.Saved.Members.Count(m => !m.Gone && !m.IsDead);
-            string origSavedFaction = defectedOnly.Saved.Source.Record.Strings.GetValueOrDefault("faction", "");
+            string origSavedFaction = defectedOnly.Saved.Source.Record.Strings.GetValueOrDefault("faction stringID", "");
+            Assert.NotEmpty(origSavedFaction);
 
             // Defect defectedOnly; defect AND split the same SavedPlatoon (both), rehoming the split member to TownB.
             Assert.True(pop2.DefectPlatoon(world2, defectedOnly.Id, newFaction), "DefectPlatoon failed on untouched platoon");
             // Loaded save record was NOT mutated in place.
-            Assert.Equal(origSavedFaction, defectedOnly.Saved.Source.Record.Strings.GetValueOrDefault("faction", ""));
+            Assert.Equal(origSavedFaction, defectedOnly.Saved.Source.Record.Strings.GetValueOrDefault("faction stringID", ""));
 
             Assert.True(pop2.DefectPlatoon(world2, both.Id, newFaction), "DefectPlatoon failed on split platoon");
             int splitSavedId = pop2.SplitUnloadedPlatoon(world2, both.Id, [0]);
@@ -208,7 +209,7 @@ public class UnloadedPlatoonDefectSplitTests
         using var _ = world;
 
         var rec = new FcsRecord { Type = (int)FcsRecordType.Platoon, Id = 500, Name = "unmade_0", StringId = "unmade-0" };
-        rec.Strings["faction"] = "20-t";
+        rec.Strings["faction stringID"] = "20-t";
         rec.Strings["basetown"] = "30-t";
         rec.Bools["never been activated"] = true;
         rec.Bools["persistent"] = true;
@@ -238,7 +239,7 @@ public class UnloadedPlatoonDefectSplitTests
 
         Assert.True(pop.DefectPlatoon(world, p.Id, newFaction));
         Assert.Equal(newFaction, p.Faction);
-        Assert.Equal("20-t", saved.Source.Record.Strings["faction"]);   // not mutated in place
+        Assert.Equal("20-t", saved.Source.Record.Strings["faction stringID"]);   // not mutated in place
 
         Focus(world, TownA, 170);
         var sq = Assert.Single(world.Squads.All, s => s.PlatoonId == p.Id);

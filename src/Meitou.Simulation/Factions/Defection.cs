@@ -269,12 +269,13 @@ public static class Defection
         : p.Size > 0;
 
     /// <summary>
-    /// Updates one detached unloaded member moving from faction <paramref name="old"/> to <paramref name="faction"/>.
+    /// Updates one detached unloaded member moving from faction <paramref name="old"/> to <paramref name="faction"/>. When <paramref name="old"/> is
+    /// negative, any faction moves to <paramref name="faction"/>; otherwise only members of <paramref name="old"/> change faction and uniforms.
     /// </summary>
-    static void TurnDetached(CharacterCold cold, int old, int faction, string fromId, string toId, float road)
+    internal static void TurnDetached(CharacterCold cold, int old, int faction, string fromId, string toId, float road)
     {
         if (old >= 0 && cold.SlaveOwner == old) cold.SlaveOwner = faction;
-        if (cold.Faction != old) return;
+        if (old >= 0 && cold.Faction != old) return;
 
         cold.Faction = faction;
         cold.RoadPreference = road;

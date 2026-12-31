@@ -1799,7 +1799,7 @@ public static partial class SaveCapture
 
             var p = sp.PlatoonId >= 0 ? world.Platoons.Find(sp.PlatoonId) : null;
             if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, sp, p);
-            else WriteRetaggedBaseTown(platoon.Record, sp.Source.Record);
+            else WriteRetaggedBaseTown(platoon.Record, sp);
             WritePatrolOrigin(platoon.Record, sp.PatrolOrigin);
             if (p is not null && sp.UnloadedDefection is not null) WriteUnloadedDefection(platoon, sp, p, data);
 
@@ -1927,6 +1927,12 @@ public static partial class SaveCapture
         if (sp.UnloadedDefection is not { } def) return;
 
         WritePlatoonFaction(platoon, data, p.Faction);
+        Dictionary<string, FcsRecord>? byId = null;
+        if (def.FromId.Length > 0 && platoon.File is { } file)
+        {
+            byId = new Dictionary<string, FcsRecord>(file.Records.Count, StringComparer.Ordinal);
+            foreach (var r in file.Records) byId.TryAdd(r.StringId, r);
+        }
         foreach (var m in sp.Members)
         {
             if (m.Gone || m.IsDead || !m.Live.IsNone || m.Cold is not null || m.Position is not null) continue;
@@ -1934,16 +1940,29 @@ public static partial class SaveCapture
             if (sc?.GameState is not { } dst) continue;
 
             string curOwner = sc.OwnerFactionId;
-            if (curOwner.Length == 0 || curOwner == def.FromId) dst.Strings["owner faction ID"] = def.ToId;
+            bool defectedMember = curOwner.Length == 0 || curOwner == def.FromId;
+            if (defectedMember) dst.Strings["owner faction ID"] = def.ToId;
             if (def.FromId.Length > 0 && dst.Strings.GetValueOrDefault(SlaveSave.OwnerKey) == def.FromId)
                 dst.Strings[SlaveSave.OwnerKey] = def.ToId;
+            if (defectedMember && byId is not null && sc.Inventory is { } inv)
+                RetagSavedUniforms(byId, inv, def.FromId, def.ToId, depth: 0);
         }
+    }
 
-        if (def.FromId.Length > 0 && platoon.File is { } file)
+    /// <summary>
+    /// Updates <c>uniform</c> strings matching <paramref name="fromId"/> inside one saved character's inventory (and its nested containers) only.
+    /// </summary>
+    static void RetagSavedUniforms(Dictionary<string, FcsRecord> byId, FcsRecord inventory, string fromId, string toId, int depth)
+    {
+        if (depth > 4) return;
+        foreach (var inst in inventory.Instances)
         {
-            foreach (var rec in file.Records)
+            if (!byId.TryGetValue(inst.Target, out var item) || item.RecordType != FcsRecordType.InventoryItemState) continue;
+            if (item.Strings.GetValueOrDefault("uniform") == fromId) item.Strings["uniform"] = toId;
+            if (item.Instances.Count > 0 && byId.TryGetValue(item.Instances[0].Target, out var inner)
+                && inner.RecordType == FcsRecordType.InventoryState)
             {
-                if (rec.Strings.GetValueOrDefault("uniform") == def.FromId) rec.Strings["uniform"] = def.ToId;
+                RetagSavedUniforms(byId, inner, fromId, toId, depth + 1);
             }
         }
     }
@@ -2003,18 +2022,16 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// Copies <c>basetown</c> and <see cref="SavedPlatoon.BaseTownKey"/> from a retagged saved platoon (<c>ApplyTownVersion(..., keepResidents:
-    /// true)</c>) onto <paramref name="record"/> so a save built over a pre-cloned base (<see cref="PrepareBase"/>) writes the new town version.
+    /// Copies a kept-switch <c>basetown</c> retag recorded on <paramref name="sp"/> (<see cref="SavedPlatoon.RetaggedBaseTown"/>) onto
+    /// <paramref name="record"/> so a save built over a pre-cloned base (<see cref="PrepareBase"/>) writes the new town version without mutating
+    /// loaded save records in place.
     /// </summary>
-    static void WriteRetaggedBaseTown(FcsRecord record, FcsRecord source)
+    static void WriteRetaggedBaseTown(FcsRecord record, SavedPlatoon sp)
     {
-        if (!source.Strings.TryGetValue("basetown", out string? town)) return;
-        if (record.Strings.GetValueOrDefault("basetown") == town
-            && record.Bools.GetValueOrDefault(SavedPlatoon.BaseTownKey) == source.Bools.GetValueOrDefault(SavedPlatoon.BaseTownKey))
-            return;
+        if (sp.RetaggedBaseTown is not { } town) return;
 
         record.Strings["basetown"] = town;
-        if (source.Bools.GetValueOrDefault(SavedPlatoon.BaseTownKey)) record.Bools[SavedPlatoon.BaseTownKey] = true;
+        record.Bools[SavedPlatoon.BaseTownKey] = true;
     }
 
     /// <summary>
@@ -2504,6 +2521,7 @@ public static partial class SaveCapture
                 else _townSquads[squad.Id] = sp.Handle;
 
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
+                if (roamer is { ModSplit: true }) sp.Record.Bools[SavedPlatoon.ModSplitKey] = true;
             }
         }
 

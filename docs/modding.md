@@ -3036,7 +3036,6 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   with `DefectSquad` first), its zone is not reset, non-human buildings, fixtures and item slots take the new version's owner while human-owned
   buildings stay untouched, and the observers hear the change with an empty homeless list. The new version makes
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with
-<<<<<<< HEAD
   nobody in it (a ruin). Refusals are the plain call's. `ApplyTownBuildings(world, site, keepBuildings)` (on demand when called by a mod; zero
   per-tick cost when unused) applies the current version's building swaps, layouts, resident ruins and non-human ownership across previously loaded
   zones of an unloaded town, skipping every human-owned building and keeping the structure and contents of any building key in `keepBuildings` (false

@@ -1523,8 +1523,9 @@ public sealed partial class PopulationSystem
     /// replacement, else the replacement.
     /// </summary>
     bool HomeFits(Platoon p) =>
-        HomeFits(p.Saved!.LegacyBaseTown, p.Saved.Source.Record.Strings.GetValueOrDefault("basetown", ""), _data.Sites[p.Origin].Record.Id,
-            _data.Sites[p.Origin].Replacement?.Id);
+        HomeFits(p.Saved!.LegacyBaseTown,
+            p.Saved.RetaggedBaseTown ?? p.Saved.Source.Record.Strings.GetValueOrDefault("basetown", ""),
+            _data.Sites[p.Origin].Record.Id, _data.Sites[p.Origin].Replacement?.Id);
 
     /// <summary>
     /// The activation's home test: an older Meitou save's platoon always fits; else an unset or own <paramref name="home"/> fits only a town with no
@@ -2484,6 +2485,7 @@ public sealed partial class PopulationSystem
             if (!sm.Cold.FormerUnique && UniqueCharacters.IsUnique(_data.Db.Find(sm.Cold.RecordId))) hasUnique = true;
         }
 
+        foreach (var sm in moved) sm.Cold.Save = null;
         foreach (int idx in chosen)
         {
             var m = saved.Members[idx];

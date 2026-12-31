@@ -2394,8 +2394,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (p.BaseTown is not null) p.BaseTown = town;
             if (p.Saved is not { } saved) continue;
 
-            saved.Source.Record.Strings["basetown"] = town;
-            saved.Source.Record.Bools[Saving.SavedPlatoon.BaseTownKey] = true;
+            saved.RetaggedBaseTown = town;
             saved.ClearLegacyBaseTown();
         }
     }
@@ -2462,6 +2461,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public bool RehomePlatoon(World world, int platoon, int site)
     {
+        if (world.Characters.Phase == TablePhase.Parallel) return false;
         if (world.Platoons.Find(platoon) is not { State: PlatoonState.Unloaded, Campaign: null, Pinned: true } p || p.Origin < 0) return false;
         if ((uint)site >= (uint)_data.Sites.Count || site == p.Origin || _states[site].Status != SiteStatus.Unloaded) return false;
 
@@ -2499,14 +2499,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Drops old-town bed and cage occupancy from a saved platoon's members (both kept cold states and the save records read on first activation).
+    /// Drops old-town bed and cage occupancy from a saved platoon's kept cold states without mutating its immutable loaded save records (unvisited
+    /// members ignore saved held state while <see cref="Saving.SavedPlatoon.Rehomed"/> is set, and save capture clears the cloned records).
     /// </summary>
     static void ReleaseHeldMembers(Saving.SavedPlatoon saved)
     {
         foreach (var m in saved.Members)
         {
             if (m.Cold is { } cold) ClearHeld(cold);
-            Saving.HeldSave.Clear(m.Source.GameState);
         }
     }
 
