@@ -1683,15 +1683,26 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// The template a home is filled again from (<see cref="GoodsTemplate"/>, for the faction owning its stock containers
-    /// <paramref name="boxes"/>); null for a building with no stock container, a human faction's, a bought or ruined one, and one with nothing to
-    /// stock.
+    /// <paramref name="boxes"/>, else <see cref="LostShopTemplate"/>); null for a building with no stock container, a human faction's, a bought or
+    /// ruined one, a shop a trader still keeps, and one with nothing to stock.
     /// </summary>
     SquadTemplate? RefillTemplate(World world, int site, Meitou.Data.World.TownBuilding home, List<StockBox> boxes)
     {
         if (boxes.Count == 0 || boxes[0].Fixture is not { } first || PlayersFaction(world, first.Owner)) return null;
         if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return null;
 
-        return GoodsTemplate(world, site, home, first.Owner);
+        return GoodsTemplate(world, site, home, first.Owner) ?? LostShopTemplate(world, site, home);
+    }
+
+    /// <summary>
+    /// The trader's template of a shop building no squad keeps a shop in any more (its traders are dead or gone, so nothing restocks it); null
+    /// while a squad's shop has its stock there, and for a building that is no shop.
+    /// </summary>
+    SquadTemplate? LostShopTemplate(World world, int site, Meitou.Data.World.TownBuilding home)
+    {
+        if (world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return null;
+
+        return TemplateOf(world.Fixtures.HomeTemplate(_data, site, home)) ?? TemplateOf(world.Fixtures.ResidentsTemplate(home));
     }
 
     /// <summary>
