@@ -81,11 +81,22 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Records the last-seen routable IP address of <paramref name="identity"/> from <paramref name="client"/>.
+    /// Records the last-seen display name and routable IP address of <paramref name="identity"/> from <paramref name="client"/>.
     /// </summary>
     public void NoteConnection(HubClient client, string identity)
     {
-        if (IpOf(client.Connection.Remote) is { } ip) _lastIp[identity] = ip;
+        string? ip = IpOf(client.Connection.Remote);
+        if (ip is not null) _lastIp[identity] = ip;
+        if (settings.Store is null) return;
+
+        try
+        {
+            settings.Store.RememberPlayer(identity, client.PlayerName ?? "", ip, DateTime.UtcNow);
+        }
+        catch (IOException e)
+        {
+            Console.Error.WriteLine($"hub       could not save player history for {JoinProof.Short(identity)}: {e.Message}");
+        }
     }
 
     /// <summary>
@@ -221,7 +232,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         _kickedUntil[playerId] = DateTime.UtcNow + KickFor;
         string reason = string.Create(CultureInfo.InvariantCulture, $"kicked by {actor.Name} for {KickFor.TotalMinutes:0} minutes");
         Disconnect(clients, playerId, reason);
-        Console.WriteLine($"hub       {actor.Name} kicked {NameOf(null, clients, playerId)} ({JoinProof.Short(playerId)})");
+        Console.WriteLine($"hub       {actor.Name} kicked {KnownName(null, clients, playerId)} ({JoinProof.Short(playerId)})");
         return HostResult.Ok;
     }
 
@@ -240,7 +251,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
 
         var now = DateTime.UtcNow;
         DateTime? until = minutes > 0 ? now.AddMinutes(minutes) : null;
-        var ban = new BanRecord(playerId, NameOf(world, clients, playerId), OneLine(reason, MaxReason), actor.Identity, actor.Name, now, until, ip);
+        var ban = new BanRecord(playerId, KnownName(world, clients, playerId), OneLine(reason, MaxReason), actor.Identity, actor.Name, now, until, ip);
         if (!_file.Ban(ban)) return HostResult.NoModerationFile;
 
         settings.Notify?.Invoke(new(now, 0, ban.Name, actor.Name, ban.Reason, minutes));
@@ -337,7 +348,8 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         }
 
         string? ip = clients.Where(c => c.PlayerId == playerId).Select(c => IpOf(c.Connection.Remote)).FirstOrDefault(a => a is not null)
-            ?? (_lastIp.TryGetValue(playerId, out string? seen) ? seen : null);
+            ?? (_lastIp.TryGetValue(playerId, out string? seen) ? seen : null)
+            ?? ParseBanIp(StoredPlayer(playerId).Ip ?? _file.LastKnownIp(playerId));
         if (ip is null || IsProtectedIp(clients, actor, ip)) return null;
 
         return ip;
@@ -374,17 +386,46 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Mutes the identity <paramref name="playerId"/> in the chat.
+    /// Mutes the identity <paramref name="text"/> names (identity, or identity and minutes separated by a line break; 0 for good) in text and
+    /// proximity voice chat.
     /// </summary>
-    HostResult Mute(World world, IReadOnlyList<HubClient> clients, ModerationActor actor, string playerId)
+    HostResult Mute(World world, IReadOnlyList<HubClient> clients, ModerationActor actor, string text)
     {
+        if (!TryParseMute(text, out string playerId, out int minutes)) return HostResult.BadText;
         if (Protects(clients, actor, playerId) is { } refused) return refused;
 
-        var mute = new MuteRecord(playerId, NameOf(world, clients, playerId), actor.Identity, actor.Name, DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        if (minutes > 0 && (DateTime.MaxValue - now).TotalMinutes <= minutes) return HostResult.BadText;
+
+        DateTime? until = minutes > 0 ? now.AddMinutes(minutes) : null;
+        var mute = new MuteRecord(playerId, KnownName(world, clients, playerId), actor.Identity, actor.Name, now, until);
         if (!_file.Mute(mute)) return HostResult.NoModerationFile;
 
-        Console.WriteLine($"hub       {actor.Name} muted {mute.Name} ({JoinProof.Short(playerId)})");
+        string length = until is null ? "for good" : string.Create(CultureInfo.InvariantCulture, $"for {minutes} minutes");
+        Console.WriteLine($"hub       {actor.Name} muted {mute.Name} ({JoinProof.Short(playerId)}) {length}");
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Parses a <see cref="HostRequestKind.Mute"/> payload (<c>identity</c> or <c>identity\nminutes</c>; 0 for good).
+    /// </summary>
+    static bool TryParseMute(string text, out string playerId, out int minutes)
+    {
+        (playerId, minutes) = ("", 0);
+        string[] parts = text.Split('\n');
+        if (parts.Length == 1)
+        {
+            playerId = parts[0];
+            return true;
+        }
+
+        if (parts.Length == 2 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out minutes))
+        {
+            playerId = parts[0];
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -412,7 +453,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         string reason = OneLine(reasonText, MaxReason);
         if (reason.Length == 0) return HostResult.BadText;
 
-        var draft = new WarningRecord(0, playerId, NameOf(world, clients, playerId), reason, actor.Identity, actor.Name, DateTime.UtcNow, null);
+        var draft = new WarningRecord(0, playerId, KnownName(world, clients, playerId), reason, actor.Identity, actor.Name, DateTime.UtcNow, null);
         if (_file.Warn(draft) is not { } warning) return HostResult.NoModerationFile;
 
         settings.Notify?.Invoke(new(warning.At, 0, warning.Name, actor.Name, warning.Reason));
@@ -462,9 +503,38 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     /// </summary>
     internal static string NameOf(World? world, IReadOnlyList<HubClient> clients, string playerId)
     {
-        if (clients.FirstOrDefault(c => c.PlayerId == playerId)?.PlayerName is { } connected) return connected;
+        if (clients.FirstOrDefault(c => c.PlayerId == playerId)?.PlayerName is { Length: > 0 } connected) return connected;
 
         return world?.Players.Seats.FirstOrDefault(s => s.PlayerId == playerId)?.PlayerName ?? "";
+    }
+
+    /// <summary>
+    /// The best known name of <paramref name="playerId"/>, falling back to stored player history and moderation records when offline.
+    /// </summary>
+    string KnownName(World? world, IReadOnlyList<HubClient> clients, string playerId)
+    {
+        string live = NameOf(world, clients, playerId);
+        if (live.Length > 0) return live;
+
+        return StoredPlayer(playerId).Name is { Length: > 0 } stored ? stored : _file.LastKnownName(playerId) ?? "";
+    }
+
+    /// <summary>
+    /// Reads the player's last-seen name and IP from <see cref="HubSettings.Store"/> without letting a read failure block moderation.
+    /// </summary>
+    (string? Name, string? Ip) StoredPlayer(string playerId)
+    {
+        if (settings.Store is null) return (null, null);
+
+        try
+        {
+            return settings.Store.LastSeenPlayer(playerId);
+        }
+        catch (IOException e)
+        {
+            Console.Error.WriteLine($"hub       could not read player history for {JoinProof.Short(playerId)}: {e.Message}");
+            return (null, null);
+        }
     }
 
     /// <summary>

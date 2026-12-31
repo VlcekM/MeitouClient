@@ -8543,6 +8543,12 @@ msgstr "Bannir {1} définitivement ? Ce joueur ne pourra revenir qu'une fois le 
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "Bannir {1} pour {2} ? Ce joueur ne pourra revenir qu'à la fin ou à la levée du bannissement."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "Rendre {1} muet définitivement ? Ce joueur ne pourra plus écrire ni parler jusqu'à ce qu'il soit réactivé."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "Rendre {1} muet pour {2} ? Ce joueur ne pourra plus écrire ni parler jusqu'à la fin ou la levée de la sourdine."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Lever le bannissement de {1} ? Ce joueur pourra revenir aussitôt."
 
@@ -14172,6 +14178,10 @@ msgstr "Expulser {1} pendant 10 minutes ?"
 msgctxt "admin"
 msgid "Ban {1}?"
 msgstr "Bannir {1} ?"
+
+msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "Rendre {1} muet ?"
 
 msgctxt "admin"
 msgid "Warn {1}?"

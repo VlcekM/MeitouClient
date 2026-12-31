@@ -8546,6 +8546,12 @@ msgstr "Забанить {1} навсегда? Игрок не сможет ве
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "Забанить {1} на {2}? Игрок не сможет вернуться, пока бан не закончится или его не снимут."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "Заглушить {1} навсегда? Игрок не сможет писать и говорить, пока мут не снимут."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "Заглушить {1} на {2}? Игрок не сможет писать и говорить, пока мут не закончится или его не снимут."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Снять бан с {1}? Игрок сможет сразу вернуться."
 
@@ -14180,6 +14186,10 @@ msgstr "Выгнать {1} на 10 минут?"
 msgctxt "admin"
 msgid "Ban {1}?"
 msgstr "Забанить {1}?"
+
+msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "Заглушить {1}?"
 
 msgctxt "admin"
 msgid "Warn {1}?"

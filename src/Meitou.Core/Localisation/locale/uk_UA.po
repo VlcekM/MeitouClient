@@ -8521,6 +8521,12 @@ msgstr "Заборонити {1} назавжди? Повернутися мож
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "Заборонити {1} на {2}? Повернутися можна буде лише після закінчення чи зняття заборони."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "Заглушити {1} назавжди? Гравець не зможе писати чи говорити, доки заглушення не знімуть."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "Заглушити {1} на {2}? Гравець не зможе писати чи говорити, доки заглушення не закінчиться або його не знімуть."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Зняти заборону з {1}? Приєднатися можна буде одразу."
 
@@ -14169,6 +14175,10 @@ msgstr "Вигнати {1} на 10 хвилин?"
 msgctxt "admin"
 msgid "Ban {1}?"
 msgstr "Заблокувати {1}?"
+
+msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "Заглушити {1}?"
 
 msgctxt "admin"
 msgid "Warn {1}?"

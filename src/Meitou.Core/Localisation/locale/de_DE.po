@@ -8537,6 +8537,12 @@ msgstr "{1} dauerhaft bannen? Sie können erst wieder beitreten, wenn der Bann a
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "{1} für {2} bannen? Sie können erst wieder beitreten, wenn der Bann endet oder aufgehoben wird."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "{1} dauerhaft stummschalten? Sie können weder schreiben noch sprechen, bis die Stummschaltung aufgehoben wird."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "{1} für {2} stummschalten? Sie können weder schreiben noch sprechen, bis die Stummschaltung endet oder aufgehoben wird."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Den Bann von {1} aufheben? Sie können sofort wieder beitreten."
 
@@ -14173,6 +14179,10 @@ msgstr "{1} für 10 Minuten rauswerfen?"
 msgctxt "admin"
 msgid "Ban {1}?"
 msgstr "{1} bannen?"
+
+msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "{1} stummschalten?"
 
 msgctxt "admin"
 msgid "Warn {1}?"

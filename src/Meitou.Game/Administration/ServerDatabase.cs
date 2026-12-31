@@ -56,15 +56,24 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     static void Initialize(ServerTables tables)
     {
         long version = tables.Number("PRAGMA user_version");
-        if (version == 2) return;
+        if (version == 3) return;
         if (version == 0) Import(tables);
-        else if (version != 1) throw new IOException("Unsupported server.sqlite3 version.");
+        else if (version is not (1 or 2)) throw new IOException("Unsupported server.sqlite3 version.");
+
+        if (version < 2)
+        {
+            tables.Execute("""
+                CREATE TABLE admin_password(salt BLOB NOT NULL, verifier BLOB NOT NULL);
+                CREATE TABLE admin_logins(login TEXT NOT NULL, signing_key TEXT NOT NULL, granted INTEGER NOT NULL, blue INTEGER NOT NULL,
+                    PRIMARY KEY(login, signing_key));
+                """);
+        }
+
+        if (!tables.HasColumn("mutes", "until")) tables.Execute("ALTER TABLE mutes ADD COLUMN until INTEGER;");
 
         tables.Execute("""
-            CREATE TABLE admin_password(salt BLOB NOT NULL, verifier BLOB NOT NULL);
-            CREATE TABLE admin_logins(login TEXT NOT NULL, signing_key TEXT NOT NULL, granted INTEGER NOT NULL, blue INTEGER NOT NULL,
-                PRIMARY KEY(login, signing_key));
-            PRAGMA user_version = 2;
+            CREATE TABLE IF NOT EXISTS players_seen(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, ip TEXT, last_seen INTEGER NOT NULL);
+            PRAGMA user_version = 3;
             """);
     }
 
@@ -177,6 +186,16 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     /// Commit a snapshot on a channel mutation.
     /// </summary>
     public void SaveChannels(ChatChannelsFile.Content channels) => Write(t => t.SaveChannels(channels));
+
+    /// <summary>
+    /// Updates the player's last-seen display name, routable IP address and timestamp.
+    /// </summary>
+    public void RememberPlayer(string playerId, string name, string? ip, DateTime at) => Write(t => t.RememberPlayer(playerId, name, ip, at));
+
+    /// <summary>
+    /// Reads the player's latest known display name and routable IP address.
+    /// </summary>
+    public (string? Name, string? Ip) LastSeenPlayer(string playerId) => Run(t => t.LastSeenPlayer(playerId));
 
     /// <summary>
     /// Convert provider errors to the hub's persistence failure contract.

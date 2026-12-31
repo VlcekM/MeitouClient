@@ -8540,6 +8540,12 @@ msgstr "{1} を無期限でBANしますか？BANが解除されるまで再参�
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "{1} を {2} BANしますか？BANが終わるか解除されるまで再参加できません。"
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "{1} を永久にミュートしますか？解除されるまでチャットも通話もできません。"
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "{1} を {2} ミュートしますか？ミュートが終わるか解除されるまでチャットも通話もできません。"
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "{1} のBANを解除しますか？すぐに再参加できるようになります。"
 
@@ -14164,6 +14170,10 @@ msgstr "{1}を10分間キックしますか？"
 msgctxt "admin"
 msgid "Ban {1}?"
 msgstr "{1}をBANしますか？"
+
+msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "{1}をミュートしますか？"
 
 msgctxt "admin"
 msgid "Warn {1}?"

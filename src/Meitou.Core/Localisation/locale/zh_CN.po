@@ -9358,6 +9358,12 @@ msgstr "永久封禁 {1}？在解除封禁之前对方无法重新加入。"
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "封禁 {1} {2}？在封禁结束或解除之前对方无法重新加入。"
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "永久禁言 {1}？在解除禁言之前对方无法打字或说话。"
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "禁言 {1} {2}？在禁言结束或解除之前对方无法打字或说话。"
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "解除 {1} 的封禁？对方可以立即重新加入。"
 
@@ -14971,6 +14977,10 @@ msgstr "将 {1} 踢出 10 分钟？"
 msgctxt "admin"
 msgid "Ban {1}?"
 msgstr "封禁 {1}？"
+
+msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "禁言 {1}？"
 
 msgctxt "admin"
 msgid "Warn {1}?"

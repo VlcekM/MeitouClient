@@ -33,6 +33,12 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     }
 
     /// <summary>
+    /// Whether <paramref name="table"/> already has a column named <paramref name="column"/>.
+    /// </summary>
+    internal bool HasColumn(string table, string column) =>
+        Rows($"PRAGMA table_info({table})", r => r.GetString(1)).Any(c => string.Equals(c, column, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// Bind values separately from the statement.
     /// </summary>
     internal int Execute(string sql, params object?[] values)
@@ -44,11 +50,13 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     }
 
     /// <summary>
-    /// Close each reader before moving to the next table.
+    /// Closes each reader before moving to the next table.
     /// </summary>
-    List<T> Rows<T>(string sql, Func<SqliteDataReader, T> read)
+    List<T> Rows<T>(string sql, Func<SqliteDataReader, T> read, params object?[] values)
     {
         using var command = Command(sql);
+        for (int i = 0; i < values.Length; i++) command.Parameters.AddWithValue($"$p{i}", values[i] ?? DBNull.Value);
+
         using var reader = command.ExecuteReader();
         var rows = new List<T>();
         while (reader.Read()) rows.Add(read(reader));
@@ -80,7 +88,8 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
         CREATE UNIQUE INDEX open_ticket ON tickets(owner) WHERE reply='';
         CREATE TABLE bans(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL,
             actor_name TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER, ip TEXT);
-        CREATE TABLE mutes(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, actor TEXT NOT NULL, actor_name TEXT NOT NULL, at INTEGER NOT NULL);
+        CREATE TABLE mutes(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, actor TEXT NOT NULL, actor_name TEXT NOT NULL, at INTEGER NOT NULL,
+            until INTEGER);
         CREATE TABLE warnings(id INTEGER PRIMARY KEY, player TEXT NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL,
             actor TEXT NOT NULL, actor_name TEXT NOT NULL, at INTEGER NOT NULL, seen INTEGER);
         CREATE TABLE rules_accepted(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, hash TEXT NOT NULL, at INTEGER NOT NULL);
@@ -189,8 +198,8 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     {
         Bans = Rows("SELECT * FROM bans ORDER BY rowid", r =>
             new BanRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), Time(r, 5), OptionalTime(r, 6), OptionalText(r, 7))),
-        Mutes = Rows("SELECT * FROM mutes", r =>
-            new MuteRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), Time(r, 4))),
+        Mutes = Rows("SELECT player, name, actor, actor_name, at, until FROM mutes", r =>
+            new MuteRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), Time(r, 4), OptionalTime(r, 5))),
         Warnings = Rows("SELECT * FROM warnings ORDER BY id", r =>
             new WarningRecord(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), Time(r, 6), OptionalTime(r, 7))),
         RulesAccepted = Rows("SELECT * FROM rules_accepted", r =>
@@ -206,7 +215,8 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
             b => Execute("INSERT INTO bans VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7)",
                 b.PlayerId, b.Name, b.Reason, b.By, b.ByName, b.At.Ticks, b.Until?.Ticks, b.Ip));
         Sync(before.Mutes, after.Mutes, m => Execute("DELETE FROM mutes WHERE player=$p0", m.PlayerId),
-            m => Execute("INSERT INTO mutes VALUES($p0,$p1,$p2,$p3,$p4)", m.PlayerId, m.Name, m.By, m.ByName, m.At.Ticks));
+            m => Execute("INSERT INTO mutes(player, name, actor, actor_name, at, until) VALUES($p0,$p1,$p2,$p3,$p4,$p5)",
+                m.PlayerId, m.Name, m.By, m.ByName, m.At.Ticks, m.Until?.Ticks));
         Sync(before.Warnings, after.Warnings, w => Execute("DELETE FROM warnings WHERE id=$p0", w.Id),
             w => Execute("INSERT INTO warnings VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7)",
                 w.Id, w.PlayerId, w.Name, w.Reason, w.By, w.ByName, w.At.Ticks, w.SeenAt?.Ticks));
@@ -228,6 +238,48 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
             if (!existing.Contains(record)) insert(record);
         }
     }
+
+    /// <summary>
+    /// Keeps the last non-empty name and last routable IP recorded for <paramref name="playerId"/>.
+    /// </summary>
+    internal void RememberPlayer(string playerId, string name, string? ip, DateTime at) => Execute("""
+        INSERT INTO players_seen VALUES($p0,$p1,$p2,$p3)
+        ON CONFLICT(player) DO UPDATE SET
+            name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE players_seen.name END,
+            ip = coalesce(excluded.ip, players_seen.ip),
+            last_seen = excluded.last_seen
+        """, playerId, name, ip, at.Ticks);
+
+    /// <summary>
+    /// Reads the latest known name and IP for <paramref name="playerId"/> from <c>players_seen</c>, falling back to existing history tables.
+    /// </summary>
+    internal (string? Name, string? Ip) LastSeenPlayer(string playerId)
+    {
+        var seen = Rows("SELECT name, ip FROM players_seen WHERE player=$p0",
+            r => (Name: r.GetString(0), Ip: OptionalText(r, 1)), playerId).FirstOrDefault();
+        string? name = !string.IsNullOrEmpty(seen.Name) ? seen.Name : FallbackPlayerName(playerId);
+        string? ip = !string.IsNullOrEmpty(seen.Ip) ? seen.Ip : FallbackPlayerIp(playerId);
+        return (name, ip);
+    }
+
+    /// <summary>
+    /// Looks up the newest non-empty name recorded across rules acceptances, tickets, warnings, mutes and bans.
+    /// </summary>
+    string? FallbackPlayerName(string playerId) => Rows("""
+        SELECT name FROM (
+            SELECT name, at FROM rules_accepted WHERE player=$p0 AND name<>''
+            UNION ALL SELECT name, at FROM tickets WHERE owner=$p0 AND name<>''
+            UNION ALL SELECT name, at FROM warnings WHERE player=$p0 AND name<>''
+            UNION ALL SELECT name, at FROM mutes WHERE player=$p0 AND name<>''
+            UNION ALL SELECT name, at FROM bans WHERE player=$p0 AND name<>''
+        ) ORDER BY at DESC LIMIT 1
+        """, r => r.GetString(0), playerId).FirstOrDefault();
+
+    /// <summary>
+    /// Looks up the last non-empty IP recorded on an existing ban row for <paramref name="playerId"/>.
+    /// </summary>
+    string? FallbackPlayerIp(string playerId) =>
+        Rows("SELECT ip FROM bans WHERE player=$p0 AND ip IS NOT NULL AND ip<>'' LIMIT 1", r => r.GetString(0), playerId).FirstOrDefault();
 
     #endregion
 
