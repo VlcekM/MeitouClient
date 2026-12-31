@@ -1105,7 +1105,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (d is { Kind: global::Meitou.Settings.SettingKind.Slider, Labels: null })
         {
             slider = slider with { Min = d.Min, Max = d.Max, Logarithmic = d.Logarithmic
-                && d.Min > 0, Reversed = d.Reversed, Text = d.Text, Scale = d.Scale };
+                && d.Min > 0, Reversed = d.Reversed, Text = v => d.Text(v, Loc.TrCatalog), Scale = d.Scale };
         }
 
         // An on / off setting in the catalogue (full screen, VSync; colour grading's Off / On) is a switch, whatever the panel's slider; two
@@ -1661,7 +1661,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// An action's name for its row: its words spaced.
     /// </summary>
-    internal static string ActionLabel(InputAction action) => Regex.Replace(action.ToString(), "(?<=[a-z0-9])(?=[A-Z])|(?<=[a-z])(?=[0-9])", " ");
+    internal static string ActionLabel(InputAction action) => action switch
+    {
+        InputAction.ToggleReplayMode => Loc.Mark("Toggle Replay Mode"),
+        _ => Regex.Replace(action.ToString(), "(?<=[a-z0-9])(?=[A-Z])|(?<=[a-z])(?=[0-9])", " "),
+    };
 
     /// <summary>
     /// An action's name in the notices: a code mod's action's caption (docs/modding.md "Key actions"), else <see cref="ActionLabel"/>.

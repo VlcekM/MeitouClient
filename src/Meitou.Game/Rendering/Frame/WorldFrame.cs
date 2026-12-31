@@ -1222,7 +1222,7 @@ static partial class WorldFrame
         sliders.Add(new Slider(UpscalerSliders[1], 0.33f, 1, () => up.EffectiveScale, v => up.Scale = MathF.Round(v * 100) / 100, "0.00", Text: v =>
         {
             string scale = v.ToString("0.00", CultureInfo.InvariantCulture);
-            return up.Kind == UpscalerKind.Off && v < 1 ? scale + " (no upscaler: plain scaling)" : scale;
+            return up.Kind == UpscalerKind.Off && v < 1 ? scale + Loc.Tr(" (no upscaler: plain scaling)") : scale;
         }));
         sliders.Add(new Slider(UpscalerSliders[2], 0, 1, () => up.Sharpness, v => up.Sharpness = v, "0.00"));
         sliders.Add(DlssPresetSliderFor(up));

@@ -18073,3 +18073,48 @@ msgstr "Заставляет убранное оружие, арбалеты и 
 
 msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
 msgstr "Даёт бойцам с боевыми искусствами 20 или ниже обычную дальность для слабого удара. В оригинале отрицательная дальность заставляет их почти вплотную прижиматься к цели."
+
+msgid "Ancient"
+msgstr "Древняя"
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Town"
+msgstr "Город"
+
+msgid "on"
+msgstr "вкл."
+
+msgid "Technique"
+msgstr "Техника"
+
+msgid "Grid segments"
+msgstr "Сегменты сетки"
+
+msgid "Wave resolution"
+msgstr "Разрешение волн"
+
+msgid "Wave scale multiplier"
+msgstr "Множитель масштаба волн"
+
+msgid "Aspect"
+msgstr "Формат кадра"
+
+msgid " zones"
+msgstr " зон"
+
+msgid "Air"
+msgstr "Воздух"
+
+msgid "Air at dawn and dusk"
+msgstr "Воздух на рассвете и закате"
+
+msgid "Clarity multiplier"
+msgstr "Множитель прозрачности"
+
+msgid "See-through distance"
+msgstr "Дальность видимости"
+
+msgid "Reflection"
+msgstr "Отражения"

@@ -18065,3 +18065,48 @@ msgstr "Fait balancer naturellement les armes rengainées, arbalètes et sacs à
 
 msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
 msgstr "Donne aux combattants ayant 20 ou moins en arts martiaux une portée normale pour leur coup de poing faible. Dans le jeu d'origine, sa portée négative les force presque à toucher leur cible."
+
+msgid "Ancient"
+msgstr "Ancienne"
+
+msgid "Password"
+msgstr "Mot de passe"
+
+msgid "Town"
+msgstr "Ville"
+
+msgid "on"
+msgstr "activé"
+
+msgid "Technique"
+msgstr "Technique"
+
+msgid "Grid segments"
+msgstr "Segments de la grille"
+
+msgid "Wave resolution"
+msgstr "Résolution des vagues"
+
+msgid "Wave scale multiplier"
+msgstr "Multiplicateur de l'échelle des vagues"
+
+msgid "Aspect"
+msgstr "Format"
+
+msgid " zones"
+msgstr " zones"
+
+msgid "Air"
+msgstr "Air"
+
+msgid "Air at dawn and dusk"
+msgstr "Air à l'aube et au crépuscule"
+
+msgid "Clarity multiplier"
+msgstr "Multiplicateur de clarté"
+
+msgid "See-through distance"
+msgstr "Distance de visibilité"
+
+msgid "Reflection"
+msgstr "Reflets"

@@ -71,6 +71,17 @@ public static class Loc
     public static string Tr(string english) => Shown(english, "", Translated(english));
 
     /// <summary>
+    /// Translates <paramref name="english"/> when the game's or Meitou's catalog has an entry for it (passing a matched message through
+    /// <see cref="ShownText"/>), and returns dynamic or pre-formatted values with no catalog entry unchanged without queueing them for machine
+    /// translation (<see cref="Meitou.Translation.ShownTranslation"/>).
+    /// </summary>
+    public static string TrCatalog(string english)
+    {
+        string? hit = Translating ? s_catalog.Find(english) ?? s_meitou.Find(english) : null;
+        return hit is not null ? Shown(english, "", hit) : english;
+    }
+
+    /// <summary>
     /// <paramref name="english"/> itself, marked as a Meitou text: the build checks its translations as it does those of <see cref="Tr(string)"/>
     /// (docs/formats/localisation.md). For a text kept in a table and translated where it is shown.
     /// </summary>

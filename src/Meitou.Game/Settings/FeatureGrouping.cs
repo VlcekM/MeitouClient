@@ -229,6 +229,18 @@ sealed class FeatureGrouping(SettingsMenu menu)
     #region Rows
 
     /// <summary>
+    /// Stripped member and switch labels produced by <see cref="SettingsMenu.Label(string)"/> and <see cref="WithinGroup"/> that do not appear as
+    /// standalone literals elsewhere, marked for MEI0002 across all catalogs.
+    /// </summary>
+    internal static readonly string[] StrippedLabels =
+    [
+        Loc.Mark("Technique"), Loc.Mark("Air"), Loc.Mark("Air at dawn and dusk"),
+        Loc.Mark("Clarity multiplier"), Loc.Mark("See-through distance"), Loc.Mark("Reflection"),
+        Loc.Mark("Grid segments"), Loc.Mark("Wave resolution"), Loc.Mark("Wave scale multiplier"),
+        Loc.Mark("Ground displacement"), Loc.Mark("Rock smoothing"), Loc.Mark("Aspect"),
+    ];
+
+    /// <summary>
     /// A tab's rows as features: each group's header where its first row was, its members under it while it is open; the rest as they were.
     /// </summary>
     internal List<SettingsMenu.Entry> Grouped(List<SettingsMenu.Entry> rows)
