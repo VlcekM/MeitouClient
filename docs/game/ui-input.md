@@ -548,7 +548,8 @@ interior-mask hulls); the hits are sorted nearest first (**Verified**, comparato
 - A turret or lamp mounted on the hit building (its slot 135 handle) met within 12 units behind the hit is taken instead (`FUN_1407f2af0`).
 - Outdoor farms have no collision ([collision](../formats/collision.md)), yet the original selects them. Meitou (engine choice, `BuildingFootprints.Plot`): a building without collision (a player's site of any kind,
   a level farm) is hit just before the supporting surface inside the hull of its parts' render-mesh bounds. For a player site attached to a building,
-  that surface is the plane at its placed height (a rooftop farm, #3131). Other plots follow the terrain. A mod's part
+  that surface is the plane at its placed height (a rooftop farm, #3131). Other plots follow the terrain. One whose model hangs clear over its
+  origin or under it (a ceiling lamp or fan) is hit in those bounds themselves, where it is seen (`WorldPicking.BareT`, #4640). A mod's part
   mesh outside the install's data (a mod folder) is found by file name in the game's resource folders, as the renderer does (**Observed**: without it
   a mod farm had no hull and only a 12-unit disc at its origin was clickable).
 

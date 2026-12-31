@@ -410,7 +410,7 @@ sealed class BuildingSelection(PlayerInterface player)
             ? player.Picking.BuildingRayT(ray, footprint.Place(camp.Position, yaw), footprint.YMin, footprint.YMax, camp.Record, camp.Position,
                 camp.Position.Y, yaw)
             : host.Placement.Plot(camp.Record) is { } plot
-                ? WorldPicking.PlotT(ray, plot.Place(camp.Position, yaw), ground < float.MaxValue ? ground : null)
+                ? WorldPicking.BareT(ray, plot, camp.Position, yaw, ground < float.MaxValue ? ground : null, built: false)
                 : null;
         if (t is not { } hit || hit >= ground || player.Obscured(ray, hit)) return null;
 
@@ -438,7 +438,7 @@ sealed class BuildingSelection(PlayerInterface player)
         }
         else if (host.Placement.Plot(piece.RecordId) is { } plot)
         {
-            rayT = WorldPicking.PlotT(ray, plot.Place(piece.Position, piece.Rotation), terrain, piece.Outside ? null : piece.Position.Y);
+            rayT = WorldPicking.BareT(ray, plot, piece.Position, piece.Rotation, terrain, built: !piece.Outside);
         }
         else
         {

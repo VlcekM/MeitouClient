@@ -56,9 +56,12 @@ public static class StockBuildings
     /// One town building made researchable: the town record and the research that unlocks it. An entry with none of the rest lists the town record
     /// itself at its own price. Any of the rest makes it a copy: priced at <see cref="Materials"/> Building Material and <see cref="Plates"/> Iron
     /// Plates (null: the town record's own Iron Plates count), or at whatever player building <see cref="Like"/> costs, and named
-    /// <see cref="Name"/> where the town record's name says nothing or repeats another's.
+    /// <see cref="Name"/> where the town record's name says nothing or repeats another's. A copy may also repair the town record: placed on the
+    /// floor (<see cref="OnFloor"/>) where the model already hangs at its height over it, and without the collision of its parts
+    /// (<see cref="NoCollision"/>) where the game's collision file is broken.
     /// </summary>
-    sealed record Entry(string Town, string Research, int Materials = Own, int? Plates = null, string? Like = null, Func<string>? Name = null)
+    sealed record Entry(string Town, string Research, int Materials = Own, int? Plates = null, string? Like = null, Func<string>? Name = null,
+        bool OnFloor = false, bool NoCollision = false)
     {
         /// <summary>
         /// Whether the entry is a copy, not the town record itself.
@@ -260,8 +263,8 @@ public static class StockBuildings
         new("42310-Newwworld.mod", IndoorLighting),                                                    // Holy Sinner Torch, as Electrical Torch Post
         new("42309-Newwworld.mod", IndoorLighting),                                                    // Holy Street Torch
         new("44905-rebirth.mod", IndoorLighting),                                                      // Large Torch Post
-        new("48464-Newwworld.mod", IndoorLighting, Like: "5418-lights_otto.mod"),                      // Flourescent Light (own 1), as the Ceiling Lamp
-        new("46979-Newwworld.mod", IndoorLighting, Like: "5418-lights_otto.mod"),                      // Lamp Indoor Gas (own 1)
+        new("48464-Newwworld.mod", IndoorLighting, Like: "5418-lights_otto.mod", OnFloor: true), // Flourescent Light (own 1)
+        new("46979-Newwworld.mod", IndoorLighting, Like: "5418-lights_otto.mod", NoCollision: true),   // Lamp Indoor Gas (own 1)
         new("2076-gamedata.base", AdvancedStoneMining),                                                // Stone Mine VII, 25; VI upgrades to it
         new("47945-Newwworld.mod", BuildingMaterials),                                                 // Quarry Mine A, the Stone Mine's machine, 3
         new("47948-Newwworld.mod", BuildingMaterials),                                                 // Quarry Mine B
@@ -270,7 +273,6 @@ public static class StockBuildings
         new("2940-Walls2.mod", StrongWalls),                                                           // Defensive Wall V, 5; IV upgrades to it
         new("2993-gamedata.base", StrongWalls),                                                        // Defensive Wall Ramp V, 3
         new("2935-Walls2.mod", StrongWalls),                                                           // Defensive Gate V, 10; IV upgrades to it
-        new("40580-Newwworld.mod", DefensiveWalls),                                                    // Outpost Heavy Gate, 10 as Gate II
         new("2039-gamedata.base", MakeshiftWalls),                                                     // Basic Wall, 1; upgrades to the Concrete Wall
         new("2041-gamedata.base", DefensiveWalls),                                                     // Concrete Wall, 2
         new("2045-gamedata.base", DefensiveWalls),                                                     // Concrete Gate, 5
@@ -543,16 +545,43 @@ public static class StockBuildings
     {
         var copy = Clone(town, entry.Id, entry.Name?.Invoke());
         Price(db, town, entry, copy);
+        if (entry.OnFloor) copy.BoolTable["ceiling placement"] = false;
+        if (entry.NoCollision) LeaveOutCollision(db, copy);
         return copy;
     }
 
     /// <summary>
-    /// A record with every field, reference and instance of the building <paramref name="record"/> under the string id <paramref name="id"/>, named
-    /// <paramref name="name"/> (null: as the building, translated as it is).
+    /// Gives <paramref name="copy"/> its own copies of its parts, without their collision files: the gas lamp's is drawn a hundred times its model's
+    /// size (962 across, 3,018 to 5,755 up), so no room ever held the lamp (#4640). Like the game's ceiling fan it is then picked by its
+    /// mesh's bounds (<c>BuildingFootprints.Plot</c>).
+    /// </summary>
+    static void LeaveOutCollision(GameDatabase db, GameRecord copy)
+    {
+        var copies = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var part in copy.GetReferences("parts").Select(p => db.Find(p.TargetStringId)).OfType<GameRecord>())
+        {
+            string id = part.StringId + IdSuffix;
+            if (db.Find(id) is null)
+            {
+                var bare = Clone(part, id, null);
+                bare.FilenameTable["xml collision"] = "";
+                db.AddBuiltIn(bare);
+                db.MarkBuiltIn(id);
+            }
+
+            copies[part.StringId] = id;
+        }
+
+        Retarget(copy, copies);
+    }
+
+    /// <summary>
+    /// A record with every field, reference and instance of <paramref name="record"/> under the string id <paramref name="id"/>, named
+    /// <paramref name="name"/> (null: as the record, translated as it is).
     /// </summary>
     static GameRecord Clone(GameRecord record, string id, string? name)
     {
-        var copy = new GameRecord(id, FcsRecordType.Building, name ?? record.BaseName, record.DefinedBy);
+        var copy = new GameRecord(id, record.Type, name ?? record.BaseName, record.DefinedBy);
         if (name is null && record.Name != record.BaseName) copy.Translate(record.Name);
 
         GameDatabase.CopyFields(record, copy);

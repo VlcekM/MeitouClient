@@ -1106,7 +1106,8 @@ building, 300 on a stool or a partition, 120 on a fence).
   records with no walkable way in (Moor
   houses, Tallhouse, Raised House, Double House, Outpost Prison and the Outpost s- buildings), machines whose data does not do what they look like
   (indoor farms that grow wheat, ore mines with no node, electric lights that draw no power, oil machines with no function), pieces that look usable
-  but have no function, signs, landmarks, pieces of other buildings, and broken records.
+  but have no function, signs, landmarks, pieces of other buildings (the Outpost Heavy Gate among them: its posts stand 230 to 337 above its origin,
+  117 to 222 beside it), and broken records.
 - A record whose own price is in line with the player's buildings of its kind is listed itself, so upgrade chains keep working (Defensive Wall and
   Gate IV to V, Stone Mine VI to VII, Basic Wall to Concrete Wall). One whose price is a placeholder, or whose name is a file name, gets a copy
   instead, id `<town id>.STOCK`, with every field of the record and its instances (snap nodes, use nodes, lights), a new price and, where it
@@ -1125,6 +1126,10 @@ building, 300 on a stool or a partition, 120 on a fence).
   from black at one end to white at the other, and walkway, gate and ramp are mostly black (tiers III and IV have none of it). The original multiplies
   the texture by them ([materials](../formats/runtime-materials.md)), so a row of walls would show a dark end at every joint. Engine choice (#4188):
   `StockBuildings` marks the materials of the walls it lists with the bool `meitou no vertex colours`, and `BuildingMaterial` draws those without them.
+- Two lamps are repaired in their copies (engine choice, #4640). The Lamp Indoor Gas' collision file (`Indoor_Gas-Lamp_COL.xml`) is a hundred times
+  its model's size (962 across, 3,018 to 5,755 up, against 9.6 across, 30 to 58 up), so no room ever held it: its copy has its own copy of the part
+  (`<part id>.STOCK`) without a collision file, as the ceiling fans and carpets have none. The Flourescent Light's model already hangs 38 to 55 over
+  its origin, yet the record has `ceiling placement`, which hung it above the ceiling: its copy stands on the floor's height as the gas lamp does.
 - A building some research already lists, from a data file or a code mod's data phase, is left to that mod: nothing more lists it, nor anything of the
   table that refers to it unless that is a mod's unlock too; its copy is still made, so a save holding one keeps it.
 - Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades leave
