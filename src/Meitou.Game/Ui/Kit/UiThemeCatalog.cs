@@ -42,8 +42,13 @@ public sealed class UiThemeCatalog
     /// <summary>
     /// Cached result of the most recent <see cref="Resolve"/> call so steady-state frames allocate zero <see cref="UiTokens"/> instances.
     /// </summary>
-    (string Id, float Rust, float Plate, Vector4? PaperInk, int Version) _resolvedKey;
+    (string Id, float Rust, float Plate, Vector4? PaperInk, float PaperLuminance, int Version) _resolvedKey;
     UiTokens? _resolvedCache;
+
+    /// <summary>
+    /// The luminance of the worn paper the ink given to <see cref="Resolve"/> was picked for (<see cref="PaperInk"/>); the game's own by default.
+    /// </summary>
+    internal float PaperLuminance { get; set; } = 0.44f;
 
     /// <summary>
     /// All registered themes in display order.
@@ -69,14 +74,14 @@ public sealed class UiThemeCatalog
 
         float rust = Math.Clamp(rustOpacity, 0f, 0.90f);
         float plate = Math.Clamp(plateOpacity, 0.50f, 1.00f);
-        var key = (entry.Id, rust, plate, paperInk, _version);
+        var key = (entry.Id, rust, plate, paperInk, PaperLuminance, _version);
         if (_resolvedCache is not null && _resolvedKey == key) return _resolvedCache;
 
         var tokens = entry.Tokens.Clone();
         tokens.RustOpacity = rust;
         tokens.PlateOpacity = plate;
         if (paperInk is { } ink && entry.Id.Equals(DefaultId, StringComparison.OrdinalIgnoreCase))
-            tokens.Secondary = ink;
+            tokens.SetPaperInk(ink, PaperLuminance);
 
         _resolvedKey = key;
         _resolvedCache = tokens;

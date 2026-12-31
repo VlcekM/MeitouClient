@@ -1079,10 +1079,12 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
-    /// Ensures a parsed RGBA vector remains legible as dark ink on worn parchment.
+    /// Ensures a parsed RGBA vector remains legible as ink on worn parchment: dark on the game's, light on a UI mod's dark one.
     /// </summary>
     static Vector4 ResolveDarkerPaperInk(UiTokens tokens, Vector4 c)
     {
+        if (tokens.DarkPaper) return MeitouPanelHelpers.LiftDarkInk(tokens, c);
+
         float luma = c.X * 0.299f + c.Y * 0.587f + c.Z * 0.114f;
         if (luma > 0.55f) return tokens.Secondary;
         return c;

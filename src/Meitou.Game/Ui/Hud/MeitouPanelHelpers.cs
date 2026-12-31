@@ -77,6 +77,8 @@ internal static class MeitouPanelHelpers
             return tokens.Secondary;
 
         var parsed = MyGuiColours.Parse(colour, tokens.Secondary);
+        if (tokens.DarkPaper) return LiftDarkInk(tokens, parsed);
+
         float luma = parsed.X * 0.299f + parsed.Y * 0.587f + parsed.Z * 0.114f;
         return luma > 0.42f ? new Vector4(parsed.X * 0.46f, parsed.Y * 0.44f, parsed.Z * 0.36f, 1f) : parsed;
     }
