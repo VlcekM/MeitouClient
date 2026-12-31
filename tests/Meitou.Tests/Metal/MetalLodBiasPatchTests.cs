@@ -182,6 +182,8 @@ public class MetalLodBiasPatchTests
                 ExpectBias: false, ExpectGrad: true),
             ("impostors", ImpostorShaders.FragmentNative(highMeitou),
                 ExpectBias: false, ExpectGrad: true),
+            ("impostor bake", ImpostorShaders.BakeFragmentNative(),
+                ExpectBias: true, ExpectGrad: false),
         };
 
         foreach (var (name, glsl, expectBias, expectGrad) in cases)
