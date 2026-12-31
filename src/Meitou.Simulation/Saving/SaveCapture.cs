@@ -197,7 +197,7 @@ public static partial class SaveCapture
             WriteCamera(game, world, data, clock, options);
             var factionsPopulation = world.Systems.OfType<PopulationSystem>().FirstOrDefault();
             WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
-            var (outposts, buildings, campItems) = WriteBuildings(builder, world, data, options);
+            var (outposts, buildings, campItems, nestCages) = WriteBuildings(builder, world, data, options);
             pass.TownHands = TownHands(game, data, outposts);
             pass.TownOutposts = t => ClanOutpostKeys.InstanceOf(world, data, t);
             var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
@@ -214,7 +214,7 @@ public static partial class SaveCapture
 
             // The wild: the nests made so far in the town list the original's way, and the wild squads in the world as new platoons of their nest
             // or sector.
-            WriteWild(builder, world, data, options, clock, buildings, races, campItems);
+            WriteWild(builder, world, data, options, clock, buildings, races, campItems, nestCages);
             WriteNestTowns(factionsPopulation);
 
             options.HandlesWritten?.Invoke(pass.Handles);
@@ -318,7 +318,8 @@ public static partial class SaveCapture
     /// outposts' handles, the building states and the items a camp laid.
     /// </summary>
     static (IReadOnlyDictionary<int, Hand> Outposts, Dictionary<string, FcsRecord> Buildings,
-        List<(SaveItem Item, int Camp)> CampItems) WriteBuildings(SaveBuilder builder, World world, PopulationData data, SaveCaptureOptions options)
+        List<(SaveItem Item, int Camp)> CampItems, List<(FcsRecord State, int Nest)> NestCages) WriteBuildings(SaveBuilder builder, World world,
+        PopulationData data, SaveCaptureOptions options)
     {
         var game = builder.Game;
 
@@ -343,6 +344,7 @@ public static partial class SaveCapture
 
         // Before the machines and furniture inventories, which write into the entries it makes.
         world.Interiors.Write(game, world, data, buildings, options.Seed);
+        var nestCages = world.Interiors.WriteNestCages(game, world, data, buildings, options.Seed);
         TownMachineSave.Write(game, world);
         FurnitureInventorySave.Write(game, world, data.Db, buildings);
         RuinSave.Write(game, world, data, buildings);
@@ -350,7 +352,7 @@ public static partial class SaveCapture
             RockMachineSave.Write(game.Camera.Record, world, production);
         world.Systems.OfType<Combat.CombatSystem>().FirstOrDefault()?.WriteTurretShots(world, buildings);
         var campItems = GroundItemSave.Write(game, world, data.Items, options.GroundPoses);
-        return (outposts, buildings, campItems);
+        return (outposts, buildings, campItems, nestCages);
     }
 
     /// <summary>
@@ -399,12 +401,15 @@ public static partial class SaveCapture
     /// The wild squads and the nests of the population, as new platoons and town states.
     /// </summary>
     static void WriteWild(SaveBuilder builder, World world, PopulationData data, SaveCaptureOptions options, SaveClock clock,
-        IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, List<(SaveItem Item, int Camp)> campItems)
+        IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, List<(SaveItem Item, int Camp)> campItems,
+        List<(FcsRecord State, int Nest)> nestCages)
     {
         if (world.Systems.OfType<PopulationSystem>().FirstOrDefault() is not { } population) return;
 
         var nests = WriteNests(builder, world, data, population, options.Seed);
         GroundItemSave.WritePersist(builder.Game, data, campItems, nests);
+        foreach (var (state, nest) in nestCages) nests.GetValueOrDefault(nest, Hand.Null).Write(state, "town");
+
         WriteWildNpcs(builder, world, data, population, nests, options, clock, buildings, races);
     }
 

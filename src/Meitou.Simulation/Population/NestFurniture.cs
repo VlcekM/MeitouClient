@@ -35,6 +35,12 @@ public sealed record NestPiece(string Id, string Record, Vector3 Position, Quate
 }
 
 /// <summary>
+/// A nest's cage as a save keeps it (<see cref="Locks.FixtureRegistry.HeldNestCages"/>): its wild site, the piece, the owner faction (-1: none) and
+/// its lock.
+/// </summary>
+internal sealed record NestCage(int Site, NestPiece Piece, int Owner, Locks.LockState Lock);
+
+/// <summary>
 /// The building surface the original's placement ray meets first over a resident nest's piece, and whether it is the nest's home.
 /// </summary>
 public readonly record struct PlacementHit(GroundHit Hit, bool OnHome)

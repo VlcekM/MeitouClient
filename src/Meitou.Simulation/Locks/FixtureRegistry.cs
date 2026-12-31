@@ -95,9 +95,10 @@ public sealed partial class FixtureRegistry
     readonly HashSet<string> _initialApplied = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The locks of the saved cages (<see cref="NestPiece.FromSave"/>) whose nest is out of the world, as they were left.
+    /// The cages of the nests out of the world that the original would have in its zone files: the ones that held somebody, and the loaded save's own
+    /// (<see cref="NestPiece.FromSave"/>), as they were left.
     /// </summary>
-    readonly Dictionary<string, LockState> _leftCages = new(StringComparer.Ordinal);
+    readonly List<NestCage> _leftCages = [];
 
     /// <summary>
     /// The Open to public flag of the player's town buildings (the original's Building+0xc8, saved as <c>is public day</c>): set by the panel or
@@ -1614,24 +1615,50 @@ public sealed partial class FixtureRegistry
             f.OnHome = piece.OnHome;
         }
 
-        if (piece.FromSave) RestoreCage(piece.Id, list);
+        if (wild >= 0) RestoreCage(piece, list);
         IndexBuilding(piece.Id, list);
     }
 
     /// <summary>
-    /// A saved cage takes its lock from the loaded save the first time its nest stands, and after that as it was when the nest last left the world.
+    /// A nest's cage takes its lock as it was when the nest last left the world, found by its place (its number can be another's since,
+    /// <see cref="BindByPlace"/>). A saved one takes it from the loaded save the first time its nest stands.
     /// </summary>
-    void RestoreCage(string cage, List<Fixture> list)
+    void RestoreCage(NestPiece cage, List<Fixture> list)
     {
-        if (_leftCages.Remove(cage, out var left))
+        int i = _leftCages.FindIndex(l => l.Piece.Record == cage.Record && Vector3.DistanceSquared(l.Piece.Position, cage.Position) < 1);
+        if (i >= 0)
         {
-            foreach (var f in list) f.Lock?.Take(left);
+            foreach (var f in list) f.Lock?.Take(_leftCages[i].Lock);
+            _leftCages.RemoveAt(i);
         }
-        else if (Saved?.GetValueOrDefault(cage) is { } state)
+        else if (cage.FromSave && Saved?.GetValueOrDefault(cage.Id) is { } state)
         {
-            Restore(StateKeys.Of(state), cage, list, level: false);
+            Restore(StateKeys.Of(state), cage.Id, list, level: false);
         }
     }
+
+    /// <summary>
+    /// The scattered cages of the wild nests that hold somebody, or did when their nest left the world: what the original writes into the zone file
+    /// (<c>FUN_140550120</c>, docs/formats/save.md "Zone files"). The loaded save's own have their entry already.
+    /// </summary>
+    internal IEnumerable<NestCage> HeldNestCages(World world)
+    {
+        foreach (var (site, _) in world.NestBuildings.Standing)
+        {
+            foreach (var piece in world.NestBuildings.Of(site))
+            {
+                if (!piece.FromSave && CageOf(piece) is { Occupant.IsNone: false } f) yield return new NestCage(site, piece, f.Owner, f.Lock!);
+            }
+        }
+
+        foreach (var left in _leftCages)
+            if (!left.Piece.FromSave) yield return left;
+    }
+
+    /// <summary>
+    /// The cage a nest's piece is, with its lock; null for any other piece.
+    /// </summary>
+    Fixture? CageOf(NestPiece piece) => Find(piece.Id) is { Kind: FixtureKind.Cage, Lock: not null } f ? f : null;
 
     /// <summary>
     /// The bed of a building standing on its own (placed by the player or by a camp) on <paramref name="floor"/>: lain in at its position marker,
@@ -1685,8 +1712,12 @@ public sealed partial class FixtureRegistry
             {
                 LetGoSuspended(world, f);
                 if (!f.Occupant.IsNone) Release(world, f.Occupant);
-                if (piece.FromSave && f.Lock is { } left) _leftCages[piece.Id] = left;
             }
+
+            // One still taken here held somebody who left the world before it.
+            if (CageOf(piece) is { Wild: >= 0 } cage && (piece.FromSave || !cage.Occupant.IsNone))
+                _leftCages.Add(new NestCage(cage.Wild, piece, cage.Owner, cage.Lock!));
+
             Unregister(world, piece.Id);
         }
     }
@@ -2428,7 +2459,7 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The free cage of the nest that <paramref name="what"/> names a piece of, standing at <paramref name="at"/> (<see cref="SavedSpotReach"/>, on
-    /// the ground plane), or null.
+    /// the ground plane), or null. A nest's cage may stand there under a zone key now (<see cref="NestPiece.FromSave"/>).
     /// </summary>
     Fixture? CampCageAt(CharacterTable table, string what, Vector3 at)
     {
@@ -2437,7 +2468,7 @@ public sealed partial class FixtureRegistry
         foreach (var f in Cages)
         {
             bool near = Vector2.DistanceSquared(new Vector2(f.Position.X, f.Position.Z), spot) <= SavedSpotReach * SavedSpotReach;
-            if (near && NestBuildings.Prefix(f.Id) == prefix && IsFree(table, f)) return f;
+            if (near && (f.Nest || NestBuildings.Prefix(f.Id) == prefix) && IsFree(table, f)) return f;
         }
 
         return null;
@@ -4359,7 +4390,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Writes the lock of a cage or container that is a building of its own (the keys of <see cref="ReadLock"/> without a suffix).
     /// </summary>
-    static void WriteLock(FcsRecord state, LockState l)
+    internal static void WriteLock(FcsRecord state, LockState l)
     {
         state.Ints["lock lvl"] = l.Level;
         state.Bools["locked"] = l.EffectivelyLocked;
@@ -4447,8 +4478,8 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal void WriteLeftCages(IReadOnlyDictionary<string, FcsRecord> states)
     {
-        foreach (var (cage, left) in _leftCages)
-            if (states.TryGetValue(cage, out var state)) WriteLock(state, left);
+        foreach (var left in _leftCages)
+            if (left.Piece.FromSave && states.TryGetValue(left.Piece.Id, out var state)) WriteLock(state, left.Lock);
     }
 
     /// <summary>

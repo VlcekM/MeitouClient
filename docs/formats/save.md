@@ -1032,10 +1032,17 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   and `lock lvl` 27. The prisoner's `in what` resolves to that entry. Three live loads showed Locked (lvl: 27).
   **Observed** after Escape in the same scene. A new original save had no building entry for that pole. The character loaded free.
   Left until the nest unloaded and visited again (4 returns), none of its poles was locked.
+- **Which scattered pieces a zone file holds** (**Verified** by code): a building whose `town` is a nest, or that `FUN_140930120` scattered (Building `+0x241`), is written
+  only when it is a cage (function 8) with a user (`FUN_140550120`, asked by `FUN_14036c9e0`), whoever it is. A load gives the pole its saved `locked` and `lock lvl` and puts
+  the prisoner back (`FUN_140627b30`, or each frame until the pole stands, `FUN_140797ec0`) without locking it. **Observed**, 1.0.65: a player's character that got onto a
+  scattered pole and a Dust Bandit put on one, each saved and loaded: held, locked, same level. Keys: `flags` 4, `is inside building` false, Y 0 with the ground's height as `world Y pos`.
+  Meitou writes the same entry for the cages of wild nests only, not of towns (`InteriorSave.WriteNestCages`), also while the nest is out of the world, and the
+  prisoner's `in what` names it.
   Meitou restores saved cages at terrain height when that nest loads at its saved centre, retaining their zone keys and lock states.
   Each takes the place of the closest generated cage of the same record (**engine choice**, `NestFurniture.RestoreCage`). If there
   are too few, the remaining saved cages still stand. An imported pole retained in a Meitou save after escape loads empty and unlocked.
-  A saved cage keeps its lock as it was left when its nest leaves the world, on return and in a save made meanwhile (`FixtureRegistry.RestoreCage`).
+  A cage that holds somebody, or that came from the save, keeps its lock as it was left when its nest leaves the world, on return and in a save made
+  meanwhile (`FixtureRegistry.RestoreCage`).
   Another base-game save had no such handles in 133 files. Nest debris are `1-itemlist` ITEMs whose `persist` handle is the nest (222 in that save).
   Meitou regenerates the remaining nest buildings and debris meshes each load ([nest furniture](../game/factions-squads-towns.md)), writing neither; a nest's
   real items are loose items of the zone's list (`GroundItem.Camp`, kept past the dropped-item limit), written with the nest's `persist` handle (type 85; a
