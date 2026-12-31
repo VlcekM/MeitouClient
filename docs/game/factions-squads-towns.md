@@ -888,7 +888,7 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   (`FUN_1409278a0`), which queues its TOWN record at its position, owner none; the queue (`FUN_140928410`, "delayedSpawningChecks") runs `TownBase` slot 113
   (`FUN_140938440`) once the zone is loaded. That seeds `srand` from the nest's X/Z and places: `debris` (ITEM / NEST_ITEM, `FUN_140937510`, within
   `size radius`); `debris building` round `num centrepoints` centres (none when 0); `loot spawn` ITEM lists. Nest buildings come back from the seed each load
-  except for [saved cages](../formats/save.md#zone-files) such as an occupied Prisoner Pole (**Observed**).
+  except for [saved cages](../formats/save.md#zone-files) such as an occupied Prisoner Pole, a town's too (**Observed**).
   The fog nests' Prisoner Poles come from here (`Fog Deathyard`
   6, `ruin- fogman resident` 4, `Cannibals` 5; `Nest of Beak Things` has `Beak Thing Egg` debris). Towns with `spawn in town centre` (`Cannibal Village`,
   `Deadhive Overrun` and overrides) queue the same at their own position from `Town::setup` (`FUN_1409353c0` → `FUN_140929340`), run on load (`FUN_14092f260`).

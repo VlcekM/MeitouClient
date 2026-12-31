@@ -98,7 +98,12 @@ public sealed partial class FixtureRegistry
     /// The cages of the nests out of the world that the original would have in its zone files: the ones that held somebody, and the loaded save's own
     /// (<see cref="NestPiece.FromSave"/>), as they were left.
     /// </summary>
-    readonly List<NestCage> _leftCages = [];
+    readonly List<CampCage> _leftCages = [];
+
+    /// <summary>
+    /// The entries behind <see cref="DroppedCages"/>.
+    /// </summary>
+    readonly HashSet<Saving.SavedPiece> _droppedCages = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The Open to public flag of the player's town buildings (the original's Building+0xc8, saved as <c>is public day</c>): set by the panel or
@@ -1565,14 +1570,114 @@ public sealed partial class FixtureRegistry
 
         foreach (var piece in SavedPieces.OfNest(nest))
         {
-            var item = piece.Instance;
-            if (data.Db.Find(item.Target) is not { } record || Lockable(data.Db, record) != FixtureKind.Cage) continue;
-
-            string id = BuildingKey.Of(piece.Zone.Coordinate, item.Id);
-            var at = item.Position;
-            at.Y = world.Walkability.TerrainHeight(at.X, at.Z);
-            NestFurniture.RestoreCage(layout, new NestPiece(id, item.Target, at, item.Rotation) { FromSave = true });
+            var at = piece.Instance.Position;
+            if (SavedCage(data, piece, world.Walkability.TerrainHeight(at.X, at.Z)) is { } cage) NestFurniture.RestoreCage(layout, cage);
         }
+    }
+
+    /// <summary>
+    /// The same for the occupied poles a town scattered. One standing on a home names the home and is a piece on it; the others name the town. Their
+    /// height is the state's own: the ground there can be a building's.
+    /// </summary>
+    internal void AddSavedTownCages(World world, PopulationData data, NestLayout layout, TownSite site)
+    {
+        foreach (var (piece, home) in SavedTownPieces(world, site))
+        {
+            var (at, state) = (piece.Instance.Position, piece.State!);
+            float height = state.Floats.TryGetValue("world Y pos", out float saved) ? saved : world.Walkability.TerrainHeight(at.X, at.Z);
+            if (SavedCage(data, piece, height) is not { } cage) continue;
+
+            bool outside = (state.Ints.GetValueOrDefault("flags") & 1) != 0;
+            NestFurniture.RestoreCage(layout, home is null ? cage : cage with { Home = home, OnHome = true, Outside = outside });
+        }
+    }
+
+    /// <summary>
+    /// The saved cages a replaced town scattered go with its old version, as the rest of its saved state (<see cref="TownReplaced"/>).
+    /// </summary>
+    internal void DropSavedTownCages(World world, TownSite site)
+    {
+        foreach (var (piece, _) in SavedTownPieces(world, site)) _droppedCages.Add(piece);
+    }
+
+    /// <summary>
+    /// The saved entries of the cages that went with a replaced town: a save made since leaves them out. One still standing with its prisoner stays,
+    /// the old version's until the town is made again.
+    /// </summary>
+    internal IEnumerable<Saving.SavedPiece> DroppedCages => _droppedCages.Where(p => Find(KeyOf(p)) is not { Occupant.IsNone: false });
+
+    /// <summary>
+    /// Whether <paramref name="cage"/> is the key of a cage that went with a replaced town.
+    /// </summary>
+    bool IsDropped(string cage) => _droppedCages.Any(p => KeyOf(p) == cage);
+
+    /// <summary>
+    /// The zone key of a saved entry, which its piece and its fixture have as their id.
+    /// </summary>
+    static string KeyOf(Saving.SavedPiece piece) => BuildingKey.Of(piece.Zone.Coordinate, piece.Instance.Id);
+
+    /// <summary>
+    /// The buildings the loaded save has from the scatter of town <paramref name="site"/>, each with the key of the home it stands on (null: on the
+    /// ground), without the dropped ones.
+    /// </summary>
+    List<(Saving.SavedPiece Piece, string? Home)> SavedTownPieces(World world, TownSite site)
+    {
+        var found = new List<(Saving.SavedPiece Piece, string? Home)>();
+        if (SavedPieces is not { OfTowns.Count: > 0 } pieces || world.Saved is not { } saved) return found;
+
+        foreach (var piece in pieces.OfTowns)
+        {
+            if (_droppedCages.Contains(piece)) continue;
+
+            if (piece.State!.Bools.GetValueOrDefault("is inside building"))
+            {
+                if (SavedHome(site, Data.Save.Hand.Read(piece.State, "isInsideBuilding")) is { } home) found.Add((piece, home));
+            }
+            else if (saved.TownSites.TryGetValue(TownOf(piece), out int town) && town == site.Index)
+            {
+                found.Add((piece, null));
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The container and serial of the town handle in a saved building's state.
+    /// </summary>
+    static (int C, int CS) TownOf(Saving.SavedPiece piece)
+    {
+        var town = Data.Save.Hand.Read(piece.State!, "town");
+        return (town.C, town.Cs);
+    }
+
+    /// <summary>
+    /// The key of the building of <paramref name="site"/> the loaded save gave the handle <paramref name="hand"/>; null when it is none of them.
+    /// </summary>
+    string? SavedHome(TownSite site, Data.Save.Hand hand)
+    {
+        if (hand.IsNull) return null;
+
+        foreach (var b in site.Buildings)
+        {
+            if (Saved?.GetValueOrDefault(b.Key) is not { } state) continue;
+
+            var own = Data.Save.Hand.Read(state, "handle");
+            if (own.C == hand.C && own.I == hand.I) return b.Key;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A saved entry as a camp's piece at <paramref name="height"/>, under its zone key; null when it is no cage.
+    /// </summary>
+    NestPiece? SavedCage(PopulationData data, Saving.SavedPiece piece, float height)
+    {
+        var item = piece.Instance;
+        if (data.Db.Find(item.Target) is not { } record || Lockable(data.Db, record) != FixtureKind.Cage) return null;
+
+        return new NestPiece(KeyOf(piece), item.Target, item.Position with { Y = height }, item.Rotation) { FromSave = true };
     }
 
     /// <summary>
@@ -1616,7 +1721,7 @@ public sealed partial class FixtureRegistry
             f.OnHome = piece.OnHome;
         }
 
-        if (wild >= 0) RestoreCage(wild, piece, list);
+        if (wild >= 0 || piece.FromSave) RestoreCage(wild, piece, list);
         IndexBuilding(piece.Id, list);
     }
 
@@ -1626,7 +1731,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void RestoreCage(int wild, NestPiece cage, List<Fixture> list)
     {
-        int i = _leftCages.FindIndex(l => l.Site == wild && l.Piece.Record == cage.Record && Vector3.DistanceSquared(l.Piece.Position, cage.Position) < 1);
+        int i = _leftCages.FindIndex(l => l.Camp == wild && l.Piece.Record == cage.Record && Vector3.DistanceSquared(l.Piece.Position, cage.Position) < 1);
         if (i >= 0)
         {
             foreach (var f in list) f.Lock?.Take(_leftCages[i].Lock);
@@ -1639,16 +1744,16 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The scattered cages of the wild nests that hold somebody, or did when their nest left the world: what the original writes into the zone file
-    /// (<c>FUN_140550120</c>, docs/formats/save.md "Zone files"). The loaded save's own have their entry already.
+    /// The scattered cages of the wild nests and the towns that hold somebody, or did when their nest left the world: what the original writes into
+    /// the zone file (<c>FUN_140550120</c>, docs/formats/save.md "Zone files"). The loaded save's own have their entry already.
     /// </summary>
-    internal IEnumerable<NestCage> HeldNestCages(World world)
+    internal IEnumerable<CampCage> HeldCampCages(World world)
     {
-        foreach (var (site, _) in world.NestBuildings.Standing)
+        foreach (int camp in world.NestBuildings.Camps)
         {
-            foreach (var piece in world.NestBuildings.Of(site))
+            foreach (var piece in world.NestBuildings.Of(camp))
             {
-                if (!piece.FromSave && CageOf(piece) is { Occupant.IsNone: false } f) yield return new NestCage(site, piece, f.Owner, f.Lock!);
+                if (!piece.FromSave && CageOf(piece) is { Occupant.IsNone: false } f) yield return new CampCage(camp, piece, f.Owner, f.Lock!);
             }
         }
 
@@ -1717,7 +1822,7 @@ public sealed partial class FixtureRegistry
 
             // One still taken here held somebody who left the world before it.
             if (CageOf(piece) is { Wild: >= 0 } cage && (piece.FromSave || !cage.Occupant.IsNone))
-                _leftCages.Add(new NestCage(cage.Wild, piece, cage.Owner, cage.Lock!));
+                _leftCages.Add(new CampCage(cage.Wild, piece, cage.Owner, cage.Lock!));
 
             Unregister(world, piece.Id);
         }
@@ -2308,7 +2413,9 @@ public sealed partial class FixtureRegistry
                 // Its nest stands and has no cage or bed for it: it goes free (engine choice). Held by nothing it stood at the old spot for good,
                 // where nobody could reach it, and the cage there counted as empty and took another (#3970). The same when a server's nest moved
                 // while it was out of the world: no cage is left where it stands (#4554).
-                if (nest && wholeCamp || f is null && c.InSomething == HeldState.Imprisoned && population?.CampGone(world, what) == true)
+                // The same for a saved pole that went with the old version of its town (DropSavedTownCages).
+                bool gone = f is null && c.InSomething == HeldState.Imprisoned && (population?.CampGone(world, what) == true || IsDropped(what));
+                if (nest && wholeCamp || gone)
                     ReleaseHeld(world, id);
                 continue;
             }
@@ -2367,7 +2474,7 @@ public sealed partial class FixtureRegistry
 
             var id = table.IdOf(s);
             if (_byId.TryGetValue(what, out var own) && Holds(table, own, id)) continue;
-            if (CampCageAt(table, what, table.Next[s].Position) is { } cage) TakeLoaded(table, cage, id, c);
+            if (CampCageAt(world, what, table.Next[s].Position) is { } cage) TakeLoaded(table, cage, id, c);
         }
     }
 
@@ -2460,16 +2567,19 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The free cage of the nest that <paramref name="what"/> names a piece of, standing at <paramref name="at"/> (<see cref="SavedSpotReach"/>, on
-    /// the ground plane), or null. A nest's cage may stand there under a zone key now (<see cref="NestPiece.FromSave"/>).
+    /// the ground plane), or null. A cage may stand there under a zone key now (<see cref="NestPiece.FromSave"/>).
     /// </summary>
-    Fixture? CampCageAt(CharacterTable table, string what, Vector3 at)
+    Fixture? CampCageAt(World world, string what, Vector3 at)
     {
+        var table = world.Characters;
         string prefix = NestBuildings.Prefix(what);
         var spot = new Vector2(at.X, at.Z);
         foreach (var f in Cages)
         {
             bool near = Vector2.DistanceSquared(new Vector2(f.Position.X, f.Position.Z), spot) <= SavedSpotReach * SavedSpotReach;
-            if (near && (f.Nest || NestBuildings.Prefix(f.Id) == prefix) && IsFree(table, f)) return f;
+            if (!near || !IsFree(table, f)) continue;
+
+            if (f.Nest || NestBuildings.Prefix(f.Id) == prefix || world.NestBuildings.Find(f.Id) is { Piece.FromSave: true }) return f;
         }
 
         return null;

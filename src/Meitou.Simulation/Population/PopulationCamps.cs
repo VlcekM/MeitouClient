@@ -59,6 +59,7 @@ public sealed partial class PopulationSystem
         if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) Stale(layout.Drops);
 
         var furniture = ResidentNests(world, site, layout);
+        world.Fixtures.AddSavedTownCages(world, _data, layout, site);
         if (!layout.IsEmpty) StandCamp(world, camp, layout, owner, at, town.Id, site.Index, fresh: true, furniture);
     }
 
