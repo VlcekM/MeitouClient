@@ -112,6 +112,12 @@ public sealed class MetalFxUpscaler : IUpscaler
     }
 
     /// <summary>
+    /// Whether the upscale ratio exceeds the 2.6× ceiling (below 0.40 render scale, where 0.33 / 3× crashed before the first frame on M1 Pro).
+    /// </summary>
+    internal static bool ExceedsScaleRatio(int width, int height, int displayWidth, int displayHeight) =>
+        displayWidth * 10L > width * 26L || displayHeight * 10L > height * 26L;
+
+    /// <summary>
     /// Makes the scaler for the sizes when it has none or another size (the old one deleted after the frame ring); false when the scale is below 0.40
     /// or MetalFX fails.
     /// </summary>
@@ -121,7 +127,7 @@ public sealed class MetalFxUpscaler : IUpscaler
 
         // 0.40 (2.5x) is the lowest stable tier on this device; 0.33 (3x) crashed before the first frame.
         // The GameHost clamps saved/CLI MetalFX scales, so this is a last-resort guard for a hand-edited config.
-        if (displayWidth * 10L > width * 26L || displayHeight * 10L > height * 26L)
+        if (ExceedsScaleRatio(width, height, displayWidth, displayHeight))
         {
             if (_rejectedSize != requested)
             {

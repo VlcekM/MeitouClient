@@ -2988,7 +2988,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _ctx.BeginOffscreenFrame(width, height);
         try
         {
-            DrawSharedFrame(new Vector2D<int>(width, height), _clock.Elapsed.TotalSeconds, titleLook: false, hour);
+            DrawSharedFrame(new Vector2D<int>(width, height), _clock.Elapsed.TotalSeconds, titleLook, hour);
         }
         finally
         {

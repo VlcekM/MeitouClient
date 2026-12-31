@@ -414,6 +414,17 @@ sealed class PostComposite : IDisposable
     public void HoldExposure(int frames) => _exposureHoldFrames = Math.Max(frames, 0);
 
     /// <summary>
+    /// Consumes one frame of <see cref="_exposureHoldFrames"/>; returns true while exposure remains pinned.
+    /// </summary>
+    internal bool ConsumeExposureHold()
+    {
+        if (_exposureHoldFrames <= 0) return false;
+
+        _exposureHoldFrames--;
+        return true;
+    }
+
+    /// <summary>
     /// Draws the scene through exposure and the tone map, then FXAA and the heat haze, into <paramref name="target"/>. <paramref name="shade"/>:
     /// Adaptive exposure's scale and floor (<see cref="IWorldPostChain.ShadeExposure"/>).
     /// </summary>
@@ -425,9 +436,7 @@ sealed class PostComposite : IDisposable
         var view = new PostPassView(inputs.HaveScene ? depth : null, null, inputs.Eye, inputs.View, inputs.FieldOfView, inputs.Aspect,
             inputs.Near, inputs.Far, inputs.HaveScene, Hdr: false);
         scene = RunScenePasses(cmd, scene, o, view);
-        bool holdExposure = _exposureHoldFrames > 0;
-        if (holdExposure) _exposureHoldFrames--;
-        if (!holdExposure || !_adaptedValid || _adaptB is null)
+        if (!ConsumeExposureHold() || !_adaptedValid || _adaptB is null)
         {
             RunLuminance(cmd, scene);
             RunAdaptation(cmd, band, shade, PostProcess.Rate(o));

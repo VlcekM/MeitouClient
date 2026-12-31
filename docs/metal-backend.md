@@ -595,7 +595,7 @@ and `screens.cfg` `multiplier` tiled screenshots (`SaveTiles`, with `GameScreens
 `PostComposite.HoldExposure`) run offscreen on Metal (**Verified** on Apple M1 Pro under `MTL_DEBUG_LAYER=1`).
 World particles, water and wet surfaces use the interpolated game clock and stop during pause, including in photo mode.
 The title scene uses real time.
-Still missing: the pointer sprite, the free camera and the cinema camera.
+Still missing: the cinema camera.
 
 **Current Metal mode (2026-10-22).** Terrain textures, water, foliage, terrain shadows and cloud shadows are on.
 Turn any of them off for diagnosis with `MEITOU_METAL_FOLIAGE=0`, `_WATER=0`, `_SHADOWS=0`, `_CLOUD_SHADOWS=0` or
