@@ -1994,7 +1994,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             seen = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth) > 0;
 
             // can-see ends with the sight ray for a pair with one side the player's, a sneaking target or one on screen (FUN_140857b10)
-            if (seen && SightRay.AppliesToPair(s.World, s.Side, s.WithSide, slot, c, other.Position))
+            if (seen && SightRay.AppliesToPair(s.World, s.Cold!, s.Side, s.WithSide, slot, c, other.Position))
                 seen = SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position);
         }
 
