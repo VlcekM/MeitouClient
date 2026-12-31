@@ -124,10 +124,10 @@ sealed class PostComposite : IDisposable
     /// </summary>
     readonly SceneLayersPass _sceneLayersP;
     /// <summary>
-    /// The merged scene layers pass with GTAO (<see cref="PostProcessShaders.SceneLayersGtao"/>), made on first use when GTAO runs without traced
-    /// sun kept out of the occlusion.
+    /// The merged scene layers pass with GTAO (<see cref="PostProcessShaders.SceneLayersGtao"/>), used when GTAO runs without traced sun kept out
+    /// of the occlusion.
     /// </summary>
-    SceneLayersGtaoPass? _sceneLayersGtaoP;
+    readonly SceneLayersGtaoPass _sceneLayersGtaoP;
     /// <summary>
     /// The characters' mask at the occlusion's half size.
     /// </summary>
@@ -266,6 +266,7 @@ sealed class PostComposite : IDisposable
         _shaftScatterP = new ShaftScatterPass(ctx, vertex);
         _layersHalfP = new LayersHalfPass(ctx, vertex);
         _sceneLayersP = new SceneLayersPass(ctx, vertex);
+        _sceneLayersGtaoP = new SceneLayersGtaoPass(ctx, vertex);
         _occludersP = new OccludersPass(ctx, vertex);
         _fxaa = new FxaaPass(ctx, vertex);
         _stretch = new StretchPass(ctx, vertex);
@@ -982,7 +983,7 @@ sealed class PostComposite : IDisposable
     /// </summary>
     void RunSceneLayersGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, PendingShafts? shafts, bool volumes)
     {
-        var p = _sceneLayersGtaoP ??= new SceneLayersGtaoPass(_ctx, _vertex);
+        var p = _sceneLayersGtaoP;
         SetLayerCommon(p, scene, depth, i, shafts);
         BindOrDummy(p.P, p.Half, volumes ? _layerHalf : null, _pointSampler);
         p.P.Bind(p.Ao, _pointSampler with { View = _aoA!.View() });
@@ -1394,7 +1395,7 @@ sealed class PostComposite : IDisposable
         _shaftScatterP.P.Dispose();
         _layersHalfP.P.Dispose();
         _sceneLayersP.P.Dispose();
-        _sceneLayersGtaoP?.P.Dispose();
+        _sceneLayersGtaoP.P.Dispose();
         _occludersP.P.Dispose();
         _fxaa.P.Dispose();
         _stretch.P.Dispose();
