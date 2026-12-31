@@ -540,10 +540,11 @@ of the faction and a BUILDING with `is sign` whose family the building has a spo
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
 `ReleaseCarriedCommand` 210 (`Seat`, a character id; `ClanShield`, docs/simulation.md "Mutual war") acts only on a character of the giving seat's faction.
 
-**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction (squad control also the owner's own), or
+**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming a seat of the faction, or
 `SquadControlCommand.OfflineMembers` (-1) with `Allowed = false` to clear unseated offline controllers; applied by `Leadership` in the
-population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; the handler takes them only from
-the faction's owner (or seat 0). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
+population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; `FactionRoleCommand`
+and `TransferOwnershipCommand` are accepted only from the faction's owner (or seat 0), while `SquadControlCommand` is accepted from the owner or
+any leader (only the owner may toggle the owner's own step-back). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
 null: open to every player), and the count of unseated offline members on that list (`SquadView.OfflineControllers`),
 and whether the owner stepped back from the squad (`SquadView.OwnerSteppedBack`, protocol 157).
 

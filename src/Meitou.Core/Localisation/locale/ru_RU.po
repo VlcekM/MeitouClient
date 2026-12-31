@@ -8840,17 +8840,20 @@ msgstr "Вы решили не управлять этим отрядом."
 msgid "Let {1} control this squad."
 msgstr "Разрешить {1} управлять этим отрядом."
 
-msgid "Make this player a leader: leaders can declare war."
-msgstr "Сделать этого игрока лидером: лидеры могут объявлять войну."
+msgid "Make this player a leader: leaders can declare war, make alliances, invite players and assign squad control."
+msgstr "Сделать этого игрока лидером: лидеры могут объявлять войну, заключать союзы, приглашать игроков и назначать управление отрядами."
 
-msgid "Make this player a member again: they can no longer declare war."
-msgstr "Снова сделать этого игрока участником: он больше не сможет объявлять войну."
+msgid "Make this player a member again: they can no longer lead diplomacy, invite players or assign squad control."
+msgstr "Снова сделать этого игрока участником: он больше не сможет вести дипломатию, приглашать игроков и назначать управление отрядами."
 
 msgid "Member"
 msgstr "Участник"
 
 msgid "Only the owner of your faction can do that."
 msgstr "Это может сделать только владелец вашей фракции."
+
+msgid "Only your faction's leaders can change squad control."
+msgstr "Изменять управление отрядами могут только лидеры вашей фракции."
 
 msgid "Only your faction's leaders can declare war."
 msgstr "Объявлять войну могут только лидеры вашей фракции."
@@ -8867,8 +8870,8 @@ msgstr "Этот игрок не является другим участник�
 msgid "That squad is not your faction's."
 msgstr "Этот отряд не принадлежит вашей фракции."
 
-msgid "The faction's owner has not let you control this squad."
-msgstr "Владелец фракции не разрешил вам управлять этим отрядом."
+msgid "Your faction's leaders have not let you control this squad."
+msgstr "Лидеры вашей фракции не разрешили вам управлять этим отрядом."
 
 msgid "You do not control that squad."
 msgstr "Вы не управляете этим отрядом."
@@ -11626,8 +11629,8 @@ msgstr "{1} г назад"
 msgid "Can't build a house on another building."
 msgstr "Нельзя строить дом на другом здании."
 
-msgid "Only the owner of your faction can invite players."
-msgstr "Приглашать игроков может только владелец вашей фракции."
+msgid "Only your faction's leaders can invite players."
+msgstr "Приглашать игроков могут только лидеры вашей фракции."
 
 msgid "Only the owner of your faction can kick players."
 msgstr "Исключать игроков может только владелец вашей фракции."

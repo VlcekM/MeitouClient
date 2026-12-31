@@ -8837,17 +8837,20 @@ msgstr "Hai scelto di non controllare questa squadra."
 msgid "Let {1} control this squad."
 msgstr "Lascia che {1} controlli questa squadra."
 
-msgid "Make this player a leader: leaders can declare war."
-msgstr "Rendi capo questo giocatore: i capi possono dichiarare guerra."
+msgid "Make this player a leader: leaders can declare war, make alliances, invite players and assign squad control."
+msgstr "Rendi capo questo giocatore: i capi possono dichiarare guerra, stringere alleanze, invitare giocatori e assegnare il controllo delle squadre."
 
-msgid "Make this player a member again: they can no longer declare war."
-msgstr "Rendi di nuovo membro questo giocatore: non potrà più dichiarare guerra."
+msgid "Make this player a member again: they can no longer lead diplomacy, invite players or assign squad control."
+msgstr "Rendi di nuovo membro questo giocatore: non potrà più gestire la diplomazia, invitare giocatori o assegnare il controllo delle squadre."
 
 msgid "Member"
 msgstr "Membro"
 
 msgid "Only the owner of your faction can do that."
 msgstr "Solo il proprietario della tua fazione può farlo."
+
+msgid "Only your faction's leaders can change squad control."
+msgstr "Solo i capi della tua fazione possono modificare il controllo delle squadre."
 
 msgid "Only your faction's leaders can declare war."
 msgstr "Solo i capi della tua fazione possono dichiarare guerra."
@@ -8864,8 +8867,8 @@ msgstr "Quel giocatore non è un altro membro della tua fazione."
 msgid "That squad is not your faction's."
 msgstr "Quella squadra non è della tua fazione."
 
-msgid "The faction's owner has not let you control this squad."
-msgstr "Il proprietario della fazione non ti permette di controllare questa squadra."
+msgid "Your faction's leaders have not let you control this squad."
+msgstr "I capi della tua fazione non ti permettono di controllare questa squadra."
 
 msgid "You do not control that squad."
 msgstr "Non controlli quella squadra."
@@ -11622,8 +11625,8 @@ msgstr "{1} anni fa"
 msgid "Can't build a house on another building."
 msgstr "Non si può costruire una casa su un altro edificio."
 
-msgid "Only the owner of your faction can invite players."
-msgstr "Solo il proprietario della tua fazione può invitare giocatori."
+msgid "Only your faction's leaders can invite players."
+msgstr "Solo i capi della tua fazione possono invitare giocatori."
 
 msgid "Only the owner of your faction can kick players."
 msgstr "Solo il proprietario della tua fazione può espellere giocatori."

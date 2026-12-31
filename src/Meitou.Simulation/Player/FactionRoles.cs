@@ -13,13 +13,13 @@ public enum FactionRole : byte
     Member = 0,
 
     /// <summary>
-    /// A leader, promoted by the owner: also declares war for the faction.
+    /// A leader, promoted by the owner: also declares war, manages alliances, invites players and assigns squad control for the faction.
     /// </summary>
     Leader = 1,
 
     /// <summary>
-    /// The owner: a leader who also promotes and demotes the others, picks who controls each squad and controls every squad they did not step back
-    /// from.
+    /// The owner: a leader who also promotes and demotes the others, kicks members, transfers ownership and controls every squad they did not step
+    /// back from.
     /// </summary>
     Owner = 2,
 }

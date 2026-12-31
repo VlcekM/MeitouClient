@@ -9649,17 +9649,20 @@ msgstr "你已选择不控制这支小队。"
 msgid "Let {1} control this squad."
 msgstr "允许{1}控制这支小队。"
 
-msgid "Make this player a leader: leaders can declare war."
-msgstr "让该玩家成为首领：首领可以宣战。"
+msgid "Make this player a leader: leaders can declare war, make alliances, invite players and assign squad control."
+msgstr "让该玩家成为首领：首领可以宣战、缔结同盟、邀请玩家以及分配小队控制权。"
 
-msgid "Make this player a member again: they can no longer declare war."
-msgstr "让该玩家重新成为成员：其将无法再宣战。"
+msgid "Make this player a member again: they can no longer lead diplomacy, invite players or assign squad control."
+msgstr "让该玩家重新成为成员：其将无法再主导外交、邀请玩家或分配小队控制权。"
 
 msgid "Member"
 msgstr "成员"
 
 msgid "Only the owner of your faction can do that."
 msgstr "只有你势力的所有者才能这样做。"
+
+msgid "Only your faction's leaders can change squad control."
+msgstr "只有你势力的首领才能更改小队控制权。"
 
 msgid "Only your faction's leaders can declare war."
 msgstr "只有你势力的首领才能宣战。"
@@ -9676,8 +9679,8 @@ msgstr "该玩家不是你势力的其他成员。"
 msgid "That squad is not your faction's."
 msgstr "那支小队不属于你的势力。"
 
-msgid "The faction's owner has not let you control this squad."
-msgstr "势力所有者不允许你控制这支小队。"
+msgid "Your faction's leaders have not let you control this squad."
+msgstr "你势力的首领不允许你控制这支小队。"
 
 msgid "You do not control that squad."
 msgstr "你无法控制那支小队。"
@@ -12428,8 +12431,8 @@ msgstr "{1}年前"
 msgid "Can't build a house on another building."
 msgstr "不能在其他建筑上建造房屋。"
 
-msgid "Only the owner of your faction can invite players."
-msgstr "只有派系所有者才能邀请玩家。"
+msgid "Only your faction's leaders can invite players."
+msgstr "只有你势力的首领才能邀请玩家。"
 
 msgid "Only the owner of your faction can kick players."
 msgstr "只有派系所有者才能踢出玩家。"

@@ -189,13 +189,13 @@ static class ClanMembership
     #region Invitations
 
     /// <summary>
-    /// Invites the seat <paramref name="invite"/> names to play the giving seat's faction (owner only).
+    /// Invites the seat <paramref name="invite"/> names to play the giving seat's faction (owner or leader).
     /// </summary>
     static void Invite(World world, PopulationData data, PlayerSeat seat, ClanInviteCommand invite)
     {
-        if (!Leadership.Owns(world, seat))
+        if (!Leadership.Leads(seat))
         {
-            world.Post(invite, Loc.Tr("Only the owner of your faction can invite players."));
+            world.Post(invite, Loc.Tr("Only your faction's leaders can invite players."));
             return;
         }
 
@@ -348,7 +348,8 @@ static class ClanMembership
             return;
         }
 
-        if (players.Seat(invite.From) is not { } inviter || players.Of(invite.Faction) is not { } target || inviter.Faction != target)
+        if (players.Seat(invite.From) is not { } inviter || players.Of(invite.Faction) is not { } target || inviter.Faction != target
+            || !Leadership.Leads(inviter))
         {
             players.Invites.Remove(invite.To, invite.From);
             world.Post(accept, Loc.Tr("The invitation is no longer open."));
