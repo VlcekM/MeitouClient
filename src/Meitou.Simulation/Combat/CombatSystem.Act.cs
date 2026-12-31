@@ -1651,7 +1651,7 @@ public sealed partial class CombatSystem
     /// Takes back the slot of a swing whose last blow is through (<see cref="SlotReleaseEffect"/>).
     /// </summary>
     void ApplySlotRelease(World world, in Effect e) =>
-        _attackSlots.Release(world.Characters.IdOf(e.Target), TimedSlots(world, e.Target), world.Characters.IdOf(e.Source));
+        _attackSlots.Release(world.Characters.IdOf(e.Target), TimedSlots(world, e.Target), world.Characters.IdOf(e.Source), by: e.Source);
 
     /// <summary>
     /// A swing or hit reaction leaves one slot. Otherwise a server boss has its own limit in place of the usual race-adjusted count.
@@ -1684,10 +1684,10 @@ public sealed partial class CombatSystem
     /// Whether <paramref name="i"/> gets, or already holds, one of its target's attack slots (docs/game/combat.md "Attack slots and circling",
     /// <c>FUN_140666310</c> / <c>FUN_1406661d0</c>): <see cref="AttackSlots"/> plus the target race's <c>extra attack slots</c> (1 to 5), only the
     /// first while the target swings itself or plays a hit reaction (<c>FUN_1406661d0</c>, <b>Verified</b>). The slot outlasts a lost contest and a
-    /// swing given up (<see cref="AttackSlotTable"/>). The original grants in its update order; here the
-    /// other fighters that may ask on the same tick and have a lower slot go first (engine choice). Their asks are foreseen from the last tick's
-    /// state only, as Act and <see cref="StartAttack"/> gate them (engaged, deciding now, out of the pause or attacked, enough body room, within
-    /// their asking range, same floor, not on a path chase), so a crowded or blocked lower-slot fighter does not lock higher slots out and
+    /// swing given up (<see cref="AttackSlotTable"/>). The original grants in its update order; here the other fighters that may ask on the same tick
+    /// and come first in the round (<see cref="AttackSlotTable.AsksFirst"/>, from the one that gave the slot back) go first. Their asks are foreseen
+    /// from the last tick's state only, as Act and <see cref="StartAttack"/> gate them (engaged, deciding now, out of the pause or attacked, enough
+    /// body room, within their asking range, same floor, not on a path chase), so a crowded or blocked fighter does not lock the later ones out and
     /// the count is never exceeded. Asked only at a target in a melee fight or by a fighter circling in (<see cref="InMeleeFight"/>).
     /// </summary>
     bool HasSlot(World world, int i, int t, CharacterCold tc, int now)
@@ -1701,13 +1701,15 @@ public sealed partial class CombatSystem
         int free = _attackSlots.Free(owner, slots);
         if (free <= 0) return false;
 
+        int from = _attackSlots.GivenBackBy(owner);
+
         // The fighters at the target within EngageScanRadius of it (the index's list, kept to the grid's cells round it).
         var range = world.Grid.Range(prev[t].Position.X, prev[t].Position.Z, CombatTuning.EngageScanRadius);
         int generation = prev[t].Generation;
         var at = prev[t].Position;
         foreach (var (_, x, z, other) in _index.AttackersOf(t))
         {
-            if (other >= i || !range.Holds((x, z))) continue;
+            if (other == i || !AttackSlotTable.AsksFirst(from, other, i) || !range.Holds((x, z))) continue;
 
             ref readonly var o = ref _read[other];
             if (o.TargetGeneration != generation || o.Down || o.Ranged || _attackSlots.Holds(owner, slots, table.IdOf(other))) continue;
@@ -1752,8 +1754,8 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether lower-slot attacker <paramref name="other"/> passes <see cref="Decide"/> and <see cref="StartAttack"/>'s pre-slot gates on this
-    /// tick, so its ask competes for an attack slot round <paramref name="t"/>.
+    /// Whether attacker <paramref name="other"/>, earlier in the round, passes <see cref="Decide"/> and <see cref="StartAttack"/>'s pre-slot gates on
+    /// this tick, so its ask competes for an attack slot round <paramref name="t"/>.
     /// </summary>
     bool MayAskOther(World world, int other, int t, CharacterCold tc, Vector3 at, int now)
     {
@@ -1852,11 +1854,11 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether <paramref name="i"/> may join the fighters its target lets close in (<see cref="MaxEngaged"/>, <c>FUN_140666e20</c>): it joins while
-    /// fewer are in. The ones that are not in yet ask whenever they decide; those with a lower slot ask first (engine choice for the original's
-    /// update order), counted only when they may decide this tick (not staggered, blocking or dodging, or swinging past the point where it could
-    /// still give the swing up) and not on a path chase, so a fighter is not left out for one that does not ask. The melee alert's entries
-    /// (<see cref="AlertedAttackers"/>) that do not fight <paramref name="t"/> and are still on the list take room too, and one the alert put there
-    /// already is in (<c>FUN_140666e20</c>'s contains test comes first).
+    /// fewer are in. The ones that are not in yet ask whenever they decide, in the round after the target, whose blows make the room
+    /// (<see cref="AttackSlotTable.AsksFirst"/>), counted only when they may decide this tick (not staggered, blocking or dodging, or swinging past
+    /// the point where it could still give the swing up) and not on a path chase, so a fighter is not left out for one that does not ask. The melee
+    /// alert's entries (<see cref="AlertedAttackers"/>) that do not fight <paramref name="t"/> and are still on the list take room too, and one the
+    /// alert put there already is in (<c>FUN_140666e20</c>'s contains test comes first).
     /// </summary>
     bool MayJoin(World world, int i, int t, int now)
     {
@@ -1875,7 +1877,11 @@ public sealed partial class CombatSystem
             if (other == i || !range.Holds((x, z))) continue;
             ref readonly var o = ref _read[other];
             if (o.TargetGeneration != generation || o.Down || o.Ranged) continue;
-            if (!Listed(in o, in _read[t]) && (other > i || !MayDecide(world, other, in o, now) || ChasesOnPath(world, other, in o, t))) continue;
+
+            bool counts = Listed(in o, in _read[t])
+                || AttackSlotTable.AsksFirst(t, other, i) && MayDecide(world, other, in o, now) && !ChasesOnPath(world, other, in o, t);
+            if (!counts) continue;
+
             if (++count >= MaxEngaged) return false;
         }
 

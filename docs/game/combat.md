@@ -502,18 +502,23 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   person, 39 or more for an animal.
 - Both states also start a 1.5–4.5 s timer. State 6 does not use it; state 5 uses it only in Block mode
   (CharStats +0x128, standing), clearing its own slots each time it runs out.
+- **Whose turn it is** (**Observed**, read live on 1.0.65 every frame, one fighter against seven with melee weapons only, 30 fights): the turn goes round. A blow gives the slot back inside the striker's own
+  update, and in the same frame the next ready fighter after the striker takes it, in one order that stays the same for the whole fight and differs from load to load (the update order). One circle explains every turn
+  with two or more ready ones in 27 fights (445 turns) and 89 to 93 % of them in the other three; a random taker 74 %. A place among the five let close in is given the same way, counted from the target,
+  whose blow makes the room (19 of 20 cases with one place and two or more left out).
 
 Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 
+- **Round**: `AttackSlotTable.AsksFirst`, in the order of the character table, from the one in whose update the slot was given back (`GivenBackBy`), which for a join is the target. When the lowest table slot always asked
+  first, one of the seven on average never attacked (0.96; the original 0.13, the round 0.13) and the busiest began 28 % of the attacks (22 %, 22 %) (**Observed**, headless, 72 fights each).
 - **Slots**: `AttackSlotTable` keeps each owner's five holders as the original does (granted and given back in the serial commit, `ExpireSlots` before the tick's asks), the extra ones for good. A server
   boss's own limit is all timed. Before #3406 only a swing held a slot, so after a lost contest the other fighters round the target asked too, each with a roll of its own, and
   a skilled fighter alone in a mob gave most swings up to defend (**Observed**, eight Hungry Bandits on a fighter with attack 48, healed for 60 s,
-  eight starts: 16.5 swings thrown a minute before, 20.6 after). On the same tick, fighters
-  with lower table slots ask first (engine choice for update order). Fighters are counted within 300 units. Those
-  lower asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
+  eight starts: 16.5 swings thrown a minute before, 20.6 after). On the same tick the fighters
+  ask in the round above. Fighters are counted within 300 units. The earlier asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
   the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within the asking range,
-  engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
-  never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
+  engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked fighters
+  never lock the later ones out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
 - **Circling in** (`CombatSystem.CirclesIn`, `CombatSlot.CircleState`): a circling fighter's ask only takes it back to deciding, where it asks again on the next tick, so it
   has to win the contest there to swing. The first answer still tells on the target (`FUN_140666a30` writes the target's plan): one that loses the contest defends
   (`CombatSystem.AskedAndLost`), one that wins it has the turn, unless it is in the wait after its swing. **Observed** (the original's fighters read tick by tick, one fighter with
@@ -543,7 +548,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 - **First path**: a fight's pursuit path is asked for at once, and again at once on a new target (`CombatSystem.Engage`, the re-pick). The repath wait
   in `TaskTime` (`PursuitSystem`) is not the idle or wander wait (3 to 10 s) a character was in, nor the 2 s wait after a failed path to the old target; left in it a
   fighter stood still for that long before its first step (**Observed**, Meitou: 25 to 79 ticks at 30 per second at the start of a fight, 3 ticks after the change).
-- **Joining**: a lower table slot asks first; one not yet in is counted ahead only when it may decide this tick (not staggered,
+- **Joining**: in the round after the target; one not yet in is counted ahead only when it may decide this tick (not staggered,
   defending, or swinging past its abort point), so nobody is left out for a fighter that does not ask (engine choice).
   A path chaser (`CombatSystem.PathChasing`, the original's states 10/11) neither joins nor counts ahead for a list place or an attack slot
   (**Verified**, `FUN_14060c8b0`: with the blocked-line flag set it takes state 10 and returns before the ask `FUN_14060c670`). Its line is tested running too (`Fighting.OnPathChase`): before, a runner never took the chase, so guards running in from
