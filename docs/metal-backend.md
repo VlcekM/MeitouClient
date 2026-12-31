@@ -200,9 +200,7 @@ Two sharp edges:
   the window's size times the scale factor. Without it the drawable is 1x1 and the window shows
   one magnified pixel.
 
-**No LOD bias in the table** (**Code reading**, not on a GPU): a Metal sampler has no LOD bias, and `MetalBindless` stores only the sampler's resource id, so the
-upscaler's `LodBias` (`SamplerDesc.LodBias`) reaches only the legacy samplers bound through the encoder (`MetalCommandList`, which passes it as the LOD clamps). Textures read through the
-table (terrain layers, objects, foliage, characters) sample at the unbiased level under MetalFX or TAA; Vulkan's sampler adds the bias there.
+**LOD bias in the table** (`MetalLodBiasPatch`, `MslTranslator`, `MetalCommandList.BindBindlessTable`): Metal samplers have no `mipLodBias`, so during Metal fragment MSL translation `MetalLodBiasPatch` injects an 8-byte discrete uniform block `(bias, exp2(bias))` at set `7` / `[[buffer(29)]]` (`MslTranslator.LodBiasBinding`), rewriting bindless 2D and 2D-array float `OpImageSampleImplicitLod` (`texture`) to add `bias(b)` (accumulating onto any existing bias such as hair) and `OpImageSampleExplicitLod` with `Grad` (`textureGrad`) to scale `dx`/`dy` by `exp2(bias)` (matching Vulkan's `VkSamplerCreateInfo.MipLodBias` while leaving `textureLod`, `texelFetch`, shadows, cubes, integer textures, and terrain `c.lod < uFarLod` untouched). `MetalCommandList.BindBindlessTable` pushes `_ctx.LodBias` inline via `SetFragmentBytes` (cached per encoder), and `MetalPostChain.End` resets `_ctx.LodBias = 0` after the post pass. Vulkan never runs `MslTranslator` and is unaffected.
 
 ## The backend so far
 
