@@ -1837,7 +1837,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   menu's `Name`, `Position`, and by kind `Character`, `GroundItem`, or the container's, door's or building's `Id` and `Record`) with the
   selection, cursor, `Shift`, `Tick` and `Enqueue`; it is asked only with a selection. Both register into one list: a character's rows from
   either come in registration order, under the same rules (`Unavailable` included, for every kind). Kinds: `Character`, `Container`, `Door`
-  and `Building` (a player-built site, also a bed's or cage's, after the game's rows), `Furniture` (a cage that
+  and `Building` (a player-built site, also a bed's or cage's, or a town or camp machine, after the game's rows; the machine's `Id` is
+  `townwork:` plus its placement key or furniture id, `Record` its BUILDING; benches picked as containers stay `Container`), `Furniture` (a cage that
   is no player-built site, a town's or camp's: `Id` its fixture id, `Record` its BUILDING, after the cage's rows; a caged character's press opens
   that menu and its `Character` one beside it), `GroundItem` (the hold
   menu: Pick Up, a bag's Pick Up / Steal and Loot, then the rows; a quick click still picks up) and `WorldPoint` (the ground under the cursor, `Position` the point; an untitled

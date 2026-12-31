@@ -147,20 +147,10 @@ sealed class TownMachineUse(PlayerInterface player)
     {
         if (player.SelectedIds().Count == 0 || PickAt(p) is not { } hit) return false;
 
-        if (hit.CorpseDisposal)
-        {
-            void DisposeHere() => player.Production.DisposeCorpse(player.SelectedIds(), hit.Key);
-            ContextMenuWindow.ContextMenu? DisposalMenu(Vector2 at) =>
-                player.ContextMenuWindow.Menu(hit.Shown.Name, at, [("Corpse Disposal", DisposeHere)]);
-
-            Action disposeQuick = () => player.Production.DisposeCorpse(player.SelectedIds(), hit.Key, clicked: true);
-            if (!player.ContextMenuWindow.ContextPressOn(p, DisposalMenu, disposeQuick)) disposeQuick();
-            return true;
-        }
-
         ContextMenuWindow.ContextMenu? Menu(Vector2 at) => player.ContextMenuWindow.Menu(hit.Shown.Name, at, Verbs(hit));
 
-        Action quick = hit.Automatic ? () => Loot(hit) : () => Use(hit.Site, clicked: true);
+        Action quick = hit.CorpseDisposal ? () => player.Production.DisposeCorpse(player.SelectedIds(), hit.Key, clicked: true)
+            : hit.Automatic ? () => Loot(hit) : () => Use(hit.Site, clicked: true);
         if (!player.ContextMenuWindow.ContextPressOn(p, Menu, quick)) quick();
         return true;
     }
@@ -178,13 +168,20 @@ sealed class TownMachineUse(PlayerInterface player)
     }
 
     /// <summary>
-    /// The menu's verbs: Use (87), then Loot (26) when it has an inventory; an automatic machine's Loot alone.
+    /// Corpse Disposal (136), or Use (87) and Loot (26) as applicable, then the mods' building rows.
     /// </summary>
     List<(string Caption, Action Give)> Verbs(Hit hit)
     {
         var verbs = new List<(string, Action)>();
-        if (!hit.Automatic) verbs.Add(("Use", () => Use(hit.Site)));
-        if (hit.Data is { OpensInventory: true }) verbs.Add(("Loot", () => Loot(hit)));
+        if (hit.CorpseDisposal) verbs.Add(("Corpse Disposal", () => player.Production.DisposeCorpse(player.SelectedIds(), hit.Key)));
+        else
+        {
+            if (!hit.Automatic) verbs.Add(("Use", () => Use(hit.Site)));
+            if (hit.Data is { OpensInventory: true }) verbs.Add(("Loot", () => Loot(hit)));
+        }
+
+        var target = new UiMenuTarget(UiMenuTargetKind.Building, hit.Shown.Name, hit.Shown.Position) { Id = hit.Site, Record = hit.Shown.Record };
+        verbs.AddRange(player.ModTargetVerbs(target));
         return verbs;
     }
 
