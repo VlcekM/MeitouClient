@@ -367,7 +367,8 @@ public sealed class PathService : IDisposable
     PathAnswer Answer(PathRequest r)
     {
         var answer = Search(r);
-        if (!r.Nearest || !answer.Path.Unreachable || NavmeshWalkability.Of(_walkability) is not { StopsNear: true } nav) return answer;
+        if (!r.Nearest || !answer.Path.Unreachable || answer.Path.GoesOn || NavmeshWalkability.Of(_walkability) is not { StopsNear: true } nav)
+            return answer;
 
         return answer with { Path = nav.NearestTo(r.From, r.To, NavAdapter.AgentFor(r.Radius, r.Water, 0)) };
     }
@@ -421,17 +422,24 @@ public sealed class PathService : IDisposable
     void Work(bool nearOnly)
     {
         Threading.SafePoint.EndsWith(_stop);
-        while (Take(nearOnly) is { } r)
+        try
         {
-            if (IsStale(r))
-                Interlocked.Increment(ref _skipped);
-            else
+            while (Take(nearOnly) is { } r)
             {
-                _answers.Enqueue(AnswerOrNone(r));
-                _newest.TryRemove(new KeyValuePair<CharacterId, long>(r.Character, r.Id));
-            }
+                if (IsStale(r))
+                    Interlocked.Increment(ref _skipped);
+                else
+                {
+                    _answers.Enqueue(AnswerOrNone(r));
+                    _newest.TryRemove(new KeyValuePair<CharacterId, long>(r.Character, r.Id));
+                }
 
-            Interlocked.Decrement(ref _pending);
+                Interlocked.Decrement(ref _pending);
+            }
+        }
+        finally
+        {
+            Threading.SafePoint.EndsWith(null);
         }
     }
 

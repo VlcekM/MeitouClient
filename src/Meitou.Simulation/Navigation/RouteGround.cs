@@ -13,19 +13,49 @@ namespace Meitou.Simulation.Navigation;
 internal sealed class RouteGround(Func<string> path, Func<TerrainPatches> patches, Func<float, float, float> otherwise) : IDisposable
 {
     /// <summary>
-    /// Milliseconds the file stays open after a read, and until one that could not be read is tried again.
+    /// Milliseconds the file stays open after a read.
     /// </summary>
-    const int OpenFor = 500, TryAgainAfter = 30000;
+    const int OpenFor = 500;
 
+    /// <summary>
+    /// Milliseconds until a heightmap file that could not be read is tried again.
+    /// </summary>
+    const int TryAgainAfter = 30000;
+
+    /// <summary>
+    /// Guards <see cref="_idle"/>, <see cref="_close"/> and failure state.
+    /// </summary>
     readonly Lock _gate = new();
 
     /// <summary>
     /// Open files nobody reads from now: each reader has one of its own, so that none waits for another.
     /// </summary>
     readonly Stack<(TerrainHeightmap Map, TerrainEditLayer Layer)> _idle = [];
+
+    /// <summary>
+    /// One-shot timer that closes idle heightmap files after <see cref="OpenFor"/> ms.
+    /// </summary>
     Timer? _close;
-    long _read, _failedAt = long.MinValue / 2;
-    bool _failed, _disposed;
+
+    /// <summary>
+    /// Tick count (<see cref="Environment.TickCount64"/>) of the last successful read.
+    /// </summary>
+    long _read;
+
+    /// <summary>
+    /// Tick count (<see cref="Environment.TickCount64"/>) of the last read failure.
+    /// </summary>
+    long _failedAt = long.MinValue / 2;
+
+    /// <summary>
+    /// Whether the last heightmap read failed.
+    /// </summary>
+    bool _failed;
+
+    /// <summary>
+    /// Whether this reader has been disposed.
+    /// </summary>
+    bool _disposed;
 
     /// <summary>
     /// Files opened, for the tests.
@@ -45,6 +75,7 @@ internal sealed class RouteGround(Func<string> path, Func<TerrainPatches> patche
         var (column0, row0) = WorldLayout.ToSample(min.X, min.Y);
         var (column1, row1) = WorldLayout.ToSample(max.X, max.Y);
         (TerrainHeightmap Map, TerrainEditLayer Layer) file = default;
+        bool kept = false;
         try
         {
             lock (_gate)
@@ -56,12 +87,15 @@ internal sealed class RouteGround(Func<string> path, Func<TerrainPatches> patche
 
             if (file.Map is null) file = Open();
             file.Layer.Publish(patches());
-            var window = file.Map.ReadWindow((int)column0, (int)row0, (int)(column1 - column0) / 2 + 1, (int)(row1 - row0) / 2 + 1, 2);
+            int c0 = (int)Math.Round(column0), r0 = (int)Math.Round(row0);
+            int cols = (int)Math.Round(column1 - column0) / 2 + 1, rows = (int)Math.Round(row1 - row0) / 2 + 1;
+            var window = file.Map.ReadWindow(c0, r0, cols, rows, 2);
             bool again;
             lock (_gate)
             {
                 (again, _failed) = (_failed, false);
                 Keep(file);
+                kept = true;
             }
 
             if (again) Recovered?.Invoke();
@@ -70,7 +104,6 @@ internal sealed class RouteGround(Func<string> path, Func<TerrainPatches> patche
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Whatever is wrong with it, routes are planned on the rougher heights: one that could not be planned at all loses its order.
-            file.Map?.Dispose();
             lock (_gate)
             {
                 if (!_failed) Console.Error.WriteLine($"paths     the land's heights cannot be read, long routes are planned on rougher ones: {e.Message}");
@@ -79,8 +112,15 @@ internal sealed class RouteGround(Func<string> path, Func<TerrainPatches> patche
 
             return otherwise;
         }
+        finally
+        {
+            if (!kept) file.Map?.Dispose();
+        }
     }
 
+    /// <summary>
+    /// Opens a fresh shared handle to the heightmap file with its own terrain edit layer.
+    /// </summary>
     (TerrainHeightmap, TerrainEditLayer) Open()
     {
         var layer = new TerrainEditLayer();
@@ -109,12 +149,18 @@ internal sealed class RouteGround(Func<string> path, Func<TerrainPatches> patche
         _close.Change(OpenFor, Timeout.Infinite);
     }
 
+    /// <summary>
+    /// Closes idle handles once no read has happened for <see cref="OpenFor"/> ms.
+    /// </summary>
     void CloseIdle()
     {
         lock (_gate)
             if (Environment.TickCount64 - _read >= OpenFor - 50) Close();
     }
 
+    /// <summary>
+    /// Disposes every idle heightmap handle. The caller holds the lock.
+    /// </summary>
     void Close()
     {
         while (_idle.TryPop(out var file)) file.Map.Dispose();

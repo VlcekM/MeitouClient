@@ -1310,7 +1310,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         _ = world.Fixtures.DoorsByBuilding;
 
         if (world.Tick % RestLookTicks == 0) RestNearGoal(world);
-        if (world.Tick % (long)(Navigation.ZoneRooms.DropSeconds / world.TickSeconds) == 0 && Navigation.NavmeshWalkability.Of(world.Walkability) is { } nav) Navigation.ZoneRooms.DropUnused(nav.World);
+        long dropTicks = Math.Max(1L, (long)(Navigation.ZoneRooms.DropSeconds / world.TickSeconds));
+        if (world.Tick % dropTicks == 0 && Navigation.NavmeshWalkability.Of(world.Walkability) is { } nav)
+            Navigation.ZoneRooms.DropUnused(nav.World);
         Paths.BeginBatch();
         try
         {
@@ -1327,10 +1329,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Seconds without getting anywhere after which a move order ends near the last point of a way that stops short of its goal, how near, and the
-    /// ticks between two looks (engine choices).
+    /// Seconds without getting anywhere after which a move order ends near the last point of a way that stops short of its goal (engine choice).
     /// </summary>
-    internal const float RestSeconds = 10, RestNear = 100;
+    internal const float RestSeconds = 10;
+
+    /// <summary>
+    /// How near (units) the end of a shortened path a walker must be for <see cref="RestSeconds"/> to count (engine choice).
+    /// </summary>
+    internal const float RestNear = 100;
+
+    /// <summary>
+    /// Ticks between two <see cref="RestNearGoal"/> checks (engine choice).
+    /// </summary>
     const int RestLookTicks = 15;
 
     /// <summary>
@@ -1347,12 +1357,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         for (int i = 0; i < next.Length; i++)
         {
             ref var n = ref next[i];
-            if (!n.Alive || n.Task != (byte)CharacterTask.GoTo || table.Cold(i) is not { IsPlayer: true, OrderMove: true } cold) continue;
+            if (table.Cold(i) is not { IsPlayer: true } cold) continue;
+
+            if (!n.Alive || n.Task != (byte)CharacterTask.GoTo || !cold.OrderMove)
+            {
+                if (cold.NearEnd.Tick != 0) cold.NearEnd = default;
+                continue;
+            }
 
             var at = new Vector2(n.Position.X, n.Position.Z);
             bool walks = (n.Flags & (ushort)(MoveFlags.HasPath | MoveFlags.NeedPath | MoveFlags.Pending)) == (ushort)MoveFlags.HasPath
-                && !cold.InCombat && cold.DoorSpot is null && cold.CarriedBy.IsNone && world.Tick >= cold.StaggeredUntil && world.Tick >= cold.GettingUpUntil
-                && cold.PathGoal == n.Goal && cold.PathExact >= cold.Path.Length && cold.Path is [.., var end]
+                && !cold.InCombat && cold.DoorSpot is null && cold.CarriedBy.IsNone && world.Tick >= cold.StaggeredUntil
+                && world.Tick >= cold.GettingUpUntil && cold.PathGoal == n.Goal && cold.PathExact >= cold.Path.Length && cold.Path is [.., var end]
                 && Vector2.DistanceSquared(new(end.X, end.Z), n.Goal) > Navigation.NavQuery.GoalSnap * Navigation.NavQuery.GoalSnap
                 && Vector2.DistanceSquared(new(end.X, end.Z), at) < RestNear * RestNear;
             if (!walks || cold.NearEnd.Tick == 0 || Vector2.DistanceSquared(at, cold.NearEnd.At) > ArriveRadius * ArriveRadius)

@@ -756,6 +756,19 @@ public sealed partial class NavmeshWalkability : IWalkability
     }
 
     /// <summary>
+    /// Whether only a shut door keeps a goal out of reach from a given ground component, for the goals asked for lately (<see cref="NearestTo"/>).
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(NavRef, float, bool), (NavWorld World, int Doors, NavKeyRange[] Ground, bool Only, long At)> _doorShuts = new();
+
+    /// <summary>
+    /// The remembered unreachable entry for <paramref name="goal"/> when <paramref name="from"/> stands on the same failed search's ground and no
+    /// arrival was reached; null otherwise.
+    /// </summary>
+    Unreachable? KnownShut(NavWorld w, Vector3 from, (NavRef, float, bool) goal, int doors) =>
+        _unreachable.TryGetValue(goal, out var hit) && ReferenceEquals(hit.World, w) && hit.Doors == doors && Fresh(hit.At) && !hit.Arrived
+            && w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) && NavKeyRange.Contains(hit.Ground, start.Key) ? hit : null;
+
+    /// <summary>
     /// The route to a goal just found unreachable (shut in, or a way in too narrow for the radius; <see cref="_unreachable"/>), for a walker whose
     /// start polygon the failed search covered: it stands on the same ground, which does not reach the goal either, so it walks to the nearest point
     /// found then instead of running the exact and the nearest-point searches, each of which explores all the ground it can reach; from there the
@@ -764,15 +777,6 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// ledge's corner, 200 from their target (#1025). Only while no door was locked or unlocked since: through a door opened since, a walker
     /// outside reached the corner of a locked house nearest the goal that one shut in it had found, and stood there.
     /// </summary>
-    Unreachable? KnownShut(NavWorld w, Vector3 from, (NavRef, float, bool) goal, int doors) =>
-        _unreachable.TryGetValue(goal, out var hit) && ReferenceEquals(hit.World, w) && hit.Doors == doors && Fresh(hit.At) && !hit.Arrived
-            && w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) && NavKeyRange.Contains(hit.Ground, start.Key) ? hit : null;
-
-    /// <summary>
-    /// Whether only a shut door keeps a goal out of reach, for the goals asked for lately (<see cref="NearestTo"/>).
-    /// </summary>
-    readonly System.Collections.Concurrent.ConcurrentDictionary<(NavRef, float, bool), (NavWorld World, int Doors, bool Only, long At)> _doorShuts = new();
-
     PathResult? Remembered(NavWorld w, Vector3 from, Vector3 to, NavAgent agent, (NavRef, float, bool)? key, int doors)
     {
         if (key is not { } known || !_unreachable.TryGetValue(known, out var hit)) return null;
@@ -1150,8 +1154,13 @@ public sealed partial class NavmeshWalkability : IWalkability
             if (Construction.ConstructionSystem.DistanceXzSquared(known.Nearest, from) <= NavQuery.GoalSnap * NavQuery.GoalSnap) return PathResult.ShutOff;
             if (known.MetDoor)
             {
-                if (!_doorShuts.TryGetValue(key, out var shut) || !ReferenceEquals(shut.World, w) || shut.Doors != known.Doors || !Fresh(shut.At))
-                    _doorShuts[key] = shut = (w, known.Doors, new NavQuery(w).TryCanReach(from, to, agent) == true, Volatile.Read(ref _tick));
+                if (!_doorShuts.TryGetValue(key, out var shut) || !ReferenceEquals(shut.World, w) || shut.Doors != known.Doors
+                    || !ReferenceEquals(shut.Ground, known.Ground) || !Fresh(shut.At))
+                {
+                    _doorShuts[key] = shut = (w, known.Doors, known.Ground, new NavQuery(w).TryCanReach(from, to, agent) == true,
+                        Volatile.Read(ref _tick));
+                }
+
                 if (shut.Only) return PathResult.ShutOff;
             }
 
@@ -1958,15 +1967,16 @@ public sealed partial class NavmeshWalkability : IWalkability
         Vector2.Distance(new(end.X, end.Z), new(target.X, target.Z)) <= NavQuery.GoalSnap;
 
     /// <summary>
-    /// Whether loaded zones lead from <paramref name="a"/> to <paramref name="b"/> side by side (both loaded).
-    /// </summary>
-    /// <summary>
     /// Whether a way between two places is one search over the loaded map, not a long route.
     /// </summary>
     internal bool InOneSearch(Vector3 from, Vector3 to) =>
         _world.Contains(WorldLayout.ZoneOf(from.X, from.Z)) && _world.Contains(WorldLayout.ZoneOf(to.X, to.Z))
-        && Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= LongRouteReach && Joined(_world, WorldLayout.ZoneOf(from.X, from.Z), WorldLayout.ZoneOf(to.X, to.Z));
+        && Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= LongRouteReach
+        && Joined(_world, WorldLayout.ZoneOf(from.X, from.Z), WorldLayout.ZoneOf(to.X, to.Z));
 
+    /// <summary>
+    /// Whether loaded zones lead from <paramref name="a"/> to <paramref name="b"/> side by side (both loaded).
+    /// </summary>
     static bool Joined(NavWorld w, ZoneCoordinate a, ZoneCoordinate b)
     {
         var seen = new HashSet<ZoneCoordinate> { a };

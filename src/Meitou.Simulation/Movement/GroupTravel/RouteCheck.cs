@@ -134,10 +134,12 @@ static class RouteCheck
         if (group.Way is null || RouteRequests.LeadPending(world, group) || GroupRoutes.Front(world, group) is not { } front) return null;
 
         // Where the map was built anew since, the spot may be free.
-        bool changed = !ReferenceEquals(group.SnagsWorld, nav.World);
+        bool changed = !NavWorld.Is(group.SnagsWorld, nav.World);
         if (changed)
+        {
             group.Snags.RemoveAll(s => MeshAt(nav, s.At) is { } now && !ReferenceEquals(now, s.Mesh));
-        group.SnagsWorld = nav.World;
+            group.SnagsWorld = new(nav.World);
+        }
 
         ref var n = ref world.Characters.Next[front.Id.Slot];
         var cold = world.Characters.Cold(front.Id.Slot)!;
@@ -283,10 +285,10 @@ static class RouteCheck
         var (world, doors) = (nav.World, nav.Doors.Version);
         var far = group.Ghosts[0];
         var zone = WorldLayout.ZoneOf(far.At.X, far.At.Z);
-        if (ReferenceEquals(group.TestedWorld, world) && group.TestedDoors == doors && group.TestedZone == zone) return;
+        if (NavWorld.Is(group.TestedWorld, world) && group.TestedDoors == doors && group.TestedZone == zone) return;
 
-        (group.TestedWorld, group.TestedDoors, group.TestedZone) = (world, doors, zone);
-        var now = new Dictionary<ZoneCoordinate, (ZoneNavMesh? Mesh, bool[]? Shut, float From, float To)>();
+        (group.TestedWorld, group.TestedDoors, group.TestedZone) = (new(world), doors, zone);
+        var now = new Dictionary<ZoneCoordinate, (ZoneNavMesh? Mesh, float From, float To)>();
         int last = Math.Min(far.Cursor, check.End - 1);
         var a = check.From;
         float along = start;
@@ -303,7 +305,7 @@ static class RouteCheck
                 {
                     var z = WorldLayout.ZoneOf(at.X + ((side & 1) * 2 - 1) * 40, at.Z + ((side & 2) - 1) * 40);
                     float on = along + length * k / parts;
-                    if (!now.TryGetValue(z, out var seen)) now[z] = (world.Find(z), null, on - 100, on + 100);
+                    if (!now.TryGetValue(z, out var seen)) now[z] = (world.Find(z), on - 100, on + 100);
                     else if (on + 100 > seen.To) now[z] = seen with { To = on + 100 };
                 }
             }
@@ -312,22 +314,30 @@ static class RouteCheck
             a = b;
         }
 
-        foreach (var (z, state) in now.ToArray())
+        var next = new Dictionary<ZoneCoordinate, (WeakReference<ZoneNavMesh>? Mesh, bool[]? Shut, float From, float To)>(now.Count);
+        foreach (var (z, state) in now)
         {
             bool known = group.Tested.TryGetValue(z, out var then);
-            if (known && !ReferenceEquals(then.Mesh, state.Mesh)) Again(group, state.From, state.To);
-            if (state.Mesh?.DoorIds is not { } ids) continue;
+            bool sameMesh = known && SameMesh(then.Mesh, state.Mesh);
+            if (known && !sameMesh) Again(group, state.From, state.To);
 
-            var shut = new bool[ids.Length];
-            for (int d = 0; d < ids.Length; d++) shut[d] = nav.Doors.IsClosed(ids[d]);
-            now[z] = state with { Shut = shut };
-            if (!known || !ReferenceEquals(then.Mesh, state.Mesh) || then.Shut is null) continue;
+            bool[]? shut = null;
+            if (state.Mesh?.DoorIds is { } ids)
+            {
+                shut = new bool[ids.Length];
+                for (int d = 0; d < ids.Length; d++) shut[d] = nav.Doors.IsClosed(ids[d]);
+                if (sameMesh && then.Shut is not null)
+                    for (int d = 0; d < ids.Length; d++)
+                        if (shut[d] && !then.Shut[d]) AtDoor(group, check, cursor, last, start, state.Mesh, d);
+            }
 
-            for (int d = 0; d < ids.Length; d++)
-                if (shut[d] && !then.Shut[d]) AtDoor(group, check, cursor, last, start, state.Mesh, d);
+            next[z] = (state.Mesh is { } m ? new(m) : null, shut, state.From, state.To);
         }
 
-        group.Tested = now;
+        group.Tested = next;
+
+        static bool SameMesh(WeakReference<ZoneNavMesh>? previous, ZoneNavMesh? current) =>
+            previous is null ? current is null : current is not null && previous.TryGetTarget(out var known) && ReferenceEquals(known, current);
     }
 
     /// <summary>
@@ -335,12 +345,14 @@ static class RouteCheck
     /// </summary>
     static void AtDoor(RouteGroup group, in Check check, int cursor, int last, float start, ZoneNavMesh mesh, int door)
     {
-        var of = mesh.DoorOf!;
-        float from = float.MaxValue, to = 0, along = start;
+        if (mesh.DoorOf is not { } of) return;
+
+        float from = float.MaxValue, to = float.MinValue, along = start;
         var a = check.From;
+        var far = group.Ghosts[0].At;
         for (int i = cursor; i <= last; i++)
         {
-            var b = check.Path[i];
+            var b = i == last ? far : check.Path[i];
             float length = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
             int parts = 1 + (int)(length / (DoorReach / 2));
             for (int k = 0; k <= parts; k++)
@@ -359,7 +371,7 @@ static class RouteCheck
             a = b;
         }
 
-        if (from < to + 1) Again(group, from - DoorReach, to + DoorReach);
+        if (from <= to) Again(group, from - DoorReach, to + DoorReach);
     }
 
     /// <summary>

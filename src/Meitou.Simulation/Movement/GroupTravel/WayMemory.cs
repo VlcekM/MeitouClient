@@ -557,9 +557,14 @@ sealed class WayMemory(DeadEnds saved)
     }
 
     /// <summary>
-    /// The walks that fell short whose rim was looked at: the map, the ground reached, the cells of the end and the goal, and the radius.
+    /// The walks that fell short whose rim was looked at: the ground reached, the cells of the end and the goal, and the radius.
     /// </summary>
-    readonly HashSet<(NavWorld World, int Ground, int End, int To, float Radius)> _learned = [];
+    readonly HashSet<(int Ground, int End, int To, float Radius)> _learned = [];
+
+    /// <summary>
+    /// The map <see cref="_learned"/> belongs to, held weakly so replaced snapshots are not kept alive.
+    /// </summary>
+    WeakReference<NavWorld>? _learnedWorld;
 
     /// <summary>
     /// The most walks remembered in <see cref="_learned"/>.
@@ -573,11 +578,13 @@ sealed class WayMemory(DeadEnds saved)
     {
         var ground = new HashCode();
         foreach (var range in NavQuery.LastSearchReachedRanges()) ground.Add(range);
-        var walk = (world, ground.ToHashCode(), CellOf(end), CellOf(to), radius);
+        var walk = (ground.ToHashCode(), CellOf(end), CellOf(to), radius);
         lock (_lock)
         {
             // One map at a time: what is known of an older one is not asked for again.
-            if (_learned.Count >= MostLearned || _learned.Any(l => !ReferenceEquals(l.World, world))) _learned.Clear();
+            bool same = NavWorld.Is(_learnedWorld, world);
+            if (!same || _learned.Count >= MostLearned) _learned.Clear();
+            if (!same) _learnedWorld = new(world);
             return _learned.Add(walk);
         }
 

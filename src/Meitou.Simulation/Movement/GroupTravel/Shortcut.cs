@@ -58,7 +58,8 @@ static class Shortcut
 
         if (group.Cut is { } cut)
         {
-            bool same = ReferenceEquals(cut.Before, cold.Path) && n.PathCursor < cut.Places[^1].Leg;
+            int targetLeg = cut.Done ? cut.FoundLeg : cut.Places[0].Leg;
+            bool same = ReferenceEquals(cut.Before, cold.Path) && n.PathCursor < targetLeg;
             if (!cut.Done && same && world.Tick - group.CutTick < SearchSeconds / world.TickSeconds) return;
 
             group.Cut = null;
@@ -188,10 +189,18 @@ sealed class ShortcutPlan : RoutePlan
     public PathResult? Found { get; private set; }
 
     /// <summary>
+    /// The leg index <see cref="Found"/> rejoins at; 0 when none was found.
+    /// </summary>
+    public int FoundLeg { get; private set; }
+
+    /// <summary>
     /// Set by the path thread when it has looked.
     /// </summary>
     public bool Done => Volatile.Read(ref _done);
 
+    /// <summary>
+    /// Backing flag for <see cref="Done"/>.
+    /// </summary>
     bool _done;
 
     /// <summary>
@@ -209,10 +218,11 @@ sealed class ShortcutPlan : RoutePlan
         if (Earlier is { } earlier)
         {
             Leads = true;
-            return Shorter(r.From) ?? earlier;
+            return Shorter(r.From, out _) ?? earlier;
         }
 
-        Found = Shorter(r.From);
+        Found = Shorter(r.From, out int foundLeg);
+        FoundLeg = foundLeg;
         Volatile.Write(ref _done, true);
         // Nobody waits for this answer.
         return PathResult.NotFound;
@@ -221,8 +231,9 @@ sealed class ShortcutPlan : RoutePlan
     /// <summary>
     /// The route from here with the shorter way in it; null: there is none.
     /// </summary>
-    PathResult? Shorter(Vector3 from)
+    PathResult? Shorter(Vector3 from, out int foundLeg)
     {
+        foundLeg = 0;
         var agent = NavAdapter.AgentFor(Needs.Radii[0], Needs.Water, 0);
         var query = new NavQuery(Nav.World, Nav.Doors);
         foreach (var (at, leg) in Places)
@@ -236,7 +247,11 @@ sealed class ShortcutPlan : RoutePlan
             if (Needs.Stopped(way, Needs.Radii[0])) continue;
 
             Vector3[] now = [from, .. Before.AsSpan(Cursor, leg - Cursor), at];
-            if (RouteLoyalty.Cost(Nav, Needs.Water, now, false) - RouteLoyalty.Cost(Nav, Needs.Water, way.Points, false) >= LeastGain) return Joined(way.Points, leg);
+            if (RouteLoyalty.Cost(Nav, Needs.Water, now, false) - RouteLoyalty.Cost(Nav, Needs.Water, way.Points, false) >= LeastGain)
+            {
+                foundLeg = leg;
+                return Joined(way.Points, leg);
+            }
         }
 
         return null;

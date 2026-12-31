@@ -182,20 +182,30 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     sealed record FailedSearch(NavRef Start, Vector3 StartPoint, NavRef Goal, Vector3 GoalPoint, NavAgent Agent, string? StartDoor, int DoorsVersion)
     {
         /// <summary>
-        /// The map and doors it was searched on; the map held weakly, since a thread keeps its last failure for as long as it likes.
+        /// The map it was searched on, held weakly since a thread keeps its last failure for as long as it likes.
         /// </summary>
         public required WeakReference<NavWorld> World { get; init; }
+
+        /// <summary>
+        /// The door state table it was searched with.
+        /// </summary>
         public required NavDoors? Doors { get; init; }
+
+        /// <summary>
+        /// Whether the failed search explored every reachable polygon without hitting <see cref="MaxIterations"/>.
+        /// </summary>
         public required bool Exhaustive { get; init; }
     }
 
     /// <summary>
-    /// Whether the last search on this thread was this one, whoever asked for it, and failed: its tree still stands.
+    /// Whether the last search on this thread was this very one, whoever asked for it, and failed exhaustively: its tree still stands.
+    /// Iteration-limited failures are excluded so retries (<see cref="PathResult.GoesOn"/>) run again with warmed caches.
     /// </summary>
     bool JustFailed(NavRef start, Vector3 startPoint, NavRef goal, Vector3 goalPoint, NavAgent agent, string? startDoor) =>
-        s_searchScratch is { Failed: { } failed } && failed.Start == start && failed.StartPoint == startPoint && failed.Goal == goal
-        && failed.GoalPoint == goalPoint && failed.StartDoor == startDoor && ReferenceEquals(failed.Doors, Doors) && failed.DoorsVersion == (Doors?.Version ?? 0)
-        && failed.Agent.Guide is null && agent.Guide is null && failed.Agent with { RoadPreference = 0 } == agent with { RoadPreference = 0 }
+        s_searchScratch is { Failed: { Exhaustive: true } failed } && failed.Start == start && failed.StartPoint == startPoint
+        && failed.Goal == goal && failed.GoalPoint == goalPoint && failed.StartDoor == startDoor && ReferenceEquals(failed.Doors, Doors)
+        && failed.DoorsVersion == (Doors?.Version ?? 0) && failed.Agent.Guide is null && agent.Guide is null
+        && failed.Agent with { RoadPreference = 0 } == agent with { RoadPreference = 0 }
         && failed.World.TryGetTarget(out var world) && ReferenceEquals(world, World);
 
     /// <summary>
@@ -550,6 +560,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         corridor = null;
         if (!TryFindStart(from, out start, out var startPoint, skipStart))
         {
+            ClearLastSearch();
             start = new NavRef(-1, -1);
             return null;
         }
@@ -560,13 +571,17 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
             last.HitLimit = false;
         }
 
-        if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return false;
+        if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint))
+        {
+            ClearLastSearch();
+            return false;
+        }
 
         int doorsVersion = Doors?.Version ?? 0;
         string? startDoor = StartDoorAt(start, from);
         if (JustFailed(start, startPoint, goal, goalPoint, agent, startDoor))
         {
-            s_searchScratch!.Exhaustive = s_searchScratch.Failed!.Exhaustive;
+            s_searchScratch!.Exhaustive = true;
             _failed = s_searchScratch.Failed;
             return false;
         }
@@ -575,12 +590,32 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         if (corridor is null)
         {
             var scratch = s_searchScratch!;
-            var failure = new FailedSearch(start, startPoint, goal, goalPoint, agent, startDoor, doorsVersion) { World = new(World), Doors = Doors, Exhaustive = scratch.Exhaustive };
+            var failure = new FailedSearch(start, startPoint, goal, goalPoint, agent, startDoor, doorsVersion)
+            {
+                World = new(World),
+                Doors = Doors,
+                Exhaustive = scratch.Exhaustive,
+            };
             scratch.Failed = failure;
             _failed = failure;
         }
 
         return corridor is not null;
+    }
+
+    /// <summary>
+    /// Clears stale failure metadata on this thread's scratch when a query exits before running a search.
+    /// </summary>
+    static void ClearLastSearch()
+    {
+        if (s_searchScratch is not { } last) return;
+
+        last.Exhaustive = false;
+        last.HitLimit = false;
+        last.Failed = null;
+        last.Shut = null;
+        last.Ranges = null;
+        last.MetDoor = false;
     }
 
     /// <summary>
@@ -646,7 +681,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     }
 
     /// <summary>
-    /// Whether the last search on this thread explored all it could reach without finding its goal, so what it did not reach is proven out of reach.
+    /// Whether the last search on this thread may have been blocked by a closed door (true unless the search was exhaustive and met no closed door).
     /// </summary>
     internal static bool LastSearchMetDoor => s_searchScratch is not { Exhaustive: true, MetDoor: false };
 

@@ -241,14 +241,20 @@ public sealed class TiffImage : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThan(column + destination.Length, Width);
         int size = BitsPerSample / 8;
         var bytes = System.Buffers.ArrayPool<byte>.Shared.Rent(destination.Length * size);
-        lock (_gate)
+        try
         {
-            _stream.Position = RowOffset(row) + (long)column * size;
-            _stream.ReadExactly(bytes, 0, destination.Length * size);
-        }
+            lock (_gate)
+            {
+                _stream.Position = RowOffset(row) + (long)column * size;
+                _stream.ReadExactly(bytes, 0, destination.Length * size);
+            }
 
-        for (int x = 0; x < destination.Length; x++) destination[x] = size == 1 ? bytes[x] : U16(bytes.AsSpan(x * 2), LittleEndian);
-        System.Buffers.ArrayPool<byte>.Shared.Return(bytes);
+            for (int x = 0; x < destination.Length; x++) destination[x] = size == 1 ? bytes[x] : U16(bytes.AsSpan(x * 2), LittleEndian);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(bytes);
+        }
     }
 
     /// <summary>

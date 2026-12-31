@@ -123,6 +123,11 @@ sealed class SquarePlan
     }
 
     /// <summary>
+    /// The four cardinal neighbour directions across zone borders.
+    /// </summary>
+    static readonly (int Dx, int Dz)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
+    /// <summary>
     /// Follows the crossings from the start's room; false: they don't lead to the goal's. All crossings between the rooms come into the lists.
     /// </summary>
     bool Reach((int Slot, int Room) start, (int Slot, int Room)? goal)
@@ -130,13 +135,12 @@ sealed class SquarePlan
         var world = _query.World;
         var seen = new HashSet<(int, int)> { start };
         var ahead = new Queue<(int Slot, int Room)>([start]);
-        var pairs = new Dictionary<(int, int), int>();
         var order = new List<(int, int)>();
         while (ahead.TryDequeue(out var at))
         {
             order.Add(at);
             var mesh = world.Mesh(at.Slot);
-            foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            foreach (var (dx, dz) in Sides)
             {
                 if (!world.TryGetSlot(new(mesh.ZoneX + dx, mesh.ZoneZ + dz), out int next)) continue;
 
@@ -176,9 +180,10 @@ sealed class SquarePlan
         {
             var mesh = world.Mesh(slot);
             int other = -1;
-            foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
-                if (world.TryGetSlot(new(mesh.ZoneX + dx, mesh.ZoneZ + dz), out int next) && sides.TryGetValue((next, c.ToPolygon, c.Polygon, c.Room), out int k)
-                    && _all[k].C.At == c.At) other = k;
+            foreach (var (dx, dz) in Sides)
+                if (world.TryGetSlot(new(mesh.ZoneX + dx, mesh.ZoneZ + dz), out int next)
+                    && sides.TryGetValue((next, c.ToPolygon, c.Polygon, c.Room), out int k) && _all[k].C.At == c.At)
+                    other = k;
             _across.Add(other);
         }
 
@@ -232,7 +237,7 @@ sealed class SquarePlan
             way = [];
             bool known = first < 0 || ways[first] is not null;
             if (!known && Expanded < MostLooked) ways[first] = Work(first);
-            for (int out1 = first; out1 >= 0;)
+            for (int out1 = first, steps = 0; out1 >= 0 && steps < _all.Count; steps++)
             {
                 way.Add(out1);
                 int into = next[out1];

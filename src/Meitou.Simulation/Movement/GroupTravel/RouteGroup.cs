@@ -135,9 +135,9 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     public (RouteMember? Member, long Tick)? Front;
 
     /// <summary>
-    /// The map the snags were looked up on last.
+    /// The map the snags were looked up on last, held weakly so replaced snapshots are not kept alive.
     /// </summary>
-    public NavWorld? SnagsWorld;
+    public WeakReference<NavWorld>? SnagsWorld;
 
     /// <summary>
     /// The spot on the way last looked at from near by (<see cref="BlockedWay"/>); null: none.
@@ -170,9 +170,13 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     public readonly List<Ghost> Ghosts = [];
 
     /// <summary>
-    /// This tick's check and the spot the farthest ghost ran into; null: none.
+    /// This tick's check; null: none.
     /// </summary>
     public RouteCheck.Check? Look;
+
+    /// <summary>
+    /// The spot the farthest ghost ran into this tick; null: none.
+    /// </summary>
     public Vector3? Spot;
 
     /// <summary>
@@ -181,16 +185,33 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     public Ghost? Retest;
 
     /// <summary>
-    /// The part of the way to look at again, in units along it; from = to: none.
+    /// Start of the stretch of the way to look at again, in units along it.
     /// </summary>
-    public float LookAgainFrom, LookAgainTo;
+    public float LookAgainFrom;
 
     /// <summary>
-    /// The maps and closed doors of the zones along the tested way, and when they were last compared.
+    /// End of the stretch of the way to look at again, in units along it; equal to <see cref="LookAgainFrom"/> when none.
     /// </summary>
-    public Dictionary<ZoneCoordinate, (ZoneNavMesh? Mesh, bool[]? Shut, float From, float To)> Tested = [];
-    public NavWorld? TestedWorld;
+    public float LookAgainTo;
+
+    /// <summary>
+    /// The maps (held weakly) and closed doors of the zones along the tested way.
+    /// </summary>
+    public Dictionary<ZoneCoordinate, (WeakReference<ZoneNavMesh>? Mesh, bool[]? Shut, float From, float To)> Tested = [];
+
+    /// <summary>
+    /// The world snapshot <see cref="Tested"/> was last compared against, held weakly.
+    /// </summary>
+    public WeakReference<NavWorld>? TestedWorld;
+
+    /// <summary>
+    /// The door version <see cref="Tested"/> was last compared against.
+    /// </summary>
     public int TestedDoors;
+
+    /// <summary>
+    /// The farthest ghost's zone when <see cref="Tested"/> was last compared.
+    /// </summary>
     public ZoneCoordinate TestedZone;
 
     /// <summary>
@@ -208,15 +229,23 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     #region The shortcut
 
     /// <summary>
-    /// The search for a shorter way to a later part of the route (<see cref="Shortcut"/>), and the tick it was asked for; null: none is under way.
+    /// The search for a shorter way to a later part of the route (<see cref="Shortcut"/>); null: none is under way.
     /// </summary>
     public ShortcutPlan? Cut;
+
+    /// <summary>
+    /// The tick <see cref="Cut"/> was submitted.
+    /// </summary>
     public long CutTick;
 
     /// <summary>
-    /// Where the front was at the last search, and how far it goes before the next.
+    /// Where the front was at the last shortcut search.
     /// </summary>
     public Vector3 CutAt;
+
+    /// <summary>
+    /// How far the front walks on before the next shortcut search.
+    /// </summary>
     public float CutWait;
 
     #endregion

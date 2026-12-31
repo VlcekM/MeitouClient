@@ -71,6 +71,11 @@ public sealed class NavWorld
     }
 
     /// <summary>
+    /// Backing flag for <see cref="PlansSquares"/>.
+    /// </summary>
+    volatile bool _plansSquares;
+
+    /// <summary>
     /// Whether long searches over this world are planned by map square first (<see cref="SquarePlan"/>), and the goal's ground is followed through
     /// every zone (<see cref="NavFrontier.OfGoal"/>). Set by <see cref="NavmeshWalkability.PlansFinely"/>.
     /// </summary>
@@ -82,7 +87,6 @@ public sealed class NavWorld
     /// </summary>
     internal static bool Is(WeakReference<NavWorld>? seen, NavWorld world) =>
         seen is not null && seen.TryGetTarget(out var known) && ReferenceEquals(known, world);
-    volatile bool _plansSquares;
 
     /// <summary>
     /// Identity of this entire snapshot for road exit checks. Unlike a reference to the snapshot, a stamp keeps no unloaded meshes alive.

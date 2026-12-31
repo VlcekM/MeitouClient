@@ -135,16 +135,31 @@ sealed class ZoneRooms(ZoneNavMesh mesh)
         if (_doors is { } known && ReferenceEquals(known.Item1, doors) && known.Item2 == version) return known.Item3;
 
         long state = 0;
+        bool any = false;
         for (int d = 0; d < ids.Length; d++)
-            if (doors.IsClosed(ids[d])) state = unchecked(state * 1000003 + d + 1);
+        {
+            if (!doors.IsClosed(ids[d])) continue;
+
+            any = true;
+            state = unchecked(state * 1000003 + d + 1);
+        }
+
+        if (any && state == 0) state = 1;
         _doors = Tuple.Create(doors, version, state);
         return state;
     }
 
+    /// <summary>
+    /// The rooms of this zone for <paramref name="radius"/> and <paramref name="query"/>'s current closed doors.
+    /// </summary>
     public Rooms For(NavQuery query, int slot, float radius)
     {
+        int version = query.Doors?.Version ?? 0;
         var key = (radius, DoorState(query.Doors));
-        return _rooms.Get(key) ?? _rooms.Add(key, Flood(query, slot, radius));
+        if (_rooms.Get(key) is { } known) return known;
+
+        var built = Flood(query, slot, radius);
+        return (query.Doors?.Version ?? 0) == version ? _rooms.Add(key, built) : built;
     }
 
     Rooms Flood(NavQuery query, int slot, float radius)
@@ -200,6 +215,7 @@ sealed class ZoneRooms(ZoneNavMesh mesh)
     {
         var world = query.World;
         var there = Of(world.Mesh(to));
+        int version = query.Doors?.Version ?? 0;
         var key = (radius, DoorState(query.Doors), there.DoorState(query.Doors));
         var known = _crossings.GetValue(world.Mesh(to), static _ => new(MostCrossings));
         if (known.Get(key) is { } crossings) return crossings;
@@ -236,7 +252,8 @@ sealed class ZoneRooms(ZoneNavMesh mesh)
             }
         }
 
-        return known.Add(key, [.. found]);
+        Crossing[] built = [.. found];
+        return (query.Doors?.Version ?? 0) == version ? known.Add(key, built) : built;
 
         float Along(Crossing c) => dx != 0 ? c.At.Z : c.At.X;
 
@@ -261,10 +278,12 @@ sealed class ZoneRooms(ZoneNavMesh mesh)
     /// </summary>
     public Ways WaysTo(NavQuery query, int slot, NavAgent agent, int polygon, Vector3 at, ref int expanded)
     {
+        int version = query.Doors?.Version ?? 0;
         var key = (agent.Radius, DoorState(query.Doors), agent.Water, polygon);
         if (_ways.Get(key) is { } known) return known;
 
-        return _ways.Add(key, new Ways(query.WaysTo(slot, polygon, at, agent, For(query, slot, agent.Radius).Of, ref expanded)));
+        var built = new Ways(query.WaysTo(slot, polygon, at, agent, For(query, slot, agent.Radius).Of, ref expanded));
+        return (query.Doors?.Version ?? 0) == version ? _ways.Add(key, built) : built;
     }
 
     /// <summary>

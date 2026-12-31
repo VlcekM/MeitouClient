@@ -37,7 +37,7 @@ static class BlockedWay
 
         float stop = MathF.Max(0, along - Before - size);
         bool near = along <= nearBy;
-        var (at, leg) = Along(way.Points, stop);
+        var (at, _) = Along(way.Points, stop);
         var other = needs.Route(nav, r with { From = at, RoadWaypoints = null, RoadStartIndex = 0 }, roads: true);
         if (other is not null && needs.Stopped(other, size)) other = null;
         if (other is null) return near ? null : way;
@@ -79,6 +79,9 @@ static class BlockedWay
     /// </summary>
     public static (float Along, Vector3 At)? Ahead(RouteGroup group, PathResult way) => First(group.Snags, way, group.Largest);
 
+    /// <summary>
+    /// The first spot along the detailed part of <paramref name="way"/> matching any snag for <paramref name="size"/>; null: none.
+    /// </summary>
     static (float Along, Vector3 At)? First(IReadOnlyList<Snag> snags, PathResult way, float size)
     {
         int exact = Math.Min(way.Exact, way.Points.Count);
@@ -145,7 +148,7 @@ static class BlockedWay
         {
             Points = [.. head, .. rest.Points.Skip(from)],
             Exact = rest.IsProvisional ? Math.Max(head.Count, rest.Exact + moved) : int.MaxValue,
-            RoadStopCursors = rest.RoadStopCursors is { } stops ? [.. stops.Select(s => Math.Max(head.Count - 2, s + moved))] : null,
+            RoadStopCursors = rest.RoadStopCursors is { } stops ? [.. stops.Select(s => Math.Max(0, Math.Max(head.Count - 2, s + moved)))] : null,
         };
     }
 }

@@ -12,14 +12,27 @@ namespace Meitou.Simulation.Navigation;
 /// so it misses a canyon narrower than that and a way up beside a cliff, and a walker found out only when the ground there was loaded. Worked out a
 /// zone at a time, when a route first comes there, and kept. Any thread may ask.
 /// </summary>
-/// <param name="terrain">The simulation's terrain height, coarse far from the start: for the height of a route's points alone.</param>
-/// <param name="ground">Reads the full terrain between two corners (world X/Z); null: <paramref name="terrain"/> is that.</param>
-internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<Vector2, Vector2, Func<float, float, float>?>? ground)
+internal sealed class FineRoute
 {
     /// <summary>
-    /// The edge of a cell, and the cells along a zone's edge.
+    /// The edge of a cell in world units.
     /// </summary>
-    public const int Cell = 2 * WorldLayout.SampleSpacing, PerZone = WorldLayout.ZoneSize / Cell;
+    public const int Cell = 2 * WorldLayout.SampleSpacing;
+
+    /// <summary>
+    /// Cells along a zone's edge.
+    /// </summary>
+    public const int PerZone = WorldLayout.ZoneSize / Cell;
+
+    /// <summary>
+    /// Zones along the world's edge.
+    /// </summary>
+    public const int Zones = WorldLayout.WorldSize / WorldLayout.ZoneSize;
+
+    /// <summary>
+    /// Cells along the world's edge.
+    /// </summary>
+    public const int Side = Zones * PerZone;
 
     /// <summary>
     /// The most cells one search looks at; a route that needs more is left to the coarse grid.
@@ -32,16 +45,19 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
     public const float Reach = 24000;
 
     /// <summary>
+    /// How much longer than the straight way the estimate of the way left may count.
+    /// </summary>
+    public const float HeuristicWeight = 1.2f;
+
+    /// <summary>
+    /// Bit mask for both walkable triangles of a cell.
+    /// </summary>
+    public const byte Flat = Low | High;
+
+    /// <summary>
     /// The most cells looked at to tell that an end lies on closed-in ground.
     /// </summary>
     const int ClosedIn = 1500;
-
-    const int Zones = WorldLayout.WorldSize / WorldLayout.ZoneSize, Side = Zones * PerZone, PerCoarse = CoarseRoute.Cell / Cell;
-
-    /// <summary>
-    /// How much longer than the straight way the estimate of the way left may count.
-    /// </summary>
-    const float HeuristicWeight = 1.2f;
 
     /// <summary>
     /// What a step over a building costs, in cells: as on the coarse grid.
@@ -53,13 +69,90 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
     /// </summary>
     const float DeadEnd = 100_000;
 
+    /// <summary>
+    /// A cell's triangle on its low X and high Z edges.
+    /// </summary>
+    const byte Low = 1;
+
+    /// <summary>
+    /// A cell's triangle on its low Z and high X edges.
+    /// </summary>
+    const byte High = 2;
+
+    /// <summary>
+    /// Set on a cell known to lie on ground that goes on for more than <see cref="ClosedIn"/> cells, so nobody has to look again.
+    /// </summary>
+    const byte Wide = 128;
+
+    /// <summary>
+    /// The most goals remembered in <see cref="_noWay"/>.
+    /// </summary>
+    const int MostNoWay = 4096;
+
+    /// <summary>
+    /// The most zones whose ground is kept, some 40 KB each.
+    /// </summary>
+    const int MostGround = 256;
+
+    /// <summary>
+    /// Height above water below which a zone is not marked unconditionally dry (accounts for coarse terrain heights).
+    /// </summary>
+    const float DryMargin = 40;
+
+    /// <summary>
+    /// World X/Z coordinate of cell (0, 0).
+    /// </summary>
+    const float Origin = -WorldLayout.HalfWorldSize;
+
+    /// <summary>
+    /// Cosine of <see cref="CoarseRoute.MaxSlopeDegrees"/>, the minimum vertical normal component of a walkable triangle.
+    /// </summary>
     static readonly float Flattest = MathF.Cos(CoarseRoute.MaxSlopeDegrees * MathF.PI / 180);
+
+    /// <summary>
+    /// A path thread's search, kept between routes.
+    /// </summary>
+    [ThreadStatic]
+    static Search? s_search;
+
+    /// <summary>
+    /// The simulation's terrain height, coarse far from the start: for the height of a route's points alone.
+    /// </summary>
+    readonly Func<float, float, float> _terrain;
+
+    /// <summary>
+    /// Reads the full terrain between two corners (world X/Z); null: <see cref="_terrain"/> is that.
+    /// </summary>
+    readonly Func<Vector2, Vector2, Func<float, float, float>?>? _ground;
+
+    /// <summary>
+    /// Block-level rough planner over this grid's cells.
+    /// </summary>
+    readonly FineRouteBlocks _blocks;
 
     /// <summary>
     /// Each zone's cells: which of the two triangles can be walked (<see cref="Low"/>, <see cref="High"/>), and the wet state from bit 2 on.
     /// </summary>
     readonly byte[]?[] _zones = new byte[Zones * Zones][];
 
+    /// <summary>
+    /// The zones known to lie well over the water: the simulation's own heights are rougher than the ones read here.
+    /// </summary>
+    readonly bool[] _dry = new bool[Zones * Zones];
+
+    /// <summary>
+    /// When each zone was last asked for, by the count of zones worked out.
+    /// </summary>
+    readonly int[] _used = new int[Zones * Zones];
+
+    /// <summary>
+    /// Goals proven unreachable from a start piece on the terrain, cleared when terrain changes.
+    /// </summary>
+    readonly ConcurrentDictionary<(int StartPiece, int Goal), bool> _noWay = new();
+
+    /// <summary>
+    /// Cached delegate recording zone use for <see cref="Search.Used"/>.
+    /// </summary>
     Action<int>? _noteUse;
 
     /// <summary>
@@ -68,25 +161,29 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
     int _version;
 
     /// <summary>
-    /// A cell's triangle on its low X and high Z edges, and the one on its low Z and high X edges.
+    /// Monotonic counter of zones computed, used for LRU eviction in <see cref="DropOldest"/>.
     /// </summary>
-    const byte Low = 1, High = 2, Flat = Low | High;
+    int _worked;
 
     /// <summary>
-    /// Set on a cell known to lie on ground that goes on for more than <see cref="ClosedIn"/> cells, so nobody has to look again.
+    /// Creates a fine terrain router over <paramref name="terrain"/> and optional full-detail <paramref name="ground"/> reader.
     /// </summary>
-    const byte Wide = 128;
+    public FineRoute(Func<float, float, float> terrain, Func<Vector2, Vector2, Func<float, float, float>?>? ground)
+    {
+        _terrain = terrain;
+        _ground = ground;
+        _blocks = new FineRouteBlocks(this);
+    }
 
     /// <summary>
-    /// Goals no way was found to, each from a zone, with dead ends known or without: a search that ran out on the way round some says nothing of one
-    /// without. Not searched for again from there until some terrain changes.
+    /// Lock object shared with <see cref="FineRouteBlocks"/> for cache updates and invalidation.
     /// </summary>
-    readonly ConcurrentDictionary<(int Zone, int Goal, bool DeadEnds), bool> _noWay = new();
+    internal object Gate => _zones;
 
     /// <summary>
-    /// The most goals remembered in <see cref="_noWay"/>.
+    /// Current terrain version; incremented on every <see cref="TerrainChanged"/>.
     /// </summary>
-    const int MostNoWay = 4096;
+    internal int Version => Volatile.Read(ref _version);
 
     /// <summary>
     /// What the coarse grid knows of the steps between its cells.
@@ -100,7 +197,8 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
         {
             if (from == to) return 0;
 
-            int k = Array.IndexOf(CoarseRoute.Directions, (to % CoarseRoute.Side - from % CoarseRoute.Side, to / CoarseRoute.Side - from / CoarseRoute.Side));
+            int k = Array.IndexOf(CoarseRoute.Directions,
+                (to % CoarseRoute.Side - from % CoarseRoute.Side, to / CoarseRoute.Side - from / CoarseRoute.Side));
             if (k < 0) return 0;
             if (Barred is not null && Barred.TryGetValue(from, out byte barred) && (barred & (1 << k)) != 0) return DeadEnd;
 
@@ -116,21 +214,20 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
         // In one go, the number last: a search that reads the new number finds the old ground gone, and the answer of any other is not kept.
         lock (_zones)
         {
-            Forget();
-            _version++;
-            _noWay.Clear();
-        }
-
-        void Forget()
-        {
             // Wide ground may be closed in by the change, however far off it goes on.
-            lock (_zones)
-                foreach (var cells in _zones)
-                    for (int i = 0; cells is not null && i < cells.Length; i++) cells[i] &= unchecked((byte)~Wide);
+            foreach (var cells in _zones)
+                for (int i = 0; cells is not null && i < cells.Length; i++) cells[i] &= unchecked((byte)~Wide);
+
             for (int z = ZoneOf(min.Y - Cell); z <= ZoneOf(max.Y + Cell); z++)
                 for (int x = ZoneOf(min.X - Cell); x <= ZoneOf(max.X + Cell); x++)
-                    lock (_zones) (_zones[z * Zones + x], _dry[z * Zones + x]) = (null, false);
-            ForgetRough(min, max);
+                {
+                    Volatile.Write(ref _zones[z * Zones + x], null);
+                    Volatile.Write(ref _dry[z * Zones + x], false);
+                }
+
+            _blocks.Forget(min, max);
+            Volatile.Write(ref _version, _version + 1);
+            _noWay.Clear();
         }
 
         static int ZoneOf(float v) => IndexOf(v) / PerZone;
@@ -147,12 +244,13 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
 
         if (hindrances.Shut is null && Clear(from, to, hindrances)) return [from, to];
 
-        int version = Volatile.Read(ref _version);
+        int version = Version;
         var search = s_search ??= new Search();
-        search.Used = _noteUse ??= zone => _used[zone] = Volatile.Read(ref _worked);
-        var asked = (start / Side / PerZone * Zones + start % Side / PerZone, goal, hindrances.Barred is not null);
-        if (_noWay.ContainsKey(asked)) return null;
-        if (start != goal && IsClosedIn(search, goal, start)) return NoWay();
+        search.Used = _noteUse ??= zone => Volatile.Write(ref _used[zone], Volatile.Read(ref _worked));
+        int startPiece = _blocks.PieceOf(start);
+        var asked = (startPiece, goal);
+        if ((startPiece & 511) != 0 && _noWay.ContainsKey(asked)) return null;
+        if (start != goal && IsClosedIn(search, goal, start)) return NoWay(terrainOnly: true);
         // Says nothing of a walker elsewhere in the zone, so it is not remembered.
         if (start != goal && IsClosedIn(search, start, goal)) return null;
 
@@ -160,8 +258,8 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
         var (gx, gz) = (goal % Side, goal / Side);
         // A near or open way is found at once. Else roughly first, block by block, then cell by cell along that way alone.
         bool along = false;
-        int most = FirstLook, looks = 0;
-        search.Costly.Clear();
+        int most = FineRouteBlocks.FirstLook, looks = 0;
+        search.Rough.Costly.Clear();
 
     again:
         search.Begin();
@@ -179,7 +277,7 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
 
             if (!search.Close(cell)) continue;
             if (++expanded > most && most < MostExpanded) break;
-            if (expanded > MostExpanded) return NoWay();
+            if (expanded > MostExpanded) return NoWay(terrainOnly: false);
 
             SafePoint.Every(expanded);
             var (x, z) = (cell % Side, cell / Side);
@@ -190,7 +288,7 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
             {
                 var (dx, dz) = CoarseRoute.Directions[k];
                 int nx = x + dx, nz = z + dz;
-                if (!Steps(x, z, dx, dz) || (along && !search.OnTheWay(nx, nz))) continue;
+                if (!Steps(x, z, dx, dz) || (along && !search.Rough.OnTheWay(nx, nz))) continue;
 
                 int next = nz * Side + nx;
                 float cost = ((k & 1) == 0 ? 0.5f : 0.70710677f) * (wet[ground >> 2] + wet[Ground(nx, nz) >> 2]);
@@ -208,12 +306,12 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
             }
         }
 
-        if (!found && !along && (most == MostExpanded || expanded <= most)) return NoWay();
+        if (!found && !along && (most == MostExpanded || expanded <= most)) return NoWay(terrainOnly: expanded <= most);
         if (!found && !along)
         {
             most = MostExpanded;
-            var rough = Roughly(search, start, goal, wet, hindrances);
-            if (rough == false) return NoWay();
+            var rough = _blocks.Roughly(search, start, goal, wet, hindrances);
+            if (rough == false) return NoWay(terrainOnly: true);
             along = rough == true;
             goto again;
         }
@@ -221,23 +319,100 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
         var cells = new List<int>();
         for (int c = found ? goal : -1; c >= 0; c = search.ParentOf(c)) cells.Add(c);
         // Over a building, through a dead end or shut ground: there may be a way without, off this one. Once nothing new is in the way, there is none.
-        if (along && (!found || Hinders(search, cells, hindrances)))
+        if (along && (!found || _blocks.Hinders(search, cells, hindrances)))
         {
-            along = found && ++looks < MostLooks && Roughly(search, start, goal, wet, hindrances) == true;
+            along = found && ++looks < FineRouteBlocks.MostLooks && _blocks.Roughly(search, start, goal, wet, hindrances) == true;
             goto again;
         }
 
         cells.Reverse();
         return Turns(from, to, cells, hindrances);
 
-        List<Vector3>? NoWay()
+        List<Vector3>? NoWay(bool terrainOnly)
         {
-            if (_noWay.Count >= MostNoWay) _noWay.Clear();
-            lock (_zones)
-                if (version == _version) _noWay[asked] = true;
+            if ((startPiece & 511) != 0 && (terrainOnly || (hindrances.Barred is null && hindrances.Shut is null)))
+            {
+                if (_noWay.Count >= MostNoWay) _noWay.Clear();
+                lock (_zones)
+                    if (version == _version) _noWay[asked] = true;
+            }
+
             return null;
         }
     }
+
+    /// <summary>
+    /// Whether every zone in the box between two places is known to be dry.
+    /// </summary>
+    public bool IsDry(Vector3 a, Vector3 b)
+    {
+        for (int z = IndexOf(MathF.Min(a.Z, b.Z)) / PerZone, z1 = IndexOf(MathF.Max(a.Z, b.Z)) / PerZone; z <= z1; z++)
+            for (int x = IndexOf(MathF.Min(a.X, b.X)) / PerZone, x1 = IndexOf(MathF.Max(a.X, b.X)) / PerZone; x <= x1; x++)
+                if (!Volatile.Read(ref _dry[z * Zones + x])) return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a cell lies on loaded ground the walker cannot reach, asked once a search for each two by two of them.
+    /// </summary>
+    internal bool IsShut(Search search, Func<Vector3, bool> shut, int cell)
+    {
+        int block = (cell / Side & ~1) * Side + (cell % Side & ~1);
+        if (search.KnownShut(block) is { } known) return known;
+
+        return search.KeepShut(block, shut(At(cell)));
+    }
+
+    /// <summary>
+    /// Whether a step to the next cell stays on open ground; a diagonal one goes by one of the cells beside it.
+    /// </summary>
+    internal bool Steps(int x, int z, int dx, int dz)
+    {
+        if ((uint)(x + dx) >= Side || (uint)(z + dz) >= Side) return false;
+        if (dx == 0 || dz == 0) return Joins(x, z, dx, dz);
+
+        return (Joins(x, z, dx, 0) && Joins(x + dx, z, 0, dz)) || (Joins(x, z, 0, dz) && Joins(x, z + dz, dx, 0));
+    }
+
+    /// <summary>
+    /// A cell's ground (<see cref="_zones"/>).
+    /// </summary>
+    internal byte Ground(int x, int z)
+    {
+        int zone = z / PerZone * Zones + x / PerZone;
+        var cells = Volatile.Read(ref _zones[zone]) ?? Look(zone);
+        return (byte)(cells[z % PerZone * PerZone + x % PerZone] & ~Wide);
+    }
+
+    /// <summary>
+    /// World point at the centre of <paramref name="cell"/> on terrain or water surface.
+    /// </summary>
+    internal Vector3 At(int cell)
+    {
+        var c = Centre(cell % Side, cell / Side);
+        return new(c.X, MathF.Max(_terrain(c.X, c.Y), WorldWater.Height), c.Y);
+    }
+
+    /// <summary>
+    /// Octile distance heuristic in cells from (<paramref name="x"/>, <paramref name="z"/>) to (<paramref name="gx"/>, <paramref name="gz"/>).
+    /// </summary>
+    internal static float Left(int x, int z, int gx, int gz)
+    {
+        int dx = Math.Abs(x - gx), dz = Math.Abs(z - gz);
+        return Math.Max(dx, dz) + 0.41421357f * Math.Min(dx, dz);
+    }
+
+    /// <summary>
+    /// Cell index along one axis for world coordinate <paramref name="v"/>.
+    /// </summary>
+    internal static int IndexOf(float v) => Math.Clamp((int)MathF.Floor((v - Origin) / Cell), 0, Side - 1);
+
+    /// <summary>
+    /// Coarse grid cell index containing fine cell (<paramref name="x"/>, <paramref name="z"/>).
+    /// </summary>
+    internal static int CoarseOf(int x, int z) =>
+        (int)((z + 0.5f) * Cell / CoarseRoute.Cell) * CoarseRoute.Side + (int)((x + 0.5f) * Cell / CoarseRoute.Cell);
 
     /// <summary>
     /// The nearest open cell to a point, itself or within two of it; -1: none.
@@ -265,7 +440,7 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
     {
         if (IsWide(cell)) return false;
 
-        int version = Volatile.Read(ref _version);
+        int version = Version;
         search.Begin();
         var ahead = search.Ahead;
         var seen = search.Seen;
@@ -301,17 +476,6 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
         }
 
         return closed;
-    }
-
-    /// <summary>
-    /// Whether a cell lies on loaded ground the walker cannot reach, asked once a search for each two by two of them.
-    /// </summary>
-    bool IsShut(Search search, Func<Vector3, bool> shut, int cell)
-    {
-        int block = (cell / Side & ~1) * Side + (cell % Side & ~1);
-        if (search.KnownShut(block) is { } known) return known;
-
-        return search.KeepShut(block, shut(At(cell)));
     }
 
     /// <summary>
@@ -358,17 +522,6 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
     }
 
     /// <summary>
-    /// Whether a step to the next cell stays on open ground; a diagonal one goes by one of the cells beside it.
-    /// </summary>
-    bool Steps(int x, int z, int dx, int dz)
-    {
-        if ((uint)(x + dx) >= Side || (uint)(z + dz) >= Side) return false;
-        if (dx == 0 || dz == 0) return Joins(x, z, dx, dz);
-
-        return (Joins(x, z, dx, 0) && Joins(x + dx, z, 0, dz)) || (Joins(x, z, 0, dz) && Joins(x, z + dz, dx, 0));
-    }
-
-    /// <summary>
     /// Whether the triangles on either side of the edge between two cells can both be walked.
     /// </summary>
     bool Joins(int x, int z, int dx, int dz)
@@ -378,19 +531,13 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
     }
 
     /// <summary>
-    /// A cell's ground (<see cref="_zones"/>).
+    /// Whether <paramref name="cell"/> is already marked as lying on wide ground.
     /// </summary>
-    byte Ground(int x, int z)
-    {
-        int zone = z / PerZone * Zones + x / PerZone;
-        var cells = Volatile.Read(ref _zones[zone]) ?? Look(zone);
-        return (byte)(cells[z % PerZone * PerZone + x % PerZone] & ~Wide);
-    }
-
     bool IsWide(int cell)
     {
         var (x, z) = (cell % Side, cell / Side);
-        return Volatile.Read(ref _zones[z / PerZone * Zones + x / PerZone]) is { } cells && (cells[z % PerZone * PerZone + x % PerZone] & Wide) != 0;
+        return Volatile.Read(ref _zones[z / PerZone * Zones + x / PerZone]) is { } cells
+            && (cells[z % PerZone * PerZone + x % PerZone] & Wide) != 0;
     }
 
     /// <summary>
@@ -411,25 +558,6 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
     }
 
     /// <summary>
-    /// The zones known to lie well over the water: the simulation's own heights are rougher than the ones read here.
-    /// </summary>
-    readonly bool[] _dry = new bool[Zones * Zones];
-
-    const float DryMargin = 40;
-
-    /// <summary>
-    /// Whether every zone in the box between two places is known to be dry.
-    /// </summary>
-    public bool IsDry(Vector3 a, Vector3 b)
-    {
-        for (int z = IndexOf(MathF.Min(a.Z, b.Z)) / PerZone, z1 = IndexOf(MathF.Max(a.Z, b.Z)) / PerZone; z <= z1; z++)
-            for (int x = IndexOf(MathF.Min(a.X, b.X)) / PerZone, x1 = IndexOf(MathF.Max(a.X, b.X)) / PerZone; x <= x1; x++)
-                if (!Volatile.Read(ref _dry[z * Zones + x])) return false;
-
-        return true;
-    }
-
-    /// <summary>
     /// Works out a zone's cells. Two threads may both do it: they find the same.
     /// </summary>
     byte[] Look(int zone)
@@ -437,9 +565,9 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
         // Each takes a while.
         SafePoint.Every(0);
         int x0 = zone % Zones * PerZone, z0 = zone / Zones * PerZone;
-        int version = Volatile.Read(ref _version);
+        int version = Version;
         var low = new Vector2(Origin + x0 * Cell, Origin + z0 * Cell);
-        var height = ground?.Invoke(low, low + new Vector2(PerZone * Cell)) ?? terrain;
+        var height = _ground?.Invoke(low, low + new Vector2(PerZone * Cell)) ?? _terrain;
         const int row = PerZone + 1;
         var heights = new float[row * row];
         for (int z = 0; z < row; z++)
@@ -467,7 +595,7 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
             if (version == _version)
             {
                 Volatile.Write(ref _zones[zone], cells);
-                _dry[zone] = lowest > WorldWater.Height + DryMargin;
+                Volatile.Write(ref _dry[zone], lowest > WorldWater.Height + DryMargin);
                 DropOldest(zone);
             }
 
@@ -477,58 +605,121 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
         static bool Walkable(float alongX, float alongZ) => Cell >= Flattest * MathF.Sqrt(Cell * Cell + alongX * alongX + alongZ * alongZ);
     }
 
-    Vector3 At(int cell)
+    /// <summary>
+    /// Drops the ground of the zones no search has been to for the longest, when there are too many. The caller holds the lock.
+    /// </summary>
+    void DropOldest(int added)
     {
-        var c = Centre(cell % Side, cell / Side);
-        return new(c.X, MathF.Max(terrain(c.X, c.Y), WorldWater.Height), c.Y);
+        Volatile.Write(ref _used[added], Interlocked.Increment(ref _worked));
+        int held = _zones.Count(z => z is not null);
+        if (held <= MostGround) return;
+
+        var oldest = Enumerable.Range(0, _zones.Length)
+            .Where(z => _zones[z] is not null)
+            .OrderBy(z => Volatile.Read(ref _used[z]))
+            .Take(MostGround / 4)
+            .ToArray();
+        foreach (int zone in oldest)
+        {
+            Volatile.Write(ref _zones[zone], null);
+            _blocks.DropZone(zone);
+        }
     }
-
-    static float Left(int x, int z, int gx, int gz)
-    {
-        int dx = Math.Abs(x - gx), dz = Math.Abs(z - gz);
-        return Math.Max(dx, dz) + 0.41421357f * Math.Min(dx, dz);
-    }
-
-    const float Origin = -WorldLayout.HalfWorldSize;
-
-    static int IndexOf(float v) => Math.Clamp((int)MathF.Floor((v - Origin) / Cell), 0, Side - 1);
-
-    static Vector2 Centre(int x, int z) => new(Origin + (x + 0.5f) * Cell, Origin + (z + 0.5f) * Cell);
-
-    static int CoarseOf(int x, int z) => (int)((z + 0.5f) * Cell / CoarseRoute.Cell) * CoarseRoute.Side + (int)((x + 0.5f) * Cell / CoarseRoute.Cell);
 
     /// <summary>
-    /// A path thread's search, kept between routes.
+    /// World X/Z centre of fine cell (<paramref name="x"/>, <paramref name="z"/>).
     /// </summary>
-    [ThreadStatic] static Search? s_search;
+    static Vector2 Centre(int x, int z) => new(Origin + (x + 0.5f) * Cell, Origin + (z + 0.5f) * Cell);
 
     /// <summary>
     /// The cells a search has come to, a zone's at a time.
     /// </summary>
-    sealed partial class Search
+    internal sealed class Search
     {
-        struct Node
-        {
-            public float Cost;
-            public int Parent, Stamp, Shut;
-        }
-
-        readonly Dictionary<int, Node[]> _zones = [];
-        int _stamp, _zone = -1;
-        Node[] _nodes = [];
-
         /// <summary>
         /// The most zones' nodes kept between searches, 6 MB.
         /// </summary>
         const int MostKept = 24;
 
+        /// <summary>
+        /// Per-zone node tables allocated for the current search.
+        /// </summary>
+        readonly Dictionary<int, Node[]> _zones = [];
+
+        /// <summary>
+        /// Recycled node tables held for subsequent searches.
+        /// </summary>
         readonly Stack<Node[]> _spare = new();
 
+        /// <summary>
+        /// Current search stamp (even; <c>_stamp + 1</c> marks a closed node).
+        /// </summary>
+        int _stamp;
+
+        /// <summary>
+        /// Last accessed zone index, cached for fast lookup.
+        /// </summary>
+        int _zone = -1;
+
+        /// <summary>
+        /// Node array for <see cref="_zone"/>.
+        /// </summary>
+        Node[] _nodes = [];
+
+        /// <summary>
+        /// A* open priority queue shared with <see cref="FineRouteBlocks.Roughly"/>.
+        /// </summary>
         public PriorityQueue<int, float> Open { get; } = new();
+
+        /// <summary>
+        /// BFS queue used by <see cref="IsClosedIn"/>.
+        /// </summary>
         public Queue<int> Ahead { get; } = new();
+
+        /// <summary>
+        /// Visited cell list used by <see cref="IsClosedIn"/>.
+        /// </summary>
         public List<int> Seen { get; } = [];
+
+        /// <summary>
+        /// Scratch state for block-level rough searches.
+        /// </summary>
+        public FineRouteBlocks.RoughSearch Rough { get; } = new();
+
+        /// <summary>
+        /// Callback invoked when a zone is touched during a search.
+        /// </summary>
         public Action<int>? Used { get; set; }
 
+        /// <summary>
+        /// Per-cell A* search entry.
+        /// </summary>
+        struct Node
+        {
+            /// <summary>
+            /// Best known g-cost to this cell.
+            /// </summary>
+            public float Cost;
+
+            /// <summary>
+            /// Predecessor cell index (-1 for the start cell).
+            /// </summary>
+            public int Parent;
+
+            /// <summary>
+            /// Search stamp recording whether this cell is open (<c>_stamp</c>) or closed (<c>_stamp + 1</c>).
+            /// </summary>
+            public int Stamp;
+
+            /// <summary>
+            /// Search stamp recording cached shut-ground result for this cell's 2x2 block.
+            /// </summary>
+            public int Shut;
+        }
+
+        /// <summary>
+        /// Resets scratch state for a new search, recycling zone arrays when too many accumulated.
+        /// </summary>
         public void Begin()
         {
             Open.Clear();
@@ -547,19 +738,6 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
             _stamp = 2;
         }
 
-        ref Node Of(int cell)
-        {
-            int x = cell % Side, z = cell / Side, zone = z / PerZone * Zones + x / PerZone;
-            if (zone != _zone)
-            {
-                if (!_zones.TryGetValue(zone, out var nodes)) _zones[zone] = nodes = _spare.TryPop(out var spare) ? spare : new Node[PerZone * PerZone];
-                (_zone, _nodes) = (zone, nodes);
-                Used?.Invoke(zone);
-            }
-
-            return ref _nodes[z % PerZone * PerZone + x % PerZone];
-        }
-
         /// <summary>
         /// Marks a cell as looked at; false: it was already.
         /// </summary>
@@ -572,12 +750,18 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
             return true;
         }
 
+        /// <summary>
+        /// Whether <paramref name="cost"/> improves on the best known open cost for <paramref name="cell"/>.
+        /// </summary>
         public bool Better(int cell, float cost)
         {
             ref var node = ref Of(cell);
             return node.Stamp < _stamp || (node.Stamp == _stamp && cost < node.Cost);
         }
 
+        /// <summary>
+        /// Records <paramref name="parent"/> and <paramref name="cost"/> for <paramref name="cell"/>.
+        /// </summary>
         public void Put(int cell, int parent, float cost)
         {
             ref var node = ref Of(cell);
@@ -593,13 +777,40 @@ internal sealed partial class FineRoute(Func<float, float, float> terrain, Func<
             return shut < _stamp ? null : shut > _stamp;
         }
 
+        /// <summary>
+        /// Caches whether <paramref name="cell"/> is shut for the current search.
+        /// </summary>
         public bool KeepShut(int cell, bool shut)
         {
             Of(cell).Shut = shut ? _stamp + 1 : _stamp;
             return shut;
         }
 
+        /// <summary>
+        /// Best known g-cost of <paramref name="cell"/>.
+        /// </summary>
         public float CostOf(int cell) => Of(cell).Cost;
+
+        /// <summary>
+        /// Predecessor cell of <paramref name="cell"/>.
+        /// </summary>
         public int ParentOf(int cell) => Of(cell).Parent;
+
+        /// <summary>
+        /// Node slot for <paramref name="cell"/>, allocating or popping its zone table on first touch.
+        /// </summary>
+        ref Node Of(int cell)
+        {
+            int x = cell % Side, z = cell / Side, zone = z / PerZone * Zones + x / PerZone;
+            if (zone != _zone)
+            {
+                if (!_zones.TryGetValue(zone, out var nodes))
+                    _zones[zone] = nodes = _spare.TryPop(out var spare) ? spare : new Node[PerZone * PerZone];
+                (_zone, _nodes) = (zone, nodes);
+                Used?.Invoke(zone);
+            }
+
+            return ref _nodes[z % PerZone * PerZone + x % PerZone];
+        }
     }
 }
