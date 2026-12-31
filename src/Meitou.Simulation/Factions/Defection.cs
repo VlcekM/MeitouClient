@@ -148,7 +148,7 @@ public static class Defection
         if (world.Characters.Phase == TablePhase.Parallel || !IsNpcFaction(world, data, faction)) return false;
         if (world.Squads.Find(squadId) is not { Dead: false } squad) return false;
         if (squad.Faction == faction || world.Players.IsPlayed(squad.Faction)) return false;
-        if (!squad.Members.Any(world.Characters.IsAlive)) return false;
+        if (!HasLivingMember(world.Characters, squad)) return false;
 
         var platoon = squad.PlatoonId >= 0 ? world.Platoons.Find(squad.PlatoonId) : null;
         if (squad.PlatoonId >= 0 && !Movable(platoon)) return false;
@@ -161,6 +161,21 @@ public static class Defection
         foreach (var member in squad.Members) Turn(world, data, member, old, faction);
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="squad"/> has at least one living member in the current tick's state (including one spawned earlier this tick before
+    /// <see cref="CharacterTable.EndTick"/>, such as during <see cref="Population.IPlatoonObserver.PlatoonChanged"/>).
+    /// </summary>
+    static bool HasLivingMember(CharacterTable table, Squad squad)
+    {
+        foreach (var member in squad.Members)
+        {
+            if (table.TryResolveNext(member, out int slot) && table.Cold(slot) is { DiedTick: < 0, Medical: not { Dead: true } })
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -194,6 +209,81 @@ public static class Defection
         foreach (var piece in kit.All())
         {
             if (piece.Uniform == from) piece.Uniform = to;
+        }
+    }
+
+    #endregion
+
+    #region Unloaded platoon
+
+    /// <summary>
+    /// Moves an unloaded NPC platoon <paramref name="platoonId"/> to NPC faction <paramref name="faction"/>, keeping its id, members, home, town,
+    /// purse, shop, AI packages and squad memory (engine API, docs/modding.md "World hooks"). Updates stored or saved members of the old faction
+    /// (road preference, uniform marks, saved <c>owner faction ID</c> and slaves owned by the old faction) and the shop's terms. False, changing
+    /// nothing, during the parallel phase, for a target that is no NPC faction or the platoon's own, a player platoon, a platoon not unloaded, in a
+    /// campaign, declared dead, imprisoned, a non-drafted wild platoon, or one with no living member. Serial phases only.
+    /// </summary>
+    public static bool DefectPlatoon(World world, PopulationData data, int platoonId, int faction)
+    {
+        if (world.Characters.Phase == TablePhase.Parallel || !IsNpcFaction(world, data, faction)) return false;
+        if (world.Platoons.Find(platoonId) is not { State: PlatoonState.Unloaded, Campaign: null, Dead: false, Captive: false } p) return false;
+        if (p.Faction == faction || (p.Faction >= 0 && data.IsPlayerFaction(world, p.Faction))) return false;
+        if (p.Wild && !p.ModDrafted) return false;
+        if (!HasLivingUnloaded(p)) return false;
+
+        int old = p.Faction;
+        string fromId = old >= 0 && old < data.Factions.Count ? data.FactionRecord(old).Id : "";
+        var toRecord = data.FactionRecord(faction);
+        string toId = toRecord.Id;
+        float road = data.RoadPreferenceOf(faction);
+
+        p.SetFaction(faction);
+        if (p.Stored is { } stored)
+        {
+            stored.Shop?.SetTerms(stored.Shop.Terms with { Faction = faction });
+            foreach (var m in stored.Members) TurnDetached(m.Cold, old, faction, fromId, toId, road);
+        }
+
+        if (p.Saved is { } saved)
+        {
+            saved.Shop?.SetTerms(saved.Shop.Terms with { Faction = faction });
+            string origFrom = saved.UnloadedDefection?.FromId ?? fromId;
+            saved.UnloadedDefection = (origFrom, toId, toRecord.Name);
+            foreach (var m in saved.Members)
+            {
+                if (m.Gone || m.IsDead) continue;
+                if (m.Cold is { } cold) TurnDetached(cold, old, faction, fromId, toId, road);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether an unloaded platoon has at least one living member (or a positive planned size when unmade or never made).
+    /// </summary>
+    static bool HasLivingUnloaded(Platoon p) =>
+        p.Unmade ? p.Size > 0
+        : p.Stored is { } stored ? stored.Members.Count > 0
+        : p.Saved is { } saved ? saved.Members.Any(m => !m.Gone && !m.IsDead)
+        : p.Size > 0;
+
+    /// <summary>
+    /// Updates one detached unloaded member moving from faction <paramref name="old"/> to <paramref name="faction"/>. When <paramref name="old"/> is
+    /// negative, any faction moves to <paramref name="faction"/>; otherwise only members of <paramref name="old"/> change faction and uniforms.
+    /// </summary>
+    internal static void TurnDetached(CharacterCold cold, int old, int faction, string fromId, string toId, float road)
+    {
+        if (old >= 0 && cold.SlaveOwner == old) cold.SlaveOwner = faction;
+        if (old >= 0 && cold.Faction != old) return;
+
+        cold.Faction = faction;
+        cold.RoadPreference = road;
+        if (cold.Inventory is not { } kit || fromId.Length == 0) return;
+
+        foreach (var piece in kit.All())
+        {
+            if (piece.Uniform == fromId) piece.Uniform = toId;
         }
     }
 

@@ -1201,6 +1201,7 @@ public sealed partial class FixtureRegistry
 
         if (_customNames.Remove(building)) CustomNamesRevision++;
         _resetBuildings.Remove(building);
+        _transferredOwners.Remove(building);
         _rebuilt.Remove(building);
         if (_publicFlags.Remove(building) | _accessTiers.Remove(building)) AccessRevision++;
         _levelPublic.Remove(building);

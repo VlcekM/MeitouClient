@@ -1804,11 +1804,14 @@ public static partial class SaveCapture
             }
 
             var p = sp.PlatoonId >= 0 ? world.Platoons.Find(sp.PlatoonId) : null;
-            if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, p, sp.Anchor);
+            if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, sp, p);
+            else WriteRetaggedBaseTown(platoon.Record, sp);
             WritePatrolOrigin(platoon.Record, sp.PatrolOrigin);
+            if (p is not null && sp.UnloadedDefection is not null) WriteUnloadedDefection(platoon, sp, p, data);
 
             if (!sp.Touched)
             {
+                if (sp.Pruned) PruneSavedMembers(builder, platoon, sp);
                 // A wild or load-repaired stand-in whose anchor moved without activating still updates its record position (#3790).
                 // A code mod's drafted one is not among the travellers either, whose places are written while their characters are made too.
                 if (p is { State: PlatoonState.Unloaded } or { State: PlatoonState.Activating, ModDrafted: true }
@@ -1906,6 +1909,71 @@ public static partial class SaveCapture
     }
 
     /// <summary>
+    /// Removes members split out of an untouched saved platoon (<see cref="PopulationSystem.SplitUnloadedPlatoon"/>) and updates its character count
+    /// without disturbing untouched house locks or layout-caged members.
+    /// </summary>
+    static void PruneSavedMembers(SaveBuilder builder, SavePlatoon platoon, SavedPlatoon sp)
+    {
+        foreach (var m in sp.Members)
+        {
+            if (!m.Gone) continue;
+            var sc = platoon.Characters.FirstOrDefault(c => c.Handle.I == m.Slot);
+            if (sc is not null) builder.RemoveCharacter(platoon, sc);
+        }
+
+        SetCharCount(platoon);
+    }
+
+    /// <summary>
+    /// Writes a save platoon's unloaded defection (<see cref="Factions.Defection.DefectPlatoon"/>) onto a cloned save record so unvisited members
+    /// save under the new faction, slave owner and uniform marks.
+    /// </summary>
+    static void WriteUnloadedDefection(SavePlatoon platoon, SavedPlatoon sp, Platoon p, PopulationData data)
+    {
+        if (sp.UnloadedDefection is not { } def) return;
+
+        WritePlatoonFaction(platoon, data, p.Faction);
+        Dictionary<string, FcsRecord>? byId = null;
+        if (def.FromId.Length > 0 && platoon.File is { } file)
+        {
+            byId = new Dictionary<string, FcsRecord>(file.Records.Count, StringComparer.Ordinal);
+            foreach (var r in file.Records) byId.TryAdd(r.StringId, r);
+        }
+        foreach (var m in sp.Members)
+        {
+            if (m.Gone || m.IsDead || !m.Live.IsNone || m.Cold is not null || m.Position is not null) continue;
+            var sc = platoon.Characters.FirstOrDefault(c => c.Handle.I == m.Slot);
+            if (sc?.GameState is not { } dst) continue;
+
+            string curOwner = sc.OwnerFactionId;
+            bool defectedMember = curOwner.Length == 0 || curOwner == def.FromId;
+            if (defectedMember) dst.Strings["owner faction ID"] = def.ToId;
+            if (def.FromId.Length > 0 && dst.Strings.GetValueOrDefault(SlaveSave.OwnerKey) == def.FromId)
+                dst.Strings[SlaveSave.OwnerKey] = def.ToId;
+            if (defectedMember && byId is not null && sc.Inventory is { } inv)
+                RetagSavedUniforms(byId, inv, def.FromId, def.ToId, depth: 0);
+        }
+    }
+
+    /// <summary>
+    /// Updates <c>uniform</c> strings matching <paramref name="fromId"/> inside one saved character's inventory (and its nested containers) only.
+    /// </summary>
+    static void RetagSavedUniforms(Dictionary<string, FcsRecord> byId, FcsRecord inventory, string fromId, string toId, int depth)
+    {
+        if (depth > 4) return;
+        foreach (var inst in inventory.Instances)
+        {
+            if (!byId.TryGetValue(inst.Target, out var item) || item.RecordType != FcsRecordType.InventoryItemState) continue;
+            if (item.Strings.GetValueOrDefault("uniform") == fromId) item.Strings["uniform"] = toId;
+            if (item.Instances.Count > 0 && byId.TryGetValue(item.Instances[0].Target, out var inner)
+                && inner.RecordType == FcsRecordType.InventoryState)
+            {
+                RetagSavedUniforms(byId, inner, fromId, toId, depth + 1);
+            }
+        }
+    }
+
+    /// <summary>
     /// A save's platoon whose faction changed since the load (a code mod's defection, <see cref="Factions.Defection.DefectSquad"/>): its
     /// <c>faction stringID</c> and <c>faction name</c> the live faction's, so the next load reads it back. A record naming a faction the data does
     /// not have, or the same one, is left as it was.
@@ -1960,11 +2028,25 @@ public static partial class SaveCapture
     }
 
     /// <summary>
+    /// Copies a kept-switch <c>basetown</c> retag recorded on <paramref name="sp"/> (<see cref="SavedPlatoon.RetaggedBaseTown"/>) onto
+    /// <paramref name="record"/> so a save built over a pre-cloned base (<see cref="PrepareBase"/>) writes the new town version without mutating
+    /// loaded save records in place.
+    /// </summary>
+    static void WriteRetaggedBaseTown(FcsRecord record, SavedPlatoon sp)
+    {
+        if (sp.RetaggedBaseTown is not { } town) return;
+
+        record.Strings["basetown"] = town;
+        record.Bools[SavedPlatoon.BaseTownKey] = true;
+    }
+
+    /// <summary>
     /// A save's platoon a code mod moved to another town as a guest (<see cref="Platoon.Guest"/>), made since or not: written as one of the host
     /// town's, its <c>basetown</c> the host's TOWN now and its <c>hometown</c> the host's handle, with no home building, and marked
-    /// <see cref="SavedPlatoon.GuestKey"/>; while unloaded, at the host and with its members' anchor (<see cref="WriteGuestAnchor"/>).
+    /// <see cref="SavedPlatoon.GuestKey"/>; while unloaded, at the host and with its members' anchor (<see cref="WriteGuestAnchor"/>). One rehomed
+    /// in this session also drops its old-town shop and bed/cage links on the cloned record.
     /// </summary>
-    static void WriteGuest(SaveGame game, World world, PopulationData data, SavePlatoon platoon, Platoon p, Vector2 anchor)
+    static void WriteGuest(SaveGame game, World world, PopulationData data, SavePlatoon platoon, SavedPlatoon sp, Platoon p)
     {
         if ((uint)p.Origin >= (uint)data.Sites.Count) return;
 
@@ -1978,6 +2060,13 @@ public static partial class SaveCapture
         record.Strings.Remove(SavedPlatoon.ProjectHomeKey);
         Hand.Null.Write(record, "homebuilding");
 
+        if (sp.Rehomed)
+        {
+            ShopSave.Forget(record);
+            if (record.Bools.ContainsKey("imprisoned")) record.Bools["imprisoned"] = false;
+            foreach (var sc in platoon.Characters) HeldSave.Clear(sc.GameState);
+        }
+
         // In the world, its members are written where they stand.
         if (p.State != PlatoonState.Unloaded)
         {
@@ -1986,7 +2075,7 @@ public static partial class SaveCapture
         }
 
         platoon.Position = Ground(world, p.Position);
-        WriteGuestAnchor(record, anchor);
+        WriteGuestAnchor(record, sp.Anchor);
     }
 
     /// <summary>
@@ -2438,6 +2527,7 @@ public static partial class SaveCapture
                 else _townSquads[squad.Id] = sp.Handle;
 
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
+                if (roamer is { ModSplit: true }) sp.Record.Bools[SavedPlatoon.ModSplitKey] = true;
             }
         }
 
@@ -2548,6 +2638,7 @@ public static partial class SaveCapture
                     imprisoned: p.Imprisoned, dead: p.Dead, intact: p.IntactFlag,
                     into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
+                if (p.ModSplit) _written[p.Id].Record.Bools[SavedPlatoon.ModSplitKey] = true;
                 if (p.MovedOut) MarkMovedOut(_written[p.Id].Record);   // its house was bought
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
                 if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay);

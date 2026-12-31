@@ -136,7 +136,7 @@ public sealed partial class PopulationSystem
             if (member.Gone || member.IsDead || !member.Unconscious) continue;
 
             var state = member.Source.GameState;
-            if (HeldSave.StateOf(state) == HeldState.Imprisoned) continue;
+            if (!saved.Rehomed && HeldSave.StateOf(state) == HeldState.Imprisoned) continue;
             if (state is not null && !state.Bools.GetValueOrDefault("carrying") && !Hand.Read(state, "carrying").IsNull) continue;
 
             var at = member.Source.Position;

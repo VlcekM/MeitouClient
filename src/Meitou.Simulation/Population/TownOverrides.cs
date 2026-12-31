@@ -227,22 +227,47 @@ sealed class TownOverrides(GameDatabase db)
     #region Holds
 
     /// <summary>
-    /// The towns a code mod drives itself, by site index (<see cref="PopulationSystem.HoldTown"/>).
+    /// The towns a code mod drives itself, by site index (<see cref="PopulationSystem.HoldTown(int, bool)"/>,
+    /// <see cref="PopulationSystem.HoldTown(int, string, bool)"/>): <c>""</c> for an unnamed hold, else the holding mod's manifest id.
     /// </summary>
-    readonly SortedSet<int> _held = [];
+    readonly SortedDictionary<int, string> _held = [];
 
     /// <summary>
     /// Whether a code mod holds <paramref name="site"/>.
     /// </summary>
-    public bool IsHeld(int site) => _held.Contains(site);
+    public bool IsHeld(int site) => _held.ContainsKey(site);
 
     /// <summary>
-    /// Holds or releases <paramref name="site"/>.
+    /// The manifest id of the mod holding <paramref name="site"/> in its name; null when the town is not held or is held unnamed.
     /// </summary>
-    public void Hold(int site, bool held)
+    public string? HoldOwner(int site) => _held.TryGetValue(site, out string? owner) && owner.Length > 0 ? owner : null;
+
+    /// <summary>
+    /// Takes or releases an unnamed hold on <paramref name="site"/>; false when a mod holds it in its name.
+    /// </summary>
+    public bool Hold(int site, bool held)
     {
-        if (held) _held.Add(site);
+        if (_held.TryGetValue(site, out string? owner) && owner.Length > 0) return false;
+
+        if (held) _held[site] = "";
         else _held.Remove(site);
+        return true;
+    }
+
+    /// <summary>
+    /// Takes or releases a hold on <paramref name="site"/> in the name of <paramref name="mod"/>; false for an empty id, a town already held
+    /// unnamed or by another mod, or a release of a town <paramref name="mod"/> does not hold.
+    /// </summary>
+    public bool Hold(int site, string mod, bool held)
+    {
+        if (string.IsNullOrEmpty(mod)) return false;
+
+        bool has = _held.TryGetValue(site, out string? owner);
+        if (held ? has && owner != mod : !has || owner != mod) return false;
+
+        if (held) _held[site] = mod;
+        else _held.Remove(site);
+        return true;
     }
 
     /// <summary>
@@ -257,7 +282,11 @@ sealed class TownOverrides(GameDatabase db)
     {
         h.Add(0x54534F56);
         h.Add(_held.Count);
-        foreach (int site in _held) h.Add(site);
+        foreach (var (site, owner) in _held)
+        {
+            h.Add(site);
+            if (owner.Length > 0) h.Add(Rng.StableHash(owner));
+        }
     }
 
     #endregion
