@@ -124,12 +124,14 @@ static class HomeStock
     /// Puts the fill's <paramref name="items"/>, each stack as the draw made it, into <paramref name="boxes"/> dearest first by unit value (a sort
     /// over reversed bounds, <c>FUN_140969ff0</c>; ties by record id here, the original's by the items' addresses): the first half of the items
     /// (trunc(count x 0.5), at least the first) each into the best-scoring container that takes it, the rest each into the first that takes it of a
-    /// fresh shuffle. What no container takes is lost. Returns what was placed, each with the quantity that went in.
+    /// fresh shuffle. Without <paramref name="scoring"/> all go in the second way: the first takes no container half full, so what a stock multiplier
+    /// adds to a filled shop would be lost. What no container takes is lost. Returns what was placed, each with the quantity that went in.
     /// </summary>
-    public static List<ItemInstance> Spread(List<StockBox> boxes, IEnumerable<ItemInstance> items, Func<ItemInstance, int> value, ref RandomStream rng)
+    public static List<ItemInstance> Spread(List<StockBox> boxes, IEnumerable<ItemInstance> items, Func<ItemInstance, int> value, ref RandomStream rng,
+        bool scoring = true)
     {
         var ordered = items.OrderByDescending(value).ThenBy(i => i.Record, StringComparer.Ordinal).ToList();
-        int scored = Math.Max((int)(ordered.Count * Half), 1);
+        int scored = scoring ? Math.Max((int)(ordered.Count * Half), 1) : 0;
         var open = new List<StockBox>(boxes);
         var placed = new List<ItemInstance>();
 
