@@ -17219,25 +17219,25 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "톤 맵 이후 밝은 하이라이트를 높이거나 억제합니다 (0 = 기본)."
 
 msgid "Titles"
-msgstr "ì¹­í˜¸"
+msgstr "칭호"
 
 msgid "Requirements"
-msgstr "ì¡°ê±´"
+msgstr "조건"
 
 msgid "No titles available yet."
-msgstr "ì•„ì§ ì‚¬ìš©í•  ìˆ˜ ìžˆëŠ” ì¹­í˜¸ê°€ ì—†ìŠµë‹ˆë‹¤."
+msgstr "아직 사용할 수 있는 칭호가 없습니다."
 
 msgid "Donate recruit"
-msgstr "ì‹ ë³‘ ì¸ê³„"
+msgstr "신병 인계"
 
 msgid "Bring 1x {1}"
-msgstr "{1} 1ê°œ ì†Œì§€"
+msgstr "{1} 1개 소지"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "ë…¸ì˜ˆ ìƒì¸ì—ê²Œ ì‹ ë³‘ {1}/10ëª… ì¸ê³„."
+msgstr "노예 상인에게 신병 {1}/10명 인계."
 
 msgid "One-time charter: {1} Cats"
-msgstr "1íšŒì„± ì¹™í—ˆìž¥: {1} Cats"
+msgstr "1회성 칙허장: {1} Cats"
 
 msgid "Create channel"
 msgstr "채널 만들기"
@@ -17396,3 +17396,20 @@ msgstr "습격대가 외곽 성문 밖에서 대기"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "습격대와 방문 부대가 내부 구획 문을 고르거나 성벽 안에서 선언하거나 봉쇄된 플레이어 기지 안에서 활성화되지 않고, 가장 가까운 외곽 성문 밖에서 멈춥니다. 원작에서는 접근 방향과 상관없이 마지막에 지은 문이 선택되며, 문 바로 안쪽에서도 선언이 허용되고, 이미 성벽 안에 있는 부대는 재배치되지 않습니다."
+
+msgid "Greyed"
+msgstr "회색 표시"
+
+msgid "Title"
+msgstr "제목"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "파도 해상도 (FFT 크기)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "운동 XP"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "강인함 XP"

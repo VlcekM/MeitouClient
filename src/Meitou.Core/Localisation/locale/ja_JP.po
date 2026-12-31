@@ -17219,25 +17219,25 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "トーンマップ後の明るいハイライトを持ち上げたり抑えたりします（0 = 標準）。"
 
 msgid "Titles"
-msgstr "ç§°å·"
+msgstr "称号"
 
 msgid "Requirements"
-msgstr "æ¡ä»¶"
+msgstr "条件"
 
 msgid "No titles available yet."
-msgstr "åˆ©ç”¨å¯èƒ½ãªç§°å·ã¯ã¾ã ã‚ã‚Šã¾ã›ã‚“ã€‚"
+msgstr "利用可能な称号はまだありません。"
 
 msgid "Donate recruit"
-msgstr "ä»²é–“ã‚’å¼•ãæ¸¡ã™"
+msgstr "仲間を引き渡す"
 
 msgid "Bring 1x {1}"
-msgstr "{1} x1 ã‚’æ‰€æŒ"
+msgstr "{1} x1 を所持"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "å¥´éš·å•†äººã«ä»²é–“ã‚’ {1}/10 äººå¼•ãæ¸¡ã™ã€‚"
+msgstr "奴隷商人に仲間を {1}/10 人引き渡す。"
 
 msgid "One-time charter: {1} Cats"
-msgstr "åˆå›žç‰¹è¨±æ–™: {1} Cats"
+msgstr "初回特許料: {1} Cats"
 
 msgid "Create channel"
 msgstr "チャンネルを作成"
@@ -17396,3 +17396,20 @@ msgstr "襲撃は外門の外で待機する"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "襲撃や訪問部隊は、内側の仕切り門を選んだり、城壁の内側から宣言したり、閉じられたプレイヤー拠点内で出現したりせず、最も近い外門の外側で停止します。原作では接近方向に関係なく最後に建てた門が選ばれ、門のすぐ内側からの宣言も許可され、すでに城壁内にある部隊は移動されません。"
+
+msgid "Greyed"
+msgstr "グレー表示"
+
+msgid "Title"
+msgstr "タイトル"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "波の解像度（FFT サイズ）"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "運動XP"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "打たれ強さXP"

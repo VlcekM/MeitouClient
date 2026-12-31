@@ -17634,13 +17634,13 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "Realça ou suaviza os brilhos intensos após o mapeamento de tons (0 = neutro)."
 
 msgid "Titles"
-msgstr "TÃ­tulos"
+msgstr "Títulos"
 
 msgid "Requirements"
 msgstr "Requisitos"
 
 msgid "No titles available yet."
-msgstr "Nenhum tÃ­tulo disponÃ­vel ainda."
+msgstr "Nenhum título disponível ainda."
 
 msgid "Donate recruit"
 msgstr "Entregar recruta"
@@ -17652,7 +17652,7 @@ msgid "Give {1}/10 recruits to the Slave Traders."
 msgstr "Entregue {1}/10 recrutas aos Comerciantes de Escravos."
 
 msgid "One-time charter: {1} Cats"
-msgstr "Carta Ãºnica: {1} Cats"
+msgstr "Carta única: {1} Cats"
 
 msgid "Create channel"
 msgstr "Criar canal"
@@ -17811,3 +17811,20 @@ msgstr "Invasões aguardam fora dos portões externos"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Invasões e visitas param do lado de fora do portão externo mais próximo em vez de escolher portões internos, anunciar de dentro das muralhas ou ativar dentro de bases de jogadores fechadas. No jogo original, as bases escolhem o último portão construído independentemente do lado de aproximação, permitem anúncios logo dentro de um portão e não realocam esquadrões cuja origem já está dentro das muralhas."
+
+msgid "Greyed"
+msgstr "Esmaecido"
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Resolução das ondas (tamanho FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "XP de atletismo"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "XP de resistência"

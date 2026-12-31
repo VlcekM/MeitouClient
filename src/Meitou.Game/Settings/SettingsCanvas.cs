@@ -1075,7 +1075,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         SliderControls.ValueBox(menu.Controls, valueAt, hovered, menu.Scale, menu.Viewport);
 
         var textAt = valueAt with { X = valueAt.X + 5 * menu.Scale, Width = valueAt.Width - 10 * menu.Scale };
-        Text(slider.Display, textAt, 13, entry.Locked ? MutedInk : LightInk, "Right VCenter", menu.Viewport, translate: false);
+        Text(slider.Display, textAt, 13, entry.Locked ? MutedInk : LightInk, "Right VCenter", menu.Viewport);
     }
 
     /// <summary>
@@ -1209,7 +1209,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             // An option that cannot be chosen is greyed text with no click target.
             if (!choice.Allows(index))
             {
-                Text(options[index], optionAt, 13, MutedInk, "Center", translate: false);
+                Text(options[index], optionAt, 13, MutedInk, "Center");
                 continue;
             }
 

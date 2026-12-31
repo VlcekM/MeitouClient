@@ -17404,3 +17404,20 @@ msgstr "Le incursioni attendono fuori dai cancelli esterni"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Le incursioni e le visite si fermano fuori dal cancello esterno più vicino invece di scegliere cancelli interni, annunciarsi dall'interno delle mura o attivarsi dentro basi dei giocatori sigillate. Nel gioco originale le basi scelgono l'ultimo cancello costruito indipendentemente dal lato di arrivo, consentono annunci appena dentro un cancello e non spostano le squadre la cui origine è già dentro le mura."
+
+msgid "Greyed"
+msgstr "In grigio"
+
+msgid "Title"
+msgstr "Titolo"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Risoluzione delle onde (dimensione FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "ESP atletica"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "ESP resistenza"

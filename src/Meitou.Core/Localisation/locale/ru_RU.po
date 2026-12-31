@@ -17235,25 +17235,25 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "Усиливает или приглушает яркие света после тональной компрессии (0 = без изменений)."
 
 msgid "Titles"
-msgstr "Ð¢Ð¸Ñ‚ÑƒÐ»Ñ‹"
+msgstr "Титулы"
 
 msgid "Requirements"
-msgstr "Ð¢Ñ€ÐµÐ±Ð¾Ð²Ð°Ð½Ð¸Ñ"
+msgstr "Требования"
 
 msgid "No titles available yet."
-msgstr "ÐŸÐ¾ÐºÐ° Ð½ÐµÑ‚ Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ñ‹Ñ… Ñ‚Ð¸Ñ‚ÑƒÐ»Ð¾Ð²."
+msgstr "Пока нет доступных титулов."
 
 msgid "Donate recruit"
-msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚ÑŒ Ñ€ÐµÐºÑ€ÑƒÑ‚Ð°"
+msgstr "Передать рекрута"
 
 msgid "Bring 1x {1}"
-msgstr "ÐŸÑ€Ð¸Ð½ÐµÑÑ‚Ð¸ 1x {1}"
+msgstr "Принести 1x {1}"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚ÑŒ {1}/10 Ñ€ÐµÐºÑ€ÑƒÑ‚Ð¾Ð² Ñ€Ð°Ð±Ð¾Ñ‚Ð¾Ñ€Ð³Ð¾Ð²Ñ†Ð°Ð¼."
+msgstr "Передать {1}/10 рекрутов работорговцам."
 
 msgid "One-time charter: {1} Cats"
-msgstr "Ð Ð°Ð·Ð¾Ð²Ð°Ñ Ð³Ñ€Ð°Ð¼Ð¾Ñ‚Ð°: {1} ÐºÐ°Ñ‚."
+msgstr "Разовая грамота: {1} кат."
 
 msgid "Create channel"
 msgstr "Создать канал"
@@ -17412,3 +17412,20 @@ msgstr "Рейды ждут снаружи внешних ворот"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Рейды и визиты останавливаются снаружи ближайших внешних ворот вместо выбора внутренних ворот, объявления изнутри стен или появления внутри закрытых баз игроков. В оригинальной игре базы выбирают последние построенные ворота независимо от стороны подхода, допускают объявления сразу за воротами и не перемещают отряды, чья точка появления уже находится внутри стен."
+
+msgid "Greyed"
+msgstr "Серым"
+
+msgid "Title"
+msgstr "Заголовок"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Разрешение волн воды (размер FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "Опыт атлетики"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "Опыт крепости"
