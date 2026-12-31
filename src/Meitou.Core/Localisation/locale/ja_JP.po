@@ -18102,3 +18102,33 @@ msgstr "見通し距離"
 
 msgid "Reflection"
 msgstr "反射"
+
+msgid "Clans progression"
+msgstr "クラン進行"
+
+msgid "Enables community Hub restoration and faction chat titles."
+msgstr "共同でのハブ復興と勢力チャット称号を有効にします。"
+
+msgid "Hub restoration"
+msgstr "ハブ復興"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."
+msgstr "クラン進行が有効なときのハブ共同建設ティア、新規店舗、衛兵、住宅を有効にします。"
+
+msgid "Admin Hub tier control"
+msgstr "管理者によるハブティア操作"
+
+msgid "Allow administrators to change the active Hub restoration tier from F10."
+msgstr "管理者がF10から現在のハブ復興ティアを変更できるようにします。"
+
+msgid "Chat titles"
+msgstr "チャット称号"
+
+msgid "Faction chat badge rentals and proofs when Clans progression is on."
+msgstr "クラン進行が有効なときの勢力チャットバッジのレンタルと達成証明を有効にします。"
+
+msgid "Hub tier costs (JSON)"
+msgstr "ハブティア必要コスト (JSON)"
+
+msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
+msgstr "ティア1から5の必要コスト（catsまたはアイテムID）を上書きするJSONオブジェクト。空欄で既定値を使用します。"

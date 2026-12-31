@@ -3,6 +3,7 @@ using System.Text;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Progression;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Trading;
 
@@ -472,6 +473,32 @@ static class ServerRules
         Switch("--learn-in-place", ServerRuleScope.Clans, Loc.Mark("Learn in place"),
             Loc.Mark("Blueprints and maps are read where they lie and stay there for the next faction."))
             with { Category = ServerRuleCategory.Clans, BaseGame = "" },
+        Switch("--clan-progression", ServerRuleScope.Clans, Loc.Mark("Clans progression"),
+            Loc.Mark("Enables community Hub restoration and faction chat titles.")) with
+        {
+            OnArguments = ["--clan-progression", "on"],
+            Category = ServerRuleCategory.Clans,
+        },
+        Choice("--hub-restoration", ServerRuleScope.Clans, "on", [("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))],
+            Loc.Mark("Hub restoration"),
+            Loc.Mark("Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."))
+            with { Category = ServerRuleCategory.Clans },
+        Switch("--admin-hub-tier", ServerRuleScope.Clans, Loc.Mark("Admin Hub tier control"),
+            Loc.Mark("Allow administrators to change the active Hub restoration tier from F10.")) with
+        {
+            OnArguments = ["--admin-hub-tier", "on"],
+            Category = ServerRuleCategory.Clans,
+        },
+        Choice("--chat-titles", ServerRuleScope.Clans, "on", [("on", Loc.Mark("On")), ("off", Loc.Mark("Off"))],
+            Loc.Mark("Chat titles"),
+            Loc.Mark("Faction chat badge rentals and proofs when Clans progression is on."))
+            with { Category = ServerRuleCategory.Clans },
+        new("--hub-costs", ServerRuleKind.Text, ServerRuleScope.Clans, Loc.Mark("Hub tier costs (JSON)"),
+            Loc.Mark("JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."))
+        {
+            TakesText = ValidHubCosts,
+            Category = ServerRuleCategory.Clans,
+        },
     ];
 
     /// <summary>
@@ -508,6 +535,22 @@ static class ServerRules
     static ServerRule Choice(string option, ServerRuleScope scope, string standard, IReadOnlyList<(string Value, string Label)> choices,
         string caption, string hint) =>
         new(option, ServerRuleKind.Choice, scope, caption, hint) { Default = standard, Choices = choices };
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is a valid <c>--hub-costs</c> JSON object (<see cref="ProgressionRules.Parse"/>).
+    /// </summary>
+    static bool ValidHubCosts(string value)
+    {
+        try
+        {
+            ProgressionRules.Parse(value);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
 
     #endregion
 

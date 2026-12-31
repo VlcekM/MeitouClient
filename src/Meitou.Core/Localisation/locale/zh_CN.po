@@ -18684,3 +18684,33 @@ msgstr "画面比例"
 
 msgid " zones"
 msgstr " 区域"
+
+msgid "Clans progression"
+msgstr "氏族进度"
+
+msgid "Enables community Hub restoration and faction chat titles."
+msgstr "启用共同重建枢纽城和派系聊天头衔。"
+
+msgid "Hub restoration"
+msgstr "枢纽城重建"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."
+msgstr "开启氏族进度时启用枢纽城共同建设等级、新商店、守卫和住房。"
+
+msgid "Admin Hub tier control"
+msgstr "管理员控制枢纽城等级"
+
+msgid "Allow administrators to change the active Hub restoration tier from F10."
+msgstr "允许管理员在 F10 中切换当前枢纽城重建等级。"
+
+msgid "Chat titles"
+msgstr "聊天头衔"
+
+msgid "Faction chat badge rentals and proofs when Clans progression is on."
+msgstr "开启氏族进度时启用派系聊天徽章租用与达成凭证。"
+
+msgid "Hub tier costs (JSON)"
+msgstr "枢纽城等级费用 (JSON)"
+
+msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
+msgstr "用于覆盖 1 至 5 级费用清单（cats 或物品 ID）的 JSON 对象。留空则使用默认值。"

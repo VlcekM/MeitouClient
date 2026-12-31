@@ -18106,3 +18106,33 @@ msgstr "Відстань видимості"
 
 msgid "Reflection"
 msgstr "Відображення"
+
+msgid "Clans progression"
+msgstr "Прогресія кланів"
+
+msgid "Enables community Hub restoration and faction chat titles."
+msgstr "Вмикає спільну відбудову Хабу та фракційні титули в чаті."
+
+msgid "Hub restoration"
+msgstr "Відбудова Хабу"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."
+msgstr "Спільні рівні розбудови Хабу, нові крамниці, охорона та житло за ввімкненої прогресії кланів."
+
+msgid "Admin Hub tier control"
+msgstr "Керування рівнем Хабу для адмінів"
+
+msgid "Allow administrators to change the active Hub restoration tier from F10."
+msgstr "Дозволяє адміністраторам змінювати поточний рівень відбудови Хабу через F10."
+
+msgid "Chat titles"
+msgstr "Титули в чаті"
+
+msgid "Faction chat badge rentals and proofs when Clans progression is on."
+msgstr "Оренда та підтвердження фракційних значків у чаті за ввімкненої прогресії кланів."
+
+msgid "Hub tier costs (JSON)"
+msgstr "Вартість рівнів Хабу (JSON)"
+
+msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
+msgstr "JSON-об'єкт для заміни вартості рівнів від 1 до 5 (cats або ID предметів). Залиште порожнім для стандартних значень."

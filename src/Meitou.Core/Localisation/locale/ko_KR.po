@@ -18102,3 +18102,33 @@ msgstr "물속 가시 거리"
 
 msgid "Reflection"
 msgstr "반사"
+
+msgid "Clans progression"
+msgstr "클랜 진행"
+
+msgid "Enables community Hub restoration and faction chat titles."
+msgstr "공동 허브 복구와 세력 채팅 칭호를 활성화합니다."
+
+msgid "Hub restoration"
+msgstr "허브 복구"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."
+msgstr "클랜 진행이 켜져 있을 때 공동 허브 건설 단계, 새 상점, 경비병, 주택을 활성화합니다."
+
+msgid "Admin Hub tier control"
+msgstr "관리자 허브 단계 제어"
+
+msgid "Allow administrators to change the active Hub restoration tier from F10."
+msgstr "관리자가 F10에서 현재 허브 복구 단계를 변경할 수 있게 합니다."
+
+msgid "Chat titles"
+msgstr "채팅 칭호"
+
+msgid "Faction chat badge rentals and proofs when Clans progression is on."
+msgstr "클랜 진행이 켜져 있을 때 세력 채팅 배지 대여와 달성 증명을 활성화합니다."
+
+msgid "Hub tier costs (JSON)"
+msgstr "허브 단계 비용 (JSON)"
+
+msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
+msgstr "1~5단계 비용(cats 또는 아이템 ID)을 덮어쓰는 JSON 객체입니다. 비워 두면 기본값을 사용합니다."

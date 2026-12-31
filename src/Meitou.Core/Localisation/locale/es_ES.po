@@ -18110,3 +18110,33 @@ msgstr "Distancia de visión bajo el agua"
 
 msgid "Reflection"
 msgstr "Reflejos"
+
+msgid "Clans progression"
+msgstr "Progresión de clanes"
+
+msgid "Enables community Hub restoration and faction chat titles."
+msgstr "Activa la restauración comunitaria de El Centro y los títulos de facción en el chat."
+
+msgid "Hub restoration"
+msgstr "Restauración de El Centro"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."
+msgstr "Niveles compartidos de construcción de El Centro, nuevas tiendas, guardias y viviendas con la progresión de clanes activada."
+
+msgid "Admin Hub tier control"
+msgstr "Control de nivel de El Centro para administradores"
+
+msgid "Allow administrators to change the active Hub restoration tier from F10."
+msgstr "Permite a los administradores cambiar el nivel activo de restauración de El Centro desde F10."
+
+msgid "Chat titles"
+msgstr "Títulos de chat"
+
+msgid "Faction chat badge rentals and proofs when Clans progression is on."
+msgstr "Alquiler y pruebas de insignias de facción en el chat con la progresión de clanes activada."
+
+msgid "Hub tier costs (JSON)"
+msgstr "Costes de nivel de El Centro (JSON)"
+
+msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
+msgstr "Objeto JSON para sustituir las facturas de los niveles 1 a 5 (cats o ID de objetos). Déjalo vacío para usar los valores predeterminados."

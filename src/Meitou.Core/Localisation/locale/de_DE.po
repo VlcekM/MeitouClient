@@ -18111,3 +18111,33 @@ msgstr "Sichtweite unter Wasser"
 
 msgid "Reflection"
 msgstr "Spiegelung"
+
+msgid "Clans progression"
+msgstr "Clan-Fortschritt"
+
+msgid "Enables community Hub restoration and faction chat titles."
+msgstr "Aktiviert den gemeinsamen Wiederaufbau des Hubs und Fraktions-Chattitel."
+
+msgid "Hub restoration"
+msgstr "Hub-Wiederaufbau"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."
+msgstr "Gemeinsame Ausbaustufen des Hubs, neue Läden, Wachen und Häuser bei aktivem Clan-Fortschritt."
+
+msgid "Admin Hub tier control"
+msgstr "Admin-Steuerung der Hub-Stufe"
+
+msgid "Allow administrators to change the active Hub restoration tier from F10."
+msgstr "Erlaubt Administratoren, die aktive Wiederaufbaustufe des Hubs über F10 zu ändern."
+
+msgid "Chat titles"
+msgstr "Chattitel"
+
+msgid "Faction chat badge rentals and proofs when Clans progression is on."
+msgstr "Mietbare Fraktions-Chatabzeichen und Nachweise bei aktivem Clan-Fortschritt."
+
+msgid "Hub tier costs (JSON)"
+msgstr "Hub-Stufenkosten (JSON)"
+
+msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
+msgstr "JSON-Objekt zum Überschreiben der Kosten für Stufe 1 bis 5 (Cats oder Gegenstands-IDs). Leer lassen für Standardwerte."

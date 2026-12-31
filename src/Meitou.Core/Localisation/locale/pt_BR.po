@@ -18352,3 +18352,33 @@ msgstr "Distância de visibilidade"
 
 msgid "Reflection"
 msgstr "Reflexos"
+
+msgid "Clans progression"
+msgstr "Progressão de clãs"
+
+msgid "Enables community Hub restoration and faction chat titles."
+msgstr "Ativa a restauração comunitária do Hub e os títulos de facção no chat."
+
+msgid "Hub restoration"
+msgstr "Restauração do Hub"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing when Clans progression is on."
+msgstr "Níveis compartilhados de construção do Hub, novas lojas, guardas e casas quando a progressão de clãs está ativa."
+
+msgid "Admin Hub tier control"
+msgstr "Controle admin de nível do Hub"
+
+msgid "Allow administrators to change the active Hub restoration tier from F10."
+msgstr "Permite que administradores alterem o nível ativo de restauração do Hub pelo menu F10."
+
+msgid "Chat titles"
+msgstr "Títulos de chat"
+
+msgid "Faction chat badge rentals and proofs when Clans progression is on."
+msgstr "Aluguel e provas de insígnias de facção no chat quando a progressão de clãs está ativa."
+
+msgid "Hub tier costs (JSON)"
+msgstr "Custos dos níveis do Hub (JSON)"
+
+msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
+msgstr "Objeto JSON que substitui os custos dos níveis 1 a 5 (cats ou IDs de itens). Deixe em branco para usar o padrão."
