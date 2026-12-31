@@ -688,7 +688,9 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// DC 17 <c>IN_MY_BUILDING</c> (<c>FUN_140676950</c> case <c>0x11</c>, <b>Verified</b> disassembly): the building is the speaker's squad's home
     /// building (<c>Ownerships::_homeBuilding</c>, falling back to the building the speaker currently stands inside, <c>Character::isIndoors</c>,
-    /// when the squad has no home building — e.g. bar squads); true when that building is set and the subject currently stands inside it.
+    /// when the squad has no home building — e.g. bar squads); true when that building is set and the subject is in it by <c>Character::isIndoors</c>.
+    /// <c>isIndoors</c> is location slot 59, which keeps the building on top of a roof or in a roofless part (the on-top flag is slot 60, not checked
+    /// here); <see cref="SightMap.LocationBuildingOf"/> is that location, while <see cref="SightMap.BuildingOf"/> excludes on-top/roofless characters.
     /// The building the AI picks for a squad without a home does not count as one (<see cref="Crime.CrimeSystem.HomeOf"/>, #4456).
     /// </summary>
     static bool InMyBuilding(World world, CharacterId me, CharacterCold mc, CharacterId subjectId)
@@ -697,10 +699,10 @@ public sealed partial class DialogueSystem
             ? Crime.CrimeSystem.HomeKey(squad)
             : null;
         if (building is null && world.Characters.TryResolveNext(me, out int meSlot))
-            building = world.Sight.BuildingOf(meSlot);
+            building = world.Sight.LocationBuildingOf(meSlot);
 
         return building is not null && world.Characters.TryResolveNext(subjectId, out int subjectSlot)
-            && world.Sight.BuildingOf(subjectSlot) == building;
+            && world.Sight.LocationBuildingOf(subjectSlot) == building;
     }
 
     /// <summary>
