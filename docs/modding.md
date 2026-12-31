@@ -538,15 +538,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   in photo mode, which owns the lens). Modifiers run by `Priority` (default 0), lowest first, equal ones in load and registration order;
   one that sets `context.Exclusive` takes the camera for the frame and the later ones are not called (a kill-cam at a low priority, a shake
   at a high one). `CameraModifierContext`: the `Camera` (`WorldCamera`: target, yaw, pitch, distance, roll, eye, set directly), `DeltaTime`
-  (real seconds), `IsFreeCamera`, `IsCinemaActive` (the cinema holds, plays, records or has its editor open; on Metal a squad tour or
-  flight), `IsPhotoModeActive`; `FieldOfViewOverride` (radians, applied when in (0.05, 3); the camera's own comes back the first frame none
+  (real seconds), `IsFreeCamera`, `IsCinemaActive` (the cinema holds, plays, records or has its editor open, or a squad tour/flight), `IsPhotoModeActive`; `FieldOfViewOverride` (radians, applied when in (0.05, 3); the camera's own comes back the first frame none
   asks, unless the free camera or the cinema holds the camera), `FocusDistance` and `Aperture` (start at the camera's; what is left stays on
   the camera until changed, null gives them back to the automatic focus and the look's aperture) and `CinematicView` (starts at the game's:
   on in the free camera and the cinema's cameras; on asks for the camera effects, [render-post](render-post.md#camera-effects-order), and
   takes the near tree fade away). `OnPhotoModeChanged(active)` tells each modifier when photo mode opens and when it ends (left, or
   abandoned at a load). A throw is logged with the mod id and turns that modifier off. Both backends (`GameLoop.MoveCamera`,
-  `MetalGameLoop.FollowWithCamera`) and `--no-gpu` (`HeadlessGameLoop.MoveCamera`, not on a server nobody plays on); Metal draws the camera
-  effects in every camera, so there `CinematicView` only lifts the near fade; Metal untested. Engine API, not in the original. **Verified** by `ModCameraModifierTests` (order and `Exclusive`, the lens restored, photo
+  `MetalGameLoop.FollowWithCamera`) and `--no-gpu` (`HeadlessGameLoop.MoveCamera`, not on a server nobody plays on); both Vulkan and Metal apply `PostOptions.CinematicView` for camera effects and near tree fade. Engine API, not in the original. **Verified** by `ModCameraModifierTests` (order and `Exclusive`, the lens restored, photo
   mode, a throwing modifier); not seen in the game.
 - **Graphics overrides:** `context.Graphics` (`ModGraphics`) lays a mod's values over the player's look settings for as long as the mod
   holds them, without changing what the player set: `Override(setting, value)` (clamped to the setting's range, a switch on from 0.5),

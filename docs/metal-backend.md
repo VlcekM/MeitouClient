@@ -594,7 +594,8 @@ key, pointer, wheel, frame, overlay-pass and picture hooks; its panel and guides
 Picture size row does not draw it larger: Metal saves the frame at the size drawn.
 World particles, water and wet surfaces use the interpolated game clock and stop during pause, including in photo mode.
 The title scene uses real time.
-Still missing: the pointer sprite, the free camera and the cinema camera, and the tiled screenshot of `screens.cfg`'s `multiplier`.
+The cinematic camera (`Cinema`, F6 editor, keyframe flights, lens keys, PNG sequence takes, replay/duel sync) and
+`PostOptions.CinematicView` run on Metal too, matching Vulkan. Still missing: the tiled screenshot of `screens.cfg`'s `multiplier`.
 
 **Current Metal mode (2026-10-22).** Terrain textures, water, foliage, terrain shadows and cloud shadows are on.
 Turn any of them off for diagnosis with `MEITOU_METAL_FOLIAGE=0`, `_WATER=0`, `_SHADOWS=0`, `_CLOUD_SHADOWS=0` or
@@ -642,7 +643,8 @@ and the shared trade/dialogue/build/editor interaction layer are wired. The rema
    rocks, factions, tooltips, editor previews) now come from `ConfigurePlayerInterface`.
 2. **Full UI input.** The panel keys (I/C, M/T/Y, Esc, F7) and pointer hover/clicks/scroll work; the loop now also
    feeds the camera, selection, box select, move orders, F8/F11/F12, F10 settings and Alt+Enter. The highlight key
-   labels ground items and lights the signs. Still missing: the pointer sprite and the cinema camera.
+   labels ground items and lights the signs. The pointer sprite, free camera, and cinematic camera (F6 editor,
+   keyframe flights, lens keys, PNG takes) are now wired on Metal too.
 3. **Still acceptance.** `--ui-panel <name>` and the full `--ui-showcase` panel set now go through the shared still
    preparation and Metal's frozen warm-up loop; verify the pictures and the `--ticks`/`--move-to` state.
 4. Acceptance for the UI slice: the Hub's HUD and panels match Vulkan at the same size; every panel that does not
@@ -795,7 +797,8 @@ shared still preparation as Vulkan. Runtime images (portraits, icons, editor sta
 because both draw them with the engine's y-up clip space. Metal uses the shared character draw list, so the editor
 stage applies race, gender, slider and clothes changes instead of the interface-less world list.
 
-**What is not wired:** the pointer sprite and the cinema camera. The shared trade/dialogue/build/editor screens use the
+**Shared UI and camera parity:** the pointer sprite, free camera and cinema camera (F6 editor, keyframe flights, lens keys,
+PNG takes) are wired on Metal. The shared trade/dialogue/build/editor screens use the
 host callbacks `ConfigurePlayerInterface` supplies (build services, rocks, factions, tooltips, editor previews); the
 character editor opens on a new game. The settings panel, title, New Game, save/load and audio are wired; the panel
 keys and pointer hover/clicks/scroll work, and camera movement, selection and orders belong to the interactive loop.
