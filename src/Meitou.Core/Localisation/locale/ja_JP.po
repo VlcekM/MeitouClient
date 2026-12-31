@@ -11330,6 +11330,12 @@ msgstr "放置された1x投票を解除"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "プレイヤーの1x速度への投票は、戦闘のない状態が30秒続くと取り下げられます。"
 
+msgid "Release idle seconds"
+msgstr "1x投票を解除するまでの秒数"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "戦闘外で一時停止していない秒数が経過すると、プレイヤーの1x投票を取り下げます（既定 30）。"
+
 msgid "No voice chat"
 msgstr "ボイスチャットなし"
 

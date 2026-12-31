@@ -12140,6 +12140,12 @@ msgstr "撤销闲置的 1x 投票"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "玩家对 1x 速度的投票在脱离战斗 30 秒后撤销。"
 
+msgid "Release idle seconds"
+msgstr "撤销闲置 1x 投票秒数"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "玩家脱离战斗且未暂停达到此秒数后撤销其 1x 投票（默认 30）。"
+
 msgid "No voice chat"
 msgstr "禁用语音聊天"
 

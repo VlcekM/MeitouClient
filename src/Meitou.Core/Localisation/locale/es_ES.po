@@ -11334,6 +11334,12 @@ msgstr "Retirar votos 1x inactivos"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "El voto de un jugador por la velocidad 1x se retira tras 30 segundos fuera de combate."
 
+msgid "Release idle seconds"
+msgstr "Segundos para retirar votos 1x"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "Segundos sin pausa fuera de combate antes de retirar el voto 1x de un jugador (predeterminado 30)."
+
 msgid "No voice chat"
 msgstr "Sin chat de voz"
 

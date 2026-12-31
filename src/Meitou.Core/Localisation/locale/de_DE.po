@@ -11328,6 +11328,12 @@ msgstr "Untätige 1x-Stimmen freigeben"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "Die Stimme eines Spielers für 1x-Geschwindigkeit wird nach 30 Sekunden ohne Kampf zurückgezogen."
 
+msgid "Release idle seconds"
+msgstr "Freigabe-Sekunden für 1x-Stimmen"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "Ungestoppte Sekunden außerhalb des Kampfes, bevor die 1x-Stimme eines Spielers zurückgezogen wird (Standard 30)."
+
 msgid "No voice chat"
 msgstr "Kein Sprachchat"
 

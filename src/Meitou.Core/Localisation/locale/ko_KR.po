@@ -11330,6 +11330,12 @@ msgstr "방치된 1x 투표 해제"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "플레이어의 1x 속도 투표는 전투 없이 30초가 지나면 철회됩니다."
 
+msgid "Release idle seconds"
+msgstr "1x 투표 해제까지의 초"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "플레이어의 1x 투표를 철회하기까지 전투 없이 일시정지되지 않은 초 (기본 30)."
+
 msgid "No voice chat"
 msgstr "음성 채팅 없음"
 

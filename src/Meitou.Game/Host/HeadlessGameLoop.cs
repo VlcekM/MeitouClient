@@ -191,7 +191,8 @@ sealed class HeadlessGameLoop(GameHost host)
         host.ServerHub = _hub;
         if (_hub is null) return;
 
-        _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false);
+        _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false,
+            host.GameOptions.ReleaseNormalSeconds ?? ServerClockPolicy.NormalSpeedTimeoutSeconds);
         if (!host.GameOptions.StopWithHost)
         {
             _workload = new ServerWorkload(host.GameOptions.Slowshift != SlowshiftMode.Off);
