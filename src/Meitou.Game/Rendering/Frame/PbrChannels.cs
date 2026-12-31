@@ -108,6 +108,13 @@ public readonly record struct PbrChannels(uint Packed)
                 pbrPick(mask, (channels >> 12u) & 15u, diffuseAlpha, 0.0, hasMask));
         }
 
+        // True when the packed channel descriptor matches Kindrad's MEWA layout (with default or explicit diffuse.a gloss).
+        bool pbrIsMewa(uint channels)
+        {
+            uint g = (channels >> 8u) & 15u;
+            return (channels & 0xFF0FFu) == 204820u && (g == 0u || g == 10u);
+        }
+
         """;
 
     /// <summary>

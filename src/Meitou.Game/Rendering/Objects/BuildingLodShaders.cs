@@ -467,6 +467,8 @@ static class BuildingLodShaders
             #ifdef OBJ_PBR_MASKS
             atmoMetalness = material.y;
             atmoAo = material.x;
+            atmoIsPbr = uIsPbr;
+            atmoIsMewa = uIsPbr && (pbrIsMewa(uPbrChannels) || (uHasDual && blend > 0.5 && pbrIsMewa(uPbrChannels2)));
             bool runMetalHeuristic = (uSurface & 32u) != 0u && !uIsPbr;
             #else
             atmoMetalness = uMetalMap != 0u ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
@@ -500,6 +502,8 @@ static class BuildingLodShaders
             }
             #ifdef OBJ_PBR_MASKS
             atmoAo = 1.0;
+            atmoIsPbr = false;
+            atmoIsMewa = false;
             #endif
             """);
     }
