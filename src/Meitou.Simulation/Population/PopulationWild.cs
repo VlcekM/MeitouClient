@@ -566,7 +566,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// What the save's kept wild platoons bound to the site hold (one a code mod drafted is bound to none); null when none does.
     /// </summary>
-    WildHold? HoldOf(World world, int site, IEnumerable<Platoon>? candidates = null)
+    WildHold? HoldOf(World world, int site)
     {
         WildHold? hold = null;
         int squads = 0, members = 0;
@@ -579,7 +579,7 @@ public sealed partial class PopulationSystem
         }
 
         if (world.Saved is null) return hold is null ? null : hold with { Squads = squads, Members = members };
-        foreach (var p in candidates ?? world.Platoons.All)
+        foreach (var p in world.Platoons.All)
         {
             if (p.ModDrafted || p.Saved is not { Wild: not null } sp || sp.WildSite != site) continue;
             int alive = HeldMembers(world, p, sp);

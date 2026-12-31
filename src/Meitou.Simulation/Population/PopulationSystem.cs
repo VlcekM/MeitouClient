@@ -248,6 +248,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         /// A sector's squads asked for at its load and not spawned yet (counted in the island's load, <see cref="IslandRoom"/>).
         /// </summary>
         public int Planned;
+
+        /// <summary>
+        /// Scratch for a map count. Cleared for each nest on every refresh, never saved or used by spawn decisions.
+        /// </summary>
+        public (bool Known, int Members, int Squads) MapCount;
         /// <summary>
         /// Replaced, its new residents not made yet (the original's <c>updatedTownOverrides</c>; saved as <see cref="OverridePendingKey"/> when
         /// <see cref="OverrideSaved"/>).

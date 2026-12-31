@@ -1984,38 +1984,63 @@ public sealed partial class PopulationSystem
     {
         if (_wildSites is null) return;
 
-        ILookup<int, Platoon>? savedBySite = null;
-        HashSet<int>? knownCamps = null;
+        int count = _wildSites.Count;
+        for (int i = 0; i < count; i++) _wildStates[i].MapCount = default;
+
         foreach (var faction in world.Players.Factions)
         {
-            foreach (var camp in faction.Camps) (knownCamps ??= []).Add(camp.Site);
+            foreach (var camp in faction.Camps)
+            {
+                if ((uint)camp.Site < (uint)count) _wildStates[camp.Site].MapCount.Known = true;
+            }
         }
 
-        for (int i = 0; i < _wildSites.Count; i++)
+        // Map tooltips only need totals. Skip other wild sites and do not build per-template counts for a future spawn.
+        if (world.Saved is not null)
+        {
+            foreach (var p in world.Platoons.All)
+            {
+                if (p.ModDrafted || p.Saved is not { Wild: not null } saved) continue;
+
+                int index = saved.WildSite;
+                if ((uint)index >= (uint)count || _wildSites[index].Kind != WildKind.Nest) continue;
+
+                ref var totals = ref _wildStates[index].MapCount;
+                if (!totals.Known && !_nestPools.ContainsKey(index)) continue;
+
+                int alive = HeldMembers(world, p, saved);
+                if (alive == 0) continue;
+
+                totals.Members += alive;
+                totals.Squads++;
+            }
+        }
+
+        for (int i = 0; i < count; i++)
         {
             var site = _wildSites[i];
             if (site.Kind != WildKind.Nest) continue;
 
-            bool pooled = _nestPools.TryGetValue(i, out var pools);
-            if (!pooled && (knownCamps is null || !knownCamps.Contains(i))) continue;
-
-            pools ??= NestPools(world, site);
             var state = _wildStates[i];
-            if (world.Saved is not null)
+            if (!_nestPools.TryGetValue(i, out var pools) && !state.MapCount.Known) continue;
+            pools ??= NestPools(world, site);
+
+            int living = state.MapCount.Members;
+            int squads = state.MapCount.Squads;
+            if (_keptWild.TryGetValue(i, out var kept))
             {
-                savedBySite ??= world.Platoons.All
-                    .Where(static p => p.Wild)
-                    .ToLookup(static p => p.Saved!.WildSite);
+                squads += kept.Count;
+                foreach (var k in kept) living += k.Stored.Members.Count;
             }
 
-            var hold = HoldOf(world, i, savedBySite?[i]);
-            int living = hold?.Members ?? 0;
-            int squads = hold?.Squads ?? 0;
             foreach (int id in state.Squads)
             {
                 if (world.Squads.Find(id) is not { } squad) continue;
 
-                int alive = squad.Members.Count(m => Living(world, m));
+                int alive = 0;
+                foreach (var member in squad.Members)
+                    if (Living(world, member)) alive++;
+
                 living += alive;
                 if (alive > 0) squads++;
             }
