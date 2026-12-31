@@ -2071,9 +2071,9 @@ while present, with no arrears. Badges give no gameplay privileges.
   with no living clan member matching `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic), one CPU Unit once (unlocked in the selected
   character's main inventory or worn backpack grid when confirming the rental), and delivering an unclaimed Holy Nation bounty paying over 50,000
   cats to High Lord Phoenix (`17225-Dialogue.mod`). Losing eligibility suppresses the icon and cancels renewal.
-- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slave Trader with another free clan member
-  present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`),
-  and a one-time 250,000 cats charter. Each transfer needs confirmation.
+- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slaver Boss `54572-rebirth.mod` or
+  Slave Trader `5288-gamedata.base` with another free clan member present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty
+  paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`), and a one-time 250,000 cats charter. Each transfer needs confirmation.
 - Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat (a surviving controlled
   character must be in the outpost and fighting or within two simulation minutes of combat), delivering an unclaimed Shek Kingdom bounty paying over
   50,000 cats to Esata the Stone Golem (`43159-Dialogue.mod`), and delivering both High Lord Phoenix and Emperor Tengu alive to Esata (tracked
