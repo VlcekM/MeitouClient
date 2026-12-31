@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Display;
 using Meitou.Game.Rendering.Terrain;
@@ -8,11 +10,16 @@ using Silk.NET.Windowing;
 namespace Meitou.Tests.Rendering;
 
 /// <summary>
-/// Regression tests for macOS loading step attribution (<see cref="LoadingHost.OpenLoadingFrame"/>) and settle-time window keep-alive pumping
-/// (<see cref="UploadQueue.Run(double, bool)"/>). Runs on every OS.
+/// Regression tests for macOS loading step attribution (<see cref="LoadingHost.OpenLoadingFrame"/> and
+/// <see cref="LoadingHost.KeepAliveDuring"/>) and settle-time window keep-alive pumping (<see cref="UploadQueue.Run(double, bool)"/>). Runs on
+/// every OS.
 /// </summary>
 public class LoadingKeepAliveTests
 {
+    /// <summary>
+    /// <see cref="LoadingHost.OpenLoadingFrame"/> handles events under the previous step before advancing to <c>nextStep</c>, and stays a no-op
+    /// (symmetric with <see cref="LoadingHost.CloseLoadingFrame"/>) when <see cref="LoadingHost.Screen"/> is null.
+    /// </summary>
     [Fact]
     public void OpenLoadingFrame_handles_events_under_previous_step_before_advancing()
     {
@@ -23,6 +30,15 @@ public class LoadingKeepAliveTests
             onHandleEvents: () => seenOnEvents.Add(loader.CurrentStep),
             onBeginFrame: () => seenOnBegin.Add(loader.CurrentStep));
         loader.BeginLoadingFrames(canvas);
+
+        // Without a Screen, OpenLoadingFrame returns true with open = false without invoking the canvas.
+        Assert.True(loader.OpenLoadingFrame(out bool openWithoutScreen, nextStep: "objects"));
+        Assert.False(openWithoutScreen);
+        Assert.Equal("", loader.CurrentStep);
+        Assert.Empty(seenOnEvents);
+        Assert.Empty(seenOnBegin);
+
+        loader.Screen = CreateMinimalScreen();
 
         Assert.True(loader.OpenLoadingFrame(out bool open1, nextStep: "objects"));
         Assert.True(open1);
@@ -41,6 +57,27 @@ public class LoadingKeepAliveTests
         Assert.Equal(["objects", "foliage", "shadows"], seenOnBegin);
     }
 
+    /// <summary>
+    /// <see cref="LoadingHost.KeepAliveDuring"/> reports the active loading step while loading is in progress, and falls back to <c>"a wait"</c>
+    /// before the first step or outside loading.
+    /// </summary>
+    [Fact]
+    public void KeepAliveDuring_attributes_active_loading_step_and_falls_back_to_wait()
+    {
+        var loader = new LoadingHost(null!) { Screen = CreateMinimalScreen() };
+
+        Assert.Equal("a wait", loader.KeepAliveDuring(loading: true));
+        Assert.Equal("a wait", loader.KeepAliveDuring(loading: false));
+
+        loader.SetLoadingStep("objects");
+
+        Assert.Equal("the loading step objects", loader.KeepAliveDuring(loading: true));
+        Assert.Equal("a wait", loader.KeepAliveDuring(loading: false));
+    }
+
+    /// <summary>
+    /// <see cref="UploadQueue.Run(double, bool)"/> ticks <see cref="WindowKeepAlive"/> only when off-frame settle passes <c>keepAlive: true</c>.
+    /// </summary>
     [Fact]
     public void UploadQueue_ticks_window_keep_alive_only_when_requested()
     {
@@ -69,6 +106,16 @@ public class LoadingKeepAliveTests
         {
             WindowKeepAlive.Use(null);
         }
+    }
+
+    /// <summary>
+    /// Minimal <see cref="LoadingScreen"/> with its clock initialised so <see cref="LoadingScreen.Step"/> runs without GPU resources.
+    /// </summary>
+    static LoadingScreen CreateMinimalScreen()
+    {
+        var screen = (LoadingScreen)RuntimeHelpers.GetUninitializedObject(typeof(LoadingScreen));
+        typeof(LoadingScreen).GetField("_clock", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(screen, Stopwatch.StartNew());
+        return screen;
     }
 
     /// <summary>

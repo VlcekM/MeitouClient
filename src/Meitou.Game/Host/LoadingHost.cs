@@ -66,6 +66,13 @@ sealed class LoadingHost(GameHost host)
     internal string CurrentStep => _currentStep;
 
     /// <summary>
+    /// What <see cref="Rendering.Display.IMacWindow.KeepAlive(string)"/> attributes an overdue event gap to: the active loading step while
+    /// <paramref name="loading"/> is true and a step has started, else <c>"a wait"</c>.
+    /// </summary>
+    internal string KeepAliveDuring(bool loading) =>
+        loading && _currentStep.Length > 0 ? $"the loading step {_currentStep}" : "a wait";
+
+    /// <summary>
     /// The longest time without a loading frame since the last report, and its step.
     /// </summary>
     (double Ms, string Step) _longestGap;
@@ -166,10 +173,11 @@ sealed class LoadingHost(GameHost host)
     /// </summary>
     internal void SetLoadingStep(string step)
     {
+        if (Screen is null) return;
         int i = Array.FindIndex(Steps, s => s.Step == step);
         if (i < 0) return;
         double total = Steps.Sum(s => s.Seconds), start = Steps.Take(i).Sum(s => s.Seconds) / total;
-        Screen?.Step(Steps[i].Label, start, start + Steps[i].Seconds / total, Steps[i].Seconds);
+        Screen.Step(Steps[i].Label, start, start + Steps[i].Seconds / total, Steps[i].Seconds);
         _currentStep = step;
     }
 
@@ -216,9 +224,9 @@ sealed class LoadingHost(GameHost host)
     internal bool OpenLoadingFrame(out bool open, string? nextStep = null)
     {
         open = false;
-        if (_canvas is not { } canvas)
+        if (_canvas is not { } canvas || Screen is null)
         {
-            if (nextStep is not null && Screen is not null) SetLoadingStep(nextStep);
+            if (nextStep is not null) SetLoadingStep(nextStep);
             return true;
         }
 
