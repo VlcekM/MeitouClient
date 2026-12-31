@@ -137,7 +137,7 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
   device-address-space variant (`CompilerMslSetArgumentBufferDeviceAddressSpace`) samples nothing
   that is put in by hand; the constant one does;
 - the set's arrays are **sized** (the table's capacities): a sized array is a real member
-  (`array<texture2d<float>, 2048>`) with a real offset in the buffer. spirv-cross's *unsized*
+  (`array<texture2d<float>, 8192>`) with a real offset in the buffer. spirv-cross's *unsized*
   arrays are a trap: they come out as one-element members aliased onto each other ("Overlapping
   binding"), which cannot hold distinct texture and sampler handles;
 - **the members' offsets are sequential from 0, one entry (8 bytes) per element**; the `[[id]]`
@@ -169,7 +169,8 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
   spread by 8);
 - a stage drops the arrays it never reads, so the members' offsets differ per program (they are
   packed in declaration order): the runtime parses each stage's MSL struct and keeps one filled
-  argument buffer per (layout, frame slot) (`MetalTableLayout`, `MetalBindlessTable.BufferFor`);
+  argument buffer per unique (layout, frame slot) (`MetalTableLayout` implements value equality so
+  programs with identical table layouts share the same slot buffers; `MetalBindlessTable.BufferFor`);
 - a program whose fragment writes a second colour output (the terrain's GI albedo) needs the second
   attachment: the scene pass carries an `Rgba8ui` target (`MetalContext.Albedo`) and the pipeline
   declares it, or Metal drops the draws.
@@ -177,7 +178,7 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
 The rewrite (`MetalShaders.RewriteBindless` + `SpirvPatch.BindlessFetchImages`), verified by the
 `--table` dump and `spirv-val` on both stages:
 
-- capacities, in `BindlessKind` order: `[2048, 512, 128, 128, 128, 128, 64]`, all seven declared
+- capacities, in `BindlessKind` order: `[8192, 512, 128, 128, 128, 128, 64]`, all seven declared
   (the shadow kinds were added with the shadow step); the argument buffer packs them in declaration
   order, and `MetalTableLayout` reads each stage's offsets from its MSL;
 - the float kinds are the separate arrays + sampler pairs above; the integer kinds have no
@@ -261,9 +262,14 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   present pass and `presentDrawable` follow in a small command buffer of their own, so the GPU starts the frame while the
   CPU waits and a late refresh no longer delays the frame's work. The host's pass model (`BeginHostPass`) mirrors
   `GpuContext`'s.
-- The frame's timestamps are the seam's `IGpuTimestamps` now (the Vulkan `QueryArena` implements
-  it); Metal's hands out slots and reads nothing - Metal's GPU counters are a sampling-point model
-  of their own (MTLCounterSampleBuffer, later if wanted).
+- The frame's timestamps implement `IGpuTimestamps` via per-ring-slot `MTLCounterSampleBuffer`s
+  (`MetalTimestamps`, `MTLCounterSamplingPoint.AtStageBoundary`): `MetalCommandList` attaches
+  start/end counter samples on render (`StartOfVertex`/`EndOfVertex`/`EndOfFragment`), compute and
+  blit pass descriptors, resolves completed slots a frame ring later (discarding stale samples older
+  than the slot's start GPU clock), and calibrates ticks to nanoseconds via `sampleTimestamps:gpuTimestamp:`
+  (1:1 nanoseconds on Apple Silicon). Mid-render-pass stamps are skipped cleanly because Apple Silicon
+  TBDR does not support `AtDrawBoundary` sampling; devices without timestamp counter support fall back
+  to no-op. **Verified** on Apple M1 Pro (macOS 27.2.1) with `MTL_DEBUG_LAYER=1`.
 - The backend constructs the engine's handles: it is part of the game assembly (`Meitou.Game.Rendering.Metal`, compiled where
   `MeitouMetal` is set, Directory.Build.props), which grants `InternalsVisibleTo` to the viewer, the Metal host and the tests.
 
@@ -692,7 +698,8 @@ including the GI mask at colour slot 1. The Metal.Host `--table` and the game's 
 
 **Limits:** `DrawIndexedIndirectCount`/`DrawIndirectCount` have no Metal count-buffer command. Every slot is issued;
 the arguments at and after the count must be zero (a zero index / vertex count draws nothing). The GPU grass's order
-kernel must zero its draw list when that path comes to Metal. Timestamps are still no-ops.
+kernel must zero its draw list when that path comes to Metal. GPU timestamps (`MetalTimestamps`) sample at encoder
+stage boundaries (`AtStageBoundary`); mid-render-pass draw stamps stay no-ops on Apple Silicon TBDR.
 
 Keep `RecordsSecondaries` false: Metal records inline into one list.
 
@@ -1086,9 +1093,12 @@ Metal path's own, or the one GLFW makes for the Vulkan surface. Change these onl
    `DoEvents` elsewhere on macOS, and never wait on the main thread without it.
 5. **Nothing holds the main thread for more than about a second.** Work that can run off it goes to a worker and is awaited with
    `LoadingHost.AwaitLoading` (loading frames meanwhile). Work that must stay on it is split by `LoadingHost.LoadingStep` / `LoadingFrame`
-   calls. A loop that waits on the main thread (a streamer's `Settle`) calls `WindowKeepAlive.Tick()` every round, and the shared frame draw
-   calls it between its pre-draw stages (`WorldFrame.StageDone`): the first game frame builds what it shows for
-   seconds. The tick handles events at most every 50 ms and draws nothing; it does nothing on other systems (no handler is set).
+   calls, and long synchronous setup or settle loops (`WorldObjectRenderer`, `FoliageRenderer`, `FoliageColourPrograms`, `MetalGameLoop.BootInterface`,
+   a streamer's `Settle` and its off-frame `UploadQueue.Run`, and the shared frame draw between pre-draw stages in `WorldFrame.StageDone`)
+   call `WindowKeepAlive.Tick()` between steps. The tick handles events at most every 50 ms (attributing overdue gaps to the active loading
+   step while loading, else `"a wait"`) and draws nothing; it does nothing on other systems (no handler is set). `LoadingHost.OpenLoadingFrame`
+   logs the previous gap and handles events before advancing `_currentStep`, so both `loading no frame` and `window events not handled` name
+   the step that just finished.
 6. **A long wait shows a moving loading screen where it can.** The streamers upload into an open frame, so the start's objects and foliage
    settle inside loading frames (`MetalGameLoop.SettleStartObjects`, `LoadingHost.OpenLoadingFrame` / `CloseLoadingFrame`): every 33 ms the
    wait's tick presents the open frame with the loading screen and begins the next. The first game frame still builds what it shows in one

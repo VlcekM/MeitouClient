@@ -287,7 +287,7 @@ sealed class BattleScenario(GameHost host)
     /// The live counter at the top middle: each side's fighters still standing (the battle's own test: not incapacitated) and still alive (down but
     /// not dead count), of how many it started with. Interface pass only (after the world draw's tick has joined).
     /// </summary>
-    internal void DrawBattleCounter(DebugOverlay o, int width, int height)
+    internal void DrawBattleCounter(DebugOverlay o, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
         long tick = host.Session.CommandTick;
         if (_battleCountedAt != tick || _battleCountedIn != host.Session.Epoch)
@@ -316,7 +316,7 @@ sealed class BattleScenario(GameHost host)
         o.Rect(x0, y0, x0 + w, y0 + h, DebugOverlay.PanelColour);
         o.Text(a, x0 + pad, y0 + pad, colourA);
         o.Text(b, x0 + pad, y0 + pad + o.LineHeight, colourB);
-        o.Flush(width, height);
+        o.Flush(width, height, null, pass);
     }
 
     /// <summary>

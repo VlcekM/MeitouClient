@@ -50,4 +50,9 @@ interface IMacWindow
     /// A round of a wait on the main thread: the events handled when due.
     /// </summary>
     void KeepAlive();
+
+    /// <summary>
+    /// A round of a wait on the main thread: the events handled when due, attributing an overdue gap to <paramref name="during"/>.
+    /// </summary>
+    void KeepAlive(string during);
 }

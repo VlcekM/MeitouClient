@@ -9039,6 +9039,9 @@ msgstr "Reposición en:"
 msgid "Refills in:"
 msgstr "Se repone en:"
 
+msgid "{1} (in-game)"
+msgstr "{1} (juego)"
+
 msgid "Items left inside are removed."
 msgstr "Los objetos que queden dentro se eliminan."
 

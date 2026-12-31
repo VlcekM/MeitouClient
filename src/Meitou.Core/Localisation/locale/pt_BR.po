@@ -9457,6 +9457,9 @@ msgstr "Reposição em:"
 msgid "Refills in:"
 msgstr "Reabastece em:"
 
+msgid "{1} (in-game)"
+msgstr "{1} (jogo)"
+
 msgid "Items left inside are removed."
 msgstr "Os itens deixados dentro são removidos."
 

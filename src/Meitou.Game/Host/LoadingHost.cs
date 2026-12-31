@@ -66,6 +66,13 @@ sealed class LoadingHost(GameHost host)
     internal string CurrentStep => _currentStep;
 
     /// <summary>
+    /// What <see cref="Rendering.Display.IMacWindow.KeepAlive(string)"/> attributes an overdue event gap to: the active loading step while
+    /// <paramref name="loading"/> is true and a step has started, else <c>"a wait"</c>.
+    /// </summary>
+    internal string KeepAliveDuring(bool loading) =>
+        loading && _currentStep.Length > 0 ? $"the loading step {_currentStep}" : "a wait";
+
+    /// <summary>
     /// The longest time without a loading frame since the last report, and its step.
     /// </summary>
     (double Ms, string Step) _longestGap;
@@ -157,8 +164,8 @@ sealed class LoadingHost(GameHost host)
     internal void LoadingStep(string step)
     {
         if (Screen is null) return;
-        SetLoadingStep(step);
-        if (!LoadingFrame()) throw new LoadingCancelledException();
+        if (!OpenLoadingFrame(out bool open, nextStep: step)) throw new LoadingCancelledException();
+        if (open) CloseLoadingFrame();
     }
 
     /// <summary>
@@ -211,15 +218,22 @@ sealed class LoadingHost(GameHost host)
     /// The first half of <see cref="LoadingFrame"/>, for work that needs the backend's open frame (Metal's streamers upload into it): the
     /// window's events handled and a frame begun, which <see cref="CloseLoadingFrame"/> draws the loading screen into and presents. False when
     /// the window is being closed; <paramref name="open"/> is false when no frame could be begun (nothing drawn at the start, a minimised
-    /// window): there is then nothing to close.
+    /// window): there is then nothing to close. When <paramref name="nextStep"/> is given, it takes effect after noting the previous gap and
+    /// handling events so any stall is attributed to the step that just finished.
     /// </summary>
-    internal bool OpenLoadingFrame(out bool open)
+    internal bool OpenLoadingFrame(out bool open, string? nextStep = null)
     {
         open = false;
-        if (_canvas is not { } canvas || Screen is null) return true;
+        if (_canvas is not { } canvas || Screen is null)
+        {
+            if (nextStep is not null) SetLoadingStep(nextStep);
+            return true;
+        }
 
         NoteLoadingFrame();
         canvas.HandleEvents();
+        if (nextStep is not null) SetLoadingStep(nextStep);
+        _lastFrameStep = _currentStep;
         if (canvas.Window.IsClosing) return false;
 
         var size = canvas.Window.FramebufferSize;
@@ -253,7 +267,7 @@ sealed class LoadingHost(GameHost host)
             _longestGap = (gap, _lastFrameStep);
         if (_lastLoadingFrame != 0 && Stopwatch.GetElapsedTime(_lastLoadingFrame, now).TotalMilliseconds is var held && held > 250)
             Console.WriteLine($"loading   no frame for {held:0} ms in the step {_lastFrameStep}");
-        (_lastLoadingFrame, _lastFrameStep) = (now, _currentStep);
+        _lastLoadingFrame = now;
         _loadingFrames++;
     }
 

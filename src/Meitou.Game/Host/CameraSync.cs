@@ -80,11 +80,12 @@ sealed class CameraSync(GameHost host)
     /// Tells the world the camera it is looked at through, every frame once the frame has placed the drawn camera (the update flag of
     /// <see cref="MedicalTimeBudget"/>, the off-screen time and the sensing hooks, <see cref="MedicalClock"/>): the follow camera's target on the
     /// character and the eye's ground clearance come after the rig's camera, whose pivot sits on the terrain, so a character on a bridge high above
-    /// it fell outside the rig's view while drawn mid-screen and moved on twice the time (#1384).
+    /// it fell outside the rig's view while drawn mid-screen and moved on twice the time (#1384). Skipped on sessions without a local world
+    /// (replicas and replays), since <see cref="CameraViewCommand"/> is world-wide state a remote seat cannot give.
     /// </summary>
     internal void SendView()
     {
-        if (host.Battle.IsBattle || host.Duel.IsDuel) return;
+        if (host.Battle.IsBattle || host.Duel.IsDuel || !host.Session.HasWorld) return;
         var (fieldOfView, aspect) = host.Camera.CullCone(ViewAspect);
         host.Session.Enqueue(new CameraViewCommand(host.Camera.Eye, host.Camera.Forward, fieldOfView, aspect,
             NpcRange) { Tick = host.Session.CommandTick, FarClip = host.Camera.ViewDistance });

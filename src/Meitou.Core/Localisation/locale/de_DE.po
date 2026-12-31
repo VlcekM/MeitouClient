@@ -9033,6 +9033,9 @@ msgstr "Nachschub in:"
 msgid "Refills in:"
 msgstr "Wird aufgefüllt in:"
 
+msgid "{1} (in-game)"
+msgstr "{1} (Spielzeit)"
+
 msgid "Items left inside are removed."
 msgstr "Zurückgelassene Gegenstände werden entfernt."
 

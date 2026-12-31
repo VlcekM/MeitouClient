@@ -675,6 +675,9 @@ public sealed unsafe class WaterRenderer : IDisposable
         // in [0, 1), the crest at 0.5 with its steep front towards the shore; dir: the unit direction towards the shore; open: how exposed the
         // shore is (0 a pond or a sheltered bay, 1 open water): only exposed shores get surf. size: this breaker's height factor (they come in
         // sets, 0.6 to 1.4, varying smoothly from one to the next); breakAt: the distance from the waterline where it breaks.
+        // One-tap bilinear sample of uShoreField (used for offshore reads and wide finite-difference gradients where bicubic is unnecessary).
+        vec4 shoreFieldLinear(vec2 uv) { return textureLod(uShoreField, uv, 0.0); }
+
         Shore shoreAt(vec2 p)
         {
             Shore r;
@@ -691,9 +694,9 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec2 extent = uShoreRect.zw - uShoreRect.xy;
             // Open water further from any shore than the waves' scale looks (seaScales: 1500 units) and outside every river: one plain lookup
             // gives the distance, the exposure and the swell, and the rest (the cubic lookups for the shore's and the swell's directions, the
-            // breakers' noise) only shapes what stays nil out there. Twenty lookups of the field a vertex and a pixel otherwise.
+            // breakers' noise) only shapes what stays nil out there.
             vec2 uv = extent.x > 0.0 ? (p - uShoreRect.xy) / extent : vec2(0.0);
-            vec4 plain = extent.x > 0.0 ? textureLod(uShoreField, uv, 0.0) : vec4(0.0);
+            vec4 plain = extent.x > 0.0 ? shoreFieldLinear(uv) : vec4(0.0);
             bool offshore = plain.r > 1600.0 && r.river <= 0.0;
             if (offshore)
             {
@@ -712,13 +715,14 @@ public sealed unsafe class WaterRenderer : IDisposable
                 // Fade out towards the field's edge (it follows the eye; beyond it nothing is known).
                 vec2 inside = min(uv, 1.0 - uv) * extent;
                 r.open = f.g * smoothstep(0.0, 600.0, min(inside.x, inside.y));
-                // The shore's and the swell's directions only shape the surf, which a sheltered shore (open 0) has none of: their four lookups
-                // are skipped there.
-                if (r.open > 0.0)
+                // The shore's and the swell's directions only shape surf/breakers (dist in -150..700, open > 0, non-river): skip all four
+                // gradient lookups outside that band, and use 1-tap bilinear neighbours over the wide +-12-unit span (4 fetches vs 16 while
+                // center f keeps bicubic smoothness).
+                if (r.open > 0.0 && r.river < 1.0 && r.dist > -150.0 && r.dist < 700.0)
                 {
                     vec2 e = vec2(12.0) / extent;
-                    vec4 fx1 = shoreField(uv + vec2(e.x, 0.0)), fx0 = shoreField(uv - vec2(e.x, 0.0));
-                    vec4 fz1 = shoreField(uv + vec2(0.0, e.y)), fz0 = shoreField(uv - vec2(0.0, e.y));
+                    vec4 fx1 = shoreFieldLinear(uv + vec2(e.x, 0.0)), fx0 = shoreFieldLinear(uv - vec2(e.x, 0.0));
+                    vec4 fz1 = shoreFieldLinear(uv + vec2(0.0, e.y)), fz0 = shoreFieldLinear(uv - vec2(0.0, e.y));
                     vec2 grad = vec2(fx1.r - fx0.r, fz1.r - fz0.r);
                     vec2 gradT = vec2(fx1.b - fx0.b, fz1.b - fz0.b);
                     r.dir = length(grad) > 1e-6 ? -normalize(grad) : vec2(0.0);
@@ -730,8 +734,8 @@ public sealed unsafe class WaterRenderer : IDisposable
                 {
                     // Over 40 units each way: the 12-unit difference follows every kink of the bank and showed as facets in the flow.
                     vec2 w = vec2(40.0) / extent;
-                    vec2 wide = vec2(shoreField(uv + vec2(w.x, 0.0)).r - shoreField(uv - vec2(w.x, 0.0)).r,
-                                     shoreField(uv + vec2(0.0, w.y)).r - shoreField(uv - vec2(0.0, w.y)).r);
+                    vec2 wide = vec2(shoreFieldLinear(uv + vec2(w.x, 0.0)).r - shoreFieldLinear(uv - vec2(w.x, 0.0)).r,
+                                     shoreFieldLinear(uv + vec2(0.0, w.y)).r - shoreFieldLinear(uv - vec2(0.0, w.y)).r);
                     vec2 toShore = length(wide) > 1e-6 ? -normalize(wide) : vec2(0.0);
                     vec2 axis = vec2(-toShore.y, toShore.x);
                     float along = dot(axis, coarse);
@@ -862,7 +866,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         // centred-difference 2x2 height Hessian of wind-wave gradient cascades 2 and 3 (uOceanSurface.xy = -grad h, tiles ~366 and ~70 units,
         // blurred to the sun's depth footprint). Kept active at reduced weight in sheltered ponds/lakes so caustics always drift smoothly with
         // the gravity dispersion rather than freezing on calm flow.
-        float opticalCaustic(vec2 floorP, float floorDepth, vec3 l, float open)
+        float opticalCaustic(vec2 floorP, float floorDepth, vec3 l, float open, float dist)
         {
             if (uOcean.w <= 0.0) return 0.0;
             float ly = max(l.y, 0.18);
@@ -873,6 +877,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             float tile = uOcean.x / (uOcean.y * uOcean.y);
             for (int c = 2; c < 4; c++)
             {
+                if (c == 3 && dist >= 800.0) break;
+                float cascadeW = c == 3 ? 1.0 - smoothstep(500.0, 800.0, dist) : 1.0;
                 float lod = clamp(log2(1.0 + floorDepth * 0.06 * (uOcean.w / tile)), 0.0, 3.5);
                 float du = 1.0 / max(uOcean.w * exp2(-lod), 8.0);
                 float stepW = du * tile;
@@ -882,7 +888,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 vec2 sxm = textureLod(uOceanSurface, vec3(uv0 - vec2(du, 0.0), layer), lod).xy;
                 vec2 szp = textureLod(uOceanSurface, vec3(uv0 + vec2(0.0, du), layer), lod).xy;
                 vec2 szm = textureLod(uOceanSurface, vec3(uv0 - vec2(0.0, du), layer), lod).xy;
-                float inv2S = -0.5 * waveW / max(stepW, 0.05);
+                float inv2S = -0.5 * waveW * cascadeW / max(stepW, 0.05);
                 hxx += (sxp.x - sxm.x) * inv2S;
                 hzz += (szp.y - szm.y) * inv2S;
                 hxz += 0.5 * ((szp.x - szm.x) + (sxp.y - sxm.y)) * inv2S;
@@ -997,9 +1003,9 @@ public sealed unsafe class WaterRenderer : IDisposable
         // The scene under the water at a screen position, from the half-size copy: its four texels weighed by how near the depths they were made of are to this pixel's
         // own (zHere, 0 without a depth copy: plain filtering). A leg or a blade in the water otherwise took some of the bright floor beside it, which it shows through
         // its own thin layer of water: a light rim along its edge.
-        vec3 sceneUnder(vec2 uv, float zHere)
+        vec3 sceneUnder(vec2 uv, float zHere, float dist)
         {
-            if (zHere <= 0.0) return textureLod(uRefraction, uv, 0.0).rgb;   // its one level, read inside a branch
+            if (zHere <= 0.0 || dist > 400.0) return textureLod(uRefraction, uv, 0.0).rgb;   // plain filtering when depth is absent or past close-range silhouettes
             ivec2 size = textureSize(uRefraction, 0);
             vec2 full = vec2(textureSize(uSceneDepth, 0));
             vec2 f = uv * vec2(size) - 0.5;
@@ -1626,12 +1632,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             // Reflected sky: clamp below-horizon rays to the horizon (avoids SkyX cyan blowup) and read volumetric clouds via atmoSkySeen when on.
             vec3 reflDir = reflect(-toEyeDir, n);
             if (reflDir.y < 0.002) reflDir = normalize(vec3(reflDir.x, 0.002, reflDir.z));
-            #ifdef WATER_NO_CLOUDS
-            HALF vec3 reflected = uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false);
-            #else
-            HALF vec3 reflected = fClouds && uAtmoParams.x > 0.5 ? atmoSkySeen(reflDir, vWorld)
-                : (uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false));
-            #endif
+            HALF float mirrorBlend = 0.0;
+            HALF vec3 mirrored = vec3(0.0);
             if (uReflect > 0.5)
             {
                 vec4 rc = uReflectionViewProjection * vec4(vWorld, 1.0);
@@ -1643,13 +1645,38 @@ public sealed unsafe class WaterRenderer : IDisposable
                 vec2 uv = rc.xy / rc.w * 0.5 + 0.5 + offset;
                 uv.y = mix(uv.y, 1.0 - uv.y, uReflectFlip);
                 HALF vec2 inside = smoothstep(vec2(0.0), vec2(0.04), uv) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - uv);
-                HALF vec3 mirrored = min(texture(uReflection, uv).rgb, vec3(3.0));
-                // The sun's glint only where the mirror shows sky: where it shows land (darker than the sky the same way), the land hides the
-                // sun, else its streak runs through the hills' reflection. The game multiplies its specular by the reflection's brightness.
-                const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
-                HALF float openSky = smoothstep(0.5, 0.85, dot(mirrored, lum) / max(dot(reflected, lum), 1e-4));
-                spec *= mix(1.0, openSky, inside.x * inside.y);
-                reflected = mix(reflected, mirrored, inside.x * inside.y);
+                mirrorBlend = rc.w > 0.0 ? inside.x * inside.y : 0.0;
+                if (mirrorBlend > 0.0) mirrored = min(textureLod(uReflection, uv, 0.0).rgb, vec3(3.0));
+            }
+            HALF vec3 reflected;
+            if (mirrorBlend >= 0.999)
+            {
+                // Full mirror coverage: skip atmoSkySeen and evaluate cloudless skyColour only when sun glint is non-zero so hill reflections still mask the streak.
+                reflected = mirrored;
+                if (spec > 1e-4)
+                {
+                    const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
+                    HALF vec3 skyRef = uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false);
+                    spec *= smoothstep(0.5, 0.85, dot(mirrored, lum) / max(dot(skyRef, lum), 1e-4));
+                }
+            }
+            else
+            {
+                #ifdef WATER_NO_CLOUDS
+                reflected = uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false);
+                #else
+                reflected = fClouds && uAtmoParams.x > 0.5 ? atmoSkySeen(reflDir, vWorld)
+                    : (uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false));
+                #endif
+                if (mirrorBlend > 0.0)
+                {
+                    // The sun's glint only where the mirror shows sky: where it shows land (darker than the sky the same way), the land hides the
+                    // sun, else its streak runs through the hills' reflection. The game multiplies its specular by the reflection's brightness.
+                    const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
+                    HALF float openSky = smoothstep(0.5, 0.85, dot(mirrored, lum) / max(dot(reflected, lum), 1e-4));
+                    spec *= mix(1.0, openSky, mirrorBlend);
+                    reflected = mix(reflected, mirrored, mirrorBlend);
+                }
             }
             HALF float sunFactor = fPbr ? max(l.y, 0.0) : max(dot(n, l), 0.0);
             HALF vec3 sunBodyLight = sunFactor * uSunColour * 0.6 * (fShadows ? sunShadow * cloudVis : 1.0);
@@ -1731,7 +1758,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                         ivec2 bent = clamp(ivec2(gl_FragCoord.xy + bend / uScreen), ivec2(0), textureSize(uSceneDepth, 0) - 1);
                         bend *= 1.0 - smoothstep(0.03, 0.1, abs(depthViewZ(texelFetch(uSceneDepth, bent, 0).r, uDepthPlanes.xy) - zHere) / zHere);
                     }
-                    under = sceneUnder(gl_FragCoord.xy * uScreen + bend, zHere);
+                    under = sceneUnder(gl_FragCoord.xy * uScreen + bend, zHere, dist);
                     // Caustics: optical wave focusing from the wave slopes' Hessian (OpticalCaustics) or dual scrolling cellular textures.
                     // Use the depth-reconstructed seabed hit (end) when available so steep shores do not stretch with camera angle, and fade
                     // horizontal projection on near-vertical submerged banks.
@@ -1743,7 +1770,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                         HALF float caustic;
                         #if defined(WATER_OPT_CAUSTICS)
                         {
-                            float focus = opticalCaustic(floorP, causticDepth, l, open);
+                            float focus = opticalCaustic(floorP, causticDepth, l, open, dist);
                             caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, causticDepth) * exp(-causticDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis * slopeFade;
                         }
                         #elif defined(WATER_NO_OPT_CAUSTICS)
@@ -1757,7 +1784,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                         #else
                         if (fOptCaustics)
                         {
-                            float focus = opticalCaustic(floorP, causticDepth, l, open);
+                            float focus = opticalCaustic(floorP, causticDepth, l, open, dist);
                             caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, causticDepth) * exp(-causticDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis * slopeFade;
                         }
                         else
@@ -2153,7 +2180,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 float sVis = (fShadows && len < 4000.0 ? kenshiShadow(surfAbove, vec3(0.0, 1.0, 0.0)) : 1.0) * atmoCloudShadow(surfAbove);
                 float caustic = 0.0;
                 if (uOcean.w > 0.0 && hitDepth > 0.5 && len < 1500.0 && ly > 0.0)
-                    caustic = opticalCaustic(hitWorld.xz, hitDepth, l, 0.7) * 0.75 * ly * exp(-hitDepth / 36.0) * sVis * smoothstep(0.15, 0.65, uwBedUp);
+                    caustic = opticalCaustic(hitWorld.xz, hitDepth, l, 0.7, len) * 0.75 * ly * exp(-hitDepth / 36.0) * sVis * smoothstep(0.15, 0.65, uwBedUp);
                 baseCol = sceneCol * exp(-(hitDepth / muL) * kUw * 0.55) * max(1.0 + caustic * uSunColour, vec3(0.35)) * viewT;
             }
             else

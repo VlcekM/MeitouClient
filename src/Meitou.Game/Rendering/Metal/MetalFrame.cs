@@ -35,8 +35,8 @@ public sealed unsafe class MetalFrame : IGpuFrame
         this._ctx = ctx;
         Slot = slot;
         _current = NewChunk(1 << 20);
-        Commands = new MetalCommandList(ctx, $"frame {slot}", default);
-        _preFrame = new MetalCommandList(ctx, $"preframe {slot}", default);
+        Commands = new MetalCommandList(ctx, $"frame {slot}", default, trackTimestamps: true, timestampStream: 0);
+        _preFrame = new MetalCommandList(ctx, $"preframe {slot}", default, trackTimestamps: true, timestampStream: 1);
         States = new ResourceStates();
         Stats = new GpuStats();
     }
@@ -69,7 +69,7 @@ public sealed unsafe class MetalFrame : IGpuFrame
     /// </summary>
     public GpuStats Stats { get; }
     /// <summary>
-    /// The context's timestamps (Metal records none yet).
+    /// The context's per-frame GPU timestamps (<see cref="MetalTimestamps"/>).
     /// </summary>
     public IGpuTimestamps Timestamps => _ctx.Timestamps;
 

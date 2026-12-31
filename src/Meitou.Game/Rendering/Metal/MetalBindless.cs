@@ -9,7 +9,7 @@ namespace Meitou.Game.Rendering.Metal;
 /// the members sequentially in declaration order — the MSL's <c>[[id]]</c> decorations do not move them (verified with the pipeline reflection) — and
 /// a compiler drops an array a stage never reads, so the offsets differ per program: a program's buffer is filled to its own layout.
 /// </summary>
-internal sealed class MetalTableLayout
+internal sealed class MetalTableLayout : IEquatable<MetalTableLayout>
 {
     #region State
 
@@ -21,11 +21,21 @@ internal sealed class MetalTableLayout
     /// Each kind's sampler array offset in entries; -1 when the stage's layout lacks it.
     /// </summary>
     readonly int[] _samplerAt = Filled();
+    /// <summary>
+    /// Cached value hash of <see cref="Entries"/>, <see cref="_textureAt"/> and <see cref="_samplerAt"/>, computed once in <see cref="Parse"/>
+    /// (and for <see cref="Empty"/>) so stages with identical layouts share one argument buffer per frame slot.
+    /// </summary>
+    int _hash;
 
     /// <summary>
     /// The empty layout (a program that does not read the table).
     /// </summary>
     public static readonly MetalTableLayout Empty = new();
+
+    /// <summary>
+    /// Initializes an empty layout with its value hash.
+    /// </summary>
+    MetalTableLayout() => _hash = ComputeHash();
 
     #endregion
 
@@ -93,7 +103,39 @@ internal sealed class MetalTableLayout
         }
 
         layout.Entries = at;
+        layout._hash = layout.ComputeHash();
         return layout;
+    }
+
+    /// <inheritdoc/>
+    public bool Equals(MetalTableLayout? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null || Entries != other.Entries || _hash != other._hash) return false;
+        return _textureAt.AsSpan().SequenceEqual(other._textureAt)
+            && _samplerAt.AsSpan().SequenceEqual(other._samplerAt);
+    }
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is MetalTableLayout other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => _hash;
+
+    /// <summary>
+    /// Value hash over <see cref="Entries"/>, <see cref="_textureAt"/> and <see cref="_samplerAt"/>.
+    /// </summary>
+    int ComputeHash()
+    {
+        var hash = new HashCode();
+        hash.Add(Entries);
+        for (int k = 0; k < BindlessTable.ArrayCount; k++)
+        {
+            hash.Add(_textureAt[k]);
+            hash.Add(_samplerAt[k]);
+        }
+
+        return hash.ToHashCode();
     }
 
     #endregion
