@@ -943,8 +943,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   change characters or other world state (gameplay changes go through commands). One that throws, or that removes the dead character itself,
   is logged and disabled for that world (the removal it made stands, and is not made twice); faulted registrations enter the state hash.
   Without an observer no payload is made and no death watch is kept. Engine API, not in the original. `Deaths.Kill(world, character)` (and the
-  collection overload) kills living characters in place without crime attribution, leaving their bodies and inventories for normal death handling
-  (serial phases; returns false / 0 during the parallel phase or for an unknown, already-dead or raceless character). A mod that kills a character
+  collection overload) runs on demand when called by a mod (zero per-tick cost when unused), killing living characters in place without crime
+  attribution and leaving their bodies and inventories for normal death handling (serial phases; returns false / 0 during the parallel phase or for
+  an unknown, already-dead or raceless character; **Verified** by `PublicKillTests`). A mod that kills a character
   itself reports the death with its killer and site at once with `Deaths.Report(world, victim, killer, site)` (serial phases; nothing for a
   character not dead or already reported; else the sweep reports it with no killer).
 - **Experience:** a registered system implementing `IExperienceFilter` (`Meitou.Simulation.Bodies`) is asked `Gain(World, in ExperienceGain)` for
@@ -2925,13 +2926,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   whole, keeping ids, members, home, town, purse, AI packages and squad memory (a conquered town's residents who change sides keep running it); its
   shop trades on the new faction's terms; members of its old faction change with it (duties released, pending crimes dropped, uniform marks the new
   faction's), slaves and captives of other factions keep theirs, and those its old faction owned become the new one's; the buildings it lives in
-  keep their owner. `PopulationSystem.DefectPlatoon(world, platoon, faction)` (`Defection.DefectPlatoon`) is the unloaded counterpart: it moves an
+  keep their owner. `PopulationSystem.DefectPlatoon(world, platoon, faction)` (`Defection.DefectPlatoon`) is the unloaded counterpart (on demand
+  when called by a mod; zero per-tick cost when unused): it moves an
   unloaded NPC platoon (stored, saved, or unmade) and its members, uniform marks, slaves and shop terms to another NPC faction, saving the new
-  faction even over an untouched pre-cloned save base. `PopulationSystem.SplitUnloadedPlatoon(world, platoon, memberIndices)` splits selected
+  faction even over an untouched pre-cloned save base. `PopulationSystem.SplitUnloadedPlatoon(world, platoon, memberIndices)` (on demand when called
+  by a mod; zero per-tick cost when unused) splits selected
   living, non-withheld members of an unloaded stored or saved NPC town platoon into a new independent unloaded platoon at the same town and
   position (no home building, shop, contract, regeneration, or parent link; the original keeps its home, shop, and remaining members, and both must
   keep at least one living non-withheld member; returns the new platoon id, or -1 during the parallel phase, for a player, wild, captive, campaign,
-  dead or townless platoon, or on an invalid index selection). Defect, DefectSquad and DefectPlatoon return false, changing nothing, during the
+  dead or townless platoon, or on an invalid index selection; **Verified** by `UnloadedPlatoonDefectSplitTests`). Defect, DefectSquad and
+  DefectPlatoon return false, changing nothing, during the
   parallel phase, for the player's faction, no faction or the current one as the target, and DefectSquad / DefectPlatoon for a squad or platoon of
   the player's, a dead or empty one, or one whose platoon is in the wrong load state, marches in a campaign, is declared dead, imprisoned or a
   nest's. The engine knows no vassals: a mod's vassal is a faction like any other, so its squads may defect to the faction it
@@ -3029,13 +3033,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   despawned (with Towns change far away off, as in the game, they are refused when they would come back instead). `OffscreenSwitches` counts changes
   made off screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
   residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
-  with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
+  with `DefectSquad` first), its zone is not reset, non-human buildings, fixtures and item slots take the new version's owner while human-owned
+  buildings stay untouched, and the observers hear the change with an empty homeless list. The new version makes
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with
-  nobody in it (a ruin). Refusals are the plain call's. `PopulateEmptyHomes(world, site)` houses and spawns the current version's residents into
-  the free standing homes of a loaded town only (keeping existing building layouts), skipping human-owned buildings, ruins and unfinished rebuilds,
-  ruin-only templates, and homes already occupied by a loaded, regenerating or unloaded kept resident squad of the town; newly populated homes are
-  stamped with their resident template and transferred to their resident faction (returning how many non-empty squads were spawned; 0 for a town
-  that is not loaded, during the parallel phase, or when no eligible home is free).
+<<<<<<< HEAD
+  nobody in it (a ruin). Refusals are the plain call's. `ApplyTownBuildings(world, site, keepBuildings)` (on demand when called by a mod; zero
+  per-tick cost when unused) applies the current version's building swaps, layouts, resident ruins and non-human ownership across previously loaded
+  zones of an unloaded town, skipping every human-owned building and keeping the structure and contents of any building key in `keepBuildings` (false
+  during the parallel phase or for an unknown, loaded, loading or active-zone town). `PopulateEmptyHomes(world, site)` (on demand when called by a
+  mod; zero per-tick cost when unused) houses and spawns the current version's residents into the free standing homes of a loaded town only (keeping
+  existing building layouts), skipping human-owned buildings, ruins and unfinished rebuilds, ruin-only templates, and homes already occupied by a
+  loaded, regenerating or unloaded kept resident squad of the town; newly populated homes are stamped with their resident template and transferred to
+  their resident faction (returning how many non-empty squads were spawned; 0 for a town that is not loaded, during the parallel phase, or when no
+  eligible home is free). All town-override helpers run on demand or at town load/switch events, with zero per-tick cost when unused.
   A town of the player's faction makes no residents, as in the game (its bar squads still come).
   `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
   then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming
@@ -3044,7 +3054,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   makes residents, and a town whose new residents are still to be made has its homes laid out for them again. Saved with the town in the
   mod's name ([save](formats/save.md) "Guest residents"), read before the loading screen makes the town; a load without that mod releases it
   with a log line. True for the town's current value too; false for an unknown town or one another mod flagged. **Verified** by
-  `OffscreenOverrideTests` (synthetic town): a kept change brings the same squads back, and no second set, at the next load and after a save;
+  `OffscreenOverrideTests`, `TownHoldAndKeepTests`, `KeptTownBuildingsTests` and `PopulateEmptyHomesTests` (synthetic towns): a kept change brings
+  the same squads back, and no second set, at the next load and after a save;
   a player town makes nothing unflagged, and flagged only the admitted faction's squad after a save and a load, released without the mod; a
   guest keeps its house there though the town's faction, the player's, owns the house's door.
 - **Driving NPCs** (engine API; serial phases): `PopulationSystem.HoldPlatoon` stops a roaming platoon's trips and its

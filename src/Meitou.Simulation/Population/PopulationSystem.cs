@@ -2299,8 +2299,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// <see cref="ApplyTownVersion(World, int, string)"/>, or with <paramref name="keepResidents"/> a change that keeps the town's people (engine
     /// API, docs/modding.md "Town overrides"): its own platoons stay its residents under the new version, in their homes, with their characters,
-    /// uniques, purses, shops and factions; its zone is not reset, the observers hear the change with no one homeless, and the new version makes
-    /// residents only as any town does, so a town made once makes none (<see cref="KeepOffscreen"/>). Same refusals. Serial phases only.
+    /// uniques, purses, shops and factions; its zone is not reset, non-human buildings, fixtures and item slots take the new version's owner while
+    /// human-owned buildings stay untouched, the observers hear the change with no one homeless, and the new version makes residents only as any
+    /// town does, so a town made once makes none (<see cref="KeepOffscreen"/>). Same refusals. Serial phases only.
     /// </summary>
     public bool ApplyTownVersion(World world, int site, string? town, bool keepResidents)
     {
@@ -2308,6 +2309,22 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         if (keepResidents) KeepOffscreen(world, _data.Sites[site], version);
         else SwitchOffscreen(world, _data.Sites[site], version);
+        return true;
+    }
+
+    /// <summary>
+    /// Applies the current town version's building swaps, layouts, resident ruins and non-human ownership to unloaded town <paramref name="site"/>
+    /// across previously loaded zones too (engine API, docs/modding.md "Town overrides"): every human-owned building and its contents are never
+    /// touched; non-human buildings named in <paramref name="keepBuildings"/> keep their structure, interior and contents while taking the town's
+    /// new faction owner. False, changing nothing, during the parallel phase or for an unknown, loaded, loading or active-zone town. Serial phases
+    /// only.
+    /// </summary>
+    public bool ApplyTownBuildings(World world, int site, IReadOnlySet<string>? keepBuildings = null)
+    {
+        if (world.Characters.Phase == TablePhase.Parallel || !Switchable(world, site, byMod: true)) return false;
+
+        if (world.Fixtures.IsPartial(site)) world.Fixtures.RegisterSite(world, _data, site);
+        world.Fixtures.ApplyKeptBuildings(world, _data, site, keepBuildings);
         return true;
     }
 
@@ -2354,7 +2371,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             state.SwitchedAway = true;
             ResetZone(world, site);
         }
-        else world.Fixtures.TownKept(world, _data, site.Index);
+        else
+        {
+            if (world.Fixtures.IsPartial(site.Index)) world.Fixtures.RegisterSite(world, _data, site.Index);
+            world.Fixtures.TownKept(world, _data, site.Index);
+        }
 
         LogSwitch(site, version, offscreen: true);
         world.TownSwitchObservers.Observe(world, new TownSwitch(world.Tick, site.Index, fromId, version?.Id, [], Offscreen: true));
