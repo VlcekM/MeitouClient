@@ -28,7 +28,7 @@ public class MetalLodBiasPatchTests
     {
         UseDiskCache = false,
         UseMemoryCache = false,
-        HalfPrecision = true,
+        HalfPrecision = RelaxedToHalf.Available,
     });
 
     /// <summary>

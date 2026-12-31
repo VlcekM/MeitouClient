@@ -52,7 +52,12 @@ public class MetalPipelineWarmupTests
     [Fact]
     public void MetalDiscreteGiComputeKernelsTranslateCleanly()
     {
-        var compiler = new GlslProgramCompiler(new ShaderCompileOptions { UseDiskCache = false, HalfPrecision = true, DepthReversed = true });
+        var compiler = new GlslProgramCompiler(new ShaderCompileOptions
+        {
+            UseDiskCache = false,
+            HalfPrecision = RelaxedToHalf.Available,
+            DepthReversed = true,
+        });
         int cap = GiCache.CapacityFor(8UL << 30, pressure: false);
         string[] kernels =
         [
