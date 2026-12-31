@@ -13,7 +13,7 @@ Not built, by design: the original's developer key tools listed in [UI input](ga
 - [animation](animation.md)
 - [bench](bench.md)
 - [server-bench](server-bench.md) for running and measuring local dedicated servers with active clients
-- [dedicated-server](dedicated-server.md): the dedicated server's Docker image on GHCR: mounts, port, arguments, persistence
+- [dedicated-server](dedicated-server.md): the dedicated server's Docker image on GHCR: mounts, port, arguments, persistence; Linux ARM64 from source
 - [engine](engine.md)
 - [KenshiHarness](../tools/KenshiHarness/README.md): `kh`, driving the original game (screenshots, GUI as text, state JSON, input, Re_Dev) to check its behaviour
 - [faithful-ui-parity](faithful-ui-parity.md)
