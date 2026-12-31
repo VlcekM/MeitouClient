@@ -239,8 +239,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
     /// <see cref="CanBeLifted(World, CharacterCold, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
-    /// carriers, carry-loot.md), a snatch from another carrier, a consented player lift (<see cref="ConsentLiftable"/>), or an admin's lift of a
-    /// player character (<see cref="AdminLiftable"/>).
+    /// carriers, carry-loot.md), a snatch from another carrier, a consented player lift (<see cref="ConsentLiftable"/>), an admin's lift of a
+    /// player character (<see cref="AdminLiftable"/>), or an NPC that got up after a player's pick-up order on it (<see cref="AwakeNpc"/>).
     /// </summary>
     static bool Liftable(World world, int carrier, int body)
     {
@@ -252,10 +252,18 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (NeedsConsent(world, carrier, body)) return false;
 
         bool liftable = c.IsPlayer
-            ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body) || NpcInBed(b)
+            ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body) || NpcInBed(b) || c.Snatching && AwakeNpc(b)
             : CanBeLifted(b) || InOpenCage(world, b, c) is not null;
         return liftable || c.Snatching && Snatchable(b) && b.CarriedBy != table.IdOf(carrier);
     }
+
+    /// <summary>
+    /// An awake NPC of a <c>carriable</c> race, free, carrying no one and not carried: a player's order 225 given while it was down goes on when it
+    /// gets up, whatever it thinks of the carrier (row 225 has no need on its target; <b>Verified</b>, carry-loot.md "Who is lifted awake").
+    /// </summary>
+    static bool AwakeNpc(CharacterCold cold) =>
+        cold is { IsPlayer: false, Medical.Incapacitated: false, Race.Carriable: true, IsImprisoned: false }
+            && cold.Carrying.IsNone && cold.CarriedBy.IsNone;
 
     /// <summary>
     /// A conscious NPC lying in a bed that a player carrier may lift with order 225 (<c>Pick Up</c>, ui-input.md "Context menu verbs"):
@@ -772,7 +780,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// Whether <paramref name="body"/> can be taken by <paramref name="carrier"/>'s lift order (a kidnap's sleeper too; a snatch from another
-    /// carrier and a standing friend, <see cref="AwakeFriend"/>, only by the order 225).
+    /// carrier and a standing friend, <see cref="AwakeFriend"/>, only by the order 225). An order that has been tried goes on when an NPC gets up
+    /// (<see cref="AwakeNpc"/>).
     /// </summary>
     static bool LiftOf(World world, OrderEntry lift, int carrier, int body)
     {
@@ -785,7 +794,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (CanBeLifted(world, bc, world.Characters.Cold(carrier)!) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
 
         return !kidnap && (Snatchable(bc) || world.Characters.Cold(carrier) is { IsPlayer: true }
-            && (AwakeFriend(world, carrier, body) || NpcInBed(bc)));
+            && (AwakeFriend(world, carrier, body) || NpcInBed(bc) || lift.Tried && AwakeNpc(bc)));
     }
 
     /// <summary>
