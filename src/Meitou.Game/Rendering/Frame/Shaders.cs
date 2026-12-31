@@ -733,7 +733,7 @@ static class Shaders
                 {
                     // Absorbance (1 - gloss)(1 - metalness) for objects (the viewer has no metalness map), 0.9 for foliage; called dry too (objects.hlsl).
                     vec4 wetSurface = vec4(albedo, glossLit);
-                    makeWet(wetSurface, inside ? 0.0 : uWeatherWet.x, (uSurface & 2u) != 0u ? 0.9 : 1.0 - glossLit,
+                    makeWet(wetSurface, (inside || giInterior) ? 0.0 : uWeatherWet.x, (uSurface & 2u) != 0u ? 0.9 : 1.0 - glossLit,
                         uWeatherWet.w - vWorld.y, 0.5);
                     albedo = wetSurface.rgb;
                     glossLit = wetSurface.a;

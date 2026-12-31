@@ -598,7 +598,7 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
   Arrows, first match: destroyed (H + D − S ≤ −Mx) `!!!   `; H + D < 0: not vital and not robotic `<<   `, vital and below the KO point `<<!!   `
   (none at or above it), robotic non-vital none; H + D ≥ 0 with Mx − H − D > 20 (not a robotic non-vital part) `<   `; else none. The rig is in none
   of these tests, only in the white layer. Blood:
-  green blood / capacity, number floor(blood + 0.1), arrows a run of `<`, ceil(|bleed rate| / 0.05) of them (at most 100). Hunger (0..3): number
+  green blood / capacity, number floor(blood + 0.1), arrows a run of `<`, ceil(|bleed rate| / 0.05) of them (at most 100); `FUN_14088a8f0` (`14088a9ff`..`14088aac5`, **Verified** disassembly) reads medical `+0x78` without testing `dead` (`+0x164`), and neither `Character::die` (`FUN_1407a6200`) nor `FUN_140652000` clears `+0x78`, so dead bodies keep showing their final bleeding arrows while `Character::periodicUpdate` (`1405d03e5`) stops their medical/blood-pool updates. Hunger (0..3): number
   (int)(hunger × 100), Green hunger − 2, Yellow hunger − 1, Red hunger; arrows, first match: `>   ` stomach (+0x64) > 0 (digesting), `<!   `
   hunger < 2, none in a bed (character `inSomething` +0x2f8 = IN_BED), else `<   `. A `<<!!   ` branch for hunger < 1 sits after the < 2 test
   and is unreachable. The row is skipped for robot races (race +0x7c, KenshiLib 1ce4a16, Observed); Meitou still shows it when a robot race's

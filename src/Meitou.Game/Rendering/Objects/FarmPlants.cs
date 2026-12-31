@@ -58,15 +58,17 @@ sealed class FarmPlants(ObjectStreamer streamer)
         {
             Drop(slot);
             slot.Meshes = meshes;
-            foreach (var p in meshes) slot.Instances.Add(streamer.MakeLoose(p));
+            foreach (var p in meshes) slot.Instances.Add(streamer.MakeLoose(p, inWorld: false));
             slot.Shown = new bool[meshes.Count];
         }
         for (int i = 0; i < slot.Instances.Count; i++)
         {
-            slot.Shown[i] = transforms[i] is not null;
+            var inst = slot.Instances[i];
+            bool shown = transforms[i] is not null;
+            slot.Shown[i] = shown;
+            inst.InWorld = shown;
             if (transforms[i] is not { } t) continue;
 
-            var inst = slot.Instances[i];
             if (inst.Placed.Transform != t) inst.Placed = inst.Placed with { Transform = t };   // a record: a copy per changed plant only
             inst.Transform = t;
             inst.Tint = PackTint(tints[i]);

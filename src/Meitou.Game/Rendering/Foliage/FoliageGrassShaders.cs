@@ -133,7 +133,8 @@ public static partial class FoliageGrassShaders
             precise float reach = pt.range;
             if (view.motionScale > 0.0) reach = min(reach, max(pt.sway * view.motionScale, view.appear.z));   // the motion pass: swaying or bending blades
             if (d >= reach) return;
-            precise float minY = slot.yMin;
+            float reliefSink = view.appear.w > 0.0 ? min(view.appear.w, 0.08 * (pt.size.z + pt.size.w)) : 0.0;
+            precise float minY = slot.yMin - reliefSink;
             precise float maxY = slot.yMax;
             precise float maxX = slot.x0 + view.pageSize;
             precise float maxZ = slot.z0 + view.pageSize;
@@ -201,11 +202,13 @@ public static partial class FoliageGrassShaders
             if (!valid) return;
             Slot sl = slots[firsts[s]];
             draws[rank] = Draw(patches[mine.w].vertexCount, mine.z, mine.w << 4, sl.firstBlade);
-            // The fade in (view.appear: the clock and the fade's length, 0 none): a page whose blades came in less than that ago stands lower by the
-            // rest of its tallest blade, so the blades rise out of the ground.
+            // The fade in (view.appear: clock, fade length, bend reach, terrain-relief root sink): a page whose blades came in less than that ago stands
+            // lower by the rest of its tallest blade; while terrain displacement is active, patches also sink slightly (capped at 16 % of mean height)
+            // so blades over negative relief troughs stay planted.
             float shown = view.appear.y > 0.0 ? clamp((view.appear.x - sl.born) / view.appear.y, 0.0, 1.0) : 1.0;
             shown = shown * shown * (3.0 - 2.0 * shown);
-            drawBounds[rank] = vec4(sl.x0, sl.yMin - (1.0 - shown) * patches[mine.w].size.w, sl.z0, sl.yMax - sl.yMin);
+            float reliefSink = view.appear.w > 0.0 ? min(view.appear.w, 0.08 * (patches[mine.w].size.z + patches[mine.w].size.w)) : 0.0;
+            drawBounds[rank] = vec4(sl.x0, sl.yMin - (1.0 - shown) * patches[mine.w].size.w - reliefSink, sl.z0, sl.yMax - sl.yMin);
         }
         """;
 

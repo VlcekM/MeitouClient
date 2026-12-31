@@ -356,9 +356,12 @@ static class AtmosphereShaders
             vec3 bead;
             float lens, cover = wetDrops(p, pixel, amount, rain, face, vec3(0.0, -1.0, 0.0), sun, bead, lens);
             if (cover <= 0.0) return;
-            n = normalize(mix(n, bead, 0.8 * cover));
-            gloss = mix(gloss, 0.9, cover);
-            albedo *= 1.0 + cover * (0.25 * smoothstep(0.0, 0.9, -lens) - 0.2 * smoothstep(0.1, 0.9, lens));
+            // Perturb n by the droplet's curvature relative to the geometric face rather than blending n toward face:
+            // grass blades use an upward shading normal (0, 1, 0) on vertical quads, so mixing toward face flipped droplets
+            // on backlit blades away from the light and sky into black dots.
+            n = normalize(n + (bead - face) * (0.65 * cover));
+            gloss = mix(gloss, 0.85, cover);
+            albedo *= 1.0 + cover * (0.25 * smoothstep(0.0, 0.9, -lens) - 0.15 * smoothstep(0.1, 0.9, lens));
         }
         // The slope (x, z) the rain's impacts give a puddle's surface at xz: in each 16 cm cell a drop lands 1 to 1.75 times a second, somewhere new each
         // time, and its ring widens to 11 cm as it dies down. The slope is the ring's profile differentiated (no height is sampled twice).
@@ -864,8 +867,15 @@ static class AtmosphereShaders
                 float k = specA * 0.5, vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
                 sunGlint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
                 // The normalised specular (uLightModel.x, the pbrspec switch): the glint made consistent with the diffuse (Sky.LightModel.SpecularNormalisation)
-                // plus Kulla-Conty punctual multi-scatter for rough surfaces (lightPunctualMultiScatter).
-                if (uLightModel.x > 0.5)
+                // plus Kulla-Conty punctual multi-scatter for rough surfaces (lightPunctualMultiScatter). Grass blades (atmoReceiver == 1) use a synthetic
+                // flat upward normal (0, 1, 0) with no normal map, so skip the 7.75x boost and modulate by blade albedo detail to keep backlit grass from
+                // washing out into a featureless flat silhouette.
+                if (atmoReceiver == 1)
+                {
+                    if (uLightModel.x > 0.5 || uWetWorld > 0.5)
+                        sunGlint *= 0.75 * clamp(dot(albedo, vec3(0.333)) * 5.0 + 0.18, 0.18, 1.0);
+                }
+                else if (uLightModel.x > 0.5)
                     sunGlint *= mix(LIGHT_SPECULAR_NORM, 1.0, planetNight) * lightPunctualMultiScatter(specColour, specA, dot(ns, v));
                 sunGlint *= atmoSkyFogVis();
             }
@@ -1010,6 +1020,8 @@ static class AtmosphereShaders
                 float nv = clamp(dot(v, n), 0.0, 1.0);
                 vec3 dominant = mix(n, reflect(-v, n), gloss * (sqrt(gloss) + roughness));
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * atmoSkyReflection(dominant, gloss, am.rgb, env, atmoPuddle, world) * specularOcclusion;
+                if (atmoReceiver == 1 && (uLightModel.x > 0.5 || uWetWorld > 0.5))
+                    envSpecular *= mix(0.50, 1.0, clamp(dot(albedo, vec3(0.333)) * 4.5, 0.0, 1.0)) * mix(0.60, 1.0, nv);
                 #if (defined(CHAR_PBR_MASKS) || defined(OBJ_PBR_MASKS)) && !defined(LIGHTING_NO_PROBES)
                 if (useGi && atmoMetalness > 0.0
                 #ifndef GI_IN_SHADER

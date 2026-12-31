@@ -191,7 +191,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// Newly built incremental patches staged before batch commit into <see cref="_shown"/>.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, int PatchIndex)> _stagedShown = [];
+    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink, int PatchIndex)> _stagedShown = [];
 
     /// <summary>
     /// Frame when <see cref="_shown"/> last received a batch of incremental grass patches.
@@ -199,14 +199,14 @@ sealed unsafe class TracedGrass : IDisposable
     long _lastShownCommitFrame;
 
     /// <summary>
-    /// The patches in this frame's scene, with their sprites, rise state, and coverage.
+    /// The patches in this frame's scene, with their sprites, rise state, relief root sink, and coverage.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest)> _shown = [];
+    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink)> _shown = [];
 
     /// <summary>
     /// Sorts <see cref="_shown"/> (<see cref="ShownKey"/>).
     /// </summary>
-    readonly KeySort<ulong, (Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest)> _shownSort = new();
+    readonly KeySort<ulong, (Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink)> _shownSort = new();
 
     /// <summary>
     /// The keys of the entries unused for too long or orphaned by the grass store.
@@ -315,7 +315,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// Indices into <see cref="_cachedInstances"/> whose patches were still rising when <see cref="_cachedInstances"/> was packed.
     /// </summary>
-    readonly List<(int Index, long Born, float Tallest)> _risingIndices = [];
+    readonly List<(int Index, long Born, float Tallest, float BaseSink)> _risingIndices = [];
 
     /// <summary>
     /// Cached steady-state grass block: valid when every patch in <see cref="_patches"/> is already built with matching blades/cuts and no
@@ -1249,7 +1249,7 @@ sealed unsafe class TracedGrass : IDisposable
             if (shownIdx >= 0 && shownIdx < _shown.Count)
             {
                 var prev = _shown[shownIdx];
-                _shown[shownIdx] = (rebuilt, prev.Sprite, prev.Sunk, prev.Coverage, prev.Born, prev.Tallest);
+                _shown[shownIdx] = (rebuilt, prev.Sprite, prev.Sunk, prev.Coverage, prev.Born, prev.Tallest, prev.BaseSink);
             }
         }
 
@@ -1281,7 +1281,7 @@ sealed unsafe class TracedGrass : IDisposable
                 buildCost += cost;
                 if (_entries.TryGetValue(patch.Key, out var existing)) Drop(patch.Key, existing);
                 var entry = Build(open, foliage, patch, blades, hash, frame, ref list);
-                _stagedShown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage, patch.Born, patch.Size.W, patchIdx));
+                _stagedShown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage, patch.Born, patch.Size.W, patch.BaseSink, patchIdx));
                 consumed++;
             }
 
@@ -1297,9 +1297,9 @@ sealed unsafe class TracedGrass : IDisposable
             float swayCellReachSq = (SwayReach + GridPad) * (SwayReach + GridPad);
             for (int i = 0; i < _stagedShown.Count; i++)
             {
-                var (entry, sprite, sunk, coverage, born, tallest, patchIdx) = _stagedShown[i];
+                var (entry, sprite, sunk, coverage, born, tallest, baseSink, patchIdx) = _stagedShown[i];
                 ref readonly var patch = ref patches[patchIdx];
-                _shown.Add((entry, sprite, sunk, coverage, born, tallest));
+                _shown.Add((entry, sprite, sunk, coverage, born, tallest, baseSink));
                 if (patch.Sway != 0f)
                 {
                     float dx = MathF.Max(MathF.Max(patch.Corner.X - cellCenterX, cellCenterX - (patch.Corner.X + pageSize)), 0);
@@ -1450,7 +1450,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// Deterministic world-space order for <see cref="_shown"/> (<see cref="Entry.Corner"/> XZ, then <see cref="Entry.FirstBlade"/>), invariant
     /// across camera turns and single-patch BLAS rebuilds.
     /// </summary>
-    static ulong ShownKey((Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest) shown)
+    static ulong ShownKey((Entry Entry, uint Sprite, float Sunk, uint Coverage, long Born, float Tallest, float BaseSink) shown)
     {
         ulong column = (ulong)MathF.Round((shown.Entry.Corner.X + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
         ulong row = (ulong)MathF.Round((shown.Entry.Corner.Z + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
@@ -1503,11 +1503,12 @@ sealed unsafe class TracedGrass : IDisposable
             var shown = CollectionsMarshal.AsSpan(_shown);
             for (int i = 0; i < n; i++)
             {
-                var (entry, sprite, sunk, coverage, born, tallest) = shown[i];
+                var (entry, sprite, sunk, coverage, born, tallest, baseSink) = shown[i];
                 if (_appearFade > 0f && born > 0)
                 {
-                    sunk = SunkAt(born, tallest, now);
-                    if (sunk > 0f) _risingIndices.Add((i, born, tallest));
+                    float rise = SunkAt(born, tallest, now);
+                    sunk = rise + baseSink;
+                    if (rise > 0f) _risingIndices.Add((i, born, tallest, baseSink));
                 }
                 var world = Matrix4x4.CreateTranslation(entry.Corner - origin - new Vector3(0, sunk, 0));
                 _cachedInstances[i] = InstanceRecord.Of(world, (uint)i, TracedSunShaders.Grass, entry.Blas.Address);
@@ -1525,10 +1526,10 @@ sealed unsafe class TracedGrass : IDisposable
             var shown = CollectionsMarshal.AsSpan(_shown);
             for (int k = _risingIndices.Count - 1; k >= 0; k--)
             {
-                var (idx, born, tallest) = _risingIndices[k];
-                float sunk = SunkAt(born, tallest, now);
-                _cachedInstances[idx].Transform[7] = shown[idx].Entry.Corner.Y - _cachedEmitOrigin.Y - sunk;
-                if (sunk <= 0f) _risingIndices.RemoveAt(k);
+                var (idx, born, tallest, baseSink) = _risingIndices[k];
+                float rise = SunkAt(born, tallest, now);
+                _cachedInstances[idx].Transform[7] = shown[idx].Entry.Corner.Y - _cachedEmitOrigin.Y - (rise + baseSink);
+                if (rise <= 0f) _risingIndices.RemoveAt(k);
             }
         }
 
@@ -1693,7 +1694,7 @@ sealed unsafe class TracedGrass : IDisposable
                 continue;
             }
 
-            _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage, patch.Born, patch.Size.W));
+            _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage, patch.Born, patch.Size.W, patch.BaseSink));
             if (patch.Sway != 0f)
             {
                 float dx = MathF.Max(MathF.Max(patch.Corner.X - cellCenterX, cellCenterX - (patch.Corner.X + pageSize)), 0);

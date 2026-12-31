@@ -487,7 +487,9 @@ static class TracedSunShaders
             float start = card && dist > {{F(TracedGrass.SwayReach)}} ? max(tMin, p.grass.z) : tMin;
             float rayLen = max(start + 1.0, p.grass.y / max(dir.y, 0.05));
             if (!grassMayBlock(o, dir, rayLen)) return vec2(1.0, 0.0);
-            float twinEnd = start + 3.0 * max(pixel, 0.125);
+            // For grass-on-grass (card), fade self-shadowing in over tuft scale (8 units) so perpendicular cross-quads do not slice a bright
+            // vertical seam down the middle of their own tuft, while neighboring tufts and grass-on-ground (card == false) stay crisp.
+            float twinEnd = start + max(8.0, 3.0 * pixel);
             float left = 1.0, nearest = 0.0;
             rayQueryEXT q;
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Grass}}, o, start, dir, rayLen);

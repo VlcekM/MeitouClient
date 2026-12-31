@@ -326,7 +326,8 @@ static class BuildingLodShaders
             float dryGloss = glossLit;
             glossLit = wetSurface.a;
             #ifndef NO_WET_WORLD
-            if (uWetWorld > 0.5 && uFogDistance > 0.0 && (uSurface & 2u) == 0u) wetObject(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), dryGloss, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), n, albedo, glossLit);
+            if (uWetWorld > 0.5 && uFogDistance > 0.0 && (uSurface & 2u) == 0u && !inside && !giInterior)
+                wetObject(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), dryGloss, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), n, albedo, glossLit);
             #endif
             """);
 
@@ -417,9 +418,11 @@ static class BuildingLodShaders
                 if (dot(shellFace, uEye - vWorld) < 0.0) shellFace = -shellFace;
                 shellFace /= max(length(shellFace), 1e-20);
                 // The triangle's own plane, not the shading normal: a bevel shaded smooth and a rough stone's normal map left lines and speckles in the room.
-                // A shell holding the rooms (three quarters, ShellHoldsRooms: the Ash Dome) keeps its faces turned up in the room: they are its floors,
-                // which the street's light left black under the hidden floors.
-                atmoStreet = shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= 0.3 * length(vToAxis));
+                // A shell holding the rooms (three quarters, ShellHoldsRooms: the Ash Dome, Ancient Lab upper floors) keeps its faces turned up in the
+                // room, and uses a looser outward threshold (-0.15 instead of 0.3) so curved inner wall facets, ribs and panel bevels do not flip to
+                // outdoor GI and form blotches.
+                float wallDot = shell > 0.6 ? -0.15 : 0.3;
+                atmoStreet = shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= wallDot * length(vToAxis));
             }
             if (atmoStreet) giInterior = false;
             #ifdef OBJ_PBR_MASKS

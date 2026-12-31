@@ -272,7 +272,7 @@ public sealed class TerrainDecalStore
     /// </summary>
     public void Bleed(long who, Vector3 at, float bleeding, float dt, uint abgr, Random random)
     {
-        float grow = bleeding * dt * 0.2f;
+        float grow = MathF.Min(bleeding * dt * 0.2f, PoolMax);
         var here = new Vector2(at.X, at.Z);
         if (!_bleeds.TryGetValue(who, out var token)) token = new BleedToken(here, grow);
         else if (Vector2.DistanceSquared(token.At, here) <= 10) token.Size = MathF.Min(token.Size + grow / MathF.Max(1, token.Size * 10), PoolMax);
