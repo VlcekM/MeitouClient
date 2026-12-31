@@ -1277,7 +1277,8 @@ animals); client corridor proposals (`ClientCorridor`) defer to the server when 
 `Remembered` first, then try the road route before running a full start-to-goal `Exact` search: when a loaded road trip extends beyond `RoadHandover`
 (or stops provisional before the final goal), `NavQuery.TryCanReach` checks reachability from the road exit to the goal (`VerifyExitOrGoal`, falling
 back to checking from `from` if the exit sits off the mesh or in an unloaded zone so a reachable road is never abandoned) and caches the proof on
-`(NavWorld, Doors.Version)` (`RoadExitProof`) so continuations on an unchanged world skip re-checking. Reachable roads stay committed across skips,
+`(NavWorld.Stamp, Doors.Version)` (`RoadExitProof`) so continuations on an unchanged world skip re-checking. The stamp identifies the whole
+snapshot without keeping its meshes alive when the walker or an unrelated zone unloads. Reachable roads stay committed across skips,
 obstacle-blocked partial steps, combat stagger restarts (`CombatSystem.Restart` snapshots `CharacterCold.RoadIndex`), and older same-goal path
 answers (`TakeOlderAnswer`), while unreachable goals fall back to `Exact` and `UnreachableOrSnap` (shared with final-leg road failures) so locked
 doors and unreachable goals answer and remember `ShutOff` immediately (`RoadRouteTests`; engine choice: a mid-road gap beyond 1500 units whose exit
