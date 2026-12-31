@@ -18154,3 +18154,12 @@ msgstr "Весь лагерь здесь будет убран: костёр, с
 
 msgid "Clear camp"
 msgstr "Убрать лагерь"
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "Вывод Extended Dynamic Range для HDR- или XDR-дисплея."
+
+msgid "The current display does not support HDR output."
+msgstr "Текущий дисплей не поддерживает вывод HDR."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "Яркость белого в нитах. «Автоматически» совпадает с белым цветом macOS."

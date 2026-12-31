@@ -461,13 +461,13 @@ static class LauncherSchema
     [
         new()
         {
-            Key = Key(nameof(UserConfig.Hdr)), Kind = SettingKind.Toggle, Name = SettingsMenu.HdrName, Description = SettingsMenu.HdrHint,
+            Key = Key(nameof(UserConfig.Hdr)), Kind = SettingKind.Toggle, Name = SettingsMenu.HdrName, Description = SettingsMenu.PlatformHdrHint,
             Default = defaults.Hdr ? 1 : 0, On = "On", Off = "Off",
         },
         new()
         {
             Key = Key(nameof(UserConfig.HdrPaperNits)), Kind = SettingKind.Slider, Name = SettingsMenu.HdrPaperName,
-            Description = SettingsMenu.HdrPaperHint,
+            Description = SettingsMenu.PlatformHdrPaperHint,
             Default = UserConfig.HdrPaperAuto - 10, Shown = UserConfig.HdrPaperAuto - 10, Min = UserConfig.HdrPaperAuto - 10, Max = 500, Step = 10,
             Suffix = " nits",
             OffBelow = UserConfig.HdrPaperAuto, OffText = "Automatic",

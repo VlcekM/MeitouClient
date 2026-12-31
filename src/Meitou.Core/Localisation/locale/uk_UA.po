@@ -18142,3 +18142,12 @@ msgstr "Увесь табір тут буде прибрано: вогнище, 
 
 msgid "Clear camp"
 msgstr "Прибрати табір"
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "Вивід Extended Dynamic Range для HDR- або XDR-дисплея."
+
+msgid "The current display does not support HDR output."
+msgstr "Поточний дисплей не підтримує вивід HDR."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "Яскравість білого, у нітах. Автоматично відповідає білому кольору macOS."

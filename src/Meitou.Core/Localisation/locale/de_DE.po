@@ -18147,3 +18147,12 @@ msgstr "Dies entfernt das ganze Lager hier: Feuer, Sitze, Betten und Müll.\nMö
 
 msgid "Clear camp"
 msgstr "Lager räumen"
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "Extended-Dynamic-Range-Ausgabe für einen HDR- oder XDR-Bildschirm."
+
+msgid "The current display does not support HDR output."
+msgstr "Der aktuelle Bildschirm unterstützt keine HDR-Ausgabe."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "Helligkeit von Weiß in Nits. Automatisch entspricht dem macOS-Weiß."

@@ -18138,3 +18138,12 @@ msgstr "ここの野営地をすべて撤去します：焚き火、椅子、寝
 
 msgid "Clear camp"
 msgstr "野営地を撤去"
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "HDR または XDR ディスプレイ向けの Extended Dynamic Range 出力。"
+
+msgid "The current display does not support HDR output."
+msgstr "現在のディスプレイは HDR 出力に対応していません。"
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "白の明るさ（ニト）。自動は macOS の白に合わせます。"

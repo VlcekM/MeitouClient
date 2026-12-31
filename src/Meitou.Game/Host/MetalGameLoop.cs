@@ -1636,6 +1636,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             UpscalerStatus = _upscaling.UpscalerStatusText,
             DisplayRowShown = DisplayRowShown,
             RenderResolutionLabels = RenderResolutionLabels,
+            HdrSupported = HdrDisplaySupported,
         };
         SettingsLink.Connect(_settings, host);
         ApplySavedSettings(_settingsValues, _settings);
@@ -3279,6 +3280,17 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_headless) return double.PositiveInfinity;
 
         return _bench.Active ? BackgroundPacing.BenchmarkPresentPeriod(_display.MacWindow.InBackground, _display.MacWindow.RefreshRate) : 0;
+    }
+
+    /// <summary>
+    /// Whether the current display can present HDR/EDR output (always false in headless mode).
+    /// </summary>
+    bool HdrDisplaySupported()
+    {
+        if (_headless) return false;
+
+        _display.RefreshEdrHeadroom();
+        return _display.WantHdrActive(true);
     }
 
     /// <summary>

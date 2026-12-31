@@ -18138,3 +18138,12 @@ msgstr "이곳의 야영지를 모두 철거합니다: 모닥불, 의자, 침상
 
 msgid "Clear camp"
 msgstr "야영지 철거"
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "HDR 또는 XDR 디스플레이용 Extended Dynamic Range 출력."
+
+msgid "The current display does not support HDR output."
+msgstr "현재 디스플레이는 HDR 출력을 지원하지 않습니다."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "흰색 밝기(니트). 자동은 macOS 흰색에 맞춥니다."

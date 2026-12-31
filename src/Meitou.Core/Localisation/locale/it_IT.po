@@ -18146,3 +18146,12 @@ msgstr "Questo rimuove l'intero accampamento qui: fuoco, sedili, letti e rifiuti
 
 msgid "Clear camp"
 msgstr "Rimuovi l'accampamento"
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "Uscita Extended Dynamic Range per uno schermo HDR o XDR."
+
+msgid "The current display does not support HDR output."
+msgstr "Lo schermo attuale non supporta l'uscita HDR."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "Luminosità del bianco, in nit. Automatico segue il bianco di macOS."

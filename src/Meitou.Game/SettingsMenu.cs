@@ -678,6 +678,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Func<string>? FrameGenerationStatus { get; init; }
 
     /// <summary>
+    /// Whether the current display supports HDR output; null on a host that does not query display capability before enabling it.
+    /// </summary>
+    public Func<bool>? HdrSupported { get; init; }
+
+    /// <summary>
     /// The Monitor row's monitor names, in the order its numbers count (<see cref="Rendering.Display.GlfwMonitors.Names"/>); null on a host without that
     /// setting.
     /// </summary>
@@ -876,17 +881,37 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal const string HdrName = "HDR output", HdrPaperName = "White brightness", HdrPeakName = "Peak brightness";
     /// <summary>
-    /// The HDR output row's hint.
+    /// The HDR output row's hint on Windows/Vulkan.
     /// </summary>
     internal const string HdrHint = "Outputs an HDR10 signal for HDR displays. Turn HDR on in Windows first.";
     /// <summary>
-    /// The White brightness row's hint.
+    /// The HDR output row's hint on macOS/Metal.
+    /// </summary>
+    internal const string MacHdrHint = "Extended Dynamic Range output for an HDR or XDR display.";
+    /// <summary>
+    /// The HDR output row's hint when the current display cannot show HDR.
+    /// </summary>
+    internal const string HdrUnavailableHint = "The current display does not support HDR output.";
+    /// <summary>
+    /// The White brightness row's hint on Windows/Vulkan.
     /// </summary>
     internal const string HdrPaperHint = "Brightness of white in nits. Automatic matches your Windows desktop.";
+    /// <summary>
+    /// The White brightness row's hint on macOS/Metal.
+    /// </summary>
+    internal const string MacHdrPaperHint = "Brightness of white, in nits. Automatic matches macOS white.";
     /// <summary>
     /// The Peak brightness row's hint.
     /// </summary>
     internal const string HdrPeakHint = "Maximum brightness of your display in nits.";
+    /// <summary>
+    /// The platform-appropriate hint for the HDR output row (<see cref="MacHdrHint"/> on macOS, <see cref="HdrHint"/> elsewhere).
+    /// </summary>
+    internal static string PlatformHdrHint => OperatingSystem.IsMacOS() ? MacHdrHint : HdrHint;
+    /// <summary>
+    /// The platform-appropriate hint for the White brightness row (<see cref="MacHdrPaperHint"/> on macOS, <see cref="HdrPaperHint"/> elsewhere).
+    /// </summary>
+    internal static string PlatformHdrPaperHint => OperatingSystem.IsMacOS() ? MacHdrPaperHint : HdrPaperHint;
     /// <summary>
     /// The settings read once, when the game starts (by their row's key): their row says so, and says it louder once the value is no longer the one
     /// the game started with.
@@ -1623,20 +1648,24 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The HDR output rows: the switch, the white brightness (its lowest position automatic) and the peak brightness, both locked while it is off.
+    /// The HDR output rows: the switch (locked when the current display does not support HDR), the white brightness (its lowest position automatic)
+    /// and the peak brightness, both locked while HDR output is off or unsupported.
     /// </summary>
     void AddHdrRows(List<Entry> result)
     {
-        result.Add(new(HdrName, HdrHint, Toggle: new(HdrName, () => Config.Hdr, v => Config.Hdr = v, OnOff: true), Raw: "hdr"));
+        bool supported = HdrSupported?.Invoke() ?? true;
+        bool active = supported && Config.Hdr;
+        string hint = supported ? PlatformHdrHint : HdrUnavailableHint;
+        result.Add(new(HdrName, hint, Toggle: new(HdrName, () => active, v => Config.Hdr = v, OnOff: true), Raw: "hdr", Locked: !supported));
 
-        // The lowest position is automatic: the white Windows shows SDR content at.
-        result.Add(new(HdrPaperName, HdrPaperHint, Slider: new Slider(HdrPaperName, UserConfig.HdrPaperAuto - 10, 500,
+        // The lowest position is automatic: the white the desktop shows SDR content at.
+        result.Add(new(HdrPaperName, PlatformHdrPaperHint, Slider: new Slider(HdrPaperName, UserConfig.HdrPaperAuto - 10, 500,
             () => Config.HdrPaperNits >= UserConfig.HdrPaperAuto ? Config.HdrPaperNits : UserConfig.HdrPaperAuto - 10,
             v => Config.HdrPaperNits = v < UserConfig.HdrPaperAuto ? 0 : MathF.Round(v / 10) * 10, "0",
             Text: HdrPaperText),
-            Raw: "hdrPaperNits", Locked: !Config.Hdr));
+            Raw: "hdrPaperNits", Locked: !active));
         result.Add(new(HdrPeakName, HdrPeakHint, Slider: new Slider(HdrPeakName, 200, 4000, () => Config.HdrPeakNits,
-            v => Config.HdrPeakNits = MathF.Round(v / 50) * 50, "0"), Raw: "hdrPeakNits", Locked: !Config.Hdr));
+            v => Config.HdrPeakNits = MathF.Round(v / 50) * 50, "0"), Raw: "hdrPeakNits", Locked: !active));
     }
 
     /// <summary>
