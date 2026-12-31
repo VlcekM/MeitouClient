@@ -55,19 +55,26 @@ public sealed unsafe partial class FoliageRenderer
     /// The view's zone and patch tables: for every zone with pages in the store, its patches' rows (a zone's patches can change when it is laid out
     /// again, so the rows are written per view), as <see cref="PrepareGrass"/> and <see cref="PrepareMotion"/> read them: the range at the current
     /// grass range setting, the sprite's readiness, the push values of <see cref="GrassPush"/>. Textures are GL ids here (see
-    /// <see cref="BindRows"/>). Returns the number of patches that can draw.
+    /// <see cref="BindRows"/>). Returns the number of patches that can draw, and on Metal sets <paramref name="candidateSlots"/> to a tight
+    /// conservative upper bound on active in-range, in-frustum page slots (bounding Metal's indirect draw loop and zeroed tail).
     /// </summary>
-    int BuildGrassRows(bool motion, WorldRenderOptions options, bool coverage)
+    int BuildGrassRows(bool motion, WorldRenderOptions options, bool coverage, Vector3 eye, Vector4[] frustum, float motionScale,
+        float bendMotionReach, out int candidateSlots)
     {
         _grassPatchRows.Clear();
         if (_grassZoneRows.Length < _grass.ZoneHigh)
             _grassZoneRows = new GrassZoneRow[Math.Max(_grass.ZoneHigh, _grassZoneRows.Length * 2)];
         else Array.Clear(_grassZoneRows);
+        bool countCandidates = Gpu is not GpuContext;
         int active = 0;
+        long candidates = 0;
         foreach (var state in _zones.Values)
         {
             if (state.GrassZone < 0) continue;
-            _grassZoneRows[state.GrassZone] = new GrassZoneRow { PatchBase = (uint)_grassPatchRows.Count, PatchCount = (uint)state.Patches.Count };
+            int patchBase = _grassPatchRows.Count;
+            _grassZoneRows[state.GrassZone] = new GrassZoneRow { PatchBase = (uint)patchBase, PatchCount = (uint)state.Patches.Count };
+            int activeInZone = 0;
+            float maxReachInZone = 0f;
             for (int i = 0; i < state.Patches.Count; i++)
             {
                 var patch = state.Patches[i];
@@ -83,13 +90,22 @@ public sealed unsafe partial class FoliageRenderer
                     (!motion && coverage ? FoliageGrassShaders.FlagCoverage : 0) |
                     (!motion && options.Wireframe == 2 ? FoliageGrassShaders.FlagWireframe : 0) |
                     (isActive ? FoliageGrassShaders.FlagActive : 0);
-                if (isActive) active++;
+                float range = GrassRange(patch);
+                if (isActive)
+                {
+                    active++;
+                    activeInZone++;
+                    float reach = motion && motionScale > 0f
+                        ? MathF.Min(range, MathF.Max((wind ? g.SwayLength : 0f) * motionScale, bendMotionReach))
+                        : range;
+                    if (reach > maxReachInZone) maxReachInZone = reach;
+                }
                 _grassPatchRows.Add(new GrassPatchRow
                 {
                     Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
                     ColourBounds = new Vector4(patch.X0, patch.Z0, patch.X1, patch.Z1),
                     Sway = wind ? g.SwayLength : 0f,
-                    Range = GrassRange(patch),
+                    Range = range,
                     Dense = GrassDenseRange(patch),
                     Flags = flags,
                     Sprite = motion || options.Textures ? spriteId : 0,
@@ -97,8 +113,46 @@ public sealed unsafe partial class FoliageRenderer
                     VertexCount = g.CrossQuads ? 12u : 6u,
                 });
             }
+
+            if (countCandidates && activeInZone > 0 && state.Pages.Count > 0
+                && BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) <= maxReachInZone + 1f)
+                candidates += CountMetalCandidateSlots(state, patchBase, frustum, eye, maxReachInZone);
         }
+
+        candidateSlots = countCandidates ? (int)Math.Min(candidates, _grass.Store.SlotHigh) : _grass.Store.SlotHigh;
         return active;
+    }
+
+    /// <summary>
+    /// Counts active, live page slots in <paramref name="state"/> whose padded page box lies within <paramref name="maxReach"/> of
+    /// <paramref name="eye"/> and intersects <paramref name="frustum"/>, giving Metal's indirect draw loop a conservative upper bound without
+    /// testing or sorting individual blades on the CPU.
+    /// </summary>
+    int CountMetalCandidateSlots(FoliageZoneState state, int patchBase, Vector4[] frustum, Vector3 eye, float maxReach)
+    {
+        int count = 0;
+        float reachLimit = maxReach + 1f;
+        float sinkPad = ReliefDisplaceSink + 1f;
+        var rows = CollectionsMarshal.AsSpan(_grassPatchRows);
+        foreach (var (key, page) in state.Pages)
+        {
+            if (page.Buffers is not { } buffers) continue;
+
+            float x0 = state.X0 + key % PagesPerZone * PageSize;
+            float z0 = state.Z0 + key / PagesPerZone * PageSize;
+            if (BoxDistance(x0, z0, PageSize, eye) >= reachLimit) continue;
+
+            var lo = new Vector3(x0 - 1f, page.MinY - sinkPad, z0 - 1f);
+            var hi = new Vector3(x0 + PageSize + 1f, page.MaxY + 1f, z0 + PageSize + 1f);
+            if (!WorldCamera.Intersects(frustum, lo, hi)) continue;
+
+            int limit = Math.Min(buffers.Length, state.Patches.Count);
+            for (int i = 0; i < limit; i++)
+                if (buffers[i].Slot >= 0 && buffers[i].Count > 0 && (rows[patchBase + i].Flags & FoliageGrassShaders.FlagActive) != 0)
+                    count++;
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -126,7 +180,17 @@ public sealed unsafe partial class FoliageRenderer
         float fogDistance, bool coverage)
     {
         if (_grass.Store.SlotHigh == 0 || frustum.Length > 8) return false;
-        if (BuildGrassRows(false, options, coverage) == 0) return false;
+        if (BuildGrassRows(false, options, coverage, eye, frustum, 0f, 0f, out int candidateSlots) == 0) return false;
+        if (Gpu is not GpuContext)
+        {
+            if (_grassPatchRows.Count > FoliageGrassShaders.MetalMaxPatches || candidateSlots > FoliageGrassShaders.MetalMaxDraws)
+            {
+                PrepareGrass(eye, frustum, options, coverage);
+                if (_grassDraws.Count > 0) RecordGrass(viewProjection, eye, light, fogColour, fogDistance, coverage);
+                return _grassDraws.Count > 0;
+            }
+            if (candidateSlots == 0) return false;
+        }
         var gp = _grass.ColourProgram;
         var p = gp.P;
 
@@ -138,7 +202,7 @@ public sealed unsafe partial class FoliageRenderer
         var tables = BindRows(0);
         var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(GrassDensityFraction);
         var result = _grass.Store.Dispatch(frustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables,
-            0, FoliageGrassGpu.OcclusionCull ? Occlusion : default, AppearFade, 0, ReliefDisplaceSink);
+            0, FoliageGrassGpu.OcclusionCull ? Occlusion : default, AppearFade, 0, ReliefDisplaceSink, candidateSlots);
         var view = new ViewConstants { ViewProjection = Projected(viewProjection, eye), Eye = eye, LightDir = light, FogColour = fogColour,
             FogDistance = fogDistance, Time = SwayPhase() };
         if (!_depthPass) InteriorMaskRenderer.Apply(ref view, InteriorCut);
@@ -267,7 +331,17 @@ public sealed unsafe partial class FoliageRenderer
     void DrawGrassMotionGpu(MotionTargets targets, Vector3 eye, float time, float previousTime, Matrix4x4 previous, float bendMotionReach)
     {
         if (_grass.Store.SlotHigh == 0 || _motionFrustum.Length > 8) return;
-        if (BuildGrassRows(true, default!, false) == 0) return;
+        if (BuildGrassRows(true, default!, false, eye, _motionFrustum, _motionScale, bendMotionReach, out int candidateSlots) == 0) return;
+        if (Gpu is not GpuContext)
+        {
+            if (_grassPatchRows.Count > FoliageGrassShaders.MetalMaxPatches || candidateSlots > FoliageGrassShaders.MetalMaxDraws)
+            {
+                PrepareMotion(eye, bendMotionReach);
+                if (_motionDraws.Count > 0) RecordMotion(targets, eye, time, previousTime, previous);
+                return;
+            }
+            if (candidateSlots == 0) return;
+        }
         var gp = _grass.MotionGpuProgram!;
         var p = gp.P;
         var cmd = Gpu.BeginGuest("foliage grass motion");
@@ -293,7 +367,7 @@ public sealed unsafe partial class FoliageRenderer
         var tables = BindRows(NearDepthIndex(targets.Depth));
         var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(GrassDensityFraction);
         var result = _grass.Store.Dispatch(_motionFrustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables, _motionScale, default,
-            AppearFade, bendMotionReach, ReliefDisplaceSink);
+            AppearFade, bendMotionReach, ReliefDisplaceSink, candidateSlots);
         _grass.Frame!.Bind(cmd, p, in view, [tables.Patches.Binding, result.IsEmpty ? tables.Patches.Binding : result.Bounds]);
         if (!result.IsEmpty)
         {

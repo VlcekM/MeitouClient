@@ -30,6 +30,13 @@ public static partial class FoliageGrassShaders
     public const int RowShift = 4;
 
     /// <summary>
+    /// Metal bit-packing constants for indirect grass draws (Metal has no <c>gl_DrawID</c>): <c>firstVertex</c> packs the 11-bit patch row in
+    /// bits 4..14 (<see cref="MetalRowMask"/>, up to <see cref="MetalMaxPatches"/> patches) and the 17-bit draw index in bits 15..31
+    /// (<see cref="MetalDrawShift"/>, up to <see cref="MetalMaxDraws"/> draws), leaving bits 0..3 for the blade's local vertex id.
+    /// </summary>
+    public const int MetalRowMask = 2047, MetalDrawShift = 15, MetalMaxPatches = 2048, MetalMaxDraws = 1 << 17;
+
+    /// <summary>
     /// The kernels' shared head: the slot, zone, patch and draw records and the view's, slots' and tables' buffers.
     /// </summary>
     const string Common = """
@@ -212,6 +219,16 @@ public static partial class FoliageGrassShaders
         }
         """;
 
+    /// <summary>
+    /// Metal variant of <see cref="OrderCompute"/>: packs both the draw index (<c>rank</c>, bits 15..31) and the patch row (<c>mine.w</c>, bits
+    /// 4..14) into <c>firstVertex</c> so the Metal vertex shader reads <c>GRASS_DRAW</c> and <c>GRASS_ROW</c> from <c>gl_VertexIndex</c> without
+    /// <c>gl_DrawID</c>.
+    /// </summary>
+    public static readonly string OrderComputeMetal = OrderCompute.Replace(
+        "draws[rank] = Draw(patches[mine.w].vertexCount, mine.z, mine.w << 4, sl.firstBlade);",
+        $"draws[rank] = Draw(patches[mine.w].vertexCount, mine.z, (rank << {MetalDrawShift}) | (mine.w << {RowShift}), sl.firstBlade);",
+        StringComparison.Ordinal);
+
     // ---- the blade programs reading their patch row ----
 
     /// <summary>
@@ -278,22 +295,35 @@ public static partial class FoliageGrassShaders
     };
 
     /// <summary>
+    /// Metal variant of <see cref="Map"/>: reads per-draw page bounds via <c>GRASS_DRAW</c> (packed in <c>gl_VertexIndex</c>) instead of
+    /// <c>gl_DrawID</c>.
+    /// </summary>
+    static readonly Dictionary<string, string> MetalMap = new(Map)
+    {
+        ["uPageBounds"] = "grassBounds.bounds[GRASS_DRAW]",
+    };
+
+    /// <summary>
     /// The last line of the native prelude, after which the patch block goes.
     /// </summary>
     const string PreludeEnd = "#define gl_VertexID gl_VertexIndex\n";
 
     /// <summary>
-    /// A vertex program ported with the patch row taken from <c>gl_VertexIndex &gt;&gt; 4</c> (the draw's first vertex) and passed on, flat, and
-    /// each draw's page bounds indexed by <c>gl_DrawID</c> (GLSL 460).
+    /// A vertex program ported with the patch row and per-draw page bounds: when <paramref name="drawId"/> is true (Vulkan), reads the patch row
+    /// from <c>gl_VertexIndex &gt;&gt; 4</c> and page bounds from <c>gl_DrawID</c> (GLSL 460); when false (Metal), stays GLSL 450 and unpacks both
+    /// <c>GRASS_ROW</c> (bits 4..14) and <c>GRASS_DRAW</c> (bits 15..31) from <c>gl_VertexIndex</c>.
     /// </summary>
-    static string Vertex(string legacy)
+    static string Vertex(string legacy, bool drawId)
     {
-        string text = NativeShaders.Port(legacy, NativeShaders.Map(Map), PushMembers);
+        string text = NativeShaders.Port(legacy, NativeShaders.Map(drawId ? Map : MetalMap), PushMembers);
         if (!text.Contains(PreludeEnd))
             throw new InvalidOperationException("FoliageGrassShaders: the native prelude changed");
-        text = text.Replace("#version 450\n", "#version 460\n");
-        text = text.Replace(PreludeEnd,
-            $"#define gl_VertexID (gl_VertexIndex & 15)\n#define GRASS_ROW (uint(gl_VertexIndex) >> {RowShift})\nflat out uint vRow;\n{PatchBlock}{BoundsBlock}");
+        if (drawId) text = text.Replace("#version 450\n", "#version 460\n");
+        string defines = drawId
+            ? $"#define gl_VertexID (gl_VertexIndex & 15)\n#define GRASS_ROW (uint(gl_VertexIndex) >> {RowShift})\n"
+            : $"#define gl_VertexID (gl_VertexIndex & 15)\n#define GRASS_ROW ((uint(gl_VertexIndex) >> {RowShift}) & {MetalRowMask}u)\n" +
+              $"#define GRASS_DRAW (uint(gl_VertexIndex) >> {MetalDrawShift})\n";
+        text = text.Replace(PreludeEnd, $"{defines}flat out uint vRow;\n{PatchBlock}{BoundsBlock}");
         var main = MainRegex().Match(text);
         if (!main.Success)
             throw new InvalidOperationException("FoliageGrassShaders: no main() in the blade vertex program");
@@ -312,9 +342,14 @@ public static partial class FoliageGrassShaders
     }
 
     /// <summary>
-    /// <see cref="FoliageShaders.GrassVertex"/> reading its patch row.
+    /// <see cref="FoliageShaders.GrassVertex"/> reading its patch row (Vulkan <c>gl_DrawID</c> path).
     /// </summary>
-    public static string GrassVertexGpu() => Vertex(FoliageShaders.GrassVertex);
+    public static string GrassVertexGpu() => GrassVertexGpu(drawId: true);
+    /// <summary>
+    /// <see cref="FoliageShaders.GrassVertex"/> reading its patch row, using <c>gl_DrawID</c> when <paramref name="drawId"/> is true or
+    /// <c>firstVertex</c>-packed <c>GRASS_DRAW</c> when false (Metal).
+    /// </summary>
+    public static string GrassVertexGpu(bool drawId) => Vertex(FoliageShaders.GrassVertex, drawId);
     /// <summary>
     /// The blades' colour program, with the interior cut and the GI resolve's surface output, as <see cref="FoliageShaders.GrassFragmentNative"/>.
     /// </summary>
@@ -325,9 +360,14 @@ public static partial class FoliageGrassShaders
     internal static string GrassFragmentGpu(LightingMode lighting) => Gi.GiResolveShaders.WithAlbedo(
         Fragment(LeanLighting.Define(InteriorMaskRenderer.WithCut(FoliageShaders.GrassFragment), lighting)), inShader: true);
     /// <summary>
-    /// <see cref="FoliageShaders.GrassMotionVertex"/> reading its patch row.
+    /// <see cref="FoliageShaders.GrassMotionVertex"/> reading its patch row (Vulkan <c>gl_DrawID</c> path).
     /// </summary>
-    public static string GrassMotionVertexGpu() => Vertex(FoliageShaders.GrassMotionVertex);
+    public static string GrassMotionVertexGpu() => GrassMotionVertexGpu(drawId: true);
+    /// <summary>
+    /// <see cref="FoliageShaders.GrassMotionVertex"/> reading its patch row, using <c>gl_DrawID</c> when <paramref name="drawId"/> is true or
+    /// <c>firstVertex</c>-packed <c>GRASS_DRAW</c> when false (Metal).
+    /// </summary>
+    public static string GrassMotionVertexGpu(bool drawId) => Vertex(FoliageShaders.GrassMotionVertex, drawId);
     /// <summary>
     /// <see cref="FoliageShaders.GrassMotionFragment"/> reading its patch row.
     /// </summary>
