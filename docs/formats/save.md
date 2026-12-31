@@ -208,7 +208,8 @@ key keeps a taken-over one from being read, or removed, as a placed building.
 Its layout names are written as they are now (`interior layout name`, `exterior layout name`), and when a town change chose the faction whose building
 swaps furnished it, that faction's id as `meitou furniture owner` (Meitou string, absent: the level's; dropped once no human faction has the building):
 containers, locks and beds are keyed by each piece's running number after the swaps, and a human faction's building gets no residents to choose it
-from again. A level ruin that was stood up and taken over loads standing.
+from again. A level ruin that was stood up and taken over loads standing. **Verified** by `TownOverrideSaveTests` (save/read
+round trips, synthetic town).
 
 Save runtime state, derive definitions/race/gear/material/terrain from merged base/mod data,
 regenerate unsaved foliage/weather particles. Reused declared type IDs do not imply declared

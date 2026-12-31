@@ -1,9 +1,11 @@
 using System.Numerics;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
 using Meitou.Tests.Simulation;
@@ -46,7 +48,7 @@ public class TownOverrideSaveTests
     {
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
         return new SimWorld(new WorldSettings { Seed = 5, PublishSnapshots = false }, walk,
-            SyntheticTown.Standard(data, walk, StandardParts.Population | StandardParts.Movement,
+            SyntheticTown.Standard(data, walk, StandardParts.Population | StandardParts.Player | StandardParts.Movement,
                     new PopulationSettings { CheckEveryTicks = 1, UnloadGraceSeconds = 1 }).Systems);
     }
 
@@ -205,5 +207,218 @@ public class TownOverrideSaveTests
         {
             Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
         }
+    }
+
+    [Fact]
+    public void A_house_taken_over_after_its_town_was_replaced_keeps_its_new_furniture_and_owner()
+    {
+        var states = new PopulationTests.FixedStates();
+        var (data, buildings) = TakeOverData(states, levelRuin: false, levelFurnished: false);
+        int player = data.PlayerFaction;
+        using var a = World(data);
+        a.Player.Faction = player;
+        Focus(a, SyntheticTown.Centre, 2);
+        Focus(a, new Vector3(-50000, 0, -50000), 180);
+        states.Holding.UnionWith(["91-t", "92-t"]);
+        Focus(a, SyntheticTown.Centre, 2);
+
+        foreach (var h in buildings) Assert.True(a.Fixtures.TakeOverBuilding(a, h.Key));
+
+        // Still listed: the host shows the new furniture, not the level's.
+        Assert.Contains(a.Fixtures.Ruins, r => r.Building.Key == HouseKey);
+
+        using var b = SaveAndLoadWithItem(a, data, buildings, "override-taken");
+
+        Assert.Single(Coffer(b).Contents!.Items);
+        Assert.All(buildings, h => Assert.True(b.Fixtures.OwnsBuilding(h.Key, player), h.Key));
+    }
+
+    [Fact]
+    public void A_house_taken_over_after_its_new_faction_refurnished_it_keeps_each_items_container_after_a_load()
+    {
+        var states = new PopulationTests.FixedStates();
+        var (data, buildings) = TakeOverData(states, levelRuin: false, levelFurnished: false, factionSwap: true);
+        using var a = World(data);
+        a.Player.Faction = data.PlayerFaction;
+        Focus(a, SyntheticTown.Centre, 2);
+        Focus(a, new Vector3(-50000, 0, -50000), 180);
+        states.Holding.UnionWith(["91-t", "92-t"]);
+        Focus(a, SyntheticTown.Centre, 2);
+        Assert.True(a.Fixtures.TakeOverBuilding(a, HouseKey));
+
+        // The new faction has no chest: the coffer is the house's first container, the item's, after one load and after two.
+        using var b = SaveAndLoadWithItem(a, data, buildings, "override-swapped");
+        Assert.Single(Coffer(b).Contents!.Items);
+
+        using var c = SaveAndLoad(b, data, buildings, "override-swapped-again");
+        Assert.Single(Coffer(c).Contents!.Items);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_level_ruin_stood_up_and_taken_over_keeps_its_furniture(bool byTownChange)
+    {
+        // A mod stands it up with the level file's layout, or the town's new residents do with theirs.
+        var states = new PopulationTests.FixedStates();
+        var (data, buildings) = TakeOverData(states, levelRuin: true, levelFurnished: !byTownChange);
+        using var a = World(data);
+        a.Player.Faction = data.PlayerFaction;
+        Focus(a, SyntheticTown.Centre, 2);
+        if (byTownChange)
+        {
+            Focus(a, new Vector3(-50000, 0, -50000), 180);
+            states.Holding.UnionWith(["91-t", "92-t"]);
+            Focus(a, SyntheticTown.Centre, 2);
+        }
+        else Assert.True(a.Fixtures.SetRuined(a, HouseKey, false));
+
+        Assert.True(a.Fixtures.TakeOverBuilding(a, HouseKey));
+
+        using var b = SaveAndLoadWithItem(a, data, buildings, "level-ruin-taken");
+
+        Assert.Single(Coffer(b).Contents!.Items);
+    }
+
+    [Fact]
+    public void A_replaced_towns_ruined_home_a_mod_stood_up_stands_after_a_load()
+    {
+        var states = new PopulationTests.FixedStates();
+        var (data, houses) = RuinData(states);
+        using var a = World(data);
+        Focus(a, SyntheticTown.Centre, 2);
+        Focus(a, new Vector3(-50000, 0, -50000), 180);
+        states.Holding.UnionWith(["91-t", "92-t"]);
+        Focus(a, SyntheticTown.Centre, 2);
+
+        // One ruined house in the town's zone and one in the next zone.
+        TownBuilding[] stood =
+        [
+            houses.First(h => h.Zone == Zone && a.Fixtures.IsDestroyed(h)),
+            houses.First(h => h.Zone != Zone && a.Fixtures.IsDestroyed(h)),
+        ];
+
+        foreach (var h in stood) Assert.True(a.Fixtures.SetRuined(a, h.Key, false));
+
+        using var b = SaveAndLoad(a, data, houses, "override-stood");
+
+        Assert.All(stood, h => Assert.NotNull(b.Fixtures.Find(h.Key + "#0")));
+        Assert.Equal(2, b.Fixtures.Ruins.Count(r => r.Destroyed));
+    }
+
+    /// <summary>
+    /// The one container of the house.
+    /// </summary>
+    static Fixture Coffer(SimWorld world) => Assert.Single(world.Fixtures.OfBuilding(HouseKey), f => f.Contents is not null);
+
+    /// <summary>
+    /// <see cref="SaveAndLoad"/> with an item put in the house's coffer first.
+    /// </summary>
+    static SimWorld SaveAndLoadWithItem(SimWorld world, PopulationData data, List<TownBuilding> buildings, string name)
+    {
+        Assert.True(Coffer(world).Contents!.Add(data.Items.Create("70-t")!));
+
+        return SaveAndLoad(world, data, buildings, name);
+    }
+
+    /// <summary>
+    /// Saves over zone files that list <paramref name="buildings"/>, as a save of a visited town does, and loads that into a new world with the
+    /// town registered.
+    /// </summary>
+    static SimWorld SaveAndLoad(SimWorld world, PopulationData data, List<TownBuilding> buildings, string name)
+    {
+        var builder = SaveCapture.PrepareBase(data, null, Options);
+        ListBuildings(builder, buildings);
+        var save = SaveCapture.Capture(world, data, new SaveClock(3, 7, 45), null, Options, builder);
+        string folder = Path.Combine(Temp(name), QuickSave.Name);
+        try
+        {
+            save.Write(folder);
+            data.ClearReplacements();
+            var loaded = World(data);
+            SaveLoader.Load(loaded, SaveGame.Load(folder), data);
+            loaded.Fixtures.RegisterSite(loaded, data, 0);
+            return loaded;
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Adds each building's building-list entry and empty building state to its zone file.
+    /// </summary>
+    static void ListBuildings(SaveBuilder builder, List<TownBuilding> buildings)
+    {
+        foreach (var group in buildings.GroupBy(h => h.Zone))
+        {
+            if (!builder.Game.Zones.TryGetValue(group.Key, out var saveZone))
+                builder.Game.Zones[group.Key] = saveZone = new SaveZone(group.Key, new SaveFile());
+            var file = saveZone.File;
+            int next = Math.Max(file.Data.NextId, file.Records.Count == 0 ? 0 : file.Records.Max(r => r.Id)) + 1;
+            var list = new FcsRecord { Type = (int)FcsRecordType.InstanceCollection, Id = next, Name = "0", StringId = WorldLevelData.BuildingListId };
+            foreach (var h in group)
+            {
+                var instance = new FcsInstance { Id = h.InstanceId, Target = h.BuildingId, Position = h.Position };
+                instance.States.Add(h.InstanceId + "-S23");
+                list.Instances.Add(instance);
+                var state = new FcsRecord
+                    { Type = (int)FcsRecordType.GamestateBuilding, Id = ++next, Name = "0", StringId = h.InstanceId + "-S23" };
+                file.Records.Add(state);
+            }
+
+            file.Records.Add(list);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Data"/> with a house that can be lived in, which its new residents furnish with a coffer; <paramref name="levelRuin"/>: the
+    /// level file has it destroyed; <paramref name="levelFurnished"/>: the level file names that layout; <paramref name="factionSwap"/>: the layout
+    /// has a chest before the coffer, which the new faction's building swaps leave out.
+    /// </summary>
+    static (PopulationData Data, List<TownBuilding> Buildings) TakeOverData(IWorldStates states, bool levelRuin, bool levelFurnished,
+        bool factionSwap = false)
+    {
+        var door = SyntheticTown.Rec("60-t", FcsRecordType.Building, "Door");
+        var house = SyntheticTown.Rec("61-t", FcsRecordType.Building, "House");
+        house.References["doors"] = [SyntheticTown.Ref("60-t")];
+        house.Filenames["destroyed mesh"] = "ruin.mesh";
+        var shed = SyntheticTown.Rec("62-t", FcsRecordType.Building, "Shed");
+        var coffer = SyntheticTown.Rec("63-t", FcsRecordType.Building, "Coffer");
+        coffer.Bools["has inventory"] = true;
+        var layout = SyntheticTown.Rec("65-t", FcsRecordType.InstanceCollection, "Furnished");
+        layout.Strings["associated building"] = "61-t";
+        var chest = SyntheticTown.Rec("64-t", FcsRecordType.Building, "Chest");
+        chest.Bools["has inventory"] = true;
+        var noChest = SyntheticTown.Rec("67-t", FcsRecordType.BuildingsSwap, "No chest");
+        noChest.References["to replace"] = [SyntheticTown.Ref("64-t")];
+        if (factionSwap) layout.Instances.Add(new FcsInstance { Id = "0", Target = "64-t" });
+        layout.Instances.Add(new FcsInstance { Id = "1", Target = "63-t" });
+        var level = SyntheticTown.Rec("66-t", FcsRecordType.GamestateBuilding, "0");
+        level.Bools["destroyed"] = levelRuin;
+        if (levelFurnished) level.Strings["interior layout name"] = "Furnished";
+        var residents = new FcsRecord { StringId = "12-t", Flags = 0x11, Name = "Faction folk", RecordType = FcsRecordType.SquadTemplate };
+        residents.Strings["layout interior"] = "Furnished";
+        var db = PopulationTests.OverrideDb(items: true, extra: [door, house, shed, coffer, chest, noChest, layout, level, residents]);
+        if (factionSwap) db.Find("21-t")!.ReferenceList("buildings replacements")["67-t"] = default;
+        var placement = new BuildingPlacement(Zone, "house", "61-t", HouseAt, Quaternion.Identity, "66-t", HouseAt.Y) { Key = HouseKey };
+        List<TownBuilding> buildings =
+        [
+            new TownBuilding("house", "61-t", "house", HouseAt, 0, false, false, [])
+            {
+                Zone = Zone, CanHouse = true, HasInterior = true, Destroyed = levelRuin, LevelState = db.Find("66-t"),
+                Resolved = new ResolvedBuilding(placement, db.Find("61-t")!, HouseAt, levelRuin),
+                InteriorLayouts = new HashSet<string> { "Furnished" },
+            },
+            // Its id has a placed building's pattern, as some level buildings' do.
+            new TownBuilding($"1-zone{Zone.X}.{Zone.Y}-INGAME", "62-t", "shed", ShedAt, 0, false, false, []) { Zone = Zone },
+        ];
+        var made = PopulationData.Create(db, Placements, buildings: new Dictionary<string, List<TownBuilding>> { ["inst"] = buildings });
+        var data = PopulationTests.WithStates(made, states);
+        data.Layouts = new BuildingLayouts(db, db);
+        data.Layouts.UseSwaps(BuildingSwaps.From(db), new Dictionary<string, string>());
+        data.Swaps = new TownSwaps(db, new WorldLevelData(), data.Layouts, (x, z) => SyntheticTown.Ground((float)x, (float)z));
+        return (data, buildings);
     }
 }
