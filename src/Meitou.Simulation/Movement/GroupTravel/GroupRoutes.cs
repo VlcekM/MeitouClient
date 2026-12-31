@@ -303,9 +303,7 @@ sealed class GroupRoutes(PathService paths)
         var shared = order.SquadRoute;
         if ((shared is null && order.Restored ? _restored : shared?.Groups) is not { } made) return null;
 
-        bool restored = shared is null;
         order.Restored = false;
-
         order.SquadRoute = null;
         var goal = new Vector3(next.Goal.X, 0, next.Goal.Y);
         var from = next.Position with { Y = 0 };
@@ -317,16 +315,6 @@ sealed class GroupRoutes(PathService paths)
             group = new RouteGroup(goal, made, new WayMemory(world.DeadEnds));
             made.Add(group);
             _groups.Add(group);
-        }
-
-        // The order's shared running pace covers the first group only.
-        if (shared is not null && made[0] == group) order.RunGroup = shared.RunGroup;
-
-        // A save keeps no pace, so the squad would come apart by speed.
-        if (restored)
-        {
-            if (group.RestoredPace < 0) group.RestoredPace = world.Players.SeatOrFirst(cold).TakeSpeedGroup();
-            order.RunGroup = group.RestoredPace;
         }
 
         group.Members.Add(new RouteMember(world.Characters.IdOf(slot), order, from));

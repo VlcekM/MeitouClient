@@ -228,10 +228,6 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     internal bool Restored { get; set; }
 
     /// <summary>
-    /// Pace shared only while running this move. Independent of the HUD's persistent speed mode.
-    /// </summary>
-    internal int RunGroup { get; set; } = -1;
-    /// <summary>
     /// The owner's own data for the order (null: none); see <see cref="IOrderOwner.SaveKind"/> for how it is saved.
     /// </summary>
     public object? Detail { get; init; }
@@ -369,7 +365,7 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
 
     /// <summary>
     /// Returns a copy of <paramref name="e"/> with nonzero <see cref="OrderEntry.Point"/> and <see cref="OrderEntry.TaskPoint"/> shifted by
-    /// <paramref name="delta"/>. Preserves metadata (<see cref="OrderEntry.RunGroup"/>, <see cref="OrderEntry.Seat"/>,
+    /// <paramref name="delta"/>. Preserves metadata (<see cref="OrderEntry.Seat"/>,
     /// <see cref="OrderEntry.ArrivalGroup"/>); drops unconsumed <see cref="OrderEntry.MoveRoute"/> and <see cref="OrderEntry.SquadRoute"/>
     /// because they hold pre-shift world coordinates.
     /// </summary>
@@ -383,7 +379,6 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
             Point = e.Point == Vector3.Zero ? Vector3.Zero : e.Point + delta,
             TaskPoint = e.TaskPoint == Vector3.Zero ? Vector3.Zero : e.TaskPoint + delta,
             Facing = e.Facing,
-            RunGroup = e.RunGroup,
             Detail = e.Detail,
             Reach = e.Reach,
             Seat = e.Seat,

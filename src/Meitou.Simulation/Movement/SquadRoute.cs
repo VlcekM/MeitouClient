@@ -47,11 +47,6 @@ internal sealed class SquadRoute
     int _doors;
 
     /// <summary>
-    /// A seat-unique pace key, distinct from any explicit speed group.
-    /// </summary>
-    internal int RunGroup { get; }
-
-    /// <summary>
     /// The groups that share a route for the whole trip, made as the walkers ask for their paths (<see cref="GroupRoutes"/>); null: only the first
     /// path is shared.
     /// </summary>
@@ -65,17 +60,16 @@ internal sealed class SquadRoute
     /// <summary>
     /// A route for one selection.
     /// </summary>
-    SquadRoute(NavmeshWalkability nav, NavAgent agent, int runGroup)
+    SquadRoute(NavmeshWalkability nav, NavAgent agent)
     {
         _nav = nav;
         _agent = agent;
-        RunGroup = runGroup;
     }
 
     /// <summary>
     /// Plan for the widest walker and the most costly crossing at each depth.
     /// </summary>
-    internal static SquadRoute? For(World world, List<int> slots, PlayerSeat owner)
+    internal static SquadRoute? For(World world, List<int> slots)
     {
         if (slots.Count < 2 || NavmeshWalkability.Of(world.Walkability) is not { } nav) return null;
 
@@ -91,13 +85,13 @@ internal sealed class SquadRoute
             cost = new(MathF.Max(cost.Shallow, water.Shallow), MathF.Max(cost.Waist, water.Waist), MathF.Max(cost.Deep, water.Deep));
         }
 
-        return new SquadRoute(nav, NavAdapter.AgentFor(radius, cost, 0), owner.TakeSpeedGroup()) { Groups = GroupRoutes.Shares(world) ? [] : null };
+        return new SquadRoute(nav, NavAdapter.AgentFor(radius, cost, 0)) { Groups = GroupRoutes.Shares(world) ? [] : null };
     }
 
     /// <summary>
     /// Carries <paramref name="plan"/> to the path thread that takes its request.
     /// </summary>
-    internal static SquadRoute Carrying(RoutePlan plan) => new(plan.Nav, NavAgent.Human, -1) { Plan = plan };
+    internal static SquadRoute Carrying(RoutePlan plan) => new(plan.Nav, NavAgent.Human) { Plan = plan };
 
     /// <summary>
     /// Establish the common endpoints before a worker can take the request.
