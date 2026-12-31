@@ -13,15 +13,17 @@ public sealed partial class World
 {
     /// <summary>
     /// Whether the order <paramref name="order"/> could start for <paramref name="actor"/> now, and the text its failure shows:
-    /// <see cref="PlayerOrders.CanRun"/> (the row's repertoire, its owner's check, the <c>!158</c> threat rule), the same read the queue
-    /// starts and barks through. A pure read, asked between ticks; false without a reason when the actor or the order's target or site
-    /// is gone or no longer fits the verb (the order would leave the queue). Not a menu filter: the original offers most verbs whatever
-    /// this says and lets the order fail with its text (docs/simulation.md "Order queue").
+    /// the order giver's own check (<see cref="OrderRefusal"/>), then <see cref="PlayerOrders.CanRun"/> (the row's repertoire, its owner's check,
+    /// the <c>!158</c> threat rule), the same reads the queue refuses, starts and barks through. A pure read, asked between ticks; false without a
+    /// reason when the actor or the order's target or site is gone or no longer fits the verb (the order would leave the queue). Not a menu filter:
+    /// the original offers most verbs whatever this says and lets the order fail with its text (docs/simulation.md "Order queue").
     /// </summary>
     public (bool Can, string? Why) CanOrder(OrderEntry order, CharacterId actor)
     {
         if (Characters.Phase != TablePhase.Outside || !Characters.TryResolveNext(actor, out int slot) || Characters.Cold(slot) is null)
             return (false, null);
+
+        if (OrderRefusal.Line(Characters.Cold(slot)!, order.GivenAs) is { } refusal) return (false, refusal);
 
         var check = PlayerOrders.CanRun(this, slot, order);
         return (check.CanRun, check.Why);
@@ -46,8 +48,9 @@ public sealed partial class World
     /// with and its owner's readying (<see cref="IOrderOwner.LoadDetail"/>, <see cref="IOrderOwner.Restored"/>). Serial phases only (between ticks, or
     /// a system's serial step). Returns the check of the order's start when it is alone in the queue and the character takes orders now, else
     /// <see cref="OrderCheck.Run"/> (it waits queued); <see cref="OrderCheck.Gone"/> for an actor not in the world or a row no system owns as an
-    /// order (nothing is queued then). On a server a <paramref name="queued"/> order for a character with 100 orders is not queued either
-    /// (<see cref="OrderQueue.Most"/>): <see cref="OrderVerdict.Blocked"/>.
+    /// order (nothing is queued then). An order the actor lacks the arm or the kit for is refused as the player's are and nothing is queued or
+    /// cleared (<see cref="OrderCheck.Refused"/>). On a server a <paramref name="queued"/> order for a character with 100 orders is not queued
+    /// either (<see cref="OrderQueue.Most"/>): <see cref="OrderVerdict.Blocked"/>.
     /// </summary>
     public OrderCheck GiveOrder(CharacterId actor, TaskType row, CharacterId? target = null, string? site = null, Vector3 point = default,
         bool queued = false) =>

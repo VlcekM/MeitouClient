@@ -76,6 +76,12 @@ public readonly record struct OrderCheck(OrderVerdict Verdict, string? Why = nul
     /// Whether the verdict is <see cref="OrderVerdict.Run"/>.
     /// </summary>
     public bool CanRun => Verdict == OrderVerdict.Run;
+
+    /// <summary>
+    /// The order giver refused the order (<see cref="OrderRefusal"/>): nothing was queued and the character's orders are as they were. Otherwise a
+    /// blocked order waits in the queue.
+    /// </summary>
+    public bool Refused { get; init; }
 }
 
 /// <summary>
@@ -166,6 +172,11 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     /// The order's TaskType row (what the original's planner runs).
     /// </summary>
     public TaskType Row { get; } = row;
+    /// <summary>
+    /// The row the order giver's check reads (<see cref="OrderRefusal"/>): <see cref="Row"/>, but for the Medic and Rescue buttons' looks, whose
+    /// entries have none.
+    /// </summary>
+    internal TaskType GivenAs { get; init; } = row;
     /// <summary>
     /// The system that checks and starts the order.
     /// </summary>
@@ -477,15 +488,19 @@ public static class PlayerOrders
     }
 
     /// <summary>
-    /// Gives a character an order (serial phases only): without <paramref name="queued"/> the queue is cleared first; the order is queued and, at the
-    /// front, started when it can run, else its failure text is shown (<paramref name="show"/>). The character's task is left alone while the order
+    /// Gives a character an order (serial phases only). One it lacks the arm or the kit for is refused with its line and changes nothing
+    /// (<see cref="OrderRefusal"/>). Else, without <paramref name="queued"/> the queue is cleared first; the order is queued and, at the front,
+    /// started when it can run, else its failure text is shown (<paramref name="show"/>). The character's task is left alone while the order
     /// cannot run. Any character takes orders; an NPC's front starts only while its chooser runs (<see cref="DecisionSystem.TakesOrders"/>), else it
     /// waits queued. A queued order past <see cref="OrderQueue.Most"/> is refused: nothing is queued. Returns the check of the front.
     /// </summary>
     public static OrderCheck Give(World world, int slot, OrderEntry order, bool queued, bool show = true)
     {
         var cold = world.Characters.Cold(slot)!;
+        if (OrderRefusal.Line(cold, order.GivenAs) is { } refusal) return Refuse(world, slot, refusal, show);
+
         var q = cold.OrderQueue;
+
         // A queue loaded and not restored yet (OrderSave.Restore) is the second list's: a queued order keeps it, any other empties it with the queue.
         if (queued && Saving.OrderSave.Pending(cold)) Saving.OrderSave.Restore(world, slot, cold);
         if (!queued)
@@ -511,6 +526,18 @@ public static class PlayerOrders
         DecisionSystem.Hold(world, slot);
 
         return check;
+    }
+
+    /// <summary>
+    /// The giver's check turned an order down: the character says <paramref name="line"/>, an NPC too (the check has no faction test, unlike the
+    /// order step's text, <see cref="Show"/>), but no animal and nobody carried or out cold.
+    /// </summary>
+    static OrderCheck Refuse(World world, int slot, string line, bool show)
+    {
+        var cold = world.Characters.Cold(slot)!;
+        if (show && !OrderStep.Down(cold) && !Factions.SquadRegistry.IsAnimal(cold)) world.Bark(world.Characters.IdOf(slot), line);
+
+        return OrderCheck.Blocked(line) with { Refused = true };
     }
 
     /// <summary>

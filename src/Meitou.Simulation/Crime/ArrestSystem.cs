@@ -1051,14 +1051,10 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         }
 
         if (gc.SquadId >= 0) world.SystemOf<Dialogue.DialogueSystem>()?.Memory.Flag(world, gc.SquadId, target, Dialogue.MemoryTag.TempEnemy);
-        if (gc.Medical is { } arms && !arms.ArmWorks(left: true) && !arms.ArmWorks(left: false))
-        {
-            world.Bark(guard, Loc.Tr("My arm is broken!"));
-            return;
-        }
 
-        if (world.SystemOf<CombatSystem>() is { } combat)
-            PlayerOrders.Give(world, g, new OrderEntry(TaskType.MeleeAttack, combat) { Target = target }, queued: false);
+        if (world.SystemOf<CombatSystem>() is { } combat
+            && PlayerOrders.Give(world, g, new OrderEntry(TaskType.MeleeAttack, combat) { Target = target }, queued: false).Refused)
+            return;
 
         int bounty = CrimeSystem.BountyWith(world, t, gc.Faction, Crimes.Factions);
         Note(world, ArrestEventKind.Attack, guard, target, gc.Faction, bounty);

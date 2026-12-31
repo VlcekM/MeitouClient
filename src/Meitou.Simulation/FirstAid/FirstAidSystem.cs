@@ -180,8 +180,14 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (!job.Job)
             {
-                // the button: a look for a patient after each treatment
-                PlayerOrders.Give(world, slot, new OrderEntry(TaskType.None, this) { Detail = new ButtonLook(robotics) }, job.Queued);
+                // the button: a look for a patient after each treatment. 58 and 57 are checked one by one, so with a robot kit alone 57 is given.
+                bool repairs = robotics && !HoldsKit(cold, ItemInfo.FirstAidKitFunction) && HoldsKit(cold, ItemInfo.RobotKitFunction);
+                var look = new OrderEntry(TaskType.None, this)
+                {
+                    Detail = new ButtonLook(robotics),
+                    GivenAs = repairs ? TaskType.JobRepairRobot : TaskType.JobMedic,
+                };
+                PlayerOrders.Give(world, slot, look, job.Queued);
                 continue;
             }
 
@@ -240,7 +246,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             return OwnKit(cold, ItemInfo.SplintKitFunction) is null ? OrderCheck.Blocked(Loc.Tr("I don't have a splint kit.")) : OrderCheck.Run;
         }
         if (order.Row == TaskType.FirstAidRobot)
-            return OwnKit(cold, ItemInfo.RobotKitFunction) is null ? OrderCheck.Blocked(Loc.Tr("I don't have a medkit.")) : OrderCheck.Run;
+            return OwnKit(cold, ItemInfo.RobotKitFunction) is null ? OrderCheck.Blocked(Loc.Tr("I don't have a repair kit.")) : OrderCheck.Run;
 
         return OwnKit(cold, ItemInfo.FirstAidKitFunction) is null
             ? OrderCheck.Blocked(Loc.Tr("I don't have a medkit."))   // refused before the medic moves
