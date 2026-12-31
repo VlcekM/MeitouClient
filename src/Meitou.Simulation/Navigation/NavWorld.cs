@@ -71,6 +71,12 @@ public sealed class NavWorld
     }
 
     /// <summary>
+    /// Identity of this entire snapshot for road exit checks. Unlike a reference to the snapshot, a stamp keeps no unloaded meshes alive.
+    /// Zero is reserved for a missing proof.
+    /// </summary>
+    internal long Stamp { get; } = NextStamp();
+
+    /// <summary>
     /// The number of loaded zones (slots).
     /// </summary>
     public int ZoneCount => _meshes.Length;
