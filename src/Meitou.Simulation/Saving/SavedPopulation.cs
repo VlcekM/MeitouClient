@@ -139,11 +139,18 @@ public sealed class SavedPlatoon
     /// the platoon it was split from is gone.
     /// </summary>
     public const string SplitOffKey = "meitou split off";
+    bool _legacyBaseTown;
+
     /// <summary>
     /// A platoon of an older Meitou save: its <c>basetown</c> is the placement's own id even in a replaced town, so it is taken to fit (the
-    /// original's test is not applied).
+    /// original's test is not applied). Cleared if a kept town change retags the platoon to an explicit TOWN version.
     /// </summary>
-    public bool LegacyBaseTown { get; init; }
+    public bool LegacyBaseTown { get => _legacyBaseTown; init => _legacyBaseTown = value; }
+
+    /// <summary>
+    /// Marks <see cref="LegacyBaseTown"/> false after a kept town change writes an explicit <c>basetown</c>.
+    /// </summary>
+    internal void ClearLegacyBaseTown() => _legacyBaseTown = false;
     /// <summary>
     /// The save's platoon.
     /// </summary>
@@ -207,6 +214,11 @@ public sealed class SavedPlatoon
     /// Its characters were in the world at least once: a capture writes them.
     /// </summary>
     public bool Touched { get; set; }
+    /// <summary>
+    /// Rehomed to another town in this session (<see cref="PopulationSystem.RehomePlatoon"/>), so a save over a pre-cloned base drops its old-town
+    /// shop, imprisoned flag and bed/cage links before any live host-town state is written back.
+    /// </summary>
+    internal bool Rehomed { get; set; }
     /// <summary>
     /// A wild platoon (docs/formats/save.md "Wild and nest platoons"): a nest's (<see cref="Nest"/> set) or a homeless one (a sector's); null for a
     /// town's.
