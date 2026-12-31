@@ -1,17 +1,24 @@
 using System.Numerics;
+using System.Reflection;
 using Meitou.Data;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Save;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
+using Meitou.Simulation.Crime;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Saving;
 using SimWorld = Meitou.Simulation.World;
 using static Meitou.Tests.Bodies.BodyFixtures;
 
@@ -38,15 +45,23 @@ public class CarryTests
         readonly OpenGroundWalkability _walk = new(SyntheticTown.Ground);
 
         public Rig(int threads = 1, int minPartition = 16, FactionRelations? relations = null, ulong seed = 5, CarrySettings? settings = null,
-                bool ai = false)
+                bool ai = false, bool crime = false)
         {
-            Carry = new CarrySystem(BaseGame, BodyOptions.Default, 1, settings) { Relations = relations };
+            var rels = relations ?? (crime ? TwoFactions() : null);
+            Carry = new CarrySystem(BaseGame, BodyOptions.Default, 1, settings) { Relations = crime ? rels : relations };
             var systems = new List<ITickSystem> { new PlayerSystem(), new MovementSystem(new PathService(_walk, true)),
                     new BodySystem(BaseGame, BodyOptions.Default), Carry };
 
             // NPCs choose their goals (the rescue goals among them) only on a mind the AI runs.
-            var data = new PopulationData { Db = new GameDatabase(), Sites = [], Factions = [], Relations = relations ?? FactionRelations.Build([]) };
+            var data = new PopulationData { Db = new GameDatabase(), Sites = [], Factions = [], Relations = rels ?? FactionRelations.Build([]) };
             if (ai) systems.Insert(1, new AiSystem(data));
+            if (crime)
+            {
+                var crimes = new CrimeSystem(rels!, new CrimeSettings { RecordLog = true });
+                Carry.Crimes = crimes;
+                systems.Add(new DialogueSystem(data));
+                systems.Add(crimes);
+            }
             World = new SimWorld(new WorldSettings { Seed = seed, Threads = threads, PublishSnapshots = false, MinPartitionSize = minPartition },
                     _walk, systems);
         }
@@ -481,5 +496,767 @@ public class CarryTests
             Assert.False(rig.Body(body).Incapacitated);
             Assert.Equal(listed, rig.Cold(body).CarriedBy.IsNone);
         }
+    }
+
+    [Fact]
+    public void Lifting_a_carrier_drops_their_carried_body_instead_of_forming_a_chain()
+    {
+        using var rig = new Rig(1, minPartition: 1, seed: 33);
+        var a = rig.Add(1000, 2000, squad: 1);
+        var b = rig.Add(1002, 2000, squad: 1);
+        var c = rig.Add(1004, 2000, squad: 1);
+        rig.Body(c).KnockOut(10000);
+        rig.World.RunTick();
+
+        rig.Say(new PickUpOrder([b], c) { Tick = rig.World.Tick });
+        for (int t = 0; t < 20 && rig.Cold(b).LiftTime < 0; t++) rig.World.RunTick();
+        rig.World.RunTicks(5);
+        Assert.True(rig.Cold(b).Carrying.IsNone);
+
+        // Start a lifting b while b is still mid-lift on c; b attaches c first, then a attaches b.
+        rig.Say(new PickUpOrder([a], b) { Tick = rig.World.Tick });
+        rig.World.RunTicks(80);
+
+        Assert.Equal(b, rig.Cold(a).Carrying);
+        Assert.True(rig.Cold(b).Carrying.IsNone, $"carry chain formed: a->{b}->{rig.Cold(b).Carrying}");
+        Assert.True(rig.Cold(c).CarriedBy.IsNone, "c should have been dropped when b was lifted");
+    }
+
+    [Fact]
+    public void KeepLinks_breaks_mutual_carry_cycle_and_carry_chain()
+    {
+        using (var rig = new Rig(1, minPartition: 1, seed: 35))
+        {
+            var a = rig.Add(1000, 2000, squad: 1);
+            var b = rig.Add(1002, 2000, squad: 1);
+            rig.World.RunTick();
+            rig.Cold(a).Carrying = b;
+            rig.Cold(b).CarriedBy = a;
+            rig.Cold(b).Carrying = a;
+            rig.Cold(a).CarriedBy = b;
+            rig.World.RunTicks(2);
+
+            Assert.True(rig.Cold(a).Carrying.IsNone && rig.Cold(a).CarriedBy.IsNone
+                && rig.Cold(b).Carrying.IsNone && rig.Cold(b).CarriedBy.IsNone,
+                $"cycle survived KeepLinks: a=({rig.Cold(a).Carrying}/{rig.Cold(a).CarriedBy}) b=({rig.Cold(b).Carrying}/{rig.Cold(b).CarriedBy})");
+        }
+
+        using (var rig = new Rig(1, minPartition: 1, seed: 37))
+        {
+            var a = rig.Add(1000, 2000, squad: 1);
+            var b = rig.Add(1002, 2000, squad: 1);
+            var c = rig.Add(1004, 2000, squad: 1);
+            rig.World.RunTick();
+            rig.Cold(a).Carrying = b;
+            rig.Cold(b).CarriedBy = a;
+            rig.Cold(b).Carrying = c;
+            rig.Cold(c).CarriedBy = b;
+            rig.World.RunTicks(2);
+
+            Assert.Equal(b, rig.Cold(a).Carrying);
+            Assert.Equal(a, rig.Cold(b).CarriedBy);
+            Assert.True(rig.Cold(b).Carrying.IsNone && rig.Cold(c).CarriedBy.IsNone,
+                $"chain survived KeepLinks: b.Carrying={rig.Cold(b).Carrying}, c.CarriedBy={rig.Cold(c).CarriedBy}");
+        }
+    }
+
+    // ------------------------------------------------------------------ carry graph guards
+
+    static void LinkPair(Rig rig, CharacterId carrier, CharacterId body)
+    {
+        rig.Cold(carrier).Carrying = body;
+        rig.Cold(body).CarriedBy = carrier;
+    }
+
+    /// <summary>
+    /// All permutations of <c>0..count-1</c>, for placing logical characters into different slots.
+    /// </summary>
+    static IEnumerable<int[]> Permutations(int count)
+    {
+        if (count == 0)
+        {
+            yield return [];
+            yield break;
+        }
+        foreach (int[] rest in Permutations(count - 1))
+            for (int i = 0; i < count; i++)
+            {
+                var next = new int[count];
+                Array.Copy(rest, 0, next, 0, i);
+                next[i] = count - 1;
+                Array.Copy(rest, i, next, i + 1, count - 1 - i);
+                yield return next;
+            }
+    }
+
+    /// <summary>
+    /// Asserts every link among <paramref name="ids"/> is mutual between <c>Carrying</c> and <c>CarriedBy</c>, matches its column flags, has no
+    /// self-link, and has no chain (a carried character carries nobody, a carrier is carried by nobody — so no cycles either).
+    /// </summary>
+    static void AssertConsistentUnchained(Rig rig, params CharacterId[] ids)
+    {
+        var table = rig.World.Characters;
+        foreach (var id in ids)
+        {
+            var c = rig.Cold(id);
+            Assert.Equal(!c.Carrying.IsNone, table.Has(ColdColumn.Carrying, id.Slot));
+            Assert.Equal(!c.CarriedBy.IsNone, table.Has(ColdColumn.Carried, id.Slot));
+
+            if (!c.CarriedBy.IsNone)
+            {
+                Assert.True(table.TryResolveNext(c.CarriedBy, out int carrier) && carrier != id.Slot);
+                Assert.Equal(id, table.Cold(carrier)!.Carrying);
+                Assert.True(c.Carrying.IsNone, $"chain/cycle: slot {id.Slot} is carried by {c.CarriedBy} and carries {c.Carrying}");
+            }
+
+            if (!c.Carrying.IsNone)
+            {
+                Assert.True(table.TryResolveNext(c.Carrying, out int body) && body != id.Slot);
+                Assert.Equal(id, table.Cold(body)!.CarriedBy);
+                Assert.True(c.CarriedBy.IsNone, $"chain/cycle: carrier slot {id.Slot} is itself carried by {c.CarriedBy}");
+            }
+        }
+    }
+
+    [Fact]
+    public void KeepLinks_keeps_outer_carrier_when_carried_body_also_has_a_stale_carrying_pointer()
+    {
+        // x -> i -> b (x carries i, i carries b) plus stale b.Carrying == i: x -> i must survive, i -> b breaks, i never teleports to b.
+        foreach (int[] perm in Permutations(3))
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 43);
+            float[] xs = [1000, 1500, 2000];
+            var byLabel = new CharacterId[3];
+            for (int slot = 0; slot < 3; slot++) byLabel[perm[slot]] = rig.Add(xs[slot], 2000, player: false, squad: 1);
+            var x = byLabel[0];
+            var i = byLabel[1];
+            var b = byLabel[2];
+            rig.World.RunTick();
+
+            LinkPair(rig, x, i);
+            LinkPair(rig, i, b);
+            rig.Cold(b).Carrying = i;   // stale: i is carried by x, not by b
+            Vector3 bStart = rig.Hot(b).Position;
+
+            rig.World.RunTicks(2);
+
+            Assert.Equal(i, rig.Cold(x).Carrying);
+            Assert.Equal(x, rig.Cold(i).CarriedBy);
+            Assert.True(rig.Cold(i).Carrying.IsNone, "carried i kept carrying b");
+            Assert.True(rig.Cold(b).Carrying.IsNone && rig.Cold(b).CarriedBy.IsNone, "b kept a stale link");
+            Assert.True(Flat(rig.Hot(i).Position, rig.Hot(x).Position) < 0.01f, "i is not on x");
+            Assert.True(Flat(rig.Hot(i).Position, bStart) > 100f, "i was teleported toward b");
+            AssertConsistentUnchained(rig, x, i, b);
+        }
+
+        // Only stale b.Carrying == i with no i -> b link at all:
+        using (var rig = new Rig(1, minPartition: 1, seed: 44))
+        {
+            var x = rig.Add(1000, 2000, player: false, squad: 1);
+            var i = rig.Add(1004, 2000, player: false, squad: 1);
+            var b = rig.Add(1200, 2000, player: false, squad: 1);
+            rig.World.RunTick();
+
+            LinkPair(rig, x, i);
+            rig.Cold(b).Carrying = i;   // one-sided stale handle
+            rig.World.RunTicks(2);
+
+            Assert.Equal(i, rig.Cold(x).Carrying);
+            Assert.Equal(x, rig.Cold(i).CarriedBy);
+            Assert.True(rig.Cold(b).Carrying.IsNone);
+            AssertConsistentUnchained(rig, x, i, b);
+        }
+    }
+
+    [Fact]
+    public void KeepLinks_breaks_a_self_loop_cleanly_without_ending_tasks_or_moving_the_character()
+    {
+        using var rig = new Rig(1, minPartition: 1, seed: 45);
+        var i = rig.Add(1000, 2000, player: false, squad: 1);
+        rig.World.RunTick();
+        var cold = rig.Cold(i);
+        cold.Carrying = i;
+        cold.CarriedBy = i;
+        cold.CarriedAwake = true;
+        cold.CarriedByConsent = true;
+        Vector3 start = rig.World.Characters.Next[i.Slot].Position;
+        int claims = rig.Carry.ClaimChanges;
+
+        rig.World.RunTicks(3);
+
+        Assert.True(cold.Carrying.IsNone && cold.CarriedBy.IsNone);
+        Assert.False(cold.CarriedAwake || cold.CarriedByConsent);
+        Assert.Equal((byte)CharacterTask.Idle, rig.World.Characters.Next[i.Slot].Task);
+        Assert.Equal(claims, rig.Carry.ClaimChanges);
+        Assert.Equal(start, rig.World.Characters.Next[i.Slot].Position);
+        AssertConsistentUnchained(rig, i);
+    }
+
+    [Fact]
+    public void KeepLinks_breaks_2_cycles_and_3_cycles_in_all_slot_orders()
+    {
+        foreach (bool swap in new[] { false, true })
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 46);
+            var first = rig.Add(swap ? 1200 : 1000, 2000, player: false, squad: 1);
+            var second = rig.Add(swap ? 1000 : 1200, 2000, player: false, squad: 1);
+            var a = swap ? second : first;
+            var b = swap ? first : second;
+            rig.World.RunTick();
+
+            LinkPair(rig, a, b);
+            LinkPair(rig, b, a);
+            rig.World.RunTicks(2);
+
+            Assert.True(rig.Cold(a).Carrying.IsNone && rig.Cold(a).CarriedBy.IsNone);
+            Assert.True(rig.Cold(b).Carrying.IsNone && rig.Cold(b).CarriedBy.IsNone);
+            AssertConsistentUnchained(rig, a, b);
+        }
+
+        foreach (int[] perm in Permutations(3))
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 47);
+            var labels = new CharacterId[3];
+            for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+            var a = labels[0];
+            var b = labels[1];
+            var c = labels[2];
+            rig.World.RunTick();
+
+            LinkPair(rig, a, b);
+            LinkPair(rig, b, c);
+            LinkPair(rig, c, a);
+            rig.World.RunTicks(2);
+
+            AssertConsistentUnchained(rig, a, b, c);
+            Assert.True(rig.Cold(a).Carrying.IsNone && rig.Cold(b).Carrying.IsNone && rig.Cold(c).Carrying.IsNone,
+                "3-cycle kept an edge instead of breaking its cycle links");
+        }
+    }
+
+    [Fact]
+    public void KeepLinks_unchains_4_chains_to_their_root_in_all_24_slot_orders()
+    {
+        foreach (int[] perm in Permutations(4))
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 48);
+            var labels = new CharacterId[4];
+            for (int slot = 0; slot < 4; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+            var a = labels[0];
+            var b = labels[1];
+            var c = labels[2];
+            var d = labels[3];
+            rig.World.RunTick();
+
+            LinkPair(rig, a, b);
+            LinkPair(rig, b, c);
+            LinkPair(rig, c, d);
+            rig.World.RunTicks(2);
+
+            AssertConsistentUnchained(rig, a, b, c, d);
+            Assert.Equal(b, rig.Cold(a).Carrying);
+            Assert.Equal(a, rig.Cold(b).CarriedBy);
+            Assert.True(rig.Cold(a).CarriedBy.IsNone && rig.Cold(b).Carrying.IsNone);
+            Assert.True(rig.Cold(c).CarriedBy.IsNone && rig.Cold(c).Carrying.IsNone && rig.Cold(d).CarriedBy.IsNone);
+        }
+    }
+
+    [Fact]
+    public void KeepLinks_handles_chains_with_incapacitated_heads_and_non_chain_outer_carriers_in_any_slot_order()
+    {
+        foreach (int[] perm in Permutations(3))
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 49);
+            var labels = new CharacterId[3];
+            for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+            var h = labels[0];
+            var a = labels[1];
+            var b = labels[2];
+            rig.World.RunTick();
+
+            LinkPair(rig, h, a);
+            LinkPair(rig, a, b);
+            rig.Body(h).KnockOut(10000);   // incapacitated chain head
+            rig.World.RunTicks(2);
+
+            AssertConsistentUnchained(rig, h, a, b);
+            Assert.True(rig.Cold(h).Carrying.IsNone, "incapacitated head still carrying");
+            Assert.True(rig.Cold(a).CarriedBy.IsNone, "incapacitated head kept its body");
+            Assert.True(rig.Cold(a).Carrying.IsNone && rig.Cold(b).CarriedBy.IsNone, "middle of chain kept carrying after head went down");
+        }
+
+        foreach (int[] perm in Permutations(3))
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 50);
+            var labels = new CharacterId[3];
+            for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+            var x = labels[0];
+            var i = labels[1];
+            var b = labels[2];
+            rig.World.RunTick();
+
+            // x (not carried by anyone, not a chain) carries i, and i also carries b: keep x -> i and break i -> b.
+            LinkPair(rig, x, i);
+            LinkPair(rig, i, b);
+            rig.World.RunTicks(2);
+
+            AssertConsistentUnchained(rig, x, i, b);
+            Assert.Equal(i, rig.Cold(x).Carrying);
+            Assert.Equal(x, rig.Cold(i).CarriedBy);
+            Assert.True(rig.Cold(i).Carrying.IsNone && rig.Cold(b).CarriedBy.IsNone);
+        }
+    }
+
+    [Fact]
+    public void Relink_refuses_self_links_and_chains_in_either_order_and_slot_layout()
+    {
+        using (var rig = new Rig(1, minPartition: 1, seed: 51))
+        {
+            var a = rig.Add(1000, 2000, player: false, squad: 1);
+            rig.Carry.Relink(rig.World, a.Slot, a.Slot);
+            Assert.True(rig.Cold(a).Carrying.IsNone && rig.Cold(a).CarriedBy.IsNone, "Relink formed a self-link");
+        }
+
+        foreach (int[] perm in Permutations(3))
+        {
+            using (var rig = new Rig(1, minPartition: 1, seed: 52))
+            {
+                var labels = new CharacterId[3];
+                for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+                var a = labels[0];
+                var b = labels[1];
+                var c = labels[2];
+
+                // !cold.Carrying.IsNone on carrier: carrier already carries c, so it is not linked to b.
+                LinkPair(rig, a, c);
+                rig.Carry.Relink(rig.World, a.Slot, b.Slot);
+                Assert.Equal(c, rig.Cold(a).Carrying);
+                Assert.True(rig.Cold(b).CarriedBy.IsNone);
+                AssertConsistentUnchained(rig, a, b, c);
+            }
+
+            using (var rig = new Rig(1, minPartition: 1, seed: 53))
+            {
+                var labels = new CharacterId[3];
+                for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+                var a = labels[0];
+                var b = labels[1];
+                var c = labels[2];
+
+                // !bc.Carrying.IsNone on body: body already carries c, so it is not linked to a.
+                LinkPair(rig, b, c);
+                rig.Carry.Relink(rig.World, a.Slot, b.Slot);
+                Assert.True(rig.Cold(a).Carrying.IsNone && rig.Cold(a).CarriedBy.IsNone);
+                Assert.True(rig.Cold(b).CarriedBy.IsNone);
+                Assert.Equal(c, rig.Cold(b).Carrying);
+                AssertConsistentUnchained(rig, a, b, c);
+            }
+
+            using (var rig = new Rig(1, minPartition: 1, seed: 54))
+            {
+                var labels = new CharacterId[3];
+                for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+                var a = labels[0];
+                var b = labels[1];
+                var c = labels[2];
+
+                // Legacy saved chain candidate order: both call orders leave a non-chained, consistent graph.
+                rig.Carry.Relink(rig.World, a.Slot, b.Slot);
+                rig.Carry.Relink(rig.World, b.Slot, c.Slot);
+                AssertConsistentUnchained(rig, a, b, c);
+                rig.World.RunTicks(2);
+                AssertConsistentUnchained(rig, a, b, c);
+            }
+
+            using (var rig = new Rig(1, minPartition: 1, seed: 55))
+            {
+                var labels = new CharacterId[3];
+                for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 1);
+                var a = labels[0];
+                var b = labels[1];
+                var c = labels[2];
+
+                rig.Carry.Relink(rig.World, b.Slot, c.Slot);
+                rig.Carry.Relink(rig.World, a.Slot, b.Slot);
+                AssertConsistentUnchained(rig, a, b, c);
+                rig.World.RunTicks(2);
+                AssertConsistentUnchained(rig, a, b, c);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A saved link record for <paramref name="slot"/> with a unique non-null character save handle <paramref name="handleId"/>.
+    /// </summary>
+    static SavedCharacterLink SavedCarry(int slot, int handleId, int partnerHandleId, bool isCarrier)
+    {
+        var source = new SaveCharacter(
+            new SavePlatoon(new FcsRecord { Type = (int)FcsRecordType.Platoon, StringId = "platoon" }, null), new FcsInstance())
+        {
+            GameState = new FcsRecord(),
+        };
+        source.Handle = new Hand(1, 1, 1, handleId, handleId + 50);
+        return new SavedCharacterLink
+        {
+            Source = source,
+            PlatoonName = "platoon",
+            Slot = slot,
+            CarryPartner = partnerHandleId >= 0 ? new Hand(1, 1, 1, partnerHandleId, partnerHandleId + 50) : Hand.Null,
+            CarryIsCarrier = isCarrier,
+        };
+    }
+
+    [Fact]
+    public void RestoreSavedLinks_restores_legacy_save_chains_canonically_and_mutual_links()
+    {
+        // Legacy chain save: x's record says x carries i; i's record says i carries b (no reciprocal pointers on i or b).
+        foreach (int[] perm in Permutations(3))
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 56);
+            var labels = new CharacterId[3];
+            for (int slot = 0; slot < 3; slot++) labels[perm[slot]] = rig.Add(1000 + 50 * slot, 2000, player: false, squad: 10, faction: 2);
+            var x = labels[0];
+            var i = labels[1];
+            var b = labels[2];
+
+            // Handles: x=101, i=102, b=103 regardless of slots.
+            rig.Cold(x).Save = SavedCarry(x.Slot, 101, 102, isCarrier: true);
+            rig.Cold(i).Save = SavedCarry(i.Slot, 102, 103, isCarrier: true);
+            rig.Cold(b).Save = SavedCarry(b.Slot, 103, -1, isCarrier: false);
+
+            rig.Carry.RestoreSavedLinks(rig.World);
+
+            Assert.Equal(i, rig.Cold(x).Carrying);
+            Assert.Equal(x, rig.Cold(i).CarriedBy);
+            Assert.True(rig.Cold(i).Carrying.IsNone && rig.Cold(b).CarriedBy.IsNone && rig.Cold(b).Carrying.IsNone,
+                $"legacy saved chain survivor depended on slot order {string.Join(",", perm)}");
+            AssertConsistentUnchained(rig, x, i, b);
+        }
+
+        // Ordinary mutual saved pair still links in both slot orders.
+        foreach (bool swap in new[] { false, true })
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 57);
+            var p1 = rig.Add(swap ? 1100 : 1000, 2000, player: false, squad: 11, faction: 2);
+            var p2 = rig.Add(swap ? 1000 : 1100, 2000, player: false, squad: 11, faction: 2);
+            var carrier = swap ? p2 : p1;
+            var body = swap ? p1 : p2;
+            rig.Cold(carrier).Save = SavedCarry(carrier.Slot, 201, 202, isCarrier: true);
+            rig.Cold(body).Save = SavedCarry(body.Slot, 202, 201, isCarrier: false);
+
+            rig.Carry.RestoreSavedLinks(rig.World);
+
+            Assert.Equal(body, rig.Cold(carrier).Carrying);
+            Assert.Equal(carrier, rig.Cold(body).CarriedBy);
+            AssertConsistentUnchained(rig, carrier, body);
+        }
+    }
+
+    static void InvokeLiftForTest(Rig rig, CharacterId lifter, float liftTime, float dt)
+    {
+        rig.Cold(lifter).LiftTime = liftTime;
+        var method = typeof(CarrySystem).GetMethod("Lift", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        method.Invoke(rig.Carry, [rig.World, rig.World.Characters, lifter.Slot, dt]);
+    }
+
+    [Fact]
+    public void Lift_clears_stale_or_resolvable_body_carrying_immediately_before_KeepLinks()
+    {
+        // Unresolvable stale handle on body.Carrying: Lift itself must clear it, not rely on a later KeepLinks in the same tick.
+        using (var rig = new Rig(1, minPartition: 1, seed: 58))
+        {
+            var lifter = rig.Add(1000, 2000, player: true, squad: 1, faction: 1);
+            var victim = rig.Add(1002, 2000, player: false, squad: 2, faction: 2);
+            rig.Body(victim).KnockOut(10000);
+            rig.World.RunTick();
+
+            Assert.True(rig.Carry.BeginPickUp(rig.World, lifter.Slot, victim));
+            var vc = rig.Cold(victim);
+            vc.Carrying = new CharacterId(60, 7);   // slot far beyond HighWater: TryResolveNext fails
+
+            InvokeLiftForTest(rig, lifter, 0.45f, 0.01f);
+
+            Assert.True(vc.Carrying.IsNone, "unresolvable body.Carrying survived across Lift");
+            Assert.False(rig.World.Characters.Has(ColdColumn.Carrying, victim.Slot), "Carrying column flag still set");
+            Assert.Equal(victim, rig.Cold(lifter).Carrying);
+            Assert.Equal(lifter, vc.CarriedBy);
+            AssertConsistentUnchained(rig, lifter, victim);
+        }
+
+        // Resolvable carried body on the lifted body: dropped in Lift before Link returns.
+        using (var rig = new Rig(1, minPartition: 1, seed: 59))
+        {
+            var lifter = rig.Add(1000, 2000, player: true, squad: 1, faction: 1);
+            var victim = rig.Add(1002, 2000, player: false, squad: 2, faction: 2);
+            var carried = rig.Add(1004, 2000, player: false, squad: 3, faction: 2);
+            rig.Body(victim).KnockOut(10000);
+            rig.Body(carried).KnockOut(10000);
+            rig.World.RunTick();
+
+            LinkPair(rig, victim, carried);
+            Assert.True(rig.Carry.BeginPickUp(rig.World, lifter.Slot, victim));
+
+            InvokeLiftForTest(rig, lifter, 0.45f, 0.01f);
+
+            Assert.True(rig.Cold(victim).Carrying.IsNone && rig.Cold(carried).CarriedBy.IsNone);
+            Assert.False(rig.World.Characters.Has(ColdColumn.Carrying, victim.Slot));
+            Assert.Equal(victim, rig.Cold(lifter).Carrying);
+            Assert.Equal(lifter, rig.Cold(victim).CarriedBy);
+            AssertConsistentUnchained(rig, lifter, victim, carried);
+        }
+
+        // Self-carrying body handle (body.Carrying == body, body.CarriedBy == body) during a snatching lift: cleared once and relinked cleanly.
+        using (var rig = new Rig(1, minPartition: 1, seed: 60))
+        {
+            var lifter = rig.Add(1000, 2000, player: true, squad: 1, faction: 1);
+            var victim = rig.Add(1002, 2000, player: false, squad: 2, faction: 2);
+            rig.Body(victim).KnockOut(10000);
+            rig.World.RunTick();
+
+            Assert.True(rig.Carry.BeginPickUp(rig.World, lifter.Slot, victim));
+            var vc = rig.Cold(victim);
+            vc.Carrying = victim;
+            vc.CarriedBy = victim;
+            rig.Cold(lifter).Snatching = true;
+
+            InvokeLiftForTest(rig, lifter, 0.45f, 0.01f);
+
+            Assert.True(vc.Carrying.IsNone);
+            Assert.Equal(victim, rig.Cold(lifter).Carrying);
+            Assert.Equal(lifter, vc.CarriedBy);
+            AssertConsistentUnchained(rig, lifter, victim);
+        }
+    }
+
+    [Fact]
+    public void Simultaneous_mutual_pick_up_orders_form_no_cycle_or_chain_in_either_order()
+    {
+        foreach (bool swapSlots in new[] { false, true })
+        foreach (bool reverseCommands in new[] { false, true })
+        {
+            using var rig = new Rig(1, minPartition: 1, seed: 61);
+            var first = rig.Add(swapSlots ? 1002 : 1000, 2000, player: true, squad: 1, faction: 1);
+            var second = rig.Add(swapSlots ? 1000 : 1002, 2000, player: true, squad: 1, faction: 1);
+            var a = swapSlots ? second : first;
+            var b = swapSlots ? first : second;
+            rig.World.RunTick();
+
+            var ab = new PickUpOrder([a], b) { Tick = rig.World.Tick };
+            var ba = new PickUpOrder([b], a) { Tick = rig.World.Tick };
+            rig.Say(reverseCommands ? ba : ab);
+            rig.Say(reverseCommands ? ab : ba);
+            rig.World.RunTicks(200);
+
+            AssertConsistentUnchained(rig, a, b);
+            Assert.True(rig.Cold(a).Carrying == b || rig.Cold(b).Carrying == a, "no pick-up completed between the two mates");
+        }
+    }
+
+    [Fact]
+    public void Admin_pick_up_lifts_a_carrier_and_drops_what_it_carried_without_a_chain()
+    {
+        using var rig = new Rig(1, minPartition: 1, seed: 62);
+        var a = rig.Add(1000, 2000, player: true, squad: 1, faction: 0);
+        var b = rig.Add(1003, 2000, player: true, squad: 2, faction: 2);   // another faction's player carrier: only Admin lifts it
+        var c = rig.Add(1006, 2000, player: false, squad: 3, faction: 2);
+        rig.Body(c).KnockOut(10000);
+        rig.World.RunTick();
+
+        rig.PickUp(b, c);
+        Assert.Equal(c, rig.Cold(b).Carrying);
+
+        rig.Say(new PickUpOrder([a], b) { Tick = rig.World.Tick, Admin = true });
+        for (int t = 0; t < 500 && (rig.Cold(a).Carrying != b || rig.Task(a) == CharacterTask.PickUp); t++) rig.World.RunTick();
+
+        Assert.Equal(b, rig.Cold(a).Carrying);
+        Assert.Equal(a, rig.Cold(b).CarriedBy);
+        Assert.True(rig.Cold(b).Carrying.IsNone, "AdminLift left a chain on the lifted carrier");
+        Assert.True(rig.Cold(c).CarriedBy.IsNone, "previous body stayed on the lifted carrier");
+        Assert.False(rig.Cold(a).AdminLift);
+        AssertConsistentUnchained(rig, a, b, c);
+    }
+
+    // ------------------------------------------------------------------ kidnap lift guards
+
+    sealed class KidnapOutcome
+    {
+        public CharacterId Lifter;
+        public CharacterId Victim;
+        public CharacterId Spare;
+        public bool SawTempEnemy;
+        public bool SawPendingCrime;
+        public bool SawCrimeLog;
+        public bool SawKidnapCrimeLog;
+        public bool SawAlarm;
+        public bool SawIntruderMemory;
+        public bool MemoryClean;
+        public float XpBefore;
+        public float XpAfter;
+        public float RecentlyWanted;
+        public bool VictimKidnapFlag;
+        public bool VictimIncapacitated;
+        public HeldState VictimHeld;
+        public bool LifterKidnapping;
+        public CharacterId LifterCarryTarget;
+        public float LifterLiftTime;
+        public bool LifterRunningNull;
+        public int LifterOrders;
+        public CharacterTask LifterTask;
+        public CharacterId LifterCarrying;
+        public CharacterId LifterCarriedBy;
+        public CharacterId VictimCarriedBy;
+    }
+
+    /// <summary>
+    /// A kidnap lift arriving with <c>Kidnapping = true</c> and <c>LiftTime = 0</c> (<c>before == 0</c>): <paramref name="branch"/> is "none" for a
+    /// fit lifter, else one of "incapacitated", "arm", "carried", "carrying". The sleeper victim is statted so the roll is a certain hit (KO) when
+    /// <paramref name="kidnapHits"/> or a certain miss when false.
+    /// </summary>
+    static KidnapOutcome RunKidnapAttempt(string branch, bool kidnapHits)
+    {
+        using var rig = new Rig(1, minPartition: 1, seed: 63, crime: true);
+        var lifter = rig.Add(1000, 2000, player: true, squad: 1, faction: 1);
+        var victim = rig.Add(1002, 2000, player: false, squad: 2, faction: 0);
+        var spare = rig.Add(1006, 2000, player: true, squad: 1, faction: 1);
+        var talk = rig.World.SystemOf<DialogueSystem>()!;
+        var crimes = rig.World.SystemOf<CrimeSystem>()!;
+        int victimSquad = rig.Cold(victim).SquadId;
+
+        var ls = rig.Cold(lifter).Stats!;
+        ls[StatsEnumerated.Assassination] = 60;
+        var vs = rig.Cold(victim).Stats!;
+        vs[StatsEnumerated.Strength] = kidnapHits ? 1 : 100;
+        vs[StatsEnumerated.Assassination] = 0;
+        vs[StatsEnumerated.Thieving] = 0;
+        vs[StatsEnumerated.MeleeDefence] = 0;
+        rig.Cold(victim).InSomething = HeldState.Bed;
+        rig.Cold(victim).StatusTown = CampaignTown.OfSite(3);
+        rig.World.RunTick();
+        Assert.Equal(HeldState.Bed, rig.Cold(victim).InSomething);
+        Assert.True(CarrySystem.CanBeKidnapped(rig.World.Characters, victim.Slot), "sleeper setup is not kidnap-eligible");
+
+        Assert.True(rig.Carry.BeginPickUp(rig.World, lifter.Slot, victim, kidnap: true));
+        Assert.True(rig.Cold(lifter).Running is { Row: TaskType.KidnapOrder }, "kidnap lift did not run row KidnapOrder");
+
+        switch (branch)
+        {
+            case "incapacitated":
+                rig.Body(lifter).KnockOut(10000);
+                break;
+            case "arm":
+                rig.Body(lifter).Parts[LArm].Flesh = -30;
+                break;
+            case "carried":
+                LinkPair(rig, spare, lifter);
+                break;
+            case "carrying":
+                LinkPair(rig, lifter, spare);
+                break;
+        }
+
+        var lc = rig.Cold(lifter);
+        lc.LiftTime = 0;
+        lc.Kidnapping = true;
+        float xpBefore = ls.Stored(StatsEnumerated.Assassination);
+
+        // Step Lift itself in serial phase so Decisions/Schedule never end the task before Lift runs.
+        var o = new KidnapOutcome { Lifter = lifter, Victim = victim, Spare = spare, XpBefore = xpBefore };
+        for (int step = 0; step < 40; step++)
+        {
+            InvokeLiftForTest(rig, lifter, step == 0 ? 0f : lc.LiftTime, 0.05f);
+            o.SawTempEnemy |= talk.Memory.HasShort(rig.World, victimSquad, lifter, MemoryTag.TempEnemy);
+            o.SawPendingCrime |= lc.Pending is not null;
+            o.SawCrimeLog |= crimes.Log.Count > 0;
+            o.SawKidnapCrimeLog |= crimes.Log.Any(e => e.Code == CrimeCode.Kidnapping);
+            o.SawAlarm |= crimes.Alarms.Count > 0;
+            o.SawIntruderMemory |= talk.Memory.Find(rig.World, victimSquad, lifter) is { } entry
+                && (entry.Long & (1u << MemoryTag.Intruder)) != 0;
+            if (rig.World.Characters.Next[lifter.Slot].Task != (byte)CharacterTask.PickUp) break;
+        }
+
+        var memory = talk.Memory.Find(rig.World, victimSquad, lifter);
+        o.MemoryClean = memory is null || memory.Short == 0 && memory.Long == 0;
+        o.XpAfter = ls.Stored(StatsEnumerated.Assassination);
+        o.RecentlyWanted = lc.RecentlyWanted;
+        o.VictimKidnapFlag = rig.Cold(victim).KidnapVictim;
+        o.VictimIncapacitated = rig.Body(victim).Incapacitated;
+        o.VictimHeld = rig.Cold(victim).InSomething;
+        o.LifterKidnapping = lc.Kidnapping;
+        o.LifterCarryTarget = lc.CarryTarget;
+        o.LifterLiftTime = lc.LiftTime;
+        o.LifterRunningNull = lc.Running is null;
+        o.LifterOrders = lc.OrderQueue.Count;
+        o.LifterTask = (CharacterTask)rig.World.Characters.Next[lifter.Slot].Task;
+        o.LifterCarrying = lc.Carrying;
+        o.LifterCarriedBy = lc.CarriedBy;
+        o.VictimCarriedBy = rig.Cold(victim).CarriedBy;
+        AssertConsistentUnchained(rig, lifter, victim, spare);
+        return o;
+    }
+
+    [Theory]
+    [InlineData("incapacitated", true)]
+    [InlineData("incapacitated", false)]
+    [InlineData("arm", true)]
+    [InlineData("arm", false)]
+    [InlineData("carried", true)]
+    [InlineData("carried", false)]
+    [InlineData("carrying", true)]
+    [InlineData("carrying", false)]
+    public void Aborted_kidnap_lift_does_not_roll_or_leave_kidnap_side_effects(string branch, bool kidnapHits)
+    {
+        var o = RunKidnapAttempt(branch, kidnapHits);
+
+        Assert.False(o.LifterKidnapping, "Kidnapping flag still set after abort");
+        Assert.True(o.LifterCarryTarget.IsNone, "CarryTarget not cleared");
+        Assert.True(o.LifterLiftTime < 0, "LiftTime not reset");
+        Assert.True(o.LifterRunningNull && o.LifterTask != CharacterTask.PickUp, "pick-up task still running after abort");
+        Assert.Equal(0, o.LifterOrders);
+        Assert.NotEqual(o.Victim, o.LifterCarrying);
+        Assert.Equal(CharacterId.None, o.VictimCarriedBy);
+
+        // None of Kidnap's effects on either a hit or a miss:
+        Assert.False(o.SawTempEnemy, "TEMP_ENEMY tagged on victim's squad");
+        Assert.False(o.SawPendingCrime || o.SawCrimeLog, "crime booked or logged");
+        Assert.False(o.SawAlarm, "town alarm raised");
+        Assert.False(o.SawIntruderMemory, "intruder remembered");
+        Assert.True(o.MemoryClean, "victim's squad memory holds tags on lifter");
+        Assert.False(o.VictimKidnapFlag, "kidnap victim status flag set");
+        Assert.False(o.VictimIncapacitated, "victim knocked out by roll");
+        Assert.Equal(HeldState.Bed, o.VictimHeld);
+        Assert.Equal(0f, o.RecentlyWanted);
+        Assert.Equal(o.XpBefore, o.XpAfter);   // no assassination XP
+
+        if (branch == "carried") Assert.False(o.LifterCarriedBy.IsNone, "existing carrier dropped");
+        if (branch == "carrying") Assert.Equal(o.Spare, o.LifterCarrying);
+    }
+
+    [Fact]
+    public void Fit_kidnap_lifter_rolls_on_sleeper_hits_knocks_out_and_carries_it()
+    {
+        var o = RunKidnapAttempt("none", kidnapHits: true);
+
+        Assert.True(o.SawTempEnemy && o.SawPendingCrime && o.SawKidnapCrimeLog);
+        Assert.True(o.VictimIncapacitated && o.VictimKidnapFlag, "hit on sleeper knocked it out and flagged it");
+        Assert.True(o.XpAfter > o.XpBefore, "hit trained no assassination XP");
+        Assert.Equal(o.Victim, o.LifterCarrying);
+        Assert.Equal(o.Lifter, o.VictimCarriedBy);
+        Assert.False(o.LifterKidnapping);
+    }
+
+    [Fact]
+    public void Fit_kidnap_lifter_miss_wakes_sleeper_raises_alarm_and_trains()
+    {
+        var o = RunKidnapAttempt("none", kidnapHits: false);
+
+        Assert.True(o.SawTempEnemy && o.SawPendingCrime && o.SawKidnapCrimeLog);
+        Assert.True(o.SawAlarm, "miss raised no town alarm");
+        Assert.True(o.SawIntruderMemory, "miss left no intruder memory");
+        Assert.True(o.RecentlyWanted > 0, "miss left no recently-wanted mark");
+        Assert.Equal(HeldState.None, o.VictimHeld);
+        Assert.True(o.XpAfter > o.XpBefore, "miss trained no assassination XP");
+        Assert.NotEqual(o.Victim, o.LifterCarrying);
+        Assert.Equal(CharacterId.None, o.VictimCarriedBy);
+        Assert.False(o.LifterKidnapping);
     }
 }
