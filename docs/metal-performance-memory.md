@@ -423,11 +423,12 @@ shared until a cleaner, longer A/B shows a win.
 
 `MetalShaders` enables the SPIR-V disk cache (`LoadCaches.Folder("shader-cache")`, unless `--no-load-cache`; keys include `HalfPrecision`,
 `DepthReversed` and `FragmentBindingBase`, so Metal and Vulkan caches stay separate) and caches translated native, legacy and compute MSL +
-`MetalStage` libraries across `PrecompileNative` and `PrecompileBatch`. `MetalGameLoop.LoadWorld` runs `MetalPipelineWarmup.Run` under the
-loading screen (`host.Loader.LoadingStep("shaders")` + `AwaitLoading`, which keeps pumping macOS window events via `WindowKeepAlive`): it
-invokes `WorldShaderPrecompile.PrecompileActive` (widened for Metal GTAO, light-shaft scan, SSR, probe GI, foliage GPU cull, rock bake and
-ground-blend/studio variants), drains all prewarmed `MTLLibrary` compiles in parallel, and calls thread-safe `MetalPipelines.Prepare` on
-created compute pipelines so Frame 0 avoids synchronous main-thread `shaderc` / `spirv-cross` / library compilation stalls.
+`MetalStage` libraries across `PrecompileNative` and `PrecompileMetalBatch`. `MetalGameLoop.LoadWorld` runs `MetalPipelineWarmup.Run` under
+the loading screen (`host.Loader.LoadingStep("shaders")` + `AwaitLoading`, which keeps pumping macOS window events via `WindowKeepAlive`): it
+invokes `WorldShaderPrecompile.PrecompileActive` (widened for Metal GTAO, light-shaft scan, SSR, foliage GPU cull, rock bake, ground-blend/studio
+variants and M3+ hardware ray-tracing discrete-compute probe GI, radiance cache, traced sun, lamp shadows and character occlusion) and drains all
+prewarmed `MTLLibrary` compiles in parallel. Individual compile/translation/library failures during warmup are logged and skipped so startup is
+never aborted.
 
 ## Review commands
 

@@ -245,10 +245,12 @@ public sealed partial class GlslProgramCompiler
 
     /// <summary>
     /// Compiles every uncached native stage in <paramref name="nativeStages"/> and legacy program in <paramref name="legacyPrograms"/> in parallel
-    /// across worker threads into the memory and disk caches, reporting <c>(done, total)</c> after each compiled item.
+    /// across worker threads into the memory and disk caches, reporting <c>(done, total)</c> after each compiled item. When
+    /// <paramref name="ignoreErrors"/> is true, individual compile failures are logged and skipped instead of aborting the batch.
     /// </summary>
     internal void PrecompileBatch(IReadOnlyList<(string Glsl, string Stage)> nativeStages,
-        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacyPrograms, Action<int, int>? progress = null, ShaderCompileOptions? options = null)
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacyPrograms, Action<int, int>? progress = null, ShaderCompileOptions? options = null,
+        bool ignoreErrors = false)
     {
         if (nativeStages.Count == 0 && legacyPrograms.Count == 0) return;
 
@@ -261,27 +263,39 @@ public sealed partial class GlslProgramCompiler
 
         progress?.Invoke(0, total);
         int done = 0;
+
+        void CompileOne(int i)
+        {
+            try
+            {
+                if (i < coldNative.Count)
+                {
+                    var item = coldNative[i];
+                    CompileNativeStage(item.Glsl, item.Kind, item.Stage, options);
+                }
+                else
+                {
+                    var pair = coldLegacy[i - coldNative.Count];
+                    Compile(pair.VertexGlsl, pair.FragmentGlsl, options);
+                }
+            }
+            catch (Exception e) when (ignoreErrors)
+            {
+                string kind = i < coldNative.Count ? coldNative[i].Stage : "legacy";
+                Console.WriteLine($"shaders   precompile skipped {kind} stage: {e.Message}");
+            }
+        }
+
         if (total == 1)
         {
-            if (coldNative.Count == 1) CompileNativeStage(coldNative[0].Glsl, coldNative[0].Kind, coldNative[0].Stage, options);
-            else Compile(coldLegacy[0].VertexGlsl, coldLegacy[0].FragmentGlsl, options);
+            CompileOne(0);
             progress?.Invoke(1, 1);
             return;
         }
 
         Parallel.For(0, total, i =>
         {
-            if (i < coldNative.Count)
-            {
-                var item = coldNative[i];
-                CompileNativeStage(item.Glsl, item.Kind, item.Stage, options);
-            }
-            else
-            {
-                var pair = coldLegacy[i - coldNative.Count];
-                Compile(pair.VertexGlsl, pair.FragmentGlsl, options);
-            }
-
+            CompileOne(i);
             progress?.Invoke(Interlocked.Increment(ref done), total);
         });
     }

@@ -1,5 +1,6 @@
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Foliage;
+using Meitou.Game.Rendering.Gi;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
 using Meitou.Game.Rendering.Metal;
@@ -13,8 +14,8 @@ namespace Meitou.Tests.Metal;
 
 /// <summary>
 /// Regression tests for Metal shader disk-cache key isolation, <see cref="LoadCaches.Disabled"/> handling, parallel
-/// <see cref="MetalShaders.PrecompileBatch"/> + <see cref="MetalShaders.DrainPrewarmedStages"/>, and thread-safe
-/// <see cref="MetalPipelines.Prepare"/>.
+/// <see cref="MetalShaders.PrecompileBatch"/> + <see cref="MetalShaders.DrainPrewarmedStages"/> error tolerance, M3+ discrete-compute GI shader
+/// translation, and thread-safe <see cref="MetalPipelines.Prepare"/>.
 /// </summary>
 public class MetalPipelineWarmupTests
 {
@@ -42,6 +43,57 @@ public class MetalPipelineWarmupTests
         Assert.NotEqual(vulkanKey, metalKey);
         Assert.NotEqual(metalKey, conventionalKey);
         Assert.NotEqual(metalKey, baseZeroKey);
+    }
+
+    /// <summary>
+    /// Verifies that the M3+ Metal GI/RT discrete-compute kernels precompiled for Ultra/Extreme translate cleanly with
+    /// <c>discreteSet = 0, bindless = true</c> (matching <c>MetalShaders.ComputeDiscrete</c>).
+    /// </summary>
+    [Fact]
+    public void MetalDiscreteGiComputeKernelsTranslateCleanly()
+    {
+        var compiler = new GlslProgramCompiler(new ShaderCompileOptions { UseDiskCache = false, HalfPrecision = true, DepthReversed = true });
+        int cap = GiCache.CapacityFor(8UL << 30, pressure: false);
+        string[] kernels =
+        [
+            GiShaders.ProbeInvalidate,
+            GiShaders.ProbeOffsetPublish,
+            GiShaders.ProbeTrace(GiProbes.MaxRays, relocate: true, clouds: true),
+            GiShaders.ProbeBlend(GiProbes.MaxRays),
+            GiShaders.ProbeRelocate(GiProbes.MaxRays),
+            GiResolveShaders.Denoise,
+            GiCacheShaders.ForCapacity(GiCacheShaders.Evict, cap),
+            GiCacheShaders.ForCapacity(GiCacheShaders.Touch, cap),
+            GiCacheShaders.ForCapacity(GiCacheShaders.Arguments, cap),
+            GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate: true, clouds: true, subgroup32: false, sunMap: true), cap),
+            GiCacheShaders.ForCapacity(GiCacheShaders.Smooth, cap),
+            GiCacheShaders.ForCapacity(GiCacheShaders.Gather, cap),
+            TracedSunShaders.Reset,
+            TracedSunShaders.Arguments,
+            TracedSunShaders.Quarter,
+            TracedSunShaders.FillClassify,
+            TracedSunShaders.Fill,
+            TracedSunShaders.FillGrass,
+            PenumbraFilter.PlanesSource,
+            PenumbraFilter.Source,
+            TracedSunVolume.Source,
+            TracedGrass.Expand,
+            LampShadowShaders.Trace(LampShadowShaders.MaxLamps),
+            CharacterLightShaders.SurfelList,
+            CharacterLightShaders.SurfelWeights,
+            CharacterLightShaders.Gather,
+            CharacterLightShaders.Expand,
+            CharacterLightShaders.Pixels,
+            GiShaders.Reflect,
+            TracedCharacters.Skin.Replace("uniform Count {", "uniform Push {", StringComparison.Ordinal),
+        ];
+
+        foreach (string glsl in kernels)
+        {
+            var translated = MetalShaderLayout.TranslateCompute(compiler, glsl, discreteSet: 0u, bindless: true);
+            Assert.False(string.IsNullOrEmpty(translated.Msl));
+            Assert.True(translated.PlainBindings);
+        }
     }
 
 #if MEITOU_METAL
@@ -75,8 +127,8 @@ public class MetalPipelineWarmupTests
 
     /// <summary>
     /// Runs <see cref="MetalShaders.PrecompileBatch"/>, <see cref="MetalShaders.DrainPrewarmedStages"/>, and parallel
-    /// <see cref="MetalPipelines.Prepare"/> on a headless <see cref="MetalContext"/>, verifying zero late pipelines on subsequent lookup and clean
-    /// disposal with no double-dispose.
+    /// <see cref="MetalPipelines.Prepare"/> on a headless <see cref="MetalContext"/>, verifying zero late pipelines on subsequent lookup,
+    /// graceful handling of a broken shader in the batch, and clean disposal with no double-dispose.
     /// </summary>
     [Fact, Slow]
     public void PrecompileBatchDrainAndParallelPipelinePrepareRunCleanlyOnHeadlessMetal()
@@ -92,12 +144,13 @@ public class MetalPipelineWarmupTests
             var queue = device.NewCommandQueue();
             using var ctx = new MetalContext(device, queue, MTLPixelFormat.BGRA8Unorm);
 
+            const string brokenCompute = "#version 450\nvoid main() { this_does_not_compile(); }";
             int maxDone = 0, lastTotal = 0;
             object progressGate = new();
             ctx.Shaders.PrecompileBatch(
                 native: [],
                 tessellated: [],
-                compute: [FoliageShaders.ScanCompute],
+                compute: [FoliageShaders.ScanCompute, brokenCompute],
                 legacy: [(PostProcessShaders.Vertex, PostProcessShaders.SsaoApply)],
                 progress: (done, total) =>
                 {
@@ -111,11 +164,11 @@ public class MetalPipelineWarmupTests
             Assert.True(lastTotal > 0);
             Assert.Equal(lastTotal, maxDone);
 
+            // Broken shader must be caught and logged without aborting precompile or preventing valid shaders from warming.
             ctx.Shaders.DrainPrewarmedStages();
 
             var computeProgram = ctx.Shaders.Compute(FoliageShaders.ScanCompute, "precompile test scan");
             var legacyProgram = ctx.Shaders.Legacy(PostProcessShaders.Vertex, PostProcessShaders.SsaoApply, "precompile test apply");
-            Assert.Contains(ctx.Shaders.CreatedComputePrograms(), p => p.Index == computeProgram.Index);
 
             var formats = new AttachmentFormats(InternalFormat.Rgba16F, InternalFormat.None);
             var graphicsDesc = DrawState.For(formats, false).Pipeline(legacyProgram, new VertexLayout([]), PrimitiveType.Triangles, formats,

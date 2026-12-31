@@ -707,13 +707,17 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
+    /// The skinning kernel source with its push block named as the Metal backend binds push constants.
+    /// </summary>
+    internal static string SkinSource() => TracedCharacters.Skin.Replace("uniform Count {", "uniform Push {", StringComparison.Ordinal);
+
+    /// <summary>
     /// The skinning kernel, its push block named as the backend binds push constants.
     /// </summary>
     (MetalProgram, GpuComputePipeline) MakeSkin()
     {
         var shaders = (MetalShaders)ctx.Shaders;
-        string glsl = TracedCharacters.Skin.Replace("uniform Count {", "uniform Push {", StringComparison.Ordinal);
-        var program = shaders.ComputeDiscrete(glsl, "metal traced characters");
+        var program = shaders.ComputeDiscrete(SkinSource(), "metal traced characters");
         return (shaders.Backend(program), ctx.Pipelines.Get(new ComputePipelineDesc(program, "metal traced characters")));
     }
 

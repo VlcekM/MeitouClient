@@ -309,20 +309,6 @@ public sealed class MetalShaders : IGpuShaders
         lock (_programsGate) return _programs[program.Index];
     }
 
-    /// <summary>
-    /// Every compute program handle created so far (used by loading-screen pipeline pre-warm).
-    /// </summary>
-    internal GpuProgram[] CreatedComputePrograms()
-    {
-        lock (_programsGate)
-        {
-            var result = new List<GpuProgram>();
-            for (int i = 0; i < _programs.Count; i++)
-                if (_programs[i].IsCompute) result.Add(new GpuProgram(i, _programs[i].Info));
-            return [.. result];
-        }
-    }
-
     /// <inheritdoc/>
     public GpuProgram Legacy(string vertexGlsl, string fragmentGlsl, string name)
     {
@@ -606,9 +592,23 @@ public sealed class MetalShaders : IGpuShaders
         IReadOnlyList<string> compute,
         IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacy,
         Action<int, int>? progress = null,
+        bool bindless = true) =>
+        PrecompileMetalBatch(native, compute, [], legacy, progress, bindless);
+
+    /// <summary>
+    /// Precompiles native, standard compute, discrete-set GI compute (<see cref="ComputeDiscrete"/>) and legacy shaders in parallel into the
+    /// SPIR-V, MSL and <see cref="MetalStage"/> caches. Individual compile or translation failures are logged and skipped so warmup never aborts
+    /// startup.
+    /// </summary>
+    internal void PrecompileMetalBatch(
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> native,
+        IReadOnlyList<string> compute,
+        IReadOnlyList<string> discreteCompute,
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacy,
+        Action<int, int>? progress = null,
         bool bindless = true)
     {
-        var spirvStages = new List<(string Glsl, string Stage)>(native.Count * 2 + compute.Count);
+        var spirvStages = new List<(string Glsl, string Stage)>(native.Count * 2 + compute.Count + discreteCompute.Count);
         var uniqueNative = new HashSet<(string Glsl, bool Fragment)>();
         var nativeWork = new List<(string Glsl, bool Fragment)>(native.Count * 2);
         for (int i = 0; i < native.Count; i++)
@@ -626,16 +626,23 @@ public sealed class MetalShaders : IGpuShaders
             if (uniqueNative.Add((fs, true)) && !_nativeArtifacts.ContainsKey((fs, true, bindless))) nativeWork.Add((fs, true));
         }
 
-        var computeWork = new List<(string Glsl, uint? DiscreteSet, bool Bindless)>(compute.Count);
+        var computeWork = new List<(string Glsl, uint? DiscreteSet, bool Bindless)>(compute.Count + discreteCompute.Count);
         var uniqueCompute = new HashSet<(string, uint?, bool)>();
         for (int i = 0; i < compute.Count; i++)
         {
             string glsl = compute[i];
             bool isBindless = glsl.Contains($"layout(set = {Frame.NativeShaders.BindlessSet},", StringComparison.Ordinal);
-            uint? discrete = glsl.Contains("accelerationStructureEXT", StringComparison.Ordinal) ? 0u : null;
             spirvStages.Add((isBindless ? MetalShaderLayout.RewriteBindless(glsl) : glsl, "compute"));
-            if (uniqueCompute.Add((glsl, discrete, isBindless)) && !_computeArtifacts.ContainsKey((glsl, discrete, isBindless)))
-                computeWork.Add((glsl, discrete, isBindless));
+            if (uniqueCompute.Add((glsl, null, isBindless)) && !_computeArtifacts.ContainsKey((glsl, null, isBindless)))
+                computeWork.Add((glsl, null, isBindless));
+        }
+
+        for (int i = 0; i < discreteCompute.Count; i++)
+        {
+            string glsl = discreteCompute[i];
+            spirvStages.Add((MetalShaderLayout.RewriteBindless(glsl), "compute"));
+            if (uniqueCompute.Add((glsl, 0u, true)) && !_computeArtifacts.ContainsKey((glsl, 0u, true)))
+                computeWork.Add((glsl, 0u, true));
         }
 
         var legacyWork = new List<(string VertexGlsl, string FragmentGlsl)>(legacy.Count);
@@ -651,7 +658,7 @@ public sealed class MetalShaders : IGpuShaders
         {
             spirvTotal = total;
             progress?.Invoke(done, total + mslTotal);
-        });
+        }, ignoreErrors: true);
 
         if (mslTotal == 0) return;
 
@@ -660,25 +667,32 @@ public sealed class MetalShaders : IGpuShaders
         var opts = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) };
         Parallel.For(0, mslTotal, opts, i =>
         {
-            if (i < nativeWork.Count)
+            try
             {
-                var (glsl, isFrag) = nativeWork[i];
-                var art = GetOrBuildNativeArtifact(glsl, isFrag, bindless);
-                PrewarmStage(art.Spirv, art.Msl, isFrag ? "fragment_main" : "vertex_main", "prewarm", art.Key);
+                if (i < nativeWork.Count)
+                {
+                    var (glsl, isFrag) = nativeWork[i];
+                    var art = GetOrBuildNativeArtifact(glsl, isFrag, bindless);
+                    PrewarmStage(art.Spirv, art.Msl, isFrag ? "fragment_main" : "vertex_main", "prewarm", art.Key);
+                }
+                else if (i < nativeWork.Count + computeWork.Count)
+                {
+                    var (glsl, discrete, isBindless) = computeWork[i - nativeWork.Count];
+                    var t = GetOrBuildComputeArtifact(glsl, discrete, isBindless);
+                    string key = StageKey(t.Code, "compute_main", Frame.NativeShaders.BindlessSet, discrete);
+                    PrewarmStage(t.Code, t.Msl, "compute_main", "prewarm", key);
+                }
+                else
+                {
+                    var (vs, fs) = legacyWork[i - nativeWork.Count - computeWork.Count];
+                    var art = GetOrBuildLegacyArtifact(vs, fs);
+                    PrewarmStage(art.VertexSpirv, art.VertexMsl, "vertex_main", "prewarm", art.VertexKey);
+                    PrewarmStage(art.FragmentSpirv, art.FragmentMsl, "fragment_main", "prewarm", art.FragmentKey);
+                }
             }
-            else if (i < nativeWork.Count + computeWork.Count)
+            catch (Exception e)
             {
-                var (glsl, discrete, isBindless) = computeWork[i - nativeWork.Count];
-                var t = GetOrBuildComputeArtifact(glsl, discrete, isBindless);
-                string key = StageKey(t.Code, "compute_main", Frame.NativeShaders.BindlessSet, discrete);
-                PrewarmStage(t.Code, t.Msl, "compute_main", "prewarm", key);
-            }
-            else
-            {
-                var (vs, fs) = legacyWork[i - nativeWork.Count - computeWork.Count];
-                var art = GetOrBuildLegacyArtifact(vs, fs);
-                PrewarmStage(art.VertexSpirv, art.VertexMsl, "vertex_main", "prewarm", art.VertexKey);
-                PrewarmStage(art.FragmentSpirv, art.FragmentMsl, "fragment_main", "prewarm", art.FragmentKey);
+                Console.WriteLine($"metal     precompile skipped shader: {e.Message}");
             }
 
             progress?.Invoke(spirvTotal + Interlocked.Increment(ref mslDone), totalWork);
@@ -687,18 +701,24 @@ public sealed class MetalShaders : IGpuShaders
 
     /// <summary>
     /// Finishes compiling all currently prewarmed <see cref="MetalStage"/> libraries in parallel so Frame 0 never blocks on library compilation.
+    /// Any library that failed to compile is logged, evicted from the prewarmed cache and disposed.
     /// </summary>
     internal void DrainPrewarmedStages(Action<int, int>? progress = null)
     {
-        var stages = _prewarmedStages.Values.ToArray();
-        if (stages.Length == 0) return;
+        var entries = _prewarmedStages.ToArray();
+        if (entries.Length == 0) return;
 
         int done = 0;
         var opts = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 6) };
-        Parallel.ForEach(stages, opts, stage =>
+        Parallel.ForEach(entries, opts, entry =>
         {
-            stage.Wait();
-            progress?.Invoke(Interlocked.Increment(ref done), stages.Length);
+            if (entry.Value.Wait() is { } error)
+            {
+                Console.WriteLine($"metal     precompile skipped library: {error.Message}");
+                if (_prewarmedStages.TryRemove(entry.Key, out var failed)) failed.Dispose();
+            }
+
+            progress?.Invoke(Interlocked.Increment(ref done), entries.Length);
         });
     }
 

@@ -4,6 +4,7 @@ using Meitou.Game.Rendering.Gi;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Impostors;
 #if MEITOU_METAL
+using Meitou.Game.Rendering.Metal;
 using Meitou.Game.Rendering.Metal.Gi;
 #endif
 using Meitou.Game.Rendering.Objects;
@@ -38,25 +39,39 @@ static class WorldShaderPrecompile
         {
             CollectGiAndLighting(ctx, world, compute, legacy);
             CollectPost(world, compute, legacy);
+            gpu.Shaders.PrecompileBatch(native, tess, compute, legacy, progress);
+            return;
         }
-        else
+
+#if MEITOU_METAL
+        if (gpu is MetalContext metalCtx)
         {
-            CollectMetalPostAndGi(world, compute, legacy);
+            var discreteCompute = new List<string>();
+            CollectMetalPostAndGi(metalCtx, world, compute, discreteCompute, legacy);
+            metalCtx.Shaders.PrecompileMetalBatch(native, compute, discreteCompute, legacy, progress);
+            return;
         }
+#endif
 
         gpu.Shaders.PrecompileBatch(native, tess, compute, legacy, progress);
     }
 
     /// <summary>
-    /// Seeds <see cref="LeanLighting"/> from <paramref name="world"/>'s initial settings so precompilation warms the active specialization before
-    /// the first world frame runs.
+    /// Seeds <see cref="LeanLighting"/> from <paramref name="world"/>'s initial settings (matching <c>WorldFrame.PrepareGiResolve</c> and
+    /// <c>WorldFrame.PrepareTracedSun</c>) so precompilation warms the active specialization before the first world frame runs.
     /// </summary>
     static void PrimeLighting(WorldGpu world)
     {
-        bool probesOn = world.Probes is { Enabled: true, Shade: true } || world.ProbeGi is { Enabled: true, Shade: true };
-        bool traced = world.PostChain is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true }
-                      && (world.Gi is not null || world.ProbeGi is not null);
-        bool probesIdle = !probesOn && !traced;
+        var post = world.PostChain;
+        bool hasRayScene = world.Gi is not null || world.ProbeGi is not null;
+        bool probesShade = world.GiActive && (world.Probes is { Enabled: true, Shade: true } || world.ProbeGi is { Enabled: true, Shade: true });
+        bool tracedSunWanted = post is { Options.TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true };
+        bool tracedWithoutProbes = world.GiActive && hasRayScene && post is not null && (tracedSunWanted || post.Options.LampShadows);
+        bool giResolve = world.GiResolve > 0 && (probesShade || tracedWithoutProbes);
+        bool traced = giResolve && tracedSunWanted && hasRayScene;
+        bool probesLight = world.GiActive && (world.Probes is { Enabled: true } || world.ProbeGi is { Enabled: true });
+        bool probesIdle = !giResolve && !probesLight && !tracedWithoutProbes;
+
         LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
         LeanLighting.Active = LeanLighting.Enabled && probesIdle && world.Shadow is not { Enabled: true };
         LeanLighting.ShadowMeitou = LeanLighting.Enabled && world.Shadow is { Enabled: true } s ? s.Meitou : null;
@@ -372,52 +387,144 @@ static class WorldShaderPrecompile
         legacy.Add((vs, PostProcessShaders.Composite));
     }
 
+#if MEITOU_METAL
     /// <summary>
-    /// Appends the active Metal post-processing (GTAO, light shafts scan, SSR) and Metal probe GI shaders.
+    /// Appends the active Metal post-processing (GTAO, light shafts scan, SSR) and, on M3+ hardware ray-tracing GPUs (<c>world.ProbeGi</c>),
+    /// the exact active probe GI, radiance cache, traced sun, lamp shadows and character occlusion variants.
     /// </summary>
-    static void CollectMetalPostAndGi(WorldGpu world, List<string> compute, List<(string, string)> legacy)
+    static void CollectMetalPostAndGi(MetalContext ctx, WorldGpu world, List<string> compute, List<string> discreteCompute,
+        List<(string, string)> legacy)
     {
-        string flippedVs = PostProcessShaders.Vertex.Replace("vUv = p * 0.5 + 0.5;", "vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);");
+        var o = world.PostChain?.Options;
+        bool probesShade = world.GiActive && world.ProbeGi is { Enabled: true, Shade: true };
+        bool tracedSunWanted = world.GiActive && world.ProbeGi is not null && o is { TracedSun: true } && world.Shadow is { Enabled: true, Meitou: true };
+        bool lampShadowsWanted = world.GiActive && world.ProbeGi is not null && o is { LampShadows: true };
+        bool giResolve = world.GiResolve > 0 && (probesShade || tracedSunWanted || lampShadowsWanted);
+        bool probesResolve = giResolve && probesShade;
+        bool traced = giResolve && tracedSunWanted;
+        bool lampShadows = giResolve && lampShadowsWanted && world.Lamps is not null;
+        bool reflections = o is { Ssr: true } && (giResolve || !probesShade);
 
-        if (world.PostChain is { Options: { } o })
-        {
-            if (o.Ssao && o.Gtao)
-            {
-                bool surface = world.PostChain.GiResolve > 0;
-                legacy.Add((flippedVs, GtaoShaders.Pack(surface)));
-                legacy.Add((flippedVs, GtaoShaders.DepthLevel));
-                legacy.Add((flippedVs, GtaoShaders.Gather(surface)));
-                legacy.Add((flippedVs, GtaoShaders.Blur));
-                legacy.Add((flippedVs, GtaoShaders.Apply));
-            }
-            if (o.LightShafts) compute.Add(LightShaftShaders.Scan);
-#if MEITOU_METAL
-            if (o.Ssr || world.PostChain.SsrSurfaces)
-            {
-                string vs = PostProcessShaders.Vertex;
-                legacy.Add((vs, MetalGiResolve.Flip(MetalReflections.TopDown(SsrShaders.March))));
-                legacy.Add((vs, MetalGiResolve.Flip(SsrShaders.Shade)));
-                legacy.Add((vs, MetalGiResolve.Flip(SsrShaders.Apply)));
-            }
-#endif
-        }
+        CollectMetalPost(o, giResolve, traced, reflections, compute, legacy);
+        if (world.ProbeGi is not { } probeGi || !world.GiActive || o is null) return;
 
-#if MEITOU_METAL
-        if (world.ProbeGi is { Enabled: true } probeGi)
-        {
-            string vs = PostProcessShaders.Vertex;
-            bool relocate = probeGi.Relocate;
-            compute.Add(GiShaders.ProbeInvalidate);
-            compute.Add(GiShaders.ProbeOffsetPublish);
-            compute.Add(GiShaders.ProbeTrace(GiProbes.DefaultRays, relocate, clouds: false));
-            compute.Add(GiShaders.ProbeBlend(GiProbes.DefaultRays));
-            if (relocate) compute.Add(GiShaders.ProbeRelocate(GiProbes.DefaultRays));
-            if (probeGi.Resolve)
-            {
-                legacy.Add((vs, MetalGiResolve.Flip(GiResolveShaders.ResolveFor(relocate, cache: false))));
-                legacy.Add((vs, MetalGiResolve.Flip(GiResolveShaders.Apply)));
-            }
-        }
-#endif
+        CollectMetalProbesAndCache(ctx, world, probeGi, o, probesResolve, traced, discreteCompute, legacy);
+        CollectMetalTracedEffects(o, probesResolve, traced, lampShadows, reflections, discreteCompute, legacy);
     }
+
+    /// <summary>
+    /// Appends active Metal GTAO, light-shaft scan and SSR shaders matching <paramref name="o"/> and the frame's GI resolve/traced-sun mode.
+    /// </summary>
+    static void CollectMetalPost(PostOptions? o, bool giResolve, bool traced, bool reflections, List<string> compute,
+        List<(string, string)> legacy)
+    {
+        if (o is null) return;
+
+        string vs = PostProcessShaders.Vertex;
+        string flippedVs = vs.Replace("vUv = p * 0.5 + 0.5;", "vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);");
+        if (o.Ssao && o.Gtao)
+        {
+            legacy.Add((flippedVs, GtaoShaders.Pack(giResolve)));
+            legacy.Add((flippedVs, GtaoShaders.DepthLevel));
+            legacy.Add((flippedVs, GtaoShaders.Gather(giResolve)));
+            legacy.Add((flippedVs, GtaoShaders.Blur));
+            legacy.Add((flippedVs, GtaoShaders.Apply));
+            if (traced) legacy.Add((vs, MetalGiResolve.FlipIfNeeded(GtaoShaders.ApplyTracedSun)));
+        }
+
+        if (o.LightShafts) compute.Add(LightShaftShaders.Scan);
+
+        if (reflections)
+        {
+            legacy.Add((vs, MetalGiResolve.Flip(MetalReflections.TopDown(SsrShaders.March))));
+            legacy.Add((vs, MetalGiResolve.Flip(SsrShaders.Shade)));
+            legacy.Add((vs, MetalGiResolve.Flip(SsrShaders.Apply)));
+        }
+    }
+
+    /// <summary>
+    /// Appends active M3+ Metal probe GI, resolve, radiance cache and denoise shaders.
+    /// </summary>
+    static void CollectMetalProbesAndCache(MetalContext ctx, WorldGpu world, IProbeGi probeGi, PostOptions o, bool probesResolve, bool traced,
+        List<string> discreteCompute, List<(string, string)> legacy)
+    {
+        string vs = PostProcessShaders.Vertex;
+        int rays = o.GiMoreRays ? GiProbes.MaxRays : GiProbes.DefaultRays;
+        bool relocate = probesResolve && o.GiRelocating;
+        bool clouds = o.GiCloudShadowing;
+        bool cacheOn = probesResolve && o.GiCaching;
+
+        if (probeGi.Enabled)
+        {
+            discreteCompute.Add(GiShaders.ProbeInvalidate);
+            if (relocate) discreteCompute.Add(GiShaders.ProbeOffsetPublish);
+            discreteCompute.Add(GiShaders.ProbeTrace(rays, relocate, clouds));
+            discreteCompute.Add(GiShaders.ProbeBlend(rays));
+            if (relocate) discreteCompute.Add(GiShaders.ProbeRelocate(rays));
+        }
+
+        if (!probesResolve) return;
+
+        legacy.Add((vs, MetalGiResolve.Flip(GiResolveShaders.ResolveFor(relocate, cacheOn))));
+        legacy.Add((vs, MetalGiResolve.Flip(GiResolveShaders.Apply)));
+
+        if (!cacheOn) return;
+
+        int cap = GiCache.CapacityFor(ctx.VideoMemoryBudget, world.Guard?.Pressure == true);
+        discreteCompute.Add(MetalGiCache.PrepareSource(GiCacheShaders.Evict, cap));
+        discreteCompute.Add(MetalGiCache.PrepareSource(GiCacheShaders.Touch, cap));
+        discreteCompute.Add(MetalGiCache.PrepareSource(GiCacheShaders.Arguments, cap));
+        discreteCompute.Add(MetalGiCache.PrepareSource(GiCacheShaders.Trace(relocate, clouds, subgroup32: false, sunMap: false), cap));
+        if (traced) discreteCompute.Add(MetalGiCache.PrepareSource(GiCacheShaders.Trace(relocate, clouds, subgroup32: false, sunMap: true), cap));
+        discreteCompute.Add(MetalGiCache.PrepareSource(GiCacheShaders.Smooth, cap));
+        discreteCompute.Add(MetalGiCache.PrepareSource(GiCacheShaders.Gather, cap));
+        discreteCompute.Add(GiResolveShaders.Denoise);
+    }
+
+    /// <summary>
+    /// Appends active M3+ Metal traced sun, lamp shadows, character occlusion, screen reflections and traced geometry shaders.
+    /// </summary>
+    static void CollectMetalTracedEffects(PostOptions o, bool probesResolve, bool traced, bool lampShadows, bool reflections,
+        List<string> discreteCompute, List<(string, string)> legacy)
+    {
+        string vs = PostProcessShaders.Vertex;
+        if (reflections && probesResolve) discreteCompute.Add(GiShaders.Reflect);
+
+        if (traced)
+        {
+            discreteCompute.Add(TracedSunShaders.Reset);
+            discreteCompute.Add(TracedSunShaders.Arguments);
+            discreteCompute.Add(TracedSunShaders.Quarter);
+            discreteCompute.Add(TracedSunShaders.FillClassify);
+            discreteCompute.Add(TracedSunShaders.Fill);
+            discreteCompute.Add(TracedSunShaders.FillGrass);
+            discreteCompute.Add(PenumbraFilter.PlanesSource);
+            discreteCompute.Add(PenumbraFilter.Source);
+            discreteCompute.Add(TracedSunVolume.Source);
+            legacy.Add((vs, MetalGiResolve.FlipIfNeeded(TracedSunShaders.Add)));
+            if (o.TracedGrass) discreteCompute.Add(TracedGrass.Expand);
+        }
+
+        if (lampShadows)
+        {
+            discreteCompute.Add(MetalGiResolve.Flip(LampShadowShaders.Trace(LampShadowShaders.MaxLamps)));
+            legacy.Add((vs, MetalGiResolve.FlipIfNeeded(LampShadowShaders.Apply)));
+            legacy.Add((vs, MetalGiResolve.FlipIfNeeded(LampShadowShaders.Floor)));
+        }
+
+        bool characterOcclusion = probesResolve && o.CharacterOcclusion;
+        if (characterOcclusion)
+        {
+            discreteCompute.Add(CharacterLightShaders.SurfelList);
+            discreteCompute.Add(CharacterLightShaders.SurfelWeights);
+            discreteCompute.Add(CharacterLightShaders.Gather);
+            discreteCompute.Add(CharacterLightShaders.Expand);
+            discreteCompute.Add(CharacterLightShaders.Pixels);
+            legacy.Add((vs, MetalGiResolve.FlipIfNeeded(CharacterOcclusionPass.Apply)));
+            legacy.Add((vs, MetalGiResolve.FlipIfNeeded(LampShadowShaders.Floor)));
+        }
+
+        if (traced || lampShadows || characterOcclusion) discreteCompute.Add(MetalTracedCharacters.SkinSource());
+    }
+#endif
 }
