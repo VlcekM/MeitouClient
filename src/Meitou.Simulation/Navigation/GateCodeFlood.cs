@@ -522,7 +522,8 @@ internal sealed class GateCodeFlood : IDisposable
     }
 
     /// <summary>
-    /// Enqueues an unseen neighbour across a usable portal. Only an open boundary aborts the flood.
+    /// Enqueues an unseen neighbour across a usable portal. Reaching an open navmesh boundary or expanding past <see cref="FloodRadius"/> (an
+    /// unbounded open-world region on a large loaded cluster) aborts the flood so open ground is not painted with a non-zero interior code.
     /// </summary>
     bool Visit(Vector2 seed, NavRef from, ZoneNavMesh mesh, int edge, NavRef to)
     {
@@ -531,8 +532,8 @@ internal sealed class GateCodeFlood : IDisposable
         var poly = mesh.Polygons[from.Polygon];
         var a = mesh.Vertices[poly[edge]];
         var b = mesh.Vertices[poly[(edge + 1) % poly.Length]];
-        if (DistanceToEdge(seed, a, b) > FloodRadius || !_query.Fits(from, edge, to, _agent.Radius)) return true;
-        if (AtOpenEdge(to)) return false;
+        if (!_query.Fits(from, edge, to, _agent.Radius)) return true;
+        if (DistanceToEdge(seed, a, b) > FloodRadius || AtOpenEdge(to)) return false;
 
         _seen.Add(to.Key);
         _reached.Add(to);

@@ -1485,22 +1485,33 @@ public sealed partial class AiSystem
     /// <summary>
     /// The point 215 walks to while it aims at a town (<see cref="Blackboard.WarPoint"/>): the copied target's own point while it stands, else
     /// (the hand no longer resolves) the campaign's current target's (<c>FUN_1409b65d0</c> on the campaign's target hand, the lead's fallback).
+    /// With <see cref="World.RaidGateFix"/>, keeps the gate already picked while it remains outside walls and near the target, otherwise chooses
+    /// the qualifying perimeter gate on the squad's approach side.
     /// </summary>
     void AimWar(World world, Squad squad, Blackboard board)
     {
         var current = PlatoonOf(world, squad)?.Campaign?.Target ?? CampaignTown.None;
-        board.WarPoint = WarTownPoint(world, board.ContractTown) ?? WarTownPoint(world, current);
+        var from = Flat(LeaderPosition(world, squad) ?? squad.Position);
+        board.WarPoint = WarTownPoint(world, board.ContractTown, board.WarPoint, from)
+            ?? WarTownPoint(world, current, board.WarPoint, from);
     }
 
     /// <summary>
-    /// A town's own point (Town vfunc 0x38, <see cref="TownExit"/>: outward through its first gate or linking building with an interior); a nest's
-    /// centre; null for a town that is not there.
+    /// A town's own point (Town vfunc 0x38, <see cref="TownExit"/>: outward through its qualifying outer gate or linking building with an
+    /// interior); a nest's centre; null for a town that is not there.
     /// </summary>
-    Vector2? WarTownPoint(World world, CampaignTown town)
+    Vector2? WarTownPoint(World world, CampaignTown town, Vector2? previous, Vector2 from)
     {
         if (town.IsNone || TownPlace(data, world, town) is not { } place) return null;
+        if (town.Nest > 0) return place.Centre;
+        if (!world.RaidGateFix) return TownExit.Of(world, data, _locks?.Regions, town, _warGates);
 
-        return town.Nest > 0 ? place.Centre : TownExit.Of(world, data, _locks?.Regions, town, _warGates);
+        float sticky = place.Radius + 1000;
+        var near = previous is { } prev && Vector2.DistanceSquared(prev, place.Centre) <= sticky * sticky
+            && !TownExit.InsideWalls(world, _locks?.Regions, prev)
+            ? prev
+            : from;
+        return TownExit.Of(world, data, _locks?.Regions, town, _warGates, near);
     }
 
     /// <summary>

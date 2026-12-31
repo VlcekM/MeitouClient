@@ -1727,8 +1727,8 @@ the rules above from the door's first collision box (`ZoneGeometryGatherer.AddGa
 triangles and the terrain) and the zone mesh keeps them (`ZoneNavMesh.GateSides`, cached). Faces are kept polygons, door faces `NavArea.Door`
 polygons, interior sections the interior polygons. Differences: the face at a point is the lowest polygon above it, which meets a polygon up to 5 under the point (Meitou's surfaces follow the
 ground within a few units either way); the connection test is `NavQuery`'s A* (100 000 iterations) for a `NavAgent` of the footprint radius with door polygons
-closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`, with the [measured portals](#measured-portals)); the flood applies the 100 000-step cap but not
-the byte caps; an unjoined border edge is open only toward a zone with no mesh loaded (Meitou's stitching leaves short gaps across loaded borders: Stack's
+closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`, with the [measured portals](#measured-portals)); the flood applies the 100 000-step cap and fails past `FloodRadius` (9000) from its seed (so an open-world flood inside a large multi-zone server cluster does not paint open ground non-zero) but not
+the byte caps; when `UpdateCodes` finds multiple disconnected second-side regions (`next > n + 2`), `GateCodePass` floods every second-side group and clears failed or unmeshable provisional second-side codes back to 0 instead of assuming the first group is the open world; an unjoined border edge is open only toward a zone with no mesh loaded (Meitou's stitching leaves short gaps across loaded borders: Stack's
 yard on the 19.29 / 20.29 border); gates are listed by zone (X, then Z), then as gathered. `IGateRegions.CodeAt` reads an object's code at a
 position: `getGateCode`, except that every interior polygon takes its building's own code, as a character inside a building does (**Verified**,
 Character slot 35 `FUN_140792200`: the location building's slot 0x118, a gateway's by the side; else the position's code). A building's own code

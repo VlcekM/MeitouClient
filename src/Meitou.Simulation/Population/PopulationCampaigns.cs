@@ -367,11 +367,19 @@ public sealed partial class PopulationSystem : IStateHashed
     /// The campaign data, read on first use.
     /// </summary>
     CampaignDatabase? _campaignDb;
+    /// <summary>
+    /// Functionality cache for serial <see cref="TownExit"/> lookups (derived from data, not hashed).
+    /// </summary>
+    readonly Dictionary<string, Meitou.Data.GameRecord?> _campaignGates = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Hours between rolls (<b>Verified</b>: +6 in the loader and the update).
     /// </summary>
     public const double RollEveryHours = 6;
+    /// <summary>
+    /// Reach around a player outpost's outer gate that counts as arrived in phase 0 (matches <see cref="AiSystem"/>'s 250 gate reach).
+    /// </summary>
+    const float GateArrivalReach = 250;
     /// <summary>
     /// Spawn radius of a campaign squad round its town's centre or its leader (engine stand-in: the original's 700, <c>FUN_1409c4150</c>,
     /// <b>Verified</b>, is the distance outward through the drafting town's first gate, and a squad drafted once there is a leader is made at the
@@ -1631,12 +1639,14 @@ public sealed partial class PopulationSystem : IStateHashed
         var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, IWorldStates.SeenBy(States, against));
         if (plan.TotalMembers == 0) return null;
 
+        var regions = world.SystemOf<Locks.LockSystem>()?.Regions;
         var at = around;
         for (int k = 0; k < 8; k++)
         {
             ulong placeKey = Rng.Hash(world.Seed, key, RngPurpose.Campaign, SeedSalts.CampaignPlace + (ulong)k);
             var spot = Rng.PointInDisc(placeKey, around, CampaignSpawnRadius);
-            if (world.Walkability.IsWalkable(spot.X, spot.Y))
+            if (world.Walkability.IsWalkable(spot.X, spot.Y) && !TownExit.InsideWalls(world, regions, spot)
+                && !InsideAnyPlayerOutpost(world, spot))
             {
                 at = spot;
                 break;
@@ -2019,48 +2029,86 @@ public sealed partial class PopulationSystem : IStateHashed
     void DeployRaid(World world, CampaignInstance raid)
     {
         var centre = CentreOf(world, raid.Target);
+        var regions = world.SystemOf<Locks.LockSystem>()?.Regions;
         var approach = CentreOf(world, raid.Home) - centre;
-        var rally = RaidRally(world, raid.Target, centre, approach);
+        var walls = OutpostWalls(world);
+        var rally = RaidRally(world, regions, raid.Target, centre, approach, walls);
 
         foreach (int id in raid.Platoons)
         {
             if (world.Platoons.Find(id) is not { Captive: false } p) continue;
 
-            var point = Rng.PointInDisc(Rng.Mix(p.Key), rally, CampaignSpawnRadius / 2);
-            p.Position = WalkableSpots.GroundLevel(world.Walkability, point) is null ? rally : point;
+            p.Position = SafeRaidDiscSpot(world, regions, raid.Target, p.Key, rally, CampaignSpawnRadius / 2, walls);
             p.DropRoute();
             if (p.State == PlatoonState.Loaded && world.Squads.Find(p.SquadId) is { } squad)
-                PlaceRaiders(world, squad, p.Position);
+                PlaceRaiders(world, regions, squad, p.Position);
         }
     }
 
     /// <summary>
-    /// Prefer the side facing home, then search around the perimeter for walkable ground. The spot lies outside the outpost's walls, which may stand
-    /// far beyond its radius (<see cref="WallReach"/>). A spot where the force would stand in another town is taken only when the whole perimeter
-    /// has nothing else.
+    /// Prefer the side facing home, then search symmetrically around the perimeter for walkable ground outside walled regions and outside the
+    /// outpost's walls (<see cref="WallReach"/>). A spot where the force would stand in another town is taken only when the whole perimeter has
+    /// nothing else.
     /// </summary>
-    Vector2 RaidRally(World world, CampaignTown target, Vector2 centre, Vector2 approach)
+    Vector2 RaidRally(World world, Locks.IGateRegions? regions, CampaignTown target, Vector2 centre, Vector2 approach,
+        List<(int Town, Vector2 Start, Vector2 End)> walls)
     {
         var walk = world.Walkability;
-        var walls = OutpostWalls(world);
         float radius = RadiusOf(world, target);
         var direction = approach == Vector2.Zero ? Vector2.UnitX : Vector2.Normalize(approach);
         Vector2? inTown = null;
-        for (int i = 0; i < 16; i++)
+        for (int step = 0; step < 16; step++)
         {
-            float angle = i * MathF.PI / 8;
+            int signed = step == 0 ? 0 : (step & 1) == 1 ? (step + 1) / 2 : -(step / 2);
+            float angle = signed * MathF.PI / 8;
             var side = direction * StrictMathF.Cos(angle) + new Vector2(-direction.Y, direction.X) * StrictMathF.Sin(angle);
             var point = Outside(side);
             if (!WalkableSpots.Nearest(walk, point, out var spot) || WalkableSpots.GroundLevel(walk, spot) is null) continue;
+            if (TownExit.InsideWalls(world, regions, spot)) continue;
             if (!RaidReachesTown(world, target, spot, walls)) return spot;
 
             inTown ??= spot;
         }
 
-        return inTown ?? ActivationSpot(walk, Outside(direction));
+        return inTown ?? OutsideSpot(world, regions, Outside(direction), centre);
 
         Vector2 Outside(Vector2 side) =>
             centre + side * (MathF.Max(radius, WallReach(walls, target.PlayerTown, centre, side)) + CampaignSpawnRadius);
+    }
+
+    /// <summary>
+    /// Draws a spot within <paramref name="spread"/> of <paramref name="rally"/> on walkable ground outside walled regions and outside other towns;
+    /// falls back to <paramref name="rally"/>.
+    /// </summary>
+    Vector2 SafeRaidDiscSpot(World world, Locks.IGateRegions? regions, CampaignTown target, ulong key, Vector2 rally, float spread,
+        List<(int Town, Vector2 Start, Vector2 End)> walls)
+    {
+        for (int k = 0; k < 8; k++)
+        {
+            var point = Rng.PointInDisc(Rng.Mix(key ^ (ulong)k), rally, spread);
+            if (WalkableSpots.GroundLevel(world.Walkability, point) is null) continue;
+            if (TownExit.InsideWalls(world, regions, point) || RaidReachesTown(world, target, point, walls)) continue;
+
+            return point;
+        }
+
+        return rally;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="point"/> lies within any active player outpost's radius.
+    /// </summary>
+    static bool InsideAnyPlayerOutpost(World world, Vector2 point)
+    {
+        foreach (var pt in world.Buildings.Towns)
+        {
+            if (pt.Twin || pt.Radius <= 0 || !Construction.TownLookup.IsActiveOutpost(world, pt)) continue;
+
+            var centre = new Vector2(pt.Position.X, pt.Position.Z);
+            if (Vector2.DistanceSquared(point, centre) < pt.Radius * pt.Radius) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -2140,7 +2188,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// Loaded patrols already have characters. Leave captives and carriers in place and clear the arriving members' old paths.
     /// </summary>
-    static void PlaceRaiders(World world, Squad squad, Vector2 at)
+    static void PlaceRaiders(World world, Locks.IGateRegions? regions, Squad squad, Vector2 at)
     {
         var table = world.Characters;
         foreach (var member in squad.Members)
@@ -2149,7 +2197,10 @@ public sealed partial class PopulationSystem : IStateHashed
             if (cold.IsImprisoned || !cold.CarriedBy.IsNone || !cold.Carrying.IsNone) continue;
 
             var point = Rng.PointInDisc(Rng.Mix((ulong)member.Slot), at, 100);
-            var position = WalkableSpots.Moved(world.Walkability, Vector3.Zero, point, at);
+            var target = WalkableSpots.GroundLevel(world.Walkability, point) is not null && !TownExit.InsideWalls(world, regions, point)
+                ? point
+                : at;
+            var position = WalkableSpots.Moved(world.Walkability, Vector3.Zero, target, at);
             table.Place(member.Slot, position, table.Next[member.Slot].Yaw);
         }
     }
@@ -2324,15 +2375,21 @@ public sealed partial class PopulationSystem : IStateHashed
         world.Settings.Server is not null && world.Players.Of(inst.Enemy) is { } clan && world.Players.PresentSeatsOf(clan) == 0;
 
     /// <summary>
-    /// The phase-0 arrival (<c>FUN_1409c70f0</c>): the lead platoon strictly inside 0.8 × the target's radius (<c>FUN_140926d50</c>); a nest marker,
-    /// whose radius is 0, is never inside, nor is a target that is gone (<see cref="Redirect"/>).
+    /// The phase-0 arrival (<c>FUN_1409c70f0</c>): the lead platoon strictly inside 0.8 × the target's radius (<c>FUN_140926d50</c>), or with
+    /// <see cref="World.RaidGateFix"/> within <see cref="GateArrivalReach"/> of a gated player outpost's outer gate so outposts whose gate lies
+    /// past 0.8 × radius still arrive; a nest marker, whose radius is 0, is never inside, nor is a target that is gone (<see cref="Redirect"/>).
     /// </summary>
     bool Arrived(World world, CampaignInstance inst, Platoon leader)
     {
         if (Gone(world, inst.Target)) return false;
 
         float arrival = 0.8f * RadiusOf(world, inst.Target);
-        return Vector2.DistanceSquared(leader.Position, CentreOf(world, inst.Target)) < arrival * arrival;
+        if (Vector2.DistanceSquared(leader.Position, CentreOf(world, inst.Target)) < arrival * arrival) return true;
+        if (!world.RaidGateFix || inst.Target.PlayerTown <= 0 || !TownExit.HasGates(world, _data, inst.Target)) return false;
+
+        var regions = world.SystemOf<Locks.LockSystem>()?.Regions;
+        var gate = TownExit.Of(world, _data, regions, inst.Target, _campaignGates, leader.Position);
+        return Vector2.DistanceSquared(leader.Position, gate) < GateArrivalReach * GateArrivalReach;
     }
 
     /// <summary>
@@ -2811,8 +2868,13 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 if (CampaignOf(inst.CampaignId) is not { } c || world.Platoons.Find(inst.Leader) is not { } leader) continue;
 
+                var regions = world.SystemOf<Locks.LockSystem>()?.Regions;
                 var goalTown = inst.Phase == 2 ? inst.Home : inst.Target;
-                var target = Gone(world, goalTown) ? leader.Position : CentreOf(world, goalTown);
+                var target = Gone(world, goalTown)
+                    ? leader.Position
+                    : inst.Phase != 2 && goalTown.PlayerTown > 0 && TownExit.HasGates(world, _data, goalTown)
+                        ? TownExit.Of(world, _data, regions, goalTown, _campaignGates, leader.Position)
+                        : CentreOf(world, goalTown);
                 int count = inst.Platoons.Count, slots = count > TrailSlots ? count + 1 : TrailSlots, follower = 0;
                 LayTrail(world, inst, leader.Position, slots, count);
                 foreach (int id in inst.Platoons)

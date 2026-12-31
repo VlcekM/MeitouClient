@@ -51,7 +51,7 @@ static class HostRuledRows
         "Freed prisoners always thank you", "Regenerating squads keep survivors", "Steady slave hunger",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
         "Eat from a food store with a full bag", "Prosthetic unarmed damage bonus", "Removing a prosthetic leg doesn't knock you out",
-        "Player dogs play near their squad and obey Hold", "Workers skip leftovers that don't fit",
+        "Player dogs play near their squad and obey Hold", "Workers skip leftovers that don't fit", "Raids wait outside outer gates",
         "Guards spare their own",
         "Attackers per target", "Harpoon limit", "Keep group speed in combat",
         "Squads keep their people", "Fights far away", "Healing far away", "Wild squads stay", "Knocked out stay", "Towns keep their schedule",

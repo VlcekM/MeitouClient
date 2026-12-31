@@ -244,6 +244,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.TownProtectsShopsFix, (w, on) => w.TownProtectsShopsFix = on);
 
     /// <summary>
+    /// "Raids wait outside outer gates" (<see cref="UserConfig.FixRaidGate"/>, <see cref="World.RaidGateFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch RaidGate = new(c => c.FixRaidGate, (c, on) => c.FixRaidGate = on,
+        w => w.RaidGateFix, (w, on) => w.RaidGateFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -319,6 +325,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FogmenPoles,
         FreedThanks, RegenerateMembersOnly, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, ProstheticLegKo, DogPlayLeash, LeftoverSkip, TownProtectsShops,
+        RaidGate,
         CounterTalk,
         AnimalsEatLimbs, KeepGroupSpeedInCombat,
         TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,

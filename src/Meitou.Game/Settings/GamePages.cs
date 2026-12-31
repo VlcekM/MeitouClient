@@ -1453,6 +1453,12 @@ sealed class GamePages(SettingsMenu menu)
             + "so the work goes on. In the game the worker keeps going for the leftover and the bench stands still.",
             Toggle: new("Workers skip leftovers that don't fit", () => menu.WorldConfig.FixLeftoverSkip,
                 v => menu.SetWorldSwitch(WorldSwitch.LeftoverSkip, v), Remaster: true, OnOff: true)));
+        result.Add(new("Raids wait outside outer gates",
+            "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, "
+            + "or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow "
+            + "announcements from just inside a gate, and do not relocate squads whose origin is already inside walls.",
+            Toggle: new("Raids wait outside outer gates", () => menu.WorldConfig.FixRaidGate,
+                v => menu.SetWorldSwitch(WorldSwitch.RaidGate, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
