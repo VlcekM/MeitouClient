@@ -64,7 +64,8 @@ public sealed record AnimalData
     public float SmellEggs { get; init; }
 
     /// <summary>
-    /// <c>turn rate</c>; consumer <b>Unknown</b>.
+    /// <c>turn rate</c> (<c>+0x300</c>): yaw speed in <c>AnimAnimal::vslot_8</c> (<c>0x1405b1370</c>, <b>Verified</b>: turns at
+    /// <c>0.2 * turnRate</c> rad/s and sets the animal turning flag <c>+0x304</c> while <c>|delta| &gt; 2 * dt * turnRate</c>, gating attacks).
     /// </summary>
     public float TurnRate { get; init; }
 

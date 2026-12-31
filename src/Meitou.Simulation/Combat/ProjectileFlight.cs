@@ -28,7 +28,7 @@ struct Projectile
     public bool Turret;
 
     /// <summary>
-    /// The shooter's effective Crossbows (or Turrets) level when it fired: the victim's "hit taken" XP weighs it.
+    /// The shooter's melee attack rating (<c>FUN_140884ee0</c>, <b>Verified</b>) when it fired: the victim's "hit taken" XP weighs it.
     /// </summary>
     public float ShooterSkill;
 

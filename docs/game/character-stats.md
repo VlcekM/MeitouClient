@@ -36,8 +36,8 @@ Limb aggregates (`FUN_140644e60`): A best arm (starts at -1, forced to 1 for ani
 (starts at 100); each reads unclamped `part + 0x60` (`(h - s + rig) / M`, negative below 0 HP) and `lerp` (`FUN_1409b0f40`) does not clamp `t`, so
 negative part HP can push the result below `f0` down to 0 before the final `[0, 1]` clamp. Perception/friendly-fire add the dust storm factor
 ([gear factors](#gear-factors)). Table preserves each stat row; fall-through matters. Limb-item product (`FUN_140644b90`, jump table at
-`0x140644cf8`/`0x140644ce8`) includes 0.66 if either arm is disabled (`+0x165`/`+0x166`, set by `FUN_140649320` -> `FUN_140644450` for stumps,
-crushed limbs and arms below 0; never disabled on animals) for stats 1, 2, 6, 9, 10, 11, 18, 19, 22, 23, 30, 35 and 37.
+`0x140644cf8`/`0x140644ce8`) applies leg prosthetics only to Stealth (16) and Athletics (17), arms + legs to Swimming (21), and arm prosthetics + 0.66 if either arm is disabled (`+0x165`/`+0x166`, set by `FUN_140649320` -> `FUN_140644450` for stumps,
+crushed limbs, arms below 0, and `flesh - stun < -maxHealth`; never disabled on animals) for stats 1, 2, 6, 9, 10, 11, 18, 19, 22, 23, 30, 35 and 37 (`StatMultiplier.LimbItemFactor`).
 **Verified** in game (#46: `CharStats::getStat` with and without the multiplier, new games, hunger 3 to 1.0,
 head 0.75, arms 0.5, torso 0.5): H, L, m=H*L, the output lerp, the aggregates and every row's h0/l0/f0 and
 `limb` column except stealth; the stored value never changes. The general stat getter `FUN_140884ac0` asks for every term (but sends stealth
@@ -89,7 +89,7 @@ MeleeAttack (2) nowhere in gameplay. Meitou: `CombatSystem.Eff` is `StatGetter.G
 ### Gear factors
 
 **Verified** (decompile of `FUN_140887030`, the worn-gear refresh, its call to `FUN_140884370`, and the ARMOUR
-loader `FUN_140898e90`). Over the worn armour list (Character +0x4a8/+0x4b0) it multiplies the pieces' floats
+loader `FUN_140898e90`). Over the worn armour list (Character +0x4a8/+0x4b0, insertion-sorted by ascending `slot` in `MedicalSystem::addArmour` `FUN_140645d30` so Body 5 mitigates before Shirt 8 and Legs 6 before Boots 9, **Verified** disassembly; Meitou `CharacterAssembly.MakeFighter`) it multiplies the pieces' floats
 into CharStats: +0x40 `asassination mult` (assassination row), +0x44 `dexterity mult` (dexterity row), +0x48
 `damage output mult` (katana, sabres, hackers, heavy, blunt rows; used only when not 1 and above 0), +0x50
 `ranged skill mult` (crossbows and friendly fire rows), +0x38 `dodge mult`, +0x3c stealth, +0x4c `fist injury
@@ -205,7 +205,7 @@ times slot 0x368 of its slot-0x300 object: the factory (`FUN_14057cc70`) makes f
 one not at all (UWE's Prototype Skeleton Repair Bed has `output rate` 0.13, `power output` -3, #1997). Its draw is |`power output`| x occupants /
 `max operators` (`FUN_140299630`, +0x3e0 the occupant set's count), so only while someone lies in it. Blood recovers x `resting heal rate mult` only in
 state 1; hunger takes `bed hunger rate` in state 1 or KO or dead. State 2 (held in a cage) doubles the organic rate; a
-third x2 (both rates) needs a character slot 0x248 that returns 0 for `Character` and `CharacterHuman`.
+third x2 (both rates, `0x14065258a..0x1406525ca`, **Verified** disassembly) sets organic and robotic heal multipliers to 2 for incapacitated or carried player-faction animals (`CharacterAnimal::asAnimal` slot 0x248 non-null; Meitou `BodySystem`, `MedicalContext.AnimalDownHeal`).
 Meitou: `BodySystem.BedOf`, the bed fixture a character is held in (`BedSystem`) or an AI sleeps at; `RepairShare` the bed machine's
 `Health` x `Power` (1 for a town's placed bed, which has no machine). A BF_BED's value is multiplied by `World.BedHealRate` (Advanced settings
 "Bedroll healing" when its clip is `sleeponfloor`, else "Bed healing"; `meitou.user.json` `bedrollHealRate` / `bedHealRate`, both 1 by default,

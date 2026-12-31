@@ -268,7 +268,7 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     {
         if (xp.WeaponStat == StatsEnumerated.None) return;
 
-        float own = stats.Stored(xp.WeaponStat) * race.StatMultiplier(StatsEnumerated.Weapons);
+        float own = stats.Stored(xp.WeaponStat) * stats.Scale * race.StatMultiplier(StatsEnumerated.Weapons);
         float difference = SkillDifferenceFactor(own, xp.OpponentDefence ?? xp.OpponentSkill, xp.Opponents);
         CombatGain(stats, xp.WeaponStat, EventUnit * options.GlobalDamageMultiplier * xp.Multiplier * share * difference);
     }

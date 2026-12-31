@@ -180,8 +180,11 @@ public sealed partial class CombatSystem
             if (c == z.Self || z.Count == ZoneCapacity) return;
 
             var state = z.Table.Previous;
-            if (!state[c].Alive || z.Read[c].Down
-                || z.Table.Cold(c) is not { Medical.Incapacitated: false, CarriedBy.IsNone: true, IsImprisoned: false } tc) return;
+            // calculateTargetsInAttackZone (0x140608d1e -> 0x1405c9df0) tests isLiterallyUnconsciousNotPretending: PlayingDead characters can still
+            // be cleaved by melee swings.
+            if (!state[c].Alive
+                || z.Table.Cold(c) is not { Medical: { Dead: false } med, CarriedBy.IsNone: true, IsImprisoned: false } tc
+                || med.Unconscious && !med.PlayingDead) return;
 
             if (c != z.Target)
             {

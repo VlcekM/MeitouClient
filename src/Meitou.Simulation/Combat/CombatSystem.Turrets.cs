@@ -238,6 +238,8 @@ public sealed partial class CombatSystem
         var prev = table.Previous;
         int g = t.Gunner;
         var cold = table.Cold(g)!;
+        if (world.Tick < _read[g].StunUntil || world.Tick < cold.StaggeredUntil) return;
+
         var gun = t.Gun.Gun;
         float dt = world.TickSeconds;
 
@@ -459,16 +461,11 @@ public sealed partial class CombatSystem
         int ordered = !shootAt.IsNone && table.TryResolveNext(shootAt, out int o) && prev[o].Alive ? o : -1;
         var choice = new TurretChoice(world, Towns, _read, position, g, gc, at, range, facing, generation, found, senses, this, ordered);
 
-        // Shoot At (FUN_140437f40, Verified): the ordered target is taken while it scores above 0 (closeness x arc: in range and not blocked) and the
-        // gunner does not regard it as friendly; otherwise the gunner chooses as it always does this tick, the order going on. A target out of range
+        // Shoot At (FUN_140437f40 0x140437f8e..0x140437ff6, Verified): the ordered target is taken while it scores above 0 (closeness x arc: in range
+        // and not blocked), even when friendly; otherwise the gunner chooses as it always does this tick, the order going on. A target out of range
         // still scores 0.001 (kept, never fired at); one blocked (inside elsewhere) scores 0.
-        if (ordered >= 0)
-        {
-            var talk = world.SystemOf<Dialogue.DialogueSystem>();
-            if (choice.Filtered(ordered, choice.Score(ordered, TurretFormulas.FullRange, current), current) > 0
-                && (talk is null || !talk.RegardsFriendly(world, g, ordered)))
-                return ordered;
-        }
+        if (ordered >= 0 && choice.Filtered(ordered, choice.Score(ordered, TurretFormulas.FullRange, current), current) > 0)
+            return ordered;
 
         // The current target is dropped when it no longer scores.
         if (current >= 0 && choice.Filtered(current, choice.Score(current, TurretFormulas.FullRange, current), current) <= 0) current = -1;
@@ -484,8 +481,8 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Shoot At (<c>FUN_140437f40</c>, <b>Verified</b>): the target of the gunner's running order 235 (<see cref="ShootAt.TargetOf"/>) is kept while it
-    /// lives, is free, is not down and the gunner does not regard it as friendly; otherwise the gunner chooses as it always does (row 235 list A state
-    /// 7, which counts a crawler, ends the order; out of range or blocked, the turret waits). Returns the ordered target kept, else -1.
+    /// lives, is free and is not down (explicit Shoot At does not reject friendly targets); otherwise the gunner chooses as it always does (row 235
+    /// list A state 7, which counts a crawler, ends the order; out of range or blocked, the turret waits). Returns the ordered target kept, else -1.
     /// </summary>
     static int KeptTurretOrder(World world, PopulationData? towns, int g, CharacterCold gc)
     {
@@ -494,9 +491,8 @@ public sealed partial class CombatSystem
 
         var table = world.Characters;
         var prev = table.Previous;
-        var talk = world.SystemOf<Dialogue.DialogueSystem>();
         if (table.TryResolveNext(shootAt, out int ordered) && prev[ordered].Alive && !ScoresZero(world, towns, gc, ordered)
-            && !CharacterFacts.TargetDown(table.Cold(ordered)) && (talk is null || !talk.RegardsFriendly(world, g, ordered))
+            && !CharacterFacts.TargetDown(table.Cold(ordered))
             && world.CombatEngageFilters.Allows(world, g, ordered, EngageKind.Choice, true, false))
             return ordered;
 
@@ -736,7 +732,7 @@ public sealed partial class CombatSystem
         float hm = RangedFormulas.HeightFactor(start.Y, prev[target].Position.Y) * t.Mount;
         var (lo, hi) = TurretFormulas.PierceEnds(t.Gun.Damage * t.DamageMult);
         var (damage, range, speed) = TurretFormulas.Harpoon(lo, hi, gun.Range, gun.ShotSpeed, TurretFormulas.PowerFactor(t.Efficiency), hm, w);
-        _projectiles.Add(NewBolt(table, g, cold, target, StatsEnumerated.Turrets) with
+        _projectiles.Add(NewBolt(world, table, g, cold, target) with
         {
             Turret = true,
             Position = start,

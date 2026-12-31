@@ -833,9 +833,10 @@ public sealed partial class MedicalState
     public const float StatPenaltyBelow = 2;
 
     /// <summary>
-    /// Whether an arm works (the medical object's arm bytes, set every tick by <c>FUN_140649320</c> through <c>FUN_140644450</c>, <b>Observed</b>;
-    /// docs/game/combat.md "Arms"): no part whose <c>collapse part</c> has the arm's bit (4 left, 2 right) is a stump or crushed, or collapses and is
-    /// down (flesh - stun + rig &lt; 0). A fitted prosthetic works.
+    /// Whether an arm works (the medical object's arm bytes, set every tick by <c>FUN_140649320</c> through <c>FUN_140644450</c>, <b>Verified</b>
+    /// disassembly <c>0x140644472</c>; docs/game/combat.md "Arms"): no part whose <c>collapse part</c> has the arm's bit (4 left, 2 right) is a stump
+    /// or crushed, has flesh - stun &lt; -<see cref="HealthPart.StoredMaxHp"/>, or collapses and is down (flesh - stun + rig &lt; 0). A fitted
+    /// prosthetic works.
     /// </summary>
     public bool ArmWorks(bool left)
     {
@@ -844,6 +845,7 @@ public sealed partial class MedicalState
         {
             if ((p.Template.CollapsePart & bit) == 0) continue;
             if (p.Limb is LimbState.Stump or LimbState.Crushed) return false;
+            if (p.Flesh - p.Stun < -p.StoredMaxHp) return false;
             if (p.Template.Collapses && p.IsDown) return false;
         }
         return true;

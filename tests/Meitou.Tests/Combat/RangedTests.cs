@@ -7,6 +7,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Player;
 using static Meitou.Tests.Combat.CombatFixtures;
 using static Meitou.Tests.Combat.DuelFixture;
 using SimWorld = Meitou.Simulation.World;
@@ -68,7 +69,10 @@ public class RangedTests(ITestOutputHelper output)
     public void A_skilled_shooter_reloads_and_hits_a_still_target_at_range_using_one_bolt_a_shot()
     {
         using var world = NewWorld(5, 1, out var combat);
-        var shooter = Put(world, Shooter(100, 100, 3), new Vector3(1000, 150, 1000));
+        var shooterCold = Shooter(100, 100, 3);
+        shooterCold.IsPlayer = true;
+        shooterCold.Orders |= CharacterOrders.Ranged;
+        var shooter = Put(world, shooterCold, new Vector3(1000, 150, 1000));
         var target = Put(world, Dummy(1, toughness: 100), new Vector3(1300, 150, 1000));
         world.Commands.Enqueue(new AttackOrder([shooter], target) { Tick = 0 });
         int ticks = 0;
@@ -148,7 +152,10 @@ public class RangedTests(ITestOutputHelper output)
     public void A_shooter_running_dry_draws_its_melee_weapon_and_closes_in()
     {
         using var world = NewWorld(6, 1, out var combat);
-        var shooter = Put(world, Shooter(60, 60, 2), new Vector3(1000, 150, 1000));
+        var shooterCold = Shooter(60, 60, 2);
+        shooterCold.IsPlayer = true;
+        shooterCold.Orders |= CharacterOrders.Ranged;
+        var shooter = Put(world, shooterCold, new Vector3(1000, 150, 1000));
         var target = Put(world, Dummy(1, toughness: 100), new Vector3(1200, 150, 1000));
         world.Commands.Enqueue(new AttackOrder([shooter], target) { Tick = 0 });
         bool sawRanged = false;

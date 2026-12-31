@@ -91,9 +91,11 @@ sealed class CharacterAssembly(PopulationData data)
             .ToList();
 
         // Its stats follow the level (the grade's quality), not `quality`, which is 100 on saved armour; level 0 is full strength without the
-        // slot rules (docs/game/combat.md "Armour and medical hit").
+        // slot rules (docs/game/combat.md "Armour and medical hit"). MedicalSystem::addArmour (0x140645d30, Verified) insertion-sorts worn armour by
+        // ascending slot (Body 5 before Shirt 8, Legs 6 before Boots 9) so outer pieces absorb before under-layers.
         var armour = worn
             .Select(i => (Data: combat.Armour(i.Record)!, i.Level))
+            .OrderBy(x => x.Data.Slot)
             .Select(x => ArmourPiece.Create(x.Data, ArmourPiece.QualityOf(x.Data, x.Level), ArmourPiece.Graded(x.Data, x.Level)));
 
         // The crossbow: the first CROSSBOW in the weapon sections (back, then hip), its quality the level x 0.01 like a weapon's.

@@ -213,12 +213,12 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     public bool IsLeg => (Template.CollapsePart & 0x30) != 0;
 
     /// <summary>
-    /// A leg's collapse test in the medical tick (<c>FUN_140644450</c>, <b>Observed</b> by decompilation, docs/game/ragdolls.md "Triggers"): down
-    /// when it is a stump or crushed, when h - s is under -(base x multiplier x scale) - wear, or when h - s + b is under <paramref name="koPoint"/>
-    /// (<see cref="MedicalState.KoPoint"/>), not 0, and without the rig.
+    /// A leg's collapse test in the medical tick (<c>FUN_140644450</c>, <b>Verified</b> disassembly <c>0x1406444e7..0x140644505</c>,
+    /// docs/game/ragdolls.md "Triggers"): down when it is a stump or crushed, when h - s is under -<see cref="StoredMaxHp"/>, or when h - s + b is
+    /// under <paramref name="koPoint"/> (<see cref="MedicalState.KoPoint"/>), not 0, and without the rig.
     /// </summary>
     public bool LegDown(float koPoint) => Limb is LimbState.Stump or LimbState.Crushed
-        || Flesh - Stun < -(EffectiveBaseHp * HpMultiplier * BodyScale) - Wear
+        || Flesh - Stun < -StoredMaxHp
         || Flesh - Stun + Bandage < koPoint;
 
     /// <summary>

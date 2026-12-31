@@ -56,14 +56,14 @@ public sealed class Fighter
     /// <summary>
     /// The weapon in hand (docs/game/combat.md "Arms"): with both arms working the <see cref="BackWeapon"/>, else the hip one, except that a worn
     /// unarmed weapon on the back yields to a real weapon on the hip (engine extension, docs/characters.md "Worn unarmed weapons"); with only the
-    /// right arm the <see cref="BackWeapon"/> unless it <see cref="NeedsBothArms"/> (Heavy, Bow, Polearms), else the hip one (<c>FUN_1405c97a0</c>);
-    /// without the right arm none (fists). An animal's natural weapon always.
+    /// right arm the hip one if present, else the <see cref="BackWeapon"/> unless it <see cref="NeedsBothArms"/> (Heavy, Bow, Polearms;
+    /// <c>FUN_140345c10</c>, <c>FUN_1405c97a0</c>, <b>Verified</b>); without the right arm none (fists). An animal's natural weapon always.
     /// </summary>
     public WeaponInstance? Weapon =>
         IsAnimal ? _hip
         : !_rightArm ? null
-        : _leftArm || BackWeapon is not null && !NeedsBothArms(BackWeapon.Data) ? BothArms
-        : _hip;
+        : _leftArm ? BothArms
+        : _hip ?? (BackWeapon is not null && !NeedsBothArms(BackWeapon.Data) ? BackWeapon : null);
 
     /// <summary>
     /// The weapon in hand with both arms working: the back one, else the hip one; the hip one when the back one is unarmed and the hip one is not,

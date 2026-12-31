@@ -71,6 +71,12 @@ public static class RangedFormulas
     public const float SteadyAim = 0.4f;
 
     /// <summary>
+    /// Seconds a crossbow's <c>aimH</c> layer takes to blend above 0.9 weight on Manager 1 before <see cref="SteadyAim"/> starts counting down
+    /// (<c>0x14051e7b2..0x14051e80f</c>, <b>Verified</b>: blend rate 5/s -> 0.9 / 5 = 0.18 s).
+    /// </summary>
+    public const float AimRaise = 0.18f;
+
+    /// <summary>
     /// The bleed multiplier of a bolt's damage packet (a constant 2, <c>FUN_140439c90</c>).
     /// </summary>
     public const float BoltBleed = 2;

@@ -110,6 +110,8 @@ Pose/LOD distances can scale by animal size in engine, not original scheduler pr
 
 Clip filter (`FUN_14051d660`, **Verified** for the strafe list, Inferred for walk and run): a clip with `stealth mode` 1 is kept only while the animal sneaks; animals never sneak (the stealth flag is written only by the Character sneak setter), so such a clip is never picked. Meitou drops it in `AnimationLibrary.BuildAnimals`.
 
+Turning (`AnimAnimal` vslot 8 `FUN_1405b1370`, **Verified** disassembly `0x1405b14ca..0x1405b14f5`; `FUN_14088806b`): an animal turns toward its target yaw at `0.2 × turn rate` rad/s (`step = 0.2 * turnRate * dt`) and sets its turning flag (`+0x304`) while `|delta| > 10 × step` (`halfAngle > dt × turnRate`); `chooseAttack` returns none while `+0x304` is set. Animal root motion (`AnimationClass::update` `FUN_1405b68c0`) rotates by orientation only and is not scaled by `ScaleK`. Meitou: `AnimationSystem.FollowFacing`, `CharacterAnimation.AnimalTurning`, `CombatSystem.PickTechnique`.
+
 Job clips: an animal standing in a captive job's clip (eating a body: `eat`) plays the ANIMAL_ANIMATION of that record name from its own list; the library's first record of the name is the humanoid ANIMATION `eat` (43889), which an animal skeleton cannot play. Blood Spider, Skin Spider, the dogs and raptors have it; the Skimmer's `eat (attack1)` is taken by its name's start (engine choice); the gorillos' and Land Bat's skeletons lack the clip, so they stand in an idle (**Verified** by headless check of the merged base data, #623). Meitou: `AnimalPlan.Action`.
 
 Sleeping on the ground: `Task_SleepOnFloor`'s start (`FUN_140348170`, **Verified** by decompile) names its animation `sleeponfloor`, the record name of

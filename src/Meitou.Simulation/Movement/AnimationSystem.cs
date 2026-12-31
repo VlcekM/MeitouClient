@@ -111,6 +111,12 @@ public sealed class CharacterAnimation
     public bool ActionIsStumble;
 
     /// <summary>
+    /// Whether the drawn facing is still turning toward the logical yaw past an animal's turning gate (<c>AnimAnimal +0x304</c>,
+    /// <c>0x1405b14e1..0x1405b14f5</c>, <b>Verified</b>): while set, <c>chooseAttack</c> returns no technique.
+    /// </summary>
+    internal bool AnimalTurning;
+
+    /// <summary>
     /// Whether a clip it plays has <c>disables movement</c> (a bow, a reload, getting up): the movement system holds it still, its path kept.
     /// Derived, not hashed.
     /// </summary>
@@ -301,6 +307,7 @@ public sealed class CharacterAnimation
 
         h.Add(HasDrawYaw);
         h.Add(DrawYaw);   // the sight cone reads it (SightMap)
+        if (AnimalTurning) h.Add(0x416E5472);
 
         // only once set, so worlds without fights hash as before
         if (Strafing || StrafeTimer != 0 || StrafeSpeed != 0 || StrafeShare != 0)
@@ -720,11 +727,11 @@ public sealed class AnimationSystem(
             var root = proxy
                 ? ActProxy(a, cold, speed, dt, world.Tick, view, task, ragdoll, approaching)
                 : Update(a, cold, speed, dt, world.Seed, Rng.Key(id), world.Tick, wantedLower, wantedUpper, view, task, ragdoll, approaching);
-            if (root != Vector2.Zero && !OnSeat(task, cold)) Relocate(world, i, ref next[i], root);
+            if (root != Vector2.Zero && !OnSeat(task, cold)) Relocate(world, i, ref next[i], root, a);
             bool drawTurns = cold.InCombat && !approaching && cold.CarriedBy.IsNone;
             bool free = cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && cold.ModHold is null
                 && cold.Medical is not { Incapacitated: true };
-            FollowFacing(a, next[i].Yaw, drawTurns, free, dt);
+            FollowFacing(a, next[i].Yaw, drawTurns, free, dt, cold.Animal?.TurnRate ?? 0);
         }
     }
 
@@ -768,20 +775,24 @@ public sealed class AnimationSystem(
 
     /// <summary>
     /// The drawn body follows the facing (<paramref name="yaw"/>) by at most <see cref="CombatDrawTurn"/> (in the combat stance, <paramref
-    /// name="combat"/>) or <see cref="DrawTurn"/> rad/s, taking it at once while the character is not free (carried, held, down) or has no drawn
-    /// facing yet (<b>Verified</b>: the original sets the node directly for an imprisoned character; engine choice for the other states).
+    /// name="combat"/>) or <see cref="DrawTurn"/> rad/s for humans, or <c>0.2 * animalTurnRate</c> rad/s for animals (<c>AnimAnimal::vslot_8</c>
+    /// <c>0x1405b1370</c>, <b>Verified</b>), taking it at once while the character is not free (carried, held, down) or has no drawn facing yet
+    /// (<b>Verified</b>: the original sets the node directly for an imprisoned character; engine choice for the other states). Sets
+    /// <see cref="CharacterAnimation.AnimalTurning"/> while an animal's remaining yaw delta exceeds <c>10 * step</c> (<c>2 * dt * turnRate</c>).
     /// </summary>
-    internal static void FollowFacing(CharacterAnimation a, float yaw, bool combat, bool free, float dt)
+    internal static void FollowFacing(CharacterAnimation a, float yaw, bool combat, bool free, float dt, float animalTurnRate = 0)
     {
         if (!a.HasDrawYaw || !free)
         {
             a.DrawYaw = yaw;
             a.HasDrawYaw = true;
+            a.AnimalTurning = false;
             return;
         }
 
         float delta = MathF.IEEERemainder(yaw - a.DrawYaw, MathF.Tau);
-        float step = (combat ? CombatDrawTurn : DrawTurn) * dt;
+        float step = (animalTurnRate > 0 ? 0.2f * animalTurnRate : combat ? CombatDrawTurn : DrawTurn) * dt;
+        a.AnimalTurning = animalTurnRate > 0 && MathF.Abs(delta) > 10 * step;
         a.DrawYaw = MathF.Abs(delta) <= step ? yaw : a.DrawYaw + MathF.CopySign(step, delta);
     }
 
@@ -991,15 +1002,16 @@ public sealed class AnimationSystem(
         MathF.Abs(walk.GroundHeight(x, z, y) - y) <= Navigation.NavmeshWalkability.StandRise;
 
     /// <summary>
-    /// Root motion: moves the character by the ground part of its relocating clips' <c>Bip01</c> track (model X and Z turned by its heading), onto
-    /// the ground, unless that point is not walkable. The original moves its nav agent, so the walls of the walkable surface stop the body's circle
-    /// and it slides along them (<see cref="IWalkability.Slide"/>; docs/game/pathfinding.md "Walls"). Standing bodies do not stop the step: the
-    /// original's body test only pushes overlapping characters apart (<c>FUN_1401476f0</c>), which <see cref="MovementSystem"/>'s separation does
-    /// (docs/game/pathfinding.md "Bodies in the way").
+    /// Root motion: moves the character by the ground part of its relocating clips' <c>Bip01</c> track (model X and Z turned by its drawn node
+    /// heading, <c>AnimationClass::update</c> <c>0x1405b6bfe</c>, <b>Verified</b>), onto the ground, unless that point is not walkable. The original
+    /// moves its nav agent, so the walls of the walkable surface stop the body's circle and it slides along them (<see cref="IWalkability.Slide"/>;
+    /// docs/game/pathfinding.md "Walls"). Standing bodies do not stop the step: the original's body test only pushes overlapping characters apart
+    /// (<c>FUN_1401476f0</c>), which <see cref="MovementSystem"/>'s separation does (docs/game/pathfinding.md "Bodies in the way").
     /// </summary>
-    internal static void Relocate(World world, int self, ref CharacterHot c, Vector2 root)
+    internal static void Relocate(World world, int self, ref CharacterHot c, Vector2 root, CharacterAnimation? a = null)
     {
-        float sin = StrictMathF.Sin(c.Yaw), cos = StrictMathF.Cos(c.Yaw);
+        float yaw = a is { HasDrawYaw: true } ? a.DrawYaw : c.Yaw;
+        float sin = StrictMathF.Sin(yaw), cos = StrictMathF.Cos(yaw);
         var step = new Vector2(root.X * cos + root.Y * sin, -root.X * sin + root.Y * cos);
         var block = new BodyBlock { Step = step, Radius = CombatSteering.Radius(world.Characters.Cold(self)) };
 
@@ -2038,7 +2050,9 @@ public sealed class AnimationSystem(
         NormaliseWeights(a, wasFading);
 
         int kept = 0;
-        var root = Vector2.Zero;
+        var activeRoot = Vector2.Zero;
+        var fadingRoot = Vector2.Zero;
+        bool hasActiveRoot = false, hasFadingRoot = false;
         for (int k = 0; k < a.Count; k++)
         {
             ref var layer = ref a.Layers[k];
@@ -2071,7 +2085,18 @@ public sealed class AnimationSystem(
             if ((!d.Loop || backwardsHeld) && freeTimed)
                 layer.Time = Math.Clamp(layer.Time, 0, length * 0.999f);
             if (layer.Time > before && dt > 0) layer.Rate = (layer.Time - before) / dt;
-            if (d.Relocates && layer.Time > before) root += (lengths.Root(d.Clip, layer.Time) - lengths.Root(d.Clip, before)) * layer.Weight;
+            if (d.Relocates)
+            {
+                // LayerMgr::update (0x1405b635d..0x1405b6375, Verified): extracts a single relocating layer unweighted (weight 1.0), preferring an
+                // active layer over a fading one.
+                var delta = layer.Time > before ? lengths.Root(d.Clip, layer.Time) - lengths.Root(d.Clip, before) : Vector2.Zero;
+                if (layer.Target > 0)
+                {
+                    if (!hasActiveRoot) (hasActiveRoot, activeRoot) = (true, delta);
+                }
+                else if (!hasFadingRoot) (hasFadingRoot, fadingRoot) = (true, delta);
+            }
+
             if (d.Loop && !backwardsHeld && freeTimed) layer.Time = Wrap(layer.Time, length);
             if (layer.Weight <= 0 && layer.Target <= 0) continue;   // faded out: dropped
 
@@ -2079,7 +2104,7 @@ public sealed class AnimationSystem(
         }
 
         a.Count = kept;
-        return root;
+        return hasActiveRoot ? activeRoot : fadingRoot;
     }
 
     /// <summary>
@@ -2280,7 +2305,7 @@ public sealed class AnimationSystem(
             }
             else a.Idle = -1;
         }
-        return Settle(a, wanted, 0, -1, 0, technique, fight, v, dt, plan.Lengths, size, seed, key, tick);
+        return Settle(a, wanted, 0, -1, 0, technique, fight, v, dt, plan.Lengths, 1, seed, key, tick);
     }
 
     /// <summary>
@@ -2691,7 +2716,7 @@ public sealed class AnimationSystem(
         var (heldClip, heldTime) = ResolveProxyAnimalHeld(cold, plan, task, tick, down);
         a.HoldsStill = DisablesMovement(a.Action) || DisablesMovement(technique) || DisablesMovement(heldClip);
 
-        var root = ProxyRootMotion(a, technique, fight.Progress, actionBefore, plan.Lengths) * size;
+        var root = ProxyRootMotion(a, technique, fight.Progress, actionBefore, plan.Lengths);
         float techProgress = technique >= 0 ? fight.Progress : 0;
         float techRate = technique >= 0 ? fight.PlayRate : 1;
         StoreIntent(cold, technique, techProgress, techRate, -1, -1, heldClip, 1, heldTime, -1, -1, 0, cold.WaterState, 0, flags);
@@ -2727,8 +2752,9 @@ public sealed class AnimationSystem(
             CharacterFacts.GettingUp(cold, tick));
         int prevAction = a.Action;
         float prevActionTime = a.ActionTime;
+        long prevSeenHit = a.SeenHit;
         int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, inBed, fight);
-        float actionBefore = a.Action == prevAction ? MathF.Max(prevActionTime, 0) : 0;
+        float actionBefore = a.Action == prevAction && a.SeenHit == prevSeenHit ? MathF.Max(prevActionTime, 0) : 0;
 
         float liftTime = !down && !carried && cold.LiftTime >= 0 && task is CharacterTask.PickUp or CharacterTask.PutDown or CharacterTask.StealthKo
             ? cold.LiftTime : -1;
@@ -2913,8 +2939,8 @@ public sealed class AnimationSystem(
 
         var td = Library.Definitions[technique];
         float length = lengths.Of(td.Clip);
-        float techBefore = a.ProxyTechClip == technique ? a.ProxyTechTime : 0;
         float techNow = Math.Clamp(progress * length, 0, length * 0.999f);
+        float techBefore = a.ProxyTechClip == technique && techNow >= a.ProxyTechTime ? a.ProxyTechTime : 0;
         a.ProxyTechClip = technique;
         a.ProxyTechTime = techNow;
         if (td.Relocates && techNow > techBefore) root += lengths.Root(td.Clip, techNow) - lengths.Root(td.Clip, techBefore);
