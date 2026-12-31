@@ -70,7 +70,8 @@ public sealed class PlayerSeat
 
     /// <summary>
     /// The name the seat's player joined with last (<see cref="SeatJoinCommand.PlayerName"/>); null for seat 0 and for a join that gave none. Not
-    /// saved and not who the player is: a player keeps their seat and faction under another name, and two players may share one.
+    /// saved and not who the player is: a player keeps their seat and faction under another name. A server numbers a name another
+    /// connected player goes by ("Name (2)").
     /// </summary>
     public string? PlayerName { get; internal set; }
 
