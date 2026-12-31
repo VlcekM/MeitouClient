@@ -115,8 +115,8 @@ public static class HeldSave
     /// Writes them back. The original's keys are left as read while the held state and fixture did not change since loading
     /// (<paramref name="loaded"/>) and those keys name it; otherwise <c>in what</c> is the handle of the fixture's own state in
     /// <paramref name="buildings"/>: its building's when the fixture is the building's own (a placed cage or standalone bed), a layout cage's
-    /// entry under the cage's id (<see cref="InteriorSave"/>). With no such state it is the null handle with <c>in something</c> 0 (the original
-    /// would hold a prisoner with no prison; Meitou's keys keep the truth).
+    /// or a nest cage's entry under the cage's id (<see cref="InteriorSave"/>), also while the nest is out of the world. With no such state it is the
+    /// null handle with <c>in something</c> 0 (the original would hold a prisoner with no prison; Meitou's keys keep the truth).
     /// </summary>
     public static void Write(
         FcsRecord state, CharacterCold cold, SavedCharacterLink? loaded, FixtureRegistry fixtures, IReadOnlyDictionary<string, FcsRecord> buildings)
@@ -143,8 +143,8 @@ public static class HeldSave
         }
 
         var hand = Hand.Null;
-        if (cold.InSomething != HeldState.None && cold.InWhat is { } id && fixtures.Find(id) is { } f
-            && buildings.TryGetValue(StateKey(f), out var b) && Hand.IsComplete(b, "handle"))
+        if (cold.InSomething != HeldState.None && cold.InWhat is { } id
+            && buildings.TryGetValue(fixtures.Find(id) is { } f ? StateKey(f) : id, out var b) && Hand.IsComplete(b, "handle"))
             hand = Hand.Read(b, "handle");
 
         state.Ints["in something"] = hand.IsNull ? 0 : (int)cold.InSomething;

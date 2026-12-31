@@ -480,8 +480,8 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
 
 - **Entering** (`FUN_140330600` with a building, from Task_UseCage / Task_PutInSomething; **Verified**): `Character+0x2f8 = 2`,
   the prison handle at +0x300 (handle type +0x308 = 0 for a building), the character is moved to the cage position and placed
-  at its node; AI movement flags 0x10 when `restrains movement` (pole), else 4. The cage's lock is set **locked** when the
-  cage has one (all cages do). A prisoner with an owner handle (`+0x330` not 11: a slave, escaped slave or ex-slave) becomes the cage owner's slave (owner
+  at its node; AI movement flags 0x10 when `restrains movement` (pole), else 4. The two tasks set the cage's lock **locked** when the
+  cage has one (all cages do; `FUN_140358040`, `FUN_140358670`), so a prisoner put back by a load finds the lock as it was saved. A prisoner with an owner handle (`+0x330` not 11: a slave, escaped slave or ex-slave) becomes the cage owner's slave (owner
   `FUN_14032e430`, state 1) when the `residents` hand (`+0xd0`, the hand the building state saves under `residents`, `FUN_140552320`) of the cage's building (its parent's,
   `FUN_1400d5fa0`) names a character or squad (type 1 or 0x22) that resolves (`FUN_140792890`) and that building's designation `+0xc4` is not 7, the police
   station (**Verified** by decompile; Meitou `FixtureRegistry.TakesSlave`, the resident squad of the cage's building, `CageMaster`). A cage nobody lives at changes

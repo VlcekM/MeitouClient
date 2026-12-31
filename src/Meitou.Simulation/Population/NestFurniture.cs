@@ -12,6 +12,11 @@ namespace Meitou.Simulation.Population;
 public sealed record NestPiece(string Id, string Record, Vector3 Position, Quaternion Rotation)
 {
     /// <summary>
+    /// A saved building has a zone key. Its prefix names a whole zone, not a generated camp.
+    /// </summary>
+    internal bool FromSave { get; init; }
+
+    /// <summary>
     /// The key of the town building whose residents' nest stood it up (null: a wild nest's or a town centre's).
     /// </summary>
     public string? Home { get; init; }
@@ -28,6 +33,12 @@ public sealed record NestPiece(string Id, string Record, Vector3 Position, Quate
     /// </summary>
     public bool Outside { get; init; }
 }
+
+/// <summary>
+/// A nest's cage as a save keeps it (<see cref="Locks.FixtureRegistry.HeldNestCages"/>): its wild site, the piece, the owner faction (-1: none) and
+/// its lock.
+/// </summary>
+internal sealed record NestCage(int Site, NestPiece Piece, int Owner, Locks.LockState Lock);
 
 /// <summary>
 /// The building surface the original's placement ray meets first over a resident nest's piece, and whether it is the nest's home.
@@ -315,6 +326,28 @@ public static partial class NestFurniture
         }
 
         return p;
+    }
+
+    /// <summary>
+    /// Keep a saved cage in place of the nearest generated one of its kind. Never replace a second saved cage or renumber other pieces.
+    /// If the scatter made too few, the remaining saved cages still stand so their prisoners have a fixture.
+    /// </summary>
+    internal static void RestoreCage(NestLayout layout, NestPiece cage)
+    {
+        int nearest = -1;
+        float best = float.PositiveInfinity;
+        for (int i = 0; i < layout.Pieces.Count; i++)
+        {
+            var piece = layout.Pieces[i];
+            if (piece.Id == cage.Id) return;
+            if (piece.FromSave || piece.Record != cage.Record) continue;
+
+            float distance = FlatDistanceSquared(piece.Position, cage.Position);
+            if (distance < best) (nearest, best) = (i, distance);
+        }
+
+        if (nearest < 0) layout.Pieces.Add(cage);
+        else layout.Pieces[nearest] = cage;
     }
 
     /// <summary>
@@ -710,7 +743,8 @@ public sealed class NestBuildings
     /// </summary>
     public bool Stands(string id)
     {
-        _prefixes ??= [.. _camps.Values.SelectMany(static c => c.Layout.Pieces).Select(static p => Prefix(p.Id))];
+        _prefixes ??= [.. _camps.Values.SelectMany(static c => c.Layout.Pieces)
+            .Where(static p => !p.FromSave).Select(static p => Prefix(p.Id))];
         return Prefix(id) is { Length: > 0 } prefix && _prefixes.Contains(prefix);
     }
 
