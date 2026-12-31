@@ -3191,8 +3191,8 @@ msgstr "Моди, з яких походить предмет чи будівл�
 msgid "Item comparison"
 msgstr "Порівняння предметів"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "При наведенні на не надітий предмет показувати поруч відповідний надітий предмет."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "При наведенні на не надітий предмет показувати відповідний надітий предмет праворуч. При вимкненій опції він також показується, поки затиснуто Shift."
 
 msgid "Comparison deltas"
 msgstr "Різниця при порівнянні"

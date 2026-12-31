@@ -558,7 +558,8 @@ sealed class UserConfig
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
-    /// Hovering an unequipped item shows the matching worn item (Interface settings, off by default).
+    /// Hovering an unequipped item shows the matching worn item; holding Shift also shows it while off
+    /// (Interface settings, off by default).
     /// </summary>
     public bool ItemComparison { get; set; }
 

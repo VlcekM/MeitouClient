@@ -3499,8 +3499,8 @@ msgstr "Os mods de que um item ou edifício provém, no fim da dica do item e da
 msgid "Item comparison"
 msgstr "Comparação de itens"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "Ao pairar sobre um item não equipado, mostra ao lado o item equipado correspondente."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "Ao pairar sobre um item não equipado, mostra à direita o item equipado correspondente. Com a opção desligada, também aparece segurando Shift."
 
 msgid "Comparison deltas"
 msgstr "Diferenças da comparação"
