@@ -20,9 +20,10 @@ public sealed partial class PopulationSystem
     #region Building (pure given the seed; safe on another thread)
 
     /// <summary>
-    /// One character of a built squad: its plan and its rolled look (null: none).
+    /// One character of a built squad: its plan and its rolled look (null: none). <paramref name="Copy"/>: another of a unique character that was made
+    /// already, for a later player's start (<see cref="GateUniques"/>).
     /// </summary>
-    internal sealed record BuiltMember(MemberPlan Plan, CharacterAppearance? Appearance);
+    internal sealed record BuiltMember(MemberPlan Plan, CharacterAppearance? Appearance, bool Copy = false);
 
     /// <summary>
     /// A built squad: its plan, where it stands, its faction and its members.

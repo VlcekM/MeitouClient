@@ -2159,8 +2159,9 @@ public sealed class CharacterCold
     public bool FormerVendor { get; set; }
 
     /// <summary>
-    /// A unique character's old body after the server's boss respawn made the unique again (<see cref="Population.BossRespawn"/>): the unique table
-    /// no longer follows it, wherever it is, dead or alive. Meitou's own state, saved as <c>meitou former unique</c>. Hashed only while set.
+    /// A character of a unique's record the unique table does not follow, wherever it is, dead or alive: the old body after the server's boss respawn
+    /// made the unique again (<see cref="Population.BossRespawn"/>), or a later player's copy of a start's unique character.
+    /// Meitou's own state, saved as <c>meitou former unique</c>. Hashed only while set.
     /// </summary>
     public bool FormerUnique { get; set; }
 

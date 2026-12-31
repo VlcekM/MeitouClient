@@ -273,8 +273,14 @@ internal sealed class HudComposer : IDisposable
     /// <summary>
     /// The player's theme with their rust and plate opacity (<see cref="UiThemeCatalog.Resolve"/>, cached until any of them changes).
     /// </summary>
-    public UiTokens ThemeTokens =>
-        Themes.Resolve(Config?.UiTheme, Config?.HudRustOpacity ?? 0.65f, Config?.HudPlateOpacity ?? 1.00f, _renderer.Atlas.PaperInkColour);
+    public UiTokens ThemeTokens
+    {
+        get
+        {
+            Themes.PaperLuminance = _renderer.Atlas.PaperLuminance;
+            return Themes.Resolve(Config?.UiTheme, Config?.HudRustOpacity ?? 0.65f, Config?.HudPlateOpacity ?? 1.00f, _renderer.Atlas.PaperInkColour);
+        }
+    }
 
     /// <summary>
     /// Active HUD layout configuration (bound to <see cref="Config"/> or default).

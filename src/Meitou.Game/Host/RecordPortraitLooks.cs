@@ -86,7 +86,7 @@ sealed class RecordPortraitLooks(GameHost host)
     Entry Begin(string record)
     {
         ulong hash = Rng.StableHash(record);
-        var looks = host.Population?.Data.Appearances;
+        var looks = host.PopData?.Appearances;   // a replica has no Population, but keeps the boot's data (#4636)
         var type = _database?.Find(record)?.Type;
         bool character = type is FcsRecordType.Character or FcsRecordType.AnimalCharacter;
         if (!character) Console.Error.WriteLine($"ui        portrait: '{record}' is not a CHARACTER record");

@@ -1453,7 +1453,7 @@ internal sealed class OverviewTechTreeTab
             {
                 var u = node.UnlockPreviews[i];
                 string cap = Loc.Tr(ProductionWindows.UnlockCaptions.GetValueOrDefault(u.Field, u.Field));
-                var valCol = u.Grade is int grade ? GradeColour(grade, onPaper: true) : canvas.Tokens.GoodOnPaper;
+                var valCol = u.Grade is int grade ? GradeColour(grade, onPaper: !canvas.Tokens.DarkPaper) : canvas.Tokens.GoodOnPaper;
                 var iconBoxR = new UiRect(contentR.X, y + (lineH - miniIconSz) * 0.5f, miniIconSz, miniIconSz);
                 bool hasIcon = !string.IsNullOrEmpty(u.RecordId);
                 if (hasIcon)

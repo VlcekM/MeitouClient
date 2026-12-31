@@ -72,6 +72,8 @@ rows above its tabs:
   between Faithful and Meitou restores each side's last chosen or saved preset. Faithful turns every Faithful / Meitou effect switch off and sets look
   sliders to the game's value (the one the label names, "(0 = game)"), keeping strengths under switches and leaving pure-performance switches alone
   (Mesh welding, Far impostors, Foliage levels, Character levels: `PerformanceSwitches`), which save memory or time without changing the picture.
+  The look is every setting with a look role (`LookRoles`) and those no tier sets that it holds instead (`QualityTiers.HeldByLook`: taste and content,
+  Draw distances and Foliage ranges, the no-cost blood, wave and GI knobs).
   Modified look settings show `{1} modified` and brass dots on their Graphics tabs (plain Faithful leaves mods' look settings alone). Save as saves
   the look on the active side as a preset of that side. Files
   `presets/<name>.json` beside `meitou.user.json` (`format`, `name`, `meitou` = the build's tag, `look`: `faithful` for a Faithful

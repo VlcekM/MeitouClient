@@ -26,6 +26,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   alpha-weighted mean by 0.25 or more, else whichever of `secondary` and `paper-light` differs more. A UI mod that darkens `Kenshi_UI.png`
   but keeps the ink stays readable. **Observed** (sampled from the atlases): game paper 0.44 (dark ink kept), Dark UI (workshop 1200632417) 0.11
   with its grey Secondary at 0.46 (kept).
+  When that ink is lighter than the paper, the paper's title, bad and good inks are the dark plates' ones too (`UiTokens.SetPaperInk`: `BrassLight`, `BadBright`,
+  `Good`), and other dark inks are lifted to `Main`: Transparent UI (workshop 1681013987) left dark red and green on a dark card (#4676).
 - A tooltip on the plate draws each tone in the plate's colour of it (`TooltipRuntime.PlateRgb`: Bad `bf4834`, Title `d9ceb8`, Grey `777777`,
   Cyan `c4a062`, Good `a8b774`, the rest `afa68b`), the rows' own tones and the inline tags of the original's tooltip colours alike; other
   inline colours are drawn as written.

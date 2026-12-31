@@ -124,7 +124,7 @@ public sealed partial class PopulationSystem
         var at = StandingPlace(world, centre, key);
         DiscoverBiomeTowns(world, centre, clan);
         using var setup = world.BeginCharacterSetup();
-        var squads = SpawnStartSquads(world, start, key, at, town, clan.Index);
+        var squads = SpawnStartSquads(world, start, key, at, town, clan.Index, later: true);
         NameStartSquads(world, squads, town, clan.Index);
         Clans.NameAfterLeaders(world, squads);
 
@@ -150,7 +150,7 @@ public sealed partial class PopulationSystem
         DiscoverBiomeTowns(world, centre, faction);
         int baseIndex = SquadManagement.PlayerSquads(world, faction).Select(s => s.Index).DefaultIfEmpty(-1).Max() + 1;
         using var setup = world.BeginCharacterSetup();
-        var squads = SpawnStartSquads(world, start, key, at, town, faction.Index);
+        var squads = SpawnStartSquads(world, start, key, at, town, faction.Index, later: true);
         NameStartSquads(world, squads, town, faction.Index, baseIndex);
         Clans.NameAfterLeaders(world, squads);
         SelectStartSquad(seat, squads[0]);
@@ -215,15 +215,16 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Makes the start's squads (docs/game/ui-screens.md "New game"): the first SQUAD_TEMPLATE's squad, which every CHARACTER entry's characters join
     /// after its members (a squad of their own when the start lists no template), then a squad for each further template in list order. Each member
-    /// has its rolled look, in <paramref name="faction"/>.
+    /// has its rolled look, in <paramref name="faction"/>. <paramref name="later"/>: the start of a player who joined the world, who gets every member
+    /// even of a unique character another player's start made (<see cref="GateUniques"/>).
     /// </summary>
-    List<Squad> SpawnStartSquads(World world, NewGameStart start, ulong key, Vector2 at, TownSite? town, int faction)
+    List<Squad> SpawnStartSquads(World world, NewGameStart start, ulong key, Vector2 at, TownSite? town, int faction, bool later = false)
     {
         var groups = PlanStartGroups(world, start, key);
         float radius = town is null ? 100 : town.Town.SizeRadius * town.Town.TownRadiusMult;
         var squads = new List<Squad>();
         foreach (var group in groups)
-            squads.Add(SpawnStartGroup(world, start, key, at, radius, group, faction));
+            squads.Add(SpawnStartGroup(world, start, key, at, radius, group, faction, later));
 
         return squads;
     }
@@ -289,8 +290,9 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Makes one planned start squad at <paramref name="at"/> in <paramref name="faction"/>: its members numbered in creation order, the first
     /// leading when none is (each template keeps its own layout), each with its rolled look and the server's <see cref="StartStats"/>.
+    /// <paramref name="later"/>: see <see cref="SpawnStartSquads"/>.
     /// </summary>
-    Squad SpawnStartGroup(World world, NewGameStart start, ulong key, Vector2 at, float radius, StartGroup group, int faction)
+    Squad SpawnStartGroup(World world, NewGameStart start, ulong key, Vector2 at, float radius, StartGroup group, int faction, bool later)
     {
         var plans = new List<MemberPlan>();
         bool hasLeader = group.Members.Any(m => m.Plan.Role == SquadRole.Leader);
@@ -313,7 +315,8 @@ public sealed partial class PopulationSystem
 
         var squadPlan = new SquadPlan(group.Template ?? new SquadTemplate { Id = start.Id, Name = start.Name }, plans, [], []);
         var built = new BuiltSquad(squadPlan, at, faction, members);
-        var squad = SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate, spawnKind: CharacterSpawnKind.Player);
+        var squad = SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate, spawnKind: CharacterSpawnKind.Player,
+            copies: later);
 
         int count = Math.Min(squad.Members.Count, group.Members.Count);
         for (int i = 0; i < count; i++)

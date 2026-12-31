@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Meitou.Join;
 using Meitou.Online;
 
@@ -128,7 +129,10 @@ public sealed class ServersPage : UserControl
     {
         _host = host;
         _scan = new ServerScan(ServerList.NewReadClient());
-        _timer.Tick += (_, _) => ShowServers();
+        _timer.Tick += (_, _) =>
+        {
+            if (!RowInUse()) ShowServers();
+        };
     }
 
     /// <summary>
@@ -348,6 +352,13 @@ public sealed class ServersPage : UserControl
         if (_refresh is not null) _refresh.IsEnabled = !loading;
         if (!loading) _timer.Stop();
     }
+
+    /// <summary>
+    /// Whether the player is at one of the rows' buttons: over or pressing it, waiting for the Join it began, or reading its popup. Drawing the
+    /// rows again would take that button away, so the timer waits (a click is a press and a release on the same button).
+    /// </summary>
+    bool RowInUse() => _rows is not null && _rows.GetVisualDescendants().OfType<Button>()
+        .Any(button => button.IsPointerOver || button.IsPressed || !button.IsEnabled || button.Flyout is { IsOpen: true });
 
     /// <summary>
     /// When <paramref name="server"/> was last joined (UTC), or null if never joined.

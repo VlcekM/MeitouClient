@@ -229,6 +229,22 @@ public sealed class UiTokens
     public Vector4 BarColourHunger { get; set; } = Hex(0xc8902e, 1f);
 
     /// <summary>
+    /// Whether the worn paper is dark (a UI mod repainted it), so the ink picked for it, <see cref="Secondary"/>, is the lighter of the two.
+    /// </summary>
+    public bool DarkPaper { get; private set; }
+
+    /// <summary>
+    /// Takes <paramref name="ink"/> as the ink on the worn paper, whose luminance is <paramref name="paper"/>. On dark paper the title, bad and good inks become the ones of the dark plates,
+    /// which the paper's own would not be read on.
+    /// </summary>
+    internal void SetPaperInk(Vector4 ink, float paper)
+    {
+        Secondary = ink;
+        DarkPaper = PaperInk.Luminance(ink) > paper;
+        if (DarkPaper) (Title, Bad, GoodOnPaper) = (BrassLight, BadBright, Good);
+    }
+
+    /// <summary>
     /// Creates a deep copy of this token set.
     /// </summary>
     public UiTokens Clone() => (UiTokens)MemberwiseClone();

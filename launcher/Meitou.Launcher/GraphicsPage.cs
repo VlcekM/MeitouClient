@@ -944,7 +944,7 @@ public sealed partial class MainWindow
         var active = SavedLook(l, all, faithful);
         string folder = Path.Combine(LauncherConfig.DataDirectory, l.Folder);
 
-        int CountChanges() => l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Shown(s) && Changed(s));
+        int CountChanges() => _settingByKey.Values.Count(s => Shown(s) && Changed(s));
 
         var modeSwitch = BuildVisualModeToggle(l, all, faithful);
         var presetLabel = BarLabel("Preset");
@@ -1275,20 +1275,26 @@ public sealed partial class MainWindow
         look.File is { } file && File.Exists(file) && LookPresetFile.Read(File.ReadAllText(file)) is { } read ? read.Made : _looks?.Made ?? "";
 
     /// <summary>
-    /// Makes a look the active one and writes its values: Faithful's or Meitou's with the preset's own over them. Plain Faithful keeps a Meitou
-    /// preset to go back to and leaves the mods' settings alone, as the game does.
+    /// Makes a look the active one and writes its values: Faithful's or Meitou's with the preset's own over them. The settings that are not the
+    /// look's (<see cref="SettingsLooks.Keys"/>) are written only where the side changes. Plain Faithful keeps a Meitou preset to go back to and
+    /// leaves the mods' settings alone, as the game does.
     /// </summary>
     void ApplyLook(SettingsLooks l, LookChoice look)
     {
         var before = ActiveLook(l);
+        bool sideChanges = before.Faithful != look.Faithful;
         _game.Set(l.FaithfulKey, look.Faithful);
         SavePresetName(l, look);
         if (!IsPlainFaithful(look)) LookChoices.ApplyMods(_game, before, look);
-        foreach (var (key, value) in LookValues(l, look)) _game.SetGraphics(key, value);
+        foreach (var (key, value) in LookValues(l, look))
+        {
+            if (sideChanges || l.Keys.Contains(key) || l.FaithfulCaps.ContainsKey(key)) _game.SetGraphics(key, value);
+        }
         if (look.Faithful) CapChoices(l, look.Look.Values);
 
         // The tier stays: its values start from the look's side, as the game sets them again (LookPresets.SwitchLook).
         if (_presets is { } p && CurrentPreset(p) is var tier) WritePreset(p, tier, tier);
+        ApplyLookChoices();
         SaveGame();
         Dispatcher.UIThread.Post(ShowGraphics);
     }
@@ -1317,6 +1323,52 @@ public sealed partial class MainWindow
     void CapChoices(SettingsLooks l, Dictionary<string, float> set)
     {
         foreach (var (key, cap) in l.CappedChoices(Current).Where(c => !set.ContainsKey(c.Key))) _game.SetGraphics(key, cap);
+    }
+
+    /// <summary>
+    /// The technique choice <paramref name="key"/> when it stands for a look switch, else null.
+    /// </summary>
+    SettingsLookChoice? LookChoiceOf(string key) => _looks?.Choices.FirstOrDefault(c => c.Key == key);
+
+    /// <summary>
+    /// Whether the active look has <paramref name="choice"/>'s switch on: as its preset holds the choice itself, else the switch, else its side's.
+    /// </summary>
+    bool LookHas(SettingsLooks l, SettingsLookChoice choice)
+    {
+        var look = ActiveLook(l);
+        if (look.Look.Values.TryGetValue(choice.Key, out float place) && MathF.Round(place) >= choice.Off) return MathF.Round(place) > choice.Off;
+
+        return look.Look.Values.TryGetValue(choice.Switch, out float own) ? own >= 0.5f : !look.Faithful;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="choice"/>'s switch is on now; as the look has it where the choice does not say or the quality preset holds it off.
+    /// </summary>
+    bool ChoiceOn(SettingsLooks l, SettingsLookChoice choice)
+    {
+        float place = MathF.Round(Current(choice.Key)) - choice.Off;
+        return place > 0 || (place < 0 || HeldOff(l, choice)) && LookHas(l, choice);
+    }
+
+    /// <summary>
+    /// Whether the quality preset holds <paramref name="choice"/>'s switch off (Potato and Low), under the Meitou look.
+    /// </summary>
+    bool HeldOff(SettingsLooks l, SettingsLookChoice choice) =>
+        _presets is { } p && !IsFaithful(l) && p.Values.FirstOrDefault(v => v.Name == CurrentPreset(p)) is { } preset
+        && preset.Meitou.TryGetValue(choice.Key, out float held) && held <= choice.Off;
+
+    /// <summary>
+    /// Puts the technique choices of the Meitou look's switches on the side the look has them, one already there kept: off, or the technique a fresh
+    /// game starts with.
+    /// </summary>
+    void ApplyLookChoices()
+    {
+        if (_looks is not { } l || IsFaithful(l)) return;
+
+        foreach (var choice in l.Choices.Where(c => ChoiceOn(l, c) != LookHas(l, c)))
+        {
+            if (LookValue(choice.Key) is { } value) _game.SetGraphics(choice.Key, value);
+        }
     }
 
     /// <summary>
@@ -1368,6 +1420,12 @@ public sealed partial class MainWindow
             bool fromGame = faithful && l.Faithful.TryGetValue(key, out float game) && MathF.Abs(value - game) > tolerance;
             if (MathF.Abs(value - meitou) > tolerance || fromGame) values[key] = toggle ? value >= 0.5f ? 1 : 0 : MathF.Round(value, 3);
         }
+
+        foreach (var choice in l.Choices)
+        {
+            bool on = ChoiceOn(l, choice);
+            if (!on || faithful) values[choice.Switch] = on ? 1 : 0;
+        }
         if (!faithful) return values;
 
         var raised = l.FaithfulCaps.Where(c => MathF.Round(Current(c.Key)) > c.Value).Select(c => c.Key);
@@ -1405,9 +1463,10 @@ public sealed partial class MainWindow
     float? LookValue(string key)
     {
         if (_looks is not { } l) return null;
-
         var look = ActiveLook(l);
         if (look.Look.Values.TryGetValue(key, out float own)) return own;
+        if (LookChoiceOf(key) is { } choice)
+            return LookHas(l, choice) && _settingByKey.TryGetValue(key, out var s) ? s.Shown : choice.Off;
 
         return (look.Faithful ? l.Faithful : l.Meitou).TryGetValue(key, out float side) ? side : null;
     }
@@ -1516,6 +1575,7 @@ public sealed partial class MainWindow
         string before = CurrentPreset(p);
         _game.Set(p.Key, name);
         WritePreset(p, name, before);
+        ApplyLookChoices();
     }
 
     /// <summary>
@@ -1703,11 +1763,16 @@ public sealed partial class MainWindow
         ?? (s.Graphics ? s.Shown : s.Default ?? s.Shown);
 
     /// <summary>
-    /// Whether a look setting differs from the look's value; a quality or display setting is never marked (the Quality list reads Custom), nor one
-    /// the quality preset holds off (<see cref="HeldByPreset"/>).
+    /// Whether a look setting differs from the look's value (a technique choice: whether it turns the look's switch the other way); a quality or
+    /// display setting is never marked (the Quality list reads Custom), nor one the quality preset holds off (<see cref="HeldByPreset"/>).
     /// </summary>
-    bool Changed(SettingDescription s) => s.Graphics && _looks?.Keys.Contains(s.Key) == true && LookValue(s.Key) is { } look
-        && Differs(s, look) && !HeldByPreset(s);
+    bool Changed(SettingDescription s)
+    {
+        if (!s.Graphics || _looks is not { } l) return false;
+        if (LookChoiceOf(s.Key) is { } choice) return ChoiceOn(l, choice) != LookHas(l, choice);
+
+        return l.Keys.Contains(s.Key) && LookValue(s.Key) is { } look && Differs(s, look) && !HeldByPreset(s);
+    }
 
     /// <summary>
     /// Whether the setting's value is another than <paramref name="value"/>, by more than its control can show.
