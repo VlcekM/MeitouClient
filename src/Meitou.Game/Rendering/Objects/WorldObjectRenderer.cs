@@ -1975,6 +1975,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <paramref name="maxDistance"/>: characters and items beyond it are hidden from the pointer. One does not hide what is drawn in the open on it
     /// at <paramref name="maxDistance"/> (<see cref="InteriorVolume.InTheOpen(Vector3, Vector3, float, bool)"/>): a character on its roof (#1750)
     /// or under a warehouse canopy (#3174) when <paramref name="drawn"/>, else an object drawn while closed (<see cref="DrawnFurnitureAt"/>, #1376).
+    /// Nor what is inside a smaller open building standing in it (<see cref="OpenWithin"/>, #4594).
     /// Null when none is in the way.
     /// </summary>
     public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn) =>
@@ -1999,6 +2000,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 if (ownInside && room.Contains(at)) continue;
                 if (room.MaskHit(origin, direction, best ?? maxDistance) is not { } t) continue;
                 if (room.InTheOpen(origin, direction, maxDistance, character: drawn) && (drawn || DrawnFurnitureAt(room, at))) continue;
+                if (OpenWithin(room, at)) continue;
 
                 best = t;
             }
@@ -2006,6 +2008,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         return best;
     }
+
+    /// <summary>
+    /// Whether <paramref name="at"/>, in the hull of closed <paramref name="room"/>, is inside a building of its own there that the view has open
+    /// (<see cref="InteriorVolume.Within"/>: a hut in a larger house's yard), which the closed one does not hide.
+    /// </summary>
+    bool OpenWithin(InteriorVolume room, Vector3 at) =>
+        room.Contains(at) && InteriorAt(at) is { } inner && InteriorView.ContainsKey(inner.PlacementId);
 
     /// <summary>
     /// Whether the bounds of an object that goes with <paramref name="room"/>'s building and is drawn while it is closed hold <paramref name="at"/>: a
@@ -2076,8 +2085,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         float clear = InteriorKeep, reach = InteriorOver + InteriorKeep + margin;
         InteriorVolume? found = null;
         var (lo, hi) = (WorldLayout.ZoneOf(p.X - reach, p.Z - reach), WorldLayout.ZoneOf(p.X + reach, p.Z + reach));
-        for (int x = lo.X; x <= hi.X && found is null; x++)
-            for (int y = lo.Y; y <= hi.Y && found is null; y++)
+        for (int x = lo.X; x <= hi.X; x++)
+            for (int y = lo.Y; y <= hi.Y; y++)
             {
                 if (_streamer.ZoneAt(new ZoneCoordinate(x, y)) is not { Interiors.Length: > 0 } zone) continue;
                 float zoneDistance = ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, p);
@@ -2085,11 +2094,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 foreach (var v in zone.Interiors)
                 {
                     clear = MathF.Min(clear, MathF.Max(0, v.Distance(p) - margin));
-                    if (zoneDistance <= InteriorOver + margin && v.Contains(p, margin))
-                    {
-                        found = v;
-                        break;
-                    }
+                    if (zoneDistance <= InteriorOver + margin && v.Contains(p, margin) && v.Within(found)) found = v;
                 }
             }
         memo = new InteriorMemo { Set = true, Version = _streamer.InteriorVersion, At = p, Clear = found is null ? clear : 0, Volume = found };
