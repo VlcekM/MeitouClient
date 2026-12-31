@@ -1650,9 +1650,10 @@ once. Only the owner can mark an answer read. Writes commit before notification.
 - **Kick**: every connection of the identity is closed with "kicked by <name> for 10 minutes", and its joins are refused for 10 minutes ("kicked: you can rejoin in
   <n> minutes"); kicks are kept in memory only.
 - **Ban** (text: identity, minutes with 0 for good, reason, and an optional 4th line `noip` or `ip:<address>`; line breaks between): bans by identity and
-  routable IP by default (using the player's connected or last-seen IP this run, normalized with IPv4-mapped IPv6 mapped to IPv4; loopback, non-IP remotes such as
+  routable IP by default (using the player's connected, last-seen this run, or stored `players_seen`/prior-ban IP, normalized with IPv4-mapped IPv6 mapped to IPv4; loopback, non-IP remotes such as
   Steam peers, and IPs shared with the host or banning actor are skipped unless an explicit `ip:<address>` is given, where an invalid/loopback IP is `BadText` and
-  a host/actor IP is `Protected`). Written to the moderation file first (a write that fails is `NoModerationFile` and closes nothing), then every connection of the
+  a host/actor IP is `Protected`). Offline moderation records and alerts resolve display names from connected clients and active seats first, then `players_seen`
+  and prior rules acceptances, tickets, warnings, mutes or bans. Written to the moderation file first (a write that fails is `NoModerationFile` and closes nothing), then every connection of the
   identity and every non-protected connection from the banned IP is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC:
   <reason>" ("for good" in place of the date, "no reason given" for none). Joins matching either the banned identity or the banned IP are refused (the host is never
   refused). A ban of an identity replaces its earlier one; lifting it (`Unban`) removes both the identity and IP ban; one that ended is dropped at the next write.
@@ -1660,8 +1661,7 @@ once. Only the owner can mark an answer read. Writes commit before notification.
   leaves every member of the banned player's faction permanently banned, the hub immediately reclaims the faction's NPC-town houses by eminent domain
   (`HouseReclaims.ReclaimBannedFactionNow`) and removes its player-built buildings (`ConstructionSystem.OperatorDismantleBulk`), leaving shared clans
   with unbanned members untouched.
-- **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`; a muted player's chat messages are
-  refused ([Chat](#chat)).
+- **Mute** (text: identity, or identity, a line break and minutes with 0 for good): kept by identity in the moderation file with an optional `until` expiry, shown in the players list and asked with `ReplicationHub.IsMuted`; blocks both text chat ([Chat](#chat)) and proximity voice chat ([Proximity voice chat](#proximity-voice-chat)). Expired mutes stop applying immediately and are dropped on the next write.
 - **Warn** (text: identity, reason; a line break between; an empty reason is `BadText`): written to the moderation file under the next number (one more than the
   highest), then sent (`ServerMessage.Warning`: number, reason, who, when) to every seated connection of the identity; a seat that joins is sent each of its warnings
   not confirmed yet, the oldest first, after the greeting. The client queues them (`ReplicaConnection.TryTakeWarning`) and shows one at a time, before the greeting,
@@ -2074,9 +2074,9 @@ while present, with no arrears. Badges give no gameplay privileges.
   with no living clan member matching `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic), one CPU Unit once (unlocked in the selected
   character's main inventory or worn backpack grid when confirming the rental), and delivering an unclaimed Holy Nation bounty paying over 50,000
   cats to High Lord Phoenix (`17225-Dialogue.mod`). Losing eligibility suppresses the icon and cancels renewal.
-- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slave Trader with another free clan member
-  present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`),
-  and a one-time 250,000 cats charter. Each transfer needs confirmation.
+- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slaver Boss `54572-rebirth.mod` or
+  Slave Trader `5288-gamedata.base` with another free clan member present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty
+  paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`), and a one-time 250,000 cats charter. Each transfer needs confirmation.
 - Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat (a surviving controlled
   character must be in the outpost and fighting or within two simulation minutes of combat), delivering an unclaimed Shek Kingdom bounty paying over
   50,000 cats to Esata the Stone Golem (`43159-Dialogue.mod`), and delivering both High Lord Phoenix and Emperor Tengu alive to Esata (tracked

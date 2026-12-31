@@ -780,9 +780,15 @@ public sealed partial class FixtureRegistry
         var state = p.Building.LevelState;
 
         // FUN_14029c500 (Verified): a building that carries no template is for sale, else its template's `sell home` decides.
+        // It also requires a real interior (Interior+0x2c clear, docs/game/ui-screens.md): blank-interior platforms are never for sale.
         bool sale = data.Db.Find(ResidentsTemplate(p.Building))?.GetBool("sell home") ?? true;
         bool inside = saved is not null ? saved.Bools.GetValueOrDefault("is inside building") : state?.GetBool("is inside building") ?? false;
-        if (!sale || inside || data.Db.Find(p.Building.BuildingId) is not { } record) return null;
+        if (!sale || inside || data.Db.Find(p.Building.BuildingId) is not { } record
+            || !InteriorVolume.HasRealInterior(data.Db, record))
+        {
+            return null;
+        }
+
         return HousePrice(data, record, data.FactionRecord(p.Owner).Id, RuinOrUnfinished(p.Building));
     }
 
@@ -797,8 +803,10 @@ public sealed partial class FixtureRegistry
             return null;
 
         if (data.Db.Find(site.Record) is not { } record || record.GetBool("is wall gate") || record.GetBool("links together")
-            || !IsHouse(data.Db, record, _functions))
+            || !IsHouse(data.Db, record, _functions) || !InteriorVolume.HasRealInterior(data.Db, record))
+        {
             return null;
+        }
 
         return HousePrice(data, record, data.FactionId(site.Owner), RuinOrUnfinished(site));
     }

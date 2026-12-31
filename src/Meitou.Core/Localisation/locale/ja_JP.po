@@ -8543,6 +8543,12 @@ msgstr "{1} を無期限でBANしますか？BANが解除されるまで再参�
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "{1} を {2} BANしますか？BANが終わるか解除されるまで再参加できません。"
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "{1} を永久にミュートしますか？解除されるまでチャットも通話もできません。"
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "{1} を {2} ミュートしますか？ミュートが終わるか解除されるまでチャットも通話もできません。"
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "{1} のBANを解除しますか？すぐに再参加できるようになります。"
 
@@ -14175,6 +14181,10 @@ msgid "Ban {1}?"
 msgstr "{1}をBANしますか？"
 
 msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "{1}をミュートしますか？"
+
+msgctxt "admin"
 msgid "Warn {1}?"
 msgstr "{1}に警告しますか？"
 
@@ -17218,25 +17228,25 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "トーンマップ後の明るいハイライトを持ち上げたり抑えたりします（0 = 標準）。"
 
 msgid "Titles"
-msgstr "ç§°å·"
+msgstr "称号"
 
 msgid "Requirements"
-msgstr "æ¡ä»¶"
+msgstr "条件"
 
 msgid "No titles available yet."
-msgstr "åˆ©ç”¨å¯èƒ½ãªç§°å·ã¯ã¾ã ã‚ã‚Šã¾ã›ã‚“ã€‚"
+msgstr "利用可能な称号はまだありません。"
 
 msgid "Donate recruit"
-msgstr "ä»²é–“ã‚’å¼•ãæ¸¡ã™"
+msgstr "仲間を引き渡す"
 
 msgid "Bring 1x {1}"
-msgstr "{1} x1 ã‚’æ‰€æŒ"
+msgstr "{1} x1 を所持"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "å¥´éš·å•†äººã«ä»²é–“ã‚’ {1}/10 äººå¼•ãæ¸¡ã™ã€‚"
+msgstr "奴隷商人に仲間を {1}/10 人引き渡す。"
 
 msgid "One-time charter: {1} Cats"
-msgstr "åˆå›žç‰¹è¨±æ–™: {1} Cats"
+msgstr "初回特許料: {1} Cats"
 
 msgid "Create channel"
 msgstr "チャンネルを作成"
@@ -17396,6 +17406,23 @@ msgstr "襲撃は外門の外で待機する"
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "襲撃や訪問部隊は、内側の仕切り門を選んだり、城壁の内側から宣言したり、閉じられたプレイヤー拠点内で出現したりせず、最も近い外門の外側で停止します。原作では接近方向に関係なく最後に建てた門が選ばれ、門のすぐ内側からの宣言も許可され、すでに城壁内にある部隊は移動されません。"
 
+msgid "Greyed"
+msgstr "グレー表示"
+
+msgid "Title"
+msgstr "タイトル"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "波の解像度（FFT サイズ）"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "運動XP"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "打たれ強さXP"
+
 msgid "I need a weapon to smash that"
 msgstr "あれを壊すには武器が必要だ"
 
@@ -17455,9 +17482,6 @@ msgstr "{1}は{3}からアイテムを{2,num}個取りました。{4,num}個は�
 
 msgid "{1} was seen looting {2}"
 msgstr "{1}が{2}から略奪するところを見られました"
-
-msgid "Title"
-msgstr "タイトル"
 
 msgid "Sending..."
 msgstr "送信中..."
@@ -17554,9 +17578,6 @@ msgstr "録画"
 
 msgid "Squad XP {1}"
 msgstr "部隊の経験値：{1}"
-
-msgid "Greyed"
-msgstr "グレー表示"
 
 msgid "Toggle Replay Mode"
 msgstr "リプレイモード切替"
@@ -17779,3 +17800,8 @@ msgstr "地面の起伏の深さ"
 
 msgid "Rock smoothing"
 msgstr "岩の平滑化"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "キャラクター"

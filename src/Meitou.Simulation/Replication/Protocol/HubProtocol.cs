@@ -228,7 +228,8 @@ public enum HostRequestKind : byte
     Unban = 8,
 
     /// <summary>
-    /// Mutes the identity that is the text in the chat.
+    /// Mutes the identity in text and proximity voice chat: the text is the identity (for good), or the identity, a line break and the minutes the
+    /// mute lasts (0: for good).
     /// </summary>
     Mute = 9,
 

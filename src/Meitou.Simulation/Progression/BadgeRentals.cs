@@ -31,6 +31,11 @@ static class BadgeRentals
     const string Phoenix = "17225-Dialogue.mod", Tengu = "51751-Dialogue.mod", Esata = "43159-Dialogue.mod";
 
     /// <summary>
+    /// Base-game Slave Traders shopkeeper record IDs (<c>Slave Trader</c> in <c>gamedata.base</c>, <c>Slaver Boss</c> in <c>rebirth.mod</c>).
+    /// </summary>
+    const string SlaveTrader = "5288-gamedata.base", SlaverBoss = "54572-rebirth.mod";
+
+    /// <summary>
     /// Base-game Human race group and member race IDs (Greenlander, Scorchlander).
     /// </summary>
     const string HumanGroup = "42900-rebirth.mod", Greenlander = "17-gamedata.quack", Scorchlander = "18019-gamedata.base";
@@ -290,7 +295,12 @@ static class BadgeRentals
     }
 
     /// <summary>
-    /// Separate, explicitly confirmed zero-payment transfer near a Slave Trader. A freed recruit cannot count twice.
+    /// Whether <paramref name="recordId"/> is a Slave Traders shopkeeper eligible for Noble recruit donations.
+    /// </summary>
+    static bool IsSlaveTrader(string recordId) => recordId is SlaveTrader or SlaverBoss;
+
+    /// <summary>
+    /// Separate, explicitly confirmed zero-payment transfer near a Slave Trader or Slaver Boss. A freed recruit cannot count twice.
     /// </summary>
     static void Donate(World world, PopulationData data, ProjectLedger state, PlayerSeat seat, Charter member, CharacterId id)
     {
@@ -310,7 +320,7 @@ static class BadgeRentals
             if (Vector3.Distance(table.Next[i].Position, table.Next[slot].Position) > DeliveryRange) continue;
             if (!DialogueSystem.Awake(table, i)) continue;
 
-            if (c.Faction == traders && c.RecordId == "5288-gamedata.base") trader = c;
+            if (c.Faction == traders && IsSlaveTrader(c.RecordId)) trader = c;
             if (c.IsPlayer && c.Faction == seat.Faction.Index && seat.MayControl(c.SquadId)) customer = new(i, table.Next[i].Generation);
         }
 

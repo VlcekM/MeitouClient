@@ -31,7 +31,15 @@ sealed record BanRecord(string PlayerId, string Name, string Reason, string By, 
 /// <param name="By">The identity of who muted them.</param>
 /// <param name="ByName">The name of who muted them.</param>
 /// <param name="At">When (UTC).</param>
-sealed record MuteRecord(string PlayerId, string Name, string By, string ByName, DateTime At);
+/// <param name="Until">When it ends (UTC); null for a mute for good.</param>
+sealed record MuteRecord(string PlayerId, string Name, string By, string ByName, DateTime At,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? Until = null)
+{
+    /// <summary>
+    /// Whether the mute is in force at <paramref name="now"/>.
+    /// </summary>
+    public bool InForce(DateTime now) => Until is not { } until || now < until;
+}
 
 /// <summary>
 /// A warning as the moderation file keeps it: shown to the warned player until they confirm it, then kept for the moderators.
@@ -155,13 +163,18 @@ sealed class ModerationFile(string? path, IServerStore? store = null)
     }
 
     /// <summary>
-    /// Whether <paramref name="playerId"/> is muted.
+    /// The mute of <paramref name="playerId"/> in force at <paramref name="now"/>; null when there is none.
     /// </summary>
-    public bool IsMuted(string playerId)
+    public MuteRecord? MuteOf(string playerId, DateTime now)
     {
         Refresh();
-        return _content.Mutes.Any(m => m.PlayerId == playerId);
+        return _content.Mutes.LastOrDefault(m => m.PlayerId == playerId && m.InForce(now));
     }
+
+    /// <summary>
+    /// Whether <paramref name="playerId"/> is muted.
+    /// </summary>
+    public bool IsMuted(string playerId) => MuteOf(playerId, DateTime.UtcNow) is not null;
 
     /// <summary>
     /// Writes <paramref name="ban"/>, replacing any ban of the same identity; false when the file cannot be read or written (nothing changed).
@@ -248,6 +261,30 @@ sealed class ModerationFile(string? path, IServerStore? store = null)
     }
 
     /// <summary>
+    /// Returns the newest non-empty name recorded for <paramref name="playerId"/> across rules acceptances, warnings, mutes and bans.
+    /// </summary>
+    public string? LastKnownName(string playerId)
+    {
+        Refresh();
+        return _content.RulesAccepted.Where(r => r.PlayerId == playerId && r.Name.Length > 0).Select(r => (r.Name, r.At))
+            .Concat(_content.Warnings.Where(w => w.PlayerId == playerId && w.Name.Length > 0).Select(w => (w.Name, w.At)))
+            .Concat(_content.Mutes.Where(m => m.PlayerId == playerId && m.Name.Length > 0).Select(m => (m.Name, m.At)))
+            .Concat(_content.Bans.Where(b => b.PlayerId == playerId && b.Name.Length > 0).Select(b => (b.Name, b.At)))
+            .OrderByDescending(x => x.At)
+            .Select(x => x.Name)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Returns the last non-empty IP recorded on an existing ban row for <paramref name="playerId"/>.
+    /// </summary>
+    public string? LastKnownIp(string playerId)
+    {
+        Refresh();
+        return _content.Bans.LastOrDefault(b => b.PlayerId == playerId && b.Ip is { Length: > 0 })?.Ip;
+    }
+
+    /// <summary>
     /// Changes the lists as read now and writes them (the bans that ended dropped); false, with nothing changed, when the file cannot be read or written.
     /// </summary>
     bool Change(Action<Content> edit)
@@ -263,7 +300,9 @@ sealed class ModerationFile(string? path, IServerStore? store = null)
             RulesAccepted = [.. _content.RulesAccepted],
         };
         edit(changed);
-        changed.Bans.RemoveAll(b => !b.InForce(DateTime.UtcNow));
+        var now = DateTime.UtcNow;
+        changed.Bans.RemoveAll(b => !b.InForce(now));
+        changed.Mutes.RemoveAll(m => !m.InForce(now));
         if (path is not null && !Write(path, changed)) return false;
 
         _content = changed;

@@ -8546,6 +8546,12 @@ msgstr "Bannir {1} définitivement ? Ce joueur ne pourra revenir qu'une fois le 
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "Bannir {1} pour {2} ? Ce joueur ne pourra revenir qu'à la fin ou à la levée du bannissement."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "Rendre {1} muet définitivement ? Ce joueur ne pourra plus écrire ni parler jusqu'à ce qu'il soit réactivé."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "Rendre {1} muet pour {2} ? Ce joueur ne pourra plus écrire ni parler jusqu'à la fin ou la levée de la sourdine."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Lever le bannissement de {1} ? Ce joueur pourra revenir aussitôt."
 
@@ -14183,6 +14189,10 @@ msgid "Ban {1}?"
 msgstr "Bannir {1} ?"
 
 msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "Rendre {1} muet ?"
+
+msgctxt "admin"
 msgid "Warn {1}?"
 msgstr "Avertir {1} ?"
 
@@ -17404,6 +17414,23 @@ msgstr "Les raids attendent devant les portes extérieures"
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Les raids et visites s'arrêtent devant la porte extérieure la plus proche au lieu de choisir une porte intérieure, de s'annoncer depuis l'intérieur des murs ou de s'activer dans une base de joueur fermée. Dans le jeu d'origine, les bases choisissent la dernière porte construite quel que soit le côté d'approche, autorisent les annonces juste derrière une porte et ne déplacent pas les escouades dont le point d'origine est déjà à l'intérieur des murs."
 
+msgid "Greyed"
+msgstr "Grisé"
+
+msgid "Title"
+msgstr "Titre"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Résolution des vagues (taille FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "EXP d'athlétisme"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "EXP d'endurance"
+
 msgid "I need a weapon to smash that"
 msgstr "Il me faut une arme pour casser ça"
 
@@ -17463,9 +17490,6 @@ msgstr "{1} a pris {2,num} objets à {3} ; {4,num} n'ont pas tenu"
 
 msgid "{1} was seen looting {2}"
 msgstr "{1} a été vu en train de piller {2}"
-
-msgid "Title"
-msgstr "Titre"
 
 msgid "Sending..."
 msgstr "Envoi..."
@@ -17562,9 +17586,6 @@ msgstr "Enregistrer"
 
 msgid "Squad XP {1}"
 msgstr "XP d'escouade : {1}"
-
-msgid "Greyed"
-msgstr "Grisées"
 
 msgid "Toggle Replay Mode"
 msgstr "Basculer le mode replay"
@@ -17787,3 +17808,8 @@ msgstr "Profondeur du relief du sol"
 
 msgid "Rock smoothing"
 msgstr "Lissage des rochers"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "Personnages"

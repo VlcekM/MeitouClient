@@ -263,8 +263,8 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 ### Server database
 
-**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances,
-custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder. World loads leave these records intact.
+**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances, last-seen player names and routable IPs (`players_seen`),
+custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v4, with `tickets.discord_message` for Discord edits). World loads leave these records intact.
 
 On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
 Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched
@@ -294,7 +294,8 @@ can read answers after reconnecting. The server keeps the latest ten tickets per
 staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
 
 - `ticketWebhook` (`--ticket-webhook`) sends a Discord embed with the ticket number, player name, sanitized request text, server name,
-  timestamp and in-game reply instructions. Replies stay on the server. Mentions are disabled.
+  timestamp and in-game reply instructions. Resolving a ticket in game or in web administration edits that message in place to green with
+  the answering admin's name and sanitized reply (tracked across restarts in `tickets.discord_message` in `multiplayer/server.sqlite3`). Mentions are disabled.
 - `moderationWebhook` (`--moderation-webhook`) sends successful bans and warnings with the player, actor, reason and ban length.
   Web administration and RCON actions show the server as actor. Mentions and link previews are disabled.
 
@@ -507,7 +508,7 @@ frame thread. The web console runs the same commands:
 - `granttitle <veteran|distinguished-veteran> <player|identity>` and `revoketitle` with the same arguments manage permanent
   [chat awards](replication.md#chat-badges) when Clans titles are enabled. In-game admins use the same commands with a leading slash.
 - `grantadmin <player|identity>` and `revokeadmin <player|identity>`: grant or remove admin access without entering the admin password (the host and asking admin are protected from removal). On dedicated servers with an admin password configured, grants are remembered in the server database and cleared if the password changes or is removed on restart.
-- `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity>`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
+- `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity> [duration|0]`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; `mute` blocks both text and proximity voice chat and accepts minutes or `Nm`/`Nh`/`Nd` (`0` or omitted: permanent); a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
 - `unstuck <player|identity> [character|--all] [--release]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns (`--release` also frees imprisoned characters, including orphaned holds whose cage is gone)
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
 - `load [name]`: validates and queues a save load (default: `quicksave`)

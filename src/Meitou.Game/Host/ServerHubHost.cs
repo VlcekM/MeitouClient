@@ -149,7 +149,7 @@ sealed class ServerHubHost : IDisposable
         double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
         string? password = ResolveServerPassword(options);
         _identity = new ServerIdentity(options, parity, password is { Length: > 0 });
-        if (dedicated) _alerts = DiscordAlerts.Start(options, _identity.Info.Name);
+        if (dedicated) _alerts = DiscordAlerts.Start(options, _identity.Info.Name, _database);
 
         var settings = new HubSettings
         {
@@ -421,8 +421,8 @@ sealed class ServerHubHost : IDisposable
         _listing?.Dispose();
         _hosting?.Dispose();
         _hub.Dispose();
-        _database?.Dispose();
         _alerts?.Dispose();
+        _database?.Dispose();
         _positions?.Dispose();
         _economy?.Dispose();
     }

@@ -8546,6 +8546,12 @@ msgstr "Bannare {1} per sempre? Non potrà rientrare finché il ban non sarà to
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "Bannare {1} per {2}? Non potrà rientrare finché il ban non finisce o viene tolto."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "Silenziare {1} per sempre? Non potrà scrivere né parlare finché il silenzio non viene tolto."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "Silenziare {1} per {2}? Non potrà scrivere né parlare finché il silenzio non finisce o viene tolto."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Togliere il ban a {1}? Potrà rientrare subito."
 
@@ -14183,6 +14189,10 @@ msgid "Ban {1}?"
 msgstr "Bannare {1}?"
 
 msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "Silenziare {1}?"
+
+msgctxt "admin"
 msgid "Warn {1}?"
 msgstr "Ammonire {1}?"
 
@@ -17404,6 +17414,23 @@ msgstr "Le incursioni attendono fuori dai cancelli esterni"
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Le incursioni e le visite si fermano fuori dal cancello esterno più vicino invece di scegliere cancelli interni, annunciarsi dall'interno delle mura o attivarsi dentro basi dei giocatori sigillate. Nel gioco originale le basi scelgono l'ultimo cancello costruito indipendentemente dal lato di arrivo, consentono annunci appena dentro un cancello e non spostano le squadre la cui origine è già dentro le mura."
 
+msgid "Greyed"
+msgstr "In grigio"
+
+msgid "Title"
+msgstr "Titolo"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Risoluzione delle onde (dimensione FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "ESP atletica"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "ESP resistenza"
+
 msgid "I need a weapon to smash that"
 msgstr "Mi serve un'arma per sfondarlo"
 
@@ -17463,9 +17490,6 @@ msgstr "{1} ha preso {2,num} oggetti da {3}; {4,num} non ci stavano"
 
 msgid "{1} was seen looting {2}"
 msgstr "{1} è stato visto depredare {2}"
-
-msgid "Title"
-msgstr "Titolo"
 
 msgid "Sending..."
 msgstr "Invio in corso..."
@@ -17562,9 +17586,6 @@ msgstr "Registra"
 
 msgid "Squad XP {1}"
 msgstr "XP della squadra: {1}"
-
-msgid "Greyed"
-msgstr "In grigio"
 
 msgid "Toggle Replay Mode"
 msgstr "Attiva/disattiva modalità replay"
@@ -17787,3 +17808,8 @@ msgstr "Profondità del rilievo del terreno"
 
 msgid "Rock smoothing"
 msgstr "Levigatura delle rocce"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "Personaggi"

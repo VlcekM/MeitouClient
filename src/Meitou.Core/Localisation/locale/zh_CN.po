@@ -279,7 +279,7 @@ msgid "Built into Meitou: {1}; this mod is not run"
 msgstr "已内置于 Meitou：{1}；此模组不会运行"
 
 msgid "Squad XP in the Advanced settings"
-msgstr "高级设置中的“小队经验”"
+msgstr "高级设置中的小队经验"
 
 msgid "Meitou port on the Steam workshop, endorsed by Meitou: {1} by {2}"
 msgstr "Steam 创意工坊上有 Meitou 认可的 Meitou 移植版：{1}，维护者 {2}"
@@ -5740,11 +5740,11 @@ msgstr "原版（与原版游戏一致）：要与柜台后的店主交谈或交
 
 #. machine-translated
 msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
-msgstr "其倍率现已移至高级设置中的“小队经验”（展开可为每项技能单独设置）"
+msgstr "其倍率现已移至高级设置中的小队经验（展开可为每项技能单独设置）"
 
 #. machine-translated
 msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
-msgstr "其各技能倍率现位于高级设置中的“小队经验”下"
+msgstr "其各技能倍率现位于高级设置中的小队经验下"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -5752,7 +5752,7 @@ msgstr "你的角色及派系其他成员的学习速度：每项技能和属性
 
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
-msgstr "此技能对你的派系单独生效的倍率，取代“小队经验”。拖到最左侧（小队经验）时跟随“小队经验”。"
+msgstr "此技能对你的派系单独生效的倍率，取代小队经验。拖到最左侧（小队经验）时跟随小队经验。"
 
 #. machine-translated
 msgid "STRENGTH"
@@ -9360,6 +9360,12 @@ msgstr "永久封禁 {1}？在解除封禁之前对方无法重新加入。"
 
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "封禁 {1} {2}？在封禁结束或解除之前对方无法重新加入。"
+
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "永久禁言 {1}？在解除禁言之前对方无法打字或说话。"
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "禁言 {1} {2}？在禁言结束或解除之前对方无法打字或说话。"
 
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "解除 {1} 的封禁？对方可以立即重新加入。"
@@ -14982,6 +14988,10 @@ msgid "Ban {1}?"
 msgstr "封禁 {1}？"
 
 msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "禁言 {1}？"
+
+msgctxt "admin"
 msgid "Warn {1}?"
 msgstr "警告 {1}？"
 
@@ -18016,25 +18026,25 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "在色调映射后提亮或抑制高光（0 = 中性）。"
 
 msgid "Titles"
-msgstr "å¤´è¡”"
+msgstr "头衔"
 
 msgid "Requirements"
-msgstr "æ¡ä»¶"
+msgstr "条件"
 
 msgid "No titles available yet."
-msgstr "æš‚æ— å¯ç”¨å¤´è¡”ã€‚"
+msgstr "暂无可用头衔。"
 
 msgid "Donate recruit"
-msgstr "äº¤å‡ºæ–°å…µ"
+msgstr "交出新兵"
 
 msgid "Bring 1x {1}"
-msgstr "æºå¸¦ 1 Ã— {1}"
+msgstr "携带 1 × {1}"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "å‘å¥´éš¶è´©å­äº¤å‡º {1}/10 åæ–°å…µã€‚"
+msgstr "向奴隶贩子交出 {1}/10 名新兵。"
 
 msgid "One-time charter: {1} Cats"
-msgstr "ä¸€æ¬¡æ€§ç‰¹è®¸è´¹ï¼š{1} å–€ç‰¹"
+msgstr "一次性特许费：{1} 喀特"
 
 msgid "Create channel"
 msgstr "创建频道"
@@ -18194,6 +18204,23 @@ msgstr "袭击在外城门外等候"
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "袭击和来访队伍会停在最近的外城门外，而不是选择内部隔断门、在城墙内宣告或在封闭的玩家基地内刷出。在原版游戏中，基地不区分接近方向只选择最后建造的门，允许在门内侧附近宣告，且不会移出原点已在城墙内的队伍。"
 
+msgid "Greyed"
+msgstr "置灰"
+
+msgid "Title"
+msgstr "标题"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "水波分辨率（FFT 大小）"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "运动经验"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "韧性经验"
+
 msgid "I need a weapon to smash that"
 msgstr "我需要一件武器才能砸开它"
 
@@ -18253,9 +18280,6 @@ msgstr "{1} 从 {3} 身上拿走了 {2,num} 件物品；{4,num} 件放不下"
 
 msgid "{1} was seen looting {2}"
 msgstr "{1} 搜刮 {2} 时被人看见了"
-
-msgid "Title"
-msgstr "标题"
 
 msgid "Sending..."
 msgstr "正在发送..."
@@ -18353,9 +18377,6 @@ msgstr "录制"
 msgid "Squad XP {1}"
 msgstr "小队经验：{1}"
 
-msgid "Greyed"
-msgstr "灰显"
-
 msgid "Toggle Replay Mode"
 msgstr "切换回放模式"
 
@@ -18379,3 +18400,8 @@ msgstr "地面视差深度"
 
 msgid "The server could not be started."
 msgstr "无法启动服务器。"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "角色"

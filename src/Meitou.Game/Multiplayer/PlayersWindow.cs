@@ -773,13 +773,23 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Mute, or Unmute when muted, for the player selected.
+    /// Mute (for the chosen duration, asked first) or Unmute when muted, for the player selected.
     /// </summary>
     internal void ToggleMuteSelected()
     {
         if (SelectedPlayer is not { IsHost: false } p) return;
+        if (p.Muted)
+        {
+            Request(HostRequestKind.Unmute, p.PlayerId);
+            return;
+        }
 
-        Request(p.Muted ? HostRequestKind.Unmute : HostRequestKind.Mute, p.PlayerId);
+        int minutes = Durations[_duration];
+        string text = minutes == 0
+            ? Loc.Tr("Mute {1} for good? They cannot chat or speak until unmuted.", p.Name)
+            : Loc.Tr("Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted.", p.Name, DurationName);
+        string request = RconCommands.MutePayload(p.PlayerId, minutes);
+        player.Confirm("Mute", text, () => Request(HostRequestKind.Mute, request));
     }
 
     /// <summary>

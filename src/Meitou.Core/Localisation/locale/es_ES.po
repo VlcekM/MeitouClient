@@ -8546,6 +8546,12 @@ msgstr "¿Banear a {1} para siempre? No podrá volver a unirse hasta que se leva
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "¿Banear a {1} durante {2}? No podrá volver a unirse hasta que el baneo termine o se levante."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "¿Silenciar a {1} permanentemente? No podrá escribir ni hablar hasta que se le quite el silencio."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "¿Silenciar a {1} durante {2}? No podrá escribir ni hablar hasta que el silencio termine o se levante."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "¿Levantar el baneo de {1}? Podrá volver a unirse de inmediato."
 
@@ -14183,6 +14189,10 @@ msgid "Ban {1}?"
 msgstr "¿Banear a {1}?"
 
 msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "¿Silenciar a {1}?"
+
+msgctxt "admin"
 msgid "Warn {1}?"
 msgstr "¿Advertir a {1}?"
 
@@ -17226,13 +17236,13 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "Realza o suaviza las luces altas tras el mapeo de tonos (0 = neutro)."
 
 msgid "Titles"
-msgstr "TÃ­tulos"
+msgstr "Títulos"
 
 msgid "Requirements"
 msgstr "Requisitos"
 
 msgid "No titles available yet."
-msgstr "AÃºn no hay tÃ­tulos disponibles."
+msgstr "Aún no hay títulos disponibles."
 
 msgid "Donate recruit"
 msgstr "Entregar recluta"
@@ -17244,7 +17254,7 @@ msgid "Give {1}/10 recruits to the Slave Traders."
 msgstr "Entrega {1}/10 reclutas a los Comerciantes de Esclavos."
 
 msgid "One-time charter: {1} Cats"
-msgstr "Carta Ãºnica: {1} Cats"
+msgstr "Carta única: {1} Cats"
 
 msgid "Create channel"
 msgstr "Crear canal"
@@ -17404,6 +17414,23 @@ msgstr "Los asaltos esperan fuera de las puertas exteriores"
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Los asaltos y visitas se detienen fuera de la puerta exterior más cercana en lugar de elegir puertas interiores, anunciarse desde dentro de los muros o activarse dentro de bases de jugadores cerradas. En el juego original, las bases eligen la última puerta construida sin importar el lado de llegada, permiten anuncios justo dentro de una puerta y no reubican escuadrones cuyo origen ya esté dentro de los muros."
 
+msgid "Greyed"
+msgstr "Atenuado"
+
+msgid "Title"
+msgstr "Título"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Resolución de las olas (tamaño FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "EXP de atletismo"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "EXP de resistencia"
+
 msgid "I need a weapon to smash that"
 msgstr "Necesito un arma para romper eso"
 
@@ -17463,9 +17490,6 @@ msgstr "{1} ha cogido {2,num} objetos de {3}; {4,num} no cabían"
 
 msgid "{1} was seen looting {2}"
 msgstr "Han visto a {1} saqueando a {2}"
-
-msgid "Title"
-msgstr "Título"
 
 msgid "Sending..."
 msgstr "Enviando..."
@@ -17562,9 +17586,6 @@ msgstr "Grabar"
 
 msgid "Squad XP {1}"
 msgstr "XP del escuadrón: {1}"
-
-msgid "Greyed"
-msgstr "Atenuadas"
 
 msgid "Toggle Replay Mode"
 msgstr "Alternar modo repetición"
@@ -17787,3 +17808,8 @@ msgstr "Profundidad del relieve del suelo"
 
 msgid "Rock smoothing"
 msgstr "Suavizado de rocas"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "Personajes"

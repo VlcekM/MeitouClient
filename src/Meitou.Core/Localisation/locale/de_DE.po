@@ -8540,6 +8540,12 @@ msgstr "{1} dauerhaft bannen? Sie können erst wieder beitreten, wenn der Bann a
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "{1} für {2} bannen? Sie können erst wieder beitreten, wenn der Bann endet oder aufgehoben wird."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "{1} dauerhaft stummschalten? Sie können weder schreiben noch sprechen, bis die Stummschaltung aufgehoben wird."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "{1} für {2} stummschalten? Sie können weder schreiben noch sprechen, bis die Stummschaltung endet oder aufgehoben wird."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Den Bann von {1} aufheben? Sie können sofort wieder beitreten."
 
@@ -14184,6 +14190,10 @@ msgid "Ban {1}?"
 msgstr "{1} bannen?"
 
 msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "{1} stummschalten?"
+
+msgctxt "admin"
 msgid "Warn {1}?"
 msgstr "{1} verwarnen?"
 
@@ -17233,16 +17243,16 @@ msgid "Requirements"
 msgstr "Voraussetzungen"
 
 msgid "No titles available yet."
-msgstr "Noch keine Titel verfÃ¼gbar."
+msgstr "Noch keine Titel verfügbar."
 
 msgid "Donate recruit"
-msgstr "Rekrut Ã¼berlassen"
+msgstr "Rekrut überlassen"
 
 msgid "Bring 1x {1}"
 msgstr "1x {1} mitbringen"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "{1}/10 Rekruten den SklavenhÃ¤ndlern Ã¼berlassen."
+msgstr "{1}/10 Rekruten den Sklavenhändlern überlassen."
 
 msgid "One-time charter: {1} Cats"
 msgstr "Einmalige Urkunde: {1} Cats"
@@ -17405,6 +17415,23 @@ msgstr "Überfälle warten vor Außentoren"
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Überfälle und Besuche halten vor dem nächstgelegenen Außentor, statt innere Trenntore zu wählen, innerhalb von Mauern anzukündigen oder in abgeriegelten Spielerbasen zu erscheinen. Im Original wählen Basen unabhängig von der Anmarschrichtung das zuletzt gebaute Tor, erlauben Ankündigungen knapp innerhalb eines Tors und versetzen keine Trupps, deren Ursprung bereits innerhalb von Mauern liegt."
 
+msgid "Greyed"
+msgstr "Ausgegraut"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Auflösung der Wasserwellen (FFT-Größe)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "Athletik-EP"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "Zähigkeit-EP"
+
 msgid "I need a weapon to smash that"
 msgstr "Um das zu zerschlagen, brauche ich eine Waffe"
 
@@ -17464,9 +17491,6 @@ msgstr "{1} hat {2,num} Gegenstände von {3} genommen; {4,num} passten nicht meh
 
 msgid "{1} was seen looting {2}"
 msgstr "{1} wurde beim Plündern von {2} gesehen"
-
-msgid "Title"
-msgstr "Titel"
 
 msgid "Sending..."
 msgstr "Wird gesendet..."
@@ -17563,9 +17587,6 @@ msgstr "Aufnehmen"
 
 msgid "Squad XP {1}"
 msgstr "Trupp-EP: {1}"
-
-msgid "Greyed"
-msgstr "Ausgegraut"
 
 msgid "Toggle Replay Mode"
 msgstr "Wiederholungsmodus umschalten"
@@ -17788,3 +17809,8 @@ msgstr "Tiefe des Bodenreliefs"
 
 msgid "Rock smoothing"
 msgstr "Felsglättung"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "Charaktere"

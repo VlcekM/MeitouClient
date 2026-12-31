@@ -394,12 +394,19 @@ public static class HairFit
         ulong headBones, bool includePoses)
     {
         if (sdf is null) return new Decision(null, c.Hair, null);
-        if (FindHatPart(c) is { } hat) Kinds[(hat.Record.StringId, c.BodyMesh)] = sdf.Kind;
+        var hat = FindHatPart(c);
+        if (hat is not null) Kinds[(hat.Record.StringId, c.BodyMesh)] = sdf.Kind;
 
         if (sdf.Kind == HeadgearKind.FullEnclosure)
         {
             // Full enclosure hides hair when FCS hide hair is true; if FCS explicitly set hide hair = false, keep hair visible untouched.
             return c.Hair is null ? new Decision(null, null, null) : new Decision(null, c.Hair, null);
+        }
+
+        if (sdf.Kind == HeadgearKind.CrownOrHood && hat is not null && !hat.Record.GetBool("hide hair", true) && c.Hair is not null)
+        {
+            // Open headgear authored with hide hair = false (e.g. modded ear-slot races) leaves its visible hair untouched.
+            return new Decision(null, c.Hair, null);
         }
 
         var (morphHash, poses) = ComputeHeadMorphs(c, buildPoses: includePoses);

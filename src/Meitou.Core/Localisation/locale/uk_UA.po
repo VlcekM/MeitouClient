@@ -8524,6 +8524,12 @@ msgstr "Заборонити {1} назавжди? Повернутися мож
 msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
 msgstr "Заборонити {1} на {2}? Повернутися можна буде лише після закінчення чи зняття заборони."
 
+msgid "Mute {1} for good? They cannot chat or speak until unmuted."
+msgstr "Заглушити {1} назавжди? Гравець не зможе писати чи говорити, доки заглушення не знімуть."
+
+msgid "Mute {1} for {2}? They cannot chat or speak until the mute ends or is lifted."
+msgstr "Заглушити {1} на {2}? Гравець не зможе писати чи говорити, доки заглушення не закінчиться або його не знімуть."
+
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Зняти заборону з {1}? Приєднатися можна буде одразу."
 
@@ -14180,6 +14186,10 @@ msgid "Ban {1}?"
 msgstr "Заблокувати {1}?"
 
 msgctxt "admin"
+msgid "Mute {1}?"
+msgstr "Заглушити {1}?"
+
+msgctxt "admin"
 msgid "Warn {1}?"
 msgstr "Попередити {1}?"
 
@@ -17222,25 +17232,25 @@ msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
 msgstr "Підсилює або приглушує яскраві світлі ділянки після тональної компресії (0 = нейтрально)."
 
 msgid "Titles"
-msgstr "Ð¢Ð¸Ñ‚ÑƒÐ»Ð¸"
+msgstr "Титули"
 
 msgid "Requirements"
-msgstr "Ð’Ð¸Ð¼Ð¾Ð³Ð¸"
+msgstr "Вимоги"
 
 msgid "No titles available yet."
-msgstr "ÐŸÐ¾ÐºÐ¸ Ñ‰Ð¾ Ð½ÐµÐ¼Ð°Ñ” Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ð¸Ñ… Ñ‚Ð¸Ñ‚ÑƒÐ»Ñ–Ð²."
+msgstr "Поки що немає доступних титулів."
 
 msgid "Donate recruit"
-msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚Ð¸ Ñ€ÐµÐºÑ€ÑƒÑ‚Ð°"
+msgstr "Передати рекрута"
 
 msgid "Bring 1x {1}"
-msgstr "ÐŸÑ€Ð¸Ð½ÐµÑÑ‚Ð¸ 1x {1}"
+msgstr "Принести 1x {1}"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚Ð¸ {1}/10 Ñ€ÐµÐºÑ€ÑƒÑ‚Ñ–Ð² Ñ€Ð°Ð±Ð¾Ñ‚Ð¾Ñ€Ð³Ð¾Ð²Ñ†ÑÐ¼."
+msgstr "Передати {1}/10 рекрутів работорговцям."
 
 msgid "One-time charter: {1} Cats"
-msgstr "Ð Ð°Ð·Ð¾Ð²Ð° Ð³Ñ€Ð°Ð¼Ð¾Ñ‚Ð°: {1} ÐºÐ°Ñ‚."
+msgstr "Разова грамота: {1} кат."
 
 msgid "Create channel"
 msgstr "Створити канал"
@@ -17400,6 +17410,23 @@ msgstr "Рейди чекають зовні зовнішніх воріт"
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Рейди та візити зупиняються зовні найближчих зовнішніх воріт замість вибору внутрішніх воріт, оголошення зсередини стін або появи всередині зачинених баз гравців. В оригінальній грі бази обирають останні збудовані ворота незалежно від сторони підходу, дозволяють оголошення одразу за воротами й не переміщують загони, чия точка появи вже знаходиться всередині стін."
 
+msgid "Greyed"
+msgstr "Сірим"
+
+msgid "Title"
+msgstr "Заголовок"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Роздільність хвиль води (розмір FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "Досвід атлетики"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "Досвід витривалості"
+
 msgid "I need a weapon to smash that"
 msgstr "Щоб це розбити, мені потрібна зброя"
 
@@ -17459,9 +17486,6 @@ msgstr "{1} забирає предмети у {3}: {2,num}; не вмістил
 
 msgid "{1} was seen looting {2}"
 msgstr "{1}: помічено грабунок, жертва - {2}"
-
-msgid "Title"
-msgstr "Заголовок"
 
 msgid "Sending..."
 msgstr "Надсилання..."
@@ -17558,9 +17582,6 @@ msgstr "Запис"
 
 msgid "Squad XP {1}"
 msgstr "Досвід загону: {1}"
-
-msgid "Greyed"
-msgstr "Сірі"
 
 msgid "Toggle Replay Mode"
 msgstr "Режим повтору"
@@ -17783,3 +17804,8 @@ msgstr "Глибина рельєфу ґрунту"
 
 msgid "Rock smoothing"
 msgstr "Згладжування скель"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "Персонажі"
