@@ -232,6 +232,10 @@ sealed class PostComposite : IDisposable
     /// Adaptation passes since the targets were made (up to 2: both ping-pong targets seeded).
     /// </summary>
     int _adaptedFrames;
+    /// <summary>
+    /// Frames remaining to hold the last adapted exposure in <see cref="_adaptB"/> without re-running luminance/adaptation (tiled and high-res shots).
+    /// </summary>
+    int _exposureHoldFrames;
 
     /// <summary>
     /// The shafts' apply parameters (the air layer, the darkening and the sky's weight) and their atlas size, kept for the merged scene layers.
@@ -404,6 +408,12 @@ sealed class PostComposite : IDisposable
     public bool ShaftsPending => _pendingShafts is not null;
 
     /// <summary>
+    /// Holds the last adapted exposure in <see cref="_adaptB"/> for the next <paramref name="frames"/> draws (skipping luminance and adaptation while
+    /// a valid adapted target already exists), keeping exposure identical across tiled or supersampled screenshot frames.
+    /// </summary>
+    public void HoldExposure(int frames) => _exposureHoldFrames = Math.Max(frames, 0);
+
+    /// <summary>
     /// Draws the scene through exposure and the tone map, then FXAA and the heat haze, into <paramref name="target"/>. <paramref name="shade"/>:
     /// Adaptive exposure's scale and floor (<see cref="IWorldPostChain.ShadeExposure"/>).
     /// </summary>
@@ -415,8 +425,13 @@ sealed class PostComposite : IDisposable
         var view = new PostPassView(inputs.HaveScene ? depth : null, null, inputs.Eye, inputs.View, inputs.FieldOfView, inputs.Aspect,
             inputs.Near, inputs.Far, inputs.HaveScene, Hdr: false);
         scene = RunScenePasses(cmd, scene, o, view);
-        RunLuminance(cmd, scene);
-        RunAdaptation(cmd, band, shade, PostProcess.Rate(o));
+        bool holdExposure = _exposureHoldFrames > 0;
+        if (holdExposure) _exposureHoldFrames--;
+        if (!holdExposure || !_adaptedValid || _adaptB is null)
+        {
+            RunLuminance(cmd, scene);
+            RunAdaptation(cmd, band, shade, PostProcess.Rate(o));
+        }
         if (BeginModPasses(PostStage.Picture, o, view, target.Desc.Width, target.Desc.Height, InternalFormat.Rgba8) == 0)
         {
             DrawPicture(cmd, scene, depth, target, o, inputs, temporal);

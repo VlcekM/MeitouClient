@@ -24,7 +24,12 @@ public sealed class MetalFxSpatialUpscaler : IUpscaler
     /// </summary>
     int _inputWidth, _inputHeight, _outputWidth, _outputHeight;
     /// <summary>
-    /// Set when the scaler could not be made or encoded: every later dispatch returns false.
+    /// Last resolution pair refused by <c>NewSpatialScaler</c>, so an oversized offscreen capture falls back without permanently disabling MetalFX
+    /// or spamming logs.
+    /// </summary>
+    (int InW, int InH, int OutW, int OutH) _rejectedSize;
+    /// <summary>
+    /// Set when the scaler throws during creation or encoding: every later dispatch returns false.
     /// </summary>
     bool _failed;
 
@@ -79,16 +84,11 @@ public sealed class MetalFxSpatialUpscaler : IUpscaler
     /// </summary>
     bool EnsureScaler(int width, int height, int displayWidth, int displayHeight)
     {
+        var requested = (width, height, displayWidth, displayHeight);
+        if (_rejectedSize == requested) return false;
         if (_scaler.NativePtr != IntPtr.Zero && _inputWidth == width && _inputHeight == height &&
             _outputWidth == displayWidth && _outputHeight == displayHeight) return true;
 
-        // A resize replaces the scaler while the previous frame ring may still name it. Disposing it here can
-        // fault the GPU and make every following submission fail; hold it until the ring has passed.
-        if (_scaler.NativePtr != IntPtr.Zero)
-        {
-            var previous = _scaler;
-            _ctx.DeferDelete(() => previous.Dispose());
-        }
         var d = new MTLFXSpatialScalerDescriptor
         {
             InputWidth = (ulong)width,
@@ -99,9 +99,10 @@ public sealed class MetalFxSpatialUpscaler : IUpscaler
             OutputTextureFormat = MTLPixelFormat.RGBA16Float,
             ColorProcessingMode = MTLFXSpatialScalerColorProcessingMode.HDR,
         };
+        MTLFXSpatialScaler created;
         try
         {
-            _scaler = d.NewSpatialScaler(_ctx.Device);
+            created = d.NewSpatialScaler(_ctx.Device);
         }
         catch (Exception e)
         {
@@ -109,12 +110,23 @@ public sealed class MetalFxSpatialUpscaler : IUpscaler
             _failed = true;
             return false;
         }
-        if (_scaler.NativePtr == IntPtr.Zero)
+        if (created.NativePtr == IntPtr.Zero)
         {
-            Console.WriteLine("metal     MetalFX spatial is unavailable on this device");
-            _failed = true;
+            Console.WriteLine($"metal     MetalFX spatial is unavailable for {width}x{height} -> {displayWidth}x{displayHeight}");
+            _rejectedSize = requested;
             return false;
         }
+
+        // A resize replaces the scaler while the previous frame ring may still name it. Disposing it here can
+        // fault the GPU and make every following submission fail; hold it until the ring has passed.
+        if (_scaler.NativePtr != IntPtr.Zero)
+        {
+            var previous = _scaler;
+            _ctx.DeferDelete(() => previous.Dispose());
+        }
+
+        _scaler = created;
+        _rejectedSize = default;
         _scaler.InputContentWidth = (ulong)width;
         _scaler.InputContentHeight = (ulong)height;
         _inputWidth = width;
