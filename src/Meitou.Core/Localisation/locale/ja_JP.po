@@ -17386,3 +17386,12 @@ msgstr "襲撃は外門の外で待機する"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "襲撃や訪問部隊は、内側の仕切り門を選んだり、城壁の内側から宣言したり、閉じられたプレイヤー拠点内で出現したりせず、最も近い外門の外側で停止します。原作では接近方向に関係なく最後に建てた門が選ばれ、門のすぐ内側からの宣言も許可され、すでに城壁内にある部隊は移動されません。"
+
+msgid "Hide completed"
+msgstr "完了済みを非表示"
+
+msgid "Free"
+msgstr "無料"
+
+msgid "No unfinished research"
+msgstr "未完了の研究はありません"

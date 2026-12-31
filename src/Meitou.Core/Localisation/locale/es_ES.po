@@ -17394,3 +17394,12 @@ msgstr "Los asaltos esperan fuera de las puertas exteriores"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Los asaltos y visitas se detienen fuera de la puerta exterior más cercana en lugar de elegir puertas interiores, anunciarse desde dentro de los muros o activarse dentro de bases de jugadores cerradas. En el juego original, las bases eligen la última puerta construida sin importar el lado de llegada, permiten anuncios justo dentro de una puerta y no reubican escuadrones cuyo origen ya esté dentro de los muros."
+
+msgid "Hide completed"
+msgstr "Ocultar completadas"
+
+msgid "Free"
+msgstr "Gratis"
+
+msgid "No unfinished research"
+msgstr "No hay investigaciones pendientes"

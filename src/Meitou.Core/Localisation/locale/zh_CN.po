@@ -18184,3 +18184,12 @@ msgstr "袭击在外城门外等候"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "袭击和来访队伍会停在最近的外城门外，而不是选择内部隔断门、在城墙内宣告或在封闭的玩家基地内刷出。在原版游戏中，基地不区分接近方向只选择最后建造的门，允许在门内侧附近宣告，且不会移出原点已在城墙内的队伍。"
+
+msgid "Hide completed"
+msgstr "隐藏已完成"
+
+msgid "Free"
+msgstr "免费"
+
+msgid "No unfinished research"
+msgstr "没有未完成的研究"

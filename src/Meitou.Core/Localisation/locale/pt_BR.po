@@ -17801,3 +17801,12 @@ msgstr "Invasões aguardam fora dos portões externos"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Invasões e visitas param do lado de fora do portão externo mais próximo em vez de escolher portões internos, anunciar de dentro das muralhas ou ativar dentro de bases de jogadores fechadas. No jogo original, as bases escolhem o último portão construído independentemente do lado de aproximação, permitem anúncios logo dentro de um portão e não realocam esquadrões cuja origem já está dentro das muralhas."
+
+msgid "Hide completed"
+msgstr "Ocultar concluídas"
+
+msgid "Free"
+msgstr "Grátis"
+
+msgid "No unfinished research"
+msgstr "Nenhuma pesquisa inacabada"
