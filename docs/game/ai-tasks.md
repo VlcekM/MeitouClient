@@ -1396,6 +1396,10 @@ except where said.
   itself (else the circle break, and the platoon AI's `+0x260` = 1 when both share a platoon); 28 and 65 at posture 1 first clear the repertoire bit 0x40
   (`FUN_14060e8c0`). Every other type passes.
 - `FUN_140507530`: the receiver's `+0x10` hand to none, the second list deleted, a current goal force-cleared; not the order queue.
+- **Orders with nothing to do. Verified** in 1.0.65 with the Kenshi harness (a medic with every kit walking away from a squad mate, then the order; 5 runs each): 25, 249 and 60 on a
+  healthy patient, 25 on one with all its damage bandaged, and the Medic (58) and Rescue (148) buttons with nobody to help leave the queue at once with the move before them, and the
+  medic brakes to a stand within 6 to 13 units. 31 on somebody knocked out stops it the same way and stays queued. 25 on a part at 99 of 100 is carried out. A patient healed while the medic is on the way: the order leaves the queue and the medic
+  still walks up. Meitou: `PlayerOrders.TryFront` and `EndReplaced`.
 
 | Site | Trigger and conditions | Receiver | Order | Clear | Perm |
 |---|---|---|---|---|---|
