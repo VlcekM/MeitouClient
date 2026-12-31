@@ -377,6 +377,11 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     /// Posts a character's own line as "name: line" (a lock worker's "It's locked."). The line is a game msgid looked up on its own, so every
     /// language with a game catalogue shows it translated; the "{1}: {2}" frame is Meitou's.
     /// </summary>
-    static void Say(World world, CharacterCold c, string line) =>
-        world.PostAbout(c, Loc.Tr("{1}: {2}", world.ShownName(c, ShownPlace.Notice), Loc.Tr(line)));
+    internal static void Say(World world, CharacterCold c, string line) => world.PostAbout(c, Line(world, c, line));
+
+    /// <summary>
+    /// The text <see cref="Say"/> posts, for a notice that goes somewhere else than to the character's own player.
+    /// </summary>
+    internal static string Line(World world, CharacterCold c, string line) =>
+        Loc.Tr("{1}: {2}", world.ShownName(c, ShownPlace.Notice), Loc.Tr(line));
 }

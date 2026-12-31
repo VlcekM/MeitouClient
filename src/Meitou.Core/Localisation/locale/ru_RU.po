@@ -17411,3 +17411,387 @@ msgstr "Рейды ждут снаружи внешних ворот"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Рейды и визиты останавливаются снаружи ближайших внешних ворот вместо выбора внутренних ворот, объявления изнутри стен или появления внутри закрытых баз игроков. В оригинальной игре базы выбирают последние построенные ворота независимо от стороны подхода, допускают объявления сразу за воротами и не перемещают отряды, чья точка появления уже находится внутри стен."
+
+msgid "I need a weapon to smash that"
+msgstr "Чтобы это сломать, мне нужно оружие"
+
+msgid "Not enough materials in the research benches for {1}."
+msgstr "В исследовательских столах не хватает материалов для «{1}»."
+
+msgid "Not enough room in my inventory"
+msgstr "В моём инвентаре не хватает места"
+
+msgid "Research needs a research bench."
+msgstr "Для исследований нужен исследовательский стол."
+
+msgid "Surgery costs c.{1,num}: not enough money."
+msgstr "Операция стоит c.{1,num}: не хватает денег."
+
+msgid "no free bed nearby"
+msgstr "поблизости нет свободной кровати"
+
+msgid "the bed is taken"
+msgstr "кровать занята"
+
+msgid "{1} cannot get to the bed"
+msgstr "{1} не может добраться до кровати"
+
+msgid "{1} could not put {2} in the bed"
+msgstr "{1} не удалось уложить {2} в кровать"
+
+msgid "{1} does not take {2}."
+msgstr "{1}: сюда нельзя положить {2}."
+
+msgid "{1} has been kidnapped by {2}"
+msgstr "{1}: похищение, виновник - {2}"
+
+msgid "{1} has been locked in a cage by {2}"
+msgstr "{1} теперь в клетке: запер отряд {2}"
+
+msgid "{1} has no room for {2}."
+msgstr "{1}: нет места для «{2}»."
+
+msgid "{1} has nothing to say."
+msgstr "{1}: сказать нечего."
+
+msgid "{1} is carrying {2} away"
+msgstr "{1} уносит {2}"
+
+msgid "{1} is not a playable race."
+msgstr "{1} - не игровая раса."
+
+msgid "{1} needs a level {2,num} research bench."
+msgstr "{1}: нужен исследовательский стол уровня {2,num}."
+
+msgid "{1} took {2,num} items from {3}"
+msgstr "{1} забирает предметы у {3}: {2,num}"
+
+msgid "{1} took {2,num} items from {3}; {4,num} did not fit"
+msgstr "{1} забирает предметы у {3}: {2,num}; не поместилось: {4,num}"
+
+msgid "{1} was seen looting {2}"
+msgstr "{1}: замечен грабёж, жертва - {2}"
+
+msgid "Title"
+msgstr "Заголовок"
+
+msgid "Sending..."
+msgstr "Отправка..."
+
+msgid "Saving the game..."
+msgstr "Сохранение игры..."
+
+msgid "Zipping the save..."
+msgstr "Упаковка сохранения..."
+
+msgid "Opening the issue..."
+msgstr "Создание обращения..."
+
+msgid "Taking the navmesh screenshot..."
+msgstr "Снимок навигационной сетки..."
+
+msgid "Uploading the screenshot..."
+msgstr "Загрузка снимка экрана..."
+
+msgid "Uploading the navmesh screenshot..."
+msgstr "Загрузка снимка навигационной сетки..."
+
+msgid "Uploading the save ({1}): {2,num}%"
+msgstr "Загрузка сохранения ({1}): {2,num}%"
+
+msgid "Uploading the logs..."
+msgstr "Загрузка журналов..."
+
+msgid "Uploading the settings..."
+msgstr "Загрузка настроек..."
+
+msgid "The server is saving the game and sending the save..."
+msgstr "Сервер сохраняет игру и отправляет сохранение..."
+
+msgid "Could not reach the feedback service: {1}"
+msgstr "Не удалось связаться со службой отзывов: {1}"
+
+msgid "Could not send: {1}"
+msgstr "Не удалось отправить: {1}"
+
+msgid "The feedback service took too long to answer. Try again."
+msgstr "Служба отзывов слишком долго не отвечала. Попробуйте ещё раз."
+
+msgid "The feedback service refused it: {1}."
+msgstr "Служба отзывов отклонила отправку: {1}."
+
+msgid "too many requests, try again later"
+msgstr "слишком много запросов, попробуйте позже"
+
+msgid "The save is {1} zipped, over the 95 MB limit. Untick it to send without it."
+msgstr "Сохранение в архиве занимает {1}, это больше предела в 95 МБ. Снимите отметку, чтобы отправить без него."
+
+msgid "You are on {1}; {2} is out. Please check whether this still happens there first."
+msgstr "У вас {1}; уже вышла {2}. Сначала проверьте, происходит ли это и там."
+
+msgid "A save or load is still in progress. Try again in a moment."
+msgstr "Сохранение или загрузка ещё не закончились. Попробуйте чуть позже."
+
+msgid "The game could not be saved (log.txt says why). Untick the save to send without it."
+msgstr "Не удалось сохранить игру (причина в log.txt). Снимите отметку с сохранения, чтобы отправить без него."
+
+msgid "The server did not answer about its save. Untick the save to send without it."
+msgstr "Сервер не ответил насчёт своего сохранения. Снимите отметку с сохранения, чтобы отправить без него."
+
+msgid "This server does not send its save with feedback reports. Untick the save to send without it."
+msgstr "Этот сервер не прикладывает своё сохранение к отзывам. Снимите отметку с сохранения, чтобы отправить без него."
+
+msgid "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment."
+msgstr "Сервер уже сохраняет или загружает игру либо отправил ваше прошлое сохранение меньше минуты назад. Попробуйте чуть позже."
+
+msgid "The server's save is over the 95 MB limit zipped. Untick the save to send without it."
+msgstr "Сохранение сервера даже в архиве больше предела в 95 МБ. Снимите отметку с сохранения, чтобы отправить без него."
+
+msgid "The server saves only for a player in its game. Untick the save to send without it."
+msgstr "Сервер сохраняет только для игрока, который находится в его игре. Снимите отметку с сохранения, чтобы отправить без него."
+
+msgid "The server could not save its world or send it (the server's log says why). Untick the save to send without it."
+msgstr "Серверу не удалось сохранить или отправить свой мир (причина в журнале сервера). Снимите отметку с сохранения, чтобы отправить без него."
+
+msgid "Live Rewind"
+msgstr "Перемотка живой игры"
+
+msgid "Confirm delete?"
+msgstr "Точно удалить?"
+
+msgid "Watch"
+msgstr "Смотреть"
+
+msgid "Stop"
+msgstr "Стоп"
+
+msgid "Record"
+msgstr "Запись"
+
+msgid "Squad XP {1}"
+msgstr "Опыт отряда: {1}"
+
+msgid "Greyed"
+msgstr "Серые"
+
+msgid "Toggle Replay Mode"
+msgstr "Переключить режим повтора"
+
+msgid "Sheathed weapons and backpacks swing a little behind the body's motion."
+msgstr "Убранное оружие и рюкзаки слегка покачиваются вслед за движением тела."
+
+msgid "Texture resolution of people, animals and what they wear."
+msgstr "Разрешение текстур людей, животных и их снаряжения."
+
+msgid "Texture resolution of the ground; needs a restart."
+msgstr "Разрешение текстур земли; нужен перезапуск."
+
+msgid "Texture resolution of buildings, rocks and plants."
+msgstr "Разрешение текстур зданий, камней и растений."
+
+msgid "How deep the ground parallax looks, as a share of the ground displacement's depth."
+msgstr "Насколько глубоким выглядит параллакс земли, как доля глубины смещения земли."
+
+msgid "Ground parallax depth"
+msgstr "Глубина параллакса земли"
+
+msgid "The server could not be started."
+msgstr "Не удалось запустить сервер."
+
+msgid "Anti-aliasing/upscaling"
+msgstr "Сглаживание/масштабирование"
+
+msgid "Low · 1024"
+msgstr "Низкий · 1024"
+
+msgid "Medium · 2048"
+msgstr "Средний · 2048"
+
+msgid "High · 4096"
+msgstr "Высокий · 4096"
+
+msgid "VSync"
+msgstr "Вертикальная синхронизация"
+
+msgid "Adjust ground displacement distance."
+msgstr "Настроить дальность смещения земли."
+
+msgid "Adjust ground parallax distance."
+msgstr "Настроить дальность параллакса земли."
+
+msgid "Adjust ground relief depth."
+msgstr "Настроить глубину рельефа земли."
+
+msgid "Fighters with martial arts of 20 or less throw their weak punch from a normal punching distance. The game's data gives it a negative reach, so they throw it only when nearly touching their target."
+msgstr "Бойцы с боевыми искусствами не выше 20 наносят слабый удар кулаком с обычного расстояния. В данных игры его дальность отрицательна, поэтому они бьют, лишь почти касаясь цели."
+
+msgid "Change Squad"
+msgstr "Сменить отряд"
+
+msgid "Cycle Profiler"
+msgstr "Переключить профилировщик"
+
+msgid "Cycle Run Speed"
+msgstr "Переключить скорость бега"
+
+msgid "Focus Character"
+msgstr "Камера на персонажа"
+
+msgid "Highlight"
+msgstr "Подсветка"
+
+msgid "Move Back"
+msgstr "Назад"
+
+msgid "Move Down"
+msgstr "Вниз"
+
+msgid "Move Forward"
+msgstr "Вперёд"
+
+msgid "Move Left"
+msgstr "Влево"
+
+msgid "Move Right"
+msgstr "Вправо"
+
+msgid "Move Up"
+msgstr "Вверх"
+
+msgid "Next Character"
+msgstr "Следующий персонаж"
+
+msgid "Previous Character"
+msgstr "Предыдущий персонаж"
+
+msgid "Orbit"
+msgstr "Вращение вокруг"
+
+msgid "Pitch Down"
+msgstr "Наклон вниз"
+
+msgid "Pitch Up"
+msgstr "Наклон вверх"
+
+msgid "Rotate Left"
+msgstr "Повернуть влево"
+
+msgid "Rotate Right"
+msgstr "Повернуть вправо"
+
+msgid "Quick Load"
+msgstr "Быстрая загрузка"
+
+msgid "Screenshot"
+msgstr "Снимок экрана"
+
+msgid "Speed 1"
+msgstr "Скорость 1"
+
+msgid "Speed 2"
+msgstr "Скорость 2"
+
+msgid "Speed 3"
+msgstr "Скорость 3"
+
+msgid "Stop Movement"
+msgstr "Остановиться"
+
+msgid "Time Faster"
+msgstr "Ускорить время"
+
+msgid "Time Slower"
+msgstr "Замедлить время"
+
+msgid "Toggle Block"
+msgstr "Переключить блок"
+
+msgid "Toggle Hold"
+msgstr "Переключить режим «Стоять»"
+
+msgid "Toggle Passive"
+msgstr "Переключить пассивность"
+
+msgid "Toggle Ranged"
+msgstr "Переключить стрельбу"
+
+msgid "Toggle Sneak"
+msgstr "Переключить скрытность"
+
+msgid "Toggle Taunt"
+msgstr "Переключить провокацию"
+
+msgid "Toggle Build"
+msgstr "Открыть/закрыть строительство"
+
+msgid "Toggle Crafting"
+msgstr "Открыть/закрыть производство"
+
+msgid "Toggle Debug Menu"
+msgstr "Открыть/закрыть меню отладки"
+
+msgid "Toggle Faction"
+msgstr "Открыть/закрыть фракцию"
+
+msgid "Toggle Free Camera"
+msgstr "Переключить свободную камеру"
+
+msgid "Toggle Help"
+msgstr "Открыть/закрыть справку"
+
+msgid "Toggle Interface"
+msgstr "Показать/скрыть интерфейс"
+
+msgid "Toggle Inventory"
+msgstr "Открыть/закрыть инвентарь"
+
+msgid "Toggle Settings"
+msgstr "Открыть/закрыть настройки"
+
+msgid "Toggle Stats"
+msgstr "Показать/скрыть статистику"
+
+msgid "Select Member 1"
+msgstr "Выбрать бойца 1"
+
+msgid "Select Member 2"
+msgstr "Выбрать бойца 2"
+
+msgid "Select Member 3"
+msgstr "Выбрать бойца 3"
+
+msgid "Select Member 4"
+msgstr "Выбрать бойца 4"
+
+msgid "Select Member 5"
+msgstr "Выбрать бойца 5"
+
+msgid "Select Member 6"
+msgstr "Выбрать бойца 6"
+
+msgid "Select Member 7"
+msgstr "Выбрать бойца 7"
+
+msgid "Select Member 8"
+msgstr "Выбрать бойца 8"
+
+msgid "Select Member 9"
+msgstr "Выбрать бойца 9"
+
+msgid "Select Member 10"
+msgstr "Выбрать бойца 10"
+
+msgid "Ground displacement"
+msgstr "Смещение земли"
+
+msgid "Ground displacement distance"
+msgstr "Дальность смещения земли"
+
+msgid "Ground parallax distance"
+msgstr "Дальность параллакса земли"
+
+msgid "Ground relief depth"
+msgstr "Глубина рельефа земли"
+
+msgid "Rock smoothing"
+msgstr "Сглаживание скал"

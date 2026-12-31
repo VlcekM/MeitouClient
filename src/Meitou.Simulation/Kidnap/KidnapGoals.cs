@@ -480,7 +480,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
 
         kidnap.Note(world, KidnapEventKind.Lifted, act.Id, act.Victim, carrier.Faction);
         if (table.TryResolveNext(act.Victim, out int v) && table.Cold(v) is { IsPlayer: true } victim)
-            world.PostAbout(victim, $"{world.ShownName(carrier, ShownPlace.Notice)} is carrying {world.ShownName(victim, ShownPlace.Notice)} away");
+            world.PostAbout(victim, Loc.Tr("{1} is carrying {2} away", world.ShownName(carrier, ShownPlace.Notice), world.ShownName(victim, ShownPlace.Notice)));
 
         _lifts[slot] = new Lift(act.Id, act.Victim, carrier.Faction);
         Weigh(world, slot);
@@ -522,7 +522,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
         victim.Kidnapped = cage.Owner == lift.Faction;
         if (victim.IsPlayer)
             world.PostAbout(victim,
-                $"{world.ShownName(victim, ShownPlace.Notice)} has been kidnapped by {World.ShownName(data.FactionRecord(lift.Faction))}");
+                Loc.Tr("{1} has been kidnapped by {2}", world.ShownName(victim, ShownPlace.Notice), World.ShownName(data.FactionRecord(lift.Faction))));
         kidnap.Note(world, KidnapEventKind.Caged, lift.Carrier, lift.Victim, lift.Faction);
     }
 

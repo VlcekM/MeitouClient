@@ -279,7 +279,7 @@ msgid "Built into Meitou: {1}; this mod is not run"
 msgstr "已内置于 Meitou：{1}；此模组不会运行"
 
 msgid "Squad XP in the Advanced settings"
-msgstr "高级设置中的 Squad XP"
+msgstr "高级设置中的“小队经验”"
 
 msgid "Meitou port on the Steam workshop, endorsed by Meitou: {1} by {2}"
 msgstr "Steam 创意工坊上有 Meitou 认可的 Meitou 移植版：{1}，维护者 {2}"
@@ -1280,7 +1280,7 @@ msgid "Open or close the build menu."
 msgstr "打开或关闭建造菜单。"
 
 msgid "Turn the Block order of the selection on or off."
-msgstr "开关所选角色的格挡指令。"
+msgstr "开关所选角色的防御指令。"
 
 msgid "Turn the Hold position order of the selection on or off."
 msgstr "开关所选角色的坚守指令。"
@@ -1682,7 +1682,7 @@ msgid "Toggle Build"
 msgstr "切换建造"
 
 msgid "Toggle Block"
-msgstr "切换格挡"
+msgstr "切换防御"
 
 msgid "Toggle Hold"
 msgstr "切换坚守"
@@ -5740,11 +5740,11 @@ msgstr "原版（与原版游戏一致）：要与柜台后的店主交谈或交
 
 #. machine-translated
 msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
-msgstr "其倍率现已移至高级设置中的 Squad XP（展开可为每项技能单独设置）"
+msgstr "其倍率现已移至高级设置中的“小队经验”（展开可为每项技能单独设置）"
 
 #. machine-translated
 msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
-msgstr "其各技能倍率现位于高级设置中的 Squad XP 下"
+msgstr "其各技能倍率现位于高级设置中的“小队经验”下"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -5752,7 +5752,7 @@ msgstr "你的角色及派系其他成员的学习速度：每项技能和属性
 
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
-msgstr "此技能对你的派系单独生效的倍率，取代 Squad XP。拖到最左侧（Squad XP）时跟随 Squad XP。"
+msgstr "此技能对你的派系单独生效的倍率，取代“小队经验”。拖到最左侧（小队经验）时跟随“小队经验”。"
 
 #. machine-translated
 msgid "STRENGTH"
@@ -7634,7 +7634,7 @@ msgid "Bleached Parchment"
 msgstr "漂白羊皮纸"
 
 msgid "BLOCK"
-msgstr "格挡"
+msgstr "防御"
 
 msgid "Compact"
 msgstr "紧凑"
@@ -7649,7 +7649,7 @@ msgid "High Contrast"
 msgstr "高对比度"
 
 msgid "HOLD"
-msgstr "原地"
+msgstr "坚守"
 
 msgid "INV"
 msgstr "背包"
@@ -14305,10 +14305,10 @@ msgid "Taking off or swapping a prosthetic leg while standing drops the characte
 msgstr "站立时卸下或更换义腿会让角色直接转为爬行，而不会昏迷3秒。在原版游戏中，这3秒昏迷会在敌人附近触发装死，从而无需战斗即可反复刷取韧性经验。"
 
 msgid "Player dogs play near their squad and obey Hold"
-msgstr "玩家的狗在小队附近玩耍并遵守原地命令"
+msgstr "玩家的狗在小队附近玩耍并遵守坚守命令"
 
 msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
-msgstr "你的狗玩断肢时，只在最近的队友周围短距离奔跑；处于“原地”命令时不会去碰断肢。原版游戏中，无论有什么命令，它们都会叼着断肢跑得很远。"
+msgstr "你的狗玩断肢时，只在最近的队友周围短距离奔跑；处于“坚守”命令时不会去碰断肢。原版游戏中，无论有什么命令，它们都会叼着断肢跑得很远。"
 
 msgid "Workers skip leftovers that don't fit"
 msgstr "工人跳过装不下的剩余材料"
@@ -18193,3 +18193,189 @@ msgstr "袭击在外城门外等候"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "袭击和来访队伍会停在最近的外城门外，而不是选择内部隔断门、在城墙内宣告或在封闭的玩家基地内刷出。在原版游戏中，基地不区分接近方向只选择最后建造的门，允许在门内侧附近宣告，且不会移出原点已在城墙内的队伍。"
+
+msgid "I need a weapon to smash that"
+msgstr "我需要一件武器才能砸开它"
+
+msgid "Not enough materials in the research benches for {1}."
+msgstr "研究台中的材料不足以研究“{1}”。"
+
+msgid "Not enough room in my inventory"
+msgstr "我的物品栏空间不足"
+
+msgid "Research needs a research bench."
+msgstr "研究需要研究台。"
+
+msgid "Surgery costs c.{1,num}: not enough money."
+msgstr "手术费用为 c.{1,num}：钱不够。"
+
+msgid "no free bed nearby"
+msgstr "附近没有空床"
+
+msgid "the bed is taken"
+msgstr "床已被占用"
+
+msgid "{1} cannot get to the bed"
+msgstr "{1} 无法到达床边"
+
+msgid "{1} could not put {2} in the bed"
+msgstr "{1} 无法把 {2} 放到床上"
+
+msgid "{1} does not take {2}."
+msgstr "{1} 不接受 {2}。"
+
+msgid "{1} has been kidnapped by {2}"
+msgstr "{1} 被 {2} 绑架了"
+
+msgid "{1} has been locked in a cage by {2}"
+msgstr "{1} 被 {2} 关进了笼子"
+
+msgid "{1} has no room for {2}."
+msgstr "{1} 没有空间放 {2}。"
+
+msgid "{1} has nothing to say."
+msgstr "{1} 没什么可说的。"
+
+msgid "{1} is carrying {2} away"
+msgstr "{1} 正在把 {2} 带走"
+
+msgid "{1} is not a playable race."
+msgstr "{1} 不是可玩种族。"
+
+msgid "{1} needs a level {2,num} research bench."
+msgstr "{1} 需要 {2,num} 级研究台。"
+
+msgid "{1} took {2,num} items from {3}"
+msgstr "{1} 从 {3} 身上拿走了 {2,num} 件物品"
+
+msgid "{1} took {2,num} items from {3}; {4,num} did not fit"
+msgstr "{1} 从 {3} 身上拿走了 {2,num} 件物品；{4,num} 件放不下"
+
+msgid "{1} was seen looting {2}"
+msgstr "{1} 搜刮 {2} 时被人看见了"
+
+msgid "Title"
+msgstr "标题"
+
+msgid "Sending..."
+msgstr "正在发送..."
+
+msgid "Saving the game..."
+msgstr "正在保存游戏..."
+
+msgid "Zipping the save..."
+msgstr "正在压缩存档..."
+
+msgid "Opening the issue..."
+msgstr "正在创建问题报告..."
+
+msgid "Taking the navmesh screenshot..."
+msgstr "正在截取导航网格图..."
+
+msgid "Uploading the screenshot..."
+msgstr "正在上传截图..."
+
+msgid "Uploading the navmesh screenshot..."
+msgstr "正在上传导航网格截图..."
+
+msgid "Uploading the save ({1}): {2,num}%"
+msgstr "正在上传存档（{1}）：{2,num}%"
+
+msgid "Uploading the logs..."
+msgstr "正在上传日志..."
+
+msgid "Uploading the settings..."
+msgstr "正在上传设置..."
+
+msgid "The server is saving the game and sending the save..."
+msgstr "服务器正在保存游戏并发送存档..."
+
+msgid "Could not reach the feedback service: {1}"
+msgstr "无法连接反馈服务：{1}"
+
+msgid "Could not send: {1}"
+msgstr "发送失败：{1}"
+
+msgid "The feedback service took too long to answer. Try again."
+msgstr "反馈服务响应超时。请重试。"
+
+msgid "The feedback service refused it: {1}."
+msgstr "反馈服务拒绝了请求：{1}。"
+
+msgid "too many requests, try again later"
+msgstr "请求过多，请稍后再试"
+
+msgid "The save is {1} zipped, over the 95 MB limit. Untick it to send without it."
+msgstr "压缩后的存档为 {1}，超过了 95 MB 的上限。取消勾选即可不附存档发送。"
+
+msgid "You are on {1}; {2} is out. Please check whether this still happens there first."
+msgstr "你使用的是 {1}；{2} 已发布。请先确认新版本中是否仍有此问题。"
+
+msgid "A save or load is still in progress. Try again in a moment."
+msgstr "仍在保存或读取中。请稍后再试。"
+
+msgid "The game could not be saved (log.txt says why). Untick the save to send without it."
+msgstr "无法保存游戏（原因见 log.txt）。取消勾选存档即可不附存档发送。"
+
+msgid "The server did not answer about its save. Untick the save to send without it."
+msgstr "服务器没有回应存档请求。取消勾选存档即可不附存档发送。"
+
+msgid "This server does not send its save with feedback reports. Untick the save to send without it."
+msgstr "此服务器不会随反馈发送存档。取消勾选存档即可不附存档发送。"
+
+msgid "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment."
+msgstr "服务器正在保存或读取，或者一分钟内刚发送过你的上一个存档。请稍后再试。"
+
+msgid "The server's save is over the 95 MB limit zipped. Untick the save to send without it."
+msgstr "服务器存档压缩后仍超过 95 MB 的上限。取消勾选存档即可不附存档发送。"
+
+msgid "The server saves only for a player in its game. Untick the save to send without it."
+msgstr "服务器只为正在其游戏中的玩家保存。取消勾选存档即可不附存档发送。"
+
+msgid "The server could not save its world or send it (the server's log says why). Untick the save to send without it."
+msgstr "服务器无法保存或发送其世界（原因见服务器日志）。取消勾选存档即可不附存档发送。"
+
+msgid "Live Rewind"
+msgstr "实时回看"
+
+msgid "Confirm delete?"
+msgstr "确认删除？"
+
+msgid "Watch"
+msgstr "观看"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Record"
+msgstr "录制"
+
+msgid "Squad XP {1}"
+msgstr "小队经验：{1}"
+
+msgid "Greyed"
+msgstr "灰显"
+
+msgid "Toggle Replay Mode"
+msgstr "切换回放模式"
+
+msgid "Sheathed weapons and backpacks swing a little behind the body's motion."
+msgstr "收起的武器和背包会随身体动作略微摆动。"
+
+msgid "Texture resolution of people, animals and what they wear."
+msgstr "人物、动物及其穿戴物品的贴图分辨率。"
+
+msgid "Texture resolution of the ground; needs a restart."
+msgstr "地面的贴图分辨率；需要重启游戏。"
+
+msgid "Texture resolution of buildings, rocks and plants."
+msgstr "建筑、岩石和植物的贴图分辨率。"
+
+msgid "How deep the ground parallax looks, as a share of the ground displacement's depth."
+msgstr "地面视差看起来的深度，按地面置换深度的比例计算。"
+
+msgid "Ground parallax depth"
+msgstr "地面视差深度"
+
+msgid "The server could not be started."
+msgstr "无法启动服务器。"

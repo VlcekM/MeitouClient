@@ -23,6 +23,10 @@ static class SettingHints
         "Full screen" => "Fill the monitor with a borderless game window.",
         "Grading" => "Apply the scene's colour and contrast adjustments.",
         "Texture quality" => "Texture resolution; terrain changes need a restart.",
+        WorldFrame.CharacterTextureQualitySlider => "Texture resolution of people, animals and what they wear.",
+        WorldFrame.TerrainTextureQualitySlider => "Texture resolution of the ground; needs a restart.",
+        WorldFrame.ObjectTextureQualitySlider => "Texture resolution of buildings, rocks and plants.",
+        "Ground parallax depth" => "How deep the ground parallax looks, as a share of the ground displacement's depth.",
         "Blood decals drawn" => "The most blood marks on walls and objects and bloody footprints drawn in a frame, the ones that look largest first.",
         "Anisotropic filtering" => "Keep textures sharp when viewed at an angle.",
         "Use Metal upscaling" => "On: render below the screen's size and upscale (MetalFX or TAA), with a render scale to choose. "
@@ -236,6 +240,7 @@ static class SettingHints
         "Traced sun shadows" => "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing.",
         "Portrait and editor sun" => "Light portraits and the character editor with a fixed warm sun and its shadows.",
         "Character editor bar" => "Edit characters in a bar at night instead of on the platform.",
+        "Gear sway" => "Sheathed weapons and backpacks swing a little behind the body's motion.",
         "Full-body IK" => "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors.",
         _ => $"Enable {SettingsMenu.Label(label).ToLowerInvariant()}.",
     };

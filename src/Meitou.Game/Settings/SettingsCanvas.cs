@@ -1075,7 +1075,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
         SliderControls.ValueBox(menu.Controls, valueAt, hovered, menu.Scale, menu.Viewport);
 
         var textAt = valueAt with { X = valueAt.X + 5 * menu.Scale, Width = valueAt.Width - 10 * menu.Scale };
-        Text(slider.Display, textAt, 13, entry.Locked ? MutedInk : LightInk, "Right VCenter", menu.Viewport, translate: false);
+        // A value in words ("Automatic") is translated, a number is not.
+        string value = slider.Display;
+        bool words = value.AsSpan().IndexOfAnyInRange('0', '9') < 0;
+        Text(value, textAt, 13, entry.Locked ? MutedInk : LightInk, "Right VCenter", menu.Viewport, translate: words);
     }
 
     /// <summary>

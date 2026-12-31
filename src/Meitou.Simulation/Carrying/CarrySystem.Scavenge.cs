@@ -181,7 +181,7 @@ public sealed partial class CarrySystem
             Crimes?.NpcLooting(world, i, t, (start & (LootStart.NotPlayerSide | LootStart.FoodOnly)) != 0, (start & LootStart.WantsWeapon) != 0);
             if ((start & LootStart.Animal) != 0 && world.Players.Includes(victim))
                 world.PostAbout(victim,
-                    $"{world.ShownName(cold, ShownPlace.Notice)} is butchering {world.ShownName(victim, ShownPlace.Notice)} for meat!!");
+                    Loc.Tr("{1} is butchering {2} for meat!!", world.ShownName(cold, ShownPlace.Notice), world.ShownName(victim, ShownPlace.Notice)));
         }
         var flags = cold.LootFlags;
         bool animal = (flags & LootStart.Animal) != 0;

@@ -17395,3 +17395,387 @@ msgstr "습격대가 외곽 성문 밖에서 대기"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "습격대와 방문 부대가 내부 구획 문을 고르거나 성벽 안에서 선언하거나 봉쇄된 플레이어 기지 안에서 활성화되지 않고, 가장 가까운 외곽 성문 밖에서 멈춥니다. 원작에서는 접근 방향과 상관없이 마지막에 지은 문이 선택되며, 문 바로 안쪽에서도 선언이 허용되고, 이미 성벽 안에 있는 부대는 재배치되지 않습니다."
+
+msgid "I need a weapon to smash that"
+msgstr "저걸 부수려면 무기가 필요해"
+
+msgid "Not enough materials in the research benches for {1}."
+msgstr "연구대에 {1}에 필요한 재료가 부족합니다."
+
+msgid "Not enough room in my inventory"
+msgstr "내 소지품에 공간이 부족해"
+
+msgid "Research needs a research bench."
+msgstr "연구하려면 연구대가 필요합니다."
+
+msgid "Surgery costs c.{1,num}: not enough money."
+msgstr "수술 비용은 c.{1,num}입니다: 돈이 부족합니다."
+
+msgid "no free bed nearby"
+msgstr "근처에 빈 침대가 없음"
+
+msgid "the bed is taken"
+msgstr "침대가 사용 중임"
+
+msgid "{1} cannot get to the bed"
+msgstr "{1}이(가) 침대까지 갈 수 없습니다"
+
+msgid "{1} could not put {2} in the bed"
+msgstr "{1}이(가) {2}을(를) 침대에 눕히지 못했습니다"
+
+msgid "{1} does not take {2}."
+msgstr "{1}에는 {2}을(를) 넣을 수 없습니다."
+
+msgid "{1} has been kidnapped by {2}"
+msgstr "{1}이(가) {2}에게 납치되었습니다"
+
+msgid "{1} has been locked in a cage by {2}"
+msgstr "{1}이(가) {2}에 의해 우리에 갇혔습니다"
+
+msgid "{1} has no room for {2}."
+msgstr "{1}에게 {2}을(를) 넣을 공간이 없습니다."
+
+msgid "{1} has nothing to say."
+msgstr "{1}은(는) 할 말이 없습니다."
+
+msgid "{1} is carrying {2} away"
+msgstr "{1}이(가) {2}을(를) 데려가고 있습니다"
+
+msgid "{1} is not a playable race."
+msgstr "{1}은(는) 플레이할 수 있는 종족이 아닙니다."
+
+msgid "{1} needs a level {2,num} research bench."
+msgstr "{1}에는 {2,num}레벨 연구대가 필요합니다."
+
+msgid "{1} took {2,num} items from {3}"
+msgstr "{1}이(가) {3}에게서 아이템 {2,num}개를 가져왔습니다"
+
+msgid "{1} took {2,num} items from {3}; {4,num} did not fit"
+msgstr "{1}이(가) {3}에게서 아이템 {2,num}개를 가져왔습니다. {4,num}개는 들어가지 않았습니다"
+
+msgid "{1} was seen looting {2}"
+msgstr "{1}이(가) {2}을(를) 약탈하는 모습이 목격되었습니다"
+
+msgid "Title"
+msgstr "제목"
+
+msgid "Sending..."
+msgstr "보내는 중..."
+
+msgid "Saving the game..."
+msgstr "게임을 저장하는 중..."
+
+msgid "Zipping the save..."
+msgstr "저장 파일을 압축하는 중..."
+
+msgid "Opening the issue..."
+msgstr "이슈를 여는 중..."
+
+msgid "Taking the navmesh screenshot..."
+msgstr "내비메시 스크린샷을 찍는 중..."
+
+msgid "Uploading the screenshot..."
+msgstr "스크린샷을 업로드하는 중..."
+
+msgid "Uploading the navmesh screenshot..."
+msgstr "내비메시 스크린샷을 업로드하는 중..."
+
+msgid "Uploading the save ({1}): {2,num}%"
+msgstr "저장 파일을 업로드하는 중 ({1}): {2,num}%"
+
+msgid "Uploading the logs..."
+msgstr "로그를 업로드하는 중..."
+
+msgid "Uploading the settings..."
+msgstr "설정을 업로드하는 중..."
+
+msgid "The server is saving the game and sending the save..."
+msgstr "서버가 게임을 저장하고 저장 파일을 보내는 중..."
+
+msgid "Could not reach the feedback service: {1}"
+msgstr "피드백 서비스에 연결할 수 없습니다: {1}"
+
+msgid "Could not send: {1}"
+msgstr "보낼 수 없습니다: {1}"
+
+msgid "The feedback service took too long to answer. Try again."
+msgstr "피드백 서비스의 응답이 너무 늦습니다. 다시 시도하세요."
+
+msgid "The feedback service refused it: {1}."
+msgstr "피드백 서비스가 거부했습니다: {1}."
+
+msgid "too many requests, try again later"
+msgstr "요청이 너무 많습니다. 나중에 다시 시도하세요"
+
+msgid "The save is {1} zipped, over the 95 MB limit. Untick it to send without it."
+msgstr "압축한 저장 파일이 {1}로 95 MB 제한을 넘습니다. 저장 파일 없이 보내려면 체크를 해제하세요."
+
+msgid "You are on {1}; {2} is out. Please check whether this still happens there first."
+msgstr "현재 {1} 버전이며 {2} 버전이 나와 있습니다. 먼저 그 버전에서도 발생하는지 확인해 주세요."
+
+msgid "A save or load is still in progress. Try again in a moment."
+msgstr "아직 저장하거나 불러오는 중입니다. 잠시 후 다시 시도하세요."
+
+msgid "The game could not be saved (log.txt says why). Untick the save to send without it."
+msgstr "게임을 저장할 수 없습니다 (이유는 log.txt에 있습니다). 저장 파일 없이 보내려면 체크를 해제하세요."
+
+msgid "The server did not answer about its save. Untick the save to send without it."
+msgstr "서버가 저장 파일에 대해 응답하지 않았습니다. 저장 파일 없이 보내려면 체크를 해제하세요."
+
+msgid "This server does not send its save with feedback reports. Untick the save to send without it."
+msgstr "이 서버는 피드백에 저장 파일을 보내지 않습니다. 저장 파일 없이 보내려면 체크를 해제하세요."
+
+msgid "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment."
+msgstr "서버가 이미 저장하거나 불러오는 중이거나, 마지막 저장 파일을 보낸 지 1분이 지나지 않았습니다. 잠시 후 다시 시도하세요."
+
+msgid "The server's save is over the 95 MB limit zipped. Untick the save to send without it."
+msgstr "서버의 저장 파일이 압축해도 95 MB 제한을 넘습니다. 저장 파일 없이 보내려면 체크를 해제하세요."
+
+msgid "The server saves only for a player in its game. Untick the save to send without it."
+msgstr "서버는 게임에 참가 중인 플레이어를 위해서만 저장합니다. 저장 파일 없이 보내려면 체크를 해제하세요."
+
+msgid "The server could not save its world or send it (the server's log says why). Untick the save to send without it."
+msgstr "서버가 월드를 저장하거나 보내지 못했습니다 (이유는 서버 로그에 있습니다). 저장 파일 없이 보내려면 체크를 해제하세요."
+
+msgid "Live Rewind"
+msgstr "실시간 되감기"
+
+msgid "Confirm delete?"
+msgstr "정말 삭제?"
+
+msgid "Watch"
+msgstr "시청"
+
+msgid "Stop"
+msgstr "정지"
+
+msgid "Record"
+msgstr "녹화"
+
+msgid "Squad XP {1}"
+msgstr "분대 경험치: {1}"
+
+msgid "Greyed"
+msgstr "회색으로 표시"
+
+msgid "Toggle Replay Mode"
+msgstr "리플레이 모드 전환"
+
+msgid "Sheathed weapons and backpacks swing a little behind the body's motion."
+msgstr "집어넣은 무기와 배낭이 몸의 움직임을 조금 늦게 따라 흔들립니다."
+
+msgid "Texture resolution of people, animals and what they wear."
+msgstr "사람과 동물, 그리고 착용한 장비의 텍스처 해상도입니다."
+
+msgid "Texture resolution of the ground; needs a restart."
+msgstr "지면의 텍스처 해상도입니다. 재시작이 필요합니다."
+
+msgid "Texture resolution of buildings, rocks and plants."
+msgstr "건물, 바위, 식물의 텍스처 해상도입니다."
+
+msgid "How deep the ground parallax looks, as a share of the ground displacement's depth."
+msgstr "지면 시차가 얼마나 깊어 보이는지를 지면 변위 깊이에 대한 비율로 정합니다."
+
+msgid "Ground parallax depth"
+msgstr "지면 시차 깊이"
+
+msgid "The server could not be started."
+msgstr "서버를 시작할 수 없습니다."
+
+msgid "Anti-aliasing/upscaling"
+msgstr "안티에일리어싱/업스케일링"
+
+msgid "Low · 1024"
+msgstr "낮음 · 1024"
+
+msgid "Medium · 2048"
+msgstr "중간 · 2048"
+
+msgid "High · 4096"
+msgstr "높음 · 4096"
+
+msgid "VSync"
+msgstr "수직 동기화"
+
+msgid "Adjust ground displacement distance."
+msgstr "지면 변위 거리를 조정합니다."
+
+msgid "Adjust ground parallax distance."
+msgstr "지면 시차 거리를 조정합니다."
+
+msgid "Adjust ground relief depth."
+msgstr "지면 기복 깊이를 조정합니다."
+
+msgid "Fighters with martial arts of 20 or less throw their weak punch from a normal punching distance. The game's data gives it a negative reach, so they throw it only when nearly touching their target."
+msgstr "무술이 20 이하인 캐릭터도 약한 주먹을 정상적인 거리에서 날립니다. 게임 데이터에서는 사거리가 음수라서 대상과 거의 맞닿았을 때만 날립니다."
+
+msgid "Change Squad"
+msgstr "분대 변경"
+
+msgid "Cycle Profiler"
+msgstr "프로파일러 전환"
+
+msgid "Cycle Run Speed"
+msgstr "이동 속도 전환"
+
+msgid "Focus Character"
+msgstr "캐릭터에 초점"
+
+msgid "Highlight"
+msgstr "강조 표시"
+
+msgid "Move Back"
+msgstr "뒤로 이동"
+
+msgid "Move Down"
+msgstr "아래로 이동"
+
+msgid "Move Forward"
+msgstr "앞으로 이동"
+
+msgid "Move Left"
+msgstr "왼쪽으로 이동"
+
+msgid "Move Right"
+msgstr "오른쪽으로 이동"
+
+msgid "Move Up"
+msgstr "위로 이동"
+
+msgid "Next Character"
+msgstr "다음 캐릭터"
+
+msgid "Previous Character"
+msgstr "이전 캐릭터"
+
+msgid "Orbit"
+msgstr "선회"
+
+msgid "Pitch Down"
+msgstr "아래로 기울이기"
+
+msgid "Pitch Up"
+msgstr "위로 기울이기"
+
+msgid "Rotate Left"
+msgstr "왼쪽으로 회전"
+
+msgid "Rotate Right"
+msgstr "오른쪽으로 회전"
+
+msgid "Quick Load"
+msgstr "빠른 불러오기"
+
+msgid "Screenshot"
+msgstr "스크린샷"
+
+msgid "Speed 1"
+msgstr "속도 1"
+
+msgid "Speed 2"
+msgstr "속도 2"
+
+msgid "Speed 3"
+msgstr "속도 3"
+
+msgid "Stop Movement"
+msgstr "이동 중지"
+
+msgid "Time Faster"
+msgstr "시간 빠르게"
+
+msgid "Time Slower"
+msgstr "시간 느리게"
+
+msgid "Toggle Block"
+msgstr "방어 전환"
+
+msgid "Toggle Hold"
+msgstr "대기 전환"
+
+msgid "Toggle Passive"
+msgstr "수동 전환"
+
+msgid "Toggle Ranged"
+msgstr "원거리 전환"
+
+msgid "Toggle Sneak"
+msgstr "은신 전환"
+
+msgid "Toggle Taunt"
+msgstr "도발 전환"
+
+msgid "Toggle Build"
+msgstr "건설 창 전환"
+
+msgid "Toggle Crafting"
+msgstr "제작 창 전환"
+
+msgid "Toggle Debug Menu"
+msgstr "디버그 메뉴 전환"
+
+msgid "Toggle Faction"
+msgstr "세력 창 전환"
+
+msgid "Toggle Free Camera"
+msgstr "자유 카메라 전환"
+
+msgid "Toggle Help"
+msgstr "도움말 전환"
+
+msgid "Toggle Interface"
+msgstr "인터페이스 전환"
+
+msgid "Toggle Inventory"
+msgstr "소지품 창 전환"
+
+msgid "Toggle Settings"
+msgstr "설정 창 전환"
+
+msgid "Toggle Stats"
+msgstr "통계 전환"
+
+msgid "Select Member 1"
+msgstr "대원 1 선택"
+
+msgid "Select Member 2"
+msgstr "대원 2 선택"
+
+msgid "Select Member 3"
+msgstr "대원 3 선택"
+
+msgid "Select Member 4"
+msgstr "대원 4 선택"
+
+msgid "Select Member 5"
+msgstr "대원 5 선택"
+
+msgid "Select Member 6"
+msgstr "대원 6 선택"
+
+msgid "Select Member 7"
+msgstr "대원 7 선택"
+
+msgid "Select Member 8"
+msgstr "대원 8 선택"
+
+msgid "Select Member 9"
+msgstr "대원 9 선택"
+
+msgid "Select Member 10"
+msgstr "대원 10 선택"
+
+msgid "Ground displacement"
+msgstr "지면 변위"
+
+msgid "Ground displacement distance"
+msgstr "지면 변위 거리"
+
+msgid "Ground parallax distance"
+msgstr "지면 시차 거리"
+
+msgid "Ground relief depth"
+msgstr "지면 부조 깊이"
+
+msgid "Rock smoothing"
+msgstr "바위 매끄럽게"

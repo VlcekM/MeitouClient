@@ -238,7 +238,7 @@ public static class CharacterEditing
         // The dialogue's gate is DC_PLAYERMONEY > cost (strict), then DA_TAKE_MONEY takes it.
         if (cost > 0 && faction.Money <= cost)
         {
-            world.Post(faction, $"Surgery costs c.{cost}: not enough money.");
+            world.Post(faction, Loc.Tr("Surgery costs c.{1,num}: not enough money.", cost));
             return false;
         }
 
@@ -261,7 +261,7 @@ public static class CharacterEditing
         bool playable = PlayableRaces.Of(data.Db, only).Any(g => g.Races.Any(r => r.StringId == proposedRace.StringId));
         if (!playable)
         {
-            world.Post(faction, $"{proposedRace.ShownName()} is not a playable race.");
+            world.Post(faction, Loc.Tr("{1} is not a playable race.", proposedRace.ShownName()));
             return false;
         }
 

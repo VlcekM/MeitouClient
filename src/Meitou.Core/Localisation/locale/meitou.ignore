@@ -371,6 +371,7 @@ I can't get there.
 I don't have a medkit.
 I don't have a splint kit.
 I don't have any building materials.
+I don't have any tools
 ILLEGAL GOODS!
 Idle characters at home will sit down on chairs and benches, if you have any
 Idle:
@@ -420,6 +421,7 @@ It is currently raining acid, your gear is providing you with {1} protection.
 It is not raining. Nothing to collect.
 It needs electricity.
 It will no longer close and needs to be repaired.
+It's locked.
 Jobs
 KO point:
 Katana class
@@ -986,6 +988,8 @@ when finished
 {1,num} hour
 {1,num} hr
 {1,num} kg
+{1,num} location added to the map.
+{1,num} locations added to the map.
 {1,num} mins
 {1,num} mph
 {1,num} pts
@@ -1001,6 +1005,7 @@ when finished
 {1} are now your allies
 {1} can't talk to people
 {1} has arrived at {2}
+{1} has been butchered
 {1} has been discovered smuggling {2}
 {1} has been eaten alive.
 {1} has been enslaved
@@ -1009,6 +1014,7 @@ when finished
 {1} has died from blood loss.
 {1} has died from starvation.
 {1} has redirected to {2}
+{1} is butchering {2} for meat!!
 {1} is dead.
 {1} more 'Building Materials' will be needed to complete this construction.
 {1} on the way to {2}
@@ -1122,6 +1128,8 @@ Metabolic Traversal
 Metal
 Google
 Azure
+HTTP 
+MMM dd HH:mm
 Mg
 Movement
 Nest
@@ -1140,6 +1148,7 @@ Portrait
 Prison
 Purple Sands
 Quiet
+REC  {1}
 Raptor Island
 Rebirth
 Red

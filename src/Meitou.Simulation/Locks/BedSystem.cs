@@ -250,7 +250,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!CanWalk(c)) return OrderCheck.Blocked();
         return BedFor(world, slot, order) is { Kind: FixtureKind.Bed }
             ? OrderCheck.Run
-            : OrderCheck.Blocked(c.IsPlayer ? $"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby" : null, posted: true);
+            : OrderCheck.Blocked(c.IsPlayer ? LockSystem.Line(world, c, Loc.Mark("no free bed nearby")) : null, posted: true);
     }
 
     /// <inheritdoc/>
@@ -476,10 +476,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                     || world.Fixtures.FindBed(world, s, data.Relations, f => Reserved(world.Characters, f, t.Character)) is not { } other)
             {
                 if (c.IsPlayer)
-                {
-                    string sleeperName = world.ShownName(c, ShownPlace.Notice);
-                    world.PostAbout(c, carrying ? $"{sleeperName}: no free bed nearby" : $"{sleeperName}: the bed is taken");
-                }
+                    LockSystem.Say(world, c, carrying ? Loc.Mark("no free bed nearby") : Loc.Mark("the bed is taken"));
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
             }
@@ -509,7 +506,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             {
                 world.Fixtures.MarkUnreachable(world, bed, c.Faction);
                 FixtureRegistry.MarkBadNode(world, bed, n.Position);
-                if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)} cannot get to the bed");
+                if (c.IsPlayer) world.PostAbout(c, Loc.Tr("{1} cannot get to the bed", world.ShownName(c, ShownPlace.Notice)));
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
             }
@@ -577,7 +574,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!table.TryResolveNext(body, out int b) || table.Cold(b) is not { } bc) return false;
         if (!FixtureRegistry.IsFree(table, bed) || !FixtureRegistry.CanUseBed(world, b, bed))
         {
-            if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
+            if (c.IsPlayer) LockSystem.Say(world, c, Loc.Mark("no free bed nearby"));
             return Refused(world, c, bed);
         }
 
@@ -590,7 +587,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (world.Fixtures.EnterBed(world, body, bed)) world.Fixtures.NoteHeld(world, body, HeldCause.LaidIn, table.IdOf(s));
         else if (c.IsPlayer)
             world.PostAbout(c,
-                $"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
+                Loc.Tr("{1} could not put {2} in the bed", world.ShownName(c, ShownPlace.Notice), world.ShownName(bc, ShownPlace.Notice)));
 
         return false;
     }

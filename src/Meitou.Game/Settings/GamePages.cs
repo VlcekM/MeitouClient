@@ -1738,7 +1738,7 @@ sealed class GamePages(SettingsMenu menu)
             Slider: SquadXpSlider, Raw: SquadXpSlider.Label));
         foreach (var (slider, skill) in SkillXpSliders.Zip(SkillXp.Skills))
         {
-            result.Add(new(slider.Label,
+            result.Add(new(Loc.Tr("Squad XP {1}", Loc.Tr(skill.Label)),
                 "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP.",
                 Slider: slider, Raw: SkillXp.Raw(skill.Stat)));
         }

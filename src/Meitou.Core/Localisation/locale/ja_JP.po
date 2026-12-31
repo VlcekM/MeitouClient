@@ -17395,3 +17395,387 @@ msgstr "襲撃は外門の外で待機する"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "襲撃や訪問部隊は、内側の仕切り門を選んだり、城壁の内側から宣言したり、閉じられたプレイヤー拠点内で出現したりせず、最も近い外門の外側で停止します。原作では接近方向に関係なく最後に建てた門が選ばれ、門のすぐ内側からの宣言も許可され、すでに城壁内にある部隊は移動されません。"
+
+msgid "I need a weapon to smash that"
+msgstr "あれを壊すには武器が必要だ"
+
+msgid "Not enough materials in the research benches for {1}."
+msgstr "研究台に「{1}」の材料が足りません。"
+
+msgid "Not enough room in my inventory"
+msgstr "インベントリに空きがない"
+
+msgid "Research needs a research bench."
+msgstr "研究には研究台が必要です。"
+
+msgid "Surgery costs c.{1,num}: not enough money."
+msgstr "手術の費用は c.{1,num} です：お金が足りません。"
+
+msgid "no free bed nearby"
+msgstr "近くに空いているベッドがない"
+
+msgid "the bed is taken"
+msgstr "ベッドは使用中"
+
+msgid "{1} cannot get to the bed"
+msgstr "{1}はベッドにたどり着けません"
+
+msgid "{1} could not put {2} in the bed"
+msgstr "{1}は{2}をベッドに寝かせられませんでした"
+
+msgid "{1} does not take {2}."
+msgstr "{1}には{2}を入れられません。"
+
+msgid "{1} has been kidnapped by {2}"
+msgstr "{1}が{2}に誘拐されました"
+
+msgid "{1} has been locked in a cage by {2}"
+msgstr "{1}が{2}に檻へ閉じ込められました"
+
+msgid "{1} has no room for {2}."
+msgstr "{1}には{2}を入れる空きがありません。"
+
+msgid "{1} has nothing to say."
+msgstr "{1}は何も話すことがないようです。"
+
+msgid "{1} is carrying {2} away"
+msgstr "{1}が{2}を運び去ろうとしています"
+
+msgid "{1} is not a playable race."
+msgstr "{1}はプレイ可能な種族ではありません。"
+
+msgid "{1} needs a level {2,num} research bench."
+msgstr "{1}にはレベル{2,num}の研究台が必要です。"
+
+msgid "{1} took {2,num} items from {3}"
+msgstr "{1}は{3}からアイテムを{2,num}個取りました"
+
+msgid "{1} took {2,num} items from {3}; {4,num} did not fit"
+msgstr "{1}は{3}からアイテムを{2,num}個取りました。{4,num}個は入りませんでした"
+
+msgid "{1} was seen looting {2}"
+msgstr "{1}が{2}から略奪するところを見られました"
+
+msgid "Title"
+msgstr "タイトル"
+
+msgid "Sending..."
+msgstr "送信中..."
+
+msgid "Saving the game..."
+msgstr "ゲームを保存中..."
+
+msgid "Zipping the save..."
+msgstr "セーブを圧縮中..."
+
+msgid "Opening the issue..."
+msgstr "Issue を作成中..."
+
+msgid "Taking the navmesh screenshot..."
+msgstr "ナビメッシュのスクリーンショットを撮影中..."
+
+msgid "Uploading the screenshot..."
+msgstr "スクリーンショットをアップロード中..."
+
+msgid "Uploading the navmesh screenshot..."
+msgstr "ナビメッシュのスクリーンショットをアップロード中..."
+
+msgid "Uploading the save ({1}): {2,num}%"
+msgstr "セーブをアップロード中（{1}）：{2,num}%"
+
+msgid "Uploading the logs..."
+msgstr "ログをアップロード中..."
+
+msgid "Uploading the settings..."
+msgstr "設定をアップロード中..."
+
+msgid "The server is saving the game and sending the save..."
+msgstr "サーバーがゲームを保存し、セーブを送信しています..."
+
+msgid "Could not reach the feedback service: {1}"
+msgstr "フィードバックサービスに接続できませんでした：{1}"
+
+msgid "Could not send: {1}"
+msgstr "送信できませんでした：{1}"
+
+msgid "The feedback service took too long to answer. Try again."
+msgstr "フィードバックサービスの応答に時間がかかりすぎました。もう一度お試しください。"
+
+msgid "The feedback service refused it: {1}."
+msgstr "フィードバックサービスに拒否されました：{1}。"
+
+msgid "too many requests, try again later"
+msgstr "リクエストが多すぎます。後でもう一度お試しください"
+
+msgid "The save is {1} zipped, over the 95 MB limit. Untick it to send without it."
+msgstr "圧縮後のセーブは {1} で、上限の 95 MB を超えています。チェックを外すとセーブなしで送信できます。"
+
+msgid "You are on {1}; {2} is out. Please check whether this still happens there first."
+msgstr "現在のバージョンは {1} ですが、{2} が公開されています。先にそちらでも起きるか確認してください。"
+
+msgid "A save or load is still in progress. Try again in a moment."
+msgstr "まだセーブまたはロードの途中です。少し待ってからもう一度お試しください。"
+
+msgid "The game could not be saved (log.txt says why). Untick the save to send without it."
+msgstr "ゲームを保存できませんでした（理由は log.txt にあります）。セーブのチェックを外すと、セーブなしで送信できます。"
+
+msgid "The server did not answer about its save. Untick the save to send without it."
+msgstr "サーバーからセーブについての応答がありませんでした。セーブのチェックを外すと、セーブなしで送信できます。"
+
+msgid "This server does not send its save with feedback reports. Untick the save to send without it."
+msgstr "このサーバーはフィードバックにセーブを添付しません。セーブのチェックを外すと、セーブなしで送信できます。"
+
+msgid "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment."
+msgstr "サーバーがすでにセーブかロードの途中か、前回のセーブを送信してから 1 分経っていません。少し待ってからもう一度お試しください。"
+
+msgid "The server's save is over the 95 MB limit zipped. Untick the save to send without it."
+msgstr "サーバーのセーブは圧縮しても上限の 95 MB を超えています。セーブのチェックを外すと、セーブなしで送信できます。"
+
+msgid "The server saves only for a player in its game. Untick the save to send without it."
+msgstr "サーバーはゲームに参加中のプレイヤーのためにしか保存しません。セーブのチェックを外すと、セーブなしで送信できます。"
+
+msgid "The server could not save its world or send it (the server's log says why). Untick the save to send without it."
+msgstr "サーバーがワールドを保存または送信できませんでした（理由はサーバーのログにあります）。セーブのチェックを外すと、セーブなしで送信できます。"
+
+msgid "Live Rewind"
+msgstr "ライブ巻き戻し"
+
+msgid "Confirm delete?"
+msgstr "本当に削除？"
+
+msgid "Watch"
+msgstr "再生"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Record"
+msgstr "録画"
+
+msgid "Squad XP {1}"
+msgstr "部隊の経験値：{1}"
+
+msgid "Greyed"
+msgstr "グレー表示"
+
+msgid "Toggle Replay Mode"
+msgstr "リプレイモード切替"
+
+msgid "Sheathed weapons and backpacks swing a little behind the body's motion."
+msgstr "収めた武器やバックパックが、体の動きに少し遅れて揺れます。"
+
+msgid "Texture resolution of people, animals and what they wear."
+msgstr "人や動物、その装備のテクスチャ解像度。"
+
+msgid "Texture resolution of the ground; needs a restart."
+msgstr "地面のテクスチャ解像度。再起動が必要です。"
+
+msgid "Texture resolution of buildings, rocks and plants."
+msgstr "建物、岩、植物のテクスチャ解像度。"
+
+msgid "How deep the ground parallax looks, as a share of the ground displacement's depth."
+msgstr "地面の視差がどれだけ深く見えるか。地面の変位の深さに対する割合です。"
+
+msgid "Ground parallax depth"
+msgstr "地面の視差の深さ"
+
+msgid "The server could not be started."
+msgstr "サーバーを起動できませんでした。"
+
+msgid "Anti-aliasing/upscaling"
+msgstr "アンチエイリアス／アップスケーリング"
+
+msgid "Low · 1024"
+msgstr "低 · 1024"
+
+msgid "Medium · 2048"
+msgstr "中 · 2048"
+
+msgid "High · 4096"
+msgstr "高 · 4096"
+
+msgid "VSync"
+msgstr "垂直同期"
+
+msgid "Adjust ground displacement distance."
+msgstr "地面の変位距離を調整します。"
+
+msgid "Adjust ground parallax distance."
+msgstr "地面の視差の距離を調整します。"
+
+msgid "Adjust ground relief depth."
+msgstr "地面の起伏の深さを調整します。"
+
+msgid "Fighters with martial arts of 20 or less throw their weak punch from a normal punching distance. The game's data gives it a negative reach, so they throw it only when nearly touching their target."
+msgstr "武術が 20 以下の者も、弱いパンチを通常の間合いから繰り出します。ゲームのデータではリーチが負の値なので、相手にほぼ触れる距離でしか出しません。"
+
+msgid "Change Squad"
+msgstr "部隊を切り替え"
+
+msgid "Cycle Profiler"
+msgstr "プロファイラー切替"
+
+msgid "Cycle Run Speed"
+msgstr "移動速度を切り替え"
+
+msgid "Focus Character"
+msgstr "キャラクターに注目"
+
+msgid "Highlight"
+msgstr "ハイライト"
+
+msgid "Move Back"
+msgstr "後ろへ移動"
+
+msgid "Move Down"
+msgstr "下へ移動"
+
+msgid "Move Forward"
+msgstr "前へ移動"
+
+msgid "Move Left"
+msgstr "左へ移動"
+
+msgid "Move Right"
+msgstr "右へ移動"
+
+msgid "Move Up"
+msgstr "上へ移動"
+
+msgid "Next Character"
+msgstr "次のキャラクター"
+
+msgid "Previous Character"
+msgstr "前のキャラクター"
+
+msgid "Orbit"
+msgstr "周回"
+
+msgid "Pitch Down"
+msgstr "下に傾ける"
+
+msgid "Pitch Up"
+msgstr "上に傾ける"
+
+msgid "Rotate Left"
+msgstr "左に回転"
+
+msgid "Rotate Right"
+msgstr "右に回転"
+
+msgid "Quick Load"
+msgstr "クイックロード"
+
+msgid "Screenshot"
+msgstr "スクリーンショット"
+
+msgid "Speed 1"
+msgstr "速度 1"
+
+msgid "Speed 2"
+msgstr "速度 2"
+
+msgid "Speed 3"
+msgstr "速度 3"
+
+msgid "Stop Movement"
+msgstr "移動を止める"
+
+msgid "Time Faster"
+msgstr "時間を速める"
+
+msgid "Time Slower"
+msgstr "時間を遅くする"
+
+msgid "Toggle Block"
+msgstr "防御の切替"
+
+msgid "Toggle Hold"
+msgstr "待機の切替"
+
+msgid "Toggle Passive"
+msgstr "受動の切替"
+
+msgid "Toggle Ranged"
+msgstr "遠距離の切替"
+
+msgid "Toggle Sneak"
+msgstr "隠密の切替"
+
+msgid "Toggle Taunt"
+msgstr "挑発の切替"
+
+msgid "Toggle Build"
+msgstr "建設の切替"
+
+msgid "Toggle Crafting"
+msgstr "製作の切替"
+
+msgid "Toggle Debug Menu"
+msgstr "デバッグメニューの切替"
+
+msgid "Toggle Faction"
+msgstr "派閥の切替"
+
+msgid "Toggle Free Camera"
+msgstr "フリーカメラの切替"
+
+msgid "Toggle Help"
+msgstr "ヘルプの切替"
+
+msgid "Toggle Interface"
+msgstr "インターフェースの切替"
+
+msgid "Toggle Inventory"
+msgstr "インベントリの切替"
+
+msgid "Toggle Settings"
+msgstr "設定の切替"
+
+msgid "Toggle Stats"
+msgstr "統計の切替"
+
+msgid "Select Member 1"
+msgstr "メンバー 1 を選択"
+
+msgid "Select Member 2"
+msgstr "メンバー 2 を選択"
+
+msgid "Select Member 3"
+msgstr "メンバー 3 を選択"
+
+msgid "Select Member 4"
+msgstr "メンバー 4 を選択"
+
+msgid "Select Member 5"
+msgstr "メンバー 5 を選択"
+
+msgid "Select Member 6"
+msgstr "メンバー 6 を選択"
+
+msgid "Select Member 7"
+msgstr "メンバー 7 を選択"
+
+msgid "Select Member 8"
+msgstr "メンバー 8 を選択"
+
+msgid "Select Member 9"
+msgstr "メンバー 9 を選択"
+
+msgid "Select Member 10"
+msgstr "メンバー 10 を選択"
+
+msgid "Ground displacement"
+msgstr "地面の変位"
+
+msgid "Ground displacement distance"
+msgstr "地面の変位距離"
+
+msgid "Ground parallax distance"
+msgstr "地面の視差の距離"
+
+msgid "Ground relief depth"
+msgstr "地面の起伏の深さ"
+
+msgid "Rock smoothing"
+msgstr "岩の平滑化"

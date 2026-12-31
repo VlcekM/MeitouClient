@@ -17403,3 +17403,387 @@ msgstr "Les raids attendent devant les portes extérieures"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Les raids et visites s'arrêtent devant la porte extérieure la plus proche au lieu de choisir une porte intérieure, de s'annoncer depuis l'intérieur des murs ou de s'activer dans une base de joueur fermée. Dans le jeu d'origine, les bases choisissent la dernière porte construite quel que soit le côté d'approche, autorisent les annonces juste derrière une porte et ne déplacent pas les escouades dont le point d'origine est déjà à l'intérieur des murs."
+
+msgid "I need a weapon to smash that"
+msgstr "Il me faut une arme pour casser ça"
+
+msgid "Not enough materials in the research benches for {1}."
+msgstr "Pas assez de matériaux dans les bancs de recherche pour {1}."
+
+msgid "Not enough room in my inventory"
+msgstr "Pas assez de place dans mon inventaire"
+
+msgid "Research needs a research bench."
+msgstr "La recherche nécessite un banc de recherche."
+
+msgid "Surgery costs c.{1,num}: not enough money."
+msgstr "La chirurgie coûte c.{1,num} : pas assez d'argent."
+
+msgid "no free bed nearby"
+msgstr "aucun lit libre à proximité"
+
+msgid "the bed is taken"
+msgstr "le lit est occupé"
+
+msgid "{1} cannot get to the bed"
+msgstr "{1} ne peut pas atteindre le lit"
+
+msgid "{1} could not put {2} in the bed"
+msgstr "{1} n'a pas pu mettre {2} au lit"
+
+msgid "{1} does not take {2}."
+msgstr "{1} n'accepte pas {2}."
+
+msgid "{1} has been kidnapped by {2}"
+msgstr "{1} a été enlevé par {2}"
+
+msgid "{1} has been locked in a cage by {2}"
+msgstr "{1} a été enfermé dans une cage par {2}"
+
+msgid "{1} has no room for {2}."
+msgstr "{1} n'a pas de place pour {2}."
+
+msgid "{1} has nothing to say."
+msgstr "{1} n'a rien à dire."
+
+msgid "{1} is carrying {2} away"
+msgstr "{1} emporte {2}"
+
+msgid "{1} is not a playable race."
+msgstr "{1} n'est pas une race jouable."
+
+msgid "{1} needs a level {2,num} research bench."
+msgstr "{1} nécessite un banc de recherche de niveau {2,num}."
+
+msgid "{1} took {2,num} items from {3}"
+msgstr "{1} a pris {2,num} objets à {3}"
+
+msgid "{1} took {2,num} items from {3}; {4,num} did not fit"
+msgstr "{1} a pris {2,num} objets à {3} ; {4,num} n'ont pas tenu"
+
+msgid "{1} was seen looting {2}"
+msgstr "{1} a été vu en train de piller {2}"
+
+msgid "Title"
+msgstr "Titre"
+
+msgid "Sending..."
+msgstr "Envoi..."
+
+msgid "Saving the game..."
+msgstr "Sauvegarde de la partie..."
+
+msgid "Zipping the save..."
+msgstr "Compression de la sauvegarde..."
+
+msgid "Opening the issue..."
+msgstr "Ouverture du ticket..."
+
+msgid "Taking the navmesh screenshot..."
+msgstr "Capture du navmesh..."
+
+msgid "Uploading the screenshot..."
+msgstr "Envoi de la capture d'écran..."
+
+msgid "Uploading the navmesh screenshot..."
+msgstr "Envoi de la capture du navmesh..."
+
+msgid "Uploading the save ({1}): {2,num}%"
+msgstr "Envoi de la sauvegarde ({1}) : {2,num} %"
+
+msgid "Uploading the logs..."
+msgstr "Envoi des journaux..."
+
+msgid "Uploading the settings..."
+msgstr "Envoi des paramètres..."
+
+msgid "The server is saving the game and sending the save..."
+msgstr "Le serveur sauvegarde la partie et envoie la sauvegarde..."
+
+msgid "Could not reach the feedback service: {1}"
+msgstr "Impossible de joindre le service de retours : {1}"
+
+msgid "Could not send: {1}"
+msgstr "Échec de l'envoi : {1}"
+
+msgid "The feedback service took too long to answer. Try again."
+msgstr "Le service de retours a mis trop de temps à répondre. Réessayez."
+
+msgid "The feedback service refused it: {1}."
+msgstr "Le service de retours l'a refusé : {1}."
+
+msgid "too many requests, try again later"
+msgstr "trop de demandes, réessayez plus tard"
+
+msgid "The save is {1} zipped, over the 95 MB limit. Untick it to send without it."
+msgstr "La sauvegarde compressée fait {1}, au-delà de la limite de 95 Mo. Décochez-la pour envoyer sans elle."
+
+msgid "You are on {1}; {2} is out. Please check whether this still happens there first."
+msgstr "Vous êtes en {1} ; {2} est sortie. Vérifiez d'abord si le problème s'y produit encore."
+
+msgid "A save or load is still in progress. Try again in a moment."
+msgstr "Une sauvegarde ou un chargement est encore en cours. Réessayez dans un instant."
+
+msgid "The game could not be saved (log.txt says why). Untick the save to send without it."
+msgstr "La partie n'a pas pu être sauvegardée (log.txt dit pourquoi). Décochez la sauvegarde pour envoyer sans elle."
+
+msgid "The server did not answer about its save. Untick the save to send without it."
+msgstr "Le serveur n'a pas répondu au sujet de sa sauvegarde. Décochez la sauvegarde pour envoyer sans elle."
+
+msgid "This server does not send its save with feedback reports. Untick the save to send without it."
+msgstr "Ce serveur n'envoie pas sa sauvegarde avec les retours. Décochez la sauvegarde pour envoyer sans elle."
+
+msgid "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment."
+msgstr "Le serveur sauvegarde ou charge déjà, ou a envoyé votre dernière sauvegarde il y a moins d'une minute. Réessayez dans un instant."
+
+msgid "The server's save is over the 95 MB limit zipped. Untick the save to send without it."
+msgstr "La sauvegarde compressée du serveur dépasse la limite de 95 Mo. Décochez la sauvegarde pour envoyer sans elle."
+
+msgid "The server saves only for a player in its game. Untick the save to send without it."
+msgstr "Le serveur ne sauvegarde que pour un joueur présent dans sa partie. Décochez la sauvegarde pour envoyer sans elle."
+
+msgid "The server could not save its world or send it (the server's log says why). Untick the save to send without it."
+msgstr "Le serveur n'a pas pu sauvegarder son monde ou l'envoyer (son journal dit pourquoi). Décochez la sauvegarde pour envoyer sans elle."
+
+msgid "Live Rewind"
+msgstr "Rembobinage en direct"
+
+msgid "Confirm delete?"
+msgstr "Supprimer ?"
+
+msgid "Watch"
+msgstr "Regarder"
+
+msgid "Stop"
+msgstr "Arrêter"
+
+msgid "Record"
+msgstr "Enregistrer"
+
+msgid "Squad XP {1}"
+msgstr "XP d'escouade : {1}"
+
+msgid "Greyed"
+msgstr "Grisées"
+
+msgid "Toggle Replay Mode"
+msgstr "Basculer le mode replay"
+
+msgid "Sheathed weapons and backpacks swing a little behind the body's motion."
+msgstr "Les armes rengainées et les sacs à dos balancent légèrement en suivant les mouvements du corps."
+
+msgid "Texture resolution of people, animals and what they wear."
+msgstr "Résolution des textures des personnes, des animaux et de ce qu'ils portent."
+
+msgid "Texture resolution of the ground; needs a restart."
+msgstr "Résolution des textures du sol ; nécessite un redémarrage."
+
+msgid "Texture resolution of buildings, rocks and plants."
+msgstr "Résolution des textures des bâtiments, des rochers et des plantes."
+
+msgid "How deep the ground parallax looks, as a share of the ground displacement's depth."
+msgstr "Profondeur apparente de la parallaxe du sol, en proportion de celle du déplacement du sol."
+
+msgid "Ground parallax depth"
+msgstr "Profondeur de parallaxe du sol"
+
+msgid "The server could not be started."
+msgstr "Le serveur n'a pas pu être démarré."
+
+msgid "Anti-aliasing/upscaling"
+msgstr "Anticrénelage/mise à l'échelle"
+
+msgid "Low · 1024"
+msgstr "Faible · 1024"
+
+msgid "Medium · 2048"
+msgstr "Moyen · 2048"
+
+msgid "High · 4096"
+msgstr "Élevé · 4096"
+
+msgid "VSync"
+msgstr "VSync"
+
+msgid "Adjust ground displacement distance."
+msgstr "Règle la distance de déplacement du sol."
+
+msgid "Adjust ground parallax distance."
+msgstr "Règle la distance de la parallaxe du sol."
+
+msgid "Adjust ground relief depth."
+msgstr "Règle la profondeur du relief du sol."
+
+msgid "Fighters with martial arts of 20 or less throw their weak punch from a normal punching distance. The game's data gives it a negative reach, so they throw it only when nearly touching their target."
+msgstr "Les combattants à 20 ou moins en arts martiaux donnent leur coup de poing faible à une distance normale. Les données du jeu lui donnent une portée négative : ils ne le donnent donc que lorsqu'ils touchent presque leur cible."
+
+msgid "Change Squad"
+msgstr "Changer d'escouade"
+
+msgid "Cycle Profiler"
+msgstr "Faire défiler le profileur"
+
+msgid "Cycle Run Speed"
+msgstr "Faire défiler l'allure"
+
+msgid "Focus Character"
+msgstr "Centrer sur le personnage"
+
+msgid "Highlight"
+msgstr "Mettre en évidence"
+
+msgid "Move Back"
+msgstr "Reculer"
+
+msgid "Move Down"
+msgstr "Descendre"
+
+msgid "Move Forward"
+msgstr "Avancer"
+
+msgid "Move Left"
+msgstr "Aller à gauche"
+
+msgid "Move Right"
+msgstr "Aller à droite"
+
+msgid "Move Up"
+msgstr "Monter"
+
+msgid "Next Character"
+msgstr "Personnage suivant"
+
+msgid "Previous Character"
+msgstr "Personnage précédent"
+
+msgid "Orbit"
+msgstr "Tourner autour"
+
+msgid "Pitch Down"
+msgstr "Incliner vers le bas"
+
+msgid "Pitch Up"
+msgstr "Incliner vers le haut"
+
+msgid "Rotate Left"
+msgstr "Pivoter à gauche"
+
+msgid "Rotate Right"
+msgstr "Pivoter à droite"
+
+msgid "Quick Load"
+msgstr "Chargement rapide"
+
+msgid "Screenshot"
+msgstr "Capture d'écran"
+
+msgid "Speed 1"
+msgstr "Vitesse 1"
+
+msgid "Speed 2"
+msgstr "Vitesse 2"
+
+msgid "Speed 3"
+msgstr "Vitesse 3"
+
+msgid "Stop Movement"
+msgstr "Arrêter le mouvement"
+
+msgid "Time Faster"
+msgstr "Accélérer le temps"
+
+msgid "Time Slower"
+msgstr "Ralentir le temps"
+
+msgid "Toggle Block"
+msgstr "Activer/désactiver Parer"
+
+msgid "Toggle Hold"
+msgstr "Activer/désactiver Tenir"
+
+msgid "Toggle Passive"
+msgstr "Activer/désactiver Passif"
+
+msgid "Toggle Ranged"
+msgstr "Activer/désactiver Distance"
+
+msgid "Toggle Sneak"
+msgstr "Activer/désactiver Furtif"
+
+msgid "Toggle Taunt"
+msgstr "Activer/désactiver Provoquer"
+
+msgid "Toggle Build"
+msgstr "Afficher/masquer la construction"
+
+msgid "Toggle Crafting"
+msgstr "Afficher/masquer la fabrication"
+
+msgid "Toggle Debug Menu"
+msgstr "Afficher/masquer le menu de débogage"
+
+msgid "Toggle Faction"
+msgstr "Afficher/masquer la faction"
+
+msgid "Toggle Free Camera"
+msgstr "Activer/désactiver la caméra libre"
+
+msgid "Toggle Help"
+msgstr "Afficher/masquer l'aide"
+
+msgid "Toggle Interface"
+msgstr "Afficher/masquer l'interface"
+
+msgid "Toggle Inventory"
+msgstr "Afficher/masquer l'inventaire"
+
+msgid "Toggle Settings"
+msgstr "Afficher/masquer les paramètres"
+
+msgid "Toggle Stats"
+msgstr "Afficher/masquer les statistiques"
+
+msgid "Select Member 1"
+msgstr "Sélectionner le membre 1"
+
+msgid "Select Member 2"
+msgstr "Sélectionner le membre 2"
+
+msgid "Select Member 3"
+msgstr "Sélectionner le membre 3"
+
+msgid "Select Member 4"
+msgstr "Sélectionner le membre 4"
+
+msgid "Select Member 5"
+msgstr "Sélectionner le membre 5"
+
+msgid "Select Member 6"
+msgstr "Sélectionner le membre 6"
+
+msgid "Select Member 7"
+msgstr "Sélectionner le membre 7"
+
+msgid "Select Member 8"
+msgstr "Sélectionner le membre 8"
+
+msgid "Select Member 9"
+msgstr "Sélectionner le membre 9"
+
+msgid "Select Member 10"
+msgstr "Sélectionner le membre 10"
+
+msgid "Ground displacement"
+msgstr "Déplacement du sol"
+
+msgid "Ground displacement distance"
+msgstr "Distance de déplacement du sol"
+
+msgid "Ground parallax distance"
+msgstr "Distance de parallaxe du sol"
+
+msgid "Ground relief depth"
+msgstr "Profondeur du relief du sol"
+
+msgid "Rock smoothing"
+msgstr "Lissage des rochers"

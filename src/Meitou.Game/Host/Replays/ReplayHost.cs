@@ -5,6 +5,7 @@ using Meitou.Content;
 using Meitou.Data.World;
 using Meitou.Game.Host.Cameras;
 using Meitou.Game.Host.Replica;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
 using Meitou.Simulation.Replication.Protocol;
@@ -171,7 +172,7 @@ sealed class ReplayHost(GameHost host) : IDisposable
     /// <summary>
     /// Short HUD label shown in the corner while manually recording (null when idle).
     /// </summary>
-    public string? RecordingIndicator => !IsRecording ? null : $"REC  {FormatTime(RecordingDurationSeconds)}";
+    public string? RecordingIndicator => !IsRecording ? null : Loc.Tr("REC  {1}", FormatTime(RecordingDurationSeconds));
 
     #endregion
 

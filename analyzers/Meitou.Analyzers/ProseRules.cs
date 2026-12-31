@@ -18,8 +18,8 @@ static class ProseRules
     /// </summary>
     static readonly Regex[] Scope =
     [
-        new(@"^src/Meitou\.Game/(Settings|Title|Ui|Building|Tutorials|Mods|Host/Photo)/", Js),
-        new(@"^src/Meitou\.Game/(SettingsMenu|PlayerInterface)[^/]*\.cs$", Js),
+        new(@"^src/Meitou\.Game/(Settings|Title|Ui|Building|Tutorials|Mods|Host/Photo|Host/Replays)/", Js),
+        new(@"^src/Meitou\.Game/(SettingsMenu|PlayerInterface|Host/FeedbackSender)[^/]*\.cs$", Js),
         new(@"^launcher/Meitou\.Launcher/", Js),
         new(@"^src/Meitou\.Game/Rendering/(Frame/(Enhancements|WorldFrame)|Post/(PostProcessOptions|Upscaling)|Upscalers/FrameGenerationSetup)\.cs$", Js),
         new(@"^src/Meitou\.(Core/Content/CoveredMods|Data/Textures/TextureQuality)\.cs$", Js),

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Meitou.Data.Textures;
 using Meitou.Game.Ui;
+using Meitou.Localisation;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Host;
@@ -88,7 +89,7 @@ static class FeedbackSender
         }
         catch (HttpRequestException e)
         {
-            return new(0, null, $"Could not reach the feedback service: {e.Message}");
+            return new(0, null, Loc.Tr("Could not reach the feedback service: {1}", e.Message));
         }
         catch (TaskCanceledException)
         {
@@ -97,7 +98,7 @@ static class FeedbackSender
         catch (Exception e)
         {
             Console.Error.WriteLine($"feedback  not sent: {e}");
-            return new(0, null, $"Could not send: {e.Message}");
+            return new(0, null, Loc.Tr("Could not send: {1}", e.Message));
         }
         finally
         {
@@ -119,7 +120,10 @@ static class FeedbackSender
             status("Zipping the save...");
             zip = Path.Combine(temp!, "save.zip");
             long size = await ZipSave(p.SaveFolder, zip);
-            if (size > SaveMax) return new(0, null, $"The save is {Mb(size)} zipped, over the 95 MB limit. Untick it to send without it.");
+            if (size > SaveMax)
+            {
+                return new(0, null, Loc.Tr("The save is {1} zipped, over the 95 MB limit. Untick it to send without it.", Mb(size)));
+            }
         }
         byte[]? log = p.Logs.Count == 0 ? null : await Task.Run(() => GzipLogs(p.Logs, p.Names));
         byte[]? settings = p.Settings is null ? null : Encoding.UTF8.GetBytes(p.Settings);
@@ -190,7 +194,7 @@ static class FeedbackSender
             await Put(token, "save", new FileUpload(zip, sent =>
             {
                 int percent = (int)(sent * 100 / Math.Max(1, size));
-                if (percent != shown) status($"Uploading the save ({Mb(size)}): {shown = percent}%");
+                if (percent != shown) status(Loc.Tr("Uploading the save ({1}): {2,num}%", Mb(size), shown = percent));
             }), "application/zip");
         }
         if (log is not null)
@@ -324,9 +328,9 @@ static class FeedbackSender
             if (response.IsSuccessStatusCode && json is not null) return json;
             string reason = (json as JsonObject)?["error"]?.ToString()
                 ?? (response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? "too many requests, try again later"
-                    : $"HTTP {(int)response.StatusCode}");
-            throw new Refused($"The feedback service refused it: {reason}.");
+                    ? Loc.Tr("too many requests, try again later")
+                    : "HTTP " + (int)response.StatusCode);
+            throw new Refused(Loc.Tr("The feedback service refused it: {1}.", reason));
         }
     }
 
