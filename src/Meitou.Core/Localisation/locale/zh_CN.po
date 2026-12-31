@@ -18633,6 +18633,3 @@ msgstr "电影黑边遮幅使用的画面纵横比。"
 
 msgid "Makes sheathed weapons, crossbows and backpacks sway naturally as characters move."
 msgstr "让收起的武器、弩和背包随角色移动自然摆动。"
-
-msgid "Ground parallax depth"
-msgstr "地面视差深度"

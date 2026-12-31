@@ -17766,9 +17766,6 @@ msgstr "XP del escuadrón: {1}"
 msgid "Toggle Replay Mode"
 msgstr "Alternar modo repetición"
 
-msgid "Ground parallax depth"
-msgstr "Profundidad del paralaje del suelo"
-
 msgid "The server could not be started."
 msgstr "No se pudo iniciar el servidor."
 
@@ -17961,9 +17958,6 @@ msgstr "Desplazamiento del suelo"
 msgid "Ground displacement distance"
 msgstr "Distancia de desplazamiento del suelo"
 
-msgid "Ground parallax distance"
-msgstr "Distancia del paralaje del suelo"
-
 msgid "Ground relief depth"
 msgstr "Profundidad del relieve del suelo"
 
@@ -18044,12 +18038,6 @@ msgstr "Hace que las armas enfundadas, ballestas y mochilas se balanceen de form
 
 msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
 msgstr "Da a los luchadores con 20 o menos de artes marciales un alcance normal en su puñetazo débil. En el juego original su alcance negativo les obliga a casi tocar al objetivo."
-
-msgid "Ground relief depth"
-msgstr "Profundidad del relieve del suelo"
-
-msgid "Ground displacement distance"
-msgstr "Distancia de desplazamiento del suelo"
 
 msgid "Ground parallax depth"
 msgstr "Profundidad de paralaje del suelo"

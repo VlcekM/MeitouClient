@@ -17766,9 +17766,6 @@ msgstr "XP della squadra: {1}"
 msgid "Toggle Replay Mode"
 msgstr "Attiva/disattiva modalità replay"
 
-msgid "Ground parallax depth"
-msgstr "Profondità della parallasse del terreno"
-
 msgid "The server could not be started."
 msgstr "Impossibile avviare il server."
 
@@ -17957,15 +17954,6 @@ msgstr "Seleziona membro 10"
 
 msgid "Ground displacement"
 msgstr "Spostamento del terreno"
-
-msgid "Ground displacement distance"
-msgstr "Distanza dello spostamento del terreno"
-
-msgid "Ground parallax distance"
-msgstr "Distanza della parallasse del terreno"
-
-msgid "Ground relief depth"
-msgstr "Profondità del rilievo del terreno"
 
 msgid "Rock smoothing"
 msgstr "Levigatura delle rocce"

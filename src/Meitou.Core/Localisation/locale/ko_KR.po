@@ -17758,9 +17758,6 @@ msgstr "분대 경험치: {1}"
 msgid "Toggle Replay Mode"
 msgstr "리플레이 모드 전환"
 
-msgid "Ground parallax depth"
-msgstr "지면 시차 깊이"
-
 msgid "The server could not be started."
 msgstr "서버를 시작할 수 없습니다."
 
@@ -17949,15 +17946,6 @@ msgstr "대원 10 선택"
 
 msgid "Ground displacement"
 msgstr "지면 변위"
-
-msgid "Ground displacement distance"
-msgstr "지면 변위 거리"
-
-msgid "Ground parallax distance"
-msgstr "지면 시차 거리"
-
-msgid "Ground relief depth"
-msgstr "지면 부조 깊이"
 
 msgid "Rock smoothing"
 msgstr "바위 매끄럽게"

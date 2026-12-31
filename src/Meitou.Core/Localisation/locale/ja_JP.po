@@ -17758,9 +17758,6 @@ msgstr "部隊の経験値：{1}"
 msgid "Toggle Replay Mode"
 msgstr "リプレイモード切替"
 
-msgid "Ground parallax depth"
-msgstr "地面の視差の深さ"
-
 msgid "The server could not be started."
 msgstr "サーバーを起動できませんでした。"
 
@@ -17949,15 +17946,6 @@ msgstr "メンバー 10 を選択"
 
 msgid "Ground displacement"
 msgstr "地面の変位"
-
-msgid "Ground displacement distance"
-msgstr "地面の変位距離"
-
-msgid "Ground parallax distance"
-msgstr "地面の視差の距離"
-
-msgid "Ground relief depth"
-msgstr "地面の起伏の深さ"
 
 msgid "Rock smoothing"
 msgstr "岩の平滑化"

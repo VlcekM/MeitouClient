@@ -18044,15 +18044,3 @@ msgstr "Fait balancer naturellement les armes rengainées, arbalètes et sacs à
 
 msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
 msgstr "Donne aux combattants ayant 20 ou moins en arts martiaux une portée normale pour leur coup de poing faible. Dans le jeu d'origine, sa portée négative les force presque à toucher leur cible."
-
-msgid "Ground relief depth"
-msgstr "Profondeur du relief du sol"
-
-msgid "Ground displacement distance"
-msgstr "Distance de déplacement du sol"
-
-msgid "Ground parallax depth"
-msgstr "Profondeur de parallaxe du sol"
-
-msgid "Ground parallax distance"
-msgstr "Distance de parallaxe du sol"

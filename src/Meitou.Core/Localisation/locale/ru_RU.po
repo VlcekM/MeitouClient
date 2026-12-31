@@ -18052,15 +18052,3 @@ msgstr "Заставляет убранное оружие, арбалеты и 
 
 msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
 msgstr "Даёт бойцам с боевыми искусствами 20 или ниже обычную дальность для слабого удара. В оригинале отрицательная дальность заставляет их почти вплотную прижиматься к цели."
-
-msgid "Ground relief depth"
-msgstr "Глубина рельефа земли"
-
-msgid "Ground displacement distance"
-msgstr "Дальность смещения земли"
-
-msgid "Ground parallax depth"
-msgstr "Глубина параллакса земли"
-
-msgid "Ground parallax distance"
-msgstr "Дальность параллакса земли"

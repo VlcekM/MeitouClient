@@ -17762,9 +17762,6 @@ msgstr "Досвід загону: {1}"
 msgid "Toggle Replay Mode"
 msgstr "Режим повтору"
 
-msgid "Ground parallax depth"
-msgstr "Глибина паралаксу ґрунту"
-
 msgid "The server could not be started."
 msgstr "Не вдалося запустити сервер."
 
@@ -17953,15 +17950,6 @@ msgstr "Вибрати бійця 10"
 
 msgid "Ground displacement"
 msgstr "Зміщення ґрунту"
-
-msgid "Ground displacement distance"
-msgstr "Відстань зміщення ґрунту"
-
-msgid "Ground parallax distance"
-msgstr "Відстань паралаксу ґрунту"
-
-msgid "Ground relief depth"
-msgstr "Глибина рельєфу ґрунту"
 
 msgid "Rock smoothing"
 msgstr "Згладжування скель"

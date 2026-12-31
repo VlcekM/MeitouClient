@@ -17767,9 +17767,6 @@ msgstr "Trupp-EP: {1}"
 msgid "Toggle Replay Mode"
 msgstr "Wiederholungsmodus umschalten"
 
-msgid "Ground parallax depth"
-msgstr "Tiefe des Boden-Parallax"
-
 msgid "The server could not be started."
 msgstr "Der Server konnte nicht gestartet werden."
 
@@ -17958,15 +17955,6 @@ msgstr "Mitglied 10 auswählen"
 
 msgid "Ground displacement"
 msgstr "Bodenverschiebung"
-
-msgid "Ground displacement distance"
-msgstr "Entfernung der Bodenverschiebung"
-
-msgid "Ground parallax distance"
-msgstr "Entfernung des Boden-Parallax"
-
-msgid "Ground relief depth"
-msgstr "Tiefe des Bodenreliefs"
 
 msgid "Rock smoothing"
 msgstr "Felsglättung"

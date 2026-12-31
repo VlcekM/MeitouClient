@@ -18173,9 +18173,6 @@ msgstr "Squad XP: {1}"
 msgid "Toggle Replay Mode"
 msgstr "Alternar modo replay"
 
-msgid "Ground parallax depth"
-msgstr "Profundidade da paralaxe do solo"
-
 msgid "The server could not be started."
 msgstr "Não foi possível iniciar o servidor."
 
@@ -18199,12 +18196,6 @@ msgstr "Alternar ajuda"
 
 msgid "Ground displacement"
 msgstr "Deslocamento do solo"
-
-msgid "Ground displacement distance"
-msgstr "Distância do deslocamento do solo"
-
-msgid "Ground parallax distance"
-msgstr "Distância da paralaxe do solo"
 
 msgid "Ground relief depth"
 msgstr "Profundidade do relevo do solo"
@@ -18286,9 +18277,6 @@ msgstr "Faz armas embainhadas, bestas e mochilas balançarem naturalmente confor
 
 msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
 msgstr "Dá aos lutadores com 20 ou menos em artes marciais alcance normal no soco fraco. No jogo base, o alcance negativo os obriga a praticamente encostar no alvo."
-
-msgid "Ground relief depth"
-msgstr "Profundidade do relevo do solo"
 
 msgid "Ground displacement distance"
 msgstr "Distância de deslocamento do solo"
