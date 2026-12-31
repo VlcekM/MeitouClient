@@ -585,10 +585,11 @@ sealed class WayMemory(DeadEnds saved)
     }
 
     /// <summary>
-    /// The cells places count as in (<see cref="DeadEnds.CellFor"/>), on the map they were looked up on.
+    /// The cells places count as in (<see cref="DeadEnds.CellFor"/>), on the map they were looked up on, which is held weakly: a group
+    /// may not look anything up for long after it was replaced.
     /// </summary>
     readonly Dictionary<(Vector3 At, float Radius), int> _cells = [];
-    NavWorld? _cellsWorld;
+    WeakReference<NavWorld>? _cellsWorld;
 
     /// <summary>
     /// <see cref="DeadEnds.CellFor"/>, looked up once for each place while the map stays the same.
@@ -598,14 +599,15 @@ sealed class WayMemory(DeadEnds saved)
         var world = nav.World;
         lock (_lock)
         {
-            if (!ReferenceEquals(_cellsWorld, world) || _cells.Count > 64) _cells.Clear();
-            _cellsWorld = world;
+            bool same = NavWorld.Is(_cellsWorld, world);
+            if (!same || _cells.Count > 64) _cells.Clear();
+            if (!same) _cellsWorld = new(world);
             if (_cells.TryGetValue((at, radius), out int known)) return known;
         }
 
         int cell = DeadEnds.CellFor(nav, at, radius);
         lock (_lock)
-            if (ReferenceEquals(_cellsWorld, world) && ReferenceEquals(nav.World, world)) _cells[(at, radius)] = cell;
+            if (NavWorld.Is(_cellsWorld, world) && ReferenceEquals(nav.World, world)) _cells[(at, radius)] = cell;
         return cell;
     }
 

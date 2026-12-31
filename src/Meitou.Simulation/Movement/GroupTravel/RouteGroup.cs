@@ -336,9 +336,10 @@ sealed class RouteMember(CharacterId id, OrderEntry order, Vector3 start)
     #endregion
 
     /// <summary>
-    /// The map and doors <see cref="Stops"/> and <see cref="FailedAt"/> were compared with last.
+    /// The map and doors <see cref="Stops"/> and <see cref="FailedAt"/> were compared with last; the map held weakly, since it may be long gone
+    /// before the member looks again.
     /// </summary>
-    public (NavWorld? World, int Doors) StopsSeen, FailedSeen;
+    public (WeakReference<NavWorld>? World, int Doors) StopsSeen, FailedSeen;
 
     #region Pace
 

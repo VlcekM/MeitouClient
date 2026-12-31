@@ -446,11 +446,11 @@ static class RouteRequests
     /// </summary>
     internal static bool SameAsFailed(NavmeshWalkability nav, RouteMember m)
     {
-        var seen = (nav.World, nav.Doors.Version);
-        if (ReferenceEquals(m.FailedSeen.World, seen.World) && m.FailedSeen.Doors == seen.Version) return true;
+        var (world, doors) = (nav.World, nav.Doors.Version);
+        if (NavWorld.Is(m.FailedSeen.World, world) && m.FailedSeen.Doors == doors) return true;
         if (m.FailedAt.Then != Surroundings.Of(nav, m.FailedAt.At)) return false;
 
-        m.FailedSeen = seen;
+        m.FailedSeen = (new(world), doors);
         return true;
     }
 
@@ -459,10 +459,10 @@ static class RouteRequests
     /// </summary>
     static Vector3[] StopsOf(NavmeshWalkability nav, RouteMember m)
     {
-        var seen = (nav.World, nav.Doors.Version);
-        if (ReferenceEquals(m.StopsSeen.World, seen.World) && m.StopsSeen.Doors == seen.Version) return [.. m.Stops.Select(s => s.At)];
+        var (world, doors) = (nav.World, nav.Doors.Version);
+        if (NavWorld.Is(m.StopsSeen.World, world) && m.StopsSeen.Doors == doors) return [.. m.Stops.Select(s => s.At)];
 
-        m.StopsSeen = seen;
+        m.StopsSeen = (new(world), doors);
         m.Stops.RemoveAll(s => Surroundings.Of(nav, s.At) is { Mesh: not null } now && now != s.Then);
         return [.. m.Stops.Select(s => s.At)];
     }

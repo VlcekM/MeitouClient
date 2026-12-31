@@ -75,6 +75,13 @@ public sealed class NavWorld
     /// every zone (<see cref="NavFrontier.OfGoal"/>). Set by <see cref="NavmeshWalkability.PlansFinely"/>.
     /// </summary>
     internal bool PlansSquares { get => _plansSquares; set => _plansSquares = value; }
+
+    /// <summary>
+    /// Whether a map remembered weakly is this one. What only remembers which map it saw last holds it so: a replaced map keeps every mesh it had
+    /// alive, the unloaded zones' too.
+    /// </summary>
+    internal static bool Is(WeakReference<NavWorld>? seen, NavWorld world) =>
+        seen is not null && seen.TryGetTarget(out var known) && ReferenceEquals(known, world);
     volatile bool _plansSquares;
 
     /// <summary>
