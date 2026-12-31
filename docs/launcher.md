@@ -334,7 +334,10 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   saved indirect light stayed on under Faithful. Choosing one writes them, so the rows show it at once and the game counts no change from
   it; at Potato and Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
   reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look
-  slider's Default writes the look's value.
+  slider's Default writes the look's value. A value of a setting not in `looks.keys` (a tier's, a saving) is written only when the side changes.
+  `looks.choices` (none in older schemas) lists the technique choices that stand for a look switch (ambient occlusion type, sun shadows): the
+  choice's row is marked while it turns the `switch` the other way than the look, a preset holds the `switch`, and choosing the preset moves the
+  choice to `off` or back to its start value. Which technique is on stays the quality preset's.
 - `presets` (null in older schemas: no row) is the Quality list over the top-level `graphicsPreset`. The game saves the preset its
   settings sit at (Custom when none) and at start applies a saved one they do not sit at (not under `--low-end`, `--benchmark-baseline`, `--meitou` or `--faithful`), so a preset chosen in
   the launcher takes effect on the next start; choosing one (or Detect, or a look while a preset is set) also writes the preset's

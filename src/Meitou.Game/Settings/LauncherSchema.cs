@@ -687,9 +687,20 @@ static class LauncherSchema
             Keys = [.. keys.Where(k => IsSwitch(k)
                 ? LookPresets.IsLook(k[SettingsMenu.SwitchKeyPrefix.Length..], true)
                 : LookPresets.IsLook(k, false))],
+            Choices = [.. LookChoices().Where(c => shown.ContainsKey(c.Key))],
             Made = LookPresets.MeitouVersion,
         };
     }
+
+    /// <summary>
+    /// The technique choices that stand for a look switch (the ambient occlusion, the Meitou shadows), each with its place while that switch is off.
+    /// The indirect light's switch is the quality tier's.
+    /// </summary>
+    static IEnumerable<SettingsLookChoice> LookChoices() =>
+        from label in WorldFrame.ChoiceDrivenSwitches
+        where LookPresets.IsLook(label, true)
+        let choice = WorldFrame.ChoiceOf(label)!
+        select new SettingsLookChoice { Key = choice, Switch = SettingsMenu.SwitchKey(label), Off = WorldFrame.FaithfulChoices[choice] };
 
     /// <summary>
     /// Every listed setting's description by key, and its place in the schema's order.

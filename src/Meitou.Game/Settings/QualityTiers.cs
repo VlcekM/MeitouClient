@@ -226,6 +226,27 @@ sealed class QualityTiers(SettingsMenu menu)
     static bool GiHere => MetalTiers || WorldFrame.RayTracingAvailable;
 
     /// <summary>
+    /// The settings no tier sets that the look holds instead (<see cref="LookPresets.IsLook"/>), by their launcher key, each group with why no tier
+    /// does. Moving one does not make the quality Custom, so only the look can mark it, save it in a preset and set it back.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> HeldByLook = new HashSet<string>(
+    [
+        // A matter of taste or content, not of cost.
+        WorldFrame.NearTreeFadeDistanceSlider, WorldFrame.SkylinkSlider,
+        .. SwitchKeys("Gear sway", "Full-body IK", WorldFrame.HairFittingSwitch, "Bolt tracers", WorldFrame.NearTreeFadeSwitch,
+            "Item icons", "Portrait and editor sun", "Character editor bar"),
+
+        // The Faithful / Meitou base the tier's distances scale from.
+        .. SwitchKeys("Draw distances", "Foliage ranges"),
+
+        // No measurable cost (same machine and tier as below, the noise about 0.3 ms, in close and wide views, the sea's for the water): left at
+        // their start values. The water's smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed within
+        // the noise.
+        WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
+        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch),
+    ]);
+
+    /// <summary>
     /// The graphics settings no tier sets, by their launcher key, each group with why (docs/native-ui.md "Settings"): every other graphics setting
     /// is a tier row (<see cref="PresetKeys"/>) or the look's (LauncherSchemaTests checks both ways).
     /// </summary>
@@ -238,13 +259,8 @@ sealed class QualityTiers(SettingsMenu menu)
         // Follows the hardware by itself.
         WorldFrame.ImpostorBudgetSlider,
 
-        // A matter of taste or content, not of cost.
-        WorldFrame.NearTreeFadeDistanceSlider, WorldFrame.SkylinkSlider,
-        .. SwitchKeys("Gear sway", "Full-body IK", WorldFrame.HairFittingSwitch, "Bolt tracers", WorldFrame.NearTreeFadeSwitch,
-            "Item icons", "Portrait and editor sun", "Character editor bar"),
-
-        // The Faithful / Meitou base the tier's distances scale from.
-        .. SwitchKeys("Draw distances", "Foliage ranges"),
+        // The look's.
+        .. HeldByLook,
 
         // Saves memory for the same picture: on at every tier.
         SettingsMenu.SwitchKey("Mesh welding"),
@@ -254,11 +270,6 @@ sealed class QualityTiers(SettingsMenu menu)
         .. SwitchKeys("Character levels", "Foliage levels", "Far impostors",
             WorldFrame.ImpostorVegetationSwitch, WorldFrame.ImpostorRocksSwitch, WorldFrame.ImpostorRuinsSwitch,
             WorldFrame.ImpostorDebrisSwitch, WorldFrame.ImpostorResourcesSwitch),
-
-        // No measurable cost (same machine and tier, the noise about 0.3 ms, in close and wide views, the sea's for the water): left at their start
-        // values. The water's smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed within the noise.
-        WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
-        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch),
 
         // The game's NPC View Range: the simulation's on-screen test reads it too (docs/formats/settings.md), so a tier would change play; only Potato
         // does, on purpose (LowTierSliders). Observed: 8000 to 2000 saved 0.5 ms at High and 2.0 at Ultra in a wide low view, nothing near.
