@@ -743,7 +743,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   barracks' or a house's; a squadless home's; a town's homes stocked when it is built; the server's loot respawn), serially in system order,
   before the item-created observers hear of the units. `Filter(world, fill, units)` gets a `StockFill` (tick; the squad whose own fill it is, -1
   for a home stocked by its town, at its build or by the loot respawn, and a squadless one; town site; faction; the SQUAD_TEMPLATE; `Home` for a
-  home's containers rather than a shop) and may remove, change or add units; the special items are not offered. One that throws is undone for
+  home's containers rather than a shop) and may remove, change or add units; the special items are not offered. What a `--vendor-stock-mult`
+  above 1 added is placed after the rest, also when a filter replaced it with a copy (`WithQuantity`); a unit a filter makes itself goes with
+  the normal goods. One that throws is undone for
   that fill and disabled, and the filters after it are still asked. **Verified** by `StockFillFilterTests` (synthetic town: a building shop's
   fill, a squadless home's, a throwing filter).
 - **Trade prices:** a registered system implementing `ITradePriceFilter` (`Meitou.Simulation.Trading`) is asked

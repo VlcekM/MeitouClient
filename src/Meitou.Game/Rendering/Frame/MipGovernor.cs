@@ -169,7 +169,7 @@ sealed class MipGovernor(WorldTextureCache cache)
 
             unstreamed += t.Bytes << (2 * Math.Max(t.Dropped - t.QualityDrop, 0));
             RebalanceTexture(t, pass);
-            t.FullQualityRequested = false;
+            t.OffscreenRequested = false;
         }
 
         while (pass.Replacing + pass.Refused < MaxRefines && _refines.TryDequeue(out var next, out _))
@@ -266,8 +266,8 @@ sealed class MipGovernor(WorldTextureCache cache)
         if (!float.IsFinite(t.Need) && t.Dropped <= t.QualityDrop) return;
 
         int cpuTarget = Math.Max(float.IsFinite(t.Need) ? cache.Mips.Drop(t.FileWidth, t.FileHeight, t.Need) : 0, t.QualityDrop);
-        bool useFeedback = !t.FullQualityRequested || pass.Pressure;
-        bool visible = t.FullQualityRequested;
+        bool useFeedback = !t.OffscreenRequested || pass.Pressure;
+        bool visible = t.OffscreenRequested;
         int target = useFeedback && pass.Feedback is { } fb ? FeedbackTarget(t, fb, cpuTarget, out visible) : cpuTarget;
         if (t.Source?.Layout is { } dds) target = TextureQuality.StreamedDrop(dds, target);
 

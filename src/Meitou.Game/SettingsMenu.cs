@@ -2886,7 +2886,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 {
                     int tabIndex = visibleTabs[start + i];
                     var bounds = Canvas.C(i * tabWidth, rowY, tabWidth, tabHeight);
-                    Canvas.UnderlineTab(GraphicsTabLabels[tabIndex], bounds, () =>
+                    Canvas.UnderlineTab(Loc.TrIn("people", GraphicsTabLabels[tabIndex]), bounds, () =>
                     {
                         GraphicsPage = tabIndex;
                         ScrollOffset = ScrollTarget = 0;

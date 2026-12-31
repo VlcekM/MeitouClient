@@ -1699,7 +1699,7 @@ sealed class GamePages(SettingsMenu menu)
             Slider: SquadXpSlider, Raw: SquadXpSlider.Label));
         foreach (var (slider, skill) in SkillXpSliders.Zip(SkillXp.Skills))
         {
-            result.Add(new(slider.Label,
+            result.Add(new(Loc.Tr("Squad XP {1}", Loc.Tr(skill.Label)),
                 "Overrides Squad XP for this specific skill in your faction. Slide all the way left to follow Squad XP.",
                 Slider: slider, Raw: SkillXp.Raw(skill.Stat)));
         }

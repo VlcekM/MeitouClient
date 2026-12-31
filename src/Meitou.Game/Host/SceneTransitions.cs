@@ -167,6 +167,12 @@ sealed class SceneTransitions(GameHost host)
     internal double ReadySeconds;
 
     /// <summary>
+    /// The scene is ready and its pace is being measured, so streaming keeps to the play budgets. A long frame that is not ready puts the covered
+    /// budgets back, while <see cref="ReadySeconds"/> runs on.
+    /// </summary>
+    internal bool MeasuresPace;
+
+    /// <summary>
     /// Loading, warm-up, arrival or the loading overlay's final reveal still blocks input.
     /// </summary>
     internal bool Covered => ActiveSceneLoad is not null || Warming || SkyArrival is not null || host.Loader.Screen is { Exiting: true };
@@ -289,7 +295,7 @@ sealed class SceneTransitions(GameHost host)
         }
         (Warming, SmoothSeconds, _warmSeconds, ReadySeconds, _guardSeconds) = (true, 0, 0, 0, 0);
         _nextWarmReport = 5;
-        (_titleWarmFinalized, _warmContentReady) = (false, false);
+        (_titleWarmFinalized, _warmContentReady, MeasuresPace) = (false, false, false);
         host.Loader.SetLoadingStep("view");
         host.Loader.Screen.Report(0, _progress.Begin());
         if (host.Loader.DrawsLoadingFrames && !host.Loader.LoadingFrame()) throw new LoadingHost.LoadingCancelledException();
@@ -365,8 +371,10 @@ sealed class SceneTransitions(GameHost host)
         if (!sceneReady)
         {
             // Once the content was ready, a few things coming into range (the title's drifting camera, a part resolved the next frame) pause the run:
-            // restarting it held the cover up to a second more each time. A long frame restarts it, as when ready.
-            if (!_warmContentReady || seconds >= SmoothFrame) SmoothSeconds = ReadySeconds = 0;
+            // restarting it held the cover up to a second more each time. A long frame restarts the smooth run, as when ready, but never the pacing
+            // limit: where every frame is long, a texture sharpened now and then would keep the cover up for minutes.
+            if (!_warmContentReady || seconds >= SmoothFrame) (SmoothSeconds, MeasuresPace) = (0, false);
+            if (!_warmContentReady) ReadySeconds = 0;
             ReportWarmProgress(seconds, populationReady, charactersReady, sceneReady: false);
             if (_warmSeconds >= _nextWarmReport) ReportPreparing(populationReady, charactersReady);
             return;
@@ -380,7 +388,7 @@ sealed class SceneTransitions(GameHost host)
             ReportWarmProgress(seconds, populationReady, charactersReady, sceneReady: true);
             return;
         }
-        _warmContentReady = true;
+        (_warmContentReady, MeasuresPace) = (true, true);
         ReadySeconds += seconds;
         SmoothSeconds = seconds < SmoothFrame ? SmoothSeconds + seconds : 0;
         ReportWarmProgress(seconds, populationReady, charactersReady, sceneReady: true);

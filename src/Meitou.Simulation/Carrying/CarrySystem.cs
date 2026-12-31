@@ -1893,10 +1893,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         {
             string looter = world.ShownName(cold, ShownPlace.Notice), body = world.ShownName(victim, ShownPlace.Notice);
             string report = left > 0
-                ? $"{looter} took {taken} items from {body}; {left} did not fit"
-                : $"{looter} took {taken} items from {body}";
+                ? Loc.Tr("{1} took {2,num} items from {3}; {4,num} did not fit", looter, taken, body, left)
+                : Loc.Tr("{1} took {2,num} items from {3}", looter, taken, body);
             world.PostAbout(cold, report);
-            if (seen) world.PostAbout(cold, $"{looter} was seen looting {body}");
+            if (seen) world.PostAbout(cold, Loc.Tr("{1} was seen looting {2}", looter, body));
         }
         End(world, i);
     }
@@ -2070,7 +2070,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stays keeps its mark
         if (moved == 0)
         {
-            if (cold.IsPlayer) world.Post(seat.Faction, $"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            if (cold.IsPlayer) world.Post(seat.Faction, Loc.Tr("{1} has no room for {2}.", world.ShownName(cold, ShownPlace.Notice), item.ShownName()));
             return;
         }
         Crime.GoodsTakenObservers.Report(world, table.IdOf(i), victim.Faction, table.IdOf(t), "", record, moved, caught: false);
@@ -2103,7 +2103,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         }
 
         if (npcOwner) Crimes?.PendPickpocket(world, looter, body, kind);
-        if (receiver.IsPlayer) world.PostAbout(receiver, $"{world.ShownName(receiver, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+        if (receiver.IsPlayer) world.PostAbout(receiver, Loc.Tr("{1} has no room for {2}.", world.ShownName(receiver, ShownPlace.Notice), item.ShownName()));
         return true;
     }
 
@@ -2150,7 +2150,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             {
                 string looterName = world.ShownName(table.Cold(looter)!, ShownPlace.Notice);
                 string bodyName = world.ShownName(table.Cold(body)!, ShownPlace.Notice);
-                world.Post(seat.Faction, $"{looterName} was seen looting {bodyName}");
+                world.Post(seat.Faction, Loc.Tr("{1} was seen looting {2}", looterName, bodyName));
             }
             _seenLoot[seat.Id] = seat.OpenLoot;
         }
@@ -2178,7 +2178,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         {
             medical.Butcher();
             DeathObservers.Report(world, t, world.Characters.IdOf(i), DeathSite.Butchered);
-            world.Post(seat.Faction, $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+            world.Post(seat.Faction, Loc.Tr("{1} has been butchered", world.ShownName(victim, ShownPlace.Notice)));
         }
         Seen(world, seat, i, t, 0);
     }
@@ -2207,7 +2207,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         DeathObservers.Report(world, body, table.IdOf(looter), DeathSite.Butchered);
         if (table.Cold(looter)!.IsPlayer || victim.IsPlayer)
             world.PostAbout(world.Players.Includes(table.Cold(looter)) ? table.Cold(looter) : victim,
-                $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+                Loc.Tr("{1} has been butchered", world.ShownName(victim, ShownPlace.Notice)));
     }
 
     /// <summary>
@@ -2297,7 +2297,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
                 out bool wear, body) == 0)
         {
-            world.Post(seat.Faction, $"{world.ShownName(body, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            world.Post(seat.Faction, Loc.Tr("{1} has no room for {2}.", world.ShownName(body, ShownPlace.Notice), item.ShownName()));
             return;
         }
         Population.NpcRedress.Given(world, body);

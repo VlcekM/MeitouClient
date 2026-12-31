@@ -735,8 +735,8 @@ sealed class TradeWindows(PlayerInterface player)
 
         var (count, total) = TickedRows(trade);
         bool affordable = total <= trade.BuyerMoney;
-        b.Text["CaptionTextBox"] = trade.Title;
-        b.Text["ConfirmButton"] = trade.ConfirmCaption;
+        b.Text["CaptionTextBox"] = Loc.Tr(trade.Title);
+        b.Text["ConfirmButton"] = Loc.Tr(trade.ConfirmCaption);
         b.Text["CancelButton"] = Loc.Tr("Cancel");
         b.Text["lbTotalMoney"] = Loc.Tr("Total:");
         b.Text["MoneyAmountTextBox"] = "c." + Money(total);

@@ -1759,7 +1759,7 @@ public sealed partial class World
     /// <summary>
     /// The seat views as the publish shows them.
     /// </summary>
-    SeatViewCache SeatViews => field ??= new SeatViewCache(this);
+    SeatViewCache SeatViews => field ??= new SeatViewCache(this, RuleViews);
 
     /// <summary>
     /// <paramref name="extras"/> as the bytes their mods' codecs make of them, on a server's world only (<see cref="WorldSnapshot.ModExtras"/>): a

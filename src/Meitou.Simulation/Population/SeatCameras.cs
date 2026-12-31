@@ -67,6 +67,19 @@ sealed class SeatCameras
     public Vector3? FocusOf(int seat) => _cameras.TryGetValue(seat, out var camera) ? camera.Focus : null;
 
     /// <summary>
+    /// Whether a seat of faction <paramref name="faction"/> has sent a focus since the world was made or loaded.
+    /// </summary>
+    public bool Looked(World world, int faction)
+    {
+        foreach (int seatId in _cameras.Keys)
+        {
+            if (world.Players.Seat(seatId) is { } seat && seat.Faction.Exists && seat.Faction.Index == faction) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Works out which cameras count: those within <paramref name="leash"/> of a character of their seat's faction (<paramref name="anchors"/>).
     /// </summary>
     public void Look(World world, ZoneAnchors anchors, float leash)

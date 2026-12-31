@@ -162,7 +162,12 @@ sealed class HubClient(IConnection connection)
     public PlayerSeat? Seat
     {
         get => Volatile.Read(ref _seat);
-        set => Volatile.Write(ref _seat, value);
+        set
+        {
+            if (Volatile.Read(ref _seat) is { } left) left.SeesClockVoters = false;
+            if (value is not null) value.SeesClockVoters = IsAdmin;
+            Volatile.Write(ref _seat, value);
+        }
     }
 
     /// <summary>
@@ -249,9 +254,17 @@ sealed class HubClient(IConnection connection)
 
     /// <summary>
     /// Whether the connection logged in with the admin password, or is the host's (tick thread): its debug commands (cheats) pass the gate. On the
-    /// connection, not the seat, as <see cref="IsHost"/>.
+    /// connection, not the seat, as <see cref="IsHost"/>; the seat it plays is told (<see cref="PlayerSeat.SeesClockVoters"/>).
     /// </summary>
-    public bool IsAdmin { get; set; }
+    public bool IsAdmin
+    {
+        get;
+        set
+        {
+            field = value;
+            if (Seat is { } seat) seat.SeesClockVoters = value;
+        }
+    }
 
     /// <summary>
     /// Colour of this admin's future chat lines, independent of permissions.

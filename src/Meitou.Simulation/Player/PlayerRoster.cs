@@ -128,6 +128,17 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Whether the server lets only its admins see who asks for which speed in <see cref="PlayerMode.FreeClans"/>
+    /// (<c>--hide-speed-voters</c>). Not hashed and not saved.
+    /// </summary>
+    public bool HideClockVoters { get; internal set; }
+
+    /// <summary>
+    /// Whether <see cref="HideClockVoters"/> holds now: only between clans, as co-op's players share one faction.
+    /// </summary>
+    public bool ClockVotersHidden => HideClockVoters && Mode == PlayerMode.FreeClans;
+
+    /// <summary>
     /// The human factions, in the order they were added.
     /// </summary>
     public IReadOnlyList<PlayerFaction> Factions => _factions;

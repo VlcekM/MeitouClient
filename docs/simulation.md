@@ -4216,7 +4216,8 @@ loose-item slots and trader shops respawn by themselves and are not touched.
     residents are dead fills too.
   - It waits while a container is open or a stock container is unregistered. Players can stay inside.
   - Never filled, the clock ending at the next check with nothing done: a building with no stock container, a human faction's, a bought or
-    ruined one, a trader's shop (it restocks itself) and a template that stocks nothing.
+    ruined one, a shop a trader's squad still keeps (it restocks itself) and a template that stocks nothing. A shop whose traders are all dead or
+    gone is filled from their template (`LostShopTemplate`).
   - Each container of a building whose clock runs publishes the hour (`ContainerSpot.RefillDue`, protocol 31); the pointer over it shows
     "Refills in:" with the in-game time left (`(in-game)`) and "Items left inside are removed." (`PointerView.AddPointerRefill`).
 - A refill destroys the [lost blueprint recovery](game/loot-recovery.md#recovery)'s tracked copies in the cleared containers as a shop fill

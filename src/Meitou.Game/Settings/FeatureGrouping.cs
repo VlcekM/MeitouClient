@@ -1,4 +1,5 @@
 using Meitou.Game.Rendering.Frame;
+using Meitou.Localisation;
 
 namespace Meitou.Game.Settings;
 
@@ -276,10 +277,11 @@ sealed class FeatureGrouping(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A member's <paramref name="label"/> without the feature's name it starts with ("Light shafts strength" in Light shafts is "Strength").
+    /// A member's <paramref name="label"/> without the feature's name it starts with ("Light shafts strength" in Light shafts is "Strength"); whole
+    /// in a language that has the whole label, where the rest alone may be another word (a stat's "Strength").
     /// </summary>
     static string WithinGroup(string label, string group) =>
-        label.Length > group.Length + 1 && label.StartsWith(group + " ", StringComparison.OrdinalIgnoreCase)
+        label.Length > group.Length + 1 && label.StartsWith(group + " ", StringComparison.OrdinalIgnoreCase) && Loc.Tr(label) == label
             ? char.ToUpperInvariant(label[group.Length + 1]) + label[(group.Length + 2)..]
             : label;
 

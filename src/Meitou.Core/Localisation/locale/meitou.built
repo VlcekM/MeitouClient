@@ -75,7 +75,6 @@ The settings are from an older Meitou: start v{PlayVersion} once to update them,
 The settings were saved by a newer Meitou than v{PlayVersion}: play that version, or change them in the game.
 Worst body part   {worst.WorstPart * 100:0}%
 X {x0:0}..{x1:0}, Z {z0:0}..{z1:0} (zones {WorldLayout.ZoneOf(x0, z0)} .. {WorldLayout.ZoneOf(x1 - 1, z1 - 1)}) 
-You are on {BuildVersion.Tag}; {FeedbackNewer} is out. Please check whether this still happens there first.
 You are playing {BuildVersion.Tag}, and {newer} is out. It may already be fixed there: please update and check 
 [Meitou] {line}
 [Mods] Failed to load core mod: {ModName(entry)}

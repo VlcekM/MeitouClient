@@ -341,7 +341,7 @@ sealed class OverviewExchangePanel
     void DrawOfferableList(KitCanvas canvas, PlayerInterface player, ExchangeView view, UiRect area, float s)
     {
         var items = new List<(bool Header, string Title, string Detail, int RowIndex, string Button, string Record, string Info, ExchangeRowKind Kind)>();
-        AppendOfferGroup(items, view, ExchangeRowKind.OfferMember, Loc.Tr("Characters"));
+        AppendOfferGroup(items, view, ExchangeRowKind.OfferMember, Loc.TrIn("people", "Characters"));
         AppendOfferGroup(items, view, ExchangeRowKind.OfferItem, Loc.Tr("Items"));
         AppendOfferGroup(items, view, ExchangeRowKind.OfferProperty, Loc.Tr("Property"));
 

@@ -340,8 +340,8 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     /// </summary>
     static string StatName(StatsEnumerated s) => s switch
     {
-        StatsEnumerated.MeleeAttack => "Melee Attack",
-        StatsEnumerated.MeleeDefence => "Melee Defence",
+        StatsEnumerated.MeleeAttack => "Melee attack",
+        StatsEnumerated.MeleeDefence => "Melee defence",
         _ => s.ToString(),
     };
 

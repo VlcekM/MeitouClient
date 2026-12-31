@@ -75,7 +75,7 @@ public static class ContainerAccess
         {
             if (own)
             {
-                world.Post(seat.Faction, $"{world.ShownName(walker, ShownPlace.Notice)}: It's locked.");
+                world.Post(seat.Faction, Locks.LockSystem.Line(world, walker, "It's locked."));
                 return;
             }
 

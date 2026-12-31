@@ -867,7 +867,7 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
         long totalBytes = 0;
         for (int i = 0; i < _allEntries.Count; i++) totalBytes += _allEntries[i].SizeBytes;
         string summary = _allEntries.Count > 0
-            ? $"{Loc.Tr("{1} clips", _allEntries.Count)}  ·  {FormatSize(totalBytes)}"
+            ? string.Join("  ·  ", Loc.Tr("{1} clips", _allEntries.Count), FormatSize(totalBytes))
             : Loc.Tr("No replays saved yet.");
         Text(summary, R(x + 110, y + 3, 280, 24), 12, SettingsCanvas.MainInk, translate: false);
 
@@ -1029,11 +1029,11 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
             selected || hovered ? SettingsCanvas.LightInk : SettingsCanvas.MainInk, translate: false);
 
         string dur = ReplayHost.FormatTime(m.DurationSeconds, tenths: true);
-        string date = m.CreatedUtc.ToLocalTime().ToString("MMM dd HH:mm", CultureInfo.InvariantCulture);
-        string line2 = m.Multiplayer ? $"{dur}  ·  MP  ·  {date}" : $"{dur}  ·  {date}";
+        string date = m.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        string line2 = m.Multiplayer ? $"{dur}  ·  {Loc.Tr("Multiplayer")}  ·  {date}" : $"{dur}  ·  {date}";
         Text(line2, R(x + pad + 2, infoY + 20, thumbW - 4, 18), 11, SettingsCanvas.Brass, translate: false);
 
-        string line3 = $"{Loc.Tr("{1} chars", m.CharacterCount)}  ·  {FormatSize(entry.SizeBytes)}";
+        string line3 = string.Join("  ·  ", Loc.Tr("{1} chars", m.CharacterCount), FormatSize(entry.SizeBytes));
         Text(line3, R(x + pad + 2, infoY + 38, thumbW - 4, 18), 11, SettingsCanvas.MutedInk, translate: false);
 
         int captured = index;
@@ -1126,7 +1126,7 @@ sealed class ReplaysDialog(GameHost host) : IDisposable
         MetaRow("Recorded", recorded, ix, ref curY, iw);
         MetaRow("Duration", duration, ix, ref curY, iw);
         MetaRow("In-game", inGame, ix, ref curY, iw);
-        MetaRow("Characters", m.CharacterCount.ToString(CultureInfo.InvariantCulture), ix, ref curY, iw);
+        MetaRow(Loc.TrIn("people", "Characters"), m.CharacterCount.ToString(CultureInfo.InvariantCulture), ix, ref curY, iw);
         MetaRow("Mode", mode, ix, ref curY, iw);
         MetaRow("File size", FormatSize(entry.SizeBytes), ix, ref curY, iw);
 

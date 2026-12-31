@@ -1110,8 +1110,9 @@ public static class HubProtocol
     /// Version 164 adds title bounty and faction-leader delivery proofs (<see cref="Progression.ProgressionView.Proofs"/>,
     /// <see cref="Progression.ProjectAction.Deliver"/>).
     /// Version 165 adds optional Discord and Ko-fi links to <see cref="ServerMessage.Motd"/> (<see cref="MotdPayload"/>).
+    /// Version 166 adds the clock votes a player is told by voter where the server hides who votes (<see cref="Player.SeatView.ClockVotes"/>).
     /// </summary>
-    public const int Version = 165;
+    public const int Version = 166;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

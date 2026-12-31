@@ -3631,14 +3631,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (level > research.BenchLevel)
         {
             world.Post(faction, research.BenchLevel == 0
-                ? "Research needs a research bench."
-                : $"{ShownResearchName(r, times)} needs a level {level} research bench.");
+                ? Loc.Tr("Research needs a research bench.")
+                : Loc.Tr("{1} needs a level {2,num} research bench.", ShownResearchName(r, times), level));
             return;
         }
 
         if (!Affordable(world, faction, r))
         {
-            world.Post(faction, $"Not enough materials in the research benches for {ShownResearchName(r, times)}.");
+            world.Post(faction, Loc.Tr("Not enough materials in the research benches for {1}.", ShownResearchName(r, times)));
             return;
         }
 
@@ -4293,7 +4293,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// "No room for that item.", result 2 of <c>FUN_140713d20</c>, whatever window the item comes out of).
     /// </summary>
     static void PostNoRoom(World world, CharacterCold cold, ItemInstance item) =>
-        world.PostAbout(cold, $"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+        world.PostAbout(cold, Loc.Tr("{1} has no room for {2}.", world.ShownName(cold, ShownPlace.Notice), item.ShownName()));
 
     /// <summary>
     /// The crime side of a take out of <paramref name="container"/>: the Theft and the steal roll (<see cref="Crime.CrimeSystem.Steal"/>), or the
@@ -4390,7 +4390,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type) || !InventoryCommands.KeptIn(m.Data.Id, item))
         {
-            world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");
+            world.Post(put, Loc.Tr("{1} does not take {2}.", ShownText.Record(m.Data.Id, m.Data.Name), item.ShownName()));
             return false;
         }
 

@@ -8297,6 +8297,9 @@ msgstr "Pausiert von {1}"
 msgid "Asked for by {1}"
 msgstr "Gewünscht von {1}"
 
+msgid "You voted for this speed"
+msgstr "Du hast für diese Geschwindigkeit gestimmt"
+
 msgid "Speed forced by admin {1}"
 msgstr "Geschwindigkeit vom Admin {1} erzwungen"
 
@@ -11495,6 +11498,12 @@ msgstr "Feindliche Clans sehen diese Ausrüstung. In PvP-Zonen sehen sie alle an
 
 msgid "Hidden gear hides for all"
 msgstr "Verborgene Ausrüstung für alle verborgen"
+
+msgid "Hide who votes for a speed"
+msgstr "Geschwindigkeitsstimmen anonym"
+
+msgid "Only admins see who votes for which game speed; the other players see how many do."
+msgstr "Nur Admins sehen, wer für welche Spielgeschwindigkeit stimmt; die anderen Spieler sehen nur, wie viele es sind."
 
 msgid "A hidden equipment slot is hidden for the other players too."
 msgstr "Ein verborgener Ausrüstungsplatz ist auch für die anderen Spieler verborgen."
@@ -17279,16 +17288,16 @@ msgid "Requirements"
 msgstr "Voraussetzungen"
 
 msgid "No titles available yet."
-msgstr "Noch keine Titel verfÃ¼gbar."
+msgstr "Noch keine Titel verfügbar."
 
 msgid "Donate recruit"
-msgstr "Rekrut Ã¼berlassen"
+msgstr "Rekrut überlassen"
 
 msgid "Bring 1x {1}"
 msgstr "1x {1} mitbringen"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "{1}/10 Rekruten den SklavenhÃ¤ndlern Ã¼berlassen."
+msgstr "{1}/10 Rekruten den Sklavenhändlern überlassen."
 
 msgid "One-time charter: {1} Cats"
 msgstr "Einmalige Urkunde: {1} Cats"
@@ -17602,6 +17611,379 @@ msgstr "Überfälle warten vor Außentoren"
 
 msgid "Raids and visits stop outside your nearest outer gate instead of picking inner gates, announcing from inside your walls, or spawning inside sealed bases."
 msgstr "Überfälle und Besuche halten vor dem nächstgelegenen Außentor, statt innere Trenntore zu wählen, innerhalb von Mauern anzukündigen oder in abgeriegelten Spielerbasen zu erscheinen. Im Original wählen Basen unabhängig von der Anmarschrichtung das zuletzt gebaute Tor, erlauben Ankündigungen knapp innerhalb eines Tors und versetzen keine Trupps, deren Ursprung bereits innerhalb von Mauern liegt."
+
+msgid "Greyed"
+msgstr "Ausgegraut"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Auflösung der Wasserwellen (FFT-Größe)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "Athletik-EP"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "Zähigkeit-EP"
+
+msgid "I need a weapon to smash that"
+msgstr "Um das zu zerschlagen, brauche ich eine Waffe"
+
+msgid "Not enough materials in the research benches for {1}."
+msgstr "Nicht genug Material in den Forschungsbänken für {1}."
+
+msgid "Not enough room in my inventory"
+msgstr "Nicht genug Platz in meinem Inventar"
+
+msgid "Research needs a research bench."
+msgstr "Zum Forschen wird eine Forschungsbank benötigt."
+
+msgid "Surgery costs c.{1,num}: not enough money."
+msgstr "Der Eingriff kostet c.{1,num}: nicht genug Geld."
+
+msgid "no free bed nearby"
+msgstr "kein freies Bett in der Nähe"
+
+msgid "the bed is taken"
+msgstr "das Bett ist belegt"
+
+msgid "{1} cannot get to the bed"
+msgstr "{1} kommt nicht zum Bett"
+
+msgid "{1} could not put {2} in the bed"
+msgstr "{1} konnte {2} nicht ins Bett legen"
+
+msgid "{1} does not take {2}."
+msgstr "{1} nimmt {2} nicht auf."
+
+msgid "{1} has been kidnapped by {2}"
+msgstr "{1} wurde von {2} entführt"
+
+msgid "{1} has been locked in a cage by {2}"
+msgstr "{1} wurde von {2} in einen Käfig gesperrt"
+
+msgid "{1} has no room for {2}."
+msgstr "{1} hat keinen Platz für {2}."
+
+msgid "{1} has nothing to say."
+msgstr "{1} hat nichts zu sagen."
+
+msgid "{1} is carrying {2} away"
+msgstr "{1} trägt {2} davon"
+
+msgid "{1} is not a playable race."
+msgstr "{1} ist kein spielbares Volk."
+
+msgid "{1} needs a level {2,num} research bench."
+msgstr "{1} benötigt eine Forschungsbank der Stufe {2,num}."
+
+msgid "{1} took {2,num} items from {3}"
+msgstr "{1} hat {2,num} Gegenstände von {3} genommen"
+
+msgid "{1} took {2,num} items from {3}; {4,num} did not fit"
+msgstr "{1} hat {2,num} Gegenstände von {3} genommen; {4,num} passten nicht mehr"
+
+msgid "{1} was seen looting {2}"
+msgstr "{1} wurde beim Plündern von {2} gesehen"
+
+msgid "Sending..."
+msgstr "Wird gesendet..."
+
+msgid "Saving the game..."
+msgstr "Spiel wird gespeichert..."
+
+msgid "Zipping the save..."
+msgstr "Spielstand wird gepackt..."
+
+msgid "Opening the issue..."
+msgstr "Issue wird erstellt..."
+
+msgid "Taking the navmesh screenshot..."
+msgstr "Navmesh-Screenshot wird aufgenommen..."
+
+msgid "Uploading the screenshot..."
+msgstr "Screenshot wird hochgeladen..."
+
+msgid "Uploading the navmesh screenshot..."
+msgstr "Navmesh-Screenshot wird hochgeladen..."
+
+msgid "Uploading the save ({1}): {2,num}%"
+msgstr "Spielstand wird hochgeladen ({1}): {2,num} %"
+
+msgid "Uploading the logs..."
+msgstr "Protokolle werden hochgeladen..."
+
+msgid "Uploading the settings..."
+msgstr "Einstellungen werden hochgeladen..."
+
+msgid "The server is saving the game and sending the save..."
+msgstr "Der Server speichert das Spiel und sendet den Spielstand..."
+
+msgid "Could not reach the feedback service: {1}"
+msgstr "Der Feedback-Dienst ist nicht erreichbar: {1}"
+
+msgid "Could not send: {1}"
+msgstr "Senden fehlgeschlagen: {1}"
+
+msgid "The feedback service took too long to answer. Try again."
+msgstr "Der Feedback-Dienst hat zu lange nicht geantwortet. Versuche es erneut."
+
+msgid "The feedback service refused it: {1}."
+msgstr "Der Feedback-Dienst hat es abgelehnt: {1}."
+
+msgid "too many requests, try again later"
+msgstr "zu viele Anfragen, versuche es später erneut"
+
+msgid "The save is {1} zipped, over the 95 MB limit. Untick it to send without it."
+msgstr "Der gepackte Spielstand ist {1} groß, mehr als die erlaubten 95 MB. Entferne das Häkchen, um ohne ihn zu senden."
+
+msgid "You are on {1}; {2} is out. Please check whether this still happens there first."
+msgstr "Du spielst {1}; {2} ist erschienen. Bitte prüfe zuerst, ob das dort noch auftritt."
+
+msgid "A save or load is still in progress. Try again in a moment."
+msgstr "Es wird noch gespeichert oder geladen. Versuche es gleich noch einmal."
+
+msgid "The game could not be saved (log.txt says why). Untick the save to send without it."
+msgstr "Das Spiel konnte nicht gespeichert werden (den Grund nennt log.txt). Entferne das Häkchen beim Spielstand, um ohne ihn zu senden."
+
+msgid "The server did not answer about its save. Untick the save to send without it."
+msgstr "Der Server hat wegen seines Spielstands nicht geantwortet. Entferne das Häkchen beim Spielstand, um ohne ihn zu senden."
+
+msgid "This server does not send its save with feedback reports. Untick the save to send without it."
+msgstr "Dieser Server sendet seinen Spielstand nicht mit Feedback-Berichten. Entferne das Häkchen beim Spielstand, um ohne ihn zu senden."
+
+msgid "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment."
+msgstr "Der Server speichert oder lädt gerade oder hat deinen letzten Spielstand vor weniger als einer Minute gesendet. Versuche es gleich noch einmal."
+
+msgid "The server's save is over the 95 MB limit zipped. Untick the save to send without it."
+msgstr "Der gepackte Spielstand des Servers ist größer als die erlaubten 95 MB. Entferne das Häkchen beim Spielstand, um ohne ihn zu senden."
+
+msgid "The server saves only for a player in its game. Untick the save to send without it."
+msgstr "Der Server speichert nur für einen Spieler in seinem Spiel. Entferne das Häkchen beim Spielstand, um ohne ihn zu senden."
+
+msgid "The server could not save its world or send it (the server's log says why). Untick the save to send without it."
+msgstr "Der Server konnte seine Welt nicht speichern oder senden (den Grund nennt das Protokoll des Servers). Entferne das Häkchen beim Spielstand, um ohne ihn zu senden."
+
+msgid "Live Rewind"
+msgstr "Live-Rückblick"
+
+msgid "Confirm delete?"
+msgstr "Wirklich löschen?"
+
+msgid "Watch"
+msgstr "Ansehen"
+
+msgid "Stop"
+msgstr "Stopp"
+
+msgid "Record"
+msgstr "Aufnehmen"
+
+msgid "Squad XP {1}"
+msgstr "Trupp-EP: {1}"
+
+msgid "Toggle Replay Mode"
+msgstr "Wiederholungsmodus umschalten"
+
+msgid "The server could not be started."
+msgstr "Der Server konnte nicht gestartet werden."
+
+msgid "Anti-aliasing/upscaling"
+msgstr "Kantenglättung/Hochskalierung"
+
+msgid "Low · 1024"
+msgstr "Niedrig · 1024"
+
+msgid "Medium · 2048"
+msgstr "Mittel · 2048"
+
+msgid "High · 4096"
+msgstr "Hoch · 4096"
+
+msgid "VSync"
+msgstr "VSync"
+
+msgid "Adjust ground displacement distance."
+msgstr "Entfernung der Bodenverschiebung anpassen."
+
+msgid "Adjust ground parallax distance."
+msgstr "Entfernung des Boden-Parallax anpassen."
+
+msgid "Adjust ground relief depth."
+msgstr "Tiefe des Bodenreliefs anpassen."
+
+msgid "Fighters with martial arts of 20 or less throw their weak punch from a normal punching distance. The game's data gives it a negative reach, so they throw it only when nearly touching their target."
+msgstr "Kämpfer mit höchstens 20 in Kampfkunst schlagen ihren schwachen Fausthieb aus normaler Schlagdistanz. Die Daten des Originals geben ihm eine negative Reichweite, sodass sie ihn nur ausführen, wenn sie ihr Ziel fast berühren."
+
+msgid "Change Squad"
+msgstr "Trupp wechseln"
+
+msgid "Cycle Profiler"
+msgstr "Profiler durchschalten"
+
+msgid "Cycle Run Speed"
+msgstr "Lauftempo durchschalten"
+
+msgid "Focus Character"
+msgstr "Charakter fokussieren"
+
+msgid "Highlight"
+msgstr "Hervorheben"
+
+msgid "Move Back"
+msgstr "Rückwärts bewegen"
+
+msgid "Move Down"
+msgstr "Nach unten bewegen"
+
+msgid "Move Forward"
+msgstr "Vorwärts bewegen"
+
+msgid "Move Left"
+msgstr "Nach links bewegen"
+
+msgid "Move Right"
+msgstr "Nach rechts bewegen"
+
+msgid "Move Up"
+msgstr "Nach oben bewegen"
+
+msgid "Next Character"
+msgstr "Nächster Charakter"
+
+msgid "Previous Character"
+msgstr "Vorheriger Charakter"
+
+msgid "Orbit"
+msgstr "Umkreisen"
+
+msgid "Pitch Down"
+msgstr "Nach unten neigen"
+
+msgid "Pitch Up"
+msgstr "Nach oben neigen"
+
+msgid "Rotate Left"
+msgstr "Nach links drehen"
+
+msgid "Rotate Right"
+msgstr "Nach rechts drehen"
+
+msgid "Quick Load"
+msgstr "Schnellladen"
+
+msgid "Screenshot"
+msgstr "Screenshot"
+
+msgid "Speed 1"
+msgstr "Geschwindigkeit 1"
+
+msgid "Speed 2"
+msgstr "Geschwindigkeit 2"
+
+msgid "Speed 3"
+msgstr "Geschwindigkeit 3"
+
+msgid "Stop Movement"
+msgstr "Bewegung anhalten"
+
+msgid "Time Faster"
+msgstr "Zeit schneller"
+
+msgid "Time Slower"
+msgstr "Zeit langsamer"
+
+msgid "Toggle Block"
+msgstr "Blocken umschalten"
+
+msgid "Toggle Hold"
+msgstr "Halten umschalten"
+
+msgid "Toggle Passive"
+msgstr "Passiv umschalten"
+
+msgid "Toggle Ranged"
+msgstr "Fernkampf umschalten"
+
+msgid "Toggle Sneak"
+msgstr "Schleichen umschalten"
+
+msgid "Toggle Taunt"
+msgstr "Spotten umschalten"
+
+msgid "Toggle Build"
+msgstr "Baumodus umschalten"
+
+msgid "Toggle Crafting"
+msgstr "Herstellung ein-/ausblenden"
+
+msgid "Toggle Debug Menu"
+msgstr "Debug-Menü ein-/ausblenden"
+
+msgid "Toggle Faction"
+msgstr "Fraktion ein-/ausblenden"
+
+msgid "Toggle Free Camera"
+msgstr "Freie Kamera umschalten"
+
+msgid "Toggle Help"
+msgstr "Hilfe ein-/ausblenden"
+
+msgid "Toggle Interface"
+msgstr "Oberfläche ein-/ausblenden"
+
+msgid "Toggle Inventory"
+msgstr "Inventar ein-/ausblenden"
+
+msgid "Toggle Settings"
+msgstr "Einstellungen ein-/ausblenden"
+
+msgid "Toggle Stats"
+msgstr "Statistik ein-/ausblenden"
+
+msgid "Select Member 1"
+msgstr "Mitglied 1 auswählen"
+
+msgid "Select Member 2"
+msgstr "Mitglied 2 auswählen"
+
+msgid "Select Member 3"
+msgstr "Mitglied 3 auswählen"
+
+msgid "Select Member 4"
+msgstr "Mitglied 4 auswählen"
+
+msgid "Select Member 5"
+msgstr "Mitglied 5 auswählen"
+
+msgid "Select Member 6"
+msgstr "Mitglied 6 auswählen"
+
+msgid "Select Member 7"
+msgstr "Mitglied 7 auswählen"
+
+msgid "Select Member 8"
+msgstr "Mitglied 8 auswählen"
+
+msgid "Select Member 9"
+msgstr "Mitglied 9 auswählen"
+
+msgid "Select Member 10"
+msgstr "Mitglied 10 auswählen"
+
+msgid "Ground displacement"
+msgstr "Bodenverschiebung"
+
+msgid "Rock smoothing"
+msgstr "Felsglättung"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "Charaktere"
 
 msgid "Hide completed"
 msgstr "Abgeschlossene ausblenden"

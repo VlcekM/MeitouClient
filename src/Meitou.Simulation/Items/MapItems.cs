@@ -41,7 +41,7 @@ public static class MapItems
             faction.Know(site, TownKnowledge.Discovered | TownKnowledge.Recent);
         }
 
-        world.Post(faction, $"{sites.Count} location(s) added to the map.");
+        world.Post(faction, Loc.Plural("{1,num} location added to the map.", "{1,num} locations added to the map.", sites.Count, sites.Count));
         return true;
     }
 

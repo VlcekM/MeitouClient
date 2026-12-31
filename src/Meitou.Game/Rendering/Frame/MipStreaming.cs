@@ -77,6 +77,15 @@ public sealed class MipStreaming
     }
 
     /// <summary>
+    /// The need (as <see cref="WorldTexture.Offer"/>'s) of a surface drawn into a picture of its own instead of the world's view:
+    /// <paramref name="distance"/> from that picture's camera, which has <paramref name="pixels"/> lines over <paramref name="fieldOfView"/>, with
+    /// <paramref name="uvScale"/> world units to a texture-coordinate unit. In the main view's pixels, so <see cref="Drop(int, int, float)"/> finds
+    /// the levels that picture samples.
+    /// </summary>
+    internal float OffscreenNeed(float distance, float uvScale, int pixels, float fieldOfView) =>
+        distance / uvScale * (2 * MathF.Tan(fieldOfView * 0.5f) / Math.Max(pixels, 1)) / PixelsPerDistance;
+
+    /// <summary>
     /// How many top levels a texture of <paramref name="width"/> x <paramref name="height"/> texels (as in its file) can do without, at most.
     /// </summary>
     public int Drop(int width, int height, float need) => Drop(width, height, need, Enabled, PixelsPerDistance, Bias, Extra, Compact);

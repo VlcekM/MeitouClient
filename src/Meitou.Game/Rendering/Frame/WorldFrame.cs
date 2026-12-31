@@ -735,7 +735,7 @@ static partial class WorldFrame
         var samplers = g.Sky.Gpu.Samplers;
         sliders.Add(new Slider(FilteringSlider, 0, 4, () => MathF.Log2(samplers.MaxAnisotropy),
             v => samplers.MaxAnisotropy = 1 << (int)MathF.Round(v), "0",
-            Text: v => (1 << (int)MathF.Round(v)) + "x" + (MathF.Round(v) >= 3 ? " (as the game)" : "")));
+            Text: v => (1 << (int)MathF.Round(v)) + "x" + (MathF.Round(v) >= 3 ? Loc.Tr(" (as the game)") : "")));
 
         var toggles = SettingsToggles(g, switches);
         RayTracingAvailable = g.Sky.Gpu.HasRayQuery;

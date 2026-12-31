@@ -463,6 +463,9 @@ static class ServerRules
             with { Category = ServerRuleCategory.Clans },
         Switch("--shared-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hidden gear hides for all"),
             Loc.Mark("A hidden equipment slot is hidden for the other players too.")) with { Category = ServerRuleCategory.Clans },
+        Switch("--hide-speed-voters", ServerRuleScope.Clans, Loc.Mark("Hide who votes for a speed"),
+            Loc.Mark("Only admins see who votes for which game speed; the other players see how many do."))
+            with { Category = ServerRuleCategory.Clans },
         Number("--chat-local-radius", ServerRuleScope.Clans, 1, HubSettings.MostChatLocalRadius,
             Data.World.KenshiCamera.LeashRadius.ToString(CultureInfo.InvariantCulture), Loc.Mark("Local chat range"),
             Loc.Mark("How far a Local chat message carries, in world units.")) with { Category = ServerRuleCategory.Clans },

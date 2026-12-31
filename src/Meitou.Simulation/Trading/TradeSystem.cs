@@ -1527,9 +1527,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// Places a building fill as the building filler does (<c>FUN_14095b210</c>, <b>Verified</b>, decompile): the usable containers, and only
     /// those, cleared but their unique items (<c>FUN_14074a5b0</c>); each special item into the first that takes it of a fresh shuffle of them
-    /// (<c>FUN_14096ac50</c>); then the units spread over them by unit value (<see cref="HomeStock.Spread"/>, <see cref="Market.UnitValue"/>). What
-    /// fits nowhere is lost. Returns the placed units' value at full price (the original sums the placed items' stack price, <c>vfunc 0x290</c>), or
-    /// null when the fill made no unit.
+    /// (<c>FUN_14096ac50</c>); then the units spread over them by unit value (<see cref="HomeStock.Spread"/>, <see cref="Market.UnitValue"/>), what a
+    /// stock multiplier added after them (<see cref="ShopFill.Turns"/>). What fits nowhere is lost. Returns the placed units' value at full price
+    /// (the original sums the placed items' stack price, <c>vfunc 0x290</c>), or null when the fill made no unit.
     /// </summary>
     long? PlaceFill(World world, List<StockBox> usable, ShopFill fill, Trader terms, ulong key, int fills)
     {
@@ -1540,8 +1540,17 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (fill.Units.Count == 0) return null;
 
         var market = Market(world);
-        var placed = HomeStock.Spread(usable, fill.Units, market.UnitValue, ref rng);
-        return placed.Sum(i => market.StackPrice(i, false, terms, terms.Faction));
+        long value = 0;
+        bool added = false;
+        foreach (var turn in fill.Turns())
+        {
+            foreach (var item in HomeStock.Spread(usable, turn, market.UnitValue, ref rng, scoring: !added))
+                value += market.StackPrice(item, false, terms, terms.Faction);
+
+            added = true;
+        }
+
+        return value;
     }
 
     /// <summary>
@@ -1683,15 +1692,26 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// The template a home is filled again from (<see cref="GoodsTemplate"/>, for the faction owning its stock containers
-    /// <paramref name="boxes"/>); null for a building with no stock container, a human faction's, a bought or ruined one, and one with nothing to
-    /// stock.
+    /// <paramref name="boxes"/>, else <see cref="LostShopTemplate"/>); null for a building with no stock container, a human faction's, a bought or
+    /// ruined one, a shop a trader still keeps, and one with nothing to stock.
     /// </summary>
     SquadTemplate? RefillTemplate(World world, int site, Meitou.Data.World.TownBuilding home, List<StockBox> boxes)
     {
         if (boxes.Count == 0 || boxes[0].Fixture is not { } first || PlayersFaction(world, first.Owner)) return null;
         if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return null;
 
-        return GoodsTemplate(world, site, home, first.Owner);
+        return GoodsTemplate(world, site, home, first.Owner) ?? LostShopTemplate(world, site, home);
+    }
+
+    /// <summary>
+    /// The trader's template of a shop building no squad keeps a shop in any more (its traders are dead or gone, so nothing restocks it); null
+    /// while a squad's shop has its stock there, and for a building that is no shop.
+    /// </summary>
+    SquadTemplate? LostShopTemplate(World world, int site, Meitou.Data.World.TownBuilding home)
+    {
+        if (world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return null;
+
+        return TemplateOf(world.Fixtures.HomeTemplate(_data, site, home)) ?? TemplateOf(world.Fixtures.ResidentsTemplate(home));
     }
 
     /// <summary>

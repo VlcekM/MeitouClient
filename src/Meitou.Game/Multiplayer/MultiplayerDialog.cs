@@ -520,7 +520,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     void BindAdvancedOptionsButton(UiBindings b)
     {
-        b.Text[AdvancedOptionsButton] = FrontendScreens.UpperCaption("Advanced Options");
+        b.Text[AdvancedOptionsButton] = FrontendScreens.UpperCaption("Advanced options");
         Selected(b, AdvancedOptionsButton, player.AdvancedOptions.AdvancedOpen);
         Enable(b, AdvancedOptionsButton);
     }

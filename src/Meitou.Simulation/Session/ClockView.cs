@@ -152,7 +152,9 @@ public sealed record ClockView
 
     /// <summary>
     /// What each present seat of a shared game asks of the clock (<see cref="Player.PlayerSeat.TimeRequest"/>), in seat order: what the speed buttons
-    /// count and the pause banner names (docs/replication.md "Replica session"). Empty in a game of one's own; the same list while unchanged.
+    /// count and the pause banner names (docs/replication.md "Replica session"). On a server that hides who votes
+    /// (<see cref="Player.PlayerRoster.ClockVotersHidden"/>) a vote does not say whose it is (<see cref="ClockVote.HiddenSeat"/>);
+    /// <see cref="Player.SeatView.ClockVotes"/> has those the viewer is told. Empty in a game of one's own; the same list while unchanged.
     /// </summary>
     public IReadOnlyList<ClockVote> Votes { get; init; } = [];
 
@@ -212,11 +214,16 @@ public sealed record ClockView
 /// <summary>
 /// A seat's ask of the clock as a snapshot shows it (<see cref="ClockView.Votes"/>).
 /// </summary>
-/// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
+/// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>); <see cref="HiddenSeat"/> when the server hides whose vote it is.</param>
 /// <param name="Paused">It holds the pause.</param>
 /// <param name="Speed">The speed it asks for, kept while it holds the pause.</param>
 public readonly record struct ClockVote(int Seat, bool Paused, double Speed)
 {
+    /// <summary>
+    /// The <see cref="Seat"/> of a vote whose voter the server hides.
+    /// </summary>
+    public const int HiddenSeat = -1;
+
     /// <summary>
     /// The name its player joined with (<see cref="Player.PlayerSeat.PlayerName"/>; null: none).
     /// </summary>
@@ -231,4 +238,10 @@ public readonly record struct ClockVote(int Seat, bool Paused, double Speed)
     /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
     /// </summary>
     public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);
+
+    /// <summary>
+    /// The vote as every player is told it on a server that hides who votes: without its voter, unless it is an admin's word on the clock (a
+    /// forced speed or a pause), which names the admin.
+    /// </summary>
+    internal ClockVote ShownToAll => Forced || Paused ? this : new(HiddenSeat, Paused, Speed);
 }

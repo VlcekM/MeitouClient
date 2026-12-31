@@ -128,7 +128,7 @@ sealed class ExchangePanel(PlayerInterface player)
     List<PlayerInterface.HudLine> BuildOfferableLines(ExchangeView view)
     {
         var list = new List<PlayerInterface.HudLine>();
-        AppendGroup(list, view, ExchangeRowKind.OfferMember, Loc.Tr("Characters"));
+        AppendGroup(list, view, ExchangeRowKind.OfferMember, Loc.TrIn("people", "Characters"));
         AppendGroup(list, view, ExchangeRowKind.OfferItem, Loc.Tr("Items"));
         AppendGroup(list, view, ExchangeRowKind.OfferProperty, Loc.Tr("Property"));
         AppendGroup(list, view, ExchangeRowKind.OfferTech, Loc.Tr("Technology"));

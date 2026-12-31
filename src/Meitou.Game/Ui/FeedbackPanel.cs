@@ -1,6 +1,7 @@
 using Meitou.Data.Ui;
 using Meitou.Game.Host;
 using Meitou.Game.Title;
+using Meitou.Localisation;
 
 namespace Meitou.Game.Ui;
 
@@ -600,7 +601,10 @@ sealed class FeedbackPanel(PlayerInterface player)
         bool old = _feedbackStatus.Length == 0 && !needsKind && FeedbackNewer is not null;
         string status = _feedbackStatus;
         if (needsKind) status = "Choose Bug, Feature request or Other to send it.";
-        else if (old) status = $"You are on {BuildVersion.Tag}; {FeedbackNewer} is out. Please check whether this still happens there first.";
+        else if (old)
+        {
+            status = Loc.Tr("You are on {1}; {2} is out. Please check whether this still happens there first.", BuildVersion.Tag, FeedbackNewer);
+        }
         b.Text["StatusText"] = status;
         if (_feedbackStatusError || old) b.Properties["StatusText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
     }

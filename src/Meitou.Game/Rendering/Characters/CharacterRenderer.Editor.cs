@@ -30,6 +30,22 @@ internal sealed unsafe partial class CharacterRenderer
     public EditorStageRequest? StageRequest { get; set; }
 
     /// <summary>
+    /// Asks for the levels the stage shows of its character's textures (<see cref="RequestPortraitTextures()"/>): it is drawn close up however far
+    /// from the world's camera the character stands. Render thread, once a texture budget.
+    /// </summary>
+    void RequestStageTextures()
+    {
+        if (StageRequest is not { } r || LiveIndex(r.Key) is not (>= 0 and var index)) return;
+
+        int pixels = r.Height * Math.Max(_look.Supersample, 1);
+        foreach (var part in _live[index].Asset.Parts)
+        {
+            float need = OffscreenNeed(part, r.Distance, pixels, r.FieldOfView);
+            foreach (var t in part.Material.Tex) t?.RequestOffscreen(need);
+        }
+    }
+
+    /// <summary>
     /// Live dye colour override for the stage preview character (<c>Key</c>, 24-bit <c>Color1</c>, 24-bit <c>Color2</c>): updates dyed parts and
     /// coloured shirts in place before material upload so dragging the faction colour picker updates the 3D character preview with zero rebuilds.
     /// </summary>

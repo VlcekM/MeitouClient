@@ -348,7 +348,7 @@ sealed class SettingsSearch(SettingsMenu menu)
 
             foreach (int tab in SettingsMenu.VisibleGraphicsTabs(menu.LookPresets.FaithfulLook))
             {
-                string name = Loc.Tr(SettingsMenu.Pages[page]) + " > " + Loc.Tr(SettingsMenu.GraphicsPages[tab]);
+                string name = Loc.Tr(SettingsMenu.Pages[page]) + " > " + Loc.TrIn("people", SettingsMenu.GraphicsPages[tab]);
                 yield return (name, menu.PageRows(page, tab));
             }
         }

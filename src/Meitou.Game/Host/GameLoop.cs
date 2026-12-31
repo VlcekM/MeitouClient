@@ -2393,7 +2393,7 @@ sealed class GameLoop(GameHost host)
         bool sceneLoading = host.Transitions.ActiveSceneLoad is not null;
         // Under the cover the streams take bigger shares of a frame (smooth frames do not matter there), until the warm-up's content is ready: its
         // run of smooth frames is then measured at the play budgets.
-        bool streamsCovered = covered && !(host.Transitions.Warming && host.Transitions.ReadySeconds > 0);
+        bool streamsCovered = covered && !(host.Transitions.Warming && host.Transitions.MeasuresPace);
         if (host.Gpu.Characters is { } coveredCharacters) coveredCharacters.Covered = streamsCovered;
         if (host.Gpu.Foliage is { } coveredFoliage) coveredFoliage.Covered = streamsCovered;
         if (host.Gpu.Objects is { } coveredObjects) coveredObjects.Covered = streamsCovered;

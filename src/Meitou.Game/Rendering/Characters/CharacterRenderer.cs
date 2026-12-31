@@ -2635,6 +2635,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         }
 
         while (_unloaded.TryDequeue(out var texture)) _ = texture.Key;
+
+        RequestStageTextures();
+        RequestPortraitTextures();
     }
 
     /// <summary>

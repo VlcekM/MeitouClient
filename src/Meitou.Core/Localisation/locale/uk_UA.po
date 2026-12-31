@@ -8281,6 +8281,9 @@ msgstr "Пауза від {1}"
 msgid "Asked for by {1}"
 msgstr "Запит від {1}"
 
+msgid "You voted for this speed"
+msgstr "Ви проголосували за цю швидкість"
+
 msgid "Speed forced by admin {1}"
 msgstr "Швидкість примусово задав адміністратор {1}"
 
@@ -11457,6 +11460,12 @@ msgstr "Ворожі клани бачать це спорядження. У з�
 
 msgid "Hidden gear hides for all"
 msgstr "Сховане спорядження сховане для всіх"
+
+msgid "Hide who votes for a speed"
+msgstr "Приховувати, хто голосує за швидкість"
+
+msgid "Only admins see who votes for which game speed; the other players see how many do."
+msgstr "Лише адміністратори бачать, хто голосує за яку швидкість гри; інші гравці бачать лише кількість голосів."
 
 msgid "A hidden equipment slot is hidden for the other players too."
 msgstr "Схований слот спорядження схований і для інших гравців."
@@ -17268,25 +17277,25 @@ msgid "Lifts or tames bright highlights after tone mapping (0 is neutral)."
 msgstr "Підсилює або приглушує яскраві світлі ділянки після тональної компресії (0 = нейтрально)."
 
 msgid "Titles"
-msgstr "Ð¢Ð¸Ñ‚ÑƒÐ»Ð¸"
+msgstr "Титули"
 
 msgid "Requirements"
-msgstr "Ð’Ð¸Ð¼Ð¾Ð³Ð¸"
+msgstr "Вимоги"
 
 msgid "No titles available yet."
-msgstr "ÐŸÐ¾ÐºÐ¸ Ñ‰Ð¾ Ð½ÐµÐ¼Ð°Ñ” Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ð¸Ñ… Ñ‚Ð¸Ñ‚ÑƒÐ»Ñ–Ð²."
+msgstr "Поки що немає доступних титулів."
 
 msgid "Donate recruit"
-msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚Ð¸ Ñ€ÐµÐºÑ€ÑƒÑ‚Ð°"
+msgstr "Передати рекрута"
 
 msgid "Bring 1x {1}"
-msgstr "ÐŸÑ€Ð¸Ð½ÐµÑÑ‚Ð¸ 1x {1}"
+msgstr "Принести 1x {1}"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "ÐŸÐµÑ€ÐµÐ´Ð°Ñ‚Ð¸ {1}/10 Ñ€ÐµÐºÑ€ÑƒÑ‚Ñ–Ð² Ñ€Ð°Ð±Ð¾Ñ‚Ð¾Ñ€Ð³Ð¾Ð²Ñ†ÑÐ¼."
+msgstr "Передати {1}/10 рекрутів работорговцям."
 
 msgid "One-time charter: {1} Cats"
-msgstr "Ð Ð°Ð·Ð¾Ð²Ð° Ð³Ñ€Ð°Ð¼Ð¾Ñ‚Ð°: {1} ÐºÐ°Ñ‚."
+msgstr "Разова грамота: {1} кат."
 
 msgid "Create channel"
 msgstr "Створити канал"
@@ -17597,6 +17606,379 @@ msgstr "Рейди чекають зовні зовнішніх воріт"
 
 msgid "Raids and visits stop outside your nearest outer gate instead of picking inner gates, announcing from inside your walls, or spawning inside sealed bases."
 msgstr "Рейди та візити зупиняються зовні найближчих зовнішніх воріт замість вибору внутрішніх воріт, оголошення зсередини стін або появи всередині зачинених баз гравців. В оригінальній грі бази обирають останні збудовані ворота незалежно від сторони підходу, дозволяють оголошення одразу за воротами й не переміщують загони, чия точка появи вже знаходиться всередині стін."
+
+msgid "Greyed"
+msgstr "Сірим"
+
+msgid "Title"
+msgstr "Заголовок"
+
+msgid "Water wave resolution (FFT size)"
+msgstr "Роздільність хвиль води (розмір FFT)"
+
+msgctxt "inspector"
+msgid "Athletics XP"
+msgstr "Досвід атлетики"
+
+msgctxt "inspector"
+msgid "Toughness XP"
+msgstr "Досвід витривалості"
+
+msgid "I need a weapon to smash that"
+msgstr "Щоб це розбити, мені потрібна зброя"
+
+msgid "Not enough materials in the research benches for {1}."
+msgstr "У дослідницьких столах бракує матеріалів для «{1}»."
+
+msgid "Not enough room in my inventory"
+msgstr "У моєму інвентарі бракує місця"
+
+msgid "Research needs a research bench."
+msgstr "Для досліджень потрібен дослідницький стіл."
+
+msgid "Surgery costs c.{1,num}: not enough money."
+msgstr "Операція коштує c.{1,num}: бракує грошей."
+
+msgid "no free bed nearby"
+msgstr "поблизу немає вільного ліжка"
+
+msgid "the bed is taken"
+msgstr "ліжко зайняте"
+
+msgid "{1} cannot get to the bed"
+msgstr "{1} не може дістатися ліжка"
+
+msgid "{1} could not put {2} in the bed"
+msgstr "{1} не вдалося покласти {2} в ліжко"
+
+msgid "{1} does not take {2}."
+msgstr "{1}: сюди не можна покласти {2}."
+
+msgid "{1} has been kidnapped by {2}"
+msgstr "{1}: викрадення, винуватець - {2}"
+
+msgid "{1} has been locked in a cage by {2}"
+msgstr "{1} тепер у клітці: замкнув загін {2}"
+
+msgid "{1} has no room for {2}."
+msgstr "{1}: немає місця для «{2}»."
+
+msgid "{1} has nothing to say."
+msgstr "{1}: сказати нічого."
+
+msgid "{1} is carrying {2} away"
+msgstr "{1} забирає {2}"
+
+msgid "{1} is not a playable race."
+msgstr "{1} - не ігрова раса."
+
+msgid "{1} needs a level {2,num} research bench."
+msgstr "{1}: потрібен дослідницький стіл рівня {2,num}."
+
+msgid "{1} took {2,num} items from {3}"
+msgstr "{1} забирає предмети у {3}: {2,num}"
+
+msgid "{1} took {2,num} items from {3}; {4,num} did not fit"
+msgstr "{1} забирає предмети у {3}: {2,num}; не вмістилося: {4,num}"
+
+msgid "{1} was seen looting {2}"
+msgstr "{1}: помічено грабунок, жертва - {2}"
+
+msgid "Sending..."
+msgstr "Надсилання..."
+
+msgid "Saving the game..."
+msgstr "Збереження гри..."
+
+msgid "Zipping the save..."
+msgstr "Пакування збереження..."
+
+msgid "Opening the issue..."
+msgstr "Створення звернення..."
+
+msgid "Taking the navmesh screenshot..."
+msgstr "Знімок навмеша..."
+
+msgid "Uploading the screenshot..."
+msgstr "Вивантаження знімка екрана..."
+
+msgid "Uploading the navmesh screenshot..."
+msgstr "Вивантаження знімка навмеша..."
+
+msgid "Uploading the save ({1}): {2,num}%"
+msgstr "Вивантаження збереження ({1}): {2,num}%"
+
+msgid "Uploading the logs..."
+msgstr "Вивантаження журналів..."
+
+msgid "Uploading the settings..."
+msgstr "Вивантаження налаштувань..."
+
+msgid "The server is saving the game and sending the save..."
+msgstr "Сервер зберігає гру й надсилає збереження..."
+
+msgid "Could not reach the feedback service: {1}"
+msgstr "Не вдалося зв'язатися зі службою відгуків: {1}"
+
+msgid "Could not send: {1}"
+msgstr "Не вдалося надіслати: {1}"
+
+msgid "The feedback service took too long to answer. Try again."
+msgstr "Служба відгуків надто довго не відповідала. Спробуйте ще раз."
+
+msgid "The feedback service refused it: {1}."
+msgstr "Служба відгуків відхилила надсилання: {1}."
+
+msgid "too many requests, try again later"
+msgstr "забагато запитів, спробуйте пізніше"
+
+msgid "The save is {1} zipped, over the 95 MB limit. Untick it to send without it."
+msgstr "Збереження в архіві займає {1}, це більше за межу в 95 МБ. Зніміть позначку, щоб надіслати без нього."
+
+msgid "You are on {1}; {2} is out. Please check whether this still happens there first."
+msgstr "У вас {1}; вже вийшла {2}. Спершу перевірте, чи трапляється це й там."
+
+msgid "A save or load is still in progress. Try again in a moment."
+msgstr "Збереження або завантаження ще триває. Спробуйте за мить."
+
+msgid "The game could not be saved (log.txt says why). Untick the save to send without it."
+msgstr "Не вдалося зберегти гру (причина в log.txt). Зніміть позначку зі збереження, щоб надіслати без нього."
+
+msgid "The server did not answer about its save. Untick the save to send without it."
+msgstr "Сервер не відповів щодо свого збереження. Зніміть позначку зі збереження, щоб надіслати без нього."
+
+msgid "This server does not send its save with feedback reports. Untick the save to send without it."
+msgstr "Цей сервер не додає своє збереження до відгуків. Зніміть позначку зі збереження, щоб надіслати без нього."
+
+msgid "The server is saving or loading already, or sent your last save less than a minute ago. Try again in a moment."
+msgstr "Сервер уже зберігає або завантажує гру чи надіслав ваше попереднє збереження менш ніж хвилину тому. Спробуйте за мить."
+
+msgid "The server's save is over the 95 MB limit zipped. Untick the save to send without it."
+msgstr "Збереження сервера навіть в архіві більше за межу в 95 МБ. Зніміть позначку зі збереження, щоб надіслати без нього."
+
+msgid "The server saves only for a player in its game. Untick the save to send without it."
+msgstr "Сервер зберігає лише для гравця, який перебуває в його грі. Зніміть позначку зі збереження, щоб надіслати без нього."
+
+msgid "The server could not save its world or send it (the server's log says why). Untick the save to send without it."
+msgstr "Серверу не вдалося зберегти або надіслати свій світ (причина в журналі сервера). Зніміть позначку зі збереження, щоб надіслати без нього."
+
+msgid "Live Rewind"
+msgstr "Перемотування живої гри"
+
+msgid "Confirm delete?"
+msgstr "Точно видалити?"
+
+msgid "Watch"
+msgstr "Дивитися"
+
+msgid "Stop"
+msgstr "Стоп"
+
+msgid "Record"
+msgstr "Запис"
+
+msgid "Squad XP {1}"
+msgstr "Досвід загону: {1}"
+
+msgid "Toggle Replay Mode"
+msgstr "Режим повтору"
+
+msgid "The server could not be started."
+msgstr "Не вдалося запустити сервер."
+
+msgid "Anti-aliasing/upscaling"
+msgstr "Згладжування/масштабування"
+
+msgid "Low · 1024"
+msgstr "Низький · 1024"
+
+msgid "Medium · 2048"
+msgstr "Середній · 2048"
+
+msgid "High · 4096"
+msgstr "Високий · 4096"
+
+msgid "VSync"
+msgstr "Вертикальна синхронізація"
+
+msgid "Adjust ground displacement distance."
+msgstr "Налаштувати відстань зміщення ґрунту."
+
+msgid "Adjust ground parallax distance."
+msgstr "Налаштувати відстань паралаксу ґрунту."
+
+msgid "Adjust ground relief depth."
+msgstr "Налаштувати глибину рельєфу ґрунту."
+
+msgid "Fighters with martial arts of 20 or less throw their weak punch from a normal punching distance. The game's data gives it a negative reach, so they throw it only when nearly touching their target."
+msgstr "Бійці з бойовими мистецтвами не вище 20 завдають слабкого удару кулаком зі звичайної відстані. У даних гри його дальність від'ємна, тож вони б'ють, лише майже торкаючись цілі."
+
+msgid "Change Squad"
+msgstr "Змінити загін"
+
+msgid "Cycle Profiler"
+msgstr "Перемкнути профілювальник"
+
+msgid "Cycle Run Speed"
+msgstr "Перемкнути швидкість бігу"
+
+msgid "Focus Character"
+msgstr "Камера на персонажа"
+
+msgid "Highlight"
+msgstr "Підсвічування"
+
+msgid "Move Back"
+msgstr "Назад"
+
+msgid "Move Down"
+msgstr "Вниз"
+
+msgid "Move Forward"
+msgstr "Уперед"
+
+msgid "Move Left"
+msgstr "Ліворуч"
+
+msgid "Move Right"
+msgstr "Праворуч"
+
+msgid "Move Up"
+msgstr "Угору"
+
+msgid "Next Character"
+msgstr "Наступний персонаж"
+
+msgid "Previous Character"
+msgstr "Попередній персонаж"
+
+msgid "Orbit"
+msgstr "Обертання навколо"
+
+msgid "Pitch Down"
+msgstr "Нахил униз"
+
+msgid "Pitch Up"
+msgstr "Нахил угору"
+
+msgid "Rotate Left"
+msgstr "Повернути ліворуч"
+
+msgid "Rotate Right"
+msgstr "Повернути праворуч"
+
+msgid "Quick Load"
+msgstr "Швидке завантаження"
+
+msgid "Screenshot"
+msgstr "Знімок екрана"
+
+msgid "Speed 1"
+msgstr "Швидкість 1"
+
+msgid "Speed 2"
+msgstr "Швидкість 2"
+
+msgid "Speed 3"
+msgstr "Швидкість 3"
+
+msgid "Stop Movement"
+msgstr "Зупинитися"
+
+msgid "Time Faster"
+msgstr "Прискорити час"
+
+msgid "Time Slower"
+msgstr "Сповільнити час"
+
+msgid "Toggle Block"
+msgstr "Перемкнути блок"
+
+msgid "Toggle Hold"
+msgstr "Перемкнути режим «Тримати»"
+
+msgid "Toggle Passive"
+msgstr "Перемкнути пасивність"
+
+msgid "Toggle Ranged"
+msgstr "Перемкнути дальній бій"
+
+msgid "Toggle Sneak"
+msgstr "Перемкнути скритність"
+
+msgid "Toggle Taunt"
+msgstr "Перемкнути провокацію"
+
+msgid "Toggle Build"
+msgstr "Відкрити/закрити будівництво"
+
+msgid "Toggle Crafting"
+msgstr "Відкрити/закрити виробництво"
+
+msgid "Toggle Debug Menu"
+msgstr "Відкрити/закрити меню налагодження"
+
+msgid "Toggle Faction"
+msgstr "Відкрити/закрити фракцію"
+
+msgid "Toggle Free Camera"
+msgstr "Перемкнути вільну камеру"
+
+msgid "Toggle Help"
+msgstr "Відкрити/закрити довідку"
+
+msgid "Toggle Interface"
+msgstr "Показати/сховати інтерфейс"
+
+msgid "Toggle Inventory"
+msgstr "Відкрити/закрити інвентар"
+
+msgid "Toggle Settings"
+msgstr "Відкрити/закрити налаштування"
+
+msgid "Toggle Stats"
+msgstr "Показати/сховати статистику"
+
+msgid "Select Member 1"
+msgstr "Вибрати бійця 1"
+
+msgid "Select Member 2"
+msgstr "Вибрати бійця 2"
+
+msgid "Select Member 3"
+msgstr "Вибрати бійця 3"
+
+msgid "Select Member 4"
+msgstr "Вибрати бійця 4"
+
+msgid "Select Member 5"
+msgstr "Вибрати бійця 5"
+
+msgid "Select Member 6"
+msgstr "Вибрати бійця 6"
+
+msgid "Select Member 7"
+msgstr "Вибрати бійця 7"
+
+msgid "Select Member 8"
+msgstr "Вибрати бійця 8"
+
+msgid "Select Member 9"
+msgstr "Вибрати бійця 9"
+
+msgid "Select Member 10"
+msgstr "Вибрати бійця 10"
+
+msgid "Ground displacement"
+msgstr "Зміщення ґрунту"
+
+msgid "Rock smoothing"
+msgstr "Згладжування скель"
+
+# The game translates "Characters" in another sense in some languages (Chinese: traits); lists of people ask under their own context.
+msgctxt "people"
+msgid "Characters"
+msgstr "Персонажі"
 
 msgid "Hide completed"
 msgstr "Приховати завершені"

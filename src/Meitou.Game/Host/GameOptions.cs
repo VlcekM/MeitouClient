@@ -119,6 +119,12 @@ sealed class GameOptions
     public bool NoPlayerShops { get; set; }
 
     /// <summary>
+    /// <c>--hide-speed-voters</c>: on a clans server only admins see who asks for which speed, everyone else how many do
+    /// (docs/replication.md "Replica session").
+    /// </summary>
+    public bool HideSpeedVoters { get; set; }
+
+    /// <summary>
     /// Refuse players' feedback saves: the server's world never goes with a feedback report (docs/feedback.md).
     /// </summary>
     public bool NoFeedbackSaves { get; set; }
@@ -1256,6 +1262,7 @@ sealed class GameOptions
           --shared-hidden-slots      hide slots for everyone even in PvP
           --dye-all-gear <mode>      player gear dye mode: off, per-item or on (default per-item)
           --no-player-shops          disable multiplayer shop counters
+          --hide-speed-voters        with --listen: in Clans only admins see who votes for which speed, the others how many do
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --player-quicksaves        with --listen: any player may quicksave and quickload the server's players' slot with the /quicksave and
                                      /quickload chat commands, in Clans only an admin's; each at most once a minute
@@ -1576,6 +1583,7 @@ sealed class GameOptions
 
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
+        if (g.HideSpeedVoters && g.Listen is null) throw new ArgumentException("--hide-speed-voters needs --listen <port>");
         if (g.AdminPauseKey is not null && g.Listen is null) throw new ArgumentException("--admin-pause-key needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.JoinRate is not null || g.MaxQueue is not null || g.PauseWhenEmpty
@@ -1769,6 +1777,9 @@ sealed class GameOptions
                 break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;
+                break;
+            case "--hide-speed-voters":
+                g.HideSpeedVoters = true;
                 break;
             case "--no-feedback-saves":
                 g.NoFeedbackSaves = true;
