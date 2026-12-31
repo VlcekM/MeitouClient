@@ -210,6 +210,22 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     /// </summary>
     readonly HashSet<nint> _seen = [];
 
+    /// <summary>
+    /// Queue-attached macOS 15+ <c>MTLResidencySet</c> keeping bindless textures resident across all encoders; null on older macOS or when disabled
+    /// via <c>MEITOU_METAL_RESIDENCY_SET=0</c>.
+    /// </summary>
+    readonly MetalResidencySet? _residencySet;
+
+    /// <summary>
+    /// Native <c>MTLTexture</c> pointers currently tracked in <see cref="_residencySet"/> until their retired release (<see cref="RemoveRetiredAllocations"/>).
+    /// </summary>
+    readonly HashSet<nint> _residentSet = [];
+
+    /// <summary>
+    /// True when <see cref="_residencySet"/> has uncommitted additions or removals.
+    /// </summary>
+    bool _residencyDirty;
+
     #endregion
 
     #region Construction
@@ -250,11 +266,24 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
             _samplers[k] = new ulong[MetalShaderLayout.TableCapacity[k]];
             _live[k] = new MTLTexture?[MetalShaderLayout.TableCapacity[k]];
         }
+
+        _residencySet = MetalResidencySet.TryCreate(ctx.Device, ctx.Queue, initialCapacity: 256, label: "Meitou bindless residency");
     }
 
     #endregion
 
     #region Properties
+
+    /// <summary>
+    /// Whether a queue-attached <c>MTLResidencySet</c> handles bindless texture residency (skipping per-encoder <c>useResources:count:usage:</c>).
+    /// </summary>
+    internal bool UsesResidencySet => _residencySet is not null;
+
+    /// <summary>
+    /// Trace suffix reporting the residency set's committed allocation count and size; empty when using the per-encoder fallback.
+    /// </summary>
+    internal string ResidencySummary =>
+        _residencySet is { } set ? $", residency {set.AllocationCount} ({set.AllocatedSize / 1048576} MB)" : "";
 
     /// <inheritdoc/>
     public uint[] Capacity => MetalShaderLayout.TableCapacity;
@@ -325,9 +354,48 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
             _textures[k][index] = image.GpuResourceID._impl;
             _live[k][index] = image;
             if (MetalShaderLayout.HasSamplers(k)) _samplers[k][index] = _ctx.Samplers.Backend(texture.Sampler).GpuResourceID._impl;
+            if (_residencySet is { } set && image.NativePtr != IntPtr.Zero && _residentSet.Add(image.NativePtr))
+            {
+                set.AddAllocation(image.NativePtr);
+                _residencyDirty = true;
+            }
         }
 
         _version++;
+    }
+
+    /// <summary>
+    /// Removes retired texture allocations from <see cref="_residencySet"/> and commits immediately before the caller disposes their Metal objects
+    /// (called only after <see cref="MetalContext.FrameRingDepth"/> and command-buffer completion so in-flight frames never lose residency).
+    /// </summary>
+    internal void RemoveRetiredAllocations(ReadOnlySpan<nint> allocations)
+    {
+        if (_residencySet is not { } set || allocations.Length == 0) return;
+
+        Span<nint> removed = allocations.Length <= 64 ? stackalloc nint[allocations.Length] : new nint[allocations.Length];
+        int count = 0;
+        for (int i = 0; i < allocations.Length; i++)
+        {
+            nint ptr = allocations[i];
+            if (ptr != IntPtr.Zero && _residentSet.Remove(ptr)) removed[count++] = ptr;
+        }
+
+        if (count == 0) return;
+
+        set.RemoveAllocations(removed[..count]);
+        _residencyDirty = true;
+        CommitResidency();
+    }
+
+    /// <summary>
+    /// Commits any pending additions or removals to <see cref="_residencySet"/> before command buffers are submitted on the queue.
+    /// </summary>
+    internal void CommitResidency()
+    {
+        if (_residencySet is null || !_residencyDirty) return;
+
+        _residencySet.Commit();
+        _residencyDirty = false;
     }
 
     /// <summary>
@@ -465,10 +533,13 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     #region Lifetime
 
     /// <summary>
-    /// Releases the argument buffers.
+    /// Releases the residency set and argument buffers.
     /// </summary>
     public void Dispose()
     {
+        _residencySet?.Dispose();
+        _residentSet.Clear();
+        _residencyDirty = false;
         foreach (var (_, made) in _slots) made.Buffer.Dispose();
         _slots.Clear();
     }

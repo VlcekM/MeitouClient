@@ -268,6 +268,7 @@ public sealed unsafe class MetalFrame : IGpuFrame
 
         var committed = _preCommand;
         _preFrame.Finish();
+        _ctx.BindlessTable.CommitResidency();
         committed.Commit();
         _earlierPre.Add(committed);
         _preCommand = default;
@@ -281,6 +282,7 @@ public sealed unsafe class MetalFrame : IGpuFrame
     {
         if (_preCommand.NativePtr == IntPtr.Zero) return;
         _preFrame.Finish();
+        _ctx.BindlessTable.CommitResidency();
         _preCommand.Commit();
         if (wait) _preCommand.WaitUntilCompleted();
     }

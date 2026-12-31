@@ -137,8 +137,12 @@ Bandwidth: render targets that are not storage images are private without `shade
 them losslessly (`MetalContext.CreateTexture`); the GI albedo attachment is `DontCare` on store (`StoreActionFor`), and the reflection's
 multisampled colour target (`MTLStorageMode.Memoryless`) resolves inline at the end of the reflection pass (`RenderTarget.Resolve` /
 `MTLStoreAction.MultisampleResolve`) without storing or reloading the MSAA samples (the reflection's multisampled depth stays stored because
-its fog volume pass samples it). Open: the render encoders that split the scene (each reloads colour and depth) are not counted, and an
-`MTLResidencySet` (macOS 15+) is not used for the bindless table (`BindBindlessTable` batches `useResources` once per encoder).
+its fog volume pass samples it). Bindless textures use a queue-attached `MTLResidencySet` on macOS 15+ (`MetalResidencySet`, opt-out
+`MEITOU_METAL_RESIDENCY_SET=0`) instead of per-encoder `useResources:count:usage:` (**Observed** on Apple M1 Pro 16 GB, macOS 27.2.1,
+headless Release MetalFX Balanced `--no-vsync`, 18.2 s: Hub `--new-game` `440 -> 563` frames / `24 -> 31 fps`, steady `record` median
+`6.45 -> 6.00 ms` [tail `6.35 -> 5.60 ms`], `562` committed allocations / `1,709 MB`; title scene `375 -> 417` and `492 -> 535` frames,
+`407–412` allocations / `1,280–1,351 MB`; `MTL_DEBUG_LAYER=1` clean on Hub, Coast water, `MEITOU_METAL_FOLIAGE=0`, and fallback). Open:
+the render encoders that split the scene (each reloads colour and depth) are not counted.
 
 ### Metal memory budget default
 

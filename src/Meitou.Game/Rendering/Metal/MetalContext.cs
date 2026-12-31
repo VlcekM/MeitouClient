@@ -413,6 +413,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         next.Label = (NSString)$"Meitou frame {frame.Number} (split)";
         frame.Split(next);
         frame.States.AssumeFullBarrier();
+        _bindless.CommitResidency();
         done.Commit();
         if (inPass) frame.Commands.ResumeRendering(rendering);
         return (pre, done);
@@ -470,7 +471,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             $"oldest {oldest} levelViews {level} deferredDeletes {deferred} buffers {liveBuffers}/{_buffers.Count} " +
             $"sets {_sets.Count} chunks {chunkCount} ({chunkBytes / 1048576} MB, {chunkUsed / 1048576} MB used); " +
             $"managed {managed.HeapSizeBytes / 1048576} MB (LOH {loh / 1048576} MB), RSS {rss / 1048576} MB, " +
-            $"GPU {Device.CurrentAllocatedSize / 1048576} MB";
+            $"GPU {Device.CurrentAllocatedSize / 1048576} MB{_bindless.ResidencySummary}";
     }
 
     /// <summary>
@@ -848,10 +849,22 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     }
 
     /// <summary>
-    /// Clears the handles of a texture's views, then releases the views' own images and the texture.
+    /// Clears the handles of a texture's views, removes the texture and any owned views from the residency set, then releases their Metal objects.
     /// </summary>
     void ReleaseTextureNow(MetalTexture texture)
     {
+        int maxCount = 1 + texture.Views.Count;
+        Span<nint> retired = maxCount <= 64 ? stackalloc nint[maxCount] : new nint[maxCount];
+        int count = 0;
+        if (texture.Image.NativePtr != IntPtr.Zero) retired[count++] = texture.Image.NativePtr;
+
+        foreach (var view in texture.Views)
+        {
+            if (view.OwnsImage && view.Image.NativePtr != IntPtr.Zero) retired[count++] = view.Image.NativePtr;
+        }
+
+        _bindless.RemoveRetiredAllocations(retired[..count]);
+
         foreach (var view in texture.Views)
         {
             _views[view.ViewIndex] = null;
@@ -1502,6 +1515,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         _timestamps.End();
         frame.CommitPreFrame(wait: true);
         frame.Commands.Finish();
+        _bindless.CommitResidency();
         frame.Command.Commit();
         frame.Command.WaitUntilCompleted();
         frame.ReleasePreFrame();
@@ -1541,6 +1555,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         frame.Commands.Finish();
         StageClock.BeginSubmission();
         frame.CommitPreFrame();
+        _bindless.CommitResidency();
         frame.SceneCommand.Commit();
         StageClock.Lap(StageClock.Submit, gpuTimestamp: false);
 

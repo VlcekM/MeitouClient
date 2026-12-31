@@ -951,7 +951,7 @@ public sealed class MetalCommandList : IGpuCommandList
         }
 
         var bindless = _ctx.BindlessTable;
-        if (_residentSerial != _encoderSerial || _residentVersion != bindless.Version)
+        if (!bindless.UsesResidencySet && (_residentSerial != _encoderSerial || _residentVersion != bindless.Version))
         {
             bindless.UseResources(this);
             (_residentSerial, _residentVersion) = (_encoderSerial, bindless.Version);

@@ -152,10 +152,15 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
 - the runtime writes the handles into one shared buffer per frame slot: a texture's handle is
   `MTLTexture.gpuResourceID`, a sampler's `MTLSamplerState.gpuResourceID`, at the members'
   offsets (`MetalBindlessTable`). A resource read only through the argument buffer must also be
-  told to the encoder: `BindBindlessTable` does it in one batched `useResources:count:usage:` for the table's distinct
-  textures, once per encoder and table version (the residency stays for the encoder's life); `ReleaseTexture` drops the residency of every entry
-    naming the released images (`MetalBindlessTable.Forget`), since an owner may free its index late (the motion meshes' depth is freed only when it
-    next draws, which a Disabled upscaler never does): without it a resize left a freed texture in the resident list;
+  made resident: on macOS 15+ (unless `MEITOU_METAL_RESIDENCY_SET=0`), `MetalResidencySet` attaches
+  one queue-wide `MTLResidencySet` to `MetalContext.Queue`, adds new bindless textures on registration,
+  commits dirty changes before command-buffer submission, and removes retired textures and owned views
+  only in `MetalContext.ReleaseTextureNow` (after `FrameRingDepth` and command completion, committed
+  before `Dispose()`), skipping per-encoder `useResources:count:usage:` in `BindBindlessTable`. On
+  older macOS or when opted out, `BindBindlessTable` falls back to one batched `useResources:count:usage:`
+  for the table's distinct textures per encoder and table version, and `ReleaseTexture` drops their
+  live pointers via `MetalBindlessTable.Forget`; direct `UseResources` hazard declarations in `Metal/Gi/*`
+  and compute storage-buffer bindings remain intact on both paths;
 - a released texture's views keep their handles until its Metal objects go (`ReleaseTextureNow`), as on Vulkan: a pass recorded later in the frame may
   still draw with one. The interface's queued glyphs do when their atlas grows. **Observed** on Linux with Vulkan, with a test
   program that draws the New game window with made-up start texts, at 3840x2160 with Font size 20: choosing a second start grows a 512² atlas while
