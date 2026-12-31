@@ -8837,17 +8837,20 @@ msgstr "この部隊を操作しないように設定しています。"
 msgid "Let {1} control this squad."
 msgstr "{1}にこの部隊を操作させます。"
 
-msgid "Make this player a leader: leaders can declare war."
-msgstr "このプレイヤーをリーダーにします。リーダーは宣戦布告できます。"
+msgid "Make this player a leader: leaders can declare war, make alliances, invite players and assign squad control."
+msgstr "このプレイヤーをリーダーにします。リーダーは宣戦布告、同盟の締結、プレイヤーの招待、部隊の操作権限の割り当てができます。"
 
-msgid "Make this player a member again: they can no longer declare war."
-msgstr "このプレイヤーをメンバーに戻します。宣戦布告はできなくなります。"
+msgid "Make this player a member again: they can no longer lead diplomacy, invite players or assign squad control."
+msgstr "このプレイヤーをメンバーに戻します。外交、プレイヤーの招待、部隊の操作権限の割り当てができなくなります。"
 
 msgid "Member"
 msgstr "メンバー"
 
 msgid "Only the owner of your faction can do that."
 msgstr "それができるのは勢力の所有者だけです。"
+
+msgid "Only your faction's leaders can change squad control."
+msgstr "部隊の操作権限を変更できるのは勢力のリーダーだけです。"
 
 msgid "Only your faction's leaders can declare war."
 msgstr "宣戦布告できるのは勢力のリーダーだけです。"
@@ -8864,8 +8867,8 @@ msgstr "そのプレイヤーはあなたの勢力の他のメンバーではあ
 msgid "That squad is not your faction's."
 msgstr "その部隊はあなたの勢力のものではありません。"
 
-msgid "The faction's owner has not let you control this squad."
-msgstr "勢力の所有者はあなたにこの部隊の操作を許可していません。"
+msgid "Your faction's leaders have not let you control this squad."
+msgstr "勢力のリーダーはあなたにこの部隊の操作を許可していません。"
 
 msgid "You do not control that squad."
 msgstr "あなたはその部隊を操作できません。"
@@ -11627,8 +11630,8 @@ msgstr "{1}年前"
 msgid "Can't build a house on another building."
 msgstr "他の建物の上に家を建てることはできません。"
 
-msgid "Only the owner of your faction can invite players."
-msgstr "プレイヤーを招待できるのは勢力のオーナーだけです。"
+msgid "Only your faction's leaders can invite players."
+msgstr "プレイヤーを招待できるのは勢力のリーダーだけです。"
 
 msgid "Only the owner of your faction can kick players."
 msgstr "プレイヤーを追放できるのは勢力のオーナーだけです。"

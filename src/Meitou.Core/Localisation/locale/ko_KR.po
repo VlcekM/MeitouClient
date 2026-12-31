@@ -8837,17 +8837,20 @@ msgstr "이 분대를 통제하지 않기로 선택했습니다."
 msgid "Let {1} control this squad."
 msgstr "{1}에게 이 분대의 통제를 허락합니다."
 
-msgid "Make this player a leader: leaders can declare war."
-msgstr "이 플레이어를 지도자로 만듭니다. 지도자는 전쟁을 선포할 수 있습니다."
+msgid "Make this player a leader: leaders can declare war, make alliances, invite players and assign squad control."
+msgstr "이 플레이어를 지도자로 만듭니다. 지도자는 전쟁 선포, 동맹 체결, 플레이어 초대 및 분대 통제권 지정이 가능합니다."
 
-msgid "Make this player a member again: they can no longer declare war."
-msgstr "이 플레이어를 다시 구성원으로 만듭니다. 더 이상 전쟁을 선포할 수 없습니다."
+msgid "Make this player a member again: they can no longer lead diplomacy, invite players or assign squad control."
+msgstr "이 플레이어를 다시 구성원으로 만듭니다. 더 이상 외교, 플레이어 초대, 분대 통제권 지정을 할 수 없습니다."
 
 msgid "Member"
 msgstr "구성원"
 
 msgid "Only the owner of your faction can do that."
 msgstr "세력의 소유자만 할 수 있습니다."
+
+msgid "Only your faction's leaders can change squad control."
+msgstr "세력의 지도자만 분대 통제권을 변경할 수 있습니다."
 
 msgid "Only your faction's leaders can declare war."
 msgstr "세력의 지도자만 전쟁을 선포할 수 있습니다."
@@ -8864,8 +8867,8 @@ msgstr "그 플레이어는 당신 세력의 다른 구성원이 아닙니다."
 msgid "That squad is not your faction's."
 msgstr "그 분대는 당신 세력의 것이 아닙니다."
 
-msgid "The faction's owner has not let you control this squad."
-msgstr "세력의 소유자가 이 분대의 통제를 허락하지 않았습니다."
+msgid "Your faction's leaders have not let you control this squad."
+msgstr "세력의 지도자가 이 분대의 통제를 허락하지 않았습니다."
 
 msgid "You do not control that squad."
 msgstr "당신은 그 분대를 통제하지 않습니다."
@@ -11627,8 +11630,8 @@ msgstr "{1}년 전"
 msgid "Can't build a house on another building."
 msgstr "다른 건물 위에는 집을 지을 수 없습니다."
 
-msgid "Only the owner of your faction can invite players."
-msgstr "세력 소유자만 플레이어를 초대할 수 있습니다."
+msgid "Only your faction's leaders can invite players."
+msgstr "세력의 지도자만 플레이어를 초대할 수 있습니다."
 
 msgid "Only the owner of your faction can kick players."
 msgstr "세력 소유자만 플레이어를 추방할 수 있습니다."

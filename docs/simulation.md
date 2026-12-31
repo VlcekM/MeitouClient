@@ -1539,9 +1539,9 @@ the old faction's completed research, known factions and discovered and explored
 Later discoveries belong to each faction separately.
 Its id is `clan_<n>`. Typed names must be unique and meet the [naming rules](launch-options.md). Founding without a name, joining and restarting use
 `<player>'s Faction` in the host's language or `Faction` if disallowed, numbered when taken; a clan's new squad is named after its first character. The faction
-left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` (owner only) asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
+left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` (owner or leader) asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
 the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, a repeat replaces it, and `ClanWithdrawInviteCommand(seat)` withdraws it. `ClanAcceptCommand(from, characters)` moves the invited seat
-to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters into new squad(s) there, as many as the faction's character cap
+to the inviting faction (refused without an invitation, or once the inviter has moved or lost leadership), bringing the named characters into new squad(s) there, as many as the faction's character cap
 (`SquadManagement.HeadCap`), the squad limit and a squad's size take (empty squads do not count here, `SquadManagement.SquadsInUse`: at the limit the first one makes way for the new squad, `SquadManagement.MakeWay`; NEW SQUAD counts them, as the original; a solo player joins only when all of theirs fit: see below); a seat that came without characters can leave only with ones it is given or the faction shares.
 **Engine** (`FreeClans`): accepting keeps the previous selection in order among characters who joined and shows the first selected character's squad.
 Switching squads with Tab or the squad bar selects the new squad's first member. Neither action issues orders.
@@ -1727,15 +1727,16 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   owner left it, or that has none (a new game, an old save), gets its first leader still in it, else its first seat a player plays, else its first bound player
   id; the faction is told when the owner changes. The members are the faction's seats (seat 0 only when the world is not a dedicated server's) and the player
   ids bound to it. So the host owns the first faction; on a dedicated server the first player to join it does. Leaving drops a player's owner and leader roles.
-- **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`), or transfers ownership to another member (`TransferOwnershipCommand(seat)`, making the former owner a leader).
-  The server host can also [recover ownership](replication.md#identity) for a connected member. The owner and leaders declare war
+- **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`, demotion withdrawing any pending invitations they sent), or transfers ownership to another member (`TransferOwnershipCommand(seat)`, making the former owner a leader).
+  The server host can also [recover ownership](replication.md#identity) for a connected member. The owner and leaders invite players (`ClanInviteCommand`),
+  assign squad control (`SquadControlCommand`, for any non-owner member and offline controllers), and declare war
   (`DeclareWarCommand`, also Declare war back with mutual war); a member's is refused with "Only your faction's leaders can declare war.". A member's
   Attack Unprovoked that would declare war (clans mode without mutual war, on another human faction's character not at war: `Diplomacy.WouldProvoke`)
   waits blocked with that message (`Leadership.Refusal` in `OrderQueue.CanRun`, the order carrying its seat), also when it was queued during a war that
   has since ended. Peace, withdrawing and declining stay open to every member.
-- **Squad control.** The owner lets each other member control each squad or not (`SquadControlCommand(squad, seat, allowed)`). A squad with no list is open
+- **Squad control.** The owner or a leader lets each non-owner member control each squad or not (`SquadControlCommand(squad, seat, allowed)`). A squad with no list is open
   to every member; the first untick makes its list every member but that one, and a list holding every member again is dropped. The owner controls
-  every squad except those they stepped back from (the command naming their own seat, `FactionRoles.OwnerSteppedBack`), and seat 0 every squad as the world's own,
+  every squad except those they stepped back from (the command naming their own seat, owner only, `FactionRoles.OwnerSteppedBack`), and seat 0 every squad as the world's own,
   but for those the host stepped back from as owner (commands code mods give as seat 0 included). Stepping back stops selection and orders only: the owner still
   counts as attending the squad, but for one with other members on its list, which then leaves with them ([Logging off](#logging-off)). It ends with ownership: a transfer keeps the former owner off those squads through their lists. `PlayerSeat.MayOrder` (orders, talk, trade, inventory, jobs, the command gate) and selection
   take only characters of squads the seat's player may control; the squad commands (rename, shape, delete, move a member, reorder, make active, dismiss)
@@ -1751,7 +1752,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   leave picker (`ClanLeavePanel`) with an optional new clan name on the left and controllable squads and characters on the right (pre-picking squads
   delegated to the viewer, falling back to selected characters; characters selected by another present player are shown as in use; at most a squad's
   size, one staying behind); Found clan is merged into Leave faction and hidden when solo.
-  For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per player (the owner first) plus an `Offline ({1})` tick when unseated members are on its
+  For the owner and leaders, each squad of the Meitou Squads tab has a strip of ticks, one per controllable player (the viewer first; leaders do not see the owner's row) plus an `Offline ({1})` tick when unseated members are on its
   list (`OverviewSquadsTab`), and each faithful squad box a CONTROL button opening that list (`SquadControlList`); a squad the viewer may not control has its
   Select button off.
 
