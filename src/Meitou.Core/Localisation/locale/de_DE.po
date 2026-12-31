@@ -17389,3 +17389,9 @@ msgstr "Bringe Hochlord Phoenix und Kaiser Tengu lebend zu Esata."
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "Den von {1} getragenen Gefangenen an {2} übergeben?"
+
+msgid "Raids wait outside outer gates"
+msgstr "Überfälle warten vor Außentoren"
+
+msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
+msgstr "Überfälle und Besuche halten vor dem nächstgelegenen Außentor, statt innere Trenntore zu wählen, innerhalb von Mauern anzukündigen oder in abgeriegelten Spielerbasen zu erscheinen. Im Original wählen Basen unabhängig von der Anmarschrichtung das zuletzt gebaute Tor, erlauben Ankündigungen knapp innerhalb eines Tors und versetzen keine Trupps, deren Ursprung bereits innerhalb von Mauern liegt."

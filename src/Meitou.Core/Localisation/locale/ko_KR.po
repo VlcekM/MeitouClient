@@ -17380,3 +17380,9 @@ msgstr "하이 로드 피닉스와 황제 텐구를 살아 있는 상태로 에�
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "{1}이(가) 업고 있는 포로를 {2}에게 인도하시겠습니까?"
+
+msgid "Raids wait outside outer gates"
+msgstr "습격대가 외곽 성문 밖에서 대기"
+
+msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
+msgstr "습격대와 방문 부대가 내부 구획 문을 고르거나 성벽 안에서 선언하거나 봉쇄된 플레이어 기지 안에서 활성화되지 않고, 가장 가까운 외곽 성문 밖에서 멈춥니다. 원작에서는 접근 방향과 상관없이 마지막에 지은 문이 선택되며, 문 바로 안쪽에서도 선언이 허용되고, 이미 성벽 안에 있는 부대는 재배치되지 않습니다."

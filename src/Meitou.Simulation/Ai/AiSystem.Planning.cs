@@ -590,7 +590,14 @@ public sealed partial class AiSystem
             if (!TownExit.HasGates(_world, _system.Data, town))
                 return Vector2.DistanceSquared(here, placed.Centre) < placed.Radius * TownShare * (placed.Radius * TownShare);
 
-            var outside = TownExit.Of(_world, _system.Data, _system._locks?.Regions, town, _gateFunctions);
+            var outside = _world.RaidGateFix && MissionFormation.Runs(_board, _system.PlatoonOf(_world, _mind.Squad))
+                && _board.WarPoint is { } warPoint
+                ? warPoint
+                : TownExit.Of(_world, _system.Data, _system._locks?.Regions, town, _gateFunctions);
+            if (_world.RaidGateFix && town.PlayerTown > 0 && _system._locks?.Regions is { } regions && regions.CodeAt(Me.Position) > 0
+                && !TownExit.InsideWalls(_world, regions, outside))
+                return false;
+
             return Vector2.DistanceSquared(here, outside) < GatesReach * GatesReach;
         }
 

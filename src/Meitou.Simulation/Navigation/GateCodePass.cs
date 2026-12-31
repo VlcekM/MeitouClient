@@ -69,7 +69,7 @@ internal sealed class GateCodePass
             int next = UpdateCodes();
             ExternalCodeFix();
             FloodAll(Second, skipUnset: false);
-            if (_failed.Count == 1) SwapWithZero(next);
+            if (_failed.Count == 1 && next <= _gates.Count + 2) SwapWithZero(next);
             ZeroFailed();
         }
     }
@@ -113,19 +113,21 @@ internal sealed class GateCodePass
         }
 
         foreach (var (code, seed) in seeds)
-            if (code > 0) FloodOne(code, seed);
+            if (code > 0) FloodOne(code, seed, zeroMissing: codes == Second && code > _gates.Count);
     }
 
     /// <summary>
-    /// Floods one code and logs what went wrong.
+    /// Floods one code and logs what went wrong. When <paramref name="zeroMissing"/> is set (a provisional second-side group in a multi-island
+    /// pass), a seed without a polygon is also cleared back to 0 so an unmeshable outside marker does not keep a phantom non-zero code.
     /// </summary>
-    void FloodOne(int code, Vector3 seed)
+    void FloodOne(int code, Vector3 seed, bool zeroMissing = false)
     {
         string at = string.Create(CultureInfo.InvariantCulture, $"code {code} at {seed.X:0},{seed.Y:0},{seed.Z:0}");
         switch (_flood.Flood(code, seed, Codes))
         {
             case GateCodeFlood.Outcome.NoStart:
                 Log.Add($"Gates - Floodfill has no starting polygon ({at})");
+                if (zeroMissing) _failed.Add(code);
                 break;
             case GateCodeFlood.Outcome.Failed:
                 Log.Add($"Gates - FloodFill {at} - ERROR: LIMIT REACHED");
@@ -165,8 +167,10 @@ internal sealed class GateCodePass
             next++;
         }
 
-        Replace(n + 1, 0);
-        if (next > n + 2) Log.Add("Gates - Info: Multiple gatecode 0 regions");
+        // A single connected world keeps the original's n+1 -> 0 shortcut. Across multiple disconnected islands (servers) every group is flooded
+        // so unbounded open-world regions fail back to 0 while an enclosed interior behind a reversed gate keeps its code even when listed first.
+        if (next <= n + 2) Replace(n + 1, 0);
+        else Log.Add("Gates - Info: Multiple gatecode 0 regions");
         return next;
     }
 

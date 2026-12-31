@@ -17396,3 +17396,9 @@ msgstr "Принесите Верховного лорда Феникса и И�
 
 msgid "Hand over the captive carried by {1} to {2}?"
 msgstr "Передать пленника, которого несёт {1}, персонажу {2}?"
+
+msgid "Raids wait outside outer gates"
+msgstr "Рейды ждут снаружи внешних ворот"
+
+msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
+msgstr "Рейды и визиты останавливаются снаружи ближайших внешних ворот вместо выбора внутренних ворот, объявления изнутри стен или появления внутри закрытых баз игроков. В оригинальной игре базы выбирают последние построенные ворота независимо от стороны подхода, допускают объявления сразу за воротами и не перемещают отряды, чья точка появления уже находится внутри стен."

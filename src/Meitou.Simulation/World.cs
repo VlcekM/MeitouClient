@@ -803,6 +803,14 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CaptiveLeaderFix { get; set; } = true;
     /// <summary>
+    /// Raids and visits approach and announce outside a player outpost's nearest outer gate, arrive within 250 of it even past 0.8 × radius, and
+    /// relocate non-player squads out of sealed player walls on activation (<see cref="Ai.TownExit"/>, <see cref="Ai.AiSystem"/>,
+    /// <see cref="Population.PopulationSystem"/>; Fixes settings, Meitou); off, player outposts pick the last-built qualifying gate regardless of
+    /// approach side or inner partition gates, allow announcements from just inside a gate, and skip activation eviction, as in the game
+    /// (docs/optional-fixes.md "Raids activate and announce inside bases").
+    /// </summary>
+    public bool RaidGateFix { get; set; } = true;
+    /// <summary>
     /// A regenerating town or nest squad that still has someone alive keeps its survivors and spawns only its missing members
     /// (<see cref="Population.PopulationSystem"/>; Fixes settings, Meitou); off, it drops its old characters and builds the squad afresh, as the
     /// game does (docs/optional-fixes.md "Regenerating squads replace survivors").

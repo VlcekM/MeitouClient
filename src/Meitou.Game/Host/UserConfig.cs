@@ -1250,6 +1250,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixCaptiveLeader { get; set; } = true;
     /// <summary>
+    /// Raids and visits stop outside a player outpost's nearest outer gate instead of picking inner partition gates, announcing from inside walls,
+    /// or activating inside sealed player bases (Fixes settings, <see cref="Simulation.World.RaidGateFix"/>; off: the original's last-built gate
+    /// lookup, inside-gate announcement reach, and anchor-only spawn repair; docs/optional-fixes.md "Raids activate and announce inside bases").
+    /// </summary>
+    [WorldSetting]
+    public bool FixRaidGate { get; set; } = true;
+    /// <summary>
     /// A regenerating town or nest squad that still has someone alive keeps its survivors and spawns only its missing members (Fixes settings,
     /// <see cref="Simulation.World.RegenerateMembersOnlyFix"/>; off: it drops its old characters and builds the squad afresh, as the game does;
     /// docs/optional-fixes.md "Regenerating squads replace survivors").
