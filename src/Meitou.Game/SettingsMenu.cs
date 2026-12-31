@@ -2938,11 +2938,18 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// Collapse all and Expand all on the Display page and a Graphics tab while it has features to fold (the Mods page draws its own).
+    /// Collapse all and Expand all over the search's results, and on the Display page and a Graphics tab while it has features to fold (the Mods
+    /// page draws its own).
     /// </summary>
     void DrawFoldButtons()
     {
-        if (Search.Active || Page is not (0 or GraphicsPageIndex)) return;
+        if (Search.Active)
+        {
+            if (Search.Results().Any(r => r.Open is not null)) Canvas.FoldButtons(() => Search.FoldAll(false), () => Search.FoldAll(true));
+            return;
+        }
+
+        if (Page is not (0 or GraphicsPageIndex)) return;
 
         var rows = FoldedRows();
         if (!rows.Any(r => r.Open is not null)) return;
