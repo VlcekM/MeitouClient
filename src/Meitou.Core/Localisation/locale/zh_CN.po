@@ -17045,11 +17045,29 @@ msgstr "队伍等待较慢的成员"
 msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
 msgstr "使用队伍速度时，只要有人落后，前面的角色就会放慢。原版中像驮兽这样起步慢的成员会被甩在后面。仅在开启“队伍走同一条路线”时有效。"
 
-msgid "Everyone starts and turns alike"
-msgstr "所有人起步和转向一致"
+msgid "Start and turn alike"
+msgstr "起步和转向一致"
 
-msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
-msgstr "包括动物和其他派系在内，所有人都像人类一样快地加速和转向。原版中大型动物起步要慢得多，转弯时也绕得很大。"
+msgid "All your characters, animals included, speed up and turn as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "你的所有角色（包括动物）都像人类一样快地加速和转向。在原版游戏中，大型动物起步要慢得多，转弯时也会绕大圈。"
+
+msgid "Walk as near as possible"
+msgstr "尽量走近"
+
+msgid "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. In the game the order is dropped."
+msgstr "当你命令某人前往无法到达的地方时，他会走到能到达的最近位置。在原版游戏中，该命令会被取消。"
+
+msgid "Better long routes"
+msgstr "更好的长途路线"
+
+msgid "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, and a search that runs out of steps is tried again. In the game a long trip can turn back from a dead end more than once."
+msgstr "为所有人更精细地规划长途路线，因此能找到狭窄的缺口，更少走进死路；步数用尽的搜索会再试一次。在原版游戏中，长途旅行可能不止一次从死路折返。"
+
+msgid "Smarter group routes"
+msgstr "更聪明的队伍路线"
+
+msgid "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. Without it a group can walk farther, or turn back sooner than it has to."
+msgstr "队伍会走途经的近路，从被挡住的地点开始寻找绕行路线，并能离开没有路可下的岩台。关闭后，队伍可能走得更远，或过早折返。"
 
 msgid "Check the way ahead"
 msgstr "检查前方道路"

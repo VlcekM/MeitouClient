@@ -119,6 +119,15 @@ internal sealed class SquadRoute
     }
 
     /// <summary>
+    /// The plan it carries failed with an error.
+    /// </summary>
+    internal void Failed()
+    {
+        // The ordinary search answers for the plan now. A leader's answer is still everybody's route; anybody else is on a way of its own.
+        if (Plan is FollowPlan follow) (follow.Own, follow.Leads) = (true, false);
+    }
+
+    /// <summary>
     /// Use the shared turns when reachable. Null lets the worker run the ordinary search, including squeeze and unreachable-goal handling.
     /// </summary>
     internal PathResult? PathFor(PathRequest request)

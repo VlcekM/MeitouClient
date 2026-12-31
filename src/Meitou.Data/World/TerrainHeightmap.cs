@@ -71,6 +71,13 @@ public sealed class TerrainHeightmap : IDisposable
         FromImage(TiffImage.Open(path), path, HeightmapRepair.For(path), edits);
 
     /// <summary>
+    /// As <see cref="Open(string, TerrainEditLayer)"/>, and other programs may write to the file meanwhile, or replace it.
+    /// </summary>
+    public static TerrainHeightmap OpenShared(string path, TerrainEditLayer? edits) =>
+        FromImage(TiffImage.Open(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), ownsStream: true),
+            path, HeightmapRepair.For(path), edits);
+
+    /// <summary>
     /// Opens the heightmap at <paramref name="path"/> with the holes and needles fix when it applies, but without terrain patches: the ground as the
     /// world was made, which rules placed against the original terrain read (the foliage's, docs/game/terrain-patches.md).
     /// </summary>
@@ -216,8 +223,9 @@ public sealed class TerrainHeightmap : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1);
         var raw = new ushort[columns * rows];
-        var bytes = new byte[Image.BytesPerRow];
         var row = new ushort[Size];
+        // Only the columns asked for are read; the patches write to the row as a whole, and what they write beside is not looked at.
+        int first = Math.Clamp(column0, 0, Size - 1), last = Math.Clamp(column0 + (columns - 1) * step, 0, Size - 1);
         var patches = Patches;
         int lastRow = -1;
         for (int j = 0; j < rows; j++)
@@ -225,8 +233,7 @@ public sealed class TerrainHeightmap : IDisposable
             int r = Math.Clamp(row0 + j * step, 0, Size - 1);
             if (r != lastRow)
             {
-                Image.ReadRowBytes(r, bytes);
-                Image.DecodeRow(bytes, row);
+                Image.ReadRowPart(r, first, row.AsSpan(first, last - first + 1));
                 Repair?.Apply(r, row);
                 patches.ApplyRow(r, row);
                 lastRow = r;

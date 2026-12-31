@@ -24,6 +24,12 @@ abstract class RoutePlan
     public required Vector3[]? Before { get; init; }
 
     /// <summary>
+    /// Whether the member is walking along a way to this goal that nothing stopped it on: it goes on when a search from where it stands finds none,
+    /// since the group still has its route and the check ahead tests it.
+    /// </summary>
+    public bool GoesOn { get; init; }
+
+    /// <summary>
     /// Set by the path thread before its answer: the answer is a new route for the whole group.
     /// </summary>
     public volatile bool Leads;

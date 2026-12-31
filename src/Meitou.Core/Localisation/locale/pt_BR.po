@@ -16662,11 +16662,29 @@ msgstr "Grupos esperam os mais lentos"
 msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
 msgstr "Na velocidade de grupo, os personagens da frente desaceleram enquanto alguém fica para trás. No jogo, quem arranca devagar, como um garru, é deixado para trás. Só funciona com \"Grupos seguem uma só rota\" ligado."
 
-msgid "Everyone starts and turns alike"
-msgstr "Todos arrancam e viram igual"
+msgid "Start and turn alike"
+msgstr "Arrancar e virar igual"
 
-msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
-msgstr "Todos, incluindo animais e outras facções, aceleram e viram tão rápido quanto um humano. No jogo, animais grandes demoram muito mais para arrancar e fazem curvas bem abertas."
+msgid "All your characters, animals included, speed up and turn as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Todos os seus personagens, incluindo animais, aceleram e viram tão rápido quanto um humano. No jogo, animais grandes demoram muito mais para arrancar e fazem curvas bem abertas."
+
+msgid "Walk as near as possible"
+msgstr "Chegar o mais perto possível"
+
+msgid "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. In the game the order is dropped."
+msgstr "Quando você manda alguém para um lugar inalcançável, ele anda até o ponto mais próximo a que consegue chegar. No jogo, a ordem é descartada."
+
+msgid "Better long routes"
+msgstr "Rotas longas melhores"
+
+msgid "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, and a search that runs out of steps is tried again. In the game a long trip can turn back from a dead end more than once."
+msgstr "As rotas longas são planejadas com mais detalhe, para todos, então encontram passagens estreitas e levam a menos becos sem saída, e uma busca que fica sem passos é tentada de novo. No jogo, uma viagem longa pode voltar de um beco sem saída mais de uma vez."
+
+msgid "Smarter group routes"
+msgstr "Rotas de grupo mais espertas"
+
+msgid "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. Without it a group can walk farther, or turn back sooner than it has to."
+msgstr "Um grupo usa os atalhos por onde passa, procura um desvio a partir do ponto que o bloqueia e desce de saliências de onde nenhum caminho sai. Sem isso, um grupo pode andar mais ou voltar antes do necessário."
 
 msgid "Check the way ahead"
 msgstr "Verificar o caminho à frente"

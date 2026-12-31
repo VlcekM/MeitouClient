@@ -1,3 +1,5 @@
+using Meitou.Simulation.Navigation;
+
 namespace Meitou.Simulation.Movement.GroupTravel;
 
 /// <summary>
@@ -37,6 +39,12 @@ public sealed record GroupTravelRules
     public bool RemembersDeadEnds { get; init; } = true;
 
     /// <summary>
+    /// A group takes shorter ways it comes past, plans from the spot that blocks it instead of from where it stands, keeps to the squad's way through
+    /// water, and leaves small cut-off spots over the ground.
+    /// </summary>
+    public bool SmarterRoutes { get; init; } = true;
+
+    /// <summary>
     /// In Group speed, members ahead slow down for those behind.
     /// </summary>
     public bool WaitsForSlow { get; init; } = true;
@@ -62,9 +70,30 @@ public sealed record GroupTravelRules
     public int MostSlowdownMetres { get; init; } = 50;
 
     /// <summary>
-    /// Everyone speeds up and turns as a human does, whatever the race.
+    /// The player's characters all speed up and turn as a human does, whatever the race.
     /// </summary>
-    public bool SameAcceleration { get; init; } = true;
+    public bool SameAcceleration { get; init; }
+
+    /// <summary>
+    /// A move order to a place that cannot be reached walks to the nearest place that can (<see cref="NavmeshWalkability.StopsNear"/>).
+    /// </summary>
+    public bool StopsNear { get; init; } = true;
+
+    /// <summary>
+    /// Long routes are planned on a finer grid and by map square, for everyone (<see cref="NavmeshWalkability.PlansFinely"/>).
+    /// </summary>
+    public bool PlansFinely { get; init; } = true;
+
+    /// <summary>
+    /// Hands the rules on how routes are planned to the ground. Not on a server, whose players' own machines foresee their routes.
+    /// </summary>
+    internal void ApplyTo(World world)
+    {
+        if (NavmeshWalkability.Of(world.Walkability) is not { } nav) return;
+
+        bool here = world.Settings.Server is null;
+        (nav.StopsNear, nav.PlansFinely) = (here && StopsNear, here && PlansFinely);
+    }
 
     /// <summary>
     /// The rules with every number inside its range, for settings read from a file.

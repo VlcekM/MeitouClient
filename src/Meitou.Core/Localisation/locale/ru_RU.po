@@ -16257,11 +16257,29 @@ msgstr "Группы ждут медленных"
 msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
 msgstr "При скорости группы идущие впереди замедляются, пока кто-то отстаёт. В игре того, кто медленно разгоняется, например гарру, бросают позади. Работает, только если включено \"Группы идут одним маршрутом\"."
 
-msgid "Everyone starts and turns alike"
-msgstr "Все разгоняются и поворачивают одинаково"
+msgid "Start and turn alike"
+msgstr "Одинаковый разгон и повороты"
 
-msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
-msgstr "Все, включая животных и другие фракции, разгоняются и поворачивают так же быстро, как человек. В игре крупные животные разгоняются намного дольше и широко заносятся на поворотах."
+msgid "All your characters, animals included, speed up and turn as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Все ваши персонажи, включая животных, разгоняются и поворачивают так же быстро, как человек. В игре крупные животные разгоняются гораздо дольше и широко заходят в повороты."
+
+msgid "Walk as near as possible"
+msgstr "Подходить как можно ближе"
+
+msgid "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. In the game the order is dropped."
+msgstr "Если отправить кого-то в недостижимое место, он дойдёт до ближайшей точки, куда может попасть. В игре приказ отменяется."
+
+msgid "Better long routes"
+msgstr "Лучшие длинные маршруты"
+
+msgid "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, and a search that runs out of steps is tried again. In the game a long trip can turn back from a dead end more than once."
+msgstr "Длинные маршруты планируются точнее, для всех, поэтому они находят узкие проходы и реже ведут в тупики, а поиск, которому не хватило шагов, повторяется. В игре в долгом пути можно не раз повернуть назад из тупика."
+
+msgid "Smarter group routes"
+msgstr "Более умные маршруты групп"
+
+msgid "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. Without it a group can walk farther, or turn back sooner than it has to."
+msgstr "Группа пользуется короткими путями, мимо которых проходит, ищет обход от места, которое её остановило, и спускается с уступов, откуда нет пути. Без этого группа может пройти больше или повернуть назад раньше, чем нужно."
 
 msgid "Check the way ahead"
 msgstr "Проверять путь впереди"

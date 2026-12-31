@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Threading;
 
 namespace Meitou.Simulation.Navigation;
 
@@ -11,18 +12,6 @@ namespace Meitou.Simulation.Navigation;
 /// </summary>
 public static class NavFrontier
 {
-    /// <summary>
-    /// Reused only within synchronous goal queries on this thread. Callers keep the open sides, never the visited set.
-    /// </summary>
-    [ThreadStatic]
-    static HashSet<int>? s_reached;
-
-    /// <summary>
-    /// Pending polygons of this thread's goal flood.
-    /// </summary>
-    [ThreadStatic]
-    static Queue<int>? s_queue;
-
     /// <summary>
     /// The four sides of a zone, as (dx, dz) steps to the neighbour across each.
     /// </summary>
@@ -88,10 +77,92 @@ public static class NavFrontier
         var open = new HashSet<ZoneCoordinate>();
         if ((uint)goal.Zone >= (uint)w.ZoneCount) return open;
 
-        var reached = Flood(w.Mesh(goal.Zone), goal.Polygon);
-        VisitSides(w, goal.Zone, reached, static (polygons, p) => polygons.Contains(p.Polygon), open);
+        // Through every loaded zone the goal's ground goes on into, not its own alone, where long searches are planned.
+        var flood = s_flood ??= new GoalFlood();
+        // The same ground as the last time, on the same map: the answer is the same for every goal on it.
+        if (flood.World is { } last && last.TryGetTarget(out var before) && ReferenceEquals(before, w) && flood.Has(goal)) return [.. flood.Answer];
+        flood.World = null;
+        flood.Begin(w.ZoneCount);
+        Add(w.Mesh(goal.Zone), goal);
+        int looked = 0;
+        while (flood.Ahead.TryDequeue(out var at))
+        {
+            SafePoint.Every(++looked);
+            var mesh = w.Mesh(at.Zone);
+            var edges = mesh.EdgesOf(at.Polygon);
+            while (edges.Next(out _, out int q)) Add(mesh, new NavRef(at.Zone, q));
+            if (w.PlansSquares) foreach (var link in w.LinksOf(at)) Add(w.Mesh(link.To.Zone), link.To);
+        }
 
+        foreach (int zone in flood.Zones) VisitSides(w, zone, flood, static (f, p) => f.Has(p), open);
+        if (flood.Has(goal)) (flood.World, flood.Answer) = (new(w), [.. open]);
         return open;
+
+        void Add(ZoneNavMesh mesh, NavRef to)
+        {
+            if (mesh.Kept[to.Polygon] && flood.Mark(to, mesh.Polygons.Length)) flood.Ahead.Enqueue(to);
+        }
+    }
+
+    /// <summary>
+    /// This thread's flood of a goal's ground, kept between searches.
+    /// </summary>
+    [ThreadStatic]
+    static GoalFlood? s_flood;
+
+    /// <summary>
+    /// The polygons a flood has come to: a stamp for each of a zone's.
+    /// </summary>
+    sealed class GoalFlood
+    {
+        int[]?[] _stamps = [];
+        int _stamp;
+        public int Marked;
+
+        /// <summary>
+        /// The map it went over and the zones it found, kept for the next goal on the same ground.
+        /// </summary>
+        public WeakReference<NavWorld>? World { get; set; }
+        public ZoneCoordinate[] Answer { get; set; } = [];
+
+        /// <summary>
+        /// The polygons to go on from.
+        /// </summary>
+        public Queue<NavRef> Ahead { get; } = new();
+
+        /// <summary>
+        /// The slots of the zones it has come to.
+        /// </summary>
+        public List<int> Zones { get; } = [];
+
+        public void Begin(int zones)
+        {
+            Marked = 0;
+            Ahead.Clear();
+            Zones.Clear();
+            if (_stamps.Length < zones) Array.Resize(ref _stamps, zones);
+            if (_stamp++ < int.MaxValue - 1) return;
+
+            Array.Clear(_stamps);
+            _stamp = 1;
+        }
+
+        public bool Has(NavRef p) => _stamps[p.Zone] is { } of && p.Polygon < of.Length && of[p.Polygon] == _stamp;
+
+        /// <summary>
+        /// Marks a polygon of a zone with <paramref name="polygons"/> of them; false: it was already.
+        /// </summary>
+        public bool Mark(NavRef p, int polygons)
+        {
+            if (Has(p)) return false;
+
+            ref var of = ref _stamps[p.Zone];
+            if (of is null || of.Length < polygons) Array.Resize(ref of, polygons);
+            if ((Zones.Count == 0 || Zones[^1] != p.Zone) && !Zones.Contains(p.Zone)) Zones.Add(p.Zone);
+            of[p.Polygon] = _stamp;
+            Marked++;
+            return true;
+        }
     }
 
     /// <summary>
@@ -111,8 +182,10 @@ public static class NavFrontier
         var seen = new HashSet<long> { start.Key };
         var goal = NearestOpenZone(w, w.Mesh(start.Zone));
         bool leads = false;
+        int looked = 0;
         while (!leads && ahead.TryDequeue(out var at, out _))
         {
+            SafePoint.Every(++looked);
             var mesh = w.Mesh(at.Zone);
             leads = (known.TryGetValue(at.Key, out bool was) && was) || OpensOut(w, mesh, at.Polygon);
             var edges = mesh.EdgesOf(at.Polygon);
@@ -174,30 +247,6 @@ public static class NavFrontier
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The kept polygons of <paramref name="mesh"/> that <paramref name="start"/> reaches through its edges and links.
-    /// </summary>
-    static HashSet<int> Flood(ZoneNavMesh mesh, int start)
-    {
-        var reached = s_reached ??= [];
-        reached.Clear();
-        reached.Add(start);
-
-        var queue = s_queue ??= new Queue<int>();
-        queue.Clear();
-        queue.Enqueue(start);
-        while (queue.TryDequeue(out int p))
-        {
-            var edges = mesh.EdgesOf(p);
-            while (edges.Next(out _, out int q))
-            {
-                if (mesh.Kept[q] && reached.Add(q)) queue.Enqueue(q);
-            }
-        }
-
-        return reached;
     }
 
     /// <summary>

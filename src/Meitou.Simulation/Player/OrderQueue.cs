@@ -212,6 +212,11 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     internal Movement.GroupTravel.RouteGroup? RouteGroup { get; set; }
 
     /// <summary>
+    /// Brought back by a save, and not under way yet: it finds the others on the same trip again (<see cref="Movement.GroupTravel.GroupRoutes"/>).
+    /// </summary>
+    internal bool Restored { get; set; }
+
+    /// <summary>
     /// Pace shared only while running this move. Independent of the HUD's persistent speed mode.
     /// </summary>
     internal int RunGroup { get; set; } = -1;

@@ -71,6 +71,13 @@ public sealed class NavWorld
     }
 
     /// <summary>
+    /// Whether long searches over this world are planned by map square first (<see cref="SquarePlan"/>), and the goal's ground is followed through
+    /// every zone (<see cref="NavFrontier.OfGoal"/>). Set by <see cref="NavmeshWalkability.PlansFinely"/>.
+    /// </summary>
+    internal bool PlansSquares { get => _plansSquares; set => _plansSquares = value; }
+    volatile bool _plansSquares;
+
+    /// <summary>
     /// The number of loaded zones (slots).
     /// </summary>
     public int ZoneCount => _meshes.Length;

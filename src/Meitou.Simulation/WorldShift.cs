@@ -184,6 +184,7 @@ public static class WorldShift
         if (cold.CentreOfMovement is { } cm) cold.CentreOfMovement = cm + delta3;
         if (cold.PursuitGoal != Vector3.Zero) cold.PursuitGoal += delta3;
         if (cold.BlockedAt != Vector2.Zero) cold.BlockedAt += deltaXz;
+        cold.NearEnd = default;
         if (cold.GivenUpGoal != Vector2.Zero) cold.GivenUpGoal += deltaXz;
         if (cold.DoorWay is { } dw) cold.DoorWay = (dw.Goal + deltaXz, dw.Mode);
         if (cold.DoorSpot is { } ds) cold.DoorSpot = ds + delta3;

@@ -40,10 +40,21 @@ sealed class GroupTravelRows(SettingsMenu menu)
             r => r.WaitsForSlow, (r, on) => r with { WaitsForSlow = on }));
         if (Rules.SharedRoutes && Rules.WaitsForSlow) PaceDetails(result);
 
-        result.Add(Switch("Everyone starts and turns alike",
-            "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. "
+        result.Add(Switch("Start and turn alike",
+            "All your characters, animals included, speed up and turn as quickly as a human does. "
             + "In the game large animals take far longer to get going and swing wide around corners.",
             r => r.SameAcceleration, (r, on) => r with { SameAcceleration = on }));
+
+        result.Add(Switch("Walk as near as possible",
+            "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. "
+            + "In the game the order is dropped.",
+            r => r.StopsNear, (r, on) => r with { StopsNear = on }));
+
+        result.Add(Switch("Better long routes",
+            "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, "
+            + "and a search that runs out of steps is tried again. "
+            + "In the game a long trip can turn back from a dead end more than once.",
+            r => r.PlansFinely, (r, on) => r with { PlansFinely = on }));
     }
 
     /// <summary>
@@ -51,6 +62,10 @@ sealed class GroupTravelRows(SettingsMenu menu)
     /// </summary>
     void RouteDetails(List<SettingsMenu.Entry> result)
     {
+        result.Add(Detail("Smarter group routes",
+            "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. "
+            + "Without it a group can walk farther, or turn back sooner than it has to.",
+            r => r.SmarterRoutes, (r, on) => r with { SmarterRoutes = on }));
         result.Add(Detail("Check the way ahead",
             "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there.",
             r => r.ChecksAhead, (r, on) => r with { ChecksAhead = on }));

@@ -112,6 +112,9 @@ internal sealed class GroupSpeeds
     /// </summary>
     void Add(int key, in CharacterHot member)
     {
+        // One with a broken position or speed would make the whole group's centre no number, and everyone in it would stop for good.
+        if (!(Navigation.Places.Valid(member.Position) && float.IsFinite(member.Velocity.LengthSquared()))) return;
+
         if (!_acc.TryGetValue(key, out var a)) a = (float.MaxValue, Vector2.Zero, 0, Vector2.Zero);
 
         _acc[key] = (MathF.Min(a.Speed, member.MaxSpeed), a.Sum + new Vector2(member.Position.X, member.Position.Z), a.N + 1,
