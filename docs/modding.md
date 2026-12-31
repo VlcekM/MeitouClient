@@ -3020,7 +3020,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
   with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with
-  nobody in it (a ruin). Refusals are the plain call's.
+  nobody in it (a ruin). Refusals are the plain call's. `PopulateEmptyHomes(world, site)` houses and spawns the current version's residents into
+  the free standing homes of a loaded town only (keeping existing building layouts), skipping human-owned buildings, ruins and unfinished rebuilds,
+  ruin-only templates, and homes already occupied by a loaded, regenerating or unloaded kept resident squad of the town; newly populated homes are
+  stamped with their resident template and transferred to their resident faction (returning how many non-empty squads were spawned; 0 for a town
+  that is not loaded, during the parallel phase, or when no eligible home is free).
   A town of the player's faction makes no residents, as in the game (its bar squads still come).
   `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
   then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming
