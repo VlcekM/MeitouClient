@@ -17291,7 +17291,7 @@ msgid "No titles available yet."
 msgstr "Noch keine Titel verfügbar."
 
 msgid "Donate recruit"
-msgstr "Rekrut überlassen"
+msgstr "Rekruten überlassen"
 
 msgid "Bring 1x {1}"
 msgstr "1x {1} mitbringen"
@@ -17583,7 +17583,7 @@ msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats
 msgstr "Trage einen Gefangenen mit einem nicht eingelösten Kopfgeld der Heiligen Nation über {1} Cats (tote Ziele zahlen die Hälfte) in die Nähe von Hochlord Phoenix und klicke auf Übergeben."
 
 msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
-msgstr "Wähle einen Rekruten in der Nähe eines Sklavenhändlers, während ein weiteres freies Clanmitglied anwesend ist, und klicke auf Rekruten spenden."
+msgstr "Wähle einen Rekruten in der Nähe eines Sklavenhändlers, während ein weiteres freies Clanmitglied anwesend ist, und klicke auf Rekruten überlassen."
 
 msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
 msgstr "Liefere ein Kopfgeld über {1} Cats bei Kaiser Tengu ab."
@@ -18066,3 +18066,48 @@ msgstr "Boden-Parallax-Tiefe"
 
 msgid "Ground parallax distance"
 msgstr "Boden-Parallax-Distanz"
+
+msgid "Ancient"
+msgstr "Uralt"
+
+msgid "Password"
+msgstr "Passwort"
+
+msgid "Town"
+msgstr "Stadt"
+
+msgid "on"
+msgstr "an"
+
+msgid "Technique"
+msgstr "Technik"
+
+msgid "Grid segments"
+msgstr "Gittersegmente"
+
+msgid "Wave resolution"
+msgstr "Wellenauflösung"
+
+msgid "Wave scale multiplier"
+msgstr "Multiplikator der Wellenstärke"
+
+msgid "Aspect"
+msgstr "Seitenverhältnis"
+
+msgid " zones"
+msgstr " Zonen"
+
+msgid "Air"
+msgstr "Luft"
+
+msgid "Air at dawn and dusk"
+msgstr "Luft bei Morgen- und Abenddämmerung"
+
+msgid "Clarity multiplier"
+msgstr "Multiplikator der Klarheit"
+
+msgid "See-through distance"
+msgstr "Sichtweite unter Wasser"
+
+msgid "Reflection"
+msgstr "Spiegelung"

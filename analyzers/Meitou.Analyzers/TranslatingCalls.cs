@@ -11,7 +11,7 @@ sealed class TranslatingCalls
     /// A call that translates its arguments, up to its opening parenthesis: the name is in one of the groups.
     /// </summary>
     static readonly Regex Calls = new(
-        @"(?:(?<![A-Za-z0-9_])Loc\.(Tr|TrIn|Plural|Mark|TrCaption)|(?<![A-Za-z0-9_])LauncherText\.(Translate)|(?<![A-Za-z0-9_.])(UpperTr|UpperCaption|Tr))"
+        @"(?:(?<![A-Za-z0-9_])Loc\.(Tr|TrIn|Plural|Mark|TrCaption|TrCatalog)|(?<![A-Za-z0-9_])LauncherText\.(Translate)|(?<![A-Za-z0-9_.])(UpperTr|UpperCaption|Tr))"
         + @"[ \t\r\n\f\v]*\(",
         RegexOptions.CultureInvariant);
 

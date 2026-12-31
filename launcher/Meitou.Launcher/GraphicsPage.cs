@@ -2077,7 +2077,7 @@ public sealed partial class MainWindow
             loading = true;
             float v = CurrentValue(s);
             slider.Value = scale.ToSlider(Math.Clamp(v, s.Min, s.Max));
-            text.Text = Tr(s.Text(v));
+            text.Text = s.Text(v, static t => Tr(t));
             loading = false;
         }
         Show();
@@ -2097,7 +2097,7 @@ public sealed partial class MainWindow
         {
             if (loading) return;
             float v = scale.FromSlider(e.NewValue);
-            text.Text = Tr(s.Text(v));
+            text.Text = s.Text(v, static t => Tr(t));
             Write(v);
             SaveGameSoon();
         };
@@ -2119,9 +2119,15 @@ public sealed partial class MainWindow
             {
                 return s.Min;
             }
-            string suffix = s.Suffix.Trim();
-            if (suffix.Length > 0 && input.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                input = input[..^suffix.Length].Trim();
+            foreach (string rawSuffix in new[] { Tr(s.Suffix), s.Suffix })
+            {
+                string suffix = rawSuffix.Trim();
+                if (suffix.Length > 0 && input.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    input = input[..^suffix.Length].Trim();
+                    break;
+                }
+            }
             bool parsed = float.TryParse(input.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out float n);
             return parsed && float.IsFinite(n) ? scale.Snap(n / s.Scale) : null;
         }

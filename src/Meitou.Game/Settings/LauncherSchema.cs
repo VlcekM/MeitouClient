@@ -6,6 +6,7 @@ using Meitou.Game.Rendering.Post;
 using Meitou.Game.Rendering.Shadows;
 using Meitou.Game.Rendering.Sky;
 using Meitou.Game.Rendering.Water;
+using Meitou.Localisation;
 using Meitou.Settings;
 
 namespace Meitou.Game.Settings;
@@ -117,7 +118,7 @@ static class LauncherSchema
         Graphics(WorldFrame.SkylinkSlider, 0, 1, 1, 1) with
             { Labels = ["Off", "On"], ShownWhen = new() { Key = SettingsMenu.SwitchKey("Draw distances"), Value = 1 } },
         Graphics(WorldFrame.DistantTownsSlider, 0, ObjectRanges.MaxDistantTownRangeZones * 10, 1, ObjectRanges.MaxDistantTownRangeZones) with
-            { Suffix = " zones" },
+            { Suffix = Loc.Mark(" zones") },
         Graphics(WorldFrame.CharacterDistanceSlider, Rendering.Characters.CharacterRenderer.MinDrawDistance,
             Rendering.Characters.CharacterRenderer.MaxDrawDistance, 50, GameplaySettings.DefaultNpcRange),
         Multiplier(WorldFrame.ObjectLodSlider, 0.25f, 4, 1),

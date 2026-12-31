@@ -472,6 +472,19 @@ public sealed record SettingDescription
             return labels[Math.Clamp((int)MathF.Round(value - Min), 0, labels.Length - 1)];
         return (value * Scale).ToString(Format, System.Globalization.CultureInfo.InvariantCulture) + Suffix;
     }
+
+    /// <summary>
+    /// How the slider reads at <paramref name="value"/>, translating <see cref="OffText"/>, a label or <see cref="Suffix"/> with
+    /// <paramref name="translate"/>.
+    /// </summary>
+    public string Text(float value, Func<string, string> translate)
+    {
+        if (OffBelow is { } off && value < off) return translate(OffText);
+        if (Labels is { Length: > 0 } labels)
+            return translate(labels[Math.Clamp((int)MathF.Round(value - Min), 0, labels.Length - 1)]);
+        string number = (value * Scale).ToString(Format, System.Globalization.CultureInfo.InvariantCulture);
+        return Suffix.Length > 0 ? number + translate(Suffix) : number;
+    }
 }
 
 /// <summary>
