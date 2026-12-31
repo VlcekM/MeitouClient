@@ -942,9 +942,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   crime, already cleared); a body loaded dead is never reported. Callbacks may read the world and change their own hashed state, and must not
   change characters or other world state (gameplay changes go through commands). One that throws, or that removes the dead character itself,
   is logged and disabled for that world (the removal it made stands, and is not made twice); faulted registrations enter the state hash.
-  Without an observer no payload is made and no death watch is kept. Engine API, not in the original. A mod that kills a character itself
-  reports the death with its killer and site at once with `Deaths.Report(world, victim, killer, site)` (serial phases; nothing for a character
-  not dead or already reported; else the sweep reports it with no killer).
+  Without an observer no payload is made and no death watch is kept. Engine API, not in the original. `Deaths.Kill(world, character)` (and the
+  collection overload) kills living characters in place without crime attribution, leaving their bodies and inventories for normal death handling
+  (serial phases; returns false / 0 during the parallel phase or for an unknown, already-dead or raceless character). A mod that kills a character
+  itself reports the death with its killer and site at once with `Deaths.Report(world, victim, killer, site)` (serial phases; nothing for a
+  character not dead or already reported; else the sweep reports it with no killer).
 - **Experience:** a registered system implementing `IExperienceFilter` (`Meitou.Simulation.Bodies`) is asked `Gain(World, in ExperienceGain)` for
   every experience gain the game makes to one of a character's own stats in the world (every `XpService` entry: combat, injuries, ranged and
   turrets, moving, sneaking, assassination, thievery, lockpicking, building, machine work, training dummies, first aid, mass combat) and for a
