@@ -444,8 +444,9 @@ sealed class TradeWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// A copy of the placed money box and its panel to its right for the restock line (<see cref="AddTraderContent"/>): in Faithful mode a tenth of
-    /// its width apart; in Meitou mode fitted cleanly between the money box and the top-right ARRANGE button.
+    /// A copy of the placed money box and its panel to its right for the restock line (<see cref="AddTraderContent"/>): widened up to 1.35x the
+    /// money box when room permits so the "(in-game)" label fits; in Faithful mode a tenth of the money box's width apart, in Meitou mode fitted
+    /// cleanly between the money box and the top-right ARRANGE button.
     /// </summary>
     void AddRestockBox(List<UiControl> controls)
     {
@@ -459,8 +460,8 @@ sealed class TradeWindows(PlayerInterface player)
 
         var money = controls[boxIndex];
         var moneyPanel = controls[panelIndex];
+        float targetWidth = money.Bounds.Width * 1.35f;
         UiRect boxBounds;
-        UiRect panelBounds;
 
         if (UseMeitouLayout && controls.FirstOrDefault(x => x.Name == "ArrangeButton") is { } arrange)
         {
@@ -469,16 +470,26 @@ sealed class TradeWindows(PlayerInterface player)
             float maxWidth = arrange.Bounds.X - gap - left;
             if (maxWidth <= 20f * player.UiScale) return;
 
-            boxBounds = new(left, money.Bounds.Y, MathF.Min(money.Bounds.Width, maxWidth), money.Bounds.Height);
-            panelBounds = panel.Position.RelativeTo(boxBounds, true);
+            boxBounds = new(left, money.Bounds.Y, MathF.Min(targetWidth, maxWidth), money.Bounds.Height);
         }
         else
         {
             float shift = money.Bounds.Width * 1.1f;
-            boxBounds = money.Bounds with { X = money.Bounds.X + shift };
-            panelBounds = moneyPanel.Bounds with { X = moneyPanel.Bounds.X + shift };
+            float left = money.Bounds.X + shift;
+            float width = targetWidth;
+            if (controls.FirstOrDefault(x => x.Name == "Content") is { } content)
+            {
+                float margin = MathF.Max(0f, money.Bounds.X - content.Bounds.X);
+                float maxWidth = content.Bounds.X + content.Bounds.Width - margin - left;
+                width = MathF.Max(money.Bounds.Width, MathF.Min(targetWidth, maxWidth));
+            }
+
+            boxBounds = new(left, money.Bounds.Y, width, money.Bounds.Height);
         }
 
+        float inset = MathF.Min(MathF.Max(0f, moneyPanel.Bounds.X - money.Bounds.X), 10f * player.UiScale);
+        var panelBounds = new UiRect(boxBounds.X + inset, moneyPanel.Bounds.Y,
+            MathF.Max(0f, boxBounds.Width - 2f * inset), moneyPanel.Bounds.Height);
         var panelClip = money.Clip is { } outer ? boxBounds.Intersect(outer) : boxBounds;
 
         // After the money panel, so the stock grid still draws over both boxes as over the layout's one.
@@ -503,7 +514,8 @@ sealed class TradeWindows(PlayerInterface player)
         if (trade.RestockHours is { } hours)
         {
             AddRestockBox(controls);
-            player.AddLines(controls, RestockPanel, [new("Restock in:", FactionWindow.TotalTime(hours))], 20 * player.UiScale);
+            player.AddLines(controls, RestockPanel, [new("Restock in:", Loc.Tr("{1} (in-game)", FactionWindow.TotalTime(hours)))],
+                20 * player.UiScale);
         }
 
         var slot = controls.First(c => c.Name == gridName);
