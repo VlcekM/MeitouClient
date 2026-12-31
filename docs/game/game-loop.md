@@ -109,9 +109,19 @@ The flag (KenshiLib `isVisibleUpdateMode`; **Verified** decompile of the visibil
 `+0x1a9` and clears `+0xe4`. A character immune to off-screen mode (`isImmuneToOffscreenMode`, `FUN_1405c79c0`) gets `+0xe4` and `+0xe5` set
 and keeps `+0x1a9`; so does a player character while the global `0x142133970` is set. For the others `+0xe4` is set when it stays in view.
 Only the range and camera tests, run for those, clear
-`+0x1a9`: out of view beyond `npc range` (`DAT_1421334c8`) of the camera's point (skipped for a race with `RaceData::gigantic`, race `+0x78`)
-unless `CameraClass::isVisible` passes at its feet or a raised point, or on its predicted next position, or its distance to the frustum's edge
-planes is under its largest possible move. The pass has no platoon test. Immune (`FUN_1405c79c0`):
+`+0x1a9`: a character is in view when its feet are within `npc range` (`DAT_1421334c8`) of the camera (skipped for a race with
+`RaceData::gigantic`, race `+0x78`) and one of these passes:
+- `CameraClass::isVisible` (`FUN_1406ae7b0`) with radius r at its feet or at the point 18 above them: the point is no further than r outside any of
+  the frustum's six planes. r = 1.5 x Appearance `+0xec`, the largest half extent of the body mesh's stored bounds box (`FUN_140539020`; 1 until
+  the body is built), without the character's size: 12 to 15.5 for people and robots of their shape, 56 for a Beak Thing, 164 for a Leviathan.
+- its predicted next position is inside the frustum, or its distance to the edge planes it is outside of is under its largest possible move: both
+  within r of the planes at walking and running speeds at 1x, so they add next to nothing there.
+
+**Verified** (disassembly of 1.0.68; the flag, positions, half extents and camera read from the running, paused 1.0.65): the first test alone gives the flag in
+21145 of 21150 readings of 47 people in a hive village at 450 camera places (four zooms from 98 to 490, pitches 2 to 54 degrees) and in all
+1000 readings of Beak Things and Leviathans at 400 places; each half extent equals its mesh file's.
+
+The pass has no platoon test. Immune (`FUN_1405c79c0`):
 - the character's faction is the player's (Faction `+0x250` `isPlayer`);
 - Character `+0x250` (`_isEngagedWithAPlayer`) is set: written 1 by the combat AI's update (`CombatClassAI::update`, `FUN_14060d6a0`) while
   its current target (`CombatClass +0x290`) is of the player's faction, and 0 by each periodic update (`FUN_1405ccd90`); being attacked does not
@@ -124,8 +134,8 @@ planes is under its largest possible move. The pass has no platoon test. Immune 
 A turn also runs the character's sight pass on one sensed character ([dialogue](dialogue.md#ambient-conversations)). Meitou: one in-view test,
 `MedicalClock.InView` (the immunity is `MedicalClock.Immune`, the campaign test `MissionFormation.LeadsCampaign`; a character's zone is loaded
 while it is not dormant and, for the immunity, inside the zone's box trimmed on its unloaded sides, `PopulationSystem.OutOfZone`; a gigantic race
-skips the range test and is in view in the frustum up to the drawn camera's far plane, `CameraViewCommand.FarClip`; the camera tests beyond the frustum are
-not modelled), for both flags: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
+skips the range test and is in view in the frustum up to the drawn camera's far plane, `CameraViewCommand.FarClip`; the size is
+`CharacterRigs.BodyExtent`; the predicted position and the largest move are not modelled), for both flags: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
 
 ### Update time off screen
 

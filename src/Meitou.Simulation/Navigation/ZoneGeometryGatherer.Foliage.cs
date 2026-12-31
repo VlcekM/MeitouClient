@@ -271,21 +271,7 @@ internal sealed partial class ZoneGeometryGatherer
     {
         if (CollisionPaths.Resolve(_install, meshPath) is not { } file) return null;
 
-        try
-        {
-            var bounds = OgreMeshReader.TryReadBounds(file, out var fast)
-                ? fast
-                : OgreMeshReader.ReadFile(file).Bounds;
-            if (bounds is not { } b) return null;
-            if (!float.IsFinite(b.Min.X + b.Min.Y + b.Min.Z + b.Max.X + b.Max.Y + b.Max.Z)) return null;
-
-            return b.Max.X >= b.Min.X && b.Max.Y >= b.Min.Y && b.Max.Z >= b.Min.Z ? (b.Min, b.Max) : null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OgreFormatException or ArgumentException
-            or IndexOutOfRangeException or OverflowException or OutOfMemoryException)
-        {
-            return null;
-        }
+        return OgreMeshReader.StoredBounds(file) is { } b ? (b.Min, b.Max) : null;
     }
 
     #endregion

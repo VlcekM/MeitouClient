@@ -482,20 +482,7 @@ public sealed class BuildingFootprints
     {
         if (MeshFile(meshPath) is not { } file) return null;
 
-        try
-        {
-            var bounds = Data.Ogre.OgreMeshReader.TryReadBounds(file, out var fast)
-                ? fast
-                : Data.Ogre.OgreMeshReader.ReadFile(file).Bounds;
-            if (bounds is not { } b) return null;
-            if (!float.IsFinite(b.Min.X + b.Min.Y + b.Min.Z + b.Max.X + b.Max.Y + b.Max.Z)) return null;
-
-            return b.Max.X >= b.Min.X && b.Max.Y >= b.Min.Y && b.Max.Z >= b.Min.Z ? (b.Min, b.Max) : null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Data.Ogre.OgreFormatException)
-        {
-            return null;
-        }
+        return Data.Ogre.OgreMeshReader.StoredBounds(file) is { } b ? (b.Min, b.Max) : null;
     }
 
     /// <summary>

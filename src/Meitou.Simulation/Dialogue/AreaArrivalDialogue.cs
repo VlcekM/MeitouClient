@@ -136,5 +136,5 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
     /// player character has); a world with no camera at all (headless) passes everyone. Without it a member travelling alone far from its squad
     /// banters with a mate out of sight and seems to talk to itself (#430).
     /// </summary>
-    static bool OnScreen(World world, Vector3 at, CharacterCold c) => MedicalClock.CameraSees(world, at, c.Race is { Gigantic: true }) ?? true;
+    static bool OnScreen(World world, Vector3 at, CharacterCold c) => MedicalClock.CameraSees(world, c, at, c.Race is { Gigantic: true }) ?? true;
 }

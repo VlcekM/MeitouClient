@@ -27,9 +27,25 @@ public sealed record CameraViewCommand(Vector3 Eye, Vector3 Forward, float FovY,
 public static class MedicalClock
 {
     /// <summary>
-    /// The size of the sphere tested against the frustum (engine choice: about a standing body).
+    /// The factor on a body mesh's largest half extent that gives the radius of its view test (<c>FUN_1405c9f60</c>, <b>Verified</b>).
     /// </summary>
-    public const float BodyRadius = 100;
+    const float ExtentScale = 1.5f;
+
+    /// <summary>
+    /// The view test's radius for a body whose mesh is not known: that of <c>human_male.mesh</c> (half extent 9.7272), the mesh the original falls
+    /// back to.
+    /// </summary>
+    public const float BodyRadius = ExtentScale * 9.7272f;
+
+    /// <summary>
+    /// How far above the feet the view test's second point is (<c>FUN_1405c9f60</c>, <b>Verified</b>).
+    /// </summary>
+    const float RaisedPoint = 18;
+
+    /// <summary>
+    /// The camera's near clip distance (docs/formats/camera.md "Lens").
+    /// </summary>
+    const float NearClip = 5;
 
     /// <summary>
     /// The in-view flag (<c>+0x1a9</c>, <b>Verified</b> in the decompile of <c>FUN_1405c9f60</c>): the pass sets it, and only the range and camera
@@ -38,14 +54,14 @@ public static class MedicalClock
     /// <see cref="World.ViewPosition"/>, and on a server within a remote seat's view (<see cref="World.SeatEyes"/>); without any, only the immune.
     /// </summary>
     internal static bool InView(World world, int slot, CharacterCold cold, Vector3 at) =>
-        CameraSees(world, at, cold.Race is { Gigantic: true }) == true || Immune(world, slot, cold);
+        CameraSees(world, cold, at, cold.Race is { Gigantic: true }) == true || Immune(world, slot, cold);
 
     /// <summary>
     /// <see cref="InView(World, int, CharacterCold, Vector3)"/> using pre-resolved combat system and active campaign-leader slots so parallel
     /// classification avoids per-character squad and platoon lookups.
     /// </summary>
     internal static bool InView(World world, int slot, CharacterCold cold, Vector3 at, CombatSystem? combat, HashSet<int> campaignLeaders) =>
-        CameraSees(world, at, cold.Race is { Gigantic: true }) == true || Immune(world, slot, cold, combat, campaignLeaders);
+        CameraSees(world, cold, at, cold.Race is { Gigantic: true }) == true || Immune(world, slot, cold, combat, campaignLeaders);
 
     /// <summary>
     /// The camera part of the view test: on screen by <see cref="OnScreen"/> against the host's camera (<see cref="World.View"/>), else within
@@ -55,10 +71,10 @@ public static class MedicalClock
     /// tell the world no camera, and the server's own camera is no player's. A <paramref name="gigantic"/> race skips the range test (race
     /// <c>+0x78</c>, <c>FUN_1405c9f60</c>): it is seen in the whole frustum, and within each reach as far as it is drawn.
     /// </summary>
-    internal static bool? CameraSees(World world, Vector3 at, bool gigantic)
+    internal static bool? CameraSees(World world, CharacterCold cold, Vector3 at, bool gigantic)
     {
         if (world.SeatEyes.Sees(at, gigantic)) return true;
-        if (world.View is { } view) return OnScreen(view, at, gigantic);
+        if (world.View is { } view) return OnScreen(view, at, gigantic, RadiusOf(world, cold));
         if (world.ViewPosition is not { } eye) return null;
 
         float range = MedicalTimeBudget.NpcRange * (gigantic ? Meitou.Data.Gameplay.Bodies.RaceData.GiganticDrawScale : 1);
@@ -113,27 +129,48 @@ public static class MedicalClock
     }
 
     /// <summary>
-    /// Whether a point's body is inside the view: within the range of the eye and the frustum.
+    /// The radius of a character's view test (<c>FUN_1405c9f60</c>, <b>Verified</b>): <see cref="ExtentScale"/> x the largest half extent of its body
+    /// mesh, so a person's is about 15, a Beak Thing's 56 and a Leviathan's 164.
+    /// </summary>
+    static float RadiusOf(World world, CharacterCold cold) =>
+        cold.Appearance is { } look && world.SystemOf<BodySystem>()?.Rigs?.BodyExtent(look.BodyMesh) is { } extent ? ExtentScale * extent : BodyRadius;
+
+    /// <summary>
+    /// <see cref="OnScreen(CameraViewCommand, Vector3, bool, float)"/> for a person.
     /// </summary>
     public static bool OnScreen(CameraViewCommand view, Vector3 at) => OnScreen(view, at, gigantic: false);
 
     /// <summary>
-    /// Whether a point's body is inside the view: within the range of the eye (the camera's far plane for a <paramref name="gigantic"/> race, whose
-    /// range test the original skips) and the frustum.
+    /// <see cref="OnScreen(CameraViewCommand, Vector3, bool, float)"/> with a person's radius.
     /// </summary>
-    public static bool OnScreen(CameraViewCommand view, Vector3 at, bool gigantic)
+    public static bool OnScreen(CameraViewCommand view, Vector3 at, bool gigantic) => OnScreen(view, at, gigantic, BodyRadius);
+
+    /// <summary>
+    /// Whether a character with its feet at <paramref name="at"/> is on screen (<c>FUN_1405c9f60</c>, <b>Verified</b>): its feet within the view range
+    /// of the eye, which a <paramref name="gigantic"/> race skips, and the sphere of <paramref name="radius"/> round its feet or round the point
+    /// <see cref="RaisedPoint"/> above them not wholly outside any of the frustum's planes.
+    /// </summary>
+    public static bool OnScreen(CameraViewCommand view, Vector3 at, bool gigantic, float radius)
     {
-        var v = at + new Vector3(0, BodyRadius, 0) - view.Eye;
-        float range = gigantic ? view.FarClip : view.NpcRange;
-        if (v.LengthSquared() > range * range) return false;
+        if (!gigantic && Vector3.DistanceSquared(at, view.Eye) > view.NpcRange * view.NpcRange) return false;
+
         var forward = Vector3.Normalize(view.Forward);
         var right = Vector3.Cross(forward, Vector3.UnitY);
         if (right.LengthSquared() < 1e-8f) right = Vector3.UnitX;
         right = Vector3.Normalize(right);
         var up = Vector3.Cross(right, forward);
-        float z = Vector3.Dot(v, forward);
+
         float tanY = StrictMathF.Tan(view.FovY / 2), tanX = tanY * view.Aspect;
-        float slackY = BodyRadius * MathF.Sqrt(1 + tanY * tanY), slackX = BodyRadius * MathF.Sqrt(1 + tanX * tanX);
-        return z > -BodyRadius && MathF.Abs(Vector3.Dot(v, up)) <= z * tanY + slackY && MathF.Abs(Vector3.Dot(v, right)) <= z * tanX + slackX;
+        float slackY = radius * MathF.Sqrt(1 + tanY * tanY), slackX = radius * MathF.Sqrt(1 + tanX * tanX);
+
+        var feet = at - view.Eye;
+        return Inside(feet) || Inside(feet + new Vector3(0, RaisedPoint, 0));
+
+        bool Inside(Vector3 v)
+        {
+            float z = Vector3.Dot(v, forward);
+            return z >= NearClip - radius && z <= view.FarClip + radius
+                && MathF.Abs(Vector3.Dot(v, up)) <= z * tanY + slackY && MathF.Abs(Vector3.Dot(v, right)) <= z * tanX + slackX;
+        }
     }
 }

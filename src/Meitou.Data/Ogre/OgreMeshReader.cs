@@ -60,6 +60,26 @@ public static class OgreMeshReader
     }
 
     /// <summary>
+    /// A mesh file's stored bounds: read without the geometry (<see cref="TryReadBounds"/>), else, when stored chunk lengths stop that walk, from the
+    /// whole file. Null when the file cannot be read or neither read gives a finite, ordered box.
+    /// </summary>
+    public static OgreBounds? StoredBounds(string path)
+    {
+        try
+        {
+            if ((TryReadBounds(path, out var fast) ? fast : ReadFile(path).Bounds) is not { } b) return null;
+            if (!float.IsFinite(b.Min.X + b.Min.Y + b.Min.Z + b.Max.X + b.Max.Y + b.Max.Z)) return null;
+
+            return b.Max.X >= b.Min.X && b.Max.Y >= b.Min.Y && b.Max.Z >= b.Min.Z ? b : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OgreFormatException or ArgumentException
+            or IndexOutOfRangeException or OverflowException or OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The mesh's bounds box without reading its geometry: walks the <c>M_MESH</c> sub-chunks by their length fields (seeking over the vertex and
     /// index data) to <c>M_MESH_BOUNDS</c>. False when the walk meets a chunk it does not know, runs off the file, or the file has no bounds: the
     /// lengths of old exporters can be wrong (see the class comment), so the caller then reads the whole file with <see cref="ReadFile"/>.

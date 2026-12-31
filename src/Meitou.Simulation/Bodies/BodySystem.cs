@@ -60,6 +60,11 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public static long CorpseTicksAt(float tickSeconds) => (long)(CorpseHours * World.SecondsPerGameHour / tickSeconds);
 
     /// <summary>
+    /// The rigs the characters are drawn with, for the size of their body meshes (<see cref="MedicalClock.InView"/>); null: everyone's is a person's.
+    /// </summary>
+    internal Data.Characters.CharacterRigs? Rigs { get; init; }
+
+    /// <summary>
     /// The CONSTANTS the medical tick and the XP rates read.
     /// </summary>
     public GameConstants Constants { get; } = constants;

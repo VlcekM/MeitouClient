@@ -71,6 +71,11 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     readonly ConcurrentDictionary<string, Lazy<string?>> _skeletonNames = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The largest half extent of each body mesh (<see cref="BodyExtent"/>), by FCS path.
+    /// </summary>
+    readonly ConcurrentDictionary<string, float?> _bodyExtents = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The rig of the skeleton file <paramref name="name"/>, or null when it is not in the install.
     /// </summary>
     public SkeletonRig? Rig(string name) => _rigCache.Rig(name);
@@ -97,6 +102,19 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     /// The full path of any other art file (a ragdoll, a cooked mesh), or null.
     /// </summary>
     public string? Find(string fcsPath) => _rigCache.Find(fcsPath);
+
+    /// <summary>
+    /// The largest half extent of a body mesh's stored bounds box, as the original keeps it for a character (<c>Appearance +0xec</c>, written by
+    /// <c>FUN_140539020</c> from <c>getLocalAabb</c>, <b>Verified</b>): in mesh space, without the character's size. Null when the file is missing or has
+    /// no bounds. Read once per mesh.
+    /// </summary>
+    public float? BodyExtent(string bodyMesh) => _bodyExtents.GetOrAdd(bodyMesh, static (mesh, self) =>
+    {
+        if (self.FindMesh(mesh) is not { } file || OgreMeshReader.StoredBounds(file) is not { } box) return null;
+
+        var half = (box.Max - box.Min) / 2;
+        return MathF.Max(half.X, MathF.Max(half.Y, half.Z));
+    }, this);
 
     /// <summary>
     /// The skeleton a body mesh file links, read from the file once per path; throws what the reader throws.
