@@ -367,9 +367,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     public Crime.CrimeSystem? Crimes { get; set; }
     /// <summary>
-    /// The prices of this world (made at the first tick, from the world's seed).
+    /// The prices of this world (made at the first tick, from the loaded save's town states and the world's seed).
     /// </summary>
-    public Market Market(World world) => _market ??= new Market(_data, world.Seed);
+    public Market Market(World world) => _market ??= new Market(_data, world.Seed, world.Saved?.TownStates);
 
     /// <summary>
     /// The level editor placed a town: the market made already takes it in.

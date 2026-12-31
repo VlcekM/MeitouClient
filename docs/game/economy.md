@@ -44,7 +44,10 @@ holy 400, slavers 600, shek 350, `empire SW override` towns 500, swamper 100.
 **Observed** town market factor starts uniform[1-m,1+m), m0.3, then clamps against global-town
 factors/default1 within distance/1e6*m*10. Actual setup-list membership/order remains unknown;
 save factors span0.7..1.3. Only generic items use market factors; save v0=trunc(factor*10000),
-load /10000, accepting legacy goods-key layout (**Verified**).
+load /10000, accepting legacy goods-key layout (**Verified**). A town's saved factors stand over a load, and a town state without a list gets rolled
+ones (**Observed**, 1.0.65 with the harness: the trade goods shop of Stack asks the same for all its 22 kinds of goods after a save, a restart and a
+load). Meitou: `MarketFactors.Load` / `Write`; a loaded list is saved again as it is, and a town or item without a saved factor keeps the one rolled
+from the world seed (the item is an engine choice). An import drops the lists.
 
 **Item construction** (**Verified**, `FUN_14075faf0`; container `FUN_140763810`; `ItemInfo.From`, `ItemFactory.Make`): max charges = record `charges`, lifted to 1 when below 1 (K = 1.0f,
 `.rdata`). Current charges start at 1 and are set to the max for an ITEM only. Item function (saved, `FUN_1407609e0`): WEAPON 5, ARMOUR 6, CONTAINER 4 (set after the base
@@ -875,8 +878,6 @@ Meitou's reading: [simulation, slave trading](../simulation.md#arrest-and-jail).
   If it were, its distance to itself is 0, the spread `w` is 0 and its own `p` is 1.0, which would force every factor to 1.0 and
   make the feature inert; so either the town is added after setup or something not yet seen intervenes. The order of the list
   decides which neighbours have factors already.
-- **Whether `Zones_TownSetup` runs on a save load** and, if so, whether the saved `trade goods` factors (section 7.2, saved by `FUN_140376b80`,
-  loaded by `FUN_1403715c0`) overwrite or are overwritten by a fresh roll. (That the factors are saved is settled.)
 - **Arrest and jail gaps** (11.5, 11.7, 11.8): what a guard carrying a captive does when no cage is free (`CAGES_ARE_ALL_FULL` 97 is
   registered but no TaskData row uses it); how `+0x110` decays;
   whether NPC bounty hunters ever cage or hand in a captive.
