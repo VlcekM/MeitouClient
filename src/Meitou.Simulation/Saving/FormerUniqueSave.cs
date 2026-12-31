@@ -1,11 +1,12 @@
 using Meitou.Data.Fcs;
+using Meitou.Data.Save;
 
 namespace Meitou.Simulation.Saving;
 
 /// <summary>
-/// A returned unique's old body's mark in its GAMESTATE_CHARACTER record (<see cref="CharacterCold.FormerUnique"/>, the server's boss respawn,
-/// <see cref="Population.BossRespawn"/>): Meitou's own <c>meitou former unique</c> (bool), written only while set and removed otherwise. The
-/// original ignores it. Kept apart from <see cref="FormerVendorSave"/>: another key of another rule.
+/// The mark of a returned unique's old body (the server's boss respawn, <see cref="Population.BossRespawn"/>) and of a later player's copy of a
+/// start's unique character, in its GAMESTATE_CHARACTER record (<see cref="CharacterCold.FormerUnique"/>): Meitou's own
+/// <c>meitou former unique</c> (bool), written only while set and removed otherwise. The original ignores it. Kept apart from <see cref="FormerVendorSave"/>: another key of another rule.
 /// </summary>
 public static class FormerUniqueSave
 {
@@ -43,5 +44,10 @@ public static class FormerUniqueSave
     /// Whether a save's platoon member out of the world is an old body: by its state as it left the world, else by its save record.
     /// </summary>
     public static bool Marked(SavedMember member) =>
-        member.Cold?.FormerUnique ?? member.Source.GameState?.Bools.GetValueOrDefault(Key) == true;
+        member.Cold?.FormerUnique ?? Marked(member.Source);
+
+    /// <summary>
+    /// Whether a save's character has the mark.
+    /// </summary>
+    internal static bool Marked(SaveCharacter character) => character.GameState?.Bools.GetValueOrDefault(Key) == true;
 }

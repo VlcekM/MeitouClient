@@ -261,7 +261,7 @@ public static class SaveImport
     /// <summary>
     /// The unique-character table (<c>FUN_1409aa270</c>): with "Dead NPCs" the entries of dead uniques stay; imprisoned ones stay only when they are
     /// among the player's squads (the original unclaims the others, whose characters this world does not have). Every unique in a kept squad is
-    /// entered, alive, with its character's own handle.
+    /// entered, alive, with its character's own handle, but for an old body or a copy a new save made (<see cref="FormerUniqueSave"/>).
     /// </summary>
     static void FilterUniques(SaveGame game, List<SavePlatoon> keep, ImportOptions options, PopulationData data)
     {
@@ -270,7 +270,7 @@ public static class SaveImport
         foreach (var platoon in keep)
         {
             foreach (var c in platoon.Characters)
-                if (data.Db.Find(c.RecordId) is { } r && UniqueCharacters.IsUnique(r)) inSquads.TryAdd(c.RecordId, c.Handle);
+                if (data.Db.Find(c.RecordId) is { } r && UniqueCharacters.IsUnique(r) && !FormerUniqueSave.Marked(c)) inSquads.TryAdd(c.RecordId, c.Handle);
         }
 
         var table = new List<SavedUnique>();

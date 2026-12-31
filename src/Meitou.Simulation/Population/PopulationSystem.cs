@@ -3156,11 +3156,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Makes a built squad in the world: its members as characters at their spots, its home noted for its template. <paramref name="unmade"/>: the
     /// index among the members (after the unique gate) of a prisoner the factory destroys at once for want of a cage (<see cref="CagePrisoners"/>),
     /// which is left out: the squad counts it neither made nor lost, and a unique it was stays claimed, as no destroy erases its entry
-    /// (<c>FUN_1405067e0</c>'s only callers are the unload and spawn-mode-3 releases).
+    /// (<c>FUN_1405067e0</c>'s only callers are the unload and spawn-mode-3 releases). <paramref name="copies"/>: a later player's start
+    /// (<see cref="GateUniques"/>).
     /// </summary>
     Squad SpawnSquad(World world, BuiltSquad built, TownSite? site, float radius, bool player = false, int platoonId = -1, bool idle = false,
         float yaw = 0, bool pinned = false, HashSet<int>? gated = null, bool wild = false, int unmade = -1,
-        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false)
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, bool copies = false)
     {
         var table = world.Characters;
         var squad = NewSquad(world, built, site, radius, platoonId, pinned, wild);
@@ -3169,7 +3170,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // again leave it a bar. A housemate squad leaves its owning resident's template on the record too (bed costs and shops read it).
         if (built.Home is { } residence0) NoteHomeAssigned(world, residence0.Key, site, built.Plan.Template);
 
-        var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated);
+        var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated, copies);
         var leaderPlan = builtMembers.FirstOrDefault(m => m.Plan.Role == SquadRole.Leader)?.Plan;
         bool hasLeader = leaderPlan is not null;
         for (int i = 0; i < builtMembers.Count; i++)
@@ -3284,6 +3285,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             IsPlayer = player,
             Orders = player ? Orders.PlayerDefaults : CharacterOrders.None,
             FootprintRadius = race?.GetFloat("pathfind footprint radius") ?? 0,
+            FormerUnique = member.Copy,
         };
         // Only an ANIMAL_CHARACTER's body reads the age: a template's animal slot, a wild animal or a custom start's animal member (planned as a
         // start CHARACTER entry, so not IsAnimal); every person's plan carries 1.
@@ -3309,7 +3311,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         // The name's text tokens, once the character exists (FUN_14062b210 end): a mod's "Trader /GENNAME/".
         if (cold.Name.Contains('/') && world.SystemOf<Dialogue.DialogueSystem>() is { } talk) cold.Name = talk.ExpandName(world, id, cold.Name);
-        if (UniqueCharacters.IsUnique(record)) world.Uniques.Bind(plan.RecordId, id);
+        if (!member.Copy && UniqueCharacters.IsUnique(record)) world.Uniques.Bind(plan.RecordId, id);
 
         return id;
     }
@@ -3439,14 +3441,17 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// elsewhere, dead) is replaced by its first <c>unique replacement spawn</c> (not gated, with a look rolled now) or by
     /// nobody. The <c>animals</c> lists go through the same gate (<c>FUN_140583a10</c>). When the leader is gone the first member left leads.
     /// <paramref name="only"/>: the member indexes to gate, the rest pass (a new game's squad: only what its templates made).
+    /// <paramref name="copies"/> (a later player's start in a shared world, engine choice: the original has one player and one start): nobody is left
+    /// out or replaced; a claimed unique is made as a copy the unique table does not follow (<see cref="CharacterCold.FormerUnique"/>), or a start of
+    /// one unique character would give every player after the first nobody.
     /// </summary>
-    List<BuiltMember> GateUniques(World world, BuiltSquad built, int squadId, int siteIndex = -1, HashSet<int>? only = null)
+    List<BuiltMember> GateUniques(World world, BuiltSquad built, int squadId, int siteIndex = -1, HashSet<int>? only = null, bool copies = false)
     {
         List<BuiltMember>? gated = null;
         for (int i = 0; i < built.Members.Count; i++)
         {
             var member = built.Members[i];
-            if (only is not null && !only.Contains(member.Plan.Index) || _data.Db.Find(member.Plan.RecordId) is not { } record
+            if (!copies && only is not null && !only.Contains(member.Plan.Index) || _data.Db.Find(member.Plan.RecordId) is not { } record
                 || !UniqueCharacters.IsUnique(record)
                 || world.Uniques.TryClaim(member.Plan.RecordId))
             {
@@ -3455,6 +3460,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             }
 
             gated ??= [.. built.Members.Take(i)];
+            if (copies)
+            {
+                gated.Add(member with { Copy = true });
+                continue;
+            }
+
             var replacements = record.GetReferences("unique replacement spawn");
             if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is not { } replacementRecord) continue;
             string replacement = replacements[0].TargetStringId;
