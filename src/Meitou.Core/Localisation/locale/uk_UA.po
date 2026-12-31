@@ -17409,3 +17409,12 @@ msgstr "Рейди чекають зовні зовнішніх воріт"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Рейди та візити зупиняються зовні найближчих зовнішніх воріт замість вибору внутрішніх воріт, оголошення зсередини стін або появи всередині зачинених баз гравців. В оригінальній грі бази обирають останні збудовані ворота незалежно від сторони підходу, дозволяють оголошення одразу за воротами й не переміщують загони, чия точка появи вже знаходиться всередині стін."
+
+msgid "Hide completed"
+msgstr "Приховати завершені"
+
+msgid "Free"
+msgstr "Безкоштовно"
+
+msgid "No unfinished research"
+msgstr "Немає незавершених досліджень"

@@ -17405,3 +17405,12 @@ msgstr "습격대가 외곽 성문 밖에서 대기"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "습격대와 방문 부대가 내부 구획 문을 고르거나 성벽 안에서 선언하거나 봉쇄된 플레이어 기지 안에서 활성화되지 않고, 가장 가까운 외곽 성문 밖에서 멈춥니다. 원작에서는 접근 방향과 상관없이 마지막에 지은 문이 선택되며, 문 바로 안쪽에서도 선언이 허용되고, 이미 성벽 안에 있는 부대는 재배치되지 않습니다."
+
+msgid "Hide completed"
+msgstr "완료됨 숨기기"
+
+msgid "Free"
+msgstr "무료"
+
+msgid "No unfinished research"
+msgstr "미완료 연구 없음"

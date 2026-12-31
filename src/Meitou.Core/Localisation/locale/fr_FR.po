@@ -17413,3 +17413,12 @@ msgstr "Les raids attendent devant les portes extérieures"
 
 msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
 msgstr "Les raids et visites s'arrêtent devant la porte extérieure la plus proche au lieu de choisir une porte intérieure, de s'annoncer depuis l'intérieur des murs ou de s'activer dans une base de joueur fermée. Dans le jeu d'origine, les bases choisissent la dernière porte construite quel que soit le côté d'approche, autorisent les annonces juste derrière une porte et ne déplacent pas les escouades dont le point d'origine est déjà à l'intérieur des murs."
+
+msgid "Hide completed"
+msgstr "Masquer les terminées"
+
+msgid "Free"
+msgstr "Gratuit"
+
+msgid "No unfinished research"
+msgstr "Aucune recherche inachevée"
