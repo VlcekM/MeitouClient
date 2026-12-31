@@ -164,10 +164,14 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// </summary>
     public ParticleRenderer? Particles { get; set; }
     /// <summary>
-    /// The finished picture target; the context's picture (the backbuffer, or the render-size target while it is stretched) unless the host sets
-    /// another.
+    /// The finished picture target; set in <see cref="Begin"/> to <see cref="TargetOverride"/> when present, else <see cref="MetalContext.Picture"/>.
     /// </summary>
     public GpuTexture? Target { get; set; }
+    /// <summary>
+    /// Optional offscreen target that <see cref="Begin"/> keeps in <see cref="Target"/> instead of <see cref="MetalContext.Picture"/> (used by
+    /// supersampled and tiled screenshots).
+    /// </summary>
+    internal GpuTexture? TargetOverride { get; set; }
     /// <summary>
     /// The scene colour with Metal's own depth and albedo targets.
     /// </summary>
@@ -324,6 +328,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
 
         // The full-size particles draw after the GI resolve and were built without the albedo attachment on Metal.
         SceneTargetsForParticles = PassTargets.Of(_sceneColour, _ctx.Depth);
+        Target = TargetOverride ?? _ctx.Picture;
         foreach (var low in _lowTargets) low.Drawn = false;
         _tracedSunRan = false;
         _frame++;

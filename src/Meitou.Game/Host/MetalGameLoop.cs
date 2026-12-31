@@ -3005,6 +3005,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         int warm = _postChain.WarmupFrames;
         _postChain.HoldExposure(warm + 3);
+        var savedOverride = _postChain.TargetOverride;
         var liveTarget = _postChain.Target;
         float savedPictureScale = host.WorldOptions.Post.PictureScale;
         float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
@@ -3012,7 +3013,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         float savedAspect = host.CameraSync.ViewAspect;
         using var target = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, width, height,
             Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "photo picture"));
-        _postChain.Target = target;
+        _postChain.TargetOverride = _postChain.Target = target;
         host.WorldOptions.Post.PictureScale = scale;
         host.WorldOptions.Post.HdrPeak = 0f;
         _ctx.FixedSceneSize = null;
@@ -3026,6 +3027,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         finally
         {
             ViewWindow.Current = ViewWindow.Whole;
+            _postChain.TargetOverride = savedOverride;
             _postChain.Target = liveTarget;
             host.WorldOptions.Post.PictureScale = savedPictureScale;
             host.WorldOptions.Post.HdrPeak = savedHdrPeak;
@@ -3047,6 +3049,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         int tw = width + 2 * guard;
         int th = height + 2 * guard;
         _postChain.HoldExposure(n * n * (warm + 1) + 2);
+        var savedOverride = _postChain.TargetOverride;
         var liveTarget = _postChain.Target;
         float savedPictureScale = host.WorldOptions.Post.PictureScale;
         float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
@@ -3055,7 +3058,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         using var tile = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, tw, th,
             Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "screenshot tile"));
         var picture = new byte[n * width * n * height * 4];
-        _postChain.Target = tile;
+        _postChain.TargetOverride = _postChain.Target = tile;
         host.WorldOptions.Post.PictureScale = 1f;
         host.WorldOptions.Post.HdrPeak = 0f;
         _ctx.FixedSceneSize = null;
@@ -3077,6 +3080,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         finally
         {
             ViewWindow.Current = ViewWindow.Whole;
+            _postChain.TargetOverride = savedOverride;
             _postChain.Target = liveTarget;
             host.WorldOptions.Post.PictureScale = savedPictureScale;
             host.WorldOptions.Post.HdrPeak = savedHdrPeak;
