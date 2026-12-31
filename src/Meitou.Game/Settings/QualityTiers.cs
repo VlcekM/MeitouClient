@@ -32,11 +32,10 @@ sealed class QualityTiers(SettingsMenu menu)
     /// High in both looks. <see cref="Potato"/>: its value at Potato, Low's when null; <see cref="PotatoFixed"/>: that value is fixed even where the
     /// others are multiples. Potato is <c>--low-end</c> (WorldOptions.ApplyLowEnd). <see cref="Extreme"/>: its value at Extreme, Ultra's when null
     /// (the distances: Extreme adds effects, not range). <see cref="MetalUltra"/>: its value at Ultra on the Metal renderer (<see
-    /// cref="MetalTiers"/>), Ultra's when null; Extreme still falls back to <see cref="Ultra"/>. <see cref="MetalHigh"/>: its value at High on the
-    /// Metal renderer (<see cref="MetalTiers"/>), <see cref="High"/>'s when null.
+    /// cref="MetalTiers"/>), Ultra's when null; Extreme still falls back to <see cref="Ultra"/>.
     /// </summary>
     internal sealed record PresetSlider(string Label, float Low, float Medium, float Ultra, bool Scale = false, string? Mode = null, float? High = null,
-        float? Potato = null, bool PotatoFixed = false, float? Extreme = null, float? MetalUltra = null, float? MetalHigh = null);
+        float? Potato = null, bool PotatoFixed = false, float? Extreme = null, float? MetalUltra = null);
 
     /// <summary>
     /// --low-end's large foliage range, as a multiple of the default; the medium and small ranges follow it.
@@ -56,8 +55,7 @@ sealed class QualityTiers(SettingsMenu menu)
         new(WorldFrame.DistantTownsSlider, 5, 6, float.NaN, Potato: WorldOptions.LowEndDistantZones),
         new(WorldFrame.ObjectLodSlider, 0.5f, 0.6f, 2, Potato: WorldOptions.LowEndObjectLod),
         new(WorldFrame.TerrainErrorSlider, 1.5f, 1.5f, 0.6f, Mode: "Draw distances", Potato: WorldOptions.LowEndTerrainError, PotatoFixed: true),
-        // Metal's High keeps Medium relief (2 layers, 6->3 steps vs High's 5 layers, 16->6 steps); High relief stays on Metal Ultra/Extreme.
-        new(WorldFrame.GroundReliefQualitySlider, 0, 1, 2, High: 2, MetalHigh: 1),
+        new(WorldFrame.GroundReliefQualitySlider, 0, 1, 2, High: 1),
         new(WorldFrame.GroundReliefDepthSlider, float.NaN, float.NaN, float.NaN, High: 20),
         new(WorldFrame.FoliageDistanceSlider, 0.5f, 0.5f, 2, Scale: true, Potato: WorldOptions.LowEndFoliageRange, PotatoFixed: true),
         new(WorldFrame.FoliageLodSlider, 0.6f, 0.75f, 2, Potato: WorldOptions.LowEndFoliageLod),
@@ -360,7 +358,7 @@ sealed class QualityTiers(SettingsMenu menu)
     internal static float TierValue(PresetSlider p, float start, float min, float max, int preset)
     {
         float factor = FactorOf(p, preset);
-        float value = preset == HighPreset ? HighOf(p) ?? start
+        float value = preset == HighPreset ? p.High ?? start
             : float.IsNaN(factor) ? p.High ?? start
             : float.IsNegativeInfinity(factor) ? min
             : (p.Scale || p.Mode is not null) && !(preset == PotatoPreset && p.PotatoFixed) ? start * factor
@@ -370,7 +368,7 @@ sealed class QualityTiers(SettingsMenu menu)
     }
 
     /// <summary>
-    /// <paramref name="p"/>'s own factor or fixed value at <paramref name="tier"/>; NaN where it has none (High's is <see cref="HighOf"/>).
+    /// <paramref name="p"/>'s own factor or fixed value at <paramref name="tier"/>; NaN where it has none (High's is <see cref="PresetSlider.High"/>).
     /// </summary>
     static float FactorOf(PresetSlider p, int tier) => tier switch
     {
@@ -381,11 +379,6 @@ sealed class QualityTiers(SettingsMenu menu)
         ExtremePreset => p.Extreme ?? p.Ultra,
         _ => float.NaN,
     };
-
-    /// <summary>
-    /// <paramref name="p"/>'s value at High on this renderer (<see cref="PresetSlider.MetalHigh"/> on Metal).
-    /// </summary>
-    static float? HighOf(PresetSlider p) => MetalTiers && p.MetalHigh is { } metal ? metal : p.High;
 
     /// <summary>
     /// <paramref name="p"/>'s value at Ultra on this renderer (<see cref="PresetSlider.MetalUltra"/> on Metal).
@@ -598,8 +591,6 @@ sealed class QualityTiers(SettingsMenu menu)
     /// </summary>
     internal static float? TableValue(PresetSlider p, int tier)
     {
-        if (tier == HighPreset) return HighOf(p);
-
         float factor = FactorOf(p, tier);
         return float.IsNaN(factor) ? p.High : factor;
     }
