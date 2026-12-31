@@ -442,7 +442,7 @@ public sealed class ReplicationSend
             {
                 int key = zoneKeys[i];
                 var previous = before is not null && before._zones.TryGetValue(key, out var held) ? held : null;
-                IReadOnlyList<CharacterSnapshot> characters = current.TryGetValue(key, out var list) ? list : [];
+                IReadOnlyList<CharacterSnapshot> characters = current.TryGetValue(key, out var list) ? list : Array.Empty<CharacterSnapshot>();
                 zoneStreams[i] = ZoneStream.Encode(characters, spatial.ByZone.GetValueOrDefault(key), previous, tables, consecutive);
             }
             else if (i < factionEnd)

@@ -2913,9 +2913,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public static int HeldCount(CharacterTable table, Fixture f)
     {
+        var occupants = f.Occupants;
         int n = 0;
-        foreach (var id in f.Occupants)
-            if (Holds(table, f, id)) n++;
+        for (int i = 0; i < occupants.Count; i++)
+            if (Holds(table, f, occupants[i])) n++;
 
         return n;
     }

@@ -238,7 +238,13 @@ public sealed class FactionRoles
     /// </summary>
     internal void PruneSquads(SquadRegistry squads)
     {
-        if (_steppedBack.Count > 0) _steppedBack.RemoveWhere(squad => squads.Find(squad) is null);
+        if (_steppedBack.Count > 0)
+        {
+            // Capture a block-local reference so an empty set needs no closure.
+            var registry = squads;
+            _steppedBack.RemoveWhere(squad => registry.Find(squad) is null);
+        }
+
         if (_squads.Count == 0) return;
 
         List<int>? gone = null;
