@@ -16941,8 +16941,14 @@ msgstr "Las facciones hostiles ven este equipo. En zonas PvP todas las demás fa
 msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
 msgstr "El personaje se marcha para siempre con todo lo que lleva y se convierte en PNJ. Para sacar a tus personajes de esta facción, usa Abandonar facción en la pestaña Miembros."
 
-msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
-msgstr "¿Empezar una nueva facción? Todos tus personajes morirán y dejarán cadáveres. La facción principal y las facciones compartidas no se ven afectadas."
+msgid "Start a new faction? All characters in your current faction will die and leave corpses, and your faction will be dissolved."
+msgstr "¿Empezar una nueva facción? Todos los personajes de tu facción actual morirán y dejarán cadáveres, y tu facción se disolverá."
+
+msgid "Leave this faction and start a new solo faction with a fresh character? Nobody in your current faction will be harmed, even if other members are offline."
+msgstr "¿Salir de esta facción y empezar una nueva facción en solitario con un personaje nuevo? Nadie de tu facción actual sufrirá daño, aunque otros miembros estén desconectados."
+
+msgid "Are you really sure you want to leave this faction and start a new one? Your current faction will not be harmed, and this cannot be undone."
+msgstr "¿Seguro que quieres salir de esta facción y empezar una nueva? Tu facción actual no sufrirá daño y esta acción no se puede deshacer."
 
 msgid "Are you really sure you want to restart your faction? This cannot be undone."
 msgstr "¿Seguro que quieres reiniciar tu facción? Esta acción no se puede deshacer."

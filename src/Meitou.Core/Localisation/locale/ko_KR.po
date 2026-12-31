@@ -16939,8 +16939,14 @@ msgstr "적대 세력은 이 장비를 볼 수 있습니다. PvP 구역에서는
 msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
 msgstr "이 캐릭터는 소지품을 모두 가진 채 영구히 떠나 NPC가 됩니다. 이 세력에서 캐릭터를 데리고 나가려면 구성원 탭의 '세력 떠나기'를 사용하세요."
 
-msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
-msgstr "새 세력으로 시작하시겠습니까? 모든 캐릭터가 사망하고 시신이 남습니다. 주 세력과 공동 세력은 영향을 받지 않습니다."
+msgid "Start a new faction? All characters in your current faction will die and leave corpses, and your faction will be dissolved."
+msgstr "새 세력을 시작하시겠습니까? 현재 세력의 모든 캐릭터가 사망하고 시신이 남으며, 세력은 해산됩니다."
+
+msgid "Leave this faction and start a new solo faction with a fresh character? Nobody in your current faction will be harmed, even if other members are offline."
+msgstr "이 세력을 떠나 새 캐릭터로 단독 세력을 시작하시겠습니까? 다른 구성원이 오프라인이어도 현재 세력의 누구도 피해를 입지 않습니다."
+
+msgid "Are you really sure you want to leave this faction and start a new one? Your current faction will not be harmed, and this cannot be undone."
+msgstr "정말로 이 세력을 떠나 새 세력을 시작하시겠습니까? 현재 세력은 피해를 입지 않지만, 이 작업은 되돌릴 수 없습니다."
 
 msgid "Are you really sure you want to restart your faction? This cannot be undone."
 msgstr "정말로 세력을 재시작하시겠습니까? 이 작업은 되돌릴 수 없습니다."

@@ -17737,8 +17737,14 @@ msgstr "敌对派系会看到此装备。在 PvP 区域内，所有其他派系�
 msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
 msgstr "该角色将带着身上所有物品永久离队并变为 NPC。若要带走你的角色离开本派系，请改用“成员”标签页中的“离开派系”。"
 
-msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
-msgstr "建立新派系？你的所有角色都会死亡并留下尸体。主派系和共享派系不受影响。"
+msgid "Start a new faction? All characters in your current faction will die and leave corpses, and your faction will be dissolved."
+msgstr "建立新派系？当前派系中的所有角色都会死亡并留下尸体，且派系将被解散。"
+
+msgid "Leave this faction and start a new solo faction with a fresh character? Nobody in your current faction will be harmed, even if other members are offline."
+msgstr "离开当前派系并以新角色建立新的单人派系？即使其他成员离线，你当前派系中的任何人都不会受到伤害。"
+
+msgid "Are you really sure you want to leave this faction and start a new one? Your current faction will not be harmed, and this cannot be undone."
+msgstr "你真的确定要离开当前派系并建立新派系吗？你当前的派系不会受到影响，且此操作无法撤销。"
 
 msgid "Are you really sure you want to restart your faction? This cannot be undone."
 msgstr "你真的确定要重置你的派系吗？此操作无法撤销。"

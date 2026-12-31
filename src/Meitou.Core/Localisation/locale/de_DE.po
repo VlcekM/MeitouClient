@@ -16942,8 +16942,14 @@ msgstr "Feindliche Fraktionen sehen diese Ausrüstung. In PvP-Zonen sehen sie al
 msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Members tab instead."
 msgstr "Der Charakter verlässt die Fraktion endgültig mit allem, was er trägt, und wird ein NPC. Um deine Charaktere aus dieser Fraktion mitzunehmen, nutze stattdessen „Fraktion verlassen“ auf dem Reiter „Mitglieder“."
 
-msgid "Start a new faction? All your characters will die and leave corpses. The main faction and shared factions are spared."
-msgstr "Eine neue Fraktion beginnen? Alle deine Charaktere sterben und hinterlassen Leichen. Die Hauptfraktion und geteilte Fraktionen bleiben verschont."
+msgid "Start a new faction? All characters in your current faction will die and leave corpses, and your faction will be dissolved."
+msgstr "Eine neue Fraktion beginnen? Alle Charaktere deiner aktuellen Fraktion sterben und hinterlassen Leichen, und deine Fraktion wird aufgelöst."
+
+msgid "Leave this faction and start a new solo faction with a fresh character? Nobody in your current faction will be harmed, even if other members are offline."
+msgstr "Diese Fraktion verlassen und eine neue Solo-Fraktion mit einem neuen Charakter beginnen? Niemand in deiner aktuellen Fraktion nimmt Schaden, auch wenn andere Mitglieder offline sind."
+
+msgid "Are you really sure you want to leave this faction and start a new one? Your current faction will not be harmed, and this cannot be undone."
+msgstr "Bist du dir wirklich sicher, dass du diese Fraktion verlassen und eine neue beginnen möchtest? Deine aktuelle Fraktion nimmt keinen Schaden, und dies kann nicht rückgängig gemacht werden."
 
 msgid "Are you really sure you want to restart your faction? This cannot be undone."
 msgstr "Bist du dir wirklich sicher, dass du deine Fraktion neu starten möchtest? Dies kann nicht rückgängig gemacht werden."
