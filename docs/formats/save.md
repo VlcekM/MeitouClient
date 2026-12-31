@@ -952,6 +952,20 @@ of the same TOWN within 1 of an earlier one is a twin: its platoons go to the ea
 older Meitou saves, whose load missed such a nest and wrote it again as a new entry (#2653). **Observed** (a multiplayer server's save after several restarts):
 five `Nest of Beak Things` entries at one spot 3 × Mourn's radius out, in another group's cell, with 125 eggs on its 22 places.
 
+#### A town's own nests
+
+A placed town's state lists the nests it scatters as instances `nest<k>` (k from 0): the town itself at its centre when it has `spawn in town centre` (no state), then
+each home whose resident template names a `nest`: target = that TOWN, position = the home's X and Z and its world height, rotation the identity, and one state, a record of type 39
+(STATE, name `0`, id `nest<k>-S27` or `<n>-quick.save-INGAME`) whose only keys are the home building's handle under the prefix `B` (`BTYPE` 0, `BC`, `BCS`, `BI`, `BS`).
+**Verified** against five original saves (Deadhive Overrun, The Hub, Bast, two Lost Libraries, a Ruined Holy Outpost): all 25 entries with a state name a home whose template has that nest.
+Wild nests' states have no list.
+
+The original stands the homes' campfires, seats, torches and poles from this list alone when it loads a town already housed. **Observed** (1.0.65 through KenshiHarness): Deadhive Overrun
+without the list has the 6 poles of its centre, still 6 after the original saved and loaded it again, and 74 with it; The Hub has 7 camp beds without and 23 with it, as in the original's own save.
+
+**Meitou** finds these nests from the housing and does not read the list; saving writes it for each placed town (`TownNestSave`), for homes the save has a building state of, none for a home the
+player owns. A list that names the same nests and homes stays as loaded; a save of an earlier version gets its list at the next save.
+
 #### Wiped-out nests
 
 - The original writes no entry for a wiped-out nest: `Nest`'s state maker (`FUN_14036e8f0`, slot 17) returns an empty one when slot 81 (`FUN_140927470`: the

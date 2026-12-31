@@ -198,6 +198,7 @@ public static partial class SaveCapture
             var factionsPopulation = world.Systems.OfType<PopulationSystem>().FirstOrDefault();
             WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
             var (outposts, buildings, campItems, nestCages) = WriteBuildings(builder, world, data, options);
+            TownNestSave.Write(builder, world, data, buildings);
             pass.TownHands = TownHands(game, data, outposts);
             pass.TownOutposts = t => ClanOutpostKeys.InstanceOf(world, data, t);
             var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);

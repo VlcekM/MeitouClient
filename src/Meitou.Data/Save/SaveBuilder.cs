@@ -284,6 +284,21 @@ public sealed class SaveBuilder
     }
 
     /// <summary>
+    /// Adds an entry to a town's list of the nests it scatters: the nest's TOWN at <paramref name="position"/>, with a STATE that names the
+    /// <paramref name="home"/> it lies round under <paramref name="prefix"/>; none for the town's own centre.
+    /// </summary>
+    public void AddTownNest(SaveTown town, string id, string nest, Vector3 position, string prefix, Hand? home)
+    {
+        var entry = new FcsInstance { Id = id, Target = nest, Position = position, Rotation = Quaternion.Identity };
+        town.Record.Instances.Add(entry);
+        if (home is not { } hand) return;
+
+        var state = Quick(FcsRecordType.State);
+        hand.Write(state, prefix);
+        entry.States.Add(state.StringId);
+    }
+
+    /// <summary>
     /// Adds the world records the game always writes after the towns: BIOMES, RESEARCH and TERRAIN_DECALS, empty. (Weather is not modelled yet; the
     /// research is written by <c>Meitou.Simulation.Saving.ResearchSave</c>.)
     /// </summary>
