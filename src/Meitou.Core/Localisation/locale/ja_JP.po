@@ -8300,6 +8300,9 @@ msgstr "一時停止中: {1}"
 msgid "Asked for by {1}"
 msgstr "希望者: {1}"
 
+msgid "You voted for this speed"
+msgstr "あなたはこの速度に投票しています"
+
 msgid "Speed forced by admin {1}"
 msgstr "管理者 {1} が速度を固定中"
 
@@ -11479,6 +11482,12 @@ msgstr "敵対クランにはこの装備が見えます。PvPエリアでは他
 
 msgid "Hidden gear hides for all"
 msgstr "非表示の装備を全員に非表示"
+
+msgid "Hide who votes for a speed"
+msgstr "速度の投票者を隠す"
+
+msgid "Only admins see who votes for which game speed; the other players see how many do."
+msgstr "どのゲーム速度に誰が投票したかは管理者だけに表示され、他のプレイヤーには人数だけが表示されます。"
 
 msgid "A hidden equipment slot is hidden for the other players too."
 msgstr "非表示にした装備スロットは、他のプレイヤーにも見えなくなります。"

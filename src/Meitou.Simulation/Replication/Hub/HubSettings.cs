@@ -189,6 +189,12 @@ public sealed record HubSettings
     public bool NoPlayerShops { get; init; }
 
     /// <summary>
+    /// Whether only admins see who asks for which speed on a clans server (<see cref="PlayerRoster.HideClockVoters"/>;
+    /// <c>--hide-speed-voters</c>).
+    /// </summary>
+    public bool HideSpeedVoters { get; init; }
+
+    /// <summary>
     /// The least time between two feedback saves of one player (capturing a save holds the world for a moment, for every player).
     /// </summary>
     public TimeSpan FeedbackSaveInterval { get; init; } = TimeSpan.FromMinutes(1);

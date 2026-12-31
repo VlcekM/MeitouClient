@@ -397,6 +397,13 @@ public sealed class PlayerSeat
     }
 
     /// <summary>
+    /// Whether the seat's player is an admin of the server, who sees whose each clock vote is where the server hides it
+    /// (<see cref="PlayerRoster.ClockVotersHidden"/>). Kept by the connection that plays the seat
+    /// (<see cref="Replication.Hub.HubClient.IsAdmin"/>). Not hashed and not saved.
+    /// </summary>
+    public bool SeesClockVoters { get; internal set; }
+
+    /// <summary>
     /// How far a remote client's characters are drawn: the near radii of the far cadence round its <see cref="ViewPosition"/>.
     /// </summary>
     public sealed record ViewReach(float Near, float Gigantic);

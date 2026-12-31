@@ -72,6 +72,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--shared-hidden-slots` | | off | Honour hidden slots for everyone, even in PvP. The last visibility switch wins. |
 | `--dye-all-gear <mode>` | `off`, `per-item`, `on` | `per-item` in Clans, `off` in Co-op | With `--server`: overrides clients' *Dye all colourable player gear* setting (`WorldRules.DyeAllGear`, protocol 80): `off` honours `dont colorise`, `per-item` allows dyeing extra colourable player gear when enabled per item, `on` dyes it by default. |
 | `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
+| `--hide-speed-voters` | | off | Clans only, with `--listen`. Only admins see who votes for which speed; everyone else sees how many do and which vote is their own ([clock](replication.md#replica-session)). |
 | `--no-feedback-saves` | | off | With `--listen`: refuse players' [feedback saves](feedback.md), so a feedback report sent from this server never carries its save. |
 | `--player-quicksaves` | | off | With `--listen`: any seated player may quicksave and quickload the server with the `/quicksave` and `/quickload` chat commands (in Clans: admins only), in the players' own save slot, each at most once a minute ([Chat](replication.md#chat)). |
 | `--player-chat-channels` | | off | With `--listen`: let non-admins create and manage custom chat channels ([Chat](replication.md#chat)). |

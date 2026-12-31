@@ -2899,10 +2899,10 @@ sealed partial class PlayerInterface
     /// </summary>
     void BindSpeedVoteTips(UiBindings b)
     {
-        var clock = Session.CurrentSnapshot.Clock;
+        var snapshot = Session.CurrentSnapshot;
         for (int i = 0; i < SpeedButtons; i++)
         {
-            string? tip = Ui.Hud.ClockVotes.Tip(clock, Ui.Hud.ClockVotes.NamesAt(clock, i), MayForceSpeed);
+            string? tip = Ui.Hud.ClockVotes.Tip(snapshot, i, MayForceSpeed);
             if (tip is not null) b.Properties[$"TimeSpeedButton{i + 1}"] = UiTooltips.TextProperties(tip, "fixed");
         }
     }
@@ -2919,7 +2919,7 @@ sealed partial class PlayerInterface
         int forced = Ui.Hud.ClockVotes.ForcedButton(clock);
         for (int i = 0; i < SpeedButtons; i++)
         {
-            int count = Ui.Hud.ClockVotes.NamesAt(clock, i).Count;
+            int count = Ui.Hud.ClockVotes.CountAt(clock, i);
             if (count > 0 && FindControl(controls, $"TimeSpeedButton{i + 1}") is { } button) AddSpeedVoteCount(controls, button, count, i == forced);
         }
     }

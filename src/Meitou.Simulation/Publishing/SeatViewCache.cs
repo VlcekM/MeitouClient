@@ -8,7 +8,7 @@ namespace Meitou.Simulation.Publishing;
 /// The seat views of a world as its publish shows them (<see cref="WorldSnapshot.Viewer"/>): one for each seat, made again each publish and kept
 /// as the same object while nothing in it changes. Thread-safe across distinct seats during parallel send capture.
 /// </summary>
-internal sealed class SeatViewCache(World world)
+internal sealed class SeatViewCache(World world, RuleViews rules)
 {
     /// <summary>
     /// The views as last published, by <see cref="PlayerSeat.Id"/>.
@@ -27,7 +27,8 @@ internal sealed class SeatViewCache(World world)
             : 0;
 
         _views.TryGetValue(seat.Id, out var kept);
-        var resolved = SeatView.OfOrKeep(seat, factionId, world.Players, world.Tick, departedJoined, kept, population?.Db);
+        var resolved = SeatView.OfOrKeep(seat, factionId, world.Players, world.Tick, departedJoined, kept, population?.Db,
+            rules.VotesSeenBy(seat));
         if (ReferenceEquals(resolved, kept)) return kept!;
 
         return _views[seat.Id] = resolved;

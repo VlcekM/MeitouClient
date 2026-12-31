@@ -155,6 +155,7 @@ sealed class ServerHubHost : IDisposable
         {
             Mode = options.PlayerMode,
             NoPlayerShops = options.NoPlayerShops,
+            HideSpeedVoters = options.HideSpeedVoters,
             MutualWar = options.MutualWar,
             Motd = options.Motd,
             DiscordUrl = options.DiscordUrl,

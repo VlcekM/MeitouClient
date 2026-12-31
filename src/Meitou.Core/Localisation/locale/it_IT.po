@@ -8303,6 +8303,9 @@ msgstr "Messo in pausa da {1}"
 msgid "Asked for by {1}"
 msgstr "Richiesto da {1}"
 
+msgid "You voted for this speed"
+msgstr "Hai votato per questa velocità"
+
 msgid "Speed forced by admin {1}"
 msgstr "Velocità imposta dall'admin {1}"
 
@@ -11483,6 +11486,12 @@ msgstr "I clan ostili vedono questo equipaggiamento. Nelle zone PvP lo vedono tu
 
 msgid "Hidden gear hides for all"
 msgstr "L'equipaggiamento nascosto lo è per tutti"
+
+msgid "Hide who votes for a speed"
+msgstr "Nascondi chi vota la velocità"
+
+msgid "Only admins see who votes for which game speed; the other players see how many do."
+msgstr "Solo gli admin vedono chi vota per quale velocità di gioco; gli altri giocatori vedono quanti lo fanno."
 
 msgid "A hidden equipment slot is hidden for the other players too."
 msgstr "Uno slot di equipaggiamento nascosto lo è anche per gli altri giocatori."

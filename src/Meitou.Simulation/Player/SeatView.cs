@@ -239,6 +239,12 @@ public sealed record SeatView
     public Construction.DismantleStashView? DismantleStash { get; init; }
 
     /// <summary>
+    /// On a server that hides who asks for which speed (<see cref="PlayerRoster.ClockVotersHidden"/>), the clock votes whose voters the player is
+    /// told: all of them for an admin, its own for anyone else. Empty elsewhere, where <see cref="Session.ClockView.Votes"/> names every voter.
+    /// </summary>
+    public IReadOnlyList<Session.ClockVote> ClockVotes { get; init; } = [];
+
+    /// <summary>
     /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
     /// </summary>
     internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster, long tick = 0, Meitou.Data.GameDatabase? db = null) =>
@@ -246,11 +252,12 @@ public sealed record SeatView
 
     /// <summary>
     /// Returns <paramref name="kept"/> directly when every scalar and sequence matches the current <paramref name="seat"/> state, avoiding per-tick
-    /// <see cref="SeatView"/> record allocations and <c>with</c> copies.
+    /// <see cref="SeatView"/> record allocations and <c>with</c> copies. <paramref name="clockVotes"/>: its <see cref="ClockVotes"/> (null: none).
     /// </summary>
     internal static SeatView OfOrKeep(PlayerSeat seat, string factionId, PlayerRoster roster, long tick, int departedJoined,
-        SeatView? kept, Meitou.Data.GameDatabase? db = null)
+        SeatView? kept, Meitou.Data.GameDatabase? db = null, IReadOnlyList<Session.ClockVote>? clockVotes = null)
     {
+        clockVotes ??= [];
         var faction = seat.Faction;
         var invites = roster.Invites.Involving(seat.Id);
         var exchange = roster.Exchange.View(seat);
@@ -322,7 +329,8 @@ public sealed record SeatView
                 && kept.GuardRadius == faction.GuardRadius
                 && kept.GuardAnimals == faction.GuardAnimals
                 && kept.BanditsLoot == faction.BanditsLoot
-                && ReferenceEquals(kept.MapsRead, faction.MapsRead))
+                && ReferenceEquals(kept.MapsRead, faction.MapsRead)
+                && (ReferenceEquals(kept.ClockVotes, clockVotes) || kept.ClockVotes.SequenceEqual(clockVotes)))
             {
                 return kept;
             }
@@ -384,6 +392,7 @@ public sealed record SeatView
             GuardAnimals = faction.GuardAnimals,
             BanditsLoot = faction.BanditsLoot,
             MapsRead = faction.MapsRead,
+            ClockVotes = clockVotes,
         };
     }
 }

@@ -661,7 +661,10 @@ name. Without either, an interactive launch opens the title to ask for a name be
   speed, forced): the speed buttons of both HUDs count the players asking for each and name them in the tooltip (the forced button's count on a
   red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click, and saying that the slowest vote counts when they
   differ, and from `ClockMode.Hold` that the operator's `speed` runs the clock or that the server is too busy when `LoadSpeedLimit` holds it, #4234), and the PAUSED banner (the original HUD's
-  `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
+  `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). With `--hide-speed-voters` a clans server (`PlayerRoster.ClockVotersHidden`)
+  sends those votes without seat or name (`ClockVote.HiddenSeat`) and by speed instead of by seat, except an admin's forced speed or pause, and tells each seat apart in
+  `SeatView.ClockVotes` (protocol 166) the votes it may know by voter: an admin's seat all of them, any other its own. A login or logout of an admin
+  republishes a paused world. A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed (a player with no vote has none again after it; in free clans only an admin's pause is sent), a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
   the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, remote seat interest, clock, the votes); `HubSender`
   sends deltas against each client's last send at most every 33 ms. It sends a stopped clock's tick even when the send interval would skip it
@@ -1882,7 +1885,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, `outpostUpkeep` (0 by default in Co-op), [`logoutNearEnemies`](simulation.md#logging-off).
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
-  `reclaimNotice`, `maxHousesPerTown`, `offlineUpkeep`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
+  `reclaimNotice`, `maxHousesPerTown`, `offlineUpkeep`, `noPlayerShops`, `hideSpeedVoters`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans
   file's mode, `MultiplayerDialog.SaveIsClans`) the Host page's mode is Clans and Co-op is greyed, as the game stays in clans.
 - **Not on the page**: the port, transport, mode, admin password and the character caps (the Host page has them), `pauseWhenEmpty`,

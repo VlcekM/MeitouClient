@@ -1,5 +1,6 @@
 using Meitou.Game.Host;
 using Meitou.Localisation;
+using Meitou.Simulation;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Session;
 
@@ -29,14 +30,49 @@ internal static class ClockVotes
     }
 
     /// <summary>
-    /// The players who ask for speed button <paramref name="button"/> (0 the pause) in <paramref name="clock"/>, in seat order.
+    /// How many players ask for speed button <paramref name="button"/> (0 the pause) in <paramref name="clock"/>.
     /// </summary>
-    public static List<string> NamesAt(ClockView clock, int button) =>
+    public static int CountAt(ClockView clock, int button)
+    {
+        int count = 0;
+        foreach (var vote in clock.Votes)
+        {
+            if (ButtonOf(vote, clock.Mode.Speeds) == button) count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// The names of those among <paramref name="votes"/> that ask for speed button <paramref name="button"/> (0 the pause) of
+    /// <paramref name="clock"/> and say whose they are, in seat order.
+    /// </summary>
+    static List<string> NamesAt(ClockView clock, IReadOnlyList<ClockVote> votes, int button) =>
     [
-        .. clock.Votes
-            .Where(v => ButtonOf(v, clock.Mode.Speeds) == button)
-            .Select(Name)
+        .. votes
+            .Where(v => v.Seat != ClockVote.HiddenSeat && ButtonOf(v, clock.Mode.Speeds) == button)
+            .Select(static v => v.Name)
     ];
+
+    /// <summary>
+    /// The vote of <paramref name="snapshot"/>'s viewer: among those only it is told where the server hides who votes
+    /// (<see cref="SeatView.ClockVotes"/>), else among everybody's; null when it asks for nothing.
+    /// </summary>
+    public static ClockVote? Own(WorldSnapshot snapshot) =>
+        Of(snapshot.Viewer.ClockVotes, snapshot.Viewer.SeatId) ?? Of(snapshot.Clock.Votes, snapshot.Viewer.SeatId);
+
+    /// <summary>
+    /// The vote of seat <paramref name="seat"/> among <paramref name="votes"/>; null when none is.
+    /// </summary>
+    static ClockVote? Of(IReadOnlyList<ClockVote> votes, int seat)
+    {
+        foreach (var vote in votes)
+        {
+            if (vote.Seat == seat) return vote;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The line naming who holds the pause in <paramref name="clock"/> ("Paused by alice, bob"); null when no player does (a game of one's own, or
@@ -44,14 +80,23 @@ internal static class ClockVotes
     /// </summary>
     public static string? PausedBy(ClockView clock)
     {
-        var names = NamesAt(clock, 0);
+        var names = NamesAt(clock, clock.Votes, 0);
         return names.Count == 0 ? null : Loc.Tr("Paused by {1}", string.Join(", ", names));
     }
 
     /// <summary>
-    /// The tooltip line naming who asks for a speed button (<paramref name="names"/>, at least one).
+    /// The tooltip line saying who asks for speed button <paramref name="button"/>, as far as <paramref name="snapshot"/>'s viewer is told: every
+    /// name, or on a server that hides them from it an admin's pause or force, else only that the viewer does; null when there is nobody to tell of.
     /// </summary>
-    public static string AskedBy(List<string> names) => Loc.Tr("Asked for by {1}", string.Join(", ", names));
+    static string? AskedBy(WorldSnapshot snapshot, int button)
+    {
+        var clock = snapshot.Clock;
+        var told = snapshot.Viewer.ClockVotes;
+        var names = NamesAt(clock, told.Count == clock.Votes.Count ? told : clock.Votes, button);
+        if (names.Count > 0) return Loc.Tr("Asked for by {1}", string.Join(", ", names));
+
+        return Own(snapshot) is { } own && ButtonOf(own, clock.Mode.Speeds) == button ? Loc.Tr("You voted for this speed") : null;
+    }
 
     /// <summary>
     /// The speed button an admin forces in <paramref name="clock"/> (<see cref="ClockVote.Forced"/>; 0 the pause), -1 when none does, as the clock
@@ -89,17 +134,18 @@ internal static class ClockVotes
 
     /// <summary>
     /// A speed button's tooltip lines: what sets the speed (on every button: the server's operator over everybody, else the admin who forces the
-    /// clock or that the slowest vote counts, and the server's load), who asks for it (<paramref name="voters"/>) and, for an admin who
-    /// <paramref name="mayForce"/>, how to force it; null when none.
+    /// clock or that the slowest vote counts, and the server's load), who asks for button <paramref name="button"/> as far as
+    /// <paramref name="snapshot"/>'s viewer is told and, for an admin who <paramref name="mayForce"/>, how to force it; null when none.
     /// </summary>
-    public static string? Tip(ClockView clock, List<string> voters, bool mayForce)
+    public static string? Tip(WorldSnapshot snapshot, int button, bool mayForce)
     {
+        var clock = snapshot.Clock;
         bool ownerSet = clock.Mode.Hold == ClockHold.Operator;
         string?[] lines =
         [
             ownerSet ? Loc.Tr("The server's owner has set the speed") : ForcedBy(clock) ?? SlowestCounts(clock),
             HeldByLoad(clock),
-            voters.Count > 0 ? AskedBy(voters) : null,
+            AskedBy(snapshot, button),
             mayForce ? Loc.Tr("Shift+click: force it for everyone (again to release)") : null
         ];
         var shown = lines.OfType<string>().ToList();
@@ -118,9 +164,4 @@ internal static class ClockVotes
 
         return null;
     }
-
-    /// <summary>
-    /// The name a vote is shown by: its player's id, else its seat's number.
-    /// </summary>
-    static string Name(ClockVote vote) => vote.Name;
 }

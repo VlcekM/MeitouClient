@@ -8300,6 +8300,9 @@ msgstr "일시 정지: {1}"
 msgid "Asked for by {1}"
 msgstr "요청: {1}"
 
+msgid "You voted for this speed"
+msgstr "이 속도에 투표했습니다"
+
 msgid "Speed forced by admin {1}"
 msgstr "관리자 {1}이(가) 속도를 고정함"
 
@@ -11479,6 +11482,12 @@ msgstr "적대 클랜은 이 장비를 볼 수 있습니다. PvP 지역에서는
 
 msgid "Hidden gear hides for all"
 msgstr "숨긴 장비를 모두에게 숨김"
+
+msgid "Hide who votes for a speed"
+msgstr "속도 투표자 숨기기"
+
+msgid "Only admins see who votes for which game speed; the other players see how many do."
+msgstr "누가 어떤 게임 속도에 투표했는지는 관리자만 볼 수 있고, 다른 플레이어에게는 인원수만 보입니다."
 
 msgid "A hidden equipment slot is hidden for the other players too."
 msgstr "숨긴 장비 슬롯은 다른 플레이어에게도 보이지 않습니다."

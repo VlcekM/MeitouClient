@@ -9118,6 +9118,9 @@ msgstr "暂停者：{1}"
 msgid "Asked for by {1}"
 msgstr "选择者：{1}"
 
+msgid "You voted for this speed"
+msgstr "你已投票选择此速度"
+
 msgid "Speed forced by admin {1}"
 msgstr "管理员 {1} 已锁定速度"
 
@@ -12289,6 +12292,12 @@ msgstr "敌对氏族能看到这件装备。在 PvP 区域内，所有其他氏�
 
 msgid "Hidden gear hides for all"
 msgstr "隐藏装备对所有人隐藏"
+
+msgid "Hide who votes for a speed"
+msgstr "隐藏速度投票者"
+
+msgid "Only admins see who votes for which game speed; the other players see how many do."
+msgstr "只有管理员能看到谁投票选择了哪种游戏速度；其他玩家只能看到票数。"
 
 msgid "A hidden equipment slot is hidden for the other players too."
 msgstr "隐藏的装备栏对其他玩家同样隐藏。"

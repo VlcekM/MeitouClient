@@ -1203,13 +1203,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     static PlayerSeat.ClockRequest? SnapshotVote(WorldSnapshot snapshot)
     {
-        int seat = snapshot.Viewer.SeatId;
-        foreach (var vote in snapshot.Clock.Votes)
-        {
-            if (vote.Seat == seat) return new(vote.Paused, vote.Speed) { Forced = vote.Forced };
-        }
-
-        return null;
+        return Ui.Hud.ClockVotes.Own(snapshot) is { } vote ? new(vote.Paused, vote.Speed) { Forced = vote.Forced } : null;
     }
 
     /// <summary>

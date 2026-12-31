@@ -8281,6 +8281,9 @@ msgstr "Пауза від {1}"
 msgid "Asked for by {1}"
 msgstr "Запит від {1}"
 
+msgid "You voted for this speed"
+msgstr "Ви проголосували за цю швидкість"
+
 msgid "Speed forced by admin {1}"
 msgstr "Швидкість примусово задав адміністратор {1}"
 
@@ -11439,6 +11442,12 @@ msgstr "Ворожі клани бачать це спорядження. У з�
 
 msgid "Hidden gear hides for all"
 msgstr "Сховане спорядження сховане для всіх"
+
+msgid "Hide who votes for a speed"
+msgstr "Приховувати, хто голосує за швидкість"
+
+msgid "Only admins see who votes for which game speed; the other players see how many do."
+msgstr "Лише адміністратори бачать, хто голосує за яку швидкість гри; інші гравці бачать лише кількість голосів."
 
 msgid "A hidden equipment slot is hidden for the other players too."
 msgstr "Схований слот спорядження схований і для інших гравців."
