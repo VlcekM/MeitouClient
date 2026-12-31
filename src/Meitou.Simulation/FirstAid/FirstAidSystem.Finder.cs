@@ -831,8 +831,13 @@ public sealed partial class FirstAidSystem
 
             bool down = other.Medical!.Incapacitated || !other.CarriedBy.IsNone;
             bool meitou = (healNeutrals || healPlayers) && !other.IsImprisoned && down;
-            // An animal only by the Meitou-only options, and only another player's.
-            if (other.Animal is not null && !(meitou && OtherPlayerFaction(world, cold, other) && !CarriedByEnemy(look, other))) continue;
+            // An animal only by the Meitou-only options, and only another player's; for Robotics one with robotic parts to repair, or the job, which
+            // starts on no other pick (RoboticsPick), would leave the skeleton beside it.
+            if (other.Animal is not null)
+            {
+                if (!meitou || !OtherPlayerFaction(world, cold, other) || CarriedByEnemy(look, other)) continue;
+                if (robotics && KitNeed(cold, s, other, false, robotic) <= 0) continue;
+            }
 
             bool enemy = EnemyOf(world, i, s);
             bool cagedNpc = other.IsImprisoned && !cold.IsPlayer;
