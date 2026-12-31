@@ -481,12 +481,102 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// A town that changed version and kept its people and its zone (<see cref="PopulationSystem.ApplyTownVersion(World, int, string, bool)"/>):
-    /// only the buildings of its zones never loaded so far are swapped, as those are made later, under the faction it has then.
+    /// buildings in zones never loaded so far are swapped, and non-human buildings, fixtures and item slots take the new version's owner without
+    /// resetting locks, interiors or contents. Human-owned buildings are untouched.
     /// </summary>
     internal void TownKept(World world, PopulationData data, int site)
     {
-        if (SwapBuildings(world, data, site, reset: false).Count == 0) return;
+        bool swapped = SwapBuildings(world, data, site, reset: false).Count > 0;
+        bool transferred = TransferTownOwners(world, data, site);
+        if (!swapped && !transferred) return;
 
+        OwnersRevision++;
+        Bind(world);
+        DropDerivedLists();
+    }
+
+    /// <summary>
+    /// Applies the current town version's building swaps, layouts, resident ruins and non-human ownership to <paramref name="site"/> even across
+    /// previously loaded zones (<see cref="PopulationSystem.ApplyTownBuildings"/>), skipping every human-owned building and every building named in
+    /// <paramref name="keepBuildings"/> for swaps, layout changes and ruins. Non-human buildings named in <paramref name="keepBuildings"/> keep their
+    /// structure and contents while taking the new version's owner.
+    /// </summary>
+    internal void ApplyKeptBuildings(World world, PopulationData data, int site, IReadOnlySet<string>? keepBuildings = null)
+    {
+        var town = data.Sites[site];
+        bool Kept(TownBuilding b) => HumanOwned(data, site, b, world) || keepBuildings?.Contains(b.Key) == true;
+
+        if (data.Swaps is { } swaps && !town.SwapsTaken)
+        {
+            var protectedKeys = town.Buildings.Where(Kept).Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
+            bool Unseen(ZoneCoordinate zone) => !world.SavedZones.Contains(zone) && !world.VisitedZones.Contains(zone);
+
+            town.SwapsTaken = true;
+            var was = data.StockOf(site);
+            var now = swaps.Replaced(town.ForSwaps, was, _ => true, Unseen, Kept, buildings => HomesIn(world, data, site, buildings));
+            TakeStock(world, data, site, was, now, key => !protectedKeys.Contains(key));
+        }
+
+        // Preserve non-human kept buildings across save/reload where ApplyTownRuins replays the town override's housing.
+        if (keepBuildings is { Count: > 0 })
+        {
+            foreach (var b in town.Buildings)
+            {
+                if (!keepBuildings.Contains(b.Key) || HumanOwned(data, site, b, world)) continue;
+
+                if (IsDestroyed(b)) _conditions.Set(b.Key, 0);
+                else _conditions.MarkStood(b.Key, true);
+            }
+        }
+
+        var eligible = town.Buildings
+            .Where(b => !Kept(b) && !_conditions.SetByMod(b.Key))
+            .Select(b => b.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        if (eligible.Count > 0)
+        {
+            var before = new Dictionary<string, (bool Destroyed, string Interior, string Exterior)>(eligible.Count, StringComparer.Ordinal);
+            foreach (var b in town.Buildings)
+            {
+                if (!eligible.Contains(b.Key)) continue;
+
+                _residentStamps.Remove(b.Key);
+                before[b.Key] = (IsDestroyed(b), b.LayoutName(exterior: false), b.LayoutName(exterior: true));
+            }
+
+            RelayTown(world, data, site, eligible);
+            var homes = HomesIn(world, data, site, town.Buildings);
+            int townFaction = data.FactionOfSite(site);
+            bool registered = _sites.Contains(site);
+            foreach (var b in town.Buildings.ToList())
+            {
+                if (!eligible.Contains(b.Key)) continue;
+
+                bool home = homes.TryGetValue(b.Key, out var template);
+                bool ruined = home && ResidentRuins.Ruins(data.Db, template!, b);
+                bool targetDestroyed = home ? ruined : b.LevelDestroyed;
+                SetRuin(world, data, site, b, targetDestroyed);
+                if (targetDestroyed) continue;
+
+                var prev = before[b.Key];
+                var current = town.Buildings.FirstOrDefault(x => x.Key == b.Key) ?? b;
+                bool relaid = current.LayoutName(exterior: false) != prev.Interior || current.LayoutName(exterior: true) != prev.Exterior;
+                if (!prev.Destroyed && !relaid && !home) continue;
+
+                MarkRebuilt(current.Key);
+                if (!registered) continue;
+
+                if (prev.Destroyed)
+                {
+                    Unregister(world, current.Key);
+                    RegisterBuilding(world, data, site, current, townFaction);
+                    world.ItemSlots.PlaceBuilding(world, data, site, current);
+                }
+                else Rebuild(world, data, site, current, townFaction);
+            }
+        }
+
+        TransferTownOwners(world, data, site);
         OwnersRevision++;
         Bind(world);
         DropDerivedLists();

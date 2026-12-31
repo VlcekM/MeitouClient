@@ -3018,9 +3018,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   game, they are refused when they would come back instead). `OffscreenSwitches` counts changes made off
   screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
   residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
-  with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
+  with `DefectSquad` first), its zone is not reset, non-human buildings, fixtures and item slots take the new version's owner while human-owned
+  buildings stay untouched, and the observers hear the change with an empty homeless list. The new version makes
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with
-  nobody in it (a ruin). Refusals are the plain call's.
+  nobody in it (a ruin). Refusals are the plain call's. `ApplyTownBuildings(world, site, keepBuildings)` applies
+  the current version's building swaps, layouts, resident ruins and non-human ownership across previously loaded zones of an unloaded town, skipping
+  every human-owned building and keeping the structure and contents of any building key in `keepBuildings` (false during the parallel phase or for
+  an unknown, loaded, loading or active-zone town).
   A town of the player's faction makes no residents, as in the game (its bar squads still come).
   `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
   then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming
