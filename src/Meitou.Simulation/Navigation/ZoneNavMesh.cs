@@ -589,12 +589,12 @@ public sealed class ZoneNavMesh
     /// Applies a local or world polygon filter directly so a world search needs no delegate per neighbouring zone.
     /// </summary>
     internal int Nearest(float x, float y, float z, float maxDistance, out float distance, Func<int, bool>? skip,
-        float heightSlack, int zone, Func<NavRef, bool>? skipWorld)
+        float heightSlack, int zone, Func<NavRef, bool>? skipWorld, bool skipDoors = false)
     {
         var ix = _index.Value;
         distance = float.MaxValue;
 
-        // A supplied filter can observe each visit, including candidates outside the distance limit.
+        // A supplied filter can observe each visit. The built-in door test is pure, so first-cell scoring and early exits still apply.
         bool unfiltered = skip is null && skipWorld is null;
         if (unfiltered && ix.Outside(x, z, maxDistance)) return -1;
 
@@ -607,6 +607,8 @@ public sealed class ZoneNavMesh
                 foreach (int p in ix.CellAt(cz * ix.Columns + cx))
                 {
                     if (!Kept[p] || skip?.Invoke(p) == true || skipWorld?.Invoke(new NavRef(zone, p)) == true) continue;
+
+                    if (skipDoors && GateFaces.IsDoor(this, p)) continue;
 
                     // A polygon's box fills a rectangle of cells. Score it only at the first cell shared with the search rectangle.
                     if (unfiltered && (cx > x0 && ix.Col(ix.Min[p].X - BoundsMin.X) < cx || cz > z0 && ix.Row(ix.Min[p].Y - BoundsMin.Y) < cz))
