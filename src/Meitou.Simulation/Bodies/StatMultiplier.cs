@@ -166,6 +166,7 @@ public static class StatMultiplier
         StatsEnumerated.Medic or StatsEnumerated.Turrets or StatsEnumerated.HiveMedic or StatsEnumerated.Vet =>
             new Row(Limb.Head, 0.6f, 0.4f, 0.25f, 1, Bonus.None),
         StatsEnumerated.Thieving or StatsEnumerated.Lockpicking => new Row(Limb.Arm, 0.75f, 0.4f, 0.25f, 1, Bonus.None, BothArmsPenalty: true),
+        StatsEnumerated.Stealth => new Row(Limb.Arm, 0.9f, 0.9f, 0.8f, 1, Bonus.None),
         StatsEnumerated.Athletics => new Row(Limb.One, 0.7f, 1, 0.5f, 1, Bonus.None),
         StatsEnumerated.Dexterity => new Row(Limb.ArmTorso, 0.7f, 0, 0.4f, 1, Bonus.Dexterity),
         StatsEnumerated.MeleeDefence => new Row(Limb.ArmHead, 0.75f, 0, 0.8f, 1, Bonus.None),
@@ -229,14 +230,18 @@ public static class StatMultiplier
         or StatsEnumerated.Swimming or StatsEnumerated.MartialArts or StatsEnumerated.Crossbows or StatsEnumerated.Lockpicking;
 
     /// <summary>
-    /// The product of the fitted limbs' multipliers for a stat (<c>FUN_140644b90</c>): both arms' entries, and for stealth, athletics and swimming
-    /// the legs' too; then x0.66 if either arm is disabled, for the arm-related stats only.
+    /// The product of the fitted limbs' multipliers for a stat (<c>FUN_140644b90</c>, <b>Verified</b> disassembly): legs only for stealth and
+    /// athletics, arms and legs for swimming, arms only for the remaining <see cref="ArmPenaltyApplies"/> stats, and 1 for all other stats; then
+    /// x0.66 if either arm is disabled for the arm-related stats.
     /// </summary>
     public static float LimbItemFactor(MedicalState medical, StatsEnumerated stat, in BodyAggregates agg)
     {
+        if (stat is StatsEnumerated.Stealth or StatsEnumerated.Athletics) return medical.LegItemFactor(stat);
+        if (!ArmPenaltyApplies(stat)) return 1;
+
         float f = medical.ArmItemFactor(stat);
-        if (stat is StatsEnumerated.Stealth or StatsEnumerated.Athletics or StatsEnumerated.Swimming) f *= medical.LegItemFactor(stat);
-        if (agg.EitherArmDisabled && ArmPenaltyApplies(stat)) f *= 0.66f;
+        if (stat == StatsEnumerated.Swimming) f *= medical.LegItemFactor(stat);
+        if (agg.EitherArmDisabled) f *= 0.66f;
         return f;
     }
 

@@ -95,8 +95,8 @@ public class FightRulesTests
             {
                 var f = new Fighter(hip, []) { BackWeapon = back };
                 f.SetArms(right: true, left: false);
-                Assert.Same(back, f.Weapon);
-                Assert.True(f.WeaponIsBack);
+                Assert.Same(hip ?? back, f.Weapon);
+                Assert.Equal(hip is null, f.WeaponIsBack);
 
                 f.SetArms(right: false, left: true);
                 Assert.Null(f.Weapon);

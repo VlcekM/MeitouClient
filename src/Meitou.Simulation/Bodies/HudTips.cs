@@ -286,7 +286,7 @@ static class HudTips
         StatsEnumerated.Dodge => EffectiveDodge(p),
         StatsEnumerated.Toughness => p.Stats.ScaledToughness,
         StatsEnumerated.Athletics => p.Stored(stat) * p.Med.StatMultiplier(stat, StatUse.All, p.Factors) * (p.Fighter?.AthleticsFactor ?? 1),
-        StatsEnumerated.Stealth => p.Stored(stat) * (p.Fighter?.StealthMult ?? 1) * p.Med.LegItemFactor(stat) * p.Med.ArmItemFactor(stat),
+        StatsEnumerated.Stealth => p.Stored(stat) * (p.Fighter?.StealthMult ?? 1) * p.Med.LegItemFactor(stat),
         _ => (p.Stored(stat) + CombatSystem.GearBonus(p.Cold, stat)) * p.Med.StatMultiplier(stat, StatUse.All, p.Factors),
     };
 

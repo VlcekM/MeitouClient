@@ -174,13 +174,11 @@ a stumbling one breaks out only into the `is stumble dodge`
 rows, after a roll of `FUN_140885d80` against the strongest attacker whose swing is at 10-99 % (`FUN_1406085e0`). A blow from behind is met as
 direction 7 (from 1) or 9 (from 2/3) (`FUN_1404356c0`). A target playing a hit reaction grants 1 attack slot (`FUN_1406661d0`).
 **Verified**: after an attack the fighter waits 0.6 s after a hit, 0.3 s blocked, 0.2 s dodged
-(`FUN_14060a2f0`, `FUN_14060d6a0`; flat, no stats). The wait starts at the later of two points: the clip past 0.98 (`FUN_14060a590` arms +0x144 once
-`FUN_1405b4c00` calls the clip done and `+0x14c <= 0`; if `+0x14c > 0`, `+0x144` is skipped and the fighter returns to state 4 with no wait once the clip leaves the active list, **Verified** `FUN_14060a590`, `FUN_1405b3ae0`) and the clip's end marker, the technique's `acceptable end time` (`FUN_1405b34b0`: a clip is
+(`FUN_14060a2f0`, `FUN_14060d6a0`; flat, no stats). The wait starts at the later of two points: the clip past 0.98 and `+0x14c <= 0` (`FUN_14060a590` `0x14060a8cb..0x14060a90b`: when `+0x14c > 0`, a full swing stays in state 0 until `+0x14c` clears and then always arms `+0x144`; a stop-frame cut calls `setState(4)` immediately, arming `+0x144` when `+0x14c <= 0` and skipping it only while `+0x14c > 0`, **Verified** disassembly; live, 1.0.65, every frame of melee fights between people and against Beak Things: 879 of 923 cut swings went into the wait, with no defence inside it and a median 0.6 s to the next swing) and the clip's end marker, the technique's `acceptable end time` (`FUN_1405b34b0`: a clip is
 busy while its progress is under the marker, and the wait counts only while none is busy; a record that stores 0, as most mods' do, is never busy). While +0x144 is set the
 fighter is forced into state 6 every tick (`FUN_14060d6a0`, the pause block before the decide step), so it neither decides nor starts a defence: a blow at it in its wait is
-met with no block or dodge (state 6's "attacked" test, `FUN_1402b3800`, sets state 4 and the pause block puts it back). Only a hit reaction (`FUN_14060cf60` clears +0x144)
-or the wait's end releases it; a swing stopped at a stop frame (attacked) waits the same way: `FUN_14060a590` sets state 4, which takes the clip off the playing list (`FUN_14060ccd0`, `FUN_1405b36f0`), and falls through to the same
-clip-done test, so +0x144 is set (**Verified** disassembly; live, 1.0.65, every frame of melee fights between people and against Beak Things: 879 of 923 cut swings went into the wait, with no defence inside it and a median 0.6 s to the next swing). Meitou: `CombatSlot.PauseUntil`, `CombatTuning.SwingFinished`.
+met only by a plain block still held in `+0x150` (state 6's "attacked" test, `FUN_1402b3800`, sets state 4 and the pause block puts it back). Only a hit reaction (`FUN_14060cf60` clears +0x144)
+or the wait's end releases it. Meitou: `CombatSlot.PauseUntil`, `CombatTuning.SwingFinished`.
 **Verified** (`FUN_14060d6a0`, technique +0x40 = `acceptable end time` / `num frames` from `FUN_1406684c0`): a target that goes down, dies or is caged mid-swing is dropped
 only once the clip's own progress reaches that marker; then the clip fades (`FUN_1405b3c60`), the fighter re-decides on the same tick and the chooser, its opponent pointer
 just cleared, picks a new target at once. The drop comes before 0.98 arms +0x144, so a kill has no post-swing wait: the clip's tail is the pause, and a later blow of the
@@ -964,8 +962,7 @@ update, and list B 145 `using any turret` (`FUN_140997d60`, **Verified** by disa
 (`FUN_140437470`) and the turret's in-use flag. Row 146 is never done (+0x15), so an appended 235 waits behind a running 146 order. Meitou: `ShootAtOrder` gives 235 through the queue
 (`Combat.ShootAt`); it runs only on a manned turret (blocked otherwise: 146 plans no turret on a character target, Meitou's reading), takes over the operate task as row 235,
 and the turret's target choice returns its target while it lives and is free (not down: row 235's list A is state 7 `isTargetDown`, so a knocked-out, dead, carried, caged or crawling target
-ends the order, **Verified** row table), instead of scoring candidates, and the gunner does not regard it as friendly (`vfunc 0x3f0`, `FUN_140437f40`, **Verified**; otherwise the gunner
-chooses normally that tick), and waits while it is out of range or blocked. The order ends when the target is down or the gunner stops manning, and the operate task with it.
+ends the order, **Verified** row table), instead of scoring candidates (`FUN_140437f40` `0x140437f8e..0x140437ff6`, **Verified** disassembly: an explicit `Shoot At` order does not reject friendly targets), and waits while it is out of range or blocked. The order ends when the target is down or the gunner stops manning, and the operate task with it.
 
 Controller phases reload → steady aim → fire; target motion/range, skill/injury, equipment and
 line of sight determine timing/spread. Bolts retain launch/direction/velocity/impact/friendly-hit
@@ -1021,7 +1018,7 @@ values; trajectory, aim timing and obstruction uncertainties remain labelled.
   is written each controller tick by `FUN_14051e4e0`: cleared, then (target set, not walking, not reloading, the character's near-camera flag `+0x1a9` set) the shooter turns to the
   target and the flag is the aim clip's weight > 0.9. With the timer out, the line of fire ([below](#line-of-fire-and-the-hit-shape)) decides: 1 fire, 2 hold, 0 blocked (walk).
 - **Fire gate** each frame: the reload `FUN_140437ce0` (an empty gun reloads clamp(lerp(s, max, min)), s = 0.01 (0.6 skill + 0.4 dex); XP stat and dexterity while it runs;
-  ammo only used when the gun has an ammo record); while loaded the aim point (target `Bip01 Spine2` + lead, `FUN_140436d10`) goes to the building (slot 5 → `+0x4a8`); with the fire flag, the shot.
+  ammo is consumed only when the gun has an ammo record **and** the shooter is of the player's faction (`0x140437da8`: NPC crossbowmen never run dry once carrying >=1 bolt, **Verified** disassembly)); while loaded the aim point (target `Bip01 Spine2` + lead, `FUN_140436d10`) goes to the building (slot 5 → `+0x4a8`); with the fire flag, the shot. Bolt hits (`FUN_140439c90`) call full `Character::_startStumble` (`FUN_1404391f0`, light staggers on sub-threshold hits and 25% shackled KO included, and turret gunners stumble in place), award toughness XP on post-mitigation damage, and pass the shooter's melee attack rating (`FUN_140884ee0`) to defence/dodge XP (**Verified** disassembly).
   **Observed** (decompile, Ghidra field writes): the controller's reload timer `+0x78` and reloading flag `+0x80` are written only by the reload step and the constructor
   `FUN_140439f20`; the task-end clear `FUN_140437470` leaves them, so a reload cut off by a lost target or a switch to melee resumes where it stopped the next time the controller runs.
   The fire gate needs only the active flag `+0x36` and the trigger `+0x34`, which the controller tick sets before it looks for a target, so the reload runs on in state 3 (no

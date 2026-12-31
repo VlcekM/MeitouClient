@@ -494,6 +494,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             NoProstheticLegKo = world.ProstheticLegKoFix,
             HungerStopped = world.Departures.Unattended(cold),
             HealMult = cold.InSomething == Locks.HeldState.Imprisoned ? 2 : 1,
+            AnimalDownHeal = cold.IsPlayer && cold.Fighter is { IsAnimal: true } && CharacterFacts.Down(cold),
             PlayDead = i < _playDead.Length && _playDead[i],
             GetUpUnasked = i < _unasked.Length && _unasked[i],
             PeriodicTurn = cold.PeriodicDue,
@@ -769,7 +770,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         if (load <= 0 && !carrying) return 1;
 
         float strengthMult = medical.StatMultiplier(StatsEnumerated.Strength);
-        return Encumbrance.Factor(Constants, load, carrying, stats.Strength, strengthMult, stats.CarryModifiersOrNull, stats.Terms);
+        return Encumbrance.Factor(
+            Constants, load, carrying, stats.Strength * stats.Scale, strengthMult, stats.CarryModifiersOrNull, stats.Terms);
     }
 
     /// <summary>

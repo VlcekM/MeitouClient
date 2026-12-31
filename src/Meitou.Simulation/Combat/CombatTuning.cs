@@ -129,7 +129,8 @@ public static class CombatTuning
         inCombat ? position : position + velocity * AimLeadSeconds;
 
     /// <summary>
-    /// A running fighter stops this much farther out (<b>Verified</b> literal, <c>CircleStateAI</c> FUN_1402b3180).
+    /// Extra standoff added in <c>CircleStateAI</c> when a non-enemy blocker stands within 20 units inside a 60-degree cone ahead
+    /// (<b>Verified</b> literal 12, <c>0x1402b327e</c> -&gt; <c>0x1402aebf0</c>).
     /// </summary>
     public const float RunningGap = 12;
 

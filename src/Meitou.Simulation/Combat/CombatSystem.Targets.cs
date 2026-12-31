@@ -318,24 +318,37 @@ public sealed partial class CombatSystem
             Pending = pending,
         };
 
+        int generation = prev[subject].Generation;
         int? sparOpponent = world.Players.Sparring.Opponent(subject);
-        bool Joinable(int c)
+        bool hasSenses = CharacterFacts.Senses(world, looker) is not null;
+        bool Joinable(int c, bool checkSenses)
         {
             if (c == sparOpponent) return false;
             if (table.Cold(c) is not { } tc) return false;
             if (looker != subject && !ReachesSubject(world, c, tc, subject)) return false;
 
-            return Relations is null
-                || !CharacterFacts.RegardsFriendly(world, Memory, Relations, table.IdOf(looker), cold, table.IdOf(c), tc, disguise: true);
+            var cId = new CharacterId(c, table.Previous[c].Generation);
+            if (checkSenses && hasSenses && !CharacterFacts.Knows(world, looker, cId)
+                && (looker == subject || !CharacterFacts.Knows(world, subject, cId)))
+                return false;
+
+            if (Relations is null) return true;
+            if (CharacterFacts.RegardsFriendly(world, Memory, Relations, table.IdOf(looker), cold, cId, tc, disguise: true)) return false;
+
+            bool targetsSubject = _read[c].TargetSlot == subject && _read[c].TargetGeneration == generation;
+            return targetsSubject
+                || CharacterFacts.RegardsEnemy(world, Memory, Relations, c, tc, looker, cold, disguise: true)
+                || CharacterFacts.RegardsEnemy(world, Memory, Relations, looker, cold, c, tc, disguise: true);
         }
 
         // The subject's engaged list first (FUN_1405cb150): the fighters it lets close in, then those the melee alert put there.
-        int generation = prev[subject].Generation;
         foreach (var (_, _, _, a) in _index.AttackersOf(subject))
-            if (_read[a].TargetGeneration == generation && Joinable(a)) Consider(world, ref q, a, looker != subject);
+            if (_read[a].TargetGeneration == generation && Joinable(a, checkSenses: !Listed(in _read[a], in _read[subject])))
+                Consider(world, ref q, a, looker != subject);
 
         for (int k = 0; k < _alerted.Count(subject); k++)
-            if (AlertedAt(world, subject, k) is >= 0 and var a && Joinable(a)) Consider(world, ref q, a, looker != subject);
+            if (AlertedAt(world, subject, k) is >= 0 and var a && Joinable(a, checkSenses: true))
+                Consider(world, ref q, a, looker != subject);
 
         // Then the subject's threats list (FUN_1405cb150's second list, AI +0x78) as its last look rebuilt it: those whose fight targets it, and the
         // culprits it witnesses as their crime's victim (SenseBlock.Witnessed). Another FUN_1405cb0a0 push is not there: the sense pass clears it
@@ -343,15 +356,13 @@ public sealed partial class CombatSystem
         if (CharacterFacts.Senses(world, subject) is { } senses)
         {
             foreach (var t in senses.Threats)
-                if ((uint)t.Slot < (uint)prev.Length && prev[t.Slot].Generation == t.Generation && Joinable(t.Slot))
+                if ((uint)t.Slot < (uint)prev.Length && prev[t.Slot].Generation == t.Generation && Joinable(t.Slot, checkSenses: false))
                     Consider(world, ref q, t.Slot, looker != subject);
         }
 
         int own = _read[subject].TargetSlot;
-        if (own >= 0 && own != looker && (uint)own < (uint)prev.Length && prev[own].Generation == _read[subject].TargetGeneration && Joinable(own)
-            && table.Cold(own) is { } oc
-            && (CharacterFacts.RegardsEnemy(world, Memory, Relations, own, oc, looker, cold, disguise: true)
-                || CharacterFacts.RegardsEnemy(world, Memory, Relations, looker, cold, own, oc, disguise: true)))
+        if (own >= 0 && own != looker && (uint)own < (uint)prev.Length && prev[own].Generation == _read[subject].TargetGeneration
+            && Joinable(own, checkSenses: true))
             Consider(world, ref q, own, looker != subject);
 
         return q.Best;
@@ -361,14 +372,14 @@ public sealed partial class CombatSystem
     /// <c>findAttackerOf</c>'s reach test for a looker other than the subject (<c>FUN_14099c3b0</c>, <b>Verified</b>): a candidate shooting at a
     /// target that is not down (<c>FUN_1404366b0</c>: its ranged controller active, which manning a turret and the shooting task set) reaches the
     /// subject while the subject is within its gun's range (<c>FUN_140436860</c>, <see cref="ShooterReaches"/>); any other one within
-    /// <see cref="RetaliationSystem.ProtectReach"/> of it (on the ground plane, an engine reading). Reads the last tick's state.
+    /// <see cref="RetaliationSystem.ProtectReach"/> of it in 3D. Reads the last tick's state.
     /// </summary>
     bool ReachesSubject(World world, int c, CharacterCold tc, int subject)
     {
         if (ShooterReaches(world, c, tc, subject) is { } shooter) return shooter;
 
         var gap = world.Characters.Previous[c].Position - world.Characters.Previous[subject].Position;
-        return gap.X * gap.X + gap.Z * gap.Z <= RetaliationSystem.ProtectReach * RetaliationSystem.ProtectReach;
+        return gap.LengthSquared() <= RetaliationSystem.ProtectReach * RetaliationSystem.ProtectReach;
     }
 
     /// <summary>
@@ -701,19 +712,19 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether attacker <paramref name="a"/> taking <paramref name="t"/> as its target alerts it (<c>AI::underMeleeAttack</c> from the targeting
-    /// path, docs/game/combat.md "Fight lifecycle and orders"): always, unless the target is the player's, or the attacker is and the target is not
-    /// aware of it (fighting it, or hit by it); then only when both stand in the same place (<see cref="SightMap.PlaceOf"/>), on the same floor
-    /// (<see cref="SameFloorHeight"/>) and with a clear line between their eyes (terrain and buildings, <see cref="SolidHits"/>). A blow landed by
-    /// the attacker alerts in any case (the hit path). Reads the last tick's state; any thread after Schedule.
+    /// path, <c>0x140999f42</c>, <b>Verified</b>; docs/game/combat.md "Fight lifecycle and orders"): always, unless the target is the player's, or
+    /// the attacker is and the target does not know it in its senses (<see cref="CharacterFacts.Knows"/>); then only when both stand in the same
+    /// place (<see cref="SightMap.PlaceOf"/>), on the same floor (<see cref="SameFloorHeight"/>) and with a clear line between their eyes (terrain
+    /// and buildings, <see cref="SolidHits"/>). A blow landed by the attacker alerts in any case (the hit path). Reads the last tick's state; any
+    /// thread after Schedule.
     /// </summary>
     public bool Alerts(World world, int a, int t)
     {
         var table = world.Characters;
         if (table.Cold(a) is not { } ac || table.Cold(t) is not { } tc) return false;
 
-        ref readonly var o = ref _read[t];
-        if (o.HitFrom == a) return true;
-        if (!world.Players.Includes(tc) && !(world.Players.Includes(ac) && o.TargetSlot != a)) return true;
+        bool aware = CharacterFacts.Knows(world, t, table.IdOf(a));
+        if (!world.Players.Includes(tc) && !(world.Players.Includes(ac) && !aware)) return true;
 
         var prev = table.Previous;
         if (world.Sight.PlaceOf(a) != world.Sight.PlaceOf(t)) return false;

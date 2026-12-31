@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Combat;
 
@@ -469,10 +470,23 @@ public static class CombatSteering
         float radius = Radius(cold);
         float rs = radius + Radius(tc);
         float d = Vector3.Distance(me, to);
+
+        // Prone/crawling steering (0x14066036a -> 0x1402aefe0, Verified): direct minimal seek without standing repulsions or side-step snap.
+        if (cold.Medical is { Prone: true })
+        {
+            float crawl = Seek(s, d, rs, mult, leading);
+            if (crawl <= 0) return Vector2.Zero;
+
+            return line * MathF.Min(crawl * mult, maxSpeed);
+        }
+
         var (enemyDist, allyDist, stop, start) = Draws(world.Seed, Rng.Key(world.Characters.IdOf(i)), cold);
         float seek = Seek(s, d, rs, mult, leading);
         var drive = leading ? line * seek + PassPush(prev[t], me, rs, d, seek, mult) : line * seek;
         var vel = Repulsions(world, combat, i, cold, s, me, rs, radius, line, (enemyDist, allyDist)) + drive;
+
+        // Block or Hold beyond 40 halves steering velocity (0x1406603ef / 0x1402af8f8, Verified).
+        if (Orders.Has(cold, CharacterOrders.Block) || Orders.Holding(cold) && d > HoldWalkIn) vel *= 0.5f;
 
         // The dead zone: under STOP while moving, under START while standing, it stands.
         if (!s.PowerThrough && vel.Length() < (moving ? stop : start)) vel = Vector2.Zero;
@@ -488,7 +502,7 @@ public static class CombatSteering
 
     /// <summary>
     /// The point fighter <paramref name="i"/> seeks: the lead point while <paramref name="leading"/> (<see cref="LeadPoint"/>), else its band
-    /// target's place, or that target's <see cref="CombatTuning.Aim"/> point when it is out of a fight and that point is farther away
+    /// target's place, or that target's <see cref="CombatTuning.Aim"/> point when it is not in combat footwork and that point is farther away
     /// (<paramref name="aimedAhead"/>; engine rule, docs/game/combat.md "Fight steering": <c>StartAttack</c> measures reach to that point, so a
     /// fighter seeking the target itself paced just outside reach behind a crawling or limping enemy, #2678).
     /// </summary>
@@ -499,7 +513,7 @@ public static class CombatSteering
 
         var prev = world.Characters.Previous;
         var target = prev[s.Target].Position;
-        if (tc is not { InCombat: false }) return target;
+        if (CombatSystem.InFootwork(tc)) return target;
 
         var me = prev[i].Position;
         var aim = CombatTuning.Aim(target, prev[s.Target].Velocity, inCombat: false);
