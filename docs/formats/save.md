@@ -203,6 +203,12 @@ ends, and the next save has a finished building: the bool dropped, progress and 
 (`FixtureRegistry.TakeOverBuilding`, [modding](../modding.md) "Taking over buildings"). Written with the owner, door owners, `sell home` false and a null
 `residents` link as for a bought house; the loader registers it as the player's property (any building, not only a house) and keeps its interior, where a
 player owner alone counts as a bought, emptied house. **Verified** by `BuildingTakeOverTests` (save/read round trip). The original ignores the key.
+Some level buildings (lights, market stalls, fences) have instance ids of the placed pattern `<n>-zone<X>.<Y>-INGAME` (**Observed**, base game); the
+key keeps a taken-over one from being read, or removed, as a placed building.
+Its layout names are written as they are now (`interior layout name`, `exterior layout name`), and when a town change chose the faction whose building
+swaps furnished it, that faction's id as `meitou furniture owner` (Meitou string, absent: the level's; dropped once no human faction has the building):
+containers, locks and beds are keyed by each piece's running number after the swaps, and a human faction's building gets no residents to choose it
+from again. A level ruin that was stood up and taken over loads standing.
 
 Save runtime state, derive definitions/race/gear/material/terrain from merged base/mod data,
 regenerate unsaved foliage/weather particles. Reused declared type IDs do not imply declared

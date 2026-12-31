@@ -300,7 +300,11 @@ public sealed partial class FixtureRegistry
                 if (Saved.GetValueOrDefault(b.Key) is not { } saved) continue;
 
                 _conditions.Read(b.Key, saved);   // a human faction's too: its stood-up mark holds once it is back with its city
-                if (HumanOwned(data, site.Index, b, world)) continue;
+                if (HumanOwned(data, site.Index, b, world))
+                {
+                    StandTakenOver(data, site.Index, b, saved);
+                    continue;
+                }
 
                 if (HasRebuildSite(saved))
                 {
@@ -325,6 +329,15 @@ public sealed partial class FixtureRegistry
                     SetRuin(world, data, site.Index, b, false);
             }
         }
+    }
+
+    /// <summary>
+    /// A level ruin that was stood up and then taken over (<see cref="TakeOverBuilding"/>) is laid out standing, so it has the objects its saved
+    /// contents belong in. Not through <see cref="SetRuin"/>, which would end the rebuild site of one still half built.
+    /// </summary>
+    void StandTakenOver(PopulationData data, int site, TownBuilding b, Data.Fcs.FcsRecord saved)
+    {
+        if (b.Destroyed && SavedTakenOver(b.Key) && !saved.Bools.GetValueOrDefault("destroyed", true)) ListRuin(data.Stand(site, b), false);
     }
 
     /// <summary>
