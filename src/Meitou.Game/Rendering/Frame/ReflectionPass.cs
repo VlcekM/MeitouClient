@@ -450,7 +450,7 @@ public sealed class ReflectionPass : IDisposable
         Free();
         (_width, _height, _builtFor) = (w, h, Samples);
         _colour = Gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, w, h,
-            Use: TextureUse.Sampled | TextureUse.ColourTarget | TextureUse.TransferDst, Name: "reflection colour"));
+            Use: TextureUse.Sampled | TextureUse.ColourTarget, Name: "reflection colour"));
 
         // The picture is drawn multisampled and resolved: the mirrored shoreline, fences and rooflines are hard edges, and
         // without it each texel of the half-resolution image is a visible stair step that the wave distortion then smears.
@@ -471,8 +471,9 @@ public sealed class ReflectionPass : IDisposable
             return;
         }
 
-        // Multisample render targets are not CPU-visible on Metal: their storage is private (Vulkan ignores the hint).
-        _msColour = Target(InternalFormat.Rgba16F, TextureUse.ColourTarget | TextureUse.TransferSrc, _samples, "reflection colour msaa", true);
+        // Multisample render targets are not CPU-visible on Metal: colour resolves inline into _colour so Metal keeps it tile-memoryless, while
+        // depth stays sampled for the post-resolve fog pass (Vulkan ignores Private).
+        _msColour = Target(InternalFormat.Rgba16F, TextureUse.ColourTarget, _samples, "reflection colour msaa", true);
         _msDepth = Target(InternalFormat.DepthComponent24, TextureUse.DepthTarget | TextureUse.Sampled, _samples, "reflection depth msaa", true);
     }
 
@@ -694,7 +695,12 @@ public sealed class ReflectionPass : IDisposable
         // Wave 4 (docs/renderer-native.md 6): the guests' segments are secondaries, recorded on the job threads when the pass ends.
         bool secondaries = Gpu.RecordsSecondaries;
         cmd.BeginRendering(new RenderingDesc(
-            target.Colour with { Load = LoadOp.Clear, Clear = new ClearColour(light.FogColour.X, light.FogColour.Y, light.FogColour.Z, 1) },
+            target.Colour with
+            {
+                Load = LoadOp.Clear,
+                Clear = new ClearColour(light.FogColour.X, light.FogColour.Y, light.FogColour.Z, 1),
+                Resolve = _msColour is not null ? _colour!.Attachment() : default,
+            },
             target.Depth with { Load = LoadOp.Clear, DepthClear = DepthConvention.Clear },
             target.Width, target.Height), secondaries);
 
@@ -747,12 +753,6 @@ public sealed class ReflectionPass : IDisposable
 
         if (Gpu is GpuContext parallelGpu && parallelGpu.Frame.Parallel.Open) parallelGpu.Frame.Parallel.End();
         cmd.EndRendering();
-        if (_msColour is not null)
-        {
-            // The multisampled colour into the texture the water samples (a resolve, as the framebuffer blit was), between full barriers.
-            cmd.Order();
-            cmd.Resolve(_msColour, _colour!);
-        }
 
         Gpu.EndHostPass(cmd);
         if (FogVolumes && _hasImage) RunFog(cmd, nearest, mapped, mirroredEye, fogPixels);

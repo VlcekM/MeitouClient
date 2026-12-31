@@ -683,11 +683,12 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         // A render target nothing writes as a storage image: the GPU alone touches it (the CPU reads pictures back through buffers), so it can be
         // private and stay eligible for lossless compression, which a shaderWrite or pixelFormatView usage (or, in effect, shared storage) rules out.
         bool target = desc.Use.HasFlag(TextureUse.ColourTarget) || desc.Use.HasFlag(TextureUse.DepthTarget);
-        bool memoryless = samples > 1 && desc.Use.HasFlag(TextureUse.DepthTarget) && !desc.Use.HasFlag(TextureUse.Sampled);
+        bool memoryless = samples > 1 && target && !desc.Use.HasFlag(TextureUse.Sampled)
+            && !desc.Use.HasFlag(TextureUse.TransferSrc) && !desc.Use.HasFlag(TextureUse.Storage);
         bool compressible = !memoryless && LosslessCompression && target && !desc.Use.HasFlag(TextureUse.Storage);
 
         // Unified memory: shared where the CPU writes or reads, private where the GPU alone does (a compressible target) or an external producer
-        // (MetalFX) requires it; unresolved multisampled depth lives in tile memory alone (StoreActionFor sets DontCare).
+        // (MetalFX) requires it; unresolved multisampled targets live in tile memory alone (StoreActionFor / inline resolve never store them).
         bool gpuOnly = desc.Private || compressible;
         d.StorageMode = memoryless ? MTLStorageMode.Memoryless : gpuOnly ? MTLStorageMode.Private : MTLStorageMode.Shared;
         MTLTextureUsage usage = 0;
@@ -706,9 +707,9 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         if (needsViews) usage |= MTLTextureUsage.PixelFormatView;
 
         d.Usage = usage;
-        d.ResourceOptions = memoryless
-            ? MTLResourceOptions.ResourceStorageModeMemoryless
-            : gpuOnly ? MTLResourceOptions.ResourceStorageModePrivate : MTLResourceOptions.ResourceStorageModeShared;
+
+        // StorageMode already sets the storage bits on MTLTextureDescriptor; do not overwrite it with ResourceOptions because SharpMetal 1.1.0 maps
+        // MTLResourceOptions.ResourceStorageModeMemoryless to 0x20 (Private) instead of 0x30 (3 << 4), silently turning memoryless targets Private.
         var image = Device.NewTexture(d);
         d.Dispose();
         if (desc.Name.Length > 0) image.Label = (NSString)desc.Name;
@@ -717,16 +718,21 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     }
 
     /// <summary>
+    /// Whether <paramref name="view"/>'s underlying texture uses <see cref="MTLStorageMode.Memoryless"/> (tile memory only; cannot be stored).
+    /// </summary>
+    internal bool IsMemoryless(GpuView view) => _views[view.Index]!.Of.Image.StorageMode == MTLStorageMode.Memoryless;
+
+    /// <summary>
     /// The store action of a render pass attachment. Always <see cref="MTLStoreAction.Store"/> but where nothing reads the result: the GI surface
-    /// target while the GI resolve is off (<see cref="StoreSurface"/>; the lit programs write it all the same) and a multisampled depth no pass
-    /// samples (cleared by its one pass and never resolved). Those stay in tile memory. A multisampled depth that is sampled is stored: the
-    /// reflection's, which its fog volume pass reads (not stored, that pass read nothing and laid no fog over the reflection).
+    /// target while the GI resolve is off (<see cref="StoreSurface"/>; the lit programs write it all the same) and any memoryless or unsampled
+    /// multisampled depth attachment (kept in tile memory alone). A multisampled depth that is sampled is stored: the reflection's, which its fog
+    /// volume pass reads (not stored, that pass read nothing and laid no fog over the reflection).
     /// </summary>
     internal MTLStoreAction StoreActionFor(GpuView view, bool depth)
     {
         var of = _views[view.Index]!.Of;
         bool unresolvedDepth = depth && of.Desc.Samples > 1 && !of.Desc.Use.HasFlag(TextureUse.Sampled);
-        if (unresolvedDepth) return MTLStoreAction.DontCare;
+        if (unresolvedDepth || of.Image.StorageMode == MTLStorageMode.Memoryless) return MTLStoreAction.DontCare;
         if (StoreAll) return MTLStoreAction.Store;
 
         bool albedo = !StoreSurface && _albedo is { } a && ReferenceEquals(of, _textures[a.Index]);

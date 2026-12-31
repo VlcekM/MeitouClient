@@ -134,10 +134,11 @@ already even. A windowed vsync-off run is held to the display rate by the window
 layer or the window size): benchmark in full screen.
 
 Bandwidth: render targets that are not storage images are private without `shaderWrite` or `pixelFormatView` usage, so Metal may compress
-them losslessly (`MetalContext.CreateTexture`); the GI albedo attachment and the reflection's multisampled depth are `DontCare` on store
-(`StoreActionFor`). Open: the reflection's multisampled colour is still stored and re-loaded by its resolve pass (folding the resolve into
-the pass would avoid it), the render encoders that split the scene (each reloads colour and depth) are not counted, and an `MTLResidencySet`
-(macOS 15+) is not used for the bindless table (`BindBindlessTable` batches `useResources` once per encoder).
+them losslessly (`MetalContext.CreateTexture`); the GI albedo attachment is `DontCare` on store (`StoreActionFor`), and the reflection's
+multisampled colour target (`MTLStorageMode.Memoryless`) resolves inline at the end of the reflection pass (`RenderTarget.Resolve` /
+`MTLStoreAction.MultisampleResolve`) without storing or reloading the MSAA samples (the reflection's multisampled depth stays stored because
+its fog volume pass samples it). Open: the render encoders that split the scene (each reloads colour and depth) are not counted, and an
+`MTLResidencySet` (macOS 15+) is not used for the bindless table (`BindBindlessTable` batches `useResources` once per encoder).
 
 ### Metal memory budget default
 
