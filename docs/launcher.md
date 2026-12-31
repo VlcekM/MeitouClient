@@ -127,6 +127,13 @@ machine while other unsigned files loaded; its verdict is per-file cloud reputat
 then shows a message box (`GameConsole.ExplainBlocked`) saying to turn Smart App Control off, and closes. Code signing every Windows
 binary in `package-release.ps1` is the real fix (not set up).
 
+## Windows without the Visual C++ runtime
+
+A fresh Windows has no Visual C++ 2015-2022 runtime (`VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, `MSVCP140.dll`), which some native libraries we
+ship import: `soft_oal.dll` (sound, launcher and game), `glfw3.dll` (the window) and `freetype.dll` (fonts). The launcher opens without it, its
+news videos silent (`NativeLibraries.Load`, #4657). The game cannot open a window, so it says what to install in a message box
+(`GameConsole.ExplainMissingRuntime`) and closes.
+
 ## Launcher errors
 
 The launcher has no console, so an error nothing catches would close it without a word, above all one before its window opens (its native
