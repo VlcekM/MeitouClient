@@ -17342,6 +17342,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "Se quitó el acceso de admin a {1}."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "Hub"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "The Hub"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "Cargando progreso del Hub…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "Lista actual"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "Hitos"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "Clasificación de contribuyentes"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "Cargando…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "Desactivado"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "La restauración del Hub no está activada en este servidor."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "Cargando mundo…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "La restauración del Hub requiere el modo Clanes."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "El emplazamiento de The Hub está sobrescrito por un mod o no está disponible."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "Completado"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "En construcción"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "La construcción termina el {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "Financiación"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "Control de nivel F10 activado"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} Cats"
+
+msgctxt "admin"
+msgid "None"
+msgstr "Ninguno"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "Nivel"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "Clanes contribuyentes"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "Ruinas restauradas"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "Parcelas construidas"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "Bonificación de mercader"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "Construyendo"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "Bloqueado"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "Nivel {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "Los cinco niveles completados."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "No hay lista activa."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} financiado"
+
+msgctxt "admin"
+msgid "State"
+msgstr "Estado"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "Guardias"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "Transeúntes"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "Viviendas"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "Mercaderes"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "Aún no hay contribuciones registradas."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "Clan"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "Aún no hay contribuyentes para este recurso."
+
 msgid "Deliver"
 msgstr "Entregar"
 

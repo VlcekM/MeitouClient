@@ -17,7 +17,7 @@ namespace Meitou.Game.Administration;
 /// Dedicated server dashboard. Only the frame thread reads the hub or runs operator commands.
 /// </summary>
 sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, AdminProperty property, CharacterHistory history, ServerLoad load,
-    ServerLive live, EconomyMonitor? economy, AdminSaves saves, AdminTickets tickets) : IDisposable
+    ServerLive live, EconomyMonitor? economy, AdminSaves saves, AdminTickets tickets, AdminHub hubProgress) : IDisposable
 {
     #region Hosting
 
@@ -46,9 +46,11 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         var chat = new AdminChat(hub);
         var saves = new AdminSaves(() => host.Saves.Busy() || host.Saves.RequestPending);
         var tickets = new AdminTickets(hub);
-        var site = new AdminSite(web, hub, map, property, history, load, live, host.ServerHub?.Economy, saves, tickets);
+        var hubProgress = new AdminHub(() => RconCommands.Scope(host)?.World,
+            () => options.ServerSettings()?.Progression is { Enabled: true, Hub: true });
+        var site = new AdminSite(web, hub, map, property, history, load, live, host.ServerHub?.Economy, saves, tickets, hubProgress);
 
-        site.MapRoutes(new OperatorLogin(password), chat, tickets);
+        site.MapRoutes(new OperatorLogin(password), chat, tickets, hubProgress);
         ListenFailure.Guard("admin", port, web.Start);
         hub.Published = chat.Record;
         hub.AdminAction = site.Audit;
@@ -76,7 +78,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     /// <summary>
     /// Requires operator authentication for every route, including the page and its assets.
     /// </summary>
-    void MapRoutes(OperatorLogin login, AdminChat chat, AdminTickets tickets)
+    void MapRoutes(OperatorLogin login, AdminChat chat, AdminTickets tickets, AdminHub hubProgress)
     {
         app.Use((context, next) => Authenticate(context, next, login));
         app.MapGet("/", Page);
@@ -86,6 +88,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         app.MapGet("/api/chat", chat.Lines);
         app.MapGet("/api/tickets", tickets.List);
         app.MapPost("/api/tickets/{id:int}/reply", tickets.Reply);
+        app.MapGet("/api/hub", hubProgress.Progress);
         app.MapGet("/api/map.png", map.Image);
         app.MapGet("/api/locations", map.Locations);
         app.MapGet("/api/property", property.Groups);
@@ -211,6 +214,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         load.Measure();
         live.Update();
         tickets.Poll();
+        hubProgress.Update();
 
         for (int i = 0; i < 4 && _pending.Reader.TryRead(out var item); i++)
         {

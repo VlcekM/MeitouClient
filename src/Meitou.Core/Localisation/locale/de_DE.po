@@ -17343,6 +17343,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "Admin-Zugriff von {1} entfernt."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "Hub"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "The Hub"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "Hub-Fortschritt wird geladen…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "Aktuelle Liste"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "Meilensteine"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "Spendenrangliste"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "Wird geladen…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "Deaktiviert"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "Der Wiederaufbau des Hubs ist auf diesem Server nicht aktiviert."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "Welt wird geladen…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "Der Wiederaufbau des Hubs erfordert den Clans-Modus."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "Der Hub-Standort wird von einer Mod überschrieben oder ist nicht verfügbar."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "Abgeschlossen"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "Im Bau"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "Bauende am {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "Finanzierung"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "F10-Stufensteuerung aktiviert"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} Cats"
+
+msgctxt "admin"
+msgid "None"
+msgstr "Keine"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "Stufe"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "Beteiligte Clans"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "Restaurierte Ruinen"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "Bebaute Parzellen"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "Händlerbonus"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "Im Bau"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "Gesperrt"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "Stufe {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "Alle fünf Stufen abgeschlossen."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "Keine aktive Liste."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} finanziert"
+
+msgctxt "admin"
+msgid "State"
+msgstr "Zustand"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "Wachen"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "Passanten"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "Wohnhäuser"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "Händler"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "Noch keine Spenden erfasst."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "Clan"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "Noch keine Spender für diese Ressource."
+
 msgid "Deliver"
 msgstr "Übergeben"
 

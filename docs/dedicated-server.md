@@ -350,7 +350,7 @@ Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Ba
 Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
 
-The dashboard has eight tabs (Overview, Economy, Map, Chat, Players, Tickets, History and Server). Use the arrow keys on a tab to switch views.
+The dashboard has eight tabs (Overview, Economy, Map, Chat, Players, Tickets, History and Server), plus Hub when `clanProgression` and `hubRestoration` are enabled in server settings. Use the arrow keys on a tab to switch views.
 The dashboard starts in the first browser language the client supports, falling back to English. The language menu remembers
 your choice in this browser and reloads the current tab. It does not change the server language, chat text or console commands.
 Server holds saves and the console. Save archives can be downloaded (`GET /api/saves/download?name=<slot>`) or uploaded as `.zip` files
@@ -387,6 +387,10 @@ Both use the same HTTP login. Commands share the RCON dispatcher without opening
 Tickets shows open tickets oldest first and resolved tickets newest first, with status filtering, search and an open-count badge on the tab.
 `GET /api/tickets?version=<n>` returns 204 while the inbox is unchanged. `POST /api/tickets/{id}/reply` (`{"reply": "..."}` with `X-Meitou: admin`,
 up to 300 characters, line breaks saved as spaces) resolves an open ticket as the server (`by`: `server`) and refreshes online in-game admins and the ticket's owner.
+
+Hub (shown when `clanProgression` and `hubRestoration` are enabled) displays the current restoration tier, funding or construction countdown,
+contributing clans, restored ruins, built plots, the active resource bill, the five-tier milestone schedule, and per-resource contributor leaderboards.
+`GET /api/hub?version=<n>` returns 204 while unchanged.
 
 Server load keeps up to 24 hours of completed hub log windows (about 10 seconds each) in memory.
 **Loop work / tick** shows the [cadence controller](simulation.md#server-scaling)'s smoothed main-thread time per step, including replication

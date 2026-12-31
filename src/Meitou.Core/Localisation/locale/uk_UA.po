@@ -17338,6 +17338,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "Права адміна знято: {1}."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "Хаб"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "Хаб"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "Завантаження прогресу Хаба…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "Поточний збір"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "Етапи"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "Рейтинг вкладників"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "Завантаження…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "Вимкнено"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "Відновлення Хаба вимкнено на цьому сервері."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "Завантаження світу…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "Відновлення Хаба потребує режиму Кланів."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "Територію Хаба перезаписано модом або вона недоступна."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "Завершено"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "Триває будівництво"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "Будівництво завершиться {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "Збір коштів"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "Керування рівнем через F10 увімкнено"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} катів"
+
+msgctxt "admin"
+msgid "None"
+msgstr "Немає"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "Рівень"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "Клани-учасники"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "Відновлено руїн"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "Забудовано ділянок"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "Бонус торговців"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "Будується"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "Заблоковано"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "Рівень {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "Усі п’ять рівнів завершено."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "Немає активного збору."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "Зібрано {1} / {2}"
+
+msgctxt "admin"
+msgid "State"
+msgstr "Стан"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "Вартові"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "Перехожі"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "Будинки"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "Торговці"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "Внески ще не зафіксовано."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "Клан"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "Для цього ресурсу ще немає вкладників."
+
 msgid "Deliver"
 msgstr "Передати"
 

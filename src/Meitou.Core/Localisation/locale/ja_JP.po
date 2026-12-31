@@ -17334,6 +17334,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "{1} の管理者権限を解除しました。"
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "ハブ"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "ハブ"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "ハブの進捗を読み込み中…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "現在の目標"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "マイルストーン"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "寄付ランキング"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "読み込み中…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "無効"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "このサーバーではハブ復興が有効になっていません。"
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "ワールドを読み込み中…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "ハブ復興にはクランモードが必要です。"
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "ハブの敷地はMODにより上書きされているか利用できません。"
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "完了"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "建設中"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "建設完了予定: {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "募集中"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "F10ティア操作が有効"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} キャッツ"
+
+msgctxt "admin"
+msgid "None"
+msgstr "なし"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "ティア"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "参加クラン"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "修復済み廃墟"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "建築済み区画"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "商人資金ボーナス"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "建設中"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "未開放"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "ティア {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "全5ティアが完了しました。"
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "現在の目標はありません。"
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} 達成"
+
+msgctxt "admin"
+msgid "State"
+msgstr "状態"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "衛兵"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "通行人"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "住居"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "商人"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "まだ寄付の記録はありません。"
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "クラン"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "この資源の寄付者はまだいません。"
+
 msgid "Deliver"
 msgstr "引き渡す"
 

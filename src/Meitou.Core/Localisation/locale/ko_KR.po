@@ -17334,6 +17334,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "{1} 님의 관리자 권한을 해제했습니다."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "허브"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "허브"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "허브 진행 상황 불러오는 중…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "현재 목표"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "단계별 목표"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "기부 순위"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "불러오는 중…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "비활성화"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "이 서버에서는 허브 재건이 활성화되어 있지 않습니다."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "월드 불러오는 중…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "허브 재건은 클랜 모드가 필요합니다."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "허브 부지가 모드로 덮어쓰여졌거나 사용할 수 없습니다."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "완료"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "건설 중"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "건설 완료 예정: {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "모금 중"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "F10 단계 제어 활성화"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} 캣"
+
+msgctxt "admin"
+msgid "None"
+msgstr "없음"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "단계"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "기여 클랜"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "복구된 폐허"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "건설된 부지"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "상인 자금 보너스"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "건설 중"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "잠김"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "{1}단계"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "다섯 단계 모두 완료되었습니다."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "활성 목표가 없습니다."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} 달성"
+
+msgctxt "admin"
+msgid "State"
+msgstr "상태"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "경비병"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "행인"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "주택"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "상인"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "아직 기록된 기부가 없습니다."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "클랜"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "아직 이 자원의 기부자가 없습니다."
+
 msgid "Deliver"
 msgstr "인도"
 
