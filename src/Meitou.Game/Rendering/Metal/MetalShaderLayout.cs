@@ -53,7 +53,7 @@ internal static class MetalShaderLayout
     /// buffer's arrays with them so the ids stay in order and within the argument buffer's limits; the runtime's table
     /// mirrors them (<c>MetalBindlessTable</c>). 2D textures get most of the room, as the Vulkan table's shares do.
     /// </summary>
-    internal static readonly uint[] TableCapacity = [2048, 512, 128, 128, 128, 128, 64];
+    internal static readonly uint[] TableCapacity = [8192, 512, 128, 128, 128, 128, 64];
 
     /// <summary>
     /// The argument buffer's members' offsets, in entries (8 bytes each), by kind: the arrays follow one another in

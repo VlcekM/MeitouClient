@@ -137,7 +137,7 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
   device-address-space variant (`CompilerMslSetArgumentBufferDeviceAddressSpace`) samples nothing
   that is put in by hand; the constant one does;
 - the set's arrays are **sized** (the table's capacities): a sized array is a real member
-  (`array<texture2d<float>, 2048>`) with a real offset in the buffer. spirv-cross's *unsized*
+  (`array<texture2d<float>, 8192>`) with a real offset in the buffer. spirv-cross's *unsized*
   arrays are a trap: they come out as one-element members aliased onto each other ("Overlapping
   binding"), which cannot hold distinct texture and sampler handles;
 - **the members' offsets are sequential from 0, one entry (8 bytes) per element**; the `[[id]]`
@@ -169,7 +169,8 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
   spread by 8);
 - a stage drops the arrays it never reads, so the members' offsets differ per program (they are
   packed in declaration order): the runtime parses each stage's MSL struct and keeps one filled
-  argument buffer per (layout, frame slot) (`MetalTableLayout`, `MetalBindlessTable.BufferFor`);
+  argument buffer per unique (layout, frame slot) (`MetalTableLayout` implements value equality so
+  programs with identical table layouts share the same slot buffers; `MetalBindlessTable.BufferFor`);
 - a program whose fragment writes a second colour output (the terrain's GI albedo) needs the second
   attachment: the scene pass carries an `Rgba8ui` target (`MetalContext.Albedo`) and the pipeline
   declares it, or Metal drops the draws.
@@ -177,7 +178,7 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
 The rewrite (`MetalShaders.RewriteBindless` + `SpirvPatch.BindlessFetchImages`), verified by the
 `--table` dump and `spirv-val` on both stages:
 
-- capacities, in `BindlessKind` order: `[2048, 512, 128, 128, 128, 128, 64]`, all seven declared
+- capacities, in `BindlessKind` order: `[8192, 512, 128, 128, 128, 128, 64]`, all seven declared
   (the shadow kinds were added with the shadow step); the argument buffer packs them in declaration
   order, and `MetalTableLayout` reads each stage's offsets from its MSL;
 - the float kinds are the separate arrays + sampler pairs above; the integer kinds have no
