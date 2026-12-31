@@ -399,7 +399,7 @@ or has a faction whose owner is not the host's seat or that has leaders
   row loads as, is not written; [public use](../simulation.md#public-use)), `coalitions` (`{ id, name, leader, members, formedAt }`: active coalitions by faction id strings), and `wars` (`{ id, name, sideALeader, sideBLeader, sideA, sideB, startedAt, casualties }`: active N-to-N wars; older saves without `wars` migrate pairwise `treaty == 2` edges on load). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
   `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags, x?, z? }`: the wild site, its TOWN
   record, the `TownKnowledge` flags and the nest's place, by which a load finds the camp's nest again, the sites being numbered anew: one whose nest is gone is
-  forgotten, one without a place, from an older save, is taken by its number in the layout that still counts the wiped-out nests), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
+  forgotten, one without a place, from an older save, is taken by its number in the layout that still counts the wiped-out nests and gets its nest's place), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
   the buildings the clan built; `items` what its machine holds, each `{ keys, contents? }`: the key bag of the INVENTORY_ITEM_STATE the original's
   writer makes of the player's item, in the "Machine inventory sections", a container item's contents nested), `properties` (`{ building, state }`,
   level buildings it owns, by building key), `rocks`, `mapsRead` (the MAP_ITEM ids the clan read under

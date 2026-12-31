@@ -397,7 +397,8 @@ public sealed partial class PopulationSystem
                 : !renumbered ? camp.Site
                 : camp.Site >= 0 && camp.Site < numbered.Count && numbered[camp.Site].Nest?.Id == camp.TownId
                     ? NestStandingAt(camp.TownId, numbered[camp.Site].Spots[0])
-                    : null);
+                    : null,
+                camp => WildCentreOf(camp.Site) is { } c && _wildSites![camp.Site].Nest?.Id == camp.TownId ? new Vector3(c.X, 0, c.Y) : null);
         }
     }
 
