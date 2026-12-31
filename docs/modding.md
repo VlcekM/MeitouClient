@@ -3008,15 +3008,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both
-  refuse a town that is loaded or loading, or whose zone is active, and return false, changing nothing. `HoldTown(site, held)` keeps the zone load and the off-screen look from
-  choosing a new version for a town the mod drives (not saved: hold it again in `IWorldReady`). A registered system implementing
+  refuse a town that is loaded or loading, or whose zone is active, and return false, changing nothing. `HoldTown(site, held)` keeps the zone load
+  and the off-screen look from choosing a new version for a town the mod drives (not saved: hold it again in `IWorldReady`), and refuses a town
+  another mod holds in its name; `HoldTown(site, context.Id, held)` takes the hold in the mod's own name so only that mod releases it (also not
+  saved; `IsTownHeld(site)` and `TownHoldOwner(site)` report the current hold). A registered system implementing
   `ITownSwitchObserver` (`Meitou.Simulation.Population`) hears of every change as a `TownSwitch` (site, old and new TOWN, null the town's own, the
   unloaded platoons of the old version left homeless, off screen or at load); during that call it may move each with `RehomePlatoon(world, platoon,
   site)`, which puts an unloaded town platoon at another unloaded town at once as a guest (no travel; it keeps its characters, uniques and purse,
-  leaves its shop and home, is not in the host's pools, does not stop the host making its own residents, is left alone by the host's later changes; saved, its members come
-  back round the host's centre), and those still homeless when every observer has heard are despawned (with Towns change far away off, as in the
-  game, they are refused when they would come back instead). `OffscreenSwitches` counts changes made off
-  screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
+  leaves its shop, home and any old-town bed or cage, is not in the host's pools, does not stop the host making its own residents, is left alone by
+  the host's later changes; saved, its members come back round the host's centre), and those still homeless when every observer has heard are
+  despawned (with Towns change far away off, as in the game, they are refused when they would come back instead). `OffscreenSwitches` counts changes
+  made off screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
   residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
   with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with

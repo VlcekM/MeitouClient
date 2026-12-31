@@ -148,7 +148,7 @@ public static class Defection
         if (world.Characters.Phase == TablePhase.Parallel || !IsNpcFaction(world, data, faction)) return false;
         if (world.Squads.Find(squadId) is not { Dead: false } squad) return false;
         if (squad.Faction == faction || world.Players.IsPlayed(squad.Faction)) return false;
-        if (!squad.Members.Any(world.Characters.IsAlive)) return false;
+        if (!HasLivingMember(world.Characters, squad)) return false;
 
         var platoon = squad.PlatoonId >= 0 ? world.Platoons.Find(squad.PlatoonId) : null;
         if (squad.PlatoonId >= 0 && !Movable(platoon)) return false;
@@ -161,6 +161,21 @@ public static class Defection
         foreach (var member in squad.Members) Turn(world, data, member, old, faction);
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="squad"/> has at least one living member in the current tick's state (including one spawned earlier this tick before
+    /// <see cref="CharacterTable.EndTick"/>, such as during <see cref="Population.IPlatoonObserver.PlatoonChanged"/>).
+    /// </summary>
+    static bool HasLivingMember(CharacterTable table, Squad squad)
+    {
+        foreach (var member in squad.Members)
+        {
+            if (table.TryResolveNext(member, out int slot) && table.Cold(slot) is { DiedTick: < 0, Medical: not { Dead: true } })
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

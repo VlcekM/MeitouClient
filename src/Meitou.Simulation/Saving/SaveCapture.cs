@@ -1798,7 +1798,8 @@ public static partial class SaveCapture
             }
 
             var p = sp.PlatoonId >= 0 ? world.Platoons.Find(sp.PlatoonId) : null;
-            if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, p, sp.Anchor);
+            if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, sp, p);
+            else WriteRetaggedBaseTown(platoon.Record, sp.Source.Record);
             WritePatrolOrigin(platoon.Record, sp.PatrolOrigin);
 
             if (!sp.Touched)
@@ -1954,11 +1955,27 @@ public static partial class SaveCapture
     }
 
     /// <summary>
+    /// Copies <c>basetown</c> and <see cref="SavedPlatoon.BaseTownKey"/> from a retagged saved platoon (<c>ApplyTownVersion(..., keepResidents:
+    /// true)</c>) onto <paramref name="record"/> so a save built over a pre-cloned base (<see cref="PrepareBase"/>) writes the new town version.
+    /// </summary>
+    static void WriteRetaggedBaseTown(FcsRecord record, FcsRecord source)
+    {
+        if (!source.Strings.TryGetValue("basetown", out string? town)) return;
+        if (record.Strings.GetValueOrDefault("basetown") == town
+            && record.Bools.GetValueOrDefault(SavedPlatoon.BaseTownKey) == source.Bools.GetValueOrDefault(SavedPlatoon.BaseTownKey))
+            return;
+
+        record.Strings["basetown"] = town;
+        if (source.Bools.GetValueOrDefault(SavedPlatoon.BaseTownKey)) record.Bools[SavedPlatoon.BaseTownKey] = true;
+    }
+
+    /// <summary>
     /// A save's platoon a code mod moved to another town as a guest (<see cref="Platoon.Guest"/>), made since or not: written as one of the host
     /// town's, its <c>basetown</c> the host's TOWN now and its <c>hometown</c> the host's handle, with no home building, and marked
-    /// <see cref="SavedPlatoon.GuestKey"/>; while unloaded, at the host and with its members' anchor (<see cref="WriteGuestAnchor"/>).
+    /// <see cref="SavedPlatoon.GuestKey"/>; while unloaded, at the host and with its members' anchor (<see cref="WriteGuestAnchor"/>). One rehomed
+    /// in this session also drops its old-town shop and bed/cage links on the cloned record.
     /// </summary>
-    static void WriteGuest(SaveGame game, World world, PopulationData data, SavePlatoon platoon, Platoon p, Vector2 anchor)
+    static void WriteGuest(SaveGame game, World world, PopulationData data, SavePlatoon platoon, SavedPlatoon sp, Platoon p)
     {
         if ((uint)p.Origin >= (uint)data.Sites.Count) return;
 
@@ -1972,6 +1989,13 @@ public static partial class SaveCapture
         record.Strings.Remove(SavedPlatoon.ProjectHomeKey);
         Hand.Null.Write(record, "homebuilding");
 
+        if (sp.Rehomed)
+        {
+            ShopSave.Forget(record);
+            if (record.Bools.ContainsKey("imprisoned")) record.Bools["imprisoned"] = false;
+            foreach (var sc in platoon.Characters) HeldSave.Clear(sc.GameState);
+        }
+
         // In the world, its members are written where they stand.
         if (p.State != PlatoonState.Unloaded)
         {
@@ -1980,7 +2004,7 @@ public static partial class SaveCapture
         }
 
         platoon.Position = Ground(world, p.Position);
-        WriteGuestAnchor(record, anchor);
+        WriteGuestAnchor(record, sp.Anchor);
     }
 
     /// <summary>
