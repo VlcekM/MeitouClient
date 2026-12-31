@@ -1852,11 +1852,17 @@ public sealed partial class PopulationSystem
         TallyTownPlatoons(world, actualResidents, roamingPop, roamingSquads, factions);
         TallyLoadedTownSquads(world, humans, actualResidents, roamingPop, roamingSquads, factions);
 
+        // Workers own disjoint town sets. Keep property, stamp and housing changes live, then publish the rows in site order.
+        world.ParallelFor(count, World.ParallelFromJobs, i =>
+        {
+            bool started = i < _townPools.Length && _townPools[i]?.Started == true;
+            CollectBuildingFactions(world, _data.Sites[i], started, humans, ref factions[i]);
+        });
+
         for (int s = 0; s < count; s++)
         {
             var pools = s < _townPools.Length ? _townPools[s] : null;
             bool started = pools?.Started == true;
-            CollectBuildingFactions(world, _data.Sites[s], started, humans, ref factions[s]);
             occupiersBySite.TryGetValue(s, out var occupiers);
 
             bool hasFactions = factions[s] is { Count: > 0 };
@@ -1938,12 +1944,13 @@ public sealed partial class PopulationSystem
     /// </summary>
     void CollectBuildingFactions(World world, TownSite site, bool started, bool humans, ref HashSet<int>? set)
     {
-        if (site.Buildings.Count == 0) return;
+        if ((!humans && !started) || site.Buildings.Count == 0) return;
 
         int townFaction = _data.FactionOfSite(site.Index);
         foreach (var b in site.Buildings)
         {
-            if (humans && world.Fixtures.PropertyOwner(b.Key) is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
+            string key = b.Key;
+            if (humans && world.Fixtures.PropertyOwner(key) is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
             {
                 (set ??= []).Add(owner);
                 continue;
@@ -1951,7 +1958,7 @@ public sealed partial class PopulationSystem
 
             if (!started) continue;
 
-            string templateId = world.Fixtures.ResidentsTemplate(b);
+            string templateId = world.Fixtures.ResidentsTemplate(b, key);
             if (templateId.Length == 0) continue;
 
             int faction = TemplateFactionOf(templateId, townFaction);
@@ -1964,12 +1971,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     int TemplateFactionOf(string templateId, int fallback)
     {
-        if (_data.Db.Find(templateId) is not { } record) return fallback;
+        if (_data.Db.Find(templateId)?.FirstTarget("faction") is not { } target) return fallback;
 
-        var links = record.GetReferences("faction");
-        if (links.Count == 0) return fallback;
-
-        int faction = _data.FactionIndex(links[0].TargetStringId);
+        int faction = _data.FactionIndex(target);
         return faction >= 0 ? faction : fallback;
     }
 

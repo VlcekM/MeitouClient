@@ -595,10 +595,15 @@ public sealed partial class FixtureRegistry
     /// and <c>squad template</c>: the last squad's that took it as home (<see cref="StampResidents"/>), else a town override's housing, else a
     /// loaded save's, else the boot's housing (<see cref="TownBuilding.ResidentsTemplate"/>).
     /// </summary>
-    public string ResidentsTemplate(TownBuilding b) =>
-        _residentStamps.TryGetValue(b.Key, out string? stamped) ? stamped
+    public string ResidentsTemplate(TownBuilding b) => ResidentsTemplate(b, b.Key);
+
+    /// <summary>
+    /// Uses the same resolved runtime key as the owner lookup when collecting map demographics.
+    /// </summary>
+    internal string ResidentsTemplate(TownBuilding b, string key) =>
+        _residentStamps.TryGetValue(key, out string? stamped) ? stamped
         : b.Naming is { } naming ? naming.SquadTemplate
-        : Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) ?? b.ResidentsTemplate;
+        : Saved?.GetValueOrDefault(key)?.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) ?? b.ResidentsTemplate;
 
     /// <summary>
     /// The squad template <paramref name="b"/>, of town <paramref name="site"/>, was housed for, whose goods it holds ("" none): the one it
