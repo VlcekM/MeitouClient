@@ -365,8 +365,10 @@ sealed class SceneTransitions(GameHost host)
         if (!sceneReady)
         {
             // Once the content was ready, a few things coming into range (the title's drifting camera, a part resolved the next frame) pause the run:
-            // restarting it held the cover up to a second more each time. A long frame restarts it, as when ready.
-            if (!_warmContentReady || seconds >= SmoothFrame) SmoothSeconds = ReadySeconds = 0;
+            // restarting it held the cover up to a second more each time. A long frame restarts the smooth run, as when ready, but never the pacing
+            // limit: where every frame is long, a texture sharpened now and then would keep the cover up for minutes.
+            if (!_warmContentReady || seconds >= SmoothFrame) SmoothSeconds = 0;
+            if (!_warmContentReady) ReadySeconds = 0;
             ReportWarmProgress(seconds, populationReady, charactersReady, sceneReady: false);
             if (_warmSeconds >= _nextWarmReport) ReportPreparing(populationReady, charactersReady);
             return;
