@@ -413,6 +413,11 @@ public static class Orders
         cold is not null && (cold.Orders & (CharacterOrders.Hold | CharacterOrders.Sneak)) == CharacterOrders.Hold;
 
     /// <summary>
+    /// The Block toggle (standing order 11) of a character on its feet, posture 0 (<c>isDefensiveMode</c> <c>FUN_1402b2b50</c>, <b>Verified</b>).
+    /// </summary>
+    public static bool Defending(CharacterCold cold) => Has(cold, CharacterOrders.Block) && Bodies.CharacterFacts.PostureZero(cold);
+
+    /// <summary>
     /// Applies the order commands (the player system's inputs).
     /// </summary>
     internal static void Apply(World world, SimCommand command)
