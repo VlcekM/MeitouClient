@@ -3018,7 +3018,11 @@ Loading an older Meitou save with locked boot shackles in a disabled slot restor
   squad's home and of its faction's nearest town or nest are all taken (`KidnapSystem.NowhereToTake`; 1 while no cage is known there, as in a nest not
   loaded, and for a raid's assault, whose phase ends by its carriers). The original holds back only a cannibal patrol so (CAGES_ARE_ALL_FULL); by the rules as read, a wandering squad lifts anyway:
   `CannibalRetreatFromRaid` brings it home and ends there, no goal cages the victim, the leader wanders off and the retreat starts again, so the squad
-  walks in and out of its full nest with the victim on a shoulder.
+  walks in and out of its full nest with the victim on a shoulder. Under the same option, outside a raid's assault it is also 0 when the member weighs
+  no goal that takes a carried body on (112, 281, 224, 274) in the running lists or in the member's role list of another package on the blackboard
+  (`TownGoals.NowhereToTakeOnBlackboard`): a mod board with 254 on a patrol, plain or timed override package and 112 on a `CannibalRetreat` or
+  `CannibalsAtHome` package still lifts, so the lift can activate the package that cages the body (`TownGoals.NowhereToTake` keeps its running-list
+  test for 204/223/273 and 68, as #3443).
 - **Victim** (132's finder, the serial look every 15 ticks on the slot's turn; `IsVictim`): the nearest within sight (`RangeOf`, the rescue range) that is alive, down, of a carriable
   race that is not a robot (`is robot`: a skeleton is never kidnapped, #1366), not carried, not held in anything but a bed (a cage, a seat), not an animal, nobody's pick-up, and not of the kidnapper's faction or an ally. Player characters included; so is anyone lying in a
   bed, awake or not (the finder's bed branch, **Verified**): the lift is then a kidnap that rolls on arrival (`CarrySystem.Kidnap`: a hit knocks the sleeper out, a miss wakes it
