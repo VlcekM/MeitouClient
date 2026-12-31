@@ -390,6 +390,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         cold.SwimSpeed = Speed.Swim(race, stats, medical, encumbrance);
         float dry = DryTopSpeed(world, i, cold, race, stats, medical, encumbrance);
         cold.WaterTime = WaterTime(dry, cold, race, medical);
+        cold.DrySpeed = dry;
         float now = TopSpeedIn(cold.WaterState, dry, cold, race, medical);
         cold.TopSpeedNow = now;
 

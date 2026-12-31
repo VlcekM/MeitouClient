@@ -16280,11 +16280,29 @@ msgstr "I gruppi aspettano i più lenti"
 msgid "In Group speed, faster characters slow down if someone falls behind, such as a slow-starting Garru. Requires Groups keep to one route."
 msgstr "Alla velocità di gruppo, i personaggi davanti rallentano finché qualcuno resta indietro. Nel gioco chi parte piano, come un garru, viene lasciato indietro. Funziona solo se \"I gruppi seguono un solo percorso\" è attivo."
 
-msgid "Everyone starts and turns alike"
-msgstr "Tutti partono e girano allo stesso modo"
+msgid "Start and turn alike"
+msgstr "Partire e girare allo stesso modo"
 
-msgid "Everyone, including large animals and other factions, accelerates and turns as briskly as humans instead of starting slowly and swinging wide around corners."
-msgstr "Tutti, compresi gli animali e le altre fazioni, accelerano e girano rapidi come un umano. Nel gioco gli animali grandi ci mettono molto di più a partire e prendono le curve larghe."
+msgid "All your characters, animals included, speed up and turn as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Tutti i tuoi personaggi, animali compresi, accelerano e girano veloci come un umano. Nel gioco gli animali grandi impiegano molto di più a partire e prendono le curve larghe."
+
+msgid "Walk as near as possible"
+msgstr "Avvicinarsi il più possibile"
+
+msgid "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. In the game the order is dropped."
+msgstr "Quando mandi qualcuno in un luogo irraggiungibile, cammina fino al punto più vicino che può raggiungere. Nel gioco l'ordine viene annullato."
+
+msgid "Better long routes"
+msgstr "Percorsi lunghi migliori"
+
+msgid "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, and a search that runs out of steps is tried again. In the game a long trip can turn back from a dead end more than once."
+msgstr "I percorsi lunghi sono pianificati con più precisione, per tutti: trovano i passaggi stretti e portano in meno vicoli ciechi, e una ricerca che esaurisce i passi viene ritentata. Nel gioco un lungo viaggio può tornare indietro da un vicolo cieco più di una volta."
+
+msgid "Smarter group routes"
+msgstr "Percorsi di gruppo più furbi"
+
+msgid "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. Without it a group can walk farther, or turn back sooner than it has to."
+msgstr "Un gruppo prende le scorciatoie che incontra, cerca un giro dal punto che lo blocca e scende dalle sporgenze da cui non parte alcun percorso. Senza, un gruppo può camminare di più o tornare indietro prima del necessario."
 
 msgid "Check the way ahead"
 msgstr "Controlla la strada davanti"

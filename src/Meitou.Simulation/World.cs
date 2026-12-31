@@ -1091,7 +1091,17 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// How the player's characters travel together (Fixes settings; docs/game/group-travel.md).
     /// </summary>
-    public Movement.GroupTravel.GroupTravelRules GroupTravel { get; set; } = new();
+    public Movement.GroupTravel.GroupTravelRules GroupTravel
+    {
+        get => _groupTravel;
+        set
+        {
+            _groupTravel = value;
+            value.ApplyTo(this);
+        }
+    }
+
+    Movement.GroupTravel.GroupTravelRules _groupTravel = new();
 
     /// <summary>
     /// The dead ends the player's groups have found (<see cref="Movement.GroupTravel.GroupTravelRules.RemembersDeadEnds"/>), kept in the save.

@@ -16272,11 +16272,29 @@ msgstr "그룹이 느린 일행을 기다림"
 msgid "In Group speed, faster characters slow down if someone falls behind, such as a slow-starting Garru. Requires Groups keep to one route."
 msgstr "그룹 속도에서는 누군가 뒤처지는 동안 앞의 캐릭터가 속도를 늦춥니다. 게임에서는 가루처럼 출발이 느린 일행은 뒤에 남겨집니다. \"그룹이 한 경로로 이동\"이 켜져 있을 때만 작동합니다."
 
-msgid "Everyone starts and turns alike"
-msgstr "모두 똑같이 가속하고 회전"
+msgid "Start and turn alike"
+msgstr "똑같이 출발하고 회전하기"
 
-msgid "Everyone, including large animals and other factions, accelerates and turns as briskly as humans instead of starting slowly and swinging wide around corners."
-msgstr "동물과 다른 세력을 포함해 모두가 인간만큼 빠르게 가속하고 방향을 바꿉니다. 게임에서는 큰 동물이 속도를 내는 데 훨씬 오래 걸리고 모퉁이를 크게 돕니다."
+msgid "All your characters, animals included, speed up and turn as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "동물을 포함한 모든 내 캐릭터가 인간만큼 빠르게 가속하고 방향을 바꿉니다. 원래 게임에서는 큰 동물이 움직이기 시작하는 데 훨씬 오래 걸리고 모퉁이를 크게 돕니다."
+
+msgid "Walk as near as possible"
+msgstr "최대한 가까이 이동"
+
+msgid "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. In the game the order is dropped."
+msgstr "갈 수 없는 곳으로 이동 명령을 내리면 갈 수 있는 가장 가까운 지점까지 걸어갑니다. 원래 게임에서는 명령이 취소됩니다."
+
+msgid "Better long routes"
+msgstr "더 나은 긴 경로"
+
+msgid "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, and a search that runs out of steps is tried again. In the game a long trip can turn back from a dead end more than once."
+msgstr "모두의 긴 경로를 더 세밀하게 계획하므로 좁은 틈을 찾고 막다른 길로 덜 들어가며, 단계가 다 떨어진 탐색은 다시 시도합니다. 원래 게임에서는 긴 이동 중 막다른 길에서 여러 번 되돌아갈 수 있습니다."
+
+msgid "Smarter group routes"
+msgstr "더 똑똑한 그룹 경로"
+
+msgid "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. Without it a group can walk farther, or turn back sooner than it has to."
+msgstr "그룹이 지나가다 만나는 지름길을 이용하고, 막힌 지점에서부터 우회로를 찾으며, 내려가는 길이 없는 턱에서도 내려옵니다. 끄면 그룹이 더 멀리 걷거나 필요 이상으로 일찍 되돌아갈 수 있습니다."
 
 msgid "Check the way ahead"
 msgstr "앞길 확인"

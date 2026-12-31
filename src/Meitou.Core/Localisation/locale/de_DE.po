@@ -16281,11 +16281,29 @@ msgstr "Gruppen warten auf langsame Mitglieder"
 msgid "In Group speed, faster characters slow down if someone falls behind, such as a slow-starting Garru. Requires Groups keep to one route."
 msgstr "Im Gruppentempo werden vorausgehende Charaktere langsamer, solange jemand zurückfällt. Im Spiel wird zurückgelassen, wer langsam anläuft, etwa ein Garru. Wirkt nur, wenn \"Gruppen bleiben auf einer Route\" an ist."
 
-msgid "Everyone starts and turns alike"
-msgstr "Alle laufen und wenden gleich"
+msgid "Start and turn alike"
+msgstr "Gleich anlaufen und wenden"
 
-msgid "Everyone, including large animals and other factions, accelerates and turns as briskly as humans instead of starting slowly and swinging wide around corners."
-msgstr "Alle beschleunigen und wenden so schnell wie ein Mensch, auch Tiere und andere Fraktionen. Im Spiel brauchen große Tiere viel länger, um in Gang zu kommen, und nehmen Kurven weit."
+msgid "All your characters, animals included, speed up and turn as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgstr "Alle deine Charaktere, auch Tiere, beschleunigen und wenden so schnell wie ein Mensch. Im Spiel brauchen große Tiere viel länger, um in Gang zu kommen, und nehmen Kurven weit."
+
+msgid "Walk as near as possible"
+msgstr "So nah wie möglich herangehen"
+
+msgid "When you order someone to a place that can't be reached, they walk to the nearest spot they can get to. In the game the order is dropped."
+msgstr "Schickst du jemanden an einen unerreichbaren Ort, geht er zur nächsten Stelle, die er erreichen kann. Im Spiel wird der Befehl fallen gelassen."
+
+msgid "Better long routes"
+msgstr "Bessere lange Routen"
+
+msgid "Long routes are planned more finely, for everyone, so they find narrow gaps and lead into fewer dead ends, and a search that runs out of steps is tried again. In the game a long trip can turn back from a dead end more than once."
+msgstr "Lange Routen werden für alle feiner geplant, sodass sie schmale Lücken finden und seltener in Sackgassen führen, und eine Suche, der die Schritte ausgehen, wird wiederholt. Im Spiel kann eine lange Reise mehr als einmal aus einer Sackgasse umkehren."
+
+msgid "Smarter group routes"
+msgstr "Klügere Gruppenrouten"
+
+msgid "A group takes shorter ways it comes past, looks for a way round from the spot that blocks it, and gets off ledges no path leads down from. Without it a group can walk farther, or turn back sooner than it has to."
+msgstr "Eine Gruppe nimmt kürzere Wege, an denen sie vorbeikommt, sucht einen Weg außen herum ab der Stelle, die sie blockiert, und kommt von Vorsprüngen herunter, von denen kein Weg führt. Ohne dies kann eine Gruppe weiter laufen oder früher als nötig umkehren."
 
 msgid "Check the way ahead"
 msgstr "Weg voraus prüfen"

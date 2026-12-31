@@ -41,6 +41,17 @@ sealed class FollowPlan : RoutePlan
     public PathResult? Otherwise { get; init; }
 
     /// <summary>
+    /// The member was stopped on the rough part of the way more than once: the guess there is wrong, and joining it again would hand out the same
+    /// one for ever. The whole way is planned anew from where it stands.
+    /// </summary>
+    public bool GuessFailed { get; init; }
+
+    /// <summary>
+    /// Above 0: still held up past the ordinary tries, for the how manyth time. Off the navmesh, no path can lead it out then (<see cref="ClimbDown"/>).
+    /// </summary>
+    public int Climb { get; init; }
+
+    /// <summary>
     /// Set by the path thread before its answer: the answer is a way of its own, not along the shared route.
     /// </summary>
     public volatile bool Own;
@@ -51,9 +62,12 @@ sealed class FollowPlan : RoutePlan
         // The group's costs, not the member's own: a better or worse swimmer keeps to the same side of a river as the rest.
         var agent = NavAdapter.AgentFor(r.Radius, Needs.Water, 0);
         var query = new NavQuery(Nav.World, Nav.Doors);
+        bool smart = Needs.Rules.SmarterRoutes;
+        if (smart && Climb > 0 && ClimbDown(query, agent, r) is { } down) return down;
+
         PathResult? best = null;
         float shortest = float.MaxValue;
-        foreach (var (leg, on, distance) in Way.NearestLegs(r.From, 4))
+        foreach (var (leg, on, distance) in GuessFailed ? [] : Way.NearestLegs(r.From, 4))
         {
             // One that already joins it nearby is not improved on by a leg far off.
             if (best is not null && distance > 600) break;
@@ -63,8 +77,16 @@ sealed class FollowPlan : RoutePlan
             if (length < shortest) (best, shortest) = (path, length);
         }
 
+        // The shared route may go through water that this member's own search would walk far round.
+        if (best is null && Needs.MaySwim)
+        {
+            var swimmer = NavAdapter.AgentFor(r.Radius, RouteNeeds.FreeWater, 0);
+            foreach (var (leg, on, distance) in GuessFailed ? [] : Way.NearestLegs(r.From, 1))
+                if (Join(query, swimmer, r, Math.Min(leg + Skip, Way.Points.Length - 1), on, distance) is { } path && !GivenUp(path, r)) best = path;
+        }
+
         if (best is not null) return best;
-        if (FarJoin(query, agent, r) is { } far && !GivenUp(far, r)) return far;
+        if (!GuessFailed && FarJoin(query, agent, r) is { } far && !GivenUp(far, r)) return far;
         if (Otherwise is not null)
         {
             Own = true;
@@ -78,7 +100,73 @@ sealed class FollowPlan : RoutePlan
             return route;
         }
 
-        return ByItself(r);
+        // A squad ordered off while on a rock or a cliff's top: whoever finds no way from there goes after the ones who do.
+        return (smart ? ClimbDown(query, agent, r) ?? StepOff(query, agent, r) : null) ?? (GoesOn ? PathResult.GoOn : ByItself(r));
+    }
+
+    /// <summary>
+    /// The largest piece of ground, in polygons, that counts as a spot somebody only stepped onto by chance.
+    /// </summary>
+    const int SpotPolygons = 200;
+
+    /// <summary>
+    /// For a member on a small spot that the navmesh cuts off from the ground around it, at the foot of a cliff say: straight over to the nearest
+    /// place of the route close by, then along it. It walked onto the spot, so it mostly walks off it too. Null: the ground it is on goes on.
+    /// </summary>
+    PathResult? StepOff(NavQuery query, NavAgent agent, PathRequest r)
+    {
+        if (Nav.Exact(query, r.From, r.To, agent).Found || !NavQuery.LastSearchExhaustive) return null;
+
+        var spot = NavQuery.LastSearchReachedRanges();
+        return spot.Sum(s => s.Length) <= SpotPolygons ? Over(query, agent, r, SpotReach, spot) : null;
+    }
+
+    /// <summary>
+    /// How far (units) over the ground a member goes from such a spot to the route.
+    /// </summary>
+    const float SpotReach = 200;
+
+    /// <summary>
+    /// For a member off the navmesh (on ground too steep for it), which no path leads off: straight over the ground to a place on the route close by,
+    /// each time another one, then along the route. Null: it is on the mesh, or the route is not near.
+    /// </summary>
+    PathResult? ClimbDown(NavQuery query, NavAgent agent, PathRequest r)
+    {
+        return NavmeshWalkability.IsOnMesh(query.World, r.From) ? null : Over(query, agent, r, 600, []);
+    }
+
+    /// <summary>
+    /// Straight over the ground to a place on the route within <paramref name="reach"/> that does not lie on <paramref name="spot"/>, then along it.
+    /// </summary>
+    PathResult? Over(NavQuery query, NavAgent agent, PathRequest r, float reach, NavKeyRange[] spot)
+    {
+        const float apart = 40;
+        var from = new Vector2(r.From.X, r.From.Z);
+        var places = new List<(float Distance, int Leg, Vector3 At)>();
+        int end = Math.Min(Way.Exact, Way.Points.Length);
+        for (int i = 1; i < end; i++)
+        {
+            var (a, b) = (Way.Points[i - 1], Way.Points[i]);
+            if (SharedWay.SegmentDistance(from, new(a.X, a.Z), new(b.X, b.Z), out _) > reach) continue;
+
+            float leg = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
+            for (float d = MathF.Min(apart, leg); ; d = MathF.Min(d + apart, leg))
+            {
+                var at = Vector3.Lerp(a, b, leg > 0 ? d / leg : 1);
+                at.Y = Nav.TerrainHeight(at.X, at.Z);
+                float distance = Vector2.Distance(from, new(at.X, at.Z));
+                if (distance > 1 && distance <= reach && NavmeshWalkability.IsOnMesh(query.World, at) && !OnSpot(at)) places.Add((distance, i, at));
+                if (d >= leg) break;
+            }
+        }
+
+        if (places.Count == 0) return null;
+
+        places.Sort((x, y) => x.Distance.CompareTo(y.Distance));
+        var (_, to, place) = places[Climb % places.Count];
+        return Along(query, agent, r, [r.From, place, to == Way.Points.Length - 1 ? r.To : Way.Points[to]], to);
+
+        bool OnSpot(Vector3 at) => spot.Length > 0 && query.World.TryFindPolygon(at, NavQuery.StartSnap, out var face, out _) && NavKeyRange.Contains(spot, face.Key);
     }
 
     /// <summary>

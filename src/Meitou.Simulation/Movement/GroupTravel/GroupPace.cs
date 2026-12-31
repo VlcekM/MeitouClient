@@ -75,7 +75,7 @@ sealed class GroupPace
             members += group.Line.Count;
             int last = group.Line[0].Slot;
             float left = group.Way is { } shared
-                ? SharedWay.Length(shared.Points) - group.Line[0].Along + Vector3.Distance(shared.Points[^1] with { Y = 0 }, group.Goal)
+                ? shared.Whole - group.Line[0].Along + Vector3.Distance(shared.Points[^1] with { Y = 0 }, group.Goal)
                 : Vector3.Distance(world.Characters.Next[last].Position with { Y = 0 }, group.Goal);
             _squadGroups.Add((left, group));
         }

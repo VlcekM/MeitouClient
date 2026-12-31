@@ -150,7 +150,7 @@ public class GroupTravelTests
 
         (float Walked, byte[]? Saved) Walk(byte[]? known)
         {
-            using var rig = new GroupTravelRig(pocket, new() { ChecksAhead = false }, Pack(800, 7000, 4));
+            using var rig = new GroupTravelRig(pocket, new() { ChecksAhead = false, PlansFinely = false }, Pack(800, 7000, 4));
             Assert.True(rig.World.DeadEnds.Load(known));
             rig.Order(goal);
             Assert.True(rig.RunTo(goal, 6000));

@@ -56,7 +56,14 @@ static class RouteAnswers
             return;
         }
 
-        if (!taken) return;
+        if (!taken)
+        {
+            bool failed = plan is FollowPlan && cold.PathRequest == m.Request;
+            if (failed) RouteRequests.NoWay(world, group, m, world.Characters.Next[slot].Position);
+            return;
+        }
+
+        m.NoWays = 0;
 
         if (plan.Leads)
         {
@@ -92,6 +99,7 @@ static class RouteAnswers
             if (GroupRoutes.AtDoor(world.Characters.Cold(s)!)) continue;
             if (!shares || group.Way is null || m.Version == group.Version || m == group.Leader) continue;
             if (m.Astray && m.FailedAt.Route == group.Route) continue;
+            if (RouteRequests.WaitsForWay(world, group, m)) continue;
 
             ref var n = ref world.Characters.Next[s];
             if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0 || n.Task != (byte)CharacterTask.GoTo) continue;
@@ -110,7 +118,8 @@ static class RouteAnswers
     {
         Vector3[] head = [cold.PathStart, .. cold.Path];
         int exact = cold.PathExact == int.MaxValue ? int.MaxValue : cold.PathExact + 1;
-        bool goesOn = group.Extends && !fresh && group.Way is { } was && Keeps(head.AsSpan(0, Math.Min(exact, head.Length)), was.Points, SameWay);
+        int leg = 1;
+        bool goesOn = group.Extends && !fresh && group.Way is { } was && Keeps(head.AsSpan(0, Math.Min(exact, head.Length)), was.Points, SameWay, ref leg);
         if (!goesOn)
         {
             group.NewRoute = true;
@@ -128,15 +137,20 @@ static class RouteAnswers
     }
 
     /// <summary>
-    /// Whether every point lies within <paramref name="most"/> units of the path.
+    /// Whether every point lies within <paramref name="most"/> units of the path. <paramref name="leg"/>: where to look first, the leg the last
+    /// point was near, since both go the same way.
     /// </summary>
-    internal static bool Keeps(ReadOnlySpan<Vector3> points, Vector3[] path, float most)
+    internal static bool Keeps(ReadOnlySpan<Vector3> points, Vector3[] path, float most, ref int leg)
     {
         foreach (var p in points)
         {
             bool near = false;
-            for (int i = 1; i < path.Length && !near; i++)
+            for (int k = 0, i = Math.Min(leg, path.Length - 1); k < path.Length - 1 && !near; k++, i = i == path.Length - 1 ? 1 : i + 1)
+            {
+                leg = i;
                 near = SharedWay.SegmentDistance(new(p.X, p.Z), new(path[i - 1].X, path[i - 1].Z), new(path[i].X, path[i].Z), out _) <= most;
+            }
+
             if (!near) return false;
         }
 

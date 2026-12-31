@@ -23,6 +23,14 @@ public sealed record PathResult(IReadOnlyList<Vector3> Points)
     /// </summary>
     public bool Unreachable { get; init; }
     /// <summary>
+    /// No path, and the walker goes on along the one it has.
+    /// </summary>
+    internal static readonly PathResult GoOn = new([]);
+    /// <summary>
+    /// Whether the search was cut short by its limit and may go on where it stopped: asked again, it uses what it learned so far.
+    /// </summary>
+    internal bool GoesOn { get; init; }
+    /// <summary>
     /// Whether a path was found.
     /// </summary>
     public bool Found => Points.Count > 0;

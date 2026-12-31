@@ -148,6 +148,7 @@ public sealed class CoarseRoute
         Func<IReadOnlyList<Vector2[]>>? obstacles = null)
     {
         _terrain = terrainHeight;
+        _fine = new FineRoute(terrainHeight, (min, max) => Ground?.Invoke(min, max));
         this._slopeTerrain = slopeTerrain;
         this._obstacles = obstacles;
         _grid = new Lazy<GridState>(Build, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -164,12 +165,18 @@ public sealed class CoarseRoute
     GridState CurrentGrid => _changedGrid ?? _grid.Value;
 
     /// <summary>
+    /// Has the finely planned part work out all of its ground anew: what it was read from was not the full terrain.
+    /// </summary>
+    internal void ForgetGround() => _fine.TerrainChanged(new(-WorldLayout.HalfWorldSize), new(WorldLayout.HalfWorldSize));
+
+    /// <summary>
     /// The ground between world X/Z <paramref name="min"/> and <paramref name="max"/> changed (a terrain patch, docs/game/terrain-patches.md): the
     /// barred steps and water bits of the cells there are worked out again from <paramref name="height"/>, which holds the new ground, and the next
     /// search sees them. Nothing before the grid is built, which is built from the ground as it is then.
     /// </summary>
     public void TerrainChanged(Vector2 min, Vector2 max, Func<float, float, float> height)
     {
+        _fine.TerrainChanged(min, max);
         if (!_grid.IsValueCreated) return;
 
         // A step reaches one cell out, so the cells next to the change step into it.
@@ -496,6 +503,73 @@ public sealed class CoarseRoute
     /// additional direction bits in <paramref name="extraBarred"/> barred per cell (null: the grid as it is).
     /// </summary>
     internal List<Vector3> Find(int start, int goal, Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut,
+        IReadOnlyDictionary<int, byte>? extraBarred)
+    {
+        if (Fine) return FindFine(start, goal, from, to, water, shut, extraBarred);
+
+        return FindCoarse(start, goal, from, to, water, shut, extraBarred);
+    }
+
+    /// <summary>
+    /// Whether routes are planned over the terrain between the grid's points as well (<see cref="FineRoute"/>).
+    /// </summary>
+    public bool Fine { get; set; }
+
+    /// <summary>
+    /// Reads the full terrain between two corners (world X/Z), for the routes planned finely; null: the terrain height the grid was made with.
+    /// </summary>
+    internal Func<Vector2, Vector2, Func<float, float, float>>? Ground { get; init; }
+
+    /// <summary>
+    /// How many places on the coarse route are tried as the end of the finely planned part: each try that fails may look at a lot of ground.
+    /// </summary>
+    const int MostTries = 3;
+
+    /// <summary>
+    /// The terrain between the grid's points.
+    /// </summary>
+    readonly FineRoute _fine;
+
+    /// <summary>
+    /// Whether the zones between two places are known to have no water, nor ground near its height.
+    /// </summary>
+    public bool IsDry(Vector3 a, Vector3 b) => _fine.IsDry(a, b);
+
+    /// <summary>
+    /// The way over the finer grid, for a long trip up to a place on the coarse route; the coarse route where the finer grid has none.
+    /// </summary>
+    List<Vector3> FindFine(int start, int goal, Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut,
+        IReadOnlyDictionary<int, byte>? extraBarred)
+    {
+        _ = CurrentGrid;
+        var hindrances = new FineRoute.Hindrances(Combined(_crossings, _playerCrossings), extraBarred, shut);
+        if (Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= FineRoute.Reach * 1.25f)
+            return _fine.Find(from, to, water, hindrances) ?? FindCoarse(start, goal, from, to, water, shut, extraBarred);
+
+        var coarse = FindCoarse(start, goal, from, to, water, shut, extraBarred);
+        float along = 0;
+        int tries = 0;
+        for (int i = 1; i < coarse.Count; i++)
+        {
+            float leg = Vector2.Distance(new(coarse[i - 1].X, coarse[i - 1].Z), new(coarse[i].X, coarse[i].Z));
+            for (float d = MathF.Max(0, FineRoute.Reach - along); d < leg; d += Cell * 4)
+            {
+                var p = Vector3.Lerp(coarse[i - 1], coarse[i], d / leg);
+                p.Y = MathF.Max(_terrain(p.X, p.Z), WorldWater.Height);
+                if (_fine.Find(from, p, water, hindrances) is { } head) return [.. head, .. coarse.Skip(i)];
+                if (++tries == MostTries || along + d > FineRoute.Reach * 1.25f) return coarse;
+            }
+
+            along += leg;
+        }
+
+        return coarse;
+    }
+
+    /// <summary>
+    /// The way over the coarse grid alone.
+    /// </summary>
+    List<Vector3> FindCoarse(int start, int goal, Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut,
         IReadOnlyDictionary<int, byte>? extraBarred)
     {
         var grid = CurrentGrid;

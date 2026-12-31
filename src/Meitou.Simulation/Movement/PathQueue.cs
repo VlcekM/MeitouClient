@@ -83,6 +83,22 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     }
 
     /// <summary>
+    /// Drops everything; how much there was.
+    /// </summary>
+    public int Clear()
+    {
+        int dropped = 0;
+        foreach (var bucket in _buckets)
+            foreach (var queue in (ReadOnlySpan<Queue<PathRequest>>)[.. bucket.Ready, .. bucket.Held])
+            {
+                dropped += queue.Count;
+                queue.Clear();
+            }
+
+        return dropped;
+    }
+
+    /// <summary>
     /// Whether any bucket currently has a ready request in either lane.
     /// </summary>
     public bool HasReady
