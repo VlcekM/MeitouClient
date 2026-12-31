@@ -66,17 +66,20 @@ static class SightRay
 
     /// <summary>
     /// Whether the looker's squad is in no town while the target's is in one (their blackboards' current towns <c>+0x138</c>,
-    /// <see cref="Ai.Blackboard.InTown"/>): can-see then ends without the ray, whoever the target is (<c>FUN_140857b10</c>, <b>Verified</b> by
-    /// disassembly), so a patrol or raid outside sees the people of a town over the ground between them. A squad with no blackboard counts as in none.
+    /// <see cref="Ai.Blackboard.InTown"/>, or <see cref="Factions.Squad.StayTown"/> for player squads without a blackboard): can-see then ends
+    /// without the ray, whoever the target is (<c>FUN_140857b10</c>, <b>Verified</b> by disassembly), so a patrol or raid outside sees the people of
+    /// a town over the ground between them.
     /// </summary>
     static bool LooksIntoTown(World world, CharacterCold looker, CharacterCold target) =>
         TownOf(world, target) && !TownOf(world, looker);
 
     /// <summary>
-    /// Whether the squad of <paramref name="cold"/> has a current town.
+    /// Whether the squad of <paramref name="cold"/> has a current town (<see cref="Ai.Blackboard.InTown"/>, or <see cref="Factions.Squad.StayTown"/>
+    /// for player squads without a blackboard).
     /// </summary>
     static bool TownOf(World world, CharacterCold cold) =>
-        cold.SquadId >= 0 && world.Squads.Find(cold.SquadId)?.Ai is { InTown.IsNone: false };
+        cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { } squad
+            && !(squad.Ai is { } board ? board.InTown : squad.StayTown).IsNone;
 
     /// <summary>
     /// <see cref="SightMap.Sees"/> followed by the ray where <see cref="Applies"/> asks for it: 0 when the ray is blocked.

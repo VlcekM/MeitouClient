@@ -511,18 +511,13 @@ public static class CombatSteering
 
         var (enemyDist, allyDist, stop, start) = Draws(world.Seed, Rng.Key(world.Characters.IdOf(i)), cold);
         var vel = Repulsions(world, combat, i, cold, s, me, rs, radius, line, (enemyDist, allyDist));
-        if (s.NoSeek)
-        {
-            vel *= NoSeekPush;
-        }
+        if (s.NoSeek) vel *= NoSeekPush;
         else
         {
             float seek = Seek(s, d, rs, mult, leading);
             vel += leading ? line * seek + PassPush(prev[t], me, rs, d, seek, mult) : line * seek;
+            if (Orders.Has(cold, CharacterOrders.Block) || Orders.Holding(cold) && d > HoldWalkIn) vel *= 0.5f;
         }
-
-        // Block or Hold beyond 40 halves steering velocity (0x1406603ef / 0x1402af8f8, Verified).
-        if (Orders.Has(cold, CharacterOrders.Block) || Orders.Holding(cold) && d > HoldWalkIn) vel *= 0.5f;
 
         // The dead zone: under STOP while moving, under START while standing, it stands.
         if (!s.PowerThrough && vel.Length() < (moving ? stop : start)) vel = Vector2.Zero;

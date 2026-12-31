@@ -27,7 +27,7 @@ The assignment and sharing drop-downs have their own search field; long drop-dow
 **Observed** at 1600 × 900: Space lists both contexts, and direct rebinding preserves other bindings and persists.
 Metal runtime untested.
 
-Search (`SettingsSearch`, the header box; a click or Ctrl+F focuses it): every row of every page but Mods whose name or hint holds each
+Search (`SettingsSearch`, the header box; a click or Ctrl+F focuses it): every row of every page (including Mods) whose name or hint holds each
 typed word (as written or translated) is listed under its page's name (Graphics > tab), with its live control and a mode's custom value. The
 results are two groups that fold, Meitou and Mods, each header with the number of rows found; a page's and a mod's rows fold too, and
 Collapse all / Expand all act on both levels. All start open and keep their state until the game closes. A row its effect hides is not found. The box (`TextField`) selects with Shift and the arrows / Home /

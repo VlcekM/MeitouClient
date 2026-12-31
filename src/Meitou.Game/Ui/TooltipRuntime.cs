@@ -206,7 +206,7 @@ sealed class TooltipRuntime(PlayerInterface player)
             ItemComparison.AddDeltas(lines, wornLines, prices);
         }
 
-        var hovered = PrepareTooltip(lines, kind, panel, avoidRects: avoidRects, icon: icon);
+        var hovered = PrepareTooltip(lines, kind, panel, avoidRects: null, icon: icon);
         if (hovered is null) return;
 
         wornLines.Insert(0, ItemComparison.EquippedHeading());

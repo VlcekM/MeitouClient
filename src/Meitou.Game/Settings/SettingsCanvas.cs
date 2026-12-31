@@ -985,7 +985,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// </summary>
     void DrawSliderRow(SettingsMenu.Entry entry, Rendering.Frame.Slider slider, float y, float row, float innerRight)
     {
-        bool faithfulLook = menu.Page == SettingsMenu.GraphicsPageIndex && menu.LookPresets.FaithfulLook;
+        bool faithfulLook = (menu.Page == SettingsMenu.GraphicsPageIndex || menu.Search.Active) && menu.LookPresets.FaithfulLook;
         bool hasQuickSwitch = !faithfulLook && slider.Faithful is not null && slider.Meitou is not null
             && (entry.Depth == 0 || menu.Search.Active);
         float boxW = Compact ? 62 : 76, boxH = 20;

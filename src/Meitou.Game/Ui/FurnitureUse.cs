@@ -714,15 +714,15 @@ sealed class FurnitureUse(PlayerInterface player)
     // the pointer over one is <c>use</c>; a quick right click mans it (UseTurretOrder), with Shift it becomes the Turret guard job; held, the menu
     // offers "Man Turret". A player's own turret is a build site and goes through the site verbs instead.
     /// <summary>
-    /// The nearest turret of a town or a camp under the pixel, before the ground: its placement key (a camp's piece id), BUILDING record and ray
-    /// distance, picked on its collision as a level building is (<see cref="BuildingSelection.PickBuildingAt"/>).
+    /// The nearest turret of a town or a camp under the pixel, before the ground: its placement key (a camp's piece id), BUILDING record, world
+    /// position, and ray distance, picked on its collision as a level building is (<see cref="BuildingSelection.PickBuildingAt"/>).
     /// </summary>
-    internal (string Key, string Record, float T)? PickTownTurretAt(Vector2 pixel)
+    internal (string Key, string Record, Vector3 Position, float T)? PickTownTurretAt(Vector2 pixel)
     {
         if (player.Ray(pixel) is not { } ray || player.Build.Services is not { } host) return null;
 
         float bestT = player.Picking.PickReach(ray.Origin, ray.Direction).Reach;
-        (string, string, float)? best = null;
+        (string, string, Vector3, float)? best = null;
         foreach (var candidate in host.Placement.StaticAlong(ray.Origin, ray.Direction, bestT))
         {
             var b = candidate.Placement;
@@ -734,14 +734,14 @@ sealed class FurnitureUse(PlayerInterface player)
                 b.Rotation);
             if (hit is not { } t || t >= bestT || player.Obscured(ray, t) || host.WorldInfo(b) is not { Turret: true, Destroyed: false }) continue;
 
-            (best, bestT) = ((b.Key, b.BuildingId, t), t);
+            (best, bestT) = ((b.Key, b.BuildingId, new Vector3(b.Position.X, y, b.Position.Z), t), t);
         }
 
         foreach (var camp in player.Session.CurrentSnapshot.NestBuildings)
         {
             if (player.BuildingSelection.Useable.DataOf(camp.Record) is not { Function: ObjectRanges.TurretFunction }) continue;
 
-            if (player.BuildingSelection.CampRayT(ray, camp, bestT) is { } t) (best, bestT) = ((camp.Id, camp.Record, t), t);
+            if (player.BuildingSelection.CampRayT(ray, camp, bestT) is { } t) (best, bestT) = ((camp.Id, camp.Record, camp.Position, t), t);
         }
 
         return best;
@@ -757,7 +757,13 @@ sealed class FurnitureUse(PlayerInterface player)
 
         string site = ProductionSystem.TownWorkPrefix + turret.Key;
         string title = player.Build.Services?.ShownName(turret.Record) ?? turret.Record;
-        ContextMenuWindow.ContextMenu? TurretMenu(Vector2 at) => player.ContextMenuWindow.Menu(title, at, [("Man Turret", () => ManTurret(site))]);
+        var target = new UiMenuTarget(UiMenuTargetKind.Building, title, turret.Position) { Id = site, Record = turret.Record };
+        ContextMenuWindow.ContextMenu? TurretMenu(Vector2 at)
+        {
+            var verbs = new List<(string, Action)> { ("Man Turret", () => ManTurret(site)) };
+            verbs.AddRange(player.ModTargetVerbs(target));
+            return player.ContextMenuWindow.Menu(title, at, verbs);
+        }
 
         if (!player.ContextMenuWindow.ContextPressOn(p, TurretMenu, () => ManTurret(site, clicked: true))) ManTurret(site, clicked: true);
         return true;

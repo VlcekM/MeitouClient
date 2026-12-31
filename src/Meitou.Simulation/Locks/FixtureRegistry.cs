@@ -1616,17 +1616,17 @@ public sealed partial class FixtureRegistry
             f.OnHome = piece.OnHome;
         }
 
-        if (wild >= 0) RestoreCage(piece, list);
+        if (wild >= 0) RestoreCage(wild, piece, list);
         IndexBuilding(piece.Id, list);
     }
 
     /// <summary>
-    /// A nest's cage takes its lock as it was when the nest last left the world, found by its place (its number can be another's since,
+    /// A nest's cage takes its lock as it was when the nest last left the world, found by its site and place (its number can be another's since,
     /// <see cref="BindByPlace"/>). A saved one takes it from the loaded save the first time its nest stands.
     /// </summary>
-    void RestoreCage(NestPiece cage, List<Fixture> list)
+    void RestoreCage(int wild, NestPiece cage, List<Fixture> list)
     {
-        int i = _leftCages.FindIndex(l => l.Piece.Record == cage.Record && Vector3.DistanceSquared(l.Piece.Position, cage.Position) < 1);
+        int i = _leftCages.FindIndex(l => l.Site == wild && l.Piece.Record == cage.Record && Vector3.DistanceSquared(l.Piece.Position, cage.Position) < 1);
         if (i >= 0)
         {
             foreach (var f in list) f.Lock?.Take(_leftCages[i].Lock);
@@ -4601,6 +4601,12 @@ public sealed partial class FixtureRegistry
                 h.Add(Rng.StableHash(b));
                 h.Add(open);
             }
+        }
+
+        if (_keptBuildings.Count > 0)
+        {
+            h.Add(_keptBuildings.Count);
+            foreach (string key in _keptBuildings.Order(StringComparer.Ordinal)) h.Add(Rng.StableHash(key));
         }
 
         if (_unreachable.Count == 0) return;   // only once a walk failed, so worlds without one hash as before

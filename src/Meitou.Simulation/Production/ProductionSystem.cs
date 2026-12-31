@@ -2147,7 +2147,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void OperatorsStep(World world, float dt)
     {
-        CountClaims(world);
         var table = world.Characters;
         foreach (int i in table.TaskSlots(CharacterTask.Haul, CharacterTask.Operate))
         {
@@ -4389,7 +4388,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (m.Storage is not { } storage || m.Closed || item.Contents is not null && item.Section == "backpack_attach") return false;
 
-        if (m.Data.IsStorage && (!m.Data.TakesByHand(item.Record, item.Type) || !InventoryCommands.KeptIn(m.Data.Id, item)))
+        if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type) || !InventoryCommands.KeptIn(m.Data.Id, item))
         {
             world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");
             return false;

@@ -100,11 +100,18 @@ internal sealed class ProductionJobRound(ProductionSystem owner, IEligibleJobSou
         if (_turns.Count == 0) return;
 
         owner.PrepareJobChecks(world);
-        world.ParallelFor((_turns.Count + SlotsPerJob - 1) / SlotsPerJob, parallelFrom: 2, job =>
+        try
         {
-            int end = Math.Min((job + 1) * SlotsPerJob, _turns.Count);
-            for (int k = job * SlotsPerJob; k < end; k++) Answer(world, _turns[k]);
-        });
+            world.ParallelFor((_turns.Count + SlotsPerJob - 1) / SlotsPerJob, parallelFrom: 2, job =>
+            {
+                int end = Math.Min((job + 1) * SlotsPerJob, _turns.Count);
+                for (int k = job * SlotsPerJob; k < end; k++) Answer(world, _turns[k]);
+            });
+        }
+        finally
+        {
+            owner.EndJobChecks();
+        }
     }
 
     /// <summary>

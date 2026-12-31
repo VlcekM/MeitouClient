@@ -468,7 +468,7 @@ static class BuildingLodShaders
             atmoMetalness = material.y;
             atmoAo = material.x;
             atmoIsPbr = uIsPbr;
-            atmoIsMewa = uIsPbr && (pbrIsMewa(uPbrChannels) || (uHasDual && blend > 0.5 && pbrIsMewa(uPbrChannels2)));
+            atmoIsMewa = uIsPbr && (uHasDual && blend > 0.5 ? pbrIsMewa(uPbrChannels2) : pbrIsMewa(uPbrChannels));
             bool runMetalHeuristic = (uSurface & 32u) != 0u && !uIsPbr;
             #else
             atmoMetalness = uMetalMap != 0u ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;

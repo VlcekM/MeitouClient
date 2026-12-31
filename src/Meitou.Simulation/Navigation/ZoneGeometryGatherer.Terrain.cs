@@ -14,6 +14,11 @@ internal sealed partial class ZoneGeometryGatherer
     #region Terrain
 
     /// <summary>
+    /// The least y of the normal of a walkable terrain triangle.
+    /// </summary>
+    static readonly float TerrainWalkableNormalY = StrictMathF.Cos(TerrainSlopeDegrees * MathF.PI / 180);
+
+    /// <summary>
     /// The zone's heightmap samples at full resolution, one sample past each edge.
     /// </summary>
     public HeightWindow ZoneHeights(ZoneCoordinate zone)
@@ -63,11 +68,6 @@ internal sealed partial class ZoneGeometryGatherer
             }
         }
     }
-
-    /// <summary>
-    /// The least y of the normal of a walkable terrain triangle.
-    /// </summary>
-    static readonly float TerrainWalkableNormalY = StrictMathF.Cos(TerrainSlopeDegrees * MathF.PI / 180);
 
     /// <summary>
     /// Adds one triangle of the ground (<paramref name="p"/>, <paramref name="q"/>, <paramref name="r"/>, at their real heights): ground where it is

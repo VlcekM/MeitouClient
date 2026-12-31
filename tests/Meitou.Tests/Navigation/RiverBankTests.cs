@@ -46,23 +46,27 @@ public sealed class RiverBankTests
         (new(-109287, 13160), new(0.885f, -0.465f)),
     ];
 
-    [Theory, Slow]
-    [InlineData("steep", false)]
-    [InlineData("gentle", true)]
-    public void Water_and_land_join_where_the_original_joins_them(string bank, bool joined)
+    /// <summary>
+    /// Builds the Hive village river zone once and verifies steep banks stay separate while gentle banks join water and land.
+    /// </summary>
+    [Fact, Slow]
+    public void Water_and_land_join_where_the_original_joins_them()
     {
         Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
 
         using var gatherer = InstallNavmesh.Gatherer();
         var mesh = NavMeshPipeline.BuildZone(gatherer, gatherer.Gather(HiveVillage), InstallNavmesh.Settings, out _, interiors: false);
 
-        foreach (var (middle, toLand) in joined ? Gentle : Steep)
+        foreach (var (bank, joined, cases) in new[] { ("steep", false, Steep), ("gentle", true, Gentle) })
         {
-            int land = FaceAt(mesh, middle + toLand * Beside, (x, z) => gatherer.TerrainHeight(x, z));
-            int water = FaceAt(mesh, middle - toLand * Beside, (x, z) => gatherer.TerrainHeight(x, z));
-            Assert.True(land >= 0 && water >= 0, $"{bank} bank at {middle}: no face on land ({land}) or in the water ({water})");
-            Assert.True(Joined(mesh, land, water, middle) == joined, $"{bank} bank at {middle}: joined is not {joined}");
-            Assert.True(NavArea.IsWater(mesh.Areas[water]), $"{bank} bank at {middle}: the river is not water");
+            foreach (var (middle, toLand) in cases)
+            {
+                int land = FaceAt(mesh, middle + toLand * Beside, (x, z) => gatherer.TerrainHeight(x, z));
+                int water = FaceAt(mesh, middle - toLand * Beside, (x, z) => gatherer.TerrainHeight(x, z));
+                Assert.True(land >= 0 && water >= 0, $"{bank} bank at {middle}: no face on land ({land}) or in the water ({water})");
+                Assert.True(Joined(mesh, land, water, middle) == joined, $"{bank} bank at {middle}: joined is not {joined}");
+                Assert.True(NavArea.IsWater(mesh.Areas[water]), $"{bank} bank at {middle}: the river is not water");
+            }
         }
     }
 

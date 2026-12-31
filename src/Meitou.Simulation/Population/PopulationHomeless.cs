@@ -39,6 +39,14 @@ public sealed partial class PopulationSystem
     /// </summary>
     readonly HashSet<int> _patrolSeen = [];
     /// <summary>
+    /// The squads <see cref="PatrolWaiting"/> has drawn for since the last pass.
+    /// </summary>
+    readonly HashSet<int> _patrolWaited = [];
+    /// <summary>
+    /// Whether <see cref="PatrolHomeless"/> has populated <see cref="_patrolStanding"/> and homeless squad groups at least once.
+    /// </summary>
+    bool _patrolPassRan;
+    /// <summary>
     /// The homeless squads standing in each zone (living leader), counted at the start of each patrol pass for <see cref="SectorWeight"/>.
     /// </summary>
     readonly Dictionary<ZoneCoordinate, float> _patrolStanding = [];
@@ -140,6 +148,7 @@ public sealed partial class PopulationSystem
             foreach (int id in _outsideSince.Keys.Where(k => !_sectorSeen.Contains(k)).ToList()) _outsideSince.Remove(id);
         if (_homelessHomes.Count > _sectorSeen.Count)
             foreach (int id in _homelessHomes.Keys.Where(k => world.Squads.Find(k) is null).ToList()) _homelessHomes.Remove(id);
+        _patrolPassRan = true;
     }
 
     /// <summary>
@@ -150,9 +159,17 @@ public sealed partial class PopulationSystem
     /// </summary>
     void PatrolWaiting(World world)
     {
+        if (!_patrolPassRan) return;
+
         var table = world.Characters;
+        bool server = world.Settings.Server is not null;
         foreach (var squad in world.Squads.All)
         {
+            if (_patrolWaited.Contains(squad.Id) || squad.Members.Count == 0) continue;
+            if (squad.Ai is null && world.Players.IsPlayed(squad.Faction)) continue;
+            if (server && table.TryResolveNext(squad.Leader, out int leadSlot) && table.Previous[leadSlot].Dormant
+                && (!table.TryResolveNext(squad.Backup, out int backSlot) || table.Previous[backSlot].Dormant))
+                continue;
             if (!TryPatrolLeader(world, table, squad, out int slot) || !Patrols(table.Cold(slot))) continue;
             if (squad.PatrolPoint is { } point && !AiSystem.PatrolMoveOver(table.Previous[slot], point)) continue;
             if (!_patrolWaited.Add(squad.Id)) continue;
@@ -175,11 +192,6 @@ public sealed partial class PopulationSystem
             if (world.Squads.Find(id) is { } squad) squad.PatrolPoint = null;
         }
     }
-
-    /// <summary>
-    /// The squads <see cref="PatrolWaiting"/> has drawn for since the last pass.
-    /// </summary>
-    readonly HashSet<int> _patrolWaited = [];
 
     /// <summary>
     /// The homeless squads seen in this patrol pass (their homes of squads not seen are dropped).

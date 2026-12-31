@@ -247,6 +247,8 @@ internal static class CharacterIk
         float dt = StepClock(state, rootWorld, forwardWorld, safeScale, snap, clock, out bool snapNow);
         if (ikRig.IsBiped && mode == CharacterIkMode.Full)
             StepTurn(state, rootWorld - lastRoot, lastForward, forwardWorld, safeScale, dt, snapNow, held: clock == lastAt && !snap);
+        else
+            state.Turn = default;
         bool roomFloor = inCutRoom && ground.OnRoomFloor(rootWorld);
         if (mode == CharacterIkMode.GroundAlign)
         {
@@ -998,7 +1000,7 @@ internal static class CharacterIk
             // Without a spine to turn back, the hips would take the chest with them: such a body only leans.
             float lag = spineCount > 0 ? turn.HipLag * turnWeight : 0, lean = turn.Lean * turnWeight;
             turnedHips = Quaternion.Normalize(
-                Quaternion.CreateFromAxisAngle(Vector3.UnitZ, lean) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, lag));
+                Quaternion.CreateFromAxisAngle(Vector3.UnitY, lag) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, lean));
             pelvisDelta = Quaternion.Normalize(turnedHips * pelvisDelta);
             if (spineCount > 0)
                 spineDelta = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -lag / spineCount) * spineDelta);

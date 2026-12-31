@@ -153,7 +153,8 @@ Rename) is the GAMESTATE_BUILDING string `meitou custom name`, written only when
 A tier V defensive wall, wall piece or gate has the GAMESTATE_BUILDING bool `meitou full size`: whether it stands at the scale 1 of before v0.54.0.
 Without the key its size is told by its joints ([stock buildings](../game/buildings-production.md), `Saving/FullSizeWalls`).
 A player building marked for [public use](../simulation.md#public-use) has the GAMESTATE_BUILDING bool `meitou public use` (true), written only when
-set; a missing key reads as private (`Saving/BuildingSave`).
+set; a missing key reads as private (`Saving/BuildingSave`). A town building kept intact across an override takeover by a code mod
+(`ApplyTownBuildings`) has the GAMESTATE_BUILDING bool `meitou kept building` (true), written only while kept (`Locks/FixtureRegistry.Ruins`).
 **Observed** (headless, that save under the install's load order, which lacks all 68 of its mods): saves 1, 2 and 3 of an unchanged load write
 the same 183 zone files byte for byte; the first keeps every inventory and item record of the buildings it keeps and drops, with their inventories,
 the 166 player buildings whose BUILDING the data lacks, as the original does ([placement](../game/buildings-production.md#placement)).
@@ -1462,6 +1463,7 @@ its platoons walk home for the ended phase's 3 h before they are released (engin
 
 Meitou keeps operator queue numbers in `meitou req id<i>` and `meitou next request` (integers per attacker). Older requests get numbers in list order.
 A PLATOON float `meitou raid release` marks server raid reinforcements and stores the release hour (-1 before first release).
+A PLATOON bool `meitou mod split` (true) marks an unloaded platoon created by a code mod's `SplitUnloadedPlatoon`, written only when set (`Saving/SavedPopulation`).
 
 For campaign `poss sid<i>`, `poss time<i>` remains the first player's repeat clock. Additional clocks pair `meitou poss clan <i> <j>`
 (faction id) with `meitou poss time <i> <j>` (float game hour), numbered from zero per campaign. Older saves start other clans without a cooldown.

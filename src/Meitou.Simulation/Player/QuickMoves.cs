@@ -93,7 +93,8 @@ sealed class QuickMoves(PopulationData? data)
         if (cold.Medical?.LimbPart(fitted) is not { Limb: Bodies.LimbState.Replaced } part || part.ReplacementItem != item)
             return;
         holder.Items.Remove(item);
-        if (!root.AddTo("main", item) && !(bag?.AddTo("backpack_content", item) ?? false))
+        bool intoBag = bag is not null && InventoryCommands.FitsInBag(item, root.Backpack) && bag.AddTo("backpack_content", item);
+        if (!root.AddTo("main", item) && !intoBag)
         {
             holder.Items.Add(item);
             return;

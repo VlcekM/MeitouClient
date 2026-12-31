@@ -1595,15 +1595,19 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             }
 
             // A snatch: the body's carrier lets go of it first (FUN_14034fbe0's unlink, as a drop: no put-down knock-out). Drop anything the lifted
-            // body was carrying and clear any stale handle nothing resolves, so the attached body carries no one when Link returns.
-            if (table.TryResolveNext(body.CarriedBy, out int holder) && holder != b) Unlink(world, holder, b, drop: true);
+            // body was carrying and clear any stale handle nothing resolves (or a one-sided pointer), so the attached body carries no one when Link
+            // returns without disturbing an unrelated live carry.
+            var bodyId = table.IdOf(b);
+            if (table.TryResolveNext(body.CarriedBy, out int holder) && holder != b && table.Cold(holder)!.Carrying == bodyId)
+                Unlink(world, holder, b, drop: true);
             else
             {
                 body.CarriedBy = CharacterId.None;
                 body.CarriedAwake = false;
                 body.CarriedByConsent = false;
             }
-            if (table.TryResolveNext(body.Carrying, out int carried) && carried != b) Unlink(world, b, carried, drop: true);
+            if (table.TryResolveNext(body.Carrying, out int carried) && carried != b && table.Cold(carried)!.CarriedBy == bodyId)
+                Unlink(world, b, carried, drop: true);
             else body.Carrying = CharacterId.None;
             if (cold.ConsentedLift) body.CarriedByConsent = true;
             Link(world, i, b);

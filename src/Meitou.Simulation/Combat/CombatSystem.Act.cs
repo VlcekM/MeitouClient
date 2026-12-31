@@ -22,9 +22,9 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether the character's Block standing order is active (<c>CharStats::isBlockMode</c> <c>0x1402b2b50</c>, <b>Verified</b>): the Block toggle
-    /// is on and the character is standing (not prone).
+    /// is on and the character is standing (<see cref="Orders.Defending"/>).
     /// </summary>
-    static bool Blocking(CharacterCold c) => Orders.Has(c, CharacterOrders.Block) && c.Medical is not { Prone: true };
+    static bool Blocking(CharacterCold c) => Orders.Defending(c);
 
     /// <summary>
     /// The guarding state: the fighter's own, or the active Block order (<see cref="Blocking"/>; its tooltip's +20 melee defence;

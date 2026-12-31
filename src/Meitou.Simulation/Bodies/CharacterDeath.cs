@@ -113,6 +113,7 @@ public static class Deaths
     /// </summary>
     public static int Kill(World world, IEnumerable<CharacterId> characters)
     {
+        ArgumentNullException.ThrowIfNull(characters);
         if (world.Characters.Phase == TablePhase.Parallel) return 0;
 
         int killed = 0;

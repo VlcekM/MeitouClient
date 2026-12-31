@@ -428,6 +428,8 @@ original's behaviour), or is to get one.
   factory its guards live in, so three guards laid the same bodies down and lifted them again about every second.
 - **Guards stop passing bodies** also leaves such a body where it lies (`TownGoals.BackInHome`). A guard who can cage it still lifts it and
   takes it to the cage. **Observed** on the same save: the guards kept to their posts and the bodies stayed down.
+- **Guards stop passing bodies** also skips goal 254 kidnapping outside war assaults when neither the character's running lists nor any other
+  slotted package on its blackboard carries a cage or throw-out destination goal (`KidnapGoals.TownFactor`, `TownGoals.NowhereToTakeOnBlackboard`).
 
 ## Town guards ignore resident shops of another faction
 

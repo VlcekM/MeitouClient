@@ -716,11 +716,7 @@ static class AtmosphereShaders
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * r.rgb * r.a * 10.0;
             }
             #if defined(OBJ_PBR_MASKS) || defined(CHAR_PBR_MASKS)
-            if (atmoIsMewa)
-            {
-                sunDiffuse *= alpha;
-                envSpecular *= specColour;
-            }
+            if (atmoIsMewa) sunDiffuse *= alpha;
             envDiffuse *= atmoAo;
             envSpecular *= atmoAo;
             #endif
@@ -827,11 +823,12 @@ static class AtmosphereShaders
             #endif
             bool sunFaced = max(max(nl, max(diffuseNl.x, max(diffuseNl.y, diffuseNl.z))), 0.0) > 0.0;
             bool sunReaches = sunFaced && max(sunBase.x, max(sunBase.y, sunBase.z)) > 0.0 && atmoSelfShadow > 0.0;
-            float envShadow = 1.0;
+            float envShadow = 0.0;
             #ifdef LIGHTING_LEAN
+            envShadow = sunReaches ? atmoSelfShadow : 0.0;
             vec3 sun = sunReaches ? sunBase * atmoSelfShadow : vec3(0.0);
             #elif defined(LIGHTING_NO_PROBES)
-            float sunShadow = sunReaches ? kenshiShadow(shadowPoint, n) : 1.0;
+            float sunShadow = sunReaches ? kenshiShadow(shadowPoint, n) : 0.0;
             envShadow = sunShadow;
             vec3 sun = sunReaches ? sunBase * sunShadow * atmoSelfShadow : vec3(0.0);
             #else
@@ -853,7 +850,7 @@ static class AtmosphereShaders
             }
             msCascadesOnly = false;
             msTraced = false;
-            envShadow = min(sunShadow, tracedShadow);
+            envShadow = sunReaches ? min(sunShadow, tracedShadow) : 0.0;
             vec3 sun = sunShadowed ? sunBase * sunShadow * atmoSelfShadow * (1.0 - tracedShare) : vec3(0.0);
             vec3 tracedSun = tracedShadowed ? sunBase * tracedShadow * atmoSelfShadow * tracedShare : vec3(0.0);
             #endif
@@ -1083,37 +1080,37 @@ static class AtmosphereShaders
                     float baseLuma = max(dot(am.rgb, vec3(0.2126, 0.7152, 0.0722)) * env * 1.85, 1e-4);
                     float dirContrast = mix(1.0, clamp(rawLuma / baseLuma, 0.3, 1.8), smoothstep(0.05, 0.75, gloss));
                     float irrLuma = dot(envIrr, vec3(0.2126, 0.7152, 0.0722));
-                    vec3 groundTint = vec3(1.0);
+                    HALF vec3 groundTint = vec3(1.0);
                     if (!giInterior && uAtmoMaps.z > 0.5)
                     {
-                        vec3 groundCol = textureLod(uWeatherGround, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w), GI_GROUND_LOD).rgb;
-                        float gMax = max(groundCol.r, max(groundCol.g, groundCol.b));
+                        HALF vec3 groundCol = textureLod(uWeatherGround, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w), GI_GROUND_LOD).rgb;
+                        HALF float gMax = max(groundCol.r, max(groundCol.g, groundCol.b));
                         if (gMax > 1e-4) groundTint = groundCol / gMax;
                     }
-                    float gndHalf = clamp((dominant.y + 1.0) * 0.5, 0.0, 1.0);
-                    float gndBlend = clamp(1.0 - gndHalf * gndHalf, 0.0, 1.0);
+                    HALF float gndHalf = clamp((dominant.y + 1.0) * 0.5, 0.0, 1.0);
+                    HALF float gndBlend = clamp(1.0 - gndHalf * gndHalf, 0.0, 1.0);
                     // Outdoors, mp_irradiance.dds is strongly blue-biased (R/B ~ 0.70); use neutral local irradiance energy
                     // for horizon/ground reflections (matching Kindrad's neutral specularityTexCube.rgb + full groundLight tint),
                     // keeping sky chroma only where the reflection actually points up into the sky. Indoors keep full GI chroma.
                     vec3 pbrRefl = envIrr * dirContrast;
                     if (!giInterior)
                     {
-                        float skyUp = smoothstep(0.15, 0.75, dominant.y);
-                        vec3 reflChroma = mix(vec3(1.0), envIrr / max(irrLuma, 1e-4), skyUp * 0.55);
+                        HALF float skyUp = smoothstep(0.15, 0.75, dominant.y);
+                        HALF vec3 reflChroma = mix(vec3(1.0), envIrr / max(irrLuma, 1e-4), skyUp * 0.55);
                         pbrRefl = vec3(irrLuma * dirContrast) * reflChroma * mix(vec3(1.0), groundTint, gndBlend);
                     }
                     if (atmoIsMewa)
                     {
                         // Kindrad CalcEnvironmentLight (lightingFunctions.hlsl:286-325): warm ground hemisphere tint on both
-                        // diffuse irradiance and specular reflection, specColour * Lazarov + shadow-attenuated Fresnel rim.
+                        // diffuse irradiance and specular reflection, Lazarov BRDF + shadow-attenuated Fresnel rim.
                         if (!giInterior)
                         {
-                            float dHalf = clamp((nInd.y + 1.0) * 0.5, 0.0, 1.0);
+                            HALF float dHalf = clamp((nInd.y + 1.0) * 0.5, 0.0, 1.0);
                             envDiffuse *= mix(vec3(1.0), groundTint, (1.0 - dHalf * dHalf) * (hasGi ? 0.55 : 0.95));
                         }
-                        vec3 mainRefl = pbrRefl * 1.45 * specColour * kenshiEnvBrdf(gloss, nv, specColour);
-                        vec3 rimFresnel = (specColour + (1.0 - specColour) * pow(1.0 - nv, 5.0)) * mix(0.5, 1.0, gloss);
-                        float rimShadow = mix(0.15, 1.0, clamp(dot(-l, reflect(-v, n)), 0.0, 1.0));
+                        vec3 mainRefl = pbrRefl * 1.45 * kenshiEnvBrdf(gloss, nv, specColour);
+                        HALF vec3 rimFresnel = (specColour + (1.0 - specColour) * pow(1.0 - nv, 5.0)) * mix(0.5, 1.0, gloss);
+                        HALF float rimShadow = mix(0.15, 1.0, clamp(dot(-l, reflect(-v, n)), 0.0, 1.0));
                         vec3 rimRefl = pbrRefl * 0.55 * rimFresnel * mix(rimShadow, 1.0, envShadow);
                         envSpecular = pow(max(mainRefl + rimRefl, vec3(0.0)), vec3(1.22));
                     }

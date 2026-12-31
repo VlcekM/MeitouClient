@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Frozen;
 
 namespace Meitou.Data.Gameplay;
@@ -13,9 +12,14 @@ namespace Meitou.Data.Gameplay;
 public static class ItemKeeping
 {
     /// <summary>
+    /// Synchronizes mutations to <see cref="Claims"/> and rebuilds of <see cref="s_holders"/>.
+    /// </summary>
+    static readonly Lock Gate = new();
+
+    /// <summary>
     /// The holders each named item may be kept in, by the item's record id, while mods load.
     /// </summary>
-    static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> Claims = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, HashSet<string>> Claims = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The claims as the readers see them, made again after each claim.
@@ -31,14 +35,17 @@ public static class ItemKeeping
         ArgumentException.ThrowIfNullOrEmpty(item);
         ArgumentNullException.ThrowIfNull(holders);
 
-        var set = Claims.GetOrAdd(item, _ => new(StringComparer.Ordinal));
-        foreach (string holder in holders)
+        lock (Gate)
         {
-            ArgumentException.ThrowIfNullOrEmpty(holder, nameof(holders));
-            set.TryAdd(holder, 0);
-        }
+            if (!Claims.TryGetValue(item, out var set)) Claims[item] = set = new(StringComparer.Ordinal);
+            foreach (string holder in holders)
+            {
+                ArgumentException.ThrowIfNullOrEmpty(holder, nameof(holders));
+                set.Add(holder);
+            }
 
-        s_holders = Claims.ToFrozenDictionary(c => c.Key, c => c.Value.Keys.ToFrozenSet(StringComparer.Ordinal), StringComparer.Ordinal);
+            s_holders = Claims.ToFrozenDictionary(c => c.Key, c => c.Value.ToFrozenSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        }
     }
 
     /// <summary>
@@ -46,8 +53,11 @@ public static class ItemKeeping
     /// </summary>
     public static void Clear()
     {
-        Claims.Clear();
-        s_holders = FrozenDictionary<string, FrozenSet<string>>.Empty;
+        lock (Gate)
+        {
+            Claims.Clear();
+            s_holders = FrozenDictionary<string, FrozenSet<string>>.Empty;
+        }
     }
 
     /// <summary>

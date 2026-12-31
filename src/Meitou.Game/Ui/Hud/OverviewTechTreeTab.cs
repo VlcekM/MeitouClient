@@ -51,9 +51,13 @@ internal sealed class OverviewTechTreeTab
     static readonly ulong IdSearchClear = KitMotion.Id(0x7805u);
 
     /// <summary>
-    /// High-contrast green/red inks for completed/blocked research statuses and unlock summaries on dark cards.
+    /// High-contrast green ink for completed research statuses, unlock summaries, and held costs on dark cards.
     /// </summary>
     static readonly Vector4 CompletedInk = UiTokens.Hex(0xd4f2a2);
+
+    /// <summary>
+    /// High-contrast coral-red ink for blocked research statuses and missing costs on dark cards.
+    /// </summary>
     static readonly Vector4 BlockedInk = UiTokens.Hex(0xffa08c);
 
     /// <summary>
@@ -947,8 +951,7 @@ internal sealed class OverviewTechTreeTab
         {
             var rightCol = NodeStatusColour(canvas, node);
             float rmW = canvas.Renderer.MeasureText(rightMeta, metaPx);
-            bool halo = node.State is ResearchTreeNodeState.Completed or ResearchTreeNodeState.Blocked;
-            DrawStatusTag(canvas, rightMeta, r.X + r.Width - padX - rmW, metaY, metaPx, rightCol, halo);
+            canvas.Renderer.DrawText(rightMeta, r.X + r.Width - padX - rmW, metaY, metaPx, rightCol);
         }
 
         // Progress bar hairline along bottom of Queued or partially researched nodes
@@ -990,30 +993,6 @@ internal sealed class OverviewTechTreeTab
         ResearchTreeNodeState.Blocked => BlockedInk,
         _ => canvas.Tokens.GreyedBright,
     };
-
-    /// <summary>
-    /// Draws a research status tag, optionally ringed by a subtle pale halo so the green Completed and red Blocked inks stay legible on the
-    /// tinted dark cards and list rows.
-    /// </summary>
-    static void DrawStatusTag(KitCanvas canvas, string text, float x, float y, float px, Vector4 colour, bool halo)
-    {
-        if (halo)
-        {
-            var outline = UiTokens.Rgba(250, 244, 226, 0.58f);
-            float d = MathF.Max(0.85f, px * 0.085f);
-            float diag = d * 0.7071f;
-            canvas.Renderer.DrawText(text, x - d, y, px, outline);
-            canvas.Renderer.DrawText(text, x + d, y, px, outline);
-            canvas.Renderer.DrawText(text, x, y - d, px, outline);
-            canvas.Renderer.DrawText(text, x, y + d, px, outline);
-            canvas.Renderer.DrawText(text, x - diag, y - diag, px, outline);
-            canvas.Renderer.DrawText(text, x + diag, y - diag, px, outline);
-            canvas.Renderer.DrawText(text, x - diag, y + diag, px, outline);
-            canvas.Renderer.DrawText(text, x + diag, y + diag, px, outline);
-        }
-
-        canvas.Renderer.DrawText(text, x, y, px, colour);
-    }
 
     /// <summary>
     /// Picks the primary unlock entry to show as the node's thumbnail icon (preferring an unlocked building or item; falling back to a weapon
@@ -1058,8 +1037,9 @@ internal sealed class OverviewTechTreeTab
         if (node.State == ResearchTreeNodeState.Completed || maxW <= 4f) return;
 
         float px = CostSummaryPx(scale);
-        var good = onPaper ? canvas.Tokens.GoodOnPaper : canvas.Tokens.Good;
-        var bad = onPaper ? canvas.Tokens.Bad : canvas.Tokens.BadBright;
+        var good = onPaper ? canvas.Tokens.GoodOnPaper : CompletedInk;
+        var bad = onPaper ? canvas.Tokens.Bad : BlockedInk;
+        var sepCol = onPaper ? canvas.Tokens.Secondary : canvas.Tokens.GreyedBright;
 
         if (node.Paid)
         {
@@ -1073,15 +1053,15 @@ internal sealed class OverviewTechTreeTab
             return;
         }
 
-        DrawCostItems(canvas, node.Cost, x, maxW, y, px, good, bad);
+        DrawCostItems(canvas, node.Cost, x, maxW, y, px, good, bad, sepCol);
     }
 
     /// <summary>
     /// Draws as many of <paramref name="cost"/>'s <c>Name xN</c> entries as fit in <paramref name="maxW"/>, green when held and red when missing,
-    /// collapsing the overflow into a <c>+N</c> marker.
+    /// collapsing the overflow into a <c>+N</c> marker coloured red when any omitted item is missing.
     /// </summary>
     static void DrawCostItems(KitCanvas canvas, IReadOnlyList<(string Name, int Count, bool Held)> cost, float x, float maxW, float y,
-        float px, Vector4 good, Vector4 bad)
+        float px, Vector4 good, Vector4 bad, Vector4 sepCol)
     {
         float endX = x + maxW;
         float curX = x;
@@ -1089,7 +1069,6 @@ internal sealed class OverviewTechTreeTab
         for (int i = 0; i < cost.Count; i++)
         {
             var (name, count, held) = cost[i];
-            string sep = i > 0 ? ", " : "";
             float sepDrawW = i > 0 ? sepW : 0f;
             float avail = endX - curX - sepDrawW;
             if (avail <= 1f) break;
@@ -1098,30 +1077,54 @@ internal sealed class OverviewTechTreeTab
             float labelW = canvas.Renderer.MeasureText(label, px);
             if (labelW <= avail)
             {
-                if (i > 0) canvas.Renderer.DrawText(sep, curX, y, px, good);
+                if (i > 0) canvas.Renderer.DrawText(", ", curX, y, px, sepCol);
                 canvas.Renderer.DrawText(label, curX + sepDrawW, y, px, held ? good : bad);
                 curX += sepDrawW + labelW;
                 continue;
             }
 
             int remaining = cost.Count - i;
-            if (remaining > 1)
+            if (i > 0 && remaining > 1)
             {
                 string more = string.Format(CultureInfo.InvariantCulture, "+{0}", remaining);
                 if (canvas.Renderer.MeasureText(more, px) <= avail)
                 {
-                    if (i > 0) canvas.Renderer.DrawText(sep, curX, y, px, good);
-                    canvas.Renderer.DrawText(more, curX + sepDrawW, y, px, good);
+                    bool allHeld = true;
+                    for (int j = i; j < cost.Count; j++) allHeld &= cost[j].Held;
+                    canvas.Renderer.DrawText(", ", curX, y, px, sepCol);
+                    canvas.Renderer.DrawText(more, curX + sepDrawW, y, px, allHeld ? good : bad);
                     return;
+                }
+            }
+
+            if (i == 0 && remaining > 1)
+            {
+                string tail = string.Format(CultureInfo.InvariantCulture, ", +{0}", remaining - 1);
+                float tailW = canvas.Renderer.MeasureText(tail, px);
+                if (avail - tailW > 18f)
+                {
+                    string head = canvas.Renderer.FitText(label, avail - tailW, px);
+                    if (head.Length > 0)
+                    {
+                        bool tailHeld = true;
+                        for (int j = 1; j < cost.Count; j++) tailHeld &= cost[j].Held;
+                        canvas.Renderer.DrawText(head, curX, y, px, held ? good : bad);
+                        float headW = canvas.Renderer.MeasureText(head, px);
+                        canvas.Renderer.DrawText(", ", curX + headW, y, px, sepCol);
+                        canvas.Renderer.DrawText(string.Format(CultureInfo.InvariantCulture, "+{0}", remaining - 1),
+                            curX + headW + sepW, y, px, tailHeld ? good : bad);
+                        return;
+                    }
                 }
             }
 
             string fitted = canvas.Renderer.FitText(label, avail, px);
             if (fitted.Length > 0)
             {
-                if (i > 0) canvas.Renderer.DrawText(sep, curX, y, px, good);
+                if (i > 0) canvas.Renderer.DrawText(", ", curX, y, px, sepCol);
                 canvas.Renderer.DrawText(fitted, curX + sepDrawW, y, px, held ? good : bad);
             }
+
             return;
         }
     }
@@ -1949,8 +1952,7 @@ internal sealed class OverviewTechTreeTab
         {
             var stCol = isAvailable ? canvas.Tokens.BrassLight : NodeStatusColour(canvas, node);
             float sy = r.Y + (r.Height - canvas.Renderer.LineHeight(statusPx)) * 0.5f;
-            bool halo = !isAvailable && (node.State is ResearchTreeNodeState.Completed or ResearchTreeNodeState.Blocked);
-            DrawStatusTag(canvas, status, rightEdge - statusW, sy, statusPx, stCol, halo);
+            canvas.Renderer.DrawText(status, rightEdge - statusW, sy, statusPx, stCol);
             rightEdge -= statusW + 10f * s;
         }
 

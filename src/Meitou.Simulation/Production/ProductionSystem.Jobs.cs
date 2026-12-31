@@ -1840,7 +1840,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     internal static bool StoresLoot(Machine store, Items.ItemInstance item) =>
         MovesLoot(item, !store.Data.IsStorageBuilding, store.Data.ItemTypeLimit) && store.Data.TakesLoot(item.Record, item.Type)
-            && store.Storage is { } grid && Fits(grid, item);
+            && InventoryCommands.KeptIn(store.Data.Id, item) && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
     /// Whether 184 Ditching loot moves the item out of where its carrier has it (#3578). Into a <paramref name="general"/> storage (function 13)

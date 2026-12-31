@@ -19,17 +19,9 @@ namespace Meitou.Simulation.Production;
 public sealed partial class ProductionSystem
 {
     /// <summary>
-    /// The loads on their way to the storages and machines.
+    /// The delivery loads and operator fetch claims read off active trips (<see cref="HaulClaims"/>).
     /// </summary>
     readonly HaulClaims _claims = new();
-
-    /// <summary>
-    /// The units the operators' fetch trips under way will take, by the source they go to and the record they fetch (<see cref="TripClaim"/>): a
-    /// producer or storage is a source for an operator only while it holds more than the others have claimed (<see cref="Claimed"/>). Counted again
-    /// at each tick's operator step (<see cref="CountClaims"/>), added to by each new fetch (<see cref="Fetch"/>) and taken off as a fetch ends
-    /// (<see cref="Unclaim"/>), all serial; the job checks read it. Derived from the trips, which are not saved: neither saved nor hashed.
-    /// </summary>
-    readonly Dictionary<(string Site, string Record), int> _fetchClaims = [];
 
     /// <summary>
     /// The storage or machine with inputs a hauling operator takes its output to (or, fetching, the storage, producer or bench); one that is gone
@@ -194,13 +186,13 @@ public sealed partial class ProductionSystem
         Player.HaulReach? reach = null)
     {
         bool fills = HaulsTo(cold);
-        if (!fills && m.CropDue) return false;
+        if (!fills && (m.CropDue || FarmNeedsNoWork(m))) return false;
 
         bool unstocked = !fills || m.HasUnstockedInput;
         foreach (var input in m.Inputs)
         {
             if (!Refills(input, unstocked) || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;
-            if (CanFit(inv, input.Item)) return Fetch(world, cold, from, input.Item);
+            if (CanFit(inv, input.Item)) return Go(cold, from, input.Item);
             if (unloaded) continue;
 
             unloaded = true;
@@ -326,55 +318,10 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Starts a fetch of <paramref name="record"/> at <paramref name="source"/> and claims there the units it will take (<see cref="TripClaim"/>);
-    /// always true.
-    /// </summary>
-    bool Fetch(World world, CharacterCold cold, string source, string record)
-    {
-        Go(cold, source, record);
-        AddClaim(source, record, TripClaim(world, cold));
-        return true;
-    }
-
-    /// <summary>
-    /// Counts the fetch trips under way again (<see cref="_fetchClaims"/>), each operator's claim (<see cref="TripClaim"/>), in slot order.
-    /// </summary>
-    void CountClaims(World world)
-    {
-        _fetchClaims.Clear();
-        var table = world.Characters;
-        foreach (int i in table.TaskSlots(CharacterTask.Operate))
-        {
-            if (table.Cold(i) is { HaulSite: { } site, HaulFetch: { } record } cold) AddClaim(site, record, TripClaim(world, cold));
-        }
-    }
-
-    /// <summary>
-    /// Takes the claim of <paramref name="cold"/>'s fetch off its source as the fetch ends there.
-    /// </summary>
-    void Unclaim(World world, CharacterCold cold)
-    {
-        if (cold is { HaulSite: { } site, HaulFetch: { } record }) AddClaim(site, record, -TripClaim(world, cold));
-    }
-
-    /// <summary>
-    /// Adds <paramref name="units"/> (negative: takes them off) to the claims on <paramref name="record"/> at <paramref name="site"/>.
-    /// </summary>
-    void AddClaim(string site, string record, int units)
-    {
-        if (units == 0) return;
-
-        var key = (site, record);
-        int left = _fetchClaims.GetValueOrDefault(key) + units;
-        if (left > 0) _fetchClaims[key] = left;
-        else _fetchClaims.Remove(key);
-    }
-
-    /// <summary>
     /// The units <paramref name="cold"/>'s fetch under way will take: what its machine's inputs have room for (<see cref="FetchAt"/>'s take), for an
     /// operator's own fetch (<see cref="Claims"/>); none for any other trip.
     /// </summary>
-    int TripClaim(World world, CharacterCold cold) =>
+    internal static int FetchTripClaim(World world, CharacterCold cold) =>
         cold is { HaulFetch: { } record, OperateSite: { } id } && world.Machines.Find(id) is { } m && Claims(cold, m) ? InputRoom(m, record) : 0;
 
     /// <summary>
@@ -386,15 +333,10 @@ public sealed partial class ProductionSystem
     static bool Claims(CharacterCold cold, Machine m) => !HaulsTo(cold) && !m.Data.IsAutomatic;
 
     /// <summary>
-    /// The units of <paramref name="record"/> at <paramref name="site"/> that fetches under way other than <paramref name="fetcher"/>'s own will take.
+    /// The units of <paramref name="record"/> at <paramref name="site"/> that living operator fetches other than <paramref name="fetcher"/>'s own
+    /// will take.
     /// </summary>
-    int Claimed(World world, string site, string record, CharacterCold fetcher)
-    {
-        int claims = _fetchClaims.GetValueOrDefault((site, record));
-        if (fetcher.HaulSite == site && fetcher.HaulFetch == record) claims -= TripClaim(world, fetcher);
-
-        return claims;
-    }
+    int Claimed(World world, string site, string record, CharacterCold fetcher) => _claims.FetchClaimed(world, site, record, fetcher);
 
     /// <summary>
     /// At the storage, where the character stands at <paramref name="at"/>: puts the carried output in (a machine target: into its inputs,
@@ -409,7 +351,6 @@ public sealed partial class ProductionSystem
         var inv = cold.Inventory;
         bool delivered = false;
         bool empty = false;
-        Unclaim(world, cold);
         if (inv is not null && cold.HaulFetch is { } want)
         {
             if (machine.Data.IsAutomatic || HaulsTo(cold)) FetchTownWants(world, cold, at, machine, store, want, inv);

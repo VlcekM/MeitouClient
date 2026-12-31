@@ -22,6 +22,9 @@ public sealed class InViewTests
     /// </summary>
     const float Step = 0.5f;
 
+    /// <summary>
+    /// Frustum clip distances, NPC view range, and the raised height tested alongside feet.
+    /// </summary>
     const float NearClip = 5, FarClip = 5000, NpcRange = 3000, RaisedPoint = 18;
 
     /// <summary>
@@ -29,6 +32,9 @@ public sealed class InViewTests
     /// </summary>
     static readonly float HalfHeight = MathF.PI / 8, HalfWidth = MathF.Atan(MathF.Tan(MathF.PI / 8) * 16 / 9);
 
+    /// <summary>
+    /// Camera eye position used by <see cref="View"/>.
+    /// </summary>
     static readonly Vector3 Eye = new(100, 200, 300);
 
     /// <summary>
@@ -36,6 +42,9 @@ public sealed class InViewTests
     /// </summary>
     static readonly CameraViewCommand View = new(Eye, Vector3.UnitZ, MathF.PI / 4, 16f / 9, NpcRange) { Tick = 0, FarClip = FarClip };
 
+    /// <summary>
+    /// Verifies each frustum plane (left, right, top, bottom, near, far) cuts cleanly at the body sphere's radius.
+    /// </summary>
     [Theory]
     [InlineData(Person)]
     [InlineData(BeakThing)]
@@ -57,6 +66,9 @@ public sealed class InViewTests
         AssertEdge("far", new Vector3(0, 0, FarClip), Vector3.UnitZ, radius);
     }
 
+    /// <summary>
+    /// Verifies NPC view range is measured from the feet and bypassed for gigantic races.
+    /// </summary>
     [Fact]
     public void The_view_range_is_measured_from_the_feet_and_skipped_for_a_gigantic_race()
     {
