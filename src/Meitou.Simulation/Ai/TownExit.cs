@@ -373,7 +373,8 @@ public static class TownExit
     /// <c>Town::hasGates</c> (slot 94: the gate set Town <c>+0x390</c> is not empty; false for a nest's TownBase), <b>Verified</b>: the set is filled
     /// only by Building slot 138 (<c>FUN_140551b20</c>, run from the Building constructor), which adds a building whose record has
     /// <c>is gateway</c>, built or not: gates and the gateway walls alike (docs/game/dialogue.md, conditions 49 and 58). An in-place upgrade
-    /// into a wall gate without <c>is gateway</c> is not tracked; the base data has none.
+    /// into a wall gate without <c>is gateway</c> is not tracked; the base data has none. Nothing leaves the original's set before a reload; here a
+    /// dismantled gate no longer counts (engine choice).
     /// </summary>
     public static bool HasGates(World world, PopulationData data, CampaignTown town)
     {

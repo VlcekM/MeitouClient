@@ -739,14 +739,22 @@ public sealed partial class AiSystem
             && world.Characters.Cold(s)!.Medical is not { Incapacitated: true };
 
     /// <summary>
-    /// The squad's members that are up (<see cref="Up"/>).
+    /// Whether at least two of the squad's members, up or not, are inside town walls (<see cref="InsideWalls"/>).
     /// </summary>
-    int MembersUp(World world, Squad squad)
+    static bool TwoInsideWalls(World world, Squad squad)
     {
         int n = 0;
-        foreach (var m in squad.Members) if (Up(world, m)) n++;
-        return n;
+        foreach (var m in squad.Members)
+            if (world.Characters.IsAlive(m) && world.Characters.TryResolveNext(m, out int s) && InsideWalls(world, world.Characters.Next[s].Position)
+                && ++n == 2)
+                return true;
+        return false;
     }
+
+    /// <summary>
+    /// <c>amInsideTownWalls</c> at a point (<see cref="Kidnap.TownDutySystem.AmInsideTownWalls"/>).
+    /// </summary>
+    static bool InsideWalls(World world, Vector3 at) => world.SystemOf<Kidnap.TownDutySystem>()?.AmInsideTownWalls(world, at) == true;
 
     /// <summary>
     /// Whether someone of <paramref name="faction"/> (the player's characters for the player's faction) is up within <paramref name="range"/> of
@@ -779,8 +787,8 @@ public sealed partial class AiSystem
     /// player's faction (Faction +0x250, an outpost or a placed town, <see cref="PlayerFactionPlace"/>) whose faction it is not allied with (same
     /// or relation ≥ 50, <c>FUN_1406b2630</c>); the squad intact; its faction's wait passed (<c>FUN_140290020</c>: free while another squad of the
     /// faction assaults; a faction that never ended one is free and its clock starts now, there too even
-    /// when the tests after it fail); and someone of the town's faction within 2500 of the town. The town test vtable +0x2f0 (Town +0x3b0,
-    /// <b>Unknown</b>) is taken as passing. The squad's wait is rolled as its package is made (<c>FUN_14028dc60</c>), here at the first test, so
+    /// when the tests after it fail); the town has gates (<see cref="TownExit.HasGates"/>, slot 94 <c>FUN_140952050</c>), so an outpost without any
+    /// is never assaulted by a passing squad; and someone of the town's faction within 2500 of the town. The squad's wait is rolled as its package is made (<c>FUN_14028dc60</c>), here at the first test, so
     /// every squad waits after its faction's last assault, one that never assaulted too.
     /// </summary>
     bool AssaultCanStart(World world, Squad squad, Blackboard board)
@@ -801,7 +809,7 @@ public sealed partial class AiSystem
             else _assaultEnds[squad.Faction] = world.GameHours;
         }
 
-        return FactionNear(world, owner, town.Centre, AssaultReach);
+        return TownExit.HasGates(world, data, board.InTown) && FactionNear(world, owner, town.Centre, AssaultReach);
     }
 
     /// <summary>
@@ -901,9 +909,9 @@ public sealed partial class AiSystem
     /// <summary>
     /// Someone of the assault's target set (<see cref="Blackboard.AssaultTargets"/>: the attacked faction's people within 2500 at the start and those
     /// its members sense since; none leaves it) still stands in the mission town. The end and hand-over tests (<c>FUN_14028eca0</c>,
-    /// <c>FUN_14028ea90</c>, <b>Verified</b>) count a target only when its current town is the mission town and it is not unconscious or dead, not
-    /// caged and at posture 0 (staying low, crawling and playing dead do not count); the inside-town-walls value (vfunc 0x118, non-zero) is not
-    /// modelled.
+    /// <c>FUN_14028ea90</c>, <b>Verified</b>) count a target only when its current town is the mission town, it is inside the town's walls (vfunc 0x118
+    /// not 0, <see cref="InsideWalls"/>) and it is not unconscious or dead, not caged and at posture 0 (staying low, crawling and playing dead do
+    /// not count).
     /// </summary>
     bool DefenderStanding(World world, Blackboard board)
     {
@@ -913,7 +921,8 @@ public sealed partial class AiSystem
         foreach (var id in board.AssaultTargets)
         {
             if (!table.TryResolveNext(id, out int i) || !table.Previous[i].Alive || table.Cold(i) is not { } c) continue;
-            if (Stands(c, CurrentTown(world, table.Previous[i].Position) == board.Destination)) return true;
+            var at = table.Previous[i].Position;
+            if (Stands(c, CurrentTown(world, at) == board.Destination) && InsideWalls(world, at)) return true;
         }
 
         return false;
@@ -945,24 +954,26 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// Whether the assault is over (vtable +0x68, <c>FUN_14028eca0</c>): the squad no longer intact ends it for good; not before 0.25 h; while a
-    /// defender stands it goes on; then it is over (for good) once at least 2 of the squad are up. A finished assault never starts again (+0xb4).
+    /// defender stands it goes on; then it is over (for good) once at least 2 of the squad are inside the walls. A finished assault never starts
+    /// again (+0xb4). Engine choice: one on a town that has no gates any more, where nobody can be inside them, is over too (a save made while Meitou
+    /// still let one start there, #4648).
     /// </summary>
     bool AssaultFinished(World world, Squad squad, Blackboard board, AiPackage package)
     {
         bool done;
-        if (!board.Intact) done = true;
+        if (!board.Intact || !TownExit.HasGates(world, data, board.Destination)) done = true;
         else if (world.GameHours - board.AssaultStart < AssaultMinHours || DefenderStanding(world, board)) return false;
-        else done = MembersUp(world, squad) >= 2;
+        else done = TwoInsideWalls(world, squad);
         if (done && board.Current == package) board.AssaultDone = true;
         return done;
     }
 
     /// <summary>
     /// Whether the assault hands over to its <c>Leads to</c>, the occupation (vtable +0x90, <c>FUN_14028ea90</c>): intact, no defender standing and
-    /// at least 2 up.
+    /// at least 2 inside the walls.
     /// </summary>
     bool AssaultMayLead(World world, Squad squad, Blackboard board) =>
-        board.Intact && !DefenderStanding(world, board) && MembersUp(world, squad) >= 2;
+        board.Intact && !DefenderStanding(world, board) && TwoInsideWalls(world, squad);
 
     #endregion
 
@@ -1128,12 +1139,13 @@ public sealed partial class AiSystem
         package is not null && ai.Package(package) is { } p && PackageClasses.Of(p.Signal) == PackageClass.OccupyTown;
 
     /// <summary>
-    /// Whether the occupation is over (vtable +0x68, <c>FUN_140289290</c>): the town gone; or no member alive and up in it (<c>FUN_140289180</c>)
-    /// for more than 4 game seconds in a row (counted on the package cadence).
+    /// Whether the occupation is over (vtable +0x68, <c>FUN_140289290</c>, <b>Verified</b>): the town has no gates (<see cref="TownExit.HasGates"/>,
+    /// slot 94), so a squad does not go on holding an outpost that has none; or no member is alive and up in it (<c>FUN_140289180</c>) for more than
+    /// 4 game seconds in a row (counted on the package cadence). A town that is gone ends it at once here (engine choice).
     /// </summary>
     bool OccupyFinished(World world, Squad squad, Blackboard board)
     {
-        if (OccupiablePlace(world, board.Destination) is null) return true;
+        if (OccupiablePlace(world, board.Destination) is null || !TownExit.HasGates(world, data, board.Destination)) return true;
         var table = world.Characters;
         foreach (var m in squad.Members)
         {
