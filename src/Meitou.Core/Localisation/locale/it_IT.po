@@ -17582,7 +17582,7 @@ msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats
 msgstr "Porta un prigioniero con una taglia non riscossa della Nazione Sacra superiore a {1} Cats (da morto paga la metà) vicino all'Alto Signore Fenice e clicca su Consegna."
 
 msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
-msgstr "Seleziona una recluta vicino a un mercante di schiavi con un altro membro libero del clan presente e clicca su Dona recluta."
+msgstr "Seleziona una recluta vicino a un mercante di schiavi con un altro membro libero del clan presente e clicca su Cedi recluta."
 
 msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
 msgstr "Consegna una taglia superiore a {1} Cats all'Imperatore Tengu."
@@ -18065,3 +18065,48 @@ msgstr "Profondità parallasse terreno"
 
 msgid "Ground parallax distance"
 msgstr "Distanza parallasse terreno"
+
+msgid "Ancient"
+msgstr "Antica"
+
+msgid "Password"
+msgstr "Password"
+
+msgid "Town"
+msgstr "Città"
+
+msgid "on"
+msgstr "attivato"
+
+msgid "Technique"
+msgstr "Tecnica"
+
+msgid "Grid segments"
+msgstr "Segmenti della griglia"
+
+msgid "Wave resolution"
+msgstr "Risoluzione delle onde"
+
+msgid "Wave scale multiplier"
+msgstr "Moltiplicatore della scala delle onde"
+
+msgid "Aspect"
+msgstr "Formato"
+
+msgid " zones"
+msgstr " zone"
+
+msgid "Air"
+msgstr "Aria"
+
+msgid "Air at dawn and dusk"
+msgstr "Aria all'alba e al tramonto"
+
+msgid "Clarity multiplier"
+msgstr "Moltiplicatore della limpidezza"
+
+msgid "See-through distance"
+msgstr "Distanza di visibilità"
+
+msgid "Reflection"
+msgstr "Riflessi"

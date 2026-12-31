@@ -735,16 +735,16 @@ sealed class TradeWindows(PlayerInterface player)
 
         var (count, total) = TickedRows(trade);
         bool affordable = total <= trade.BuyerMoney;
-        b.Text["CaptionTextBox"] = Loc.Tr(trade.Title);
-        b.Text["ConfirmButton"] = Loc.Tr(trade.ConfirmCaption);
-        b.Text["CancelButton"] = Loc.Tr("Cancel");
-        b.Text["lbTotalMoney"] = Loc.Tr("Total:");
+        b.Text["CaptionTextBox"] = trade.Title;
+        b.Text["ConfirmButton"] = trade.ConfirmCaption;
+        b.Text["CancelButton"] = "Cancel";
+        b.Text["lbTotalMoney"] = "Total:";
         b.Text["MoneyAmountTextBox"] = "c." + Money(total);
         if (!affordable)
             b.Properties["MoneyAmountTextBox"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
 
         b.Text["SelectedTotalTextBox"] = $"{count}/{trade.Rows.Count}";
-        b.Text["lbBuyersMoney"] = Loc.Tr("Buyer's money:");
+        b.Text["lbBuyersMoney"] = "Buyer's money:";
         b.Text["TotalMoneyBuyer"] = "c." + Money(trade.BuyerMoney);
         b.Actions["CancelButton"] = "CancelButton";
         b.Disabled.Remove("CancelButton");
@@ -822,10 +822,26 @@ sealed class TradeWindows(PlayerInterface player)
 
                 float lineHeight = host.Bounds.Height / Math.Max(5, lines.Count);
                 float font = PlayerInterface.StandardTextPixels * player.UiScale;
-                player.AddLines(controls, prefix + panel, [.. lines.Select(l => new PlayerInterface.HudLine(l.Label, l.Value))],
+                player.AddLines(controls, prefix + panel,
+                    [.. lines.Select(l => new PlayerInterface.HudLine(l.Label, LocaliseTradeRowValue(trade.Kind, l.Label, l.Value)))],
                     lineHeight, lines.Count > 5 ? Math.Min(lineHeight, font) : font);
             }
         }
+    }
+
+    /// <summary>
+    /// Translates composite row values that carry a parameter after an English catalog word (such as an animal's <c>"Adult (85)"</c> age line) in
+    /// the viewer's own language; plain values are translated by <see cref="PlayerInterface.AddLines"/>.
+    /// </summary>
+    static string LocaliseTradeRowValue(CharacterTradeKind kind, string label, string value)
+    {
+        if (kind == CharacterTradeKind.AnimalBuying && label == "Age:"
+            && value.LastIndexOf(" (", StringComparison.Ordinal) is int paren and > 0)
+        {
+            return Loc.Tr(value[..paren]) + value[paren..];
+        }
+
+        return value;
     }
 
     /// <summary>

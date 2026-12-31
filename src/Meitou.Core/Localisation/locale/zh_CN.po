@@ -18086,10 +18086,10 @@ msgid "Bring 1x {1}"
 msgstr "携带 1 × {1}"
 
 msgid "Give {1}/10 recruits to the Slave Traders."
-msgstr "向奴隶贩子交出 {1}/10 名新兵。"
+msgstr "向奴隶商人交出 {1}/10 名新兵。"
 
 msgid "One-time charter: {1} Cats"
-msgstr "一次性特许费：{1} 喀特"
+msgstr "一次性特许费：{1} 开币"
 
 msgid "Create channel"
 msgstr "创建频道"
@@ -18354,10 +18354,10 @@ msgid "Carry each leader alive near Esata the Stone Golem and click Deliver."
 msgstr "将每位领袖活捉并背至石魔埃萨塔附近，然后点击交付。"
 
 msgid "Holy Nation +50. Humans only, no fitted prosthetics in the clan."
-msgstr "圣国关系 +50。宗族仅限人类，且不得装配义肢。"
+msgstr "圣国关系 +50。氏族仅限人类，且不得装配义肢。"
 
 msgid "Every living humanoid clan member must be Greenlander or Scorchlander with no fitted robotic limbs."
-msgstr "宗族中每位存活的人形角色必须为绿地人或焦土人，且不能装配机械义肢。"
+msgstr "氏族中每位存活的人形角色必须为绿地人或焦土人，且不能装配机械义肢。"
 
 msgid "Have 1x {1} in inventory when renting"
 msgstr "租赁时背包内持有 1 个 {1}"
@@ -18366,28 +18366,28 @@ msgid "Keep 1x {1} unlocked in the selected character's main inventory or worn b
 msgstr "确认租赁时，在当前选中角色的主背包或穿戴的背包内（不可在嵌套容器中）放置 1 个未锁定的 {1}。无需交给 NPC。"
 
 msgid "Deliver a bounty over {1} Cats to High Lord Phoenix."
-msgstr "向圣主菲尼克斯交付高于 {1} 喀特币的悬赏。"
+msgstr "向圣主菲尼克斯交付高于 {1} 开币的悬赏。"
 
 msgid "Carry a captive with an unclaimed Holy Nation bounty paying over {1} Cats (dead bounties pay half) near High Lord Phoenix and click Deliver."
-msgstr "将带有圣国未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至圣主菲尼克斯附近，然后点击交付。"
+msgstr "将带有圣国未领取且实际赏金高于 {1} 开币（死亡减半）的俘虏背至圣主菲尼克斯附近，然后点击交付。"
 
 msgid "Select a recruit standing near a Slave Trader with another free clan member present and click Donate recruit."
-msgstr "选中一名站在奴隶贩子附近的成员（需有另一名自由宗族成员在场），然后点击捐赠成员。"
+msgstr "选中一名站在奴隶商人附近的新兵（需有另一名自由氏族成员在场），然后点击交出新兵。"
 
 msgid "Deliver a bounty over {1} Cats to Emperor Tengu."
-msgstr "向天狗皇帝交付高于 {1} 喀特币的悬赏。"
+msgstr "向天狗皇帝交付高于 {1} 开币的悬赏。"
 
 msgid "Carry a captive with an unclaimed United Cities bounty paying over {1} Cats (dead bounties pay half) near Emperor Tengu and click Deliver."
-msgstr "将带有联合城市未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至天狗皇帝附近，然后点击交付。"
+msgstr "将带有联合城市未领取且实际赏金高于 {1} 开币（死亡减半）的俘虏背至天狗皇帝附近，然后点击交付。"
 
 msgid "A hostile raid targeting your outpost must reach it, fight players, and end in defeat while a living controlled character of yours is inside the outpost in combat or within 2 minutes of combat. Retreats and timeouts do not count."
 msgstr "针对你据点的敌对袭击必须抵达据点、与玩家交战并以失败告终，且结束时你有一名可控的存活角色在据点内处于战斗中或距上次战斗 2 分钟内。撤退和超时不计入。"
 
 msgid "Deliver a bounty over {1} Cats to Esata the Stone Golem."
-msgstr "向石魔埃萨塔交付高于 {1} 喀特币的悬赏。"
+msgstr "向石魔埃萨塔交付高于 {1} 开币的悬赏。"
 
 msgid "Carry a captive with an unclaimed Shek Kingdom bounty paying over {1} Cats (dead bounties pay half) near Esata the Stone Golem and click Deliver. Delivering High Lord Phoenix alive also counts."
-msgstr "将带有沙克王国未领取且实际赏金高于 {1} 喀特币（死亡减半）的俘虏背至石魔埃萨塔附近，然后点击交付。活捉交付圣主菲尼克斯同样计入。"
+msgstr "将带有沙克王国未领取且实际赏金高于 {1} 开币（死亡减半）的俘虏背至石魔埃萨塔附近，然后点击交付。活捉交付圣主菲尼克斯同样计入。"
 
 msgid "Bring High Lord Phoenix and Emperor Tengu alive to Esata."
 msgstr "将圣主菲尼克斯和天狗皇帝活捉带给埃萨塔。"
@@ -18654,3 +18654,33 @@ msgstr "电影黑边遮幅使用的画面纵横比。"
 
 msgid "Makes sheathed weapons, crossbows and backpacks sway naturally as characters move."
 msgstr "让收起的武器、弩和背包随角色移动自然摆动。"
+
+msgid "Ancient"
+msgstr "旧版"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "Town"
+msgstr "城镇"
+
+msgid "on"
+msgstr "开"
+
+msgid "Technique"
+msgstr "技术"
+
+msgid "Grid segments"
+msgstr "网格分段"
+
+msgid "Wave resolution"
+msgstr "水波分辨率"
+
+msgid "Wave scale multiplier"
+msgstr "水波幅度倍率"
+
+msgid "Aspect"
+msgstr "画面比例"
+
+msgid " zones"
+msgstr " 区域"

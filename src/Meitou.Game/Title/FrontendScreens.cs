@@ -1704,7 +1704,7 @@ sealed class FrontendScreens(PlayerInterface player)
 
         AddDatapanel(controls, "InfoPanel",
         [
-            (Loc.Tr("Date"), SlotDate(slot)), (Loc.Tr("File version"), info.Version.Length > 0 ? info.Version : "Ancient"),
+            (Loc.Tr("Date"), SlotDate(slot)), (Loc.Tr("File version"), info.Version.Length > 0 ? info.Version : Loc.Tr("Ancient")),
             (Loc.Tr("Faction name"), info.Faction), (Loc.Tr("Funds"), "c." + info.Funds.ToString(CultureInfo.InvariantCulture)),
             (Loc.Tr("Members size"), info.Members.ToString(CultureInfo.InvariantCulture)), (Loc.Tr("Location"), info.Area),
             (Loc.Tr("Day"), info.Day.ToString(CultureInfo.InvariantCulture)),

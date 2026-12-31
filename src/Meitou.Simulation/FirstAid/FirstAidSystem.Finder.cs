@@ -463,7 +463,7 @@ public sealed partial class FirstAidSystem
     /// <c>FUN_14059a670</c> (same NPC class unless bandits, or allied); a prisoner needs a cage of the medic's faction and not to be a slave; a
     /// chained slave of the medic's faction counts too. Same building and town; a patient another medic works on is skipped. Meitou-only: a player
     /// medic with Heal Neutrals takes any free downed stranger not carried by an enemy, with Heal All enemies too, with Heal Players such a stranger
-    /// of another played faction (<see cref="SquadAi.HealPlayers"/>).</item>
+    /// of another played faction (<see cref="SquadAi.HealPlayers"/>); each of the three takes another played faction's animals as well.</item>
     /// <item><b>The squad's chained slaves</b> in sight (<see cref="SquadSlave"/>), <b>carried</b> patients of the medic's faction (only while the medic is in no town), then
     /// <b>prisoners in the cages</b> of the medic's faction in its place at a flat 0.25. Meitou-only: a player medic with
     /// <see cref="SquadAi.SkipCarried"/> skips a patient its own faction carries that is neither of its faction nor allied (in pass 2 too).</item>
@@ -827,14 +827,22 @@ public sealed partial class FirstAidSystem
 
             float kitNeed = KitNeed(cold, s, other, organic, robotic);
             if (kitNeed <= 0) continue;   // Need's 0: before the relation tests
-            if (other.Race!.IsRobot && !robotics || other.Animal is not null || Eaten(other) || other.InCombat || Dist2(look, s) > range2)
-                continue;
+            if (other.Race!.IsRobot && !robotics || Eaten(other) || other.InCombat || Dist2(look, s) > range2) continue;
+
+            bool down = other.Medical!.Incapacitated || !other.CarriedBy.IsNone;
+            bool meitou = (healNeutrals || healPlayers) && !other.IsImprisoned && down;
+            // An animal only by the Meitou-only options, and only another player's; for Robotics one with robotic parts to repair, or the job, which
+            // starts on no other pick (RoboticsPick), would leave the skeleton beside it.
+            if (other.Animal is not null)
+            {
+                if (!meitou || !OtherPlayerFaction(world, cold, other) || CarriedByEnemy(look, other)) continue;
+                if (robotics && KitNeed(cold, s, other, false, robotic) <= 0) continue;
+            }
 
             bool enemy = EnemyOf(world, i, s);
             bool cagedNpc = other.IsImprisoned && !cold.IsPlayer;
             if (enemy && !healAll && !cagedNpc) continue;
             if (Relations is { } r2 && r2.Knows(other.Faction) && r2.Record(other.Faction).NotReal) continue;
-            bool down = other.Medical!.Incapacitated || !other.CarriedBy.IsNone;
             bool allied = Allied(world, i, s);
             if (allied && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             if (!healCarried && CarriedStranger(look, s, other)) continue;
@@ -842,8 +850,7 @@ public sealed partial class FirstAidSystem
             bool shared = false;
 
             // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
-            if (!other.IsImprisoned && down && (healNeutrals || healPlayers && OtherPlayerFaction(world, cold, other))
-                && !CarriedByEnemy(look, other))
+            if (meitou && (healNeutrals || OtherPlayerFaction(world, cold, other)) && !CarriedByEnemy(look, other))
                 ok = true;
             else if (enemy && !cagedNpc) continue;
             else if (!other.IsImprisoned)

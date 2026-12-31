@@ -187,9 +187,9 @@ public static class HairFit
     #region Resolution and fitting
 
     /// <summary>
-    /// Whether <paramref name="c"/> is a non-animal, headed character wearing a hat with hair (visible or hat-hidden), regardless of
-    /// <see cref="Enabled"/>; a head the look hides (<see cref="CharacterAppearance.HidesHead"/>) or forces hair off
-    /// (<see cref="HeadgearHairMode.Hide"/>) has no hair to fit.
+    /// Whether <paramref name="c"/> is a non-animal, headed character wearing a <c>hide hair</c> hat with hair (visible or hat-hidden), regardless of
+    /// <see cref="Enabled"/>; headgear authored with <c>hide hair = false</c>, a head the look hides (<see cref="CharacterAppearance.HidesHead"/>) or
+    /// forced hair off (<see cref="HeadgearHairMode.Hide"/>) has no hair to fit.
     /// </summary>
     internal static bool IsCandidate(CharacterAppearance c) =>
         c.Animal is null
@@ -197,7 +197,8 @@ public static class HairFit
         && !c.HidesHead
         && c.HeadgearHair != HeadgearHairMode.Hide
         && (c.Hair is not null || c.HiddenHair is not null)
-        && FindHatPart(c) is not null;
+        && FindHatPart(c) is { } hat
+        && hat.Record.GetBool("hide hair", true);
 
     /// <summary>
     /// Whether <paramref name="c"/>'s hair is currently displayed (directly or restored by <see cref="HairFit"/> for a classified open hat).
@@ -397,16 +398,16 @@ public static class HairFit
         var hat = FindHatPart(c);
         if (hat is not null) Kinds[(hat.Record.StringId, c.BodyMesh)] = sdf.Kind;
 
-        if (sdf.Kind == HeadgearKind.FullEnclosure)
+        if (hat is not null && !hat.Record.GetBool("hide hair", true))
         {
-            // Full enclosure hides hair when FCS hide hair is true; if FCS explicitly set hide hair = false, keep hair visible untouched.
-            return c.Hair is null ? new Decision(null, null, null) : new Decision(null, c.Hair, null);
+            // Headgear authored with hide hair = false (e.g. modded ear-slot races) leaves its visible hair untouched regardless of SDF class.
+            return new Decision(null, c.Hair, null);
         }
 
-        if (sdf.Kind == HeadgearKind.CrownOrHood && hat is not null && !hat.Record.GetBool("hide hair", true) && c.Hair is not null)
+        if (sdf.Kind == HeadgearKind.FullEnclosure)
         {
-            // Open headgear authored with hide hair = false (e.g. modded ear-slot races) leaves its visible hair untouched.
-            return new Decision(null, c.Hair, null);
+            // Full enclosure hides hair under Default; force-shown hair (HeadgearHairMode.Show) stays visible untouched.
+            return c.Hair is null ? new Decision(null, null, null) : new Decision(null, c.Hair, null);
         }
 
         var (morphHash, poses) = ComputeHeadMorphs(c, buildPoses: includePoses);

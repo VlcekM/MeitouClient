@@ -201,7 +201,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             foreach (var (id, ac) in AnimalsForSale(world, s, sc))
             {
                 string name = world.ShownName(ac, ShownPlace.Window);
-                rows.Add(new(id, name, AnimalPrice(ac, t.Price), AnimalPanel(ac), [(name, ""), (Loc.Tr("Age:"), AgeLine(ac))]));
+                rows.Add(new(id, name, AnimalPrice(ac, t.Price), AnimalPanel(ac), [(name, ""), ("Age:", AgeLine(ac))]));
             }
         }
         else
@@ -228,7 +228,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
 
             string name = world.ShownName(member, ShownPlace.Window);
             rows.Add(new(id, name, SalePrice(member, price),
-                [(Loc.Tr("Name:"), name), (Loc.Tr("WARNING: Character will become a slave!"), "")], []));
+                [("Name:", name), ("WARNING: Character will become a slave!", "")], []));
         }
     }
 
@@ -245,7 +245,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
         if (bail && ((uint)c.Faction < (uint)data.Factions.Count || data.Relations.IsClan(c.Faction)))
         {
             string faction = world.ShownFactionName(c.Faction, data.FactionRecord(c.Faction));
-            combat = [(Loc.Tr("Faction:"), faction), .. combat];
+            combat = [("Faction:", faction), .. combat];
         }
 
         return new(id, world.ShownName(c, ShownPlace.Window), price, combat, skills);
@@ -316,33 +316,33 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     {
         float k = c.Stats?.Scale ?? 1;
         string Whole(StatsEnumerated stat) => ((int)((c.Stats?[stat] ?? 0) * k)).ToString(CultureInfo.InvariantCulture);
-        return [(Loc.Tr("Strength:"), Whole(StatsEnumerated.Strength)), (Loc.Tr("Melee Attack:"), Whole(StatsEnumerated.MeleeAttack)),
-            (Loc.Tr("Gender:"), Loc.Tr(c.Appearance?.Female == true ? "Female" : "Male"))];
+        return [("Strength:", Whole(StatsEnumerated.Strength)), ("Melee Attack:", Whole(StatsEnumerated.MeleeAttack)),
+            ("Gender:", c.Appearance?.Female == true ? "Female" : "Male")];
     }
 
     /// <summary>
-    /// The Age row: the age word (<see cref="AnimalData.AgeWord"/>) and the age x 100, as "Adult (85)".
+    /// The Age row: the English age word (<see cref="AnimalData.AgeWord"/>, translated by the client UI) and the age x 100, as "Adult (85)".
     /// </summary>
     static string AgeLine(CharacterCold c)
     {
         float age = c.Stats?.Scale ?? 1;
-        return $"{Loc.Tr(AnimalData.AgeWord(age))} ({((int)(age * 100)).ToString(CultureInfo.InvariantCulture)})";
+        return $"{AnimalData.AgeWord(age)} ({((int)(age * 100)).ToString(CultureInfo.InvariantCulture)})";
     }
 
     /// <summary>
-    /// One label/value line per stat: its name and its whole raw value.
+    /// One label/value line per stat: its English <c>main.pot</c> <c>msgid</c> and its whole raw value.
     /// </summary>
     static (string, string)[] StatLines(CharacterCold c, params StatsEnumerated[] stats) =>
-        [.. stats.Select(s => (Loc.Tr(StatName(s)), ((int)(c.Stats?[s] ?? 0)).ToString(CultureInfo.InvariantCulture)))];
+        [.. stats.Select(s => (StatName(s), ((int)(c.Stats?[s] ?? 0)).ToString(CultureInfo.InvariantCulture)))];
 
     /// <summary>
-    /// A stat's label.
+    /// A stat's <c>CharacterTrading</c> label (<c>FUN_1406a7970</c>, <c>main.pot</c> <c>msgid</c>s with trailing colons).
     /// </summary>
     static string StatName(StatsEnumerated s) => s switch
     {
-        StatsEnumerated.MeleeAttack => "Melee attack",
-        StatsEnumerated.MeleeDefence => "Melee defence",
-        _ => s.ToString(),
+        StatsEnumerated.MeleeAttack => "Melee Attack:",
+        StatsEnumerated.MeleeDefence => "Melee Defence:",
+        _ => s + ":",
     };
 
     /// <summary>
@@ -403,7 +403,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
                 CharacterTradeKind.PrisonerBail => ("Pay Bounty", "Pay"),
                 _ => ("Selling Slaves", "Sell"),
             };
-            _characterTradeViews[seat] = new(t.Id, t.Kind, t.Slaver, t.Player, Loc.Tr(title), Loc.Tr(confirm),
+            _characterTradeViews[seat] = new(t.Id, t.Kind, t.Slaver, t.Player, title, confirm,
                 BuyerMoney(world, t), t.Rows);
         }
     }
