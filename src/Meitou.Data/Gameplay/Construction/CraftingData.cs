@@ -429,17 +429,25 @@ public sealed record CraftBench
     }
 
     /// <summary>
-    /// Armour hours (<b>Observed</b>, the ARMOUR constructor <c>FUN_140898e90</c>): <c>total coverage</c> / 100 x lerp(q, 1, 5), at least 1; hats x
-    /// 0.6, leggings x 0.45, shirts x 3, boots x 0.5; chain (material type 2) x 2. The constructor uses 3 h for armour without its crafting flag
-    /// (untraced; Meitou always uses the formula).
+    /// Armour hours (<b>Verified</b>, the ARMOUR constructor <c>FUN_140898e90</c>, disassembly and the original's Craft tab): 3 for a piece without
+    /// <c>part coverage</c> (most clothes), else <see cref="CoveredHours"/>; chain (material type 2) x 2 either way.
     /// </summary>
     static float ArmourHours(GameRecord? armour, float q)
     {
         if (armour is null) return 3;
-        float coverage = TotalCoverage(armour) * 0.01f;
-        float hours = MathF.Max(1, coverage * (1 + 4 * q));
-        hours *= armour.GetInt("slot", 5) switch { 3 => 0.6f, 6 => 0.45f, 8 => 3, 9 => 0.5f, _ => 1 };
+
+        float hours = armour.GetReferences("part coverage").Count > 0 ? CoveredHours(armour, q) : 3;
         if (armour.GetInt("material type") == 2) hours *= 2;
         return hours;
+    }
+
+    /// <summary>
+    /// The hours of armour that covers something, before the chain factor: <c>total coverage</c> / 100 x lerp(q, 1, 5), at least 1; hats x 0.6,
+    /// leggings x 0.45, shirts x 3, boots x 0.5.
+    /// </summary>
+    static float CoveredHours(GameRecord armour, float q)
+    {
+        float hours = MathF.Max(1, TotalCoverage(armour) * 0.01f * (1 + 4 * q));
+        return hours * armour.GetInt("slot", 5) switch { 3 => 0.6f, 6 => 0.45f, 8 => 3, 9 => 0.5f, _ => 1 };
     }
 }
