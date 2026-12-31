@@ -230,21 +230,13 @@ public sealed class Shop
 public sealed record ShopFill(List<ItemInstance> Units, List<ItemInstance> Specials, long? VendorPurse)
 {
     /// <summary>
-    /// The units a stock multiplier above 1 (<see cref="ServerScaling.VendorStockMult"/>) added to the normal fill, among <see cref="Units"/>;
-    /// null: none.
+    /// The units in the turns they are placed: the normal fill, then what a stock multiplier above 1 (<see cref="ServerScaling.VendorStockMult"/>)
+    /// added (<see cref="ItemInstance.AddedStock"/>), in the room that is left. A turn places its dearest first, so in one turn a multiplied stock's
+    /// dear goods took the room of the cheap ones the shop normally shows (#4704).
     /// </summary>
-    internal HashSet<ItemInstance>? Extra { get; init; }
-
-    /// <summary>
-    /// The units in the turns they are placed: the normal fill, then what a stock multiplier added, in the room that is left. A turn places its
-    /// dearest first, so in one turn a multiplied stock's dear goods took the room of the cheap ones the shop normally shows (#4704).
-    /// </summary>
-    internal IEnumerable<IReadOnlyList<ItemInstance>> Turns()
-    {
-        if (Extra is not { Count: > 0 } extra) return [Units];
-
-        return [Units.FindAll(u => !extra.Contains(u)), Units.FindAll(extra.Contains)];
-    }
+    internal IEnumerable<IReadOnlyList<ItemInstance>> Turns() => Units.Exists(u => u.AddedStock)
+        ? [Units.FindAll(u => !u.AddedStock), Units.FindAll(u => u.AddedStock)]
+        : [Units];
 }
 
 /// <summary>
@@ -303,7 +295,7 @@ public static class ShopFiller
 
     /// <summary>
     /// Rolls a fill with <paramref name="stockMult"/> scaling the rolled item count: the units (above 1: the normal fill's, and what the multiplier
-    /// adds, <see cref="ShopFill.Extra"/>), the special items when <paramref name="specials"/> (the first fill), and a building shop's
+    /// adds, <see cref="ItemInstance.AddedStock"/>), the special items when <paramref name="specials"/> (the first fill), and a building shop's
     /// <c>vendor money</c> purse. Counts the fill (<see cref="Shop.Fills"/>, the key of its rolls).
     /// </summary>
     public static ShopFill Roll(Shop shop, SquadTemplate template, Market market, PopulationData data, VendorTables tables, ulong seed, ulong key,
@@ -321,10 +313,10 @@ public static class ShopFiller
         var faction = (uint)factionIndex < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(factionIndex).Id) : null;
         var units = new List<ItemInstance>();
         var draw = new DrawContext(units, faction, factionIndex, template, market, data, tables);
-        var added = DrawLists(draw, Lists(template, faction, data.Db), n, extra, mult, ref rng);
+        DrawLists(draw, Lists(template, faction, data.Db), n, extra, mult, ref rng);
 
         var special = specials ? Specials(template.Id, data.Db, market) : [];
-        return new ShopFill(units, special, shop.Building is null ? null : VendorPurse(template, ref rng)) { Extra = added };
+        return new ShopFill(units, special, shop.Building is null ? null : VendorPurse(template, ref rng));
     }
 
     /// <summary>
@@ -339,9 +331,10 @@ public static class ShopFiller
     /// <summary>
     /// Rolls every list's money into one sum made into money stacks at the head of the units (<c>FUN_140959800</c> rolls them before the first
     /// draw), then draws every list's share of <paramref name="n"/> from its table. With a <paramref name="stockMult"/> above 1 each list then draws
-    /// its share of the <paramref name="extra"/> units from what the table has left, new units after the others; returns those (null: none).
+    /// what its share of the total with the <paramref name="extra"/> units is above that, from what the table has left, as units of their own after
+    /// the others (<see cref="ItemInstance.AddedStock"/>).
     /// </summary>
-    static HashSet<ItemInstance>? DrawLists(DrawContext draw, List<(VendorList List, float Weight)> lists, int n, int extra, float stockMult,
+    static void DrawLists(DrawContext draw, List<(VendorList List, float Weight)> lists, int n, int extra, float stockMult,
         ref RandomStream rng)
     {
         int cats = 0;
@@ -350,7 +343,8 @@ public static class ShopFiller
 
         var shares = Shares(lists, n);
         bool more = stockMult > 1;
-        var extraShares = more ? Shares(lists, extra) : [];
+        // Shares of the total, not of the added units alone: few of them would round to 0 for every list and all go to the last.
+        var total = more ? Shares(lists, n + extra) : shares;
         var added = draw with { Units = [] };
 
         for (int l = 0; l < lists.Count; l++)
@@ -359,13 +353,11 @@ public static class ShopFiller
             var table = draw.Tables.Fetch(draw.Data, list, draw.FactionIndex);
             int own = ListCount(list, MathF.Min(stockMult, 1));
             Draw(draw, table, shares[l] < 0 ? own : shares[l], list, ref rng);
-            if (more) Draw(added, table, extraShares[l] < 0 ? ListCount(list, stockMult) - own : extraShares[l], list, ref rng);
+            if (more) Draw(added, table, shares[l] < 0 ? ListCount(list, stockMult) - own : Math.Max(total[l] - shares[l], 0), list, ref rng);
         }
 
-        if (added.Units.Count == 0) return null;
-
+        foreach (var unit in added.Units) unit.AddedStock = true;
         draw.Units.AddRange(added.Units);
-        return [.. added.Units];
     }
 
     /// <summary>

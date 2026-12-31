@@ -1770,7 +1770,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Lists the player's characters (<see cref="_players"/>, and by faction in <see cref="_anchors"/>): those of every human faction, but not a squad
     /// a code mod or the server put to sleep (<see cref="Squad.Dormant"/>), which asks for no zones. The dead ask for none either
     /// (<c>FUN_1405cfd90</c> and <c>FUN_1405c7b20</c> test <c>+0x5bc</c>, <b>Verified</b>), so a body left behind goes with its zone; a camera may
-    /// still look at one (<see cref="ServerScaling.CameraLeash"/>). Returns whether there is any, dead or alive.
+    /// still look at one (<see cref="ServerScaling.CameraLeash"/>). On a server they ask until a player of their faction has looked somewhere
+    /// (<b>Engine</b>, <see cref="SeatCameras.Looked"/>): after a restart no camera is there yet to keep the body it was on. Returns whether there is
+    /// any, dead or alive.
     /// </summary>
     bool GatherPlayers(World world)
     {
@@ -1783,8 +1785,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 continue;
 
             any = true;
-            if (cold.DiedTick < 0) _players.Add(prev[i].Position);
-            if (server && world.Players.OfCharacter(cold) is { } faction) _anchors.Add(faction.Index, prev[i].Position);
+            var faction = server ? world.Players.OfCharacter(cold) : null;
+            if (cold.DiedTick < 0 || faction is not null && !_cameras.Looked(world, faction.Index)) _players.Add(prev[i].Position);
+            if (faction is not null) _anchors.Add(faction.Index, prev[i].Position);
         }
 
         return any;

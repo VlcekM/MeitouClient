@@ -333,6 +333,11 @@ public sealed class ItemInstance
     /// </summary>
     public int OwnerSquad => Mark.Squad;
     /// <summary>
+    /// Whether a stock multiplier added this unit to a shop's normal fill (<see cref="Trading.ShopFill.Turns"/>): copies keep it, so a stock fill
+    /// filter that replaces a unit does not move it among the normal goods. Read only while the fill is placed; not saved, not hashed.
+    /// </summary>
+    internal bool AddedStock { get; set; }
+    /// <summary>
     /// The <c>ownedby</c> of <see cref="Saved"/> became <see cref="Owner"/> at load, so a save writes it from the mark (the null handle once the mark
     /// is cleared). Not hashed.
     /// </summary>
@@ -438,6 +443,7 @@ public sealed class ItemInstance
         Death = Death,
         Unique = Unique,
         Buyback = Buyback?.Take(quantity),
+        AddedStock = AddedStock,
     };
 
     /// <summary>
