@@ -813,7 +813,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Tick ahead row's hint.
     /// </summary>
     internal const string TickAheadHint =
-        "Runs the next world tick while the frame draws: higher frame rates in big fights and crowds, up to 33 ms more input delay.";
+        "Runs the next world tick while the frame draws. Higher frame rates in big fights and crowds, up to 33 ms more input delay.";
     /// <summary>
     /// The Simulation downshift row's label.
     /// </summary>
@@ -822,12 +822,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Simulation downshift row's hint.
     /// </summary>
     internal const string DownshiftHint =
-        "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active.";
+        "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, "
+            + "combat and AI steps while active.";
     /// <summary>
     /// The Frame generation row's hint, its state in place of {1}.
     /// </summary>
     const string FrameGenerationTemplate =
-        "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay. Now: {1}";
+        "Adds a generated frame between rendered ones. Nearly twice the frame rate, a little more input delay. Now: {1}";
     /// <summary>
     /// The Frame generation row's choices.
     /// </summary>
@@ -840,13 +841,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Full screen row's hint on a host with screen modes (<see cref="ScreenModeRows"/>).
     /// </summary>
     internal const string ScreenModeHint =
-        "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: "
+        "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below - "
             + "use it if borderless does not work for you.";
     /// <summary>
     /// The Resolution row's hint (<see cref="UserConfig.Resolution"/>).
     /// </summary>
     internal const string ResolutionHint =
-        "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode.";
+        "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window.";
     /// <summary>
     /// The Monitor row's name.
     /// </summary>
@@ -855,7 +856,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Monitor row's hint (<see cref="UserConfig.Monitor"/>).
     /// </summary>
     internal const string MonitorHint =
-        "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor).";
+        "Which monitor the game starts and goes full screen on. Automatic uses the monitor the window is on, or the first monitor on Wayland.";
     /// <summary>
     /// The Graphics card row's name.
     /// </summary>
@@ -864,7 +865,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Graphics card row's hint (<see cref="UserConfig.Gpu"/>).
     /// </summary>
     internal const string GpuHint =
-        "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU.";
+        "The graphics card the game draws on. Automatic: the fastest one there is, a dedicated card before one built into the processor, never the "
+            + "CPU's integrated one.";
     /// <summary>
     /// The highest monitor number the launcher offers: it cannot list the computer's monitors, the game's own row does.
     /// </summary>
@@ -876,15 +878,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The HDR output row's hint.
     /// </summary>
-    internal const string HdrHint = "An HDR10 picture for an HDR display (turn HDR on in Windows first).";
+    internal const string HdrHint = "Outputs an HDR10 signal for HDR displays. Turn HDR on in Windows first.";
     /// <summary>
     /// The White brightness row's hint.
     /// </summary>
-    internal const string HdrPaperHint = "Brightness of white, in nits. Automatic matches the Windows desktop.";
+    internal const string HdrPaperHint = "Brightness of white in nits. Automatic matches your Windows desktop.";
     /// <summary>
     /// The Peak brightness row's hint.
     /// </summary>
-    internal const string HdrPeakHint = "Your display's brightest level, in nits.";
+    internal const string HdrPeakHint = "Maximum brightness of your display in nits.";
     /// <summary>
     /// The settings read once, when the game starts (by their row's key): their row says so, and says it louder once the value is no longer the one
     /// the game started with.
@@ -902,13 +904,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     static readonly (string Choice, int First, string Label, string[] Options, string Hint, string Section)[] Techniques =
     [
         (WorldFrame.SunShadowsChoice, 2, "Sun shadow technique", ["Soft cascades", "Ray traced"],
-            "Soft shadow cascades or per-pixel ray-traced sun shadows.",
+            "Choose between soft shadow cascades and per-pixel ray-traced sun shadows.",
             "Lighting"),
         (WorldFrame.OcclusionChoice, 1, "Ambient occlusion technique", ["SSAO", "GTAO"],
-            "Fast screen-space SSAO or accurate horizon-based GTAO.",
+            "Choose between fast screen-space SSAO and more accurate horizon-based GTAO.",
             "Lighting"),
         (WorldFrame.GiChoice, 1, "Indirect light technique", ["Probes", "Probes and cache"],
-            "Ray-traced light probes, or probes with a near-camera cache.", "Lighting"),
+            "Choose between ray-traced light probes alone, or probes paired with a near-camera cache.", "Lighting"),
     ];
     /// <summary>
     /// The technique each effect had when it was last on (this session), by its choice: turning the effect back on returns to it.
@@ -1122,10 +1124,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             : d?.Labels;
         string label = d?.Name ?? Label(key);
         string hint = key == MetalPresetSlider
-            ? "MetalFX temporal is the default at every tier; spatial rows are explicit alternatives. The preset sets the render scale, "
-                + "and the render scale slider fine-tunes it (Custom)."
+            ? "MetalFX temporal is the default at every tier, while spatial options are alternatives. The preset sets the render scale, and the "
+                + "slider lets you fine-tune it."
             : key == WorldFrame.UpscalerSliders[0]
-                ? Loc.Tr("Smooths edges and upscales the render. Active: {1}", Loc.Tr(UpscalerStatus?.Invoke() ?? "unavailable"))
+                ? Loc.Tr("Smooths jagged edges and upscales the image. Active: {1}", Loc.Tr(UpscalerStatus?.Invoke() ?? "unavailable"))
             : SettingHints.SliderHint(slider);
 
         // The options are the slider's whole values from its left end (the preset row's are its own, from the panel's slider: the catalogue's
@@ -1422,7 +1424,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             foreach (var (id, name, byDefault) in SkinRaceList)
             {
-                string hint = byDefault ? "Skin scatters light on this race (the default)." : "A robot race: no skin scattering unless turned on.";
+                string hint = byDefault ? "Uses warm skin light scattering on this race (on by default)." : "Robot race - no skin light scattering unless turned "
+                    + "on.";
                 result.Add(new(name, hint,
                     Toggle: new(name, () => Config.SkinRaces.TryGetValue(id, out bool on) ? on : byDefault, v =>
                     {

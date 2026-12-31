@@ -8,7 +8,7 @@ msgstr ""
 
 # Where an entry's msgid differs from the text an earlier pass translated, the msgid here is the
 # string the code shows, so the lookup matches.
-msgid "Frames per second while vertical sync is off."
+msgid "Maximum frames per second when VSync is off."
 msgstr "关闭垂直同步时的每秒帧数。"
 
 msgid "Syncing mods"
@@ -104,7 +104,7 @@ msgstr "每日构建"
 msgid "HOME"
 msgstr "主页"
 
-msgid "Taking someone else's item from the floor of a building is a theft from the item's owner. The game counts it as stolen from whoever owns the building you stand in, even when the item belongs to someone else."
+msgid "Picking up someone else's item off the floor counts as stealing from the item's owner instead of whoever owns the building."
 msgstr "在建筑内从地上拾取别人的物品，算作偷窃物品的主人。原版游戏则算作偷窃你所在建筑的主人，即使物品属于别人。"
 
 msgid "VERSIONS"
@@ -440,16 +440,16 @@ msgstr "草丛密度倍率"
 msgid "Weather particles"
 msgstr "天气粒子"
 
-msgid "Match the display refresh rate to prevent tearing."
-msgstr "与显示器刷新率同步，避免画面撕裂。"
+msgid "Match the display refresh rate to prevent screen tearing. Recommend turning off for smoother framerate on weaker systems."
+msgstr "匹配显示器刷新率以防止画面撕裂。配置较低的设备建议关闭以获得更流畅的帧率。"
 
 msgid "Frames per second when VSync is off."
 msgstr "关闭垂直同步时的每秒帧数。"
 
-msgid "Texture resolution; terrain changes need a restart."
+msgid "Texture resolution. Terrain changes need a restart."
 msgstr "贴图分辨率；调整地形相关选项需要重启游戏。"
 
-msgid "Maximum distance at which objects remain visible."
+msgid "Maximum distance at which world objects stay visible."
 msgstr "物体保持可见的最远距离。"
 
 msgid "How far shadows are drawn; zero disables them."
@@ -461,16 +461,16 @@ msgstr "分辨率越高，阴影细节越清晰。"
 msgid "Adjust anti-aliasing: 0 off 1 fxaa 2 smaa 3 taa 4 fsr 5 dlss."
 msgstr "设置抗锯齿：0 关闭、1 FXAA、2 SMAA、3 TAA、4 FSR、5 DLSS。"
 
-msgid "Internal rendering resolution relative to the window."
-msgstr "内部渲染分辨率相对于窗口的比例。"
+msgid "Internal rendering resolution relative to the window. Doesn't affect the UI!"
+msgstr "相对于窗口的内部渲染分辨率。不影响界面！"
 
-msgid "Keep textures sharp when viewed at an angle."
+msgid "Keeps textures sharp when viewed at shallow angles."
 msgstr "斜角观看时保持贴图清晰。"
 
-msgid "Choose which parts of the scene appear in reflections."
+msgid "Choose which parts of the scene show up in water reflections."
 msgstr "选择哪些场景内容会出现在反射中。"
 
-msgid "Scale the number of grass instances drawn."
+msgid "Scales how much grass is drawn."
 msgstr "调整绘制出的草丛数量倍率。"
 
 msgid "Rendering resolution for rain, dust and other weather particles."
@@ -479,7 +479,7 @@ msgstr "雨、尘等天气粒子的渲染分辨率。"
 msgid "Particle density multiplier"
 msgstr "粒子密度倍率"
 
-msgid "Scale the number of weather particles emitted."
+msgid "Scales how many weather particles are spawned."
 msgstr "调整天气粒子的发射数量倍率。"
 
 msgid "Maximum"
@@ -548,49 +548,49 @@ msgstr "完整尺寸"
 msgid "All fixes"
 msgstr "全部修复"
 
-msgid "Every bug on this page as the game ships it, or every fix."
+msgid "Switch every bug fix on this page between vanilla behavior and fixed."
 msgstr "本页所有问题都按原版游戏原样，或全部修复。"
 
 msgid "Raids as written"
 msgstr "袭击按原始数据"
 
-msgid "Raid and campaign data that builds on a base campaign counts the base's squads and follow-up campaigns once. The game counts them twice, so inherited squads come up more often and follow-up raids are about twice as likely."
+msgid "Counts inherited squads and follow-up campaigns once instead of double-counting them like vanilla, which made inherited squads and follow-up raids roughly twice as likely."
 msgstr "袭击与战役数据建立在基础战役之上时，会把基础战役的所有小队和后续袭击都只计算一次。游戏会计算两次，导致继承来的小队出现得更频繁，后续袭击的概率也约翻倍。"
 
 msgid "Door break sound"
 msgstr "门被撞破的音效"
 
-msgid "Doors and gates make their breaking sound when they are bashed or broken open. The game never picks which breaking sound to play, so it plays none."
+msgid "Plays the proper breaking sound when doors and gates are bashed open. Vanilla never selects a sound and stays silent."
 msgstr "门和门闸在遭到撞击或被强行打开时会发出破坏音效。游戏从不挑选该播放哪段破坏音效，于是什么也不播放。"
 
 msgid "Ambience after loading"
 msgstr "载入后的环境音"
 
-msgid "A biome whose sounds were not loaded yet starts its day or night ambience by the time of day. The game plays the opposite one (night sounds by day) until the next biome or day change."
+msgid "Starts a newly loaded biome with the right day or night ambience for the current time. Vanilla plays the wrong one until the next time-of-day change."
 msgstr "声音尚未载入的生物群系，会按当前时段开始播放白天或夜间的环境音。在切换到下一个生物群系或时段变化之前，游戏会播放相反的一套（白天放夜间的音效）。"
 
 msgid "Wind stops"
 msgstr "风声停止"
 
-msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
+msgid "Stops the wind sound when wind dies down. Vanilla triggers a nonexistent stop event so wind never goes quiet once it starts."
 msgstr "风变小的时候风声会结束。游戏请求播放一段并不存在的停止音效，于是一旦起过风，就再也安静不下来。"
 
 msgid "Load button"
 msgstr "载入按钮"
 
-msgid "The load window's Load button works only once a save that can be read is selected. The game keeps it live: with nothing selected a click does nothing, and an unreadable save fails to load."
+msgid "Only enables the Load button once a readable save is selected. Vanilla leaves it clickable even when nothing valid is selected."
 msgstr "载入窗口的载入按钮只有在选中了可读取的存档时才可用。游戏里它始终可点：什么都没选时点击没有反应，而选到无法读取的存档则会载入失败。"
 
 msgid "Turret gunners turn"
 msgstr "炮塔射手转身"
 
-msgid "A turret's gunner turns with the gun, facing where it aims. In the game the gunner keeps facing the turret, so once the gun swings toward a target the gunner looks off to the side."
+msgid "Turret gunners rotate with their gun to face where they're aiming. In vanilla they stay locked facing the turret base and look off to the side."
 msgstr "炮塔的射手会随炮口一起转身，面朝瞄准的方向。在游戏里射手始终面朝炮塔，所以炮口一旦转向目标，射手看着就偏到了一边。"
 
-msgid "Volume of the biome music and the main theme."
+msgid "Volume of biome music and the main theme."
 msgstr "生物群系音乐和主题曲的音量。"
 
-msgid "Volume of the weather and the world's ambience."
+msgid "Volume of weather and world ambience."
 msgstr "天气与环境氛围音的音量。"
 
 msgid "Volume of footsteps."
@@ -599,35 +599,35 @@ msgstr "脚步声的音量。"
 msgid "Sfx volume"
 msgstr "音效音量"
 
-msgid "Volume of the interface sounds."
+msgid "Volume of interface sounds."
 msgstr "界面音效的音量。"
 
-msgid "Volume of the voices."
+msgid "Volume of character voices."
 msgstr "人声的音量。"
 
 msgid "Music frequency"
 msgstr "音乐频率"
 
-msgid "Average minutes of silence between pieces of biome music."
+msgid "Average minutes of silence between biome music tracks."
 msgstr "生物群系音乐之间平均静音的分钟数。"
 
 msgid "Sound voices"
 msgstr "同时发声数"
 
-msgid "The most sounds heard at once: the loudest play, quieter ones wait silently and come back when they are loud enough. Lower it if big fights stutter; All mixes every sound."
+msgid "Maximum sounds played at once. Loudest sounds take priority while quieter ones wait. Lower this if big fights stutter, or set to All to mix everything."
 msgstr "同一时刻最多听到的声音数：最响亮的优先播放，较安静的先静默，等够响了再接回来。大混战时若卡顿可以调低；全部则混合所有声音。"
 
 msgid "UI style"
 msgstr "界面风格"
 
-msgid "Choose original Kenshi skins or Meitou materials."
+msgid "Choose between original Kenshi UI skins and Meitou's native UI."
 msgstr "选择原版 Kenshi 皮肤或 Meitou 材质。"
 
 msgid "Speed units"
 msgstr "速度单位"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgid "Units for run speed, weapon ranges, bolt speeds and wind speeds. Uses yards, ft/s and mph, or metres, m/s and km/h."
 msgstr "角色信息面板中奔跑速度的单位，武器射程、弩箭速度和风速的单位也随之而定：mph 时为码、英尺/秒和 mph，km/h 时为米、米/秒和 km/h（游戏为 mph，武器为公制）。"
 
 msgid "Damage floaters"
@@ -660,7 +660,7 @@ msgstr "原版：先运行世界，再绘制，与原版游戏一致。Meitou：
 msgid "Upscaler sharpness"
 msgstr "放大锐度"
 
-msgid "Sharpen the image after resolution reconstruction."
+msgid "Sharpens the image after upscaling."
 msgstr "分辨率重建之后对画面做锐化。"
 
 msgid "DLSS preset"
@@ -690,49 +690,49 @@ msgstr "所有画面特性都按原版游戏原样，或全部启用 Meitou 改�
 msgid "Foliage ranges"
 msgstr "植被范围"
 
-msgid "Set foliage visibility by mesh size rather than layer."
+msgid "Sets foliage draw distance by mesh size instead of by layer."
 msgstr "按网格大小而非图层来设置植被的可见范围。"
 
 msgid "Far impostors"
 msgstr "远景替身"
 
-msgid "Draw distant foliage using baked billboard images."
+msgid "Draws distant foliage as baked billboard images to save performance."
 msgstr "用烘焙好的广告牌图像绘制远处植被。"
 
 msgid "Draw distances"
 msgstr "绘制距离"
 
-msgid "Use extended object and landmark visibility ranges."
+msgid "Uses Meitou's extended visibility ranges for objects and landmarks."
 msgstr "使用扩展后的物体与地标可见范围。"
 
 msgid "Foliage levels"
 msgstr "植被层级"
 
-msgid "Use generated simpler meshes for distant foliage."
+msgid "Uses simpler generated meshes for distant foliage."
 msgstr "远处植被使用生成的简化网格。"
 
 msgid "Landmark distance"
 msgstr "地标距离"
 
-msgid "Keep large wrecks, towers and landmarks visible farther away."
+msgid "Keeps large wrecks, towers and landmarks visible from farther away."
 msgstr "让大型残骸、塔楼和地标在更远处依然可见。"
 
 msgid "Distant towns"
 msgstr "远处城镇"
 
-msgid "How many surrounding zones can display distant towns."
+msgid "How many surrounding zones can show distant towns."
 msgstr "周围可以显示远处城镇的区域数量。"
 
 msgid "Object LOD distance multiplier"
 msgstr "物体细节层级距离倍率"
 
-msgid "Higher values retain detailed object meshes farther away."
+msgid "Higher values keep detailed object meshes visible farther away."
 msgstr "数值越高，越远处仍保留精细的物体网格。"
 
 msgid "Foliage draw distance multiplier"
 msgstr "植被绘制距离倍率"
 
-msgid "Scale how far trees and other foliage remain visible."
+msgid "Scales how far away trees and other foliage stay visible."
 msgstr "调整树木等植被保持可见的距离。"
 
 msgid "Settings"
@@ -871,22 +871,22 @@ msgstr "色彩分级"
 msgid "Camera rotation speed"
 msgstr "镜头旋转速度"
 
-msgid "How fast the rotate and tilt keys and the mouse turn the camera (the game: 6)."
+msgid "How fast the mouse and rotation keys turn the camera (default is 6)."
 msgstr "旋转和俯仰按键以及鼠标转动镜头的速度（游戏为 6）。"
 
 msgid "Numbers that float over a character when a blow lands, with the damage armour stopped in brackets. Simple shows the total, Full one number per damage type and the part hit. Healing of your own characters floats up in green."
 msgstr "命中时在角色身上飘出的数字，括号内是护甲挡下的伤害。简要显示总量，完整则按每种伤害类型各显示一个数字，并显示命中的部位。己方角色受到的治疗会以绿色向上飘出。"
 
-msgid "Skin scatters light on this race (the default)."
+msgid "Uses warm skin light scattering on this race (on by default)."
 msgstr "该种族皮肤会发生光线散射（默认）。"
 
-msgid "A robot race: no skin scattering unless turned on."
+msgid "Robot race - no skin light scattering unless turned on."
 msgstr "机器人种族：除非开启，否则皮肤不散射光线。"
 
 msgid "Adjust the camera rotation speed."
 msgstr "调整镜头旋转速度。"
 
-msgid "Every change on this page as the game plays, or every Meitou change."
+msgid "Switch every gameplay change on this page between vanilla Kenshi and Meitou."
 msgstr "本页所有改动都按原版游戏原样，或全部启用 Meitou 改动。"
 
 msgid "All gameplay changes"
@@ -895,43 +895,43 @@ msgstr "全部玩法改动"
 msgid "Foliage LOD distance multiplier"
 msgstr "植被细节层级距离倍率"
 
-msgid "Higher values retain detailed foliage farther away."
+msgid "Higher values keep detailed foliage meshes visible farther away."
 msgstr "数值越高，越远处仍保留精细的植被。"
 
 msgid "Large foliage range"
 msgstr "大型植被范围"
 
-msgid "Maximum visibility range for the largest foliage."
+msgid "Maximum draw distance for large trees and foliage."
 msgstr "最大的植被的最远可见范围。"
 
 msgid "Impostor distance"
 msgstr "替身距离"
 
-msgid "Distance where foliage changes to billboard images."
+msgid "Distance at which foliage switches to billboard images."
 msgstr "植被切换为广告牌图像的距离。"
 
 msgid "Large impostor distance"
 msgstr "大型替身距离"
 
-msgid "Billboard transition distance for large foliage."
+msgid "Distance at which large foliage switches to billboard images."
 msgstr "大型植被的广告牌切换距离。"
 
 msgid "Medium foliage range"
 msgstr "中型植被范围"
 
-msgid "Maximum visibility range for medium-sized foliage."
+msgid "Maximum draw distance for medium-sized foliage."
 msgstr "中型植被的最远可见范围。"
 
 msgid "Small foliage range"
 msgstr "小型植被范围"
 
-msgid "Maximum visibility range for small foliage."
+msgid "Maximum draw distance for small foliage."
 msgstr "小型植被的最远可见范围。"
 
 msgid "Grass draw distance multiplier"
 msgstr "草丛绘制距离倍率"
 
-msgid "Scale the distance at which grass disappears."
+msgid "Scales how far away grass fades out."
 msgstr "调整草丛消失的距离。"
 
 msgid "Terrain detail"
@@ -943,25 +943,25 @@ msgstr "数值越低，地形网格越精细。"
 msgid "Reflection range multiplier"
 msgstr "反射范围倍率"
 
-msgid "Scale how far away reflected objects are drawn."
+msgid "Scales how far away reflected objects are drawn."
 msgstr "调整反射物体被绘制的距离。"
 
 msgid "Water clarity multiplier"
 msgstr "水体清澈度倍率"
 
-msgid "Adjust visibility beneath the water surface."
+msgid "Controls how clearly you can see beneath the water surface."
 msgstr "调整水面以下的可视程度。"
 
 msgid "Far water clarity"
 msgstr "远处水体清澈度"
 
-msgid "Adjust underwater visibility at a distance."
+msgid "Controls underwater visibility at a distance."
 msgstr "调整远处的水下可见度。"
 
 msgid "Water see-through distance"
 msgstr "水体透视距离"
 
-msgid "Distance over which submerged scenery stays visible."
+msgid "How far submerged scenery stays visible underwater."
 msgstr "水下景物保持可见的距离。"
 
 msgid "Shadow filter"
@@ -973,67 +973,67 @@ msgstr "数值越高，用更多采样让阴影边缘更平滑。"
 msgid "Haze strength"
 msgstr "雾霾强度"
 
-msgid "Scale the amount of atmospheric haze."
+msgid "Scales the overall amount of atmospheric haze."
 msgstr "调整大气雾霾的浓度。"
 
 msgid "Planetshine strength"
 msgstr "星月微光强度"
 
-msgid "Scale night lighting from the planet and moon."
+msgid "Strength of night lighting from the planet and moon."
 msgstr "调整行星与月亮带来的夜间照明。"
 
 msgid "Ambient light strength"
 msgstr "环境光强度"
 
-msgid "Scale the sky's light in shade, at night and indoors."
+msgid "Scales sky light in shade, at night and indoors."
 msgstr "调整背阴处、夜间和室内的天光强度。"
 
 msgid "Night ambient light strength"
 msgstr "夜间环境光强度"
 
-msgid "Brighten or darken nights further, on top of Ambient light strength."
+msgid "Brightens or darkens nights further on top of Ambient light strength."
 msgstr "在环境光强度之外进一步调亮或调暗夜晚。"
 
 msgid "Light shafts strength"
 msgstr "光柱强度"
 
-msgid "Adjust the brightness of light scattered through the air."
+msgid "Brightness of light shafts scattered through the air."
 msgstr "调整空气中散射光线的亮度。"
 
 msgid "Light shafts air"
 msgstr "光柱空气散射"
 
-msgid "Air scattering density; zero removes air scattering."
+msgid "Air scattering density for light shafts. Set to 0 to disable air scattering."
 msgstr "空气散射密度；设为 0 则取消空气散射。"
 
 msgid "Light shafts air at dawn and dusk"
 msgstr "黎明与黄昏的空气散射"
 
-msgid "Scale air scattering around sunrise and sunset."
+msgid "Scales air scattering around sunrise and sunset."
 msgstr "调整日出日落前后的空气散射。"
 
 msgid "Tone map"
 msgstr "色调映射"
 
-msgid "Choose how bright scene colours fit the display range."
+msgid "Choose how bright scene colours are mapped to your display."
 msgstr "选择画面颜色以何种亮度映射到显示范围。"
 
 msgid "Hybrid tone map: ACES share"
 msgstr "混合色调映射：ACES 占比"
 
-msgid "Blend more ACES into the hybrid tone mapping curve."
+msgid "Blends more ACES into the hybrid tone mapping curve."
 msgstr "在混合色调映射曲线中混入更多 ACES。"
 
 msgid "Heat haze strength"
 msgstr "热浪扭曲强度"
 
-msgid "Scale the distortion caused by hot air."
+msgid "Scales the visual distortion caused by hot air."
 msgstr "调整热空气造成的扭曲程度。"
 
 msgid "Night grading strength"
 msgstr "夜间分级强度"
 
-msgid "Adjust the blue shift of colours in low light."
+msgid "Strength of the cool blue tint in low light."
 msgstr "调整暗光下的色彩偏蓝程度。"
 
 msgid "Ambient occlusion"
@@ -1045,7 +1045,7 @@ msgstr "在相邻表面和缝隙周围添加接触阴影。"
 msgid "Dithering"
 msgstr "抖动"
 
-msgid "Reduce visible colour bands in smooth gradients."
+msgid "Reduces visible colour banding in smooth gradients."
 msgstr "减少平滑渐变中可见的色带。"
 
 msgid "Haze"
@@ -1063,7 +1063,7 @@ msgstr "阴影"
 msgid "Use soft shadows and include distant terrain."
 msgstr "使用柔和阴影，并把远处地形也纳入。"
 
-msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgid "Adds animated waves and shoreline surf. WaveWorks integration by deseven."
 msgstr "添加动态波浪与岸边浪花。WaveWorks 集成由 deseven 完成。"
 
 msgid "Render weather at an adaptive lower resolution."
@@ -1084,49 +1084,49 @@ msgstr "开启间接光照时，室内也使用反弹光。关闭则保持原版
 msgid "Tone map and grade"
 msgstr "色调映射与分级"
 
-msgid "Use hybrid tone mapping and scene colour grading."
+msgid "Uses Meitou's hybrid tone mapping and scene colour grading."
 msgstr "使用混合色调映射与场景色彩分级。"
 
-msgid "Let shadows shape the light scattered through haze."
+msgid "Lets shadows carve volumetric light beams through atmospheric haze."
 msgstr "让阴影塑造透过雾霾散射的光。"
 
 msgid "Heat haze"
 msgstr "热浪扭曲"
 
-msgid "Use Meitou's reduced heat distortion strength."
+msgid "Uses Meitou's subtler heat distortion effect."
 msgstr "使用 Meitou 降低后的热浪扭曲强度。"
 
 msgid "Night air"
 msgstr "夜间空气"
 
-msgid "Add airglow to the night haze."
+msgid "Adds subtle airglow to the night haze."
 msgstr "为夜间雾霾添加大气辉光。"
 
-msgid "Light the night scene from the planet and moon."
+msgid "Lights the night scene with soft light from the planet and moon."
 msgstr "以行星和月亮照亮夜景。"
 
 msgid "Night sky"
 msgstr "夜空"
 
-msgid "Draw individual stars instead of a starfield texture."
+msgid "Draws individual stars instead of a flat starfield texture."
 msgstr "绘制独立的星星，而不是星空贴图。"
 
 msgid "Night grading"
 msgstr "夜间分级"
 
-msgid "Shift dark scenes toward the blue of night vision."
+msgid "Shifts dark night scenes slightly toward cool blue tones."
 msgstr "让昏暗场景偏向夜视的蓝色。"
 
 msgid "Clouds"
 msgstr "云"
 
-msgid "Render clouds with volume and depth."
+msgid "Renders volumetric clouds with real depth."
 msgstr "让云具有体积和纵深。"
 
 msgid "Cloud shadows"
 msgstr "云影"
 
-msgid "Let clouds cast shadows across land and water."
+msgid "Lets clouds cast moving shadows across land and water."
 msgstr "让云在陆地上和水面上投下阴影。"
 
 msgid "Cloud shadows in fog"
@@ -1135,7 +1135,7 @@ msgstr "雾中的云影"
 msgid "Fade cloud shadows near and inside fog. Without it, places like the swamp or the Deadlands get too dark."
 msgstr "在雾气附近和雾气之中淡化云影。否则沼泽、死地这类地方会过暗。"
 
-msgid "Let sunlight soften and warm under bare skin instead of ending at a hard edge."
+msgid "Softens and warms sunlight across bare skin instead of ending at a hard shadow edge."
 msgstr "让阳光在裸露皮肤下柔和并偏暖，而不是在硬边缘处突然结束。"
 
 msgid "Shadow cascade 5 (Meitou)"
@@ -1156,67 +1156,67 @@ msgstr "镜头左移。"
 msgid "Move the camera right."
 msgstr "镜头右移。"
 
-msgid "Raise the camera in free camera mode."
+msgid "Move the camera up in free camera mode."
 msgstr "自由镜头模式下升高镜头。"
 
-msgid "Lower the camera in free camera mode."
+msgid "Move the camera down in free camera mode."
 msgstr "自由镜头模式下降低镜头。"
 
-msgid "Orbit the camera to the left round its target."
+msgid "Orbit the camera left around its target."
 msgstr "镜头绕目标向左环绕。"
 
-msgid "Orbit the camera to the right round its target."
+msgid "Orbit the camera right around its target."
 msgstr "镜头绕目标向右环绕。"
 
-msgid "Tilt the view upward: the camera comes down."
+msgid "Tilt the camera view upward."
 msgstr "视角上仰：镜头下降。"
 
-msgid "Tilt the view downward: the camera rises."
+msgid "Tilt the camera view downward."
 msgstr "视角下俯：镜头上升。"
 
-msgid "Move the view closer."
+msgid "Zoom the camera closer."
 msgstr "拉近视角。"
 
-msgid "Move the view farther away."
+msgid "Zoom the camera farther away."
 msgstr "拉远视角。"
 
-msgid "Hold and move the mouse to turn the camera."
+msgid "Hold and move the mouse to rotate the camera."
 msgstr "按住并移动鼠标来转动镜头。"
 
-msgid "Switch between orbit and free camera movement."
+msgid "Switch between normal orbit camera and free camera."
 msgstr "在环绕与自由镜头移动之间切换。"
 
-msgid "Pause or resume the simulation."
+msgid "Pause or resume the game."
 msgstr "暂停或继续模拟。"
 
-msgid "Step up to the next simulation speed."
+msgid "Increase simulation speed by one step."
 msgstr "调到下一档模拟速度。"
 
-msgid "Step down to the previous simulation speed."
+msgid "Decrease simulation speed by one step."
 msgstr "调回上一档模拟速度。"
 
-msgid "Run the simulation at normal speed."
+msgid "Set simulation speed to normal (1x)."
 msgstr "以正常速度运行模拟。"
 
-msgid "Run the simulation at double speed."
+msgid "Set simulation speed to fast (2x by default)."
 msgstr "以两倍速度运行模拟。"
 
-msgid "Run the simulation at five times normal speed."
+msgid "Set simulation speed to fastest (5x by default)."
 msgstr "以五倍正常速度运行模拟。"
 
-msgid "Save an image of the current view."
+msgid "Save a screenshot of the current view."
 msgstr "保存当前画面的截图。"
 
-msgid "Open or close this settings dialog."
+msgid "Open or close the settings menu."
 msgstr "打开或关闭此设置窗口。"
 
-msgid "Open or close the debug menu: teleport, spawn, items, money, heal and damage."
+msgid "Open or close the debug menu for teleporting, spawning, items, money, healing and damage."
 msgstr "打开或关闭调试菜单：传送、生成、物品、金钱、治疗和伤害。"
 
 msgid "Show or hide frame statistics."
 msgstr "显示或隐藏帧统计。"
 
-msgid "Cycle GPU, CPU and hidden profiler views."
+msgid "Cycle between GPU profiler, CPU profiler and hidden."
 msgstr "在 GPU、CPU 和隐藏的性能分析视图之间循环。"
 
 msgid "Save the game to the quicksave slot."
@@ -1225,16 +1225,16 @@ msgstr "将游戏保存到快速存档槽。"
 msgid "Load the game from the quicksave slot."
 msgstr "从快速存档槽载入游戏。"
 
-msgid "View the next higher building floor."
+msgid "View the next floor up in buildings."
 msgstr "查看建筑的上一层。"
 
-msgid "View the next lower building floor."
+msgid "View the next floor down in buildings."
 msgstr "查看建筑的下一层。"
 
-msgid "Hold to highlight building signs and outline the characters about."
+msgid "Hold to highlight building signs, ground items and nearby characters."
 msgstr "按住时高亮建筑招牌，并描边周围的角色。"
 
-msgid "Hide or show the whole interface."
+msgid "Hide or show the entire UI."
 msgstr "隐藏或显示整个界面。"
 
 msgid "Open or close the selected character's inventory."
@@ -1243,31 +1243,31 @@ msgstr "打开或关闭所选角色的物品栏。"
 msgid "Open or close the selected character's stats window."
 msgstr "打开或关闭所选角色的属性窗口。"
 
-msgid "Open the world map, or close it."
+msgid "Open or close the world map."
 msgstr "打开或关闭世界地图。"
 
-msgid "Open the faction page, or close it."
+msgid "Open or close the faction screen."
 msgstr "打开或关闭派系页面。"
 
-msgid "Open the research page, or close it."
+msgid "Open or close the research screen."
 msgstr "打开或关闭研究页面。"
 
-msgid "Open the crafting page, or close it."
+msgid "Open or close the crafting screen."
 msgstr "打开或关闭制作页面。"
 
-msgid "Show the next squad in the squad bar."
+msgid "Switch to the next squad on the squad bar."
 msgstr "显示小队栏中的下一个小队。"
 
-msgid "Select the whole squad (Shift adds it to the selection)."
+msgid "Select the whole active squad. Hold Shift to add them to your current selection."
 msgstr "选中整个小队（按 Shift 则加入当前选择）。"
 
-msgid "Select this member of the squad bar (Shift adds them to the selection; press twice to centre on them)."
+msgid "Select this member of the squad bar. Hold Shift to add to selection, or press twice to centre on them."
 msgstr "选中小队栏中的这名成员（按 Shift 则加入当前选择；连按两次以该角色为中心）。"
 
-msgid "Select the next member of the character's squad."
+msgid "Select the next member of the current squad."
 msgstr "选中该角色所在小队的下一名成员。"
 
-msgid "Select the previous member of the character's squad."
+msgid "Select the previous member of the current squad."
 msgstr "选中该角色所在小队的上一名成员。"
 
 msgid "Centre the camera on the selected character."
@@ -1279,91 +1279,91 @@ msgstr "让所选角色停下。"
 msgid "Open or close the build menu."
 msgstr "打开或关闭建造菜单。"
 
-msgid "Turn the Block order of the selection on or off."
+msgid "Toggle Block mode for the selected characters."
 msgstr "开关所选角色的格挡指令。"
 
-msgid "Turn the Hold position order of the selection on or off."
+msgid "Toggle Hold position for the selected characters."
 msgstr "开关所选角色的坚守指令。"
 
-msgid "Turn the Passive order of the selection on or off."
+msgid "Toggle Passive mode for the selected characters."
 msgstr "开关所选角色的被动指令。"
 
-msgid "Turn the Jobs order of the selection on or off."
+msgid "Toggle Jobs on or off for the selected characters."
 msgstr "开关所选角色的工作指令。"
 
 msgid "Right click turns off every job, even those that keep running while this is off."
 msgstr "右键关闭所有工作，包括此项关闭时仍会继续的工作。"
 
-msgid "Turn the Ranged order of the selection on or off."
+msgid "Toggle Ranged mode for the selected characters."
 msgstr "开关所选角色的远程指令。"
 
-msgid "Turn sneaking of the selection on or off."
+msgid "Toggle Sneak for the selected characters."
 msgstr "开关所选角色的潜行。"
 
-msgid "Turn the Taunt order of the selection on or off."
+msgid "Toggle Taunt for the selected characters."
 msgstr "开关所选角色的嘲讽指令。"
 
-msgid "Step the selection's movement speed: walk, jog, run, group."
+msgid "Cycle movement speed between walk, jog, run and group."
 msgstr "切换所选角色的移动速度：步行、慢跑、奔跑、跟随队伍。"
 
-msgid "The selection looks for someone to treat (Shift: add the medic job)."
+msgid "Order selected characters to heal nearby wounded. Hold Shift to add the medic job."
 msgstr "所选角色寻找需要治疗的人（按 Shift 则添加医疗工作）。"
 
-msgid "The selection looks for someone to rescue (Shift: add the rescue job)."
+msgid "Order selected characters to rescue nearby downed allies. Hold Shift to add the rescue job."
 msgstr "所选角色寻找需要救助的人（按 Shift 则添加救助工作）。"
 
-msgid "Prospect the ground with the selected character nearest the camera."
+msgid "Prospect the ground using the selected character nearest the camera."
 msgstr "让镜头附近被选中的角色进行探矿。"
 
-msgid "The selection sits down to rest."
+msgid "Order selected characters to sit down and rest."
 msgstr "所选角色坐下休息。"
 
-msgid "The selected carriers put their bodies down."
+msgid "Order selected characters carrying someone to put them down."
 msgstr "被选中的背负者把背的人放下。"
 
-msgid "How many enemies may swing at one character at once (the game: 1, plus its race's extra slots); the others wait at reach or circle."
+msgid "How many enemies can attack one character at the same time (vanilla is 1, plus race bonuses). Extra attackers wait or circle."
 msgstr "同一时间能有多少敌人对同一个角色出手（游戏为 1，加上种族额外的位置）；其余的在够不到的地方等待或绕圈。"
 
 msgid "Squads keep their people"
 msgstr "小队保留成员"
 
-msgid "Roaming squads keep their characters when they leave the area around your squads, and travel on as themselves. In the game they are removed and new ones are made later."
+msgid "Roaming squads keep their exact characters when leaving your area and continue travelling. In vanilla Kenshi they despawn and new ones are generated later."
 msgstr "游荡的小队离开你所在小队周围后，会保留自己的角色，并以原班人马继续行进。在游戏里它们会被移除，之后再生成新的。"
 
 msgid "Fights far away"
 msgstr "远处的战斗"
 
-msgid "Hostile squads that meet far from your squads fight it out by strength; the loser is wiped out. In the game nothing happens far away."
+msgid "Hostile squads that meet far from your characters resolve fights based on strength, wiping out the loser. In vanilla nothing happens offscreen."
 msgstr "敌对小队在你的小队远处相遇时按实力打一场，败方被消灭。在游戏里远处什么都不会发生。"
 
 msgid "Healing far away"
 msgstr "远处的治疗"
 
-msgid "A squad coming back into the area around your squads has healed for the time it was away. In the game it comes back as it left."
+msgid "Squads heal for the time they spent outside your loaded area before returning. In vanilla they come back in the exact same state."
 msgstr "小队回到你的小队附近时，会按离开的时间完成治疗。在游戏里它们回来时还是离开时的样子。"
 
 msgid "Wild squads stay"
 msgstr "野生小队保留"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgid "Animals, bandits and wild squads keep their members, wounds and positions when their area unloads, up to each area's normal spawn cap. In vanilla they are all wiped and recreated."
 msgstr "动物、盗匪等野生小队在周围区域卸载时会保留成员、伤势和位置，你回来时它们仍在原处。每个区域保留的小队不超过它自身生成的数量，其余会被移除。在游戏里它们会全部被移除并重新生成。"
 
 msgid "Towns keep their schedule"
 msgstr "城镇保持作息"
 
-msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
+msgid "Returning to a town after an hour or more puts townspeople where their daily schedule expects them - in bed at night, at shops, or on patrol. In vanilla they stay frozen where you left them."
 msgstr "一小时后或更久才回来的城镇居民，会按作息出现在该在的位置：夜里在床上，在柜台后，在岗位和座位上。在游戏里他们还站在你离开时的位置。"
 
 msgid "Highlight range"
 msgstr "高亮范围"
 
-msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgid "How far from the camera holding Highlight outlines characters. Larger ranges outline more characters and can hurt framerate in crowded towns."
 msgstr "按住高亮键时，在离镜头焦点多远的范围内描边角色，让镜头拉远时也能使用。范围越大，同时描边的角色越多，可能降低帧率，在人多的城镇尤其明显。"
 
 msgid "Hover outline"
 msgstr "悬停描边"
 
-msgid "Outline and tint the character under the cursor, in the colour of what a right click would do."
+msgid "Outlines and tints the character under your cursor using the colour of the right-click action."
 msgstr "描边并染色光标下的角色，颜色表示右键点击会做什么。"
 
 msgid "Building outline"
@@ -1375,19 +1375,19 @@ msgstr "像光标下的角色一样描边并染色选中的建筑，显示其内
 msgid "luckyren Mode"
 msgstr "luckyren 模式"
 
-msgid "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. Its gear falls to the ground around the spot."
+msgid "Fatal hits make characters explode in a shower of blood and flying bones, scattering their gear around the spot."
 msgstr "受到致命一击的角色会爆开，四周溅满鲜血，骨头四处飞散。身上的装备则散落在原地周围。"
 
 msgid "Dropped items kept"
 msgstr "保留的掉落物"
 
-msgid "How many items dropped during play (severed limbs, luckyren Mode's gear) stay on the ground; past it the oldest disappears. Items that were on the ground in the save always stay."
+msgid "Maximum items dropped during play (like severed limbs or luckyren Mode gear) kept on the ground before the oldest disappears. Items saved on the ground always stay."
 msgstr "游戏中掉落在地的物品（断肢、luckyren 模式的装备）在地面保留的件数；超出后最旧的会消失。存档里原本就在地上的物品则会一直保留。"
 
 msgid "Splash screens"
 msgstr "启动画面"
 
-msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
+msgid "Faithful plays the startup logo screens in Faithful UI (press any key or click to skip). Meitou jumps straight to the main menu once loaded."
 msgstr "原版会在启动时显示原版游戏的 logo（原版界面）；按任意键或点击可逐个跳过。Meitou 则在原版游戏加载完成后直接显示菜单。"
 
 msgid "Mod loading screens"
@@ -1411,13 +1411,13 @@ msgstr "进出主菜单的空中飞行（Meitou 界面）。"
 msgid "Main menu transition speed"
 msgstr "主菜单转场速度"
 
-msgid "Higher values make the camera ascend and descend faster."
-msgstr "数值越高，镜头升降越快。"
+msgid "Controls how fast the camera flies during in-game save loads."
+msgstr "控制在游戏内加载存档时摄像机的飞行速度。"
 
 msgid "In-game scene transitions"
 msgstr "游戏内场景转场"
 
-msgid "Sky flight for save loads/new games during play (Meitou UI)."
+msgid "Smooth sky-flight camera transition when loading saves or starting a new game in Meitou UI."
 msgstr "游戏中读档或新开游戏时的空中飞行（Meitou 界面）。"
 
 msgid "In-game transition speed"
@@ -1426,22 +1426,22 @@ msgstr "游戏内转场速度"
 msgid "Character flights"
 msgstr "角色飞行"
 
-msgid "A double click on a squad member far from the view (or a double tap of their number) flies the camera there in an arc instead of cutting."
+msgid "Double-clicking a distant squad member (or double-tapping their number key) smoothly flies the camera over in an arc instead of cutting."
 msgstr "双击视角外的小队成员（或连按两次其数字键）时，镜头沿弧线飞过去，而不是直接切过去。"
 
 msgid "Keep textures at characters"
 msgstr "保留角色周边贴图"
 
-msgid "Keeps the meshes and textures around every squad member loaded, not only around the camera, so a flight or jump to them lands on finished detail. Costs video memory."
+msgid "Keeps meshes and textures loaded around every active squad member, not just the camera, so jumping to them looks sharp right away. Uses more VRAM."
 msgstr "让每名小队成员周围的网格与贴图始终保持载入，而不只是镜头附近，这样飞过去或跳过去时看到的已是完整细节。会占用更多显存。"
 
 msgid "Character flight time"
 msgstr "角色飞行时间"
 
-msgid "Seconds a character flight takes, and each hop of the squad tour (numpad /)."
+msgid "How many seconds a character camera flight takes, including each hop of the squad tour (numpad /)."
 msgstr "每次角色飞行以及小队巡览（小键盘 /）每一跳所需的秒数。"
 
-msgid "Delete cached billboards; they are rebuilt when needed."
+msgid "Deletes cached billboard images. They will be rebuilt automatically when needed."
 msgstr "删除缓存的广告牌图像；需要时会重新生成。"
 
 msgid "Choose the control for"
@@ -1465,7 +1465,7 @@ msgstr "贴图过滤"
 msgid "Grading"
 msgstr "分级"
 
-msgid "Apply the scene's colour and contrast adjustments."
+msgid "Applies scene colour and contrast adjustments."
 msgstr "应用场景的色彩与对比度调整。"
 
 msgid "Music volume"
@@ -1723,7 +1723,7 @@ msgstr "放下"
 msgid "no {1} build"
 msgstr "没有 {1} 构建"
 
-msgid "Smooths edges and upscales the render. Active: {1}"
+msgid "Smooths jagged edges and upscales the image. Active: {1}"
 msgstr "平滑边缘并放大渲染。当前：{1}"
 
 msgid "Meitou's texts not yet translated"
@@ -1747,61 +1747,61 @@ msgstr "未找到 {1}"
 msgid "The preset sets the render scale; MetalFX temporal is the default and spatial is an alternative. Native is the fallback when MetalFX is unavailable."
 msgstr "预设决定渲染比例；默认为 MetalFX 时间性，空间性是备选。MetalFX 不可用时回退为原生。"
 
-msgid "How finely the terrain follows the ground."
+msgid "How closely the terrain mesh follows the heightmap."
 msgstr "地形贴合地面的精细程度。"
 
 msgid "How many layers and march steps the ground relief uses; lower is cheaper."
 msgstr "地面起伏使用的层数和步进次数；数值越低越省性能。"
 
-msgid "Lower is cheaper and softer."
+msgid "Quality of light shafts. Lower is faster and softer."
 msgstr "数值越低越省性能，效果也越柔和。"
 
-msgid "How much of each pixel's light glows into its surroundings."
+msgid "How strongly bright areas glow into their surroundings."
 msgstr "每个像素的光向周围溢出的程度。"
 
 msgid "Fade dust and fog sprites where they meet the ground and walls. Off keeps them hard-edged."
 msgstr "让尘土与雾气贴图在与地面、墙壁相接处淡出。关闭则保持硬边。"
 
-msgid "Bounced light indoors too."
+msgid "Enables bounced indirect lighting indoors as well."
 msgstr "室内也使用反弹光。"
 
-msgid "Let bright light glow softly into its surroundings, as in the eye."
+msgid "Lets bright light sources glow softly into the surrounding image."
 msgstr "让强光柔和地向四周晕开，如同人眼所见。"
 
-msgid "Fade cloud shadows in fog, so foggy places stay lit."
+msgid "Fades out cloud shadows inside heavy fog so foggy areas stay readable."
 msgstr "在雾中淡化云影，让有雾的地方依然明亮。"
 
-msgid "Splash blood on walls, buildings and rocks as well as the ground; pools stay on floors."
+msgid "Splashes blood onto walls, buildings and rocks as well as the ground. Pools still stay on floors."
 msgstr "除了地面，墙壁、建筑和岩石上也会溅上血迹；血泊只出现在地板上。"
 
-msgid "Give the ground texture depth."
+msgid "Adds surface depth to ground textures."
 msgstr "让地面贴图有纵深感。"
 
-msgid "Raise the nearby ground into real bumps and ridges that cast shadows."
+msgid "Raises nearby ground into real 3D bumps and ridges that cast shadows."
 msgstr "把近处地面真正隆起成会投下阴影的凹凸和脊线。"
 
-msgid "Round off the flat facets of rocks and cliffs up close."
+msgid "Rounds off flat polygonal edges on rocks and cliffs up close."
 msgstr "把近处岩石和崖壁的平直棱角磨圆。"
 
-msgid "Use generated simpler meshes for distant characters."
+msgid "Uses simpler generated meshes for distant characters."
 msgstr "远处角色使用生成的简化网格。"
 
-msgid "Draw inventory item icons supersampled, without jagged edges."
+msgid "Draws inventory item icons with supersampling to remove jagged edges."
 msgstr "以超采样绘制物品栏图标，边缘没有锯齿。"
 
-msgid "Draw blood on every terrain cell within decal range, not only the 8 nearest."
+msgid "Draws blood on every terrain cell within decal range instead of only the 8 nearest."
 msgstr "贴花范围内的每块地形都会绘制血迹，而不只是最近的 8 块。"
 
-msgid "Keep the lamps of building interiors lit by day too. Stealth counts their light."
+msgid "Keeps indoor building lamps lit during the day too. Stealth light detection counts them."
 msgstr "白天也点亮建筑内部的灯。潜行判定会把它们的灯光算进去。"
 
-msgid "Select characters and press the interface (the game's left button). Binding it elsewhere moves the other buttons along."
+msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
 msgstr "选择角色并按下界面键（游戏里的左键）。改绑到别处时，其余按键会随之顺延。"
 
-msgid "Give orders and open menus (the game's right button)."
+msgid "Give orders and open context menus (default right mouse button)."
 msgstr "下达指令、打开菜单（游戏里的右键）。"
 
-msgid "Open the Tutorials window, or close it."
+msgid "Open or close the Tutorials window."
 msgstr "打开或关闭教程窗口。"
 
 msgid "Interface"
@@ -1915,7 +1915,7 @@ msgstr "鱼叉上限"
 msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
-msgid "Share your region, combat, day and squad or player count on Discord."
+msgid "Shows your current region, combat status, day and squad or player count on Discord."
 msgstr "在 Discord 上显示所在地区、战斗状态、天数以及小队人数或玩家人数。"
 
 msgid "Character creation"
@@ -1948,7 +1948,7 @@ msgstr "{1}名玩家 - {2}"
 msgid "Admin help button"
 msgstr "联系管理员按钮"
 
-msgid "Show the Admin help button in multiplayer."
+msgid "Shows the Admin help button in multiplayer."
 msgstr "在多人游戏中显示\"联系管理员”按钮。"
 
 msgid "Feedback button"
@@ -2415,10 +2415,10 @@ msgstr "Meitou 更快"
 msgid "How edges are smoothed."
 msgstr "边缘如何平滑。"
 
-msgid "The sky's light in shade, at night and indoors."
+msgid "Controls sky light in shade, at night and indoors."
 msgstr "阴影处、夜间和室内的天光。"
 
-msgid "Depth on the ground and smoother rocks and hills, from tessellation and parallax."
+msgid "Adds ground depth and smoother rocks and hills using tessellation and parallax."
 msgstr "用曲面细分和视差让地面有真实的起伏，岩石和山丘更平滑。"
 
 msgid "Safe: a fixed 5120 MB; the guard shortens ranges and evicts caches sooner."
@@ -2664,22 +2664,22 @@ msgstr "退出"
 msgid "Return to the main menu or quit the game? Unsaved progress will be lost."
 msgstr "返回主菜单还是退出游戏？未保存的进度会丢失。"
 
-msgid "A blow that destroys a character's head cuts it off, by the same rule the Dismemberment setting cuts off limbs. In the game a destroyed head only kills."
+msgid "A heavy blow that destroys a character's head cuts it off using the same rules as Dismemberment. In vanilla a destroyed head only kills them."
 msgstr "摧毁头部的打击会把头切下来，规则与“肢解”设置切断肢体相同。游戏里头部被摧毁只会致死。"
 
-msgid "A save starts paused once it has loaded, so nothing happens before you look around. In the game it runs at once."
+msgid "Starts every loaded save paused so nothing happens before you get your bearings. In vanilla the game unpauses immediately."
 msgstr "读档后游戏是暂停的，你看清局势之前什么都不会发生。游戏里则会立刻开始运行。"
 
-msgid "Also keeps the surroundings of your other squads' members loaded, not only the squad on the squad bar. Costs more video memory."
+msgid "Also keeps meshes and textures loaded around your other squads, not just the active squad bar. Uses even more VRAM."
 msgstr "让你其他小队成员的周边也保持加载，而不只是小队栏上的那一支。会占用更多显存。"
 
 msgid "Back to the game's value."
 msgstr "回到游戏原值。"
 
-msgid "Camera: you hear the world where the camera is. Character: you hear it where your first selected character stands (from the camera while nobody is selected)."
+msgid "Camera plays audio from the camera position. Character plays audio from your first selected character (or the camera if nobody is selected)."
 msgstr "相机：以相机所在处听世界。角色：以你第一个选中角色所在处听（没人选中时按相机）。"
 
-msgid "Every tutorial can show again, the ones already seen included."
+msgid "Resets all tutorials so previously seen hints can appear again."
 msgstr "所有教程都可以重新显示，包括已经看过的。"
 
 msgid "Fade dust and fog sprites where they meet the ground and walls, light them by the sun and its shadows, and fog them like the land around them. Off keeps them hard-edged and flat."
@@ -2688,28 +2688,28 @@ msgstr "让尘土与雾的贴片在与地面、墙面相接处淡出，由太阳
 msgid "Faithful: every graphics feature as the game ships it."
 msgstr "原版：所有画面特性都按原版游戏原样。"
 
-msgid "Farms, mines, wells and generators away from your squads keep working. In the game they stop while their area is unloaded, and only farms catch up when you come back."
+msgid "Farms, mines, wells and generators keep running while their area is unloaded. In vanilla they pause and only farms catch up later."
 msgstr "离小队很远的农场、矿场、水井和发电机继续运作。游戏里它们所在区域卸载后会停工，只有农场会在你回来时补上。"
 
-msgid "How far away sounds are heard: 1x is the original, 4x hears fights, footsteps and machines four times as far. Higher values mix more sounds at once."
+msgid "How far away sounds can be heard. 1x is vanilla, 4x hears fights, footsteps and machines four times farther away and mixes more sounds."
 msgstr "声音能传多远：1x 为原版，4x 能听到四倍距离外的战斗、脚步与机械。数值越高同时混合的声音越多。"
 
-msgid "How high the clouds' base sits above the ground."
+msgid "How high the cloud layer sits above the ground."
 msgstr "云底离地的高度。"
 
-msgid "How long a faction waits between attacks on your towns by squads passing by (the game: Normal). Never stops them."
+msgid "How long factions wait between opportunistic attacks by passing squads (default is Normal). Never disables them."
 msgstr "某个派系对你的城镇发动突袭之间要等多久（由路过的队伍执行；游戏：普通）。不会阻止突袭。"
 
-msgid "How many bolts and harpoons stay stuck in the ground and buildings, per kind of bolt; past it the one that flew longest disappears (the game: 60)."
+msgid "Maximum stuck bolts and harpoons kept in the ground and buildings per ammo type before the oldest vanishes (vanilla is 60)."
 msgstr "每种弩矢有多少支钉在地面和建筑上；超过后飞得最远的那支消失（游戏：60）。"
 
-msgid "How many fighters a raid on your towns gathers (the game: 1)."
+msgid "Scales how many fighters show up in raids on your towns (default is 1)."
 msgstr "一次对你城镇的突袭会聚集多少名战斗者（游戏：1）。"
 
-msgid "How many squads roam and live in the wild (the game: 1). Affects performance."
+msgid "Scales how many squads roam and live in the world (default is 1). Affects performance."
 msgstr "荒野中游荡与生活的队伍数量（游戏：1）。影响性能。"
 
-msgid "How often factions start raids on your towns (the game: 1)."
+msgid "Scales how often factions launch raids on your towns (default is 1)."
 msgstr "派系对你的城镇发动突袭的频率（游戏：1）。"
 
 msgid "In the game the gunner keeps facing the turret, so once the gun swings toward a target the gunner looks off to the side."
@@ -2730,25 +2730,25 @@ msgstr "存档里原本在地上的物品永远保留。"
 msgid "MetalFX temporal is the default at every tier; spatial rows are explicit alternatives. The preset sets the render scale, so the separate scale slider is disabled."
 msgstr "各档位默认都是 MetalFX 时域；空间重建的条目是显式备选。预设会决定渲染比例，所以单独的“渲染比例”滑条被禁用。"
 
-msgid "Minutes of unpaused play between autosaves (the game: 10)."
+msgid "Minutes of unpaused play between autosaves (default is 10)."
 msgstr "两次自动保存之间不暂停的游戏分钟数（游戏：10）。"
 
 msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
 msgstr "“老爷机”和低画质下关闭。选择 Meitou 可保持开启。"
 
-msgid "Saves the game on its own every few minutes of unpaused play, into three slots in turn (autosave0 to autosave2)."
+msgid "Automatically saves every few minutes of unpaused play, rotating through autosave0 to autosave2."
 msgstr "每隔几分钟不暂停的游戏时间就自动保存一次，轮流写入三个存档位（autosave0 到 autosave2）。"
 
-msgid "Shows the tutorial hints as you play (the game: on)."
+msgid "Shows tutorial hints as you play (on by default)."
 msgstr "游戏过程中显示教程提示（游戏：开）。"
 
-msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
+msgid "Scales the size of newly spawned squads, including townspeople, roamers and raids (default is 1). Affects performance."
 msgstr "此后新建队伍的人数：城镇居民、游荡队伍和突袭队（游戏：1）。影响性能。"
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "游戏中右上角的 FEEDBACK 按钮。关闭后，它仍会显示在标题界面和 Esc 菜单里。"
 
-msgid "The camera moves when the pointer is at the edge of the screen."
+msgid "Pans the camera when the mouse pointer reaches the edge of the screen."
 msgstr "指针移到屏幕边缘时相机移动。"
 
 msgid "The game counts them twice, so inherited squads come up more often and follow-up raids are about twice as likely."
@@ -2775,7 +2775,7 @@ msgstr "游戏的场景把它们放在那里，并把它们画进房间内。"
 msgid "Type a name, or press Esc to cancel."
 msgstr "输入一个名称，或按 Esc 取消。"
 
-msgid "When a destroyed limb is cut off: Rare only by a single heavy blow, Frequent also when a wound worsens (the game: Rare)."
+msgid "Controls when destroyed limbs get severed. Rare only severs on a single heavy hit, while Frequent also severs when wounds worsen (default is Rare)."
 msgstr "被摧毁的肢体何时被切掉：稀有=只有单次重击才切；频繁=伤口恶化时也切（游戏：稀有）。"
 
 msgid "Distances"
@@ -2877,13 +2877,13 @@ msgstr "赏金将在 {1,num} 小时后过期"
 msgid "A character knocked down or killed by a blow falls with its own momentum and is pushed away from the hit, harder the heavier the blow, its arms and legs flung by it, and a cut-off head flies the same way. Limp bodies have joints that ease to a stop and a slight muscle tone, so they settle into natural poses. In the game a body drops where it stood, its joints stopping hard."
 msgstr "被击倒或击杀的角色会随自身惯性倒下，并被撞离受击点：击打越重推得越远，四肢随之外甩，被砍下的头也以同样方式飞出。瘫软的身体关节会缓缓停住、带一点肌肉张力，因此会自然落地。游戏里身体就倒在原地，关节是硬生生停住的。"
 
-msgid "A character on a bench with the table behind it sits facing away from the table. The game mirrors the bench's look point through the middle of the world map, so the sitter faces an unrelated direction."
+msgid "Characters sitting on a bench with a table behind them face away from the table properly. Vanilla mirrors the look direction across the world map centre so they face a random way."
 msgstr "坐在背后有桌子的长凳上时，角色会背朝桌子坐。游戏会把长凳的朝向参考点经世界地图中心镜像，所以坐着的人朝向无关方向。"
 
-msgid "Fighters with martial arts of 20 or less throw their weak punch from a normal punching distance. The game's data gives it a negative reach, so they throw it only when nearly touching their target."
-msgstr "武术不超过 20 的角色，弱拳会在正常出拳距离上挥出。游戏数据给的是负攻击距离，所以只有几乎贴到目标时才会挥。"
+msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
+msgstr "让武术 20 及以下的战斗者在使用弱拳时拥有正常的攻击距离。原版中的负距离值会迫使他们几乎贴着目标才能出拳。"
 
-msgid "Seen into a building your characters are in, parts of other buildings that run through it are left out, such as the Hub's town wall in the Shinobi Thieves tower. The game's world places them there and draws them inside the room."
+msgid "Hides overlapping exterior structures (like the Hub's town wall cutting through the Shinobi Thieves tower) when viewing inside a building."
 msgstr "从你角色所在的建筑望进去时，穿过它的其他建筑构件会被舍去，例如忍者盗贼塔里那段枢纽镇城墙。游戏场景把它们放在那里，并把它们画进房间内部。"
 
 msgid "Heal Neutrals"
@@ -3831,7 +3831,7 @@ msgstr "移动阴影"
 msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
 msgstr "Meitou 会跨帧保留远处的阴影级联，因此快速移动的角色或物体会落在自己几帧前投下的阴影里并闪烁变暗；开启后，移动的物体每次移动都会重新绘制到级联中 (docs/render-shadows.md \"Movers\")"
 
-msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgid "Keeps distant shadows of moving characters and objects updated so they don't flicker dark. Uses more VRAM."
 msgstr "让移动中的角色和物体的远处阴影保持最新，避免闪烁变暗。会占用更多显存。"
 
 msgid "the game's shadows stop at the cascades' resolution, so small objects float; Meitou adds short sun shadows from the depth, at full resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does not show casts nothing; for the cascades, the Traced sun shadows hold theirs"
@@ -3915,7 +3915,7 @@ msgstr "大头模式"
 msgid "big heads"
 msgstr "大头"
 
-msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgid "Classic arcade big-head mode that enlarges every character's head, hair, beard and headgear. Visual only, off by default."
 msgstr "经典街机大头模式：以颈部关节为中心放大所有角色（人类、自定义种族与动物）的头部，包括下巴、头发、胡须、头盔及头部挂件（仅视觉效果；默认关闭）"
 
 msgid "Bobblehead wobble"
@@ -3924,7 +3924,7 @@ msgstr "摇头公仔晃动"
 msgid "spring wobble"
 msgstr "弹簧晃动"
 
-msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgid "Adds springy bobblehead wobble to Big head mode that reacts to movement, turns and combat. Visual only, off by default."
 msgstr "大头模式的可选弹簧阻尼晃动：头部会随移动、转身与战斗晃动，按游戏时间步进并在暂停时自然静止（仅视觉效果；默认关闭）"
 
 msgid "Soft grazing sun"
@@ -4104,7 +4104,7 @@ msgstr "地标距离（Meitou）"
 msgid "Skylink from afar"
 msgstr "远处可见天空缆索"
 
-msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgid "Makes the Ashland Skylink cable visible from across the map instead of only nearby."
 msgstr "在地图各处都能看到灰烬之地上空通往天际的缆索（Skylink）。关闭：与原版相同，仅在附近可见。"
 
 msgid "Distant towns (zones)"
@@ -4287,7 +4287,7 @@ msgstr "超分辨率"
 msgid "HDR output"
 msgstr "HDR 输出"
 
-msgid "How finely the ground's shape and its textures are drawn with distance."
+msgid "Controls how finely terrain shape and ground textures are drawn at a distance."
 msgstr "地面形状及其纹理随距离绘制的精细程度。"
 
 msgid "Camera move speed"
@@ -4317,49 +4317,49 @@ msgstr "主菜单样式"
 msgid "Main menu scene"
 msgstr "主菜单场景"
 
-msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. Does not affect what Continue loads."
 msgstr "显示奥克兰之傲，或你上次在单人游戏或多人游戏中游玩的区域。这不会改变“继续”加载的存档。"
 
 msgid "Where you left off"
 msgstr "上次离开的地方"
 
-msgid "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style."
+msgid "Choose between the original Kenshi title screen and Meitou's main menu over a live world scene, independent of UI style."
 msgstr "选择原版 Kenshi 标题画面，或以实时世界场景为背景的 Meitou 主菜单，与界面样式无关。"
 
-msgid "Numbers that float over a character when a blow lands, with the damage armour stopped in brackets. Simple shows the total, Full one number per damage type and the part hit."
+msgid "Floating numbers over characters when a hit lands, with damage blocked by armour in brackets. Simple shows the total, Full shows each damage type and body part."
 msgstr "击中时在角色上方浮现的数字，括号中为护甲挡下的伤害。简单显示总数，完整则按伤害类型和命中部位各显示一个数字。"
 
 msgid "Font size"
 msgstr "字体大小"
 
-msgid "Points added to every interface font's default height (the game: 3)."
+msgid "Points added to every UI font's default size (default is 3)."
 msgstr "加到每种界面字体默认高度上的点数（游戏：3）。"
 
 msgid "Interface scale"
 msgstr "界面缩放"
 
-msgid "The size of the whole interface: text, buttons and windows (100%: as the window's height makes it)."
+msgid "Overall size of the UI, including text, buttons and windows. 100% scales normally to window height."
 msgstr "整个界面的大小：文字、按钮和窗口（100%：由窗口高度决定）。"
 
-msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgid "Enables map pin filters and Shift-click pin placement in singleplayer. Always on in multiplayer."
 msgstr "在单人游戏中显示地图标记筛选器，并允许按住 Shift 点击放置标记。在多人游戏中这两项功能始终可用。"
 
 msgid "Show mod information"
 msgstr "显示模组信息"
 
-msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgid "Shows which mods an item or building comes from at the bottom of tooltips and descriptions."
 msgstr "物品或建筑来自哪些模组，显示在物品提示和建筑说明的末尾。"
 
 msgid "Item comparison"
 msgstr "物品比较"
 
-msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgid "Shows your currently equipped item on the right when hovering an unequipped item. Holding Shift also shows it when off."
 msgstr "悬停未装备的物品时，在其右侧显示对应的已装备物品。关闭此项时，按住 Shift 也会显示。"
 
 msgid "Comparison deltas"
 msgstr "比较差值"
 
-msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgid "Shows the +/- stat difference on each matching row when comparing items."
 msgstr "在悬停物品的提示中，于共有的数值行上显示带符号的差值。"
 
 msgid "Show names"
@@ -4368,103 +4368,103 @@ msgstr "显示名字"
 msgid "Player tag range"
 msgstr "玩家标签范围"
 
-msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgid "How far from your characters other players' overhead names appear in multiplayer. Set to Off to hide them."
 msgstr "多人游戏中，在距你的角色多远的水平距离内显示其他玩家头顶的名称标签。关闭则隐藏。"
 
-msgid "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay."
+msgid "Shows names above your characters. When off, only stealth and light icons stay visible."
 msgstr "你每个角色头上的名字（游戏的“显示名字”选项）。关闭时只保留潜行和光照图标。"
 
-msgid "The green marker where a move order sends your characters (the game: on)."
+msgid "Shows the green marker on the ground where you ordered characters to move."
 msgstr "移动命令将角色派往之处的绿色标记（游戏：开）。"
 
-msgid "The green marker on the camera's pivot while you turn it (the game: on)."
+msgid "Shows the green pivot marker while rotating the camera."
 msgstr "旋转镜头时镜头轴心上的绿色标记（游戏：开）。"
 
 msgid "Censorship"
 msgstr "审查"
 
-msgid "Swaps a few strong words in the dialogue for milder ones (the game's censorship option)."
+msgid "Replaces strong language in dialogue with milder words."
 msgstr "将对话中的一些粗话换成较温和的词（游戏的审查选项）。"
 
-msgid "Use the Windows cursor instead of the game's drawn pointer (no hover pointers unless Enhanced hardware mouse is on)."
+msgid "Uses your system cursor instead of the game's drawn pointer. Hover icons are hidden unless Enhanced hardware mouse is on."
 msgstr "使用 Windows 光标代替游戏绘制的指针（除非开启增强硬件鼠标，否则没有悬停指针）。"
 
 msgid "Enhanced hardware mouse"
 msgstr "增强硬件鼠标"
 
-msgid "The icon of what a right click would do beside the Windows cursor (none for a walk), and the hand over buttons and targets."
+msgid "Shows a small right-click action icon next to the system cursor (except for walking) and a hand cursor over buttons and targets."
 msgstr "在 Windows 光标旁显示右键将执行的操作图标（行走时不显示），以及按钮和目标上的手形。"
 
-msgid "How fast the arrow keys and the screen edge pan the camera (the game: 500; faster the higher the camera)."
+msgid "How fast the arrow keys and screen edges pan the camera (default is 500, faster at higher altitudes)."
 msgstr "方向键和屏幕边缘平移镜头的速度（游戏：500；镜头越高越快）。"
 
-msgid "How fast the wheel and the zoom keys move the camera in and out (the game: 125)."
+msgid "How fast the mouse wheel and zoom keys move the camera in and out (default is 125)."
 msgstr "滚轮和缩放键推拉镜头的速度（游戏：125）。"
 
 msgid "Shift pan boost"
 msgstr "Shift 平移加速"
 
-msgid "Holding Shift with the camera move keys pans the camera faster (the game has no such boost)."
+msgid "Holding Shift while moving the camera pans faster."
 msgstr "按住 Shift 和镜头移动键可更快地平移镜头（游戏没有这种加速）。"
 
-msgid "The camera's pan speed while Shift is held, of its normal speed."
+msgid "Camera pan speed multiplier while holding Shift."
 msgstr "按住 Shift 时镜头的平移速度，相对于正常速度。"
 
-msgid "Reverses the camera's turn, for the mouse and the keys (the game: off)."
+msgid "Reverses horizontal camera rotation for both mouse and keys (off by default)."
 msgstr "反转镜头的旋转，对鼠标和按键都有效（游戏：关）。"
 
-msgid "Reverses the camera's tilt, for the mouse and the keys (the game: on)."
+msgid "Reverses vertical camera tilt for both mouse and keys (on by default)."
 msgstr "反转镜头的俯仰，对鼠标和按键都有效（游戏：开）。"
 
-msgid "Swap the left and right mouse buttons (the game: off; the game view follows, as in the original)."
+msgid "Swaps left and right mouse buttons everywhere, matching vanilla Kenshi."
 msgstr "交换鼠标左右键（游戏：关；游戏视图随之改变，与原版相同）。"
 
 msgid "Camera smoothing"
 msgstr "镜头平滑"
 
-msgid "The camera's turn and tilt ease in and out (the game: always on). Off: they follow the mouse and the keys at once."
+msgid "Smooths camera rotation and tilt acceleration. Turn off for instant, snappy response."
 msgstr "镜头的旋转和俯仰会缓入缓出（游戏：始终开启）。关闭：立即跟随鼠标和按键。"
 
 msgid "Loot into backpack"
 msgstr "拾取到背包"
 
-msgid "Picked-up and looted items go into the character's backpack first, then its slots and inventory (the game: only while the bag window is open)."
+msgid "Puts picked-up and looted items straight into the character's backpack before using inventory slots. In vanilla this only happens while the bag window is open."
 msgstr "拾取和搜刮的物品先放入角色的背包，然后才是装备栏和物品栏（游戏：仅在背包窗口打开时）。"
 
 msgid "A key of the mod {1}: {2}."
 msgstr "模组 {1} 的按键：{2}。"
 
-msgid "Keeps a larger area loaded round each of your characters, so switching between distant ones skips most of the loading (the game: off; uses more memory)."
+msgid "Keeps a wider area loaded around each of your characters so switching between distant squad members loads much faster. Uses more memory."
 msgstr "在你每个角色周围保持更大的已加载区域，因此在相距很远的角色间切换时可跳过大部分加载（游戏：关；占用更多内存）。"
 
 msgid "Swamp turtle attacks"
 msgstr "沼泽龟攻击"
 
-msgid "A swamp turtle butts and bites when it fights. In the game it fights with a sword or club drawn for it, whose moves its body cannot play, so its blows land without any motion."
+msgid "Swamp turtles headbutt and bite in combat. In vanilla they try to use sword or club animations they don't have, dealing hits with no animation."
 msgstr "沼泽龟战斗时会撞击和撕咬。在游戏中它拿着为它准备的刀或棍战斗，而它的身体无法播放这些动作，所以它的攻击毫无动作地命中。"
 
 msgid "Turret fire is a crime"
 msgstr "炮塔射击算犯罪"
 
-msgid "Shooting a turret at someone who is not an enemy and not fighting is an assault, as attacking them in person is, and guards who see it put a bounty on you. In the game turret fire is never a crime: the victim's faction only likes you less."
+msgid "Shooting a non-hostile character with a turret counts as assault and earns a bounty if guards see it. In vanilla turret fire is never treated as a crime."
 msgstr "用炮塔射击非敌人且未在战斗的人算作袭击，与亲自攻击相同，目睹的守卫会悬赏你。原版游戏中炮塔射击从不算犯罪：受害者的派系只会降低对你的好感。"
 
 msgid "Prisoners hold still"
 msgstr "囚犯保持静止"
 
-msgid "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. In the game it clutches its wounds there instead."
+msgid "Wounded prisoners tied to a pole or locked in a cage stay in their bound pose instead of breaking into wounded-clutching animations."
 msgstr "被绑在柱子上或关在笼子里的受伤囚犯会保持柱子或笼子的姿势。在游戏中它会在那里捂住伤口。"
 
 msgid "Caged animals idle"
 msgstr "笼中动物待机"
 
-msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
+msgid "Animals in cages or on poles breathe, look around and lie down when knocked out instead of freezing stiff."
 msgstr "笼子里或柱子上的动物会呼吸、四处张望，被击倒时会躺下。在游戏中它僵立在那里，因为笼子的姿势只适用于人。"
 
 msgid "Rain in open buildings"
 msgstr "开放建筑中的雨"
 
-msgid "Seen into a building with its roof hidden, no rain or ash falls over the open room. The game leaves out only what falls inside it, so with the camera pulled back the rain in front still streaks across the room."
+msgid "Prevents rain and ash from streaking across the open room when viewing a building with its roof hidden."
 msgstr "看进隐藏了屋顶的建筑时，开放的房间上方不会落下雨或灰烬。游戏只去掉落在建筑内的部分，所以镜头拉远时前方的雨仍会划过房间。"
 
 msgid "Ground in buried ruins"
@@ -4482,16 +4482,16 @@ msgstr "已修正镜像的贴图"
 msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
 msgstr "游戏会把一些地面法线贴图（如沙地的）镜像着打光，因为它们是以红色作为沿贴图u方向的斜率制作的，所以沙纹看起来像柔和的斑块；Meitou根据贴图的斜率在游戏坐标系中是否构成一个曲面来找出它们，并把红色通道翻转"
 
-msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgid "Fixes lighting on mirrored ground normal maps so sand ripples keep their proper shape."
 msgstr "让被镜像的地面法线贴图按正确方向受光，使沙纹保持原本的形状。"
 
-msgid "The ash filling a half-buried Ash Dome ruin stays drawn while your characters are in it, and they are ordered onto it. The game hides the ground inside the ruin, showing buried floors nobody can reach under characters that seem to walk on air."
+msgid "Keeps the ash floor inside half-buried Ash Dome ruins visible and clickable while your characters are inside, instead of hiding it and making them look like they walk on air."
 msgstr "你的角色在半掩埋的灰烬穹顶废墟中时，填满废墟的灰烬仍然被绘制，角色也会被命令站到上面。游戏会隐藏废墟内的地面，露出无人能到达的掩埋地板，角色看起来像在空中行走。"
 
 msgid "Bags in the inventory"
 msgstr "物品栏中的包"
 
-msgid "Guards searching for smuggled or stolen goods and bandits after food or loot also look inside bags carried in the inventory, and guards confiscating stolen goods inside the worn backpack. The game misses those bags, so goods hidden in them are never found."
+msgid "Guards checking for contraband or stolen goods and bandits looting food also search backpacks stored inside inventories, plus worn backpacks when confiscating stolen items."
 msgstr "搜查走私或赃物的守卫，以及搜刮食物或战利品的强盗，也会检查物品栏中携带的包；没收赃物的守卫也会检查身上背着的背包。游戏会漏掉这些包，所以藏在里面的物品永远不会被发现。"
 
 msgid "Animals stay out of talks"
@@ -4503,13 +4503,13 @@ msgstr "商人或其他人检查你的小队是否有某件物品、某个种族
 msgid "Guards spare their own"
 msgstr "守卫放过自己人"
 
-msgid "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. In the game they enslave them too. Arrests that end in slavery are not affected."
+msgid "Slavers and cage guards won't enslave members of their own faction placed in their cages. Normal arrests that lead to slavery still work."
 msgstr "奴隶贩子和其他笼子守卫不会把笼中属于自己派系的人变成奴隶。在游戏中他们也会奴役这些人。以奴役告终的逮捕不受影响。"
 
 msgid "Head turns back"
 msgstr "转回头部"
 
-msgid "A character that turned its head toward what it was talking to or watching looks ahead again once it stops looking. In the game the head stays turned until the next thing it looks at."
+msgid "Characters look forward again after finishing a conversation or looking at something, instead of keeping their head twisted sideways."
 msgstr "角色把头转向交谈或注视的对象后，一旦停止注视就会重新看向前方。在游戏中头会一直转着，直到看向下一个东西。"
 
 msgid "Holes and needles in the ground"
@@ -4518,7 +4518,7 @@ msgstr "地面上的坑洞和尖刺"
 msgid "A mod"
 msgstr "一个模组"
 
-msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
+msgid "Fixes small terrain holes and sharp spikes like the pit near the Dead Workshop and needles in the Crater. Turn off to use the original heightmap untouched."
 msgstr "地面上的小坑被填平，平地上突起的细尖地面被压低，例如死亡工坊附近的坑和陨坑中的一些尖刺。关闭时地面与游戏地图文件完全一致。"
 
 msgid "Restart to apply"
@@ -4533,55 +4533,55 @@ msgstr "玩法改动"
 msgid "Towns change far away"
 msgstr "远处城镇会变化"
 
-msgid "A town far from your squads is taken over or destroyed as soon as its story calls for it, so the map and the factions show it at once. In the game it changes only when you come near."
+msgid "Applies town takeovers and world-state changes immediately even when you are far away, updating the map and factions right away instead of waiting until you visit."
 msgstr "远离你小队的城镇在剧情需要时立即被占领或摧毁，所以地图和派系会立刻显示变化。在游戏中，只有你靠近时才会变化。"
 
-msgid "A character knocked down or killed by a blow falls with its own momentum and is pushed away from the hit, harder the heavier the blow and most at the part that was struck, its arms and legs flung by it, and a cut-off head flies the same way. Limp bodies have joints that ease to a stop and a slight muscle tone, so they settle into natural poses. In the game a body drops where it stood, its joints stopping hard."
+msgid "Knocked-down and killed characters carry momentum from the hit, flinging limbs and severed heads realistically, with damped joints that settle into natural poses instead of dropping stiffly in place."
 msgstr "被攻击击倒或杀死的角色会带着自身的动量倒下，并被推离击中点，攻击越重推得越猛，被击中的部位最明显，四肢随之甩动，被砍下的头也会朝同一方向飞出。瘫软的身体关节会缓缓停住并带有轻微的肌肉张力，因此会落成自然的姿势。在游戏中，身体在原地倒下，关节生硬地停住。"
 
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level."
 msgstr "你的角色和你派系其他成员的学习速度：每项技能和属性的提升都乘以此值（游戏：1x）。0 会停止成长。点击数字可输入精确值。训练假人仍会在其等级处停止。"
 
-msgid "The same for everyone outside your faction: other factions, enemies and wild animals (the game: 1x)."
+msgid "Multiplies skill and stat XP earned by everyone outside your faction, including NPCs, enemies and wild animals (vanilla is 1x)."
 msgstr "对你派系之外的所有人同样适用：其他派系、敌人和野生动物（游戏：1x）。"
 
-msgid "The game speed of the second speed button (two arrows) and its key (the game: 2x)."
+msgid "Game speed for the second speed button and its hotkey (vanilla is 2x)."
 msgstr "第二个速度按钮（两个箭头）及其按键的游戏速度（游戏：2x）。"
 
-msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
+msgid "Game speed for the third speed button and its hotkey (vanilla is 5x). High speeds need a fast CPU and will cap out if your system can't keep up."
 msgstr "第三个速度按钮（三个箭头）及其按键的游戏速度（游戏：5x）。高速需要快速的处理器；处理器跟不上时，游戏会比所选速度慢。"
 
 msgid "Pause while loading"
 msgstr "加载时暂停"
 
-msgid "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and shows Loading... until they are. Meitou: the game runs on while they load."
+msgid "Faithful pauses the game with a Loading popup when jumping to unloaded areas, like vanilla Kenshi. Meitou keeps the game running while terrain loads."
 msgstr "原版（与原版游戏一致）：当镜头来到尚未加载的地方（跳到远处的小队）时，原版游戏会暂停并显示“加载中...”直到加载完成。Meitou：加载时游戏继续运行。"
 
 msgid "Camera stays near your squads"
 msgstr "镜头停留在小队附近"
 
-msgid "As in the game, the camera (the free camera too) cannot go farther than 2250 units from the nearest of your characters. Off, it can fly anywhere in the world."
+msgid "Keeps the camera (including free camera) within 2250 units of your nearest character, like vanilla. Turn off to fly anywhere on the map."
 msgstr "与游戏相同，镜头（包括自由镜头）不能离你最近的角色超过 2250 单位。关闭时可飞往世界任何地方。"
 
 msgid "Open bags at once"
 msgstr "立即打开背包"
 
-msgid "A character's bag window opens with their inventory until you close it with OPEN BAG. In the game every bag stays shut after loading until OPEN BAG is pressed for it."
+msgid "Automatically opens a character's backpack window alongside their inventory until you close it. In vanilla every bag starts closed after loading."
 msgstr "角色的背包窗口会随其物品栏一起打开，直到你用“打开背包”关闭它。在游戏中，每个背包在读档后都保持关闭，直到为它按下“打开背包”。"
 
 msgid "Animals pick up items"
 msgstr "动物拾取物品"
 
-msgid "Faithful, as in the game: your pack animals pick up an item you point them at, into the bag they wear (or wear a bag they pick up). Meitou: only people pick items up, and an animal only a limb to carry in its mouth."
+msgid "Faithful lets pack animals pick up items straight into their bag like vanilla. Meitou restricts item pickup to people, letting animals only carry severed limbs in their mouths."
 msgstr "原版（与原版游戏一致）：你的驮兽会把你指向的物品捡进它背着的包里（或背上它捡起的包）。Meitou：只有人会拾取物品，动物只会用嘴叼一条肢体。"
 
-msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
+msgid "Outlines and tints the selected building and the building under your cursor in the right-click action colour, except when viewing its interior."
 msgstr "为选中的建筑描边和着色，并用右键将执行的操作的颜色为光标下的建筑描边和着色，与光标下的角色一样，显示其内部时除外。"
 
 msgid "Click away deselects"
 msgstr "点击别处取消选择"
 
-msgid "A left click on the ground ends the selection of the selected building and closes its panels. In the game the building stays selected."
+msgid "Left-clicking the ground deselects the current building and closes its panels. In vanilla the building stays selected."
 msgstr "在地面上左键点击会取消对选中建筑的选择并关闭其面板。在游戏中建筑会保持选中。"
 
 msgid "Follow camera height"
@@ -4593,19 +4593,19 @@ msgstr "跟随镜头侧移"
 msgid "Follow camera offset"
 msgstr "跟随镜头偏移"
 
-msgid "The camera following a character looks higher than the game's point 10 units above its feet, and to one side if wanted, for a view from head height or over the shoulder. The free camera and the unlocked camera are not changed. From ErasmianFolly's Camera Tweaks."
+msgid "Raises and optionally offsets the follow camera for an eye-level or over-the-shoulder view instead of vanilla's fixed height. Does not affect free or unlocked cameras. From ErasmianFolly's Camera Tweaks."
 msgstr "跟随角色的镜头看向高于游戏所用的脚上方 10 单位的点，如有需要还可偏向一侧，以获得头部高度或越肩视角。自由镜头和解锁镜头不受影响。来自 ErasmianFolly 的 Camera Tweaks。"
 
 msgid "Item rotation"
 msgstr "物品旋转"
 
-msgid "The Rotate item control (the middle mouse button by default, Controls page) turns the inventory item on the mouse a quarter, or the item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items cannot be turned. From ErasmianFolly's GetRotatedIdiot."
+msgid "Lets the Rotate item key (middle mouse by default) rotate held or hovered inventory items 90 degrees to fit your grid. Equipped items cannot be rotated. From ErasmianFolly's GetRotatedIdiot."
 msgstr "“旋转物品”控制（默认为鼠标中键，见“控制”页面）会将鼠标上的物品，或角色格子中指针下的物品，转动四分之一圈，让长物品可以横放。身上穿戴的物品不会转动。在游戏中物品无法转动。来自 ErasmianFolly 的 GetRotatedIdiot。"
 
 msgid "Hide hats"
 msgstr "隐藏帽子"
 
-msgid "Leaves the hats and helmets of your characters out of the picture, so their faces and hair show; they stay worn and protect as before. Portraits only: in the interface's portraits. On: in the world too. Off: hats are drawn everywhere, as in the game."
+msgid "Hides hats and helmets on your characters while keeping their stats and protection. Choose Portraits only, On (everywhere), or Off (vanilla)."
 msgstr "在画面中省去你角色的帽子和头盔，以露出脸和头发；它们仍被穿戴，防护照旧。仅肖像：在界面的肖像中。开：在世界中也是。关：帽子到处都画出，与游戏相同。"
 
 msgid "Portraits only"
@@ -4614,19 +4614,19 @@ msgstr "仅肖像"
 msgid "Hide other factions' hats"
 msgstr "隐藏其他派系的帽子"
 
-msgid "The hats of every other character are left out the same way, not only your own characters'."
+msgid "Also hides hats and helmets on characters from other factions."
 msgstr "其他所有角色的帽子也以同样方式省去，而不只是你自己的角色。"
 
 msgid "Follow camera head lock"
 msgstr "跟随镜头锁定头部"
 
-msgid "The camera's height follows the character's head as it crouches, sits or lies down. On, the height slider is not used."
+msgid "Tracks the character's head height as they crouch, sit or lie down. Overrides the height slider when on."
 msgstr "镜头高度随角色蹲下、坐下或躺下时的头部而变化。开启时不使用高度滑块。"
 
-msgid "How far above the game's point the camera looks: 0 is the game's height, about 17 a person's head."
+msgid "How far above vanilla's focus point the follow camera looks. 0 is vanilla height, around 17 is head height."
 msgstr "镜头看向的点比游戏所用的点高多少：0 为游戏的高度，约 17 为人的头部。"
 
-msgid "Moves the point the camera looks at sideways: above 0 the character stands left of the middle (a view over the right shoulder), below 0 right of it. It shows less the farther the camera is."
+msgid "Shifts the follow camera sideways. Positive values put the character to the left (over the right shoulder), negative to the right. Less noticeable when zoomed out."
 msgstr "将镜头看向的点向侧面移动：大于 0 时角色站在中间偏左（越过右肩的视角），小于 0 时偏右。镜头越远，效果越不明显。"
 
 msgid "Water wave resolution"
@@ -4638,7 +4638,7 @@ msgstr "水波幅度倍率"
 msgid "Water wave scale x (Meitou)"
 msgstr "水波幅度 x（Meitou）"
 
-msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgid "Controls how rough the sea is. 0 is calm water, 1 follows the weather, and 10 is stormy everywhere."
 msgstr "海面的汹涌程度：0 为静水，1 与天气一致，10 处处风暴。"
 
 msgid "Faithful cascades"
@@ -4671,11 +4671,11 @@ msgstr "32 条光线"
 msgid "64 rays"
 msgstr "64 条光线"
 
-msgid "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay."
+msgid "Adds a generated frame between rendered ones. Nearly twice the frame rate, a little more input delay."
 msgstr "在渲染的帧之间加入生成的帧：帧率接近翻倍，输入延迟略有增加。"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
-msgstr "FSR 3：任何 GPU，需要 FidelityFX 库。DLSS：Windows 和 RTX 40 系或更新的显卡，需要 Streamline 的帧生成 DLL。 FSR 4：RX 9000 或更新型号，需要可选的机器学习帧生成库。"
+msgid "FSR 3: any GPU, DLSS: Windows with an RTX 40xx or later. FSR 4: RX 9000 or later, slightly experimental."
+msgstr "FSR 3：任意显卡，DLSS：Windows 下的 RTX 40xx 或更新显卡。FSR 4：RX 9000 或更新显卡，略有实验性。"
 
 msgid "MetalFX temporal"
 msgstr "MetalFX 时间性"
@@ -4777,88 +4777,88 @@ msgstr "极致"
 msgid "Potato"
 msgstr "老爷机"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgid "Sets draw distances, shadows, detail and Meitou effects together for your graphics card. Potato matches --low-end."
 msgstr "距离、阴影、细节和 Meitou 的效果一起设置，按显卡档次划分。“老爷机”与 --low-end 相同。"
 
-msgid "The most blood marks on walls and objects and bloody footprints drawn in a frame, the ones that look largest first."
+msgid "Maximum number of blood marks on walls, objects and footprints drawn per frame, prioritizing the largest ones."
 msgstr "一帧中绘制的墙壁和物体上的血迹及血脚印的最大数量，看起来最大的优先。"
 
 msgid "Use Metal upscaling"
 msgstr "使用 Metal 超分辨率"
 
-msgid "On: render below the screen's size and upscale (MetalFX or TAA), with a render scale to choose. Off: render at the screen's size, or in full screen at a fraction of it with a resolution to choose."
+msgid "Renders below screen size and upscales with MetalFX or TAA using a render scale. When off, renders at screen size or a chosen full-screen fraction."
 msgstr "开：以低于屏幕的尺寸渲染再放大（MetalFX 或 TAA），可选择渲染比例。关：以屏幕尺寸渲染，或在全屏时以其一部分渲染，可选择分辨率。"
 
 msgid "Metal upscaling preset"
 msgstr "Metal 超分辨率预设"
 
-msgid "Sets the upscaler and the render scale. MetalFX temporal by default; spatial is an alternative."
+msgid "Sets the upscaler and render scale. MetalFX temporal is used by default, with spatial as an alternative."
 msgstr "设置超分辨率方式和渲染比例。默认为 MetalFX 时间性；空间性为备选。"
 
 msgid "Full Retina resolution"
 msgstr "完整 Retina 分辨率"
 
-msgid "For a window: on renders in its real pixels. Off renders in virtual Retina pixels, one per point (a quarter of the pixels on a 2x display) and stretches to the window. No effect on a display without Retina. Full screen has Render resolution."
+msgid "In windowed mode, renders at full physical pixels when on, or virtual Retina pixels (one per point) stretched to fit when off. No effect on non-Retina displays."
 msgstr "对于窗口：开启时以真实像素渲染。关闭时以虚拟 Retina 像素渲染，每点一个（在 2x 显示器上为四分之一的像素）并拉伸到窗口。在非 Retina 显示器上无效。全屏使用“渲染分辨率”。"
 
 msgid "Render resolution"
 msgstr "渲染分辨率"
 
-msgid "The size the scene renders at in full screen, stretched to the screen with the nearest pixel. In a window it is the window's size."
+msgid "Scene resolution in full screen, stretched to fit with nearest-neighbour scaling. In windowed mode this always matches the window size."
 msgstr "全屏时场景渲染的尺寸，以最近像素拉伸到屏幕。在窗口中为窗口的尺寸。"
 
 msgid "Render UI in screen resolution"
 msgstr "以屏幕分辨率渲染界面"
 
-msgid "Draw the interface at the screen's size over a stretched picture (virtual Retina pixels, or a smaller render resolution), so it stays sharp. Off: it is drawn at the render size with the picture."
+msgid "Draws the UI at full screen resolution over a lower-resolution scene so text stays sharp. When off, the UI scales with the scene."
 msgstr "以屏幕尺寸在拉伸的画面上绘制界面（虚拟 Retina 像素或较小的渲染分辨率），使其保持清晰。关：界面随画面以渲染尺寸绘制。"
 
 msgid "Metal render scale"
 msgstr "Metal 渲染比例"
 
-msgid "Rendering resolution as a share of the window's pixels, under the upscaler the preset chose (MetalFX at 0.40 at least). Only with Use Metal upscaling on."
+msgid "Internal resolution as a percentage of the window's pixels for the active upscaler (at least 0.40 for MetalFX). Only applies when Metal upscaling is on."
 msgstr "渲染分辨率占窗口像素的比例，在预设选择的超分辨率之下（MetalFX 至少 0.40）。仅在开启“使用 Metal 超分辨率”时有效。"
 
-msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
+msgid "The DLSS model. L and M ghost less than K and cost more."
 msgstr "DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少，开销更大。"
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves, no anti-aliasing and a low render scale are faster there."
 msgstr "使用哪个 FSR。自动：能运行 FSR 4 的 AMD 显卡用 FSR 4，否则用 FSR 3.1。在集成显卡上，FSR 的开销可能大于节省：关闭抗锯齿并降低渲染比例会更快。"
 
-msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose. Forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "使用哪个 FSR 4.1.2 网络。自动：由库自行选择；强制指定网络仅在 Linux 的 fsr4up-vk 库上生效。"
 
-msgid "How far away characters are drawn (the game's NPC View Range)."
+msgid "How far away characters are drawn (vanilla NPC View Range)."
 msgstr "角色被绘制的距离（游戏的 NPC 视野范围）。"
 
 msgid "Impostor memory budget"
 msgstr "替身内存预算"
 
-msgid "Video memory for billboard images. Automatic follows the card's memory."
+msgid "VRAM budget for billboard images. Automatic scales with your GPU memory."
 msgstr "用于广告牌图像的显存。自动则跟随显卡的显存。"
 
-msgid "Beyond it the terrain shows flat ground colour instead of textures. Shorter is cheaper."
+msgid "Distance before terrain switches from textures to flat ground colour. Shorter distances are faster."
 msgstr "超过此距离，地形显示平坦的地面颜色而不是纹理。越短开销越小。"
 
-msgid "Layers and steps of the ground relief; lower is cheaper."
+msgid "Number of layers and steps used for ground relief. Lower is faster."
 msgstr "地面浮雕的层数和步数；越低开销越小。"
 
-msgid "Samples per pixel of the water's reflection: smoother edges, more video memory."
+msgid "Samples per pixel for water reflections. Higher gives smoother edges but uses more VRAM."
 msgstr "水面反射每像素的采样数：边缘更平滑，显存占用更多。"
 
-msgid "Segments of the water mesh: fewer is cheaper, far waves lose shape."
+msgid "Subdivisions of the water mesh. Fewer segments are faster, but distant waves lose shape."
 msgstr "水面网格的分段数：越少开销越小，远处波浪会失去形状。"
 
-msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgid "Detail level of the wave simulation. 128 is faster and coarser, 256 is finer."
 msgstr "波浪模拟的精细度：128 开销更小也更粗糙，256 更精细。"
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgid "Choose between vanilla shadow cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (needs ray tracing)."
 msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或光线追踪阴影（需要光线追踪）。"
 
-msgid "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate)."
+msgid "Darkens crevices and contact areas using screen-space SSAO or more accurate ground-truth GTAO."
 msgstr "褶皱处和物体下方的暗化：屏幕空间（SSAO）或真实（GTAO，更准确）。"
 
-msgid "Bounced light: the game's flat ambient, ray-traced probes, or probes with a fine cache near the camera. Needs ray tracing."
+msgid "Bounced indirect light using vanilla flat ambient, ray-traced probes, or probes with a fine near-camera cache. Needs ray tracing."
 msgstr "反弹光：游戏的平坦环境光、光线追踪探针，或在镜头附近带有精细缓存的探针。需要光线追踪。"
 
 msgid "Shadow cascades"
@@ -4870,172 +4870,172 @@ msgstr "阴影由近到远分成多少张贴图：越多则近处和远处的阴
 msgid "Ambient occlusion quality"
 msgstr "环境光遮蔽质量"
 
-msgid "Samples of the shading in creases: lower is cheaper and noisier."
+msgid "Sample count for crease shading. Lower values are faster but noisier."
 msgstr "褶皱处阴影的采样数：越低开销越小，噪点越多。"
 
-msgid "Where the haze is complete: farther shows more land."
+msgid "Distance where haze reaches full opacity. Higher values let you see more of the horizon."
 msgstr "雾霾完全遮蔽之处：越远显示的地面越多。"
 
 msgid "Depth of field aperture"
 msgstr "景深光圈"
 
-msgid "The lens's f-number: lower blurs more. A cinema key can set its own."
+msgid "Lens f-number. Lower values blur more. Cinema keys can override this."
 msgstr "镜头的 f 值：越低越模糊。电影按键可以设置自己的值。"
 
 msgid "Measure that shading from each pixel's horizon. Needs Ambient occlusion."
 msgstr "从每个像素的地平线测量这种阴影。需要环境光遮蔽。"
 
-msgid "Foam clings to rocks, posts and legs; wading characters leave ripples and wakes."
+msgid "Foam forms around rocks, posts and legs, and wading characters leave ripples and wakes."
 msgstr "泡沫附着在岩石、柱子和腿上；涉水的角色会留下涟漪和尾迹。"
 
-msgid "Soften dust and fog where they meet the ground, and light them by the sun and its shadows."
+msgid "Softens dust and fog where they meet the ground, lit by the sun and its shadows."
 msgstr "柔化尘土和雾与地面相接处，并用阳光及其阴影照亮它们。"
 
 msgid "Probes move out of walls, clouds shade bounced light, a traced cache adds fine detail."
 msgstr "探针移出墙体，云遮挡反弹光，追踪缓存增加精细细节。"
 
-msgid "Move the light probes out of walls."
+msgid "Pushes indirect light probes out of walls to prevent dark leaks."
 msgstr "将光照探针移出墙体。"
 
-msgid "Clouds shade the bounced light and the light shafts."
+msgid "Lets clouds darken bounced indirect light and light shafts."
 msgstr "云遮挡反弹光和光束。"
 
-msgid "A traced cache adds fine indirect light near the camera."
+msgid "Uses a ray-traced cache for finer indirect lighting near the camera."
 msgstr "追踪缓存在镜头附近增加精细的间接光。"
 
-msgid "Rays gather the bounced light on each character instead of the probes'."
+msgid "Gathers bounced lighting on characters with direct rays instead of using the probes."
 msgstr "用光线收集每个角色上的反弹光，代替探针的光照。"
 
-msgid "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost."
+msgid "Traces 64 rays per light probe instead of 32. Reduces noise in bounced lighting at roughly double the probe cost."
 msgstr "每个光照探针追踪 64 条光线而不是 32 条：反弹光噪点更少，探针开销约为两倍。"
 
-msgid "Blur what is out of focus, as a lens does, in the free and cinematic cameras."
+msgid "Blurs out-of-focus areas like a camera lens in free and cinematic cameras."
 msgstr "在自由镜头和电影镜头中，像镜头一样模糊焦外的部分。"
 
-msgid "Use the depth of field in the strategy camera too."
+msgid "Applies depth of field in the normal strategy camera too."
 msgstr "在战略镜头中也使用景深。"
 
-msgid "Darken the picture towards its corners, as a camera lens does, in every camera."
+msgid "Darkens the corners of the screen like a camera lens in all cameras."
 msgstr "像相机镜头一样让画面向四角变暗，在所有镜头中。"
 
-msgid "Lay a fine film grain over the picture, in every camera."
+msgid "Adds subtle film grain over the image in all cameras."
 msgstr "在画面上覆盖一层细腻的胶片颗粒，在所有镜头中。"
 
 msgid "Buildings, rocks and characters block the lamps' light. Needs ray tracing."
 msgstr "建筑、岩石和角色会遮挡灯光。需要光线追踪。"
 
-msgid "Leave fading tracks on the ground after walking through fresh blood."
+msgid "Characters leave fading bloody footprints after walking through fresh blood."
 msgstr "走过新鲜血液后在地面上留下逐渐消退的痕迹。"
 
-msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgid "Blends sand and soil smoothly onto the base of buildings, rocks and tree trunks instead of a hard seam."
 msgstr "沙土堆积在建筑、岩石和树干的底部，而不是在与地面相接处留下一条生硬的线。"
 
-msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
+msgid "Leaves footprints and drag marks in sand, mud and snow that gradually fade with wind and rain."
 msgstr "沙地、泥地和雪地上的脚印和拖痕；风雨会将其磨灭。"
 
-msgid "Draw the game's yellow-green ceiling lamps, spotlights and searchlights amber, as bright as they were."
+msgid "Gives vanilla's yellow-green ceiling lamps, spotlights and searchlights a warmer amber tone at the same brightness."
 msgstr "将游戏中黄绿色的天花板灯、聚光灯和探照灯绘制为琥珀色，亮度不变。"
 
-msgid "Store the game's models more compactly: about half the video memory, the same look."
+msgid "Stores game models more compactly, cutting mesh VRAM roughly in half with the same look."
 msgstr "更紧凑地存储游戏的模型：显存约减半，外观不变。"
 
-msgid "Draw a faint streak behind a crossbow bolt in flight."
+msgid "Draws a faint streak behind crossbow bolts in flight."
 msgstr "在飞行中的弩箭后面绘制一道淡淡的尾迹。"
 
 msgid "Short sharp sun shadows where small things touch a surface."
 msgstr "小物体接触表面处短而清晰的阳光阴影。"
 
-msgid "Finer shading of hair, cloth, skin, eyes and metal on characters. Each part has its own switch."
+msgid "Improved shading for hair, cloth, skin, eyes and metal on characters. Each part can be toggled below."
 msgstr "更精细地着色角色的头发、布料、皮肤、眼睛和金属。每部分都有自己的开关。"
 
-msgid "Two highlights along the strands of hair and beards."
+msgid "Adds realistic dual specular highlights along hair and beard strands."
 msgstr "头发和胡须发丝上的两道高光。"
 
-msgid "A soft sheen on the edges of cloth, a little on leather."
+msgid "Adds a soft sheen along the edges of cloth, and a subtler one on leather."
 msgstr "布料边缘的柔和光泽，皮革上略有一些。"
 
-msgid "Skin's oily sheen, a soft bright edge, and light through ears and fingers."
+msgid "Adds subtle skin sheen, soft rim lighting and light passing through ears and fingers."
 msgstr "皮肤的油光、柔和明亮的边缘，以及透过耳朵和手指的光。"
 
-msgid "A small catchlight on the eyes instead of a mirror of the landscape."
+msgid "Adds a small highlight glint on eyes instead of a landscape reflection."
 msgstr "眼睛上的小眼神光，而不是映出风景。"
 
-msgid "Weapons, armour plates, prosthetics and robots read as metal."
+msgid "Makes weapons, armour plates, prosthetics and skeletons read as real metal."
 msgstr "武器、护甲片、义肢和机器人看起来像金属。"
 
-msgid "Armour plates shine as bare metal wherever they have any gloss. Off: dull, painted or rusty plate stays dull. An armour a mod gives its own metalness keeps it."
+msgid "Makes armour plates shine like bare metal wherever they have gloss. When off, dull, painted or rusty plate stays matte. Modded metalness maps are always respected."
 msgstr "护甲片只要有光泽就像裸金属一样发亮。关：暗淡、涂漆或生锈的护甲保持暗淡。模组为护甲指定了自身金属度的则保留。"
 
-msgid "Drops of water stand on wet skin, leather and metal, in the rain and after a swim."
+msgid "Shows water droplets on wet skin, leather and metal during rain and after swimming."
 msgstr "在雨中和游泳后，湿润的皮肤、皮革和金属上挂着水珠。"
 
-msgid "Rain shows on the world: water runs down walls, drops stand on metal and stone, puddles gather on the ground. Off: as the original."
+msgid "Rain visibly wets the world, with water running down walls, drops on metal and stone, and puddles on the ground."
 msgstr "雨会在世界中显现：水顺着墙壁流下，水珠挂在金属和石头上，地面积起水洼。关：与原版相同。"
 
-msgid "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland."
+msgid "Grass casts ray-traced shadows on the ground. This is the main performance cost of ray-traced shadows in grassy areas."
 msgstr "草会在地面上投下光线追踪阴影：在草原上这是光线追踪阴影开销的主要部分。"
 
-msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
+msgid "Keeps thin grass visible at long distances instead of fading out early."
 msgstr "细草在远处仍然可见，而不是淡出。关：与原版相同。"
 
-msgid "How far from the camera large trees fade out round the middle of the view."
+msgid "How close to the camera large trees start fading out."
 msgstr "距离镜头多远以内的大型树木会在视野中间附近淡出。"
 
-msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgid "Fades out large trees near the camera around the centre of the screen so they don't block your view. Off by default in photo mode."
 msgstr "处于镜头淡化距离内的树木会在视野中间附近淡出（拍照模式默认关闭）。关：与原版相同。"
 
-msgid "Plate, tanks and machinery read as metal; rust and paint stay matte."
+msgid "Makes metal plates, tanks and machinery look metallic while keeping rust and paint matte."
 msgstr "板材、水箱和机械看起来像金属；锈迹和油漆保持哑光。"
 
-msgid "Sake and rum bottles look like glass: they bend and tint what is behind them, catch reflections and show the drink inside."
+msgid "Renders sake and rum bottles like real glass, refracting what's behind them, catching reflections and showing the drink inside."
 msgstr "清酒和朗姆酒瓶看起来像玻璃：会折射并染色其后的东西，映出反射并显示里面的酒。"
 
-msgid "Blades keep the blood of what they wound and dry dark; armour and clothing show the wounds under them."
+msgid "Blades collect blood from hits and darken as it dries, while armour and clothing show wounds underneath."
 msgstr "刀刃会沾上所伤之物的血并干成暗色；护甲和衣物会显示其下的伤口。"
 
 msgid "Fade surface bumps where the sun only grazes, so the ground does not break into bright and black patches."
 msgstr "在阳光仅掠过之处淡化表面凹凸，使地面不会碎成明暗斑块。"
 
-msgid "Glossy and wet surfaces mirror their surroundings instead of one sky picture."
+msgid "Glossy and wet surfaces reflect their surroundings instead of a single sky texture."
 msgstr "光滑和潮湿的表面映出周围的环境，而不是一张天空图片。"
 
-msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgid "Ray-traced sun shadows that stay sharp at contact and soften with distance. Needs ray tracing."
 msgstr "光线追踪阳光阴影：接触处清晰，随距离变柔和。需要光线追踪。"
 
-msgid "Light portraits and the character editor with a fixed warm sun and its shadows."
+msgid "Lights character portraits and the character editor with a fixed warm sun and shadows."
 msgstr "用固定的暖色阳光及其阴影照亮肖像和角色编辑器。"
 
-msgid "Edit characters in a bar at night instead of on the platform."
+msgid "Places the character editor inside a bar at night instead of on the standard platform."
 msgstr "在夜晚的酒吧里而不是平台上编辑角色。"
 
-msgid "While building: turn the held building left. Build keys may share keys with the others."
+msgid "Rotate the placed building left while building. Build controls can share keys with other actions."
 msgstr "建造时：将手持的建筑向左转。建造按键可以与其他按键共用。"
 
-msgid "While building: turn the held building right."
+msgid "Rotate the placed building right while building."
 msgstr "建造时：将手持的建筑向右转。"
 
-msgid "While building: raise the held building (Shift: slowly)."
+msgid "Raise the placed building while building. Hold Shift to move slowly."
 msgstr "建造时：升高手持的建筑（Shift：缓慢）。"
 
-msgid "While building: lower the held building (Shift: slowly)."
+msgid "Lower the placed building while building. Hold Shift to move slowly."
 msgstr "建造时：降低手持的建筑（Shift：缓慢）。"
 
-msgid "While building: tilt the held building more to the slope of the ground."
+msgid "Tilt the placed building more toward the ground slope while building."
 msgstr "建造时：让手持的建筑更贴合地面坡度。"
 
-msgid "While building: tilt the held building less, towards level."
+msgid "Tilt the placed building closer to level while building."
 msgstr "建造时：让手持的建筑少倾斜一些，趋向水平。"
 
-msgid "While building: drop the wall line being laid, else the last queued building."
+msgid "Cancel the current wall line while building, or undo the last queued building."
 msgstr "建造时：放弃正在铺设的墙线，否则取消最后排队的建筑。"
 
-msgid "While building: queue the held building where it stands, as a left click does."
+msgid "Place the current building where it stands, same as left clicking."
 msgstr "建造时：将手持的建筑在当前位置排队，与左键点击相同。"
 
-msgid "Turns the inventory item on the mouse, or the one under the pointer, a quarter (needs Item rotation on the Advanced page)."
+msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "将鼠标上的物品或指针下的物品转动四分之一圈（需要在高级页面开启“物品旋转”）。"
 
-msgid "Photo mode: the simulation pauses, the interface hides, and a free camera with a lens, roll, exposure, time of day and composition guides takes pictures."
+msgid "Enter or leave Photo mode, pausing the game and hiding the UI with free camera, lens, exposure, time of day and composition controls."
 msgstr "拍照模式：模拟暂停，界面隐藏，一个带有镜头、滚转、曝光、一天中的时间和构图辅助线的自由镜头用于拍照。"
 
 msgid "Collapse all"
@@ -5068,10 +5068,10 @@ msgstr "后期效果"
 msgid "Meitou: "
 msgstr "Meitou： "
 
-msgid "Runs the next world tick while the frame draws: higher frame rates in big fights and crowds, up to 33 ms more input delay."
+msgid "Runs the next world tick while the frame draws. Higher frame rates in big fights and crowds, up to 33 ms more input delay."
 msgstr "在绘制帧的同时运行下一个世界刻：在大型战斗和人群中帧率更高，输入延迟最多增加 33 毫秒。"
 
-msgid "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay. Now: {1}"
+msgid "Adds a generated frame between rendered ones. Nearly twice the frame rate, a little more input delay. Now: {1}"
 msgstr "在渲染的帧之间加入生成的帧：帧率接近翻倍，输入延迟略有增加。当前：{1}"
 
 msgid "White brightness"
@@ -5080,13 +5080,13 @@ msgstr "白色亮度"
 msgid "Peak brightness"
 msgstr "峰值亮度"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgid "Outputs an HDR10 signal for HDR displays. Turn HDR on in Windows first."
 msgstr "用于 HDR 显示器的 HDR10 画面（请先在 Windows 中开启 HDR）。"
 
-msgid "Brightness of white, in nits. Automatic matches the Windows desktop."
+msgid "Brightness of white in nits. Automatic matches your Windows desktop."
 msgstr "白色的亮度，单位为尼特。自动则与 Windows 桌面一致。"
 
-msgid "Your display's brightest level, in nits."
+msgid "Maximum brightness of your display in nits."
 msgstr "你的显示器的最高亮度，单位为尼特。"
 
 msgid "Sun shadow technique"
@@ -5164,7 +5164,7 @@ msgstr "MetalFX 空间性 0.40（备选）"
 msgid "TAA 0.50 (experimental)"
 msgstr "TAA 0.50（实验性）"
 
-msgid "MetalFX temporal is the default at every tier; spatial rows are explicit alternatives. The preset sets the render scale, and the render scale slider fine-tunes it (Custom)."
+msgid "MetalFX temporal is the default at every tier, while spatial options are alternatives. The preset sets the render scale, and the slider lets you fine-tune it."
 msgstr "每个档次默认都是 MetalFX 时间性；空间性的行是明确的备选。预设设置渲染比例，渲染比例滑块可微调（自定义）。"
 
 msgid ": technique"
@@ -5263,7 +5263,7 @@ msgstr "打开链接"
 msgid "Check my feedback for activity"
 msgstr "检查我的反馈动态"
 
-msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgid "Checks your submitted GitHub feedback issues on the main menu for new comments or status changes."
 msgstr "在主菜单检查你提交的 GitHub 反馈 issue 是否有新评论或状态变更。"
 
 msgid "NEW ACTIVITY ON YOUR FEEDBACK"
@@ -5538,7 +5538,7 @@ msgstr "高级设置中的悬停描边已开启"
 msgid "Lit dust"
 msgstr "受光照的尘土"
 
-msgid "Light the dust and spray kicked up by running feet like the ground around them, instead of glowing at night."
+msgid "Lights footstep dust and spray like the ground around them instead of letting them glow at night."
 msgstr "奔跑的脚扬起的尘土和水花像周围地面一样受光照，而不是在夜里发光。"
 
 msgid "Arrange"
@@ -5638,7 +5638,7 @@ msgstr "全身逆向运动学"
 msgid "terrain alignment"
 msgstr "地形贴合"
 
-msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgid "Adjusts feet, legs, pelvis and torso to match terrain slopes, stairs and uneven floors."
 msgstr "以程序化方式使双脚、双腿、骨盆与躯干贴合地形坡度、楼梯与地板。"
 
 msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
@@ -5665,7 +5665,7 @@ msgstr "原版游戏的吊灯、聚光灯和探照灯是绿多于红的淡黄色
 msgid "the game draws its sake and rum bottles solid; Meitou draws them as glass: the scene behind bent and tinted through the walls, reflections of the sun, sky and lamps brighter towards the edges, the drink inside up to its level, the neck or cork solid (docs/render-objects.md \"See-through items\")"
 msgstr "原版游戏把清酒瓶和朗姆酒瓶画成实心的；Meitou 把它们画成玻璃：后方场景透过瓶壁弯曲并着色，太阳、天空和灯的反射越靠近边缘越亮，瓶中酒液到其液面为止，瓶颈或软木塞为实心 (docs/render-objects.md \"See-through items\")"
 
-msgid "Sky flight to/from the main menu (Meitou main menu)."
+msgid "Smooth sky-flight camera transition to and from the Meitou main menu."
 msgstr "往返主菜单时的天空飞行（Meitou 主菜单）。"
 
 msgid "Version"
@@ -5695,19 +5695,19 @@ msgstr "为另一个游戏版本构建"
 msgid "Raids keep their progress"
 msgstr "袭击保留进度"
 
-msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
+msgid "Saves and restores the progress of ongoing raids when you reload. Vanilla restarts the current raid stage and its timers on every load."
 msgstr "保存时正在进行的袭击，在载入该存档时会从原处继续。原版游戏每次载入都会重新开始当前阶段，因此其等待和时限会重新计时。"
 
 msgid "Prisoners don't lead raids"
 msgstr "囚犯不会率领袭击"
 
-msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgid "Skips imprisoned faction leaders when forming a raid so a free leader takes over. In vanilla the prisoner leads it from their cage, spawning the raid right around your prison."
 msgstr "派系集结袭击队时，会跳过被囚禁的首领，由下一位自由的首领率领。游戏中囚犯会在笼子里率领袭击，因此袭击队会出现在笼子周围，甚至在你的围墙之内。"
 
 msgid "Guards stop passing bodies"
 msgstr "守卫不再互相传递人体"
 
-msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgid "Guards only pick up prisoners when a cage is free and won't snatch them from fellow guards, stopping endless prisoner-passing loops at full jails and letting guards jail suspects even near overlapping player outposts."
 msgstr "逮捕时，守卫只会在有空笼子的情况下扛起囚犯，也不会从同阵营的人手中抢走囚犯。这样一来，监狱满员时，守卫就不会没完没了地把囚犯传来传去。即使玩家的前哨与城镇范围重叠，抓到通缉犯的守卫回城后也能把人关进监狱，不会一直扛着人巡逻。"
 
 #. machine-translated
@@ -5715,7 +5715,7 @@ msgid "Split stacks"
 msgstr "拆分堆叠"
 
 #. machine-translated
-msgid "A click on a stack picks up all of it, Shift+click half, Alt+click one item, and Shift+Alt+click asks how many with a slider. In the game a click picks up one item and Shift or Ctrl the whole stack."
+msgid "Click grabs a whole stack, Shift-click takes half, Alt-click takes one, and Shift-Alt-click opens a split slider. In vanilla, click takes one and Shift or Ctrl takes all."
 msgstr "单击堆叠会拿取全部，Shift+单击拿取一半，Alt+单击拿取一个，Shift+Alt+单击会弹出滑块选择数量。原版中单击拿取一个，按住 Shift 或 Ctrl 拿取整组。"
 
 #. machine-translated
@@ -5735,7 +5735,7 @@ msgid "Talk across shop counters"
 msgstr "隔着柜台交谈"
 
 #. machine-translated
-msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a counter, your character often walks round the counter to stand behind them. Meitou: shopkeepers can be reached from the customer's side of the counter."
+msgid "Faithful makes characters walk around behind the counter to talk to shopkeepers like vanilla. Meitou lets them talk and trade from the customer side."
 msgstr "原版（与原版游戏一致）：要与柜台后的店主交谈或交易时，你的角色常常会绕过柜台走到店主身后。Meitou：可以从柜台的顾客一侧与店主交谈。"
 
 #. machine-translated
@@ -5747,11 +5747,11 @@ msgid "its per-skill multipliers are now under Squad XP in the Advanced settings
 msgstr "其各技能倍率现位于高级设置中的 Squad XP 下"
 
 #. machine-translated
-msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
+msgid "Multiplies all skill and stat XP earned by your faction (vanilla is 1x, 0 disables XP). Click the number to type an exact value. Expand to override individual skills. Training dummies still cap normally."
 msgstr "你的角色及派系其他成员的学习速度：每项技能和属性的成长都会乘以此值（游戏默认：1x）。设为 0 则停止成长。点击数字可输入精确数值。训练假人仍会在其等级处停止。展开可为单项技能设置独立倍率。"
 
 #. machine-translated
-msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
+msgid "Overrides Squad XP for this specific skill in your faction. Slide all the way left to follow Squad XP."
 msgstr "此技能对你的派系单独生效的倍率，取代 Squad XP。拖到最左侧（Squad XP）时跟随 Squad XP。"
 
 #. machine-translated
@@ -5879,7 +5879,7 @@ msgid "Clothes keep blood stains"
 msgstr "衣物保留血渍"
 
 #. machine-translated
-msgid "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in water and rain or fades with time. Off, the clothes show only the blood of the wound under them."
+msgid "When Blood on weapons and gear is on, blood slowly stains worn clothes and armour, lingers after healing, and washes out in water or rain. Turn off to only show blood from active wounds."
 msgstr "开启“武器和装备上的血迹”时，血会慢慢渗入穿着的衣物和护甲，伤口愈合后仍会留下，并会被水和雨洗掉或随时间褪去。关闭时，衣物只显示其下伤口的血。"
 
 msgid "{1} is built into Meitou now: {2}."
@@ -5897,7 +5897,7 @@ msgstr "随阴影调整"
 msgid "the game's exposure follows the picture's brightness only down to a daytime minimum, so a canyon or a street in a cliff's shadow at noon stays dark; Meitou lets it adapt by day to halfway between the game's day and night minimums (up to 1.2 times brighter in deep shade); nights, open sunny views and rooms are as before (docs/render-post.md \"Adaptive exposure\")"
 msgstr "游戏的曝光只会随画面亮度降到白天的最小值，因此正午时峡谷或悬崖阴影中的街道仍然很暗；Meitou 让它在白天降到游戏白天与夜晚最小值的中间（深阴影中最多亮 1.2 倍）；夜晚、开阔的晴天景色和室内保持不变 (docs/render-post.md \"Adaptive exposure\")"
 
-msgid "Brighten the picture in deep shade by day, such as a canyon at noon; nights and sunny views stay as they are."
+msgid "Brightens deep daytime shadows like canyons at noon while leaving nights and sunny views untouched."
 msgstr "白天在深阴影中（如正午的峡谷）提亮画面；夜晚和晴天景色保持不变。"
 
 msgid "Adaptive exposure strength (max x)"
@@ -5906,13 +5906,13 @@ msgstr "自适应曝光强度（最大 x）"
 msgid "Adaptive exposure strength"
 msgstr "自适应曝光强度"
 
-msgid "The most deep shade by day is brightened, as a multiple of the game's exposure."
+msgid "Maximum brightness boost in deep daytime shade, as a multiple of normal exposure."
 msgstr "白天深阴影最多提亮多少，以游戏曝光的倍数表示。"
 
 msgid "Knocked out stay"
 msgstr "昏迷者留下"
 
-msgid "A knocked-out character left lying near your squads, such as a guard you carried off and put down, stays when his squad or town unloads far away. In the game he vanishes with them once you look away."
+msgid "Knocked-out characters left near your squad stay put even if their home squad or town unloads. In vanilla they vanish as soon as you look away."
 msgstr "躺在你小队附近的昏迷角色（例如你扛走后放下的守卫）在其小队或城镇于远处卸载时会留下。在原版游戏中，一旦你移开视线，他就会随他们一起消失。"
 
 #. machine-translated
@@ -5920,7 +5920,7 @@ msgid "Information panel stays open"
 msgstr "信息面板保持展开"
 
 #. machine-translated
-msgid "The character information panel at the bottom left stays extended or collapsed as you last left it, also after restarting the game. The game starts it collapsed every time."
+msgid "Remembers whether the bottom-left character info panel was expanded or collapsed across restarts instead of always starting collapsed."
 msgstr "左下角的角色信息面板会保持你上次留下的展开或折叠状态，重启游戏后也一样。原版游戏每次启动时都是折叠的。"
 
 #. machine-translated
@@ -5959,7 +5959,7 @@ msgstr "排序方式"
 msgid "Beds used as seats"
 msgstr "当作座位的床"
 
-msgid "A character sleeping on furniture that works as a seat, such as Bed (job), lies along the mattress as in a real bed. The game seats it on the furniture's middle, so it lies across the foot of the bed."
+msgid "Characters sleeping on seat-type beds like Bed (job) lie along the mattress properly instead of sitting across the foot of the bed."
 msgstr "在作为座位使用的家具（如 Bed (job)）上睡觉的角色会像在真正的床上一样顺着床垫躺下。原版游戏让角色坐在家具正中，于是会横躺在床尾。"
 
 #. machine-translated
@@ -6075,13 +6075,13 @@ msgid "Simple terrain shading"
 msgstr "简易地形着色"
 
 #. machine-translated
-msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
+msgid "Faster terrain shader for weaker GPUs using one biome and two texture layers per pixel with no bump detail. Biome edges look harder."
 msgstr "为性能较弱的显卡加快地面渲染：每个像素只用一个生物群系和两层纹理，没有凹凸细节。生物群系之间的过渡边缘会更硬。"
 
 msgid "Simple shadow filter"
 msgstr "简易阴影过滤"
 
-msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgid "Faster shadows for weaker GPUs using 4 samples per pixel instead of 12. Edges look smoother instead of grainy."
 msgstr "为性能较弱的显卡加快阴影渲染：每个像素采样 4 次而不是 12 次。阴影边缘平滑，不再有颗粒感。"
 
 #. machine-translated
@@ -6455,7 +6455,7 @@ msgstr "{1} 个由未加载的模组设置了独立小队 AI 选项的小队重�
 msgid "Unavailable menu rows"
 msgstr "不可用的菜单项"
 
-msgid "Greyed: a menu row your selection can't do now, such as First Aid without a medkit, is greyed; Shift-click it to set up the job anyway. Faithful: every row as in the game."
+msgid "Greyed dims context menu actions your selection can't do right now, like First Aid without a medkit (Shift-click still adds the job). Faithful shows every row normally."
 msgstr "灰显：所选角色当前无法执行的菜单项（例如没有急救包时的急救）会灰显；按住 Shift 点击仍可设为工作。原版：所有菜单项与原版游戏一致。"
 
 #. machine-translated
@@ -6463,7 +6463,7 @@ msgid "Lockpick chance on the pointer"
 msgstr "指针上的撬锁几率"
 
 #. machine-translated
-msgid "Pointing at a lock too hard to pick shows 0%, as its Pick Lock menu entry does, since the character cannot pick it. The game shows the chance before that limit there, such as 3% for a lock the menu gives 0%."
+msgid "Shows 0% on the hover tooltip when a lock is too hard to pick, matching the Pick Lock menu instead of showing the uncapped chance."
 msgstr "指向难度过高、无法撬开的锁时显示 0%，与其菜单中的“撬锁”一项一致，因为角色撬不开它。游戏在那里显示的是应用该下限之前的几率，例如菜单给出 0% 的锁会显示 3%。"
 
 #. machine-translated
@@ -6479,7 +6479,7 @@ msgid "Mute corpse flies in the Audio settings is on"
 msgstr "音频设置中的尸体苍蝇静音已开启"
 
 #. machine-translated
-msgid "Silences the buzzing of the flies over corpses; the flies are still shown (the game: off)."
+msgid "Silences the buzzing of corpse flies while keeping the visual flies (off in vanilla)."
 msgstr "消除尸体上方苍蝇的嗡嗡声；苍蝇仍会显示（游戏：关）。"
 
 #. machine-translated
@@ -6499,11 +6499,11 @@ msgid "Corpse flies range"
 msgstr "尸体苍蝇声音范围"
 
 #. machine-translated
-msgid "The flies over corpses are heard only close to them, not from across the base (the game: off)."
+msgid "Makes corpse flies only audible up close instead of across your whole base (off in vanilla)."
 msgstr "尸体上方的苍蝇只有在近处才能听到，不会传遍整个基地（游戏：关）。"
 
 #. machine-translated
-msgid "How far the corpse flies are heard, of the game's distance: lower to hear them less, higher for more."
+msgid "How far away corpse flies can be heard compared to vanilla distance."
 msgstr "尸体苍蝇能被听到的距离，相对于游戏中的距离：调低则听到得更少，调高则更多。"
 
 #. machine-translated
@@ -6511,7 +6511,7 @@ msgid "Guards give up lost suspects"
 msgstr "守卫放弃跟丢的嫌疑人"
 
 #. machine-translated
-msgid "A guard who loses sight of the character he was arresting gives up and goes back to his duties. The game has him take the fight up again wherever the character is, so he can run straight to someone hiding out of sight."
+msgid "Guards give up arresting a suspect if they lose sight of them and return to duty. In vanilla they magically track hiding suspects anywhere."
 msgstr "跟丢了正在逮捕的角色的守卫会放弃并回到自己的职责。原版游戏会让他无论角色在哪里都重新开始战斗，因此他可能径直跑向躲在视线之外的人。"
 
 #. machine-translated
@@ -6535,15 +6535,15 @@ msgid "its limits are now Max faction size, Max squad size and Max squads in the
 msgstr "其上限现已移至高级设置中的派系人数上限、小队人数上限和小队数量上限"
 
 #. machine-translated
-msgid "The faction's recruitment limit: how many characters and animals your faction may hold (the game: 30). Existing members stay if you lower it. Click the number to type an exact value."
+msgid "Maximum characters and animals allowed in your faction (vanilla is 30). Lowering this won't remove existing members. Click the number to type an exact value."
 msgstr "派系的招募上限：你的派系最多可容纳的角色和动物数量（游戏：30）。调低上限不会移除现有成员。点击数字可输入精确值。"
 
 #. machine-translated
-msgid "How many members one of your squads may hold (the game: 20). Full squads put new recruits into a new squad."
+msgid "Maximum members in a single squad (vanilla is 20). New recruits spill into a new squad when full."
 msgstr "单个小队最多可容纳的成员数量（游戏：20）。小队满员时，新招募的成员会进入一个新小队。"
 
 #. machine-translated
-msgid "How many squads your faction may create (the game: 10)."
+msgid "Maximum number of squads your faction can have (vanilla is 10)."
 msgstr "你的派系最多可创建的小队数量（游戏：10）。"
 
 #. machine-translated
@@ -6821,7 +6821,7 @@ msgstr "• 您保存的图形设置与模组将被忽略，且绝不会被修�
 msgid "Settings window opacity"
 msgstr "设置窗口不透明度"
 
-msgid "How opaque the in-game settings window is (lower to see the world behind it while adjusting settings)."
+msgid "How opaque the settings window is. Lower it to see the world behind it while tweaking settings."
 msgstr "游戏内设置窗口的不透明度（调低后可在调整设置时看到背后的游戏画面）。"
 
 msgid "No mod matches the filter."
@@ -6861,7 +6861,7 @@ msgid "Monitor {1}: {2}"
 msgstr "显示器 {1}：{2}"
 
 #. machine-translated
-msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
+msgid "Which monitor the game starts and goes full screen on. Automatic uses the monitor the window is on, or the first monitor on Wayland."
 msgstr "游戏启动并进入全屏的显示器。自动：窗口所在的显示器（在 Wayland 上为第一个显示器）。"
 
 msgid "Put priority:"
@@ -6919,7 +6919,7 @@ msgid "the game's sky has only its one low cloud layer; Meitou can add altocumul
 msgstr "游戏的天空只有一层低云;Meitou 可以在 10 公里高处加入高积云,并在 26 公里高处加入淡淡的卷云,它们会飘动并随时间改变形状,向真实的地平线弯下,在地面变暗后仍在日落时发光,并在夜晚遮住星星;较低的云会从它们前方经过(Vulkan;docs/render-clouds.md \"High clouds\")"
 
 #. machine-translated
-msgid "Adds high altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
+msgid "Adds high-altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
 msgstr "为天空盒添加高空云。来自 ImpulseSpecifix 的 Dynamic Skies。"
 
 #. machine-translated
@@ -6927,7 +6927,7 @@ msgid "Altocumulus amount"
 msgstr "高积云数量"
 
 #. machine-translated
-msgid "Controls the coverage of the thicker Altocumulus clouds."
+msgid "Controls how much of the sky is covered by thicker Altocumulus clouds."
 msgstr "控制较厚的高积云的覆盖范围。"
 
 #. machine-translated
@@ -6935,7 +6935,7 @@ msgid "Altocumulus density"
 msgstr "高积云密度"
 
 #. machine-translated
-msgid "Controls the density (thickness/visibility) of the Altocumulus clouds."
+msgid "Controls the thickness and visibility of Altocumulus clouds."
 msgstr "控制高积云的密度（厚度/可见度）。"
 
 #. machine-translated
@@ -6943,7 +6943,7 @@ msgid "Cirrus amount"
 msgstr "卷云数量"
 
 #. machine-translated
-msgid "Controls the coverage of the thinner Cirrus clouds."
+msgid "Controls how much of the sky is covered by thinner Cirrus clouds."
 msgstr "控制较薄的卷云的覆盖范围。"
 
 #. machine-translated
@@ -6951,7 +6951,7 @@ msgid "Cirrus density"
 msgstr "卷云密度"
 
 #. machine-translated
-msgid "Controls the density (thickness/visibility) of the Cirrus clouds."
+msgid "Controls the thickness and visibility of Cirrus clouds."
 msgstr "控制卷云的密度（厚度/可见度）。"
 
 #. machine-translated
@@ -6959,7 +6959,7 @@ msgid "Drop from loot"
 msgstr "从战利品丢弃"
 
 #. machine-translated
-msgid "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body."
+msgid "Dragging an item out of a knocked-out or dead character's inventory drops it on the ground (still counting as theft or butchering if applicable). In vanilla it snaps back to the body."
 msgstr "从昏迷或死亡角色的物品栏拖到地上的物品会落在那里，视为从该角色处拿取：可能被视为偷窃，被丢下肉或部件的尸体会被屠宰。原版游戏中物品会回到尸体上。"
 
 #. machine-translated
@@ -6974,7 +6974,7 @@ msgid "SMAA quality"
 msgstr "SMAA 质量"
 
 #. machine-translated
-msgid "Higher finds fainter and longer edges and costs more; Ultra also softens texture detail."
+msgid "Higher finds fainter and longer edges and costs more. Ultra also softens texture detail."
 msgstr "越高能找到越弱、越长的边缘，开销也越大；Ultra 还会柔化纹理细节。"
 
 #. machine-translated
@@ -7014,7 +7014,7 @@ msgid "Armour clipping"
 msgstr "护甲穿模修复"
 
 #. machine-translated
-msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
+msgid "Adjusts male-only armour worn by female characters to reduce body clipping and tucks bulky leg armour under long coats. Applies to newly loaded or re-equipped characters."
 msgstr "调整女性角色穿戴的仅男性护甲网格以避免与身体穿模，并在未提供重叠网格时将长外套下的厚重腿甲向内收拢。适用于新加载或重新装备的角色。"
 
 #. machine-translated
@@ -7030,7 +7030,7 @@ msgid "black bars"
 msgstr "黑边"
 
 #. machine-translated
-msgid "Frame the world between black bars at the chosen picture shape, as a cinema screen, in every camera."
+msgid "Frames the screen with black cinema bars at the chosen aspect ratio in all cameras."
 msgstr "按所选画面比例用黑边框住世界画面，如同电影银幕，在所有镜头中。"
 
 #. machine-translated
@@ -7058,7 +7058,7 @@ msgid "Builders name missing materials"
 msgstr "建造者说出缺少的材料"
 
 #. machine-translated
-msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgid "Builders report which exact material they're missing, such as Iron Plates, instead of always claiming they have no Building Materials."
 msgstr "被命令建造却没有材料的建造者会说出缺少哪些材料，例如铁板。游戏中他总是说自己没有建筑材料，即使他带着建筑材料而工地需要的是别的东西。"
 
 #. machine-translated
@@ -7066,26 +7066,26 @@ msgid "Shots into buildings"
 msgstr "射击建筑内目标"
 
 #. machine-translated
-msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgid "Stops turrets and crossbowmen from shooting targets they can't see inside other buildings, making crossbowmen walk closer instead. In vanilla many walls only block low shots, letting turrets shoot straight through walls."
 msgstr "炮塔和弩手不会射击位于另一座建筑内且自己看不见的人；弩手会改为靠近。原版游戏中许多建筑的墙壁只在靠近地面处挡住射击，因此外面的炮塔会持续隔墙击中室内的人。"
 
 msgid "Gates stop shots"
 msgstr "大门挡住射击"
 
-msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgid "Closed gates block crossbow bolts and turret harpoons so shooters don't fire through them. In vanilla shots pass right through closed gates."
 msgstr "关闭的大门会挡住弩箭和炮塔的鱼叉，因此弩手和炮塔不会隔着大门射击；弩手会改为靠近。原版游戏中射击会穿过关闭的大门。"
 
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "被释放的奴隶保持自由"
 
-msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgid "Slaves freed from a cage stop obeying their master and become escaped slaves so they can flee instead of walking right back into their cage."
 msgstr "你从笼子里释放的奴隶不再服从主人，并被标记为逃跑的奴隶，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
 
 msgid "Medics share out patients"
 msgstr "医疗兵分配病人"
 
-msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgid "Limits NPC medics to two per wounded patient so an entire squad of guards doesn't pile around a single prisoner."
 msgstr "同一名伤员同时最多由两名NPC医疗兵治疗，守卫就不会全部围在一个囚犯身边。原版游戏中，一整队守卫可能围着同一个笼子跪下。"
 
 #. machine-translated
@@ -7093,7 +7093,7 @@ msgid "Sleepers stay in bed"
 msgstr "睡觉者留在床上"
 
 #. machine-translated
-msgid "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load."
+msgid "Characters who go to bed stay asleep through the night and across save reloads unless danger wakes them, instead of immediately getting up for thrones or seats."
 msgstr "上床睡觉的人会一觉睡到天亮，读取存档后也是如此，除非有危险把他们吵醒。在游戏中，拥有王座的城镇首领会在半夜起床去坐王座，读档后也会立刻起床。"
 
 #. machine-translated
@@ -7101,7 +7101,7 @@ msgid "Reorder research freely"
 msgstr "自由调整研究顺序"
 
 #. machine-translated
-msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgid "Lets you drag queued research into a new order even when an item has an unqueued prerequisite. Items still can't move ahead of queued prerequisites."
 msgstr "即使队列中的某项研究需要你未加入队列的研究，你也可以将队列中的研究拖到新位置。研究仍然不能移到它所需的、已在队列中的研究之前。在游戏中，这样的队列完全无法调整顺序。"
 
 #. machine-translated
@@ -7117,7 +7117,7 @@ msgid "Builders fetch all they need"
 msgstr "建造者取足所需材料"
 
 #. machine-translated
-msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgid "Builders grab as much material as the building needs and their inventory can hold in one trip instead of hauling two items at a time."
 msgstr "从仓库取材料的建造者会拿走建筑仍需要的、且自己装得下的全部材料，并一次性交付。游戏中一次只拿两个，因此每两块铁板或作物都要在仓库之间来回跑一趟。"
 
 #. machine-translated
@@ -7125,7 +7125,7 @@ msgid "Building window above the information panel"
 msgstr "建筑窗口位于信息面板上方"
 
 #. machine-translated
-msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgid "Moves the building window up when the character info panel is expanded so it doesn't cover buttons like Upgrade."
 msgstr "信息面板展开时，建筑的窗口在其上方打开并随之移动，不会遮住建筑的按钮（如升级）。游戏中它总是放在收起的面板上方。"
 
 #. machine-translated
@@ -7133,7 +7133,7 @@ msgid "One storage window at a time"
 msgstr "一次只开一个储存窗口"
 
 #. machine-translated
-msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgid "Selecting a building while another container is open closes the old one instead of stacking two storage windows at once."
 msgstr "在角色物品栏旁打开着储存或容器时选择一座建筑，会将它们关闭，只显示所选建筑的窗口。游戏中所选建筑的窗口会一并打开，因此同时出现两个储存窗口。"
 
 #. machine-translated
@@ -7141,7 +7141,7 @@ msgid "Graphics card"
 msgstr "显卡"
 
 #. machine-translated
-msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgid "The graphics card the game draws on. Automatic: the fastest one there is, a dedicated card before one built into the processor, never the CPU's integrated one."
 msgstr "游戏用来绘制的显卡。自动：选择可用的最快类型，独立显卡优先于处理器内置显卡，绝不使用 CPU。"
 
 #. machine-translated
@@ -7157,7 +7157,7 @@ msgid "Delete {1}? Its file goes; the look goes back to {2}."
 msgstr "删除 {1}？其文件将被删除；外观回到 {2}。"
 
 #. machine-translated
-msgid "The game as it ships, or Meitou; either with a look preset."
+msgid "Switch between vanilla Kenshi visuals and Meitou's look, with optional look presets."
 msgstr "按原版游戏的样子，或 Meitou；两者都可用外观预设。"
 
 #. machine-translated
@@ -7193,7 +7193,7 @@ msgid "Builders keep what they fetch"
 msgstr "建造者保留取来的材料"
 
 #. machine-translated
-msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
+msgid "Builders hold onto materials they fetched until the build finishes (then haulers put leftovers away), and dump resources first if Ditch items is on and their bag is full. Stops haulers and builders from looping back and forth."
 msgstr "建造者在帮忙建造时会一直带着取来的材料，即使最后的材料已由别人送到；建筑完工后，运送工作再把它们收好。没有空间装材料的建造者，若开启了“丢弃物品”，会先把资源送到仓库。否则，排在建造之前的运送工作会在建造者一拿起材料时就一次又一次把它们放回，背包已满的建造者则会去做其他工作，直到腾出空间。"
 
 #. machine-translated
@@ -7205,7 +7205,7 @@ msgid "Low video memory warning"
 msgstr "显存不足警告"
 
 #. machine-translated
-msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgid "Shows a warning in the top left when VRAM runs low. When off, the game still reduces draw distances automatically without notifying you."
 msgstr "显存即将不足时左上角显示的警告。关闭后，游戏仍会降低绘制距离以适应显存，但不再提示。"
 
 #. machine-translated
@@ -7213,7 +7213,7 @@ msgid "Carried squad mates are put down"
 msgstr "放下被扛着的队友"
 
 #. machine-translated
-msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgid "Characters carrying a recovered squad mate put them down once they wake up. In vanilla they often stay carried forever, stalling raids outside your base."
 msgstr "扛着本小队成员的角色，会在对方恢复意识且能够行走后将其放下。游戏中大多数小队从不这样做，因此首领在肩上醒来的袭击队伍会一直等在你的基地外，始终不发起进攻。"
 
 #. machine-translated
@@ -7221,7 +7221,7 @@ msgid "Kidnappers are fought"
 msgstr "与绑架者战斗"
 
 #. machine-translated
-msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgid "Your characters attack raiders and slavers carrying off your knocked-out squad mates on sight. In vanilla nobody reacts as they walk right out of your base."
 msgstr "你的角色一旦看到劫掠者或奴隶贩子扛走你昏迷的角色，就会与之战斗。原版游戏中没有人会反应，劫掠者可以走进你的基地，当着所有人的面扛走受伤的角色。"
 
 #. machine-translated
@@ -7229,7 +7229,7 @@ msgid "Followers fight back"
 msgstr "跟随者会还手"
 
 #. machine-translated
-msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgid "Characters ordered to follow someone stop following and defend themselves when attacked. In vanilla they keep following and absorb hits until their leader is attacked."
 msgstr "被命令跟随他人的角色在自己遭到攻击时会停止跟随并还手。原版游戏中，它会继续跟随并挨打，直到被跟随的人遭到攻击。"
 
 #. machine-translated
@@ -7237,7 +7237,7 @@ msgid "Dying only while bleeding"
 msgstr "仅在流血时显示“垂死”"
 
 #. machine-translated
-msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgid "Only shows Dying on a downed character with negative blood while they are still bleeding. Once bleeding stops, shows the knockout timer instead."
 msgstr "失去肢体、血量低于零而昏迷的角色只在仍在流血时显示“垂死”。流血停止后血量会自行恢复，因此标题改为显示昏迷时间。游戏会一直显示“垂死”，直到血量回到零以上。"
 
 #. machine-translated
@@ -7245,7 +7245,7 @@ msgid "Animals eat severed limbs"
 msgstr "动物吃断肢"
 
 #. machine-translated
-msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "没有其他食物时，你饥饿的动物会像吃生肉一样吃掉附近地上的断肢。在游戏中只有骨犬和骨场狼会捡起断肢，你的其他动物会把它们留在原地。"
 
 #. machine-translated
@@ -7265,7 +7265,7 @@ msgid "Output device"
 msgstr "输出设备"
 
 #. machine-translated
-msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
+msgid "Speakers or headphones used for game audio. Automatic follows your system default device."
 msgstr "播放声音的扬声器或耳机。自动：系统的默认输出，变化时随之切换。"
 
 #. machine-translated
@@ -7329,7 +7329,7 @@ msgid "Builders finish free upgrades"
 msgstr "建造者完成无需额外材料的升级"
 
 #. machine-translated
-msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
+msgid "Builders complete building upgrades that already have all required materials, like Hybrid Stone Mine II, instead of stalling forever."
 msgstr "建造者会完成所需材料不超过建筑已有材料的升级，例如 Hybrid Stone Mine II。在游戏中，这种升级会一直等待永远不会到来的材料，因此始终无法完工。"
 
 msgid "Resolution"
@@ -7348,11 +7348,11 @@ msgid "{1} x {2}"
 msgstr "{1} x {2}"
 
 #. machine-translated
-msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below - use it if borderless does not work for you."
 msgstr "无边框以显示器自身的分辨率铺满屏幕，并可立即切换到其他窗口。独占会把显示器切换到下方的分辨率：如果无边框无法正常工作，请使用它。"
 
 #. machine-translated
-msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window."
 msgstr "窗口的大小，以及独占全屏时显示器的模式。自动：最大化的窗口，显示器自身的模式。"
 
 #. machine-translated
@@ -7360,7 +7360,7 @@ msgid "Fill the monitor with the game."
 msgstr "用游戏铺满显示器。"
 
 #. machine-translated
-msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgid "Switches the monitor to the game's resolution instead of using a borderless window. Use this if borderless doesn't work well for you."
 msgstr "将显示器切换为游戏自己的分辨率（游戏内的显示设置），而不是无边框窗口。如果无边框无法正常工作，请使用它。"
 
 #. machine-translated
@@ -7378,43 +7378,43 @@ msgstr "{1}英尺/秒"
 msgid "Animal bodyguards keep following"
 msgstr "护卫动物继续跟随"
 
-msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
+msgid "Animals assigned to bodyguard someone keep following even when their jobs are turned off, matching humans."
 msgstr "被你设为某人护卫的动物在你关闭其工作后仍会像人一样继续跟随。原版游戏中，它会停止跟随，直到重新开启工作。"
 
 msgid "Animals get out of bed to fight"
 msgstr "动物会下床战斗"
 
-msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgid "Animals resting in a bed get up to fight back when attacked or when enemies get close, matching humans."
 msgstr "躺在床上的动物在受到攻击或附近有敌人时会像人一样下床反击。在游戏中，被放到床上的动物永远不会自己下床，所以可以随意殴打它而它不会还手。"
 
 msgid "Squads relax with their leader"
 msgstr "小队与队长一起休息"
 
-msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgid "When a squad leader sits down at a bar, the rest of the squad takes nearby seats too instead of standing around."
 msgstr "当小队队长在酒吧坐下喝一杯时，小队其他成员也会在那里找座位坐下。在原版游戏中，他们会一直站在坐着的队长周围，直到队长起身。"
 
 msgid "Talk past ambient speech"
 msgstr "无视环境台词直接交谈"
 
-msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
+msgid "Lets you start a conversation even while a bystander is speaking an ambient line to that character."
 msgstr "即使旁人正在对某人说话，你也可以与其交谈。原版游戏中，在说话者讲完之前点击交谈没有任何反应。"
 
 msgid "Freed prisoners always thank you"
 msgstr "获释的囚犯总会道谢"
 
-msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgid "Prisoners you free right after talking still thank you and offer to join instead of staying silent while their previous line is still up."
 msgstr "刚和囚犯说完话就放他出来，他也会向你道谢，并在主动提出时加入你。原版游戏中，只要他的最后一句话还显示着，他就一言不发，被放出后呆站在原地。"
 
 msgid "Regenerating squads keep survivors"
 msgstr "重生小队保留幸存者"
 
-msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgid "Town and nest squads that regenerate keep their living members and only spawn replacements for the missing ones instead of deleting everyone and rebuilding."
 msgstr "当标记为重生的城镇或巢穴小队仍有存活成员时，会保留这些成员，只补充缺失的成员。原版游戏会删除幸存者，并按模板重建整个小队。"
 
 msgid "Steady slave hunger"
 msgstr "奴隶饥饿度保持稳定"
 
-msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgid "Keeps fed slaves (at 100 hunger) and prisoners (at 200) steady instead of dipping below the threshold every tick and flickering between Starving and Hungry."
 msgstr "由游戏自动供食的角色（例如饥饿度100的奴隶和200的囚犯）会保持在该数值，而不会每帧略微跌破后又弹回。原版游戏中，奴隶的状态会在饥饿至死与饥饿或受伤之间不停闪烁。"
 
 msgid "Formation drag"
@@ -7423,10 +7423,10 @@ msgstr "拖动布阵"
 msgid "Advanced squad formations"
 msgstr "分队独立阵型"
 
-msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgid "Hold right-click on open ground with multiple characters selected and drag to line them up facing the drag direction, spaced by how far you drag. Left-click cancels. Squads keep their spacing while following. A normal right-click moves as usual."
 msgstr "选中两名或更多角色后，在空地上按住鼠标右键拖动：他们会沿你画出的线排开，拖得越长间隔越大，到达后转向正前方。松开前左键单击可取消。每支小队跟随队长时会保持这个间隔，读档后也一样。普通的右键单击仍是移动，与原版游戏相同。"
 
-msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgid "Adds a per-squad Formation picker (line, box, circle, wedge or column) and leader-in-front checkbox on the Squads tab, replacing the global AI formation. Needs Formation drag enabled."
 msgstr "小队页签上的每个小队框会多出一个阵型下拉框（横队、方阵、圆阵、楔形或纵队）和一个让队长独自走在最前的勾选框，用于该小队的拖动布阵和跟随队长时，取代AI页签为所有小队设定的统一阵型。需要开启拖动布阵。关闭时每支小队都按横队拖动。"
 
 msgid "FORMATION: {1}"
@@ -7456,13 +7456,13 @@ msgstr "队长在前：小队跟随队长时，队长独自走在前面，阵型
 msgid "Haulers carry full loads"
 msgstr "搬运工满载搬运"
 
-msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgid "Faithful limits haulers to 5 items per trip from farms, mines and machines like vanilla. Meitou lets them carry as much as fits in their inventory and the target storage."
 msgstr "Faithful（与游戏相同）：工人每趟只把农场、矿井或机器已满的产出搬 5 个到仓库。Meitou：仓库放得下、工人拿得动多少就搬多少。"
 
 msgid "Workers carry what no storage takes"
 msgstr "没有仓库收的产出由工人自己带着"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgid "Faithful stops workers at a full farm, mine or machine when no storage accepts its output. Meitou lets them carry the output and keep working until their inventory is full, while haulers move on to their next job if storage is full."
 msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。如果工人有搬运任务，且目标仓库或机器接收该产出但已满，工人会把产出留在原处，转去做下一项工作。"
 
 msgid "Stats & Vitals"
@@ -7531,7 +7531,7 @@ msgstr "全部重置"
 msgid "Theme"
 msgstr "主题"
 
-msgid "Colour and material theme for the native Meitou HUD."
+msgid "Colour and material theme for the Meitou HUD."
 msgstr "原生 Meitou HUD 的配色与材质主题。"
 
 msgid "Meitou Rust"
@@ -7540,7 +7540,7 @@ msgstr "Meitou 铁锈"
 msgid "HUD layout"
 msgstr "HUD 布局"
 
-msgid "Choose a built-in dock layout preset for the native Meitou HUD."
+msgid "Choose a built-in dock layout preset for the Meitou HUD."
 msgstr "为原生 Meitou HUD 选择内置面板布局预设。"
 
 msgid "Ultrawide Centered"
@@ -7549,19 +7549,19 @@ msgstr "超宽屏居中"
 msgid "Edit HUD layout"
 msgstr "编辑 HUD 布局"
 
-msgid "Drag, snap, scale, and toggle individual HUD docks directly over the world."
+msgid "Drag, snap, scale and toggle individual HUD panels directly over the game."
 msgstr "直接在游戏画面上拖动、吸附、缩放和切换各个 HUD 面板。"
 
 msgid "Copy HUD layout code"
 msgstr "复制 HUD 布局码"
 
-msgid "Copies a compact MH1 share code of your current HUD dock layout to the clipboard."
+msgid "Copies a short MH1 share code of your current HUD layout to the clipboard."
 msgstr "将当前 HUD 布局的 MH1 分享码复制到剪贴板。"
 
 msgid "Paste HUD layout code"
 msgstr "粘贴 HUD 布局码"
 
-msgid "Applies a copied MH1 HUD layout share code from the clipboard."
+msgid "Applies an MH1 HUD layout share code from your clipboard."
 msgstr "应用剪贴板中复制的 MH1 HUD 布局分享码。"
 
 msgid "Medical bars"
@@ -7606,13 +7606,13 @@ msgstr "步进器"
 msgid "Plate opacity"
 msgstr "底板不透明度"
 
-msgid "Overall opacity of the Meitou HUD rust plates."
+msgid "Overall opacity of the Meitou HUD panels."
 msgstr "Meitou HUD 铁锈底板的整体不透明度。"
 
 msgid "Rust grain"
 msgstr "铁锈纹理"
 
-msgid "Intensity of the weathered rust texture blended onto HUD plates."
+msgid "Intensity of the weathered rust texture blended onto HUD panels."
 msgstr "叠加在 HUD 底板上的风化铁锈纹理强度。"
 
 msgid "Corner vignette"
@@ -7861,28 +7861,28 @@ msgstr "读取"
 msgid "Exit"
 msgstr "退出"
 
-msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgid "Choose between soft shadow cascades and per-pixel ray-traced sun shadows."
 msgstr "柔和级联阴影，或逐像素光线追踪太阳阴影。"
 
-msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgid "Choose between fast screen-space SSAO and more accurate horizon-based GTAO."
 msgstr "快速的屏幕空间 SSAO，或更精准的地平线 GTAO。"
 
-msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgid "Choose between ray-traced light probes alone, or probes paired with a near-camera cache."
 msgstr "光线追踪光照探针，或带相机近处缓存的探针。"
 
 msgid "Sun and lamp shadows across terrain, buildings and characters."
 msgstr "地形、建筑与角色上的太阳及灯光阴影。"
 
-msgid "Maximum shadow draw distance; zero disables shadows."
+msgid "Maximum shadow draw distance. Set to 0 to disable shadows."
 msgstr "阴影最大绘制距离；设为 0 可关闭阴影。"
 
-msgid "Shadow texture resolution; higher gives sharper edges."
+msgid "Shadow texture resolution. Higher values give sharper shadow edges."
 msgstr "阴影贴图分辨率；越高边缘越锐利。"
 
 msgid "Softens shadow edges with extra filter samples."
 msgstr "通过更多滤波采样柔化阴影边缘。"
 
-msgid "Number of shadow distance splits; more improves sharpness."
+msgid "Number of shadow distance splits. More cascades give sharper shadows up close."
 msgstr "阴影距离级联分段数；越多越清晰。"
 
 msgid "Darkens crevices, corners and contact areas."
@@ -7891,19 +7891,19 @@ msgstr "加深缝隙、角落与物体接触处的阴影。"
 msgid "Bounced ambient light from ray-traced light probes."
 msgstr "来自光线追踪探针的间接反射环境光。"
 
-msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgid "Buildings, rocks and characters cast shadows from lamps. Needs ray tracing."
 msgstr "建筑、岩石和角色会遮挡灯光（需要光线追踪）。"
 
-msgid "Short sharp shadows where small objects meet surfaces."
+msgid "Short, sharp shadows where small objects meet surfaces."
 msgstr "小物体接触表面时的短而锐利的阴影。"
 
-msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgid "Softens bump-map lighting at low sun angles to avoid harsh patches."
 msgstr "柔化低太阳角度下的凹凸光照，避免出现生硬色块。"
 
 msgid "Sleepers lie along mod beds"
 msgstr "模组床上的睡眠者顺着床躺"
 
-msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgid "Characters sleeping in modded beds copied from the base Bed lie along the mattress properly even if the mod dropped the original sleep nodes."
 msgstr "在模组从基础“床”复制出来的床（例如 Town Furniture Variety 的床）上睡觉的角色，会像在基础床上一样顺着床垫躺下。游戏会把他放在副本的正中，因为副本丢失了基础床的睡眠位置，所以他会横躺在床尾。"
 
 msgid "Dock left"
@@ -7933,13 +7933,13 @@ msgstr "技能"
 msgid "Kick with an arm out"
 msgstr "手臂失能时改用踢击"
 
-msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgid "Unarmed fighters whose only attacks need a broken arm kick instead. In vanilla they find no valid attack and stand there without swinging."
 msgstr "徒手战斗者若仅有的攻击都需要一条已失能的手臂（例如左臂骨折、只会弱拳的人），会改用踢击。游戏中找不到可用的攻击，他们只会与敌人对峙，始终不出手。"
 
 msgid "Floating text only nearby"
 msgstr "浮动文字仅在近处显示"
 
-msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgid "Only shows floating world text (like harvest Failed, lockpick results or prices) near the camera instead of across the whole map."
 msgstr "角色和物体上方浮起的文字（如收获失败、撬锁结果或支付的价格）与伤害数字一样，只在镜头附近显示。游戏中无论多远都会显示，甚至会出现在地图另一端的基地上方。"
 
 msgid "Run speed: {1}"
@@ -8308,10 +8308,10 @@ msgstr "右键重新拾起"
 msgid "Limit building move distance"
 msgstr "限制建筑移动距离"
 
-msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgid "Caps how far you can shift a building with the move gizmo in build mode to half its size. Turn off to move buildings freely."
 msgstr "将建造模式下使用坐标轴移动建筑的距离限制在其自身尺寸的一半以内。关闭后可无距离限制自由移动建筑。"
 
-msgid "This server limits how far a building can be moved with the gizmo in build mode to half its size."
+msgid "This server caps how far you can shift a building with the move gizmo in build mode to half its size."
 msgstr "此服务器将建造模式下使用坐标轴移动建筑的距离限制在其自身尺寸的一半以内。"
 
 msgid "Remove queued building"
@@ -8701,7 +8701,7 @@ msgstr "密码错误次数过多：请几分钟后再试。"
 msgid "Shop restock clears all containers"
 msgstr "商店补货清空所有容器"
 
-msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgid "Clears non-unique items from every stock container in a shop on restock, including weapon cabinets and extra shelves so items you sold don't sit there forever."
 msgstr "商店补货时，会清空店内所有库存容器中的非唯一物品，包括武器柜以及其他商店自身货单从不填充的容器。原版游戏会跳过这些容器，导致你卖进去的物品永远留在里面。"
 
 msgid "---Active Contracts---"
@@ -8887,7 +8887,7 @@ msgstr "在物品栏和容器窗口中使用更深的凹陷格子样式。"
 msgid "Item quality borders"
 msgstr "物品品质边框"
 
-msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgid "Adds a subtle coloured inner border to items based on weapon and armour quality."
 msgstr "根据武器和护甲的品质为物品边框着色并带有柔和内发光。"
 
 msgid "Custom start"
@@ -9334,10 +9334,10 @@ msgstr "你没有屏蔽任何人。"
 msgid "Enter sends, Tab changes the channel, Esc cancels."
 msgstr "Enter 发送，Tab 切换频道，Esc 取消。"
 
-msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgid "Start typing a chat message in multiplayer. Press Enter to send, Tab to switch channel, or Esc to cancel."
 msgstr "在服务器上：开始输入聊天消息（Enter 发送，Tab 切换频道，Esc 取消）。"
 
-msgid "On a server: open or close the players window."
+msgid "Open or close the players list in multiplayer."
 msgstr "在服务器上：打开或关闭玩家窗口。"
 
 msgid "Only the server's host and its admins can do this."
@@ -9709,7 +9709,7 @@ msgstr "你确定要退出该势力吗？\n你将带走：{1}"
 msgid "Healing rate"
 msgstr "治疗速度"
 
-msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgid "Multiplies how fast treated wounds heal, stun fades and blood regenerates (vanilla is 1x). Does not affect bleeding, untreated wounds or repair beds."
 msgstr "每个角色恢复的速度：已处理的伤口愈合、眩晕消退、失去的血液恢复都按此倍数加快（游戏：1x）。流血、未处理的伤口和修理床不变。"
 
 msgid "Message of the day"
@@ -10200,7 +10200,7 @@ msgstr "该城镇的等级会在你退出建造模式时重新计算。"
 msgid "Chat pings"
 msgstr "聊天提及提醒"
 
-msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgid "Plays a sound and flashes chat when someone @mentions your name in multiplayer. When off, only admin pings still alert you."
 msgstr "多人聊天中带有 @ 和你名字的消息会播放提示音并使聊天框闪烁。关闭后，只有管理员的消息仍会提醒。"
 
 msgid "No matching factions"
@@ -10383,13 +10383,13 @@ msgstr "搜索小队或角色..."
 msgid "No animations"
 msgstr "无动画"
 
-msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgid "Disables UI sliding, fading, hover transitions, smooth list scrolling and pulsing alerts so everything updates instantly."
 msgstr "窗口、菜单和 HUD 打开和关闭时不再滑动或淡入淡出，悬停高亮和进度条即时变化，列表滚动不再平滑，警报不再闪烁。"
 
 msgid "Highlight idle portraits"
 msgstr "高亮空闲角色头像"
 
-msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgid "Highlights a squad member's portrait when they are idle with no active task."
 msgstr "当小队成员处于空闲且没有进行中的任务时，高亮显示其头像。"
 
 msgid "Trade offer"
@@ -10416,7 +10416,7 @@ msgstr "逐件设置"
 msgid "Dye all colourable player gear"
 msgstr "为玩家派系所有可染色装备上色"
 
-msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
+msgid "Off uses vanilla dye rules. Per item lets you toggle dye on extra colourable player gear. On dyes it by default. Use the drop button under the eye icon to override individual items."
 msgstr "关闭时遵循常规染色规则。选择逐件设置后，可为其他带颜色贴图的玩家装备单独开启染色。开启时默认也为这些装备染色。点击眼睛下方的水滴可更改该物品的设置，所有能看到物品的人都会看到更改。"
 
 msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
@@ -10799,16 +10799,16 @@ msgstr "共同控制：{1}"
 msgid "Box select inspects"
 msgstr "框选查看他人"
 
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
+msgid "Drawing a selection box over another faction's character (with none of yours inside) inspects them in the bottom-left panel. In vanilla box select only picks your own characters."
 msgstr "框选中没有你的角色、但有其他势力的角色时，会像点击该角色一样在左下角的面板中显示它。游戏中框选只会选中你自己的角色。"
 
 msgid "Attack move"
 msgstr "攻击移动"
 
-msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
+msgid "Hold the Attack move key (X by default) and right-click the ground to send selected characters there to fight the nearest enemy. Shows a red movement marker."
 msgstr "按住攻击移动键（默认 X）并右键点击地面：选中的角色走到那里，并攻击离该处最近的敌人。移动标记显示为红色。游戏本身没有攻击移动。"
 
-msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
+msgid "Hold and right-click the ground to have selected characters move there and attack the nearest enemy."
 msgstr "按住并右键点击地面：选中的角色走到那里，并攻击离该处最近的敌人。"
 
 msgid "Search items..."
@@ -10871,10 +10871,10 @@ msgstr "透过草地的光"
 msgid "light passes"
 msgstr "光线透过"
 
-msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgid "Makes sun and lamp highlights match physical lighting intensity, so metal, wet and glossy surfaces shine more."
 msgstr "让太阳和灯光的高光达到游戏自身光照所对应的亮度：金属、潮湿和光滑的表面更亮。"
 
-msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgid "Lets some sunlight pass through thin grass in ray-traced shadows instead of blocking it completely."
 msgstr "在光线追踪草地阴影中，让少许阳光透过稀疏的草，而不是被每片草叶完全挡住。"
 
 msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
@@ -10895,7 +10895,7 @@ msgstr "线性光照"
 msgid "linear"
 msgstr "线性"
 
-msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgid "Combines lamps, sunlight and sky light physically, tuned so a single lamp still matches vanilla brightness."
 msgstr "灯光与太阳、天空及彼此之间像真实光线一样相加，并经过调整，使单独一盏灯看起来仍与游戏一致。"
 
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
@@ -10904,7 +10904,7 @@ msgstr "游戏把灯光以其显示用的编码值直接加到太阳和天空的
 msgid "Fires by day"
 msgstr "白天的火光"
 
-msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgid "Campfires, cooking pits and torches illuminate their surroundings during the day as well as at night."
 msgstr "篝火、烹饪坑和火把在白天也会照亮周围，而不只是夜晚。"
 
 msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
@@ -10916,7 +10916,7 @@ msgstr "太阳大小 x"
 msgid "Sun size multiplier"
 msgstr "太阳大小倍率"
 
-msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgid "Controls how wide the sun is for ray-traced shadows. Higher values soften edges, especially behind distant objects."
 msgstr "光线追踪阴影所见太阳的宽度，以真实太阳为单位：越宽阴影边缘越柔和，在远处物体后尤为明显。"
 
 msgid "Volumetric haze"
@@ -10931,7 +10931,7 @@ msgstr "空气与尘埃"
 msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
 msgstr "游戏按距离的渐变把雾霾颜色叠在地面上；Meitou 把雾霾、眼前的薄尘和沿视线的空气当作一种介质，它会减弱后面的景物，并把太阳的光辉和天空的光散射进去，在游戏的远距离处采用游戏自己的雾色，因此近处的地面会像透过真实空气看到的那样变亮、变柔和 (docs/render-sky.md)"
 
-msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgid "Spreads haze and fine dust through the air so nearby land softens naturally."
 msgstr "把雾霾和薄尘散布在空气中，让近处的地面像透过真实空气看到的那样变亮、变柔和。"
 
 msgid "GI bounce intensity (1 = physical)"
@@ -10946,10 +10946,10 @@ msgstr "GI 反弹光饱和度（1 = 表面颜色）"
 msgid "GI bounce saturation"
 msgstr "GI 反弹光饱和度"
 
-msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgid "Controls how bright indirect light bounced off sunlit and lit surfaces appears."
 msgstr "被阳光和灯光照亮的表面反弹出的光有多亮。"
 
-msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgid "Controls how strongly bounced light picks up the colour of the surface it hit."
 msgstr "反弹光在多大程度上带上它所反弹表面的颜色。"
 
 msgid "Access:"
@@ -10979,7 +10979,7 @@ msgstr "铜矿山"
 msgid "Copper drills"
 msgstr "铜矿钻机"
 
-msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgid "Adds Copper Ore Drills I, II and III unlocked alongside iron Ore Drills so you can mine copper automatically. Turning this off hides them from the build menu, but existing drills keep working."
 msgstr "1、2、3级铜矿钻机像矿石钻机建在铁矿上一样建在铜矿石上，由同一项研究解锁，无需镐子就能开采铜。游戏里铜只能手工开采。关闭后不再提供建造；已建成的钻机继续工作。"
 
 msgid "Copper drills in the Advanced settings"
@@ -11093,7 +11093,7 @@ msgstr "动态头发贴合"
 msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
 msgstr "原版游戏会在佩戴几乎所有帽子时隐藏整个头发网格；Meitou 使用缓存的 3D 有符号距离场将头发贴合在敞口帽、头冠与兜帽内侧，而全封闭头盔仍保持隐藏 (docs/character-renderer.md \"Dynamic hair fitting\")"
 
-msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgid "Fits hair procedurally under open hats, crowns and hoods instead of hiding it completely. Full helmets still hide hair."
 msgstr "在敞口帽、头冠和兜帽下程序化贴合头发，而非完全隐藏；全封闭头盔仍会隐藏头发。"
 
 msgid "[online]"
@@ -11177,7 +11177,7 @@ msgstr "{1} 无法使用：{2}。"
 msgid "Slavers pay for slaves"
 msgstr "奴隶贩子会为奴隶付钱"
 
-msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
+msgid "Lets slavers pay for characters you sell in the Selling Slaves window even when the slaver isn't carrying personal cats."
 msgstr "奴隶贩子能为你在出售奴隶窗口中提供的每个角色付钱。在原版游戏中，该窗口检查奴隶贩子自己的钱，而大多数奴隶贩子身无分文，因此谁也卖不出去。"
 
 msgid "Alliance offer: {1}"
@@ -11213,7 +11213,7 @@ msgstr "正在等待同伴"
 msgid "Machine volume"
 msgstr "机器音量"
 
-msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches, ovens, lamps and miners (the game: 100%)."
+msgid "Volume of working machines like drills, wells, generators, batteries, processors, looms, benches, ovens, lamps and miners (vanilla is 100%)."
 msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台、烤炉、灯和矿工（游戏：100%）。"
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
@@ -11225,7 +11225,7 @@ msgstr "如果是有两个显示芯片的笔记本电脑，也请更新处理器
 msgid "Research town buildings"
 msgstr "城镇建筑可研究"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgid "Makes unresearchable vanilla buildings and furniture (swamp and Lagoon houses, extra storage, cages, torches, tier V walls) unlockable via matching research. Mods that already unlock an item take priority. Existing buildings stay if turned off."
 msgstr "游戏自带但没有任何研究能解锁的建筑和家具（如沼泽与泻湖的房屋、储物箱、笼子、火把和第五级城墙）会随同等大小或用途的玩家建筑研究解锁，价格与游戏本身相符。已被模组解锁的交由该模组处理。关闭时，与游戏一样不提供；已建成的保留。"
 
 msgid "Swamp High Walkway Long"
@@ -11252,19 +11252,19 @@ msgstr "你的角色自行选择用来存放或取用物品的仓库。私有：
 msgid "Failed stealth KO provokes retaliation"
 msgstr "暗杀击晕失败会引发反击"
 
-msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgid "Awake non-friendly NPCs fight back or flee immediately when you fail an assassination attempt, instead of neutral non-crime-reporting NPCs ignoring missed attempts."
 msgstr "对清醒且非友好的NPC暗杀击晕失败时，对方会将你视为威胁并反击或逃跑。原版游戏中，不举报犯罪的中立NPC在对话触发敌对前会无视失败的尝试。"
 
 msgid "Hive Queens can eat"
 msgstr "蜂巢女王可以进食"
 
-msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgid "Lets robot races with a hunger rate, such as the Hive Queen, eat food and grab it from storage so captured or recruited ones don't starve."
 msgstr "具有饥饿速率的机器人种族（如蜂巢女王）会进食并从食物储存箱取食。关闭时，机器人种族从不进食，被俘或招募的蜂巢女王会饿死。"
 
 msgid "Eat from a food store with a full bag"
 msgstr "背包已满时从食物存储进食"
 
-msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgid "Hungry characters with a full inventory can still eat a bite straight from food storage instead of standing around starving."
 msgstr "饥饿角色的背包放不下储存箱会交出的食物时，会直接从储存箱咬一口。原版游戏中取出食物需要空位，因此装满矿石、金属条、作物等任何物品的背包会让角色闲着挨饿。"
 
 msgid "{1}% (max {2}%)"
@@ -11369,7 +11369,7 @@ msgstr "在多人游戏中通过3D空间音频与附近玩家语音交流。"
 msgid "Voice mode"
 msgstr "语音模式"
 
-msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgid "Push to talk transmits while holding your Push To Talk key. Voice activation transmits automatically when you speak."
 msgstr "按键说话：按住按键时发送语音。语音激活：说话时自动发送语音。"
 
 msgid "Voice activation"
@@ -11387,16 +11387,16 @@ msgstr "切换麦克风静音"
 msgid "Playback volume of other players' proximity voice chat."
 msgstr "其他玩家近距离语音聊天的播放音量。"
 
-msgid "Input gain applied to your microphone before transmitting."
+msgid "Input volume boost applied to your microphone before transmitting."
 msgstr "发送前应用到麦克风的输入增益。"
 
-msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgid "Minimum microphone loudness needed to transmit in Voice activation mode."
 msgstr "在语音激活模式下打开麦克风所需的最低音量。"
 
 msgid "Input device"
 msgstr "输入设备"
 
-msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgid "Microphone used for multiplayer proximity voice chat. Automatic uses your system default."
 msgstr "用于多人近距离语音聊天的麦克风。自动：使用系统默认输入设备。"
 
 msgid "Same as game"
@@ -11405,19 +11405,19 @@ msgstr "与游戏相同"
 msgid "Voice output device"
 msgstr "语音输出设备"
 
-msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgid "Optional separate speakers or headphones for multiplayer voice chat. Same as game uses your main Output device."
 msgstr "可选用于多人近距离语音聊天的独立扬声器或耳机。与游戏相同：通过主输出设备播放。"
 
 msgid "Indoor voice muffling"
 msgstr "室内语音隔墙闷音"
 
-msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgid "How much voice chat is muffled through building walls. Set to 0% to turn off."
 msgstr "隔着建筑墙壁时（室内与室外，或不同建筑之间）近距离语音聊天的闷音程度。0%：关闭。"
 
-msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgid "Hold to talk in multiplayer proximity voice chat when using Push to talk."
 msgstr "在服务器上：按住以在近距离语音聊天中发言（按键说话模式）。"
 
-msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgid "Mute or unmute your microphone for multiplayer proximity voice chat."
 msgstr "在服务器上：开启或静音你的近距离语音聊天麦克风。"
 
 msgid "Speaking"
@@ -11426,7 +11426,7 @@ msgstr "正在说话"
 msgid "People in closed buildings"
 msgstr "封闭建筑内的人物"
 
-msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgid "Skips drawing characters and items inside closed buildings until one of your squad enters. Improves framerate in towns."
 msgstr "在你的角色进入之前，不绘制建筑内的人物和物品。在城镇中更快。"
 
 msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
@@ -12035,13 +12035,13 @@ msgstr "撬锁和切锁所需的时间，为游戏原本时间的倍数。"
 msgid "Bed healing"
 msgstr "床铺治疗"
 
-msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgid "Multiplies the healing bonus from beds (vanilla is 1x)."
 msgstr "床铺治疗加成所乘的倍数（游戏原版：1）。"
 
 msgid "Bedroll healing"
 msgstr "睡袋治疗"
 
-msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgid "Multiplies the healing bonus from bedrolls (vanilla is 1x)."
 msgstr "睡袋治疗加成所乘的倍数（游戏原版：1）。"
 
 msgid "Vendor respawn"
@@ -12647,13 +12647,13 @@ msgstr "只能使用拉丁字母、数字、空格和标点符号。"
 msgid "Repair beds for skeletons"
 msgstr "优先将骨人送到修理床"
 
-msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgid "Rescuers bring skeletons to a free repair bed when one is available, falling back to a regular bed otherwise."
 msgstr "救援时，若有可用的空闲修理床，就将骨人送到修理床上。否则使用普通床。"
 
 msgid "Keep group speed in combat"
 msgstr "战斗中保持队伍速度"
 
-msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgid "Characters set to Group speed stay together when fighting back or using Attack Move. Turn off to let them run at full speed."
 msgstr "移动速度设为队伍的角色在反击或攻击移动时也会跟上队伍的步伐。关闭后，角色会以各自的速度奔跑。"
 
 msgid "Interactive grass"
@@ -12662,7 +12662,7 @@ msgstr "交互草丛"
 msgid "bends under bodies"
 msgstr "随身体弯折"
 
-msgid "Grass parts and bends away under nearby characters and animals, then springs back."
+msgid "Grass bends and parts around nearby characters and animals, then springs back."
 msgstr "草叶会在附近的角色与动物经过时分开并弯折，随后回弹直立。"
 
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
@@ -12695,16 +12695,16 @@ msgstr "日间体积雾霾强度"
 msgid "Volumetric haze night strength"
 msgstr "夜间体积雾霾强度"
 
-msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgid "Scales near dust and sun glow in volumetric haze during the day."
 msgstr "调整白天体积雾霾的近处薄尘与太阳光晕强度。"
 
-msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgid "Scales near dust and glow in volumetric haze at night, fading in with night lighting."
 msgstr "调整夜间体积雾霾的近处薄尘与光晕强度，随夜间光照平滑过渡。"
 
 msgid "Volumetric haze (optional)"
 msgstr "体积雾霾（可选）"
 
-msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgid "Controls atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大气雾霾强度、距离以及可选的体积散射。"
 
 msgid "Leave new mods disabled"
@@ -12937,7 +12937,7 @@ msgstr "额外内容"
 msgid "Disable Christmas"
 msgstr "关闭圣诞节"
 
-msgid "Hide Christmas effects from December 23 through December 31."
+msgid "Hides seasonal Christmas effects from December 23 through December 31."
 msgstr "隐藏12月23日至31日的圣诞节效果。"
 
 msgid "Christmas"
@@ -13878,7 +13878,7 @@ msgstr "验证道路"
 msgid "Release outside locked jails"
 msgstr "在上锁的监狱外获释"
 
-msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgid "Places you outside the door when guards release you or someone pays your bail from a locked jail, preventing instant trespassing charges."
 msgstr "如果监狱已上锁，守卫释放你或有人替你缴纳保释金后，你会出现在监狱门外，避免被指控非法入侵。"
 
 msgid "active: {1}"
@@ -13895,7 +13895,7 @@ msgstr "语音"
 msgid "Toggle Chat"
 msgstr "切换聊天"
 
-msgid "On a server: show or hide the chat panel."
+msgid "Show or hide the chat panel in multiplayer."
 msgstr "在服务器上：显示或隐藏聊天面板。"
 
 msgid "Hide chat"
@@ -13907,7 +13907,7 @@ msgstr "显示聊天"
 msgid "Show town limits"
 msgstr "显示城镇边界"
 
-msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgid "Draws town boundaries as a white circle with a fading wall in build mode and when hovering the town panel."
 msgstr "在建造模式及悬停城镇面板时，以白色圆圈和渐变透明的墙显示城镇边界。"
 
 msgid "Limits"
@@ -14095,13 +14095,13 @@ msgstr "在“房产列表”中，你可以按城镇当前售价的{1,num}%将�
 msgid "Fogmen share prisoner poles"
 msgstr "雾人共用囚犯杆"
 
-msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgid "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests."
 msgstr "雾人可以使用自己派系任意巢穴中的囚犯杆。关闭后，雾人可能会扛着俘虏在巢穴之间来回走动。"
 
 msgid "Hide robot replies from organics"
 msgstr "对有机体隐藏机器人回复"
 
-msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgid "Hides robot-only dialogue replies when the speaker isn't a skeleton and has no robotic limbs. In vanilla having a skeleton anywhere in the squad unlocks them."
 msgstr "当说话者既不是机器人也没有安装机械肢体时，隐藏针对仅限机器人台词的玩家回复。在原版游戏中，只要小队里有骷髅人，有机体说话者也能说出机器人修理台词。"
 
 
@@ -14123,7 +14123,7 @@ msgstr "无法向没有在线玩家的部族宣战。"
 msgid "Simulation downshift"
 msgstr "模拟降频"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
 msgstr "高负载时将模拟降至每游戏秒 15 刻：人群中倍速运行帧率更平稳，但生效期间物理、战斗和 AI 步进会变粗略。"
 
 msgid "Camera leash"
@@ -14180,31 +14180,31 @@ msgstr "始终"
 msgid "Player tag dots"
 msgstr "玩家标签圆点"
 
-msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgid "Replaces crowded overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count, and Off disables dots."
 msgstr "在多人游戏中，当同屏玩家角色超过此数量时，将重叠的头顶玩家名称标签替换为小派系圆点。始终表示任意数量均启用；关表示永不启用。"
 
 msgid "Blood"
 msgstr "血液效果"
 
-msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgid "Shows blood pools, smears, splashes and bloody weapons or clothes (on by default)."
 msgstr "显示血泊、血迹、血溅以及武器与衣物上的血污（初始取自 settings.cfg；原版默认：开）。"
 
 msgid "Debug menu"
 msgstr "调试菜单"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgid "Enables the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world fixes. On by default."
 msgstr "启用用于开发工具和世界修复的 F10（macOS 为 Ctrl+F10）调试菜单快捷键。默认开启。"
 
 msgid "Toggle Console"
 msgstr "切换控制台"
 
-msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgid "Open or close the developer console. Press Delete or Backspace to unbind."
 msgstr "打开或关闭开发者控制台（按 Delete 或 Backspace 可取消绑定）。"
 
-msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgid "Shows the Feedback button during gameplay (movable in HUD layout edit). When off, it still appears on the title screen and Esc menu."
 msgstr "游玩时显示的 FEEDBACK 按钮（可在 HUD 布局编辑中移动）。关闭后仍会在标题界面和 Esc 菜单中显示。"
 
-msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgid "Faithful shows only vanilla loading screens and uses the last mod's tips.txt. Meitou also shows modded loading screens and merges tips from all enabled mods."
 msgstr "原版模式仅显示游戏自带的加载界面图片，并由最后一个模组的 tips.txt 替换提示。Meitou 模式还会显示模组图片，并合并所有已启用模组 tips.txt 中的提示。"
 
 msgid "Storage size:"
@@ -14310,25 +14310,25 @@ msgstr "活跃的玩家前哨会在在线期间的每日午夜按等级缴纳维
 msgid "Prosthetic unarmed damage bonus"
 msgstr "义肢徒手伤害加成"
 
-msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
+msgid "Applies the unarmed damage bonus on prosthetic limbs to martial arts attacks. In vanilla the stat appears on tooltips but never applies."
 msgstr "装配的义肢会将其徒手伤害加成计入武术攻击。原版游戏中该属性会显示在物品提示里，但从未生效。"
 
 msgid "Removing a prosthetic leg doesn't knock you out"
 msgstr "卸下义腿不会昏迷"
 
-msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgid "Removing or swapping a prosthetic leg while standing drops the character straight to crawling instead of knocking them out for 3 seconds (which could be farmed for free Toughness XP)."
 msgstr "站立时卸下或更换义腿会让角色直接转为爬行，而不会昏迷3秒。在原版游戏中，这3秒昏迷会在敌人附近触发装死，从而无需战斗即可反复刷取韧性经验。"
 
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "玩家的狗在小队附近玩耍并遵守原地命令"
 
-msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgid "Your dogs play with severed limbs near their squad instead of running far away, and leave limbs alone when set to Hold."
 msgstr "你的狗玩断肢时，只在最近的队友周围短距离奔跑；处于“原地”命令时不会去碰断肢。原版游戏中，无论有什么命令，它们都会叼着断肢跑得很远。"
 
 msgid "Workers skip leftovers that don't fit"
 msgstr "工人跳过装不下的剩余材料"
 
-msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgid "At a full crafting bench, workers whose bag has no room for leftover ingredients skip them and take the finished item so work doesn't stall."
 msgstr "工作台已满时，如果工人的背包装不下剩余的材料，就把它留在原处，改为取走成品，让工作继续。原版游戏中，工人会一直去拿剩余材料，工作台因此停工。"
 
 msgid "Reset controls"
@@ -16675,7 +16675,7 @@ msgstr "游戏语言"
 msgid "Translate into"
 msgstr "翻译为"
 
-msgid "The language texts are translated into. A text already in it stays as it is."
+msgid "Target language for translations. Text already in this language is left alone."
 msgstr "文本要翻译成的语言。已经是该语言的文本保持不变。"
 
 msgid "Translation service address"
@@ -16684,13 +16684,13 @@ msgstr "翻译服务地址"
 msgid "Translation service key"
 msgstr "翻译服务密钥"
 
-msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgid "API key for your translation service. Required for Google and Azure, optional for LibreTranslate. Stored only in Meitou's local settings file."
 msgstr "服务的密钥。Google 和 Azure 需要密钥；LibreTranslate 服务器可能需要。只保存在 Meitou 的设置文件中。"
 
 msgid "Azure region"
 msgstr "Azure 区域"
 
-msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgid "Region of your Azure Translator resource, such as westeurope. Leave empty for a global resource."
 msgstr "Azure Translator 资源的区域，例如 westeurope。全局资源留空。"
 
 
@@ -16701,10 +16701,10 @@ msgstr "翻译由 Google 翻译提供。"
 msgid "Last error: {1}"
 msgstr "上次错误：{1}"
 
-msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgid "URL of your LibreTranslate server. Leave empty to use one running on this PC ({1})."
 msgstr "LibreTranslate 服务器的地址。本机上的服务器留空（{1}）。"
 
-msgid "The service's address. Empty for its own."
+msgid "Custom endpoint URL for the translation service. Leave empty to use the default."
 msgstr "服务的地址。使用其默认地址则留空。"
 
 msgid "{1} (translated): "
@@ -16722,19 +16722,19 @@ msgstr "此服务器会在不同语言之间机器翻译聊天。若不想让你
 msgid "Translate my chat messages"
 msgstr "翻译我的聊天消息"
 
-msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgid "Allows servers with chat translation to send your messages to their translation service so other players can read them. Turn off to never send your messages."
 msgstr "在会翻译聊天的服务器上，你的消息可能会发送到它的翻译服务，让其他语言的玩家能读懂。关闭后，消息绝不会被发送，其他人看到的就是你写的原文。"
 
 msgid "Show chat translations"
 msgstr "显示聊天翻译"
 
-msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgid "Shows other players' chat messages translated into your language on servers that support it. Hover the sender's name to read the original."
 msgstr "在会翻译聊天的服务器上，其他玩家用别的语言写的消息会翻译成游戏语言显示。把指针移到发送者的名字上即可查看原文。"
 
 msgid "Daily character limit"
 msgstr "每日字符上限"
 
-msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgid "Maximum characters sent to the translation service per day (UTC) across all languages. Once reached, text stays untranslated until the next day. Google's free tier covers 500,000 characters a month."
 msgstr "每天(UTC)最多发送给服务的字符数，所有语言合计。达到上限后，文本将按原样显示，直到第二天。Google 和 Azure 按字符收费；Google 的免费额度为每月 500,000 个字符。"
 
 msgid "{1} of {2} characters sent today."
@@ -16750,10 +16750,10 @@ msgstr "我的翻译服务"
 msgid "Also translate game text"
 msgstr "同时翻译游戏文本"
 
-msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgid "Also translates untranslated UI text, item names, descriptions and dialogue - handy for untranslated mods. Original text shows until the translation arrives, and this sends much more text than chat."
 msgstr "同时翻译界面中未翻译的文本、物品名称和描述以及对话，适用于未翻译成你的语言的模组和测试。文本在译文到达前按原样显示。这会比聊天发送多得多的文本。"
 
-msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgid "Translates multiplayer chat using your own translation service when a server doesn't translate chat (or overrides the server's translation for you). Google and Azure need an API key and may charge per character, while LibreTranslate is free to self-host. Click How to set it up for a guide."
 msgstr "用你自己的翻译服务翻译其他玩家的聊天消息，适用于不翻译聊天的服务器。如果服务器会翻译，你看到的内容将由你的服务取代。Google 和 Azure 需要密钥，并可能按发送的每个字符收费；LibreTranslate 在你自己的电脑上免费。点击“设置方法”查看指南。"
 
 msgid "{1} characters sent."
@@ -17028,7 +17028,7 @@ msgstr "此版本的 Meitou 需要一个似乎缺失的 Windows 更新。请安�
 msgid "Highlight toggles"
 msgstr "切换高亮"
 
-msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgid "Pressing Highlight toggles signs, character outlines and ground item labels on or off instead of requiring you to hold it. Stealing, looting and lockpicking still need the key held."
 msgstr "按一次高亮键即可点亮招牌、描边角色并标出地上的物品，直到再次按下，而不必一直按住。偷窃、搜刮和撬锁仍需按住该键。"
 
 msgid "Impostor vegetation"
@@ -17046,85 +17046,85 @@ msgstr "远景替身：残骸"
 msgid "Impostor resources"
 msgstr "远景替身：资源"
 
-msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgid "Draws distant trees, plants and bushes as baked billboards. Turn off to keep full 3D meshes."
 msgstr "将远处的树木、植物和灌木绘制为预烘焙公告板。关闭：保留完整的 3D 植被网格。"
 
-msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgid "Draws distant rocks and natural formations as baked billboards. Turn off to keep full 3D meshes."
 msgstr "将远处的岩石和自然地貌绘制为预烘焙公告板。关闭：保留完整的 3D 岩石网格。"
 
-msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgid "Draws distant ruined buildings as baked billboards. Turn off to keep full 3D meshes."
 msgstr "将远处的废墟建筑网格绘制为预烘焙公告板。关闭：保留完整的 3D 遗迹网格。"
 
-msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgid "Draws distant debris, wrecks and clutter as baked billboards. Turn off to keep full 3D meshes."
 msgstr "将远处的残骸、碎片和场景杂物绘制为预烘焙公告板。关闭：保留完整的 3D 残骸网格。"
 
-msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgid "Draws distant mineable resource nodes as baked billboards. Turn off to keep full 3D meshes."
 msgstr "将远处可开采的资源节点绘制为预烘焙公告板。关闭：保留完整的 3D 资源网格。"
 
 msgid "Groups keep to one route"
 msgstr "队伍走同一条路线"
 
-msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgid "Characters moving together on the same order share one path and replan together instead of splitting up around obstacles."
 msgstr "接到同一命令且出发时彼此靠近的角色会全程共用一条路线，改道时也一起改。原版中每个人很快会各自寻路，队伍可能在障碍物前走散。"
 
 msgid "Groups wait for slow members"
 msgstr "队伍等待较慢的成员"
 
-msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgid "In Group speed, faster characters slow down if someone falls behind, such as a slow-starting Garru. Requires Groups keep to one route."
 msgstr "使用队伍速度时，只要有人落后，前面的角色就会放慢。原版中像驮兽这样起步慢的成员会被甩在后面。仅在开启“队伍走同一条路线”时有效。"
 
 msgid "Everyone starts and turns alike"
 msgstr "所有人起步和转向一致"
 
-msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgid "Everyone, including large animals and other factions, accelerates and turns as briskly as humans instead of starting slowly and swinging wide around corners."
 msgstr "包括动物和其他派系在内，所有人都像人类一样快地加速和转向。原版中大型动物起步要慢得多，转弯时也绕得很大。"
 
 msgid "Check the way ahead"
 msgstr "检查前方道路"
 
-msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgid "Checks the path ahead using the group's largest member so tight gaps are caught before the group gets stuck."
 msgstr "会按队伍中体型最大的成员预先测试前方道路，过窄的缺口在队伍到达之前就能发现。"
 
 msgid "Distance checked ahead"
 msgstr "前方检查距离"
 
-msgid "How far ahead of the group's front its way is tested."
+msgid "How far ahead of the group the path is checked for obstacles."
 msgstr "在队伍最前方的角色之前多远的道路会被测试。"
 
 msgid "Places checked at once"
 msgstr "同时检查的地点数"
 
-msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgid "How many points along that distance are tested at once. Higher values spot blockages sooner."
 msgstr "在这段距离内同时测试多少个地点。数量越多，越早发现阻挡。"
 
 msgid "Remember dead ends"
 msgstr "记住死路"
 
-msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgid "Groups remember dead ends they've hit and avoid them on future trips, even across saves."
 msgstr "队伍发现的死路在以后的行程中也会避开，并保存在存档中。"
 
 msgid "Slow down from a gap of"
 msgstr "开始放慢的间距"
 
-msgid "The gap to the next character behind at which one starts to slow down."
+msgid "Distance to the character behind where a leader starts slowing down."
 msgstr "与后面最近一名角色的间距达到此值时开始放慢。"
 
 msgid "Full speed again at a gap of"
 msgstr "恢复全速的间距"
 
-msgid "The gap to the next character behind at which one stops slowing down."
+msgid "Distance to the character behind where a slowed character returns to full speed."
 msgstr "与后面最近一名角色的间距缩小到此值时不再放慢。"
 
 msgid "Largest slowdown"
 msgstr "最大减速"
 
-msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgid "How much slower than the slowest member a character ahead can go. At 100% they stop and wait."
 msgstr "前面的角色最多可以比最慢成员的最高速度慢多少。为 100% 时会停下等待。"
 
 msgid "Largest slowdown at a gap of"
 msgstr "减速最大时的间距"
 
-msgid "The gap to the next character behind at which the slowdown is largest."
+msgid "Distance to the character behind where the maximum slowdown kicks in."
 msgstr "与后面最近一名角色的间距达到此值时减速最大。"
 
 msgid "{1} saved replay(s)"
@@ -17151,7 +17151,7 @@ msgstr "无法打开回放：{1}"
 msgid "Free cam"
 msgstr "自由镜头"
 
-msgid "Game seconds kept in the rolling instant-replay buffer."
+msgid "How many game seconds are kept in the rolling instant-replay buffer."
 msgstr "即时回放环形缓冲区保留的游戏内秒数。"
 
 msgid "Instant replay"
@@ -17169,7 +17169,7 @@ msgstr "即时回放缓冲：{1} 秒"
 msgid "Instant replay length"
 msgstr "即时回放时长"
 
-msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgid "Keeps a rolling replay buffer in memory while you play so Photo mode can rewind and save clips at any time."
 msgstr "游玩时在内存中保留循环回放缓冲，随时可在拍照模式中回溯时间并保存片段。"
 
 msgid "Loop"
@@ -17223,7 +17223,7 @@ msgstr "保存片段"
 msgid "Save Instant Replay"
 msgstr "保存即时回放"
 
-msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgid "Save the rolling instant-replay buffer to a .mrep clip."
 msgstr "将即时回放缓冲保存为 .mrep 片段文件（可自定义按键）。"
 
 msgid "Saved clip: {1}"
@@ -17232,7 +17232,7 @@ msgstr "已保存片段：{1}"
 msgid "Saved replay: {1}"
 msgstr "已保存回放：{1}"
 
-msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgid "Start or stop recording a .mrep replay file."
 msgstr "开始或停止录制 .mrep 回放文件（可自定义按键）。"
 
 msgid "Stop recording"
@@ -17301,7 +17301,7 @@ msgstr "第 {1} 天  {2}"
 msgid "Single-player"
 msgstr "单人游戏"
 
-msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full HUD."
 msgstr "进入或退出实时回放模式，保留完整游戏界面来拖动回看近期画面（可自定义按键）。"
 
 msgid "Set start"
@@ -17620,7 +17620,7 @@ msgstr "没有符合搜索条件的科技。"
 msgid "Town guards protect resident shops"
 msgstr "城镇守卫保护常驻商店"
 
-msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgid "Town guards defend non-hostile shops of other factions (like Skeleton Doctors in Mongrel and UC), witness crimes against them, answer alarms, and nearby shops treat their stolen goods as local. In vanilla guards ignore them."
 msgstr "城镇守卫会保护其他非敌对派系的常驻商店（如蒙格勒和联合城市的骨人医生），目击针对它们的犯罪并响应其警报，附近商店也会将从它们处偷来的物品视为本地赃物。在原版游戏中，守卫会无视它们，附近商店也会以100%的概率收购其赃物。"
 
 msgid "{1} offers you {2}. Accept or decline on the Members tab."
@@ -17947,7 +17947,7 @@ msgstr "看守柜台"
 msgid "Outline tint"
 msgstr "描边着色"
 
-msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgid "Tints the visible body of outlined characters, buildings and objects. Turn off to show only the edge outline."
 msgstr "将被描边的角色、建筑和物品的可见部分染上描边的颜色。关闭时只保留描边。"
 
 msgid "Shop guard radius"
@@ -17968,13 +17968,13 @@ msgstr "阳光强度（1 = 游戏）"
 msgid "Sun light strength"
 msgstr "阳光强度"
 
-msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgid "Scales direct sunlight brightness across terrain, buildings, characters and water."
 msgstr "缩放地形、建筑、角色和水面上的直射阳光亮度。"
 
 msgid "Exposure (1 = game)"
 msgstr "曝光（1 = 游戏）"
 
-msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgid "Scales overall scene brightness before tone mapping, on top of auto-exposure."
 msgstr "在自动曝光基础上，缩放色调映射前的整体画面亮度。"
 
 msgid "Custom curve"
@@ -17989,7 +17989,7 @@ msgstr "自定义曲线：暗部（趾部）"
 msgid "Custom curve: shadows"
 msgstr "自定义曲线：暗部"
 
-msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgid "Deepens shadow contrast (toe) on the custom tone curve."
 msgstr "加深自定义色调曲线的暗部对比（趾部）。"
 
 msgid "Custom curve: midtones (slope)"
@@ -17998,7 +17998,7 @@ msgstr "自定义曲线：中间调（斜率）"
 msgid "Custom curve: midtones"
 msgstr "自定义曲线：中间调"
 
-msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgid "Adjusts midtone brightness and steepness (slope) on the custom tone curve."
 msgstr "调整自定义色调曲线中间调的亮度与斜率。"
 
 msgid "Custom curve: highlights (shoulder)"
@@ -18007,31 +18007,31 @@ msgstr "自定义曲线：高光（肩部）"
 msgid "Custom curve: highlights"
 msgstr "自定义曲线：高光"
 
-msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgid "Controls how softly bright highlights roll off (shoulder) on the custom tone curve."
 msgstr "控制自定义色调曲线高光滚降（肩部）的柔和程度。"
 
 msgid "Grading: saturation"
 msgstr "调色：饱和度"
 
-msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgid "Scales colour vividness after tone mapping (1 is neutral)."
 msgstr "缩放色调映射后的色彩饱和度（1 = 中性）。"
 
 msgid "Grading: contrast"
 msgstr "调色：对比度"
 
-msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgid "Adjusts S-curve contrast around mid-grey after tone mapping (1 is neutral)."
 msgstr "调整色调映射后以中灰为中心的 S 曲线对比度（1 = 中性）。"
 
 msgid "Grading: shadows"
 msgstr "调色：暗部"
 
-msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgid "Lifts or darkens shadow tones after tone mapping (0 is neutral)."
 msgstr "在色调映射后提亮或压暗暗部（0 = 中性）。"
 
 msgid "Grading: highlights"
 msgstr "调色：高光"
 
-msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgid "Lifts or tames bright highlights after tone mapping (0 is neutral)."
 msgstr "在色调映射后提亮或抑制高光（0 = 中性）。"
 
 msgid "Titles"
@@ -18362,7 +18362,7 @@ msgstr "将 {1} 背负的俘虏交给 {2}？"
 msgid "Raids wait outside outer gates"
 msgstr "袭击在外城门外等候"
 
-msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
+msgid "Raids and visits stop outside your nearest outer gate instead of picking inner gates, announcing from inside your walls, or spawning inside sealed bases."
 msgstr "袭击和来访队伍会停在最近的外城门外，而不是选择内部隔断门、在城墙内宣告或在封闭的玩家基地内刷出。在原版游戏中，基地不区分接近方向只选择最后建造的门，允许在门内侧附近宣告，且不会移出原点已在城墙内的队伍。"
 
 msgid "Hide completed"
@@ -18373,3 +18373,64 @@ msgstr "免费"
 
 msgid "No unfinished research"
 msgstr "没有未完成的研究"
+
+
+msgid "Controls how fast the camera flies to and from the main menu."
+msgstr "控制摄像机飞入和飞离主菜单的速度。"
+
+msgid "Casts sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "将太阳和云层阴影投射到水面、阳光闪烁与焦散上。"
+
+msgid "Uses physical light absorption, sun glint and smooth shoreline sheen on water."
+msgstr "物理单次散射吸收、下行阳光衰减、GGX 太阳高光以及柔和的岸边水光过渡。"
+
+msgid "Includes volumetric clouds and weather fog in reflected skies."
+msgstr "在反射天空中包含体积云与天气雾效。"
+
+msgid "Focuses sunlight onto the seabed from wave curvature instead of scrolling caustic textures."
+msgstr "根据波浪曲率光学聚焦阳光到水底，而非滚动纹理。"
+
+msgid "Draws floating algae and scum on swamp and murky water with full lighting and shadows."
+msgstr "在沼泽和浑浊水面上绘制带光照与阴影的漂浮藻类和浮沫。"
+
+msgid "Shades the world when the camera goes underwater, with Snell's window, surface reflections and light shafts."
+msgstr "以斯涅耳窗口、全内反射与水下光柱渲染水面以下的场景。"
+
+msgid "Shows final modified stat totals in the character inspector like vanilla Kenshi, instead of base trained levels."
+msgstr "在角色面板中显示修正后的最终属性总值（与原版 Kenshi 一致），而非基础训练等级。"
+
+msgid "Texture resolution for characters, armour and gear."
+msgstr "角色、护甲和装备的纹理分辨率。"
+
+msgid "Texture resolution for terrain surfaces. Needs a restart to take effect."
+msgstr "地形表面的纹理分辨率。需要重启生效。"
+
+msgid "Texture resolution for buildings, props and foliage."
+msgstr "建筑、物件和植被的纹理分辨率。"
+
+msgid "Maximum height of ground displacement and parallax relief."
+msgstr "地面置换和视差浮雕的最大高度。"
+
+msgid "How far from the camera ground displacement tessellation stays active."
+msgstr "地面置换曲面细分在距离摄像机多远内保持启用。"
+
+msgid "Strength of the ground parallax depth effect as a percentage of relief depth."
+msgstr "地面视差深度效果的强度（占浮雕深度的百分比）。"
+
+msgid "How far from the camera ground parallax stays active."
+msgstr "地面视差效果在距离摄像机多远内保持启用。"
+
+msgid "Controls how strongly the corners of the screen are darkened."
+msgstr "控制屏幕四角的变暗程度。"
+
+msgid "Controls the intensity of the film grain effect."
+msgstr "控制胶片颗粒效果的强度。"
+
+msgid "Aspect ratio used for the cinema letterbox bars."
+msgstr "电影黑边遮幅使用的画面纵横比。"
+
+msgid "Makes sheathed weapons, crossbows and backpacks sway naturally as characters move."
+msgstr "让收起的武器、弩和背包随角色移动自然摆动。"
+
+msgid "Ground parallax depth"
+msgstr "地面视差深度"

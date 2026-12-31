@@ -169,85 +169,85 @@ msgstr "；最後のリストを表示中"
 msgid "; showing what was read before"
 msgstr "；以前に読み込んだ内容を表示中"
 
-msgid "A biome whose sounds were not loaded yet starts its day or night ambience by the time of day. The game plays the opposite one (night sounds by day) until the next biome or day change."
+msgid "Starts a newly loaded biome with the right day or night ambience for the current time. Vanilla plays the wrong one until the next time-of-day change."
 msgstr "まだサウンドが読み込まれていないバイオームは、時刻に合わせて昼か夜の環境音を始めます。ゲームでは次のバイオームか昼夜が切り替わるまで逆の環境音（昼に夜の音）が流れます。"
 
-msgid "A blow that destroys a character's head cuts it off, by the same rule the Dismemberment setting cuts off limbs. In the game a destroyed head only kills."
+msgid "A heavy blow that destroys a character's head cuts it off using the same rules as Dismemberment. In vanilla a destroyed head only kills them."
 msgstr "キャラクターの頭部を破壊する一撃は頭を切り落とします。手足を切り落とす「部位切断」設定と同じ規則です。ゲームでは破壊された頭部は死をもたらすだけです。"
 
-msgid "A character knocked down or killed by a blow falls with its own momentum and is pushed away from the hit, harder the heavier the blow and most at the part that was struck, its arms and legs flung by it, and a cut-off head flies the same way. Limp bodies have joints that ease to a stop and a slight muscle tone, so they settle into natural poses. In the game a body drops where it stood, its joints stopping hard."
+msgid "Knocked-down and killed characters carry momentum from the hit, flinging limbs and severed heads realistically, with damped joints that settle into natural poses instead of dropping stiffly in place."
 msgstr "一撃で倒されたり殺されたりしたキャラクターは自身の勢いで倒れ、打撃から押しのけられます。打撃が重いほど強く、打たれた部位ほど大きく、腕や脚も振り回され、切り落とされた頭も同じ方向に飛びます。力の抜けた体は関節がゆっくり止まり、わずかな筋緊張があるので自然な姿勢に落ち着きます。ゲームでは体はその場に崩れ落ち、関節が急に止まります。"
 
-msgid "A character on a bench with the table behind it sits facing away from the table. The game mirrors the bench's look point through the middle of the world map, so the sitter faces an unrelated direction."
+msgid "Characters sitting on a bench with a table behind them face away from the table properly. Vanilla mirrors the look direction across the world map centre so they face a random way."
 msgstr "テーブルを背にしたベンチのキャラクターはテーブルに背を向けて座ります。ゲームはベンチの視点をワールドマップの中央で反転させるため、座った者は無関係な方向を向きます。"
 
-msgid "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. Its gear falls to the ground around the spot."
+msgid "Fatal hits make characters explode in a shower of blood and flying bones, scattering their gear around the spot."
 msgstr "致命傷を受けたキャラクターは爆発し、周囲を血まみれにして骨を四方に飛ばします。装備はその場所の周りの地面に落ちます。"
 
-msgid "A character that turned its head toward what it was talking to or watching looks ahead again once it stops looking. In the game the head stays turned until the next thing it looks at."
+msgid "Characters look forward again after finishing a conversation or looking at something, instead of keeping their head twisted sideways."
 msgstr "話し相手や見ていたものに頭を向けたキャラクターは、見るのをやめると再び前を向きます。ゲームでは次に何かを見るまで頭が向いたままです。"
 
-msgid "A character's bag window opens with their inventory until you close it with OPEN BAG. In the game every bag stays shut after loading until OPEN BAG is pressed for it."
+msgid "Automatically opens a character's backpack window alongside their inventory until you close it. In vanilla every bag starts closed after loading."
 msgstr "キャラクターのバッグウィンドウはインベントリと一緒に開き、「バッグを開く」で閉じるまで開いたままです。ゲームではロード後、各バッグは「バッグを開く」を押すまで閉じています。"
 
-msgid "A double click on a squad member far from the view (or a double tap of their number) flies the camera there in an arc instead of cutting."
+msgid "Double-clicking a distant squad member (or double-tapping their number key) smoothly flies the camera over in an arc instead of cutting."
 msgstr "視界から離れた部隊メンバーをダブルクリック（または番号を2回押す）すると、カメラが切り替わらずに弧を描いてそこへ飛びます。"
 
 msgid "A key of the mod {1}: {2}."
 msgstr "MOD {1} のキー：{2}。"
 
-msgid "A left click on the ground ends the selection of the selected building and closes its panels. In the game the building stays selected."
+msgid "Left-clicking the ground deselects the current building and closes its panels. In vanilla the building stays selected."
 msgstr "地面を左クリックすると選択中の建物の選択が解除され、パネルが閉じます。ゲームでは建物は選択されたままです。"
 
 msgid "A mod"
 msgstr "MOD"
 
-msgid "A robot race: no skin scattering unless turned on."
+msgid "Robot race - no skin light scattering unless turned on."
 msgstr "ロボット種族：オンにしない限り肌の散乱なし。"
 
-msgid "A save starts paused once it has loaded, so nothing happens before you look around. In the game it runs at once."
+msgid "Starts every loaded save paused so nothing happens before you get your bearings. In vanilla the game unpauses immediately."
 msgstr "セーブはロード後一時停止した状態で始まるので、周りを見る前に何も起きません。ゲームではすぐに進行します。"
 
-msgid "A small catchlight on the eyes instead of a mirror of the landscape."
+msgid "Adds a small highlight glint on eyes instead of a landscape reflection."
 msgstr "風景の映り込みの代わりに、目に小さなキャッチライト。"
 
 msgid "A soft GPU allocation budget, not a hard reservation. Higher values keep more textures and draw distance resident; Metal uses unified memory shared with macOS and other apps."
 msgstr "固定の予約ではなく、柔軟な GPU 割り当て予算。値が高いほど多くのテクスチャと描画距離を常駐させます。Metal は macOS や他のアプリと共有する統合メモリを使います。"
 
-msgid "A soft sheen on the edges of cloth, a little on leather."
+msgid "Adds a soft sheen along the edges of cloth, and a subtler one on leather."
 msgstr "布の縁に柔らかな光沢、革にも少し。"
 
-msgid "A squad coming back into the area around your squads has healed for the time it was away. In the game it comes back as it left."
+msgid "Squads heal for the time they spent outside your loaded area before returning. In vanilla they come back in the exact same state."
 msgstr "部隊の周辺に戻ってきた部隊は、離れていた間の分だけ回復しています。ゲームでは出て行ったときのままで戻ってきます。"
 
-msgid "A swamp turtle butts and bites when it fights. In the game it fights with a sword or club drawn for it, whose moves its body cannot play, so its blows land without any motion."
+msgid "Swamp turtles headbutt and bite in combat. In vanilla they try to use sword or club animations they don't have, dealing hits with no animation."
 msgstr "沼ガメは戦うとき頭突きと噛みつきをします。ゲームでは用意された剣や棍棒で戦いますが、その動きを体で再生できないため、攻撃が何の動作もなく当たります。"
 
 msgid "Pick-up thefts from the owner"
 msgstr "拾った盗品は持ち主から"
 
-msgid "Taking someone else's item from the floor of a building is a theft from the item's owner. The game counts it as stolen from whoever owns the building you stand in, even when the item belongs to someone else."
+msgid "Picking up someone else's item off the floor counts as stealing from the item's owner instead of whoever owns the building."
 msgstr "建物の床から他人のアイテムを拾うと、そのアイテムの持ち主からの窃盗になります。ゲームでは、アイテムが別人のものでも、立っている建物の所有者からの窃盗として扱われます。"
 
 msgid "Turret fire is a crime"
 msgstr "タレット射撃は犯罪"
 
-msgid "Shooting a turret at someone who is not an enemy and not fighting is an assault, as attacking them in person is, and guards who see it put a bounty on you. In the game turret fire is never a crime: the victim's faction only likes you less."
+msgid "Shooting a non-hostile character with a turret counts as assault and earns a bounty if guards see it. In vanilla turret fire is never treated as a crime."
 msgstr "敵ではなく戦ってもいない相手をタレットで撃つと、直接攻撃したときと同じく暴行となり、目撃した衛兵に賞金を懸けられます。本来のゲームではタレット射撃は決して犯罪にならず、被害者の勢力の好感度が下がるだけです。"
 
-msgid "A town far from your squads is taken over or destroyed as soon as its story calls for it, so the map and the factions show it at once. In the game it changes only when you come near."
+msgid "Applies town takeovers and world-state changes immediately even when you are far away, updating the map and factions right away instead of waiting until you visit."
 msgstr "部隊から遠く離れた町は、ストーリーが求めるとすぐに占領または破壊されるので、マップと勢力にすぐ反映されます。ゲームでは近づいたときにしか変わりません。"
 
-msgid "A traced cache adds fine indirect light near the camera."
+msgid "Uses a ray-traced cache for finer indirect lighting near the camera."
 msgstr "トレースしたキャッシュがカメラ付近に細かな間接光を加えます。"
 
 msgid "A trader or anyone else checking your squad for an item, a race or a carried body never turns the conversation to one of your animals. In the game a pack animal carrying the item takes over the talk, so trade and the other answers do nothing."
 msgstr "アイテム、種族、運ばれている体について部隊を調べる商人などが、会話をあなたの動物に向けることはありません。ゲームではそのアイテムを運ぶ荷役動物が会話を引き継ぎ、取引や他の返答が何も起こしません。"
 
-msgid "A turret's gunner turns with the gun, facing where it aims. In the game the gunner keeps facing the turret, so once the gun swings toward a target the gunner looks off to the side."
+msgid "Turret gunners rotate with their gun to face where they're aiming. In vanilla they stay locked facing the turret base and look off to the side."
 msgstr "砲塔の射手は銃と一緒に回転し、狙う方向を向きます。ゲームでは射手は砲塔の方を向いたままなので、銃が標的に向くと横を見てしまいます。"
 
-msgid "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. In the game it clutches its wounds there instead."
+msgid "Wounded prisoners tied to a pole or locked in a cage stay in their bound pose instead of breaking into wounded-clutching animations."
 msgstr "柱や檻の中の負傷した囚人は、柱や檻のポーズを保ちます。ゲームではそこで傷を押さえています。"
 
 msgid "ADD SQUAD"
@@ -260,10 +260,10 @@ msgstr ""
 "隠密モードを有効にし、キャラクターは気付かれないよう行動します。\n"
 "キャラクターが気絶している場合、目覚めた後も地面に伏せたまま這って発見を避けます。"
 
-msgid "Add airglow to the night haze."
+msgid "Adds subtle airglow to the night haze."
 msgstr "夜のもやに大気光を加えます。"
 
-msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgid "Adds animated waves and shoreline surf. WaveWorks integration by deseven."
 msgstr "アニメーションする波と海岸の打ち寄せる波を加えます。WaveWorks統合：deseven。"
 
 msgid "Add contact shading around nearby surfaces and creases."
@@ -272,22 +272,22 @@ msgstr "近くの面やくぼみの周りに接触陰影を加えます。"
 msgid "Add to jobs"
 msgstr "仕事に追加"
 
-msgid "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay."
+msgid "Adds a generated frame between rendered ones. Nearly twice the frame rate, a little more input delay."
 msgstr "描画したフレームの間に生成フレームを挿入します：フレームレートがほぼ倍に、入力遅延がわずかに増えます。"
 
-msgid "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay. Now: {1}"
+msgid "Adds a generated frame between rendered ones. Nearly twice the frame rate, a little more input delay. Now: {1}"
 msgstr "描画したフレームの間に生成フレームを挿入します：フレームレートがほぼ倍に、入力遅延がわずかに増えます。現在：{1}"
 
-msgid "Adjust the blue shift of colours in low light."
+msgid "Strength of the cool blue tint in low light."
 msgstr "暗所での色の青方偏移を調整します。"
 
-msgid "Adjust the brightness of light scattered through the air."
+msgid "Brightness of light shafts scattered through the air."
 msgstr "空気中で散乱する光の明るさを調整します。"
 
-msgid "Adjust underwater visibility at a distance."
+msgid "Controls underwater visibility at a distance."
 msgstr "遠くの水中の見通しを調整します。"
 
-msgid "Adjust visibility beneath the water surface."
+msgid "Controls how clearly you can see beneath the water surface."
 msgstr "水面下の見通しを調整します。"
 
 msgid "Advanced materials"
@@ -296,7 +296,7 @@ msgstr "高度なマテリアル"
 msgid "Advanced ragdolls"
 msgstr "高度なラグドール"
 
-msgid "Air scattering density; zero removes air scattering."
+msgid "Air scattering density for light shafts. Set to 0 to disable air scattering."
 msgstr "大気散乱の密度。ゼロで大気散乱をなくします。"
 
 msgid "All"
@@ -314,7 +314,7 @@ msgstr "すべての修正"
 msgid "All gameplay changes"
 msgstr "すべてのゲームプレイ変更"
 
-msgid "Also keeps the surroundings of your other squads' members loaded, not only the squad on the squad bar. Costs more video memory."
+msgid "Also keeps meshes and textures loaded around your other squads, not just the active squad bar. Uses even more VRAM."
 msgstr "部隊バーの部隊だけでなく、他の部隊のメンバーの周辺も読み込んだままにします。ビデオメモリを多く使います。"
 
 msgid "Always on"
@@ -350,10 +350,10 @@ msgstr "アンビエントオクルージョンの手法"
 msgid "Ambient occlusion type"
 msgstr "アンビエントオクルージョンの種類"
 
-msgid "An HDR10 picture for an HDR display (turn HDR on in Windows first)."
+msgid "Outputs an HDR10 signal for HDR displays. Turn HDR on in Windows first."
 msgstr "HDR ディスプレイ用の HDR10 映像（先に Windows で HDR をオンに）。"
 
-msgid "An animal in a cage or on a pole breathes, looks around and lies down when knocked out. In the game it stands frozen there, since the cage's poses are for people only."
+msgid "Animals in cages or on poles breathe, look around and lie down when knocked out instead of freezing stiff."
 msgstr "檻や柱の動物は呼吸し、周りを見回し、気絶すると横たわります。ゲームでは檻のポーズが人間専用のため、そこで固まって立っています。"
 
 msgid "Animals pick up items"
@@ -362,7 +362,7 @@ msgstr "動物がアイテムを拾う"
 msgid "Animals stay out of talks"
 msgstr "動物を会話に入れない"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgid "Animals, bandits and wild squads keep their members, wounds and positions when their area unloads, up to each area's normal spawn cap. In vanilla they are all wiped and recreated."
 msgstr "動物、盗賊などの野生の部隊は、周囲のエリアがアンロードされてもキャラクター、傷、位置を保ち、戻ってきたときにまたそこにいます。各エリアが保つ部隊は、そのエリアが自ら作る数までで、残りは削除されます。ゲームではすべて削除され、新しいものが作られます。"
 
 msgid "Anisotropic filtering"
@@ -380,16 +380,16 @@ msgstr "絞り"
 msgid "Apply"
 msgstr "適用"
 
-msgid "Apply the scene's colour and contrast adjustments."
+msgid "Applies scene colour and contrast adjustments."
 msgstr "シーンの色とコントラストの調整を適用します。"
 
-msgid "Armour plates shine as bare metal wherever they have any gloss. Off: dull, painted or rusty plate stays dull. An armour a mod gives its own metalness keeps it."
+msgid "Makes armour plates shine like bare metal wherever they have gloss. When off, dull, painted or rusty plate stays matte. Modded metalness maps are always respected."
 msgstr "鎧の板は少しでも光沢があれば地金のように輝きます。オフ：くすんだ、塗装された、錆びた板はくすんだまま。MOD が独自の金属度を与えた鎧はそれを保ちます。"
 
 msgid "Arrange mods"
 msgstr "MOD を並べる"
 
-msgid "As in the game, the camera (the free camera too) cannot go farther than 2250 units from the nearest of your characters. Off, it can fly anywhere in the world."
+msgid "Keeps the camera (including free camera) within 2250 units of your nearest character, like vanilla. Turn off to fly anywhere on the map."
 msgstr "ゲームと同じく、カメラ（フリーカメラも）は最も近いキャラクターから 2250 単位より遠くへは行けません。オフにするとワールドのどこへでも飛べます。"
 
 msgid "Ask the running Steam client to download or update your subscribed Kenshi workshop mods; subscribe in Steam"
@@ -440,7 +440,7 @@ msgstr "自動"
 msgid "Automatic ({1})"
 msgstr "自動（{1}）"
 
-msgid "Average minutes of silence between pieces of biome music."
+msgid "Average minutes of silence between biome music tracks."
 msgstr "バイオーム音楽の曲間の平均無音時間（分）。"
 
 msgid "BACKPACK"
@@ -473,19 +473,19 @@ msgstr "解体中"
 msgid "Bench facing"
 msgstr "ベンチの向き"
 
-msgid "Beyond it the terrain shows flat ground colour instead of textures. Shorter is cheaper."
+msgid "Distance before terrain switches from textures to flat ground colour. Shorter distances are faster."
 msgstr "これより先の地形はテクスチャの代わりに平坦な地面色になります。短いほど軽くなります。"
 
-msgid "Billboard transition distance for large foliage."
+msgid "Distance at which large foliage switches to billboard images."
 msgstr "大きな植生のビルボードへの切り替え距離。"
 
 msgid "Binding cleared."
 msgstr "割り当てを解除しました。"
 
-msgid "Blades keep the blood of what they wound and dry dark; armour and clothing show the wounds under them."
+msgid "Blades collect blood from hits and darken as it dries, while armour and clothing show wounds underneath."
 msgstr "刃は傷つけたものの血を残し、黒く乾きます。鎧や服はその下の傷を示します。"
 
-msgid "Blend more ACES into the hybrid tone mapping curve."
+msgid "Blends more ACES into the hybrid tone mapping curve."
 msgstr "ハイブリッドトーンマッピング曲線に ACES をより多く混ぜます。"
 
 msgid "Blood --"
@@ -515,7 +515,7 @@ msgstr "ブルームの強さ"
 msgid "Bloom strength (0 = game)"
 msgstr "ブルームの強さ（0 = ゲーム）"
 
-msgid "Blur what is out of focus, as a lens does, in the free and cinematic cameras."
+msgid "Blurs out-of-focus areas like a camera lens in free and cinematic cameras."
 msgstr "フリーカメラとシネマカメラで、ピントの外れた部分をレンズのようにぼかします。"
 
 msgid "Body --"
@@ -527,16 +527,16 @@ msgstr "ボルトの曳光"
 msgid "Borderless"
 msgstr "ボーダーレス"
 
-msgid "Bounced light indoors too."
+msgid "Enables bounced indirect lighting indoors as well."
 msgstr "室内でも反射光を使います。"
 
-msgid "Bounced light: the game's flat ambient, ray-traced probes, or probes with a fine cache near the camera. Needs ray tracing."
+msgid "Bounced indirect light using vanilla flat ambient, ray-traced probes, or probes with a fine near-camera cache. Needs ray tracing."
 msgstr "反射光：ゲームの平坦な環境光、レイトレースのプローブ、またはカメラ付近に細かなキャッシュを持つプローブ。レイトレーシングが必要です。"
 
-msgid "Brighten or darken nights further, on top of Ambient light strength."
+msgid "Brightens or darkens nights further on top of Ambient light strength."
 msgstr "環境光の強さに加えて、夜をさらに明るくまたは暗くします。"
 
-msgid "Brightness of white, in nits. Automatic matches the Windows desktop."
+msgid "Brightness of white in nits. Automatic matches your Windows desktop."
 msgstr "白の明るさ（ニト）。自動は Windows デスクトップに合わせます。"
 
 msgid "Browse"
@@ -581,7 +581,7 @@ msgstr "リンクを開く"
 msgid "Check my feedback for activity"
 msgstr "フィードバックの更新を確認"
 
-msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgid "Checks your submitted GitHub feedback issues on the main menu for new comments or status changes."
 msgstr "メインメニューで、送信した GitHub のフィードバック Issue に新しいコメントや状態変更がないか確認します。"
 
 msgid "NEW ACTIVITY ON YOUR FEEDBACK"
@@ -635,7 +635,7 @@ msgstr "カメラを部隊の近くに留める"
 msgid "Camera zoom speed"
 msgstr "カメラのズーム速度"
 
-msgid "Camera: you hear the world where the camera is. Character: you hear it where your first selected character stands (from the camera while nobody is selected)."
+msgid "Camera plays audio from the camera position. Character plays audio from your first selected character (or the camera if nobody is selected)."
 msgstr "カメラ：カメラの位置で世界の音を聞きます。キャラクター：最初に選択したキャラクターの位置で聞きます（誰も選択していないときはカメラから）。"
 
 msgid "Cancel Construction"
@@ -710,13 +710,13 @@ msgstr "先にキャラクターを選んでください：クリックするか
 msgid "Choose a full path for the install folder."
 msgstr "インストールフォルダーのフルパスを選んでください。"
 
-msgid "Choose how bright scene colours fit the display range."
+msgid "Choose how bright scene colours are mapped to your display."
 msgstr "シーンの明るい色をディスプレイの範囲にどう収めるかを選びます。"
 
-msgid "Choose original Kenshi skins or Meitou materials."
+msgid "Choose between original Kenshi UI skins and Meitou's native UI."
 msgstr "Kenshi オリジナルのスキンか Meitou のマテリアルかを選びます。"
 
-msgid "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style."
+msgid "Choose between the original Kenshi title screen and Meitou's main menu over a live world scene, independent of UI style."
 msgstr "UI スタイルに関係なく、Kenshi オリジナルのタイトル画面か、生きたワールドを背景にした Meitou のメインメニューを選びます。"
 
 msgid "Choose the preset for this computer's graphics card, memory and processor."
@@ -725,7 +725,7 @@ msgstr "このコンピューターのグラフィックカード、メモリ、
 msgid "Choose the version to play"
 msgstr "プレイするバージョンを選択"
 
-msgid "Choose which parts of the scene appear in reflections."
+msgid "Choose which parts of the scene show up in water reflections."
 msgstr "反射に映るシーンの部分を選びます。"
 
 msgid "Clear cache"
@@ -770,7 +770,7 @@ msgstr "霧の中の雲の影"
 msgid "Clouds"
 msgstr "雲"
 
-msgid "Clouds shade the bounced light and the light shafts."
+msgid "Lets clouds darken bounced indirect light and light shafts."
 msgstr "雲が反射光と光芒を遮ります。"
 
 msgid "Code mod: runs C# code of its own"
@@ -804,7 +804,7 @@ msgstr "動くものの影"
 msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
 msgstr "Meitou は遠方のシャドウカスケードをフレームをまたいで保持するため、速く動くキャラクターや物体が数フレーム前に自分が落とした影の中に入り、暗くちらついていました。これを有効にすると、動くものは動くたびにカスケードへ描き直されます (docs/render-shadows.md \"Movers\")"
 
-msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgid "Keeps distant shadows of moving characters and objects updated so they don't flicker dark. Uses more VRAM."
 msgstr "動いているキャラクターや物体の遠方の影を最新に保ち、暗くちらつかないようにします。ビデオメモリを多く使います。"
 
 msgid "Contrast"
@@ -870,7 +870,7 @@ msgstr "カスタム"
 msgid "Custom value"
 msgstr "カスタム値"
 
-msgid "Cycle GPU, CPU and hidden profiler views."
+msgid "Cycle between GPU profiler, CPU profiler and hidden."
 msgstr "GPU、CPU、非表示のプロファイラー表示を切り替えます。"
 
 msgid "DLSS preset"
@@ -885,10 +885,10 @@ msgstr "FSR 4 のバリアント"
 msgid "Damage floaters"
 msgstr "ダメージ表示"
 
-msgid "Darken the picture towards its corners, as a camera lens does, in every camera."
+msgid "Darkens the corners of the screen like a camera lens in all cameras."
 msgstr "すべてのカメラで、カメラレンズのように画像の四隅を暗くします。"
 
-msgid "Darkening in creases and under objects: screen-space (SSAO) or ground-truth (GTAO, more accurate)."
+msgid "Darkens crevices and contact areas using screen-space SSAO or more accurate ground-truth GTAO."
 msgstr "くぼみや物の下の暗がり：スクリーンスペース（SSAO）またはグラウンドトゥルース（GTAO、より正確）。"
 
 msgid "Data folder"
@@ -909,7 +909,7 @@ msgstr "既定の設定に戻しました。"
 msgid "Delete billboard cache"
 msgstr "ビルボードキャッシュを削除"
 
-msgid "Delete cached billboards; they are rebuilt when needed."
+msgid "Deletes cached billboard images. They will be rebuilt automatically when needed."
 msgstr "キャッシュされたビルボードを削除します。必要なときに再作成されます。"
 
 msgid "Delete preset?"
@@ -927,7 +927,7 @@ msgstr "被写界深度の絞り"
 msgid "Depth of field aperture (f-number)"
 msgstr "被写界深度の絞り（F 値）"
 
-msgid "Depth on the ground and smoother rocks and hills, from tessellation and parallax."
+msgid "Adds ground depth and smoother rocks and hills using tessellation and parallax."
 msgstr "テッセレーションと視差による地面の奥行きと、より滑らかな岩や丘。"
 
 msgid "Detail"
@@ -948,16 +948,16 @@ msgstr "解体中"
 msgid "Display"
 msgstr "ディスプレイ"
 
-msgid "Distance over which submerged scenery stays visible."
+msgid "How far submerged scenery stays visible underwater."
 msgstr "水没した景色が見える距離。"
 
-msgid "Distance where foliage changes to billboard images."
+msgid "Distance at which foliage switches to billboard images."
 msgstr "植生がビルボード画像に切り替わる距離。"
 
 msgid "Distances"
 msgstr "距離"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgid "Sets draw distances, shadows, detail and Meitou effects together for your graphics card. Potato matches --low-end."
 msgstr "距離、影、詳細、Meitou のエフェクトをまとめて、グラフィックカードのクラスごとに設定します。「ポンコツ」は --low-end と同じです。"
 
 msgid "Distant towns"
@@ -981,7 +981,7 @@ msgstr "扉"
 msgid "Door break sound"
 msgstr "扉の破壊音"
 
-msgid "Doors and gates make their breaking sound when they are bashed or broken open. The game never picks which breaking sound to play, so it plays none."
+msgid "Plays the proper breaking sound when doors and gates are bashed open. Vanilla never selects a sound and stays silent."
 msgstr "扉や門は叩かれたりこじ開けられたりすると破壊音を出します。ゲームはどの破壊音を鳴らすか選ばないため、何も鳴らしません。"
 
 msgid "Download and install {1}"
@@ -1005,34 +1005,34 @@ msgstr "{1} をダウンロード中..."
 msgid "Drag to change the load order; Ctrl+click or Shift+click selects several mods to move together"
 msgstr "ドラッグでロード順を変更。Ctrl+クリックまたは Shift+クリックで複数の MOD を選択してまとめて移動"
 
-msgid "Draw a faint streak behind a crossbow bolt in flight."
+msgid "Draws a faint streak behind crossbow bolts in flight."
 msgstr "飛んでいるクロスボウのボルトの後ろにかすかな軌跡を描きます。"
 
-msgid "Draw blood on every terrain cell within decal range, not only the 8 nearest."
+msgid "Draws blood on every terrain cell within decal range instead of only the 8 nearest."
 msgstr "最寄りの 8 つだけでなく、デカール範囲内のすべての地形セルに血を描きます。"
 
 msgid "Draw distances"
 msgstr "描画距離"
 
-msgid "Draw distant foliage using baked billboard images."
+msgid "Draws distant foliage as baked billboard images to save performance."
 msgstr "遠くの植生を事前生成したビルボード画像で描きます。"
 
-msgid "Draw individual stars instead of a starfield texture."
+msgid "Draws individual stars instead of a flat starfield texture."
 msgstr "星空テクスチャの代わりに個々の星を描きます。"
 
-msgid "Draw inventory item icons supersampled, without jagged edges."
+msgid "Draws inventory item icons with supersampling to remove jagged edges."
 msgstr "インベントリのアイテムアイコンをスーパーサンプリングで描き、ギザギザをなくします。"
 
-msgid "Draw the game's yellow-green ceiling lamps, spotlights and searchlights amber, as bright as they were."
+msgid "Gives vanilla's yellow-green ceiling lamps, spotlights and searchlights a warmer amber tone at the same brightness."
 msgstr "ゲームの黄緑色の天井灯、スポットライト、サーチライトを同じ明るさのまま琥珀色で描きます。"
 
-msgid "Draw the interface at the screen's size over a stretched picture (virtual Retina pixels, or a smaller render resolution), so it stays sharp. Off: it is drawn at the render size with the picture."
+msgid "Draws the UI at full screen resolution over a lower-resolution scene so text stays sharp. When off, the UI scales with the scene."
 msgstr "引き伸ばした画像の上に画面サイズでインターフェースを描き、くっきり保ちます（仮想 Retina ピクセルまたは小さい描画解像度）。オフ：画像と一緒に描画サイズで描きます。"
 
 msgid "Dropped items kept"
 msgstr "落としたアイテムの保持数"
 
-msgid "Drops of water stand on wet skin, leather and metal, in the rain and after a swim."
+msgid "Shows water droplets on wet skin, leather and metal during rain and after swimming."
 msgstr "雨の中や泳いだ後、濡れた肌、革、金属に水滴が付きます。"
 
 msgid "ENTER"
@@ -1044,10 +1044,10 @@ msgstr "終了"
 msgid "Each has a port for Meitou on the Steam workshop, kept up by its maintainer and endorsed by Meitou:"
 msgstr "それぞれ Steam ワークショップに Meitou 用の移植版があり、メンテナーが管理し Meitou が推奨しています："
 
-msgid "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost."
+msgid "Traces 64 rays per light probe instead of 32. Reduces noise in bounced lighting at roughly double the probe cost."
 msgstr "各ライトプローブが 32 本ではなく 64 本のレイをトレースします：反射光のノイズが減り、プローブのコストは約 2 倍。"
 
-msgid "Edit characters in a bar at night instead of on the platform."
+msgid "Places the character editor inside a bar at night instead of on the standard platform."
 msgstr "プラットフォームではなく夜のバーでキャラクターを編集します。"
 
 msgid "Empties file paths in {1} records of {2}: it likely belongs above them"
@@ -1062,16 +1062,16 @@ msgstr "拡張ハードウェアマウス"
 msgid "Enter a valid number, or press Esc to cancel."
 msgstr "有効な数値を入力するか、Esc でキャンセルしてください。"
 
-msgid "Every bug on this page as the game ships it, or every fix."
+msgid "Switch every bug fix on this page between vanilla behavior and fixed."
 msgstr "このページのバグをすべて出荷時のゲームのままにするか、すべて修正します。"
 
-msgid "Every change on this page as the game plays, or every Meitou change."
+msgid "Switch every gameplay change on this page between vanilla Kenshi and Meitou."
 msgstr "このページの変更をすべてゲームのままにするか、すべて Meitou の変更にします。"
 
 msgid "Every graphics setting back to the game's defaults, also those only in the game's Tab panel."
 msgstr "すべてのグラフィック設定をゲームの既定値に戻します。ゲームの Tab パネルにしかない設定も含みます。"
 
-msgid "Every tutorial can show again, the ones already seen included."
+msgid "Resets all tutorials so previously seen hints can appear again."
 msgstr "既に見たものも含め、すべてのチュートリアルを再び表示できます。"
 
 msgid "Example"
@@ -1110,10 +1110,10 @@ msgstr "FSR 3"
 msgid "FSR 4"
 msgstr "FSR 4"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
-msgstr "FSR 3：どの GPU でも可、FidelityFX ライブラリが必要。DLSS：Windows で RTX 40 以降、Streamline のフレーム生成 DLL が必要。 FSR 4: RX 9000 以降。オプションの機械学習フレーム生成ライブラリが必要。"
+msgid "FSR 3: any GPU, DLSS: Windows with an RTX 40xx or later. FSR 4: RX 9000 or later, slightly experimental."
+msgstr "FSR 3: 全GPU対応、DLSS: WindowsのRTX 40xx以降。FSR 4: RX 9000以降、やや実験的。"
 
-msgid "Fade cloud shadows in fog, so foggy places stay lit."
+msgid "Fades out cloud shadows inside heavy fog so foggy areas stay readable."
 msgstr "霧の中では雲の影を弱め、霧の場所が明るいままになるようにします。"
 
 msgid "Fade surface bumps where the sun only grazes, so the ground does not break into bright and black patches."
@@ -1131,7 +1131,7 @@ msgstr "オリジナル（オフ）"
 msgid "Faithful cascades"
 msgstr "オリジナルのカスケード"
 
-msgid "Faithful shows the game's logos at startup (Faithful UI); a key or a click skips each one. Meitou shows the menu as soon as the game has loaded."
+msgid "Faithful plays the startup logo screens in Faithful UI (press any key or click to skip). Meitou jumps straight to the main menu once loaded."
 msgstr "オリジナルは起動時にゲームのロゴを表示します（オリジナル UI）。キーかクリックでそれぞれスキップできます。Meitou はゲームの読み込みが終わるとすぐにメニューを表示します。"
 
 msgid "Mod loading screens"
@@ -1146,10 +1146,10 @@ msgstr "この MOD のロード画面の画像を Meitou のロード画面に�
 msgid "Faithful shows only the game's loading screen pictures. Meitou also shows the pictures that enabled mods add (Meitou UI)."
 msgstr "オリジナルはゲームのロード画面の画像だけを表示します。Meitou は有効な MOD が追加した画像も表示します（Meitou UI）。"
 
-msgid "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and shows Loading... until they are. Meitou: the game runs on while they load."
+msgid "Faithful pauses the game with a Loading popup when jumping to unloaded areas, like vanilla Kenshi. Meitou keeps the game running while terrain loads."
 msgstr "オリジナル（ゲームと同じ）：まだ読み込まれていない場所にカメラが来ると（遠くの部隊へのジャンプなど）、ゲームは一時停止し、読み込みが終わるまで「読み込み中...」を表示します。Meitou：読み込み中もゲームは進みます。"
 
-msgid "Faithful, as in the game: your pack animals pick up an item you point them at, into the bag they wear (or wear a bag they pick up). Meitou: only people pick items up, and an animal only a limb to carry in its mouth."
+msgid "Faithful lets pack animals pick up items straight into their bag like vanilla. Meitou restricts item pickup to people, letting animals only carry severed limbs in their mouths."
 msgstr "オリジナル（ゲームと同じ）：荷役動物は指示したアイテムを背負ったバッグに拾います（または拾ったバッグを背負います）。Meitou：アイテムを拾うのは人だけで、動物は口にくわえる手足だけです。"
 
 msgid "Faithful: every graphics feature as the game ships it."
@@ -1170,7 +1170,7 @@ msgstr "遠くの水の透明度"
 msgid "Far water clarity (Meitou)"
 msgstr "遠くの水の透明度（Meitou）"
 
-msgid "Farms, mines, wells and generators away from your squads keep working. In the game they stop while their area is unloaded, and only farms catch up when you come back."
+msgid "Farms, mines, wells and generators keep running while their area is unloaded. In vanilla they pause and only farms catch up later."
 msgstr "部隊から離れた農場、鉱山、井戸、発電機は動き続けます。ゲームではエリアがアンロードされている間は止まり、戻ったときに追いつくのは農場だけです。"
 
 msgid "Fast speed"
@@ -1188,7 +1188,7 @@ msgstr "フィードバック"
 msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
-msgid "Share your region, combat, day and squad or player count on Discord."
+msgid "Shows your current region, combat status, day and squad or player count on Discord."
 msgstr "地域、戦闘状況、日数、部隊の人数またはプレイヤー数をDiscordに表示します。"
 
 msgid "Character creation"
@@ -1221,7 +1221,7 @@ msgstr "プレイヤー{1}人 - {2}"
 msgid "Admin help button"
 msgstr "「管理者に相談」ボタン"
 
-msgid "Show the Admin help button in multiplayer."
+msgid "Shows the Admin help button in multiplayer."
 msgstr "マルチプレイで「管理者に相談」ボタンを表示します。"
 
 msgid "Feedback button"
@@ -1251,7 +1251,7 @@ msgstr "フィルターの強さ"
 msgid "Find"
 msgstr "検索"
 
-msgid "Finer shading of hair, cloth, skin, eyes and metal on characters. Each part has its own switch."
+msgid "Improved shading for hair, cloth, skin, eyes and metal on characters. Each part can be toggled below."
 msgstr "キャラクターの髪、布、肌、目、金属をより細かく陰影付けします。各部分に個別のスイッチがあります。"
 
 msgid "Fixes"
@@ -1260,7 +1260,7 @@ msgstr "修正"
 msgid "Fly speed"
 msgstr "飛行速度"
 
-msgid "Foam clings to rocks, posts and legs; wading characters leave ripples and wakes."
+msgid "Foam forms around rocks, posts and legs, and wading characters leave ripples and wakes."
 msgstr "泡が岩、杭、脚にまとわりつき、水の中を歩くキャラクターは波紋と航跡を残します。"
 
 msgid "Focus"
@@ -1311,13 +1311,13 @@ msgstr "追従カメラの横位置"
 msgid "Font size"
 msgstr "フォントサイズ"
 
-msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgid "Blends sand and soil smoothly onto the base of buildings, rocks and tree trunks instead of a hard seam."
 msgstr "建物や岩、幹の根元に砂や土が積もり、地面との境目がくっきりした線になりません。"
 
-msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
+msgid "Leaves footprints and drag marks in sand, mud and snow that gradually fade with wind and rain."
 msgstr "砂、泥、雪の上の足跡と引きずり跡。風雨で消えていきます。"
 
-msgid "For a window: on renders in its real pixels. Off renders in virtual Retina pixels, one per point (a quarter of the pixels on a 2x display) and stretches to the window. No effect on a display without Retina. Full screen has Render resolution."
+msgid "In windowed mode, renders at full physical pixels when on, or virtual Retina pixels (one per point) stretched to fit when off. No effect on non-Retina displays."
 msgstr "ウィンドウの場合：オンで実ピクセルで描画します。オフで仮想 Retina ピクセル（1 ポイントに 1 つ、2x ディスプレイではピクセルの 4 分の 1）で描画してウィンドウに引き伸ばします。Retina でないディスプレイでは効果なし。フルスクリーンには「描画解像度」があります。"
 
 msgid "Forward"
@@ -1329,7 +1329,7 @@ msgstr "フレーム生成"
 msgid "Frame limit"
 msgstr "フレーム制限"
 
-msgid "Frames per second while vertical sync is off."
+msgid "Maximum frames per second when VSync is off."
 msgstr "垂直同期がオフのときの毎秒フレーム数。"
 
 msgid "French"
@@ -1392,7 +1392,7 @@ msgstr "ビッグヘッドモード"
 msgid "big heads"
 msgstr "大きな頭"
 
-msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgid "Classic arcade big-head mode that enlarges every character's head, hair, beard and headgear. Visual only, off by default."
 msgstr "クラシックなアーケード風ビッグヘッドモード：すべてのキャラクター（人間・カスタム種族・動物）の頭部（顎・髪・髭・兜・頭部装備を含む）を首関節を中心に拡大します（描画のみ、デフォルトは無効）"
 
 msgid "Bobblehead wobble"
@@ -1401,7 +1401,7 @@ msgstr "ボブルヘッド揺れ"
 msgid "spring wobble"
 msgstr "バネ揺れ"
 
-msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgid "Adds springy bobblehead wobble to Big head mode that reacts to movement, turns and combat. Visual only, off by default."
 msgstr "ビッグヘッドモード用のバネ減衰揺れオプション：移動・旋回・戦闘に応じて頭部が揺れ、ゲーム時間で進行し一時停止で正確に止まります（描画のみ、デフォルトは無効）"
 
 msgid "German"
@@ -1419,10 +1419,10 @@ msgstr "GitHub の応答：{1} {2}"
 msgid "GitHub not reachable ({1})"
 msgstr "GitHub に接続できません（{1}）"
 
-msgid "Give orders and open menus (the game's right button)."
+msgid "Give orders and open context menus (default right mouse button)."
 msgstr "命令を出しメニューを開きます（ゲームの右ボタン）。"
 
-msgid "Give the ground texture depth."
+msgid "Adds surface depth to ground textures."
 msgstr "地面のテクスチャに奥行きを与えます。"
 
 msgid "Giving first aid"
@@ -1437,7 +1437,7 @@ msgstr "グローバルイルミネーション"
 msgid "Global population multiplier"
 msgstr "全体の人口倍率"
 
-msgid "Glossy and wet surfaces mirror their surroundings instead of one sky picture."
+msgid "Glossy and wet surfaces reflect their surroundings instead of a single sky texture."
 msgstr "光沢のある濡れた表面は、空の画像ではなく周囲を映します。"
 
 msgid "Grading"
@@ -1455,7 +1455,7 @@ msgstr "グラフィック設定を保存しました。ゲームは起動時に
 msgid "Grass"
 msgstr "草"
 
-msgid "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland."
+msgid "Grass casts ray-traced shadows on the ground. This is the main performance cost of ray-traced shadows in grassy areas."
 msgstr "草が地面にレイトレースの影を落とします：草原でのトレース影のコストの大部分です。"
 
 msgid "Grass density multiplier"
@@ -1500,7 +1500,7 @@ msgstr "反転したマップを修正"
 msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
 msgstr "ゲームは、赤をテクスチャのu方向の傾きとして作られた一部の地面の法線マップ（砂のものなど）を左右反転して照らすため、砂の波紋が柔らかい染みのように見えます。Meitouは、傾きがゲームの座標系で面を成すかどうかでそのマップを見分け、赤チャンネルを反転します"
 
-msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgid "Fixes lighting on mirrored ground normal maps so sand ripples keep their proper shape."
 msgstr "反転している地面の法線マップを正しい向きで照らし、砂の波紋が本来の形を保つようにします。"
 
 msgid "Ground parallax"
@@ -1524,7 +1524,7 @@ msgstr "地面の跡"
 msgid "Ground-truth occlusion"
 msgstr "グラウンドトゥルースオクルージョン"
 
-msgid "Guards searching for smuggled or stolen goods and bandits after food or loot also look inside bags carried in the inventory, and guards confiscating stolen goods inside the worn backpack. The game misses those bags, so goods hidden in them are never found."
+msgid "Guards checking for contraband or stolen goods and bandits looting food also search backpacks stored inside inventories, plus worn backpacks when confiscating stolen items."
 msgstr "密輸品や盗品を捜す衛兵や、食料や略奪品を狙う盗賊は、インベントリで運ばれているバッグの中も調べ、盗品を没収する衛兵は背負ったバックパックの中も調べます。ゲームではこれらのバッグを見逃すため、中に隠した品は決して見つかりません。"
 
 msgid "Guards spare their own"
@@ -1596,7 +1596,7 @@ msgstr "ヘルプ"
 msgid "Hide hats"
 msgstr "帽子を隠す"
 
-msgid "Hide or show the whole interface."
+msgid "Hide or show the entire UI."
 msgstr "インターフェース全体を隠す、または表示します。"
 
 msgid "Hide other factions' hats"
@@ -1614,31 +1614,31 @@ msgstr "高：テクスチャ、地形、オブジェクトを最も多く常駐
 msgid "Higher resolution gives sharper shadow detail."
 msgstr "解像度が高いほど影の細部が鮮明になります。"
 
-msgid "Higher values make the camera ascend and descend faster."
-msgstr "値が高いほどカメラの上昇と下降が速くなります。"
+msgid "Controls how fast the camera flies during in-game save loads."
+msgstr "ゲーム内でセーブを読み込む際のカメラ飛行速度を調整します。"
 
-msgid "Higher values retain detailed foliage farther away."
+msgid "Higher values keep detailed foliage meshes visible farther away."
 msgstr "値が高いほど詳細な植生をより遠くまで保ちます。"
 
-msgid "Higher values retain detailed object meshes farther away."
+msgid "Higher values keep detailed object meshes visible farther away."
 msgstr "値が高いほど詳細なオブジェクトメッシュをより遠くまで保ちます。"
 
 msgid "Higher values smooth shadow edges with more samples."
 msgstr "値が高いほど多くのサンプルで影の縁を滑らかにします。"
 
-msgid "Hold and move the mouse to turn the camera."
+msgid "Hold and move the mouse to rotate the camera."
 msgstr "押したままマウスを動かしてカメラを回します。"
 
-msgid "Hold to highlight building signs and outline the characters about."
+msgid "Hold to highlight building signs, ground items and nearby characters."
 msgstr "押している間、建物の看板を強調し、周りのキャラクターに輪郭を付けます。"
 
-msgid "Holding Shift with the camera move keys pans the camera faster (the game has no such boost)."
+msgid "Holding Shift while moving the camera pans faster."
 msgstr "カメラ移動キーと一緒に Shift を押すとカメラが速く移動します（ゲームにはこの加速はありません）。"
 
 msgid "Holes and needles in the ground"
 msgstr "地面の穴と針"
 
-msgid "Hostile squads that meet far from your squads fight it out by strength; the loser is wiped out. In the game nothing happens far away."
+msgid "Hostile squads that meet far from your characters resolve fights based on strength, wiping out the loser. In vanilla nothing happens offscreen."
 msgstr "部隊から遠く離れて出会った敵対部隊は戦力で決着をつけ、負けた方は全滅します。ゲームでは遠くでは何も起きません。"
 
 msgid "Hot and dry"
@@ -1647,7 +1647,7 @@ msgstr "暑く乾燥"
 msgid "Highlight range"
 msgstr "ハイライト範囲"
 
-msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgid "How far from the camera holding Highlight outlines characters. Larger ranges outline more characters and can hurt framerate in crowded towns."
 msgstr "ハイライトキーを押している間、カメラの注視点からどこまでのキャラクターに輪郭を付けるか。ズームアウトしても役立つようにします。範囲を広げると一度に輪郭を付けるキャラクターが増え、特に混雑した町ではフレームレートが下がることがあります。"
 
 msgid "Hover outline"
@@ -1656,67 +1656,67 @@ msgstr "ホバー時の輪郭"
 msgid "How edges are smoothed."
 msgstr "縁の滑らかにし方。"
 
-msgid "How far above the game's point the camera looks: 0 is the game's height, about 17 a person's head."
+msgid "How far above vanilla's focus point the follow camera looks. 0 is vanilla height, around 17 is head height."
 msgstr "ゲームの注視点からどれだけ上をカメラが見るか：0 はゲームの高さ、約 17 で人の頭の高さ。"
 
-msgid "How far away characters are drawn (the game's NPC View Range)."
+msgid "How far away characters are drawn (vanilla NPC View Range)."
 msgstr "キャラクターを描画する距離（ゲームの NPC 視認距離）。"
 
-msgid "How far away sounds are heard: 1x is the original, 4x hears fights, footsteps and machines four times as far. Higher values mix more sounds at once."
+msgid "How far away sounds can be heard. 1x is vanilla, 4x hears fights, footsteps and machines four times farther away and mixes more sounds."
 msgstr "音が聞こえる距離：1x はオリジナル、4x では戦闘、足音、機械の音が 4 倍遠くまで聞こえます。値が高いほど同時に多くの音を混ぜます。"
 
 msgid "How far shadows are drawn; zero disables them."
 msgstr "影を描画する距離。ゼロで影を無効にします。"
 
-msgid "How fast the arrow keys and the screen edge pan the camera (the game: 500; faster the higher the camera)."
+msgid "How fast the arrow keys and screen edges pan the camera (default is 500, faster at higher altitudes)."
 msgstr "矢印キーと画面端でカメラが移動する速さ（ゲーム：500。カメラが高いほど速い）。"
 
-msgid "How fast the rotate and tilt keys and the mouse turn the camera (the game: 6)."
+msgid "How fast the mouse and rotation keys turn the camera (default is 6)."
 msgstr "回転・傾斜キーとマウスでカメラが回る速さ（ゲーム：6）。"
 
-msgid "How fast the wheel and the zoom keys move the camera in and out (the game: 125)."
+msgid "How fast the mouse wheel and zoom keys move the camera in and out (default is 125)."
 msgstr "ホイールとズームキーでカメラが寄り引きする速さ（ゲーム：125）。"
 
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level."
 msgstr "あなたのキャラクターと勢力の他の者が学ぶ速さ：スキルと能力値の上昇はすべてこの倍率になります（ゲーム：1x）。0 で停止。数字をクリックすると正確な値を入力できます。訓練用人形は引き続きその上限で止まります。"
 
-msgid "How finely the ground's shape and its textures are drawn with distance."
+msgid "Controls how finely terrain shape and ground textures are drawn at a distance."
 msgstr "距離に応じて地面の形とテクスチャをどれだけ細かく描くか。"
 
-msgid "How finely the terrain follows the ground."
+msgid "How closely the terrain mesh follows the heightmap."
 msgstr "地形がどれだけ細かく地面に沿うか。"
 
-msgid "How high the clouds' base sits above the ground."
+msgid "How high the cloud layer sits above the ground."
 msgstr "雲の底が地面からどれだけ高いか。"
 
-msgid "How long a faction waits between attacks on your towns by squads passing by (the game: Normal). Never stops them."
+msgid "How long factions wait between opportunistic attacks by passing squads (default is Normal). Never disables them."
 msgstr "通りがかりの部隊があなたの町を襲う間隔として勢力が待つ時間（ゲーム：普通）。襲撃を止めることはありません。"
 
-msgid "How many bolts and harpoons stay stuck in the ground and buildings, per kind of bolt; past it the one that flew longest disappears (the game: 60)."
+msgid "Maximum stuck bolts and harpoons kept in the ground and buildings per ammo type before the oldest vanishes (vanilla is 60)."
 msgstr "地面や建物に刺さったまま残るボルトと銛の数（ボルトの種類ごと）。超えると最も長く残っていたものが消えます（ゲーム：60）。"
 
-msgid "How many enemies may swing at one character at once (the game: 1, plus its race's extra slots); the others wait at reach or circle."
+msgid "How many enemies can attack one character at the same time (vanilla is 1, plus race bonuses). Extra attackers wait or circle."
 msgstr "1 人のキャラクターに同時に攻撃できる敵の数（ゲーム：1、種族の追加枠を加える）。他の敵は間合いで待つか周りを回ります。"
 
-msgid "How many fighters a raid on your towns gathers (the game: 1)."
+msgid "Scales how many fighters show up in raids on your towns (default is 1)."
 msgstr "あなたの町への襲撃に集まる戦闘員の数（ゲーム：1）。"
 
-msgid "How many items dropped during play (severed limbs, luckyren Mode's gear) stay on the ground; past it the oldest disappears. Items that were on the ground in the save always stay."
+msgid "Maximum items dropped during play (like severed limbs or luckyren Mode gear) kept on the ground before the oldest disappears. Items saved on the ground always stay."
 msgstr "プレイ中に落ちたアイテム（切断された手足、luckyren モードの装備）が地面に残る数。超えると最も古いものが消えます。セーブ時に地面にあったアイテムは常に残ります。"
 
 msgid "How many maps the shadows are split over, nearest to farthest: more keeps near and far shadows sharper, fewer is cheaper."
 msgstr "影を近くから遠くまで何枚のマップに分けるか：多いほど近くと遠くの影が鮮明に、少ないほど軽くなります。"
 
-msgid "How many squads roam and live in the wild (the game: 1). Affects performance."
+msgid "Scales how many squads roam and live in the world (default is 1). Affects performance."
 msgstr "荒野を放浪し暮らす部隊の数（ゲーム：1）。パフォーマンスに影響します。"
 
-msgid "How many surrounding zones can display distant towns."
+msgid "How many surrounding zones can show distant towns."
 msgstr "周囲の何ゾーンまで遠くの町を表示できるか。"
 
-msgid "How much of each pixel's light glows into its surroundings."
+msgid "How strongly bright areas glow into their surroundings."
 msgstr "各ピクセルの光がどれだけ周囲ににじむか。"
 
-msgid "How often factions start raids on your towns (the game: 1)."
+msgid "Scales how often factions launch raids on your towns (default is 1)."
 msgstr "勢力があなたの町への襲撃を始める頻度（ゲーム：1）。"
 
 msgid "How to get Kenshi on macOS"
@@ -1854,8 +1854,8 @@ msgstr "インターフェースの拡大率"
 msgid "Interior lamps"
 msgstr "室内のランプ"
 
-msgid "Internal rendering resolution relative to the window."
-msgstr "ウィンドウに対する内部描画解像度。"
+msgid "Internal rendering resolution relative to the window. Doesn't affect the UI!"
+msgstr "ウィンドウに対する内部レンダリング解像度。UIには影響しません！"
 
 msgid "Italian"
 msgstr "イタリア語"
@@ -1869,7 +1869,7 @@ msgstr "アイテムの回転"
 msgid "Japanese"
 msgstr "日本語"
 
-msgid "Keep large wrecks, towers and landmarks visible farther away."
+msgid "Keeps large wrecks, towers and landmarks visible from farther away."
 msgstr "大きな残骸、塔、ランドマークをより遠くまで表示します。"
 
 msgid "Keep textures at all squads"
@@ -1878,19 +1878,19 @@ msgstr "すべての部隊でテクスチャを保持"
 msgid "Keep textures at characters"
 msgstr "キャラクターの周りでテクスチャを保持"
 
-msgid "Keep textures sharp when viewed at an angle."
+msgid "Keeps textures sharp when viewed at shallow angles."
 msgstr "斜めから見てもテクスチャをくっきり保ちます。"
 
-msgid "Keep the lamps of building interiors lit by day too. Stealth counts their light."
+msgid "Keeps indoor building lamps lit during the day too. Stealth light detection counts them."
 msgstr "建物内のランプを昼間も灯したままにします。隠密はその光を計算に入れます。"
 
 msgid "Keep them"
 msgstr "そのままにする"
 
-msgid "Keeps a larger area loaded round each of your characters, so switching between distant ones skips most of the loading (the game: off; uses more memory)."
+msgid "Keeps a wider area loaded around each of your characters so switching between distant squad members loads much faster. Uses more memory."
 msgstr "各キャラクターの周りのより広いエリアを読み込んだままにし、遠く離れたキャラクター間の切り替えで読み込みをほぼ省きます（ゲーム：オフ。メモリを多く使います）。"
 
-msgid "Keeps the meshes and textures around every squad member loaded, not only around the camera, so a flight or jump to them lands on finished detail. Costs video memory."
+msgid "Keeps meshes and textures loaded around every active squad member, not just the camera, so jumping to them looks sharp right away. Uses more VRAM."
 msgstr "カメラの周りだけでなく、各部隊メンバーの周りのメッシュとテクスチャも読み込んだままにし、そこへ飛んだりジャンプしたりしたとき詳細が揃った状態になります。ビデオメモリを使います。"
 
 msgid "Kenshi folder"
@@ -1932,7 +1932,7 @@ msgstr "ランドマーク距離（Meitou）"
 msgid "Skylink from afar"
 msgstr "遠くからのスカイリンク"
 
-msgid "Show the Ashland Skylink, the cable into the sky above the Ashlands, from across the map. Off: only nearby, as in the original."
+msgid "Makes the Ashland Skylink cable visible from across the map instead of only nearby."
 msgstr "アッシュランドの空へ伸びるケーブル、スカイリンクをマップのどこからでも表示します。オフ：原作と同じく近くでのみ表示します。"
 
 msgid "Language"
@@ -1986,28 +1986,28 @@ msgstr "ランチャーの更新に失敗しました：{1}"
 msgid "Launcher {1} is available."
 msgstr "ランチャー {1} が利用可能です。"
 
-msgid "Lay a fine film grain over the picture, in every camera."
+msgid "Adds subtle film grain over the image in all cameras."
 msgstr "すべてのカメラで、画像に細かなフィルムグレインを重ねます。"
 
-msgid "Layers and steps of the ground relief; lower is cheaper."
+msgid "Number of layers and steps used for ground relief. Lower is faster."
 msgstr "地面の起伏のレイヤー数とステップ数。低いほど軽くなります。"
 
-msgid "Leave fading tracks on the ground after walking through fresh blood."
+msgid "Characters leave fading bloody footprints after walking through fresh blood."
 msgstr "新しい血の上を歩いた後、地面に消えていく跡を残します。"
 
-msgid "Leaves the hats and helmets of your characters out of the picture, so their faces and hair show; they stay worn and protect as before. Portraits only: in the interface's portraits. On: in the world too. Off: hats are drawn everywhere, as in the game."
+msgid "Hides hats and helmets on your characters while keeping their stats and protection. Choose Portraits only, On (everywhere), or Off (vanilla)."
 msgstr "キャラクターの帽子とヘルメットを画面から省き、顔と髪を見せます。装備したままで防御力も変わりません。肖像のみ：インターフェースの肖像で。オン：ワールドでも。オフ：ゲームと同じくどこでも帽子を描きます。"
 
-msgid "Let bright light glow softly into its surroundings, as in the eye."
+msgid "Lets bright light sources glow softly into the surrounding image."
 msgstr "目のように、明るい光を周囲に柔らかくにじませます。"
 
-msgid "Let clouds cast shadows across land and water."
+msgid "Lets clouds cast moving shadows across land and water."
 msgstr "雲が陸と水に影を落とすようにします。"
 
-msgid "Let shadows shape the light scattered through haze."
+msgid "Lets shadows carve volumetric light beams through atmospheric haze."
 msgstr "もやの中で散乱する光を影が形作るようにします。"
 
-msgid "Let sunlight soften and warm under bare skin instead of ending at a hard edge."
+msgid "Softens and warms sunlight across bare skin instead of ending at a hard shadow edge."
 msgstr "日光を硬い縁で終わらせず、素肌の下で柔らかく暖かくします。"
 
 msgid "Level:"
@@ -2016,7 +2016,7 @@ msgstr "レベル："
 msgid "Light"
 msgstr "ライト"
 
-msgid "Light portraits and the character editor with a fixed warm sun and its shadows."
+msgid "Lights character portraits and the character editor with a fixed warm sun and shadows."
 msgstr "肖像とキャラクターエディターを、固定の暖かい太陽とその影で照らします。"
 
 msgid "Light shafts"
@@ -2040,7 +2040,7 @@ msgstr "光芒の品質"
 msgid "Light shafts strength"
 msgstr "光芒の強さ"
 
-msgid "Light the night scene from the planet and moon."
+msgid "Lights the night scene with soft light from the planet and moon."
 msgstr "惑星と月で夜の景色を照らします。"
 
 msgid "Lighting"
@@ -2097,10 +2097,10 @@ msgstr "電力不足"
 msgid "{1} quality applied: Meitou's {2} off until you keep them on."
 msgstr "{1} の品質を適用しました：オンに保つまで Meitou 版の {2} はオフです。"
 
-msgid "Lower is cheaper and softer."
+msgid "Quality of light shafts. Lower is faster and softer."
 msgstr "低いほど軽く柔らかくなります。"
 
-msgid "Lower the camera in free camera mode."
+msgid "Move the camera down in free camera mode."
 msgstr "フリーカメラモードでカメラを下げます。"
 
 msgid "MAIN MENU"
@@ -2127,7 +2127,7 @@ msgstr "メインメニューのスタイル"
 msgid "Main menu scene"
 msgstr "メインメニューのシーン"
 
-msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. Does not affect what Continue loads."
 msgstr "オクラン・プライド、またはシングルプレイやマルチプレイヤーで最後にプレイした地域を表示します。「続ける」で読み込まれるセーブは変わりません。"
 
 msgid "Where you left off"
@@ -2139,8 +2139,8 @@ msgstr "メインメニューの遷移速度"
 msgid "Maintained by"
 msgstr "メンテナー"
 
-msgid "Match the display refresh rate to prevent tearing."
-msgstr "画面のリフレッシュレートに合わせてティアリングを防ぎます。"
+msgid "Match the display refresh rate to prevent screen tearing. Recommend turning off for smoother framerate on weaker systems."
+msgstr "ディスプレイのリフレッシュレートに合わせて画面のティアリングを防ぎます。低スペック環境ではオフにした方が滑らかになりやすくおすすめです。"
 
 msgid "Maximise"
 msgstr "最大化"
@@ -2148,16 +2148,16 @@ msgstr "最大化"
 msgid "Maximum"
 msgstr "最大"
 
-msgid "Maximum distance at which objects remain visible."
+msgid "Maximum distance at which world objects stay visible."
 msgstr "オブジェクトが表示される最大距離。"
 
-msgid "Maximum visibility range for medium-sized foliage."
+msgid "Maximum draw distance for medium-sized foliage."
 msgstr "中くらいの植生の最大表示範囲。"
 
-msgid "Maximum visibility range for small foliage."
+msgid "Maximum draw distance for small foliage."
 msgstr "小さな植生の最大表示範囲。"
 
-msgid "Maximum visibility range for the largest foliage."
+msgid "Maximum draw distance for large trees and foliage."
 msgstr "最も大きな植生の最大表示範囲。"
 
 msgid "Measure that shading from each pixel's horizon. Needs Ambient occlusion."
@@ -2274,7 +2274,7 @@ msgstr "MetalFX 空間"
 msgid "MetalFX temporal"
 msgstr "MetalFX 時間"
 
-msgid "MetalFX temporal is the default at every tier; spatial rows are explicit alternatives. The preset sets the render scale, and the render scale slider fine-tunes it (Custom)."
+msgid "MetalFX temporal is the default at every tier, while spatial options are alternatives. The preset sets the render scale, and the slider lets you fine-tune it."
 msgstr "MetalFX 時間がどの段階でも既定で、空間の行は明示的な代替です。プリセットが描画スケールを決め、描画スケールのスライダーで微調整します（カスタム）。"
 
 msgid "Mine"
@@ -2286,7 +2286,7 @@ msgstr "自分 · Meitou {1}"
 msgid "Minimise"
 msgstr "最小化"
 
-msgid "Minutes of unpaused play between autosaves (the game: 10)."
+msgid "Minutes of unpaused play between autosaves (default is 10)."
 msgstr "オートセーブ間の一時停止していないプレイ時間（分）（ゲーム：10）。"
 
 msgid "Mod Warning"
@@ -2334,19 +2334,19 @@ msgstr "カメラを右へ動かします。"
 msgid "Move the installed versions from {1} to {2}? Kept, they stay where they are and the new folder lists only its own."
 msgstr "インストール済みのバージョンを {1} から {2} に移動しますか？そのままにすると元の場所に残り、新しいフォルダーには自分のものだけが表示されます。"
 
-msgid "Move the light probes out of walls."
+msgid "Pushes indirect light probes out of walls to prevent dark leaks."
 msgstr "ライトプローブを壁の外へ移動します。"
 
-msgid "Move the view closer."
+msgid "Zoom the camera closer."
 msgstr "視点を近づけます。"
 
-msgid "Move the view farther away."
+msgid "Zoom the camera farther away."
 msgstr "視点を遠ざけます。"
 
 msgid "Move them"
 msgstr "移動する"
 
-msgid "Moves the point the camera looks at sideways: above 0 the character stands left of the middle (a view over the right shoulder), below 0 right of it. It shows less the farther the camera is."
+msgid "Shifts the follow camera sideways. Positive values put the character to the left (over the right shoulder), negative to the right. Less noticeable when zoomed out."
 msgstr "カメラが見る点を横にずらします：0 より大きいとキャラクターは中央の左に立ち（右肩越しの視点）、0 より小さいと右に立ちます。カメラが遠いほど効果は小さくなります。"
 
 msgid "Moving installed versions…"
@@ -2496,7 +2496,7 @@ msgstr "ここには保釈できる人はいません。"
 msgid "Not enough money: the bail is c.{1}."
 msgstr "お金が足りません：保釈金は c.{1} です。"
 
-msgid "Numbers that float over a character when a blow lands, with the damage armour stopped in brackets. Simple shows the total, Full one number per damage type and the part hit."
+msgid "Floating numbers over characters when a hit lands, with damage blocked by armour in brackets. Simple shows the total, Full shows each damage type and body part."
 msgstr "攻撃が当たるとキャラクターの上に浮かぶ数字。鎧が防いだダメージを括弧内に表示します。シンプルは合計、フルはダメージの種類ごとの数字と命中部位を表示します。"
 
 msgid "OPTIONS"
@@ -2532,7 +2532,7 @@ msgstr "オフライン：保存済みの投稿"
 msgid "On"
 msgstr "オン"
 
-msgid "On: render below the screen's size and upscale (MetalFX or TAA), with a render scale to choose. Off: render at the screen's size, or in full screen at a fraction of it with a resolution to choose."
+msgid "Renders below screen size and upscales with MetalFX or TAA using a render scale. When off, renders at screen size or a chosen full-screen fraction."
 msgstr "オン：画面より小さいサイズで描画して拡大します（MetalFX または TAA）。描画スケールを選べます。オフ：画面サイズで描画するか、フルスクリーンではその一部の解像度で描画します（解像度を選べます）。"
 
 msgid "Only for:"
@@ -2559,7 +2559,7 @@ msgstr "ページを開く"
 msgid "Open or close the build menu."
 msgstr "建築メニューを開閉します。"
 
-msgid "Open or close the debug menu: teleport, spawn, items, money, heal and damage."
+msgid "Open or close the debug menu for teleporting, spawning, items, money, healing and damage."
 msgstr "デバッグメニューを開閉します：テレポート、出現、アイテム、お金、回復、ダメージ。"
 
 msgid "Open or close the selected character's inventory."
@@ -2568,16 +2568,16 @@ msgstr "選択したキャラクターのインベントリを開閉します。
 msgid "Open or close the selected character's stats window."
 msgstr "選択したキャラクターのステータスウィンドウを開閉します。"
 
-msgid "Open or close this settings dialog."
+msgid "Open or close the settings menu."
 msgstr "この設定ダイアログを開閉します。"
 
-msgid "Open the Tutorials window, or close it."
+msgid "Open or close the Tutorials window."
 msgstr "チュートリアルウィンドウを開閉します。"
 
-msgid "Open the crafting page, or close it."
+msgid "Open or close the crafting screen."
 msgstr "クラフトページを開閉します。"
 
-msgid "Open the faction page, or close it."
+msgid "Open or close the faction screen."
 msgstr "勢力ページを開閉します。"
 
 msgid "Open the installed version's folder"
@@ -2589,19 +2589,19 @@ msgstr "ランチャーのリリースページを開く"
 msgid "Open the public wishlist of RE_Kenshi mods for Meitou, where you can ask for this one"
 msgstr "Meitou 向け RE_Kenshi MOD の公開ウィッシュリストを開き、この MOD をリクエストできます"
 
-msgid "Open the research page, or close it."
+msgid "Open or close the research screen."
 msgstr "研究ページを開閉します。"
 
-msgid "Open the world map, or close it."
+msgid "Open or close the world map."
 msgstr "ワールドマップを開閉します。"
 
 msgid "Open {1} pages"
 msgstr "{1} 件のページを開く"
 
-msgid "Orbit the camera to the left round its target."
+msgid "Orbit the camera left around its target."
 msgstr "カメラを対象の周りで左に旋回させます。"
 
-msgid "Orbit the camera to the right round its target."
+msgid "Orbit the camera right around its target."
 msgstr "カメラを対象の周りで右に旋回させます。"
 
 msgid "Others"
@@ -2613,10 +2613,10 @@ msgstr "他者の経験値"
 msgid "Outdoors"
 msgstr "屋外"
 
-msgid "Outline and tint the character under the cursor, in the colour of what a right click would do."
+msgid "Outlines and tints the character under your cursor using the colour of the right-click action."
 msgstr "カーソル下のキャラクターに、右クリックで行う操作の色で輪郭と色付けをします。"
 
-msgid "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, like a character under the cursor, except while its interior is shown."
+msgid "Outlines and tints the selected building and the building under your cursor in the right-click action colour, except when viewing its interior."
 msgstr "選択中の建物と、カーソル下の建物に右クリックで行う操作の色で輪郭と色付けをします。カーソル下のキャラクターと同様ですが、内部表示中は除きます。"
 
 msgid "Overlaymaps"
@@ -2640,7 +2640,7 @@ msgstr "貼り付け"
 msgid "Pause after loading"
 msgstr "ロード後に一時停止"
 
-msgid "Pause or resume the simulation."
+msgid "Pause or resume the game."
 msgstr "シミュレーションを一時停止または再開します。"
 
 msgid "Pause while loading"
@@ -2658,10 +2658,10 @@ msgstr "パフォーマンス"
 msgid "Photo mode"
 msgstr "フォトモード"
 
-msgid "Photo mode: the simulation pauses, the interface hides, and a free camera with a lens, roll, exposure, time of day and composition guides takes pictures."
+msgid "Enter or leave Photo mode, pausing the game and hiding the UI with free camera, lens, exposure, time of day and composition controls."
 msgstr "フォトモード：シミュレーションが一時停止し、インターフェースが隠れ、レンズ、ロール、露出、時刻、構図ガイド付きのフリーカメラで写真を撮ります。"
 
-msgid "Picked-up and looted items go into the character's backpack first, then its slots and inventory (the game: only while the bag window is open)."
+msgid "Puts picked-up and looted items straight into the character's backpack before using inventory slots. In vanilla this only happens while the bag window is open."
 msgstr "拾ったアイテムや略奪品はまずキャラクターのバックパックに入り、その後スロットとインベントリに入ります（ゲーム：バッグウィンドウが開いているときのみ）。"
 
 msgid "Picking up"
@@ -2685,7 +2685,7 @@ msgstr "惑星光の強さ"
 msgid "Planetshine strength (x physical)"
 msgstr "惑星光の強さ（物理値の x 倍）"
 
-msgid "Plate, tanks and machinery read as metal; rust and paint stay matte."
+msgid "Makes metal plates, tanks and machinery look metallic while keeping rust and paint matte."
 msgstr "鉄板、タンク、機械は金属に見え、錆や塗装はつや消しのままです。"
 
 msgid "Play latest"
@@ -2706,7 +2706,7 @@ msgstr "{1} をプレイ"
 msgid "Playback"
 msgstr "再生"
 
-msgid "Points added to every interface font's default height (the game: 3)."
+msgid "Points added to every UI font's default size (default is 3)."
 msgstr "インターフェースの各フォントの既定の高さに加えるポイント数（ゲーム：3）。"
 
 msgid "Polished armour"
@@ -2778,7 +2778,7 @@ msgstr "有効な各 MOD が必要な MOD の後にロードされる順序を�
 msgid "Proposed moves:"
 msgstr "提案された移動："
 
-msgid "Prospect the ground with the selected character nearest the camera."
+msgid "Prospect the ground using the selected character nearest the camera."
 msgstr "カメラに最も近い選択中のキャラクターで地面を探鉱します。"
 
 msgid "Proving Grounds"
@@ -2811,7 +2811,7 @@ msgstr "RE_Kenshi プラグイン：その DLL は Meitou では無視されま�
 msgid "RE_Kenshi sound banks: loaded before the game's"
 msgstr "RE_Kenshi のサウンドバンク：ゲームのものより先に読み込み"
 
-msgid "Raid and campaign data that builds on a base campaign counts the base's squads and follow-up campaigns once. The game counts them twice, so inherited squads come up more often and follow-up raids are about twice as likely."
+msgid "Counts inherited squads and follow-up campaigns once instead of double-counting them like vanilla, which made inherited squads and follow-up raids roughly twice as likely."
 msgstr "基本キャンペーンを土台にした襲撃・キャンペーンのデータは、基本の部隊と後続キャンペーンを 1 回だけ数えます。ゲームは 2 回数えるため、継承された部隊がより頻繁に現れ、後続の襲撃が約 2 倍起こりやすくなります。"
 
 msgid "Raids as written"
@@ -2823,13 +2823,13 @@ msgstr "雨粒と水たまり"
 msgid "Rain in open buildings"
 msgstr "開いた建物の中の雨"
 
-msgid "Rain shows on the world: water runs down walls, drops stand on metal and stone, puddles gather on the ground. Off: as the original."
+msgid "Rain visibly wets the world, with water running down walls, drops on metal and stone, and puddles on the ground."
 msgstr "雨が世界に現れます：水が壁を伝い、金属や石に水滴が付き、地面に水たまりができます。オフ：オリジナルと同じ。"
 
-msgid "Raise the camera in free camera mode."
+msgid "Move the camera up in free camera mode."
 msgstr "フリーカメラモードでカメラを上げます。"
 
-msgid "Raise the nearby ground into real bumps and ridges that cast shadows."
+msgid "Raises nearby ground into real 3D bumps and ridges that cast shadows."
 msgstr "近くの地面を、影を落とす実際の凹凸や尾根に盛り上げます。"
 
 msgid "Ray traced"
@@ -2838,10 +2838,10 @@ msgstr "レイトレーシング"
 msgid "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera."
 msgstr "レイトレースのプローブ、またはカメラ付近にトレースしたレイの細かなキャッシュを持つ、壁の外へ移したプローブ。"
 
-msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
+msgid "Ray-traced sun shadows that stay sharp at contact and soften with distance. Needs ray tracing."
 msgstr "レイトレースの太陽の影：接触部ではくっきり、距離とともに柔らかく。レイトレーシングが必要です。"
 
-msgid "Rays gather the bounced light on each character instead of the probes'."
+msgid "Gathers bounced lighting on characters with direct rays instead of using the probes."
 msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。"
 
 msgid "Reach"
@@ -2850,7 +2850,7 @@ msgstr "範囲"
 msgid "Ready to harvest"
 msgstr "収穫可能"
 
-msgid "Reduce visible colour bands in smooth gradients."
+msgid "Reduces visible colour banding in smooth gradients."
 msgstr "滑らかなグラデーションに見える色の帯を減らします。"
 
 msgid "Reflection range"
@@ -2877,7 +2877,7 @@ msgstr "リリースページ"
 msgid "Render UI in screen resolution"
 msgstr "インターフェースを画面解像度で描画"
 
-msgid "Render clouds with volume and depth."
+msgid "Renders volumetric clouds with real depth."
 msgstr "雲を体積と奥行きのあるものとして描画します。"
 
 msgid "Render resolution"
@@ -2895,7 +2895,7 @@ msgstr "天候を適応的に下げた解像度で描画します。"
 msgid "Renderer"
 msgstr "レンダラー"
 
-msgid "Rendering resolution as a share of the window's pixels, under the upscaler the preset chose (MetalFX at 0.40 at least). Only with Use Metal upscaling on."
+msgid "Internal resolution as a percentage of the window's pixels for the active upscaler (at least 0.40 for MetalFX). Only applies when Metal upscaling is on."
 msgstr "ウィンドウのピクセルに対する描画解像度の割合。プリセットが選んだアップスケーラーの下で使われます（MetalFX は最低 0.40）。「Metal アップスケーリングを使う」がオンのときのみ。"
 
 msgid "Rendering resolution for rain, dust and other weather particles."
@@ -2937,31 +2937,31 @@ msgstr "メインメニューに戻るか、ゲームを終了しますか？"
 msgid "Return to the main menu or quit the game? Unsaved progress will be lost."
 msgstr "メインメニューに戻るか、ゲームを終了しますか？未保存の進行状況は失われます。"
 
-msgid "Reverses the camera's tilt, for the mouse and the keys (the game: on)."
+msgid "Reverses vertical camera tilt for both mouse and keys (on by default)."
 msgstr "マウスとキーでのカメラの傾きを反転します（ゲーム：オン）。"
 
-msgid "Reverses the camera's turn, for the mouse and the keys (the game: off)."
+msgid "Reverses horizontal camera rotation for both mouse and keys (off by default)."
 msgstr "マウスとキーでのカメラの回転を反転します（ゲーム：オフ）。"
 
-msgid "Roaming squads keep their characters when they leave the area around your squads, and travel on as themselves. In the game they are removed and new ones are made later."
+msgid "Roaming squads keep their exact characters when leaving your area and continue travelling. In vanilla Kenshi they despawn and new ones are generated later."
 msgstr "放浪する部隊は、あなたの部隊の周辺エリアを離れてもキャラクターを保ち、そのまま旅を続けます。ゲームでは削除され、後で新しいものが作られます。"
 
 msgid "Rock smoothing (tessellation)"
 msgstr "岩の平滑化（テッセレーション）"
 
-msgid "Round off the flat facets of rocks and cliffs up close."
+msgid "Rounds off flat polygonal edges on rocks and cliffs up close."
 msgstr "近くで見る岩や崖の平らな面を丸めます。"
 
-msgid "Run the simulation at double speed."
+msgid "Set simulation speed to fast (2x by default)."
 msgstr "シミュレーションを 2 倍速で進めます。"
 
-msgid "Run the simulation at five times normal speed."
+msgid "Set simulation speed to fastest (5x by default)."
 msgstr "シミュレーションを通常の 5 倍速で進めます。"
 
-msgid "Run the simulation at normal speed."
+msgid "Set simulation speed to normal (1x)."
 msgstr "シミュレーションを通常速度で進めます。"
 
-msgid "Runs the next world tick while the frame draws: higher frame rates in big fights and crowds, up to 33 ms more input delay."
+msgid "Runs the next world tick while the frame draws. Higher frame rates in big fights and crowds, up to 33 ms more input delay."
 msgstr "フレームを描く間に次のワールドティックを実行します：大規模な戦闘や群衆でフレームレートが上がり、入力遅延が最大 33 ms 増えます。"
 
 msgid "Russian"
@@ -2982,16 +2982,16 @@ msgstr "セーフ — 5120 MB"
 msgid "Safe: a fixed 5120 MB; the guard shortens ranges and evicts caches sooner."
 msgstr "セーフ：固定 5120 MB。保護機能が範囲を短くし、キャッシュを早めに解放します。"
 
-msgid "Sake and rum bottles look like glass: they bend and tint what is behind them, catch reflections and show the drink inside."
+msgid "Renders sake and rum bottles like real glass, refracting what's behind them, catching reflections and showing the drink inside."
 msgstr "酒やラム酒の瓶がガラスのように見えます：後ろのものを屈折させて色づけ、反射を捉え、中の酒を見せます。"
 
-msgid "Samples of the shading in creases: lower is cheaper and noisier."
+msgid "Sample count for crease shading. Lower values are faster but noisier."
 msgstr "くぼみの陰影のサンプル数：低いほど軽く、ノイズが増えます。"
 
-msgid "Samples per pixel of the water's reflection: smoother edges, more video memory."
+msgid "Samples per pixel for water reflections. Higher gives smoother edges but uses more VRAM."
 msgstr "水の反射のピクセルあたりのサンプル数：縁が滑らかに、ビデオメモリが増えます。"
 
-msgid "Save an image of the current view."
+msgid "Save a screenshot of the current view."
 msgstr "現在の視点の画像を保存します。"
 
 msgid "Save as"
@@ -3018,37 +3018,37 @@ msgstr "今すぐゲームを保存してセーブを添付"
 msgid "Save the game to the quicksave slot."
 msgstr "クイックセーブスロットにゲームを保存します。"
 
-msgid "Saves the game on its own every few minutes of unpaused play, into three slots in turn (autosave0 to autosave2)."
+msgid "Automatically saves every few minutes of unpaused play, rotating through autosave0 to autosave2."
 msgstr "一時停止していないプレイ中、数分ごとに自動でゲームを保存し、3 つのスロットを順に使います（autosave0〜autosave2）。"
 
-msgid "Scale air scattering around sunrise and sunset."
+msgid "Scales air scattering around sunrise and sunset."
 msgstr "日の出と日の入りの頃の大気散乱を調整します。"
 
-msgid "Scale how far away reflected objects are drawn."
+msgid "Scales how far away reflected objects are drawn."
 msgstr "反射するオブジェクトを描く距離を調整します。"
 
-msgid "Scale how far trees and other foliage remain visible."
+msgid "Scales how far away trees and other foliage stay visible."
 msgstr "木などの植生が見える距離を調整します。"
 
-msgid "Scale night lighting from the planet and moon."
+msgid "Strength of night lighting from the planet and moon."
 msgstr "惑星と月による夜の照明を調整します。"
 
-msgid "Scale the amount of atmospheric haze."
+msgid "Scales the overall amount of atmospheric haze."
 msgstr "大気のもやの量を調整します。"
 
-msgid "Scale the distance at which grass disappears."
+msgid "Scales how far away grass fades out."
 msgstr "草が消える距離を調整します。"
 
-msgid "Scale the distortion caused by hot air."
+msgid "Scales the visual distortion caused by hot air."
 msgstr "熱気による歪みを調整します。"
 
-msgid "Scale the number of grass instances drawn."
+msgid "Scales how much grass is drawn."
 msgstr "描画する草の数を調整します。"
 
-msgid "Scale the number of weather particles emitted."
+msgid "Scales how many weather particles are spawned."
 msgstr "放出する天候パーティクルの数を調整します。"
 
-msgid "Scale the sky's light in shade, at night and indoors."
+msgid "Scales sky light in shade, at night and indoors."
 msgstr "日陰、夜、室内での空の光を調整します。"
 
 msgid "Screen resolution"
@@ -3063,13 +3063,13 @@ msgstr "検索結果"
 msgid "Search settings"
 msgstr "設定を検索"
 
-msgid "Seen into a building with its roof hidden, no rain or ash falls over the open room. The game leaves out only what falls inside it, so with the camera pulled back the rain in front still streaks across the room."
+msgid "Prevents rain and ash from streaking across the open room when viewing a building with its roof hidden."
 msgstr "屋根を隠した建物の中を見ると、開いた部屋の上には雨や灰が降りません。ゲームは中に落ちるものだけを省くため、カメラを引くと手前の雨がまだ部屋を横切ります。"
 
-msgid "Seen into a building your characters are in, parts of other buildings that run through it are left out, such as the Hub's town wall in the Shinobi Thieves tower. The game's world places them there and draws them inside the room."
+msgid "Hides overlapping exterior structures (like the Hub's town wall cutting through the Shinobi Thieves tower) when viewing inside a building."
 msgstr "キャラクターがいる建物の中を見ると、そこを貫く他の建物の部分が省かれます。例えば Shinobi Thieves の塔の中の Hub の町の壁です。ゲームの世界はそれらをそこに置き、部屋の中に描いてしまいます。"
 
-msgid "Segments of the water mesh: fewer is cheaper, far waves lose shape."
+msgid "Subdivisions of the water mesh. Fewer segments are faster, but distant waves lose shape."
 msgstr "水のメッシュの分割数：少ないほど軽く、遠くの波は形を失います。"
 
 msgid "Select"
@@ -3084,22 +3084,22 @@ msgstr "リリースを選ぶとそのノートが表示されます。"
 msgid "Select all"
 msgstr "すべて選択"
 
-msgid "Select characters and press the interface (the game's left button). Binding it elsewhere moves the other buttons along."
+msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
 msgstr "キャラクターを選択し、インターフェースを操作します（ゲームの左ボタン）。別に割り当てると他のボタンもずれます。"
 
 msgid "Select none"
 msgstr "選択なし"
 
-msgid "Select the next member of the character's squad."
+msgid "Select the next member of the current squad."
 msgstr "キャラクターの部隊の次のメンバーを選択します。"
 
-msgid "Select the previous member of the character's squad."
+msgid "Select the previous member of the current squad."
 msgstr "キャラクターの部隊の前のメンバーを選択します。"
 
-msgid "Select the whole squad (Shift adds it to the selection)."
+msgid "Select the whole active squad. Hold Shift to add them to your current selection."
 msgstr "部隊全体を選択します（Shift で選択に追加）。"
 
-msgid "Select this member of the squad bar (Shift adds them to the selection; press twice to centre on them)."
+msgid "Select this member of the squad bar. Hold Shift to add to selection, or press twice to centre on them."
 msgstr "部隊バーのこのメンバーを選択します（Shift で選択に追加、2 回押すとそのメンバーにカメラを合わせます）。"
 
 msgid "Selected"
@@ -3117,7 +3117,7 @@ msgstr "フィードバックを送信"
 msgid "Sending"
 msgstr "送信中"
 
-msgid "Set foliage visibility by mesh size rather than layer."
+msgid "Sets foliage draw distance by mesh size instead of by layer."
 msgstr "植生の表示をレイヤーではなくメッシュのサイズで決めます。"
 
 msgid "Set the Kenshi folder first (Settings)."
@@ -3129,7 +3129,7 @@ msgstr "MOD を一覧表示するには、設定で Kenshi フォルダーを指
 msgid "Set up Meitou"
 msgstr "Meitou をセットアップ"
 
-msgid "Sets the upscaler and the render scale. MetalFX temporal by default; spatial is an alternative."
+msgid "Sets the upscaler and render scale. MetalFX temporal is used by default, with spatial as an alternative."
 msgstr "アップスケーラーと描画スケールを設定します。既定は MetalFX 時間、空間は代替です。"
 
 msgid "Settings"
@@ -3174,10 +3174,10 @@ msgstr "共有"
 msgid "Sharp zone"
 msgstr "シャープゾーン"
 
-msgid "Sharpen the image after resolution reconstruction."
+msgid "Sharpens the image after upscaling."
 msgstr "解像度再構成の後に画像をシャープにします。"
 
-msgid "Shift dark scenes toward the blue of night vision."
+msgid "Shifts dark night scenes slightly toward cool blue tones."
 msgstr "暗い場面を夜間視力の青へ寄せます。"
 
 msgid "Shift pan boost"
@@ -3192,25 +3192,25 @@ msgstr "小さなものが表面に触れるところの短くくっきりした
 msgid "Shoulder"
 msgstr "肩"
 
-msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgid "Enables map pin filters and Shift-click pin placement in singleplayer. Always on in multiplayer."
 msgstr "シングルプレイでマップピンフィルターの表示と Shift+クリックによるピン配置を有効にします。マルチプレイヤーでは常に利用できます。"
 
 msgid "Show mod information"
 msgstr "MOD情報を表示"
 
-msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgid "Shows which mods an item or building comes from at the bottom of tooltips and descriptions."
 msgstr "アイテムや建物の由来となるMODを、アイテムのツールチップと建物の説明の末尾に表示します。"
 
 msgid "Item comparison"
 msgstr "アイテム比較"
 
-msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgid "Shows your currently equipped item on the right when hovering an unequipped item. Holding Shift also shows it when off."
 msgstr "装備していないアイテムにカーソルを合わせると、対応する装備中のアイテムを右に表示します。オフのときも Shift を押している間は表示します。"
 
 msgid "Comparison deltas"
 msgstr "比較の差分"
 
-msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgid "Shows the +/- stat difference on each matching row when comparing items."
 msgstr "カーソルを合わせたアイテムの説明に、共通する数値行の符号付きの差を表示します。"
 
 msgid "Show names"
@@ -3219,7 +3219,7 @@ msgstr "名前を表示"
 msgid "Player tag range"
 msgstr "プレイヤータグ範囲"
 
-msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgid "How far from your characters other players' overhead names appear in multiplayer. Set to Off to hide them."
 msgstr "マルチプレイで自分のキャラクターから水平方向にどれだけの距離まで他プレイヤーの頭上ネームタグを表示するか。オフで非表示にします。"
 
 msgid "Show only the mods whose name or author holds this text"
@@ -3228,10 +3228,10 @@ msgstr "名前か作者にこの文字列を含む MOD だけを表示"
 msgid "Show or hide frame statistics."
 msgstr "フレーム統計を表示または非表示にします。"
 
-msgid "Show the next squad in the squad bar."
+msgid "Switch to the next squad on the squad bar."
 msgstr "部隊バーで次の部隊を表示します。"
 
-msgid "Shows the tutorial hints as you play (the game: on)."
+msgid "Shows tutorial hints as you play (on by default)."
 msgstr "プレイ中にチュートリアルのヒントを表示します（ゲーム：オン）。"
 
 msgid "Sideways"
@@ -3240,22 +3240,22 @@ msgstr "左右"
 msgid "Simulation"
 msgstr "シミュレーション"
 
-msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
+msgid "Scales the size of newly spawned squads, including townspeople, roamers and raids (default is 1). Affects performance."
 msgstr "今後作られる部隊の規模：町の住人、放浪部隊、襲撃（ゲーム：1）。パフォーマンスに影響します。"
 
-msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgid "Detail level of the wave simulation. 128 is faster and coarser, 256 is finer."
 msgstr "波のシミュレーションの細かさ：128は軽く粗く、256は細かくなります。"
 
 msgid "Skin"
 msgstr "肌"
 
-msgid "Skin scatters light on this race (the default)."
+msgid "Uses warm skin light scattering on this race (on by default)."
 msgstr "この種族では肌が光を散乱します（既定）。"
 
 msgid "Skin sheen and glow"
 msgstr "肌の光沢と輝き"
 
-msgid "Skin's oily sheen, a soft bright edge, and light through ears and fingers."
+msgid "Adds subtle skin sheen, soft rim lighting and light passing through ears and fingers."
 msgstr "肌の油っぽい光沢、柔らかく明るい縁、耳や指を透ける光。"
 
 msgid "Skip v{1}"
@@ -3270,7 +3270,7 @@ msgstr "空"
 msgid "Sky & weather"
 msgstr "空と天候"
 
-msgid "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. In the game they enslave them too. Arrests that end in slavery are not affected."
+msgid "Slavers and cage guards won't enslave members of their own faction placed in their cages. Normal arrests that lead to slavery still work."
 msgstr "奴隷商人などの檻の番人は、檻の中の自勢力の者を奴隷にせず放っておきます。ゲームではそれらも奴隷にします。奴隷化で終わる逮捕には影響しません。"
 
 msgid "Small foliage"
@@ -3279,10 +3279,10 @@ msgstr "小さな植生"
 msgid "Small foliage range"
 msgstr "小さな植生の範囲"
 
-msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
+msgid "Fixes small terrain holes and sharp spikes like the pit near the Dead Workshop and needles in the Crater. Turn off to use the original heightmap untouched."
 msgstr "地面の小さな穴を埋め、平地の上に突き出た細い針状の地面を低くします。Dead Workshop 近くの穴や Crater の針などです。オフにすると地面はゲームのマップファイルのままです。"
 
-msgid "Smooths edges and upscales the render. Active: {1}"
+msgid "Smooths jagged edges and upscales the image. Active: {1}"
 msgstr "縁を滑らかにし、描画を拡大します。有効：{1}"
 
 msgid "Sneak attack"
@@ -3297,7 +3297,7 @@ msgstr "柔らかいカスケード"
 msgid "Soft grazing sun"
 msgstr "柔らかな斜光"
 
-msgid "Soften dust and fog where they meet the ground, and light them by the sun and its shadows."
+msgid "Softens dust and fog where they meet the ground, lit by the sun and its shadows."
 msgstr "地面と接するところで砂ぼこりや霧を柔らかくし、太陽とその影で照らします。"
 
 msgid "Sound range"
@@ -3312,7 +3312,7 @@ msgstr "スペイン語"
 msgid "Speed units"
 msgstr "速度の単位"
 
-msgid "Splash blood on walls, buildings and rocks as well as the ground; pools stay on floors."
+msgid "Splashes blood onto walls, buildings and rocks as well as the ground. Pools still stay on floors."
 msgstr "地面だけでなく壁、建物、岩にも血を飛び散らせます。血だまりは床に残ります。"
 
 msgid "Splash screens"
@@ -3366,13 +3366,13 @@ msgstr "Steam はゲームを Kenshi と認識します：オーバーレイ、�
 msgid "Steam workshop"
 msgstr "Steam ワークショップ"
 
-msgid "Step down to the previous simulation speed."
+msgid "Decrease simulation speed by one step."
 msgstr "前のシミュレーション速度に下げます。"
 
-msgid "Step the selection's movement speed: walk, jog, run, group."
+msgid "Cycle movement speed between walk, jog, run and group."
 msgstr "選択中の移動速度を切り替えます：歩く、小走り、走る、集団。"
 
-msgid "Step up to the next simulation speed."
+msgid "Increase simulation speed by one step."
 msgstr "次のシミュレーション速度に上げます。"
 
 msgid "Stop syncing"
@@ -3381,7 +3381,7 @@ msgstr "同期を停止"
 msgid "Stop the selected characters."
 msgstr "選択中のキャラクターを止めます。"
 
-msgid "Store the game's models more compactly: about half the video memory, the same look."
+msgid "Stores game models more compactly, cutting mesh VRAM roughly in half with the same look."
 msgstr "ゲームのモデルをより小さく保存します：ビデオメモリは約半分、見た目は同じ。"
 
 msgid "Subscribe"
@@ -3417,13 +3417,13 @@ msgstr "修正ページの沼ガメの攻撃"
 msgid "Swamp turtle attacks on the Fixes page is on"
 msgstr "修正ページの沼ガメの攻撃がオン"
 
-msgid "Swap the left and right mouse buttons (the game: off; the game view follows, as in the original)."
+msgid "Swaps left and right mouse buttons everywhere, matching vanilla Kenshi."
 msgstr "マウスの左右のボタンを入れ替えます（ゲーム：オフ。ゲーム画面の操作もオリジナルと同様に追従します）。"
 
-msgid "Swaps a few strong words in the dialogue for milder ones (the game's censorship option)."
+msgid "Replaces strong language in dialogue with milder words."
 msgstr "会話中のいくつかの強い言葉を穏やかな言葉に置き換えます（ゲームの検閲オプション）。"
 
-msgid "Switch between orbit and free camera movement."
+msgid "Switch between normal orbit camera and free camera."
 msgstr "カメラの移動をオービットとフリーで切り替えます。"
 
 msgid "Sync stopped with {1} of {2} workshop mods installed; Steam keeps downloading in the background."
@@ -3489,7 +3489,7 @@ msgstr "テクスチャ品質"
 msgid "Texture quality 0-4 (game)"
 msgstr "テクスチャ品質 0-4（ゲーム）"
 
-msgid "Texture resolution; terrain changes need a restart."
+msgid "Texture resolution. Terrain changes need a restart."
 msgstr "テクスチャ解像度。地形の変更は再起動が必要です。"
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
@@ -3498,25 +3498,25 @@ msgstr "フィードバックありがとうございます！GitHub の Issue #
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "そのキーは予約されています。別のキーを選ぶか、Esc でキャンセルしてください。"
 
-msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
+msgid "The DLSS model. L and M ghost less than K and cost more."
 msgstr "DLSS のモデル。デフォルトは描画スケールに応じて選びます。L と M は K より残像が少ない代わりに負荷が高くなります。"
 
-msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves: no anti-aliasing and a low render scale are faster there."
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves, no anti-aliasing and a low render scale are faster there."
 msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。 内蔵グラフィックスでは FSR の負荷が節約分を上回ることがあり、アンチエイリアスをオフにして描画スケールを下げるほうが速くなります。"
 
-msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose. Forcing a network only works with the fsr4up-vk library on Linux."
 msgstr "使う FSR 4.1.2 ネットワーク。自動では、選択をライブラリに任せます。ネットワークを強制指定できるのは、Linux の fsr4up-vk ライブラリのみです。"
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "プレイ中に右上に表示されるフィードバックボタン。オフでも、タイトル画面と Esc メニューには表示されます。"
 
-msgid "The Rotate item control (the middle mouse button by default, Controls page) turns the inventory item on the mouse a quarter, or the item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items cannot be turned. From ErasmianFolly's GetRotatedIdiot."
+msgid "Lets the Rotate item key (middle mouse by default) rotate held or hovered inventory items 90 degrees to fit your grid. Equipped items cannot be rotated. From ErasmianFolly's GetRotatedIdiot."
 msgstr "アイテム回転の操作（デフォルトはマウス中ボタン、操作ページ）で、マウスで持っているインベントリのアイテム、またはキャラクターのグリッドでポインター下にあるアイテムを 90 度回転させ、長いアイテムを横向きに収めます。装備中のアイテムは回転しません。ゲームではアイテムを回転できません。ErasmianFolly の GetRotatedIdiot より。"
 
 msgid "The Workshop sync could not be started."
 msgstr "ワークショップ の同期を開始できませんでした。"
 
-msgid "The ash filling a half-buried Ash Dome ruin stays drawn while your characters are in it, and they are ordered onto it. The game hides the ground inside the ruin, showing buried floors nobody can reach under characters that seem to walk on air."
+msgid "Keeps the ash floor inside half-buried Ash Dome ruins visible and clickable while your characters are inside, instead of hiding it and making them look like they walk on air."
 msgstr "半分埋もれた灰のドームの遺跡を満たす灰は、キャラクターが中にいる間も描画され、キャラクターはその上に移動します。ゲームは遺跡内の地面を隠すため、誰も届かない埋もれた床が見え、キャラクターが宙を歩いているように見えます。"
 
 msgid "The bounty will expire in {1,num} hrs"
@@ -3525,19 +3525,19 @@ msgstr "賞金はあと {1,num} 時間で失効します"
 msgid "The cage is locked."
 msgstr "檻には鍵がかかっています。"
 
-msgid "The camera following a character looks higher than the game's point 10 units above its feet, and to one side if wanted, for a view from head height or over the shoulder. The free camera and the unlocked camera are not changed. From ErasmianFolly's Camera Tweaks."
+msgid "Raises and optionally offsets the follow camera for an eye-level or over-the-shoulder view instead of vanilla's fixed height. Does not affect free or unlocked cameras. From ErasmianFolly's Camera Tweaks."
 msgstr "キャラクターを追うカメラが、ゲームの基準点（足元から 10 ユニット上）より高い位置を、必要なら横にずらして見ます。頭の高さや肩越しの視点になります。フリーカメラとロック解除カメラは変わりません。ErasmianFolly の Camera Tweaks より。"
 
-msgid "The camera moves when the pointer is at the edge of the screen."
+msgid "Pans the camera when the mouse pointer reaches the edge of the screen."
 msgstr "ポインターが画面の端にあるとカメラが動きます。"
 
-msgid "The camera's height follows the character's head as it crouches, sits or lies down. On, the height slider is not used."
+msgid "Tracks the character's head height as they crouch, sit or lie down. Overrides the height slider when on."
 msgstr "キャラクターがしゃがむ、座る、横になるときに、カメラの高さが頭に追従します。オンの間は高さスライダーは使われません。"
 
-msgid "The camera's pan speed while Shift is held, of its normal speed."
+msgid "Camera pan speed multiplier while holding Shift."
 msgstr "Shift を押している間のカメラのパン速度（通常速度に対する割合）。"
 
-msgid "The camera's turn and tilt ease in and out (the game: always on). Off: they follow the mouse and the keys at once."
+msgid "Smooths camera rotation and tilt acceleration. Turn off for instant, snappy response."
 msgstr "カメラの回転と傾きが滑らかに加減速します（ゲーム：常にオン）。オフ：マウスとキーに即座に追従します。"
 
 msgid "The clipboard holds no preset code (MT1:...). Copy one with Share first."
@@ -3558,25 +3558,25 @@ msgstr "ゲームが実行中です。プリセットを検出する前に閉じ
 msgid "The game is running: it saves its settings when it closes, over changes made here."
 msgstr "ゲームが実行中です。ゲームは終了時に設定を保存し、ここでの変更を上書きします。"
 
-msgid "The game speed of the second speed button (two arrows) and its key (the game: 2x)."
+msgid "Game speed for the second speed button and its hotkey (vanilla is 2x)."
 msgstr "2 番目の速度ボタン（矢印 2 つ）とそのキーのゲーム速度（ゲーム：2x）。"
 
-msgid "The game speed of the third speed button (three arrows) and its key (the game: 5x). High speeds need a fast processor; when it cannot keep up the game runs slower than chosen."
+msgid "Game speed for the third speed button and its hotkey (vanilla is 5x). High speeds need a fast CPU and will cap out if your system can't keep up."
 msgstr "3 番目の速度ボタン（矢印 3 つ）とそのキーのゲーム速度（ゲーム：5x）。高速には高性能なプロセッサーが必要です。処理が追いつかない場合、ゲームは選んだ速度より遅くなります。"
 
-msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
+msgid "Choose between vanilla shadow cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (needs ray tracing)."
 msgstr "ゲームのカスケード、地平線まで届く Meitou の柔らかいカスケード、またはレイトレーシングの影（レイトレーシングが必要です）。"
 
-msgid "The green marker on the camera's pivot while you turn it (the game: on)."
+msgid "Shows the green pivot marker while rotating the camera."
 msgstr "カメラを回転させている間、その回転軸に表示される緑のマーカー（ゲーム：オン）。"
 
-msgid "The green marker where a move order sends your characters (the game: on)."
+msgid "Shows the green marker on the ground where you ordered characters to move."
 msgstr "移動命令でキャラクターが向かう先の緑のマーカー（ゲーム：オン）。"
 
-msgid "The hats of every other character are left out the same way, not only your own characters'."
+msgid "Also hides hats and helmets on characters from other factions."
 msgstr "自分のキャラクターだけでなく、他のすべてのキャラクターの帽子も同じように省きます。"
 
-msgid "The icon of what a right click would do beside the Windows cursor (none for a walk), and the hand over buttons and targets."
+msgid "Shows a small right-click action icon next to the system cursor (except for walking) and a hand cursor over buttons and targets."
 msgstr "右クリックで行う動作のアイコンを Windows カーソルの横に表示し（歩くときはなし）、ボタンや対象の上では手のカーソルにします。"
 
 msgid "The launch arguments have --benchmark-baseline: the game ignores the graphics sliders while it is set."
@@ -3588,10 +3588,10 @@ msgstr "起動引数に --low-end があります。設定されている間、�
 msgid "The launcher's and the game's settings: {1}"
 msgstr "ランチャーとゲームの設定：{1}"
 
-msgid "The lens's f-number: lower blurs more. A cinema key can set its own."
+msgid "Lens f-number. Lower values blur more. Cinema keys can override this."
 msgstr "レンズの F 値。低いほど強くぼけます。シネマキーで独自の値を設定できます。"
 
-msgid "The load window's Load button works only once a save that can be read is selected. The game keeps it live: with nothing selected a click does nothing, and an unreadable save fails to load."
+msgid "Only enables the Load button once a readable save is selected. Vanilla leaves it clickable even when nothing valid is selected."
 msgstr "ロード画面のロードボタンは、読み込めるセーブを選択したときだけ機能します。ゲームでは常に有効で、何も選択していなければクリックしても何も起きず、読めないセーブはロードに失敗します。"
 
 msgid "The mod list is still loading; try again in a moment."
@@ -3600,19 +3600,19 @@ msgstr "MOD リストはまだ読み込み中です。少ししてからもう�
 msgid "The mod order already meets every dependency."
 msgstr "MOD の順序はすでにすべての依存関係を満たしています。"
 
-msgid "The most blood marks on walls and objects and bloody footprints drawn in a frame, the ones that look largest first."
+msgid "Maximum number of blood marks on walls, objects and footprints drawn per frame, prioritizing the largest ones."
 msgstr "1 フレームに描画する壁や物体の血痕と血の足跡の最大数。大きく見えるものから優先します。"
 
-msgid "The most sounds heard at once: the loudest play, quieter ones wait silently and come back when they are loud enough. Lower it if big fights stutter; All mixes every sound."
+msgid "Maximum sounds played at once. Loudest sounds take priority while quieter ones wait. Lower this if big fights stutter, or set to All to mix everything."
 msgstr "同時に聞こえる音の最大数。大きな音が鳴り、小さな音は静かに待機して十分大きくなると戻ります。大規模な戦闘でカクつく場合は下げてください。すべてはあらゆる音をミックスします。"
 
-msgid "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay."
+msgid "Shows names above your characters. When off, only stealth and light icons stay visible."
 msgstr "自分の各キャラクターの上に表示される名前（ゲームの名前表示オプション）。オフでは隠密と明るさのアイコンだけが残ります。"
 
 msgid "The plugins of these RE_Kenshi mods do not run in Meitou."
 msgstr "これらの RE_Kenshi MOD のプラグインは Meitou では動作しません。"
 
-msgid "The same for everyone outside your faction: other factions, enemies and wild animals (the game: 1x)."
+msgid "Multiplies skill and stat XP earned by everyone outside your faction, including NPCs, enemies and wild animals (vanilla is 1x)."
 msgstr "自分の勢力以外のすべて（他の勢力、敵、野生動物）にも同じ設定（ゲーム：1x）。"
 
 msgid "The save '{1}' has no mod list."
@@ -3621,35 +3621,35 @@ msgstr "セーブ '{1}' には MOD リストがありません。"
 msgid "The save '{1}' was made with other mods ({2}); Mods > From save applies its list."
 msgstr "セーブ '{1}' は別の MOD（{2}）で作成されました。MOD > セーブから でそのリストを適用します。"
 
-msgid "The selected carriers put their bodies down."
+msgid "Order selected characters carrying someone to put them down."
 msgstr "選択した運搬者が担いでいる体を下ろします。"
 
-msgid "The selection looks for someone to rescue (Shift: add the rescue job)."
+msgid "Order selected characters to rescue nearby downed allies. Hold Shift to add the rescue job."
 msgstr "選択中のキャラクターが救助する相手を探します（Shift：救助の仕事を追加）。"
 
-msgid "The selection looks for someone to treat (Shift: add the medic job)."
+msgid "Order selected characters to heal nearby wounded. Hold Shift to add the medic job."
 msgstr "選択中のキャラクターが治療する相手を探します（Shift：医療の仕事を追加）。"
 
-msgid "The selection sits down to rest."
+msgid "Order selected characters to sit down and rest."
 msgstr "選択中のキャラクターが座って休みます。"
 
-msgid "The size of the whole interface: text, buttons and windows (100%: as the window's height makes it)."
+msgid "Overall size of the UI, including text, buttons and windows. 100% scales normally to window height."
 msgstr "インターフェース全体のサイズ：文字、ボタン、ウィンドウ（100%：ウィンドウの高さに合わせたサイズ）。"
 
-msgid "The size the scene renders at in full screen, stretched to the screen with the nearest pixel. In a window it is the window's size."
+msgid "Scene resolution in full screen, stretched to fit with nearest-neighbour scaling. In windowed mode this always matches the window size."
 msgstr "フルスクリーンでシーンを描画するサイズ。ニアレストネイバーで画面に引き伸ばします。ウィンドウ表示ではウィンドウのサイズです。"
 
-msgid "The sky's light in shade, at night and indoors."
+msgid "Controls sky light in shade, at night and indoors."
 msgstr "日陰、夜間、屋内での空の光。"
 
 msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. The lamps' shadows are inside."
 msgstr "太陽の影：オフ、ゲームのカスケード、または Meitou の影（地平線まで届く柔らかい影かレイトレーシング）。ランプの影は屋内にあります。"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgid "Units for run speed, weapon ranges, bolt speeds and wind speeds. Uses yards, ft/s and mph, or metres, m/s and km/h."
 msgstr "キャラクター情報パネルの走行速度の単位。武器の射程、ボルトの速度、風速もこれに従います：mph ではヤード、ft/s、mph、km/h ではメートル、m/s、km/h（ゲーム：mph、武器はメートル法）。"
 
-msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
+msgid "Stops the wind sound when wind dies down. Vanilla triggers a nonexistent stop event so wind never goes quiet once it starts."
 msgstr "風がやむと風の音も止まります。ゲームは存在しない停止音を要求するため、一度風が吹くと決して静かになりません。"
 
 msgid "There are no problems to copy."
@@ -3661,7 +3661,7 @@ msgstr "これらは後で設定から変更できます。Meitou を今イン�
 msgid "These dependencies contradict each other, so nothing was moved:"
 msgstr "これらの依存関係は互いに矛盾しているため、何も移動しませんでした："
 
-msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
+msgid "Keeps thin grass visible at long distances instead of fading out early."
 msgstr "細い草がフェードアウトせず遠くまで見えます。オフ：オリジナルどおり。"
 
 msgid "This Meitou version has no Metal renderer and no Vulkan loader; install a newer version or MoltenVK."
@@ -3673,10 +3673,10 @@ msgstr "このセーブファイルは使用中のため削除できません"
 msgid "Tick every mod the search shows"
 msgstr "検索に表示されたすべての MOD にチェックを入れる"
 
-msgid "Tilt the view downward: the camera rises."
+msgid "Tilt the camera view downward."
 msgstr "視点を下に傾ける：カメラが上がります。"
 
-msgid "Tilt the view upward: the camera comes down."
+msgid "Tilt the camera view upward."
 msgstr "視点を上に傾ける：カメラが下がります。"
 
 msgid "Time"
@@ -3709,7 +3709,7 @@ msgstr "遠くの町も変化する"
 msgid "Towns keep their schedule"
 msgstr "町は予定どおりに動く"
 
-msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
+msgid "Returning to a town after an hour or more puts townspeople where their daily schedule expects them - in bed at night, at shops, or on patrol. In vanilla they stay frozen where you left them."
 msgstr "1 時間以上たってから戻ると、町の人々はその日の予定どおりの場所にいます。夜はベッド、カウンター、持ち場や席に。ゲームでは立ち去ったときの場所にいます。"
 
 msgid "Traced (ray tracing)"
@@ -3721,49 +3721,49 @@ msgstr "レイトレーシングによる草の影"
 msgid "Traced sun shadows"
 msgstr "レイトレーシングによる太陽の影"
 
-msgid "How far from the camera large trees fade out round the middle of the view."
+msgid "How close to the camera large trees start fading out."
 msgstr "カメラからどのくらいの距離まで大きな木を画面中央付近でフェードアウトするかを設定します。"
 
-msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgid "Fades out large trees near the camera around the centre of the screen so they don't block your view. Off by default in photo mode."
 msgstr "カメラからフェード距離内にある木が画面中央付近でフェードアウトします（フォトモードでは既定でオフ）。オフ：オリジナルどおり。"
 
 msgid "Turn"
 msgstr "回転"
 
-msgid "Turn sneaking of the selection on or off."
+msgid "Toggle Sneak for the selected characters."
 msgstr "選択中のキャラクターの隠密をオン・オフします。"
 
-msgid "Turn the Block order of the selection on or off."
+msgid "Toggle Block mode for the selected characters."
 msgstr "選択中のキャラクターのブロック命令をオン・オフします。"
 
-msgid "Turn the Hold position order of the selection on or off."
+msgid "Toggle Hold position for the selected characters."
 msgstr "選択中のキャラクターの位置維持命令をオン・オフします。"
 
-msgid "Turn the Jobs order of the selection on or off."
+msgid "Toggle Jobs on or off for the selected characters."
 msgstr "選択中のキャラクターの仕事命令をオン・オフします。"
 
 msgid "Right click turns off every job, even those that keep running while this is off."
 msgstr "右クリックで、これがオフでも続く仕事を含め、すべての仕事を止めます。"
 
-msgid "Turn the Passive order of the selection on or off."
+msgid "Toggle Passive mode for the selected characters."
 msgstr "選択中のキャラクターのパッシブ命令をオン・オフします。"
 
-msgid "Turn the Ranged order of the selection on or off."
+msgid "Toggle Ranged mode for the selected characters."
 msgstr "選択中のキャラクターの遠距離命令をオン・オフします。"
 
-msgid "Turn the Taunt order of the selection on or off."
+msgid "Toggle Taunt for the selected characters."
 msgstr "選択中のキャラクターの挑発命令をオン・オフします。"
 
 msgid "Turning"
 msgstr "回転"
 
-msgid "Turns the inventory item on the mouse, or the one under the pointer, a quarter (needs Item rotation on the Advanced page)."
+msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "マウスで持っているインベントリのアイテム、またはポインター下のアイテムを 90 度回転させます（詳細ページのアイテムの回転が必要）。"
 
 msgid "Turret gunners turn"
 msgstr "砲塔の射手が回転する"
 
-msgid "Two highlights along the strands of hair and beards."
+msgid "Adds realistic dual specular highlights along hair and beard strands."
 msgstr "髪とひげの房に沿った 2 つのハイライト。"
 
 msgid "Type a name for the preset."
@@ -3841,22 +3841,22 @@ msgstr "アップスケーリング"
 msgid "Use Meitou's atmospheric haze tuning."
 msgstr "Meitou の大気のもや調整を使う。"
 
-msgid "Use Meitou's reduced heat distortion strength."
+msgid "Uses Meitou's subtler heat distortion effect."
 msgstr "Meitou の弱めた陽炎の強さを使う。"
 
 msgid "Use Metal upscaling"
 msgstr "Metal アップスケーリングを使う"
 
-msgid "Use extended object and landmark visibility ranges."
+msgid "Uses Meitou's extended visibility ranges for objects and landmarks."
 msgstr "物体とランドマークの拡張された表示距離を使う。"
 
-msgid "Use generated simpler meshes for distant characters."
+msgid "Uses simpler generated meshes for distant characters."
 msgstr "遠くのキャラクターに生成した簡易メッシュを使う。"
 
-msgid "Use generated simpler meshes for distant foliage."
+msgid "Uses simpler generated meshes for distant foliage."
 msgstr "遠くの植物に生成した簡易メッシュを使う。"
 
-msgid "Use hybrid tone mapping and scene colour grading."
+msgid "Uses Meitou's hybrid tone mapping and scene colour grading."
 msgstr "ハイブリッドトーンマッピングとシーンのカラーグレーディングを使う。"
 
 msgid "Use light probes for bounced and ambient lighting."
@@ -3868,10 +3868,10 @@ msgstr "柔らかい影を使い、遠くの地形も含める。"
 msgid "Use temporal smoothing and upscaling instead of FXAA."
 msgstr "FXAA の代わりに時間的スムージングとアップスケーリングを使う。"
 
-msgid "Use the Windows cursor instead of the game's drawn pointer (no hover pointers unless Enhanced hardware mouse is on)."
+msgid "Uses your system cursor instead of the game's drawn pointer. Hover icons are hidden unless Enhanced hardware mouse is on."
 msgstr "ゲームが描くポインターの代わりに Windows カーソルを使う（拡張ハードウェアマウスがオンでない限り、ホバー時のポインターはなし）。"
 
-msgid "Use the depth of field in the strategy camera too."
+msgid "Applies depth of field in the normal strategy camera too."
 msgstr "ストラテジーカメラでも被写界深度を使う。"
 
 msgid "VERSIONS"
@@ -3895,13 +3895,13 @@ msgstr "バージョン {1}。更新の確認に失敗しました：{2}"
 msgid "Versions"
 msgstr "バージョン"
 
-msgid "Video memory for billboard images. Automatic follows the card's memory."
+msgid "VRAM budget for billboard images. Automatic scales with your GPU memory."
 msgstr "ビルボード画像用のビデオメモリ。自動はグラフィックカードのメモリに合わせます。"
 
-msgid "View the next higher building floor."
+msgid "View the next floor up in buildings."
 msgstr "建物の 1 つ上の階を表示します。"
 
-msgid "View the next lower building floor."
+msgid "View the next floor down in buildings."
 msgstr "建物の 1 つ下の階を表示します。"
 
 msgid "Vignette"
@@ -3916,16 +3916,16 @@ msgstr "戦闘、建築などの効果音の音量。"
 msgid "Volume of footsteps."
 msgstr "足音の音量。"
 
-msgid "Volume of the biome music and the main theme."
+msgid "Volume of biome music and the main theme."
 msgstr "バイオームの音楽とメインテーマの音量。"
 
-msgid "Volume of the interface sounds."
+msgid "Volume of interface sounds."
 msgstr "インターフェースの音の音量。"
 
-msgid "Volume of the voices."
+msgid "Volume of character voices."
 msgstr "声の音量。"
 
-msgid "Volume of the weather and the world's ambience."
+msgid "Volume of weather and world ambience."
 msgstr "天候と世界の環境音の音量。"
 
 msgid "Wait for the download to finish first."
@@ -4009,7 +4009,7 @@ msgstr "波の大きさの倍率"
 msgid "Water wave scale x (Meitou)"
 msgstr "波の大きさ x（Meitou）"
 
-msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgid "Controls how rough the sea is. 0 is calm water, 1 follows the weather, and 10 is stormy everywhere."
 msgstr "海の荒れ具合：0で静かな水面、1で天候どおり、10でどこも嵐になります。"
 
 msgid "Weak punch reach"
@@ -4018,7 +4018,7 @@ msgstr "弱いパンチの届く距離"
 msgid "Weapon"
 msgstr "武器"
 
-msgid "Weapons, armour plates, prosthetics and robots read as metal."
+msgid "Makes weapons, armour plates, prosthetics and skeletons read as real metal."
 msgstr "武器、装甲板、義肢、ロボットが金属らしく見えます。"
 
 msgid "Weather Protections"
@@ -4033,40 +4033,40 @@ msgstr "天候パーティクル：0 オフ 1 4 分の 1 2 半分 3 自動 4 フ
 msgid "What happened"
 msgstr "何が起きたか"
 
-msgid "When a destroyed limb is cut off: Rare only by a single heavy blow, Frequent also when a wound worsens (the game: Rare)."
+msgid "Controls when destroyed limbs get severed. Rare only severs on a single heavy hit, while Frequent also severs when wounds worsen (default is Rare)."
 msgstr "破壊された手足が切断されるとき：まれ は一撃の重い攻撃のみ、頻繁 は傷が悪化したときも（ゲーム：まれ）。"
 
 msgid "Where game versions are downloaded and installed (in its versions folder)."
 msgstr "ゲームのバージョンをダウンロードしてインストールする場所（その versions フォルダー内）。"
 
-msgid "Where the haze is complete: farther shows more land."
+msgid "Distance where haze reaches full opacity. Higher values let you see more of the horizon."
 msgstr "もやが完全になる距離：遠いほど多くの土地が見えます。"
 
 msgid "Where versions are installed; changing it asks whether they move."
 msgstr "バージョンのインストール先。変更すると移動するかどうかを尋ねます。"
 
-msgid "While building: drop the wall line being laid, else the last queued building."
+msgid "Cancel the current wall line while building, or undo the last queued building."
 msgstr "建築中：引いている途中の壁のラインを取り消し、なければ最後に予約した建物を取り消します。"
 
-msgid "While building: lower the held building (Shift: slowly)."
+msgid "Lower the placed building while building. Hold Shift to move slowly."
 msgstr "建築中：持っている建物を下げる（Shift：ゆっくり）。"
 
-msgid "While building: queue the held building where it stands, as a left click does."
+msgid "Place the current building where it stands, same as left clicking."
 msgstr "建築中：持っている建物をその場所に予約します。左クリックと同じです。"
 
-msgid "While building: raise the held building (Shift: slowly)."
+msgid "Raise the placed building while building. Hold Shift to move slowly."
 msgstr "建築中：持っている建物を上げる（Shift：ゆっくり）。"
 
-msgid "While building: tilt the held building less, towards level."
+msgid "Tilt the placed building closer to level while building."
 msgstr "建築中：持っている建物の傾きを減らし、水平に近づけます。"
 
-msgid "While building: tilt the held building more to the slope of the ground."
+msgid "Tilt the placed building more toward the ground slope while building."
 msgstr "建築中：持っている建物を地面の傾斜にさらに合わせて傾けます。"
 
-msgid "While building: turn the held building left. Build keys may share keys with the others."
+msgid "Rotate the placed building left while building. Build controls can share keys with other actions."
 msgstr "建築中：持っている建物を左に回転します。建築キーは他のキーと重複してもかまいません。"
 
-msgid "While building: turn the held building right."
+msgid "Rotate the placed building right while building."
 msgstr "建築中：持っている建物を右に回転します。"
 
 msgid "White brightness"
@@ -4105,7 +4105,7 @@ msgstr "サブスクライブ中の Kenshi ワークショップ MOD はあり�
 msgid "You will die at {1}"
 msgstr "{1} で死亡します"
 
-msgid "Your display's brightest level, in nits."
+msgid "Maximum brightness of your display in nits."
 msgstr "ディスプレイの最大輝度（nit）。"
 
 msgid "[Crafted by {1}]"
@@ -4611,7 +4611,7 @@ msgstr "詳細設定のホバー時の輪郭がオン"
 msgid "Lit dust"
 msgstr "照らされる砂ぼこり"
 
-msgid "Light the dust and spray kicked up by running feet like the ground around them, instead of glowing at night."
+msgid "Lights footstep dust and spray like the ground around them instead of letting them glow at night."
 msgstr "走る足が巻き上げる砂ぼこりやしぶきを、夜に光らせず周囲の地面と同じように照らします。"
 
 msgid "Save"
@@ -4781,7 +4781,7 @@ msgstr "全身IK"
 msgid "terrain alignment"
 msgstr "地形合わせ"
 
-msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgid "Adjusts feet, legs, pelvis and torso to match terrain slopes, stairs and uneven floors."
 msgstr "足、脚、骨盤、胴体を地形の傾斜や階段、床に合わせてプロシージャルに調整します。"
 
 msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
@@ -4808,13 +4808,13 @@ msgstr "ゲームの天井灯、スポットライト、サーチライトは赤
 msgid "the game draws its sake and rum bottles solid; Meitou draws them as glass: the scene behind bent and tinted through the walls, reflections of the sun, sky and lamps brighter towards the edges, the drink inside up to its level, the neck or cork solid (docs/render-objects.md \"See-through items\")"
 msgstr "ゲームは酒やラムの瓶を不透明に描きます。Meitou はガラスとして描きます：背後のシーンが壁越しに曲がって色付き、太陽、空、ランプの反射は縁ほど明るく、中の飲み物はその量まで入り、首やコルクは不透明です (docs/render-objects.md \"See-through items\")"
 
-msgid "Sky flight to/from the main menu (Meitou main menu)."
+msgid "Smooth sky-flight camera transition to and from the Meitou main menu."
 msgstr "メインメニューへ／からの空中飛行（Meitou メインメニュー）。"
 
-msgid "Sky flight for save loads/new games during play (Meitou UI)."
+msgid "Smooth sky-flight camera transition when loading saves or starting a new game in Meitou UI."
 msgstr "プレイ中のセーブ読み込み／ニューゲーム時の空中飛行（Meitou UI）。"
 
-msgid "Seconds a character flight takes, and each hop of the squad tour (numpad /)."
+msgid "How many seconds a character camera flight takes, including each hop of the squad tour (numpad /)."
 msgstr "キャラクターへの飛行と分隊巡回の各移動にかかる秒数（テンキー /）。"
 
 msgid "Version"
@@ -4850,19 +4850,19 @@ msgstr "別のバージョンのゲーム向けに作られています"
 msgid "Raids keep their progress"
 msgstr "襲撃が進行状況を保つ"
 
-msgid "A raid under way when you save goes on where it was when that save is loaded. The game starts its current stage over at every load, so its waits and time limits begin again."
+msgid "Saves and restores the progress of ongoing raids when you reload. Vanilla restarts the current raid stage and its timers on every load."
 msgstr "セーブ時に進行中の襲撃は、そのセーブを読み込むと元の場所から続きます。ゲームは読み込むたびに現在の段階をやり直すため、待ち時間と制限時間が最初から始まります。"
 
 msgid "Prisoners don't lead raids"
 msgstr "囚人は襲撃を率いない"
 
-msgid "When a faction gathers a raid, a leader who is held prisoner is passed over and the next one who is free leads it. In the game the prisoner leads it from the cage, so the raid appears around that cage, even inside your walls."
+msgid "Skips imprisoned faction leaders when forming a raid so a free leader takes over. In vanilla the prisoner leads it from their cage, spawning the raid right around your prison."
 msgstr "派閥が襲撃の部隊を集めるとき、囚われているリーダーは飛ばされ、次の自由なリーダーが率います。ゲームでは囚人が檻の中から率いるため、壁の内側であっても、襲撃はその檻の周りに現れます。"
 
 msgid "Guards stop passing bodies"
 msgstr "看守が体を回し合わなくなる"
 
-msgid "During arrests, guards only pick up prisoners if a cage is free and never take them from others in their faction. This keeps guards from passing prisoners back and forth at a full jail. Even if a player outpost overlaps their town, guards can jail wanted prisoners when they return instead of carrying them on patrol forever."
+msgid "Guards only pick up prisoners when a cage is free and won't snatch them from fellow guards, stopping endless prisoner-passing loops at full jails and letting guards jail suspects even near overlapping player outposts."
 msgstr "逮捕時、看守は空きの檻があるときだけ囚人を担ぎ、同じ勢力の仲間からは奪いません。これで監獄が満員のときに囚人を延々と受け渡すことがなくなります。プレイヤーの前哨基地が街と重なっていても、賞金首を捕らえた看守は街に戻ると囚人を牢に入れられるため、担いだまま巡回し続けることもなくなります。"
 
 #. machine-translated
@@ -4870,7 +4870,7 @@ msgid "Split stacks"
 msgstr "スタック分割"
 
 #. machine-translated
-msgid "A click on a stack picks up all of it, Shift+click half, Alt+click one item, and Shift+Alt+click asks how many with a slider. In the game a click picks up one item and Shift or Ctrl the whole stack."
+msgid "Click grabs a whole stack, Shift-click takes half, Alt-click takes one, and Shift-Alt-click opens a split slider. In vanilla, click takes one and Shift or Ctrl takes all."
 msgstr "スタックをクリックするとすべて取り、Shift+クリックで半分、Alt+クリックで1個、Shift+Alt+クリックでスライダーから個数を選べます。原作ではクリックで1個、ShiftまたはCtrlでスタック全体を取ります。"
 
 #. machine-translated
@@ -4890,7 +4890,7 @@ msgid "Talk across shop counters"
 msgstr "店のカウンター越しに話す"
 
 #. machine-translated
-msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a counter, your character often walks round the counter to stand behind them. Meitou: shopkeepers can be reached from the customer's side of the counter."
+msgid "Faithful makes characters walk around behind the counter to talk to shopkeepers like vanilla. Meitou lets them talk and trade from the customer side."
 msgstr "オリジナル（ゲームと同じ）：カウンターの向こうにいる店主と話したり取引したりするとき、キャラクターはよくカウンターを回り込んで店主の後ろに立ちます。Meitou：客側からカウンター越しに店主に話しかけられます。"
 
 #. machine-translated
@@ -4902,11 +4902,11 @@ msgid "its per-skill multipliers are now under Squad XP in the Advanced settings
 msgstr "そのスキルごとの倍率は現在、詳細設定の「部隊 XP」の下にあります"
 
 #. machine-translated
-msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
+msgid "Multiplies all skill and stat XP earned by your faction (vanilla is 1x, 0 disables XP). Click the number to type an exact value. Expand to override individual skills. Training dummies still cap normally."
 msgstr "あなたのキャラクターと勢力の他のメンバーが学ぶ速さ：すべてのスキルと能力値の上昇にこの値を掛けます（ゲーム：1x）。0 で停止します。数値をクリックすると正確な値を入力できます。訓練用ダミーは引き続きそのレベルで止まります。開くと個々のスキルに独自の倍率を設定できます。"
 
 #. machine-translated
-msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
+msgid "Overrides Squad XP for this specific skill in your faction. Slide all the way left to follow Squad XP."
 msgstr "部隊 XP の代わりに使う、あなたの勢力でのこのスキル独自の倍率。左端（部隊 XP）では部隊 XP に従います。"
 
 #. machine-translated
@@ -5034,7 +5034,7 @@ msgid "Clothes keep blood stains"
 msgstr "服に血痕が残る"
 
 #. machine-translated
-msgid "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in water and rain or fades with time. Off, the clothes show only the blood of the wound under them."
+msgid "When Blood on weapons and gear is on, blood slowly stains worn clothes and armour, lingers after healing, and washes out in water or rain. Turn off to only show blood from active wounds."
 msgstr "「武器と装備の血」がオンのとき、血は着ている服や防具にゆっくり染み込み、傷が治っても残り、水や雨で洗い流されるか時間とともに薄れます。オフでは、服にはその下の傷の血だけが表示されます。"
 
 msgid "{1} is built into Meitou now: {2}."
@@ -5052,7 +5052,7 @@ msgstr "日陰に追従"
 msgid "the game's exposure follows the picture's brightness only down to a daytime minimum, so a canyon or a street in a cliff's shadow at noon stays dark; Meitou lets it adapt by day to halfway between the game's day and night minimums (up to 1.2 times brighter in deep shade); nights, open sunny views and rooms are as before (docs/render-post.md \"Adaptive exposure\")"
 msgstr "ゲームの露出は画面の明るさに日中の最小値までしか追従しないため、正午でも峡谷や崖の影になった通りは暗いままです。Meitou は日中、ゲームの昼と夜の最小値の中間まで露出を合わせます（深い日陰で最大 1.2 倍明るく）。夜、開けた晴れの景色、室内は従来どおりです (docs/render-post.md \"Adaptive exposure\")"
 
-msgid "Brighten the picture in deep shade by day, such as a canyon at noon; nights and sunny views stay as they are."
+msgid "Brightens deep daytime shadows like canyons at noon while leaving nights and sunny views untouched."
 msgstr "日中の深い日陰（正午の峡谷など）で画面を明るくします。夜と晴れた景色は変わりません。"
 
 msgid "Adaptive exposure strength (max x)"
@@ -5061,13 +5061,13 @@ msgstr "適応露出の強さ（最大 x）"
 msgid "Adaptive exposure strength"
 msgstr "適応露出の強さ"
 
-msgid "The most deep shade by day is brightened, as a multiple of the game's exposure."
+msgid "Maximum brightness boost in deep daytime shade, as a multiple of normal exposure."
 msgstr "日中の深い日陰を最大でどれだけ明るくするか（ゲームの露出の倍率）。"
 
 msgid "Knocked out stay"
 msgstr "気絶した者が残る"
 
-msgid "A knocked-out character left lying near your squads, such as a guard you carried off and put down, stays when his squad or town unloads far away. In the game he vanishes with them once you look away."
+msgid "Knocked-out characters left near your squad stay put even if their home squad or town unloads. In vanilla they vanish as soon as you look away."
 msgstr "部隊の近くに倒れたままの気絶したキャラクター（運び出して下ろした衛兵など）は、遠くでその部隊や町がアンロードされても残ります。ゲームでは目を離すとそれらと一緒に消えます。"
 
 #. machine-translated
@@ -5075,7 +5075,7 @@ msgid "Information panel stays open"
 msgstr "情報パネルを開いたままにする"
 
 #. machine-translated
-msgid "The character information panel at the bottom left stays extended or collapsed as you last left it, also after restarting the game. The game starts it collapsed every time."
+msgid "Remembers whether the bottom-left character info panel was expanded or collapsed across restarts instead of always starting collapsed."
 msgstr "左下のキャラクター情報パネルが、最後に残した展開・折りたたみの状態のままになります。ゲームを再起動した後も同じです。ゲームでは毎回折りたたまれた状態で始まります。"
 
 #. machine-translated
@@ -5117,7 +5117,7 @@ msgstr "並べ替え"
 msgid "Beds used as seats"
 msgstr "座席扱いのベッド"
 
-msgid "A character sleeping on furniture that works as a seat, such as Bed (job), lies along the mattress as in a real bed. The game seats it on the furniture's middle, so it lies across the foot of the bed."
+msgid "Characters sleeping on seat-type beds like Bed (job) lie along the mattress properly instead of sitting across the foot of the bed."
 msgstr "Bed (job) のように座席として働く家具で眠るキャラクターは、本物のベッドと同じくマットレスに沿って横になります。ゲームでは家具の中央に座らせるため、ベッドの足元に横向きに寝てしまいます。"
 
 #. machine-translated
@@ -5233,13 +5233,13 @@ msgid "Simple terrain shading"
 msgstr "簡易地形シェーディング"
 
 #. machine-translated
-msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
+msgid "Faster terrain shader for weaker GPUs using one biome and two texture layers per pixel with no bump detail. Biome edges look harder."
 msgstr "性能の低いグラフィック向けに地面を高速化します。1ピクセルあたり1つのバイオームと2つのテクスチャ層のみで、凹凸の詳細はありません。バイオームの境目がくっきりします。"
 
 msgid "Simple shadow filter"
 msgstr "簡易影フィルター"
 
-msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgid "Faster shadows for weaker GPUs using 4 samples per pixel instead of 12. Edges look smoother instead of grainy."
 msgstr "性能の低いグラフィック向けに影を高速化します。1ピクセルあたりのサンプル数が12から4に減ります。影の縁はざらつかず滑らかになります。"
 
 #. machine-translated
@@ -5625,7 +5625,7 @@ msgstr "読み込まれていないModが独自の分隊AIオプションを与�
 msgid "Unavailable menu rows"
 msgstr "使用できないメニュー項目"
 
-msgid "Greyed: a menu row your selection can't do now, such as First Aid without a medkit, is greyed; Shift-click it to set up the job anyway. Faithful: every row as in the game."
+msgid "Greyed dims context menu actions your selection can't do right now, like First Aid without a medkit (Shift-click still adds the job). Faithful shows every row normally."
 msgstr "グレー表示：選択中のキャラクターが今は実行できない項目（救急キットなしの応急手当など）はグレーで表示されます。Shift+クリックで仕事として設定できます。原作どおり：すべての項目をゲームと同じく表示します。"
 
 #. machine-translated
@@ -5633,7 +5633,7 @@ msgid "Lockpick chance on the pointer"
 msgstr "ポインターの解錠確率"
 
 #. machine-translated
-msgid "Pointing at a lock too hard to pick shows 0%, as its Pick Lock menu entry does, since the character cannot pick it. The game shows the chance before that limit there, such as 3% for a lock the menu gives 0%."
+msgid "Shows 0% on the hover tooltip when a lock is too hard to pick, matching the Pick Lock menu instead of showing the uncapped chance."
 msgstr "解錠が難しすぎる錠を指すと、メニューの「解錠」項目と同じく 0% と表示されます。キャラクターはその錠を解錠できないためです。ゲームではそこにその下限を適用する前の確率が表示され、メニューが 0% とする錠でも 3% などと表示されます。"
 
 #. machine-translated
@@ -5649,7 +5649,7 @@ msgid "Mute corpse flies in the Audio settings is on"
 msgstr "オーディオ設定の死体のハエを消音がオン"
 
 #. machine-translated
-msgid "Silences the buzzing of the flies over corpses; the flies are still shown (the game: off)."
+msgid "Silences the buzzing of corpse flies while keeping the visual flies (off in vanilla)."
 msgstr "死体にたかるハエの羽音を消します。ハエ自体は表示されたままです（ゲーム：オフ）。"
 
 #. machine-translated
@@ -5669,11 +5669,11 @@ msgid "Corpse flies range"
 msgstr "死体のハエの聞こえる範囲"
 
 #. machine-translated
-msgid "The flies over corpses are heard only close to them, not from across the base (the game: off)."
+msgid "Makes corpse flies only audible up close instead of across your whole base (off in vanilla)."
 msgstr "死体にたかるハエの羽音は近くでのみ聞こえ、拠点の反対側からは聞こえません（ゲーム：オフ）。"
 
 #. machine-translated
-msgid "How far the corpse flies are heard, of the game's distance: lower to hear them less, higher for more."
+msgid "How far away corpse flies can be heard compared to vanilla distance."
 msgstr "死体のハエが聞こえる距離（ゲームの距離に対する割合）：下げると聞こえにくく、上げると遠くまで聞こえます。"
 
 #. machine-translated
@@ -5681,7 +5681,7 @@ msgid "Guards give up lost suspects"
 msgstr "見失った容疑者を衛兵があきらめる"
 
 #. machine-translated
-msgid "A guard who loses sight of the character he was arresting gives up and goes back to his duties. The game has him take the fight up again wherever the character is, so he can run straight to someone hiding out of sight."
+msgid "Guards give up arresting a suspect if they lose sight of them and return to duty. In vanilla they magically track hiding suspects anywhere."
 msgstr "逮捕しようとしていたキャラクターを見失った衛兵は、あきらめて持ち場に戻ります。ゲームではキャラクターがどこにいても戦いを再開するため、見えない場所に隠れている相手のもとへまっすぐ走っていくことがあります。"
 
 #. machine-translated
@@ -5705,15 +5705,15 @@ msgid "its limits are now Max faction size, Max squad size and Max squads in the
 msgstr "その上限は現在、詳細設定の最大派閥人数、最大部隊人数、最大部隊数になっています"
 
 #. machine-translated
-msgid "The faction's recruitment limit: how many characters and animals your faction may hold (the game: 30). Existing members stay if you lower it. Click the number to type an exact value."
+msgid "Maximum characters and animals allowed in your faction (vanilla is 30). Lowering this won't remove existing members. Click the number to type an exact value."
 msgstr "派閥の勧誘上限：派閥に所属できるキャラクターと動物の最大数（ゲーム：30）。下げても既存のメンバーは残ります。数字をクリックすると正確な値を入力できます。"
 
 #. machine-translated
-msgid "How many members one of your squads may hold (the game: 20). Full squads put new recruits into a new squad."
+msgid "Maximum members in a single squad (vanilla is 20). New recruits spill into a new squad when full."
 msgstr "1つの部隊に所属できる最大メンバー数（ゲーム：20）。部隊が満員の場合、新しい仲間は新しい部隊に入ります。"
 
 #. machine-translated
-msgid "How many squads your faction may create (the game: 10)."
+msgid "Maximum number of squads your faction can have (vanilla is 10)."
 msgstr "派閥が作成できる部隊の最大数（ゲーム：10）。"
 
 #. machine-translated
@@ -5991,7 +5991,7 @@ msgstr "• 保存済みのグラフィック設定と Mod は使用されず、
 msgid "Settings window opacity"
 msgstr "設定ウィンドウの不透明度"
 
-msgid "How opaque the in-game settings window is (lower to see the world behind it while adjusting settings)."
+msgid "How opaque the settings window is. Lower it to see the world behind it while tweaking settings."
 msgstr "ゲーム内設定ウィンドウの不透明度です（下げると設定を調整しながら背後の世界を確認できます）。"
 
 msgid "No mod matches the filter."
@@ -6031,7 +6031,7 @@ msgid "Monitor {1}: {2}"
 msgstr "モニター {1}: {2}"
 
 #. machine-translated
-msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
+msgid "Which monitor the game starts and goes full screen on. Automatic uses the monitor the window is on, or the first monitor on Wayland."
 msgstr "ゲームが起動し、フルスクリーンになるモニター。自動：ウィンドウがあるモニター（Wayland では最初のモニター）。"
 
 msgid "Put priority:"
@@ -6089,7 +6089,7 @@ msgid "the game's sky has only its one low cloud layer; Meitou can add altocumul
 msgstr "ゲームの空には低い雲の層が一つあるだけです。Meitou は高度 10 km の高積雲と高度 26 km の淡い巻雲を加えられます。雲は流れながら時間とともに形を変え、本物の地平線へと下に曲がり、地上が暗くなった後も夕焼けに輝き、夜には星を隠します。低い雲はその手前を通ります(Vulkan、docs/render-clouds.md \"High clouds\")"
 
 #. machine-translated
-msgid "Adds high altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
+msgid "Adds high-altitude clouds to the skybox. From ImpulseSpecifix's Dynamic Skies."
 msgstr "スカイボックスに高層の雲を加えます。ImpulseSpecifix の Dynamic Skies より。"
 
 #. machine-translated
@@ -6097,7 +6097,7 @@ msgid "Altocumulus amount"
 msgstr "高積雲の量"
 
 #. machine-translated
-msgid "Controls the coverage of the thicker Altocumulus clouds."
+msgid "Controls how much of the sky is covered by thicker Altocumulus clouds."
 msgstr "厚めの高積雲が空を覆う量を調整します。"
 
 #. machine-translated
@@ -6105,7 +6105,7 @@ msgid "Altocumulus density"
 msgstr "高積雲の密度"
 
 #. machine-translated
-msgid "Controls the density (thickness/visibility) of the Altocumulus clouds."
+msgid "Controls the thickness and visibility of Altocumulus clouds."
 msgstr "高積雲の密度（厚さ／見え方）を調整します。"
 
 #. machine-translated
@@ -6113,7 +6113,7 @@ msgid "Cirrus amount"
 msgstr "巻雲の量"
 
 #. machine-translated
-msgid "Controls the coverage of the thinner Cirrus clouds."
+msgid "Controls how much of the sky is covered by thinner Cirrus clouds."
 msgstr "薄い巻雲が空を覆う量を調整します。"
 
 #. machine-translated
@@ -6121,7 +6121,7 @@ msgid "Cirrus density"
 msgstr "巻雲の密度"
 
 #. machine-translated
-msgid "Controls the density (thickness/visibility) of the Cirrus clouds."
+msgid "Controls the thickness and visibility of Cirrus clouds."
 msgstr "巻雲の密度（厚さ／見え方）を調整します。"
 
 #. machine-translated
@@ -6129,7 +6129,7 @@ msgid "Drop from loot"
 msgstr "戦利品から落とす"
 
 #. machine-translated
-msgid "An item dragged out of a knocked-out or dead character's inventory onto the ground drops there, as a take from that character: it can be seen as theft, and a body whose meat or parts are dropped is butchered. In the game it goes back to the body."
+msgid "Dragging an item out of a knocked-out or dead character's inventory drops it on the ground (still counting as theft or butchering if applicable). In vanilla it snaps back to the body."
 msgstr "気絶または死亡したキャラクターのインベントリから地面へドラッグしたアイテムはそこに落ち、そのキャラクターから取ったものとして扱われる。窃盗と見なされることがあり、肉やパーツを落とされた体は解体される。ゲームでは体に戻る。"
 
 #. machine-translated
@@ -6144,7 +6144,7 @@ msgid "SMAA quality"
 msgstr "SMAAの品質"
 
 #. machine-translated
-msgid "Higher finds fainter and longer edges and costs more; Ultra also softens texture detail."
+msgid "Higher finds fainter and longer edges and costs more. Ultra also softens texture detail."
 msgstr "高いほど弱く長いエッジまで検出しますが負荷が増えます。Ultraではテクスチャの細部も少し柔らかくなります。"
 
 #. machine-translated
@@ -6184,7 +6184,7 @@ msgid "Armour clipping"
 msgstr "防具の貫通修正"
 
 #. machine-translated
-msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
+msgid "Adjusts male-only armour worn by female characters to reduce body clipping and tucks bulky leg armour under long coats. Applies to newly loaded or re-equipped characters."
 msgstr "女性キャラクターが装備した男性専用防具メッシュを体に干渉しないよう調整し、重複メッシュがない場合は長いコートの下でかさばる脚防具を内側に収めます。新しく読み込まれたキャラクターや装備し直したキャラクターに適用されます。"
 
 #. machine-translated
@@ -6200,7 +6200,7 @@ msgid "black bars"
 msgstr "黒帯"
 
 #. machine-translated
-msgid "Frame the world between black bars at the chosen picture shape, as a cinema screen, in every camera."
+msgid "Frames the screen with black cinema bars at the chosen aspect ratio in all cameras."
 msgstr "すべてのカメラで、選んだ画面比率になるようワールドを映画のスクリーンのように黒帯で囲みます。"
 
 #. machine-translated
@@ -6228,7 +6228,7 @@ msgid "Builders name missing materials"
 msgstr "建築者が不足資材を名指しする"
 
 #. machine-translated
-msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgid "Builders report which exact material they're missing, such as Iron Plates, instead of always claiming they have no Building Materials."
 msgstr "資材を持たずに建設を命じられた建築者は、鉄板など、どの資材が足りないかを言います。ゲームでは、建築資材を持っていて現場が別の物を必要としている場合でも、常に建築資材がないと言います。"
 
 #. machine-translated
@@ -6236,26 +6236,26 @@ msgid "Shots into buildings"
 msgstr "建物内への射撃"
 
 #. machine-translated
-msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgid "Stops turrets and crossbowmen from shooting targets they can't see inside other buildings, making crossbowmen walk closer instead. In vanilla many walls only block low shots, letting turrets shoot straight through walls."
 msgstr "タレットとクロスボウ兵は、見えていない別の建物内の相手を撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは多くの建物の壁が床付近の射撃しか防がないため、外のタレットが壁越しに屋内の人に当て続けます。"
 
 msgid "Gates stop shots"
 msgstr "門が射撃を防ぐ"
 
-msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgid "Closed gates block crossbow bolts and turret harpoons so shooters don't fire through them. In vanilla shots pass right through closed gates."
 msgstr "閉じた門はクロスボウの矢とタレットの銛を防ぐため、クロスボウ兵とタレットは門越しに撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは射撃が閉じた門を通り抜けます。"
 
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "解放した奴隷は自由のまま"
 
-msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgid "Slaves freed from a cage stop obeying their master and become escaped slaves so they can flee instead of walking right back into their cage."
 msgstr "檻から解放した奴隷は持ち主に従わなくなり、脱走奴隷として扱われるため、逃げ出せるようになります。ゲームでは従い続け、農場の奴隷はすぐに自分の檻へ戻り、背後で檻が施錠されます。"
 
 msgid "Medics share out patients"
 msgstr "衛生兵が患者を分担する"
 
-msgid "At most two NPC medics treat one wounded person at a time, so guards don't all crowd around one prisoner. In the game a whole squad of guards can kneel around the same cage."
+msgid "Limits NPC medics to two per wounded patient so an entire squad of guards doesn't pile around a single prisoner."
 msgstr "1人の負傷者を同時に手当てするNPCの衛生兵は最大2人までになり、看守が全員1人の囚人の周りに群がらなくなります。元のゲームでは、看守の部隊全員が同じ檻の周りにひざまずくことがあります。"
 
 #. machine-translated
@@ -6263,7 +6263,7 @@ msgid "Sleepers stay in bed"
 msgstr "寝ている者はベッドに留まる"
 
 #. machine-translated
-msgid "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load."
+msgid "Characters who go to bed stay asleep through the night and across save reloads unless danger wakes them, instead of immediately getting up for thrones or seats."
 msgstr "ベッドに入った者は、危険で目を覚まさない限り、ゲームをロードした後も朝まで眠り続けます。ゲームでは、玉座を持つ町のリーダーが夜中に起き上がって玉座に座り、ロード直後にも起き上がります。"
 
 #. machine-translated
@@ -6271,7 +6271,7 @@ msgid "Reorder research freely"
 msgstr "研究を自由に並べ替え"
 
 #. machine-translated
-msgid "You can drag research in the queue to a new place even when something queued needs research you have not queued. Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all."
+msgid "Lets you drag queued research into a new order even when an item has an unqueued prerequisite. Items still can't move ahead of queued prerequisites."
 msgstr "キューに入っている研究が、キューに入れていない研究を必要としていても、キュー内の研究をドラッグして別の位置へ移動できます。必要とするキュー内の研究より前に移動することは引き続きできません。ゲームでは、このようなキューはまったく並べ替えられません。"
 
 #. machine-translated
@@ -6287,7 +6287,7 @@ msgid "Builders fetch all they need"
 msgstr "建築者が必要な分をすべて運ぶ"
 
 #. machine-translated
-msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgid "Builders grab as much material as the building needs and their inventory can hold in one trip instead of hauling two items at a time."
 msgstr "倉庫から資材を取りに行く建築者は、建物にまだ必要な分のうち持てるだけすべてを取り、一度にまとめて納めます。ゲームでは一度に2個しか取らないため、鉄板や作物2個ごとに倉庫との間を往復します。"
 
 #. machine-translated
@@ -6295,7 +6295,7 @@ msgid "Building window above the information panel"
 msgstr "建物ウィンドウを情報パネルの上に表示"
 
 #. machine-translated
-msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgid "Moves the building window up when the character info panel is expanded so it doesn't cover buttons like Upgrade."
 msgstr "情報パネルを広げている間、建物のウィンドウはその上に開き、パネルと一緒に動くので、アップグレードなどの建物のボタンを隠しません。ゲームでは常に畳んだパネルの上に置かれます。"
 
 #. machine-translated
@@ -6303,7 +6303,7 @@ msgid "One storage window at a time"
 msgstr "保管庫ウィンドウは一度に一つ"
 
 #. machine-translated
-msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgid "Selecting a building while another container is open closes the old one instead of stacking two storage windows at once."
 msgstr "キャラクターのインベントリの横に保管庫やコンテナが開いているときに建物を選択すると、それらを閉じて選択した建物のウィンドウだけを表示します。ゲームでは選択した建物のウィンドウも開くため、保管庫のウィンドウが二つ同時に表示されます。"
 
 #. machine-translated
@@ -6311,7 +6311,7 @@ msgid "Graphics card"
 msgstr "グラフィックカード"
 
 #. machine-translated
-msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgid "The graphics card the game draws on. Automatic: the fastest one there is, a dedicated card before one built into the processor, never the CPU's integrated one."
 msgstr "ゲームが描画に使うグラフィックカード。自動：利用できる最も速い種類を選び、プロセッサー内蔵のものより専用カードを優先し、CPUは使いません。"
 
 #. machine-translated
@@ -6327,7 +6327,7 @@ msgid "Delete {1}? Its file goes; the look goes back to {2}."
 msgstr "{1} を削除しますか？ファイルも消え、ルックは {2} に戻ります。"
 
 #. machine-translated
-msgid "The game as it ships, or Meitou; either with a look preset."
+msgid "Switch between vanilla Kenshi visuals and Meitou's look, with optional look presets."
 msgstr "出荷時のままのゲーム、または Meitou。どちらにもルックプリセットを適用できます。"
 
 #. machine-translated
@@ -6363,7 +6363,7 @@ msgid "Builders keep what they fetch"
 msgstr "建築者は取ってきた資材を手放さない"
 
 #. machine-translated
-msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
+msgid "Builders hold onto materials they fetched until the build finishes (then haulers put leftovers away), and dump resources first if Ditch items is on and their bag is full. Stops haulers and builders from looping back and forth."
 msgstr "建築者は、最後の資材を他の誰かが運んできても、建築を手伝う間は取ってきた資材を持ち続け、建物が完成したら運搬の仕事がそれを片付けます。資材を入れる空きがない建築者は、「アイテムを預ける」がオンならまず資源を倉庫へ運びます。これがないと、建築の仕事より上の運搬の仕事が資材を持った途端に何度も倉庫へ戻し、所持品がいっぱいの建築者は空きができるまで他の仕事をします。"
 
 #. machine-translated
@@ -6375,7 +6375,7 @@ msgid "Low video memory warning"
 msgstr "ビデオメモリ不足の警告"
 
 #. machine-translated
-msgid "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you."
+msgid "Shows a warning in the top left when VRAM runs low. When off, the game still reduces draw distances automatically without notifying you."
 msgstr "ビデオメモリが不足したときに左上に表示される警告。オフにしても、ゲームは収まるように描画距離を下げますが、通知はしません。"
 
 #. machine-translated
@@ -6383,7 +6383,7 @@ msgid "Carried squad mates are put down"
 msgstr "担がれた部隊の仲間を降ろす"
 
 #. machine-translated
-msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgid "Characters carrying a recovered squad mate put them down once they wake up. In vanilla they often stay carried forever, stalling raids outside your base."
 msgstr "同じ部隊の仲間を担いでいる者は、その仲間が意識を取り戻して歩けるようになると降ろします。ゲームではほとんどの部隊が降ろさないため、リーダーが肩の上で目を覚ました襲撃は、攻撃しないまま拠点の外で待ち続けます。"
 
 #. machine-translated
@@ -6391,7 +6391,7 @@ msgid "Kidnappers are fought"
 msgstr "誘拐犯と戦う"
 
 #. machine-translated
-msgid "Your characters fight raiders or slavers carrying one of your knocked-out characters away, once they see them. In the game nobody reacts, so a raider can walk into your base and carry off a wounded character in front of everyone."
+msgid "Your characters attack raiders and slavers carrying off your knocked-out squad mates on sight. In vanilla nobody reacts as they walk right out of your base."
 msgstr "気絶した仲間を運び去ろうとする襲撃者や奴隷商人を見つけると、あなたのキャラクターが戦います。ゲームでは誰も反応しないため、襲撃者が拠点に入り込み、皆の目の前で負傷したキャラクターを連れ去れてしまいます。"
 
 #. machine-translated
@@ -6399,7 +6399,7 @@ msgid "Followers fight back"
 msgstr "追従中の仲間も反撃する"
 
 #. machine-translated
-msgid "A character told to follow someone stops following and fights back when it is attacked itself. In the game it keeps following and takes the hits until the one it follows is attacked."
+msgid "Characters ordered to follow someone stop following and defend themselves when attacked. In vanilla they keep following and absorb hits until their leader is attacked."
 msgstr "誰かに追従するよう命じられたキャラクターは、自分が攻撃されると追従をやめて反撃します。ゲームでは、追従している相手が攻撃されるまで、追従を続けて攻撃を受け続けます。"
 
 #. machine-translated
@@ -6407,7 +6407,7 @@ msgid "Dying only while bleeding"
 msgstr "出血中のみ「瀕死」"
 
 #. machine-translated
-msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
+msgid "Only shows Dying on a downed character with negative blood while they are still bleeding. Once bleeding stops, shows the knockout timer instead."
 msgstr "手足を失って血液がゼロを下回り気絶しているキャラクターは、まだ出血している間だけ「瀕死」と表示されます。出血が止まれば血液は自然に戻るため、代わりに気絶の残り時間を表示します。ゲームでは血液がゼロを上回るまで「瀕死」と表示されます。"
 
 #. machine-translated
@@ -6415,7 +6415,7 @@ msgid "Animals eat severed limbs"
 msgstr "動物が切断された手足を食べる"
 
 #. machine-translated
-msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"
 
 #. machine-translated
@@ -6435,7 +6435,7 @@ msgid "Output device"
 msgstr "出力デバイス"
 
 #. machine-translated
-msgid "The speakers or headphones the sound plays on. Automatic: the system's default output, followed when it changes."
+msgid "Speakers or headphones used for game audio. Automatic follows your system default device."
 msgstr "音を再生するスピーカーまたはヘッドホン。自動：システムの既定の出力で、変更されると追従します。"
 
 #. machine-translated
@@ -6499,7 +6499,7 @@ msgid "Builders finish free upgrades"
 msgstr "建築者が追加資材不要のアップグレードを完了する"
 
 #. machine-translated
-msgid "Builders finish an upgrade that needs no more materials than the building already has, such as Hybrid Stone Mine II. In the game such an upgrade waits for materials that never come, so it stays unfinished."
+msgid "Builders complete building upgrades that already have all required materials, like Hybrid Stone Mine II, instead of stalling forever."
 msgstr "建物がすでに持っている以上の資材を必要としないアップグレード（Hybrid Stone Mine II など）を建築者が完了させます。ゲームでは、そのようなアップグレードは決して届かない資材を待ち続けるため、未完成のままになります。"
 
 msgid "Resolution"
@@ -6518,11 +6518,11 @@ msgid "{1} x {2}"
 msgstr "{1} x {2}"
 
 #. machine-translated
-msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: use it if borderless does not work for you."
+msgid "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below - use it if borderless does not work for you."
 msgstr "ボーダーレスはモニター本来の解像度で画面を埋め、すぐに他のウィンドウへ切り替えられます。排他はモニターを下の解像度に切り替えます。ボーダーレスがうまく動かない場合に使ってください。"
 
 #. machine-translated
-msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode."
+msgid "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window."
 msgstr "ウィンドウのサイズと、排他フルスクリーンでのモニターのモード。自動: 最大化したウィンドウ、モニター本来のモード。"
 
 #. machine-translated
@@ -6530,7 +6530,7 @@ msgid "Fill the monitor with the game."
 msgstr "ゲームでモニターを埋めます。"
 
 #. machine-translated
-msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
+msgid "Switches the monitor to the game's resolution instead of using a borderless window. Use this if borderless doesn't work well for you."
 msgstr "ボーダーレスウィンドウの代わりに、モニターをゲーム自身の解像度（ゲーム内のディスプレイ設定）に切り替えます。ボーダーレスがうまく動かない場合に使ってください。"
 
 #. machine-translated
@@ -6548,43 +6548,43 @@ msgstr "{1}フィート/秒"
 msgid "Animal bodyguards keep following"
 msgstr "護衛の動物がついて来続ける"
 
-msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
+msgid "Animals assigned to bodyguard someone keep following even when their jobs are turned off, matching humans."
 msgstr "誰かの護衛にした動物は、仕事をオフにしても人間と同じようについて行き続けます。ゲームでは、仕事を再びオンにするまでついて行くのをやめます。"
 
 msgid "Animals get out of bed to fight"
 msgstr "動物が戦うためにベッドから出る"
 
-msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgid "Animals resting in a bed get up to fight back when attacked or when enemies get close, matching humans."
 msgstr "ベッドに横たわる動物は、攻撃されたり敵が近くにいたりすると、人間と同じようにベッドから出て反撃します。ゲームでは、ベッドに寝かされた動物は自分からは決して出てこないため、反撃されずに殴り続けられます。"
 
 msgid "Squads relax with their leader"
 msgstr "分隊がリーダーと一緒にくつろぐ"
 
-msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgid "When a squad leader sits down at a bar, the rest of the squad takes nearby seats too instead of standing around."
 msgstr "分隊のリーダーがバーに座って一杯やるとき、残りの隊員もそこで席に着きます。ゲームでは、リーダーが立ち上がるまで隊員はその周りに立ったままです。"
 
 msgid "Talk past ambient speech"
 msgstr "周囲の会話中でも話しかける"
 
-msgid "You can talk to someone even while a bystander is speaking a line at them. In the game, clicking Talk does nothing until the speaker finishes talking."
+msgid "Lets you start a conversation even while a bystander is speaking an ambient line to that character."
 msgstr "そばにいる人物が相手にセリフを話している最中でも話しかけられます。ゲームでは、話し手が話し終えるまで「話す」をクリックしても何も起きません。"
 
 msgid "Freed prisoners always thank you"
 msgstr "解放した捕虜は必ず礼を言う"
 
-msgid "A prisoner you free right after talking to them thanks you, and joins you if they offer to. In the game they stay silent while their last line is still showing, and stand where they were freed."
+msgid "Prisoners you free right after talking still thank you and offer to join instead of staying silent while their previous line is still up."
 msgstr "話しかけた直後に解放した捕虜も礼を言い、申し出があれば仲間に加わります。ゲームでは最後の台詞が表示されている間は何も言わず、解放された場所に立ち尽くします。"
 
 msgid "Regenerating squads keep survivors"
 msgstr "再生部隊は生存者を維持する"
 
-msgid "When a town or nest squad marked for regeneration still has living members, it keeps them and spawns only the missing ones. In the game it deletes the survivors and rebuilds the whole squad from its template."
+msgid "Town and nest squads that regenerate keep their living members and only spawn replacements for the missing ones instead of deleting everyone and rebuilding."
 msgstr "再生対象になった町や巣の部隊に生存者がいる場合、その生存者を残して欠員だけを補充します。原作では生存者を削除し、テンプレートから部隊全体を作り直します。"
 
 msgid "Steady slave hunger"
 msgstr "奴隷の空腹度を安定させる"
 
-msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
+msgid "Keeps fed slaves (at 100 hunger) and prisoners (at 200) steady instead of dipping below the threshold every tick and flickering between Starving and Hungry."
 msgstr "空腹度100の奴隷や200の囚人など、ゲームから自動で食事を与えられるキャラクターが、毎ティックわずかに下回って元に戻るのを防ぎ、その値に保ちます。ゲーム本編では奴隷の状態が餓死寸前と空腹または負傷の間でちらつきます。"
 
 msgid "Formation drag"
@@ -6593,10 +6593,10 @@ msgstr "隊形ドラッグ"
 msgid "Advanced squad formations"
 msgstr "部隊ごとの隊形"
 
-msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgid "Hold right-click on open ground with multiple characters selected and drag to line them up facing the drag direction, spaced by how far you drag. Left-click cancels. Squads keep their spacing while following. A normal right-click moves as usual."
 msgstr "2人以上のキャラクターを選択した状態で、開けた地面で右ボタンを押したままドラッグすると、描いた線に沿って並び、長くドラッグするほど間隔が広がり、到着すると前方を向きます。離す前に左クリックすると取り消せます。各部隊はリーダーについて行く間もその間隔を保ち、ロード後も保たれます。普通の右クリックはゲームと同じく移動です。"
 
-msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgid "Adds a per-squad Formation picker (line, box, circle, wedge or column) and leader-in-front checkbox on the Squads tab, replacing the global AI formation. Needs Formation drag enabled."
 msgstr "部隊タブの各部隊欄に隊形の選択（横隊、方陣、円陣、楔形、縦隊）と、リーダーを単独で先頭に立たせるチェックボックスが加わり、その部隊のドラッグとリーダーについて行く間に使われます。AIタブで全部隊に設定する隊形の代わりです。隊形ドラッグが必要です。オフにすると全部隊が横隊でドラッグされます。"
 
 msgid "FORMATION: {1}"
@@ -6626,13 +6626,13 @@ msgstr "リーダーが先頭: 部隊がリーダーについて行くとき、�
 msgid "Haulers carry full loads"
 msgstr "運搬者が満載で運ぶ"
 
-msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
+msgid "Faithful limits haulers to 5 items per trip from farms, mines and machines like vanilla. Meitou lets them carry as much as fits in their inventory and the target storage."
 msgstr "Faithful（ゲームと同じ）：作業者は満杯になった農場・鉱山・機械の産出物を1往復につき5個ずつ倉庫へ運びます。Meitou：倉庫に入る分と作業者が持てる分だけまとめて運びます。"
 
 msgid "Workers carry what no storage takes"
 msgstr "倉庫に入らない産出物も作業者が持つ"
 
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full. A worker with a hauling job for a storage or machine that takes the output leaves it there while that is full, and goes on to its next job."
+msgid "Faithful stops workers at a full farm, mine or machine when no storage accepts its output. Meitou lets them carry the output and keep working until their inventory is full, while haulers move on to their next job if storage is full."
 msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。産出物を受け入れる倉庫や機械への運搬の仕事を持つ作業者は、そこが満杯の間は産出物を取らずに残し、次の仕事に移ります。"
 
 msgid "Stats & Vitals"
@@ -6701,7 +6701,7 @@ msgstr "すべてリセット"
 msgid "Theme"
 msgstr "テーマ"
 
-msgid "Colour and material theme for the native Meitou HUD."
+msgid "Colour and material theme for the Meitou HUD."
 msgstr "ネイティブMeitou HUDの配色と質感テーマ。"
 
 msgid "Meitou Rust"
@@ -6710,7 +6710,7 @@ msgstr "Meitouラスト"
 msgid "HUD layout"
 msgstr "HUDレイアウト"
 
-msgid "Choose a built-in dock layout preset for the native Meitou HUD."
+msgid "Choose a built-in dock layout preset for the Meitou HUD."
 msgstr "ネイティブMeitou HUDの標準ドック配置プリセットを選択。"
 
 msgid "Ultrawide Centered"
@@ -6719,19 +6719,19 @@ msgstr "ウルトラワイド中央寄せ"
 msgid "Edit HUD layout"
 msgstr "HUDレイアウトを編集"
 
-msgid "Drag, snap, scale, and toggle individual HUD docks directly over the world."
+msgid "Drag, snap, scale and toggle individual HUD panels directly over the game."
 msgstr "ゲーム画面上で各HUDドックを移動・スナップ・拡大縮小・表示切替します。"
 
 msgid "Copy HUD layout code"
 msgstr "HUDレイアウトコードをコピー"
 
-msgid "Copies a compact MH1 share code of your current HUD dock layout to the clipboard."
+msgid "Copies a short MH1 share code of your current HUD layout to the clipboard."
 msgstr "現在のHUD配置のMH1共有コードをクリップボードにコピーします。"
 
 msgid "Paste HUD layout code"
 msgstr "HUDレイアウトコードを貼り付け"
 
-msgid "Applies a copied MH1 HUD layout share code from the clipboard."
+msgid "Applies an MH1 HUD layout share code from your clipboard."
 msgstr "クリップボードのMH1共有コードからHUD配置を適用します。"
 
 msgid "Medical bars"
@@ -6776,13 +6776,13 @@ msgstr "ステッパー"
 msgid "Plate opacity"
 msgstr "プレート不透明度"
 
-msgid "Overall opacity of the Meitou HUD rust plates."
+msgid "Overall opacity of the Meitou HUD panels."
 msgstr "Meitou HUD錆プレート全体の不透明度。"
 
 msgid "Rust grain"
 msgstr "錆の質感"
 
-msgid "Intensity of the weathered rust texture blended onto HUD plates."
+msgid "Intensity of the weathered rust texture blended onto HUD panels."
 msgstr "HUDプレートに重ねる錆テクスチャの強さ。"
 
 msgid "Corner vignette"
@@ -7040,28 +7040,28 @@ msgstr "水面"
 msgid "Exit"
 msgstr "終了"
 
-msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgid "Choose between soft shadow cascades and per-pixel ray-traced sun shadows."
 msgstr "ソフトカスケード影、またはピクセル単位のレイトレース太陽光影。"
 
-msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgid "Choose between fast screen-space SSAO and more accurate horizon-based GTAO."
 msgstr "高速なスクリーンスペースSSAO、または高精度なホライズンGTAO。"
 
-msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgid "Choose between ray-traced light probes alone, or probes paired with a near-camera cache."
 msgstr "レイトレース光プローブ、またはカメラ近傍キャッシュ付きプローブ。"
 
 msgid "Sun and lamp shadows across terrain, buildings and characters."
 msgstr "地形・建物・キャラクターに落ちる太陽光とランプの影。"
 
-msgid "Maximum shadow draw distance; zero disables shadows."
+msgid "Maximum shadow draw distance. Set to 0 to disable shadows."
 msgstr "影の最大描画距離。0で影を無効化します。"
 
-msgid "Shadow texture resolution; higher gives sharper edges."
+msgid "Shadow texture resolution. Higher values give sharper shadow edges."
 msgstr "影テクスチャの解像度。高いほど輪郭が鮮明になります。"
 
 msgid "Softens shadow edges with extra filter samples."
 msgstr "追加サンプルで影の輪郭を滑らかにします。"
 
-msgid "Number of shadow distance splits; more improves sharpness."
+msgid "Number of shadow distance splits. More cascades give sharper shadows up close."
 msgstr "影の距離分割数。多いほど近景から遠景まで鮮明になります。"
 
 msgid "Darkens crevices, corners and contact areas."
@@ -7070,19 +7070,19 @@ msgstr "隙間や角、接地部分に自然な陰影を加えます。"
 msgid "Bounced ambient light from ray-traced light probes."
 msgstr "レイトレース光プローブによる間接反射光。"
 
-msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgid "Buildings, rocks and characters cast shadows from lamps. Needs ray tracing."
 msgstr "建物・岩・キャラクターがランプの光を遮ります（レイトレーシング必須）。"
 
-msgid "Short sharp shadows where small objects meet surfaces."
+msgid "Short, sharp shadows where small objects meet surfaces."
 msgstr "小さな物体が面に接する部分の短く鮮明な影。"
 
-msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgid "Softens bump-map lighting at low sun angles to avoid harsh patches."
 msgstr "低い太陽角度での凹凸の明暗むらを和らげます。"
 
 msgid "Sleepers lie along mod beds"
 msgstr "Mod製ベッドでも寝る向きを揃える"
 
-msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgid "Characters sleeping in modded beds copied from the base Bed lie along the mattress properly even if the mod dropped the original sleep nodes."
 msgstr "基本の「ベッド」をMODが複製したベッド（Town Furniture Variety のものなど）で眠るキャラクターは、基本のベッドと同じようにマットレスに沿って横たわります。ゲームでは複製が基本ベッドの就寝位置を失っているため、複製の中央に寝かされ、ベッドの足元側に横向きに寝てしまいます。"
 
 msgid "Dock left"
@@ -7112,13 +7112,13 @@ msgstr "スキル"
 msgid "Kick with an arm out"
 msgstr "腕が使えないときは蹴る"
 
-msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgid "Unarmed fighters whose only attacks need a broken arm kick instead. In vanilla they find no valid attack and stand there without swinging."
 msgstr "使えない腕を必要とする攻撃しか持たない素手の戦士（左腕が折れた弱いパンチの使い手など）は、代わりに蹴ります。ゲームでは攻撃が見つからず、敵と向き合ったまま一度も攻撃しません。"
 
 msgid "Floating text only nearby"
 msgstr "浮かぶテキストは近くのみ"
 
-msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgid "Only shows floating world text (like harvest Failed, lockpick results or prices) near the camera instead of across the whole map."
 msgstr "キャラクターや物の上に浮かぶテキスト（収穫の失敗、ピッキングの結果、支払った価格など）は、ダメージ数値と同じくカメラの近くでのみ表示されます。ゲームではどれだけ離れていても表示され、マップの反対側の拠点の上にも現れます。"
 
 msgid "Run speed: {1}"
@@ -7490,10 +7490,10 @@ msgstr "右クリックで拾い直す"
 msgid "Limit building move distance"
 msgstr "建物の移動距離を制限"
 
-msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgid "Caps how far you can shift a building with the move gizmo in build mode to half its size. Turn off to move buildings freely."
 msgstr "建築モードでギズモを使って建物を移動できる距離を、建物の大きさの半分までに制限します。オフにすると距離制限なしで自由に移動できます。"
 
-msgid "This server limits how far a building can be moved with the gizmo in build mode to half its size."
+msgid "This server caps how far you can shift a building with the move gizmo in build mode to half its size."
 msgstr "このサーバーでは、建築モードでギズモを使って建物を移動できる距離が、建物の大きさの半分までに制限されています。"
 
 msgid "Remove queued building"
@@ -7883,7 +7883,7 @@ msgstr "パスワードの誤りが多すぎます。数分後にもう一度お
 msgid "Shop restock clears all containers"
 msgstr "店の在庫補充ですべての収納を空にする"
 
-msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgid "Clears non-unique items from every stock container in a shop on restock, including weapon cabinets and extra shelves so items you sold don't sit there forever."
 msgstr "店が在庫を補充する際、店の販売リストでは補充されない武器庫などの収納も含め、店内のすべての在庫収納からユニーク以外のアイテムを削除します。原作ではこれらの収納が飛ばされるため、売却したアイテムがずっと残ります。"
 
 msgid "---Active Contracts---"
@@ -8069,7 +8069,7 @@ msgstr "インベントリやコンテナのウィンドウで暗い凹みスロ
 msgid "Item quality borders"
 msgstr "アイテム品質の枠線"
 
-msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgid "Adds a subtle coloured inner border to items based on weapon and armour quality."
 msgstr "武器や防具の品質に応じて、アイテムの枠線と内側にほのかな色付けを行います。"
 
 msgid "Custom start"
@@ -8516,10 +8516,10 @@ msgstr "誰も無視していません。"
 msgid "Enter sends, Tab changes the channel, Esc cancels."
 msgstr "Enterで送信、Tabでチャンネル切替、Escで取り消し。"
 
-msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgid "Start typing a chat message in multiplayer. Press Enter to send, Tab to switch channel, or Esc to cancel."
 msgstr "サーバーで: チャットメッセージを入力する（Enterで送信、Tabでチャンネル切替、Escで取り消し）。"
 
-msgid "On a server: open or close the players window."
+msgid "Open or close the players list in multiplayer."
 msgstr "サーバーで: プレイヤーウィンドウを開閉する。"
 
 msgid "Only the server's host and its admins can do this."
@@ -8894,7 +8894,7 @@ msgstr "本当に勢力を脱退しますか?\n連れて行くキャラクター
 msgid "Healing rate"
 msgstr "回復速度"
 
-msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgid "Multiplies how fast treated wounds heal, stun fades and blood regenerates (vanilla is 1x). Does not affect bleeding, untreated wounds or repair beds."
 msgstr "すべてのキャラクターの回復の速さ：手当てした傷の治癒、気絶からの回復、失った血の回復がこの倍率で速くなります（ゲーム：1x）。出血、手当てしていない傷、修理ベッドは変わりません。"
 
 msgid "Message of the day"
@@ -9388,7 +9388,7 @@ msgstr "この町のティアは建設モードを終了したときに再計算
 msgid "Chat pings"
 msgstr "チャットのメンション"
 
-msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgid "Plays a sound and flashes chat when someone @mentions your name in multiplayer. When off, only admin pings still alert you."
 msgstr "マルチプレイのチャットで @ とあなたの名前を含むメッセージが届くと、音が鳴りチャットが点滅します。オフにすると、管理者のメッセージだけが通知されます。"
 
 msgid "No matching factions"
@@ -9571,13 +9571,13 @@ msgstr "部隊またはキャラクターを検索..."
 msgid "No animations"
 msgstr "アニメーションなし"
 
-msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgid "Disables UI sliding, fading, hover transitions, smooth list scrolling and pulsing alerts so everything updates instantly."
 msgstr "ウィンドウ、メニュー、HUDはスライドやフェードなしで開閉し、ホバーの強調やバーは即座に変化し、リストは滑らかにならずにスクロールし、警告の点滅も止まります。"
 
 msgid "Highlight idle portraits"
 msgstr "待機中のポートレートを強調表示"
 
-msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgid "Highlights a squad member's portrait when they are idle with no active task."
 msgstr "キャラクターに作業がなく待機している間、部隊メンバーのポートレートを強調表示します。"
 
 msgid "Trade offer"
@@ -9604,7 +9604,7 @@ msgstr "アイテムごと"
 msgid "Dye all colourable player gear"
 msgstr "プレイヤー勢力の着色可能な装備をすべて染める"
 
-msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
+msgid "Off uses vanilla dye rules. Per item lets you toggle dye on extra colourable player gear. On dyes it by default. Use the drop button under the eye icon to override individual items."
 msgstr "オフでは通常の染色ルールに従います。アイテムごとでは、カラーマップのある他のプレイヤー装備も個別に染められます。オンではそれらも標準で染まります。目の下のしずくで変更すると、その装備を見る全員に反映されます。"
 
 msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
@@ -9989,16 +9989,16 @@ msgstr "共同操作: {1}"
 msgid "Box select inspects"
 msgstr "範囲選択で他者を表示"
 
-msgid "A box drawn over no characters of yours but over another faction's shows that character in the panels at the bottom left, as a click on it does. In the game the box selects only your own."
+msgid "Drawing a selection box over another faction's character (with none of yours inside) inspects them in the bottom-left panel. In vanilla box select only picks your own characters."
 msgstr "自分のキャラクターを含まず、他の勢力のキャラクターを含む範囲選択は、そのキャラクターをクリックした時と同じく左下のパネルに表示します。ゲームでは範囲選択は自分のキャラクターしか選びません。"
 
 msgid "Attack move"
 msgstr "攻撃移動"
 
-msgid "Hold the Attack move key (X by default) and right click the ground: the selected characters walk there and attack the nearest enemy to that spot. The movement marker shows red. The game has no attack move."
+msgid "Hold the Attack move key (X by default) and right-click the ground to send selected characters there to fight the nearest enemy. Shows a red movement marker."
 msgstr "攻撃移動キー（既定はX）を押しながら地面を右クリック：選択中のキャラクターがそこへ向かい、その地点に最も近い敵を攻撃します。移動マーカーは赤で表示されます。ゲームには攻撃移動はありません。"
 
-msgid "Hold and right click the ground: the selected characters walk there and attack the nearest enemy to that spot."
+msgid "Hold and right-click the ground to have selected characters move there and attack the nearest enemy."
 msgstr "押しながら地面を右クリック：選択中のキャラクターがそこへ向かい、その地点に最も近い敵を攻撃します。"
 
 msgid "Search items..."
@@ -10061,10 +10061,10 @@ msgstr "草を透ける光"
 msgid "light passes"
 msgstr "光が透ける"
 
-msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgid "Makes sun and lamp highlights match physical lighting intensity, so metal, wet and glossy surfaces shine more."
 msgstr "太陽とランプのハイライトを、ゲーム自身のライティングが示す明るさにします。金属や濡れた面、光沢のある面がより強く輝きます。"
 
-msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgid "Lets some sunlight pass through thin grass in ray-traced shadows instead of blocking it completely."
 msgstr "レイトレーシングによる草の影で、各草が日光を完全に遮るのではなく、薄い草を少し日光が透けるようにします。"
 
 msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
@@ -10085,7 +10085,7 @@ msgstr "リニアライティング"
 msgid "linear"
 msgstr "リニア"
 
-msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgid "Combines lamps, sunlight and sky light physically, tuned so a single lamp still matches vanilla brightness."
 msgstr "ランプの光が太陽や空、ほかのランプと光として足し合わされ、ランプ一つだけならゲームと同じ見た目になるよう調整されます。"
 
 msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
@@ -10094,7 +10094,7 @@ msgstr "ゲームはランプの光を、表示用にエンコードされた値
 msgid "Fires by day"
 msgstr "昼間の火の明かり"
 
-msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgid "Campfires, cooking pits and torches illuminate their surroundings during the day as well as at night."
 msgstr "焚き火、調理場、たいまつが、夜だけでなく昼間も周囲を照らします。"
 
 msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
@@ -10106,7 +10106,7 @@ msgstr "太陽の大きさ x"
 msgid "Sun size multiplier"
 msgstr "太陽の大きさの倍率"
 
-msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgid "Controls how wide the sun is for ray-traced shadows. Higher values soften edges, especially behind distant objects."
 msgstr "トレースした影から見た太陽の幅（実際の太陽の何倍か）。広いほど影の縁が柔らかくなり、特に遠くの物の影で目立ちます。"
 
 msgid "Volumetric haze"
@@ -10121,7 +10121,7 @@ msgstr "空気と塵"
 msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
 msgstr "ゲームは距離に応じたランプでかすみの色を地面に重ねます。Meitou はかすみ、目の近くの薄い塵、視線に沿った空気を一つの媒質として扱い、背後のものを減衰させつつ、太陽の輝きと空の光を散乱させます。遠距離ではゲーム本来の霧の色になるため、近くの地面は本物の空気越しのように明るく柔らかくなります (docs/render-sky.md)"
 
-msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgid "Spreads haze and fine dust through the air so nearby land softens naturally."
 msgstr "かすみと薄い塵を空気中に広げ、近くの地面が本物の空気越しのように明るく柔らかくなります。"
 
 msgid "GI bounce intensity (1 = physical)"
@@ -10136,10 +10136,10 @@ msgstr "GIの反射光の彩度（1 = 表面の色）"
 msgid "GI bounce saturation"
 msgstr "GIの反射光の彩度"
 
-msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgid "Controls how bright indirect light bounced off sunlit and lit surfaces appears."
 msgstr "日光やランプに照らされた面から跳ね返る光の明るさ。"
 
-msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgid "Controls how strongly bounced light picks up the colour of the surface it hit."
 msgstr "跳ね返った光が、反射した面の色をどれだけ帯びるか。"
 
 msgid "Access:"
@@ -10169,7 +10169,7 @@ msgstr "銅鉱山"
 msgid "Copper drills"
 msgstr "銅鉱石採掘機"
 
-msgid "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working."
+msgid "Adds Copper Ore Drills I, II and III unlocked alongside iron Ore Drills so you can mine copper automatically. Turning this off hides them from the build menu, but existing drills keep working."
 msgstr "銅鉱石採掘機I・II・IIIは、鉄鉱石採掘機が鉄鉱脈に建つように銅鉱脈に建てられ、同じ研究で解放され、ツルハシなしで銅を掘る。ゲームでは銅は手で掘るしかない。オフにすると建設メニューに出なくなる。建設済みの採掘機は動き続ける。"
 
 msgid "Copper drills in the Advanced settings"
@@ -10283,7 +10283,7 @@ msgstr "動的ヘアフィット"
 msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
 msgstr "元のゲームではほとんどの帽子で髪メッシュ全体が非表示になりますが、Meitouではキャッシュされた3D符号付き距離場を使って開いた帽子・冠・フードの内側に髪を収め、フルフェイス兜では引き続き髪を隠します (docs/character-renderer.md \"Dynamic hair fitting\")"
 
-msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgid "Fits hair procedurally under open hats, crowns and hoods instead of hiding it completely. Full helmets still hide hair."
 msgstr "開いた帽子・冠・フードの下で髪を完全に隠さずプロシージャルに収めます。フルフェイス兜では引き続き髪を非表示にします。"
 
 msgid "[online]"
@@ -10367,7 +10367,7 @@ msgstr "{1} は使用できません: {2}。"
 msgid "Slavers pay for slaves"
 msgstr "奴隷商人が奴隷の代金を払う"
 
-msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
+msgid "Lets slavers pay for characters you sell in the Selling Slaves window even when the slaver isn't carrying personal cats."
 msgstr "奴隷売却ウィンドウで差し出したキャラクター全員の代金を、奴隷商人が支払えるようになります。ゲームではウィンドウが奴隷商人自身の所持金を確認しますが、ほとんどの奴隷商人はお金を持っていないため、誰も売れません。"
 
 msgid "Alliance offer: {1}"
@@ -10403,7 +10403,7 @@ msgstr "同僚を待っています"
 msgid "Machine volume"
 msgstr "機械の音量"
 
-msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches, ovens, lamps and miners (the game: 100%)."
+msgid "Volume of working machines like drills, wells, generators, batteries, processors, looms, benches, ovens, lamps and miners (vanilla is 100%)."
 msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸、発電機、風力発電機、バッテリー、加工機、蒸留器、織機、作業台、オーブン、ランプ、採掘者（ゲーム：100%）。"
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
@@ -10415,7 +10415,7 @@ msgstr "グラフィックチップを2つ搭載したノートパソコンで�
 msgid "Research town buildings"
 msgstr "町の建物を研究可能に"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgid "Makes unresearchable vanilla buildings and furniture (swamp and Lagoon houses, extra storage, cages, torches, tier V walls) unlockable via matching research. Mods that already unlock an item take priority. Existing buildings stay if turned off."
 msgstr "どの研究でも解放されないゲーム本来の建物や家具（沼地やラグーンの家、収納、檻、松明、ティアVの防壁など）が、同じ大きさや用途のプレイヤー建物の研究で、ゲーム本来に沿った価格で解放されます。既にModが解放しているものはそのModに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
 
 msgid "Swamp High Walkway Long"
@@ -10442,19 +10442,19 @@ msgstr "キャラクターが物をしまう・取りに行くときに自分で
 msgid "Failed stealth KO provokes retaliation"
 msgstr "暗殺失敗時に反撃を誘発する"
 
-msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgid "Awake non-friendly NPCs fight back or flee immediately when you fail an assassination attempt, instead of neutral non-crime-reporting NPCs ignoring missed attempts."
 msgstr "起きている非友好的なNPCへの暗殺に失敗すると、相手はあなたを脅威とみなして反撃するか逃走します。原作では、犯罪を通報しない中立NPCは会話で敵対するまで失敗した暗殺を無視します。"
 
 msgid "Hive Queens can eat"
 msgstr "ハイブクイーンが食事できるようにする"
 
-msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgid "Lets robot races with a hunger rate, such as the Hive Queen, eat food and grab it from storage so captured or recruited ones don't starve."
 msgstr "ハイブクイーンのように空腹率を持つロボット種族が食料を食べ、保管庫から取りに行けるようにします。オフの場合、ロボット種族は一切食事しないため、捕獲または仲間にしたハイブクイーンが餓死します。"
 
 msgid "Eat from a food store with a full bag"
 msgstr "荷物がいっぱいでも食料庫から食べる"
 
-msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgid "Hungry characters with a full inventory can still eat a bite straight from food storage instead of standing around starving."
 msgstr "保管庫が渡す食料を入れる空きがない空腹のキャラクターが、保管庫から一口食べます。原作では取り出しに空きが必要なため、鉱石や地金、作物など何であれ荷物がいっぱいだと、そのキャラクターは動かず空腹のままです。"
 
 msgid "{1}% (max {2}%)"
@@ -10559,7 +10559,7 @@ msgstr "マルチプレイで近くのプレイヤーと3D立体音響で会話�
 msgid "Voice mode"
 msgstr "ボイスモード"
 
-msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgid "Push to talk transmits while holding your Push To Talk key. Voice activation transmits automatically when you speak."
 msgstr "プッシュ・トゥ・トーク: キーを押している間だけ送信します。音声検出: 話すと自動で送信します。"
 
 msgid "Voice activation"
@@ -10577,16 +10577,16 @@ msgstr "マイクミュート切替"
 msgid "Playback volume of other players' proximity voice chat."
 msgstr "他のプレイヤーの近接ボイスチャットの再生音量。"
 
-msgid "Input gain applied to your microphone before transmitting."
+msgid "Input volume boost applied to your microphone before transmitting."
 msgstr "送信前にマイクへ適用する入力ゲイン。"
 
-msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgid "Minimum microphone loudness needed to transmit in Voice activation mode."
 msgstr "音声検出モードでマイクが開く最小の音量。"
 
 msgid "Input device"
 msgstr "入力デバイス"
 
-msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgid "Microphone used for multiplayer proximity voice chat. Automatic uses your system default."
 msgstr "マルチプレイの近接ボイスチャットに使うマイク。自動: システムの既定の入力。"
 
 msgid "Same as game"
@@ -10595,19 +10595,19 @@ msgstr "ゲームと同じ"
 msgid "Voice output device"
 msgstr "ボイス出力デバイス"
 
-msgid "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device."
+msgid "Optional separate speakers or headphones for multiplayer voice chat. Same as game uses your main Output device."
 msgstr "マルチプレイの近接ボイスチャット用の別スピーカーまたはヘッドホン（任意）。ゲームと同じ: メインの出力デバイスから再生。"
 
 msgid "Indoor voice muffling"
 msgstr "屋内の音声こもり"
 
-msgid "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off."
+msgid "How much voice chat is muffled through building walls. Set to 0% to turn off."
 msgstr "建物の壁越し（屋内と屋外、または別の建物同士）に近接ボイスチャットがどの程度こもるか。0%: オフ。"
 
-msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgid "Hold to talk in multiplayer proximity voice chat when using Push to talk."
 msgstr "サーバー上: 長押しで近接ボイスチャットに発言します（プッシュ・トゥ・トーク）。"
 
-msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgid "Mute or unmute your microphone for multiplayer proximity voice chat."
 msgstr "サーバー上: 近接ボイスチャット用のマイクのミュートを切り替えます。"
 
 msgid "Speaking"
@@ -10616,7 +10616,7 @@ msgstr "発言中"
 msgid "People in closed buildings"
 msgstr "閉じた建物の中の人々"
 
-msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgid "Skips drawing characters and items inside closed buildings until one of your squad enters. Improves framerate in towns."
 msgstr "自分のキャラクターが入るまで、建物の中の人やアイテムを描画しません。町で軽くなります。"
 
 msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
@@ -11225,13 +11225,13 @@ msgstr "錠の解錠と切断にかかる時間。ゲーム本来の時間に対
 msgid "Bed healing"
 msgstr "ベッドでの回復"
 
-msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgid "Multiplies the healing bonus from beds (vanilla is 1x)."
 msgstr "ベッドの回復ボーナスに掛ける倍率（ゲーム本来は1）。"
 
 msgid "Bedroll healing"
 msgstr "寝袋での回復"
 
-msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgid "Multiplies the healing bonus from bedrolls (vanilla is 1x)."
 msgstr "寝袋の回復ボーナスに掛ける倍率（ゲーム本来は1）。"
 
 msgid "Vendor respawn"
@@ -11837,13 +11837,13 @@ msgstr "ラテン文字、数字、空白、句読記号のみ使用できます
 msgid "Repair beds for skeletons"
 msgstr "スケルトンには修理ベッドを優先"
 
-msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgid "Rescuers bring skeletons to a free repair bed when one is available, falling back to a regular bed otherwise."
 msgstr "スケルトンを救助するときは、空いている修理ベッドに運びます。使える修理ベッドがなければ通常のベッドに運びます。"
 
 msgid "Keep group speed in combat"
 msgstr "戦闘中もグループ速度を維持"
 
-msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgid "Characters set to Group speed stay together when fighting back or using Attack Move. Turn off to let them run at full speed."
 msgstr "移動速度がグループのキャラクターは、反撃時や攻撃移動時も仲間と足並みをそろえます。オフにすると各自の速度で走ります。"
 
 msgid "Interactive grass"
@@ -11852,7 +11852,7 @@ msgstr "インタラクティブ草"
 msgid "bends under bodies"
 msgstr "体に合わせてしなる"
 
-msgid "Grass parts and bends away under nearby characters and animals, then springs back."
+msgid "Grass bends and parts around nearby characters and animals, then springs back."
 msgstr "近くのキャラクターや動物の下で草が分かれてしなり、通過後に元へ戻ります。"
 
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
@@ -11885,16 +11885,16 @@ msgstr "日中のボリューメトリックヘイズの強さ"
 msgid "Volumetric haze night strength"
 msgstr "夜間のボリューメトリックヘイズの強さ"
 
-msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgid "Scales near dust and sun glow in volumetric haze during the day."
 msgstr "日中のボリューメトリックヘイズの近距離の砂埃と太陽の輝きを調整します。"
 
-msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgid "Scales near dust and glow in volumetric haze at night, fading in with night lighting."
 msgstr "夜間のボリューメトリックヘイズの近距離の砂埃と輝きを調整します（夜間照明に合わせて切り替わります）。"
 
 msgid "Volumetric haze (optional)"
 msgstr "ボリューメトリックヘイズ（任意）"
 
-msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgid "Controls atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大気のもやの強さ、距離、および任意のボリューメトリック散乱を設定します。"
 
 msgid "Leave new mods disabled"
@@ -12127,7 +12127,7 @@ msgstr "おまけ"
 msgid "Disable Christmas"
 msgstr "クリスマスを無効にする"
 
-msgid "Hide Christmas effects from December 23 through December 31."
+msgid "Hides seasonal Christmas effects from December 23 through December 31."
 msgstr "12月23日から31日までのクリスマス演出を非表示にします。"
 
 msgid "Christmas"
@@ -13071,7 +13071,7 @@ msgstr "道路を検証"
 msgid "Release outside locked jails"
 msgstr "施錠中の監獄では門の外で釈放"
 
-msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgid "Places you outside the door when guards release you or someone pays your bail from a locked jail, preventing instant trespassing charges."
 msgstr "監獄が施錠されている場合、看守に釈放されたり保釈金が支払われたりすると、不法侵入の罪に問われないよう扉の外に出ます。"
 
 msgid "active: {1}"
@@ -13088,7 +13088,7 @@ msgstr "ボイス"
 msgid "Toggle Chat"
 msgstr "チャット表示切替"
 
-msgid "On a server: show or hide the chat panel."
+msgid "Show or hide the chat panel in multiplayer."
 msgstr "サーバー上: チャットパネルを表示または非表示にします。"
 
 msgid "Hide chat"
@@ -13100,7 +13100,7 @@ msgstr "チャットを表示"
 msgid "Show town limits"
 msgstr "街の境界を表示"
 
-msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgid "Draws town boundaries as a white circle with a fading wall in build mode and when hovering the town panel."
 msgstr "建築モード中および街パネルにカーソルを合わせたとき、街の境界を白い円と透明へ薄れる壁で表示します。"
 
 msgid "Limits"
@@ -13288,13 +13288,13 @@ msgstr "「所有・賃貸物件」から、街の現在の販売価格の{1,num
 msgid "Fogmen share prisoner poles"
 msgstr "フォグマンが囚人拘束柱を共有する"
 
-msgid "Fogmen can use prisoner poles in any nest of their faction. Otherwise they may carry a captive back and forth between nests."
+msgid "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests."
 msgstr "フォグマンは自勢力のどの巣でも囚人拘束柱を使えます。オフにすると、捕虜を担いだまま巣の間を行き来し続けることがあります。"
 
 msgid "Hide robot replies from organics"
 msgstr "生身のキャラクターにロボット用の返答を隠す"
 
-msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgid "Hides robot-only dialogue replies when the speaker isn't a skeleton and has no robotic limbs. In vanilla having a skeleton anywhere in the squad unlocks them."
 msgstr "話者がロボットでも義肢装着者でもない場合、ロボット専用の台詞に対するプレイヤーの返答を非表示にします。原作では、部隊にスケルトンがいると生身のキャラクターでもロボット修理の台詞を言えてしまいます。"
 
 
@@ -13316,7 +13316,7 @@ msgstr "オンラインのプレイヤーがいないクランには宣戦布告
 msgid "Simulation downshift"
 msgstr "シミュレーション減速"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
 msgstr "高負荷時にシミュレーションをゲーム内1秒あたり15ティックに落とします。人混みでの倍速時にフレームレートが安定しますが、有効中は物理・戦闘・AIの更新が粗くなります。"
 
 msgid "Camera leash"
@@ -13373,31 +13373,31 @@ msgstr "常に"
 msgid "Player tag dots"
 msgstr "プレイヤータグのドット化"
 
-msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgid "Replaces crowded overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count, and Off disables dots."
 msgstr "マルチプレイで画面上のプレイヤーキャラがこの人数を超えたとき、重なった頭上のプレイヤー名タグを小さな勢力ドットに置き換えます。「常に」は人数に関係なく使用、「オフ」は使用しません。"
 
 msgid "Blood"
 msgstr "出血表現"
 
-msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgid "Shows blood pools, smears, splashes and bloody weapons or clothes (on by default)."
 msgstr "血だまり・血痕・飛沫および武器・防具の血を表示します（settings.cfg の値を継承、ゲーム既定：オン）。"
 
 msgid "Debug menu"
 msgstr "デバッグメニュー"
 
-msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgid "Enables the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world fixes. On by default."
 msgstr "開発者ツールやワールド修復用の F10（macOS では Ctrl+F10）デバッグメニューを有効にします。既定はオン。"
 
 msgid "Toggle Console"
 msgstr "コンソール切替"
 
-msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgid "Open or close the developer console. Press Delete or Backspace to unbind."
 msgstr "開発者コンソールを開閉します（Delete または Backspace で割り当て解除）。"
 
-msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgid "Shows the Feedback button during gameplay (movable in HUD layout edit). When off, it still appears on the title screen and Esc menu."
 msgstr "プレイ中の FEEDBACK ボタン（HUDレイアウト編集で移動可能）。オフでもタイトル画面と Esc メニューには表示されます。"
 
-msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgid "Faithful shows only vanilla loading screens and uses the last mod's tips.txt. Meitou also shows modded loading screens and merges tips from all enabled mods."
 msgstr "原作準拠ではゲームのロード画像のみ表示し、ヒントは最後の MOD の tips.txt で上書きされます。Meitou では MOD の画像も表示し、有効な全 MOD の tips.txt のヒントを統合します。"
 
 msgid "Storage size:"
@@ -13503,25 +13503,25 @@ msgstr "稼働中のプレイヤー拠点はオンライン中の毎日0時に�
 msgid "Prosthetic unarmed damage bonus"
 msgstr "義肢の素手ダメージボーナス"
 
-msgid "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. In the game the stat is shown on the item tooltip but never applied."
+msgid "Applies the unarmed damage bonus on prosthetic limbs to martial arts attacks. In vanilla the stat appears on tooltips but never applies."
 msgstr "装着した義肢の素手ダメージボーナスを武術攻撃に加算します。元のゲームではアイテムのツールチップに表示されるだけで、実際には適用されません。"
 
 msgid "Removing a prosthetic leg doesn't knock you out"
 msgstr "義脚を外しても気絶しない"
 
-msgid "Taking off or swapping a prosthetic leg while standing drops the character straight into crawling instead of knocking them unconscious for 3 seconds. In the game the 3-second knockout triggers playing dead near enemies, allowing repeated Toughness XP without fighting."
+msgid "Removing or swapping a prosthetic leg while standing drops the character straight to crawling instead of knocking them out for 3 seconds (which could be farmed for free Toughness XP)."
 msgstr "立った状態で義脚を外したり付け替えたりすると、3秒間気絶する代わりにそのまま這い状態になります。元のゲームではこの3秒間の気絶により敵の近くで死んだふりが発生し、戦闘せずに打たれ強さXPを繰り返し稼げてしまいます。"
 
 msgid "Player dogs play near their squad and obey Hold"
 msgstr "味方の犬は部隊の近くで遊び、待機に従う"
 
-msgid "Your dogs run in short legs round the nearest squad mate when they play with a severed limb, and on Hold they leave limbs alone. In the game they run off far with a limb, whatever their orders."
+msgid "Your dogs play with severed limbs near their squad instead of running far away, and leave limbs alone when set to Hold."
 msgstr "味方の犬は切断された手足で遊ぶとき、最も近い仲間の周りを短い距離だけ走り、待機の命令中は手足に手を出しません。原作では、どんな命令を受けていても手足をくわえて遠くまで走り去ります。"
 
 msgid "Workers skip leftovers that don't fit"
 msgstr "作業者は入らない残り材料を飛ばす"
 
-msgid "At a full bench a worker whose pack has no room for a leftover ingredient leaves it there and takes the finished item instead, so the work goes on. In the game the worker keeps going for the leftover and the bench stands still."
+msgid "At a full crafting bench, workers whose bag has no room for leftover ingredients skip them and take the finished item so work doesn't stall."
 msgstr "作業台が満杯のとき、荷物に空きがなく持てない残り材料はそのままにして、代わりに完成品を取り出し、作業を続けます。原作では残り材料を取ろうとし続け、作業台が止まったままになります。"
 
 msgid "Reset controls"
@@ -15868,7 +15868,7 @@ msgstr "ゲームの言語"
 msgid "Translate into"
 msgstr "翻訳先の言語"
 
-msgid "The language texts are translated into. A text already in it stays as it is."
+msgid "Target language for translations. Text already in this language is left alone."
 msgstr "テキストの翻訳先の言語。すでにその言語のテキストはそのままです。"
 
 msgid "Translation service address"
@@ -15877,13 +15877,13 @@ msgstr "翻訳サービスのアドレス"
 msgid "Translation service key"
 msgstr "翻訳サービスのキー"
 
-msgid "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file."
+msgid "API key for your translation service. Required for Google and Azure, optional for LibreTranslate. Stored only in Meitou's local settings file."
 msgstr "サービスのキー。GoogleとAzureには必要です。LibreTranslateサーバーでも必要な場合があります。Meitouの設定ファイルにのみ保存されます。"
 
 msgid "Azure region"
 msgstr "Azure のリージョン"
 
-msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
+msgid "Region of your Azure Translator resource, such as westeurope. Leave empty for a global resource."
 msgstr "Azure Translator リソースのリージョン（例: westeurope）。グローバルなリソースでは空のままにします。"
 
 
@@ -15894,10 +15894,10 @@ msgstr "翻訳: Google 翻訳。"
 msgid "Last error: {1}"
 msgstr "最後のエラー: {1}"
 
-msgid "The LibreTranslate server's address. Empty for one on this computer ({1})."
+msgid "URL of your LibreTranslate server. Leave empty to use one running on this PC ({1})."
 msgstr "LibreTranslate サーバーのアドレス。このコンピューター上のサーバーなら空のままにします（{1}）。"
 
-msgid "The service's address. Empty for its own."
+msgid "Custom endpoint URL for the translation service. Leave empty to use the default."
 msgstr "サービスのアドレス。既定のアドレスなら空のままにします。"
 
 msgid "{1} (translated): "
@@ -15915,19 +15915,19 @@ msgstr "このサーバーはチャットを言語間で機械翻訳します。
 msgid "Translate my chat messages"
 msgstr "自分のチャットメッセージを翻訳"
 
-msgid "On a server that translates chat, your messages may be sent to its translation service so players of other languages can read them. Off, they are never sent and others read them as you wrote them."
+msgid "Allows servers with chat translation to send your messages to their translation service so other players can read them. Turn off to never send your messages."
 msgstr "チャットを翻訳するサーバーでは、他の言語のプレイヤーが読めるように、あなたのメッセージがその翻訳サービスに送られることがあります。オフにすると送られず、他の人はあなたが書いたとおりに読みます。"
 
 msgid "Show chat translations"
 msgstr "チャットの翻訳を表示"
 
-msgid "On a server that translates chat, other players' messages in another language are shown translated into the game's language. Point at the sender's name to read the original."
+msgid "Shows other players' chat messages translated into your language on servers that support it. Hover the sender's name to read the original."
 msgstr "チャットを翻訳するサーバーでは、他の言語で書かれた他のプレイヤーのメッセージがゲームの言語に翻訳されて表示されます。送信者の名前にポインターを合わせると原文を読めます。"
 
 msgid "Daily character limit"
 msgstr "1日の文字数上限"
 
-msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
+msgid "Maximum characters sent to the translation service per day (UTC) across all languages. Once reached, text stays untranslated until the next day. Google's free tier covers 500,000 characters a month."
 msgstr "1日(UTC)にサービスへ送る文字数の上限です。すべての言語の合計です。上限に達すると、翌日までテキストは元のまま表示されます。GoogleとAzureは文字数で課金します。Googleの無料枠は月50万文字です。"
 
 msgid "{1} of {2} characters sent today."
@@ -15943,10 +15943,10 @@ msgstr "自分の翻訳サービス"
 msgid "Also translate game text"
 msgstr "ゲームのテキストも翻訳"
 
-msgid "Translates the interface's untranslated texts, item names and descriptions and dialogue too, for mods not translated into your language and for testing. A text shows as it is until its translation arrives. This sends far more text than chat."
+msgid "Also translates untranslated UI text, item names, descriptions and dialogue - handy for untranslated mods. Original text shows until the translation arrives, and this sends much more text than chat."
 msgstr "インターフェースの未翻訳のテキスト、アイテム名と説明、会話も翻訳します。自分の言語に翻訳されていないMODやテスト用です。翻訳が届くまでテキストは元のまま表示されます。チャットよりはるかに多くのテキストを送ります。"
 
-msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
+msgid "Translates multiplayer chat using your own translation service when a server doesn't translate chat (or overrides the server's translation for you). Google and Azure need an API key and may charge per character, while LibreTranslate is free to self-host. Click How to set it up for a guide."
 msgstr "チャットを翻訳しないサーバーのために、他のプレイヤーのチャットメッセージを自分の翻訳サービスで翻訳します。サーバーが翻訳する場合は、あなたが読む内容についてこちらが置き換えます。GoogleとAzureにはキーが必要で、送信した文字ごとに料金がかかることがあります。LibreTranslateは自分のコンピューターなら無料です。手順は「設定方法」をクリックしてください。"
 
 msgid "{1} characters sent."
@@ -16224,7 +16224,7 @@ msgstr "このバージョンの Meitou に必要な Windows の更新プログ�
 msgid "Highlight toggles"
 msgstr "ハイライトを切り替え"
 
-msgid "A press of the Highlight key lights the signs, outlines the characters and labels the ground items until the next press, instead of while it is held. Stealing, looting and picking locks still need the key held."
+msgid "Pressing Highlight toggles signs, character outlines and ground item labels on or off instead of requiring you to hold it. Stealing, looting and lockpicking still need the key held."
 msgstr "ハイライトキーを押し続ける代わりに、一度押すと次に押すまで看板を照らし、キャラクターを縁取り、地面のアイテムに名前を表示します。盗み、略奪、鍵開けには引き続きキーを押し続ける必要があります。"
 
 msgid "Impostor vegetation"
@@ -16242,85 +16242,85 @@ msgstr "インポスター：瓦礫"
 msgid "Impostor resources"
 msgstr "インポスター：資源"
 
-msgid "Draw distant trees, plants and bushes as baked billboards. Off: keep full 3D vegetation meshes."
+msgid "Draws distant trees, plants and bushes as baked billboards. Turn off to keep full 3D meshes."
 msgstr "遠くの木や植物、茂みをベイク済みビルボードで描画します。オフ：植生の完全な3Dメッシュを維持します。"
 
-msgid "Draw distant rocks and natural formations as baked billboards. Off: keep full 3D rock meshes."
+msgid "Draws distant rocks and natural formations as baked billboards. Turn off to keep full 3D meshes."
 msgstr "遠くの岩や地形構造をベイク済みビルボードで描画します。オフ：岩の完全な3Dメッシュを維持します。"
 
-msgid "Draw distant ruined building meshes as baked billboards. Off: keep full 3D ruin meshes."
+msgid "Draws distant ruined buildings as baked billboards. Turn off to keep full 3D meshes."
 msgstr "遠くの廃墟建物をベイク済みビルボードで描画します。オフ：遺跡の完全な3Dメッシュを維持します。"
 
-msgid "Draw distant debris, wrecks and scenery clutter as baked billboards. Off: keep full 3D debris meshes."
+msgid "Draws distant debris, wrecks and clutter as baked billboards. Turn off to keep full 3D meshes."
 msgstr "遠くの瓦礫や残骸、背景小物をベイク済みビルボードで描画します。オフ：瓦礫の完全な3Dメッシュを維持します。"
 
-msgid "Draw distant mineable resource nodes as baked billboards. Off: keep full 3D resource meshes."
+msgid "Draws distant mineable resource nodes as baked billboards. Turn off to keep full 3D meshes."
 msgstr "遠くの採掘可能な資源ノードをベイク済みビルボードで描画します。オフ：資源の完全な3Dメッシュを維持します。"
 
 msgid "Groups keep to one route"
 msgstr "グループは同じ道を進む"
 
-msgid "Characters who start near each other on the same order share one route all the way, and change it together. In the game each soon finds a route of its own, so a group can split up around an obstacle."
+msgid "Characters moving together on the same order share one path and replan together instead of splitting up around obstacles."
 msgstr "同じ命令で近くから出発したキャラクターは、最後まで一つの道を共有し、道を変えるときも一緒に変えます。ゲームではすぐに各自が別の道を探すため、障害物の前でグループが分かれることがあります。"
 
 msgid "Groups wait for slow members"
 msgstr "グループは遅い仲間を待つ"
 
-msgid "In Group speed, characters ahead slow down while someone falls behind. In the game a slow starter, such as a Garru, is left behind. Only works while Groups keep to one route is on."
+msgid "In Group speed, faster characters slow down if someone falls behind, such as a slow-starting Garru. Requires Groups keep to one route."
 msgstr "グループ速度では、誰かが遅れている間、前のキャラクターが速度を落とします。ゲームではガルのように動き出しの遅い者は置いていかれます。「グループは同じ道を進む」がオンのときだけ働きます。"
 
 msgid "Everyone starts and turns alike"
 msgstr "全員が同じように加速し曲がる"
 
-msgid "Everyone, animals and other factions included, speeds up and turns as quickly as a human does. In the game large animals take far longer to get going and swing wide around corners."
+msgid "Everyone, including large animals and other factions, accelerates and turns as briskly as humans instead of starting slowly and swinging wide around corners."
 msgstr "動物や他の勢力も含め、全員が人間と同じ速さで加速し、向きを変えます。ゲームでは大型の動物は走り出すまでにずっと時間がかかり、角を大きく膨らんで曲がります。"
 
 msgid "Check the way ahead"
 msgstr "進む先を確認する"
 
-msgid "The way ahead is tested for the group's largest member, so a gap too narrow for it is found before the group gets there."
+msgid "Checks the path ahead using the group's largest member so tight gaps are caught before the group gets stuck."
 msgstr "グループで最も大きい仲間が通れるかを先に試すため、狭すぎる隙間は着く前に見つかります。"
 
 msgid "Distance checked ahead"
 msgstr "先を確認する距離"
 
-msgid "How far ahead of the group's front its way is tested."
+msgid "How far ahead of the group the path is checked for obstacles."
 msgstr "グループの先頭からどこまで先の道を試すかです。"
 
 msgid "Places checked at once"
 msgstr "同時に確認する地点の数"
 
-msgid "How many places along that distance are tested at the same time. More find a block sooner."
+msgid "How many points along that distance are tested at once. Higher values spot blockages sooner."
 msgstr "その距離のうち何か所を同時に試すかです。多いほど行き止まりが早く見つかります。"
 
 msgid "Remember dead ends"
 msgstr "行き止まりを覚える"
 
-msgid "Dead ends a group has found are avoided on later trips too, and kept in your saves."
+msgid "Groups remember dead ends they've hit and avoid them on future trips, even across saves."
 msgstr "グループが見つけた行き止まりは、その後の移動でも避け、セーブにも残ります。"
 
 msgid "Slow down from a gap of"
 msgstr "減速を始める間隔"
 
-msgid "The gap to the next character behind at which one starts to slow down."
+msgid "Distance to the character behind where a leader starts slowing down."
 msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速を始めます。"
 
 msgid "Full speed again at a gap of"
 msgstr "元の速度に戻る間隔"
 
-msgid "The gap to the next character behind at which one stops slowing down."
+msgid "Distance to the character behind where a slowed character returns to full speed."
 msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると減速をやめます。"
 
 msgid "Largest slowdown"
 msgstr "最大の減速"
 
-msgid "How far below the slowest member's top speed a character ahead may go. At 100% it stops and waits."
+msgid "How much slower than the slowest member a character ahead can go. At 100% they stop and wait."
 msgstr "前のキャラクターが、最も遅い仲間の最高速度よりどれだけ遅くなれるかです。100%では止まって待ちます。"
 
 msgid "Largest slowdown at a gap of"
 msgstr "減速が最大になる間隔"
 
-msgid "The gap to the next character behind at which the slowdown is largest."
+msgid "Distance to the character behind where the maximum slowdown kicks in."
 msgstr "すぐ後ろのキャラクターとの間隔がこの距離になると、減速が最大になります。"
 
 msgid "{1} saved replay(s)"
@@ -16347,7 +16347,7 @@ msgstr "リプレイを開けませんでした: {1}"
 msgid "Free cam"
 msgstr "フリーカメラ"
 
-msgid "Game seconds kept in the rolling instant-replay buffer."
+msgid "How many game seconds are kept in the rolling instant-replay buffer."
 msgstr "インスタントリプレイバッファに保持するゲーム内秒数。"
 
 msgid "Instant replay"
@@ -16365,7 +16365,7 @@ msgstr "インスタントリプレイ: {1} 秒"
 msgid "Instant replay length"
 msgstr "インスタントリプレイ長"
 
-msgid "Keeps a rolling replay buffer in memory while playing so Photo mode can scrub back and save clips at any moment."
+msgid "Keeps a rolling replay buffer in memory while you play so Photo mode can rewind and save clips at any time."
 msgstr "プレイ中にリプレイバッファをメモリへ常時保持し、フォトモードからいつでも巻き戻しやクリップ保存を行えます。"
 
 msgid "Loop"
@@ -16425,7 +16425,7 @@ msgstr "クリップ保存"
 msgid "Save Instant Replay"
 msgstr "インスタントリプレイを保存"
 
-msgid "Save the rolling instant-replay buffer to a .mrep clip file (rebindable)."
+msgid "Save the rolling instant-replay buffer to a .mrep clip."
 msgstr "インスタントリプレイバッファを .mrep クリップとして保存します（キー変更可）。"
 
 msgid "Saved clip: {1}"
@@ -16434,7 +16434,7 @@ msgstr "クリップを保存しました: {1}"
 msgid "Saved replay: {1}"
 msgstr "リプレイを保存しました: {1}"
 
-msgid "Start or stop recording a .mrep replay file (rebindable)."
+msgid "Start or stop recording a .mrep replay file."
 msgstr ".mrep リプレイの録画を開始または停止します（キー変更可）。"
 
 msgid "Stop recording"
@@ -16503,7 +16503,7 @@ msgstr "{1}日目  {2}"
 msgid "Single-player"
 msgstr "シングルプレイ"
 
-msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full game HUD (rebindable)."
+msgid "Enter or leave live-rewind Replay Mode to scrub recent gameplay with the full HUD."
 msgstr "通常のUIを表示したまま直前のプレイを巻き戻せるリプレイモードを切り替えます（変更可能）。"
 
 msgid "Set start"
@@ -16822,7 +16822,7 @@ msgstr "検索に一致するテクノロジーがありません。"
 msgid "Town guards protect resident shops"
 msgstr "街の衛兵が常駐店舗を保護"
 
-msgid "Town guards defend non-hostile resident shops of another faction (such as Skeleton Doctors in Mongrel and United Cities), witness crimes against them, answer their alarms, and neighbouring shops treat goods stolen from them as local. In the game, guards ignore them and neighbouring shops fence their goods at 100% chance."
+msgid "Town guards defend non-hostile shops of other factions (like Skeleton Doctors in Mongrel and UC), witness crimes against them, answer alarms, and nearby shops treat their stolen goods as local. In vanilla guards ignore them."
 msgstr "街の衛兵は他派閥の非敵対的な常駐店舗（モングレルや都市連合のスケルトン・ドクターなど）を防衛し、その店に対する犯罪を目撃・通報し、警報に応答します。また近隣の店はそこから盗まれた品を地元の品として扱います。元のゲームでは衛兵がそれらを無視し、近隣の店で100%の確率で売却できてしまいます。"
 
 msgid "{1} offers you {2}. Accept or decline on the Members tab."
@@ -17149,7 +17149,7 @@ msgstr "カウンターに立つ"
 msgid "Outline tint"
 msgstr "縁取りの色付け"
 
-msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
+msgid "Tints the visible body of outlined characters, buildings and objects. Turn off to show only the edge outline."
 msgstr "縁取られたキャラクター、建物、物の見えている部分を縁取りの色で染める。オフにすると縁取りだけが残る。"
 
 msgid "Shop guard radius"
@@ -17170,13 +17170,13 @@ msgstr "太陽光の強さ（1 = ゲーム）"
 msgid "Sun light strength"
 msgstr "太陽光の強さ"
 
-msgid "Scale direct sunlight brightness across terrain, buildings, characters and water."
+msgid "Scales direct sunlight brightness across terrain, buildings, characters and water."
 msgstr "地形・建物・キャラクター・水面に当たる直射日光の明るさを調整します。"
 
 msgid "Exposure (1 = game)"
 msgstr "露出（1 = ゲーム）"
 
-msgid "Scale overall scene brightness before tone mapping, on top of auto-exposure."
+msgid "Scales overall scene brightness before tone mapping, on top of auto-exposure."
 msgstr "自動露出に加えて、トーンマップ前のシーン全体の明るさを調整します。"
 
 msgid "Custom curve"
@@ -17191,7 +17191,7 @@ msgstr "カスタムカーブ：シャドウ（トウ）"
 msgid "Custom curve: shadows"
 msgstr "カスタムカーブ：シャドウ"
 
-msgid "Deepen shadow contrast (toe) on the custom tone curve."
+msgid "Deepens shadow contrast (toe) on the custom tone curve."
 msgstr "カスタムトーンカーブの暗部コントラスト（トウ）の強さを調整します。"
 
 msgid "Custom curve: midtones (slope)"
@@ -17200,7 +17200,7 @@ msgstr "カスタムカーブ：中間調（スロープ）"
 msgid "Custom curve: midtones"
 msgstr "カスタムカーブ：中間調"
 
-msgid "Adjust midtone brightness and steepness (slope) on the custom tone curve."
+msgid "Adjusts midtone brightness and steepness (slope) on the custom tone curve."
 msgstr "カスタムトーンカーブの中間調の明るさと傾き（スロープ）を調整します。"
 
 msgid "Custom curve: highlights (shoulder)"
@@ -17209,31 +17209,31 @@ msgstr "カスタムカーブ：ハイライト（ショルダー）"
 msgid "Custom curve: highlights"
 msgstr "カスタムカーブ：ハイライト"
 
-msgid "Control how softly bright highlights roll off (shoulder) on the custom tone curve."
+msgid "Controls how softly bright highlights roll off (shoulder) on the custom tone curve."
 msgstr "カスタムトーンカーブで明るいハイライトがどれだけ滑らかに収まるか（ショルダー）を調整します。"
 
 msgid "Grading: saturation"
 msgstr "グレーディング：彩度"
 
-msgid "Scale colour vividness after tone mapping (1 = neutral)."
+msgid "Scales colour vividness after tone mapping (1 is neutral)."
 msgstr "トーンマップ後の色の鮮やかさを調整します（1 = 標準）。"
 
 msgid "Grading: contrast"
 msgstr "グレーディング：コントラスト"
 
-msgid "Adjust S-curve contrast around mid-grey after tone mapping (1 = neutral)."
+msgid "Adjusts S-curve contrast around mid-grey after tone mapping (1 is neutral)."
 msgstr "トーンマップ後の中間グレーを中心としたS字コントラストを調整します（1 = 標準）。"
 
 msgid "Grading: shadows"
 msgstr "グレーディング：シャドウ"
 
-msgid "Lift or darken shadow tones after tone mapping (0 = neutral)."
+msgid "Lifts or darkens shadow tones after tone mapping (0 is neutral)."
 msgstr "トーンマップ後の暗部を持ち上げたり暗くしたりします（0 = 標準）。"
 
 msgid "Grading: highlights"
 msgstr "グレーディング：ハイライト"
 
-msgid "Lift or tame bright highlights after tone mapping (0 = neutral)."
+msgid "Lifts or tames bright highlights after tone mapping (0 is neutral)."
 msgstr "トーンマップ後の明るいハイライトを持ち上げたり抑えたりします（0 = 標準）。"
 
 msgid "Titles"
@@ -17564,7 +17564,7 @@ msgstr "{1} が運んでいる捕虜を {2} に引き渡しますか？"
 msgid "Raids wait outside outer gates"
 msgstr "襲撃は外門の外で待機する"
 
-msgid "Raids and visits stop outside the nearest outer gate instead of picking inner partition gates, announcing from inside walls, or activating inside sealed player bases. In the game, bases pick the last-built gate regardless of approach side, allow announcements from just inside a gate, and do not relocate squads whose origin is already inside walls."
+msgid "Raids and visits stop outside your nearest outer gate instead of picking inner gates, announcing from inside your walls, or spawning inside sealed bases."
 msgstr "襲撃や訪問部隊は、内側の仕切り門を選んだり、城壁の内側から宣言したり、閉じられたプレイヤー拠点内で出現したりせず、最も近い外門の外側で停止します。原作では接近方向に関係なく最後に建てた門が選ばれ、門のすぐ内側からの宣言も許可され、すでに城壁内にある部隊は移動されません。"
 
 msgid "Hide completed"
@@ -17575,3 +17575,76 @@ msgstr "無料"
 
 msgid "No unfinished research"
 msgstr "未完了の研究はありません"
+
+
+msgid "Controls how fast the camera flies to and from the main menu."
+msgstr "メインメニューとの間をカメラが飛行する速さを調整します。"
+
+msgid "Casts sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "太陽と雲の影を水面、太陽のきらめき、コースティクスに落とします。"
+
+msgid "Uses physical light absorption, sun glint and smooth shoreline sheen on water."
+msgstr "物理的な単一散乱吸収、下向き太陽光の減衰、GGX太陽きらめき、滑らかな水際の艶を適用します。"
+
+msgid "Includes volumetric clouds and weather fog in reflected skies."
+msgstr "反射する空にボリュメトリック雲と天候霧を含めます。"
+
+msgid "Focuses sunlight onto the seabed from wave curvature instead of scrolling caustic textures."
+msgstr "スクロールするテクスチャの代わりに、波の曲率から水底へ太陽光を光学的に集光します。"
+
+msgid "Draws floating algae and scum on swamp and murky water with full lighting and shadows."
+msgstr "沼地や濁った水面に浮かぶ藻や浮遊物を照明と影付きで描画します。"
+
+msgid "Shades the world when the camera goes underwater, with Snell's window, surface reflections and light shafts."
+msgstr "水面下の視界をスネルの窓、全反射、水中ライトシャフト付きで描画します。"
+
+msgid "Shows final modified stat totals in the character inspector like vanilla Kenshi, instead of base trained levels."
+msgstr "キャラクターインスペクターで基礎値ではなく補正後の合計値（原作Kenshiと同様）を表示します。"
+
+msgid "Texture resolution for characters, armour and gear."
+msgstr "キャラクター、防具、装備のテクスチャ解像度。"
+
+msgid "Texture resolution for terrain surfaces. Needs a restart to take effect."
+msgstr "地形サーフェスのテクスチャ解像度。反映には再起動が必要です。"
+
+msgid "Texture resolution for buildings, props and foliage."
+msgstr "建物、オブジェクト、草木のテクスチャ解像度。"
+
+msgid "Maximum height of ground displacement and parallax relief."
+msgstr "地面のディスプレイスメントと視差レリーフの最大高さ。"
+
+msgid "How far from the camera ground displacement tessellation stays active."
+msgstr "カメラからどの距離まで地面ディスプレイスメントのテッセレーションを有効にするか。"
+
+msgid "Strength of the ground parallax depth effect as a percentage of relief depth."
+msgstr "レリーフの深さに対する割合としての地面視差深度の強さ。"
+
+msgid "How far from the camera ground parallax stays active."
+msgstr "カメラからどの距離まで地面視差を有効にするか。"
+
+msgid "Controls how strongly the corners of the screen are darkened."
+msgstr "画面の四隅をどれだけ暗くするかを調整します。"
+
+msgid "Controls the intensity of the film grain effect."
+msgstr "フィルムグレイン効果の強さを調整します。"
+
+msgid "Aspect ratio used for the cinema letterbox bars."
+msgstr "シネマレターボックスの黒帯に使うアスペクト比。"
+
+msgid "Makes sheathed weapons, crossbows and backpacks sway naturally as characters move."
+msgstr "キャラクターの動きに合わせて納刀した武器、クロスボウ、バックパックを自然に揺らします。"
+
+msgid "Gives fighters with 20 or less martial arts normal punching reach on their weak punch. Vanilla's negative reach value forces them to practically touch their target."
+msgstr "武術20以下のキャラクターの弱パンチに通常のリーチを与えます。バニラではリーチが負の値のため、相手にほぼ密着しないと攻撃できません。"
+
+msgid "Ground relief depth"
+msgstr "地面レリーフの深さ"
+
+msgid "Ground displacement distance"
+msgstr "地面ディスプレイスメント距離"
+
+msgid "Ground parallax depth"
+msgstr "地面視差の深さ"
+
+msgid "Ground parallax distance"
+msgstr "地面視差距離"
