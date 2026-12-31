@@ -279,6 +279,11 @@ public sealed class Platoon
     /// </summary>
     public bool SlaveCreated { get; set; }
     /// <summary>
+    /// Created by a code mod's split (<c>PopulationSystem.SplitUnloadedPlatoon</c>, saved as <c>meitou split</c>): non-regenerating without being
+    /// mistaken for a child <see cref="SlaveCreated"/> platoon on load.
+    /// </summary>
+    internal bool ModSplit { get; set; }
+    /// <summary>
     /// The non-pinned master platoon whose stand-in this slave platoon follows off screen (-1: none). Cleared when the master is gone or no living
     /// member obeys it.
     /// </summary>

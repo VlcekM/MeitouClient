@@ -1801,9 +1801,11 @@ public static partial class SaveCapture
             if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, sp, p);
             else WriteRetaggedBaseTown(platoon.Record, sp.Source.Record);
             WritePatrolOrigin(platoon.Record, sp.PatrolOrigin);
+            if (p is not null && sp.UnloadedDefection is not null) WriteUnloadedDefection(platoon, sp, p, data);
 
             if (!sp.Touched)
             {
+                if (sp.Pruned) PruneSavedMembers(builder, platoon, sp);
                 // A wild or load-repaired stand-in whose anchor moved without activating still updates its record position (#3790).
                 // A code mod's drafted one is not among the travellers either, whose places are written while their characters are made too.
                 if (p is { State: PlatoonState.Unloaded } or { State: PlatoonState.Activating, ModDrafted: true }
@@ -1898,6 +1900,52 @@ public static partial class SaveCapture
         WriteSavedMembers(builder, world, data, options, clock, buildings, races, platoon, sp, squad);
         SetCharCount(platoon);
         NoteSlaves(platoon.Record, squad?.Id ?? p?.Stored?.SquadId ?? sp.SquadId);
+    }
+
+    /// <summary>
+    /// Removes members split out of an untouched saved platoon (<see cref="PopulationSystem.SplitUnloadedPlatoon"/>) and updates its character count
+    /// without disturbing untouched house locks or layout-caged members.
+    /// </summary>
+    static void PruneSavedMembers(SaveBuilder builder, SavePlatoon platoon, SavedPlatoon sp)
+    {
+        foreach (var m in sp.Members)
+        {
+            if (!m.Gone) continue;
+            var sc = platoon.Characters.FirstOrDefault(c => c.Handle.I == m.Slot);
+            if (sc is not null) builder.RemoveCharacter(platoon, sc);
+        }
+
+        SetCharCount(platoon);
+    }
+
+    /// <summary>
+    /// Writes a save platoon's unloaded defection (<see cref="Factions.Defection.DefectPlatoon"/>) onto a cloned save record so unvisited members
+    /// save under the new faction, slave owner and uniform marks.
+    /// </summary>
+    static void WriteUnloadedDefection(SavePlatoon platoon, SavedPlatoon sp, Platoon p, PopulationData data)
+    {
+        if (sp.UnloadedDefection is not { } def) return;
+
+        WritePlatoonFaction(platoon, data, p.Faction);
+        foreach (var m in sp.Members)
+        {
+            if (m.Gone || m.IsDead || !m.Live.IsNone || m.Cold is not null || m.Position is not null) continue;
+            var sc = platoon.Characters.FirstOrDefault(c => c.Handle.I == m.Slot);
+            if (sc?.GameState is not { } dst) continue;
+
+            string curOwner = sc.OwnerFactionId;
+            if (curOwner.Length == 0 || curOwner == def.FromId) dst.Strings["owner faction ID"] = def.ToId;
+            if (def.FromId.Length > 0 && dst.Strings.GetValueOrDefault(SlaveSave.OwnerKey) == def.FromId)
+                dst.Strings[SlaveSave.OwnerKey] = def.ToId;
+        }
+
+        if (def.FromId.Length > 0 && platoon.File is { } file)
+        {
+            foreach (var rec in file.Records)
+            {
+                if (rec.Strings.GetValueOrDefault("uniform") == def.FromId) rec.Strings["uniform"] = def.ToId;
+            }
+        }
     }
 
     /// <summary>
@@ -2566,6 +2614,7 @@ public static partial class SaveCapture
                     imprisoned: p.Imprisoned, dead: p.Dead, intact: p.IntactFlag,
                     into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
+                if (p.ModSplit) _written[p.Id].Record.Bools[SavedPlatoon.ModSplitKey] = true;
                 if (p.MovedOut) MarkMovedOut(_written[p.Id].Record);   // its house was bought
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
                 if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay);

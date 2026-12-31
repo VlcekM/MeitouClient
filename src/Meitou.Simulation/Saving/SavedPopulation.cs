@@ -211,6 +211,11 @@ public sealed class SavedPlatoon
     /// </summary>
     public bool Despawned { get; set; }
     /// <summary>
+    /// Set on a platoon created by <see cref="PopulationSystem.SplitUnloadedPlatoon"/> so reload keeps <see cref="Platoon.SlaveCreated"/> false
+    /// even when <c>canref</c> is false and <c>separated</c> is null.
+    /// </summary>
+    public const string ModSplitKey = "meitou mod split";
+    /// <summary>
     /// Its characters were in the world at least once: a capture writes them.
     /// </summary>
     public bool Touched { get; set; }
@@ -219,6 +224,16 @@ public sealed class SavedPlatoon
     /// shop, imprisoned flag and bed/cage links before any live host-town state is written back.
     /// </summary>
     internal bool Rehomed { get; set; }
+    /// <summary>
+    /// One or more members were split out while unloaded (<see cref="PopulationSystem.SplitUnloadedPlatoon"/>), so a capture prunes gone members
+    /// without marking the whole platoon touched.
+    /// </summary>
+    internal bool Pruned { get; set; }
+    /// <summary>
+    /// Original and current faction ids/name from an unloaded defection (<see cref="Defection.DefectPlatoon"/>); kept out of the immutable loaded
+    /// save records so concurrent <see cref="SaveCapture.PrepareBase"/> clones stay race-free.
+    /// </summary>
+    internal (string FromId, string ToId, string ToName)? UnloadedDefection { get; set; }
     /// <summary>
     /// A wild platoon (docs/formats/save.md "Wild and nest platoons"): a nest's (<see cref="Nest"/> set) or a homeless one (a sector's); null for a
     /// town's.
@@ -813,6 +828,86 @@ internal static class SavedCharacters
     }
 
     /// <summary>
+    /// Applies an unloaded defection recorded on <paramref name="sp"/> to a freshly materialized or spawned character whose loaded save records were
+    /// not mutated in place.
+    /// </summary>
+    internal static void ApplyUnloadedDefection(CharacterCold cold, SavedPlatoon sp, PopulationData data)
+    {
+        if (sp.UnloadedDefection is not { } def) return;
+
+        int fromIdx = def.FromId.Length > 0 ? data.FactionIndex(def.FromId) : -1;
+        int toIdx = data.FactionIndex(def.ToId);
+        if (toIdx < 0) return;
+
+        if (fromIdx >= 0 && cold.SlaveOwner == fromIdx) cold.SlaveOwner = toIdx;
+        if (fromIdx >= 0 && cold.Faction != fromIdx) return;
+
+        cold.Faction = toIdx;
+        cold.RoadPreference = data.RoadPreferenceOf(toIdx);
+        if (cold.Inventory is not { } kit || def.FromId.Length == 0) return;
+
+        foreach (var piece in kit.All())
+        {
+            if (piece.Uniform == def.FromId) piece.Uniform = def.ToId;
+        }
+    }
+
+    /// <summary>
+    /// Checks whether an unloaded <see cref="SavedMember"/> can be materialized without mutating <paramref name="m"/> or <paramref name="context"/>.
+    /// </summary>
+    internal static bool CanMaterializeStored(SavedMember m, GameDatabase db) =>
+        m.Cold is not null || db.Find(m.Source.RecordId) is not null
+        || (m.Source.RecordId.Length > 2 && StateCount(m.Source) > 4 && db.Find(DeletedCharacterStandIn) is not null);
+
+    /// <summary>
+    /// Materializes an unloaded <see cref="SavedMember"/> into a detached <see cref="StoredMember"/> (without spawning into the world table) so it
+    /// can be split into a fresh unloaded platoon. Returns null when the member's character record cannot be resolved.
+    /// </summary>
+    internal static StoredMember? MaterializeStored(World world, SavedPlatoon sp, SavedMember m, int fallbackFaction, PopulationData data,
+        CharacterAssembly assembly, SavedPopulation context)
+    {
+        if (m.Cold is { } existing)
+        {
+            existing.Save = null;
+            return new StoredMember(existing, m.Position ?? m.Source.Position, m.Yaw, m.Leader);
+        }
+
+        var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
+        var parts = new Dictionary<string, BodyPartTemplate?>(StringComparer.Ordinal);
+        var p = m.Position is null ? Read(m.Source, sp.Name, data, context.Appearances, races, parts, context.Log) : Again(m, data, races);
+        if (p is null) return null;
+
+        var sc = p.Source;
+        var at = m.Position ?? sc.Position;
+        float yaw = m.Position is null ? SaveRotation.YawOf(sc.Rotation) : m.Yaw;
+        string ownerId = sc.OwnerFactionId;
+        int faction = ownerId.Length > 0 && data.FactionIndex(ownerId) is var fi and >= 0 ? fi : fallbackFaction;
+        var dummySquad = new Squad { Id = -1, TemplateId = "", Name = sp.Name, Faction = faction };
+        var cold = NewCold(p, sp.Name, dummySquad, faction, player: false);
+        cold.SquadId = -1;
+        cold.LastingId = world.LastingIds.ForSaved(sc);
+
+        var hot = new CharacterHot { Position = at, Yaw = yaw, Health = 100 };
+        ReadState(world, sc, cold, ref hot, data, context, m.Bounties);
+        CorpseSave.Read(sc.GameState, cold, p.Medical, context.Clock, world.Settings.TickSeconds);
+
+        if (p.Race is not null && p.Stats is not null && p.Medical is not null)
+        {
+            assembly.AttachSaved(cold, p.Race, p.Stats, p.Medical, p.Record,
+                p.Inventory ?? (sc.Inventory is not null ? SavedKit.ToInventory(p.Items, data.Items, null, p.Record, p.Race.StringId, cold) : null),
+                sc.GameState is { } aged && aged.Floats.TryGetValue("age", out float age) ? age : 1,
+                CharacterAssembly.NaturalWeaponRoll(world.Seed, (ulong)(uint)sc.Handle.S << 32 | (uint)sc.Handle.I));
+        }
+
+        assembly.MatchShave(cold);
+        if (cold.HiddenSlots is { Count: > 0 } || cold.HeadgearHair != HeadgearHairMode.Default) assembly.RefreshLook(cold);
+        if (cold.Inventory is { } carried) context.NoteOwners(carried, faction, data);
+        ApplyUnloadedDefection(cold, sp, data);
+        cold.Save = null;
+        return new StoredMember(cold, at, yaw, sc.IsLeader);
+    }
+
+    /// <summary>
     /// The character's cold state as saved: its name (else its record's), faction, look and role, the player's orders, and its save link.
     /// </summary>
     static CharacterCold NewCold(SavedParts p, string platoonName, Squad squad, int faction, bool player)
@@ -1098,6 +1193,7 @@ internal static class SavedCharacters
             {
                 id = Make(world, p, sp.Name, squad, platoon.Faction, context.PlayerFaction, false, at, yaw, task, SpeedMode.Walk, data, assembly,
                     context, m.Bounties, notes);
+                if (world.Characters.Cold(id.Slot) is { } madeCold) ApplyUnloadedDefection(madeCold, sp, data);
 
                 // Made again after its platoon left the world: the save's ragdoll and carry link are from before that.
                 if (m.Position is not null && world.Characters.Cold(id.Slot)?.Save is { } link)
