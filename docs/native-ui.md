@@ -112,6 +112,7 @@ rows above its tabs:
   | Terrain material distance | 10000 | 15000 | 20000 | 30000 (the game's) | 45000 | 45000 |
   | Shadow cascades | N/A | the game's 4 | 4 | 5 | 5 | 6 |
   | Light shafts quality | N/A | N/A | Medium | High | High | Ultra |
+  | Ground relief quality | Low | Low | Medium | Medium | High | High |
   | Ambient occlusion quality (GTAO and SSAO) | N/A | N/A | Medium | Medium | High | High |
   | Reflection samples | N/A | Off | 2x | 4x | 4x | 4x |
 
