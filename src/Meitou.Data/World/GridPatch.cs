@@ -281,10 +281,25 @@ internal sealed class GridPatchList<TPatch> where TPatch : GridPatch
         ArgumentNullException.ThrowIfNull(previous);
         if (ReferenceEquals(previous, this)) return [];
 
-        var kept = Items.Intersect(previous.Items).ToArray();
-        bool reordered = !kept.SequenceEqual(previous.Items.Intersect(Items));
-        var changed = reordered ? Items.Union(previous.Items) : Items.Except(previous.Items).Union(previous.Items.Except(Items));
+        var same = PatchComparer.Instance;
+        var kept = Items.Intersect(previous.Items, same).ToArray();
+        bool reordered = !kept.SequenceEqual(previous.Items.Intersect(Items, same), same);
+        var changed = reordered ? Items.Union(previous.Items, same) : Items.Except(previous.Items, same).Union(previous.Items.Except(Items, same));
 
         return [.. changed.Select(p => (p.Column0, p.Row0, p.Column1, p.Row1))];
+    }
+
+    /// <summary>
+    /// Two patches are the same when they are the same object, or have the same id and content hash: a save reads its patches again into new
+    /// objects, and those must not count as changed against the copies the navmesh already took up (<see cref="ChangedSince(GridPatchList{TPatch})"/>).
+    /// </summary>
+    sealed class PatchComparer : IEqualityComparer<TPatch>
+    {
+        public static readonly PatchComparer Instance = new();
+
+        public bool Equals(TPatch? a, TPatch? b) =>
+            ReferenceEquals(a, b) || (a is not null && b is not null && string.Equals(a.Id, b.Id, StringComparison.Ordinal) && a.Hash == b.Hash);
+
+        public int GetHashCode(TPatch patch) => StringComparer.Ordinal.GetHashCode(patch.Id);
     }
 }

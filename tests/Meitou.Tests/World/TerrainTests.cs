@@ -112,6 +112,21 @@ public class TerrainTests
         Assert.Equal(2, n2);
     }
 
+    [Fact]
+    public void Terrain_patches_reread_from_a_save_are_unchanged_until_a_patch_is_added_or_edited()
+    {
+        TerrainPatch Patch(string id, int column, ushort raw) => new(id, column, 0, 1, 1, [raw]);
+        var saved = TerrainPatches.Of([Patch("a", 10, 5), Patch("b", 20, 6)]);
+        var reread = TerrainPatches.Of([Patch("a", 10, 5), Patch("b", 20, 6)]);
+        var added = reread.With(Patch("c", 30, 7));
+        Assert.Equal((30, 0, 31, 1), Assert.Single(added.ChangedSince(saved)));
+        var edited = added.With(Patch("b", 20, 8));
+        var editedRects = edited.ChangedSince(added);
+        Assert.NotEmpty(editedRects);
+        Assert.All(editedRects, r => Assert.Equal((20, 0, 21, 1), r));
+        Assert.Empty(added.ChangedSince(added));
+    }
+
     // --- Base game -------------------------------------------------------------------------------
 
     [Fact]
