@@ -51,6 +51,12 @@ internal sealed class OverviewTechTreeTab
     static readonly ulong IdSearchClear = KitMotion.Id(0x7805u);
 
     /// <summary>
+    /// High-contrast green/red inks for completed/blocked research statuses and unlock summaries on dark cards.
+    /// </summary>
+    static readonly Vector4 CompletedInk = UiTokens.Hex(0xd4f2a2);
+    static readonly Vector4 BlockedInk = UiTokens.Hex(0xffa08c);
+
+    /// <summary>
     /// Node card dimensions and spacing in graph units (with thumbnails vs compact text-only).
     /// </summary>
     const float FullNodeW = 224f, FullNodeH = 74f, CompactNodeW = 204f, CompactNodeH = 56f;
@@ -941,7 +947,8 @@ internal sealed class OverviewTechTreeTab
         {
             var rightCol = NodeStatusColour(canvas, node);
             float rmW = canvas.Renderer.MeasureText(rightMeta, metaPx);
-            canvas.Renderer.DrawText(rightMeta, r.X + r.Width - padX - rmW, metaY, metaPx, rightCol);
+            bool halo = node.State is ResearchTreeNodeState.Completed or ResearchTreeNodeState.Blocked;
+            DrawStatusTag(canvas, rightMeta, r.X + r.Width - padX - rmW, metaY, metaPx, rightCol, halo);
         }
 
         // Progress bar hairline along bottom of Queued or partially researched nodes
@@ -977,12 +984,36 @@ internal sealed class OverviewTechTreeTab
     /// </summary>
     static Vector4 NodeStatusColour(KitCanvas canvas, ResearchTreeNode node) => node.State switch
     {
-        ResearchTreeNodeState.Completed => canvas.Tokens.Good,
+        ResearchTreeNodeState.Completed => CompletedInk,
         ResearchTreeNodeState.Queued => UiTokens.Hex(0xe8d5a8),
         ResearchTreeNodeState.Available => canvas.Tokens.Secondary,
-        ResearchTreeNodeState.Blocked => UiTokens.Hex(0xe07a68),
+        ResearchTreeNodeState.Blocked => BlockedInk,
         _ => canvas.Tokens.GreyedBright,
     };
+
+    /// <summary>
+    /// Draws a research status tag, optionally ringed by a subtle pale halo so the green Completed and red Blocked inks stay legible on the
+    /// tinted dark cards and list rows.
+    /// </summary>
+    static void DrawStatusTag(KitCanvas canvas, string text, float x, float y, float px, Vector4 colour, bool halo)
+    {
+        if (halo)
+        {
+            var outline = UiTokens.Rgba(250, 244, 226, 0.58f);
+            float d = MathF.Max(0.85f, px * 0.085f);
+            float diag = d * 0.7071f;
+            canvas.Renderer.DrawText(text, x - d, y, px, outline);
+            canvas.Renderer.DrawText(text, x + d, y, px, outline);
+            canvas.Renderer.DrawText(text, x, y - d, px, outline);
+            canvas.Renderer.DrawText(text, x, y + d, px, outline);
+            canvas.Renderer.DrawText(text, x - diag, y - diag, px, outline);
+            canvas.Renderer.DrawText(text, x + diag, y - diag, px, outline);
+            canvas.Renderer.DrawText(text, x - diag, y + diag, px, outline);
+            canvas.Renderer.DrawText(text, x + diag, y + diag, px, outline);
+        }
+
+        canvas.Renderer.DrawText(text, x, y, px, colour);
+    }
 
     /// <summary>
     /// Picks the primary unlock entry to show as the node's thumbnail icon (preferring an unlocked building or item; falling back to a weapon
@@ -1136,7 +1167,7 @@ internal sealed class OverviewTechTreeTab
             ? canvas.Tokens.GreyedBright with { W = 0.82f }
             : onPaper
                 ? canvas.Tokens.GoodOnPaper
-                : UiTokens.Hex(0xb8c49a, 0.92f);
+                : CompletedInk;
         string fittedSummary = canvas.Renderer.FitText(summary, maxW, px);
         canvas.Renderer.DrawText(fittedSummary, x, y, px, textCol);
     }
@@ -1199,9 +1230,9 @@ internal sealed class OverviewTechTreeTab
         float px = 10f * s;
         float ty = legR.Y + (legR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.PaperLight, Loc.Tr("Available"), s);
-        DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.Good, Loc.Tr("Completed"), s);
+        DrawNodeKey(canvas, ref x, legR, ty, px, CompletedInk, Loc.Tr("Completed"), s);
         DrawNodeKey(canvas, ref x, legR, ty, px, UiTokens.Hex(0xe8d5a8), Loc.Tr("Queued"), s);
-        DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.BadBright, Loc.Tr("Blocked"), s);
+        DrawNodeKey(canvas, ref x, legR, ty, px, BlockedInk, Loc.Tr("Blocked"), s);
         DrawNodeKey(canvas, ref x, legR, ty, px, canvas.Tokens.GreyedBright, Loc.Tr("Locked"), s);
     }
 
@@ -1918,7 +1949,8 @@ internal sealed class OverviewTechTreeTab
         {
             var stCol = isAvailable ? canvas.Tokens.BrassLight : NodeStatusColour(canvas, node);
             float sy = r.Y + (r.Height - canvas.Renderer.LineHeight(statusPx)) * 0.5f;
-            canvas.Renderer.DrawText(status, rightEdge - statusW, sy, statusPx, stCol);
+            bool halo = !isAvailable && (node.State is ResearchTreeNodeState.Completed or ResearchTreeNodeState.Blocked);
+            DrawStatusTag(canvas, status, rightEdge - statusW, sy, statusPx, stCol, halo);
             rightEdge -= statusW + 10f * s;
         }
 
