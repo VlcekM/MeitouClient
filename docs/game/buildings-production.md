@@ -1241,9 +1241,10 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   already unlocked. Hidden options still supply the descriptions of saved queue entries. **Observed** (#1828): Workbench II listed Building Material,
   Gears and Iron Plates in Kenshi while Meitou also showed six unresearched items.
 - **Save** (GAMESTATE_BUILDING, `vfunc_17`/`18` `FUN_1402b8440` / `FUN_1402b8ab0`): float `num crafts`, bool `repeat`,
-  per queued k strings `current<k>` (item) and `currentExtraData<k>` (weapon model), float `current prog<k>`, int
-  `crit<k>`; partly drawn items as strings `craft partial item sid <k>` (item id), floats `craft partial item val <k>` and int `craft partial item size`
-  (**Verified**, `FUN_1402b8440` / `FUN_1402b8ab0`): see Partial levels.
+  per queued k strings `current<k>` (item) and `currentExtraData<k>` (a weapon's model; for an ITEM or ARMOUR the material spec its `material` list
+  names, "" when it lists none: **Observed**, 8 foods and 11 clothes queued in 1.0.65; one saved with "" is still made with its material), float
+  `current prog<k>`, int `crit<k>`; partly drawn items as strings `craft partial item sid <k>` (item id), floats `craft partial item val <k>` and
+  int `craft partial item size` (**Verified**, `FUN_1402b8440` / `FUN_1402b8ab0`): see Partial levels.
 - **UI:** overview CraftTab (`CraftingStationsList`, `QueueItemsPanel`, `CraftQueue`, `QueueRepeat` "Repeat Queue",
   `QueueDescriptionPanel1/2`); the building window's `CraftingPanel` (`CraftingName`, `QueueButton` "QUEUE..."); its rows and slot ghosts: [Selected building](ui-screens.md#selected-building); the description of a hovered queue entry (State, ETA, Current Smith, Predicted Result, Material Costs, Critical Success Chance): [Craft tab](ui-screens.md#craft-tab).
 - Example: Weapon Smith 2033, functionality 2035 (stat 7, tech level 25, consumes Iron Plates 5/100).

@@ -869,12 +869,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A queued craft read from a save (dropped when the bench no longer offers it).
+    /// A queued craft read from a save (dropped when the bench no longer offers it). <paramref name="extra"/> is the save's
+    /// <c>currentExtraData</c>: it picks a weapon's model; for any other craft it names the item's material, or nothing in a save Meitou wrote,
+    /// and picks nothing.
     /// </summary>
-    internal void RestoreCraft(Machine m, string item, string? model, float progress, byte critical, CraftBill? bill = null)
+    internal void RestoreCraft(Machine m, string item, string? extra, float progress, byte critical, CraftBill? bill = null)
     {
-        string key = model is null ? item : item + "|" + model;
-        if (m.Craft is not { } state || m.Data.Craft?.Options.FirstOrDefault(o => o.Key == key) is not { } option) return;
+        bool Queued(CraftOption o) => o.Item == item && (o.Kind != CraftKind.Weapon || o.Model == extra);
+
+        if (m.Craft is not { } state || m.Data.Craft?.Options.FirstOrDefault(Queued) is not { } option) return;
+
         bool firstActive = state.NextCraft is null;
         var restored = new CraftJob(RecipeOf(m, option))
         {
