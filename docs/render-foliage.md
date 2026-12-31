@@ -56,7 +56,11 @@ Grass rises instead: a page whose blades came in less than the fade ago (`GrassS
 on the CPU path) is drawn lower by the rest of its patch's tallest blade (`OrderCompute` lowers the draw's page bounds, `GrassSunk` the push's),
 in the colour, depth and motion passes alike, and its traced cards stand lower by the same (`RayGrassPatch.Sunk`, `TracedGrass.Emit`), so the
 shadow grows with the blades. **Observed** (the same session on a grassy slope, every page marked as just come in): tufts and their shadows grow
-out of the ground together.
+out of the ground together. While terrain tessellation displacement (`GroundRelief.DisplaceActive`) runs on a tessellation-capable GPU, each
+patch's page bounds and traced cards also sink by `min(GroundRelief.Depth, 0.5 * MaxDepth)` capped at 16 % of the patch's mean height
+(`FoliageRenderer.ReliefDisplaceSink` / `ReliefRootSink`, passed via `view.appear.w` on the GPU path and `RayGrassPatch.BaseSink` to traced
+grass; 0 when flat, Faithful or on Metal without tessellation), bridging negative relief troughs so bushes and grass do not hover or leak sun
+underneath without burying short desert tufts (**Observed**, backlit Swamp bush and Hub rocky slope with displacement on/off).
 
 ## Grass
 

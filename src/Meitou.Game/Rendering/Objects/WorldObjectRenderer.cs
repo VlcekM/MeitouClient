@@ -1704,8 +1704,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         _rayChunks.Clear();
 
-        // The loose instances: the farms' plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
-        // Placement ghosts, offscreen icon props and stage props have InWorld = false so GI and traced shadows ignore them.
+        // The loose instances: the farms' shown plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
+        // Placement ghosts, offscreen icon props, stage props and harvested/unshown farm plants have InWorld = false so GI and traced shadows ignore them.
         foreach (var inst in _streamer.Loose.Real)
         {
             if (!inst.InWorld || inst.Gpu is null || inst.Materials is null) continue;
@@ -2963,11 +2963,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             var into = !_depthPass && inst.Placed.Kind == PlacedKind.MapFeature && InteriorCut is { Active: true } mask && mask.Overlaps(inst.Centre,
                 inst.Radius) ? _terrainMeshesCut : _terrainMeshes;
             foreach (var gp in g.Parts)
-                if (gp.Count[lv] > 0)
+            {
+                int use = lv > 0 && gp.LevelIndices is null ? 0 : lv;
+                if (gp.Count[use] > 0)
                 {
-                    into.Add((_meshes.PlainMesh(gp, lv), gp.Count[lv], inst.Transform));
-                    DrawnTriangles += gp.Count[lv] / 3;
+                    into.Add((_meshes.PlainMesh(gp, use), gp.Count[use], inst.Transform));
+                    DrawnTriangles += gp.Count[use] / 3;
                 }
+            }
             return;
         }
         Emit(inst, gpu, value, w, lodValue);
@@ -4512,8 +4515,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         int lv = gpu.Manual[level] is null ? level : 0;
         foreach (var gp in g.Parts)
         {
-            if (gp.Count[lv] > 0)
-                _motionDraws.Add(new MotionDraw(_meshes.PlainMesh(gp, lv), gp.Count[lv], now * toEye, before * toEye));
+            int use = lv > 0 && gp.LevelIndices is null ? 0 : lv;
+            if (gp.Count[use] > 0)
+                _motionDraws.Add(new MotionDraw(_meshes.PlainMesh(gp, use), gp.Count[use], now * toEye, before * toEye));
         }
     }
 

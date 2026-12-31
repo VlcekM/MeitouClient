@@ -2234,7 +2234,8 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageJob = Task.Run(() =>
         {
             FoliageRayScene.RunGatherPair(groups, scratch, anchor, FoliageMinSize, minRadius,
-                casters ? angle : 0f, smallSlack, lod, bigInto, room + extra, smallInto, casters ? SmallFoliageInstances + extra : 0, sortTop);
+                casters ? angle : 0f, smallSlack, lod, bigInto, room + extra, smallInto,
+                casters ? room + SmallFoliageInstances + extra : 0, sortTop);
             return new FoliageGather(reason, anchor, gatherRange, casters, angle, stamp, room, bigInto, smallInto);
         });
         GiDiagnostics.Lap(ref gather, GiDiag.CpuFoliageGather);

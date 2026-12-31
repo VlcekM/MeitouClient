@@ -604,6 +604,7 @@ static class GiCacheShaders
         layout(set = 0, binding = 14, std430) readonly buffer Active { uint listed[]; };
         layout(set = 0, binding = 17, std430) buffer Ring { uint ring[]; };
         {{sunMapBinding}}#define LAMP_DIFFUSE_ONLY
+        #define HIT_INTERIOR ((g.interior & 1u) != 0u || !open)
         {{GiShaders.LampTileTrace}}
         {{GiShaders.ProbeSampling}}
         {{GiShaders.HitFunctions}}
@@ -745,7 +746,6 @@ static class GiCacheShaders
             rayQueryEXT rq;
             vec3 start = world;
             vec3 end = start + dir * reach;
-            bool passedHidden = false;
             for (int pass = 0; ; pass++)
             {
                 rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}}, world - origin.xyz, 0.0, dir, reach);
@@ -760,7 +760,6 @@ static class GiCacheShaders
                 if (over > 0.0 && dot(world + dir * through - start, up) < over)
                     overlaid = dot(HIT_PLANE(rq, hidden), vEye.xyz - world - dir * through) < 0.0;
                 if (!leaves && !skipHidden && !overlaid) break;
-                if (skipHidden) passedHidden = true;
                 world += dir * (through + 0.05);
                 reach = max(reach - through - 0.05, 0.01);
             }
@@ -768,8 +767,7 @@ static class GiCacheShaders
             int record = missed ? 0 : rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
             if (missed || (geometries[record].interior & 2u) != 0u)
             {
-                bool hitHidden = passedHidden || (!missed && (geometries[record].interior & 2u) != 0u);
-                vec3 fallback = (!open && hitHidden) ? cachedRoom(start, dir) : cached(end, dir);
+                vec3 fallback = !open ? cachedRoom(start, dir) : cached(end, dir);
                 return min(fallback, giDecode(vec3(cacheReach.y)));
             }
             float t = rayQueryGetIntersectionTEXT(rq, true);
@@ -827,15 +825,22 @@ static class GiCacheShaders
             float s = cellSize(level), count = max(float(a.w), 1.0);
             // The surface point and normal: this frame's mean of the cell's texels, averaged over up to 64 frames.
             vec3 framePoint = (vec3(cell.coord.xyz) + vec3(a.xyz) / (4095.0 * count)) * s, frameMean = framePoint;
+            vec3 frameNormal = vec3(b.xyz) / (4095.0 * count) * 2.0 - 1.0;
             // Along the cell's axis, the texel farthest out, not the mean: a cell holds every surface facing its axis (two treads of a stair, a ledge over a
             // floor), and their mean lies between them, under the upper one or inside what joins them, where every ray ends at once and the cell is black.
+            // Restrict this single-axis pull to surfaces aligned with that cardinal axis: on a curved or diagonal wall, replacing one coordinate alone
+            // shifts framePoint off the curved surface and into solid wall geometry (double-sided self-hits) or off the gather tangent plane.
             if (b.w > 0u)
             {
                 int along = axis % 6;
+                int comp = along >> 1;
+                float nLen2 = dot(frameNormal, frameNormal);
+                float axisAlign = nLen2 > 1e-8 ? abs(frameNormal[comp]) * inversesqrt(nLen2) : 1.0;
+                float snap = smoothstep(0.85, 0.97, axisAlign);
                 float outer = float(b.w - 1u) / 4095.0;
-                framePoint[along >> 1] = (float(cell.coord[along >> 1]) + ((along & 1) == 0 ? outer : 1.0 - outer)) * s;
+                float snapped = (float(cell.coord[comp]) + ((along & 1) == 0 ? outer : 1.0 - outer)) * s;
+                framePoint[comp] = mix(framePoint[comp], snapped, snap);
             }
-            vec3 frameNormal = vec3(b.xyz) / (4095.0 * count) * 2.0 - 1.0;
             float kept = float((cell.coord.w >> 16) & 127);
             vec3 fnUnit = dot(frameNormal, frameNormal) > 1e-8 ? normalize(frameNormal) : axisDirection(axis);
             vec3 oldUnit = dot(cell.normal.xyz, cell.normal.xyz) > 1e-8 ? normalize(cell.normal.xyz) : fnUnit;

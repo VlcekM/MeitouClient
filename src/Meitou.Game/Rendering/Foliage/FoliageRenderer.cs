@@ -1718,6 +1718,24 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     float GrassSunk(FoliageGrassPage page, float tallest) => (1 - AppearGain(page.Born, Environment.TickCount64)) * tallest;
 
     /// <summary>
+    /// Maximum world-unit root sink applied to grass patches while terrain tessellation displacement (<see cref="GroundRelief.DisplaceActive"/>) is
+    /// running on this device, bridging negative relief troughs so blades stay planted and do not let sunlight leak underneath (0 when flat or on
+    /// devices without tessellation).
+    /// </summary>
+    internal float ReliefDisplaceSink =>
+        Gpu.HasTessellation && GroundRelief.Enabled && GroundRelief.DisplaceActive && GroundRelief.Depth > 0f
+            ? MathF.Min(GroundRelief.Depth, 0.5f * GroundRelief.MaxDepth)
+            : 0f;
+
+    /// <summary>
+    /// Root sink for a grass patch of height range <paramref name="minHeight"/>..<paramref name="maxHeight"/> under <paramref name="reliefSink"/>:
+    /// capped at 16 % of the patch's mean height so short desert grass is never buried while taller tufts and bushes bridge displaced troughs.
+    /// Matches <see cref="FoliageGrassShaders.CullCompute"/> and <see cref="FoliageGrassShaders.OrderCompute"/>.
+    /// </summary>
+    internal static float ReliefRootSink(float reliefSink, float minHeight, float maxHeight) =>
+        reliefSink > 0f ? MathF.Min(reliefSink, 0.08f * (minHeight + maxHeight)) : 0f;
+
+    /// <summary>
     /// When the group of <paramref name="asset"/> and <paramref name="baseRange"/> a layout brings was first laid out: the time of the same group
     /// among the zone's groups of <paramref name="before"/>, else <paramref name="now"/> (a new one, counted in <see cref="AppearGeneration"/>).
     /// </summary>
@@ -5242,7 +5260,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     {
                         Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
                         ColourBounds = new Vector4(patch.X0, patch.Z0, patch.X1, patch.Z1),
-                        PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
+                        PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight)
+                            - ReliefRootSink(ReliefDisplaceSink, g.QuadMinHeight, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
                         PageSize = PageSize,
                         Sway = patch.Layer.Wind ? g.SwayLength : 0f,
                         Range = range,
@@ -5575,7 +5594,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                         Push = new GrassPush
                         {
                             Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
-                            PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
+                            PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight)
+                                - ReliefRootSink(ReliefDisplaceSink, g.QuadMinHeight, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
                             PageSize = PageSize,
                             Sway = sway,
                             Range = range,
@@ -5765,7 +5785,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         /// <summary>
         /// See <see cref="Eye"/>.
         /// </summary>
-        public float Range, RangePad, Density, AppearFade;
+        public float Range, RangePad, Density, AppearFade, ReliefSink;
 
         /// <summary>
         /// See <see cref="Eye"/>.
@@ -5894,7 +5914,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// they rise in (<see cref="GrassSunk"/>), and the sprite the sun reads its coverage from (<see cref="GrassCoverage"/>; 0: none).
     /// </summary>
     internal readonly record struct RayGrassPatch(object Key, uint FirstBlade, int Blades, Vector3 Corner, float YSpan, Vector4 Size, bool Cross,
-        uint Sprite, float Distance, float Sway, float Sunk = 0, uint Coverage = 0, long Born = 0);
+        uint Sprite, float Distance, float Sway, float Sunk = 0, uint Coverage = 0, long Born = 0, float BaseSink = 0);
 
     /// <summary>
     /// The arena holding the blades (read by <see cref="Gi.TracedGrass"/>'s kernel).
@@ -5934,6 +5954,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         hash.Add(GrassDensitySetting);
         hash.Add(Scale);
         hash.Add(Gi.GrassTransmission.Enabled);
+        hash.Add(ReliefDisplaceSink);
         foreach (var state in _zones.Values)
         {
             if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
@@ -5965,6 +5986,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         snapshot.RangePad = rangePad;
         snapshot.Density = GrassDensityFraction;
         snapshot.AppearFade = AppearFade;
+        snapshot.ReliefSink = ReliefDisplaceSink;
         snapshot.Now = Environment.TickCount64;
 
         float reach = range + rangePad;
@@ -6032,9 +6054,10 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                     int shown = b.ShownAt(snapshot.Density);
                     if (shown == 0) continue;
 
-                    float sunk = AppearSunkAt(page.Born, snapshot.Now, snapshot.AppearFade, t.QuadMaxHeight);
+                    float baseSink = ReliefRootSink(snapshot.ReliefSink, t.Size.Z, t.Size.W);
+                    float sunk = AppearSunkAt(page.Born, snapshot.Now, snapshot.AppearFade, t.QuadMaxHeight) + baseSink;
                     into.Add(new RayGrassPatch(b, b.FirstBlade, shown, corner, ySpan, t.Size, t.Cross, t.Sprite, d, t.Sway, sunk,
-                        t.Coverage, page.Born));
+                        t.Coverage, page.Born, baseSink));
                 }
             }
         }

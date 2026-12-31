@@ -2397,32 +2397,40 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
             // Out of the wearer first: the pose fixes the gear to one bone, and the others move into it (a long blade on the back goes through the
             // hips and the legs in a stance that pushes them back). It is turned about its pivot, away from the bone it hangs from, by the least
-            // that clears the limbs; the swing then hangs from there.
+            // that clears the limbs (smoothed over time so folded limbs do not snap it); the swing then hangs from there.
             var push = Quaternion.Identity;
             var hung = Vector3.Transform(point.Pivot, tag);
-            var out3 = Vector3.Transform(point.Pivot + point.Lever, tag) - scratch.DerivedPosition[point.Bone];
-            var lever3 = Vector3.Transform(point.Pivot + point.Lever, tag) - hung;
+            var lever3 = Vector3.TransformNormal(point.Lever, tag);
+            float targetPush = 0;
+            var pushAxisLocal = Vector3.Zero;
             if (asset.SwayColliders.Length > 0 && point.SpanFrom != point.SpanTo && lever3.LengthSquared() > 1e-10f)
             {
-                out3 -= lever3 * (Vector3.Dot(out3, lever3) / lever3.LengthSquared());
-                var axis = Vector3.Cross(lever3, out3);
+                var unitLever = Vector3.Normalize(lever3);
+                var out3 = hung - scratch.DerivedPosition[point.Bone];
+                out3 -= unitLever * Vector3.Dot(out3, unitLever);
+                var axis = Vector3.Cross(unitLever, out3);
                 if (axis.LengthSquared() > 1e-12f && Matrix4x4.Invert(tag, out var toPoint))
                 {
                     axis = Vector3.Normalize(axis);
-                    float angle = GearSway.PushAngle(asset.SwayColliders, skin, point.Bone, hung, Vector3.Transform(point.SpanFrom, tag),
+                    targetPush = GearSway.PushAngle(asset.SwayColliders, skin, point.Bone, hung, Vector3.Transform(point.SpanFrom, tag),
                         Vector3.Transform(point.SpanTo, tag), Vector3.TransformNormal(point.Side, tag), axis, point.Thickness, point.RestClearance);
                     var local = Vector3.TransformNormal(axis, toPoint);
-                    if (angle > 0 && local.LengthSquared() > 1e-12f) push = Quaternion.CreateFromAxisAngle(Vector3.Normalize(local), angle);
+                    if (local.LengthSquared() > 1e-12f) pushAxisLocal = Vector3.Normalize(local);
                 }
             }
+            float angle = GearSway.SmoothPush(ref state.Sway[g], targetPush, dt);
+            if (angle > 0 && pushAxisLocal.LengthSquared() > 0.5f) push = Quaternion.CreateFromAxisAngle(pushAxisLocal, angle);
             var world = Matrix4x4.CreateFromQuaternion(push) * Matrix4x4.CreateTranslation(point.Pivot) * tag * l.World;
 
-            // Towards the wearer: from the gear's hanging mass to the bone it hangs from, across the lever (the way the mass can move), so a
+            // Towards the wearer: from the gear's pivot to the bone it hangs from, across the lever (the way the mass can move), so a
             // weapon on the back is stopped towards the back however the trunk leans, and one at the hip towards the thigh.
-            var mass = Vector3.Transform(point.Lever, world);
-            var arm = mass - world.Translation;
-            var inward = (scratch.BoneTransform(point.Bone) * l.World).Translation - mass;
-            if (arm.LengthSquared() > 1e-10f) inward -= arm * (Vector3.Dot(inward, arm) / arm.LengthSquared());
+            var arm = Vector3.TransformNormal(point.Lever, world);
+            var inward = (scratch.BoneTransform(point.Bone) * l.World).Translation - world.Translation;
+            if (arm.LengthSquared() > 1e-10f)
+            {
+                var unitArm = Vector3.Normalize(arm);
+                inward -= unitArm * Vector3.Dot(inward, unitArm);
+            }
             inward = inward.LengthSquared() > 1e-8f ? Vector3.Normalize(inward) : Vector3.Zero;
             swing[g] = Quaternion.Concatenate(GearSway.Update(ref state.Sway[g], world, point.Lever, dt, GearSway.Weapon, inward), push);
             any |= !swing[g].IsIdentity;

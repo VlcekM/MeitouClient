@@ -700,7 +700,8 @@ internal sealed unsafe class MetalGiScene : IDisposable
         if (Casters)
         {
             foliage.RayInstancesPair(anchor, range, FoliageMinSize, SmallFoliageMinSize, CasterAngle,
-                _rayFoliage, FoliageReserve + extra, _raySmallFoliage, SmallFoliageInstances + extra, FoliageMoveLimitFor(range) + anchorGap, sortTop);
+                _rayFoliage, FoliageReserve + extra, _raySmallFoliage, FoliageReserve + SmallFoliageInstances + extra,
+                FoliageMoveLimitFor(range) + anchorGap, sortTop);
         }
         else foliage.RayInstances(anchor, range, FoliageMinSize, _rayFoliage, limit: FoliageReserve + extra, sortTop: sortTop);
 

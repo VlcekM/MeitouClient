@@ -1224,8 +1224,10 @@ public sealed unsafe class WaterRenderer : IDisposable
                 sheet = vWorld.y - uWaterHeight - raise - above;
                 swash = above > 0.0 || (raise > 0.0 && sheet <= 0.0);
             }
-            // Capture the shadow receiver's plane derivatives before discard so quad derivatives remain defined.
+            // Capture the shadow receiver's plane derivatives and seabed slope before discard so quad derivatives remain defined.
             msPlane = cross(dFdx(vWorld), dFdy(vWorld));
+            vec3 endCross = cross(dFdx(end), dFdy(end));
+            float bedUp = thick >= 0.0 && dot(endCross, endCross) > 1e-12 ? abs(normalize(endCross).y) : 1.0;
             if (swash && sheet <= 0.0 && above >= wetLevel) discard;
             if (!swash) sheet = 0.0;
 
@@ -1731,36 +1733,40 @@ public sealed unsafe class WaterRenderer : IDisposable
                     }
                     under = sceneUnder(gl_FragCoord.xy * uScreen + bend, zHere);
                     // Caustics: optical wave focusing from the wave slopes' Hessian (OpticalCaustics) or dual scrolling cellular textures.
-                    if (!waterLean || (dist < 2500.0 && floorDepth > (fOptCaustics ? 0.8 : 1.5) && l.y > 0.0))
+                    // Use the depth-reconstructed seabed hit (end) when available so steep shores do not stretch with camera angle, and fade
+                    // horizontal projection on near-vertical submerged banks.
+                    float causticDepth = thick >= 0.0 ? max(vWorld.y - end.y, 0.0) : floorDepth;
+                    if (!waterLean || (dist < 2500.0 && causticDepth > (fOptCaustics ? 0.8 : 1.5) && l.y > 0.0))
                     {
-                        vec2 floorP = p - toEyeDir.xz / max(toEyeDir.y, 0.05) * floorDepth * 0.75;
+                        vec2 floorP = thick >= 0.0 ? end.xz : p - toEyeDir.xz / max(toEyeDir.y, 0.05) * floorDepth * 0.75;
+                        float slopeFade = smoothstep(0.15, 0.65, bedUp);
                         HALF float caustic;
                         #if defined(WATER_OPT_CAUSTICS)
                         {
-                            float focus = opticalCaustic(floorP, floorDepth, l, open);
-                            caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, floorDepth) * exp(-floorDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis;
+                            float focus = opticalCaustic(floorP, causticDepth, l, open);
+                            caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, causticDepth) * exp(-causticDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis * slopeFade;
                         }
                         #elif defined(WATER_NO_OPT_CAUSTICS)
                         {
                             float tc = uTime * 30.0;
-                            float blur = 1.0 + clamp(floorDepth * 0.15, 0.0, 3.0);
+                            float blur = 1.0 + clamp(causticDepth * 0.15, 0.0, 3.0);
                             float c1 = textureLod(uFoamMap, floorP * 0.011 + vec2(tc * 0.011, tc * 0.006), blur).r;
                             float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
-                            caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast * waterSunVis;
+                            caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, causticDepth) * exp(-causticDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast * waterSunVis * slopeFade;
                         }
                         #else
                         if (fOptCaustics)
                         {
-                            float focus = opticalCaustic(floorP, floorDepth, l, open);
-                            caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, floorDepth) * exp(-floorDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis;
+                            float focus = opticalCaustic(floorP, causticDepth, l, open);
+                            caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, causticDepth) * exp(-causticDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis * slopeFade;
                         }
                         else
                         {
                             float tc = uTime * 30.0;
-                            float blur = 1.0 + clamp(floorDepth * 0.15, 0.0, 3.0);
+                            float blur = 1.0 + clamp(causticDepth * 0.15, 0.0, 3.0);
                             float c1 = textureLod(uFoamMap, floorP * 0.011 + vec2(tc * 0.011, tc * 0.006), blur).r;
                             float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
-                            caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast * waterSunVis;
+                            caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, causticDepth) * exp(-causticDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast * waterSunVis * slopeFade;
                         }
                         #endif
                         under *= max(1.0 + caustic * uSunColour, vec3(0.25));
@@ -2136,6 +2142,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec3 uwFog = uwAlbedo * (skyIrrad * 0.55 + uSunColour * ly * 0.40 + 0.025) * depthAtten;
             vec3 viewT = exp(-len * kUw);
 
+            vec3 hitCross = cross(dFdx(hitWorld), dFdy(hitWorld));
+            float uwBedUp = dot(hitCross, hitCross) > 1e-12 ? abs(normalize(hitCross).y) : 1.0;
             if (!seesSurface)
             {
                 float zHere = !hitSky && uDepthPlanes.z > 0.5 ? depthViewZ(rawD, uDepthPlanes.xy) : 0.0;
@@ -2145,7 +2153,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 float sVis = (fShadows && len < 4000.0 ? kenshiShadow(surfAbove, vec3(0.0, 1.0, 0.0)) : 1.0) * atmoCloudShadow(surfAbove);
                 float caustic = 0.0;
                 if (uOcean.w > 0.0 && hitDepth > 0.5 && len < 1500.0 && ly > 0.0)
-                    caustic = opticalCaustic(hitWorld.xz, hitDepth, l, 0.7) * 0.75 * ly * exp(-hitDepth / 36.0) * sVis;
+                    caustic = opticalCaustic(hitWorld.xz, hitDepth, l, 0.7) * 0.75 * ly * exp(-hitDepth / 36.0) * sVis * smoothstep(0.15, 0.65, uwBedUp);
                 baseCol = sceneCol * exp(-(hitDepth / muL) * kUw * 0.55) * max(1.0 + caustic * uSunColour, vec3(0.35)) * viewT;
             }
             else

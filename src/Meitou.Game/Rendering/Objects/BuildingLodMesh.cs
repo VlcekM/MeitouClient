@@ -981,7 +981,9 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         int minLevel = 0;
         if (depth == 0 && !distant && !keep && float.IsFinite(near))
             minLevel = curve.LevelFor((nearIsPlacement ? near - 6 * radius : near) * lodBias);
+        int beforeManual = levels.Count;
         var manual = DecodeManualLevels(levels, minLevel, distant, depth, keep, lodBias);
+        if (levels.Count != beforeManual) curve = LodCurve.Of([.. levels.Select(l => l.Distance)]);
         if (minLevel >= levels.Count) minLevel = levels.Count - 1;   // the chain ended earlier than the distances said
         var result = new DecodedObjectMesh { Model = model, Levels = levels, Manual = manual, Centre = centre, Radius = radius, Top = top, Min = min,
                 Max = max, Curve = curve, MinLevel = minLevel };

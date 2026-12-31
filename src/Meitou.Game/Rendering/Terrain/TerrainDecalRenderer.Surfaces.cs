@@ -189,9 +189,14 @@ public sealed unsafe partial class TerrainDecalRenderer
             vec2 plane = rel.xz;
             float fade = 1.0;
             float below = -rel.y;
-            // What is laid from above ends here for most of its sphere's pixels, before any other texel is read: off its height, or off its square.
-            if (laid && (below < -0.8 || below > 2.5)) discard;
+            // What is laid from above ends here for most of its sphere's pixels, before any other texel is read: off its square, or off the height
+            // span reachable by a floor or ramp (n.y >= 0.7).
             if ((laid || footprint) && offSquare(uvOf(plane))) discard;
+            if (laid)
+            {
+                float slopeReach = length(plane) * 1.05;
+                if (below < -2.0 - slopeReach || below > 3.5 + slopeReach) discard;
+            }
             float terrainDepth = texelFetch(textures2D[pc.terrainDepth], t, 0).r;
             if (footprint)
             {
@@ -217,16 +222,19 @@ public sealed unsafe partial class TerrainDecalRenderer
 
                 if (laid)
                 {
-                    // A pool, drip or smear: only on a floor near the mark's height (covering navmesh/collision offsets and settling ragdolls).
-                    if (n.y < 0.8) discard;
-                    fade = (1.0 - smoothstep(1.5, 2.5, below)) * (1.0 - smoothstep(0.4, 0.8, -below));
+                    // A pool, drip or smear: only on a floor or ramp near the mark's plane (measured along the surface normal so tilted buildings
+                    // such as Bugmaster's Throne and interior ramps do not slice pools along horizontal world-Y contour lines).
+                    if (n.y < 0.7) discard;
+                    float planeBelow = -dot(rel, n);
+                    if (planeBelow < -2.0 || planeBelow > 3.5) discard;
+                    fade = (1.0 - smoothstep(2.0, 3.5, planeBelow)) * (1.0 - smoothstep(1.2, 2.0, -planeBelow));
                 }
-                else if (n.y > 0.8)
+                else if (n.y > 0.7)
                 {
-                    // A splash on a floor: the centre keeps the victim's height, so on a sloped floor it lands up to 1.5 below the floor or 2.2 above
-                    // it. Tested as a wall, a centre a little above the floor cut a hard disc (radius 20 × its height) and one under it drew nothing.
-                    float above = -rel.y;
-                    if (above < -1.5) discard;
+                    // A splash on a floor or ramp: measure along the surface normal so tilted floors and ramps project cleanly instead of slicing
+                    // uphill or cutting a hard disc.
+                    float above = -dot(rel, n);
+                    if (above < -2.0) discard;
                     float reach = max(vShape.x, vShape.y);
                     fade = 1.0 - smoothstep(max(0.5 * reach, 2.5), max(reach, 3.5), above);
                 }
@@ -237,7 +245,7 @@ public sealed unsafe partial class TerrainDecalRenderer
                     float reach = max(vShape.x, vShape.y);
                     fade = 1.0 - smoothstep(0.5 * reach, reach, abs(dot(rel, n)));
                 }
-                if (abs(n.y) <= 0.8)
+                if (!laid && abs(n.y) <= 0.7)
                 {
                     vec3 tx = normalize(cross(vec3(0.0, 1.0, 0.0), n));
                     plane = vec2(dot(rel, tx), dot(rel, cross(n, tx)));
@@ -249,6 +257,13 @@ public sealed unsafe partial class TerrainDecalRenderer
             float lod = max(log2(max(pixel * float(textureSize(textures2D[nonuniformEXT(vSprite)], 0).x) / (2.0 * vShape.x), 1e-4)), 0.0);
             vec4 texel = textureLod(textures2D[nonuniformEXT(vSprite)], uv, lod);
             float a = clamp(texel.a * vColour.a * fade, 0.0, 1.0);
+            if (laid)
+            {
+                // Pool and smear textures can carry non-zero alpha (or mip bleed) right up to UV 0/1; soften the square border so offSquare never
+                // slices a pool along a hard straight edge on building floors.
+                vec2 border = min(uv, 1.0 - uv);
+                a *= smoothstep(0.0, 0.08, min(border.x, border.y));
+            }
             if (!laid && !footprint)
             {
                 // A splash's drops grow fewer from its middle out, to nothing at a reach that differs round the mark (0.55 to 1 of its half
@@ -874,7 +889,7 @@ public sealed unsafe partial class TerrainDecalRenderer
         if (!_surfacesOn) return;
         int variants = _sprites[(int)TerrainDecalType.Pool].Length;
         if (variants == 0) return;
-        float grow = bleeding * dt * 0.2f;
+        float grow = MathF.Min(bleeding * dt * 0.2f, TerrainDecalStore.PoolMax);
         float y = FloorHeightOf?.Invoke(at) ?? at.Y;
         if (_surfacePools.TryGetValue(who, out var pool)
             && Vector2.DistanceSquared(pool.At, new Vector2(at.X, at.Z)) <= 10
@@ -1236,17 +1251,29 @@ public sealed unsafe partial class TerrainDecalRenderer
     }
 
     /// <summary>
-    /// Vertical sphere headroom for floor marks (matches the shader's 2.5-unit downward floor cutoff so small starting pools still cover floors
+    /// Vertical sphere headroom for floor marks (matches the shader's 3.5-unit normal-distance cutoff so small starting pools still cover floors
     /// slightly below their centre).
     /// </summary>
-    const float FloorHeadroom = 2.5f;
+    const float FloorHeadroom = 3.5f;
 
     /// <summary>
-    /// The radius of the sphere a mark is drawn in: round its square plus floor headroom; a splash's also holds the surfaces up to its half size
-    /// off its plane.
+    /// Maximum vertical-to-horizontal slope ratio (<c>tan(acos(0.7))</c>) covered by a floor decal's bounding sphere so tilted buildings and ramps
+    /// never clip pool corners.
     /// </summary>
-    static float SphereOf(SurfaceDecal d, float hw, float hh) =>
-        d.Floor ? MathF.Sqrt(hw * hw + hh * hh + FloorHeadroom * FloorHeadroom) : 1.55f * MathF.Max(hw, hh);
+    const float FloorSlopeReach = 1.05f;
+
+    /// <summary>
+    /// The radius of the sphere a mark is drawn in: round its square plus floor and slope headroom; a splash's also holds the surfaces up to its
+    /// half size off its plane.
+    /// </summary>
+    static float SphereOf(SurfaceDecal d, float hw, float hh)
+    {
+        if (!d.Floor) return 1.55f * MathF.Max(hw, hh);
+
+        float horiz = MathF.Sqrt(hw * hw + hh * hh);
+        float vert = horiz * FloorSlopeReach + FloorHeadroom;
+        return MathF.Sqrt(horiz * horiz + vert * vert);
+    }
 
     /// <summary>
     /// A sole's bounding sphere includes room for the terrain's slope.
