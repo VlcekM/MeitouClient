@@ -2923,9 +2923,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   whole, keeping ids, members, home, town, purse, AI packages and squad memory (a conquered town's residents who change sides keep running it); its
   shop trades on the new faction's terms; members of its old faction change with it (duties released, pending crimes dropped, uniform marks the new
   faction's), slaves and captives of other factions keep theirs, and those its old faction owned become the new one's; the buildings it lives in
-  keep their owner. Both return false, changing nothing, during the parallel phase, for the player's faction, no faction or the current one as the
-  target, and DefectSquad for a squad of the player's, a dead or empty one, or one whose platoon is not loaded, marches in a campaign, is declared
-  dead, imprisoned or a nest's. The engine knows no vassals: a mod's vassal is a faction like any other, so its squads may defect to the faction it
+  keep their owner. `PopulationSystem.DefectPlatoon(world, platoon, faction)` (`Defection.DefectPlatoon`) is the unloaded counterpart: it moves an
+  unloaded NPC platoon (stored, saved, or unmade) and its members, uniform marks, slaves and shop terms to another NPC faction, saving the new
+  faction even over an untouched pre-cloned save base. `PopulationSystem.SplitUnloadedPlatoon(world, platoon, memberIndices)` splits selected
+  living, non-withheld members of an unloaded stored or saved NPC town platoon into a new independent unloaded platoon at the same town and
+  position (no home building, shop, contract, regeneration, or parent link; the original keeps its home, shop, and remaining members, and both must
+  keep at least one living non-withheld member; returns the new platoon id, or -1 during the parallel phase, for a player, wild, captive, campaign,
+  dead or townless platoon, or on an invalid index selection). Defect, DefectSquad and DefectPlatoon return false, changing nothing, during the
+  parallel phase, for the player's faction, no faction or the current one as the target, and DefectSquad / DefectPlatoon for a squad or platoon of
+  the player's, a dead or empty one, or one whose platoon is in the wrong load state, marches in a campaign, is declared dead, imprisoned or a
+  nest's. The engine knows no vassals: a mod's vassal is a faction like any other, so its squads may defect to the faction it
   was copied from (or any NPC faction) and back; nothing remembers a former faction. A save writes the new faction for a save's own platoons and
   characters too (`faction stringID`, `owner faction ID`); character-state observers see each faction change; the `VisitTown` command sends a squad
   running a wandering trader package to a player town (an outpost, or the twin of a placed town of the player's faction, which sends it to that
