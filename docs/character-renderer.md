@@ -243,7 +243,9 @@ uploads. Reuse appearances/content; replace only after ready and retire after GP
 `CharacterTextureBudget` shares mip/VRAM pressure policy and the GPU mip feedback ([render-objects](render-objects.md#shared-texture-images);
 recorded in `CharacterVisibility.Resolve` and on the forward colour frames that sample it); unavailable content uses a stand-in. Characters
 behind the pre-warm cone or in a closed interior beyond 8 m keep their textures at a coarse need (`1e6f`) and refine off screen before they
-come into view (**Observed** RTX 4090, The Hub `--crowd 50`: 264 MB, no pop-in). Over 90% of the cache's mark it coarsens from
+come into view (**Observed** RTX 4090, The Hub `--crowd 50`: 264 MB, no pop-in). A portrait and the character editor's stage ask for the levels
+their own picture samples (`RequestPortraitTextures`, `RequestStageTextures`, `MipStreaming.OffscreenNeed`), whatever the world's feedback says;
+a drawn portrait keeps its picture, so the world drops them again. Over 90% of the cache's mark it coarsens from
 the far end (engine choice): a part used farther than the `Pivot` distance offers its need (distance over texel size) times distance / pivot (a
 level per doubling past it, at most x512); the pivot starts at the farthest user, comes in by 1.6 every 500 ms but never nearer than the nearest, holds
 between half and 90% of the mark and goes out by 1.2 under half, off once past the farthest. In distance, not need, so every part of the nearest

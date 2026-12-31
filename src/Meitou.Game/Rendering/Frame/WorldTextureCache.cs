@@ -187,18 +187,24 @@ public sealed class WorldTexture
     internal float NeedPass = float.PositiveInfinity;
 
     /// <summary>
-    /// A pass outside the main view needs every mip allowed by the quality setting at the next rebalance. The world view's GPU feedback
-    /// cannot see that pass. A zero distance alone also occurs on meshes with unknown UV scale.
+    /// A pass outside the main view needs the levels <see cref="Need"/> asks for at the next rebalance: the world view's GPU feedback cannot see
+    /// that pass. A zero distance alone also occurs on meshes with unknown UV scale.
     /// </summary>
-    internal bool FullQualityRequested;
+    internal bool OffscreenRequested;
 
     /// <summary>
     /// Requests the finest allowed image for an offscreen draw, including a reload if evicted. Repeat while waiting for it to become resident.
     /// </summary>
-    internal void RequestFullQuality()
+    internal void RequestFullQuality() => RequestOffscreen(0);
+
+    /// <summary>
+    /// Requests the image an offscreen draw samples at <paramref name="need"/> (as <see cref="Offer"/>'s, <see cref="MipStreaming.OffscreenNeed"/>),
+    /// including a reload if evicted. Repeat while waiting for it to become resident. Render thread.
+    /// </summary>
+    internal void RequestOffscreen(float need)
     {
-        FullQualityRequested = true;
-        OfferNow(0);
+        OffscreenRequested = true;
+        OfferNow(need);
         Touch();
     }
 

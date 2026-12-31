@@ -83,9 +83,22 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     const long PortraitRefreshCooldownMs = 250;
     /// <summary>
-    /// Minimum texel area (512²) already shown by a 256 px portrait cell above which finer streamed mips of the same file do not trigger a redraw.
+    /// The portraits whose finer textures are asked for at once (<see cref="RequestPortraitTextures"/>), so a full squads page streams them a few
+    /// characters at a time instead of all together.
     /// </summary>
-    const long PortraitTextureEnoughPixels = 512L * 512L;
+    const int PortraitsSharpened = 8;
+    /// <summary>
+    /// Texture budgets (<see cref="MipStreaming"/>, 5 s) a portrait may stay the first asked for before the next one is.
+    /// </summary>
+    const int PortraitSharpenPasses = 10;
+    /// <summary>
+    /// The request <see cref="RequestPortraitTextures"/> looks at first next time.
+    /// </summary>
+    int _portraitSharpenNext;
+    /// <summary>
+    /// The budgets <see cref="_portraitSharpenNext"/>'s portrait has been the first asked for.
+    /// </summary>
+    int _portraitSharpenPasses;
 
     /// <summary>
     /// The portraits to draw this frame (the host fills it before <see cref="Update"/>, which also poses these characters when they are out of
@@ -542,10 +555,9 @@ internal sealed unsafe partial class CharacterRenderer
         // environment maps stay fixed as the portrait camera turns.
         float scale = l.World.ScaleLength();
         var portraitWorld = Matrix4x4.CreateScale(scale);
-        float distScale = request.Cell < LivePortraitCells - 2 ? _squadPortraitDistanceScale : 1f;
         var (eye, target) = request.BodyFraming is { } framing
             ? BodyPreviewCamera(l.Asset.Height * l.World.ScaleLength(), framing)
-            : PortraitCamera(in l, portraitWorld, head, request.Serial, distScale, request.VerticalOffset);
+            : PortraitCamera(in l, portraitWorld, head, request.Serial, PortraitDistanceScale(request), request.VerticalOffset);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(PortraitFieldOfView, 1, 0.5f, 400);
 
@@ -648,7 +660,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             foreach (var t in part.Material.Tex)
             {
-                if (texture >= shown.Textures.Length || Sharper(shown.Textures[texture], (t?.Native, t?.Swizzled ?? false)))
+                if (texture >= shown.Textures.Length || Sharper(shown.Textures[texture], t, request, in l, part))
                 {
                     sharper = true;
                     break;
@@ -677,21 +689,136 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Whether <paramref name="now"/> would make a cell that shows <paramref name="was"/> look different for the better: another file, another
-    /// swizzle, an image where there was none, or more pixels while the shown image is still below <see cref="PortraitTextureEnoughPixels"/>.
+    /// Whether <paramref name="texture"/>'s image now would make <paramref name="request"/>'s cell, which shows <paramref name="was"/> on
+    /// <paramref name="part"/>, look different for the better: another file, another swizzle, an image where there was none, or more pixels while the
+    /// shown image lacks some the picture samples (<see cref="SharpEnough"/>).
     /// </summary>
-    static bool Sharper((GpuTexture? Image, bool Swizzled) was, (GpuTexture? Image, bool Swizzled) now)
+    bool Sharper((GpuTexture? Image, bool Swizzled) was, WorldTexture? texture, PortraitRequest request, in Live l, AssetPart part)
     {
-        if (was.Swizzled != now.Swizzled) return true;
-        if (ReferenceEquals(was.Image, now.Image) || now.Image is null) return false;
+        if (was.Swizzled != (texture?.Swizzled ?? false)) return true;
+        if (texture?.Native is not { } image || ReferenceEquals(was.Image, image)) return false;
         if (was.Image is null) return true;
 
-        var (before, after) = (was.Image.Desc, now.Image.Desc);
+        var (before, after) = (was.Image.Desc, image.Desc);
         if (before.Name != after.Name) return true;
 
-        long beforeArea = (long)before.Width * before.Height;
-        if (beforeArea >= PortraitTextureEnoughPixels) return false;
-        return (long)after.Width * after.Height > beforeArea;
+        return (long)after.Width * after.Height > (long)before.Width * before.Height
+            && !SharpEnough(was.Image, texture, PortraitNeed(request, in l, part));
+    }
+
+    /// <summary>
+    /// Whether a picture that samples <paramref name="texture"/> at <paramref name="need"/> loses nothing with <paramref name="shown"/>, an image of
+    /// the same file: it has every level the picture can show, or all the texture quality setting leaves.
+    /// </summary>
+    bool SharpEnough(GpuTexture? shown, WorldTexture texture, float need)
+    {
+        if (texture.State == WorldTexture.Residency.Missing) return true;
+        if (shown is null) return false;
+        if (texture.FileWidth == 0 || texture.CannotDrop) return true;
+
+        int drop = Math.Max(_content.Textures.Mips.Drop(texture.FileWidth, texture.FileHeight, need), texture.QualityDrop);
+        return Math.Max(shown.Desc.Width, shown.Desc.Height) >= Math.Max(texture.FileWidth, texture.FileHeight) >> drop;
+    }
+
+    /// <summary>
+    /// The need of <paramref name="part"/>'s textures in <paramref name="request"/>'s picture of <paramref name="l"/>
+    /// (<see cref="MipStreaming.OffscreenNeed"/>), from how far its camera stands.
+    /// </summary>
+    float PortraitNeed(PortraitRequest request, in Live l, AssetPart part)
+    {
+        float distance = request.BodyFraming is { } framing
+            ? BodyPreviewCamera(l.Asset.Height * l.World.ScaleLength(), framing).Eye.Z
+            : l.Asset.Appearance.Race.GetFloat("portrait distance", 10) * PortraitDistanceScale(request);
+        int pixels = PortraitSizeFor(_look) * (_look.Enhanced ? Math.Clamp(_look.Supersample, 1, PortraitMaxSupersample) : 1);
+        return OffscreenNeed(part, distance, pixels, PortraitFieldOfView);
+    }
+
+    /// <summary>
+    /// How much farther than the original's <paramref name="request"/>'s camera stands (<see cref="SquadPortraitDistanceScale"/>; the conversation's
+    /// two cells and those past the live ones keep the original's).
+    /// </summary>
+    float PortraitDistanceScale(PortraitRequest request) => request.Cell < LivePortraitCells - 2 ? _squadPortraitDistanceScale : 1f;
+
+    /// <summary>
+    /// <see cref="MipStreaming.OffscreenNeed"/> of <paramref name="part"/>'s textures, with its material's own mip bias.
+    /// </summary>
+    float OffscreenNeed(AssetPart part, float distance, int pixels, float fieldOfView) =>
+        _content.Textures.Mips.OffscreenNeed(distance, part.UvScale, pixels, fieldOfView) * MathF.Pow(2, part.Material.MipmapBias);
+
+    /// <summary>
+    /// Asks for the levels the portraits show of their textures: the world loads a character's for how far away it stands, which left a portrait
+    /// blurry, a Skeleton's most as its head has a small piece of one large body texture (#4698). Only cells whose picture lacks some, the same
+    /// <see cref="PortraitsSharpened"/> until they are sharp; the first of them gives way after <see cref="PortraitSharpenPasses"/> budgets, as its
+    /// images may be refused. A cell is drawn again once they are there (<see cref="Due"/>) and keeps its picture when the world drops them. Render
+    /// thread, once a texture budget.
+    /// </summary>
+    void RequestPortraitTextures()
+    {
+        int count = PortraitRequests.Count, asked = 0, first = -1;
+        for (int n = 0; n < count && asked < PortraitsSharpened; n++)
+        {
+            int at = (_portraitSharpenNext + n) % count;
+            if (!RequestPortraitTextures(PortraitRequests[at])) continue;
+
+            if (asked++ == 0) first = at;
+        }
+
+        if (first < 0) return;
+
+        _portraitSharpenPasses = first == _portraitSharpenNext ? _portraitSharpenPasses + 1 : 1;
+        _portraitSharpenNext = first;
+        if (_portraitSharpenPasses < PortraitSharpenPasses) return;
+
+        _portraitSharpenNext = first + 1;
+        _portraitSharpenPasses = 0;
+    }
+
+    /// <summary>
+    /// Asks for every texture <paramref name="request"/>'s picture shows while it lacks one, so those it has stay until the picture is drawn again
+    /// with all of them; false when it lacks none or its character is not posed.
+    /// </summary>
+    bool RequestPortraitTextures(PortraitRequest request)
+    {
+        int index = LiveIndex(request.Key);
+        if (index < 0) return false;
+
+        ref var l = ref _live[index];
+        var shown = _portraitShown.GetValueOrDefault(request.Cell);
+        if (shown?.Asset != l.Asset) shown = null;
+
+        if (!LacksTextures(request, in l, shown)) return false;
+
+        foreach (var part in l.Asset.Parts)
+        {
+            if (!ShowsInPortrait(part, in l)) continue;
+
+            float need = PortraitNeed(request, in l, part);
+            foreach (var t in part.Material.Tex) t?.RequestOffscreen(need);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="request"/>'s picture <paramref name="shown"/> (null: none yet) of <paramref name="l"/> lacks levels of a texture it
+    /// shows (<see cref="SharpEnough"/>).
+    /// </summary>
+    bool LacksTextures(PortraitRequest request, in Live l, ShownPortrait? shown)
+    {
+        int texture = -1;
+        foreach (var part in l.Asset.Parts)
+        {
+            bool shows = ShowsInPortrait(part, in l);
+            float need = shows ? PortraitNeed(request, in l, part) : 0;
+            foreach (var t in part.Material.Tex)
+            {
+                texture++;
+                if (!shows || t is null) continue;
+                if (!SharpEnough(shown is not null && texture < shown.Textures.Length ? shown.Textures[texture].Image : null, t, need)) return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
