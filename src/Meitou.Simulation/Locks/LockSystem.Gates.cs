@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Data;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Ai;
@@ -21,6 +22,44 @@ public sealed partial class LockSystem
     public IGateRegions? Regions { get; private set; }
 
     /// <summary>
+    /// Unique across worlds: workers can outlive a world and must not keep its navigation meshes alive.
+    /// </summary>
+    static long s_lastGatePass;
+
+    /// <summary>
+    /// The immutable labelling installed by the last <see cref="GateInputs"/>.
+    /// </summary>
+    long _gatePass;
+
+    /// <summary>
+    /// One exact position, including height, and its <see cref="AssaultGoals.CodeOrNear"/> result (including unknown).
+    /// </summary>
+    readonly record struct AttackerCode(long Pass, Vector3 Position, int Code);
+
+    /// <summary>
+    /// Entries per worker. Keep a power of two so the low hash bits select a slot.
+    /// </summary>
+    const int AttackerCodeCount = 1024;
+
+    /// <summary>
+    /// Bounded direct-mapped storage. A collision costs a lookup, never a change of region.
+    /// </summary>
+    [InlineArray(AttackerCodeCount)]
+    struct AttackerCodes
+    {
+        /// <summary>
+        /// The first position in the inline array.
+        /// </summary>
+        AttackerCode _first;
+    }
+
+    /// <summary>
+    /// Repeated fight checks can sample the same attacker's position up to seventeen times per call near a cutout.
+    /// </summary>
+    [ThreadStatic]
+    static AttackerCodes s_attackerCodes;
+
+    /// <summary>
     /// The gate states of the codes' pairs, rebuilt once a check (<see cref="BashCheckTicks"/>) from the gates' doors; null when not yet asked this
     /// check.
     /// </summary>
@@ -39,6 +78,9 @@ public sealed partial class LockSystem
     void GateInputs(World world, GateRegionsCommand command)
     {
         Regions = command.Regions;
+        _gatePass = Interlocked.Increment(ref s_lastGatePass);
+        if (_gatePass <= 0) Environment.FailFast("Gate pass exhausted");
+
         _gateGraph = null;
         foreach (var gate in command.Regions.Gates)
         {
@@ -348,7 +390,12 @@ public sealed partial class LockSystem
         (a, b) = (-1, -1);
         if (Regions is null) return false;
 
-        a = AssaultGoals.CodeOrNear(Regions, from);
+        // Only the attacker's region belongs to the immutable pass. Recheck the route, doors and turret fallback on every call.
+        ref var entry = ref s_attackerCodes[from.GetHashCode() & (AttackerCodeCount - 1)];
+        if (entry.Pass != _gatePass || entry.Position != from)
+            entry = new AttackerCode(_gatePass, from, AssaultGoals.CodeOrNear(Regions, from));
+
+        a = entry.Code;
         b = Regions.CodeAt(to);
         if ((a == b || b < 0) && c.WalkEnd == Movement.WalkEnd.Failed && world.Characters.Cold(t) is { Gunning: not null })
             b = AssaultGoals.TownCodeAt(world, Regions, to);
