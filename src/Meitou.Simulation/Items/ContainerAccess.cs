@@ -440,15 +440,16 @@ public static class ContainerAccess
     /// Never add to a building container's grid without it. True for a container whose record the data does not have.
     /// </summary>
     internal static bool Takes(Data.GameDatabase? db, Locks.Fixture container, ItemInstance item) =>
-        db?.Find(container.RecordId) is not { } record
-        || Data.Gameplay.Construction.MachineData.TakesByHand(db, record, item.Record, item.Type);
+        InventoryCommands.KeptIn(container.RecordId, item)
+        && (db?.Find(container.RecordId) is not { } record || Data.Gameplay.Construction.MachineData.TakesByHand(db, record, item.Record, item.Type));
 
     /// <summary>
     /// <see cref="Takes(Data.GameDatabase, Locks.Fixture, ItemInstance)"/> for the container the player names by <paramref name="site"/>: true for
-    /// one a mod has, whose own rule alone decides (<see cref="IContainerSource.Refuses"/>).
+    /// one a mod has, whose own rule decides (<see cref="IContainerSource.Refuses"/>) but for where a mod keeps an item
+    /// (<see cref="InventoryCommands.KeptIn"/>).
     /// </summary>
     internal static bool Takes(World world, Data.GameDatabase? db, string site, Locks.Fixture container, ItemInstance item) =>
-        ContainerSources.Find(world, site) is not null || Takes(db, container, item);
+        ContainerSources.Find(world, site) is not null ? InventoryCommands.KeptIn(container.RecordId, item) : Takes(db, container, item);
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> moves items in and out of container <paramref name="site"/> at <paramref name="point"/> from

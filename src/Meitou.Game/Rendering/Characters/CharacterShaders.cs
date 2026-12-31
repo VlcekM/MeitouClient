@@ -582,7 +582,8 @@ static class CharacterShaders
         // A clothing "vest" layer drawn on the body (docs/characters.md). Its normal map's alpha is the coverage.
         void vest(uint d, uint nm, uint c, bool coloured, uint vestCh, bool bodyUnswizzled, bool hasMask, float emMult, vec3 shirt,
             float layerSheen, vec2 uv, inout vec3 albedo, inout vec4 normalMap, inout float gloss, inout float skin,
-            inout float sheen, inout float vestCover, inout float metal, inout float eyeGlow, inout float surfaceAo)
+            inout float sheen, inout float vestCover, inout float metal, inout float eyeGlow, inout float surfaceAo,
+            inout bool isPbr, inout uint pbrCh)
         {
             HALF vec4 v = TEXG(d, uv, vUvGx, vUvGy);
             HALF vec4 vn = TEXG(nm, uv, vUvGx, vUvGy);
@@ -602,8 +603,13 @@ static class CharacterShaders
                 metal = mix(metal, values.y, vn.a);
                 vGloss = values.z;
                 eyeGlow = mix(eyeGlow, values.w * emMult, vn.a);
+                if (vn.a > 0.5) { isPbr = true; pbrCh = vestCh; }
             }
-            else if (coloured) v.rgb = mix(v.rgb, shirt * dot(v.rgb, vec3(1.0 / 3.0)), TEXG(c, uv, vUvGx, vUvGy).r);
+            else
+            {
+                if (coloured) v.rgb = mix(v.rgb, shirt * dot(v.rgb, vec3(1.0 / 3.0)), TEXG(c, uv, vUvGx, vUvGy).r);
+                if (vn.a > 0.5) { isPbr = false; pbrCh = 0u; }
+            }
 
             albedo = mix(albedo, v.rgb, vn.a);
             if (bodyUnswizzled) normalMap.rgb = mix(normalMap.rgb, vn.rgb, vn.a);
@@ -887,21 +893,21 @@ static class CharacterShaders
                     vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), uint(m.alphaChannel.z), bodyUnswizzled,
                         flag(m.vestCount, {{1u << PbrVestMaskShift}}u), float(vestIntensity & 127u) * 0.125,
                         m.shirtColour.rgb, m.diffuseChannel.x, uv,
-                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo, isPbr, pbrCh);
                 }
                 if ((m.vestCount & 2u) != 0u)
                 {
                     vest(m.tex[12], m.tex[13], m.tex[14], flag(f, 4096u), uint(m.colour2.z), bodyUnswizzled,
                         flag(m.vestCount, {{1u << (PbrVestMaskShift + 1)}}u), float((vestIntensity >> 7u) & 127u) * 0.125,
                         m.shirtColour.rgb, m.diffuseChannel.y, uv,
-                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo, isPbr, pbrCh);
                 }
                 if ((m.vestCount & 4u) != 0u)
                 {
                     vest(m.tex[15], m.tex[16], m.tex[17], flag(f, 8192u), uint(m.colour2.w), bodyUnswizzled,
                         flag(m.vestCount, {{1u << (PbrVestMaskShift + 2)}}u), float((vestIntensity >> 14u) & 127u) * 0.125,
                         m.shirtColour.rgb, m.diffuseChannel.z, uv,
-                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo, isPbr, pbrCh);
                 }
                 #else
                 if ((m.vestCount & 1u) != 0u) vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), m.shirtColour.rgb, m.diffuseChannel.x, uv, albedo, nm, gloss, skin, sheen, vestCover);
@@ -1229,6 +1235,8 @@ static class CharacterShaders
             atmoMetalness = metal;
             #ifdef CHAR_PBR_MASKS
             atmoAo = surfaceAo;
+            atmoIsPbr = isPbr;
+            atmoIsMewa = pbrIsMewa(pbrCh);
             #endif
             atmoReceiver = 3;
             if (view.fogDistance > 0.0 && uAtmoParams.x > 0.5)

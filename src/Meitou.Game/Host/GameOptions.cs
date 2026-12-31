@@ -795,6 +795,12 @@ sealed class GameOptions
     public bool? ReleaseNormalSpeed;
 
     /// <summary>
+    /// <c>--release-normal-seconds</c>: with <c>--listen</c> and <see cref="ReleaseNormalSpeed"/> on, the unpaused seconds out of combat before
+    /// a seat's non-forced 1x speed vote is withdrawn; null: <see cref="ServerClockPolicy.NormalSpeedTimeoutSeconds"/> (30).
+    /// </summary>
+    public double? ReleaseNormalSeconds;
+
+    /// <summary>
     /// When to use the 15 Hz clock on a dedicated server. Omission selects automatic switching.
     /// </summary>
     public SlowshiftMode? Slowshift;
@@ -1339,6 +1345,7 @@ sealed class GameOptions
           --pause-when-empty         with --listen: stop the clock while no player is connected
           --admin-pause-key <on|off> with --listen: allow admins to toggle pause by keyboard (default off on dedicated servers)
           --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default off)
+          --release-normal-seconds <s> with --listen: seconds out of combat before a dropped 1x vote (1-3600, default 30)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
@@ -1579,8 +1586,12 @@ sealed class GameOptions
         if (g.HideSpeedVoters && g.Listen is null) throw new ArgumentException("--hide-speed-voters needs --listen <port>");
         if (g.AdminPauseKey is not null && g.Listen is null) throw new ArgumentException("--admin-pause-key needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
-        if ((g.MaxPlayers > 0 || g.JoinRate is not null || g.MaxQueue is not null || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
-            throw new ArgumentException("--max-players, --join-rate, --max-queue, --pause-when-empty and --release-normal-speed need --listen <port>");
+        if ((g.MaxPlayers > 0 || g.JoinRate is not null || g.MaxQueue is not null || g.PauseWhenEmpty
+            || g.ReleaseNormalSpeed is not null || g.ReleaseNormalSeconds is not null) && g.Listen is null)
+        {
+            throw new ArgumentException("--max-players, --join-rate, --max-queue, --pause-when-empty, --release-normal-speed and "
+                + "--release-normal-seconds need --listen <port>");
+        }
 
         CheckListing(g);
         CheckListeners(g);
@@ -2125,6 +2136,9 @@ sealed class GameOptions
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
                 break;
+            case "--release-normal-seconds":
+                g.ReleaseNormalSeconds = ParseReleaseNormalSeconds(Next());
+                break;
             case "--combat-data":
                 g.CombatData = true;
                 break;
@@ -2209,6 +2223,19 @@ sealed class GameOptions
         if (mult is >= Simulation.ServerScaling.MinSparringXp and <= Simulation.ServerScaling.MaxSparringXp) return mult;
 
         throw new ArgumentException("--sparring-xp must be from 0 to 10");
+    }
+
+    /// <summary>
+    /// The unpaused seconds of <c>--release-normal-seconds</c> <paramref name="value"/>, from
+    /// <see cref="ServerClockPolicy.MinNormalSpeedTimeoutSeconds"/> to <see cref="ServerClockPolicy.MaxNormalSpeedTimeoutSeconds"/>.
+    /// </summary>
+    static double ParseReleaseNormalSeconds(string value)
+    {
+        double seconds = double.Parse(value, CultureInfo.InvariantCulture);
+        if (seconds is >= ServerClockPolicy.MinNormalSpeedTimeoutSeconds and <= ServerClockPolicy.MaxNormalSpeedTimeoutSeconds)
+            return seconds;
+
+        throw new ArgumentException("--release-normal-seconds must be from 1 to 3600");
     }
 
     /// <summary>

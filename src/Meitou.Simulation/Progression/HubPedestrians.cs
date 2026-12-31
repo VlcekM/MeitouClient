@@ -21,6 +21,11 @@ static class HubPedestrians
     internal const string Walk = "3382-gamedata.base";
 
     /// <summary>
+    /// Civilian walkers maintained at each lit street corner.
+    /// </summary>
+    internal const int WalkersPerCorner = 3;
+
+    /// <summary>
     /// Street markers share the municipal home key used to restore civic staff.
     /// </summary>
     internal const string StreetKey = "street-";
@@ -68,7 +73,7 @@ static class HubPedestrians
             if (!StreetTier(street).HasValue) continue;
 
             int residents = population.LivingResidents(world, site, Civilian, street.Key);
-            for (int i = residents; i < 3; i++)
+            for (int i = residents; i < WalkersPerCorner; i++)
                 if (population.SpawnTownSquad(world, site, solo, street) is null) break;
         }
     }

@@ -893,6 +893,49 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         && !AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutIn) && !TakesAnyBodyOn(world, slot);
 
     /// <summary>
+    /// <see cref="NowhereToTake"/> widened for 254's kidnap factor to the carried-body goals on any package of the squad's blackboard, not only
+    /// the running package's lists (<see cref="NowhereToTake"/> itself is unchanged for 68/204/223/273, which ask for the running lists). A
+    /// modded squad with 254 on a patrol, plain or override package and 112 (or 281, 224, 274) on a CannibalRetreat or CannibalsAtHome package
+    /// of the same board otherwise deadlocks under <see cref="Crime.ArrestSettings.LiftFix"/>: CannibalRetreat starts only once someone
+    /// carries, so refusing the lift until 112 is weighed prevents the very package holding 112 from starting.
+    /// </summary>
+    internal static bool NowhereToTakeOnBlackboard(World world, int slot, Blackboard board) =>
+        NowhereToTake(world, slot) && !BlackboardListsBodyGoal(world, slot, board);
+
+    /// <summary>
+    /// Whether any slot package of <paramref name="board"/> holds a cage or carry-out goal (112, 281, 224, 274) in the member's own role list
+    /// in this hour's window (the list that member would weigh if that package were the running one).
+    /// </summary>
+    static bool BlackboardListsBodyGoal(World world, int slot, Blackboard board)
+    {
+        if (world.Characters.Cold(slot) is not { Ai: { } mind } cold) return false;
+
+        int role = (int)AiSystem.RoleOf(world, mind.Squad, world.Characters.IdOf(slot), cold);
+        int hour = world.Hour;
+        return board.AnySlottedPackage((Role: role, Hour: hour), static (key, package) =>
+            key.Role < package.Roles.Length && ListTakesBodyOn(package.Roles[key.Role], key.Hour));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="goals"/> holds 112, 281, 224 or 274 in <paramref name="hour"/>'s window (pure read, no allocation).
+    /// </summary>
+    static bool ListTakesBodyOn(IReadOnlyList<AiGoal>? goals, int hour)
+    {
+        if (goals is null) return false;
+
+        for (int i = 0; i < goals.Count; i++)
+        {
+            var g = goals[i];
+            if (!g.InWindow(hour)) continue;
+            if (g.Task.Type is TaskType.FindCageAndPutIn or TaskType.FindCageAndPutDeadguyIn
+                or TaskType.TakeIntruderOutside or TaskType.TakeIntruderOutsideTown)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// A finder's answer: the act-out's planned target while the goal holds the asker (the original keeps the current goal's finder hand), else
     /// <paramref name="picked"/>; factor 1 with a target, else 0.
     /// </summary>

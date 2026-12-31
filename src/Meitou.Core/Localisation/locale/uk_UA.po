@@ -3191,8 +3191,8 @@ msgstr "Моди, з яких походить предмет чи будівл�
 msgid "Item comparison"
 msgstr "Порівняння предметів"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "При наведенні на не надітий предмет показувати поруч відповідний надітий предмет."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "При наведенні на не надітий предмет показувати відповідний надітий предмет праворуч. При вимкненій опції він також показується, поки затиснуто Shift."
 
 msgid "Comparison deltas"
 msgstr "Різниця при порівнянні"
@@ -3630,8 +3630,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "Тіні від сонця: вимкнено, каскади гри або каскади Meitou, м'які й до горизонту, чи трасовані. Тіні від ламп усередині."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "Одиниця швидкості бігу на інформаційній панелі персонажа, а з нею й дальності зброї та швидкості болтів: ярди й фут/с із милями/год, метри й м/с із км/год (гра: милі/год, зброя метрична)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "Одиниця швидкості бігу на інформаційній панелі персонажа, а також дальності зброї, швидкості болтів і швидкості вітру: ярди, фут/с і милі/год або метри, м/с і км/год (гра: милі/год, зброя метрична)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "Звук вітру стихає, коли вітер ущухає. Гра просить звук зупинки, якого не існує, тож коли вітер подув, він ніколи не стихає."
@@ -11293,6 +11293,12 @@ msgstr "Знімати голоси за 1x у бездіяльних"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "Голос гравця за швидкість 1x знімається через 30 секунд поза боєм."
 
+msgid "Release idle seconds"
+msgstr "Секунди до зняття голосів 1x"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "Секунди без паузи поза боєм до зняття голосу гравця за 1x (типово 30)."
+
 msgid "No voice chat"
 msgstr "Без голосового чату"
 
@@ -12117,6 +12123,15 @@ msgstr "У {1} немає місця для всіх ваших персонаж
 
 msgid "{1} km/h"
 msgstr "{1} км/год"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} км/год"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} км/год"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "Робоча швидкість вітру — від {1,num=fix,p=2} км/год до {2,num=fix,p=2} км/год."
 
 msgid "{1} m"
 msgstr "{1} м"
@@ -17332,6 +17347,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "Права адміна знято: {1}."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "Хаб"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "Хаб"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "Завантаження прогресу Хаба…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "Поточний збір"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "Етапи"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "Рейтинг вкладників"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "Завантаження…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "Вимкнено"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "Відновлення Хаба вимкнено на цьому сервері."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "Завантаження світу…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "Відновлення Хаба потребує режиму Кланів."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "Територію Хаба перезаписано модом або вона недоступна."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "Завершено"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "Триває будівництво"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "Будівництво завершиться {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "Збір коштів"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "Керування рівнем через F10 увімкнено"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} катів"
+
+msgctxt "admin"
+msgid "None"
+msgstr "Немає"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "Рівень"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "Клани-учасники"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "Відновлено руїн"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "Забудовано ділянок"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "Бонус торговців"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "Будується"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "Заблоковано"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "Рівень {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "Усі п’ять рівнів завершено."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "Немає активного збору."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "Зібрано {1} / {2}"
+
+msgctxt "admin"
+msgid "State"
+msgstr "Стан"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "Вартові"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "Перехожі"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "Будинки"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "Торговці"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "Внески ще не зафіксовано."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "Клан"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "Для цього ресурсу ще немає вкладників."
+
 msgid "Deliver"
 msgstr "Передати"
 
@@ -17809,3 +17976,12 @@ msgstr "Згладжування скель"
 msgctxt "people"
 msgid "Characters"
 msgstr "Персонажі"
+
+msgid "Hide completed"
+msgstr "Приховати завершені"
+
+msgid "Free"
+msgstr "Безкоштовно"
+
+msgid "No unfinished research"
+msgstr "Немає незавершених досліджень"

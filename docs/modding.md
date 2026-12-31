@@ -942,9 +942,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   crime, already cleared); a body loaded dead is never reported. Callbacks may read the world and change their own hashed state, and must not
   change characters or other world state (gameplay changes go through commands). One that throws, or that removes the dead character itself,
   is logged and disabled for that world (the removal it made stands, and is not made twice); faulted registrations enter the state hash.
-  Without an observer no payload is made and no death watch is kept. Engine API, not in the original. A mod that kills a character itself
-  reports the death with its killer and site at once with `Deaths.Report(world, victim, killer, site)` (serial phases; nothing for a character
-  not dead or already reported; else the sweep reports it with no killer).
+  Without an observer no payload is made and no death watch is kept. Engine API, not in the original. `Deaths.Kill(world, character)` (and the
+  collection overload) runs on demand when called by a mod (zero per-tick cost when unused), killing living characters in place without crime
+  attribution and leaving their bodies and inventories for normal death handling (serial phases; returns false / 0 during the parallel phase or for
+  an unknown, already-dead or raceless character; **Verified** by `PublicKillTests`). A mod that kills a character
+  itself reports the death with its killer and site at once with `Deaths.Report(world, victim, killer, site)` (serial phases; nothing for a
+  character not dead or already reported; else the sweep reports it with no killer).
 - **Experience:** a registered system implementing `IExperienceFilter` (`Meitou.Simulation.Bodies`) is asked `Gain(World, in ExperienceGain)` for
   every experience gain the game makes to one of a character's own stats in the world (every `XpService` entry: combat, injuries, ranged and
   turrets, moving, sneaking, assassination, thievery, lockpicking, building, machine work, training dummies, first aid, mass combat) and for a
@@ -1542,6 +1545,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   headless interface): an animals-only selection is shown the row and takes the job, a person selected with it does not for an animals offer, a second building moves
   the job in its place between two game jobs, and another record's, another faction's (for the default `Owners`) or an unfinished building
   gives nothing.
+- <a id="where-an-item-may-be-kept"></a>**Where an item may be kept:** `KeepItemIn(record, holders)` keeps items of an item record out of every
+  bag, container and building storage whose record id is not in `holders` (none: a character's own grid only). A character's main grid, worn
+  slots and the ground always take it; several mods naming one item add up (any holder one names takes it). The rule sits where the engine
+  decides what a bag (`InventoryCommands.FitsInBag(item, bag)`), a container (`ContainerAccess.Takes`) and a building's storage
+  (`MachineData.TakesByHand`, `Accepts`) take, so every path follows it: a drag (refused with "Invalid container type."), a right click, a give,
+  a pick-up, a loot, a buy, a hauler's, stasher's or shop's choice, and a mod container's grid and sections whatever its own rule says; a bag
+  holding a kept item stays out of a holder that refuses the item (`InventoryCommands.KeptIn`). Claims are made when `Initialize` returns (a mod
+  that throws claims nothing) and read on any thread (`Meitou.Data.Gameplay.ItemKeeping`); items already in a refusing holder, a save's included,
+  stay until taken out. Engine API, not in the original.
 - **Item use:** `AddItemUse(record, handler)`, by item record string id; several mods may handle one record (one mod registers a record once),
   asked in load order until one uses the click, a later one only while the item is still in the inventory. A right click on such an item in
   a player character's own inventory window (or its bag), with no other character's window open and no trade, runs `handler(ItemUse)` (world,
@@ -1685,13 +1697,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   row, hit feed): `OpenScreen(ModScreen kind, ScreenTarget target)` opens `CharacterEditor` (a recruit's edit, free with race and gender kept,
   of `target.Characters`; false while no listed character is in the snapshot yet, so a mod opening it on a character made this tick tries again
   on later frames, or while an editor or a modal screen is open), `Overview` (tab `target.Tab`: 0 map, 1 faction, 2 research, 3 crafting, 4
-  squads) or `Build` (build mode, as B); `IsOpen(kind)` and `ScreenBounds(kind)` (the window's last placed rectangle in pixels, null while
+  squads), `Build` (build mode, as B) or `Tutorials` (the F1 window on row `target.Tab` at its first page; false for a row it does not list or
+  over a modal screen); `IsOpen(kind)` and `ScreenBounds(kind)` (the window's last placed rectangle in pixels, null while
   closed) read them; `BuildEntries()` lists the build window's buildings in its own order (`UiBuildEntry`: BUILDING id, name, category, group,
   group index; none while it is closed; only what its search row keeps), `BuildChoice` is the building it holds chosen and `ChooseBuild(id)` chooses
   one as clicks on its category, group and variant, emptying the search when it hides that building (false when the window is closed or does not
   list it). A call off the host's thread or without an interface
   answers false, empty or null and is logged once per mod and problem. Display state only: nothing enters the state hash or a save. New
   `ModScreen` kinds are added at the end. Engine API, not in the original.
+- <a id="tutorials"></a>**Tutorials:** `AddTutorial(title, params pages)` during `Initialize` adds a row to the Tutorials window (F1) after
+  the game's 34 tutorials and the earlier mods' rows, in load order, and returns its `ModTutorial` (`Mod`, `Title`, `Pages`, and `Row`, its row
+  once the mod's registrations are taken, -1 before). The title and pages are English, shown through the mod's `Tr` each time the window is drawn,
+  and paged with the window's own buttons. A mod's row is read-only: ACTIVATE stays off, so it never enters the tutorial panel, has no trigger
+  or highlight and is not written to `__tutorials.data`. `Interface.OpenScreen(ModScreen.Tutorials, new ScreenTarget(Tab: tutorial.Row))` opens
+  the window on it. A blank title, no pages or a blank page throws; refused in a server-only plugin. Engine API, not in the original.
 - **Game speed:** `context.Interface` also sets the game clock through the speed buttons' and pause key's own path, on the host's thread as
   above. `Speed` (0 while paused by the player), `Paused` (no ticks run: the player, a menu or the loading pause) and `Speeds` (1 and the
   player's two fast speeds) read it; `SetSpeed(speed)` is a speed button (0 the pause button; above `MaxSpeed`, 20, refused); `Pause(true)` is
@@ -1837,7 +1856,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   menu's `Name`, `Position`, and by kind `Character`, `GroundItem`, or the container's, door's or building's `Id` and `Record`) with the
   selection, cursor, `Shift`, `Tick` and `Enqueue`; it is asked only with a selection. Both register into one list: a character's rows from
   either come in registration order, under the same rules (`Unavailable` included, for every kind). Kinds: `Character`, `Container`, `Door`
-  and `Building` (a player-built site, also a bed's or cage's, after the game's rows), `Furniture` (a cage that
+  and `Building` (a player-built site, also a bed's or cage's, or a town or camp machine, after the game's rows; the machine's `Id` is
+  `townwork:` plus its placement key or furniture id, `Record` its BUILDING; benches picked as containers stay `Container`), `Furniture` (a cage that
   is no player-built site, a town's or camp's: `Id` its fixture id, `Record` its BUILDING, after the cage's rows; a caged character's press opens
   that menu and its `Character` one beside it), `GroundItem` (the hold
   menu: Pick Up, a bag's Pick Up / Steal and Loot, then the rows; a quick click still picks up) and `WorldPoint` (the ground under the cursor, `Position` the point; an untitled
@@ -2923,9 +2943,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   whole, keeping ids, members, home, town, purse, AI packages and squad memory (a conquered town's residents who change sides keep running it); its
   shop trades on the new faction's terms; members of its old faction change with it (duties released, pending crimes dropped, uniform marks the new
   faction's), slaves and captives of other factions keep theirs, and those its old faction owned become the new one's; the buildings it lives in
-  keep their owner. Both return false, changing nothing, during the parallel phase, for the player's faction, no faction or the current one as the
-  target, and DefectSquad for a squad of the player's, a dead or empty one, or one whose platoon is not loaded, marches in a campaign, is declared
-  dead, imprisoned or a nest's. The engine knows no vassals: a mod's vassal is a faction like any other, so its squads may defect to the faction it
+  keep their owner. `PopulationSystem.DefectPlatoon(world, platoon, faction)` (`Defection.DefectPlatoon`) is the unloaded counterpart (on demand
+  when called by a mod; zero per-tick cost when unused): it moves an
+  unloaded NPC platoon (stored, saved, or unmade) and its members, uniform marks, slaves and shop terms to another NPC faction, saving the new
+  faction even over an untouched pre-cloned save base. `PopulationSystem.SplitUnloadedPlatoon(world, platoon, memberIndices)` (on demand when called
+  by a mod; zero per-tick cost when unused) splits selected
+  living, non-withheld members of an unloaded stored or saved NPC town platoon into a new independent unloaded platoon at the same town and
+  position (no home building, shop, contract, regeneration, or parent link; the original keeps its home, shop, and remaining members, and both must
+  keep at least one living non-withheld member; returns the new platoon id, or -1 during the parallel phase, for a player, wild, captive, campaign,
+  dead or townless platoon, or on an invalid index selection; **Verified** by `UnloadedPlatoonDefectSplitTests`). Defect, DefectSquad and
+  DefectPlatoon return false, changing nothing, during the
+  parallel phase, for the player's faction, no faction or the current one as the target, and DefectSquad / DefectPlatoon for a squad or platoon of
+  the player's, a dead or empty one, or one whose platoon is in the wrong load state, marches in a campaign, is declared dead, imprisoned or a
+  nest's. The engine knows no vassals: a mod's vassal is a faction like any other, so its squads may defect to the faction it
   was copied from (or any NPC faction) and back; nothing remembers a former faction. A save writes the new faction for a save's own platoons and
   characters too (`faction stringID`, `owner faction ID`); character-state observers see each faction change; the `VisitTown` command sends a squad
   running a wandering trader package to a player town (an outpost, or the twin of a placed town of the player's faction, which sends it to that
@@ -3008,19 +3038,30 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both
-  refuse a town that is loaded or loading, or whose zone is active, and return false, changing nothing. `HoldTown(site, held)` keeps the zone load and the off-screen look from
-  choosing a new version for a town the mod drives (not saved: hold it again in `IWorldReady`). A registered system implementing
+  refuse a town that is loaded or loading, or whose zone is active, and return false, changing nothing. `HoldTown(site, held)` keeps the zone load
+  and the off-screen look from choosing a new version for a town the mod drives (not saved: hold it again in `IWorldReady`), and refuses a town
+  another mod holds in its name; `HoldTown(site, context.Id, held)` takes the hold in the mod's own name so only that mod releases it (also not
+  saved; `IsTownHeld(site)` and `TownHoldOwner(site)` report the current hold). A registered system implementing
   `ITownSwitchObserver` (`Meitou.Simulation.Population`) hears of every change as a `TownSwitch` (site, old and new TOWN, null the town's own, the
   unloaded platoons of the old version left homeless, off screen or at load); during that call it may move each with `RehomePlatoon(world, platoon,
   site)`, which puts an unloaded town platoon at another unloaded town at once as a guest (no travel; it keeps its characters, uniques and purse,
-  leaves its shop and home, is not in the host's pools, does not stop the host making its own residents, is left alone by the host's later changes; saved, its members come
-  back round the host's centre), and those still homeless when every observer has heard are despawned (with Towns change far away off, as in the
-  game, they are refused when they would come back instead). `OffscreenSwitches` counts changes made off
-  screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
+  leaves its shop, home and any old-town bed or cage, is not in the host's pools, does not stop the host making its own residents, is left alone by
+  the host's later changes; saved, its members come back round the host's centre), and those still homeless when every observer has heard are
+  despawned (with Towns change far away off, as in the game, they are refused when they would come back instead). `OffscreenSwitches` counts changes
+  made off screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
   residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
-  with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
+  with `DefectSquad` first), its zone is not reset, non-human buildings, fixtures and item slots take the new version's owner while human-owned
+  buildings stay untouched, and the observers hear the change with an empty homeless list. The new version makes
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with
-  nobody in it (a ruin). Refusals are the plain call's.
+  nobody in it (a ruin). Refusals are the plain call's. `ApplyTownBuildings(world, site, keepBuildings)` (on demand when called by a mod; zero
+  per-tick cost when unused) applies the current version's building swaps, layouts, resident ruins and non-human ownership across previously loaded
+  zones of an unloaded town, skipping every human-owned building and keeping the structure and contents of any building key in `keepBuildings` (false
+  during the parallel phase or for an unknown, loaded, loading or active-zone town). `PopulateEmptyHomes(world, site)` (on demand when called by a
+  mod; zero per-tick cost when unused) houses and spawns the current version's residents into the free standing homes of a loaded town only (keeping
+  existing building layouts), skipping human-owned buildings, ruins and unfinished rebuilds, ruin-only templates, and homes already occupied by a
+  loaded, regenerating or unloaded kept resident squad of the town; newly populated homes are stamped with their resident template and transferred to
+  their resident faction (returning how many non-empty squads were spawned; 0 for a town that is not loaded, during the parallel phase, or when no
+  eligible home is free). All town-override helpers run on demand or at town load/switch events, with zero per-tick cost when unused.
   A town of the player's faction makes no residents, as in the game (its bar squads still come).
   `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
   then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming
@@ -3029,7 +3070,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   makes residents, and a town whose new residents are still to be made has its homes laid out for them again. Saved with the town in the
   mod's name ([save](formats/save.md) "Guest residents"), read before the loading screen makes the town; a load without that mod releases it
   with a log line. True for the town's current value too; false for an unknown town or one another mod flagged. **Verified** by
-  `OffscreenOverrideTests` (synthetic town): a kept change brings the same squads back, and no second set, at the next load and after a save;
+  `OffscreenOverrideTests`, `TownHoldAndKeepTests`, `KeptTownBuildingsTests` and `PopulateEmptyHomesTests` (synthetic towns): a kept change brings
+  the same squads back, and no second set, at the next load and after a save;
   a player town makes nothing unflagged, and flagged only the admitted faction's squad after a save and a load, released without the mod; a
   guest keeps its house there though the town's faction, the player's, owns the house's door.
 - **Driving NPCs** (engine API; serial phases): `PopulationSystem.HoldPlatoon` stops a roaming platoon's trips and its
@@ -3192,7 +3234,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   row's work) and readying (`IOrderOwner.LoadDetail`, `Restored`). Without `queued` it replaces the queue. Serial phases only (it throws in a
   parallel one); between ticks the start is written into the state the next tick computes from, as the paused step's commands are. It answers the check of the order's start when it is the only order queued and the character takes orders now: `Run`,
   `Blocked` (with the text the player's order would show) or `Gone` (it left the queue); else `Run` (queued). `Gone` too for an actor not in the
-  world or a row no system owns (nothing queued). On a server a `queued` order for a character that has 100 orders answers `Blocked` and is not
+  world or a row no system owns (nothing queued). An order the actor lacks the arm or the kit for answers `Blocked` with `OrderCheck.Refused` and
+  changes nothing: its queue stays, with or without `queued` (`OrderRefusal`; `CanOrder` answers false with the same text). On a server a `queued` order for a character that has 100 orders answers `Blocked` and is not
   queued. An NPC's front starts only while its chooser runs (it has a squad and is not carried, out
   cold or dead), else it waits queued; its start ends a goal holding the character (`ModGoalEnd.Order`), and the chooser takes the character
   back once the queue is empty. `CanOrder` asks the same without giving. Engine jobs given as orders (engine API): `TaskType.FindWeapon` (8, no

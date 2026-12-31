@@ -40,6 +40,32 @@ docker run -d --name meitou --restart unless-stopped -p 27015:27015/udp \
   ghcr.io/vlcekm/meitou-server:nightly --player-mode clans
 ```
 
+## Linux ARM64
+
+No `linux-arm64` zip or image is released (`server-image.yml` builds `linux/amd64`). The server runs there from a source build with no code change.
+Build the tag the players' release has: [mod parity](replication.md#mod-parity) compares the build's tag and commit.
+
+```
+dotnet build src/Meitou.Game -c Release
+KENSHI_PATH=/srv/kenshi MEITOU_DATA_DIR=/srv/meitou \
+  src/Meitou.Game/bin/Release/net11.0/MeitouClient --server --no-gpu --listen 27015 --new-game
+```
+
+The image is `server/Dockerfile` unchanged, with a `linux-arm64` publish as the context's `package/` in place of the unpacked zip:
+
+```
+dotnet publish src/Meitou.Game -c Release -r linux-arm64 --self-contained true -p:DebugType=embedded -o context/package
+cp server/Dockerfile server/entrypoint.sh context/
+docker build -t meitou-server context
+```
+
+**Verified** (2026-12-30, master `a8004fcae` on an NVIDIA GB10, 20 Arm cores, Ubuntu 24.04 aarch64, .NET SDK 11.0.101, an unmodded Steam install):
+the Release build had 0 warnings; the quick suite (522 tests, `GoldenHashTests` among them) and the Slow tests (56, 10 more skipped) passed; the
+built server started a new game and listened; 3 bots (`--connect --bots 3`, the same build) were seated for 180 s, 0 frames failed. The image
+built natively; its container, the install mounted read-only, seated 3 bots for 120 s, 0 frames failed, with the logs in `/data/logs` and
+2.2 GiB in use at the end.
+**Observed** (v0.53.0, the same machine): a macOS release client joined a server built from the release's tag.
+
 ## Public listing
 
 `--public` (or `"public": true`) puts the server in every player's server browser ([server list](replication.md#server-list)); `--server-name`
@@ -143,7 +169,7 @@ Set `"navZoneBudget": 3072` or `--nav-zone-budget 3072` to hold the [navmesh evi
 across heap sizes. Omit it for automatic sizing. Zones still needed by players or routes stay loaded even above the threshold.
 
 Keys: [`clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCosts`](#clans-progression), `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
-`pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `discordUrl`, `kofiUrl`, `freezeOffline`,
+`pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `releaseNormalSeconds`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `discordUrl`, `kofiUrl`, `freezeOffline`,
 `allowNonLatinNames`, `combatData`, `noOfflineRaids`, `adaptivePatrolSpawns`, `localPatrols`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`,
 `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`,
 `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
@@ -324,7 +350,7 @@ Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Ba
 Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
 
-The dashboard has eight tabs (Overview, Economy, Map, Chat, Players, Tickets, History and Server). Use the arrow keys on a tab to switch views.
+The dashboard has eight tabs (Overview, Economy, Map, Chat, Players, Tickets, History and Server), plus Hub when `clanProgression` and `hubRestoration` are enabled in server settings. Use the arrow keys on a tab to switch views.
 The dashboard starts in the first browser language the client supports, falling back to English. The language menu remembers
 your choice in this browser and reloads the current tab. It does not change the server language, chat text or console commands.
 Server holds saves and the console. Save archives can be downloaded (`GET /api/saves/download?name=<slot>`) or uploaded as `.zip` files
@@ -361,6 +387,10 @@ Both use the same HTTP login. Commands share the RCON dispatcher without opening
 Tickets shows open tickets oldest first and resolved tickets newest first, with status filtering, search and an open-count badge on the tab.
 `GET /api/tickets?version=<n>` returns 204 while the inbox is unchanged. `POST /api/tickets/{id}/reply` (`{"reply": "..."}` with `X-Meitou: admin`,
 up to 300 characters, line breaks saved as spaces) resolves an open ticket as the server (`by`: `server`) and refreshes online in-game admins and the ticket's owner.
+
+Hub (shown when `clanProgression` and `hubRestoration` are enabled) displays the current restoration tier, funding or construction countdown,
+contributing clans, restored ruins, built plots, the active resource bill, the five-tier milestone schedule, and per-resource contributor leaderboards.
+`GET /api/hub?version=<n>` returns 204 while unchanged.
 
 Server load keeps up to 24 hours of completed hub log windows (about 10 seconds each) in memory.
 **Loop work / tick** shows the [cadence controller](simulation.md#server-scaling)'s smoothed main-thread time per step, including replication

@@ -180,6 +180,11 @@ public sealed class ModHost
     /// </summary>
     internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>> JobTypeLabels => _registry.JobTypeLabels;
     /// <summary>
+    /// Every mod's tutorials, in load order (<see cref="ModContext.AddTutorial"/>).
+    /// </summary>
+    public IReadOnlyList<ModTutorial> Tutorials => _registry.Tutorials;
+
+    /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public IReadOnlyList<ModDebugCommand> DebugCommands => _registry.DebugCommands;

@@ -622,8 +622,8 @@ msgid "Speed units"
 msgstr "Unidades de velocidade"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "Unidade de velocidade de corrida exibida no painel de informações do personagem e, com ela, do alcance das armas e da velocidade dos virotes: jardas e pés/s com mph, metros e m/s com km/h (no jogo: milhas por hora, armas no sistema métrico)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "Unidade da velocidade de corrida exibida no painel de informações do personagem e, com ela, do alcance das armas, da velocidade dos virotes e da velocidade do vento: jardas, ft/s e mph, ou metros, m/s e km/h (no jogo: mph, armas no sistema métrico)."
 
 msgid "Damage floaters"
 msgstr "Indicadores flutuantes de dano"
@@ -3499,8 +3499,8 @@ msgstr "Os mods de que um item ou edifício provém, no fim da dica do item e da
 msgid "Item comparison"
 msgstr "Comparação de itens"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "Ao pairar sobre um item não equipado, mostra ao lado o item equipado correspondente."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "Ao pairar sobre um item não equipado, mostra à direita o item equipado correspondente. Com a opção desligada, também aparece segurando Shift."
 
 msgid "Comparison deltas"
 msgstr "Diferenças da comparação"
@@ -11753,6 +11753,12 @@ msgstr "Retirar votos 1x ociosos"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "O voto de um jogador pela velocidade 1x é retirado após 30 segundos fora de combate."
 
+msgid "Release idle seconds"
+msgstr "Segundos para retirar votos 1x"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "Segundos sem pausa fora de combate antes de retirar o voto 1x de um jogador (padrão 30)."
+
 msgid "No voice chat"
 msgstr "Sem chat de voz"
 
@@ -12528,6 +12534,15 @@ msgstr "Ho ho ho!"
 
 msgid "{1} km/h"
 msgstr "{1} km/h"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} km/h"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} km/h"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "A velocidade do vento de funcionamento está entre {1,num=fix,p=2} km/h e {2,num=fix,p=2} km/h."
 
 msgid "{1} m"
 msgstr "{1} m"
@@ -17743,6 +17758,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "Acesso de admin removido de {1}."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "Hub"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "The Hub"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "Carregando progresso do Hub…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "Lista atual"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "Marcos"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "Ranking de contribuições"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "Carregando…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "Desativado"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "A restauração do Hub não está ativada neste servidor."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "Carregando mundo…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "A restauração do Hub requer o modo Clãs."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "O local de The Hub foi substituído por um mod ou está indisponível."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "Concluído"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "Em construção"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "Construção termina em {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "Financiamento"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "Controle de nível F10 ativado"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} Cats"
+
+msgctxt "admin"
+msgid "None"
+msgstr "Nenhum"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "Nível"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "Clãs contribuintes"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "Ruínas restauradas"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "Lotes construídos"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "Bônus de vendedor"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "Construindo"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "Bloqueado"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "Nível {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "Todos os cinco níveis concluídos."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "Nenhuma lista ativa."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} financiados"
+
+msgctxt "admin"
+msgid "State"
+msgstr "Estado"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "Guardas"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "Transeuntes"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "Moradias"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "Mercadores"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "Nenhuma contribuição registrada ainda."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "Clã"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "Nenhum contribuidor para este recurso ainda."
+
 msgid "Deliver"
 msgstr "Entregar"
 
@@ -18055,3 +18222,12 @@ msgstr "Suavização de rochas"
 msgctxt "people"
 msgid "Characters"
 msgstr "Personagens"
+
+msgid "Hide completed"
+msgstr "Ocultar concluídas"
+
+msgid "Free"
+msgstr "Grátis"
+
+msgid "No unfinished research"
+msgstr "Nenhuma pesquisa inacabada"

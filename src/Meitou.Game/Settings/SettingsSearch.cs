@@ -8,7 +8,8 @@ namespace Meitou.Game.Settings;
 
 /// <summary>
 /// The search box in the settings header: while it holds a query, the page shows every row of the pages (including loaded mods and their
-/// registered settings) whose name, author or hint matches it, under its page's name, each with its own control.
+/// registered settings) whose name, author or hint matches it, each with its own control: Meitou's own and the mods' in two groups that fold, a
+/// page's or a mod's under its name, which folds too.
 /// </summary>
 sealed class SettingsSearch(SettingsMenu menu)
 {
@@ -130,24 +131,38 @@ sealed class SettingsSearch(SettingsMenu menu)
     #region Results
 
     /// <summary>
-    /// The rows of every page (including loaded mods and their registered settings) that match each word of the query, under their page's name
-    /// (a Graphics tab's as Graphics &gt; tab, a mod's settings as Mods &gt; mod); one line saying so when none does.
+    /// A part of the results that folds: what its header reads and its id among the open groups (<see cref="FeatureGrouping.OpenGroups"/>), with
+    /// its rows.
+    /// </summary>
+    sealed record Section(string Name, string Id, List<SettingsMenu.Entry> Rows);
+
+    /// <summary>
+    /// The groups of the results: Meitou's own settings, and the mods'.
+    /// </summary>
+    const string MeitouId = "search:meitou", ModsId = "search:mods";
+
+    /// <summary>
+    /// The id of the mods found by their own name or author, whose rows sit in the mods' group without a header.
+    /// </summary>
+    const string ModNamesId = "search:mod-names";
+
+    /// <summary>
+    /// Groups and sections shown once already: one starts open the first time it is shown, then stays as the player left it.
+    /// </summary>
+    readonly HashSet<string> _seen = [];
+
+    /// <summary>
+    /// The rows of every page (including loaded mods and their registered settings) that match each word of the query: Meitou's own under their
+    /// page's name (a Graphics tab's as Graphics &gt; tab), then the mods' under each mod's, in two groups that fold with the number of rows found
+    /// beside their names; one line saying so when none does.
     /// </summary>
     internal List<SettingsMenu.Entry> Results()
     {
         string[] words = Query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var results = new List<SettingsMenu.Entry>();
 
-        foreach (var (name, rows) in Sections())
-        {
-            var found = Found(rows, words);
-            if (found.Count == 0) continue;
-
-            results.Add(new(name));
-            results.AddRange(found.Select(Flat));
-        }
-
-        AddModResults(results, words);
+        AddGroup(results, "Meitou", MeitouId, MeitouSections(words));
+        AddGroup(results, "Mods", ModsId, ModSections(words));
 
         if (results.Count == 0) results.Add(new("No setting matches the search."));
 
@@ -155,11 +170,91 @@ sealed class SettingsSearch(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Appends matching code-mod settings (under <c>Mods &gt; mod</c>) and matching loaded mods without matching settings (under <c>Mods</c>, with
-    /// a button that opens them on the Mods page).
+    /// Opens or closes every group and section of the results (Expand all, Collapse all), also those a closed group hides.
     /// </summary>
-    void AddModResults(List<SettingsMenu.Entry> results, string[] words)
+    internal void FoldAll(bool open)
     {
+        string[] words = Query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var ids = MeitouSections(words).Concat(ModSections(words)).Select(section => section.Id);
+        foreach (string id in ids.Concat([MeitouId, ModsId]))
+        {
+            _seen.Add(id);
+            if (open) menu.Grouping.OpenGroups.Add(id);
+            else menu.Grouping.OpenGroups.Remove(id);
+        }
+
+        ShowFromTop();
+    }
+
+    /// <summary>
+    /// Whether the group or section <paramref name="id"/> is open.
+    /// </summary>
+    bool IsOpen(string id)
+    {
+        if (_seen.Add(id)) menu.Grouping.OpenGroups.Add(id);
+
+        return menu.Grouping.OpenGroups.Contains(id);
+    }
+
+    /// <summary>
+    /// Appends a group's header and, while it is open, its sections: each one's header and, while that is open, its rows. Nothing without rows.
+    /// </summary>
+    void AddGroup(List<SettingsMenu.Entry> results, string name, string id, List<Section> sections)
+    {
+        if (sections.Count == 0) return;
+
+        bool open = IsOpen(id);
+        results.Add(Header(name, id, open, depth: 0, sections.Sum(section => section.Rows.Count)));
+        if (!open) return;
+
+        foreach (var section in sections)
+        {
+            if (section.Id == ModNamesId)
+            {
+                results.AddRange(section.Rows.Select(row => Under(row, section.Id, depth: 1)));
+                continue;
+            }
+
+            bool sectionOpen = IsOpen(section.Id);
+            results.Add(Header(section.Name, section.Id, sectionOpen, depth: 1, section.Rows.Count));
+            if (sectionOpen) results.AddRange(section.Rows.Select(row => Under(row, section.Id, depth: 2)));
+        }
+    }
+
+    /// <summary>
+    /// A header that folds, with the number of rows found under it as its tag.
+    /// </summary>
+    static SettingsMenu.Entry Header(string name, string id, bool open, int depth, int count) =>
+        new(name, Open: open, GroupId: id, Depth: depth, Tag: count.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// A row found, under the header <paramref name="id"/>: no fold of its own.
+    /// </summary>
+    static SettingsMenu.Entry Under(SettingsMenu.Entry row, string id, int depth) =>
+        row with { Depth = depth, Open = null, GroupId = id, Raw = null };
+
+    /// <summary>
+    /// Meitou's own settings that match, by page.
+    /// </summary>
+    List<Section> MeitouSections(string[] words)
+    {
+        var sections = new List<Section>();
+        foreach (var (name, rows) in Sections())
+        {
+            var found = Found(rows, words);
+            if (found.Count > 0) sections.Add(new(name, "search:page:" + name, found));
+        }
+
+        return sections;
+    }
+
+    /// <summary>
+    /// The code mods' settings that match, by mod, then the loaded mods without a matching setting whose name or author does (each with a button
+    /// that opens it on the Mods page).
+    /// </summary>
+    List<Section> ModSections(string[] words)
+    {
+        var sections = new List<Section>();
         var modRows = menu.Player.TitleMenu.Mods?.Rows ?? [];
         var authorByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in modRows)
@@ -182,33 +277,30 @@ sealed class SettingsSearch(SettingsMenu menu)
                 string text = $"{header}\n{setting.SubGroup}\n{setting.Label}\n{setting.Hint}";
                 if (!words.All(word => text.Contains(word, StringComparison.CurrentCultureIgnoreCase))) continue;
 
-                matched.Add(Flat(menu.ModsPage.Settings.ModSettingEntry(setting, groupId, depth: 0)));
+                matched.Add(menu.ModsPage.Settings.ModSettingEntry(setting, groupId, depth: 0));
             }
 
             if (matched.Count == 0) continue;
 
             shownMods.Add(group.Name);
-            results.Add(new(Loc.Tr("Mods") + " > " + group.Name));
-            results.AddRange(matched);
+            sections.Add(new(group.Name, "search:" + groupId, matched));
         }
 
-        var matchedMods = new List<ModRow>();
+        var named = new List<SettingsMenu.Entry>();
         foreach (var row in modRows)
         {
             if (row.Separator || shownMods.Contains(row.Name)) continue;
 
             string text = $"{row.Name}\n{row.Author}";
-            if (words.All(word => text.Contains(word, StringComparison.CurrentCultureIgnoreCase))) matchedMods.Add(row);
-        }
+            if (!words.All(word => text.Contains(word, StringComparison.CurrentCultureIgnoreCase))) continue;
 
-        if (matchedMods.Count == 0) return;
-
-        results.Add(new("Mods"));
-        foreach (var row in matchedMods)
-        {
             string modName = row.Name;
-            results.Add(new(modName, ModResultHint(row), Run: () => menu.ModsPage.OpenMod(modName), RunLabel: "Show"));
+            named.Add(new(modName, ModResultHint(row), Run: () => menu.ModsPage.OpenMod(modName), RunLabel: "Show"));
         }
+
+        if (named.Count > 0) sections.Add(new("", ModNamesId, named));
+
+        return sections;
     }
 
     /// <summary>
@@ -271,11 +363,6 @@ sealed class SettingsSearch(SettingsMenu menu)
 
         return words.All(word => text.Contains(word, StringComparison.CurrentCultureIgnoreCase));
     }
-
-    /// <summary>
-    /// A result row as a plain row of the list: no feature fold, band or indent.
-    /// </summary>
-    static SettingsMenu.Entry Flat(SettingsMenu.Entry row) => row with { Depth = 0, Open = null, GroupId = null, Raw = null };
 
     #endregion
 

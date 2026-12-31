@@ -100,10 +100,10 @@ public sealed partial class FixtureRegistry
     /// and, unless it stands furnished, their layouts (<see cref="TownBuilding.LevelLayouts"/>): housing leaves the furniture of a building no
     /// template takes, so a former home keeps its own (docs/game/factions-squads-towns.md "Town overrides").
     /// </summary>
-    void RelayTown(World world, PopulationData data, int site, IReadOnlySet<string> keys)
+    void RelayTown(World world, PopulationData data, int site, IReadOnlySet<string> keys, IReadOnlySet<string>? extraExcluded = null)
     {
         var town = data.Sites[site];
-        var homes = HomesIn(world, data, site, town.Buildings);
+        var homes = HomesIn(world, data, site, town.Buildings, extraExcluded);
         foreach (var b in town.Buildings.ToList())
         {
             if (!keys.Contains(b.Key)) continue;
@@ -117,16 +117,19 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The templates town <paramref name="site"/>'s residents are housed by in <paramref name="buildings"/>, by building key
-    /// (<see cref="ResidentRuins"/>): none in a human faction's building.
+    /// (<see cref="ResidentRuins"/>): none in a human faction's building or any key in <paramref name="extraExcluded"/>.
     /// </summary>
-    internal static Dictionary<string, SquadTemplate> HomesIn(World world, PopulationData data, int site, IReadOnlyList<TownBuilding> buildings)
+    internal static Dictionary<string, SquadTemplate> HomesIn(World world, PopulationData data, int site, IReadOnlyList<TownBuilding> buildings,
+        IReadOnlySet<string>? extraExcluded = null)
     {
         int factionIndex = data.FactionOfSite(site);
         var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
         string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
         int player = data.PlayerFactionOf(world);
+        var excluded = data.PlayerOwnedIn(world, site);
+        if (extraExcluded is { Count: > 0 }) excluded.UnionWith(extraExcluded);
 
-        return ResidentRuins.HomeTemplates(data.Db, data.Sites[site].Town, faction, buildings, playerId, data.PlayerOwnedIn(world, site),
+        return ResidentRuins.HomeTemplates(data.Db, data.Sites[site].Town, faction, buildings, playerId, excluded,
             data.ResidentAdmit(site, player));
     }
 

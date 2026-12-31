@@ -40,7 +40,7 @@ static class ServerConfigFile
         ("--ticket-webhook", true), ("--moderation-webhook", true),
         ("--public", false), ("--server-name", true), ("--public-port", true), ("--public-host", true),
         ("--pause-when-empty", false), ("--admin-pause-key", true),
-        ("--release-normal-speed", true), ("--slowshift", true), ("--adaptive-send-rate", true),
+        ("--release-normal-speed", true), ("--release-normal-seconds", true), ("--slowshift", true), ("--adaptive-send-rate", true),
         ("--send-rate", true), ("--motd", true), ("--discord-url", true), ("--kofi-url", true), ("--freeze-offline", false), ("--no-offline-raids", true),
         ("--adaptive-patrol-spawns", true), ("--local-patrols", true),
         ("--raid-budget", true), ("--no-offline-break-ins", true), ("--local-raid-spawns", true),

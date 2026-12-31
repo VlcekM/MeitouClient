@@ -627,8 +627,8 @@ msgid "Speed units"
 msgstr "速度单位"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "角色信息面板中奔跑速度的单位，武器射程和弩箭速度的单位也随之而定：mph 时为码和英尺/秒，km/h 时为米和米/秒（游戏为 mph，武器为公制）。"
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "角色信息面板中奔跑速度的单位，武器射程、弩箭速度和风速的单位也随之而定：mph 时为码、英尺/秒和 mph，km/h 时为米、米/秒和 km/h（游戏为 mph，武器为公制）。"
 
 msgid "Damage floaters"
 msgstr "伤害飘字"
@@ -4353,8 +4353,8 @@ msgstr "物品或建筑来自哪些模组，显示在物品提示和建筑说明
 msgid "Item comparison"
 msgstr "物品比较"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "悬停未装备的物品时，在旁边显示对应的已装备物品。"
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "悬停未装备的物品时，在其右侧显示对应的已装备物品。关闭此项时，按住 Shift 也会显示。"
 
 msgid "Comparison deltas"
 msgstr "比较差值"
@@ -12143,6 +12143,12 @@ msgstr "撤销闲置的 1x 投票"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "玩家对 1x 速度的投票在脱离战斗 30 秒后撤销。"
 
+msgid "Release idle seconds"
+msgstr "撤销闲置 1x 投票秒数"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "玩家脱离战斗且未暂停达到此秒数后撤销其 1x 投票（默认 30）。"
+
 msgid "No voice chat"
 msgstr "禁用语音聊天"
 
@@ -12918,6 +12924,15 @@ msgstr "嚯嚯嚯！"
 
 msgid "{1} km/h"
 msgstr "{1} 千米/时"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} 千米/时"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} 千米/时"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "运行风速在 {1,num=fix,p=2} 千米/时到 {2,num=fix,p=2} 千米/时之间。"
 
 msgid "{1} m"
 msgstr "{1} 米"
@@ -18126,6 +18141,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "已移除 {1} 的管理员权限。"
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "枢纽城"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "枢纽城"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "正在加载枢纽城进度…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "当前目标"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "阶段目标"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "捐献排行榜"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "正在加载…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "已禁用"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "此服务器未启用枢纽城重建。"
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "正在加载世界…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "枢纽城重建需要部族模式。"
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "枢纽城地点已被模组覆盖或不可用。"
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "已完成"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "建设中"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "预计完工时间：{1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "筹集中"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "已启用 F10 等级控制"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} 开币"
+
+msgctxt "admin"
+msgid "None"
+msgstr "无"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "等级"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "参与部族"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "已修复废墟"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "已建地块"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "商人资金加成"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "建设中"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "未解锁"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "等级 {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "全部五个等级已完成。"
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "当前没有进行中的目标。"
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "已达成 {1} / {2}"
+
+msgctxt "admin"
+msgid "State"
+msgstr "状态"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "守卫"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "行人"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "住宅"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "商人"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "暂无捐献记录。"
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "部族"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "该资源暂无捐献者。"
+
 msgid "Deliver"
 msgstr "交付"
 
@@ -18405,3 +18572,12 @@ msgstr "无法启动服务器。"
 msgctxt "people"
 msgid "Characters"
 msgstr "角色"
+
+msgid "Hide completed"
+msgstr "隐藏已完成"
+
+msgid "Free"
+msgstr "免费"
+
+msgid "No unfinished research"
+msgstr "没有未完成的研究"

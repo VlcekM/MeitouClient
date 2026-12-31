@@ -53,6 +53,11 @@ sealed class TutorialPanel(PlayerInterface player)
     internal TutorialCatalog TutorialTexts = TutorialCatalog.From([]);
 
     /// <summary>
+    /// The code mods' tutorials, listed in the Tutorials window after the game's own (<see cref="Modding.ModContext.AddTutorial"/>).
+    /// </summary>
+    internal IReadOnlyList<Modding.ModTutorial> ModTutorials = [];
+
+    /// <summary>
     /// The tutorial panel's layout and its line's (<c>Kenshi_TutorialPanel</c>, <c>Kenshi_TutorialTooltipPanel</c>); null before the UI is read.
     /// </summary>
     internal MyGuiLayout? TutorialPanelLayout, TutorialLineLayout;
@@ -426,33 +431,54 @@ sealed class TutorialPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The Tutorials window's bindings: the titles, the selected row's page with its paging, ACTIVATE and the page buttons.
+    /// The Tutorials window's rows: the game's tutorials, then the mods'.
+    /// </summary>
+    TutorialRows Rows => new(TutorialTexts, ModTutorials);
+
+    /// <summary>
+    /// The Tutorials window's bindings: the titles, the selected row's page with its paging, ACTIVATE (off on a mod's row) and the page buttons.
     /// </summary>
     internal void BindTutorialsWindow(UiBindings b)
     {
+        var rows = Rows;
         b.Text["Root"] = "TUTORIALS";
         b.Lists["TutorialList"] =
         [
-            .. TutorialCatalog.Items.Select((item, i) => new UiListItem(i.ToString(CultureInfo.InvariantCulture), TutorialTexts.TextAt(item.Title))),
+            .. Enumerable.Range(0, rows.Count).Select(i => new UiListItem(i.ToString(CultureInfo.InvariantCulture), rows.Title(i))),
         ];
+        _tutorialsRow = Math.Clamp(_tutorialsRow, 0, rows.Count - 1);
         b.SelectedItems["TutorialList"] = _tutorialsRow;
-        var pages = TutorialCatalog.Items[_tutorialsRow].Pages;
-        _tutorialsPage = Math.Clamp(_tutorialsPage, 0, pages.Length - 1);
-        b.Text["TutorialDescription"] = TutorialTexts.TextAt(pages[_tutorialsPage].Line);
-        b.Text["PagingText"] = $"{_tutorialsPage + 1} / {pages.Length}";
+        int pages = rows.PageCount(_tutorialsRow);
+        _tutorialsPage = Math.Clamp(_tutorialsPage, 0, pages - 1);
+        b.Text["TutorialDescription"] = rows.Page(_tutorialsRow, _tutorialsPage);
+        b.Text["PagingText"] = $"{_tutorialsPage + 1} / {pages}";
         b.Text["ActivateButton"] = "ACTIVATE";
-        b.Disabled.Remove("ActivateButton");
+        if (!TutorialRows.IsMod(_tutorialsRow)) b.Disabled.Remove("ActivateButton");
         if (_tutorialsPage > 0) b.Disabled.Remove("PrevTutorialButton");
-        if (_tutorialsPage < pages.Length - 1) b.Disabled.Remove("NextTutorialButton");
+        if (_tutorialsPage < pages - 1) b.Disabled.Remove("NextTutorialButton");
     }
 
     /// <summary>
-    /// A Tutorials window event: a row picked, the previous or next page, or ACTIVATE (the item goes into the panel at its first page).
+    /// Opens the Tutorials window on row <paramref name="row"/> at its first page (a mod's <see cref="Modding.ModScreen.Tutorials"/>); false for a
+    /// row the window does not list.
+    /// </summary>
+    internal bool OpenTutorialsWindow(int row)
+    {
+        if (row < 0 || row >= Rows.Count) return false;
+
+        (_tutorialsRow, _tutorialsPage) = (row, 0);
+        player.FaithfulScreens.Open("tutorials");
+        return true;
+    }
+
+    /// <summary>
+    /// A Tutorials window event: a row picked, the previous or next page, or ACTIVATE (the item goes into the panel at its first page; a mod's
+    /// row has none).
     /// </summary>
     internal void TutorialsWindowAction(MyGuiEvent e)
     {
         if (e.Widget == "TutorialList" && e.Action == "select"
-            && int.TryParse(e.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int row) && row < TutorialCatalog.Items.Length)
+            && int.TryParse(e.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int row) && row < Rows.Count)
         {
             player.InterfaceSounds.Sound("General_Click");
             (_tutorialsRow, _tutorialsPage) = (row, 0);
@@ -467,7 +493,7 @@ sealed class TutorialPanel(PlayerInterface player)
             player.InterfaceSounds.Sound("General_Click");
             _tutorialsPage++;
         }
-        else if (e.Widget == "ActivateButton")
+        else if (e.Widget == "ActivateButton" && !TutorialRows.IsMod(_tutorialsRow))
         {
             player.FaithfulScreens.Close("tutorials");
             if (_tutorials?.Activate(_tutorialsRow) == true)

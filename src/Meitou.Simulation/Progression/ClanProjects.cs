@@ -5,6 +5,19 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Progression;
 
 /// <summary>
+/// One tier row of the Hub restoration schedule for the dedicated server dashboard.
+/// </summary>
+internal sealed record HubMilestone(int Tier, int Guards, int Walkers, int Homes, int Merchants, int VendorBonus, bool Completed,
+    bool Building);
+
+/// <summary>
+/// Read-only Hub restoration snapshot for the dedicated server dashboard.
+/// </summary>
+internal sealed record HubAdminSnapshot(bool Enabled, bool Active, string Status, bool AdminHubTier, bool Paused, int Tier, int MaxTier,
+    long Due, int Contributors, int RestoredHomes, int BuiltPlots, IReadOnlyList<ProjectCost> Costs,
+    IReadOnlyList<ResourceLeaderboard> Leaderboard, HubMilestone[] Milestones);
+
+/// <summary>
 /// Server-side Clans state, shared across the town, player commands and chat.
 /// </summary>
 sealed class ClanProjects
@@ -252,4 +265,49 @@ sealed class ClanProjects
     /// </summary>
     internal Data.Gameplay.SquadTemplate Stock(World world, int site, Data.Gameplay.SquadTemplate template) =>
         Rules(world)?.Hub == true && _state is { Tier: >= 3 } state ? _works.Stock(world, site, template, state.Tier) : template;
+
+    /// <summary>
+    /// Builds a read-only Hub restoration snapshot for web administration. Safe to call on the frame thread between ticks.
+    /// </summary>
+    internal HubAdminSnapshot HubSnapshot(World world)
+    {
+        var configured = world.Settings.Server?.Progression;
+        bool enabled = configured is { Enabled: true, Hub: true };
+        bool clans = world.Players.Mode == PlayerMode.FreeClans;
+        var population = world.SystemOf<PopulationSystem>();
+        if (enabled && clans && population is not null) _works.Locate(population.Data);
+
+        bool active = enabled && clans && _works.Available;
+        string status = !enabled ? "disabled"
+            : !clans ? "not_clans"
+            : !_works.Available ? "unavailable"
+            : "active";
+
+        var state = _state;
+        int tier = state?.Tier ?? 0;
+        long due = state?.Due ?? 0;
+        var milestones = new HubMilestone[5];
+        for (int i = 0; i < milestones.Length; i++)
+        {
+            int n = i + 1;
+            milestones[i] = new HubMilestone(n, ProgressionView.Guards(n), HubStreets.Walkers(n), ProgressionView.Homes(n),
+                HubDistrict.Merchants(n), ProgressionView.VendorBonus(n), n <= tier, due > 0 && n == tier + 1);
+        }
+
+        return new HubAdminSnapshot(
+            enabled,
+            active,
+            status,
+            configured?.AdminHubTier == true,
+            state?.HubPause > 0,
+            tier,
+            milestones.Length,
+            due,
+            state?.Contributors.Count ?? 0,
+            state?.Homes.Count ?? 0,
+            state?.Plots.Count ?? 0,
+            active ? _works.Costs : [],
+            active ? _works.Leaderboard : [],
+            milestones);
+    }
 }

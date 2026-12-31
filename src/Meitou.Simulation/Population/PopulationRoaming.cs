@@ -277,7 +277,11 @@ public sealed partial class PopulationSystem
     void CheckRoaming(World world, bool check, bool spread)
     {
         if (RoamPartDue(world, 0, check, spread)) CheckPools(world);
-        if (HasHomeless && RoamPartDue(world, 1, check, spread)) PatrolHomeless(world);
+        if (HasHomeless)
+        {
+            if (RoamPartDue(world, 1, check, spread)) PatrolHomeless(world);
+            else PatrolWaiting(world);
+        }
         if (HasHomeless && RoamPartDue(world, 2, check, spread)) RefillSectors(world);
         if (RoamPartDue(world, 3, check, spread)) CheckCampsAndFights(world);
     }
@@ -1523,8 +1527,9 @@ public sealed partial class PopulationSystem
     /// replacement, else the replacement.
     /// </summary>
     bool HomeFits(Platoon p) =>
-        HomeFits(p.Saved!.LegacyBaseTown, p.Saved.Source.Record.Strings.GetValueOrDefault("basetown", ""), _data.Sites[p.Origin].Record.Id,
-            _data.Sites[p.Origin].Replacement?.Id);
+        HomeFits(p.Saved!.LegacyBaseTown,
+            p.Saved.RetaggedBaseTown ?? p.Saved.Source.Record.Strings.GetValueOrDefault("basetown", ""),
+            _data.Sites[p.Origin].Record.Id, _data.Sites[p.Origin].Replacement?.Id);
 
     /// <summary>
     /// The activation's home test: an older Meitou save's platoon always fits; else an unset or own <paramref name="home"/> fits only a town with no
@@ -2380,6 +2385,184 @@ public sealed partial class PopulationSystem
     /// population's data.
     /// </summary>
     public bool DefectSquad(World world, int squadId, int faction) => Defection.DefectSquad(world, _data, squadId, faction);
+
+    /// <summary>
+    /// A code mod moves an unloaded NPC platoon to another NPC faction (engine API, not in the original): <see cref="Defection.DefectPlatoon"/>
+    /// with this population's data.
+    /// </summary>
+    public bool DefectPlatoon(World world, int platoon, int faction) => Defection.DefectPlatoon(world, _data, platoon, faction);
+
+    /// <summary>
+    /// Splits the selected living, non-withheld members (by index into <see cref="StoredSquad.Members"/> or
+    /// <see cref="Saving.SavedPlatoon.Members"/>) out of unloaded NPC platoon <paramref name="platoon"/> into a new independent unloaded platoon at
+    /// the same town and position (engine API, docs/modding.md "Town overrides"): the original keeps its home building, shop and remaining members;
+    /// the split platoon starts without a home or shop and does not regenerate. Both platoons must keep at least one living non-withheld member.
+    /// Returns the new platoon's id, or -1, changing nothing, during the parallel phase or on any invalid platoon or index selection. Serial phases
+    /// only.
+    /// </summary>
+    public int SplitUnloadedPlatoon(World world, int platoon, IReadOnlyCollection<int> memberIndices)
+    {
+        if (world.Characters.Phase == TablePhase.Parallel || memberIndices is null || memberIndices.Count == 0) return -1;
+        if (world.Platoons.Find(platoon) is not { State: PlatoonState.Unloaded, Campaign: null, Dead: false } p) return -1;
+        if (p.Origin < 0 || p.Wild || p.Captive || p.Faction >= 0 && _data.IsPlayerFaction(world, p.Faction)) return -1;
+
+        if (p.Stored is { } stored) return SplitStoredPlatoon(world, p, stored, memberIndices);
+        if (p.Saved is { } saved) return SplitSavedPlatoon(world, p, saved, memberIndices);
+        return -1;
+    }
+
+    /// <summary>
+    /// Splits selected members of an unloaded <see cref="StoredSquad"/> into a new independent unloaded platoon.
+    /// </summary>
+    int SplitStoredPlatoon(World world, Platoon p, StoredSquad stored, IReadOnlyCollection<int> indices)
+    {
+        var chosen = new SortedSet<int>();
+        foreach (int idx in indices)
+        {
+            if ((uint)idx >= (uint)stored.Members.Count || stored.Members[idx].WithheldBy is not null) return -1;
+            chosen.Add(idx);
+        }
+
+        int present = stored.Members.Count(m => m.WithheldBy is null);
+        if (chosen.Count == 0 || chosen.Count >= present) return -1;
+
+        var newStored = new StoredSquad
+        {
+            Name = stored.Name,
+            Pinned = stored.Pinned,
+            Package = stored.Package,
+            Ai = WithoutContract(stored.Ai),
+            Anchor = stored.Anchor,
+            StoredTick = stored.StoredTick,
+            StoredHours = stored.StoredHours,
+        };
+        var kept = new List<StoredMember>(stored.Members.Count - chosen.Count);
+        bool hasUnique = false;
+        for (int i = 0; i < stored.Members.Count; i++)
+        {
+            var m = stored.Members[i];
+            if (chosen.Contains(i))
+            {
+                newStored.Members.Add(m);
+                if (!m.Cold.FormerUnique && UniqueCharacters.IsUnique(_data.Db.Find(m.Cold.RecordId))) hasUnique = true;
+            }
+            else kept.Add(m);
+        }
+
+        stored.Members.Clear();
+        stored.Members.AddRange(kept);
+        EnsureStoredLeader(stored.Members);
+        EnsureStoredLeader(newStored.Members);
+        p.Size = stored.Members.Count;
+
+        return AddSplitPlatoon(world, p, newStored, hasUnique);
+    }
+
+    /// <summary>
+    /// Materializes selected living members of an unloaded <see cref="Saving.SavedPlatoon"/> into a new independent unloaded stored platoon and
+    /// marks them gone on the source saved platoon.
+    /// </summary>
+    int SplitSavedPlatoon(World world, Platoon p, Saving.SavedPlatoon saved, IReadOnlyCollection<int> indices)
+    {
+        if (world.Saved is not { } context) return -1;
+
+        var chosen = new SortedSet<int>();
+        foreach (int idx in indices)
+        {
+            if ((uint)idx >= (uint)saved.Members.Count) return -1;
+            var m = saved.Members[idx];
+            if (m.Gone || m.IsDead || m.WithheldBy is not null || !Saving.SavedCharacters.CanMaterializeStored(m, _data.Db)) return -1;
+            chosen.Add(idx);
+        }
+
+        int present = saved.Members.Count(m => !m.Gone && !m.IsDead && m.WithheldBy is null);
+        if (chosen.Count == 0 || chosen.Count >= present) return -1;
+
+        var moved = new List<StoredMember>(chosen.Count);
+        bool hasUnique = false;
+        foreach (int idx in chosen)
+        {
+            var m = saved.Members[idx];
+            var sm = Saving.SavedCharacters.MaterializeStored(world, saved, m, p.Faction, _data, _assembly, context);
+            if (sm is null) return -1;
+            moved.Add(sm);
+            if (!sm.Cold.FormerUnique && UniqueCharacters.IsUnique(_data.Db.Find(sm.Cold.RecordId))) hasUnique = true;
+        }
+
+        foreach (var sm in moved) sm.Cold.Save = null;
+        foreach (int idx in chosen)
+        {
+            var m = saved.Members[idx];
+            m.Gone = true;
+            m.Cold = null;
+            m.Live = CharacterId.None;
+        }
+
+        saved.Pruned = true;
+        p.Size = saved.Members.Count(m => !m.Gone && !m.IsDead);
+
+        var newStored = new StoredSquad
+        {
+            Name = _data.Db.Find(p.TemplateId)?.Name ?? saved.Name,
+            Pinned = saved.Pinned,
+            Package = p.Package,
+            Ai = WithoutContract(saved.Ai),
+            Anchor = saved.Anchor,
+            StoredTick = world.ClockTick,
+            StoredHours = world.GameHours,
+        };
+        newStored.Members.AddRange(moved);
+        EnsureStoredLeader(newStored.Members);
+
+        return AddSplitPlatoon(world, p, newStored, hasUnique);
+    }
+
+    /// <summary>
+    /// Drops any hired contract from a split platoon's saved AI so it does not duplicate the source platoon's employer link.
+    /// </summary>
+    static Saving.AiSave? WithoutContract(Saving.AiSave? ai) =>
+        ai?.Replacement is { } replacement ? new Saving.AiSave(null, 0, replacement) : null;
+
+    /// <summary>
+    /// Ensures at least one non-withheld member in <paramref name="members"/> carries the leader flag (first non-animal, else first present).
+    /// </summary>
+    static void EnsureStoredLeader(List<StoredMember> members)
+    {
+        if (members.Any(m => m.Leader && m.WithheldBy is null)) return;
+
+        int pick = members.FindIndex(m => m.WithheldBy is null && !SquadRegistry.IsAnimal(m.Cold));
+        if (pick < 0) pick = members.FindIndex(m => m.WithheldBy is null);
+        if (pick >= 0) members[pick] = members[pick] with { Leader = true };
+    }
+
+    /// <summary>
+    /// Registers a newly split unloaded platoon with its own <see cref="StoredSquad"/>, without home, shop, regeneration or parent link.
+    /// </summary>
+    int AddSplitPlatoon(World world, Platoon p, StoredSquad newStored, bool hasUnique)
+    {
+        string? baseTown = p.BaseTown ?? ((uint)p.Origin < (uint)_data.Sites.Count ? TownIdOf(_data.Sites[p.Origin]) : null);
+        var np = new Platoon
+        {
+            Id = world.Platoons.NextId(),
+            Origin = p.Origin,
+            TemplateId = p.TemplateId,
+            Faction = p.Faction,
+            Key = 0,
+            Size = newStored.Members.Count,
+            Position = p.Position,
+            Package = p.Package,
+            Job = p.Job,
+            State = PlatoonState.Unloaded,
+            Persistent = PersistentPlatoon(p) || hasUnique,
+            CanRegenerate = false,
+            ModSplit = true,
+            BaseTown = baseTown,
+            Guest = p.Guest,
+            Stored = newStored,
+        };
+        world.Platoons.Add(np);
+        return np.Id;
+    }
 
     /// <summary>
     /// Whether a player squad takes no more members: it holds <c>max squad size</c>, or the player faction has <c>max faction size</c> living

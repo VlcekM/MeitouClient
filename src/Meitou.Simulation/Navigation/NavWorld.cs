@@ -71,6 +71,12 @@ public sealed class NavWorld
     }
 
     /// <summary>
+    /// Identity of this entire snapshot for road exit checks. Unlike a reference to the snapshot, a stamp keeps no unloaded meshes alive.
+    /// Zero is reserved for a missing proof.
+    /// </summary>
+    internal long Stamp { get; } = NextStamp();
+
+    /// <summary>
     /// The number of loaded zones (slots).
     /// </summary>
     public int ZoneCount => _meshes.Length;
@@ -524,7 +530,7 @@ public sealed class NavWorld
     /// Finds the winning polygon in zone order. Reachability needs only its key, so snapping is left to callers that need the point.
     /// </summary>
     internal bool TryFindPolygon(Vector3 p, float maxDistance, out NavRef polygon, Func<NavRef, bool>? skip = null,
-        float heightSlack = float.PositiveInfinity)
+        float heightSlack = float.PositiveInfinity, bool skipDoors = false)
     {
         polygon = default;
         var zone = WorldLayout.ZoneOf(p.X, p.Z);
@@ -539,7 +545,7 @@ public sealed class NavWorld
                 if (!_slots.TryGetValue(new ZoneCoordinate(zone.X + dx, zone.Y + dz), out int slot)) continue;
 
                 var m = _meshes[slot];
-                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, null, heightSlack, slot, skip);
+                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, null, heightSlack, slot, skip, skipDoors);
                 if (poly < 0) continue;
 
                 float y = m.HeightAt(poly, Math.Clamp(p.X, m.BoundsMin.X, m.BoundsMax.X), Math.Clamp(p.Z, m.BoundsMin.Y, m.BoundsMax.Y));

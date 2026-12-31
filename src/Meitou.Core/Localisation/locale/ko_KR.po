@@ -3204,8 +3204,8 @@ msgstr "아이템이나 건물이 어떤 모드에서 왔는지, 아이템 툴�
 msgid "Item comparison"
 msgstr "아이템 비교"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "장착하지 않은 아이템에 마우스를 올리면 해당하는 장착 아이템을 옆에 표시합니다."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "장착하지 않은 아이템에 마우스를 올리면 해당하는 장착 아이템을 오른쪽에 표시합니다. 꺼져 있을 때도 Shift를 누르고 있으면 표시합니다."
 
 msgid "Comparison deltas"
 msgstr "비교 차이"
@@ -3646,8 +3646,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "태양 그림자: 끔, 게임의 캐스케이드, 또는 Meitou의 그림자(지평선까지 닿는 부드러운 그림자나 레이 트레이싱). 램프 그림자는 실내에 있습니다."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "캐릭터 정보 패널의 달리기 속도 단위이며, 무기 사거리와 볼트 속도 단위도 이를 따릅니다: mph는 야드와 ft/s, km/h는 미터와 m/s(게임: mph, 무기는 미터법)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "캐릭터 정보 패널의 달리기 속도 단위이며, 무기 사거리, 볼트 속도, 풍속 단위도 이를 따릅니다: mph에서는 야드, ft/s, mph, km/h에서는 미터, m/s, km/h(게임: mph, 무기는 미터법)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "바람이 잦아들면 바람 소리도 끝납니다. 게임은 존재하지 않는 정지 소리를 요청하므로, 한 번 바람이 불면 결코 조용해지지 않습니다."
@@ -11333,6 +11333,12 @@ msgstr "방치된 1x 투표 해제"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "플레이어의 1x 속도 투표는 전투 없이 30초가 지나면 철회됩니다."
 
+msgid "Release idle seconds"
+msgstr "1x 투표 해제까지의 초"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "플레이어의 1x 투표를 철회하기까지 전투 없이 일시정지되지 않은 초 (기본 30)."
+
 msgid "No voice chat"
 msgstr "음성 채팅 없음"
 
@@ -12108,6 +12114,15 @@ msgstr "호호호!"
 
 msgid "{1} km/h"
 msgstr "{1} km/h"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} km/h"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} km/h"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "작동 풍속은 {1,num=fix,p=2} km/h에서 {2,num=fix,p=2} km/h 사이입니다."
 
 msgid "{1} m"
 msgstr "{1} m"
@@ -17328,6 +17343,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "{1} 님의 관리자 권한을 해제했습니다."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "허브"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "허브"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "허브 진행 상황 불러오는 중…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "현재 목표"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "단계별 목표"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "기부 순위"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "불러오는 중…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "비활성화"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "이 서버에서는 허브 재건이 활성화되어 있지 않습니다."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "월드 불러오는 중…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "허브 재건은 클랜 모드가 필요합니다."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "허브 부지가 모드로 덮어쓰여졌거나 사용할 수 없습니다."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "완료"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "건설 중"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "건설 완료 예정: {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "모금 중"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "F10 단계 제어 활성화"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} 캣"
+
+msgctxt "admin"
+msgid "None"
+msgstr "없음"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "단계"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "기여 클랜"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "복구된 폐허"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "건설된 부지"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "상인 자금 보너스"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "건설 중"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "잠김"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "{1}단계"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "다섯 단계 모두 완료되었습니다."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "활성 목표가 없습니다."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} 달성"
+
+msgctxt "admin"
+msgid "State"
+msgstr "상태"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "경비병"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "행인"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "주택"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "상인"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "아직 기록된 기부가 없습니다."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "클랜"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "아직 이 자원의 기부자가 없습니다."
+
 msgid "Deliver"
 msgstr "인도"
 
@@ -17805,3 +17972,12 @@ msgstr "바위 매끄럽게"
 msgctxt "people"
 msgid "Characters"
 msgstr "캐릭터"
+
+msgid "Hide completed"
+msgstr "완료됨 숨기기"
+
+msgid "Free"
+msgstr "무료"
+
+msgid "No unfinished research"
+msgstr "미완료 연구 없음"

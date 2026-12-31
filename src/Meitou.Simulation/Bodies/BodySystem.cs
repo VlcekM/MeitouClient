@@ -60,6 +60,11 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public static long CorpseTicksAt(float tickSeconds) => (long)(CorpseHours * World.SecondsPerGameHour / tickSeconds);
 
     /// <summary>
+    /// The rigs the characters are drawn with, for the size of their body meshes (<see cref="MedicalClock.InView"/>); null: everyone's is a person's.
+    /// </summary>
+    internal Data.Characters.CharacterRigs? Rigs { get; init; }
+
+    /// <summary>
     /// The CONSTANTS the medical tick and the XP rates read.
     /// </summary>
     public GameConstants Constants { get; } = constants;
@@ -781,30 +786,37 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         cold.StealthExposureTick >= world.Tick - (long)MathF.Ceiling(1 / world.TickSeconds) ? cold.StealthExposure : StealthExposure.Unobserved;
 
     /// <summary>
-    /// The exposure a sneaker's stealth XP is paid at: <see cref="ExposureOf"/>, raised to noticed by a watcher of the last 4 s. The Stealth
-    /// tooltip's "XP rate:" shows its rate (the original prints the rate its XP call stored, <c>FUN_14088f9a0</c>, <c>FUN_1408c65a0</c>), so both
-    /// read this.
+    /// The exposure a sneaker's stealth XP is paid at: <see cref="StealthExposure.Unobserved"/> unless it counts as observed (<see cref="Observed"/>),
+    /// however closely a neutral looks at it; then <see cref="StealthExposure.Noticed"/> with a looker that noticed it now or in the last 4 s, else
+    /// <see cref="StealthExposure.Near"/>. The Stealth tooltip's "XP rate:" shows its rate (the original prints the rate its XP call stored,
+    /// <c>FUN_14088f9a0</c>, <c>FUN_1408c65a0</c>), so both read this.
     /// </summary>
-    internal static StealthExposure PaidExposureOf(World world, CharacterCold cold)
+    internal static StealthExposure PaidExposureOf(World world, int slot, CharacterCold cold)
     {
-        var exposure = ExposureOf(world, cold);
-        return exposure < StealthExposure.Noticed && Watched(world, cold) ? StealthExposure.Noticed : exposure;
+        if (!Observed(world, slot, cold)) return StealthExposure.Unobserved;
+
+        bool noticed = ExposureOf(world, cold) >= StealthExposure.Noticed || Watched(world, cold);
+        return noticed ? StealthExposure.Noticed : StealthExposure.Near;
     }
 
     /// <summary>
+    /// The 'observed' argument of the sneak XP (<c>FUN_1408586d0</c>, <b>Verified</b>): the sneaker senses an enemy, is a slave (slave state 1) or
+    /// has a pending crime. The original's fourth case, a building of an allied faction that is not public, is not modelled.
+    /// </summary>
+    static bool Observed(World world, int slot, CharacterCold cold) =>
+        cold.Pending is not null || cold.SlaveState == 1 || CharacterFacts.Senses(world, slot) is { Enemies: > 0 };
+
+    /// <summary>
     /// One sneaker's stealth XP (<c>FUN_1408586d0</c> calls <c>FUN_1408c65a0</c> when someone is watched or sensed and the sneaker is moving or has a
-    /// pending crime): a mover with someone sensed or watching, a sneaker standing still with a pending crime counts as observed, and at x0.1 for not
-    /// moving (<b>Verified</b>; the building trigger of the original is unresolved and not modelled).
+    /// pending crime, <b>Verified</b>), at the rate of <see cref="PaidExposureOf"/>, x0.1 for one standing still.
     /// </summary>
     void SneakXp(World world, int i, CharacterCold cold, CharacterStats stats, RaceData race, bool moving, float dt)
     {
         if (!moving && cold.Pending is null) return;
-        var exposure = PaidExposureOf(world, cold);
-        if (exposure == StealthExposure.Unobserved && !SomeoneAbout(world, i)) return;
+        if (!Watched(world, cold) && !SomeoneAbout(world, i)) return;
+
         cold.StealthFactor = 1;   // the sneak XP step resets the hearing checks' exposure factor (FUN_1408c65a0)
-        // the 'observed' argument is forced by a pending crime
-        if (cold.Pending is not null && exposure == StealthExposure.Unobserved) exposure = StealthExposure.Near;
-        _xp.Sneaking(stats, race, exposure, dt, moving);
+        _xp.Sneaking(stats, race, PaidExposureOf(world, i, cold), dt, moving);
     }
 
     /// <summary>

@@ -1101,7 +1101,7 @@ public sealed partial class NavmeshWalkability : IWalkability
             if (Remembered(w, from, to, agent, key, doors) is { } known) return known;
 
             bool hasRoadAhead = startIndex < waypoints.Length - 1;
-            bool cachedProof = ReferenceEquals(exitChecked.World, w) && exitChecked.DoorsVersion == doors;
+            bool cachedProof = exitChecked.WorldStamp == w.Stamp && exitChecked.DoorsVersion == doors;
             var proof = cachedProof ? exitChecked : default;
             bool exitOk = hasRoadAhead && (cachedProof || dist <= RoadHandover
                 || VerifyExitOrGoal(w, new(waypoints[^2].Position.X, waypoints[^2].Position.Z), from, to, agent, doors, out proof));
@@ -1172,7 +1172,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         }
 
         bool reachable = fromExit ?? (query.TryCanReach(from, to, agent) == true);
-        if (reachable) proof = new RoadExitProof(w, doors);
+        if (reachable) proof = new RoadExitProof(w.Stamp, doors);
         return reachable;
     }
 
@@ -1313,7 +1313,7 @@ public sealed partial class NavmeshWalkability : IWalkability
 
         // A curved road whose straight start-to-goal distance is within RoadHandover skipped the upfront exit check; if the walked road prefix
         // still stopped provisional before reaching the final goal, verify reachability now before returning a provisional road path.
-        if (verifyLoadedGoal && next < waypoints.Length && exitProof.World is null
+        if (verifyLoadedGoal && next < waypoints.Length && exitProof.WorldStamp == 0
             && Vector2.Distance(new(from.X, from.Z), new(goal.X, goal.Z)) <= RoadHandover
             && (waypoints.Length < 2
                 || !VerifyExitOrGoal(w, new(waypoints[^2].Position.X, waypoints[^2].Position.Z), from, goal, agent, doors, out exitProof)))

@@ -178,10 +178,9 @@ sealed class ProspectingPanel(PlayerInterface player)
             new("Area Size:", Loc.Tr("{1,num} m", r.AreaMetres)),
         ], row, pixels);
 
-        // The wind of the spot's region when it finished (140785f50) in mph; the environment lists its coverages, "Dead" when there are none, the
-        // first on the label's line.
-        double wind = Math.Round(r.WindSpeed * 0.22369362f, 1);
-        var panel = new List<PlayerInterface.HudLine> { new("Wind Speed:", Loc.Tr("{1,num} mph", wind)) };
+        // The wind of the spot's region when it finished (140785f50) in the run speed's unit; the environment lists its coverages, "Dead" when
+        // there are none, the first on the label's line.
+        var panel = new List<PlayerInterface.HudLine> { new("Wind Speed:", WindUnits.Prospect(r.WindSpeed, player.SpeedUnit)) };
         var environment = r.Environment.Count == 0 ? [Loc.Tr("Dead")] : r.Environment.Select(l => $"{Loc.Tr(l.Name)} {N(l.Percent)}%").ToArray();
         for (int i = 0; i < environment.Length; i++)
             panel.Add(new(i == 0 ? "Environment:" : "", environment[i], labelInk, PlayerInterface.MainColour));

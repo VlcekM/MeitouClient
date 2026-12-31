@@ -920,7 +920,7 @@ public static class BuildingSave
     /// <summary>
     /// The building states, instances and inventory ids of a zone while its player sites are written.
     /// </summary>
-    sealed class SiteRecords
+    internal sealed class SiteRecords
     {
         /// <summary>
         /// The building collection holding the sites.
@@ -1000,7 +1000,7 @@ public static class BuildingSave
         /// <summary>
         /// Appends a missing building list as the next numbered record.
         /// </summary>
-        static FcsRecord AddBuildingList(SaveFile file)
+        internal static FcsRecord AddBuildingList(SaveFile file)
         {
             var list = new FcsRecord { Type = (int)FcsRecordType.InstanceCollection, Id = NextNumber(file), Name = "0",
                 StringId = WorldLevelData.BuildingListId };

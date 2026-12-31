@@ -1312,7 +1312,8 @@ public static class SaveLoader
         p.Dead = record.Bools.GetValueOrDefault("dead");
         p.IntactFlag = record.Bools.GetValueOrDefault("intact", true);
         p.CanRegenerate = record.Bools.GetValueOrDefault("canref", true);
-        p.SlaveCreated = !p.CanRegenerate && record.Strings.GetValueOrDefault("currentPackage") != PopulationSystem.CapturedPackage
+        p.ModSplit = record.Bools.GetValueOrDefault(SavedPlatoon.ModSplitKey);
+        p.SlaveCreated = !p.CanRegenerate && !p.ModSplit && record.Strings.GetValueOrDefault("currentPackage") != PopulationSystem.CapturedPackage
             && Hand.Read(record, "separated").IsNull;
         p.RaidReinforcement = record.Floats.TryGetValue(RaidRetirement.ReleaseKey, out float release);
         p.RaidReleaseHour = p.RaidReinforcement ? release : -1;

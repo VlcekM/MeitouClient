@@ -1614,7 +1614,8 @@ public sealed class PopulationData
     /// <summary>
     /// The AI_TASK and AI_PACKAGE records with their inheritance resolved (<see cref="Ai.AiSystem"/>).
     /// </summary>
-    public Meitou.Data.Gameplay.Ai.AiDatabase Ai => LazyInitializer.EnsureInitialized(ref _ai, () => new Meitou.Data.Gameplay.Ai.AiDatabase(Db));
+    public Meitou.Data.Gameplay.Ai.AiDatabase Ai => Volatile.Read(ref _ai)
+        ?? LazyInitializer.EnsureInitialized(ref _ai, () => new Meitou.Data.Gameplay.Ai.AiDatabase(Db));
 
     /// <summary>
     /// The data behind <see cref="Surgeons"/>, made on first use.

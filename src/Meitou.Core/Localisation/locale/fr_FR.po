@@ -3204,8 +3204,8 @@ msgstr "Les mods dont provient un objet ou un bâtiment, en bas de l'infobulle d
 msgid "Item comparison"
 msgstr "Comparaison d'objets"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "Au survol d'un objet non équipé, afficher à côté l'objet équipé correspondant."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "Au survol d'un objet non équipé, afficher l'objet équipé correspondant à sa droite. Option désactivée, maintenir Maj l'affiche aussi."
 
 msgid "Comparison deltas"
 msgstr "Écarts de comparaison"
@@ -3646,8 +3646,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "Les ombres du soleil : désactivées, les cascades du jeu, ou celles de Meitou, douces jusqu'à l'horizon ou en ray tracing. Les ombres des lampes sont ici."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "L'unité de la vitesse de course dans le panneau d'informations du personnage et, avec elle, de la portée des armes et de la vitesse des carreaux : yards et ft/s avec mph, mètres et m/s avec km/h (le jeu : mph, armes en métrique)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "L'unité de la vitesse de course dans le panneau d'informations du personnage et, avec elle, de la portée des armes, de la vitesse des carreaux et de la vitesse du vent : yards, ft/s et mph, ou mètres, m/s et km/h (le jeu : mph, armes en métrique)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "Le son du vent s'arrête quand le vent retombe. Le jeu demande un son d'arrêt qui n'existe pas, si bien qu'une fois le vent levé, il ne se tait jamais."
@@ -11337,6 +11337,12 @@ msgstr "Retirer les votes 1x inactifs"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "Le vote d'un joueur pour la vitesse 1x est retiré après 30 secondes hors combat."
 
+msgid "Release idle seconds"
+msgstr "Délai de retrait des votes 1x"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "Secondes hors pause et hors combat avant le retrait du vote 1x d'un joueur (30 par défaut)."
+
 msgid "No voice chat"
 msgstr "Pas de chat vocal"
 
@@ -12112,6 +12118,15 @@ msgstr "Ho ho ho !"
 
 msgid "{1} km/h"
 msgstr "{1} km/h"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} km/h"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} km/h"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "La vitesse du vent de fonctionnement est comprise entre {1,num=fix,p=2} km/h et {2,num=fix,p=2} km/h."
 
 msgid "{1} m"
 msgstr "{1} m"
@@ -17336,6 +17351,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "Accès admin retiré à {1}."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "Hub"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "The Hub"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "Chargement de la progression du Hub…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "Facture actuelle"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "Étapes"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "Classement des contributeurs"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "Chargement…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "Désactivé"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "La restauration du Hub n’est pas activée sur ce serveur."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "Chargement du monde…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "La restauration du Hub nécessite le mode Clans."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "L’emplacement de The Hub est remplacé par un mod ou indisponible."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "Terminé"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "En construction"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "Fin de construction le {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "Financement"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "Contrôle de palier F10 activé"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} Cats"
+
+msgctxt "admin"
+msgid "None"
+msgstr "Aucun"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "Palier"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "Clans contributeurs"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "Ruines restaurées"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "Parcelles bâties"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "Bonus marchand"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "Construction"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "Verrouillé"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "Palier {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "Les cinq paliers sont terminés."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "Aucune facture active."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} financés"
+
+msgctxt "admin"
+msgid "State"
+msgstr "État"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "Gardes"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "Passants"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "Logements"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "Marchands"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "Aucune contribution enregistrée pour le moment."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "Clan"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "Aucun contributeur pour cette ressource pour le moment."
+
 msgid "Deliver"
 msgstr "Livrer"
 
@@ -17813,3 +17980,12 @@ msgstr "Lissage des rochers"
 msgctxt "people"
 msgid "Characters"
 msgstr "Personnages"
+
+msgid "Hide completed"
+msgstr "Masquer les terminées"
+
+msgid "Free"
+msgstr "Gratuit"
+
+msgid "No unfinished research"
+msgstr "Aucune recherche inachevée"

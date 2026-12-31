@@ -292,8 +292,7 @@ internal sealed class RowDesires(AiSystem ai)
         var cold = ask.Cold;
         if (Immediate(world, ask.Slot)) return SelfPreservation.CrippledAttack;
 
-        bool block = Orders.Has(cold, CharacterOrders.Block) && CharacterFacts.PostureZero(cold);
-        if (block || Orders.Holding(cold)) return CrippledStance;
+        if (Orders.Defending(cold) || Orders.Holding(cold)) return CrippledStance;
         bool unique = _ai.Data.Db.Find(cold.RecordId)?.GetBool("unique") == true;
         return world.Players.OfCharacter(cold) is not null || unique ? SelfPreservation.CrippledAttack : 0;
     }

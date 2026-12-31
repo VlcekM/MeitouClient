@@ -508,7 +508,7 @@ sealed class UserConfig
     public string LevelEditorMod { get; set; } = "";
     /// <summary>
     /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
-    /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
+    /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>) and wind speeds too (<see cref="Ui.WindUnits"/>).
     /// </summary>
     public SpeedUnit SpeedUnit { get; set; } = SpeedUnit.Mph;
     /// <summary>
@@ -558,7 +558,8 @@ sealed class UserConfig
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
-    /// Hovering an unequipped item shows the matching worn item (Interface settings, off by default).
+    /// Hovering an unequipped item shows the matching worn item; holding Shift also shows it while off
+    /// (Interface settings, off by default).
     /// </summary>
     public bool ItemComparison { get; set; }
 

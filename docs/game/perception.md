@@ -32,10 +32,11 @@ relations: [factions](factions-squads-towns.md). Simulation senses/leash remain 
   The location compare (hand vfunc +0x10, `FUN_1400cd0b0`) is `!=`: true when the handles differ (**Verified**); town alarms store the culprit's location ([economy](economy.md#town-alarms)). A physics ray (`FUN_1408533a0`, start 18 above the looker,
   blocked by anything more than 2 short of the target) ends the test (`FUN_140857b10` tail, **Observed**: control flow read in the decompile) once the
   view and spot meter pass, unless looker and target are both the player's: seen without it when the looker's platoon blackboard has no current
-  town (`+0x138`) and the target's has one; else the ray decides when the target is the player's, the looker is with the player
+  town (`+0x138`) and the target's has one, whoever the target is (**Verified**, disassembly; **Observed**, 1.0.65, harness: Southern Hivers outside a
+  Hive Village noticed workers 1400 away that were on screen); else the ray decides when the target is the player's, the looker is with the player
   (`FUN_140856bc0`), or the target is in a state (`FUN_1405c8aa0` != 0), sneaking (`FUN_1406643d0`), on screen (`+0x1a9`) or has `+0x320`, its
   `+0x1a0` object's `+0x100` > 0 or `+0xe8` set; otherwise seen without it. It has no floor test: floors and walls block only through the ray.
-  Meitou (`SightRay.Applies`) casts it for the player's side, a sneaker and a target in view (`MedicalClock.InView`), not for the other
+  Meitou (`SightRay.Applies`) has the town rule (`Blackboard.InTown`) and casts it for the player's side, a sneaker and a target in view (`MedicalClock.InView`), not for the other
   states: without the on-screen case a guard on a roof (on top) saw an escaped prisoner shut in a house on screen and came for it (#1262's
   save, headless probe with the report's camera: the ray from the roof meets building collision).
   A looker whose turret hand (Character `+0x258`, type `+0x260` not 0xb) names a turret casts it from in front of itself (**Verified**, disassembly

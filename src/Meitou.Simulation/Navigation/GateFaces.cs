@@ -107,7 +107,9 @@ internal static class GateFaces
     /// </summary>
     static bool TryFaceNear(NavWorld world, Vector3 at, out NavRef face)
     {
-        bool Door(NavRef r) => IsDoor(world.Mesh(r.Zone), r.Polygon);
-        return world.TryFindPolygon(at, NearReach, out face, out var snapped, Door) && MathF.Abs(snapped.Y - at.Y) <= NearReach;
+        if (!world.TryFindPolygon(at, NearReach, out face, skipDoors: true)) return false;
+
+        var snapped = NavWorld.ClosestPoint(world.Mesh(face.Zone), face.Polygon, at);
+        return MathF.Abs(snapped.Y - at.Y) <= NearReach;
     }
 }

@@ -59,6 +59,10 @@ sealed class ModRegistrations
     /// </summary>
     public Dictionary<string, ItemUseHandler> ItemUses { get; } = new(StringComparer.Ordinal);
     /// <summary>
+    /// Where items may be kept (<see cref="ModContext.KeepItemIn"/>): each item record with the holders the mod names, in registration order.
+    /// </summary>
+    public List<(string Record, string[] Holders)> Keeping { get; } = [];
+    /// <summary>
     /// The mod's own job types and their names.
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, string> JobTypes { get; } = [];
@@ -147,6 +151,10 @@ sealed class ModRegistrations
     /// The translations of the mod each interface extension belongs to (its texts are shown through them).
     /// </summary>
     public Dictionary<IUiExtension, Localisation.ModTranslations> UiTexts { get; } = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// The mod's tutorials for the Tutorials window, in the order added.
+    /// </summary>
+    public List<ModTutorial> Tutorials { get; } = [];
     /// <summary>
     /// The debug menu's commands.
     /// </summary>
@@ -380,6 +388,10 @@ sealed class ModRegistry
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, Func<Simulation.Production.PermaJob, string?>> JobTypeLabels { get; } = [];
     /// <summary>
+    /// Every mod's tutorials, in load order: the Tutorials window's rows after the game's own.
+    /// </summary>
+    public List<ModTutorial> Tutorials { get; } = [];
+    /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public List<ModDebugCommand> DebugCommands { get; } = [];
@@ -559,6 +571,7 @@ sealed class ModRegistry
             var guarded = Guarded(mod, record, handler);
             Simulation.ItemUses[record] = Simulation.ItemUses.TryGetValue(record, out var earlier) ? Chained(earlier, guarded) : guarded;
         }
+        foreach (var (record, holders) in r.Keeping) Data.Gameplay.ItemKeeping.Claim(record, holders);
         foreach (var (type, name) in r.JobTypes)
         {
             _jobTypeOwners[type] = mod;
@@ -601,6 +614,11 @@ sealed class ModRegistry
         foreach (var (extension, folder) in r.UiFolders) UiFolders[extension] = folder;
         foreach (var extension in r.Ui) UiOwners[extension] = mod;
         foreach (var (extension, texts) in r.UiTexts) UiTexts[extension] = texts;
+        foreach (var tutorial in r.Tutorials)
+        {
+            tutorial.Row = Data.Ui.TutorialCatalog.Items.Length + Tutorials.Count;
+            Tutorials.Add(tutorial);
+        }
         DebugCommands.AddRange(r.DebugCommands);
         ConsoleCommands.AddRange(r.ConsoleCommands);
         foreach (var command in r.Commands) Simulation.Commands.Add(command);

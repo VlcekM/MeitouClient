@@ -1641,7 +1641,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
         else if (TryOwnSpot(world, slot, site, m, out var spot, out bool registered, claim: true))
         {
-            if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtWork(world, slot, in n, cold, site, m, in spot))
+            if (!SetsOutFirst(world, slot, cold, n.Position, site, m, autoHaul) && !AtWork(world, slot, in n, cold, site, m, in spot))
                 WalkToSite(ref n, cold, site, spot.At);
         }
         else if (registered)
@@ -1649,7 +1649,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             End(world, slot);
             return;
         }
-        else if (!FetchBeforeWalk(world, cold, n.Position, site, m, autoHaul) && !AtSite(world, n, site, m))
+        else if (!SetsOutFirst(world, slot, cold, n.Position, site, m, autoHaul) && !AtSite(world, n, site, m))
         {
             WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
         }
@@ -2204,8 +2204,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (!AtSiteCached(world, i, n, haul.Site, haul.Machine)) return;
 
             // The walk stops at the storage, as a hauler's does (StopWalk), so the walk back starts after the beat.
-            HaulAt(world, cold, n.Position, site, m, haul.Machine);
+            bool empty = HaulAt(world, cold, n.Position, site, m, haul.Machine);
             StopWalk(ref n, cold);
+            if (empty) FetchElsewhere(world, i, cold, n.Position, site, m);
             return;
         }
 
@@ -4387,7 +4388,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (m.Storage is not { } storage || m.Closed || item.Contents is not null && item.Section == "backpack_attach") return false;
 
-        if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type))
+        if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type) || !InventoryCommands.KeptIn(m.Data.Id, item))
         {
             world.Post(put, Loc.Tr("{1} does not take {2}.", ShownText.Record(m.Data.Id, m.Data.Name), item.ShownName()));
             return false;

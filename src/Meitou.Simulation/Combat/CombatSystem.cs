@@ -1017,7 +1017,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         ref var s = ref (between ? ref _write[a] : ref _read[a]);
         bool kept = cold.InCombat && (!s.Picked && !picked || s.Picked && picked && s.TaskSlot == t && s.TaskGeneration == target.Generation);
         StartSlot(world, cold, ref s, t, target.Generation, picked, now);
-        if (!kept) _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), CharacterId.None);   // the start empties its slots (FUN_1406659b0 mode 0)
+        if (!kept) _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), CharacterId.None, by: a);   // the start empties its slots (FUN_1406659b0 mode 0)
         if (!kept) (cold.Steer ??= new SteerState()).Begin(cold);
         if (between) _read[a] = s;
         _indexedTick = -1;

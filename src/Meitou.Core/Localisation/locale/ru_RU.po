@@ -3204,8 +3204,8 @@ msgstr "Моды, из которых происходит предмет или
 msgid "Item comparison"
 msgstr "Сравнение предметов"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "При наведении на ненадетый предмет показывать рядом соответствующий надетый предмет."
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "При наведении на ненадетый предмет показывать соответствующий надетый предмет справа. При выключенной опции он также показывается, пока зажат Shift."
 
 msgid "Comparison deltas"
 msgstr "Разница сравнения"
@@ -3646,8 +3646,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "Тени от солнца: выкл, каскады игры или Meitou — мягкие до горизонта или трассированные. Тени ламп — на вкладке помещений."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "Единица скорости бега в информационной панели персонажа, а с ней и дальности оружия и скорости болтов: ярды и фут/с при mph, метры и м/с при км/ч (в игре: mph, оружие в метрической системе)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "Единица скорости бега в информационной панели персонажа, а также дальности оружия, скорости болтов и скорости ветра: ярды, фут/с и mph или метры, м/с и км/ч (в игре: mph, оружие в метрической системе)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "Звук ветра стихает, когда ветер утихает. Оригинальная игра запрашивает несуществующий звук остановки, поэтому однажды подувший ветер никогда не затихает."
@@ -11341,6 +11341,12 @@ msgstr "Снимать простаивающие голоса за 1x"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "Голос игрока за скорость 1x снимается через 30 секунд вне боя."
 
+msgid "Release idle seconds"
+msgstr "Секунды до снятия голосов 1x"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "Секунды без паузы вне боя до снятия голоса игрока за 1x (по умолчанию 30)."
+
 msgid "No voice chat"
 msgstr "Без голосового чата"
 
@@ -12116,6 +12122,15 @@ msgstr "Хо-хо-хо!"
 
 msgid "{1} km/h"
 msgstr "{1} км/ч"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} км/ч"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} км/ч"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "Рабочая скорость ветра — от {1,num=fix,p=2} км/ч до {2,num=fix,p=2} км/ч."
 
 msgid "{1} m"
 msgstr "{1} м"
@@ -17344,6 +17359,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "Права админа сняты: {1}."
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "Хаб"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "Хаб"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "Загрузка прогресса Хаба…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "Текущий сбор"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "Этапы"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "Рейтинг вкладчиков"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "Загрузка…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "Отключено"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "Восстановление Хаба отключено на этом сервере."
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "Загрузка мира…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "Восстановление Хаба требует режима Кланов."
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "Территория Хаба перезаписана модом или недоступна."
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "Завершено"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "Идёт строительство"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "Строительство завершится {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "Сбор средств"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "Управление уровнем через F10 включено"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} катов"
+
+msgctxt "admin"
+msgid "None"
+msgstr "Нет"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "Уровень"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "Участвующие кланы"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "Восстановлено руин"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "Застроено участков"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "Бонус торговцев"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "Строится"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "Закрыто"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "Уровень {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "Все пять уровней завершены."
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "Нет активного сбора."
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "Собрано {1} / {2}"
+
+msgctxt "admin"
+msgid "State"
+msgstr "Состояние"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "Стражники"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "Прохожие"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "Дома"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "Торговцы"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "Взносы пока не зафиксированы."
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "Клан"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "По этому ресурсу пока нет вкладчиков."
+
 msgid "Deliver"
 msgstr "Сдать"
 
@@ -17821,3 +17988,12 @@ msgstr "Сглаживание скал"
 msgctxt "people"
 msgid "Characters"
 msgstr "Персонажи"
+
+msgid "Hide completed"
+msgstr "Скрыть завершённые"
+
+msgid "Free"
+msgstr "Бесплатно"
+
+msgid "No unfinished research"
+msgstr "Нет незавершённых исследований"

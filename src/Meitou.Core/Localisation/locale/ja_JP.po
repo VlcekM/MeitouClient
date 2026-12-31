@@ -3204,8 +3204,8 @@ msgstr "アイテムや建物の由来となるMODを、アイテムのツール
 msgid "Item comparison"
 msgstr "アイテム比較"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it."
-msgstr "装備していないアイテムにカーソルを合わせると、対応する装備中のアイテムを横に表示します。"
+msgid "When hovering an unequipped item, show the matching equipped item on its right. Holding Shift also shows it while this is off."
+msgstr "装備していないアイテムにカーソルを合わせると、対応する装備中のアイテムを右に表示します。オフのときも Shift を押している間は表示します。"
 
 msgid "Comparison deltas"
 msgstr "比較の差分"
@@ -3646,8 +3646,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "太陽の影：オフ、ゲームのカスケード、または Meitou の影（地平線まで届く柔らかい影かレイトレーシング）。ランプの影は屋内にあります。"
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "キャラクター情報パネルの走行速度の単位。武器の射程とボルトの速度もこれに従います：mph ではヤードと ft/s、km/h ではメートルと m/s（ゲーム：mph、武器はメートル法）。"
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "キャラクター情報パネルの走行速度の単位。武器の射程、ボルトの速度、風速もこれに従います：mph ではヤード、ft/s、mph、km/h ではメートル、m/s、km/h（ゲーム：mph、武器はメートル法）。"
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "風がやむと風の音も止まります。ゲームは存在しない停止音を要求するため、一度風が吹くと決して静かになりません。"
@@ -11333,6 +11333,12 @@ msgstr "放置された1x投票を解除"
 msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
 msgstr "プレイヤーの1x速度への投票は、戦闘のない状態が30秒続くと取り下げられます。"
 
+msgid "Release idle seconds"
+msgstr "1x投票を解除するまでの秒数"
+
+msgid "Unpaused seconds out of combat before a player's 1x vote is withdrawn (default 30)."
+msgstr "戦闘外で一時停止していない秒数が経過すると、プレイヤーの1x投票を取り下げます（既定 30）。"
+
 msgid "No voice chat"
 msgstr "ボイスチャットなし"
 
@@ -12108,6 +12114,15 @@ msgstr "ホッホッホ！"
 
 msgid "{1} km/h"
 msgstr "{1} km/h"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} km/h"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} km/h"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "稼働時の風速は {1,num=fix,p=2} km/h から {2,num=fix,p=2} km/h の間です。"
 
 msgid "{1} m"
 msgstr "{1} m"
@@ -17328,6 +17343,158 @@ msgctxt "admin"
 msgid "Removed admin from {1}."
 msgstr "{1} の管理者権限を解除しました。"
 
+msgctxt "admin"
+msgid "Hub"
+msgstr "ハブ"
+
+msgctxt "admin"
+msgid "The Hub"
+msgstr "ハブ"
+
+msgctxt "admin"
+msgid "Loading Hub progress…"
+msgstr "ハブの進捗を読み込み中…"
+
+msgctxt "admin"
+msgid "Current bill"
+msgstr "現在の目標"
+
+msgctxt "admin"
+msgid "Milestones"
+msgstr "マイルストーン"
+
+msgctxt "admin"
+msgid "Contributor leaderboard"
+msgstr "寄付ランキング"
+
+msgctxt "admin"
+msgid "Loading…"
+msgstr "読み込み中…"
+
+msgctxt "admin"
+msgid "Disabled"
+msgstr "無効"
+
+msgctxt "admin"
+msgid "Hub restoration is not enabled on this server."
+msgstr "このサーバーではハブ復興が有効になっていません。"
+
+msgctxt "admin"
+msgid "Loading world…"
+msgstr "ワールドを読み込み中…"
+
+msgctxt "admin"
+msgid "Hub restoration requires Clans mode."
+msgstr "ハブ復興にはクランモードが必要です。"
+
+msgctxt "admin"
+msgid "The Hub site is overridden by a mod or unavailable."
+msgstr "ハブの敷地はMODにより上書きされているか利用できません。"
+
+msgctxt "admin"
+msgid "Completed"
+msgstr "完了"
+
+msgctxt "admin"
+msgid "Under construction"
+msgstr "建設中"
+
+msgctxt "admin"
+msgid "Construction ends {1}"
+msgstr "建設完了予定: {1}"
+
+msgctxt "admin"
+msgid "Funding"
+msgstr "募集中"
+
+msgctxt "admin"
+msgid "F10 tier control enabled"
+msgstr "F10ティア操作が有効"
+
+msgctxt "admin"
+msgid "+{1} Cats"
+msgstr "+{1} キャッツ"
+
+msgctxt "admin"
+msgid "None"
+msgstr "なし"
+
+msgctxt "admin"
+msgid "Tier"
+msgstr "ティア"
+
+msgctxt "admin"
+msgid "Contributing clans"
+msgstr "参加クラン"
+
+msgctxt "admin"
+msgid "Restored ruins"
+msgstr "修復済み廃墟"
+
+msgctxt "admin"
+msgid "Built plots"
+msgstr "建築済み区画"
+
+msgctxt "admin"
+msgid "Vendor bonus"
+msgstr "商人資金ボーナス"
+
+msgctxt "admin"
+msgid "Building"
+msgstr "建設中"
+
+msgctxt "admin"
+msgid "Locked"
+msgstr "未開放"
+
+msgctxt "admin"
+msgid "Tier {1}"
+msgstr "ティア {1}"
+
+msgctxt "admin"
+msgid "All five tiers completed."
+msgstr "全5ティアが完了しました。"
+
+msgctxt "admin"
+msgid "No active bill."
+msgstr "現在の目標はありません。"
+
+msgctxt "admin"
+msgid "{1} / {2} funded"
+msgstr "{1} / {2} 達成"
+
+msgctxt "admin"
+msgid "State"
+msgstr "状態"
+
+msgctxt "admin"
+msgid "Guards"
+msgstr "衛兵"
+
+msgctxt "admin"
+msgid "Walkers"
+msgstr "通行人"
+
+msgctxt "admin"
+msgid "Homes"
+msgstr "住居"
+
+msgctxt "admin"
+msgid "Merchants"
+msgstr "商人"
+
+msgctxt "admin"
+msgid "No contributions recorded yet."
+msgstr "まだ寄付の記録はありません。"
+
+msgctxt "admin"
+msgid "Clan"
+msgstr "クラン"
+
+msgctxt "admin"
+msgid "No contributors for this resource yet."
+msgstr "この資源の寄付者はまだいません。"
+
 msgid "Deliver"
 msgstr "引き渡す"
 
@@ -17805,3 +17972,12 @@ msgstr "岩の平滑化"
 msgctxt "people"
 msgid "Characters"
 msgstr "キャラクター"
+
+msgid "Hide completed"
+msgstr "完了済みを非表示"
+
+msgid "Free"
+msgstr "無料"
+
+msgid "No unfinished research"
+msgstr "未完了の研究はありません"

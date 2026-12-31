@@ -232,7 +232,7 @@ public sealed class Inventory(int width, int height)
     /// </summary>
     public bool Add(ItemInstance item, bool mainShut = false)
     {
-        var bag = InventoryCommands.FitsInBag(item) ? Backpack?.Contents : null;
+        var bag = InventoryCommands.FitsInBag(item, Backpack) ? Backpack?.Contents : null;
         if ((!mainShut && TopUp(this, item)) || (bag is not null && TopUp(bag, item))) return true;
         if (!mainShut && Place(this, "main", item)) return true;
         return bag is not null && Place(bag, "backpack_content", item);
@@ -245,7 +245,7 @@ public sealed class Inventory(int width, int height)
     /// nothing, only the backpack does, as in <see cref="Add"/>.
     /// </summary>
     public bool HasRoomFor(ItemInstance item, bool mainShut = false) => !mainShut && Room(this, "main", item)
-        || InventoryCommands.FitsInBag(item) && Backpack?.Contents is { } bag && Room(bag, "backpack_content", item);
+        || InventoryCommands.FitsInBag(item, Backpack) && Backpack?.Contents is { } bag && Room(bag, "backpack_content", item);
 
     /// <summary>
     /// The signature before <c>mainShut</c>, kept for code mods built against it (docs/modding.md "API compatibility").

@@ -8,6 +8,7 @@ using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Perception;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
 using static Meitou.Tests.Gameplay.EconomyTests;
@@ -172,6 +173,51 @@ public class DialogueTests
         DialogueSave.Read(state, loaded);
 
         Assert.True(loaded.DialogueLocks!["rich-d"]);
+    }
+
+    /// <summary>
+    /// DC 17 <c>IN_MY_BUILDING</c> follows the original's <c>isIndoors</c> handle (slot 59), which keeps the building on top of a roof or in a
+    /// roofless part: Meitou's <see cref="SightMap.BuildingOf"/> is null there, but <see cref="SightMap.LocationBuildingOf"/> is the building.
+    /// Covers the speaker's squad home with <c>who</c> 0 and a home-less speaker falling back to its own <c>isIndoors</c> with <c>who</c> 1.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public void IN_MY_BUILDING_counts_a_building_that_does_not_cover_the_speaker(bool home, int who)
+    {
+        using var v = new Village(data: HomeDialogue(who));
+        var building = new TownBuilding("roofshop", "house", "Roofless Shop", Vector3.Zero, 0, false, false, []);
+        v.World.Sight.Add(new RooflessRoom(building), building);
+        var squad = v.World.Squads.Find(v.World.Characters.Cold(v.Villager.Slot)!.SquadId)!;
+        squad.HomeBuilding = home ? building : null;
+        v.World.RunTick();
+        v.World.Sight.Update(v.World);
+        v.World.Sight.Update(v.World);
+
+        Assert.Equal(building.Key, v.World.Sight.LocationBuildingOf(v.Villager.Slot));
+        Assert.Null(v.World.Sight.BuildingOf(v.Villager.Slot));
+        Assert.True(v.Dialogue.CanTalk(v.World, v.Villager.Slot, v.Hero));
+    }
+
+    static PopulationData HomeDialogue(int who) => PopulationData.Create(Db([
+        Rec("204-gamedata.base", FcsRecordType.Faction, r => r.Name = "Nameless"),
+        Rec("f-d", FcsRecordType.Faction, r => r.Name = "Villagers"),
+        Rec("npc-d", FcsRecordType.Character, r => { r.Name = "Villager"; r.References["dialogue"] = [Ref("home-d")]; }),
+        Rec("home-c", FcsRecordType.DialogAction, r => { r.Ints["condition name"] = 17; r.Ints["who"] = who; }),
+        Rec("home-d", FcsRecordType.Dialogue, r =>
+        {
+            r.References["conditions"] = [Ref("home-c", 1)];
+            r.References["lines"] = [Ref("home-l")];
+        }),
+        Rec("home-l", FcsRecordType.DialogueLine, r => r.Strings["text0"] = "Welcome."),
+    ]), []);
+
+    sealed class RooflessRoom(TownBuilding building) : ISightSource
+    {
+        public InteriorVolume? Room(TownBuilding b) => b.Key == building.Key
+            ? new(b.Key, [new(-100, -100), new(100, -100), new(100, 100), new(-100, 100)], -50, 200)
+            : null;
+        public IReadOnlyList<WorldLight> Lights(TownBuilding b) => [];
     }
 
     /// <summary>

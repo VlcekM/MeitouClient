@@ -115,8 +115,8 @@ public static class HeldSave
     /// Writes them back. The original's keys are left as read while the held state and fixture did not change since loading
     /// (<paramref name="loaded"/>) and those keys name it; otherwise <c>in what</c> is the handle of the fixture's own state in
     /// <paramref name="buildings"/>: its building's when the fixture is the building's own (a placed cage or standalone bed), a layout cage's
-    /// entry under the cage's id (<see cref="InteriorSave"/>). With no such state it is the null handle with <c>in something</c> 0 (the original
-    /// would hold a prisoner with no prison; Meitou's keys keep the truth).
+    /// or a nest cage's entry under the cage's id (<see cref="InteriorSave"/>), also while the nest is out of the world. With no such state it is the
+    /// null handle with <c>in something</c> 0 (the original would hold a prisoner with no prison; Meitou's keys keep the truth).
     /// </summary>
     public static void Write(
         FcsRecord state, CharacterCold cold, SavedCharacterLink? loaded, FixtureRegistry fixtures, IReadOnlyDictionary<string, FcsRecord> buildings)
@@ -127,8 +127,11 @@ public static class HeldSave
             state.Floats["psts"] = cold.SentenceLength;
         }
 
-        // A held state read from Meitou's keys alone (the original's said free) is written again: its cage may have an entry to name now.
-        bool named = cold.InSomething == HeldState.None || state.Ints.GetValueOrDefault("in something") != 0;
+        // A held state read from Meitou's keys alone (the original's said free), or a free state over a pre-cloned record that still holds an old
+        // fixture, is written again.
+        bool named = cold.InSomething == HeldState.None
+            ? StateOf(state) == HeldState.None && state.Ints.GetValueOrDefault("in something") == 0 && Hand.Read(state, "in what").IsNull
+            : state.Ints.GetValueOrDefault("in something") != 0;
         if (loaded is not null && named && loaded.InSomething == cold.InSomething && loaded.InWhat == cold.InWhat) return;
 
         if (cold.InSomething != HeldState.None && cold.InWhat is { } what)
@@ -143,12 +146,28 @@ public static class HeldSave
         }
 
         var hand = Hand.Null;
-        if (cold.InSomething != HeldState.None && cold.InWhat is { } id && fixtures.Find(id) is { } f
-            && buildings.TryGetValue(StateKey(f), out var b) && Hand.IsComplete(b, "handle"))
+        if (cold.InSomething != HeldState.None && cold.InWhat is { } id
+            && buildings.TryGetValue(fixtures.Find(id) is { } f ? StateKey(f) : id, out var b) && Hand.IsComplete(b, "handle"))
             hand = Hand.Read(b, "handle");
 
         state.Ints["in something"] = hand.IsNull ? 0 : (int)cold.InSomething;
         hand.Write(state, "in what");
+    }
+
+    /// <summary>
+    /// Clears bed/cage occupancy and sentence keys on a saved character's GAMESTATE_CHARACTER (used when rehoming an unloaded platoon out of its
+    /// old town so it does not rebind to fixtures left behind).
+    /// </summary>
+    public static void Clear(FcsRecord? state)
+    {
+        if (state is null) return;
+
+        state.Ints.Remove(MeitouState);
+        state.Strings.Remove(MeitouWhat);
+        if (state.Ints.GetValueOrDefault("in something") != 0) state.Ints["in something"] = 0;
+        if (!Hand.Read(state, "in what").IsNull) Hand.Null.Write(state, "in what");
+        if (state.Ints.ContainsKey("sentence")) state.Ints["sentence"] = 0;
+        if (state.Floats.ContainsKey("psts")) state.Floats["psts"] = 0;
     }
 
     /// <summary>

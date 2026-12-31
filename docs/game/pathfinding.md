@@ -577,6 +577,16 @@ and spikes; at 36 the outline matches `tile20.32.hkt`, terrain triangles drop 13
 about 1000 north, west and back south in both: the original
 1.0.65 walked 2182 (harness, `kh track --motion`, the save attached to #2776 with the character moved there), Meitou 2273.
 
+**Banks** as the original. **Verified** (disassembly of the exterior job, up to `FUN_1403c1a16`, 1.0.68): its terrain vertices keep the heightmap's
+heights under the water too, all triangles of one material (−1, slope 40°); when the lowest vertex lies under the water, `FUN_1403c0250` adds one flat
+quad at 100 over the job's box (material 3). So a bank steeper than 40° has no face above the water level, and the water no way out there, however little
+of it is dry. Meitou cuts each triangle the water level crosses along it: the dry part by the slope of the real ground, the wet part water.
+**Observed** (the original's tiles, 37 zones, 627,000 units of waterline, each piece of it on a 36-unit triangle; joined: faces connect a point 8 on
+the dry side to one 8 on the wet side within 24 of the piece): the original joins 98 % of the banks under 40° and 9 % of the steeper ones, ours 98 %
+and 10 %. With the corners raised to the water before the slope test, as before, ours joined 57 % of the steep ones, and the faces of a bank reached up to
+36 out over deep water as ground, at no water cost: soldiers of a Hive village swam a river there that the original's walk round.
+`CoarseRoute.TooSteep` tests a bank the same way.
+
 **Furniture** comes from building layouts (`BuildingLayouts`), none when destroyed. **Verified**
 (Hub, `meitou-tools navmesh`): parts with collision 189→309.
 **Stairs under floors** (engine choice): the builder connects two neighbouring cells over a shared free space (over the higher floor, under the lower
@@ -1157,7 +1167,7 @@ corner-touching triangles are a join question, not a slope one.
 **Polygon heights** (engine choice): a polygon's plane can be ~25 off its surface (Recast polygons span ramps and terrain folds), so each tile samples
 its walkable spans every 2 cells (`HeightGrid`, bilinear); a polygon keeps the grid only when a sample leaves its plane by more than 2, and one whose
 samples all lie within 3 of the heightmap (or the water) keeps just a marker and reads the heightmap; else one whose samples all lie within 3 of the
-terrain triangles the mesh is built from (`NavTerrainTriangles`: every second sample, the a-d diagonal, corners raised to the water) keeps another
+terrain triangles the mesh is built from (`NavTerrainTriangles`: every second sample, the a-d diagonal, the flat water over them) keeps another
 marker and reads those (swapped in after the build's seed pruning, which reads the samples). The spans come from those triangles, which the 18-unit
 bilinear heightmap leaves by more than 3 on curved ground: **Observed** (233 zones' cache files of format 9, before this marker, every fifth file of a
 local cache, read with the install's `fullmap.tif` by a scratch script; samples inside the polygon): of 244,154 exterior polygons with a grid, 174,233
@@ -1277,7 +1287,8 @@ animals); client corridor proposals (`ClientCorridor`) defer to the server when 
 `Remembered` first, then try the road route before running a full start-to-goal `Exact` search: when a loaded road trip extends beyond `RoadHandover`
 (or stops provisional before the final goal), `NavQuery.TryCanReach` checks reachability from the road exit to the goal (`VerifyExitOrGoal`, falling
 back to checking from `from` if the exit sits off the mesh or in an unloaded zone so a reachable road is never abandoned) and caches the proof on
-`(NavWorld, Doors.Version)` (`RoadExitProof`) so continuations on an unchanged world skip re-checking. Reachable roads stay committed across skips,
+`(NavWorld.Stamp, Doors.Version)` (`RoadExitProof`) so continuations on an unchanged world skip re-checking. The stamp identifies the whole
+snapshot without keeping its meshes alive when the walker or an unrelated zone unloads. Reachable roads stay committed across skips,
 obstacle-blocked partial steps, combat stagger restarts (`CombatSystem.Restart` snapshots `CharacterCold.RoadIndex`), and older same-goal path
 answers (`TakeOlderAnswer`), while unreachable goals fall back to `Exact` and `UnreachableOrSnap` (shared with final-leg road failures) so locked
 doors and unreachable goals answer and remember `ShutOff` immediately (`RoadRouteTests`; engine choice: a mid-road gap beyond 1500 units whose exit

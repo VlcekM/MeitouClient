@@ -27,9 +27,10 @@ The assignment and sharing drop-downs have their own search field; long drop-dow
 **Observed** at 1600 × 900: Space lists both contexts, and direct rebinding preserves other bindings and persists.
 Metal runtime untested.
 
-Search (`SettingsSearch`, the header box; a click or Ctrl+F focuses it): every row of every page but Mods whose name or hint holds each
-typed word (as written or translated) is listed, unfolded, under its page's name (Graphics > tab), with its live control and a mode's
-custom value. A row its effect hides is not found. The box (`TextField`) selects with Shift and the arrows / Home /
+Search (`SettingsSearch`, the header box; a click or Ctrl+F focuses it): every row of every page (including Mods) whose name or hint holds each
+typed word (as written or translated) is listed under its page's name (Graphics > tab), with its live control and a mode's custom value. The
+results are two groups that fold, Meitou and Mods, each header with the number of rows found; a page's and a mod's rows fold too, and
+Collapse all / Expand all act on both levels. All start open and keep their state until the game closes. A row its effect hides is not found. The box (`TextField`) selects with Shift and the arrows / Home /
 End and Ctrl+A, and cuts, copies and pastes with Ctrl+X / C / V; focusing it selects its text. Esc in the box empties it, then leaves it; outside it, Esc ends the search before
 closing; a page button ends it too.
 
@@ -191,7 +192,7 @@ A group (a feature’s header or a row with settings under it, and those setting
 one rim (`main` at 30%), a hairline under the header; a standalone setting is a darker card with a fainter rim.
 Motion changes opacity/position, keeping type size fixed and input aligned.
 Interface > Show mod information (`UserConfig.ShowModInformation`, on by default) shows the mods line at the bottom of an item tooltip and a building description ([ui-screens](game/ui-screens.md#tooltips)).
-Interface > Item comparison (`UserConfig.ItemComparison`, off by default) shows the matching worn item beside an unequipped item's tooltip. Interface > Comparison deltas (`UserConfig.ItemComparisonDeltas`, on by default) adds the difference on shared number rows ([ui-screens](game/ui-screens.md#tooltips)).
+Interface > Item comparison (`UserConfig.ItemComparison`, off by default) shows the matching worn item beside an unequipped item's tooltip (hovered left, equipped right, whichever side of the window the pair takes); holding Shift also shows it while off. Interface > Comparison deltas (`UserConfig.ItemComparisonDeltas`, on by default) adds the difference on shared number rows ([ui-screens](game/ui-screens.md#tooltips)).
 Interface > No animations (`UserConfig.NoAnimations`) makes every Meitou UI transition land at once: opens and closes, slides,
 fades, hover glows, bars and damage trails, scroll easing (`KitMotion.Instant`, the settings window's `MenuMotion`, the title hovers);
 pulses hold steady, text cursors still blink. The original's own fades (biome banner, squad tab alerts, combo lists, move marker) stay.
