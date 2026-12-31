@@ -262,9 +262,14 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   present pass and `presentDrawable` follow in a small command buffer of their own, so the GPU starts the frame while the
   CPU waits and a late refresh no longer delays the frame's work. The host's pass model (`BeginHostPass`) mirrors
   `GpuContext`'s.
-- The frame's timestamps are the seam's `IGpuTimestamps` now (the Vulkan `QueryArena` implements
-  it); Metal's hands out slots and reads nothing - Metal's GPU counters are a sampling-point model
-  of their own (MTLCounterSampleBuffer, later if wanted).
+- The frame's timestamps implement `IGpuTimestamps` via per-ring-slot `MTLCounterSampleBuffer`s
+  (`MetalTimestamps`, `MTLCounterSamplingPoint.AtStageBoundary`): `MetalCommandList` attaches
+  start/end counter samples on render (`StartOfVertex`/`EndOfVertex`/`EndOfFragment`), compute and
+  blit pass descriptors, resolves completed slots a frame ring later (discarding stale samples older
+  than the slot's start GPU clock), and calibrates ticks to nanoseconds via `sampleTimestamps:gpuTimestamp:`
+  (1:1 nanoseconds on Apple Silicon). Mid-render-pass stamps are skipped cleanly because Apple Silicon
+  TBDR does not support `AtDrawBoundary` sampling; devices without timestamp counter support fall back
+  to no-op. **Verified** on Apple M1 Pro (macOS 27.2.1) with `MTL_DEBUG_LAYER=1`.
 - The backend constructs the engine's handles: it is part of the game assembly (`Meitou.Game.Rendering.Metal`, compiled where
   `MeitouMetal` is set, Directory.Build.props), which grants `InternalsVisibleTo` to the viewer, the Metal host and the tests.
 
@@ -693,7 +698,8 @@ including the GI mask at colour slot 1. The Metal.Host `--table` and the game's 
 
 **Limits:** `DrawIndexedIndirectCount`/`DrawIndirectCount` have no Metal count-buffer command. Every slot is issued;
 the arguments at and after the count must be zero (a zero index / vertex count draws nothing). The GPU grass's order
-kernel must zero its draw list when that path comes to Metal. Timestamps are still no-ops.
+kernel must zero its draw list when that path comes to Metal. GPU timestamps (`MetalTimestamps`) sample at encoder
+stage boundaries (`AtStageBoundary`); mid-render-pass draw stamps stay no-ops on Apple Silicon TBDR.
 
 Keep `RecordsSecondaries` false: Metal records inline into one list.
 

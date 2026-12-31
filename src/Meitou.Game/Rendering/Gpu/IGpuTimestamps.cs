@@ -2,8 +2,8 @@ namespace Meitou.Game.Rendering.Gpu;
 
 /// <summary>
 /// The frame's timestamp queries as the seam sees them (docs/resource-layer.md): slots are handed out while the frame is recorded, and a pair's span
-/// is read once its frame's slot has come round. The backend's own storage is its own (Vulkan: the query pools of <see cref="QueryArena"/>; Metal: no
-/// timestamps yet — slots are handed out, nothing is read).
+/// is read once its frame's slot has come round. The backend's own storage is its own (Vulkan: the query pools of <see cref="QueryArena"/>; Metal:
+/// per-slot <c>MTLCounterSampleBuffer</c>s sampled at encoder stage boundaries).
 /// </summary>
 public interface IGpuTimestamps
 {
