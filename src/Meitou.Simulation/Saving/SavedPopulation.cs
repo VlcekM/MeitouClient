@@ -465,6 +465,15 @@ public sealed class SavedPopulation
     /// </summary>
     public List<SavedNest> Nests { get; } = [];
     /// <summary>
+    /// The save's wiped-out nests (<c>ded</c>) in list order, which do not stand in the world (docs/formats/save.md "Nests"): the wild layout rolls
+    /// others in their stead and keeps off their places.
+    /// </summary>
+    public List<SavedNest> WipedNests { get; } = [];
+    /// <summary>
+    /// <see cref="Nests"/> and <see cref="WipedNests"/> together, in list order.
+    /// </summary>
+    internal List<SavedNest> NestEntries { get; } = [];
+    /// <summary>
     /// The save's town states (not nests) by their placement's instance id: the towns' pools come from them (<c>pop</c>, <c>popd</c>, <c>started</c>,
     /// ...).
     /// </summary>

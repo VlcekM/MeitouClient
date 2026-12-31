@@ -357,7 +357,7 @@ public sealed partial class PopulationSystem
     {
         if (_wildSites is not null || _data.Biomes is not { } biomes) return;
         var saved = world.Saved;
-        _wildSites = BuildWildSites(_data, _settings, biomes, world.Seed, saved?.Nests, States, world.Walkability.TerrainHeight, SideOf(world).Towns);
+        _wildSites = LayOut(world, biomes, saved?.Nests, saved?.WipedNests);
         _wildStates = new SiteState[_wildSites.Count];
         _wildCentres = new Vector2?[_wildSites.Count];
         _wildCentresRevision++;
@@ -370,8 +370,45 @@ public sealed partial class PopulationSystem
         }
 
         FollowAreas(biomes);
-        if (saved is not null) BindSavedWild(world, saved);
+        if (saved is not null)
+        {
+            RefindCamps(world, biomes, saved);
+            BindSavedWild(world, saved);
+        }
     }
+
+    /// <summary>
+    /// The wild sites of this world with <paramref name="nests"/> standing and the rolls of <paramref name="wiped"/> spent.
+    /// </summary>
+    List<WildSite> LayOut(World world, BiomeMap biomes, IReadOnlyList<Saving.SavedNest>? nests, IReadOnlyList<Saving.SavedNest>? wiped) =>
+        BuildWildSites(_data, _settings, biomes, world.Seed, nests, wiped, States, world.Walkability.TerrainHeight, SideOf(world).Towns);
+
+    /// <summary>
+    /// The camps the save's clans know to their nests' sites, by place (docs/formats/save.md, "Clans"). One from a save without places has only its
+    /// number: where wiped-out nests are left out it is read in the layout those saves were numbered by, in which they still had a site.
+    /// </summary>
+    void RefindCamps(World world, BiomeMap biomes, Saving.SavedPopulation saved)
+    {
+        bool renumbered = saved.WipedNests.Count > 0 && world.Players.Factions.Any(f => f.Camps.Any(c => c.Position is null));
+        var numbered = renumbered ? LayOut(world, biomes, saved.NestEntries, null) : _wildSites!;
+        foreach (var faction in world.Players.Factions)
+        {
+            faction.RefindCamps(camp => camp.Position is { } p
+                ? NestStandingAt(camp.TownId, new Vector2(p.X, p.Z))
+                : !renumbered ? camp.Site
+                : camp.Site >= 0 && camp.Site < numbered.Count && numbered[camp.Site].Nest?.Id == camp.TownId
+                    ? NestStandingAt(camp.TownId, numbered[camp.Site].Spots[0])
+                    : null,
+                camp => WildCentreOf(camp.Site) is { } c && _wildSites![camp.Site].Nest?.Id == camp.TownId ? new Vector3(c.X, 0, c.Y) : null);
+        }
+    }
+
+    /// <summary>
+    /// The site of the nest of TOWN <paramref name="townId"/> at <paramref name="place"/> (within 1, as <see cref="SameSpot"/>); null when none stands
+    /// there.
+    /// </summary>
+    int? NestStandingAt(string townId, Vector2 place) =>
+        _wildSites!.FirstOrDefault(s => s.Nest?.Id == townId && Vector2.DistanceSquared(s.Spots[0], place) < 1)?.Index;
 
     /// <summary>
     /// The save's wild platoons to their sites (a nest platoon to the site of its nest, a twin's to the nest it repeats, a homeless one to the sector
@@ -631,18 +668,20 @@ public sealed partial class PopulationSystem
     /// </summary>
     public static List<WildSite> BuildWildSites(PopulationData data, PopulationSettings settings, BiomeMap biomes, ulong seed,
         IReadOnlyList<Saving.SavedNest>? saved = null, IWorldStates? states = null, Func<float, float, float>? terrain = null) =>
-        BuildWildSites(data, settings, biomes, seed, saved, states, terrain, []);
+        BuildWildSites(data, settings, biomes, seed, saved, null, states, terrain, []);
 
     /// <summary>
     /// <see cref="BuildWildSites(PopulationData, PopulationSettings, BiomeMap, ulong, IReadOnlyList{Saving.SavedNest}?, IWorldStates?,
     /// Func{float, float, float}?)"/> in a world whose players built <paramref name="towns"/>: a nest rolled now keeps out of them as out of the
     /// placed towns, as the original's new nest does of the towns of its time (its spot finder's one town list, <c>FUN_140927f10</c>).
+    /// <paramref name="wiped"/>: the save's wiped-out nests, whose rolls are spent.
     /// </summary>
     static List<WildSite> BuildWildSites(PopulationData data, PopulationSettings settings, BiomeMap biomes, ulong seed,
-        IReadOnlyList<Saving.SavedNest>? saved, IWorldStates? states, Func<float, float, float>? terrain, OutpostSpot[] towns)
+        IReadOnlyList<Saving.SavedNest>? saved, IReadOnlyList<Saving.SavedNest>? wiped, IWorldStates? states,
+        Func<float, float, float>? terrain, OutpostSpot[] towns)
     {
         states ??= data.States;
-        var builder = new WildSiteBuilder(data, settings, biomes, seed, states, terrain, towns);
+        var builder = new WildSiteBuilder(data, settings, biomes, seed, states, terrain, towns, wiped ?? []);
         builder.AddSectors();
         builder.NoteSaved(saved);
         for (int g = 0; g < biomes.Groups.Count; g++) builder.AddNests(g);
@@ -716,6 +755,22 @@ public sealed partial class PopulationSystem
         readonly List<Saving.SavedNest> _saved = [];
 
         /// <summary>
+        /// How near one of a roll's spots its saved nest stands: it was written at the spot it loaded at.
+        /// </summary>
+        const float RollReach = 1;
+
+        /// <summary>
+        /// How near its marker a saved nest stands.
+        /// </summary>
+        const float MarkerReach = 100;
+
+        /// <summary>
+        /// The save's wiped-out nests, in the save's order. The original draws a new nest at random; the layout rolls the same ones at every load, so a
+        /// wiped nest's roll is left out for good, or it would stand at its old place again.
+        /// </summary>
+        readonly IReadOnlyList<Saving.SavedNest> _wiped;
+
+        /// <summary>
         /// The saved nests a roll took over (<see cref="Claim"/>).
         /// </summary>
         readonly HashSet<Saving.SavedNest> _claimed = new(ReferenceEqualityComparer.Instance);
@@ -744,9 +799,10 @@ public sealed partial class PopulationSystem
         /// Takes the world's data and the towns its players built; the groups' cell lists start empty.
         /// </summary>
         public WildSiteBuilder(PopulationData data, PopulationSettings settings, BiomeMap biomes, ulong seed, IWorldStates states,
-            Func<float, float, float>? terrain, OutpostSpot[] towns)
+            Func<float, float, float>? terrain, OutpostSpot[] towns, IReadOnlyList<Saving.SavedNest> wiped)
         {
             (_data, _settings, _biomes, _seed, _states, _terrain, _towns) = (data, settings, biomes, seed, states, terrain, towns);
+            _wiped = wiped;
             _groups = _biomes.Groups;
             _cellsOf = new List<(int X, int Z)>[_groups.Count];
             for (int g = 0; g < _groups.Count; g++) _cellsOf[g] = [];
@@ -811,83 +867,119 @@ public sealed partial class PopulationSystem
             int count = (int)MathF.Round(group.NumNests * _settings.NestsMultiplier);
             if (count <= 0 || group.Nests.Count == 0 || _cellsOf[g].Count == 0) return;
             ulong groupKey = Rng.Mix(SeedSalts.NestLayout ^ Rng.StableHash(group.Id));
-            List<TownSite>? markers = null;
             if (group.NestsAtFixedMarkersOnly)
             {
-                markers = [.. _data.Sites.Where(s => s.Town.Type == TownType.NestMarker
-                    && WeatherAreas.CellOf(s.Position.X, s.Position.Z) is var (cx, cz) && _biomes.FileGroupOf(cx, cz) == g)];
-                // A marker within 2500 (3D) of its nearest town (by XZ) is never used (FUN_1408f6350).
-                markers.RemoveAll(m => NearestTown(_data, new Vector2(m.Position.X, m.Position.Z), _towns, out _) is { } town
-                    && Vector3.DistanceSquared(m.Position, town.Position) < MarkerTownGap * MarkerTownGap);
-                count = Math.Min(count, markers.Count);
+                AddMarkerNests(g, group, groupKey, count, mine.Count);
+                return;
             }
 
             // The roll runs in a fixed order as for a world without a save and leaves out each roll whose nest the save holds (a saved nest stands at
-            // one of its spots, or its marker: a Meitou save writes a rolled nest at the spot it loaded at), until the group has its count. A save
+            // one of its spots: a Meitou save writes a rolled nest at the spot it loaded at), until the group has its count. A save
             // holds only the nests made so far (docs/formats/save.md "Nests"), so whichever of them it holds, the others come out as before: a
             // left-out roll takes no room, a held one is never rolled twice, and the saved nest takes over that roll's key, whatever group the save
             // filed it under (Claim). A roll whose cell has no dry spot makes nothing, so the rolls go on past the count, up to the original's 10
-            // sector draws a nest (FUN_1408f6350); marker rolls draw without repeats, one per marker.
+            // sector draws a nest (FUN_1408f6350).
             int room = count - mine.Count;
-            int rolls = markers is null ? count * NestDraws : count;
+            int rolls = count * NestDraws;
             for (int i = 0; i < rolls && room > 0; i++)
             {
-                if (RollNest(g, group, markers, groupKey, i, anyCell: false)) room--;
+                if (RollNest(g, group, RollKey(groupKey, i), anyCell: false)) room--;
             }
 
             // A nest whose 10 draws found no sector takes a random one of the group, a town's too (FUN_1408f6350's fallback), so a group whose
             // cells all hold towns still gets its count; the spots keep their tests (engine choice: the original takes that sector's spot
-            // unchecked).
-            if (markers is not null) return;
-
-            for (int i = rolls; i < rolls + count * NestDraws && room > 0; i++)
+            // unchecked). Each wiped-out nest spent a roll, so the group gets as many more.
+            for (int i = rolls; i < rolls + count * NestDraws + _wiped.Count && room > 0; i++)
             {
-                if (RollNest(g, group, markers, groupKey, i, anyCell: true)) room--;
+                if (RollNest(g, group, RollKey(groupKey, i), anyCell: true)) room--;
             }
         }
 
         /// <summary>
-        /// One roll of a group's nest: its spots (a marker, else up to 8 in a random cell that takes a nest, <see cref="CellTakesNest"/>), then a
-        /// saved nest there takes it over (<see cref="Claim"/>), else a town is picked. <paramref name="anyCell"/>: the fallback's roll, which takes
-        /// any cell. Returns whether the roll takes a place of the group's count.
+        /// The key of roll <paramref name="i"/> of a group.
         /// </summary>
-        bool RollNest(int g, BiomeGroupData group, List<TownSite>? markers, ulong groupKey, int i, bool anyCell)
+        static ulong RollKey(ulong groupKey, int i) => Rng.Mix(groupKey ^ (ulong)i << 16);
+
+        /// <summary>
+        /// The nests of a group that makes them at its markers only, one a marker: rolled ones up to <paramref name="count"/>, of which the save holds
+        /// <paramref name="held"/>.
+        /// </summary>
+        void AddMarkerNests(int g, BiomeGroupData group, ulong groupKey, int count, int held)
         {
-            ulong key = Rng.Mix(groupKey ^ (ulong)i << 16);
-            ulong pick = 0, place = SeedSalts.NestPlace;
-            ulong Pick() => Rng.Hash(_seed, key, RngPurpose.Spawn, pick++);
+            var order = MarkerOrder(g, groupKey);
+            int room = Math.Min(count, order.Count) - held;
+            foreach (var (marker, key) in order)
+            {
+                if (room <= 0) return;
+
+                List<Vector2> spots = [marker];
+                bool added = SavedAt(_saved, spots, MarkerReach) is { } nest ? Claim(nest, g, key) : AddRolled(g, group, spots, key);
+                if (added) room--;
+            }
+        }
+
+        /// <summary>
+        /// A group's markers with their rolls' keys, in the order nests take them: a seeded draw without repeats, then the markers of wiped-out nests,
+        /// free again as in the original, where a new nest takes any free marker (<b>Observed</b>, 1.0.65: 4 of 4 took another one than the wiped
+        /// nest's). Last, so a wiped nest comes back at its marker only when no other is free (engine choice).
+        /// </summary>
+        List<(Vector2 Spot, ulong Key)> MarkerOrder(int g, ulong groupKey)
+        {
+            var markers = _data.Sites.Where(s => s.Town.Type == TownType.NestMarker
+                && WeatherAreas.CellOf(s.Position.X, s.Position.Z) is var (cx, cz) && _biomes.FileGroupOf(cx, cz) == g).ToList();
+
+            // A marker within 2500 (3D) of its nearest town (by XZ) is never used (FUN_1408f6350).
+            markers.RemoveAll(m => NearestTown(_data, new Vector2(m.Position.X, m.Position.Z), _towns, out _) is { } town
+                && Vector3.DistanceSquared(m.Position, town.Position) < MarkerTownGap * MarkerTownGap);
+
+            var order = new List<(Vector2 Spot, ulong Key)>();
+            for (int i = 0; i < markers.Count; i++)
+            {
+                ulong key = RollKey(groupKey, i);
+                int m = i + Rng.Int(Rng.Hash(_seed, key, RngPurpose.Spawn, SeedSalts.NestPlace), markers.Count - i);
+                (markers[i], markers[m]) = (markers[m], markers[i]);
+                order.Add((new Vector2(markers[i].Position.X, markers[i].Position.Z), key));
+            }
+
+            return [.. order.OrderBy(o => SavedAt(_wiped, [o.Spot], MarkerReach) is not null)];
+        }
+
+        /// <summary>
+        /// One roll of a group's nest: up to 8 spots in a random cell that takes a nest (<see cref="CellTakesNest"/>), then a saved nest there takes it
+        /// over (<see cref="Claim"/>), a wiped-out one leaves it empty, else a town is picked. <paramref name="anyCell"/>: the fallback's roll, which
+        /// takes any cell. Returns whether the roll takes a place of the group's count.
+        /// </summary>
+        bool RollNest(int g, BiomeGroupData group, ulong key, bool anyCell)
+        {
+            ulong place = SeedSalts.NestPlace;
             ulong Place() => Rng.Hash(_seed, key, RngPurpose.Spawn, place++);
             var spots = new List<Vector2>();
-            (int X, int Z)? cell = null;
-            if (markers is not null)
+            var (cx, cz) = _cellsOf[g][Rng.Int(Place(), _cellsOf[g].Count)];
+            var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(cx, cz);
+            for (int t = 0; t < 16 && spots.Count < 8; t++)
             {
-                // A seeded draw without repeats: marker i of a shuffled order.
-                int m = i + Rng.Int(Place(), markers.Count - i);
-                (markers[i], markers[m]) = (markers[m], markers[i]);
-                spots.Add(new Vector2(markers[i].Position.X, markers[i].Position.Z));
-            }
-            else
-            {
-                var (cx, cz) = _cellsOf[g][Rng.Int(Place(), _cellsOf[g].Count)];
-                var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(cx, cz);
-                for (int t = 0; t < 16 && spots.Count < 8; t++)
-                {
-                    var raw = new Vector2(minX + Rng.Float(Place()) * (maxX - minX), minZ + Rng.Float(Place()) * (maxZ - minZ));
-                    var p = PushFromTowns(_data, raw, NestNearShare, NestOtherShare, -1, _towns);
-                    if (!InsideNearestTown(_data, p, _towns) && !Refused(p)) spots.Add(p);
-                }
-
-                if (spots.Count == 0) return false;
-
-                cell = (cx, cz);
+                var raw = new Vector2(minX + Rng.Float(Place()) * (maxX - minX), minZ + Rng.Float(Place()) * (maxZ - minZ));
+                var p = PushFromTowns(_data, raw, NestNearShare, NestOtherShare, -1, _towns);
+                if (!InsideNearestTown(_data, p, _towns) && !Refused(p)) spots.Add(p);
             }
 
-            float near = markers is not null ? 100 : 1;
-            if (SavedAt(spots, near) is { } held) return Claim(held, g, key);
+            if (spots.Count == 0) return false;
+            if (SavedAt(_saved, spots, RollReach) is { } held) return Claim(held, g, key);
+            if (SavedAt(_wiped, spots, RollReach) is not null) return false;
 
             // After the save's nest took its roll: that nest is its cell's own town, and may stand in a town's zone.
-            if (!anyCell && cell is var (x, z) && !CellTakesNest(x, z)) return false;
+            if (!anyCell && !CellTakesNest(cx, cz)) return false;
 
+            return AddRolled(g, group, spots, key);
+        }
+
+        /// <summary>
+        /// A rolled nest added at its spots with a town picked from the group's; false when the group has none to give.
+        /// </summary>
+        bool AddRolled(int g, BiomeGroupData group, List<Vector2> spots, ulong key)
+        {
+            ulong pick = 0;
+            ulong Pick() => Rng.Hash(_seed, key, RngPurpose.Spawn, pick++);
             if (SquadFactory.WeightedPick(group.Nests, Gated, Pick) is not { } townId || _data.Db.Find(townId) is not { } record) return false;
             var town = TownData.From(record);
             var zone = WorldLayout.ZoneOf(spots[0].X, spots[0].Y);
@@ -944,11 +1036,11 @@ public sealed partial class PopulationSystem
         }
 
         /// <summary>
-        /// The save's nest standing at one of <paramref name="spots"/> (within <paramref name="near"/>), whatever group it is filed under; null
-        /// for none.
+        /// The nest of <paramref name="nests"/> (the save's standing or wiped-out ones) at one of <paramref name="spots"/> (within
+        /// <paramref name="near"/>), whatever group it is filed under; null for none.
         /// </summary>
-        Saving.SavedNest? SavedAt(List<Vector2> spots, float near) =>
-            _saved.FirstOrDefault(n =>
+        static Saving.SavedNest? SavedAt(IReadOnlyList<Saving.SavedNest> nests, List<Vector2> spots, float near) =>
+            nests.FirstOrDefault(n =>
             {
                 var origin = WildSite.OriginOf(n) ?? new Vector2(n.Position.X, n.Position.Z);
                 return spots.Any(s => Vector2.DistanceSquared(s, origin) < near * near);

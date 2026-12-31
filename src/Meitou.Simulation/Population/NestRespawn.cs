@@ -4,7 +4,8 @@ namespace Meitou.Simulation.Population;
 
 /// <summary>
 /// The server's nest respawn (<c>--nest-respawn</c>, <see cref="World.NestRespawnHours"/>; Meitou, not in the original, where a wiped-out nest
-/// stays <c>ded</c> for good; docs/simulation.md "Nest respawn"): a nest wiped out for that many game hours stands again as a new nest does.
+/// never stands again and a load makes another elsewhere; docs/simulation.md "Nest respawn"): a nest wiped out for that many game hours stands
+/// again as a new nest does.
 /// <list type="bullet">
 /// <item>Its clock is its pools' (<see cref="SitePools.WipedSince"/>, saved): it starts at the roam check that first finds the nest wiped out
 /// (<c>tod</c> restarts with each load, so it cannot time the wait) and ends when the nest stands again.</item>

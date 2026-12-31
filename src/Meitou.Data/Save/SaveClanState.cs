@@ -135,7 +135,14 @@ public readonly record struct SaveClanContract(string Platoon, string Key, Hand 
 /// <summary>
 /// A camp or nest a clan knows: its wild site, TOWN record and the knowledge flags (<c>TownKnowledge</c>).
 /// </summary>
-public readonly record struct SaveClanCamp(int Site, string Town, int Flags);
+public readonly record struct SaveClanCamp(int Site, string Town, int Flags)
+{
+    /// <summary>
+    /// Where its nest stands (X, Z), which finds it after a load, when the wild sites are numbered anew; null in a save made before it was written
+    /// and for a camp such a save named whose nest has not loaded since.
+    /// </summary>
+    public Vector2? Place { get; init; }
+}
 
 /// <summary>
 /// A clan's research as the original's research record lists it: the finished ids, the queue with its seconds and the paid ids (a repeated
@@ -628,6 +635,12 @@ static class ClanStateJson
             w.WriteNumber("site", camp.Site);
             w.WriteString("town", camp.Town);
             w.WriteNumber("flags", camp.Flags);
+            if (camp.Place is { } place)
+            {
+                w.WriteNumber("x", place.X);
+                w.WriteNumber("z", place.Y);
+            }
+
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -858,8 +871,13 @@ static class ClanStateJson
         clan.Formation = SaveClans.Int(item, "formation");
         foreach (var camp in SaveClans.Items(item, "camps"))
         {
-            if (SaveClans.Text(camp, "town") is { } town && SaveClans.Int(camp, "site") is { } site)
-                clan.Camps.Add(new SaveClanCamp(site, town, SaveClans.Int(camp, "flags") ?? 0));
+            if (SaveClans.Text(camp, "town") is not { } town || SaveClans.Int(camp, "site") is not { } site) continue;
+
+            bool placed = camp.TryGetProperty("x", out _) && camp.TryGetProperty("z", out _);
+            clan.Camps.Add(new SaveClanCamp(site, town, SaveClans.Int(camp, "flags") ?? 0)
+            {
+                Place = placed ? new Vector2(SaveClans.Float(camp, "x"), SaveClans.Float(camp, "z")) : null,
+            });
         }
 
         foreach (var outpost in SaveClans.Items(item, "outposts")) ReadOutpost(outpost, clan);

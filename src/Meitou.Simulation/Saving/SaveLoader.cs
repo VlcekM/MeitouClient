@@ -454,7 +454,7 @@ public static class SaveLoader
         };
         world.Saved = context;
         context.Memory = world.Systems.OfType<Dialogue.DialogueSystem>().FirstOrDefault()?.Memory;
-        ReadNests(save, data, context);
+        ReadNests(save, world, data, context);
         foreach (var town in save.Towns)
             if (!town.IsNest && town.Instance.Length > 0) context.TownStates.TryAdd(town.Instance, town.Record);
         ReadSlaveLists(save, context);
@@ -1182,11 +1182,15 @@ public static class SaveLoader
 
     /// <summary>
     /// The save's nests (docs/formats/save.md "Nests"): the entries of <c>quick.save</c>'s town list whose GAMESTATE_TOWN is a nest (<c>is nest</c>,
-    /// a type-85 <c>hand</c>) and whose target is a TOWN of the game data, in list order.
+    /// a type-85 <c>hand</c>) and whose target is a TOWN of the game data, in list order. A wiped-out one (<c>ded</c>) is gone after a load: the
+    /// original writes no entry for it (<c>FUN_14036e8f0</c>, <b>Verified</b>). Only a server's nest respawn
+    /// (<see cref="World.NestRespawnHours"/>) keeps it, to stand it up again at its place.
     /// </summary>
-    static void ReadNests(SaveGame save, PopulationData data, SavedPopulation context)
+    static void ReadNests(SaveGame save, World world, PopulationData data, SavedPopulation context)
     {
         if (save.TownInstanceList is not { } list) return;
+
+        bool keepsWiped = world.NestRespawnHours > 0;
 
         var byId = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
         foreach (var r in save.Quick.Records) byId.TryAdd(r.StringId, r);
@@ -1202,15 +1206,19 @@ public static class SaveLoader
             if (hand.Type != (int)FcsRecordType.Nest || data.Db.Find(entry.Target) is not { Type: FcsRecordType.Town })
                 continue;
 
-            context.Nests.Add(new SavedNest(entry.Id, entry.Target, entry.Position, hand, state));
+            var nest = new SavedNest(entry.Id, entry.Target, entry.Position, hand, state);
+            bool gone = !keepsWiped && state.Bools.GetValueOrDefault("ded");
+            context.NestEntries.Add(nest);
+            (gone ? context.WipedNests : context.Nests).Add(nest);
         }
     }
 
     /// <summary>
     /// A wild platoon (docs/formats/save.md "Wild and nest platoons"): one whose <c>hometown</c> names a nest of the save is that nest's, one with no
-    /// home town and no placed <c>basetown</c> is homeless. Either becomes a stand-in at its saved place that travels only for a code mod;
-    /// the population binds it to its nest or its sector, which make that much less of their own. One a code mod drafted brings its characters along
-    /// from where they left (<see cref="SavedPlatoon.GuestAnchorKey"/>). False when it is neither (the caller notes it).
+    /// home town and no placed <c>basetown</c> is homeless, and so is one whose nest is gone (<b>Observed</b>, docs/formats/save.md "Wiped-out
+    /// nests"). Either becomes a stand-in at its saved place that travels only for a code mod; the population binds it to its nest or its sector,
+    /// which make that much less of their own. One a code mod drafted brings its characters along from where they left
+    /// (<see cref="SavedPlatoon.GuestAnchorKey"/>). False when it is neither (the caller notes it).
     /// </summary>
     static bool LoadWildPlatoon(World world, SavePlatoon platoon, GameRecord templateRecord, PopulationData data, LoadedSave loaded,
         SavedPopulation context)
@@ -1220,7 +1228,7 @@ public static class SaveLoader
             ? context.Nests.FirstOrDefault(n => n.Handle.C == home.C && n.Handle.Cs == home.Cs)
             : null;
 
-        if (nest is null && !home.IsNull) return false;
+        if (nest is null && !home.IsNull && home.Type != (int)FcsRecordType.Nest) return false;
 
         bool hasCharacters = platoon.IsLoaded && platoon.Characters.Count > 0;
         bool unmade = !hasCharacters && UnmadeWild(platoon);

@@ -397,8 +397,9 @@ or has a faction whose owner is not the host's seat or that has leaders
   and its other leaders' member keys; [ownership and leadership](../simulation.md#ownership-and-leadership)), `haulReach` (`{ faction, reach }`: a
   human faction's id, the player faction's too, and its Haul to storage, `HaulReach` 1 ally, 2 public or 3 coalition; Private, the default and what a save without the
   row loads as, is not written; [public use](../simulation.md#public-use)), `coalitions` (`{ id, name, leader, members, formedAt }`: active coalitions by faction id strings), and `wars` (`{ id, name, sideALeader, sideBLeader, sideA, sideB, startedAt, casualties }`: active N-to-N wars; older saves without `wars` migrate pairwise `treaty == 2` edges on load). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
-  `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags }`: the wild site, its TOWN
-  record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
+  `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags, x?, z? }`: the wild site, its TOWN
+  record, the `TownKnowledge` flags and the nest's place, by which a load finds the camp's nest again, the sites being numbered anew: one whose nest is gone is
+  forgotten, one without a place, from an older save, is taken by its number in the layout that still counts the wiped-out nests and gets its nest's place), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
   the buildings the clan built; `items` what its machine holds, each `{ keys, contents? }`: the key bag of the INVENTORY_ITEM_STATE the original's
   writer makes of the player's item, in the "Machine inventory sections", a container item's contents nested), `properties` (`{ building, state }`,
   level buildings it owns, by building key), `rocks`, `mapsRead` (the MAP_ITEM ids the clan read under
@@ -895,7 +896,7 @@ PLATOON keys (**Verified**):
 ### Wild and nest platoons (Meitou mapping)
 
 A wild platoon is one whose `basetown` is no placed town: its `hometown` naming a nest of the [town list](#nests-town-list) makes it that nest's, no `hometown` and no
-placed `basetown` makes it homeless (in the samples `basetown` is the nest's TOWN or empty). **Observed** census: one save holds 6 nest and 5 homeless platoons
+placed `basetown` makes it homeless (in the samples `basetown` is the nest's TOWN or empty), and so does a nest the save no longer holds ([wiped-out nests](#wiped-out-nests)). **Observed** census: one save holds 6 nest and 5 homeless platoons
 (49 characters, 8 dead), a second 0 and 4 (10), a third 4 and 3 (67), all `sqt` 2. Meitou (`SaveLoader.LoadWildPlatoon`, `PopulationWild.cs`) loads each as a stand-in
 at its saved place that travels only for a code mod and is made as its saved characters when its zone is active: a nest's counts its living members against the nest's pool (as the
 original), a homeless one, but one a code mod drafted, counts as one of the squads of the sector it stands in (the original files a platoon in the sector of its position, **Verified** by code
@@ -949,6 +950,22 @@ nest moves to the rolling group and takes its place there; if its cell's group w
 of the same TOWN within 1 of an earlier one is a twin: its platoons go to the earlier one's site, and it gets no site, camp or items of its own. Twins come from
 older Meitou saves, whose load missed such a nest and wrote it again as a new entry (#2653). **Observed** (a multiplayer server's save after several restarts):
 five `Nest of Beak Things` entries at one spot 3 × Mourn's radius out, in another group's cell, with 125 eggs on its 22 places.
+
+#### Wiped-out nests
+
+- The original writes no entry for a wiped-out nest: `Nest`'s state maker (`FUN_14036e8f0`, slot 17) returns an empty one when slot 81 (`FUN_140927470`: the
+  `ded` byte +8 of the population manager at +0xe0) is set. **Verified** (1.0.65, disassembly; `Town` has another slot 17, so placed towns keep `ded`).
+  So every load, in the same run or after a restart, replaces it by the area tick ([nests](../game/factions-squads-towns.md#off-screen-world)).
+  **Observed** (1.0.65 through KenshiHarness, no gameplay mods): in 8 loads 11 wiped-out nests (Beak Things, Wolf Den, Dust Bandit Camp) gave 11 others of
+  the same TOWN, none at an old place; in 4 loads a wiped `Fog Deathyard` at a fixed marker gave one at another free marker; without a load
+  none came in 52 game hours.
+- What it leaves (**Observed**, same runs): its meshes and buildings are gone, its loose items stay with their `persist` handle, which names nothing
+  now. A squad it still had loads where it stood, without a home: the next save writes a null `hometown`, `basetown` kept.
+- An entry with `ded` set, which only Meitou writes, loads as a dead nest and is missing from the original's next save (**Observed**).
+- Meitou: the entry stays in the save with `ded`, as the mark of a spent roll, since the same seed would put the nest back at its place at every load.
+  A load (`SaveLoader.ReadNests`) makes no nest of it, gives it no place in the group's count and leaves its roll out; its squads load homeless. A group with
+  fixed markers takes wiped-out nests' markers last. The new nest comes from the group's next roll, so loading the same save again gives the
+  same one (engine choice; the original draws anew each time). A server's [nest respawn](../simulation.md#nest-respawn-meitou-only) keeps the `ded` nests.
 
 ### Zone files
 
