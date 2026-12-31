@@ -487,7 +487,7 @@ sealed class GameLoop(GameHost host)
     void ShowOnMac(IMacWindow mac)
     {
         _savedVSync = _vsync;
-        WindowKeepAlive.Use(mac.KeepAlive);
+        WindowKeepAlive.Use(KeepMacWindowAlive);
         mac.HandleEvents("the device's set-up");
         if (host.WorldOptions.HiddenWindow) return;
 
@@ -498,11 +498,19 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
+    /// Whether the start or a scene is currently loading, for macOS keep-alive attribution and Dock progress.
+    /// </summary>
+    bool IsMacLoading() => _frame is null || host.Transitions.Warming || host.Transitions.ActiveSceneLoad is not null;
+
+    /// <summary>
+    /// A round of a wait on the main thread on macOS: handles events when due under the active loading step, or <c>"a wait"</c> outside loading.
+    /// </summary>
+    void KeepMacWindowAlive() => Mac?.KeepAlive(host.Loader.KeepAliveDuring(IsMacLoading()));
+
+    /// <summary>
     /// The loading bar's fraction while the start or a scene loads, for the Dock icon (<see cref="IMacWindow.LoadProgress"/>); null otherwise.
     /// </summary>
-    double? LoadFraction() =>
-        (_frame is null || host.Transitions.Warming || host.Transitions.ActiveSceneLoad is not null) && host.Loader.Screen is { } screen
-            ? screen.Progress : null;
+    double? LoadFraction() => IsMacLoading() && host.Loader.Screen is { } screen ? screen.Progress : null;
 
     /// <summary>
     /// Normally the first loading frame is ready when the window shows. Wayland must configure the surface first, and Windows Radeon full

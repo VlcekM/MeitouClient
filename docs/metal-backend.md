@@ -1093,9 +1093,12 @@ Metal path's own, or the one GLFW makes for the Vulkan surface. Change these onl
    `DoEvents` elsewhere on macOS, and never wait on the main thread without it.
 5. **Nothing holds the main thread for more than about a second.** Work that can run off it goes to a worker and is awaited with
    `LoadingHost.AwaitLoading` (loading frames meanwhile). Work that must stay on it is split by `LoadingHost.LoadingStep` / `LoadingFrame`
-   calls. A loop that waits on the main thread (a streamer's `Settle`) calls `WindowKeepAlive.Tick()` every round, and the shared frame draw
-   calls it between its pre-draw stages (`WorldFrame.StageDone`): the first game frame builds what it shows for
-   seconds. The tick handles events at most every 50 ms and draws nothing; it does nothing on other systems (no handler is set).
+   calls, and long synchronous setup or settle loops (`WorldObjectRenderer`, `FoliageRenderer`, `FoliageColourPrograms`, `MetalGameLoop.BootInterface`,
+   a streamer's `Settle` and its off-frame `UploadQueue.Run`, and the shared frame draw between pre-draw stages in `WorldFrame.StageDone`)
+   call `WindowKeepAlive.Tick()` between steps. The tick handles events at most every 50 ms (attributing overdue gaps to the active loading
+   step while loading, else `"a wait"`) and draws nothing; it does nothing on other systems (no handler is set). `LoadingHost.OpenLoadingFrame`
+   logs the previous gap and handles events before advancing `_currentStep`, so both `loading no frame` and `window events not handled` name
+   the step that just finished.
 6. **A long wait shows a moving loading screen where it can.** The streamers upload into an open frame, so the start's objects and foliage
    settle inside loading frames (`MetalGameLoop.SettleStartObjects`, `LoadingHost.OpenLoadingFrame` / `CloseLoadingFrame`): every 33 ms the
    wait's tick presents the open frame with the loading screen and begins the next. The first game frame still builds what it shows in one

@@ -379,6 +379,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             try { LayoutCache = new FoliageLayoutCache(install, _catalog, FoliageWorld.ReadTowns(db, levels)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LayoutCache = null; }
         }
+        Display.WindowKeepAlive.Tick();
         _nativeFrame = new NativeFrame(gpu);
         _colour = new FoliageColourPrograms(gpu, _nativeFrame, _feedback);
         _depthMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshDepthVertexNative(), FoliageShaders.MeshDepthNative(),
@@ -387,18 +388,22 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             "foliage mesh prepass", FoliageShaders.InstanceLocation);
         _prepassLeafMesh = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.MeshPrepassVertexNative(lean: true),
             FoliageShaders.MeshPrepassLeafNative(), "foliage mesh prepass leaf", FoliageShaders.InstanceLocation);
+        Display.WindowKeepAlive.Tick();
         _grassProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(),
             "foliage grass", FoliageShaders.InstanceLocation);
         _grassMotionProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(),
             FoliageShaders.GrassMotionFragmentNative(), "foliage grass motion", FoliageShaders.InstanceLocation);
+        Display.WindowKeepAlive.Tick();
         _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu), Feedback = _feedback };
         _rays = new FoliageRayScene(gpu, _textures, _zones);
         NearFade = new FoliageNearFade(gpu);
         GrassBend = new FoliageGrassBend(gpu);
+        Display.WindowKeepAlive.Tick();
         _lodJobs = new FoliageLodJobs(assets, Messages, Decode);
 
         // Vulkan always has the GPU cull; Metal has it unless MetalGpuCull turns it off (the CPU cull is the reference path).
         _gpuCull = gpu is GpuContext || MetalGpuCull.Enabled ? new FoliageGpuCull(gpu) : null;
+        Display.WindowKeepAlive.Tick();
         _grass = new FoliageGrassStore(gpu, _grassProgram, _grassMotionProgram, _grassUploads, GrassRangeSetting, _areas);
         _workers = Math.Clamp(Environment.ProcessorCount / 4, 1, 3);
         var used = _catalog.ByBiome.Values.SelectMany(l => l).Distinct().ToList();

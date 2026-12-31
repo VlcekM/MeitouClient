@@ -322,7 +322,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         if (!_settleFrameOpen)
         {
-            _display.MacWindow.KeepAlive();
+            _display.MacWindow.KeepAlive(host.Loader.KeepAliveDuring(_startLoading || host.Transitions.ActiveSceneLoad is not null));
             return;
         }
         if (Stopwatch.GetElapsedTime(_waitFrameStamp) < WaitFramePeriod) return;
@@ -663,12 +663,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         CreatePhotoMode();
         PlaceStartCamera();
         SettingsLink.ApplyUserConfig(host, _hud);
+        WindowKeepAlive.Tick();
 
         // The shared settings layout: Metal supplies the settings it can change live (window, upscaler, distances,
         // shadows, sky and the composite); the Interface/Controls/Advanced/Audio pages are the game's own.
         if (_overlay is not null && _hud is not null) CreateSettingsMenu(_hud);
         ConnectScreenActions();
         OpenStartSave();
+        WindowKeepAlive.Tick();
 
         host.Loader.LoadingStep("view");
         SettleStart();
