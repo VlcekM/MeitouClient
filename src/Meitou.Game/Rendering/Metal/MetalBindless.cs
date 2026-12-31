@@ -265,13 +265,10 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
         get
         {
             int n = 0;
-            for (int i = 0; i < _next.Length; i++) n += RegisteredOf((BindlessKind)i);
+            for (int i = 0; i < _next.Length; i++) n += (int)_next[i] - _free[i].Count;
             return n;
         }
     }
-
-    /// <inheritdoc/>
-    public int RegisteredOf(BindlessKind kind) => (int)_next[(int)kind] - _free[(int)kind].Count;
 
     /// <summary>
     /// The table is the argument buffer, not a set: the renderers bind it through <c>BindBindlessTable</c>.

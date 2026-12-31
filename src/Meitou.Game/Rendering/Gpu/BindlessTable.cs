@@ -290,13 +290,10 @@ public sealed unsafe class BindlessTable : IDisposable, IGpuBindlessTable
         get
         {
             int n = 0;
-            for (int i = 0; i < ArrayCount; i++) n += RegisteredOf((BindlessKind)i);
+            for (int i = 0; i < ArrayCount; i++) n += (int)_next[i] - _free[i].Count;
             return n;
         }
     }
-
-    /// <inheritdoc/>
-    public int RegisteredOf(BindlessKind kind) => (int)_next[(int)kind] - _free[(int)kind].Count;
 
     /// <summary>
     /// The array a texture of <paramref name="format"/> and <paramref name="kind"/> belongs in: integer formats (UINT, SINT) go to
