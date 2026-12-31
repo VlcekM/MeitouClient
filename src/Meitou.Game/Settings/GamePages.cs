@@ -609,8 +609,8 @@ sealed class GamePages(SettingsMenu menu)
                 Choice: new(() => ["Default", "Where you left off"], () => menu.Config.MainMenuSceneFromSave ? 1 : 0,
                     i => menu.Config.MainMenuSceneFromSave = i == 1)));
         }
-        result.Add(new("Speed units", "The unit of the run speed in the character's information panel, and with it of weapon ranges and "
-            + "bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric).",
+        result.Add(new("Speed units", "The unit of the run speed in the character's information panel, and with it of weapon ranges, "
+            + "bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric).",
             Choice: new(() => ["mph", "km/h"], () => (int)menu.Config.SpeedUnit, i => menu.Player.SpeedUnit = menu.Config.SpeedUnit = (SpeedUnit)i)));
         result.Add(new("Damage floaters", "Numbers that float over a character when a blow lands, with the damage armour stopped in brackets. "
             + "Simple shows the total, Full one number per damage type and the part hit.",

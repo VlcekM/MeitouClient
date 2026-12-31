@@ -3646,8 +3646,8 @@ msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the
 msgstr "태양 그림자: 끔, 게임의 캐스케이드, 또는 Meitou의 그림자(지평선까지 닿는 부드러운 그림자나 레이 트레이싱). 램프 그림자는 실내에 있습니다."
 
 #. machine-translated
-msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
-msgstr "캐릭터 정보 패널의 달리기 속도 단위이며, 무기 사거리와 볼트 속도 단위도 이를 따릅니다: mph는 야드와 ft/s, km/h는 미터와 m/s(게임: mph, 무기는 미터법)."
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges, bolt speeds and wind speeds: yards, ft/s and mph, or metres, m/s and km/h (the game: mph, the weapons metric)."
+msgstr "캐릭터 정보 패널의 달리기 속도 단위이며, 무기 사거리, 볼트 속도, 풍속 단위도 이를 따릅니다: mph에서는 야드, ft/s, mph, km/h에서는 미터, m/s, km/h(게임: mph, 무기는 미터법)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "바람이 잦아들면 바람 소리도 끝납니다. 게임은 존재하지 않는 정지 소리를 요청하므로, 한 번 바람이 불면 결코 조용해지지 않습니다."
@@ -12099,6 +12099,15 @@ msgstr "호호호!"
 
 msgid "{1} km/h"
 msgstr "{1} km/h"
+
+msgid "{1,num} km/h"
+msgstr "{1,num} km/h"
+
+msgid "{1,num=fix,p=1} km/h"
+msgstr "{1,num=fix,p=1} km/h"
+
+msgid "Operating wind speed is between {1,num=fix,p=2} km/h and {2,num=fix,p=2} km/h."
+msgstr "작동 풍속은 {1,num=fix,p=2} km/h에서 {2,num=fix,p=2} km/h 사이입니다."
 
 msgid "{1} m"
 msgstr "{1} m"
