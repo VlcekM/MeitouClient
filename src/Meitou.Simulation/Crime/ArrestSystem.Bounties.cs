@@ -568,11 +568,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         // A code mod's hand-over within one squad: the lift refuses a body its own squad carries (LiftDesire), so it is let go first.
         if (cc.SquadId == gc.SquadId) Carry.LetGo(world, c);
 
-        if (CanLift(gc))
-            PlayerOrders.Give(world, g, new OrderEntry(TaskType.LiftPersonSnatchingAllowed, this) { Target = body }, queued: false);
-        else
-            world.Bark(guard, Loc.Tr("I can't carry anyone with this arm."));
-
+        PlayerOrders.Give(world, g, new OrderEntry(TaskType.LiftPersonSnatchingAllowed, this) { Target = body }, queued: false);
         PlayerOrders.Give(world, g, CageOrder(body, enslave), queued: true);
         int bounty = CrimeSystem.BountyWith(world, t, gc.Faction, Crimes.Factions);
         Note(world, ArrestEventKind.Arrest, guard, body, gc.Faction, bounty);

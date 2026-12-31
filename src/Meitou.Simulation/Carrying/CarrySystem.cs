@@ -631,8 +631,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// <see cref="PickUpOrder"/>: the order's lift (225 Lifting/Snatching Order) may take a body another carries; a kidnap (246) may not. The
-    /// nearest of the characters that can lift it gets it; when none can, the nearest one with a reason to say keeps it waiting and says it, as "My
-    /// arm is messed up too badly to lift anything." (<see cref="WaitsWithLine"/>). A prisoner in another faction's locked cage is not
+    /// nearest of the characters that can lift it gets it; when none can, the nearest one with a reason says it (<see cref="WaitsWithLine"/>), as "I
+    /// can't carry anyone with this arm." (<see cref="OrderRefusal"/>). A prisoner in another faction's locked cage is not
     /// lifted, and the message says why (engine choice: the original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but
     /// Meitou's Ctrl + right click does); out of the carriers' own locked cage it is (locks.md "Cages and beds").
     /// </summary>
@@ -743,8 +743,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             else
             {
                 // the button: one look for a body
-                if (!job.Queued) EndRest(world, slot, cold);
-                PlayerOrders.Give(world, slot, new OrderEntry(TaskType.None, this) { Detail = RescueButton }, job.Queued);
+                var look = new OrderEntry(TaskType.None, this) { Detail = RescueButton, GivenAs = TaskType.FindAndRescueIfTheresBeds };
+                if (!job.Queued && OrderRefusal.Line(cold, look.GivenAs) is null) EndRest(world, slot, cold);
+                PlayerOrders.Give(world, slot, look, job.Queued);
             }
         }
     }
