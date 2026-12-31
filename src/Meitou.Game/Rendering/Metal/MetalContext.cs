@@ -878,7 +878,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// Releases retired textures whose command buffer has completed or failed, at most 64 per call unless <paramref name="force"/> (teardown)
     /// releases them all.
     /// </summary>
-    void ReleaseRetired(bool force = false)
+    internal void ReleaseRetired(bool force = false)
     {
         if (_retiredTextures.Count == 0) return;
 
@@ -1398,6 +1398,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     {
         _frameNumber++;
         _slot = (_slot + 1) % FrameRingDepth;
+        ReleaseRetired();
         bool previousCompleted = _frames[_slot].Command.NativePtr != IntPtr.Zero
             && _frames[_slot].Command.Status == MTLCommandBufferStatus.Completed;
         ReportGpuFrame(_frames[_slot]);
@@ -1493,6 +1494,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
 
         _frameNumber++;
         _slot = (_slot + 1) % FrameRingDepth;
+        ReleaseRetired();
         bool previousCompleted = _frames[_slot].Command.NativePtr != IntPtr.Zero
             && _frames[_slot].Command.Status == MTLCommandBufferStatus.Completed;
         var command = Queue.CommandBuffer();

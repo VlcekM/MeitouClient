@@ -280,6 +280,11 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     internal bool UsesResidencySet => _residencySet is not null;
 
     /// <summary>
+    /// Number of allocations currently committed in <see cref="_residencySet"/> (0 when using the per-encoder fallback).
+    /// </summary>
+    internal ulong ResidentAllocationCount => _residencySet?.AllocationCount ?? 0;
+
+    /// <summary>
     /// Trace suffix reporting the residency set's committed allocation count and size; empty when using the per-encoder fallback.
     /// </summary>
     internal string ResidencySummary =>

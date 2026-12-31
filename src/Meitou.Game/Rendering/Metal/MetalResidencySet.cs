@@ -145,7 +145,12 @@ internal sealed unsafe class MetalResidencySet : IDisposable
         try
         {
             MsgVoidUlong(descriptor, SetInitialCapacitySelector, (ulong)Math.Max(initialCapacity, 1));
-            if (label.Length > 0) MsgVoidPtr(descriptor, SetLabelSelector, ((NSString)label).NativePtr);
+            if (label.Length > 0)
+            {
+                using var nsLabel = (NSString)label;
+                MsgVoidPtr(descriptor, SetLabelSelector, nsLabel.NativePtr);
+            }
+
             set = MsgPtrOut(device.NativePtr, NewResidencySetSelector, descriptor, out errorPtr);
         }
         finally
