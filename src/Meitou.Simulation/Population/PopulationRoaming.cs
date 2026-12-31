@@ -277,7 +277,11 @@ public sealed partial class PopulationSystem
     void CheckRoaming(World world, bool check, bool spread)
     {
         if (RoamPartDue(world, 0, check, spread)) CheckPools(world);
-        if (HasHomeless && RoamPartDue(world, 1, check, spread)) PatrolHomeless(world);
+        if (HasHomeless)
+        {
+            if (RoamPartDue(world, 1, check, spread)) PatrolHomeless(world);
+            else PatrolWaiting(world);
+        }
         if (HasHomeless && RoamPartDue(world, 2, check, spread)) RefillSectors(world);
         if (RoamPartDue(world, 3, check, spread)) CheckCampsAndFights(world);
     }
