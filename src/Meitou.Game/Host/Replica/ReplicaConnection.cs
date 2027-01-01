@@ -753,7 +753,8 @@ public sealed class ReplicaConnection : IDisposable
     /// <summary>
     /// Sends one operation to the dedicated server.
     /// </summary>
-    internal bool SendTicket(TicketAction action, int id, string text = "") => _link.SendTicket(action, id, text);
+    internal bool SendTicket(TicketAction action, int id, string text = "", string context = "") =>
+        _link.SendTicket(action, id, text, context);
 
     #endregion
 

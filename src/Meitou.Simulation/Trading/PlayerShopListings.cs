@@ -1,5 +1,4 @@
 using System.Numerics;
-using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
@@ -68,14 +67,13 @@ internal sealed class PlayerShopListings
     static List<PlayerShopListing> Make(World world, PopulationData data)
     {
         var list = new List<PlayerShopListing>();
-        var counters = PlayerShops.CounterSites(world);
-        if (counters.Count == 0) return list;
+        var counters = world.ShopCounters.Of(world);
+        if (counters.IsEmpty) return list;
 
         long now = world.Settings.Server is { SuspendAbandonedShops: true } ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var site in world.Buildings.All)
+        foreach (var site in counters)
         {
-            if (!counters.Contains(site)) continue;
             if (world.Players.Of(site.Owner) is not { Exists: true, Dissolved: false } owner) continue;
             if (Exchange.IsAbandoned(world, owner, now)) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is null) continue;

@@ -179,19 +179,13 @@ public sealed partial class ProductionSystem
             bool latchChanged = false;
             foreach (var job in craft.Queue)
             {
-                if (job.Bill is not { } bill) continue;
-
-                int current = CraftBillSettings.CountStock(craft.BillStock, craft.GradedBillStock, job.Option.Kind, job.Option.Item,
-                    job.Option.Level, bill.Settings);
-                var updated = bill.WithStock(current);
-                if (updated == bill) continue;
-
-                job.Bill = updated;
-                latchChanged = true;
+                if (job.UpdateStock(stock)) latchChanged = true;
             }
 
+            if (!latchChanged) continue;
+
             if (craft.NextCraft is { } next && next != before) Bind(world, machine, craft, next);
-            if (latchChanged) world.Machines.Touch();
+            world.Machines.Touch();
         }
     }
 

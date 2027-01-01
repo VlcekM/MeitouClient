@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
 
@@ -71,12 +72,24 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     int _next = 1;
 
     /// <summary>
+    /// Which slots have at least one node in the current search.
+    /// </summary>
+    readonly bool[] _visited = new bool[query.World.ZoneCount];
+
+    /// <summary>
+    /// The slots to inspect for border dependencies, once each in order of first discovery.
+    /// </summary>
+    readonly List<int> _reached = [];
+
+    /// <summary>
     /// Keeps the cached geometry and invalidates every node index. Recycle before the next search could overflow its indices.
     /// </summary>
     public void Begin()
     {
         if (_entries >= RecycleAt || _count >= RecycleAt || _next > int.MaxValue / 2) Clear();
 
+        foreach (int slot in _reached) _visited[slot] = false;
+        _reached.Clear();
         _first = _next;
     }
 
@@ -93,6 +106,10 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
         var zone = _zones[face.Zone] ??= RentZone(face.Zone);
         zone[face.Polygon].Node = _first + index;
         _next = _first + index + 1;
+        if (_visited[face.Zone]) return;
+
+        _visited[face.Zone] = true;
+        _reached.Add(face.Zone);
     }
 
     /// <summary>
@@ -115,6 +132,47 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
         }
 
         return _portals.AsSpan(entry.First - 1, entry.Count);
+    }
+
+    /// <summary>
+    /// The zone slots of all reached polygons, including nodes still in the open list.
+    /// </summary>
+    public IReadOnlyCollection<int> Reached => _reached;
+
+    /// <summary>
+    /// The meshes A* read, including missing neighbours across any reached border. A new link can change this search only at a polygon
+    /// it reached. NavWorld.LinkZones builds links exclusively from BorderEdges, so an untouched side needs no neighbour dependency.
+    /// </summary>
+    public void AddDependencies(HashSet<ZoneCoordinate> read)
+    {
+        foreach (int slot in _reached)
+        {
+            var mesh = query.World.Mesh(slot);
+            read.Add(new ZoneCoordinate(mesh.ZoneX, mesh.ZoneZ));
+
+            var sides = ZoneKeptClosure.SideOffsets;
+            for (int i = 0; i < sides.Count; i++)
+            {
+                var (dx, dz) = sides[i];
+                var neighbour = new ZoneCoordinate(mesh.ZoneX + dx, mesh.ZoneZ + dz);
+                if (query.World.TryGetSlot(neighbour, out int other) && _visited[other]) continue;
+
+                if (ReachedBorder(slot, mesh, dx, dz)) read.Add(neighbour);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether this search reached any polygon that can have a link across this side, even if the exit was blocked or absent.
+    /// </summary>
+    bool ReachedBorder(int slot, ZoneNavMesh mesh, int dx, int dz)
+    {
+        foreach (var (polygon, _) in mesh.BorderEdges(dx, dz))
+        {
+            if (NodeAt(new NavRef(slot, polygon)) >= 0) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

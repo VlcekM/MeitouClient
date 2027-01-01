@@ -24,14 +24,9 @@ public static class TownLookup
     /// </summary>
     public static int NearestKey(World world, Vector3 at)
     {
-        int found = 0;
-        float best = float.MaxValue;
         var here = new Vector2(at.X, at.Z);
-        foreach (var t in world.Buildings.Towns)
-        {
-            float d = Vector2.DistanceSquared(new Vector2(t.Position.X, t.Position.Z), here);
-            if (d < best) (found, best) = (t.Number, d);
-        }
+        var (town, best) = world.Buildings.NearestTown(here);
+        int found = town?.Number ?? 0;
 
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return found;
 

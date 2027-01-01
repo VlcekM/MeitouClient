@@ -217,15 +217,100 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
+    /// Review public attachments and optional contact information before opening the GitHub issue.
+    /// </summary>
+    public static MyGuiLayout Review() => MyGuiReader.ParseLayout(Window(0.52, 0.79, string.Concat(
+        Label("lbIntro", 0.04, 0.08, 0.92, 0.065, "Center"),
+        Label("lbTitleBox", 0.04, 0.15, 0.92, 0.05, "Center"),
+        ReviewTick("ScreenshotTickBox", 0.21),
+        ReviewTick("NavmeshTickBox", 0.27),
+        ReviewTick("SaveTickBox", 0.33),
+        Label("lbLogs", 0.04, 0.39, 0.92, 0.08),
+        ReviewTick("DiscordTickBox", 0.48, "DiscordEditBox"),
+        ReviewTick("GithubTickBox", 0.55, "GithubEditBox"),
+        Label("ContactNote", 0.04, 0.62, 0.92, 0.08),
+        Label("ModsNote", 0.04, 0.70, 0.92, 0.08),
+        Label("StatusText", 0.04, 0.78, 0.92, 0.08),
+        Button("SendButton", 0.04, 0.88, 0.49, 0.08),
+        Button("PreviousButton", 0.55, 0.88, 0.19, 0.08),
+        Button("CancelButton", 0.76, 0.88, 0.20, 0.08))));
+
+    /// <summary>
+    /// A checkbox, its label and an optional account field.
+    /// </summary>
+    static string ReviewTick(string name, double y, string? account = null) =>
+        Widget("Button", "Kenshi_TickBoxSkin", name, 0.04, y, 0.05, 0.055)
+        + Label("lb" + name, 0.10, y, account is null ? 0.86 : 0.41, 0.055)
+        + (account is null ? "" : Edit(account, 0.52, y, 0.44, 0.055, 64));
+
+    /// <summary>
+    /// The public report questionnaire precedes the attachments and contact review.
+    /// </summary>
+    public static MyGuiLayout BugReport() => MyGuiReader.ParseLayout(Window(0.52, 0.86, string.Concat(
+        Label("PublicHint", 0.04, 0.075, 0.92, 0.05, "Center"),
+        Label("lbTitleBox", 0.04, 0.13, 0.92, 0.04),
+        Edit("TitleEditBox", 0.04, 0.17, 0.92, 0.055, 100),
+        Question("ActivityBox", 0.235, 0.08, 700),
+        Question("BodyEditBox", 0.37, 0.115, 1800),
+        Question("ExpectedBox", 0.54, 0.08, 700),
+        Question("StepsBox", 0.675, 0.08, 1100),
+        Label("FrequencyLabel", 0.04, 0.81, 0.43, 0.07),
+        Button("FrequencyButton", 0.52, 0.81, 0.44, 0.07),
+        Button("SwitchButton", 0.04, 0.90, 0.43, 0.07),
+        Button("ContinueButton", 0.49, 0.90, 0.23, 0.07),
+        Button("CloseButton", 0.74, 0.90, 0.22, 0.07))));
+
+    /// <summary>
+    /// A wrapped multiline answer and its prompt.
+    /// </summary>
+    static string Question(string name, double y, double height, int limit) =>
+        Label("lb" + name, 0.04, y, 0.92, 0.045)
+        + Widget("EditBox", "Kenshi_WordWrap", name, 0.04, y + 0.045, 0.92, height, "Static", "false",
+            "MaxTextLength", limit.ToString(CultureInfo.InvariantCulture), "MultiLine", "true", "WordWrap", "true", "TextAlign", "Left Top");
+
+    /// <summary>
+    /// Help destinations, with secondary Discord support below the three report routes.
+    /// </summary>
+    public static MyGuiLayout Help() => MyGuiReader.ParseLayout(Window(0.42, 0.60, string.Concat(
+        Button("UpButton", 0.05, 0.026, 0.23, 0.09),
+        Button("DownButton", 0.72, 0.026, 0.23, 0.09),
+        HelpRoute("AssistanceButton", "ServerHint", 0.145, "#F2CE91"),
+        HelpRoute("ReportBug", "BugHint", 0.34, "#EFB49A"),
+        HelpRoute("SuggestButton", "SuggestHint", 0.535, "#B4D7C6"),
+        Label("CommunityHint", 0.04, 0.735, 0.92, 0.075, "Center", wrap: false),
+        Button("CommunityButton", 0.05, 0.835, 0.59, 0.095),
+        Button("CloseButton", 0.66, 0.835, 0.29, 0.095))));
+
+    /// <summary>
+    /// Give Faithful buttons their own large, high-contrast captions on the original dark skin.
+    /// </summary>
+    static string HelpRoute(string action, string hint, double y, string colour) =>
+        Widget("Button", "Kenshi_Button1", action, 0.05, y, 0.90, 0.098, "TextColour", colour, "FontName", "Kenshi_StandardFont_Large")
+        + Label(hint, 0.04, y + 0.10, 0.92, 0.078, "Center");
+
+    /// <summary>
     /// Shared support form. Players see a single-pane form; admins get a ticket browser on the left and the selected ticket on the right.
     /// </summary>
     public static MyGuiLayout Tickets() => MyGuiReader.ParseLayout(Window(0.60, 0.68, string.Concat(
+        Button("CharacterButton", 0.04, 0.18, 0.29, 0.07),
+        Button("ItemsButton", 0.355, 0.18, 0.29, 0.07),
+        Button("BuildingButton", 0.67, 0.18, 0.29, 0.07),
+        Button("PlayerButton", 0.04, 0.265, 0.29, 0.07),
+        Button("PerformanceButton", 0.355, 0.265, 0.29, 0.07),
+        Button("OtherButton", 0.67, 0.265, 0.29, 0.07),
+        Label("TicketPrompt", 0.04, 0.35, 0.92, 0.095),
+        Button("SwitchButton", 0.04, 0.86, 0.35, 0.095),
+        Button("EarlierButton", 0.04, 0.405, 0.20, 0.065),
+        Label("MessageNumber", 0.25, 0.405, 0.50, 0.065, "Center"),
+        Button("LaterButton", 0.76, 0.405, 0.20, 0.065),
+        Button("ReplyButton", 0.33, 0.86, 0.14, 0.095),
+        Button("ClaimButton", 0.33, 0.74, 0.13, 0.075),
         Button(TicketWindow.FilterAllButton, 0.03, 0.095, 0.135, 0.052),
         Button(TicketWindow.FilterOpenButton, 0.175, 0.095, 0.135, 0.052),
         Button(TicketWindow.FilterResolvedButton, 0.32, 0.095, 0.14, 0.052),
-        List(TicketWindow.ListName, 0.03, 0.16, 0.43, 0.68),
+        List(TicketWindow.ListName, 0.03, 0.16, 0.43, 0.56),
         Label("TicketStatus", 0.04, 0.09, 0.92, 0.065, "Center"),
-        Label("TicketText", 0.04, 0.17, 0.92, 0.29, "Left Top"),
+        Label("TicketText", 0.04, 0.17, 0.92, 0.22, "Left Top"),
         Label("TicketLabel", 0.04, 0.46, 0.92, 0.055),
         Label("TicketReply", 0.04, 0.52, 0.92, 0.27, "Left Top"),
         Widget("EditBox", "Kenshi_WordWrap", TicketWindow.Editor, 0.04, 0.52, 0.92, 0.26,

@@ -1854,7 +1854,7 @@ sealed class ProductionWindows(PlayerInterface player)
         if (focus is null || research.Available.FirstOrDefault(r => r.Id == focus) is not { Id: not null } option)
             return;
 
-        DatapanelLines(controls, "ResearchDescriptionPanel1", ResearchDescription(option, research.Rate));
+        DatapanelLines(controls, "ResearchDescriptionPanel1", ResearchDescription(option, research.Rate), DescriptionPerScreen);
 
         if (option.Description.Length > 0 && controls.FirstOrDefault(c => c.Name == "ResearchDescriptionPanel2") is { } text)
         {
@@ -1923,13 +1923,14 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// A description DatapanelGUI's lines, in its rows (<see cref="DatapanelRows"/>, the default count).
+    /// A DatapanelGUI's lines, in its rows (<see cref="DatapanelRows"/>), <paramref name="perScreen"/> a screen height.
     /// </summary>
-    void DatapanelLines(List<UiControl> controls, string panel, IReadOnlyList<PlayerInterface.HudLine> lines)
+    void DatapanelLines(List<UiControl> controls, string panel, IReadOnlyList<PlayerInterface.HudLine> lines,
+        float perScreen = DatapanelRows.DefaultPerScreen)
     {
         if (controls.FirstOrDefault(c => c.Name == panel) is not { } host) return;
 
-        var rows = DatapanelRows.For(host.Bounds.Height, DatapanelRows.DefaultPerScreen, player.Height);
+        var rows = DatapanelRows.For(host.Bounds.Height, perScreen, player.Height);
         player.AddLines(controls, panel, lines, rows.Pitch, rows: rows);
     }
 
@@ -2010,6 +2011,22 @@ sealed class ProductionWindows(PlayerInterface player)
     string? _craftStation, _craftFocus;
 
     /// <summary>
+    /// The Craft tab's description panels' scroll views (<see cref="ScrollBars.DatapanelView"/> ids, and their bars' prefixes).
+    /// </summary>
+    const string CraftInfoView = "craft-description-1", CraftStatsView = "craft-description-2";
+
+    /// <summary>
+    /// The Craft and Research tabs' description panels' lines per screen height (<c>FUN_1402bf0f0</c> and <c>FUN_14049f5b0</c> hand 54 to their
+    /// DatapanelGUIs' slot 28, <b>Verified</b>, disassembly).
+    /// </summary>
+    const float DescriptionPerScreen = 54;
+
+    /// <summary>
+    /// What the description panels were last filled for: filled for another craft, they show their tops.
+    /// </summary>
+    (string? Site, string? Row, int Queued) _described;
+
+    /// <summary>
     /// The scroll view of the item rows (the DatapanelGUI's own ScrollView in the original, <see cref="ScrollBars.DatapanelView"/>).
     /// </summary>
     const string CraftItemsView = "overview-craft-items";
@@ -2030,15 +2047,17 @@ sealed class ProductionWindows(PlayerInterface player)
     const float CraftItemsPerScreen = 34;
 
     /// <summary>
-    /// The wheel over the item rows scrolls them a row per notch.
+    /// The wheel over the item rows scrolls them a row per notch; over a description panel whose bar shows, 50 pixels a notch, as MyGUI's
+    /// ScrollView (docs/formats/mygui.md "ScrollView").
     /// </summary>
     internal bool CraftWheel(Vector2 p, float steps)
     {
-        if (!player.FaithfulScreens.IsOpen("overview") || player.FaithfulScreens.GetTab("overview", "TabsMain") != CraftTab
-            || !_craftArea.Contains(p.X, p.Y))
-        {
-            return false;
-        }
+        if (!player.FaithfulScreens.IsOpen("overview") || player.FaithfulScreens.GetTab("overview", "TabsMain") != CraftTab) return false;
+
+        var bars = player.ScrollBars;
+        float wheelStep = 50 * player.UiScale;
+        if (bars.ViewWheel(CraftInfoView, p, steps, wheelStep) || bars.ViewWheel(CraftStatsView, p, steps, wheelStep)) return true;
+        if (!_craftArea.Contains(p.X, p.Y)) return false;
 
         player.ScrollBars.ScrollInventory(CraftItemsView, MathF.Sign(steps));
         return true;
@@ -2158,23 +2177,43 @@ sealed class ProductionWindows(PlayerInterface player)
         }
         else ClearQueueScroll();
 
-        // A queued craft under the pointer has its own description (the CraftQueue box's tooltip, FUN_1402be650 -> FUN_1402bcf60).
-        if (controls.LastOrDefault(IsHoveredCraftQueue) is { } over
+        // A queued craft under the pointer has its own description (the CraftQueue box's tooltip, FUN_1402be650 -> FUN_1402bcf60). While a bar's
+        // thumb is dragged it has the mouse, as in MyGUI: no row is hovered.
+        bool dragging = player.ScrollBars.ScrollDrag is not null;
+        if (!dragging && controls.LastOrDefault(IsHoveredCraftQueue) is { } over
             && int.TryParse(over.Name.AsSpan(12), NumberStyles.None, CultureInfo.InvariantCulture, out int hoveredIndex)
             && hoveredIndex < craft.Queue.Count)
         {
             HoverCraftQueue();
+            Describe((_craftStation, null, hoveredIndex));
             QueueDescription(controls, _craftStation, craft, hoveredIndex, options);
             return;
         }
 
-        if (controls.LastOrDefault(IsHoveredCraftRow)?.Action is { } hovered)
+        if (!dragging && controls.LastOrDefault(IsHoveredCraftRow)?.Action is { } hovered)
             HoverCraftRow(hovered[(hovered.IndexOf(':') + 1)..]);
 
         // A row focused earlier may since have been hidden (another save, another bench's options): only a listed row has a description.
-        if (_craftFocus is not { } focus || options.FirstOrDefault(o => o.Key == focus && o.Listed) is not { } option) return;
+        if (_craftFocus is { } focus && options.FirstOrDefault(o => o.Key == focus && o.Listed) is { } option)
+        {
+            Describe((_craftStation, focus, -1));
+            OptionDescription(controls, _craftStation, option);
+            return;
+        }
 
-        OptionDescription(controls, _craftStation, option);
+        Describe(default);
+    }
+
+    /// <summary>
+    /// Shows the description panels' tops when they are filled for another craft than before.
+    /// </summary>
+    void Describe((string? Site, string? Row, int Queued) what)
+    {
+        if (what == _described) return;
+
+        _described = what;
+        player.ScrollBars.ForgetView(CraftInfoView);
+        player.ScrollBars.ForgetView(CraftStatsView);
     }
 
     /// <summary>
@@ -2341,11 +2380,27 @@ sealed class ProductionWindows(PlayerInterface player)
         return (ingredients, rows);
     }
 
+    /// <summary>
+    /// A craft description panel's lines. Both panels are DatapanelGUIs with the scroll flag (<c>FUN_1402bf0f0</c>, <b>Verified</b>, disassembly),
+    /// so the lines scroll once they pass the bottom (<see cref="ScrollBars.DatapanelCanvas"/>).
+    /// </summary>
+    void CraftDescriptionLines(List<UiControl> controls, string panel, string view, IReadOnlyList<PlayerInterface.HudLine> lines)
+    {
+        if (controls.FirstOrDefault(c => c.Name == panel) is not { } host) return;
+
+        var rows = DatapanelRows.For(host.Bounds.Height, DescriptionPerScreen, player.Height);
+        var canvas = player.ScrollBars.DatapanelCanvas(controls, view, host, PlayerInterface.LineTops(rows, lines)[^1]);
+        player.AddLines(controls, panel, lines, rows.Pitch, top: canvas.Y - host.Bounds.Y, view: canvas with { Y = host.Bounds.Y }, rows: rows);
+    }
+
+    /// <summary>
+    /// Both description panels for an ITEMS row (<see cref="BuildCraftOptionLines"/>).
+    /// </summary>
     void OptionDescription(List<UiControl> controls, string site, CraftOptionView option)
     {
         var (first, second) = BuildCraftOptionLines(site, option);
-        DatapanelLines(controls, "QueueDescriptionPanel1", first);
-        DatapanelLines(controls, "QueueDescriptionPanel2", second);
+        CraftDescriptionLines(controls, "QueueDescriptionPanel1", CraftInfoView, first);
+        CraftDescriptionLines(controls, "QueueDescriptionPanel2", CraftStatsView, second);
     }
 
     /// <summary>
@@ -2520,7 +2575,7 @@ sealed class ProductionWindows(PlayerInterface player)
     void QueueDescription(List<UiControl> controls, string site, CraftView craft, int index, IReadOnlyList<CraftOptionView> options)
     {
         var (ingredients, rows) = BuildCraftQueueLines(site, craft, index, options);
-        DatapanelLines(controls, "QueueDescriptionPanel1", ingredients);
-        DatapanelLines(controls, "QueueDescriptionPanel2", rows);
+        CraftDescriptionLines(controls, "QueueDescriptionPanel1", CraftInfoView, ingredients);
+        CraftDescriptionLines(controls, "QueueDescriptionPanel2", CraftStatsView, rows);
     }
 }

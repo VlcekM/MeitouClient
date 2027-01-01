@@ -608,7 +608,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         }
 
         bool stash = !me.Town.IsNone && me.Weighs(BitPutLootInStorage)
-            && MayRegister(me, me.ReadOnly && owner.StashRegistered(world, me.Squad, me.Town), ref look);
+            && MayRegister(me, me.ReadOnly && owner.StashRegistered(world, me.Squad, cold, me.Town), ref look);
         if (stash) look.Stash = StorePickOf(me.Id, owner.StashStore(world, me.Squad, cold, me.At, me.Town));
     }
 

@@ -56,6 +56,7 @@ public sealed partial class CombatSystem
         dSlot.Taken++;
         dSlot.HitTick = (int)world.Tick;
         dSlot.HitPart = part;
+        dSlot.HitFrom = a;
         bool death = ApplyExecutionEvents(world, d, dc, events, table.IdOf(a));
         if (medical.Incapacitated)
         {

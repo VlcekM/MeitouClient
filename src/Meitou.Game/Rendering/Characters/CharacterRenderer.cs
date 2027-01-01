@@ -728,9 +728,13 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public long AnchorDue = -1, Anchored = -1;
         /// <summary>
-        /// The update stamp it was last posed in (-1: never) and the one it was last seen in (<see cref="EvictStates"/> forgets it after 60).
+        /// The current palette's stamp (-1 before its first pose) and the last update seen (<see cref="EvictStates"/> forgets it after 60).
         /// </summary>
         public long Posed = -1, Seen;
+        /// <summary>
+        /// Whether the ray tracer took this palette and can reuse its skinned geometry if the next pose matches.
+        /// </summary>
+        public bool Traced;
         /// <summary>
         /// Its index in <see cref="CharacterRenderer._live"/> in the update it was last seen in (<see cref="LiveIndex"/>).
         /// </summary>
@@ -1218,9 +1222,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     int _materialWalk;
     /// <summary>
-    /// What the last whole walk was made at: the update, the material epoch and <see cref="PartMaterial.StaleMarks"/>.
+    /// The update and material epoch of the last whole walk.
     /// </summary>
-    (long Stamp, int Epoch, int StaleMarks) _materialWalked = (long.MinValue, 0, 0);
+    (long Stamp, int Epoch) _materialWalked = (long.MinValue, 0);
     /// <summary>
     /// The most updates between two whole walks: the material table retires what was not used for <see cref="CharacterMaterialTable.IdleUpdates"/>.
     /// </summary>
@@ -1524,7 +1528,6 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (_updateStamp % 120 == 0) EvictStates();
         _ikGround.Expire();
         PoseIcons();
-        ApplyStageDye();
         StageClock.Part(StageClock.PartPose);
 
         // 3. The materials of the parts in range, then any new or gliding GPU bulge deltas.
@@ -1971,6 +1974,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         l.ClosedInterior = interior && InteriorObjects is { AllFloors: false } io && !io.InteriorView.ContainsKey(room!.PlacementId);
 
         bool newAsset = !ReferenceEquals(state.Asset, asset);
+        if (newAsset) state.Traced = false;
+
         if (l.Swim is { } swim && state.HasSwimHeadY && !newAsset)
             ShiftWorldY(ref l, SwimNodeY(in swim, state.SwimHeadY));
         else if (l.Swim is null || newAsset)
@@ -2281,13 +2286,24 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             state.Bobble.Valid = false;
         }
 
-        if (snap)
-        {
-            state.Bones.CopyTo(state.Previous, 0);
-            state.Attach.CopyTo(state.PreviousAttach, 0);
-        }
-        state.Posed = _updateStamp;
+        FinishPose(state, bones, snap);
+    }
+
+    /// <summary>
+    /// Keeps the ray tracer's pose stamp when the final palette matches bit for bit. Both backends check part placement and morphs separately.
+    /// </summary>
+    void FinishPose(CharState state, BonePose? bones, bool snap)
+    {
+        if (snap || !state.Traced || !MemoryMarshal.AsBytes(state.Bones.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(state.Previous.AsSpan())))
+            state.Posed = _updateStamp;
+
+        state.Traced = false;
         state.PosedRagdoll = bones;
+
+        if (!snap) return;
+
+        state.Bones.CopyTo(state.Previous, 0);
+        state.Attach.CopyTo(state.PreviousAttach, 0);
     }
 
     /// <summary>
@@ -2448,8 +2464,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// <summary>
     /// The materials of the parts shown in range: their texture needs offered when they are due (<see cref="OfferTextureNeeds"/>), then each record
     /// written again only when something it reads changed (material epoch, texture images or the material's own fields), and uploaded into the
-    /// table only when it came out different or the material has no slot. With nothing changed since the last whole walk, only the
-    /// characters that show other parts than then are looked at (every part of thousands of characters was over 10 ms a frame).
+    /// table only when it came out different or the material has no slot. Between whole walks only characters with changes to their shown
+    /// parts or materials need a check (every part of thousands of characters was over 10 ms a frame).
     /// </summary>
     void WriteMaterials(Vector3 eye)
     {
@@ -2463,7 +2479,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         AdvanceMaterialEpoch();
         bool whole = WalkIsOld();
         CollectSlotParts(whole, ChangedTextures(whole));
-        if (whole) _materialWalked = (_updateStamp, _materialEpoch, PartMaterial.StaleMarks);
+        if (whole) _materialWalked = (_updateStamp, _materialEpoch);
 
         var table = _content.Materials;
         table.BeginFrame();
@@ -2475,10 +2491,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// Whether some record may be out of date though its character shows what it did at the last whole walk: a new epoch, a material marked stale, or
-    /// the walk so long ago that the table would retire the slots.
+    /// A new epoch affects every material. A periodic walk keeps the table from retiring slots still in use.
     /// </summary>
-    bool WalkIsOld() => _materialWalked.Epoch != _materialEpoch || _materialWalked.StaleMarks != PartMaterial.StaleMarks
+    bool WalkIsOld() => _materialWalked.Epoch != _materialEpoch
         || _updateStamp - _materialWalked.Stamp >= MaterialWalkUpdates;
 
     /// <summary>
@@ -2538,30 +2553,33 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
     /// <summary>
     /// What decides which of a character's parts are shown, in the world and in a portrait (<see cref="ShowsNow"/>, <see cref="ShowsInPortrait"/>),
-    /// and its materials' own setting (<see cref="PartMaterial.IsPlayer"/>).
+    /// and changes to those materials (<see cref="PartMaterial.IsPlayer"/>, <see cref="CharacterAsset.MaterialVersion"/>).
     /// </summary>
     readonly record struct ShownParts(CharacterAsset? Asset, bool WeaponDrawn, bool RangedDrawn, bool BackDrawn, bool WeaponsHidden, int Shots,
-        bool Portrait, bool IsPlayer, int StudioWeapon);
+        bool Portrait, bool IsPlayer, int StudioWeapon, int MaterialVersion);
 
     /// <summary>
     /// What the character <paramref name="l"/> shows this update.
     /// </summary>
     ShownParts PartsShown(in Live l) => new(l.Asset, l.WeaponDrawn, l.RangedDrawn, l.BackDrawn, l.WeaponsHidden, l.Shots,
-        _portraitKeys.Contains(l.Key), l.IsPlayer, PreviewStudio.DrawnWeapon);
+        _portraitKeys.Contains(l.Key), l.IsPlayer, PreviewStudio.DrawnWeapon, l.Asset.MaterialVersion);
 
     /// <summary>
-    /// The character missed the last check or now shows different parts.
+    /// The character missed the last check or now shows different parts or materials.
     /// </summary>
     bool NeedsParts(in Live l, int walk) => l.State.MaterialWalk != walk || l.State.MaterialParts != PartsShown(in l);
 
     /// <summary>
     /// The parts this update draws of the live characters into <see cref="_slotParts"/>, each once: of all the characters when
-    /// <paramref name="whole"/>, else of those with different parts (<see cref="Mark"/>) or possibly changed texture bindings. Icons always.
+    /// <paramref name="whole"/>, else of those with changed parts or materials (<see cref="Mark"/>) or possibly changed texture bindings. Icons always.
     /// </summary>
     void CollectSlotParts(bool whole, Vector256<ulong> changed)
     {
         _slotParts.Clear();
-        if (whole || changed != Vector256<ulong>.Zero)
+
+        // The stage can recolour a shared look after the pose jobs marked changed parts. Check its users again before writing materials.
+        bool dyed = ApplyStageDye();
+        if (whole || dyed || changed != Vector256<ulong>.Zero)
         {
             // Advance even on a texture change alone. Characters absent now must recheck their bindings when they return.
             int previous = _materialWalk++;
@@ -2596,7 +2614,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             if (part.Material.IsPlayer != l.IsPlayer)
             {
                 part.Material.IsPlayer = l.IsPlayer;
-                part.Material.MarkStale();
+                l.Asset.MarkStale(part.Material);
             }
 
             textures |= part.Material.TextureMask();
@@ -2772,7 +2790,6 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         _hairFitVersion = version;
         var stale = _assets.Keys.Where(HairFit.IsCandidate).ToArray();
         foreach (var look in stale) _assets.Remove(look);
-        _content.InvalidateHairFit();
         _distantScanned = default;
         _portraitShown.Clear();
         _materialEpoch++;
@@ -2841,7 +2858,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 part.Material.Tex[CharacterShaders.SlotNormal] = p.Normal;
                 part.Material.Tex[CharacterShaders.SlotBlendNormal] = p.Blend;
                 part.Material.MuscleBlend = p.Weight;
-                part.Material.MarkStale();
+                asset.MarkStale(part.Material);
             }
         }
 

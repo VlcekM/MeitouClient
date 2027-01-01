@@ -816,7 +816,7 @@ public sealed class ReplicationParts
         var (first, place) = asked[0];
         var source = pending[first].Characters[place];
 
-        // Two viewers from different factions cannot share a fill. Skip the grouping arrays and dictionary.
+        // For just two different factions, skip the grouping arrays and dictionary even if the talk views might match.
         bool separatePair = asked.Count == 2 && pending[first].Facts.Viewer.Faction != pending[asked[1].Seat].Facts.Viewer.Faction;
         if (asked.Count == 1 || separatePair)
         {

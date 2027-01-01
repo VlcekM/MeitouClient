@@ -26,9 +26,9 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDict
     readonly List<(string Record, int Count)> _stacks = [];
 
     /// <summary>
-    /// Positive graded stacks in machine order.
+    /// Positive graded stacks in machine order. Keep the published key while its record and grade match.
     /// </summary>
-    readonly List<(string Key, int Count)> _gradedStacks = [];
+    readonly List<(string Record, int Grade, string Key, int Count)> _gradedStacks = [];
 
     /// <summary>
     /// The next positive stack of this pass.
@@ -157,7 +157,7 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDict
     void RebuildGraded()
     {
         _gradedCounts.Clear();
-        foreach (var (key, count) in _gradedStacks) CollectionsMarshal.GetValueRefOrAddDefault(_gradedCounts, key, out _) += count;
+        foreach (var stack in _gradedStacks) CollectionsMarshal.GetValueRefOrAddDefault(_gradedCounts, stack.Key, out _) += stack.Count;
     }
 
     /// <summary>
@@ -209,7 +209,7 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDict
         if (item.Quantity <= 0 || item.Record.Length == 0 || !ShopQuality.HasQuality(item.Type)) return;
 
         int grade = ShopQuality.GradeOf(item.Type, item.GearLevel);
-        if (grade >= 0) AddGraded(GradeKey(item.Record, grade), item.Quantity);
+        if (grade >= 0) AddGraded(item.Record, grade, item.Quantity);
     }
 
     /// <summary>
@@ -242,25 +242,30 @@ sealed class CraftStock(IReadOnlyDictionary<string, int> previous, IReadOnlyDict
     /// <summary>
     /// Tracks graded gear stacks with the same stability optimization as <see cref="Add"/>.
     /// </summary>
-    void AddGraded(string key, int count)
+    void AddGraded(string record, int grade, int count)
     {
         int index = _seenGraded++;
         if (index == _gradedStacks.Count)
         {
-            _gradedStacks.Add((key, count));
+            _gradedStacks.Add((record, grade, GradeKey(record, grade), count));
             _rebuildGraded = true;
             return;
         }
 
         var old = _gradedStacks[index];
-        bool same = old.Key == key;
-        if (same && old.Count == count) return;
+        if (old.Record != record || old.Grade != grade)
+        {
+            _gradedStacks[index] = (record, grade, GradeKey(record, grade), count);
+            _rebuildGraded = true;
+            return;
+        }
 
-        _gradedStacks[index] = (key, count);
-        if (!same) _rebuildGraded = true;
+        if (old.Count == count) return;
+
+        _gradedStacks[index] = (record, grade, old.Key, count);
         if (_rebuildGraded) return;
 
-        CollectionsMarshal.GetValueRefOrNullRef(_gradedCounts, key) += count - old.Count;
+        CollectionsMarshal.GetValueRefOrNullRef(_gradedCounts, old.Key) += count - old.Count;
         _changedGraded = true;
     }
 

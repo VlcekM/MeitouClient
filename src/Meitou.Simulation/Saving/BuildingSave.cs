@@ -709,7 +709,14 @@ public static class BuildingSave
     /// handle each player town (by number) was written with. The game database resolves template ownership when pruning obsolete outposts;
     /// production callers supply it, with the population system as a fallback.
     /// </summary>
-    public static IReadOnlyDictionary<int, Hand> Write(SaveGame game, World world, string playerFactionId, ulong seed = 0, GameDatabase? db = null)
+    public static IReadOnlyDictionary<int, Hand> Write(SaveGame game, World world, string playerFactionId, ulong seed = 0, GameDatabase? db = null) =>
+        Write(game, world, playerFactionId, seed, db, null);
+
+    /// <summary>
+    /// Writes the registry and refreshes the capture's building index for both the parent links and the later job targets.
+    /// </summary>
+    internal static IReadOnlyDictionary<int, Hand> Write(SaveGame game, World world, string playerFactionId, ulong seed, GameDatabase? db,
+        Dictionary<string, FcsRecord>? buildings)
     {
         var reg = world.Buildings;
 
@@ -721,10 +728,14 @@ public static class BuildingSave
         RemoveDismantled(game, playerFactionId, live);
         db ??= world.SystemOf<PopulationSystem>()?.Data.Db;
         var townHands = WriteTowns(game, world, playerFactionId, seed, db);
-        if (reg.Count == 0) return townHands;
+        if (reg.Count == 0 && buildings is null) return townHands;
 
-        WriteSites(game, world, playerFactionId, seed, townHands, db);
-        WriteParents(game, world);
+        if (reg.Count > 0) WriteSites(game, world, playerFactionId, seed, townHands, db);
+
+        // Dismantling can remove the last site, so refresh the capture's index even for an empty registry.
+        buildings = HeldSave.BuildingStates(game, buildings ?? new(StringComparer.Ordinal));
+        WriteParents(game, world, buildings);
+
         return townHands;
     }
 
@@ -819,12 +830,12 @@ public static class BuildingSave
     /// Writes the parent of each site inside a building, and the height of the site above its parent's floor (the parent pass runs last, as the
     /// parents may be sites written before it).
     /// </summary>
-    static void WriteParents(SaveGame game, World world)
+    static void WriteParents(SaveGame game, World world, Dictionary<string, FcsRecord> states)
     {
         var reg = world.Buildings;
-        var states = HeldSave.BuildingStates(game);
-        foreach (var site in reg.All.Where(s => s.LevelPlacement is null))
+        foreach (var site in reg.All)
         {
+            if (site.LevelPlacement is not null) continue;
             if (!states.TryGetValue(TownLookup.FileKeyOf(world, site), out var state)) continue;
 
             if (site.Parent is { } parent)

@@ -1,10 +1,46 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Trading;
+
+/// <summary>
+/// Shop counter sites shared by the listings and signs in building order. A counter may be installed after its site was registered.
+/// </summary>
+internal sealed class ShopCounterSites
+{
+    /// <summary>
+    /// Reused selection of the counters, regardless of owner or current state.
+    /// </summary>
+    readonly OrderedSites _counters = new();
+
+    /// <summary>
+    /// Structural revisions of the two registries at the last selection.
+    /// </summary>
+    (long Buildings, long Machines) _stamp = (-1, -1);
+
+    /// <summary>
+    /// The distinct sites in this world now. Serial readers check eligibility live with <see cref="PlayerShops.CounterOf"/>.
+    /// </summary>
+    internal ReadOnlySpan<BuildSite> Of(World world)
+    {
+        var stamp = (world.Buildings.Revision, world.Machines.Revision);
+        if (stamp != _stamp)
+        {
+            _counters.Clear();
+            var machines = world.Machines.Counters;
+            for (int i = 0; i < machines.Count; i++) _counters.Ids.Add(machines[i].Site);
+
+            _counters.Collect(world.Buildings);
+            _stamp = stamp;
+        }
+
+        return CollectionsMarshal.AsSpan(_counters.Sites);
+    }
+}
 
 /// <summary>
 /// A building of a town that the player owns, as a shop for the town's shoppers (docs/game/ai-tasks.md "Town goals", 118 Shopping): the original's
@@ -20,7 +56,7 @@ static class PlayerShops
     /// <summary>
     /// The storages of the complete, standing shop counters <paramref name="player"/> (a faction) built inside buildings, together with any
     /// shop-stock storages (<see cref="Machine.ShopStock"/>) inside those same buildings, by the building's key, in the order of the player's
-    /// buildings: from the counters and storages a refresh found in one pass over the buildings (<paramref name="sites"/>).
+    /// buildings as the refresh found them (<paramref name="sites"/>).
     /// </summary>
     public static Dictionary<string, List<Inventory>> ByBuilding(World world, PlayerShopSites sites, int player)
     {
@@ -49,8 +85,8 @@ static class PlayerShops
     /// <summary>
     /// The storages of the complete, standing shop counters <paramref name="player"/> built inside buildings it also built (an outpost's) with
     /// townsfolk sales enabled, together with any shop-stock storages (<see cref="Machine.ShopStock"/>) in the same building or the same player
-    /// outpost, by the site id of the building each counter stands in, in the order of the player's buildings: from the counters and storages a
-    /// refresh found in one pass over the buildings (<paramref name="sites"/>).
+    /// outpost, by the site id of the building each counter stands in, in the order of the player's buildings as the refresh found them
+    /// (<paramref name="sites"/>).
     /// </summary>
     public static Dictionary<string, List<Inventory>> InBuiltBuildings(World world, PlayerShopSites sites, int player)
     {
@@ -294,21 +330,6 @@ static class PlayerShops
     /// </summary>
     internal static Vector3? PositionOf(World world, string building) =>
         world.Fixtures.PropertyPosition(building) ?? world.Buildings.Find(building)?.Position;
-
-    /// <summary>
-    /// The sites whose machine is a shop counter, whoever owns them: what a walk over every building tests before <see cref="CounterOf"/>.
-    /// </summary>
-    internal static HashSet<BuildSite> CounterSites(World world)
-    {
-        var counters = world.Machines.Counters;
-        var sites = new HashSet<BuildSite>(counters.Count, ReferenceEqualityComparer.Instance);
-        foreach (var counter in counters)
-        {
-            if (world.Buildings.Find(counter.Site) is { } site) sites.Add(site);
-        }
-
-        return sites;
-    }
 
     /// <summary>
     /// The storage of <paramref name="site"/> when it is a complete, standing shop counter <paramref name="player"/> built inside a building.

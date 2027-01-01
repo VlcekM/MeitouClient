@@ -310,7 +310,12 @@ internal sealed class HudComposer : IDisposable
     /// <summary>
     /// Whether a native kit widget, inline editor, or build gizmo drag is currently capturing pointer or keyboard input.
     /// </summary>
-    public bool CapturesPointer => _input.CapturesPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
+    public bool CapturesPointer => HoldsPointer || _input.CapturesPointer;
+
+    /// <summary>
+    /// <see cref="CapturesPointer"/> without a text box that only has the keyboard: a press beside it is the world's.
+    /// </summary>
+    internal bool HoldsPointer => _input.HoldsPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
 
     /// <summary>
     /// Whether an inline editable label (e.g. Outpost name) currently has keyboard focus.
@@ -382,6 +387,11 @@ internal sealed class HudComposer : IDisposable
     #endregion
 
     #region Construction
+
+    /// <summary>
+    /// The HUD's atlas, also borrowed by the player's MyGUI texture store for this composer's lifetime.
+    /// </summary>
+    public MeitouAtlas Atlas => _renderer.Atlas;
 
     /// <summary>
     /// Creates the native Meitou HUD composer on <paramref name="gpu"/>.
@@ -788,7 +798,7 @@ internal sealed class HudComposer : IDisposable
                 _myGuiScreens.DrawShortcuts(_canvas, player, controls, baseScale);
                 if (player.FeedbackPanel.ButtonBounds.Width > 0f)
                 {
-                    _editableDocks.Add(new(HudLayoutConfig.FeedbackButtonId, Loc.Tr("Feedback"), player.FeedbackPanel.ButtonBounds,
+                    _editableDocks.Add(new(HudLayoutConfig.FeedbackButtonId, Loc.Tr("Help & Reports"), player.FeedbackPanel.ButtonBounds,
                         layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId), _feedbackOptions));
                 }
 

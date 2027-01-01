@@ -480,12 +480,23 @@ host running without sound.
     set state, set/reset volume, pitch, low-pass and bus volume offsets (faded, in dB; per game object for scope 3), the delay property, and effect
     bypass ([reverb](#reverb-and-aux-buses)). Stop with scope 3 only reaches sounds started on the posting game object.
   - **Sounds** loop by their loop property (0 forever). **Random/sequence containers**: continuous ones (flags bit 3) play one child after
-    another (back to back; transition mode 3 waits the transition time), forever or for the loop count; step ones play one child. Random
+    another (back to back; transition mode 3 waits the transition time; mode 5, the trigger rate, starts each child that long after the last one
+    started, overlapping or not), forever or for the loop count; step ones play one child. The transition time is the stored one plus a random roll in
+    its range plus its parameter curves of id 7 (seconds), never below 0 (**Verified**: `FUN_140b27620`). The trigger rate counts from when a child's sound
+    starts, after its own initial delay, and nothing follows the last child (**Verified**: the sound schedules the next child, `FUN_140b18fe0`). After a
+    child that cannot play, the next comes after ten mix buffers (1024 frames at 48000 Hz), in modes 3 and 5 after the transition time if that is
+    longer (**Verified**: `FUN_140afe760`). Random
     picks by weight, skipping the last *avoid repeat* picks. **Layer containers** play all children, each scaled by its layer's crossfade
     curve. **Switch containers** with `ContinuousValidation` swap children with fades on state changes and wait even when silent;
     step switches select once per play and end with their children. **Verified** against `SFX_General_Bank` in `WwisePlayerInstallTests`:
     repeated footsteps release all roots; a surface change does not interrupt a playing footstep or restart finished ones. Step/continuous semantics:
     [Wwise guide](https://www.audiokinetic.com/en/public-library/2024.1.5_8803/?id=defining_contents_and_behavior_of_switch_containers&source=Help).
+  - **Initial delay** (property `3B`, seconds): every play of a sound or container first waits its own delay, plus its parameter curves of id 6 and a
+    random roll in its range. A child of a looping container waits again each time it comes up, which is how a bank spaces out a repeated noise.
+    **Verified** (`FUN_140b00420`, called by the one play routine of every node, `FUN_140a92dd0`, before the node's own start; the deferred plays, the
+    next child of a continuous container among them, start through it at `0x140b02b3b`). A play that still waits counts toward no
+    [playback limit](#playback-limits). **Meitou:** the wait ends on a mix block (23 ms), as an action's delay does, and music nodes do not wait
+    (engine choice: their segments keep their own time).
   - **Gains** add up from the sound to the top of the hierarchy: volume properties (dB), a random roll in each node's ranges per play,
     RTPC curves of the game parameters, then the output bus and its parents (bus volume, the slider curves). Volume curves store y as
     linear gain − 1 (below). Pitch (cents) resamples; low-pass runs a one-pole filter.
@@ -614,7 +625,7 @@ A node's advanced settings ([node base](formats/wwise-bnk.md#node-base) item 8) 
 or has no parent, sets neither bit 1 nor bit 2, and each play sounds one voice at a time (a sound; a step or uncrossfaded continuous random or sequence
 container; a step switch container with at most one child per value), so counting plays and counting voices are the same. A new play of the node or of
 anything under it (not a child of a play already inside it) on a full object is turned away when bit 0 is set, else the oldest plays are stopped at once.
-Plays that are fading out do not count. The mixer indexes root plays by game object in posting order for limits, stops and switches.
+Plays that are fading out do not count, nor do plays that still wait out an initial delay. The mixer indexes root plays by game object in posting order for limits, stops and switches.
 Each block runs the commands queued at its start so voices advance and expire even when a battle keeps posting new sounds.
 A sound that ends while it is heard (stopped by a full limit, by a stop without a fade, or with its object or bank) leaves the mix over one block, as one
 the [voice cap](#voice-cap) silences: cut between two samples it clicked (issue #3822; engine choice, how Wwise ends such a voice is not read).

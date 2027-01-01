@@ -107,19 +107,34 @@ sealed class BountyBook
     /// <paramref name="local"/> is the local key (<see cref="CrimeSystem.LocalKey(World, int, System.Numerics.Vector3)"/>;
     /// <see cref="BountyLedger.NoFaction"/>: the null key; -1: none).
     /// </summary>
-    public static IReadOnlyList<BountyLine> Lines(CharacterCold c, long tick, float tickSeconds, int local = -1)
+    public static IReadOnlyList<BountyLine> Lines(CharacterCold c, long tick, float tickSeconds, int local = -1, int? viewerFaction = null)
     {
         if (c.Bounties is not { Count: > 0 } ledger) return [];
         double hoursPerTick = tickSeconds * 11.0 / 1200.0;
         var lines = new List<BountyLine>(ledger.Count);
         foreach (var e in ledger.Entries)
         {
-            if (e.Amount > 0)
+            if (e.Amount <= 0) continue;
+
+            double hoursLeft = CrimeTable.LifetimeHours(e.Amount) - (tick - e.RaisedTick) * hoursPerTick;
+            lines.Add(new BountyLine(e.FactionName, e.Amount, CrimeTable.Names(e.Crimes), hoursLeft, e.Faction == local)
             {
-                lines.Add(new BountyLine(e.FactionName, e.Amount, CrimeTable.Names(e.Crimes),
-                    CrimeTable.LifetimeHours(e.Amount) - (tick - e.RaisedTick) * hoursPerTick, e.Faction == local) { FactionIndex = e.Faction });
-            }
+                FactionIndex = e.Faction,
+                Claim = ClaimFor(e, viewerFaction)
+            });
         }
+
         return lines;
+    }
+
+    /// <summary>
+    /// Only multiplayer NPC inspections supply a viewer. Older saves still carry the original claim flag.
+    /// </summary>
+    static BountyClaim ClaimFor(BountyEntry entry, int? viewerFaction)
+    {
+        if (!entry.Claimed || viewerFaction is null) return BountyClaim.None;
+        if (entry.PaidFaction < 0) return BountyClaim.UnknownRecipient;
+
+        return entry.PaidFaction == viewerFaction ? BountyClaim.OwnFaction : BountyClaim.OtherFaction;
     }
 }

@@ -83,8 +83,8 @@ sealed unsafe class PenumbraFilter : IDisposable
     /// <summary>
     /// The kernel for targets <paramref name="step"/> times smaller than the depth (1 or 2); <paramref name="layered"/>: over a list's cells,
     /// the targets arrays of slices; <paramref name="rg"/>: 2D RG16F targets (visibility in red, radius in green).
-    /// Caches only the 1D input strip (<c>8 x (8 + 2*R)</c>, 2.5-5 KB) in shared memory for full occupancy: blocker-free strips exit after one
-    /// barrier without touching depth or planes, and active strips test <c>uPlanes</c> before unprojecting depth.
+    /// Caches the 1D input strip (<c>8 x (8 + 2*R)</c>, 2.5-5 KB) and a blocker mask in shared memory. Blocker-free strips skip depth and planes,
+    /// and active strips test <c>uPlanes</c> before unprojecting depth.
     /// </summary>
     static string SourceFor(int step, bool layered, bool rg = false)
     {
@@ -96,7 +96,6 @@ sealed unsafe class PenumbraFilter : IDisposable
         string oobVal = rgMode ? "vec2(0.0, -2.0)" : "vec4(0.0, 0.0, 0.0, -2.0)";
         string alphaExpr = rgMode ? "v.y" : "v.a";
         string toVec4 = rgMode ? "vec4(sIn[s][i].x, 0.0, 0.0, sIn[s][i].y)" : "sIn[s][i]";
-        string sAlpha = rgMode ? "sIn[s][i].y" : "sIn[s][i].a";
 
         return $$"""
         #version 460
@@ -123,7 +122,7 @@ sealed unsafe class PenumbraFilter : IDisposable
         #define STEP {{step}}
 
         shared {{inType}} sIn[8][STRIP];
-        shared uint sStripBlocker[8];
+        shared uint sBlockers[8];
 
         // The slice worked on (a list's entry names it), and the targets through it: a slice holds what the rays found and the radius.
         int slice = 0;
@@ -136,7 +135,14 @@ sealed unsafe class PenumbraFilter : IDisposable
         """)}}
 
         vec4 sInAt(int s, int i) { return {{toVec4}}; }
-        float sAlphaAt(int s, int i) { return {{sAlpha}}; }
+
+        // Rotate the strip's mask to put this pixel at bit 0, then fold both sides together. Bit k-1 means a possible blocker k pixels
+        // away. With R=16 the two ends of the 40-pixel strip share bits, so always check the actual spread of both taps at that distance.
+        uint blockerDistances(uint blockers, int center)
+        {
+            uint around = (blockers >> center) | (blockers << (32 - center));
+            return ((around >> 1) | bitfieldReverse(around)) & ((1u << R) - 1u);
+        }
 
         // The cells of 64 pixels this lamp's pass works on (LampShadowPass.CellSize): the mover-free rest of its area costs a test.
         bool cellOn(ivec2 q)
@@ -211,14 +217,16 @@ sealed unsafe class PenumbraFilter : IDisposable
         // Each pass propagates the spread along its own axis up to MaxRadius, so the two separable passes cover the full 2D penumbra support with no
         // hard search-radius cutoff or gaps on diagonal and thin shadows.
         float searchAxisSpread(ivec2 px, ivec2 axis, int s, int center, vec3 at, vec3 n, float axisFp, float own, vec4 hPxNoZ, vec4 hAxis,
-            out uint testedMask, out uint validMask)
+            uint distances, out uint testedMask, out uint validMask)
         {
             testedMask = 0u;
             validMask = 0u;
             float sum = own > 0.0 ? own : 0.0;
             float weight = own > 0.0 ? 1.0 : 0.0;
-            for (int k = 1; k <= R; k++)
+            while (distances != 0u)
             {
+                int k = findLSB(distances) + 1;
+                distances &= distances - 1u;
                 float tolerance = max(0.25, axisFp * (float(k) * 0.5 + 1.0));
                 float w = 1.0 / (1.0 + 0.5 * float(k));
                 for (int side = -1; side <= 1; side += 2)
@@ -268,30 +276,27 @@ sealed unsafe class PenumbraFilter : IDisposable
             int lane = rows ? int(gl_LocalInvocationID.x) : int(gl_LocalInvocationID.y);
             int center = lane + R;
 
-            if (lane == 0) sStripBlocker[strip] = 0u;
+            if (lane == 0) sBlockers[strip] = 0u;
             barrier();
 
+            uint blockers = 0u;
             for (int i = lane; i < STRIP; i += 8)
             {
                 ivec2 q = basePx + perp * strip + axis * (i - R);
                 {{inType}} v = inside(q) ? {{rawFetch}} : {{oobVal}};
                 sIn[strip][i] = v;
-                if ({{alphaExpr}} > 0.0) atomicOr(sStripBlocker[strip], 1u);
+                if ({{alphaExpr}} > 0.0) blockers |= 1u << (i & 31);
             }
+            if (blockers != 0u) atomicOr(sBlockers[strip], blockers);
             barrier();
 
             if (!live) return;
             vec4 c = sInAt(strip, center);
             ownName = c.b;
             if (c.a < 0.0) { outAt(px, c); return; }   // no receiver (left out of its neighbours) or Kept: as it is
-            if (sStripBlocker[strip] == 0u) { outAt(px, vec4(c.rgb, 0.0)); return; }
-            if (c.a <= 0.0)
-            {
-                bool blocker = false;
-                for (int k = 1; k <= R && !blocker; k++)
-                    blocker = sAlphaAt(strip, center - k) > 0.0 || sAlphaAt(strip, center + k) > 0.0;
-                if (!blocker) { outAt(px, vec4(c.rgb, 0.0)); return; }
-            }
+            uint distances = blockerDistances(sBlockers[strip], center);
+            if (c.a <= 0.0 && distances == 0u) { outAt(px, vec4(c.rgb, 0.0)); return; }
+
             ivec2 fpx = fullOf(px);
             vec4 colX = p.inverse[0] * (2.0 / p.size.x);
             vec4 colY = p.inverse[1] * (2.0 / p.size.y);
@@ -302,7 +307,7 @@ sealed unsafe class PenumbraFilter : IDisposable
             vec3 n = texelFetch(uPlanes, fpx, 0).xyz;
             float axisFp = axisFootprint(px, axis, at, footprint, hPxNoZ, hAxis);
             uint testedMask, validMask;
-            float worldSpread = searchAxisSpread(px, axis, strip, center, at, n, axisFp, c.a, hPxNoZ, hAxis, testedMask, validMask);
+            float worldSpread = searchAxisSpread(px, axis, strip, center, at, n, axisFp, c.a, hPxNoZ, hAxis, distances, testedMask, validMask);
             if (worldSpread <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
             float radius = radiusFor(worldSpread, axisFp);
             int reach = int(ceil(radius));

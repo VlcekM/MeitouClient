@@ -337,6 +337,11 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     readonly List<OrderEntry> _entries = [];
 
     /// <summary>
+    /// The character whose patrol column follows this queue while the character is in the table.
+    /// </summary>
+    internal CharacterCold? Bound { get; set; }
+
+    /// <summary>
     /// How many orders are queued, the one in hand included.
     /// </summary>
     public int Count => _entries.Count;
@@ -348,10 +353,29 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// The order in hand; null when the queue is empty.
     /// </summary>
     public OrderEntry? Front => _entries.Count > 0 ? _entries[0] : null;
+
+    /// <summary>
+    /// Whether this queue puts its character on patrol.
+    /// </summary>
+    internal bool PatrolFront => Front?.Row == TaskType.Patrol;
+
+    /// <summary>
+    /// Refresh the patrol column only when a patrol order reaches or leaves the front.
+    /// </summary>
+    void FrontChanged(bool wasPatrol)
+    {
+        if (wasPatrol != PatrolFront) Bound?.PatrolOrderChanged();
+    }
+
     /// <summary>
     /// Empties the queue.
     /// </summary>
-    public void Clear() => _entries.Clear();
+    public void Clear()
+    {
+        bool patrol = PatrolFront;
+        _entries.Clear();
+        FrontChanged(patrol);
+    }
 
     /// <summary>
     /// Shifts every nonzero <see cref="OrderEntry.Point"/> and <see cref="OrderEntry.TaskPoint"/> by <paramref name="delta"/> so active and queued
@@ -402,15 +426,32 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// <summary>
     /// Adds an order at the back.
     /// </summary>
-    internal void Add(OrderEntry entry) => _entries.Add(entry);
+    internal void Add(OrderEntry entry)
+    {
+        _entries.Add(entry);
+        if (_entries.Count == 1) FrontChanged(false);
+    }
+
     /// <summary>
     /// Adds an order at the front.
     /// </summary>
-    internal void AddFront(OrderEntry entry) => _entries.Insert(0, entry);
+    internal void AddFront(OrderEntry entry)
+    {
+        bool patrol = PatrolFront;
+        _entries.Insert(0, entry);
+        FrontChanged(patrol);
+    }
+
     /// <summary>
     /// Removes the front order.
     /// </summary>
-    internal void PopFront() => _entries.RemoveAt(0);
+    internal void PopFront()
+    {
+        bool patrol = PatrolFront;
+        _entries.RemoveAt(0);
+        FrontChanged(patrol);
+    }
+
     /// <summary>
     /// Removes every queued order after the front one, keeping the running front order intact.
     /// </summary>
@@ -480,9 +521,7 @@ public static class PlayerOrders
         float bestDistance = float.MaxValue;
         foreach (var id in world.Ordered(order, who))
         {
-            if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c
-                || !c.CarriedBy.IsNone || !TaskStart.Eligible(world, c, row) || refuse?.Invoke(c) == true)
-                continue;
+            if (!table.TryResolveNext(id, out int s) || !Takes(world, table.Cold(s), row, refuse)) continue;
 
             var there = table.Next[s].Position;
             float d = Vector2.Distance(new Vector2(there.X, there.Z), new Vector2(at.X, at.Z));
@@ -491,6 +530,28 @@ public static class PlayerOrders
 
         return best;
     }
+
+    /// <summary>
+    /// The slots of every character <see cref="NearestTaker"/> chooses among, in the order they are named: for an order the original gives to the whole
+    /// selection (<c>FUN_1407f9e20</c>).
+    /// </summary>
+    internal static List<int> Takers(World world, SimCommand order, IReadOnlyList<CharacterId> who, TaskType row,
+        Func<CharacterCold, bool>? refuse = null)
+    {
+        var table = world.Characters;
+        var takers = new List<int>();
+        foreach (var id in world.Ordered(order, who))
+            if (table.TryResolveNext(id, out int s) && Takes(world, table.Cold(s), row, refuse)) takers.Add(s);
+
+        return takers;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> may be given an order of <paramref name="row"/> at a place (<see cref="NearestTaker"/>).
+    /// </summary>
+    static bool Takes(World world, CharacterCold? c, TaskType row, Func<CharacterCold, bool>? refuse) =>
+        c is { Medical.Incapacitated: false, IsImprisoned: false } && c.CarriedBy.IsNone && TaskStart.Eligible(world, c, row)
+        && refuse?.Invoke(c) != true;
 
     /// <summary>
     /// Gives a character an order (serial phases only). One it lacks the arm or the kit for is refused with its line and changes nothing

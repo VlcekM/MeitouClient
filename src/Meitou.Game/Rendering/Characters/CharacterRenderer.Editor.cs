@@ -52,18 +52,22 @@ internal sealed unsafe partial class CharacterRenderer
     public (long Key, int Color1, int Color2)? StageDyeOverride { get; set; }
 
     /// <summary>
-    /// Applies <see cref="StageDyeOverride"/> to the matching live character's dyed parts and coloured vest layer before material upload.
+    /// Applies <see cref="StageDyeOverride"/> to the matching live character's dyed parts and coloured vest layer and reports any material changes.
     /// </summary>
-    void ApplyStageDye()
+    bool ApplyStageDye()
     {
-        if (StageDyeOverride is not { } dye) return;
+        if (StageDyeOverride is not { } dye) return false;
 
         int index = LiveIndex(dye.Key);
-        if (index < 0) return;
+        if (index < 0) return false;
 
+        var asset = _live[index].Asset;
+        int previous = asset.MaterialVersion;
         var c1 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color1);
         var c2 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color2);
-        foreach (var part in _live[index].Asset.Parts) DyeStagePart(part, c1, c2);
+        foreach (var part in asset.Parts) DyeStagePart(asset, part, c1, c2);
+
+        return asset.MaterialVersion != previous;
     }
 
     /// <summary>
@@ -71,7 +75,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// material record for a rewrite when they changed: <see cref="WriteMaterials"/> rewrites only a stale record, so without the mark the
     /// GPU kept the old colour until something else bumped the material epoch.
     /// </summary>
-    static void DyeStagePart(AssetPart part, Vector3 c1, Vector3 c2)
+    static void DyeStagePart(CharacterAsset asset, AssetPart part, Vector3 c1, Vector3 c2)
     {
         var m = part.Material;
         var colour1 = new Vector4(c1, m.Colour1.W);
@@ -80,14 +84,14 @@ internal sealed unsafe partial class CharacterRenderer
         {
             m.Colour1 = colour1;
             m.Colour2 = colour2;
-            m.MarkStale();
+            asset.MarkStale(m);
         }
 
         bool vest = part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]);
         if (vest && (m.ShirtColour != c1 || m.AllShirtColour != c1))
         {
             m.ShirtColour = m.AllShirtColour = c1;
-            m.MarkStale();
+            asset.MarkStale(m);
         }
     }
 

@@ -324,23 +324,19 @@ public static partial class SaveCapture
     {
         var game = builder.Game;
 
-        // The zone files of the zones visited since (before the locks, the player's buildings and the home handles, which write into them).
-        ZoneSave.WriteVisited(game, world, data, options.Levels);
-        var buildings = HeldSave.BuildingStates(game);
-        WriteLocks(game, world, buildings, options.Levels);
-        world.Fixtures.WriteLeftCages(buildings);
-        world.Fixtures.WriteResets(buildings);
-        world.Fixtures.WriteEndedRebuilds(data, buildings);
-        world.Fixtures.WriteResidents(data, buildings);
-        world.Fixtures.WriteOwners(data, buildings);
-        world.Fixtures.WriteCustomNames(buildings);
+        var buildings = WriteFixtures(game, world, data, options.Levels);
         ResearchSave.Write(game.Research, world.Research, data.Db);
-        var outposts = data.PlayerFaction >= 0
-            ? BuildingSave.Write(game, world, data.FactionRecord(data.PlayerFaction).Id, options.Seed, data.Db)
-            : new Dictionary<int, Hand>();
 
-        // Again, with the states of the buildings first written now (job targets name them by handle).
-        buildings = HeldSave.BuildingStates(game);
+        // Refresh the index with the states of the buildings first written now (job targets name them by handle).
+        IReadOnlyDictionary<int, Hand> outposts;
+        if (data.PlayerFaction >= 0)
+            outposts = BuildingSave.Write(game, world, data.FactionRecord(data.PlayerFaction).Id, options.Seed, data.Db, buildings);
+        else
+        {
+            HeldSave.BuildingStates(game, buildings);
+            outposts = new Dictionary<int, Hand>();
+        }
+
         MachineSave.Write(game, world);
 
         // Before the machines and furniture inventories, which write into the entries it makes.
@@ -350,10 +346,30 @@ public static partial class SaveCapture
         FurnitureInventorySave.Write(game, world, data.Db, buildings);
         RuinSave.Write(game, world, data, buildings);
         if (world.Systems.OfType<Production.ProductionSystem>().FirstOrDefault() is { } production)
-            RockMachineSave.Write(game.Camera.Record, world, production);
+            RockMachineSave.Write(game.Camera.Record, world, production, outposts);
         world.Systems.OfType<Combat.CombatSystem>().FirstOrDefault()?.WriteTurretShots(world, buildings);
         var campItems = GroundItemSave.Write(game, world, data.Items, options.GroundPoses);
+
         return (outposts, buildings, campItems, nestCages);
+    }
+
+    /// <summary>
+    /// Creates the zone files of the zones visited since load before the locks, the player's buildings and the home handles write into them.
+    /// </summary>
+    static Dictionary<string, FcsRecord> WriteFixtures(SaveGame game, World world, PopulationData data, WorldLevelData? levels)
+    {
+        ZoneSave.WriteVisited(game, world, data, levels);
+        var buildings = HeldSave.BuildingStates(game);
+
+        WriteLocks(game, world, buildings, levels);
+        world.Fixtures.WriteLeftCages(buildings);
+        world.Fixtures.WriteResets(buildings);
+        world.Fixtures.WriteEndedRebuilds(data, buildings);
+        world.Fixtures.WriteResidents(data, buildings);
+        world.Fixtures.WriteOwners(data, buildings);
+        world.Fixtures.WriteCustomNames(buildings);
+
+        return buildings;
     }
 
     /// <summary>

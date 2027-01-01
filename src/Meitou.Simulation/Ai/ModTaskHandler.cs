@@ -23,7 +23,7 @@ internal sealed class ModTaskHandler(ITaskHandler handler, ModSystemFaults fault
 
         try
         {
-            using var setup = world.BeginCharacterSetup();
+            using var setup = world.Decisions.BeginModAction(world);
             handler.Start(world, slot, request);
             setup.Complete();
         }
@@ -42,7 +42,7 @@ internal sealed class ModTaskHandler(ITaskHandler handler, ModSystemFaults fault
 
         try
         {
-            using var setup = world.BeginCharacterSetup();
+            using var setup = world.Decisions.BeginModAction(world);
             handler.End(world, slot, task, reason);
             setup.Complete();
         }
@@ -61,7 +61,7 @@ internal sealed class ModTaskHandler(ITaskHandler handler, ModSystemFaults fault
 
         try
         {
-            using var setup = world.BeginCharacterSetup();
+            using var setup = world.Decisions.BeginModAction(world);
             bool done = handler.Done(world, slot, task);
             setup.Complete();
             return done;

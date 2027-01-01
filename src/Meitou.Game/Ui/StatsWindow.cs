@@ -472,12 +472,12 @@ sealed class StatsWindow(PlayerInterface player)
         // The left panel's lines stand at its DatapanelGUI's pitch: the constructor's 55 lines a screen (FUN_1408ba700 gives the right one 80).
         float row = DatapanelRows.For(left.Bounds.Height, DatapanelRows.DefaultPerScreen, 1080 * scale).Pitch;
         int lines = 3 + help.Affected.Count + help.Training.Count;
-        var leftCanvas = DescriptionCanvas(controls, AffectsView, left, 4 * scale + lines * row);
+        var leftCanvas = player.ScrollBars.DatapanelCanvas(controls, AffectsView, left, 4 * scale + lines * row);
         AddStatHelpRows(controls, leftCanvas, CanvasClip(left), title, readouts, help, statInk, scale, row);
 
         string description = FormatDescriptionBody(help, multiplier);
         float bodyHeight = BodyHeight(description, BarWidth(CanvasWidth(right), scale) - 20 * scale, scale);
-        var rightCanvas = DescriptionCanvas(controls, BodyView, right, 36 * scale + bodyHeight);
+        var rightCanvas = player.ScrollBars.DatapanelCanvas(controls, BodyView, right, 36 * scale + bodyHeight);
         var bar = AddNextLevelBar(controls, rightCanvas, value, scale, row, CanvasClip(right));
         AddStatDescriptionBody(controls, bar, description, Math.Max(bodyHeight, right.Bounds.Height - 36 * scale), statInk, scale, row,
             CanvasClip(right));
@@ -490,18 +490,6 @@ sealed class StatsWindow(PlayerInterface player)
     {
         player.ScrollBars.ForgetView(AffectsView);
         player.ScrollBars.ForgetView(BodyView);
-    }
-
-    /// <summary>
-    /// Where a description panel's lines, <paramref name="content"/> pixels high together, are laid out: the panel less its bar's width whether
-    /// the bar shows or not (the scroll flag's canvas, <c>FUN_1406fb740</c>), moved up by the panel's scroll; adds the bar once the lines pass the
-    /// panel's bottom (<see cref="ScrollBars.DatapanelView"/>, the arrows 16 pixels a step).
-    /// </summary>
-    UiRect DescriptionCanvas(List<UiControl> controls, string view, UiControl panel, float content)
-    {
-        var area = panel.Bounds;
-        float scroll = player.ScrollBars.DatapanelView(view, view, controls, ref area, content, 16 * player.UiScale, PanelClip(panel));
-        return panel.Bounds with { Y = panel.Bounds.Y - scroll, Width = CanvasWidth(panel) };
     }
 
     /// <summary>

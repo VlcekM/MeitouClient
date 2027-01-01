@@ -91,8 +91,9 @@ collected in faction order. Below `World.ParallelFromJobs` the tick thread does 
 **Observed** in `ProductionSystem.GroupBenches` and `CraftStationViews`. Research benches stay grouped by owner across sends while
 machines, building layout and roster match. Focus zones and stock are checked separately. Crafting groups also track names, use tiers,
 towns and tenants. Both recheck sites outside the registry, including unresolved sites. Crafting also rechecks town ruins and modded names.
-`MachineOwnershipCache` keeps the same groups across revisions
-when the owner and use tier at each published position still match. It rechecks unresolved sites even without a revision change.
+`MachineOwnershipCache` keeps groups while owners and use tiers match. With stable machine order and registry, it reads changed building ids
+from the journal and rechecks sites outside it. Missing history requires a full comparison. Unresolved sites are checked even without edits.
+`ShopCounterSites` shares distinct counter sites in building order between shop listings and signs until either registry changes.
 A faction reuses its choices until the groups or its relevant standings, treaties or coalitions change. Consecutive `MachinePicks`
 with the same positions tell the encoder which views changed. A skipped list falls back to comparing the whole selection.
 `MarketListingCache` refreshes settlements every 30 server ticks or on a shop or tracked funds change. A repeated tick also refreshes.
@@ -109,6 +110,8 @@ out, on one worker, as the publish's own fills of one character are). A characte
 (selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own
 (`FillOwn`: selection flags, the inventory window's grid, the knock-out, kidnap and talk facts). `World.ForViewers` builds the common part once per faction and view.
 Consecutive matching viewers also share the finished character when their lead, knock-out attacker and talk facts match and no inventory grid is shown.
+**Observed** in `World.NearbyView`. A talk target without a pointer, selection, inspection or window can share a finished copy across factions
+in the same publish when faction values, talk facts, lead status and the presence of a distinct knock-out attacker match.
 `FullFor` still fills each seat from scratch
 (`ForViewer`), so the shared fill is checked against it. **Observed** (a local probe on the fixture save with 20 seats, 300 ticks, comparing against
 `ReferenceCharactersFor` and the per-faction functions): the one-pass census, the singled-out faction characters and every singled-out seat character equal
@@ -156,7 +159,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `PathExact` | Seat | cold path, as `Path` | neutral `int.MaxValue` |
 | `Body` | Public | `BodyOf`: medical state and race (null without either) |  |
 | `Build` | Public | stats-driven body build; its bone shape is kept once per character (`ShapedBuild`) | the shape is rebuilt only for the player's faction: the first player's in a single player's world, any human faction's on a server, so no viewer's value differs |
-| `Bounties` | Seat | `CrimeSystem.Lines` of a selected or inspected character | neutral empty |
+| `Bounties` | Seat | `BountyBook.Lines` of a selected or inspected character. Protocol 167 adds `BountyLine.Claim` for NPCs per booking faction (unclaimed, paid to this or another player faction, or paid to an unknown recipient). No recipient ID travels. | neutral empty |
 | `Slave` | Public | cold slave state, owner faction name, looks, hours left |  |
 | `Disguise` | Seat | selected or inspected character of the viewer's faction with a disguise or wanted time | neutral null; the faction compare makes it the seat's |
 | `Status` | Seat | `StatusOf` of a selected or inspected character | neutral null |
@@ -504,11 +507,12 @@ A seat that moves is put on a faction the hub's `Refresh` notices (the client's 
 **Gear visibility** (protocol 71). With [viewer-dependent visibility](launch-options.md), the public look shows all gear.
 The faction overlay supplies the cosmetic look when allowed, evaluated each publish against the wearer's position and hostility to the viewer.
 
-**Sparring** (protocol 70, seat command 275). In Clans, a challenge identifies both fighters. Replies must also match its expiry.
-Both HUDs use the pick-up banner with a sparring flag. Acceptance starts two focused melee attacks and keeps a persistent banner (`Expires = 0`)
-on both HUDs showing who is sparring with a Cancel button (`Accept = false, Expires = 0`). Right-clicking to move or stop does not cancel the match;
-idle fighters re-engage their sparring opponent until knockout, invalid state, or either side cancels from the banner.
-Normal wounds apply; combat XP is scaled by `--sparring-xp` (default 0.5). The pair bypasses mutual war without changing treaties or alerting allies.
+**Sparring** (Clans, seat command 275, protocol 171). Offer to spar sends a challenge immediately. Acceptance must match the fighters and expiry.
+Both HUDs show the fighters’ melee levels and physical attributes at challenge time. Hover the banner to outline the pair or Stats to compare levels.
+Either side can cancel an active match (expiry 0). Moving or stopping only interrupts the focused melee attacks. Idle fighters re-engage until
+knockout, invalidation or cancellation. The pair bypasses mutual war without changing treaties or alerting allies.
+A sparring hit that would destroy a part or kill by immediate blood loss becomes capped stun. Ordinary wounds can still bleed and deteriorate.
+Combat XP uses `--sparring-xp` (default 0.5).
 
 **Property commands** (`PropertyOfferCommand` 124, `PropertyAcceptCommand` 125, `PropertyDeclineCommand` 126, `PropertyCancelCommand` 127, `PropertyClaimCommand` 214 (protocol 26), all `Seat`; applied by `PropertyTransfers`
 in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"). The guard refuses a building key over 256 characters.
@@ -1622,8 +1626,12 @@ their own login's history, newest first. An admin sees open requests oldest firs
 can browse and filter them in-game. Navigation numbers are filtered with the page. The join, login and logout refresh that view.
 No ticket goes through chat, translation or world snapshots.
 
-`TicketStore` allows one open ticket per proven login and 300 characters each for request and reply. Only an admin can resolve it,
-once. Only the owner can mark an answer read. Writes commit before notification. See
+**Observed** in `TicketPage`, `HubTickets` and `TicketStore`. Protocol 172 adds submission context, server name, assignment,
+waiting state and a private thread. Each login can have one open request. Requests, messages and final answers allow 1,000
+characters each. The server keeps the latest 32 messages plus the request and resolution. Owners may reply and acknowledge.
+Admins may reply, request details, assign, resolve, reopen, group duplicates and link issues. Reopening retains the answer
+and requires no other open ticket for that owner. Merging closes a duplicate under an open incident, keeping messages
+separate. Only admins see diagnostics, assignment and incident links. Writes commit before notification. See
 [dedicated server](dedicated-server.md#admin-tickets-and-discord) for storage and optional Discord alerts.
 
 ## Moderation

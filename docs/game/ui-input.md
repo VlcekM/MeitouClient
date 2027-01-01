@@ -129,13 +129,16 @@ outside the build map (these, the time controls or any other) is the game's, not
 `--duel` keeps the whole numpad for the cinema. The orders hotkeys are not given from the free camera (engine choice). Code mods' key actions
 follow the game's rows ([modding](../modding.md), "Key actions").
 
-Mouse buttons (Meitou only, **Observed**; `InputBindings.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
-The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
-right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right, or to the
-other one's default when that one took its button. A key bound to Select or Command is that click at the pointer, held until the key is released
-(`GameHotkeys.ClickKey`, #4518); with only keys bound, the default button clicks too while nothing else has it.
+Mouse buttons: `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl). The bindings are the world's alone; the interface
+keeps the physical buttons: **Verified** (`FUN_14082a090`, the mouse-press listener) a press goes through the binding lookup and, unless a key capture took it, the
+physical left, right or middle button to MyGUI (`injectMousePress`; the option `swap mouse buttons` exchanges left and right before both). Meitou (`HostInput`): a
+press over the interface, or anywhere while a screen, dialog or drag has the pointer, arrives as the button it is (`InterfaceButton`; an extra button bound to
+Select or Command presses the interface as well, engine choice, nothing in the original). Over the world (`WorldButton`) a button bound to Select arrives as left, to
+Command as right, any other of left, right, middle (e.g. Orbit's) as middle; an unbound Select / Command falls back to left / right, or to the
+other one's default when that one took its button. A release is what its press was. A key bound to Select or Command is that click at the pointer, over the interface
+too, held until the key is released (`GameHotkeys.ClickKey`, #4518); with only keys bound, the default button clicks too while nothing else has it.
 The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button, except that `Orbit` and `Command` may share a mouse button (`InputBindings.CanShare`): pressing it in the world and dragging past `DragThreshold` orbits the camera and suppresses the command, releasing within the threshold runs the command, and holding still opens the target's context menu.
-Every button is a binding like a key in the original: **Verified** (`FUN_14082a090`, the mouse-press listener) each press, any OIS button, goes through
+Every button is a binding like a key in the original: **Verified** (`FUN_14082a090`) each press, any OIS button, goes through
 the binding lookup `FUN_140360b30` as code (button + 1) * 0x1000, so `Mouse4` / `Mouse5` raise any action. Meitou: a button other than
 Select's and Command's triggers what it is bound to as the key would: the tick's actions through the button state, the game view's hotkeys, chat and
 players keys through the interface (`PlayerInterface.MouseDown`), the debug menu, photo mode's and the interface keys through the host
@@ -601,7 +604,7 @@ that activation menu-only; once the ruin becomes an unfinished construction site
   (`FUN_1407fc6e0`): this runs only when the occupant's own quick click (`FUN_1407fb410`) set no pointer (the pointer kind that `FUN_1406e3d60`
   stores at `DAT_1421337b0` `+0x38`), and both orders go through `FUN_1407fa650` with 0 to every selected character, the queue cleared (207's registration sets no
   `+4`, so Shift does not make it a job). Meitou: a quick right click on a caged character of the player's with no quick order of its own sends
-  `CageClickOrder` (`PlayerInterface.CageClick`), which gives `PickLockOrder` (one picker, as the menu's Pick Lock) or `GetOutOrder` (every selected character) or posts the hint (`LockSystem.CageClickInput`).
+  `CageClickOrder` (`PlayerInterface.CageClick`), which gives `PickLockOrder` or `GetOutOrder` (every selected character, as the menu's) or posts the hint (`LockSystem.CageClickInput`).
 - Another faction's non-cage building with a locked lock: Alt gives 76; without Alt the pick-lock message and a move to it.
 - A bed's held menu: 99 "Put in Bed" when the last selected player character carries someone, else 258 "Sleep" (`FUN_1407a6bc0`, [locks](locks.md#beds)).
 - No order while every selected character is unconscious ("Your selected character is unconscious", `FUN_1407f6f50`).

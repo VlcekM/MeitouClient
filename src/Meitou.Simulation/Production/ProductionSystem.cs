@@ -385,8 +385,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
             if (fertility == 0 && !world.Players.IsPlayed(site.Owner)) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
-            SetCover(world, m, site);   // the power tick keeps it
-            m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, InBuilding(data, site));
+            SetCover(world, m, site);   // the power tick keeps it, and the crop match with it
+            m.CropMatch = CropMatch(m, farm, site);
             m.WaterRate = farm.ConsumptionRate / MachineData.DaySeconds * _resources.WaterUsage(p.X, p.Z);
             Replant(world, m);
         }
@@ -1291,6 +1291,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         m.Indoors = inside || shelter == Weather.Shelter.Enclosed;
         m.Roofed = inside || shelter != Weather.Shelter.None;
+    }
+
+    /// <summary>
+    /// The crop match of <paramref name="farm"/>, machine <paramref name="m"/>'s, at <paramref name="site"/>: full for interior furniture in or on a
+    /// building (<see cref="InBuilding"/>), and closed in by a code mod (<see cref="Machine.Indoors"/>, which <see cref="SetCover"/> set); else the
+    /// biome's. Any thread.
+    /// </summary>
+    float CropMatch(Machine m, FarmData farm, BuildSite? site)
+    {
+        bool inside = InBuilding(m.Data, site) || m.Data.InteriorFurniture && m.Indoors;
+        return _resources.CropMatch(farm, m.Position.X, m.Position.Z, inside);
     }
 
     /// <summary>

@@ -3078,8 +3078,8 @@ msgstr "Wähle eine Version, um ihre Hinweise zu lesen."
 msgid "Select all"
 msgstr "Alle auswählen"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Figuren auswählen und die Oberfläche bedienen (die linke Taste des Spiels). Eine andere Belegung verschiebt die anderen Tasten mit."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Figuren in der Welt auswählen. Die Oberfläche behält immer die linke Maustaste."
 
 msgid "Select none"
 msgstr "Keine auswählen"
@@ -18147,3 +18147,166 @@ msgstr "Dies entfernt das ganze Lager hier: Feuer, Sitze, Betten und Müll.\nMö
 
 msgid "Clear camp"
 msgstr "Lager räumen"
+
+msgid "Claimed"
+msgstr "Kassiert"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Ein anderer Spieler hat dieses Kopfgeld bereits kassiert."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Deine Fraktion hat dieses Kopfgeld bereits kassiert."
+
+msgid "This bounty has already been claimed."
+msgstr "Dieses Kopfgeld wurde bereits kassiert."
+
+msgid "Merged with a related incident."
+msgstr "Mit einem ähnlichen Vorfall zusammengeführt."
+
+msgid "Help & Reports"
+msgstr "Hilfe & Meldungen"
+
+msgid "Help & Reports ({1})"
+msgstr "Hilfe & Meldungen ({1})"
+
+msgid "Get server assistance"
+msgstr "Serverhilfe anfordern"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / Private Anfragen zu Wiederherstellung, Spielern und Lags"
+
+msgid "Report a game bug"
+msgstr "Spielfehler melden"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "Öffentlich auf GitHub / Abstürze, Grafik- und Spielfehler"
+
+msgid "Suggest an improvement"
+msgstr "Verbesserung vorschlagen"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / Funktionen und Balance"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "Fragen zur Installation, zu Mods oder zum Spiel?"
+
+msgid "Ask on Discord"
+msgstr "Auf Discord fragen"
+
+msgid "Show Help & Reports during play."
+msgstr "Hilfe und Meldungen im Spiel anzeigen."
+
+msgid "Once"
+msgstr "Einmal"
+
+msgid "Sometimes"
+msgstr "Manchmal"
+
+msgid "What were you doing?"
+msgstr "Was hast du gemacht?"
+
+msgid "What did you expect?"
+msgstr "Was hast du erwartet?"
+
+msgid "How often?"
+msgstr "Wie oft?"
+
+msgid "Steps to reproduce (optional)"
+msgstr "Schritte zum Nachstellen (optional)"
+
+msgid "Create public GitHub issue"
+msgstr "Öffentlich auf GitHub melden"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "Dein Bericht, Protokolle, Einstellungen und Anhänge werden veröffentlicht."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "Etwas verloren oder Ärger mit Spielern? Stelle eine private Anfrage."
+
+msgid "Game bug? Switch to a public report."
+msgstr "Spielfehler? Öffentlich melden."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "Welche Figur fehlt oder steckt fest? Wo und seit wann?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "Welche Gegenstände gingen wann verloren und wie viele?"
+
+msgid "Which building, where and who owns it?"
+msgstr "Welches Gebäude, wo und wem gehört es?"
+
+msgid "Which player? What happened and when?"
+msgstr "Welcher Spieler? Was ist wann passiert?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "Was wurde langsamer, wie lange und wer war noch betroffen?"
+
+msgid "Choose a category and describe what happened."
+msgstr "Wähle eine Kategorie und beschreibe den Vorfall."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "Text in einen öffentlichen Entwurf kopieren? Entferne private Angaben vor dem Senden."
+
+msgid "Send private ticket"
+msgstr "Private Anfrage senden"
+
+msgid "Reopen"
+msgstr "Wieder öffnen"
+
+msgid "Assign to me"
+msgstr "Übernehmen"
+
+msgid "Awaiting player"
+msgstr "Warte auf Spieler"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "Wieder öffnen"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "Zuweisen"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "Rückfrage stellen"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "In Bearbeitung"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "Warte auf Spieler"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "Duplikat zusammenführen"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "Nummer der offenen Anfrage"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "Öffentliche Meldung entwerfen"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "Öffentliche Kurzfassung ohne Spielerdaten"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "GitHub-Issue verknüpfen"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "GitHub-Issue-Nummer"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "Anfrage aktualisiert"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "Aktualisierung fehlgeschlagen. Bitte erneut versuchen."

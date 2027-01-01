@@ -143,6 +143,11 @@ sealed class FoliageGrassBuffer
     public bool Dropped;
 
     /// <summary>
+    /// A tracing backend has built a structure for this buffer. Only a false value rules out a resident entry, even after eviction.
+    /// </summary>
+    public bool EverTraced;
+
+    /// <summary>
     /// An increased density can only draw the old prefix until the replacement finishes uploading. The GPU cull clamps the same way.
     /// </summary>
     public int ShownAt(float density) => Count == 0 ? 0 : Math.Min(Count, FoliageGrassField.PrefixCount(Prefixes, density));

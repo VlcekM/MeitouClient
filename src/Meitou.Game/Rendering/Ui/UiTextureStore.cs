@@ -166,6 +166,16 @@ public sealed class UiTextureStore : IDisposable
     readonly Dictionary<string, (GpuTexture Texture, SampledTexture Sampled)> _textures = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Skin atlas borrowed from the native HUD. Its owner outlives this store and keeps it resident across Faithful texture releases.
+    /// </summary>
+    readonly (GpuTexture Texture, SampledTexture Sampled)? _hudAtlas;
+
+    /// <summary>
+    /// Faithful occlusion data built from the same pixels the HUD uploaded during loading.
+    /// </summary>
+    readonly OpacityMask? _hudMask;
+
+    /// <summary>
     /// External GPU textures registered by the host (e.g. live portraits); not owned.
     /// </summary>
     readonly Dictionary<string, (GpuTexture Texture, SampledTexture Sampled)> _external = new(StringComparer.Ordinal);
@@ -224,6 +234,18 @@ public sealed class UiTextureStore : IDisposable
         _overlay = overlay;
         _resources = resources;
         _resolve = resolve;
+    }
+
+    /// <summary>
+    /// Shares the native HUD upload so the first MyGUI sprite does not decode and upload the mod-resolved atlas a second time.
+    /// </summary>
+    internal UiTextureStore(DebugOverlay overlay, MyGuiResources resources, Func<string, string?> resolve, MeitouAtlas atlas, RgbaImage? image)
+        : this(overlay, resources, resolve)
+    {
+        if (atlas.Texture is not { } texture || image is null) return;
+
+        _hudAtlas = (texture, atlas.Atlas);
+        _hudMask = new OpacityMask(image);
     }
 
     #endregion
@@ -295,7 +317,7 @@ public sealed class UiTextureStore : IDisposable
     /// <summary>
     /// Whether <paramref name="name"/> is resident in the store.
     /// </summary>
-    public bool HasTexture(string name) => _textures.ContainsKey(name) || TryGetExternal(name, out _);
+    public bool HasTexture(string name) => TryGetSkinTexture(name, out _) || TryGetExternal(name, out _);
 
     /// <summary>
     /// Whether <paramref name="name"/> is currently resident as an owned texture (used by async icon loading).
@@ -303,15 +325,28 @@ public sealed class UiTextureStore : IDisposable
     internal bool HasOwnedTexture(string name) => _textures.ContainsKey(name);
 
     /// <summary>
-    /// Attempts to retrieve a resident owned texture without loading it from disk.
+    /// Retrieves a resident file or image texture, including the shared HUD atlas, without loading it from disk.
     /// </summary>
-    internal bool TryGetOwnedTexture(string name, out (GpuTexture Texture, SampledTexture Sampled) texture) =>
-        _textures.TryGetValue(name, out texture);
+    internal bool TryGetSkinTexture(string name, out (GpuTexture Texture, SampledTexture Sampled) texture)
+    {
+        if (_textures.TryGetValue(name, out texture)) return true;
+        if (name != MeitouAtlas.FileName || _hudAtlas is not { } atlas) return false;
+
+        texture = atlas;
+        return true;
+    }
 
     /// <summary>
     /// Attempts to retrieve the opacity mask for <paramref name="name"/>.
     /// </summary>
-    internal bool TryGetMask(string name, out OpacityMask mask) => _masks.TryGetValue(name, out mask!);
+    internal bool TryGetMask(string name, out OpacityMask mask)
+    {
+        if (_masks.TryGetValue(name, out mask!)) return true;
+        if (name != MeitouAtlas.FileName || _hudMask is null) return false;
+
+        mask = _hudMask;
+        return true;
+    }
 
     /// <summary>
     /// Frees texture <paramref name="name"/> if owned.
@@ -350,7 +385,7 @@ public sealed class UiTextureStore : IDisposable
     /// </summary>
     internal (GpuTexture Texture, SampledTexture Sampled) LoadTexture(string name)
     {
-        if (TryGetExternal(name, out var given) || _textures.TryGetValue(name, out given)) return given;
+        if (TryGetExternal(name, out var given) || TryGetSkinTexture(name, out given)) return given;
 
         bool icon = name.StartsWith(UiPainter.RenderedIconPrefix, StringComparison.Ordinal)
             || name.StartsWith(UiPainter.RenderedBuildingIconPrefix, StringComparison.Ordinal);
@@ -370,7 +405,7 @@ public sealed class UiTextureStore : IDisposable
         foreach (string name in names.Distinct(StringComparer.Ordinal))
         {
             if (!name.EndsWith("GUI_Map.dds", StringComparison.OrdinalIgnoreCase)
-                && !_textures.ContainsKey(name) && !TryGetExternal(name, out _) && !_stored.ContainsKey(name)
+                && !HasTexture(name) && !_stored.ContainsKey(name)
                 && _resolve(name) is { } path
                 && path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
             {
