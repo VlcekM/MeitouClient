@@ -37,6 +37,17 @@ static class ClanShield
     internal static bool Shields(World world, PlayerFaction? a, PlayerFaction? b) => world.Players.MutualWar && NonWarClans(world, a, b);
 
     /// <summary>
+    /// Both war modes let bolts pass through other clans at peace unless both characters stand in the PvP zone. Use the firing clan even if
+    /// the shooter has since left, and never take a replacement in its slot for the shooter.
+    /// </summary>
+    internal static bool ShieldsFromBolt(World world, CharacterId shooter, PlayerFaction? clan, int other)
+    {
+        if (clan is null || !NonWarClans(world, clan, world.Players.OfCharacter(world.Characters.Cold(other)))) return false;
+
+        return !world.Characters.IsAlive(shooter) || !PvpZone.HoldsBoth(world, shooter.Slot, other);
+    }
+
+    /// <summary>
     /// Whether mutual war keeps the character <paramref name="actor"/>, standing at <paramref name="at"/>, from the site or carried body of the faction
     /// at <paramref name="owner"/>: not inside the PvP zone.
     /// </summary>
