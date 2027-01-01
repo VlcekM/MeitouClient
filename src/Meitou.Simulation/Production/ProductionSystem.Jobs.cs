@@ -1130,8 +1130,17 @@ public sealed partial class ProductionSystem
     /// </summary>
     string? DitchStore(World world, int slot, CharacterCold cold, Vector3 at, float range = float.MaxValue)
     {
-        if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
+        if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried) return null;
+        if (!HasDitchable(world, cold, carried)) return null;
 
+        return FindDitchTarget(world, cold, carried, at, range);
+    }
+
+    /// <summary>
+    /// Creates the storage ranking callback only after the character found something to ditch.
+    /// </summary>
+    string? FindDitchTarget(World world, CharacterCold cold, Inventory carried, Vector3 at, float range)
+    {
         var reach = world.Players.StoreReachOf(world, cold);
         int owner = world.Players.OfCharacter(cold)?.Index ?? -1;
         var targets = _putTargetsInReach.WithinFor(world, SiteStamp(world), world.Machines.PutTargets, at, owner,
@@ -1874,7 +1883,32 @@ public sealed partial class ProductionSystem
     /// A storage or machine that takes something 242 Ditch all resources carries off from <paramref name="inv"/> (<see cref="DitchesInto"/>).
     /// </summary>
     static bool TakesDitched(World world, CharacterCold cold, Inventory inv, Machine m) =>
-        m.IsPutTarget && Ditchable(world, cold, inv).Any(item => DitchesInto(m, item));
+        m.IsPutTarget && HasDitchable(world, cold, inv, m);
+
+    /// <summary>
+    /// Whether there is a ditchable item, optionally one this target accepts. Without a worn bag or a filter the search visits only the
+    /// inventory's own list, so an idle character needs no iterators for the implicit job check.
+    /// </summary>
+    static bool HasDitchable(World world, CharacterCold cold, Inventory inv, Machine? target = null)
+    {
+        if (world.DitchItemFilters.Active || inv.Backpack?.Contents is not null)
+        {
+            foreach (var item in Ditchable(world, cold, inv))
+            {
+                if (target is null || DitchesInto(target, item)) return true;
+            }
+
+            return false;
+        }
+
+        bool fed = false;
+        foreach (var item in inv.Items)
+        {
+            if (IsDitchable(item, ref fed) && (target is null || DitchesInto(target, item))) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// What 242 Ditch all resources carries off (finder <c>FUN_1405a59a0</c>, its item collection <c>FUN_140749490</c>, <b>Verified</b>): ITEMs with

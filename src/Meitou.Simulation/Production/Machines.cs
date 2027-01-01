@@ -961,14 +961,9 @@ public sealed class MachineRegistry
     readonly Dictionary<int, long> _zoneRevisions = [];
 
     /// <summary>
-    /// Frozen snapshot of <see cref="_zoneRevisions"/> as of <see cref="_publishedZonesAt"/>.
+    /// Frozen snapshot of <see cref="_zoneRevisions"/> until the next <see cref="TouchZone"/>.
     /// </summary>
     Dictionary<int, long>? _publishedZoneRevisions;
-
-    /// <summary>
-    /// The <see cref="Version"/> at which <see cref="_publishedZoneRevisions"/> was copied (-1: never).
-    /// </summary>
-    long _publishedZonesAt = -1;
 
     /// <summary>
     /// Cached set of item records made or crafted by non-town-work suppliers, keyed by <see cref="SuppliersRevision"/>.
@@ -1380,23 +1375,18 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
-    /// Frozen per-zone machine revisions for incremental spatial replication; rebuilt only when <see cref="Version"/> moved.
+    /// Frozen per-zone machine revisions for incremental spatial replication. Machine edits need no copy until they change a published zone.
     /// </summary>
-    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions()
-    {
-        if (_publishedZonesAt != Version || _publishedZoneRevisions is null)
-        {
-            _publishedZoneRevisions = new Dictionary<int, long>(_zoneRevisions);
-            _publishedZonesAt = Version;
-        }
-
-        return _publishedZoneRevisions;
-    }
+    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions() => _publishedZoneRevisions ??= new Dictionary<int, long>(_zoneRevisions);
 
     /// <summary>
     /// Marks <paramref name="zone"/> dirty in <see cref="_zoneRevisions"/>.
     /// </summary>
-    void TouchZone(int zone) => _zoneRevisions[zone] = _zoneRevisions.GetValueOrDefault(zone) + 1;
+    void TouchZone(int zone)
+    {
+        _zoneRevisions[zone] = _zoneRevisions.GetValueOrDefault(zone) + 1;
+        _publishedZoneRevisions = null;
+    }
 
     /// <summary>
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed

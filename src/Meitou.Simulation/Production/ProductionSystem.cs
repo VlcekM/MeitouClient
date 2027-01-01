@@ -3021,7 +3021,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     long _researchBatch;
 
     /// <summary>
-    /// Per-faction seat focus zones built once per <see cref="World.ViewBatch"/> on servers.
+    /// Per-faction seat focus zones built once per <see cref="World.ViewBatch"/> on servers. Reuse each ordinal's list across captures.
     /// </summary>
     readonly Dictionary<int, List<Meitou.Data.World.ZoneCoordinate>> _batchFocusZones = [];
 
@@ -3421,7 +3421,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         _researchBatch = world.ViewBatch.Current;
         GroupBenches(world);
-        _batchFocusZones.Clear();
+        foreach (var zones in _batchFocusZones.Values) zones.Clear();
 
         if (world.Settings.Server is null) return;
 
@@ -3539,7 +3539,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (world.ViewBatch.Current != 0)
         {
             EnsureResearchBatch(world);
-            return _batchFocusZones.TryGetValue(faction.Ordinal, out var cached) ? cached : null;
+            return _batchFocusZones.TryGetValue(faction.Ordinal, out var cached) && cached.Count > 0 ? cached : null;
         }
 
         List<Meitou.Data.World.ZoneCoordinate>? zones = null;

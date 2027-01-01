@@ -60,10 +60,15 @@ sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList
             return _published;
         }
 
-        _benches = [.. stations.Select(s => world.Machines.Find(s.Site))];
-        var map = new Dictionary<string, IReadOnlyList<CraftOptionView>>(_benches.Length, StringComparer.Ordinal);
-        foreach (var m in _benches)
-            if (m is not null) map[m.Site] = ListOf(world, research, m);
+        if (_benches.Length != stations.Count) _benches = new Machine?[stations.Count];
+
+        var map = new Dictionary<string, IReadOnlyList<CraftOptionView>>(stations.Count, StringComparer.Ordinal);
+        for (int i = 0; i < stations.Count; i++)
+        {
+            var machine = world.Machines.Find(stations[i].Site);
+            _benches[i] = machine;
+            if (machine is not null) map[machine.Site] = ListOf(world, research, machine);
+        }
 
         _checked = current;
         return _published = map;

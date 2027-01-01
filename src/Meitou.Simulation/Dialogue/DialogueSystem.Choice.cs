@@ -19,6 +19,12 @@ public sealed partial class DialogueSystem
     readonly record struct Picked(DialogueNode Line, DialogueNode? Root, CharacterId Speaker, IReadOnlyList<DialogueNode> Through);
 
     /// <summary>
+    /// Parallel Talk previews use separate stacks. Every recursive walk or reentrant check owns only the tail it appended.
+    /// </summary>
+    [ThreadStatic]
+    static List<Picked>? s_candidates;
+
+    /// <summary>
     /// Chooses a line from <paramref name="list"/> (<c>FUN_14067a0c0</c>, docs/game/dialogue.md "Choosing a line"): the list is sorted by score; the
     /// walk stops at the first line whose score (with the race bonus) is below the best so far; each node's speaker is resolved and the line check
     /// run with that speaker as "me" (the NPC for a player-side line); a passing root descends into its children; every passing line scoring at least
@@ -33,28 +39,41 @@ public sealed partial class DialogueSystem
         if (depth > 8) return null;
 
         var whom = target ?? c.Player;
-        List<Picked>? candidates = null;
+        var candidates = s_candidates ??= [];
+        int start = candidates.Count;
         int best = int.MinValue;
-        for (int i = 0; i < list.Count; i++)
+
+        try
         {
-            var node = list[i];
-            int score = firstOnly ? 0 : node.Score + RaceBonus(world, node, whom);
-            if (!node.IsRoot && score < best) break;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var node = list[i];
+                int score = firstOnly ? 0 : node.Score + RaceBonus(world, node, whom);
+                if (!node.IsRoot && score < best) break;
 
-            if (PickNode(world, c, node, depth, whom, retarget, firstOnly) is not { } pick) continue;
-            if (firstOnly) return pick;
+                if (PickNode(world, c, node, depth, whom, retarget, firstOnly) is not { } pick) continue;
+                if (firstOnly) return pick;
 
-            if (node.Interjection || node.IsRoot) score += pick.Line.Score + RaceBonus(world, pick.Line, whom);
-            if (score < best) continue;
+                if (node.Interjection || node.IsRoot) score += pick.Line.Score + RaceBonus(world, pick.Line, whom);
+                if (score < best) continue;
 
-            // Every candidate scoring at least the best so far joins the list and sets the best. Earlier lower ones stay in the draw.
-            best = score;
-            (candidates ??= []).Add(pick);
+                // Every candidate scoring at least the best so far joins the list and sets the best. Earlier lower ones stay in the draw.
+                best = score;
+                candidates.Add(pick);
+            }
+
+            int count = candidates.Count - start;
+            if (count == 0) return null;
+
+            return count == 1 ? candidates[start] : candidates[start + Rng.Int(NextRoll(world, c.Npc), count)];
         }
+        finally
+        {
+            if (candidates.Count > start) candidates.RemoveRange(start, candidates.Count - start);
 
-        if (candidates is null) return null;
-
-        return candidates.Count == 1 ? candidates[0] : candidates[Rng.Int(NextRoll(world, c.Npc), candidates.Count)];
+            // Leave room for unusually wide modded trees without keeping their peak scratch on every worker.
+            if (start == 0 && candidates.Capacity > 1024) s_candidates = null;
+        }
     }
 
     /// <summary>
@@ -206,10 +225,14 @@ public sealed partial class DialogueSystem
     bool WorldStatesHold(DialogueNode node, int playerFaction)
     {
         var states = _population?.States ?? _data.States;
-        foreach (var (state, value) in node.WorldStates)
+        var tests = node.WorldStates;
+
+        for (int i = 0; i < tests.Count; i++)
         {
+            var (state, value) = tests[i];
             if (!IWorldStates.Passes(states, _data.Db, state, value ? 1 : 0, playerFaction)) return false;
         }
+
         return true;
     }
 
@@ -427,10 +450,51 @@ public sealed partial class DialogueSystem
     /// search of the line check calls it): the target itself, <paramref name="me"/>, and the members its senses hold an entry of
     /// (<see cref="CharacterFacts.Knows"/>).
     /// </summary>
-    static IEnumerable<CharacterId> Known(World world, CharacterId me, CharacterId target)
+    static KnownMembers Known(World world, CharacterId me, CharacterId target)
     {
-        if (!world.Characters.TryResolveNext(me, out int ms)) return [];
-        return SquadOf(world, target).Where(m => m == target || m == me || CharacterFacts.Knows(world, ms, m));
+        if (!world.Characters.TryResolveNext(me, out int ms)) return default;
+
+        return new KnownMembers(world, ms, me, target, SquadOf(world, target));
+    }
+
+    /// <summary>
+    /// Walks the perceived squad in member order without allocating a predicate and iterator for each check.
+    /// </summary>
+    struct KnownMembers(World world, int slot, CharacterId me, CharacterId target, IReadOnlyList<CharacterId>? members)
+    {
+        /// <summary>
+        /// Next squad member to consider.
+        /// </summary>
+        int _next;
+
+        /// <summary>
+        /// The last perceived member.
+        /// </summary>
+        public CharacterId Current { get; private set; }
+
+        /// <summary>
+        /// Each search advances its own copy.
+        /// </summary>
+        public readonly KnownMembers GetEnumerator() => this;
+
+        /// <summary>
+        /// Finds the next member. An unresolved speaker leaves the squad empty.
+        /// </summary>
+        public bool MoveNext()
+        {
+            if (members is null) return false;
+
+            while (_next < members.Count)
+            {
+                var member = members[_next++];
+                if (member != target && member != me && !CharacterFacts.Knows(world, slot, member)) continue;
+
+                Current = member;
+                return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>

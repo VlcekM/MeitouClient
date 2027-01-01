@@ -1003,22 +1003,28 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// </summary>
     internal PathResult Exact(NavQuery query, Vector3 from, Vector3 to, NavAgent agent, bool skipClosedDoorStart = false)
     {
-        var w = query.World;
-        Func<NavRef, bool>? skip = skipClosedDoorStart ? r => query.IsDoorClosed(w.Mesh(r.Zone), r.Polygon) : null;
-        var path = OnGround(query.FindPath(from, to, agent, skip, out var start));
+        Func<NavRef, bool>? skip = skipClosedDoorStart ? query.ClosedStart : null;
+        var path = query.FindPath(from, to, agent, skip, out var start);
+        if (path.Found) path = FromWalker(from, path);
 
         // A walker off the mesh (pushed beside a stair) can be nearest to a polygon it cannot step onto: the corner of the stair over it, whose
         // simplified height snaps to the walker's own ground. Its path then begins with a wall, so the next nearest starts are tried, the first whose
         // way the walker can step along taken (docs/game/pathfinding.md "Own builder").
-        if (skipClosedDoorStart || start.Zone < 0 || IsOnMesh(w, from) || path.Found && Steppable(from, path.Points)) return path;
+        if (skipClosedDoorStart || start.Zone < 0 || IsOnMesh(query.World, from) || path.Found && Steppable(from, path.Points)) return path;
         if (NextStart(query, from, to, agent, start) is { } next) return next;
 
         // In a hole under a raised floor (inside a hut's base, #780) every next start can be on the floor over it, out of its reach: the nearest
         // start at its own height is taken, which it walks out of the hole to (MovementSystem.EscapesToward).
-        var level = OnGround(query.FindPath(from, to, agent, at => !AtHeight(w, at, from), out var levelStart));
-        return levelStart.Zone >= 0 && level.Found ? level : path;
+        return LevelStart(query, from, to, agent) ?? path;
+    }
 
-        PathResult OnGround(PathResult found) => found.Found ? FromWalker(from, found) : found;
+    /// <summary>
+    /// Only an off-mesh walker that exhausted its alternatives needs a height predicate capturing its own position.
+    /// </summary>
+    PathResult? LevelStart(NavQuery query, Vector3 from, Vector3 to, NavAgent agent)
+    {
+        var level = query.FindPath(from, to, agent, at => !AtHeight(query.World, at, from), out var levelStart);
+        return levelStart.Zone >= 0 && level.Found ? FromWalker(from, level) : null;
     }
 
     /// <summary>
@@ -1033,9 +1039,10 @@ public sealed partial class NavmeshWalkability : IWalkability
         var failed = s_failedRegions ??= [];
         failed.Clear();
         NavQuery.AddReachedByFailed(failed);
+        Func<NavRef, bool> skip = at => tried.Contains(at) || failed.Contains(at.Key);
         for (int k = 0; k < OffMeshStarts; k++)
         {
-            var other = query.FindPath(from, to, agent, at => tried.Contains(at) || failed.Contains(at.Key), out start);
+            var other = query.FindPath(from, to, agent, skip, out start);
             if (start.Zone < 0) break;
 
             tried.Add(start);
@@ -1062,16 +1069,22 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// A navmesh path for movement: its points put on the real ground (they are on the simplified surface), and the walker's own position first when
     /// the path starts elsewhere. Movement takes the first point for where the walker stands; for one off the mesh the path starts at the nearest
     /// point of the mesh, which it walks to first (Observed: zone 22.10, a walker on the terrain beside the Old Storm House's door stair dropped the
-    /// step onto the stair's foot and walked up its side).
+    /// step onto the stair's foot and walked up its side). Takes ownership of the fresh query result before it reaches any cache or walker.
     /// </summary>
     internal PathResult FromWalker(Vector3 from, PathResult found)
     {
-        var points = new List<Vector3>(found.Points.Count + 1);
-        if (Vector2.Distance(new(from.X, from.Z), new(found.Points[0].X, found.Points[0].Z)) > OffMeshStart)
-            points.Add(from);
-        foreach (var p in found.Points)
-            points.Add(new Vector3(p.X, GroundHeight(p.X, p.Z, p.Y) is var y && MathF.Abs(y - p.Y) <= TerrainSnapRange ? y : p.Y, p.Z));
-        return new PathResult(points);
+        var points = found.Points as List<Vector3> ?? [.. found.Points];
+        bool offMesh = Vector2.Distance(new(from.X, from.Z), new(points[0].X, points[0].Z)) > OffMeshStart;
+        for (int i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            float y = GroundHeight(p.X, p.Z, p.Y);
+            if (MathF.Abs(y - p.Y) <= TerrainSnapRange) points[i] = new Vector3(p.X, y, p.Z);
+        }
+
+        if (offMesh) points.Insert(0, from);
+
+        return ReferenceEquals(points, found.Points) ? found : new PathResult(points);
     }
 
     /// <summary>
