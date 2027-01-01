@@ -2516,6 +2516,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         InventoryWindows.Placed = null;
         _selectedFor = null;
         _selected = [];
+        _selectedIdsFor = null;
+        _selectedIds = [];
         BuildingSelection.Selected = null;
         Follow = null;
         ContextMenuWindow.CloseContextMenu();
@@ -2537,11 +2539,32 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The inspected character of <see cref="_selectedFor"/>; null without one.
     /// </summary>
     CharacterSnapshot? _inspected;
+    /// <summary>
+    /// The snapshot <see cref="_selectedIds"/> was found for.
+    /// </summary>
+    WorldSnapshot? _selectedIdsFor;
+    /// <summary>
+    /// The selected characters' ids of <see cref="_selectedIdsFor"/>.
+    /// </summary>
+    IReadOnlyList<CharacterId> _selectedIds = [];
 
     /// <summary>
-    /// The selected characters' ids.
+    /// The selected characters' ids, found once per snapshot (a mod's frame and the HUD read them many times a frame).
     /// </summary>
-    internal IReadOnlyList<CharacterId> SelectedIds() => [.. Selected().Select(c => c.Id)];
+    internal IReadOnlyList<CharacterId> SelectedIds()
+    {
+        var selected = Selected();
+        var snapshot = _selectedFor;
+        if (!ReferenceEquals(snapshot, _selectedIdsFor))
+        {
+            var ids = new CharacterId[selected.Count];
+            for (int i = 0; i < ids.Length; i++) ids[i] = selected[i].Id;
+            _selectedIds = ids;
+            _selectedIdsFor = snapshot;
+        }
+
+        return _selectedIds;
+    }
 
     /// <summary>
     /// The ids of the player's characters in the snapshot.
