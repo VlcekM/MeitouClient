@@ -1735,6 +1735,9 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `raidBudget` limits simultaneous hostile campaigns against players across the server (default 20). Queued and returning raids cost no slots.
   See [raid administration](dedicated-server.md#rcon).
 - `noOfflineRaids` (default on) independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
+  One its faction does not roll by itself (`territorial triggers` off: a dialogue's or a chained raid, such as a crab tournament round) is queued again after
+  40-96 game hours, the delay of a raid that failed on its way. A raid that comes due meanwhile waits as for a town the player has left
+  ([requests](game/factions-squads-towns.md#campaigns)): up to 10 delays of 5-10 game hours, then it is dropped.
 - `noOfflineBreakIns` (`--no-offline-break-ins [on|off]`, default on) stops NPCs from bashing doors, gates or walls, or picking or cutting locks, to enter an offline faction's buildings or outposts. It also stops goal `270` from targeting an offline outpost's fortifications. Players are not blocked by this rule; `freezeOffline` still blocks both.
 - `localRaidSpawns` (default Clans only, overridable in both modes) places hostile raids just outside the targeted player outpost when the countdown ends.
   They gather on the side facing their home, or at the next walkable spot round the outpost that keeps them out of every other town and outpost.
