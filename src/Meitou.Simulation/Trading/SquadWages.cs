@@ -63,7 +63,7 @@ sealed class SquadWages(PopulationData data)
 
         // A newly made squad reaching a shop before the next trade check must not get paid again at that check.
         _paidSquads.Add(squad.Id);
-        squad.Purse = new SquadPurse(Math.Max(squad.Money, budget), today);
+        squad.Purse = squad.Purse with { Money = Math.Max(squad.Money, budget), ShoppingDay = today };
     }
 
     /// <summary>

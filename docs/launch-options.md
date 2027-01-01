@@ -89,7 +89,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--war-open-reinforcements` | | off | With `--server`: allows factions joining an active [N-to-N war](simulation.md#coalitions-and-n-to-n-wars) mid-war with only the joined side's war leader approving instead of both war leaders. |
 | `--pvp-zone` | `<names>` | `Bast` (Clans only) | With `--listen` in Clans: the biome groups (comma-separated names or string ids) of the [PvP zone](simulation.md#pvp-zone), where human factions attack and rob each other without a war and start none; `off`: no zone. Inactive in Co-op. |
 | `--learn-in-place` | | off | Blueprints and map items are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
-| `--daily-restock` | | off | With `--server`: NPC traders restock at midnight each game day, and the trader window shows the time left ([daily restock](simulation.md#daily-restock-meitou-only)). |
+| `--daily-restock` | | off | With `--server`: NPC traders restock goods and livestock at midnight each game day. The goods window shows the time left ([daily restock](simulation.md#daily-restock-meitou-only)). |
 | `--daily-npc-wages` | | off | With `--server`: top up ordinary NPC squads to their starting wages on their first shopping attempt each game day ([NPC shopping](simulation.md#npc-shopping)). |
 | `--npc-shopping-allowance <cats>` | 0 or more | `2000` in Clans, `0` in Co-op | With `--server`: fallback daily cash top-up for unwaged NPC shopping squads ([NPC shopping](simulation.md#npc-shopping)). |
 | `--npc-consume-purchases` | | off | With `--server`: NPC buyers consume purchases immediately, even from player shops ([NPC shopping](simulation.md#npc-shopping)). |

@@ -132,6 +132,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly ShopVendorRespawn _vendors;
     /// <summary>
+    /// The daily restock of animals sold by resident and roaming traders.
+    /// </summary>
+    readonly AnimalRestock _animalRestock;
+    /// <summary>
     /// The server's boss respawn (<see cref="World.BossRespawnHours"/>): unique characters dead or held for that long are made again.
     /// </summary>
     readonly BossRespawn _bosses;
@@ -325,6 +329,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _levels = new TownLevels(_data);
         _live = new WorldStates(data.Db, data.Relations);
         _vendors = new ShopVendorRespawn(this, data);
+        _animalRestock = new AnimalRestock(this, data, _vendors);
         _bosses = new BossRespawn(this, data);
         _guards = new BossGuards(this, data, _bosses, _vendors);
         _nestRespawn = new NestRespawn(this, data, this._settings);

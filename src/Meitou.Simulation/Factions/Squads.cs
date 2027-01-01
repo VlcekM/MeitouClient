@@ -218,7 +218,7 @@ public sealed class Squad
     public long Money { get => Purse.Money; set => Purse = Purse with { Money = value }; }
 
     /// <summary>
-    /// The balance and its shopping day, transferred together to the unloaded platoon.
+    /// The balance and daily checks, transferred together to the unloaded platoon.
     /// </summary>
     internal SquadPurse Purse { get; set; }
     /// <summary>

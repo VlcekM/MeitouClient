@@ -4094,6 +4094,10 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
 
 - NPC shops restock at midnight each game day regardless of trading or the template interval. A delayed refill still schedules
   the next midnight. Player faction shops keep their template interval.
+- [Animal sellers](game/animals.md#buying-animals) replenish their own squad's non-unique animals up to a fresh template roll
+  (`Population/AnimalRestock`). Living animals count even outside the sale range. Town replacements spawn at home, travelling ones
+  at the seller. A squad returning after midnight catches up once when a seller is on duty. Old saves without a
+  [stock date](formats/save.md#npc-platoons-meitou-mapping) get that check on first load. New squads keep their initial roll until midnight.
 - The trader window shows the remaining in-game time (`(in-game)`) beside the money box (`TradeView.RestockHours`, protocol 30).
   Building shops restock even with players inside, waiting only while a container window in the building is open or a stock item is held
   (showing 0 once due).

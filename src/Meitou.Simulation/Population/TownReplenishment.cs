@@ -165,11 +165,7 @@ internal sealed class TownReplenishment(PopulationSystem population, PopulationD
 
         foreach (var member in plan.Members)
         {
-            if (counts.GetValueOrDefault(member.RecordId) > 0)
-            {
-                counts[member.RecordId]--;
-                continue;
-            }
+            if (PopulationSystem.MatchLiving(counts, member.RecordId)) continue;
 
             if (room <= 0 && (counts.ContainsKey(member.RecordId) || plan.Template.ChooseFrom.Any(c => c.Id == member.RecordId))) continue;
             if (member.IsAnimal || data.Db.Find(member.RecordId) is not { } record || UniqueCharacters.IsUnique(record)) continue;

@@ -3186,7 +3186,7 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 h.Add(Rng.StableHash(k.TemplateId));
                 h.Add(k.Stored.Members.Count);
-                if (k.Purse.ShoppingDay.HasValue) k.Purse.Hash(ref h);
+                if (k.Purse.ShoppingDay.HasValue || k.Purse.AnimalDay.HasValue) k.Purse.Hash(ref h);
                 k.Stay?.Hash(ref h);
                 foreach (var m in k.Stored.Members)
                 {
