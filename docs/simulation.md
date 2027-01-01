@@ -3718,8 +3718,9 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   settlements with bills. It reuses membership until the benches, machines, sites, layout or ownership change. Each refresh counts live
   quantities before any bench rebinds its inputs. Independent settlement jobs apply quantity differences to uncapped totals and rebuild
   when stack membership or order changes. Benches share published totals until a count changes.
-  **Observed** in `CountCarried`. Characters without haul sites, operating sites or jobs skip the inventory scan. The first loose stock
-  item triggers one work lookup shared by the main grid and backpack.
+  **Observed** in `CraftBillWork` and `CraftJob.UpdateStock`. Each slot reuses its destinations until a site, job, storage reach or
+  settlement grouping changes. Only characters with a destination in a settlement with stock targets scan their bags. Delivery and
+  storage eligibility are checked live. Unchanged bills reuse their pause state while both published counts still match.
 - **Research repeats.** A `repeats` research can be done repeats+1 times, each paid at `cost x repeat mult^n`.
 - **Power** (`ProductionSystem.Power.cs`). Generators (fuelled or wind), batteries and consumers are machines; each
   town (sites grouped by `Town`, 0 included) shares power as the [original](game/buildings-production.md#power) after the
