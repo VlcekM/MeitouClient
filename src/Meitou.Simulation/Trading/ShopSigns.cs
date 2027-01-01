@@ -221,9 +221,10 @@ internal sealed class ShopSigns
         SignboardsFamily = "data/buildings/misc";
 
     /// <summary>
-    /// Swamp Store (<c>5237-D-TwoStorey.mod</c>), the only enclosed Swamp building with no exterior layouts in <c>interiors.level</c>.
+    /// Swamp Store (<c>5237-D-TwoStorey.mod</c>) and Metal Wallhouse (<c>42175-Newwworld.mod</c>): enclosed buildings with no exterior layouts in
+    /// <c>interiors.level</c>.
     /// </summary>
-    const string SwampStoreId = "5237-D-TwoStorey.mod";
+    const string SwampStoreId = "5237-D-TwoStorey.mod", MetalWallhouseId = "42175-Newwworld.mod";
 
     /// <summary>
     /// A shop building as its sign spot needs it: its record, where it stands and how it is turned, and the exterior layout it shows ("" none).
@@ -233,8 +234,8 @@ internal sealed class ShopSigns
     /// <summary>
     /// Where the building hangs a sign of each family: per family, the first sign of its exterior layouts (by layout name) whose place no sign of
     /// the layout it shows takes, else the first, turned out of the building when it faces both ways (<see cref="Outward"/>). Buildings with a wall
-    /// bracket spot and no banner spot also share that spot for banners (both reach outward along +X); Swamp Store, which has no exterior layouts,
-    /// uses verified spots beside and above its front doorframe.
+    /// bracket spot and no banner spot also share that spot for banners (both reach outward along +X); Swamp Store and Metal Wallhouse, which have no
+    /// exterior layouts, use verified spots beside and above their front doorframes.
     /// </summary>
     static List<ShopSignSpot> Spots(GameDatabase db, BuildingLayouts layouts, ISightSource? sight, Frame frame)
     {
@@ -264,23 +265,37 @@ internal sealed class ShopSigns
         if (wallSpot is not null && !byFamily.ContainsKey(BannersFamily))
             spots.Add(wallSpot with { Family = BannersFamily });
 
-        if (spots.Count == 0 && frame.Record.StringId == SwampStoreId) AddSwampStoreSpots(frame, spots);
+        if (spots.Count == 0) AddFallbackSpots(frame, spots);
 
         return spots;
     }
 
     /// <summary>
-    /// Fallback sign spots for Swamp Store (<c>5237-D-TwoStorey.mod</c>), verified against <c>Rebel_H_DOORFRAME.mesh</c> (front face at Z = +60.4,
-    /// X in [-16.6, +26.1]) and <c>RebelStore_LightNode013</c> / <c>014</c> at (31.5, 41.1, 60.7) and (6.2, 54.1, 60.7).
+    /// Fallback sign spots for enclosed buildings with no exterior layouts in <c>interiors.level</c>:
+    /// Swamp Store (<c>5237-D-TwoStorey.mod</c>, verified against <c>Rebel_H_DOORFRAME.mesh</c> front face at Z = +60.4, X in [-16.6, +26.1] and
+    /// <c>RebelStore_LightNode013</c> / <c>014</c> at (31.5, 41.1, 60.7) and (6.2, 54.1, 60.7)) and
+    /// Metal Wallhouse (<c>42175-Newwworld.mod</c>, verified against <c>Metal-Wall-House_Porch_UPPER.mesh</c> X in [-12.3, +12.5], Y up to 43.7,
+    /// <c>Metal_Wall-House_Exterior_LEVEL01.mesh</c> front face at Z = +34.7..+34.9, and roof overhang starting at Y = 63.1).
     /// </summary>
-    static void AddSwampStoreSpots(Frame frame, List<ShopSignSpot> spots)
+    static void AddFallbackSpots(Frame frame, List<ShopSignSpot> spots)
+    {
+        if (frame.Record.StringId == SwampStoreId)
+            AddFrontWallSpots(frame, spots, new(31.5f, 40f, 60.7f), new(6.2f, 47f, 60.7f));
+        else if (frame.Record.StringId == MetalWallhouseId)
+            AddFrontWallSpots(frame, spots, new(18f, 38f, 35.1f), new(0f, 47f, 35.2f));
+    }
+
+    /// <summary>
+    /// Adds wall-bracket, banner and signboard spots on a +Z-facing front wall at <paramref name="bracketPos"/> and <paramref name="boardPos"/>.
+    /// </summary>
+    static void AddFrontWallSpots(Frame frame, List<ShopSignSpot> spots, Vector3 bracketPos, Vector3 boardPos)
     {
         var bracketRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI * 0.5f);
-        var (wallAt, wallRot) = PlaceLocal(frame, new(31.5f, 40f, 60.7f), bracketRot);
+        var (wallAt, wallRot) = PlaceLocal(frame, bracketPos, bracketRot);
         spots.Add(new(WallSignsFamily, wallAt, wallRot));
         spots.Add(new(BannersFamily, wallAt, wallRot));
 
-        var (boardAt, boardRot) = PlaceLocal(frame, new(6.2f, 47f, 60.7f), Quaternion.Identity);
+        var (boardAt, boardRot) = PlaceLocal(frame, boardPos, Quaternion.Identity);
         spots.Add(new(SignboardsFamily, boardAt, boardRot));
     }
 

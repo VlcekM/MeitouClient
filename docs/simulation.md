@@ -1913,7 +1913,8 @@ Old House, Moor Tower, Watchtower and the Swamp ones but Swamp Store) and 28 tow
 and Swamp Store have none. Because wall brackets (`data/buildings/signs`) and banners (`furniture/new_furniture01`) share the same outward +X
 orientation, any building with a wall bracket spot and no banner spot (including `Swamp House` and `Swamp Shack`) also shares that spot for banners,
 and `Swamp Store` (`5237-D-TwoStorey.mod`) uses fallback spots beside and above its front doorframe (`Rebel_H_DOORFRAME.mesh`, Z = +60.7, **Verified**
-against `RebelStore_LightNode013`/`014`). `WorldSnapshot.ShopSigns` publishes each building's spots and sign; the renderer hangs a chosen sign at its family's spot as
+against `RebelStore_LightNode013`/`014`), as does `Metal Wallhouse` (`42175-Newwworld.mod`, **Verified** against `Metal-Wall-House_Porch_UPPER.mesh`
+and `Metal_Wall-House_Exterior_LEVEL01.mesh`, front wall Z = +34.7..+34.9, roof overhang above Y = 63.1). `WorldSnapshot.ShopSigns` publishes each building's spots and sign; the renderer hangs a chosen sign at its family's spot as
 a runtime placement keyed `<building>/shop sign`, kept out of the navmesh, so the Highlight key lights it as it does the towns' signs. It keeps its
 spot's layout floor (`floornum`; Outpost s-III's Bar Sign spot is on floor 2), so the floor view hides it above the viewed floor as it hides a
 town's layout sign (#2524); floor 0 is never hidden.
