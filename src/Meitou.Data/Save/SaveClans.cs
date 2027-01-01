@@ -236,13 +236,20 @@ public sealed class SaveClans
     /// <summary>
     /// The file of the clans' PLATOON records (<see cref="SaveFolder.ClansSquadsName"/>), numbered from 1.
     /// </summary>
-    public SaveFile SquadsFile()
+    public SaveFile SquadsFile() => SquadsFile(detached: false);
+
+    /// <summary>
+    /// Assigns the clan file numbers in platoon order. A background copy must only renumber its own records.
+    /// </summary>
+    SaveFile SquadsFile(bool detached)
     {
         var file = new SaveFile();
+        file.Records.EnsureCapacity(Platoons.Count);
         foreach (var platoon in Platoons)
         {
-            platoon.Record.Id = file.Records.Count + 1;
-            file.Records.Add(platoon.Record);
+            var record = detached ? platoon.Record.Clone() : platoon.Record;
+            record.Id = file.Records.Count + 1;
+            file.Records.Add(record);
         }
 
         file.Data.NextId = file.Records.Count;
@@ -255,17 +262,54 @@ public sealed class SaveClans
     public SaveClans Clone()
     {
         var copy = ReadJson(WriteJson())!;
-        var squads = SquadsFile().Copy();
+        CopyPlatoons(copy);
+        return copy;
+    }
+
+    /// <summary>
+    /// ClanSave.Freeze rebuilds each clan from live state except for properties of unregistered towns. Its final pass carries forward
+    /// links and memories for unloaded characters and squads. Skip the JSON round trip for all the buildings and items it replaces.
+    /// </summary>
+    internal SaveClans CopyForCapture()
+    {
+        var copy = new SaveClans();
+        foreach (var clan in Clans)
+        {
+            if (clan.Properties.Count == 0) continue;
+
+            var saved = new SaveClan { Id = clan.Id, Name = clan.Name };
+            foreach (var property in clan.Properties)
+            {
+                var target = new SaveClanProperty { Building = property.Building };
+                property.State.CopyTo(target.State);
+                saved.Properties.Add(target);
+            }
+
+            copy.Clans.Add(saved);
+        }
+
+        copy.Memory.AddRange(Memory);
+        copy.SlaveOwners.AddRange(SlaveOwners);
+        copy.DialogueLocks.AddRange(DialogueLocks);
+        foreach (var (key, value) in Carries) copy.Carries.Add(key, value);
+        CopyPlatoons(copy);
+        return copy;
+    }
+
+    /// <summary>
+    /// Copies the squads with the numbering of <see cref="SquadsFile"/> without renumbering records on the loaded world.
+    /// </summary>
+    void CopyPlatoons(SaveClans copy)
+    {
+        var squads = SquadsFile(detached: true);
         var byId = squads.Records.ToDictionary(r => r.StringId, StringComparer.Ordinal);
+        copy.Platoons.EnsureCapacity(Platoons.Count);
         foreach (var platoon in Platoons)
         {
-            var file = platoon.File?.Copy();
-            var clone = new SavePlatoon(byId[platoon.Record.StringId], file);
+            var clone = new SavePlatoon(byId[platoon.Record.StringId], platoon.File?.Copy());
             SaveGame.BuildCharacters(clone);
             copy.Platoons.Add(clone);
         }
-
-        return copy;
     }
 
     #endregion
@@ -278,25 +322,43 @@ public sealed class SaveClans
     public byte[] WriteJson()
     {
         using var stream = new MemoryStream();
-        using (var w = new Utf8JsonWriter(stream))
+        WriteJson(stream);
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// Writes each clan directly to the sidecar. Flush large batches so the writer doesn't hold the whole server's buildings in memory.
+    /// </summary>
+    internal void WriteJson(Stream stream)
+    {
+        using var w = new Utf8JsonWriter(stream);
+        w.WriteStartObject();
+        w.WriteNumber("format", Format);
+        w.WriteNumber("mode", Mode);
+        if (MutualWar) w.WriteBoolean("mutualWar", true);
+        if (Start is { } start) w.WriteString("start", start);
+        w.WriteStartArray("clans");
+        foreach (var clan in Clans)
         {
-            w.WriteStartObject();
-            w.WriteNumber("format", Format);
-            w.WriteNumber("mode", Mode);
-            if (MutualWar) w.WriteBoolean("mutualWar", true);
-            if (Start is { } start) w.WriteString("start", start);
-            w.WriteStartArray("clans");
-            foreach (var clan in Clans) WriteClan(w, clan);
-            w.WriteEndArray();
-            w.WriteStartArray("treaties");
-            foreach (var treaty in Treaties) WriteTreaty(w, treaty);
-            w.WriteEndArray();
-            WriteIds(w, "playerKnown", PlayerKnown);
-            ClanStateJson.WriteTop(w, this);
-            w.WriteEndObject();
+            WriteClan(w, clan);
+            FlushBatch(w);
         }
 
-        return stream.ToArray();
+        w.WriteEndArray();
+        w.WriteStartArray("treaties");
+        foreach (var treaty in Treaties) WriteTreaty(w, treaty);
+        w.WriteEndArray();
+        WriteIds(w, "playerKnown", PlayerKnown);
+        ClanStateJson.WriteTop(w, this);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Drains the writer between records once it holds at least one save file buffer.
+    /// </summary>
+    internal static void FlushBatch(Utf8JsonWriter writer)
+    {
+        if (writer.BytesPending >= SaveFile.WriteBufferSize) writer.Flush();
     }
 
     /// <summary>

@@ -93,21 +93,22 @@ public static partial class SaveCapture
     /// relations and war flags at capture time.
     /// </summary>
     public static SaveBuilder PrepareBase(PopulationData data, LoadedSave? loaded = null, SaveCaptureOptions? options = null) =>
-        PrepareBase(data, loaded, options, visitedZones: null);
+        PrepareBase(data, loaded, options, visitedZones: null, captureOnly: false);
 
     /// <summary>
     /// <see cref="PrepareBase(PopulationData, LoadedSave?, SaveCaptureOptions?)"/>, optionally pre-populating zone files for
-    /// <paramref name="visitedZones"/> on the calling worker so the capture tick does not have to build them from level data.
+    /// <paramref name="visitedZones"/> on the calling worker so the capture tick does not have to build them from level data. The host's
+    /// worker can omit clan state rebuilt from the world, while the public builder keeps a complete copy.
     /// </summary>
     internal static SaveBuilder PrepareBase(PopulationData data, LoadedSave? loaded, SaveCaptureOptions? options,
-        IReadOnlyCollection<ZoneCoordinate>? visitedZones)
+        IReadOnlyCollection<ZoneCoordinate>? visitedZones, bool captureOnly = true)
     {
         ArgumentNullException.ThrowIfNull(data);
         options ??= new SaveCaptureOptions();
         SaveBuilder builder;
         if (loaded is not null)
         {
-            builder = new SaveBuilder(CloneWithClanPlatoons(loaded.Source), options.Seed);
+            builder = new SaveBuilder(CloneWithClanPlatoons(loaded.Source, captureOnly), options.Seed);
 
             // The towns the level editor placed since the load.
             if (options.Placements is { } placements)
@@ -131,9 +132,9 @@ public static partial class SaveCapture
     /// A copy of the loaded save with its clans' platoons among the others, where the capture finds them as it finds the player's
     /// (<see cref="ClanSave.Finish"/> files them out again).
     /// </summary>
-    static SaveGame CloneWithClanPlatoons(SaveGame source)
+    static SaveGame CloneWithClanPlatoons(SaveGame source, bool captureOnly)
     {
-        var copy = source.Clone();
+        var copy = captureOnly ? source.CloneForCapture() : source.Clone();
         copy.AdoptClanPlatoons();
         return copy;
     }

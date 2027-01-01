@@ -22,7 +22,7 @@ internal sealed class DeferredCharacterFields
     /// <summary>
     /// The inventory items with their ids and links already assigned by the tick thread.
     /// </summary>
-    internal PendingItemFields Items { get; } = new();
+    internal PendingItemFields Items { get; } = new() { ReuseDetachedRecords = true };
 
     /// <summary>
     /// Writes stats when mod fields can overlay them. Otherwise a server captures just the stored values for the writer.

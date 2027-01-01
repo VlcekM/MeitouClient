@@ -135,8 +135,9 @@ public sealed class SaveWriter(SaveGame game)
     {
         Directory.CreateDirectory(Path.Combine(work, SaveFolder.PlatoonDirectory));
         Directory.CreateDirectory(Path.Combine(work, SaveFolder.ZoneDirectory));
+        using var output = new SaveFileOutput();
         foreach (var (name, file) in _game.AllFiles())
-            file.WriteFile(Path.Combine(work, name.Replace('/', Path.DirectorySeparatorChar)));
+            output.WriteFile(file, Path.Combine(work, name.Replace('/', Path.DirectorySeparatorChar)));
         foreach (var (name, bytes) in _game.CarriedRejects())
             File.WriteAllBytes(Path.Combine(work, name.Replace('/', Path.DirectorySeparatorChar)), bytes);
         if (_game.Portraits is not null) File.WriteAllBytes(Path.Combine(work, SaveFolder.PortraitName), _game.Portraits);
@@ -154,7 +155,7 @@ public sealed class SaveWriter(SaveGame game)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.MapPatchesName), _game.MapPatches);
         if (_game.Screenshot is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.ScreenshotName), _game.Screenshot);
-        WriteClans(work);
+        WriteClans(work, output);
         WriteHouseListings(work);
     }
 
@@ -177,15 +178,16 @@ public sealed class SaveWriter(SaveGame game)
     /// <summary>
     /// The clans' folder (<see cref="SaveFolder.ClansDirectory"/>): their JSON, their PLATOON records and the platoon files, when the save has clans.
     /// </summary>
-    void WriteClans(string work)
+    void WriteClans(string work, SaveFileOutput output)
     {
         if (_game.Clans is not { } clans) return;
 
         Directory.CreateDirectory(Path.Combine(work, SaveFolder.ClansDirectory, SaveFolder.PlatoonDirectory));
-        File.WriteAllBytes(Path.Combine(work, SaveFolder.ClansName), clans.WriteJson());
-        clans.SquadsFile().WriteFile(Path.Combine(work, SaveFolder.ClansSquadsName));
+        using (var stream = File.Create(Path.Combine(work, SaveFolder.ClansName))) clans.WriteJson(stream);
+
+        output.WriteFile(clans.SquadsFile(), Path.Combine(work, SaveFolder.ClansSquadsName));
         foreach (var (name, file) in clans.PlatoonFiles())
-            file.WriteFile(Path.Combine(work, name.Replace('/', Path.DirectorySeparatorChar)));
+            output.WriteFile(file, Path.Combine(work, name.Replace('/', Path.DirectorySeparatorChar)));
     }
 
     /// <summary>
