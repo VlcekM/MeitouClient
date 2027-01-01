@@ -454,9 +454,11 @@ has its cache file, so it is never built on the hot path, loaded or dropped.
 
 **Gate codes** (`NavStreamer.UpdateGateRegions`, `NavSystem.LabelGates`). After zones go live or drop, a pool thread runs the
 [gate pass](game/pathfinding.md#gate-codes). Gate order determines numbering, missing neighbours can stop floods and drops renumber zone
-slots. Each pass therefore recomputes numbering, floods and interior codes. Between passes `GateConnectionMemo` keeps only connection answers,
-keyed by ordered endpoints and footprint. A search result holds while the zones it reached and both endpoints' 3 × 3 blocks have unchanged
-stamps (`NavWorld.StampOf` changes on a zone or cardinal neighbour loading, changing or dropping). Unasked answers expire at the end of the pass.
+slots. Each pass recomputes numbering, floods and interior codes. `NavWorld.LinkedComponents` rules out pairs on separate islands of linked zones.
+**Observed** in `GateCodeFlood` and `GateConnectionMemo`, each pass resolves both faces again. Cached answers require the same footprint, ordered
+points, polygons and endpoint zone revisions including their border links. Pocket answers also track their proof zones and all adjacent meshes.
+A* records every reached mesh and the neighbour across each reached border, including missing neighbours. Only those borders can change the
+exits of reached polygons. Unasked answers expire at the end of the pass.
 
 Within one pass, the mesh, door filter and footprint stay fixed. `GateSearchCache` reuses each polygon's exits and clearance in traversal order
 and indexes search nodes by zone slot and polygon. Each A* still computes its own costs and observes the 100,000-iteration limit.
