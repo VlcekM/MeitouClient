@@ -22,6 +22,16 @@ internal sealed class UnitTable
     public bool HasUnchanged { get; }
 
     /// <summary>
+    /// Number of independently retained byte arrays per block. A second array keeps movement or live panel updates apart from slower fields.
+    /// </summary>
+    internal int Groups { get; }
+
+    /// <summary>
+    /// Which of the block's arrays holds each unit. This affects local storage only. Both encoding and transmission visit units in wire order.
+    /// </summary>
+    internal int[] GroupOf { get; }
+
+    /// <summary>
     /// The bytes each unit writes for a default snapshot.
     /// </summary>
     readonly byte[][] _defaults;
@@ -40,11 +50,23 @@ internal sealed class UnitTable
     /// <summary>
     /// A table of <paramref name="units"/>.
     /// </summary>
-    public UnitTable(CharacterUnit[] units)
+    public UnitTable(CharacterUnit[] units) : this(units, null) { }
+
+    /// <summary>
+    /// Groups <paramref name="frequent"/> units separately so changing one doesn't replace the rest of the block.
+    /// </summary>
+    internal UnitTable(CharacterUnit[] units, Func<string, bool>? frequent)
     {
         if (units.Length > 64) throw new ArgumentException("A record's mask holds 64 units.", nameof(units));
 
         Units = units;
+        Groups = frequent is null ? 1 : 2;
+        GroupOf = new int[units.Length];
+        if (frequent is not null)
+        {
+            for (int i = 0; i < units.Length; i++) GroupOf[i] = frequent(units[i].Name) ? 1 : 0;
+        }
+
         SharedIndex = Array.FindIndex(units, static u => u.Shared is not null);
         HasUnchanged = Array.Exists(units, static u => u.Unchanged is not null);
         (_defaults, _framedDefaults) = MakeDefaults(units);
