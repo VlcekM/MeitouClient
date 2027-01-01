@@ -1309,7 +1309,8 @@ for Assassination `Stealthy knock-outs:`, Engineering `Building things:` / `Repa
 `PLAYER_WEAPONS` `weapon models` entry with the highest v0 above 0 and at or below L, else `913-gamedata.base`'s + "]" (`FUN_1408b0f90`); `Armour quality:` / `Crossbow quality:`
 "[" + grade + "]", the quality of tier (int)L (`FUN_14082e6b0`, no critical) named by `FUN_1408aa890` (below 11 Prototype, to 20 Shoddy, 40 Standard, 60 High, 80 Specialist,
 else Masterwork), so the tier's name. Precision (0x18), Thieving and Lockpicking rows have no values. Meitou (`HudTips.StatsWindow`, `PlayerInterface.AddStatDescription`): every
-value above beside the catalog's rows, matched by label.
+value above beside the catalog's rows, matched by label. Robotics (6) has no branch in `FUN_1408b1250` (**Verified**, every compare of the stat read): the original lists neither what it affects nor
+how it trains, only its description, and so does Meitou.
 Medical body-part labels are larger than the stats body text. Meitou uses 16 em
 pixels at 1080 lines for medical labels, arrows and values, centred over the full
 bar height; sizing text to the inset datapanel shrinks it.
