@@ -2016,6 +2016,12 @@ combo rentals inside player-owned buildings or outposts.
   hours (skipping offline due dates with `noOfflineRent`) with a `rentGraceHours` grace period (default 24, `GraceHours`). The tenant ends the lease at once without refund (`EndInnLeaseCommand`); the landlord gives
   `reclaimNotice` hours of notice and refunds the unused part of the day when it expires. Leftover items in rented chests stay with the owner on
   expiry; any non-allowed sleeper is woken and non-allowed container windows closed.
+- **Visitors.** A character of another human faction ordered into a listed, unleased bed (or laid in it by one) pays the owner one day's rent when it
+  lies down, whatever the bed's access tier (`InnRentals.VisitorRent`, `BedSystem.Cost`): "Paid c.{1} for bed rental.", and on a server the owner
+  reads "Received c.{1} in rent.". The payment covers that faction in that bed for 24 game hours, as in a town bed; it makes no lease, so the bed
+  stays open to others. Without the money the character is refused ("Can't afford c.{1} for bed rental."). A running payment holds while the owner unlists
+  the bed or narrows its access tier; when a faction leases the bed it ends, and the owner pays the unused part of the day back. An NPC pays nothing
+  by itself: a visitor who lays one in the bed pays the rent. Automatic bed searches pass over a bed that charges.
 - **Access.** While leased, only the tenant faction may sleep in the bed or open/put/take/arrange the chest (`PlayerRoster.MayUse`,
   `ContainerAccess`, `ProductionSystem.Near`, `BedSystem.Cost`, `ClanShield`, `CommandGuards.UsableSite`): the landlord neither drags items in or out
   nor sees them (`World.ShownMachines` publishes a leased storage's items to its tenant alone, and selecting it opens no window), the landlord's
@@ -2029,7 +2035,8 @@ combo rentals inside player-owned buildings or outposts.
   ([save](formats/save.md#house-market)). Whether a record makes a storage chest is read once per record id while the game data's
   `GameDatabase.Version` stands (`StorageRecords`; not saved or hashed): a seat inspecting a chest asks it every send.
 
-Only built: no live run and no test covers it.
+**Observed** on a clans server with two headless clients: a visitor paying, refused without the money and covered for the day, a bed leased from the
+panel, and that lease renewed and then ended for unpaid rent. Only built, with no test: linked chests, storage chests and the landlord's notice.
 
 #### Dissolved clans
 

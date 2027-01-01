@@ -51,7 +51,15 @@ internal sealed class FactionMessages
         if (world.Settings.Server is null) return;
 
         tenant.Messages.Payment(PropertyPayment.Rent, amount);
-        landlord.Messages.Payment(PropertyPayment.RentIncome, amount);
+        RentReceived(world, landlord, amount);
+    }
+
+    /// <summary>
+    /// Notify the landlord alone of a rent payment on a server.
+    /// </summary>
+    internal static void RentReceived(World world, PlayerFaction landlord, long amount)
+    {
+        if (world.Settings.Server is not null) landlord.Messages.Payment(PropertyPayment.RentIncome, amount);
     }
 
     /// <summary>
