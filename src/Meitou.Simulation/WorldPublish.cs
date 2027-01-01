@@ -1608,7 +1608,8 @@ public sealed partial class World
             ? HealthPartsOf(cold, health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
-            ? Crime.CrimeSystem.Lines(cold, ClockTick, Settings.TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
+            ? Crime.BountyBook.Lines(cold, ClockTick, Settings.TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position),
+                Settings.Server is not null && !cold.IsPlayer ? viewerFaction : null)
             : [];
         s.Disguise = detailed && cold!.Faction == viewerFaction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
             ? DisguiseOf(cold, state[i].Position, population)

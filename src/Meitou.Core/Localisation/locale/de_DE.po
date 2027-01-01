@@ -18147,3 +18147,15 @@ msgstr "Dies entfernt das ganze Lager hier: Feuer, Sitze, Betten und Müll.\nMö
 
 msgid "Clear camp"
 msgstr "Lager räumen"
+
+msgid "Claimed"
+msgstr "Kassiert"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Ein anderer Spieler hat dieses Kopfgeld bereits kassiert."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Deine Fraktion hat dieses Kopfgeld bereits kassiert."
+
+msgid "This bounty has already been claimed."
+msgstr "Dieses Kopfgeld wurde bereits kassiert."

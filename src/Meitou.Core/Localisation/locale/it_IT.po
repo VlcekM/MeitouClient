@@ -18146,3 +18146,15 @@ msgstr "Questo rimuove l'intero accampamento qui: fuoco, sedili, letti e rifiuti
 
 msgid "Clear camp"
 msgstr "Rimuovi l'accampamento"
+
+msgid "Claimed"
+msgstr "Riscossa"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Un altro giocatore ha già riscosso questa taglia."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "La tua fazione ha già riscosso questa taglia."
+
+msgid "This bounty has already been claimed."
+msgstr "Questa taglia è già stata riscossa."

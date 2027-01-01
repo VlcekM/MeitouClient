@@ -159,7 +159,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `PathExact` | Seat | cold path, as `Path` | neutral `int.MaxValue` |
 | `Body` | Public | `BodyOf`: medical state and race (null without either) |  |
 | `Build` | Public | stats-driven body build; its bone shape is kept once per character (`ShapedBuild`) | the shape is rebuilt only for the player's faction: the first player's in a single player's world, any human faction's on a server, so no viewer's value differs |
-| `Bounties` | Seat | `CrimeSystem.Lines` of a selected or inspected character | neutral empty |
+| `Bounties` | Seat | `BountyBook.Lines` of a selected or inspected character. Protocol 167 adds `BountyLine.Claim` for NPCs per booking faction (unclaimed, paid to this or another player faction, or paid to an unknown recipient). No recipient ID travels. | neutral empty |
 | `Slave` | Public | cold slave state, owner faction name, looks, hours left |  |
 | `Disguise` | Seat | selected or inspected character of the viewer's faction with a disguise or wanted time | neutral null; the faction compare makes it the seat's |
 | `Status` | Seat | `StatusOf` of a selected or inspected character | neutral null |

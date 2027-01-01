@@ -366,7 +366,7 @@ internal sealed class InspectorDock
             canvas.Input.RegisterHitArea(badgeR);
             canvas.Plate(badgeR, radius: 5f, dropShadow: true);
             canvas.KeyValueRow(new UiRect(badgeR.X + 12f * s, badgeR.Y, badgeR.Width - 24f * s, badgeR.Height),
-                statusLine.Label, statusLine.Value, canvas.Tokens.BadBright, 12f, BadgeTooltip(player, lead, statusLine));
+                statusLine.Label, statusLine.Value, canvas.Tokens.BadBright, 12f, BadgeTooltip(player, lead, statusLine), statusLine.StrikeValue);
             if (!badgeBelow) topCursorY = badgeR.Y;
         }
 

@@ -18154,3 +18154,15 @@ msgstr "Весь лагерь здесь будет убран: костёр, с
 
 msgid "Clear camp"
 msgstr "Убрать лагерь"
+
+msgid "Claimed"
+msgstr "Выплачено"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Другой игрок уже получил награду за эту голову."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Ваша фракция уже получила награду за эту голову."
+
+msgid "This bounty has already been claimed."
+msgstr "Награда за эту голову уже выплачена."

@@ -166,6 +166,12 @@ public sealed class BountyEntry
     /// The character stays wanted (<see cref="CrimeSystem.IsWantedBy"/>).
     /// </summary>
     public bool Claimed { get; set; }
+
+    /// <summary>
+    /// Multiplayer faction paid for this entry, or -1 when the save only records that someone claimed it.
+    /// </summary>
+    internal int PaidFaction { get; set; } = -1;
+
     /// <summary>
     /// The <see cref="World.ClockTick"/> of the last raise (the save's <c>bountyexp</c> in game hours, converted at the save
     /// boundary); the lifetime counts from it.
@@ -290,6 +296,7 @@ public sealed class BountyLedger
             h.Add(e.Amount);
             h.Add(e.Crimes);
             h.Add(e.Claimed);
+            if (e.PaidFaction >= 0) h.Add(e.PaidFaction);
             h.Add(e.RaisedTick);
         }
     }
@@ -415,12 +422,43 @@ public sealed record PutInCageOrder(IReadOnlyList<CharacterId> Carriers) : Order
 }
 
 /// <summary>
+/// What the inspecting faction knows about a multiplayer NPC bounty payment.
+/// </summary>
+public enum BountyClaim : byte
+{
+    /// <summary>
+    /// No claim to display.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// Paid before the server recorded the recipient.
+    /// </summary>
+    UnknownRecipient,
+
+    /// <summary>
+    /// Paid to the inspecting player's faction.
+    /// </summary>
+    OwnFaction,
+
+    /// <summary>
+    /// Paid to a different player's faction.
+    /// </summary>
+    OtherFaction
+}
+
+/// <summary>
 /// A bounty line for the HUD (selected characters only): who wants the character, how much, for what, and the hours left (infinity: never
 /// expires). <see cref="Local"/>: the entry under the local key (<see cref="CrimeSystem.LocalKey(World, int, System.Numerics.Vector3)"/>,
 /// docs/game/ui-screens.md section 4), the null key's too where that is local.
 /// </summary>
 public readonly record struct BountyLine(string Faction, int Amount, string Crimes, double HoursLeft, bool Local = false)
 {
+    /// <summary>
+    /// Payment status for this booking faction alone, without the recipient's identity.
+    /// </summary>
+    public BountyClaim Claim { get; init; }
+
     /// <summary>
     /// The faction's place in the world's faction list (-1: not known), so a replica can show the name its own data has for it.
     /// </summary>

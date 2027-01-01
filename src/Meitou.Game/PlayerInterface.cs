@@ -1185,6 +1185,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         string? Tooltip = null, string? Action = null, float ButtonWidth = 0.5f, IReadOnlyList<(string Key, string Value)>? TooltipRows = null)
     {
         /// <summary>
+        /// Strike through the value alone, leaving its label readable.
+        /// </summary>
+        public bool StrikeValue { get; init; }
+
+        /// <summary>
         /// With a value, the line is a progress line (<see cref="ProgressLine"/>) filled by it: the value centred over the bar, no label.
         /// </summary>
         public float? Fill { get; init; }
@@ -1320,7 +1325,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             var labelArea = line.Action is not null ? text with { Width = Math.Max(0, button.X - text.X) } : labelBox;
             AddLineText(controls, $"{panel}-label-{i}", labelArea, line.Label, line.LabelColour, "Left Top", labelProperties, tipProperties, clip);
             AddLineText(controls, $"{panel}-value-{i}", valueBox, line.Action is null ? line.Value : "", line.ValueColour, "Right Top",
-                valueProperties, tipProperties, clip);
+                valueProperties, tipProperties, clip, line.StrikeValue);
         }
 
         static Dictionary<string, string> Face(string name, float? pixels)
@@ -1438,12 +1443,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// its panel).
     /// </summary>
     void AddLineText(List<UiControl> controls, string name, UiRect box, string text, string? colour, string align, Dictionary<string, string> face,
-        Dictionary<string, string>? tipProperties, UiRect? clip)
+        Dictionary<string, string>? tipProperties, UiRect? clip, bool strike = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
 
         var ink = colour ?? MyGuiColours.TemplateInk(UiResources, "Kenshi_TextboxStandardText");
         var textProperties = LineProperties(face, align, ink, tipProperties);
+        if (strike) textProperties["StrikeThrough"] = "true";
+
         controls.Add(new(name, "TextBox", box, Loc.Tr(text), "", "Kenshi_TextboxStandardText", true, textProperties, Vector4.Zero,
             Pickable: tipProperties is not null, Clip: clip));
     }

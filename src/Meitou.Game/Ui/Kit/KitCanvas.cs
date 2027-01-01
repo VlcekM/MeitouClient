@@ -1055,7 +1055,13 @@ internal sealed class KitCanvas
     /// <summary>
     /// Draws a key-value row with left label and right-aligned value.
     /// </summary>
-    public void KeyValueRow(UiRect r, string label, string value, Vector4? valueColour = null, float fontSize = 12f, string? tooltip = null)
+    public void KeyValueRow(UiRect r, string label, string value, Vector4? valueColour = null, float fontSize = 12f, string? tooltip = null) =>
+        KeyValueRow(r, label, value, valueColour, fontSize, tooltip, false);
+
+    /// <summary>
+    /// Draws a key/value row with an optional strike through the fitted value.
+    /// </summary>
+    public void KeyValueRow(UiRect r, string label, string value, Vector4? valueColour, float fontSize, string? tooltip, bool strikeValue)
     {
         float px = fontSize * Scale;
         float ty = r.Y + (r.Height - Renderer.LineHeight(px)) * 0.5f;
@@ -1065,7 +1071,10 @@ internal sealed class KitCanvas
 
         // A label cut down to the ellipsis alone says nothing: a long value takes the whole row.
         if (fittedLbl != "...") Renderer.DrawText(fittedLbl, r.X, ty, px, Tokens.Main);
-        Renderer.DrawText(fittedVal, r.X + r.Width - valW, ty, px, valueColour ?? Tokens.PaperLight);
+        float valueX = r.X + r.Width - valW;
+        var ink = valueColour ?? Tokens.PaperLight;
+        Renderer.DrawText(fittedVal, valueX, ty, px, ink);
+        if (strikeValue && valW > 0) Renderer.Rect(UiPainter.StrikeThrough(valueX, ty, valW, Renderer.LineHeight(px)), ink);
 
         if (!string.IsNullOrEmpty(tooltip) && Input.PointerIn(r))
         {

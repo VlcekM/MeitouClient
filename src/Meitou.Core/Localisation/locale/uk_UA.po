@@ -18142,3 +18142,15 @@ msgstr "Увесь табір тут буде прибрано: вогнище, 
 
 msgid "Clear camp"
 msgstr "Прибрати табір"
+
+msgid "Claimed"
+msgstr "Виплачено"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Інший гравець уже отримав винагороду за цю голову."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Ваша фракція вже отримала винагороду за цю голову."
+
+msgid "This bounty has already been claimed."
+msgstr "Винагороду за цю голову вже виплачено."

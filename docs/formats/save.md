@@ -1271,6 +1271,8 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
 - GAMESTATE_CHARACTER handle `isindoors`: the building the character is in, on top of it too (`isIndoors`), null outdoors; read back with
   `floor` (`FUN_140626f50`). Meitou writes the building's save handle for `SightMap.LocationOf`, null when the save holds none.
 - GAMESTATE_CHARACTER float `age`: the character's age (1 for people, an animal's growth, [animals](../game/animals.md#ageing)); **Verified** in vanilla saves.
+- **Engine** (`BountySave`). GAMESTATE_CHARACTER string `meitou bounty paid to<k>` stores the multiplayer recipient's faction ID alongside `claim<k>`.
+  An absent or unknown ID leaves the claim in force with an unknown recipient.
 - GAMESTATE_CHARACTER `meitou kidnapped` (bool, held by a kidnapper: no sentence, no bail; not the original's `kidn`), `meitou recognition` (float 0..1, bounty recognition meter), `meitou access pass` (float, the game hour a released prisoner's [access pass](../game/economy.md#112-how-a-bounty-is-gained) runs out). The escaped and [kidnap victim](../game/carry-loot.md#the-kidnap-victim-flag) flags are the original's `escap` and `kidn` (above; `CrimeSave` writes them always). Older Meitou saves wrote `meitou escaped` and the recently-wanted seconds as `meitou recently wanted`; each is read when the original's key (`escap`, `disguiseblown`) is missing and dropped on save.
 - GAMESTATE_CHARACTER `meitou former vendor` (bool, a vendor the server's [vendor respawn](../simulation.md#vendor-respawn-meitou-only) replaced: it trades
   no more), written only while set.

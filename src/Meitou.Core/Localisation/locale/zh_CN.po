@@ -18720,3 +18720,15 @@ msgstr "这将移除此处的整个营地：篝火、座位、床铺和垃圾。
 
 msgid "Clear camp"
 msgstr "清除营地"
+
+msgid "Claimed"
+msgstr "已领取"
+
+msgid "Another player has already claimed this bounty."
+msgstr "其他玩家已领取这笔赏金。"
+
+msgid "Your faction has already claimed this bounty."
+msgstr "你的派系已领取这笔赏金。"
+
+msgid "This bounty has already been claimed."
+msgstr "这笔赏金已被领取。"

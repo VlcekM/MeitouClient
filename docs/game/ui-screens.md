@@ -645,6 +645,8 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
   the cage's owner at `+0x300` while imprisoned (`+0x2f8 == 2`) and the cage resolves, else of the faction of the status object's `+0x88`; the null key ([economy 11.1](economy.md#111-ledger))
   outside a town or when that faction books none, so a null-key bounty counts as local there. Meitou: `CrimeSystem.LocalKey` (`KeyOf` with no faction; the status town, `StandingTown`).
   - `BountyText`: `Bounty:` in Title and the local bounty in Main; not wanted locally, both Greyed with the *largest* bounty (`FUN_140853740` takes the max, not the sum).
+  - **Engine** (multiplayer NPCs, both HUDs). A paid amount is struck through and labelled Claimed. A status keeps its label and shows the struck amount
+    if the value column is free. The tooltip marks each paid faction separately using [the inspection overlay](../replication.md), even for a leader or diplomat.
   - Tooltip (attached to `BountyPanel` in `FUN_14072d3b0`), rows per faction, none for the null key (**Verified**, the loop skips a null key): name and `c.{1,num}` (Main for the local one, else Greyed); `-Wanted For: ` and the first
     four crimes joined by `, `, a row keyed `" "` with the rest (untagged for the local faction, Greyed otherwise). Then, imprisoned: "Imprisoned, sentence time:" `FOREVER`
     (length >= 2000), "Imprisoned, sentence time remaining:" ceil(length - elapsed) `{1,num} hr(s)` (both values Title), or "Imprisoned" / "Waiting to be released";

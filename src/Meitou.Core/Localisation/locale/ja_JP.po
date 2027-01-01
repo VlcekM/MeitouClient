@@ -18138,3 +18138,15 @@ msgstr "ここの野営地をすべて撤去します：焚き火、椅子、寝
 
 msgid "Clear camp"
 msgstr "野営地を撤去"
+
+msgid "Claimed"
+msgstr "支払済み"
+
+msgid "Another player has already claimed this bounty."
+msgstr "他のプレイヤーがすでにこの賞金を受け取っています。"
+
+msgid "Your faction has already claimed this bounty."
+msgstr "自勢力がすでにこの賞金を受け取っています。"
+
+msgid "This bounty has already been claimed."
+msgstr "この賞金はすでに支払われています。"

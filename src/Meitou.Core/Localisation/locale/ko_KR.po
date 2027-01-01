@@ -18138,3 +18138,15 @@ msgstr "이곳의 야영지를 모두 철거합니다: 모닥불, 의자, 침상
 
 msgid "Clear camp"
 msgstr "야영지 철거"
+
+msgid "Claimed"
+msgstr "지급 완료"
+
+msgid "Another player has already claimed this bounty."
+msgstr "다른 플레이어가 이미 이 현상금을 받았습니다."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "아군 세력이 이미 이 현상금을 받았습니다."
+
+msgid "This bounty has already been claimed."
+msgstr "이미 지급된 현상금입니다."
