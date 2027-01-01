@@ -5,12 +5,22 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
-## v0.62.0
+## v0.62.1
 
 ### Multiplayer and dedicated servers
 
 - Dedicated servers now reject exact matches for another player's name, even when that player is offline.
+- Raised the default login queue cap to 500.
 - The admin dashboard's Players tab shows the total number of distinct players across server restarts.
+
+### Gameplay and controls
+
+- Fixed low homeless squad spawns near player outposts and visited towns.
+
+## v0.62.0
+
+### Multiplayer and dedicated servers
+
 - Synced multiplayer data mods through Steam Workshop with a warned server fallback and a clearable session cache.
 - Unified Help & Reports with guided bug reports, Discord suggestions, and private admin ticket conversations.
 - Let crossbow bolts pass through other clans at peace outside PvP zones (#4804).
