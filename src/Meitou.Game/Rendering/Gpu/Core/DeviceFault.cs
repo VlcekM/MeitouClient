@@ -38,9 +38,8 @@ public sealed unsafe class DeviceFault
     {
         _dev = dev;
         Addresses = addresses;
-        if (dev.HasDeviceFault && dev.Vk.TryGetDeviceExtension(dev.Instance, dev.Device, out ExtDeviceFault ext))
-            _ext = ext;
 
+        if (dev.HasDeviceFault) _ext = new ExtDeviceFault(dev.DeviceContext);
         if (Tracking) Markers = new PassMarkers(dev);
     }
 

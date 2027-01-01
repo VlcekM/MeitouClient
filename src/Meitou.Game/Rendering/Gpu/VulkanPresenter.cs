@@ -184,8 +184,7 @@ public sealed unsafe class VulkanPresenter : IDisposable
         this._ctx = ctx;
         this._vsync = vsync;
         _vk = _device.Vk;
-        if (!_vk.TryGetDeviceExtension(_device.Instance, _device.Device, out _khr))
-            throw new InvalidOperationException("VK_KHR_swapchain missing");
+        _khr = new KhrSwapchain(_device.DeviceContext);
         _acquired = new VkSemaphore[_device.Frames.Count];
         for (int i = 0; i < _acquired.Length; i++) _acquired[i] = NewSemaphore();
     }
