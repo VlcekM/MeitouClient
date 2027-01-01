@@ -281,6 +281,10 @@ public static class WwisePropertyId
     /// Loop count: 0 = forever, 1 = once (int).
     /// </summary>
     public const byte Loop = 0x3A;
+    /// <summary>
+    /// On sounds and containers: the wait before each play of the node, in seconds (float).
+    /// </summary>
+    public const byte InitialDelay = 0x3B;
 }
 
 /// <summary>
