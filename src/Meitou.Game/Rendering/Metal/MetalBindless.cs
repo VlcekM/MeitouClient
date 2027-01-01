@@ -154,6 +154,12 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     #region State
 
     /// <summary>
+    /// Texture usages that can be written by a GPU pass and therefore need per-encoder <c>useResources:count:usage:</c> read declarations for
+    /// Metal automatic pass-to-pass hazard tracking even when <see cref="_residencySet"/> handles virtual-memory residency.
+    /// </summary>
+    const TextureUse GpuWrittenUse = TextureUse.ColourTarget | TextureUse.DepthTarget | TextureUse.Storage;
+
+    /// <summary>
     /// The backend: frame numbers and the shared buffers the slots are made of.
     /// </summary>
     readonly MetalContext _ctx;
@@ -169,6 +175,10 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     /// Per kind: the entries' textures, told to the encoder as resident (<see cref="UseResources"/>).
     /// </summary>
     readonly MTLTexture?[][] _live = new MTLTexture?[BindlessTable.ArrayCount][];
+    /// <summary>
+    /// Per kind: whether the entry's backing texture can be GPU-written (<see cref="GpuWrittenUse"/>) and thus needs per-encoder hazard tracking.
+    /// </summary>
+    readonly bool[][] _hazard = new bool[BindlessTable.ArrayCount][];
     /// <summary>
     /// Per kind: the indices freed and past the frames in flight, handed out again first.
     /// </summary>
@@ -265,6 +275,7 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
             _textures[k] = new ulong[MetalShaderLayout.TableCapacity[k]];
             _samplers[k] = new ulong[MetalShaderLayout.TableCapacity[k]];
             _live[k] = new MTLTexture?[MetalShaderLayout.TableCapacity[k]];
+            _hazard[k] = new bool[MetalShaderLayout.TableCapacity[k]];
         }
 
         _residencySet = MetalResidencySet.TryCreate(ctx.Device, ctx.Queue, initialCapacity: 256, label: "Meitou bindless residency");
@@ -275,7 +286,8 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     #region Properties
 
     /// <summary>
-    /// Whether a queue-attached <c>MTLResidencySet</c> handles bindless texture residency (skipping per-encoder <c>useResources:count:usage:</c>).
+    /// Whether a queue-attached <c>MTLResidencySet</c> handles bindless texture residency (per-encoder <c>useResources:count:usage:</c> then
+    /// declares only GPU-written hazard-tracked targets).
     /// </summary>
     internal bool UsesResidencySet => _residencySet is not null;
 
@@ -285,10 +297,10 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     internal ulong ResidentAllocationCount => _residencySet?.AllocationCount ?? 0;
 
     /// <summary>
-    /// Trace suffix reporting the residency set's committed allocation count and size; empty when using the per-encoder fallback.
+    /// Trace suffix reporting the residency set's committed allocation count, size, and GPU-written hazard count; empty on the per-encoder fallback.
     /// </summary>
     internal string ResidencySummary =>
-        _residencySet is { } set ? $", residency {set.AllocationCount} ({set.AllocatedSize / 1048576} MB)" : "";
+        _residencySet is { } set ? $", residency {set.AllocationCount} ({set.AllocatedSize / 1048576} MB, {_residentCount} hz)" : "";
 
     /// <inheritdoc/>
     public uint[] Capacity => MetalShaderLayout.TableCapacity;
@@ -351,18 +363,31 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
         {
             _textures[k][index] = 0;
             _live[k][index] = null;
+            _hazard[k][index] = false;
             if (MetalShaderLayout.HasSamplers(k)) _samplers[k][index] = 0;
         }
         else
         {
-            var image = _ctx.ViewTexture(texture.View);
+            var entry = _ctx.ViewEntry(texture.View);
+            var image = entry.Image;
             _textures[k][index] = image.GpuResourceID._impl;
             _live[k][index] = image;
+            _hazard[k][index] = (entry.Of.Desc.Use & GpuWrittenUse) != 0;
             if (MetalShaderLayout.HasSamplers(k)) _samplers[k][index] = _ctx.Samplers.Backend(texture.Sampler).GpuResourceID._impl;
-            if (_residencySet is { } set && image.NativePtr != IntPtr.Zero && _residentSet.Add(image.NativePtr))
+            if (_residencySet is { } set)
             {
-                set.AddAllocation(image.NativePtr);
-                _residencyDirty = true;
+                nint parentPtr = entry.Of.Image.NativePtr;
+                if (parentPtr != IntPtr.Zero && _residentSet.Add(parentPtr))
+                {
+                    set.AddAllocation(parentPtr);
+                    _residencyDirty = true;
+                }
+
+                if (entry.OwnsImage && image.NativePtr != IntPtr.Zero && _residentSet.Add(image.NativePtr))
+                {
+                    set.AddAllocation(image.NativePtr);
+                    _residencyDirty = true;
+                }
             }
         }
 
@@ -415,11 +440,13 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
         for (int k = 0; k < _live.Length; k++)
         {
             var live = _live[k];
+            var hazard = _hazard[k];
             for (int i = 0; i < live.Length; i++)
             {
                 if (live[i] is not { NativePtr: not 0 } image || !images.Contains(image.NativePtr)) continue;
 
                 live[i] = null;
+                hazard[i] = false;
                 changed = true;
             }
         }
@@ -502,28 +529,33 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     public long Version => _version;
 
     /// <summary>
-    /// Tells the list's open encoder which textures the argument buffer's entries hold, in one call: a resource the encoder does not know about is
-    /// not made resident and reads as nothing (the manual argument buffer's price). The distinct textures are gathered only when an entry changed.
+    /// Tells the list's open encoder which bindless textures need per-encoder <c>useResources:count:usage:</c> declarations, in one call:
+    /// GPU-written hazard-tracked targets alone when <see cref="_residencySet"/> handles residency, or all distinct live textures on the fallback.
+    /// The list is gathered only when an entry changed.
     /// </summary>
     public void UseResources(MetalCommandList list)
     {
         if (_residentVersion != _version) GatherResident();
-
-        list.UseResources(_resident, _residentCount);
+        if (_residentCount > 0) list.UseResources(_resident, _residentCount);
     }
 
     /// <summary>
-    /// Gathers the distinct live textures (a texture can be in several entries, one per sampler) into <see cref="_resident"/>.
+    /// Gathers the distinct live textures that need per-encoder <c>useResources:count:usage:</c> into <see cref="_resident"/> (only GPU-written
+    /// targets when <see cref="UsesResidencySet"/> is active; all live textures on the fallback).
     /// </summary>
     void GatherResident()
     {
         _seen.Clear();
         _residentCount = 0;
-        foreach (var kind in _live)
+        bool hazardOnly = UsesResidencySet;
+        for (int k = 0; k < _live.Length; k++)
         {
-            foreach (var texture in kind)
+            var live = _live[k];
+            var hazard = _hazard[k];
+            for (int i = 0; i < live.Length; i++)
             {
-                if (texture is not { NativePtr: not 0 } image || !_seen.Add(image.NativePtr)) continue;
+                if (hazardOnly && !hazard[i]) continue;
+                if (live[i] is not { NativePtr: not 0 } image || !_seen.Add(image.NativePtr)) continue;
 
                 if (_residentCount == _resident.Length) Array.Resize(ref _resident, _resident.Length * 2);
                 _resident[_residentCount++] = image.NativePtr;

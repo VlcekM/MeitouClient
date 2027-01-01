@@ -1648,6 +1648,11 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     internal MTLTexture ViewTexture(GpuView view) => _views[view.Index]!.Image;
 
     /// <summary>
+    /// The view record of a view handle (its Metal texture, parent texture descriptor and ownership).
+    /// </summary>
+    internal MetalTextureView ViewEntry(GpuView view) => _views[view.Index]!;
+
+    /// <summary>
     /// The binding set of a set handle.
     /// </summary>
     internal MetalSet SetAt(GpuSet set) => _sets[set.Index]!;

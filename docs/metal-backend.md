@@ -153,14 +153,19 @@ The verified model (the MSL that spirv-cross makes, the pipeline reflection, and
   `MTLTexture.gpuResourceID`, a sampler's `MTLSamplerState.gpuResourceID`, at the members'
   offsets (`MetalBindlessTable`). A resource read only through the argument buffer must also be
   made resident: on macOS 15+ (unless `MEITOU_METAL_RESIDENCY_SET=0`), `MetalResidencySet` attaches
-  one queue-wide `MTLResidencySet` to `MetalContext.Queue`, adds new bindless textures on registration,
-  commits dirty changes before command-buffer submission, and removes retired textures and owned views
-  only in `MetalContext.ReleaseTextureNow` (after `FrameRingDepth` and command completion, committed
-  before `Dispose()`), skipping per-encoder `useResources:count:usage:` in `BindBindlessTable`. On
-  older macOS or when opted out, `BindBindlessTable` falls back to one batched `useResources:count:usage:`
-  for the table's distinct textures per encoder and table version, and `ReleaseTexture` drops their
-  live pointers via `MetalBindlessTable.Forget`; direct `UseResources` hazard declarations in `Metal/Gi/*`
-  and compute storage-buffer bindings remain intact on both paths;
+  one queue-wide `MTLResidencySet` to `MetalContext.Queue`, registers each bindless texture's parent
+  allocation (and owned child view when `OwnsImage` is true) on registration, commits dirty changes
+  before command-buffer submission, and removes retired textures and owned views only in
+  `MetalContext.ReleaseTextureNow` (after `FrameRingDepth` and command completion, committed before
+  `Dispose()`). Because `MTLResidencySet` handles virtual-memory residency only and does not provide
+  Apple Silicon TBDR pass-to-pass hazard tracking, `BindBindlessTable` still calls
+  `useResources:count:usage:` once per encoder and table version, but `MetalBindlessTable.GatherResident`
+  narrows that list to distinct GPU-written bindless targets (`ColourTarget | DepthTarget | Storage`,
+  ~15–18 targets at The Hub instead of 500+ static textures). On older macOS or when opted out,
+  `BindBindlessTable` falls back to one batched `useResources:count:usage:` for all distinct live
+  textures in the table, and `ReleaseTexture` drops their live pointers via `MetalBindlessTable.Forget`;
+  direct `UseResources` hazard declarations in `Metal/Gi/*` and compute storage-buffer bindings remain
+  intact on both paths;
 - a released texture's views keep their handles until its Metal objects go (`ReleaseTextureNow`), as on Vulkan: a pass recorded later in the frame may
   still draw with one. The interface's queued glyphs do when their atlas grows. **Observed** on Linux with Vulkan, with a test
   program that draws the New game window with made-up start texts, at 3840x2160 with Font size 20: choosing a second start grows a 512² atlas while
