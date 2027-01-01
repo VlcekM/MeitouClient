@@ -178,6 +178,10 @@ enum ColdColumn
     /// </summary>
     Sneaking,
     /// <summary>
+    /// Has a patrol goal or a patrol order at the front of the queue (<see cref="CharacterCold.Patrols"/>).
+    /// </summary>
+    Patrol,
+    /// <summary>
     /// Character has a pending impulse, slide, remote or saved ragdoll, or active parts in <see cref="CharacterCold.RagdollView"/>. A proxy server
     /// has no limb bodies, so the last published parts keep the slot in the sweep until it can publish the recovery.
     /// </summary>
@@ -362,6 +366,7 @@ sealed class ColdColumns
         ColdColumn.StateDirty => 1,
         ColdColumn.FollowMeDirty => 1,
         ColdColumn.Sneaking => Bit((cold.Orders & Player.CharacterOrders.Sneak) != 0),
+        ColdColumn.Patrol => Bit(cold.Patrols),
         ColdColumn.RagdollInput => Bit(cold.Blow is not null || cold.Strike is not null || cold.Launch is not null
             || cold.Slide != System.Numerics.Vector3.Zero || cold.Remote is not null || cold.Save?.Ragdoll is not null
             || cold.RagdollView is { Parts: not Ragdolls.RagdollPart.None }),

@@ -337,6 +337,11 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     readonly List<OrderEntry> _entries = [];
 
     /// <summary>
+    /// The character whose patrol column follows this queue while the character is in the table.
+    /// </summary>
+    internal CharacterCold? Bound { get; set; }
+
+    /// <summary>
     /// How many orders are queued, the one in hand included.
     /// </summary>
     public int Count => _entries.Count;
@@ -348,10 +353,29 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// The order in hand; null when the queue is empty.
     /// </summary>
     public OrderEntry? Front => _entries.Count > 0 ? _entries[0] : null;
+
+    /// <summary>
+    /// Whether this queue puts its character on patrol.
+    /// </summary>
+    internal bool PatrolFront => Front?.Row == TaskType.Patrol;
+
+    /// <summary>
+    /// Refresh the patrol column only when a patrol order reaches or leaves the front.
+    /// </summary>
+    void FrontChanged(bool wasPatrol)
+    {
+        if (wasPatrol != PatrolFront) Bound?.PatrolOrderChanged();
+    }
+
     /// <summary>
     /// Empties the queue.
     /// </summary>
-    public void Clear() => _entries.Clear();
+    public void Clear()
+    {
+        bool patrol = PatrolFront;
+        _entries.Clear();
+        FrontChanged(patrol);
+    }
 
     /// <summary>
     /// Shifts every nonzero <see cref="OrderEntry.Point"/> and <see cref="OrderEntry.TaskPoint"/> by <paramref name="delta"/> so active and queued
@@ -402,15 +426,32 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// <summary>
     /// Adds an order at the back.
     /// </summary>
-    internal void Add(OrderEntry entry) => _entries.Add(entry);
+    internal void Add(OrderEntry entry)
+    {
+        _entries.Add(entry);
+        if (_entries.Count == 1) FrontChanged(false);
+    }
+
     /// <summary>
     /// Adds an order at the front.
     /// </summary>
-    internal void AddFront(OrderEntry entry) => _entries.Insert(0, entry);
+    internal void AddFront(OrderEntry entry)
+    {
+        bool patrol = PatrolFront;
+        _entries.Insert(0, entry);
+        FrontChanged(patrol);
+    }
+
     /// <summary>
     /// Removes the front order.
     /// </summary>
-    internal void PopFront() => _entries.RemoveAt(0);
+    internal void PopFront()
+    {
+        bool patrol = PatrolFront;
+        _entries.RemoveAt(0);
+        FrontChanged(patrol);
+    }
+
     /// <summary>
     /// Removes every queued order after the front one, keeping the running front order intact.
     /// </summary>
