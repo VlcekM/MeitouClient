@@ -189,7 +189,17 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     /// base x multiplier x scale - wear: the maximum as the game stores and saves its terms (<c>HealthPartStatus::maxHealth</c>,
     /// <c>FUN_140296c70</c>, <b>Verified</b> decompile), before the max-health filters.
     /// </summary>
-    public float StoredMaxHp => EffectiveBaseHp * HpMultiplier * BodyScale - Wear;
+    public float StoredMaxHp => BaseMaximum - Wear;
+
+    /// <summary>
+    /// Maximum before robot wear and code mod filters.
+    /// </summary>
+    float BaseMaximum => EffectiveBaseHp * HpMultiplier * BodyScale;
+
+    /// <summary>
+    /// The medical tick ignores temporary rig HP. Check the same threshold before committing a sparring hit, including its wear.
+    /// </summary>
+    internal bool DestroyedWithoutRig(float flesh, float stun, float wear) => flesh - stun < -(BaseMaximum - wear) * MaxFactor;
 
     /// <summary>
     /// The max-health filters' factor on <see cref="StoredMaxHp"/> from the owner's last body step (<see cref="PartMaxFilters"/>; 1 without a

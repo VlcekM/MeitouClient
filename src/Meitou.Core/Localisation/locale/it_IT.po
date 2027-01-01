@@ -11736,6 +11736,12 @@ msgstr "Proponi un duello amichevole"
 msgid "Spar request pending"
 msgstr "Sfida in attesa"
 
+msgid "To the death?"
+msgstr "All’ultimo sangue?"
+
+msgid "Spar to the death"
+msgstr "Duello all’ultimo sangue"
+
 msgid "Spar until knockout"
 msgstr "Duello fino al KO"
 

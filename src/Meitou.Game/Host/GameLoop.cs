@@ -2190,12 +2190,8 @@ sealed class GameLoop(GameHost host)
             && !host.ScreenshotRequested && takeFile is null;
         bool outlining = host.Config.HoverOutline && outlines;
         if (host.Gpu.HoverOutline is { } renderer) renderer.Tints = host.Config.OutlineTint;
-        if (outlining && highlighting)
-            host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
-                .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];
-        else
-            host.Gpu.HoverKeys = outlining && pointerWorld && host.Player.PointerPanel.HoverTarget is { } hover
-                ? [(host.Characters.DrawKey(hover.Id), hover.Colour)] : [];
+        host.Gpu.HoverKeys = outlining ? host.Characters.HoverKeys(host.Player, highlighting, pointerWorld) : [];
+
         // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)

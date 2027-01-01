@@ -254,7 +254,7 @@ public sealed partial class CombatSystem
         var fighter = ac.Fighter!;
         var target = dc.Fighter!;
         float toughness = dc.Stats!.ScaledToughness;
-        var ctx = MakeContext(world, d, dc);
+        var ctx = MakeContext(world, d, dc) with { PullBlow = world.Players.Sparring.PullBlow(a, d) };
         var events = _hitEvents;   // Apply is serial, so one list serves every hit
         events.Clear();
         var cover = new CoverRoll(world.Seed, Rng.Key(table.IdOf(d)), a, seq, blow);
@@ -264,7 +264,7 @@ public sealed partial class CombatSystem
         bool wasAlive = observe && !medical.Dead, wasIncapacitated = observe && medical.Incapacitated;
         bool intended = observe && d == aSlot.TargetSlot && prev[d].Generation == aSlot.TargetGeneration;
         Bodies.HealthObservers.Before(world, d);
-        var (part, damage, absorbed, struck) = ac.IsPlayer && world.Players.OfCharacter(ac) is { OnePunch: true }
+        var (part, damage, absorbed, struck) = !ctx.PullBlow && ac.IsPlayer && world.Players.OfCharacter(ac) is { OnePunch: true }
             ? HitResolver.LandLethal(medical, ctx, DebugCheats.OnePunchDamage, tech.LowStrike, direction == 6, events)
             : HitResolver.LandDetailed(medical, ctx, packet, world.ArmourFilters.Pieces(world, CombatHitSource.Melee, table.IdOf(d), target), cover,
                 toughness, tech.LowStrike, direction == 6, _combat, events);

@@ -507,11 +507,13 @@ A seat that moves is put on a faction the hub's `Refresh` notices (the client's 
 **Gear visibility** (protocol 71). With [viewer-dependent visibility](launch-options.md), the public look shows all gear.
 The faction overlay supplies the cosmetic look when allowed, evaluated each publish against the wearer's position and hostility to the viewer.
 
-**Sparring** (protocol 70, seat command 275). In Clans, a challenge identifies both fighters. Replies must also match its expiry.
-Both HUDs use the pick-up banner with a sparring flag. Acceptance starts two focused melee attacks and keeps a persistent banner (`Expires = 0`)
-on both HUDs showing who is sparring with a Cancel button (`Accept = false, Expires = 0`). Right-clicking to move or stop does not cancel the match;
-idle fighters re-engage their sparring opponent until knockout, invalid state, or either side cancels from the banner.
-Normal wounds apply; combat XP is scaled by `--sparring-xp` (default 0.5). The pair bypasses mutual war without changing treaties or alerting allies.
+**Sparring** (Clans, seat command 275, protocol 169). Both HUDs let the challenger choose “To the death?” (off by default) before sending.
+The server sends both factions the terms and both fighters’ melee levels and physical attributes at challenge time. Hover the banner to outline
+the pair or Stats to compare their levels. Acceptance must match the fighters, expiry and lethal setting.
+An active match (expiry 0) keeps a Cancel button on both HUDs. Either side can cancel. Moving or stopping only interrupts the focused melee
+attacks. Idle fighters re-engage until knockout, invalidation or cancellation. The pair bypasses mutual war without changing treaties or alerting allies.
+Unless lethal blows are enabled, a hit that would destroy a part or kill by immediate blood loss becomes capped stun. Ordinary wounds can still
+bleed and deteriorate. Combat XP uses `--sparring-xp` (default 0.5).
 
 **Property commands** (`PropertyOfferCommand` 124, `PropertyAcceptCommand` 125, `PropertyDeclineCommand` 126, `PropertyCancelCommand` 127, `PropertyClaimCommand` 214 (protocol 26), all `Seat`; applied by `PropertyTransfers`
 in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"). The guard refuses a building key over 256 characters.

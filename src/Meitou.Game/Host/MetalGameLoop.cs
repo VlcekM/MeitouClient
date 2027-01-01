@@ -3651,18 +3651,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud.GroundItemPicks.SavedPicture = _shotFrame;
             if (_shotFrame) _hud.GroundItemPicks.HighlightFocus = null;
         }
-        var hoverKeys = new List<(long Key, Vector4 Colour)>();
         bool outlines = !host.Session.Camera.IsFree && _hud is { UiVisible: true } && !host.Transitions.Covered && _settings?.Modal != true
             && !_shotFrame;
         bool outlining = host.Config.HoverOutline && outlines;
-        if (outlining)
-        {
-            if (highlighting)
-                hoverKeys.AddRange(_hud!.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
-                    .Select(t => (host.Characters.DrawKey(t.Id), t.Colour)));
-            else if (_hud!.PointerPanel.HoverTarget is { } hover)
-                hoverKeys.Add((host.Characters.DrawKey(hover.Id), hover.Colour));
-        }
+        var hoverKeys = outlining ? host.Characters.HoverKeys(_hud!, highlighting, pointerWorld: true) : [];
+
         // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
         if (_photo is { Active: true, PanelShown: true } && _photo.Panel.Group == PhotoMode.PoseGroup
                 && _photo.Poses.Selected is { } chosen && !_shotFrame)

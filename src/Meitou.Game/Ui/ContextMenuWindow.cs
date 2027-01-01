@@ -719,7 +719,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (player.CarryOffers.OutgoingFor(snapshot, target.Id, sparring: true) is { } open && open.Carrier == fighter.Id)
             return (Loc.Mark("Withdraw offer"), () => player.CarryOffers.Decline(open));
 
-        return (Loc.Mark("Offer to spar"), () => player.Say(new SparCommand(fighter.Id, target.Id) { Tick = player.Session.CommandTick }));
+        return (Loc.Mark("Offer to spar"), () => player.CarryOffers.PrepareSpar(fighter, target));
     }
 
     /// <summary>

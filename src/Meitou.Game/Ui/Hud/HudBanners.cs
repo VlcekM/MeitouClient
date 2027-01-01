@@ -3,6 +3,7 @@ using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 using Meitou.Simulation;
+using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Game.Ui.Hud;
@@ -1000,7 +1001,7 @@ internal sealed class HudBanners
             if (_dismissedCarryOffers.Contains(key)) continue;
             if (shown == 3) break;
 
-            if (_announcedCarryOffers.Add(key)) player.InterfaceSounds.Chime();
+            if (offer.Expires >= 0 && _announcedCarryOffers.Add(key)) player.InterfaceSounds.Chime();
             cursorY = DrawCarryOffer(canvas, player, snap, offer, shown, centerX, cursorY, viewportW, s, avoid);
             shown++;
         }
@@ -1011,13 +1012,17 @@ internal sealed class HudBanners
     /// <summary>
     /// Draws an invitation with Accept and Decline or a pending challenge with Withdraw.
     /// </summary>
-    float DrawCarryOffer(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, Simulation.Carrying.CarryOffer offer, int index,
+    float DrawCarryOffer(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, CarryOffer offer, int index,
         float centerX, float cursorY, float viewportW, float s, UiRect avoid)
     {
         var (title, detail) = player.CarryOffers.Describe(snap, offer);
         var (action, canDecline) = CarryOfferBanner.Actions(snap, offer);
-        var banner = new OfferBanner(title, detail, action, canDecline, player.CarryOffers.Remaining(snap, offer), Closeable: !offer.IsActiveSpar());
-        var (press, nextY) = DrawOfferBanner(canvas, banner, CarryOfferScope, index, centerX, cursorY, viewportW, s, avoid);
+        var banner = new OfferBanner(title, detail, action, canDecline, player.CarryOffers.Remaining(snap, offer), Closeable: offer.Expires > 0);
+
+        // Bind a press to the displayed terms, even when a different challenge takes the same slot before release.
+        int key = offer.Sparring ? HashCode.Combine(offer.Carrier, offer.Target, offer.Expires, offer.ToTheDeath) : index;
+        var (press, nextY) = DrawOfferBanner(canvas, banner, CarryOfferScope, key, centerX, cursorY, viewportW, s, avoid,
+            offer.Sparring ? player.CarryOffers : null, offer);
 
         if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring));
         else if (press == OfferPress.Decline) player.CarryOffers.Decline(offer);
@@ -1067,10 +1072,10 @@ internal sealed class HudBanners
     /// button pressed this frame and the next stack top.
     /// </summary>
     static (OfferPress Press, float NextY) DrawOfferBanner(KitCanvas canvas, OfferBanner banner, uint scope, int index, float centerX, float cursorY,
-        float viewportW, float s, UiRect avoid)
+        float viewportW, float s, UiRect avoid, CarryOfferBanner? sparring = null, CarryOffer offer = default)
     {
         float w = MathF.Min(viewportW * 0.78f, 460f * s);
-        float h = OfferBannerHeight * s;
+        float h = (OfferBannerHeight + (sparring is null ? 0f : 34f)) * s;
         cursorY = ClearOf(cursorY, w, h, centerX, avoid, 8f * s);
         var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
         canvas.Input.RegisterHitArea(r);
@@ -1080,7 +1085,50 @@ internal sealed class HudBanners
         canvas.Renderer.Rect(innerRimR, Vector4.Zero, 3f * s, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
 
         OfferCountdown.Draw(canvas, r, banner.Remaining);
+        if (sparring is not null) DrawSparRow(canvas, sparring, offer, banner.Detail, r, index, s);
 
+        var press = DrawOfferActions(canvas, banner, scope, index, r, s, offer);
+        return (press, cursorY + h + 8f * s);
+    }
+
+    /// <summary>
+    /// The entire card identifies both fighters. Only the comparison control opens their stats.
+    /// </summary>
+    static void DrawSparRow(KitCanvas canvas, CarryOfferBanner banners, CarryOffer offer, string names, UiRect r, int index, float s)
+    {
+        if (canvas.Input.Hovers(r)) banners.Hover(offer, r);
+
+        float x = r.X + 12f * s;
+        float y = r.Y + OfferBannerHeight * s;
+        ulong id = KitMotion.Id(CarryOfferScope, index, 3);
+        if (offer.Comparison is { } stats)
+        {
+            string label = Loc.Tr("Stats");
+            float width = MathF.Max(76f * s, canvas.Renderer.MeasureText(label, 11f * s) + 22f * s);
+            var button = new UiRect(x, y, width, 25f * s);
+            string? tip = canvas.Input.Hovers(button) ? CarryOfferBanner.Comparison(names, stats) : null;
+            canvas.ForgedButton(id, button, label, fontSize: 11f, uppercase: false, tooltip: tip, silent: true);
+            return;
+        }
+
+        if (offer.Expires >= 0) return;
+
+        string text = Loc.Tr("To the death?");
+        float size = 21f * s;
+        var box = new UiRect(x, y + 1f * s, size, size);
+        bool tick = canvas.TickBox(id, box, offer.ToTheDeath);
+        float px = 12f * s;
+        var caption = new UiRect(x + size, y, canvas.Renderer.MeasureText(text, px) + 12f * s, 24f * s);
+        var (_, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(CarryOfferScope, index, 4), caption);
+        canvas.DrawCenteredText(text, caption, px, canvas.Tokens.PaperLight, 0, uppercase: false);
+        if (tick || click) banners.ToggleDeath(offer);
+    }
+
+    /// <summary>
+    /// Sparring uses a full-width heading above the actions. Other offers fit on one row.
+    /// </summary>
+    static OfferPress DrawOfferActions(KitCanvas canvas, OfferBanner banner, uint scope, int index, UiRect r, float s, CarryOffer offer)
+    {
         float padX = 12f * s;
         float gap = 6f * s;
         float closeSz = 24f * s;
@@ -1088,35 +1136,44 @@ internal sealed class HudBanners
         float btnH = 28f * s;
         float acceptW = banner.Accept is null ? 0f : MathF.Max(btnW, canvas.Renderer.MeasureText(banner.Accept, 11f * s) + 20f * s);
         float rightEdge = r.X + r.Width - padX;
+        float center = r.Y + (offer.Sparring ? OfferBannerHeight * s : r.Height) * 0.5f;
+        float actionY = (offer.Sparring ? r.Y + 58f * s : center) - btnH * 0.5f;
         var press = OfferPress.None;
 
         if (banner.Closeable)
         {
-            var closeR = new UiRect(rightEdge - closeSz, r.Y + (r.Height - closeSz) * 0.5f, closeSz, closeSz);
+            var closeR = new UiRect(rightEdge - closeSz, center - closeSz * 0.5f, closeSz, closeSz);
             if (ClosePressed(canvas, KitMotion.Id(scope, index, 0), closeR)) press = OfferPress.Close;
             rightEdge = closeR.X - gap;
         }
 
+        float textX = r.X + padX;
+        if (offer.Sparring)
+        {
+            DrawOfferText(canvas, banner, textX, rightEdge - textX, r with { Height = OfferBannerHeight * s }, s);
+            rightEdge = r.X + r.Width - padX;
+        }
+
         if (banner.Decline)
         {
-            var declineR = new UiRect(rightEdge - btnW, r.Y + (r.Height - btnH) * 0.5f, btnW, btnH);
-            if (canvas.ForgedButton(KitMotion.Id(scope, index, 1), declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
+            var declineR = new UiRect(rightEdge - btnW, actionY, btnW, btnH);
+            string decline = offer.Expires < 0 ? Loc.Tr("Cancel") : Loc.Tr("Decline");
+            if (canvas.ForgedButton(KitMotion.Id(scope, index, 1), declineR, decline, danger: true, fontSize: 11f, uppercase: false))
                 press = OfferPress.Decline;
             rightEdge = declineR.X - gap;
         }
 
         if (banner.Accept is { } accept)
         {
-            var acceptR = new UiRect(rightEdge - acceptW, r.Y + (r.Height - btnH) * 0.5f, acceptW, btnH);
+            var acceptR = new UiRect(rightEdge - acceptW, actionY, acceptW, btnH);
             if (canvas.PaperButton(KitMotion.Id(scope, index, 2), acceptR, accept, fontSize: 11f, uppercase: false))
                 press = OfferPress.Accept;
             rightEdge = acceptR.X;
         }
 
-        float textX = r.X + padX;
-        DrawOfferText(canvas, banner, textX, MathF.Max(40f, rightEdge - textX - 10f * s), r, s);
+        if (!offer.Sparring) DrawOfferText(canvas, banner, textX, MathF.Max(40f, rightEdge - textX - 10f * s), r, s);
 
-        return (press, cursorY + h + 8f * s);
+        return press;
     }
 
     /// <summary>

@@ -11730,6 +11730,12 @@ msgstr "Zum Sparring einladen"
 msgid "Spar request pending"
 msgstr "Sparring angefragt"
 
+msgid "To the death?"
+msgstr "Bis zum Tod?"
+
+msgid "Spar to the death"
+msgstr "Kampf bis zum Tod"
+
 msgid "Spar until knockout"
 msgstr "Sparring bis zum K. o."
 

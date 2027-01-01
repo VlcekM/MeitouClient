@@ -11698,6 +11698,12 @@ msgstr "Запропонувати спаринг"
 msgid "Spar request pending"
 msgstr "Запит на спаринг очікує"
 
+msgid "To the death?"
+msgstr "На смерть?"
+
+msgid "Spar to the death"
+msgstr "Двобій на смерть"
+
 msgid "Spar until knockout"
 msgstr "Спаринг до непритомності"
 

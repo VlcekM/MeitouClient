@@ -1,4 +1,6 @@
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Gameplay.Bodies;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Player;
 
@@ -10,6 +12,11 @@ namespace Meitou.Simulation.Combat;
 public sealed record SparCommand(CharacterId From, CharacterId Target, bool? Accept = null, long Expires = 0) : SimCommand
 {
     /// <summary>
+    /// The requested rule, echoed by the accepting client so it cannot accept different terms.
+    /// </summary>
+    public bool ToTheDeath { get; init; }
+
+    /// <summary>
     /// The challenger may withdraw. Only the recipient may accept.
     /// </summary>
     internal bool MaySend(bool challenger, bool recipient) => Accept switch
@@ -18,6 +25,24 @@ public sealed record SparCommand(CharacterId From, CharacterId Target, bool? Acc
         true => recipient,
         false => challenger || recipient,
     };
+}
+
+/// <summary>
+/// The challenger's and recipient's levels sent only to their two factions.
+/// </summary>
+public sealed record SparComparison(SparStats Challenger, SparStats Recipient);
+
+/// <summary>
+/// The melee skills and physical attributes compared in a sparring request.
+/// </summary>
+public readonly record struct SparStats(int Attack, int Defence, int MartialArts, int Dodge, int Strength, int Dexterity, int Toughness)
+{
+    /// <summary>
+    /// Capture a fighter’s skill values as whole levels.
+    /// </summary>
+    internal static SparStats Of(CharacterStats stats) =>
+        new((int)stats[StatsEnumerated.MeleeAttack], (int)stats[StatsEnumerated.MeleeDefence], (int)stats[StatsEnumerated.MartialArts],
+            (int)stats[StatsEnumerated.Dodge], (int)stats.Strength, (int)stats.Dexterity, (int)stats.Toughness);
 }
 
 /// <summary>
@@ -61,12 +86,23 @@ internal sealed class Sparring
     /// <summary>
     /// The only fighter this participant can engage.
     /// </summary>
-    internal int? Opponent(int slot)
+    internal int? Opponent(int slot) => Match(slot)?.Opponent;
+
+    /// <summary>
+    /// Only the two participants in an accepted non-lethal match pull their blows against each other.
+    /// </summary>
+    internal bool PullBlow(int attacker, int target) =>
+        Match(attacker) is { ToTheDeath: false } match && match.Opponent == target;
+
+    /// <summary>
+    /// The active opponent and agreed damage rule for a fighter.
+    /// </summary>
+    (int Opponent, bool ToTheDeath)? Match(int slot)
     {
         foreach (var pair in _active)
         {
-            if (pair.Carrier.Slot == slot) return pair.Target.Slot;
-            if (pair.Target.Slot == slot) return pair.Carrier.Slot;
+            if (pair.Carrier.Slot == slot) return (pair.Target.Slot, pair.ToTheDeath);
+            if (pair.Target.Slot == slot) return (pair.Carrier.Slot, pair.ToTheDeath);
         }
 
         return null;
@@ -126,14 +162,7 @@ internal sealed class Sparring
 
         if (command.Accept is null)
         {
-            var left = table.Cold(a)!;
-            var right = table.Cold(b)!;
-            if (seat.Faction.Index != left.Faction) return;
-
-            long expires = world.Tick + CarryOffers.LifeTicks(world.TickSeconds);
-            var offer = new CarryOffer(from, target, left.Faction, right.Faction, left.Name, right.Name, expires) { Sparring = true };
-            if (Valid(world, offer) && Free(offer)) _offers.Add(offer);
-
+            Challenge(world, command, seat.Faction.Index, table.Cold(a)!, table.Cold(b)!);
             return;
         }
 
@@ -148,10 +177,31 @@ internal sealed class Sparring
         if (_offers.Find(from, target) is not { } pair || pair.Expires != command.Expires) return;
         if (seat.Faction.Index != (sender ? pair.CarrierFaction : pair.TargetFaction)) return;
 
+        if (command.Accept.Value && command.ToTheDeath != pair.ToTheDeath) return;
+
         _offers.Remove(from, target);
         if (!command.Accept.Value || !Valid(world, pair) || !Free(pair)) return;
 
         Start(world, combat, pair);
+    }
+
+    /// <summary>
+    /// Keep a snapshot of the two fighters' levels with the proposed rules until the match ends.
+    /// </summary>
+    void Challenge(World world, SparCommand command, int faction, CharacterCold left, CharacterCold right)
+    {
+        if (faction != left.Faction || left.Stats is null || right.Stats is null) return;
+
+        long expires = world.Tick + CarryOffers.LifeTicks(world.TickSeconds);
+        var offer = new CarryOffer(command.From, command.Target, left.Faction, right.Faction, left.Name, right.Name, expires)
+        {
+            Sparring = true,
+            ToTheDeath = command.ToTheDeath,
+        };
+        if (!Valid(world, offer) || !Free(offer)) return;
+
+        var comparison = new SparComparison(SparStats.Of(left.Stats), SparStats.Of(right.Stats));
+        _offers.Add(offer with { Comparison = comparison });
     }
 
     /// <summary>
