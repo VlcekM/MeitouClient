@@ -51,22 +51,24 @@ sealed class NewGameLaunch(GameHost host)
             return;
         }
 
-        LeaveForMainMenu();
+        LeaveForMainMenu(failure: null);
     }
 
     /// <summary>
     /// The main menu's load: the new world of <see cref="HandleMainMenu"/>, the title or game menu shown. Also where a load whose world was already
-    /// swapped in fails (SceneTransitions.StepSceneLoad, #1198): that world is left half-ticked and must not run.
+    /// swapped in fails (SceneTransitions.StepSceneLoad, #1198): that world is left half-ticked and must not run, and <paramref name="failure"/>,
+    /// why it failed, shows in a message box over the menu.
     /// </summary>
-    internal void LeaveForMainMenu() => LoadTitleWorld(built => host.LocalSession.ReplaceWorld(built.Systems), notice: null, then: () => null);
+    internal void LeaveForMainMenu(string? failure) =>
+        LoadTitleWorld(built => host.LocalSession.ReplaceWorld(built.Systems), failure, then: () => null, heading: "LOAD GAME");
 
     /// <summary>
     /// Loads the world behind the title under the loading screen: the systems built, the navmesh's runtime state cleared, then
     /// <paramref name="installWorld"/> puts a world of them in the session (the session's own world replaced, or a new session in place of a
-    /// server's), and the title or game menu opens with <paramref name="notice"/> in a message box when given. The screen stays until the task
-    /// <paramref name="then"/> gives has ended (a hosted server stopping).
+    /// server's), and the title or game menu opens with <paramref name="notice"/> in a message box under
+    /// <paramref name="heading"/> when given. The screen stays until the task <paramref name="then"/> gives has ended (a hosted server stopping).
     /// </summary>
-    internal void LoadTitleWorld(Action<StandardSystemSet> installWorld, string? notice, Func<Task?> then)
+    internal void LoadTitleWorld(Action<StandardSystemSet> installWorld, string? notice, Func<Task?> then, string heading = "MULTIPLAYER")
     {
         host.TitleScreen.PrepareReturn();
 
@@ -78,7 +80,7 @@ sealed class NewGameLaunch(GameHost host)
             host.Saves.PrepareEmptyNavmesh(null, out _);
             installWorld(built);
             AdoptTitleWorld(built);
-            ShowTitleMenus(notice);
+            ShowTitleMenus(heading, notice);
             return null;
         }), SceneTransitions.Stage("finishing", then));
         host.Transitions.ActiveSceneLoad!.ToMainMenu = true;
@@ -90,6 +92,7 @@ sealed class NewGameLaunch(GameHost host)
     void AdoptTitleWorld(StandardSystemSet built)
     {
         host.BuildingSync.AdoptPreparedNav(host.LocalSession.World);
+        host.Player.MessageRoller.Clear();
         host.Population = built.Population;
         host.PlayerSquad = null;
         if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
@@ -100,15 +103,16 @@ sealed class NewGameLaunch(GameHost host)
     }
 
     /// <summary>
-    /// The title or game menu over the new world, with its music, and <paramref name="notice"/> in a message box when given.
+    /// The title or game menu over the new world, with its music, and <paramref name="notice"/> in a message box under
+    /// <paramref name="heading"/> when given.
     /// </summary>
-    void ShowTitleMenus(string? notice)
+    void ShowTitleMenus(string heading, string? notice)
     {
         // re-read the latest Continue save after the campaign or its character appearances changed
         host.TitleScreen.DisposeTitleScene();
         host.Player.Frontend.ShowMainMenu();
         host.Sound.AudioMainMenu();
-        if (notice is not null) host.Player.MessageBox("MULTIPLAYER", notice);
+        if (notice is not null) host.Player.MessageBox(heading, notice);
     }
 
     /// <summary>
@@ -173,6 +177,7 @@ sealed class NewGameLaunch(GameHost host)
 
                 if (host.Transitions.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
                 host.BuildingSync.AdoptPreparedNav(host.LocalSession.World);
+                host.Player.MessageRoller.Clear();
 
                 host.LocalSession.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));   // after the swap, as a load's (GameSaves.SwapInSave)
 
