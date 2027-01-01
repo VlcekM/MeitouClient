@@ -101,7 +101,11 @@ and two per parallel job. The line's form:
 
 **Observed** in `ServerLoopProfile`. A dedicated server also logs `loopprof` for windows with steps. Work in ms per step includes intervening
 control frames and excludes limiter sleep. Gaps measure time between completed batches including sleep. Only work is divided by the step count.
-`pausedMs` is total GC pause time in the window, `allocatedMB` process-wide allocation and `at` the matching load sample's Unix second.
+`pausedMs` is total GC pause time in the window and `at` the matching load sample's Unix second.
+`ServerAllocationProfile` records process-wide managed `allocatedMB` (decimal) over `allocationSeconds`. A timer samples about every 100 ms,
+including during saves. `peakAllocatedMBps` estimates the largest rolling one-second allocation ending in the window, interpolating the starting
+count between readings (`n/a` before one second). History survives report boundaries and resets on world replacement or rewind.
+`allocationGapMs` is the maximum interval between readings. A long gap, e.g. during GC, can obscure a burst.
 `gcprof` reports the latest blocking and background full collections when their indices change. The monitor logs its own collection requests separately.
 
 Dedicated servers (without `--stop-with-host`) also write `meitou` lines (`MeitouHolderLog`) with UTC ISO-8601 timestamps whenever a player

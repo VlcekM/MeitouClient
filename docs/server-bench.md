@@ -35,5 +35,8 @@ missing bot telemetry, paused simulation or mismatched count fails the stage. An
 - `simulationMs` covers simulation alone. Timestamp-matched `loopprof` adds step-weighted loop work including replication,
   completion gaps, process GC pauses and allocations. Work divides batch cost among steps. Gaps measure the full time between
   completed batches including sleep. Summary percentiles are the worst window percentiles. Older hosts may leave these columns empty.
+- [Managed allocations](dedicated-server.md#log) use decimal MB. The summary gives `allocatedMBPerStep`, elapsed-time mean `allocatedMBps`,
+  highest sampled `peakAllocatedMBps` and longest sampling gap `allocationGapMs`. `preMeasurementPeakAllocatedMBps` covers earlier logged
+  windows with steps, including joins and warmup. The first measured rolling second can overlap warmup.
 - Frame failures, orders, received frames and worst bot gap use five-second bot reports, so their boundaries can differ from server windows.
   Inspect gaps and failed frames even when the average speed is 1x.

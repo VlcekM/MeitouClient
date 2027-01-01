@@ -146,6 +146,8 @@ sealed class HeadlessGameLoop(GameHost host)
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         if (host.Nav is not null) host.Nav.Covered = false;
         WorldFrame.FinishLoadingGc(sustainedLowLatency: !host.GameOptions.Server);
+        using var profile = _workload is null ? null : new ServerLoopProfile();
+        _loopProfile = profile;
         if (dedicated) _gcMonitor = new ServerGcMonitor();
         if (dedicated && serverOptions is { HugePages: true }) _hugePages = Platform.LinuxHugePages.Start();
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
@@ -194,10 +196,7 @@ sealed class HeadlessGameLoop(GameHost host)
         _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false,
             host.GameOptions.ReleaseNormalSeconds ?? ServerClockPolicy.NormalSpeedTimeoutSeconds);
         if (!host.GameOptions.StopWithHost)
-        {
             _workload = new ServerWorkload(host.GameOptions.Slowshift != SlowshiftMode.Off);
-            _loopProfile = new ServerLoopProfile();
-        }
 
         _rcon = Multiplayer.RconServer.Start(host.GameOptions);
         _site = Administration.AdminSite.Start(host, _hub.Hub, _workload);

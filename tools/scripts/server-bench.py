@@ -21,6 +21,7 @@ LOCAL = "127.0.0.1"
 BASE = ["--no-gpu", "--low-end", "--texture-quality", "4", "--no-steam-online"]
 LOAD = ("end", "simulationMs", "sendsPerSecond", "clients", "budgetMs", "effectiveSpeed", "smoothedWorkMs", "thresholdMs")
 LOOP = ("steps", "workMeanMs", "workP95Ms", "workP99Ms", "workMaxMs", "gapP99Ms", "gapMaxMs", "pausedMs", "allocatedMB")
+ALLOCATION = ("allocationSeconds", "peakAllocatedMBps", "allocationGapMs")
 BOT = re.compile(r"bots (\d+) seated, (\d+) refused, (\d+) closed of (\d+); (\d+) frames .*? (\d+) failed, (\d+) orders, "
                  r"(\d+) events, worst frame gap (\d+) ms, (\d+) ordered")
 BOT_KEYS = ("seated", "refused", "closed", "total", "frames", "failed", "orders", "events", "worstGapMs", "ordered")
@@ -226,21 +227,41 @@ def measure(opts, folder, players, admin, server, bots, stream, ready):
 def add_loop_profiles(folder, rows):
     # The profile is logged on the same frame as the dashboard sample. Older hosts have no profiles.
     samples = {row["end"]: row for row in rows}
+    before = []
     with (folder / "server.log").open(encoding="utf-8", errors="replace") as log:
         for line in log:
             if "loopprof " not in line:
                 continue
             fields = {k: float(v) for k, v in re.findall(r"(\w+)=([0-9.]+)", line)}
-            row = samples.get(fields.get("at"))
+            end = fields.get("at")
+            if end is None:
+                continue
+            if end < rows[0]["end"] and "peakAllocatedMBps" in fields:
+                before.append(fields["peakAllocatedMBps"])
+            row = samples.get(end)
             if row is not None and all(k in fields for k in LOOP):
-                row.update({k: fields[k] for k in LOOP})
+                row.update({k: fields[k] for k in (*LOOP, *ALLOCATION) if k in fields})
+                if row.get("allocationSeconds", 0) > 0:
+                    row["allocatedMBps"] = round(row["allocatedMB"] / row["allocationSeconds"], 3)
+    return max(before, default=None)
+
+
+def allocation_summary(rows, steps):
+    result = {"allocatedMBPerStep": round(sum(r["allocatedMB"] for r in rows) / steps, 4)}
+    if all(r.get("allocationSeconds", 0) > 0 for r in rows):
+        seconds = sum(r["allocationSeconds"] for r in rows)
+        result["allocatedMBps"] = round(sum(r["allocatedMB"] for r in rows) / seconds, 3)
+    for key in ("peakAllocatedMBps", "allocationGapMs"):
+        if all(key in r for r in rows):
+            result[key] = max(r[key] for r in rows)
+    return result
 
 
 def report(folder, rows, ready, statuses):
-    add_loop_profiles(folder, rows)
+    before_peak = add_loop_profiles(folder, rows)
     profiled = [r for r in rows if "steps" in r]
     with (folder / "windows.csv").open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=[*LOAD, "tps", *LOOP])
+        writer = csv.DictWriter(file, fieldnames=[*LOAD, "tps", *LOOP, *ALLOCATION, "allocatedMBps"])
         writer.writeheader()
         writer.writerows(rows)
 
@@ -249,6 +270,8 @@ def report(folder, rows, ready, statuses):
                    minTps=min(r["tps"] for r in rows), minEffectiveSpeed=min(r["effectiveSpeed"] for r in rows),
                    failedFrames=statuses[-1]["failed"] - ready["failed"], orders=statuses[-1]["orders"] - ready["orders"],
                    frames=statuses[-1]["frames"] - ready["frames"], profiledWindows=len(profiled))
+    if before_peak is not None:
+        summary["preMeasurementPeakAllocatedMBps"] = before_peak
     if len(profiled) == len(rows):
         steps = sum(r["steps"] for r in rows)
         summary["workMeanMs"] = round(sum(r["workMeanMs"] * r["steps"] for r in rows) / steps, 3)
@@ -256,6 +279,7 @@ def report(folder, rows, ready, statuses):
             summary["maxWindow" + k[0].upper() + k[1:]] = max(r[k] for r in rows)
         for k in ("pausedMs", "allocatedMB"):
             summary[k] = round(sum(r[k] for r in rows), 2)
+        summary.update(allocation_summary(rows, steps))
     (folder / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary), flush=True)
 
