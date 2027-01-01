@@ -307,21 +307,23 @@ setting reaches the launcher with its release; the launcher knows none of them. 
   newest, a missing variant is that variant's newest score scaled by the base chips (M6 Pro: M5 Pro x M6 / M5). Under 12 GB of memory Medium at
   most, under 8 GB Low; a GPU name that is not an Apple chip's goes by memory (Medium from 16 GB, else Low). A GeForce goes by its model against the classes the tiers are meant for (`GeForceTier`: RTX 3060
   Medium, 3070 to 4070 High, 4070 Ti to 4080 Ultra, 4080 Super and 4090 Extreme, other series by their place among these, a GTX of
-  three digits Low, a laptop GPU a class lower); a Radeon RX by its place against the same classes (`RadeonTier`: RX 400, 500, Vega, 5500 XT,
-  6400 and 6500 XT Low; 5600 XT to 5700 XT, 6600 to 6700, 7600 and 9060 Medium; 6700 XT to 6950 XT, 7700 XT to 7900 XT, 9060 XT and 9070
-  High; 7900 XTX and 9070 XT Ultra, a tier that traces only where the card's ray tracing keeps up with the class; an M or S laptop GPU a
-  class lower); an Intel Arc likewise (`ArcTier`: A5, A7 and B5 Medium, A3 and laptop GPUs Low); any other card by video memory (under
-  6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme; without ray queries Medium at most); under 12 GB memory or 6 threads
-  Medium at most. A device without ray queries gets no tier whose switches need them (High at most, `QualityTiers.NeedsRayQueries`), and
-  the summary says `no ray tracing`. Observed: Intel Iris Xe (integrated) is Low, in 2.5 s.
+  three digits and an MX Low, a laptop GPU a class lower); a Radeon RX by its place against the same classes (`RadeonTier`: R5 to R9, RX
+  of three digits, Vega and a series' models up to its 500 Low; 5600 XT to 5700 XT, 6600 to 6700, 7600 and 9060 Medium; 6700 XT to
+  6950 XT, 7700 XT to 7900 XT, 9060 XT and 9070 High; 7900 XTX and 9070 XT Ultra, a tier that traces only where the card's ray tracing
+  keeps up with the class; an M or S laptop GPU a class lower); an Intel Arc likewise (`ArcTier`: A5, A7 and B Medium, A3, Arc Pro A and
+  laptop GPUs Low); any other card by video memory (under 6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme; without ray
+  queries Medium at most); under 12 GB memory or 6 threads Medium at most. Off Apple silicon (which goes by its chip) a device without
+  ray queries gets no tier whose switches need them (High at most, `QualityTiers.NeedsRayQueries`), and a card's summary says
+  `no ray tracing`. Observed: Intel Iris Xe (integrated) is Low, in 2.5 s.
 - The launcher detects once by itself (`PresetDetected` in `launcher.json`): when the version Play starts can detect and the game has no
   graphics settings or preset saved yet, so the first start (or first install) of a fresh setup gets a preset; saved settings are kept.
   A failed detection is tried again at the next start.
-- The game detects by itself too (`Program.ChooseFirstPreset`), so one started without the launcher gets a preset as well: a start with
-  neither `graphics` nor `graphicsPreset` saved, that draws in a window with the saved settings (not `--low-end`, a benchmark, `--meitou`,
-  `--faithful`, a picture, a listing, `--headless`, `--hidden-window` or `--no-gpu`), probes in process before the world loads (the GPU
-  `--gpu` or the Graphics card setting asks for), logs the `hardware` line and takes the preset as the saved one, so the textures are
-  sized for it on that start. With no GPU seen nothing is taken and the next start looks again.
+- The game detects by itself too (`Program.ChooseFirstPreset`), so one started without the launcher gets a preset as well: a plain start
+  with neither `graphics` nor `graphicsPreset` saved runs the same probe in a process of its own (`HardwareProbe.ProbeInChild`, at most
+  15 s) before the world loads, logs the `hardware` line and takes the preset as the saved one, so the textures are sized for it on that
+  start. Not a benchmark (`--play-bench` too), a listing, `--screenshot-after`, `--low-end`, `--meitou` or `--faithful`, and not a start
+  whose command line has a world option (a graphics value, a picture, `--headless`, `--no-gpu`, `--gpu`): those start as before. A probe
+  that fails or finds no GPU or a software renderer takes nothing.
 - Each setting has one control: a switch a Faithful (0) / Meitou (1) drop-down, a slider with `labels` a drop-down of them, a slider with `modes`
   (named values; render scale's Ultra performance 0.33 to DLAA 1.00) a drop-down of them and Custom with the slider under it, locked to the
   mode's value but under Custom (the game's Display page alike; a value none of them reads Custom), any other slider a slider with a typed value; unsaved, a row shows the game's start value (`shown`). A setting with `shownWhen` (`key`, `value`)
@@ -335,7 +337,8 @@ setting reaches the launcher with its release; the launcher knows none of them. 
   [metal-backend](metal-backend.md)). A look setting that differs from the look's
   value has its name in brass and a Reset link that writes it, and so does its feature's header (for all of them, as in the game); quality and display settings are never marked (the Quality row reads Custom),
   as in the game's menu. Reset graphics, in a footer
-  under the scrolling rows, removes `graphics`, `graphicsPreset`, `faithfulLook` and `lookPreset`. A top-level Default writes the schema's `default`.
+  under the scrolling rows, removes `graphics`, `faithfulLook` and `lookPreset` and saves the default `graphicsPreset` (left out, the game
+  would take the hardware's at its next start). A top-level Default writes the schema's `default`.
   Whole values are written as integers.
 - A slider without `labels` takes a typed value (Enter or leaving the box; Esc restores): the suffix may stay, a comma is a decimal
   point, the value is divided by `scale`, snapped to `step` and clamped; `offText` (Unlimited, Off) means the left end.

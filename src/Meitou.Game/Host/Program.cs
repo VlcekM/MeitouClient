@@ -111,7 +111,7 @@ static class Program
         Data.Gameplay.ItemColours.ColouriseAll = config.DyeAllPlayerGear;
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
-        ChooseFirstPreset(args, game, world, config);
+        ChooseFirstPreset(args, game, rest, config);
         RestoreTextureQuality(args, game, world, config);
         Title.TitleSpots.UseLastSave(game, world, install, config);
         return RunGame(install, game, rest, world, config, splash);
@@ -280,33 +280,40 @@ static class Program
     }
 
     /// <summary>
-    /// On a first start (no graphics settings and no preset saved yet) of a run that draws for the player: takes the quality preset that suits this
-    /// computer (<see cref="HardwareProbe"/>) as the saved one, so <see cref="RestoreTextureQuality"/> sizes the textures for it and the start
-    /// applies it (Settings.QualityTiers.ApplySavedPreset), as a preset the launcher detected (docs/launcher.md "Graphics"). Saved settings are
-    /// kept. With no GPU seen nothing is taken, and the next start looks again.
+    /// On a first start (no graphics settings and no preset saved yet, <see cref="TakesFirstPreset"/>): takes the quality preset that suits this
+    /// computer (<see cref="HardwareProbe.ProbeInChild"/>) as the saved one, so <see cref="RestoreTextureQuality"/> sizes the textures for it and
+    /// the start applies it (Settings.QualityTiers.ApplySavedPreset), as a preset the launcher detected (docs/launcher.md "Graphics"). Saved
+    /// settings are kept. A probe that fails, or finds no GPU or a software renderer (a driver to install: its Low would stay once it is),
+    /// takes nothing: the start is as without it.
     /// </summary>
-    static void ChooseFirstPreset(string[] args, GameOptions game, WorldOptions world, UserConfig config)
+    static void ChooseFirstPreset(string[] args, GameOptions game, string[] rest, UserConfig config)
     {
         if (config.GraphicsPreset is not null || config.Graphics.Count > 0) return;
-        if (!AppliesSavedPreset(args, game, world)) return;
+        if (!TakesFirstPreset(args, game, rest)) return;
 
-        var report = HardwareProbe.Probe(Rendering.Gpu.Core.GpuChoice.Asked(world.Gpu, config.Gpu));
-        bool seen = report.Gpu.Length > 0;
-        Console.WriteLine($"hardware  {report.Summary} ({(seen ? "first start: taken as the quality preset" : "not taken")})");
-        if (seen) config.GraphicsPreset = report.Preset;
+        if (HardwareProbe.ProbeInChild() is not { } report)
+        {
+            Console.WriteLine("hardware  not detected (the probe did not finish): the quality preset stays the default");
+            return;
+        }
+
+        bool taken = report.Gpu.Length > 0 && !report.Software;
+        Console.WriteLine($"hardware  {report.Summary} ({(taken ? "first start: taken as the quality preset" : "not taken: the default stays")})");
+        if (taken) config.GraphicsPreset = report.Preset;
     }
 
     /// <summary>
-    /// Whether the run draws in a window with the player's saved settings, so a saved preset is applied and kept: not a benchmark, <c>--low-end</c>
-    /// or a look the command line chose (those set the graphics for the run), and not a picture, a listing or a run without a window or a GPU
-    /// (their settings must not depend on the computer).
+    /// Whether a first start takes the hardware's preset: a plain start, whose graphics are the saved settings' alone. Not a benchmark, a
+    /// listing, a timed picture, <c>--low-end</c> or a look the command line chose, and not one whose command line has a world option
+    /// (<paramref name="rest"/>: a graphics value the preset would set over, a picture, <c>--headless</c>, <c>--no-gpu</c>, <c>--gpu</c>), which
+    /// starts as it did before.
     /// </summary>
-    static bool AppliesSavedPreset(string[] args, GameOptions game, WorldOptions world)
+    static bool TakesFirstPreset(string[] args, GameOptions game, string[] rest)
     {
-        if (game.Benchmark is not null || game.BenchmarkBaseline || game.LowEnd) return false;
-        if (ChoosesLook(args)) return false;
+        if (game.Benchmark is not null || game.BenchmarkBaseline || game.PlayBench is not null || game.LowEnd) return false;
+        if (game.ListStarts || game.ShotAfter is not null || ChoosesLook(args)) return false;
 
-        return world.Screenshot is null && !game.ListStarts && !world.HiddenWindow && !world.Headless && !world.NoGpu;
+        return rest.Length == 0;
     }
 
     /// <summary>

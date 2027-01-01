@@ -1,8 +1,11 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Settings;
+using Meitou.Steam;
 #if MEITOU_METAL
 using SharpMetal.Metal;
 using SharpMetal.ObjectiveCCore;
@@ -13,7 +16,7 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// The quality preset that suits this computer (docs/launcher.md "Graphics"): looks at the GPU the game would pick (a headless Vulkan device), the
 /// memory and the cores. <c>--recommend-preset &lt;file&gt;</c> writes it as JSON for the launcher's Detect button (no log, window or game files);
-/// the game takes it itself on a first start (Program.ChooseFirstPreset).
+/// the game runs the same for itself on a first start (<see cref="ProbeInChild"/>, Program.ChooseFirstPreset).
 /// </summary>
 static class HardwareProbe
 {
@@ -87,12 +90,13 @@ static class HardwareProbe
     /// <summary>
     /// A GeForce's tier by its model ("NVIDIA GeForce RTX 4070 Ti SUPER"), from its place against the classes the tiers are meant for; null for
     /// any other name or a series not listed (the video memory decides). A GTX has no ray tracing, and one of three digits (the 900 series and
-    /// before) is Low; a laptop GPU sits a class under its name.
+    /// before) is Low, as an MX is; a laptop GPU sits a class under its name.
     /// </summary>
     internal static int? GeForceTier(string gpu)
     {
-        // A GTX of three digits (the 900 series and before) is older than the first class: its video memory would place a 6 GB GTX 980 Ti at High.
-        if (Regex.IsMatch(gpu, @"GTX\s*\d\d\d(?!\d)", RegexOptions.IgnoreCase)) return QualityTiers.LowPreset;
+        // A GTX of three digits (the 900 series and before) and an MX (a laptop's entry card) are below the first class: their video memory would
+        // place a 6 GB GTX 980 Ti at High and a 4 GB 940MX at Medium.
+        if (Regex.IsMatch(gpu, @"GTX\s*\d\d\d(?!\d)|\bMX\s*\d\d\d|\d\d\dMX\b", RegexOptions.IgnoreCase)) return QualityTiers.LowPreset;
 
         var m = Regex.Match(gpu, @"(RTX|GTX)\s*(\d\d)(\d)0\s*(Ti)?\s*(SUPER)?", RegexOptions.IgnoreCase);
         if (!m.Success) return null;
@@ -135,13 +139,15 @@ static class HardwareProbe
     /// <summary>
     /// A Radeon RX's tier by its model ("AMD Radeon RX 7900 XTX", RADV's "AMD Radeon RX 6700 XT (RADV NAVI22)"), from its place against the
     /// GeForce classes the tiers are meant for (<see cref="GeForceTier"/>); null for any other name or a series not listed (the video memory
-    /// decides, which would place an 8 GB RX 580 at High). The RX 400 and 500 series and the RX Vega are Low; a tier that traces (Ultra) only
-    /// where the card's ray tracing keeps up with that class's, not its rasterising alone (an RX 7900 XTX, an RX 9070 XT; an RX 6900 XT is
-    /// High); a laptop GPU (M or S after the number) sits a class under its name.
+    /// decides, which would place an 8 GB RX 580 at High). The R5, R7 and R9 cards, the RX of three digits, the RX Vega and a series' entry
+    /// models (up to its 500: RX 5500 XT, RX 6500 XT, RX 7400) are Low; a tier that traces (Ultra) only where the card's ray tracing keeps up
+    /// with that class's, not its rasterising alone (an RX 7900 XTX, an RX 9070 XT; an RX 6900 XT is High); a laptop GPU (M or S after the
+    /// number) sits a class under its name.
     /// </summary>
     internal static int? RadeonTier(string gpu)
     {
-        if (Regex.IsMatch(gpu, @"\bRX\s*(Vega|[45]\d0(?!\d))", RegexOptions.IgnoreCase)) return QualityTiers.LowPreset;
+        const string old = @"\bRX\s*(Vega|[456]\d0(?!\d))|\bR[579]\s+(M?\d\d\d|Fury|Nano)";
+        if (Regex.IsMatch(gpu, old, RegexOptions.IgnoreCase)) return QualityTiers.LowPreset;
 
         var m = Regex.Match(gpu, @"\bRX\s*(\d)(\d)(\d)0(M|S)?\s*(XTX|XT)?", RegexOptions.IgnoreCase);
         if (!m.Success) return null;
@@ -157,9 +163,8 @@ static class HardwareProbe
         const int ultra = QualityTiers.UltraPreset;
         int? tier = (series, model) switch
         {
-            (5, 5) => low,
+            (_, <= 5) => low,
             (5, 6 or 7) => medium,
-            (6, 4 or 5) => low,
             (6, 6) => medium,
             (6, 7) => xt ? high : medium,
             (6, 8 or 9) => high,
@@ -175,24 +180,26 @@ static class HardwareProbe
     }
 
     /// <summary>
-    /// An Intel Arc card's tier by its model ("Intel(R) Arc(TM) A770 Graphics", "Intel(R) Arc(TM) B580 Graphics"): the A5, A7 and B5 cards are
-    /// Medium (about an RTX 3060), the A3 and every laptop GPU (M after the number) Low; null for any other name (the video memory decides,
-    /// which would place a 16 GB A770 at Ultra).
+    /// An Intel Arc card's tier by its model ("Intel(R) Arc(TM) A770 Graphics", "Intel(R) Arc(TM) B580 Graphics", "Intel(R) Arc(TM) Pro B60
+    /// Graphics"): the A5, A7 and B cards are Medium (about an RTX 3060), the A3, the Arc Pro A cards and every laptop GPU (M after the
+    /// number) Low; null for any other name (the video memory decides, which would place a 16 GB A770 at Ultra).
     /// </summary>
     internal static int? ArcTier(string gpu)
     {
-        var m = Regex.Match(gpu, @"\bArc\S*\s+[AB](\d)\d0(M)?", RegexOptions.IgnoreCase);
+        var m = Regex.Match(gpu, @"\bArc\S*\s+(Pro\s+)?([AB])(\d)\d?0(M)?", RegexOptions.IgnoreCase);
         if (!m.Success) return null;
 
-        bool laptop = m.Groups[2].Success;
-        return !laptop && m.Groups[1].Value[0] >= '5' ? QualityTiers.MediumPreset : QualityTiers.LowPreset;
+        bool pro = m.Groups[1].Success;
+        bool b = m.Groups[2].Value.Equals("B", StringComparison.OrdinalIgnoreCase);
+        bool laptop = m.Groups[4].Success;
+        bool medium = !laptop && (b || !pro && m.Groups[3].Value[0] >= '5');
+        return medium ? QualityTiers.MediumPreset : QualityTiers.LowPreset;
     }
 
     /// <summary>
-    /// Looks at the GPU the game would pick (<paramref name="askedGpu"/>: the one asked for, <see cref="GpuChoice.Asked"/>; null: automatic), the
-    /// memory and the cores, and recommends a preset (<see cref="Recommend"/>).
+    /// Looks at the GPU the game would pick, the memory and the cores, and recommends a preset (<see cref="Recommend"/>).
     /// </summary>
-    public static Report Probe(string? askedGpu)
+    public static Report Probe()
     {
         long memoryMb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 20;
         int cores = Environment.ProcessorCount;
@@ -205,7 +212,7 @@ static class HardwareProbe
         bool rayQueries = false;
         try
         {
-            var options = new VulkanDeviceOptions { Validation = false, Gpu = askedGpu };
+            var options = new VulkanDeviceOptions { Validation = false, Gpu = GpuChoice.Asked(null, UserConfig.Load().Gpu) };
             using var device = VulkanDevice.Create(options);
             gpu = device.DeviceName;
             software = device.IsSoftware;
@@ -236,7 +243,8 @@ static class HardwareProbe
     static string GpuSummary(string gpu, bool software, bool integrated, long videoMemoryMb, bool traces, string? problem)
     {
         if (gpu.Length == 0) return NoDevice(problem);
-        if (software) return $"{gpu} (software renderer: the CPU draws, not the graphics card; install or update its driver)";
+        if (software)
+            return $"{gpu} (software renderer: the CPU draws, not the graphics card; install or update its driver)";
 
         // An integrated GPU's device-local heap is a share of the system's memory, not memory of its own.
         if (integrated) return $"{gpu} (integrated)";
@@ -278,10 +286,85 @@ static class HardwareProbe
     /// </summary>
     public static int Write(string path)
     {
-        var report = Probe(GpuChoice.Asked(null, UserConfig.Load().Gpu));
-        File.WriteAllText(path,
-            JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        var report = Probe();
+        File.WriteAllText(path, JsonSerializer.Serialize(report, ReportJson));
         Console.WriteLine($"hardware  {report.Summary}");
         return 0;
+    }
+
+    /// <summary>
+    /// The report's JSON: camelCase, indented.
+    /// </summary>
+    static readonly JsonSerializerOptions ReportJson = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>
+    /// How long <see cref="ProbeInChild"/> waits for the probe's process (observed: 2.5 s on an Intel Iris Xe, docs/launcher.md "Graphics").
+    /// </summary>
+    static readonly TimeSpan ChildLimit = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// The probe in a process of its own, as the launcher's Detect runs it (<c>--recommend-preset</c> into a file of a temporary folder): the
+    /// game's process then makes no Vulkan device before its own, which DLSS's Streamline must precede (VulkanDisplay.LoadDlss), and a driver
+    /// that crashes or hangs takes the probe, not the game. Null when the process does not start, does not end well within
+    /// <see cref="ChildLimit"/> or leaves no report.
+    /// </summary>
+    public static Report? ProbeInChild()
+    {
+        DirectoryInfo? folder = null;
+        try
+        {
+            folder = Directory.CreateTempSubdirectory("meitou-probe-");
+            string file = Path.Combine(folder.FullName, "preset.json");
+            return RunChild(file) ? JsonSerializer.Deserialize<Report>(File.ReadAllText(file), ReportJson) : null;
+        }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+        finally
+        {
+            RemoveQuietly(folder);
+        }
+    }
+
+    /// <summary>
+    /// Runs this program with <c>--recommend-preset</c> <paramref name="file"/> and waits up to <see cref="ChildLimit"/>; whether it ended with
+    /// exit code 0. One still running then is killed.
+    /// </summary>
+    static bool RunChild(string file)
+    {
+        string program = Environment.ProcessPath ?? "";
+        var start = new ProcessStartInfo(program)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        if (WorkshopSubscribeProcess.IsRuntimeHost(program)) start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+
+        start.ArgumentList.Add(Program.HardwareProbeFlag);
+        start.ArgumentList.Add(file);
+        using var child = Process.Start(start);
+        if (child is null) return false;
+
+        // Its lines (the hardware line, a driver's own) are read and dropped: the caller logs the report.
+        child.BeginOutputReadLine();
+        child.BeginErrorReadLine();
+        if (child.WaitForExit(ChildLimit)) return child.ExitCode == 0;
+
+        child.Kill(entireProcessTree: true);
+        return false;
+    }
+
+    /// <summary>
+    /// Deletes the temporary <paramref name="folder"/> and what it holds; one that cannot be deleted stays.
+    /// </summary>
+    static void RemoveQuietly(DirectoryInfo? folder)
+    {
+        try
+        {
+            folder?.Delete(recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 }
