@@ -893,6 +893,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     PlacedNest[]? _placedNests;
 
     /// <summary>
+    /// The centres of <see cref="PlacedNests"/> for the status town search, in wild site order.
+    /// </summary>
+    TownSiteIndex? _nestIndex;
+
+    /// <summary>
     /// The player characters of a <see cref="Discover"/> check, with their zones.
     /// </summary>
     readonly List<(Vector2 At, ZoneCoordinate Zone)> _viewers = [];
