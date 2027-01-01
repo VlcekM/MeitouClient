@@ -76,7 +76,7 @@ public sealed record WildSite(int Index, WildKind Kind, ZoneCoordinate Zone, int
 /// sector's own picks; world-state gated templates are skipped. The spot: a random point of the sector, pushed out of the nearest town to twice its
 /// radius and out of other towns of another faction to their radius, clear of players (<see cref="PatrolClearance"/>), walkable, terrain
 /// no lower than <see cref="SpawnFloor"/>; 40 tries (the original's 4 rounds of 10), else that squad is not
-/// made. A sector whose nearest town is the player's makes none, nor does one a town stands in, nor one whose own town is a nest with roaming
+/// made. A sector a town stands in makes none, nor does one whose own town is a nest with roaming
 /// squads.</item>
 /// <item><b>Nests</b> (6.3). The original adds one nest per area tick until a group has <c>num nests</c> x the nests multiplier; here the layout is
 /// made at once from the world seed (engine choice; the end state is the same count): each nest's TOWN is a weighted pick from the group's
@@ -1842,11 +1842,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     bool MakesPatrols(WildSite site, Vector2 centre, PlayerSide side)
     {
-        // A sector whose nearest town is a player's, a placed town or one a player built, makes nothing (6.2).
-        if (NearestTown(_data, centre, side.Towns, out _) is { } nearest && side.IsPlayer(nearest.Faction)) return false;
-
-        // A sector a town stands in is never drawn by the area tick (Town::setup's flag +0x30, FUN_1408f9240), so its load-time fill makes none
-        // either (#1311: Outlaw Farmers made in a United Cities town's own sector).
+        // A sector a town stands in (including a player town, Town::setup flag +0x30, FUN_1408f9240) is never drawn by the area tick, so its
+        // load-time fill makes none either (#1311: Outlaw Farmers made in a United Cities town's own sector). A player town never blocks homeless
+        // spawns in neighbouring sectors: FUN_1408f8060's player-faction test only gates adding the nearest town's own roaming pool 2.
         if (side.TownZones.Contains(site.Zone)) return false;
 
         // The original draws from an owning nest's roaming pool within its free budget (docs/game/factions-squads-towns.md "Homeless squads").

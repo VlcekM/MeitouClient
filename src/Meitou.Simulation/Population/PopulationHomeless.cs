@@ -967,9 +967,12 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Whether a sector files the platoon in its uncounted set, not its load (docs/game/factions-squads-towns.md "Sector and nest counts"): a
-    /// persistent one, one in a live campaign, or a nest's.
+    /// persistent one (including a town's own pinned resident platoon that has not been declared dead or cleared, <c>FUN_14057f820</c>), one in a
+    /// live campaign, or a nest's.
     /// </summary>
-    bool Uncounted(Platoon p) => p.Saved?.Wild == WildKind.Nest || p.Campaign is not null || PersistentPlatoon(p);
+    bool Uncounted(Platoon p) =>
+        p.Saved?.Wild == WildKind.Nest || p.Campaign is not null || PersistentPlatoon(p)
+        || p.Pinned && !p.Dead && !p.PersistentCleared;
 
     /// <summary>
     /// The zone of the sector in view (<c>DAT_142135230</c>, set every frame from the GameWorld +0x580 object's place): the focus as RefreshZones

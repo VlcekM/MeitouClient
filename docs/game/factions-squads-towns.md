@@ -963,10 +963,12 @@ hand-in range stays the TOWN's. Engine choices:
   sector's own town when its faction is the squad's, else the faction's nearest town, or its nearest nest when that is 9216 nearer, none
   beyond 50000 (`createRandomUnloadedSquad` → `Ownerships::setHomeTown`, KenshiLib 1ce4a16 names; **Verified** by code). It tethers the
   patrol (below). Saved homeless platoons have no `basetown`/`hometown` ([save.md](../formats/save.md)), so after a load their patrol has no home and no tether and they wander off the loaded sectors (**Observed**, KH 2026-12-04, #1969's save at Sho-Battai: the save's desert squads left the 3 x 3 block within hours and about 8 new ones were made in 6 hours). Meitou: the squads the population makes take their home at their first patrol, from where they stand (engine choice); a save's homeless platoon gets none (`SavedHomeless`).
-  The maker's template source (`FUN_1408f8060`, **Observed** by disassembly, not traced): when the sector's own town is a nest object
-  (vfunc `0x270`) with a non-empty pool-2 list, the group's `homeless spawns` are not used; if that town is near the sector and not the
-  player's, the candidates are the nest's pool-2 list within its free budget (`FUN_1408f7e80`, the nest rule above), else the maker
-  returns 0. **Observed** (an hour's hold of a Rebirth save, native hooks on the tick and the maker): every pass drew the Wolf Pack Den's
+  The maker's template source (`FUN_1408f8060`, **Verified** by disassembly of 1.0.68): `rsi` is the sector's own town (`FUN_1408f62e0`), else
+  `TownList::getNearestTown` (type 10). When `rsi` is within squared 3D distance `133,772,080` (~11,566 units) of the sector and its faction is not
+  the player's (`[faction+0x250] == 0`), `rsi`'s pool-2 list is offered within its free budget (`FUN_1408f7e80`). Unless `rsi` is a nest object
+  (vfunc `0x270`) with a non-empty pool-2 list, the biome group's `homeless spawns` are always offered too, so a player town never disables
+  `homeless spawns` in neighbouring sectors; it only blocks its own sector via `Town::setup` flag `+0x30` and pushes spots out of its radius.
+  **Observed** (an hour's hold of a Rebirth save, native hooks on the tick and the maker): every pass drew the Wolf Pack Den's
   cell (the only active one with a non-zero amount; target 1, load 0) and the maker returned 0, so no homeless squad appeared. Meitou
   (`BuildSector`, load-time fill and refill): a sector whose own town is a nest with roaming squads (`OwnNest`: the nearest nest site,
   or a level-data nest town, standing in the sector and nearer than any other town) makes none of the group's squads; the nest's pool
@@ -985,10 +987,9 @@ hand-in range stays the TOWN's. Engine choices:
   `FUN_140934e10` adds each; **Verified**, decompile), at a player town's radius ([towns](buildings-production.md#placement)). Meitou hands the
   towns the players built (`PopulationSystem.PlayerSide`, made once a tick on the main thread; a placed town's twin left out, its placed town
   standing for it) to every rule that reads that list: the push and the inside-town refusal, a sector's own town (`OwnTown`, `OwnNest`), the
-  town flag (`TownZones`), the load-time fill's and refill's rule that a sector whose nearest town is a player faction's makes no homeless
-  squad (`BuildSector`), a homeless squad's home (`HomeOf`), the patrol's town pick (`TownInSector`, below) and the nest layout's spots, flag
-  and own-town tests (with the towns of the first look; the layout is rolled once per loaded world). So no homeless squad is made in or round
-  a player's base, and a nest rolled then keeps out of it as the original's new nest does. Meitou (`PopulationWild.SpotGround`, sector and
+  town flag (`TownZones`), a homeless squad's home (`HomeOf`), the patrol's town pick (`TownInSector`, below) and the nest layout's spots, flag
+  and own-town tests (with the towns of the first look; the layout is rolled once per loaded world). So no homeless squad is made in a
+  player's base or its own sector, while neighbouring sectors still spawn homeless squads as in the original, and a nest rolled then keeps out of it as the original's new nest does. Meitou (`PopulationWild.SpotGround`, sector and
   nest spots): `SpawnFloor` 95,
   `BiomeMap.IsPainted`, and a walkable surface within the stand range of the terrain (`GroundLevel`), the gate code read there; a spot with only raised
   floors over it (a ruin's storeys, a rock's top) is refused and drawn again rather than moved (engine choice), and each member is made on the ground

@@ -889,4 +889,99 @@ public class WildTests
 
         Assert.Equal(platoon.SquadId, SquadOf(world, keptId).Id);
     }
+
+    /// <summary>
+    /// A player outpost blocks homeless spawns only in its own sector (<c>Town::setup</c> flag <c>+0x30</c>), not in neighbouring sectors whose
+    /// nearest town happens to be that outpost (<c>FUN_1408f8060</c>).
+    /// </summary>
+    [Fact]
+    public void A_player_outpost_blocks_only_its_own_sector_not_its_neighbours()
+    {
+        var db = SyntheticTown.Database(residentSquads: 1, changeTown: t => t.Floats["town radius mult"] = 0.12f);
+        var group = Rec("50-t", FcsRecordType.BiomeGroup, "Wilds");
+        group.Ints["index"] = 0x123456;
+        group.Ints["num nests"] = 0;
+        group.Floats["homeless spawn amount"] = 1;
+        group.References["homeless spawns"] = [new FcsReference("10-t", 50, 0, 0)];
+        var file = new FcsFile();
+        file.Records.Add(group);
+        db.Apply(file, "wild.mod");
+
+        var groups = BiomeGroupData.LoadAll(db);
+        var cells = new int[WeatherAreas.Cells * WeatherAreas.Cells];
+        Array.Fill(cells, -1);
+        for (int z = 31; z <= 32; z++)
+            for (int x = 31; x <= 32; x++) cells[z * WeatherAreas.Cells + x] = 0;
+        var data = PopulationData.Create(db, [new TownPlacement("inst", "30-t", SyntheticTown.Centre, null)],
+                biomes: new BiomeMap(groups, cells));
+
+        var (world, population) = WildWorld(data, 1);
+        using var __ = world;
+
+        // Placed in (31, 31) closer to (31, 32)'s centre (-2304, 2304) than SyntheticTown.Centre (200, 200) is, so it is (31, 32)'s nearest town.
+        var outpostAt = new Vector3(-1500, 300, -500);
+        world.Buildings.AddTown(outpostAt, data.PlayerFaction);
+        world.RunTicks(300);
+
+        int ownSector = population.WildSites.First(s => s.Kind == WildKind.Sector && s.Zone == new ZoneCoordinate(31, 31)).Index;
+        int neighbour = population.WildSites.First(s => s.Kind == WildKind.Sector && s.Zone == new ZoneCoordinate(31, 32)).Index;
+
+        Assert.Empty(population.WildSquadsOf(ownSector));
+        Assert.NotEmpty(population.WildSquadsOf(neighbour));
+    }
+
+    /// <summary>
+    /// Town resident platoons created when a town unloads (<see cref="Platoon.Pinned"/>) are persistent and uncounted by the homeless sector load,
+    /// so they do not starve refills in the surrounding island after the town reloads.
+    /// </summary>
+    [Fact]
+    public void Pinned_town_residents_do_not_count_against_homeless_refill_load()
+    {
+        var db = SyntheticTown.Database(residentSquads: 4, changeTown: t => t.Floats["town radius mult"] = 0.12f);
+        var group = Rec("50-t", FcsRecordType.BiomeGroup, "Wilds");
+        group.Ints["index"] = 0x123456;
+        group.Ints["num nests"] = 0;
+        group.Floats["homeless spawn amount"] = 1;
+        group.References["homeless spawns"] = [new FcsReference("10-t", 50, 0, 0)];
+        var file = new FcsFile();
+        file.Records.Add(group);
+        db.Apply(file, "wild.mod");
+
+        var groups = BiomeGroupData.LoadAll(db);
+        var cells = new int[WeatherAreas.Cells * WeatherAreas.Cells];
+        Array.Fill(cells, -1);
+        for (int z = 31; z <= 32; z++)
+            for (int x = 31; x <= 32; x++) cells[z * WeatherAreas.Cells + x] = 0;
+        var data = PopulationData.Create(db, [new TownPlacement("inst", "30-t", SyntheticTown.Centre, null)],
+                biomes: new BiomeMap(groups, cells));
+
+        var (world, population) = WildWorld(data, 1);
+        using var __ = world;
+        population.KeepWild = false;
+
+        // First load, then unload so the town's resident squads become Pinned platoons, then reload them.
+        world.RunTicks(300);
+        Look(world, FarAway, 900);
+        int pinned = world.Platoons.All.Count(p => p.Pinned && p.State == PlatoonState.Unloaded);
+        Assert.True(pinned >= 4);
+
+        // Focus inside (32, 32) so the three non-town sectors are outside ViewZone and eligible for RefillSectors.
+        Look(world, new Vector3(200, 300, 200), 600);
+        Assert.Equal(pinned, world.Platoons.All.Count(p => p.Pinned && p.State == PlatoonState.Loaded));
+
+        // Clear all squads from (31, 32) so the island holds 2 squads vs target 4; if the 4 pinned residents were counted (clamped to 2),
+        // island.Load would equal 4 and RefillSectors would never refill (31, 32).
+        int empty = population.WildSites.First(s => s.Kind == WildKind.Sector && s.Zone == new ZoneCoordinate(31, 32)).Index;
+        foreach (int id in population.WildSquadsOf(empty).ToArray())
+        {
+            if (world.Squads.Find(id) is not { } squad) continue;
+            foreach (var m in squad.Members.ToArray()) world.Characters.Remove(m);
+            squad.Members.Clear();
+            world.Squads.Remove(id);
+        }
+
+        world.RunTicks(300);
+
+        Assert.Contains(population.WildSquadsOf(empty), id => world.Squads.Find(id) is { Members.Count: > 0 });
+    }
 }
