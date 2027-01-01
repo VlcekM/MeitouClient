@@ -64,14 +64,29 @@ sealed class MachineOwnershipCache
     static readonly MachineOwnership Empty = MachineOwnership.Of([], []);
 
     /// <summary>
-    /// The published order (<see cref="FactionPartCache.MachineSites"/>), changes of owner or use tier and sources of the resolved sites.
+    /// The published order (<see cref="FactionPartCache.MachineSites"/>), live registry revision, permission edits and site sources.
     /// </summary>
-    (string[] Order, long Access, long Sites) _stamp;
+    (string[] Order, long Machines, long Access, long Sites) _stamp;
 
     /// <summary>
     /// Machines whose sites may resolve differently without a revision change, including rocks awaiting placement.
     /// </summary>
     readonly List<(Machine, BuildSite?)> _pending = [];
+
+    /// <summary>
+    /// Registered site additions, removals and edits, including direct writes to the owner or use tier.
+    /// </summary>
+    readonly SiteChanges _changes = new();
+
+    /// <summary>
+    /// Published places outside the building journal or out of step with the live registry, including rocks and unresolved sites.
+    /// </summary>
+    readonly List<int> _outside = [];
+
+    /// <summary>
+    /// Places to resolve on an incremental refresh, in publication order.
+    /// </summary>
+    readonly List<int> _selected = [];
 
     /// <summary>
     /// Last completed grouping, shared with the factions' picks and the index of changed machines.
@@ -86,27 +101,62 @@ sealed class MachineOwnershipCache
     {
         if (production is null) return Empty;
 
-        var stamp = (order, world.Buildings.AccessRevision, production.SiteStamp(world));
+        long machines = world.Machines.Revision;
+        var stamp = (order, machines, world.Buildings.AccessRevision, production.SiteStamp(world));
         if (_stamp == stamp && production.PendingSitesUnchanged(world, _pending)) return _groups;
 
+        bool sameOrder = _stamp.Order == order && _stamp.Machines == machines;
         _stamp = default;
+
+        var selected = SelectPlaces(world, order, sameOrder);
+        _outside.Clear();
         _pending.Clear();
-        _groups = Refresh(world, order, production);
+        _groups = Refresh(world, order, production, selected);
         _stamp = stamp;
 
         return _groups;
     }
 
     /// <summary>
+    /// A registered site takes precedence over all other sources until the journal reports its id. Recheck every other place and merge in
+    /// the edits, including a site newly registered at a previously unresolved place. Null means check the entire published order.
+    /// </summary>
+    List<int>? SelectPlaces(World world, string[] order, bool sameOrder)
+    {
+        if (!_changes.ReadIds(world.Buildings) || !sameOrder) return null;
+
+        _selected.Clear();
+        _selected.AddRange(_outside);
+
+        foreach (string id in _changes.Ids)
+        {
+            // The registry has not moved since the full scan. A published id missing from it is already in _outside.
+            if (world.Machines.Find(id) is not { } machine) continue;
+
+            int place = machine.ListIndex;
+            if ((uint)place >= (uint)order.Length || order[place] != id) return null;
+
+            _selected.Add(place);
+        }
+
+        if (_selected.Count > _outside.Count) SortedIndices.SortUnique(_selected);
+
+        return _selected;
+    }
+
+    /// <summary>
     /// Compares the permissions in publish order. Each array stays shared with earlier groups until its own first difference.
     /// </summary>
-    MachineOwnership Refresh(World world, string[] order, ProductionSystem production)
+    MachineOwnership Refresh(World world, string[] order, ProductionSystem production, List<int>? selected)
     {
         bool sameCount = _groups.Owners.Length == order.Length;
         var owners = sameCount ? _groups.Owners : new int[order.Length];
         var tiers = sameCount ? _groups.Tiers : new AccessTier[order.Length];
-        for (int i = 0; i < order.Length; i++)
+        int count = selected?.Count ?? order.Length;
+
+        for (int n = 0; n < count; n++)
         {
+            int i = selected is null ? n : selected[n];
             var (owner, tier) = AccessAt(world, production, i, order[i]);
             if (owners[i] != owner)
             {
@@ -136,11 +186,17 @@ sealed class MachineOwnershipCache
     {
         var machines = world.Machines.All;
         if (index >= machines.Count || machines[index].Site != id)
+        {
+            _outside.Add(index);
             return (production.OwnerOfSite(world, id), world.Buildings.Find(id)?.UseAccess ?? AccessTier.Private);
+        }
 
         var machine = machines[index];
+        int pending = _pending.Count;
         var site = production.TrackedSite(world, machine, _pending);
         var registered = production.RegisteredSite(world, machine);
+
+        if (registered is null || _pending.Count != pending) _outside.Add(index);
 
         return (site?.Owner ?? -1, registered?.UseAccess ?? AccessTier.Private);
     }

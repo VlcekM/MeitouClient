@@ -91,8 +91,9 @@ collected in faction order. Below `World.ParallelFromJobs` the tick thread does 
 **Observed** in `ProductionSystem.GroupBenches` and `CraftStationViews`. Research benches stay grouped by owner across sends while
 machines, building layout and roster match. Focus zones and stock are checked separately. Crafting groups also track names, use tiers,
 towns and tenants. Both recheck sites outside the registry, including unresolved sites. Crafting also rechecks town ruins and modded names.
-`MachineOwnershipCache` keeps the same groups across revisions
-when the owner and use tier at each published position still match. It rechecks unresolved sites even without a revision change.
+`MachineOwnershipCache` keeps groups while owners and use tiers match. With stable machine order and registry, it reads changed building ids
+from the journal and rechecks sites outside it. Missing history requires a full comparison. Unresolved sites are checked even without edits.
+`ShopCounterSites` shares distinct counter sites in building order between shop listings and signs until either registry changes.
 A faction reuses its choices until the groups or its relevant standings, treaties or coalitions change. Consecutive `MachinePicks`
 with the same positions tell the encoder which views changed. A skipped list falls back to comparing the whole selection.
 `MarketListingCache` refreshes settlements every 30 server ticks or on a shop or tracked funds change. A repeated tick also refreshes.
