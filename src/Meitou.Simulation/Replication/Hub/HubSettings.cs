@@ -100,7 +100,7 @@ public sealed record HubSettings
     /// <summary>
     /// The default maximum number of proven clients waiting in a dedicated server's login queue (<c>--max-queue</c>).
     /// </summary>
-    public const int DefaultMaxQueue = 64;
+    public const int DefaultMaxQueue = 500;
 
     /// <summary>
     /// The highest <see cref="MaxQueue"/> a server is given (<c>--max-queue</c>).
