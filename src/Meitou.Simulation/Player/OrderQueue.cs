@@ -480,9 +480,7 @@ public static class PlayerOrders
         float bestDistance = float.MaxValue;
         foreach (var id in world.Ordered(order, who))
         {
-            if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c
-                || !c.CarriedBy.IsNone || !TaskStart.Eligible(world, c, row) || refuse?.Invoke(c) == true)
-                continue;
+            if (!table.TryResolveNext(id, out int s) || !Takes(world, table.Cold(s), row, refuse)) continue;
 
             var there = table.Next[s].Position;
             float d = Vector2.Distance(new Vector2(there.X, there.Z), new Vector2(at.X, at.Z));
@@ -491,6 +489,28 @@ public static class PlayerOrders
 
         return best;
     }
+
+    /// <summary>
+    /// The slots of every character <see cref="NearestTaker"/> chooses among, in the order they are named: for an order the original gives to the whole
+    /// selection (<c>FUN_1407f9e20</c>).
+    /// </summary>
+    internal static List<int> Takers(World world, SimCommand order, IReadOnlyList<CharacterId> who, TaskType row,
+        Func<CharacterCold, bool>? refuse = null)
+    {
+        var table = world.Characters;
+        var takers = new List<int>();
+        foreach (var id in world.Ordered(order, who))
+            if (table.TryResolveNext(id, out int s) && Takes(world, table.Cold(s), row, refuse)) takers.Add(s);
+
+        return takers;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> may be given an order of <paramref name="row"/> at a place (<see cref="NearestTaker"/>).
+    /// </summary>
+    static bool Takes(World world, CharacterCold? c, TaskType row, Func<CharacterCold, bool>? refuse) =>
+        c is { Medical.Incapacitated: false, IsImprisoned: false } && c.CarriedBy.IsNone && TaskStart.Eligible(world, c, row)
+        && refuse?.Invoke(c) != true;
 
     /// <summary>
     /// Gives a character an order (serial phases only). One it lacks the arm or the kit for is refused with its line and changes nothing

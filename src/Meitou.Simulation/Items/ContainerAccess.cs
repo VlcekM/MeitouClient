@@ -50,7 +50,7 @@ public static class ContainerAccess
 
     /// <summary>
     /// An <see cref="OpenContainerOrder"/> of <paramref name="seat"/>: the nearest character who may goes to the container with an order
-    /// <paramref name="owner"/> gives.
+    /// <paramref name="owner"/> gives; to another's locked one every character who may (<see cref="PickContainerInput"/>).
     /// </summary>
     internal static void OpenContainerInput(World world, PlayerSeat seat, Items.OpenContainerOrder order, IOrderOwner owner)
     {
@@ -66,22 +66,19 @@ public static class ContainerAccess
 
         // A locked container not the player's, an unowned one too, is picked (76) with Alt (the original's FUN_1407fc6e0 tests only the player's
         // ownership, FUN_140546dd0); the rest is 26 Loot (the original's container order), or a 29 walk to it.
-        var row = locked && !own && order.Alt ? Meitou.Data.Gameplay.Ai.TaskType.PickLock : Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
+        if (locked && !own)
+        {
+            PickContainerInput(world, seat, order, owner, fixture);
+            return;
+        }
+
+        var row = Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
         int best = PlayerOrders.NearestTaker(world, order, order.Characters, row, fixture.Position, NoInventory);
         if (best < 0) return;
         InventoryPause.Told(world, best);
-        var walker = world.Characters.Cold(best)!;
         if (locked)
         {
-            if (own)
-            {
-                world.Post(seat.Faction, Locks.LockSystem.Line(world, walker, "It's locked."));
-                return;
-            }
-
-            // Without Alt: the hint and a walk to it.
-            if (!order.Alt) world.Post(seat.Faction, "Hold down the ALT key to pick the lock.");
-            PlayerOrders.Give(world, best, ContainerOrder(world, seat, owner, row, fixture, walkOnly: !order.Alt), order.Queued);
+            world.Post(seat.Faction, Locks.LockSystem.Line(world, world.Characters.Cold(best)!, "It's locked."));
             return;
         }
         if (fixture.Function == Meitou.Data.World.TownBuildings.ShopFunction && !order.Alt && theirs)
@@ -93,6 +90,25 @@ public static class ContainerAccess
             return;
         }
         PlayerOrders.Give(world, best, ContainerOrder(world, seat, owner, row, fixture, walkOnly: false), order.Queued);
+    }
+
+    /// <summary>
+    /// An <see cref="OpenContainerOrder"/> on another's locked container: with Alt every character who may picks its lock (76), each adding its time to
+    /// the lock's, else the hint and a walk of them all to it, as the original's dispatch gives both to the whole selection (<c>FUN_1407fc6e0</c> ->
+    /// <c>FUN_1407fa650</c> / <c>FUN_1407fa850</c> -> <c>FUN_1407f9e20</c>, <b>Verified</b>; docs/game/locks.md "Player orders on locks").
+    /// </summary>
+    static void PickContainerInput(World world, PlayerSeat seat, Items.OpenContainerOrder order, IOrderOwner owner, Locks.Fixture fixture)
+    {
+        var row = order.Alt ? Meitou.Data.Gameplay.Ai.TaskType.PickLock : Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
+        var takers = PlayerOrders.Takers(world, order, order.Characters, row, NoInventory);
+        if (takers.Count == 0) return;
+
+        if (!order.Alt) world.Post(seat.Faction, "Hold down the ALT key to pick the lock.");
+        foreach (int s in takers)
+        {
+            InventoryPause.Told(world, s);
+            PlayerOrders.Give(world, s, ContainerOrder(world, seat, owner, row, fixture, walkOnly: !order.Alt), order.Queued);
+        }
     }
 
     /// <summary>
