@@ -222,8 +222,12 @@ sealed class OfflineDepartures
             var cold = Kept(table, id);
             if (cold is { Departed: true })
             {
-                if (cold.IsPlayer && cold.DiedTick < 0 && !IsAttended(world, cold)) continue;
+                bool livingPlayer = cold.IsPlayer && cold.DiedTick < 0;
+                if (livingPlayer && !IsAttended(world, cold)) continue;
                 if (CarrierOf(table, cold) is { Departed: true }) continue;
+
+                if (livingPlayer && MayLeave(cold))
+                    world.SystemOf<PlayerSystem>()?.Unstuck.CheckOnReturn(id, table.Previous[id.Slot].Position);
             }
 
             if (cold is not null)

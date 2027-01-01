@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.World;
 using Meitou.Simulation.Locks;
 
 namespace Meitou.Simulation.Navigation;
@@ -57,6 +58,16 @@ public sealed class NavGateRegions : IGateRegions
 
     /// <inheritdoc/>
     public GateSide? SidesOf(string building) => _sides.TryGetValue(building, out var sides) ? sides : null;
+
+    /// <summary>
+    /// Whether this pass includes the live mesh and border links at a returning character's position. Other zones can stream in during labelling.
+    /// </summary>
+    internal bool Covers(NavWorld live, Vector3 at)
+    {
+        var zone = WorldLayout.ZoneOf(at.X, at.Z);
+        long stamp = live.StampOf(zone, meshOnly: false);
+        return stamp != 0 && _world.StampOf(zone, meshOnly: false) == stamp;
+    }
 
     /// <summary>
     /// The code of an object at <paramref name="at"/>: <c>NavMesh::getGateCode</c> there, except that in an interior it is its building's

@@ -109,6 +109,11 @@ public sealed class CharacterUnstuck
     readonly Dictionary<CharacterId, Pending> _pending = [];
 
     /// <summary>
+    /// Positions at return, until the character is active and its local gate labels have caught up with streaming.
+    /// </summary>
+    readonly Dictionary<CharacterId, Vector3> _returning = [];
+
+    /// <summary>
     /// Tick until which each character is on cooldown after completing an unstuck.
     /// </summary>
     readonly Dictionary<CharacterId, long> _cooldownUntil = [];
@@ -165,17 +170,27 @@ public sealed class CharacterUnstuck
     }
 
     /// <summary>
-    /// Advances active wind-ups once per tick, cancelling any character that takes damage or becomes ineligible and relocating those whose timer
-    /// has finished.
+    /// Checks returning characters and advances active wind-ups, sharing the server's relocation budget.
     /// </summary>
     internal void Step(World world, PopulationData? data)
     {
-        if (_pending.Count == 0) return;
+        if (_pending.Count == 0 && _returning.Count == 0) return;
 
         var combat = world.SystemOf<CombatSystem>();
-        CharacterId[] active = [.. _pending.Keys.OrderBy(id => id.Slot)];
         int most = world.Settings.Server is null ? int.MaxValue : ServerMovesPerTick;
-        int moves = 0;
+        int moves = CheckReturns(world, data, combat, most);
+        if (_pending.Count > 0) AdvanceWindUps(world, data, combat, most - moves);
+
+        if (_pending.Count == 0) _cache.Clear();
+        if ((world.Tick & 255) == 0) PruneCooldowns(world);
+    }
+
+    /// <summary>
+    /// Cancels wind-ups on damage or loss of eligibility and completes those whose timer has finished.
+    /// </summary>
+    void AdvanceWindUps(World world, PopulationData? data, CombatSystem? combat, int remaining)
+    {
+        CharacterId[] active = [.. _pending.Keys.OrderBy(id => id.Slot)];
         foreach (var id in active)
         {
             var entry = _pending[id];
@@ -189,15 +204,12 @@ public sealed class CharacterUnstuck
                 continue;
             }
 
-            if (world.Tick < entry.EndTick || moves == most) continue;
+            if (world.Tick < entry.EndTick || remaining == 0) continue;
 
-            moves++;
+            remaining--;
             _pending.Remove(id);
             Finish(world, data, slot, id, cold!);
         }
-
-        if (_pending.Count == 0) _cache.Clear();
-        if ((world.Tick & 255) == 0) PruneCooldowns(world);
     }
 
     /// <summary>
@@ -264,9 +276,7 @@ public sealed class CharacterUnstuck
                     continue;
                 }
 
-                if (world.Players.OfCharacter(cold) is { } faction)
-                    world.Post(faction, Loc.Tr("{1} has been unstuck by the server.", name));
-
+                NotifyServerMove(world, cold, name);
                 results.Add(new UnstuckResult(name, true, from, to, null));
             }
         }
@@ -280,10 +290,17 @@ public sealed class CharacterUnstuck
     }
 
     /// <summary>
-    /// Adds pending wind-ups and active cooldowns to the world's determinism hash (adds nothing when empty).
+    /// Adds pending returns, wind-ups and active cooldowns to the world's determinism hash (adds nothing when empty).
     /// </summary>
     internal void Hash(ref StateHasher hasher)
     {
+        if (_returning.Count > 0) hasher.Add(_returning.Count);
+        foreach (var (id, position) in _returning)
+        {
+            hasher.Add(id);
+            hasher.Add(position);
+        }
+
         if (_pending.Count == 0 && _cooldownUntil.Count == 0) return;
 
         hasher.Add(0x556E7374);
@@ -335,16 +352,17 @@ public sealed class CharacterUnstuck
         }
 
         cold = found;
-        string name = world.ShownName(cold, ShownPlace.Notice);
-        if (cold.Medical is { Dead: true }) return Loc.Tr("{1} cannot unstuck while dead.", name);
-        if (cold.IsImprisoned) return Loc.Tr("{1} cannot unstuck while imprisoned.", name);
-        if (!cold.CarriedBy.IsNone) return Loc.Tr("{1} cannot unstuck while being carried.", name);
-        if (Bodies.CharacterFacts.InCombat(world, combat, id, slot, cold)) return Loc.Tr("{1} cannot unstuck while in combat.", name);
+        string Name() => world.ShownName(found, ShownPlace.Notice);
+        if (cold.Medical is { Dead: true }) return Loc.Tr("{1} cannot unstuck while dead.", Name());
+        if (cold.IsImprisoned) return Loc.Tr("{1} cannot unstuck while imprisoned.", Name());
+        if (!cold.CarriedBy.IsNone) return Loc.Tr("{1} cannot unstuck while being carried.", Name());
+        if (Bodies.CharacterFacts.InCombat(world, combat, id, slot, cold))
+            return Loc.Tr("{1} cannot unstuck while in combat.", Name());
 
         if (checkCooldown && _cooldownUntil.TryGetValue(id, out long until) && world.Tick < until)
         {
             int seconds = Math.Max(1, (int)MathF.Ceiling((until - world.Tick) * world.TickSeconds));
-            return Loc.Tr("{1} cannot unstuck yet ({2} remaining).", name, FormatDuration(seconds));
+            return Loc.Tr("{1} cannot unstuck yet ({2} remaining).", Name(), FormatDuration(seconds));
         }
 
         return null;
@@ -376,21 +394,115 @@ public sealed class CharacterUnstuck
 
     #endregion
 
+    #region Returning characters
+
+    /// <summary>
+    /// A departed player may return between ticks or while still suspended. Only an active tick can move them.
+    /// </summary>
+    internal void CheckOnReturn(CharacterId id, Vector3 position) => _returning[id] = position;
+
+    /// <summary>
+    /// Checks each return once, waiting through login protection and local navmesh loading. A new departure or fight cancels the check.
+    /// </summary>
+    int CheckReturns(World world, PopulationData? data, CombatSystem? combat, int most)
+    {
+        if (_returning.Count == 0) return 0;
+
+        var table = world.Characters;
+        var locks = world.SystemOf<LockSystem>();
+        var nav = NavmeshWalkability.Of(world.Walkability)?.World;
+        int moves = 0;
+        foreach (var (id, origin) in _returning)
+        {
+            if (table.TryResolveKept(id, out int slot) && !table.Next[slot].Alive && table.Cold(slot) is { Departed: false })
+                continue;
+
+            if (BlockReason(world, combat, id, checkCooldown: false, out slot, out var cold) is not null
+                || cold is not { Departed: false, DiedTick: < 0 })
+            {
+                _returning.Remove(id);
+                continue;
+            }
+
+            var at = table.Next[slot].Position;
+            if (nav is not null && locks is not null && !LabelsReady(nav, locks.Regions, origin, at)) continue;
+
+            _returning.Remove(id);
+            if (!TrappedOnReturn(world, data, locks, cold, origin, at)) continue;
+
+            if (TryRelocate(world, data, slot, id, cold, out _, onReturn: true))
+            {
+                _pending.Remove(id);
+                NotifyServerMove(world, cold, world.ShownName(cold, ShownPlace.Notice));
+            }
+
+            if (++moves == most) break;
+        }
+
+        return moves;
+    }
+
+    /// <summary>
+    /// The navmesh streams in before the server's background gate pass. Neither missing nor stale labels establish an open exit.
+    /// </summary>
+    static bool LabelsReady(NavWorld nav, IGateRegions? regions, Vector3 origin, Vector3 at) =>
+        regions is not null && (regions is not NavGateRegions labels || labels.Covers(nav, origin) && labels.Covers(nav, at));
+
+    /// <summary>
+    /// Only a blocked exit from the original enclosure warrants moving the character. Town influence alone extends far beyond the walls.
+    /// </summary>
+    static bool TrappedOnReturn(World world, PopulationData? data, LockSystem? locks, CharacterCold cold, Vector3 origin, Vector3 at)
+    {
+        int room = world.Sight.PlaceAtPoint(at);
+        if (room >= 0 && world.Sight.PlaceAtPoint(origin) == room)
+        {
+            string building = world.Sight.PlaceKey(room);
+            if (LockSystem.FirstDoor(world, building) is { IsGate: false } door && Barred(door)) return true;
+        }
+
+        if (locks?.Regions is not { } regions) return false;
+
+        int code = regions.CodeAt(at);
+        return code > 0 && regions.CodeAt(origin) == code && locks.ExitBlocked(world, code, Barred);
+
+        bool Barred(Fixture door)
+        {
+            if (!IsForeignHuman(world, data, cold.Faction, door.Owner)) return false;
+            if (world.Fixtures.HasOpenDoor(door.Building)) return false;
+            if (world.Players.MayPassDoor(world, door, cold.Faction)) return false;
+            if (world.Offline.Frozen(door.Owner)) return door.IsGate;
+
+            return LockSystem.IsShutTo(world, cold, door.Building);
+        }
+    }
+
+    /// <summary>
+    /// Reports an automatic or operator relocation to the character's faction.
+    /// </summary>
+    static void NotifyServerMove(World world, CharacterCold cold, string name)
+    {
+        if (world.Players.OfCharacter(cold) is { } faction)
+            world.Post(faction, Loc.Tr("{1} has been unstuck by the server.", name));
+    }
+
+    #endregion
+
     #region Relocation and safe-spot search
 
     /// <summary>
     /// Finds a safe walkable spot for <paramref name="cold"/> and moves it there cleanly, clearing orders, fixtures and ragdolls.
     /// </summary>
-    bool TryRelocate(World world, PopulationData? data, int slot, CharacterId id, CharacterCold cold, out Vector3 to)
+    bool TryRelocate(World world, PopulationData? data, int slot, CharacterId id, CharacterCold cold, out Vector3 to, bool onReturn = false)
     {
         var table = world.Characters;
         var from = table.Next[slot].Position;
-        if (FindSafeSpot(world, data, cold, from) is not { } spot)
+        if (FindSafeSpot(world, data, cold, from, onReturn) is not { } spot)
         {
             to = from;
             return false;
         }
 
+        _returning.Remove(id);
         ApplyRelocation(world, slot, id, cold, spot);
         to = spot;
         return true;
@@ -494,6 +606,11 @@ public sealed class CharacterUnstuck
         /// The answers shared with the other searches.
         /// </summary>
         public SearchCache Cache { get; } = cache;
+
+        /// <summary>
+        /// A login rescue always needs confirmed outdoor ground, even when the enclosure has no matching town.
+        /// </summary>
+        public bool OnReturn { get; init; }
     }
 
     /// <summary>
@@ -572,7 +689,7 @@ public sealed class CharacterUnstuck
     /// Finds the nearest safe walkable spot for <paramref name="cold"/> starting at <paramref name="from"/>, avoiding water, closed doors,
     /// locked buildings, foreign player buildings and foreign player towns.
     /// </summary>
-    Vector3? FindSafeSpot(World world, PopulationData? data, CharacterCold cold, Vector3 from)
+    Vector3? FindSafeSpot(World world, PopulationData? data, CharacterCold cold, Vector3 from, bool onReturn)
     {
         var walk = world.Walkability;
         var nav = NavmeshWalkability.Of(walk);
@@ -583,10 +700,11 @@ public sealed class CharacterUnstuck
         var foreignTowns = ForeignTownsNear(world, data, cold.Faction, from, _cache);
         var foreignCodes = ForeignTownGateCodes(world, data, regions, foreignTowns);
         var ctx = new SearchContext(world, data, cold.Faction, from, walk, nav, regions, startCode, startBuilding, foreignTowns, foreignCodes,
-            _cache);
+            _cache) { OnReturn = onReturn };
 
         var trappedTown = ForeignTownAt(foreignTowns, from) ?? ForeignTownByCode(world, data, regions, foreignTowns, startCode);
         if (trappedTown is not null) return FindOutsideForeignTown(ctx, trappedTown);
+        if (onReturn) return FindNearAnchor(ctx, from, minDist: 0f, mustBeOpenWorld: true);
 
         bool onValidSurface = nav is not null && nav.IsOnSurface(from.X, from.Z, from.Y)
             && (startBuilding is null || !IsForeignPlayerBuilding(world, data, cold.Faction, startBuilding));
@@ -666,6 +784,9 @@ public sealed class CharacterUnstuck
             if (SearchNavPasses(ctx, navWorld, anchor, wide, float.PositiveInfinity, minDist, mustBeOpenWorld, requireConnected: false) is { } loose)
                 return loose;
         }
+
+        // A login must not drop a character on fallback terrain in a zone whose walls have yet to load.
+        if (ctx.OnReturn && navWorld is not null) return null;
 
         return SearchWalkableRings(ctx, anchor, minDist, mustBeOpenWorld);
     }
@@ -822,9 +943,16 @@ public sealed class CharacterUnstuck
     {
         if (ForeignTownAt(ctx.ForeignTowns, landing) is not null) return false;
         if (building is null && InForeignPlayerBuilding(ctx, landing)) return false;
+        if (ctx.OnReturn)
+        {
+            if (ctx.World.Sight.PlaceAt(landing) >= 0) return false;
+            if (ctx.Nav is { } nav && ctx.Regions is NavGateRegions labels && !labels.Covers(nav.World, landing)) return false;
+        }
+
         if (ctx.Regions is null) return true;
 
         int candCode = ctx.Regions.CodeAt(landing);
+        if (ctx.OnReturn && candCode < 0) return false;
         if (candCode > 0 && ctx.ForeignCodes.Contains(candCode)) return false;
         if (mustBeOpenWorld && candCode > 0) return false;
         if (!mustBeOpenWorld && ctx.StartCode >= 0 && candCode >= 0 && candCode != ctx.StartCode && candCode > 0) return false;

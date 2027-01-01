@@ -333,7 +333,10 @@ A departed character (`CharacterCold.Departed`) stays in the table and its squad
 (`OfflineProtection`: nothing reaches, targets or ages it, and it asks for no zones) and is in no snapshot or squad view; it still counts for its
 faction's character cap. For departed characters and those suspended by `freezeOffline`, the knockout timer alone counts down in simulation seconds.
 The usual medical checks decide whether they can wake when simulation resumes for them.
-A departed character is back at the first check after its squad is attended again. A character that may not leave stays in the world as it
+A departed character is back at the first check after its squad is attended again. Once active with current local gate codes, a returning player
+character still trapped by a non-allied player's locked house or gated enclosure gets a one-time [unstuck](replication.md#unstuck) to open ground.
+The server checks all gate routes and respects door access, including inn leases. An outpost radius alone never triggers a move. Fighting, imprisoned
+and carried characters get no independent move. A character that may not leave stays in the world as it
 is, its hunger alone stopped while unattended (`MedicalContext.HungerStopped`). Nothing of this is saved: after a load unattended characters depart immediately on load (`DepartOnLoad`). A prisoner suspended by `freezeOffline` keeps the cage occupied while untargetable. Another arrest cannot
 replace that prisoner in the same cage. Bases are not touched: machines run on ([`freezeOffline`](replication.md#server-rules) still pauses them).
 
