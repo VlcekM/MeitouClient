@@ -154,11 +154,12 @@ public static class SaveLoader
         // Stolen items name their owners once those are made (the rest as NPC platoons are).
         context.ResolveOwners(world);
 
-        // What the player's squads remembered (of the characters made so far; an NPC not made yet is not named again).
+        // What the player's squads remembered (an NPC not made yet is named once it is).
         if (context.Memory is { } memory)
         {
             foreach (var lp in loaded.PlayerPlatoons.Concat(loaded.ClanPlatoons))
                 memory.Restore(lp.Squad.Id, context.ReadMemory(lp.Platoon.Record));
+            context.ResolveMemories();
         }
 
         RestoreSelection(world, camera, handles, bySource, playerIndex);

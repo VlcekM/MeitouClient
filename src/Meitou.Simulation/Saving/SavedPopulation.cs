@@ -459,16 +459,35 @@ public sealed class SavedPopulation
     }
 
     /// <summary>
-    /// What a platoon record's squad remembers: the record's keys (<see cref="MemorySave.Read"/>) and, from the sidecar, its memory of the clans.
+    /// What a platoon record's squad remembers: the record's keys (<see cref="MemorySave"/>)
+    /// and, from the sidecar, its memory of the clans. <see cref="ResolveMemories"/> follows once the squad has it.
     /// </summary>
     public Dialogue.SquadMemoryData? ReadMemory(FcsRecord platoon)
     {
-        var data = MemorySave.Read(platoon, CharacterOf);
+        var data = MemorySave.Read(platoon, CharacterOf, h => Remembered(h).Count > 0);
         if (!ClanMemory.TryGetValue(platoon.StringId, out var others)) return data;
 
         data ??= new();
         data.Others.AddRange(others);
         return data;
+    }
+
+    /// <summary>
+    /// The squads' memories name the people of the save who are in the world now (docs/formats/save.md "Squad memory").
+    /// </summary>
+    internal void ResolveMemories() => Memory?.Meet(h => [.. Remembered(h).Select(c => CharacterOf(c.Handle)).OfType<CharacterId>()]);
+
+    /// <summary>
+    /// The characters of the save a squad memory's handle names: the one of a character's handle, every member for the original's key of a squad
+    /// (a character handle of the platoon's container and serial with slot 0, which no character has).
+    /// </summary>
+    IReadOnlyList<SaveCharacter> Remembered(Hand h)
+    {
+        if (h.Type != (int)FcsRecordType.Character) return [];
+
+        if (h.I != 0) return Handles.Character(h) is { } one && one.Handle.Cs == h.Cs ? [one] : [];
+
+        return Handles.Platoon(h with { Type = (int)FcsRecordType.Platoon }) is { } squad && squad.Handle.Cs == h.Cs ? squad.Characters : [];
     }
 
     /// <summary>
@@ -1298,6 +1317,7 @@ internal static class SavedCharacters
 
         sp.Touched = true;
         context.ResolveOwners(world);
+        context.ResolveMemories();
 
         // A caged or sleeping member takes its fixture again: its town registered (and bound) before the platoon came in.
         world.Fixtures.Bind(world);

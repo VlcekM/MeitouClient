@@ -1,3 +1,4 @@
+using Meitou.Data.Save;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Simulation.Dialogue;
@@ -43,7 +44,8 @@ public static class MemoryTag
 /// +0x28</c>). Each human faction (<see cref="Player.PlayerFaction.Ordinal"/>) has its own such entry and flag; the first's are the original's, the
 /// others' are Meitou's and saved in the clans' sidecar (docs/formats/save.md "Clans"). Times are game hours. Hashed by the dialogue system; saved
 /// on the squad's platoon (the original's keys, <c>taglong</c> / <c>tagshort</c> / <c>tagtime</c>; <see cref="Saving.MemorySave"/>) and kept by the
-/// platoon while its squad is out of the world (<see cref="Take"/>, <see cref="Restore"/>).
+/// platoon while its squad is out of the world (<see cref="Take"/>, <see cref="Restore"/>). What a loaded save's squad remembers of people not made
+/// since waits by their handle (<see cref="Meet"/>).
 /// </summary>
 public sealed class SquadMemory
 {
@@ -83,6 +85,16 @@ public sealed class SquadMemory
         /// Faction ordinals in snapshot order.
         /// </summary>
         internal readonly SortedSet<int> Factions = [];
+
+        /// <summary>
+        /// What the squad remembers of people of the loaded save not made yet, in the save's order.
+        /// </summary>
+        internal readonly List<SquadMemoryData.AbsentItem> Absent = [];
+
+        /// <summary>
+        /// Whether nothing is left to remember.
+        /// </summary>
+        internal bool IsEmpty => Own.Count == 0 && Factions.Count == 0 && Absent.Count == 0;
     }
 
     /// <summary>
@@ -270,6 +282,7 @@ public sealed class SquadMemory
             if (_tempPlayerAlly.Contains((faction, from))) SetAlly(to, faction);
         }
 
+        AddAbsent(to, [.. group.Absent]);
         if (_tempEnemySquads.Contains(from)) _tempEnemySquads.Add(to);
     }
 
@@ -508,6 +521,7 @@ public sealed class SquadMemory
 
         foreach (int faction in group.Factions) AddFaction(data, faction, squad);
 
+        data.Absent.AddRange(group.Absent);
         return data;
     }
 
@@ -593,6 +607,7 @@ public sealed class SquadMemory
         }
 
         _tempEnemySquads.Remove(squad);
+        _absentSquads.Remove(squad);
         _fade.Cancel(squad);
         _forget.Cancel(squad);
     }
@@ -618,6 +633,8 @@ public sealed class SquadMemory
             if (other.Entry is { } e) StoreFaction(squad, other.Faction, new Entry { Time = e.Time, Long = e.Long, Short = e.Short });
             if (other.TempAlly) SetAlly(squad, other.Faction);
         }
+
+        AddAbsent(squad, data.Absent);
     }
 
     /// <summary>
@@ -674,7 +691,7 @@ public sealed class SquadMemory
         _index.Remove(key);
         _protected.Remove(key);
         if (group.Own.Count <= ForgetAbove) _forget.Cancel(key.Squad);
-        if (group.Own.Count == 0 && group.Factions.Count == 0) DropSquad(key.Squad);
+        if (group.IsEmpty) DropSquad(key.Squad);
     }
 
     /// <summary>
@@ -726,7 +743,60 @@ public sealed class SquadMemory
         if (_player.ContainsKey((faction, squad)) || !_groups.TryGetValue(squad, out var group)) return;
 
         group.Factions.Remove(faction);
-        if (group.Own.Count == 0 && group.Factions.Count == 0) DropSquad(squad);
+        if (group.IsEmpty) DropSquad(squad);
+    }
+
+    #endregion
+
+    #region People not made yet
+
+    /// <summary>
+    /// The squads that remember someone not made yet (a derived index, not hashed).
+    /// </summary>
+    readonly SortedSet<int> _absentSquads = [];
+
+    /// <summary>
+    /// Adds to what the squad remembers of people not made yet.
+    /// </summary>
+    void AddAbsent(int squad, List<SquadMemoryData.AbsentItem> items)
+    {
+        if (items.Count == 0) return;
+
+        GroupOf(squad).Absent.AddRange(items);
+        _absentSquads.Add(squad);
+    }
+
+    /// <summary>
+    /// The squads remember as themselves the people who are in the world now: <paramref name="inWorld"/> gives the characters a handle names, one or
+    /// every member of a squad; none while they are not made.
+    /// </summary>
+    internal void Meet(Func<Hand, List<CharacterId>> inWorld)
+    {
+        foreach (int squad in _absentSquads.ToArray())
+        {
+            var absent = _groups[squad].Absent;
+            absent.RemoveAll(item =>
+            {
+                var met = inWorld(item.Who);
+                foreach (var who in met) Merge((squad, who), item);
+
+                return met.Count > 0;
+            });
+            if (absent.Count == 0) _absentSquads.Remove(squad);
+        }
+    }
+
+    /// <summary>
+    /// Adds what the squad remembered of a person to its own entry: every tag of both, the later time.
+    /// </summary>
+    void Merge((int Squad, CharacterId Who) key, in SquadMemoryData.AbsentItem item)
+    {
+        var entry = Own(key.Squad, key.Who);
+        entry.Time = Math.Max(entry.Time, item.Time);
+        entry.Long |= item.Long;
+        entry.Short |= item.Short;
+        Noted(key.Squad, entry);
+        if ((entry.Short >> MemoryTag.TempEnemy & 1) != 0) _tempEnemySquads.Add(key.Squad);
     }
 
     #endregion
@@ -767,6 +837,26 @@ public sealed class SquadMemory
         }
 
         HashOtherFactions(ref hasher);
+        HashAbsent(ref hasher);
+    }
+
+    /// <summary>
+    /// Adds what the squads remember of people not made yet (nothing when everyone is).
+    /// </summary>
+    void HashAbsent(ref StateHasher hasher)
+    {
+        foreach (int squad in _absentSquads)
+        {
+            foreach (var item in _groups[squad].Absent)
+            {
+                hasher.Add(squad);
+                hasher.Add(item.Who.C);
+                hasher.Add(item.Who.I);
+                hasher.Add(item.Time);
+                hasher.Add((ulong)item.Long);
+                hasher.Add((ulong)item.Short);
+            }
+        }
     }
 
     /// <summary>
@@ -833,6 +923,17 @@ public sealed class SquadMemoryData
     public List<FactionItem> Others { get; } = [];
 
     /// <summary>
+    /// What a loaded save's squad remembers of someone not made yet: the handle as saved (a character's, or the original's key of a whole squad), the
+    /// game hour of the last note and the tag bits.
+    /// </summary>
+    public readonly record struct AbsentItem(Hand Who, double Time, uint Long, uint Short);
+
+    /// <summary>
+    /// An item per remembered character or squad of the save that is not made yet.
+    /// </summary>
+    public List<AbsentItem> Absent { get; } = [];
+
+    /// <summary>
     /// A copy that shares nothing with this one (the items are values).
     /// </summary>
     public SquadMemoryData Copy()
@@ -840,6 +941,7 @@ public sealed class SquadMemoryData
         var copy = new SquadMemoryData { Player = Player, TempAlly = TempAlly };
         copy.Entries.AddRange(Entries);
         copy.Others.AddRange(Others);
+        copy.Absent.AddRange(Absent);
         return copy;
     }
 }
