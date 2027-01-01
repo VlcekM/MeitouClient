@@ -110,6 +110,8 @@ out, on one worker, as the publish's own fills of one character are). A characte
 (selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own
 (`FillOwn`: selection flags, the inventory window's grid, the knock-out, kidnap and talk facts). `World.ForViewers` builds the common part once per faction and view.
 Consecutive matching viewers also share the finished character when their lead, knock-out attacker and talk facts match and no inventory grid is shown.
+**Observed** in `World.NearbyView`. A talk target without a pointer, selection, inspection or window can share a finished copy across factions
+in the same publish when faction values, talk facts, lead status and the presence of a distinct knock-out attacker match.
 `FullFor` still fills each seat from scratch
 (`ForViewer`), so the shared fill is checked against it. **Observed** (a local probe on the fixture save with 20 seats, 300 ticks, comparing against
 `ReferenceCharactersFor` and the per-faction functions): the one-pass census, the singled-out faction characters and every singled-out seat character equal
