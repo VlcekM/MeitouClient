@@ -245,56 +245,55 @@ internal static class CharSetEncoder
         var data = s_data ??= new WireWriter(1024);
         var unit = s_unit ??= new WireWriter(1024);
         var ids = IdsOf(characters, previous);
-        var starts = previous?.Count == count ? previous.Starts : new int[count];
-        var blocks = new byte[(count + CharSet.BlockSize - 1) / CharSet.BlockSize][];
-        byte[]?[]? shared = table.SharedIndex < 0 ? null : new byte[count][];
-        var sources = new CharacterSnapshot[count];
+        var aligned = previous?.Count == count ? previous : null;
+        var starts = aligned?.Starts ?? new int[count];
+        var blocks = aligned?.Data ?? new byte[(count + CharSet.BlockSize - 1) / CharSet.BlockSize][];
+        byte[]?[]? shared = table.SharedIndex < 0 ? null : aligned?.Shared ?? new byte[count][];
+
+        // A per-send seat array is already frozen until the baseline releases it. Public input lists can be reused by the next publish.
+        var frozen = reuseUnits ? characters as CharacterSnapshot[] : null;
+        var sources = frozen ?? new CharacterSnapshot[count];
         int before = 0;
         int beforeId = 0;
 
-        for (int block = 0; block < blocks.Length; block++) blocks[block] = EncodeBlock(block);
-
-        return new CharSet(table, ids, starts, blocks, shared, sources, continues: trust);
-
-        byte[] EncodeBlock(int block)
+        for (int block = 0; block < blocks.Length; block++)
         {
             data.Reset();
             int first = block * CharSet.BlockSize;
             int end = Math.Min(count, first + CharSet.BlockSize);
-            for (int i = first; i < end; i++)
-            {
-                var c = characters[i];
-                sources[i] = c;
-
-                // Offsets usually survive movement. Copy before the first change so older deltas and keyframes keep their layout.
-                if (starts[i] != data.Length)
-                {
-                    if (ReferenceEquals(starts, previous?.Starts)) starts = (int[])starts.Clone();
-                    starts[i] = data.Length;
-                }
-
-                int same = trust ? Find(previous!, c, ref before) : -1;
-                if (same >= 0)
-                {
-                    data.WriteBytes(previous!.Blob(same));
-                    if (shared is not null) shared[i] = previous.Shared![same];
-                }
-                else if (blobs is not null)
-                {
-                    WriteSharedBlob(table, tables, c, data, unit, blobs);
-                }
-                else if (canReuseUnits && FindId(previous!, c.Id, ref beforeId) is >= 0 and var prevIdx)
-                {
-                    EncodeCharacterWithReuse(table, tables, c, previous!, prevIdx, data, unit, shared, i);
-                }
-                else
-                {
-                    EncodeCharacter(table, tables, c, data, unit, shared, i);
-                }
-            }
+            for (int i = first; i < end; i++) Append(i);
 
             var held = previous is not null && block < previous.Data.Length ? previous.Data[block] : null;
-            return held is not null && data.Written.SequenceEqual(held) ? held : data.ToArray();
+            var bytes = held is not null && data.Written.SequenceEqual(held) ? held : data.ToArray();
+            MemberEncoder.Set(ref blocks, aligned?.Data, block, bytes);
+        }
+
+        return new CharSet(table, ids, starts, blocks, shared, sources, continues: trust);
+
+        void Append(int i)
+        {
+            var c = characters[i];
+            if (frozen is null) sources[i] = c;
+
+            // Offsets usually survive movement. Copy before the first change so older deltas and keyframes keep their layout.
+            if (starts[i] != data.Length)
+            {
+                if (ReferenceEquals(starts, aligned?.Starts)) starts = (int[])starts.Clone();
+                starts[i] = data.Length;
+            }
+
+            int same = trust ? Find(previous!, c, ref before) : -1;
+            if (shared is not null)
+            {
+                var look = same >= 0 ? previous!.Shared![same] : table.Units[table.SharedIndex].Shared!(c);
+                MemberEncoder.Set(ref shared, aligned?.Shared, i, look);
+            }
+
+            if (same >= 0) data.WriteBytes(previous!.Blob(same));
+            else if (blobs is not null) WriteSharedBlob(table, tables, c, data, unit, blobs);
+            else if (canReuseUnits && FindId(previous!, c.Id, ref beforeId) is >= 0 and var prevIdx)
+                EncodeCharacterWithReuse(table, tables, c, previous!, prevIdx, data, unit);
+            else EncodeCharacter(table, tables, c, data, unit);
         }
     }
 
@@ -311,7 +310,7 @@ internal static class CharSetEncoder
         }
 
         int start = data.Length;
-        EncodeCharacter(table, tables, c, data, unit, null, 0);
+        EncodeCharacter(table, tables, c, data, unit);
         blobs.TryAdd(c, data.Written[start..].ToArray());
     }
 
@@ -358,7 +357,7 @@ internal static class CharSetEncoder
     /// a unit's <see cref="CharacterUnit.Unchanged"/> predicate matches the previous send's snapshot.
     /// </summary>
     static void EncodeCharacterWithReuse(UnitTable table, WireTables tables, CharacterSnapshot c, CharSet previous, int prevIdx, WireWriter data,
-        WireWriter unit, byte[]?[]? shared, int index)
+        WireWriter unit)
     {
         var units = table.Units;
         int sharedIndex = table.SharedIndex;
@@ -369,11 +368,7 @@ internal static class CharSetEncoder
 
         for (int u = 0; u < units.Length; u++)
         {
-            if (u == sharedIndex)
-            {
-                shared![index] = units[u].Shared!(c);
-                continue;
-            }
+            if (u == sharedIndex) continue;
 
             var def = units[u];
             if (def.IsDefault is { } isDefault && isDefault(c))
@@ -396,19 +391,15 @@ internal static class CharSetEncoder
     }
 
     /// <summary>
-    /// Appends the blob of one character (and sets its shared bytes).
+    /// Appends the blob of one character, excluding its separately stored shared unit.
     /// </summary>
-    static void EncodeCharacter(UnitTable table, WireTables tables, CharacterSnapshot c, WireWriter data, WireWriter unit, byte[]?[]? shared, int index)
+    static void EncodeCharacter(UnitTable table, WireTables tables, CharacterSnapshot c, WireWriter data, WireWriter unit)
     {
         var units = table.Units;
         int sharedIndex = table.SharedIndex;
         for (int u = 0; u < units.Length; u++)
         {
-            if (u == sharedIndex)
-            {
-                shared![index] = units[u].Shared!(c);
-                continue;
-            }
+            if (u == sharedIndex) continue;
 
             if (units[u].IsDefault is { } isDefault && isDefault(c))
             {

@@ -28,7 +28,12 @@ public static class SegmentPacking
     /// <summary>
     /// Small zone deltas recur every send, including those rebased for a client.
     /// </summary>
-    const int DeltaMinLength = 256;
+    internal const int DeltaMinLength = 256;
+
+    /// <summary>
+    /// All unchanged streams have the same empty wire representation.
+    /// </summary>
+    internal static readonly PackedSegment EmptyDelta = new(Array.Empty<byte>(), false);
 
     /// <summary>
     /// Level one keeps compression work low on the fan-out threads.
@@ -60,7 +65,7 @@ public static class SegmentPacking
     /// <summary>
     /// Packs a change from the preceding send or a client's older baseline.
     /// </summary>
-    internal static PackedSegment PackDelta(byte[] bytes) => Pack(bytes, DeltaMinLength);
+    internal static PackedSegment PackDelta(byte[] bytes) => bytes.Length == 0 ? EmptyDelta : Pack(bytes, DeltaMinLength);
 
     /// <summary>
     /// Tries the chosen compression settings and keeps the original bytes if the saving is too small.

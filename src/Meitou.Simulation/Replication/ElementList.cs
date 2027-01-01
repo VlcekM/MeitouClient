@@ -270,12 +270,7 @@ internal sealed class ElementList
         if (sharedBytes is null || !shape.IdentifiesElements) return EncodeElement(shape, w, previous, i, element);
 
         if (!sharedBytes.TryGetValue(element, out var bytes))
-        {
-            w.Reset();
-            shape.Write(w, element);
-            bytes = w.ToArray();
-            bytes = sharedBytes.GetOrAdd(element, bytes);
-        }
+            bytes = sharedBytes.GetOrAdd(element, EncodeElement(shape, w, previous, i, element));
 
         bool same = previous is not null && i < previous.Count && bytes.AsSpan().SequenceEqual(previous.ItemAt(i));
         return same ? previous!.ItemAt(i) : bytes;
@@ -306,29 +301,23 @@ internal sealed class ElementList
     static Dictionary<byte[], int>? s_where;
 
     /// <summary>
-    /// The writer payloads are assembled in, one per thread.
-    /// </summary>
-    [ThreadStatic]
-    static WireWriter? s_write;
-
-    /// <summary>
-    /// Scratch indices of changed places for <see cref="WriteDelta"/>, one per thread.
+    /// Scratch indices of changed places for <see cref="WriteDeltaInto"/>, one per thread.
     /// </summary>
     [ThreadStatic]
     static List<int>? s_changed;
 
     /// <summary>
-    /// Scratch source indices in the previous list for <see cref="WriteDelta"/>, one per thread.
+    /// Scratch source indices in the previous list for <see cref="WriteDeltaInto"/>, one per thread.
     /// </summary>
     [ThreadStatic]
     static List<int>? s_moved;
 
     /// <summary>
-    /// The change from <paramref name="previous"/>; empty when there is none.
+    /// Appends the changes since <paramref name="previous"/> to a stream, writing nothing when the list is unchanged.
     /// </summary>
-    public byte[] WriteDelta(ElementList previous)
+    public bool WriteDeltaInto(ElementList previous, WireWriter destination)
     {
-        if (ReferenceEquals(previous, this) || (Count == previous.Count && ReferenceEquals(_itemBlocks, previous._itemBlocks))) return [];
+        if (ReferenceEquals(previous, this) || (Count == previous.Count && ReferenceEquals(_itemBlocks, previous._itemBlocks))) return false;
 
         var changed = s_changed ??= [];
         bool followed = _collection is MachinePicks picks && previous._collection is MachinePicks before
@@ -336,7 +325,7 @@ internal sealed class ElementList
         if (followed) FillFollowedChanges((MachinePicks)_collection!, previous, changed);
         else FillChangedPlaces(previous, changed);
 
-        if (changed.Count == 0 && Count == previous.Count) return [];
+        if (changed.Count == 0 && Count == previous.Count) return false;
 
         List<int>? moved = null;
         if (changed.Count > 0 && !followed)
@@ -345,7 +334,9 @@ internal sealed class ElementList
             FillMovedSources(previous, changed, moved);
         }
 
-        return Write(previous, changed, moved);
+        Write(destination, previous, changed, moved);
+
+        return true;
     }
 
     /// <summary>
@@ -363,22 +354,17 @@ internal sealed class ElementList
     /// <summary>
     /// A payload that changes nothing (the list's length and no places).
     /// </summary>
-    public byte[] WriteUnchanged()
+    public void WriteUnchangedInto(WireWriter destination)
     {
-        var w = s_write ??= new WireWriter(1024);
-        w.Reset();
-        w.WriteVarUInt((ulong)Count);
-        w.WriteVarUInt(0);
-        return w.ToArray();
+        destination.WriteVarUInt((ulong)Count);
+        destination.WriteVarUInt(0);
     }
 
     /// <summary>
-    /// The whole list.
+    /// Appends all elements directly to the keyframe being built.
     /// </summary>
-    public byte[] WriteKeyframe()
+    public void WriteKeyframeInto(WireWriter w)
     {
-        var w = s_write ??= new WireWriter(1024);
-        w.Reset();
         w.WriteVarUInt((ulong)Count);
         w.WriteVarUInt((ulong)Count);
 
@@ -393,8 +379,6 @@ internal sealed class ElementList
                 w.WriteBytes(block[j]);
             }
         }
-
-        return w.ToArray();
     }
 
     /// <summary>
@@ -454,10 +438,8 @@ internal sealed class ElementList
     /// Writes the length and the places in <paramref name="places"/>, the bytes of a place that <paramref name="moved"/> found in the list before as a
     /// reference to it.
     /// </summary>
-    byte[] Write(ElementList previous, List<int> places, List<int>? moved)
+    void Write(WireWriter w, ElementList previous, List<int> places, List<int>? moved)
     {
-        var w = s_write ??= new WireWriter(1024);
-        w.Reset();
         w.WriteVarUInt((ulong)Count);
         w.WriteVarUInt((ulong)places.Count);
 
@@ -475,8 +457,6 @@ internal sealed class ElementList
             w.WriteVarUInt((ulong)(from + 1));
             if (from < 0) w.WriteBytes(ItemAt(index));
         }
-
-        return w.ToArray();
     }
 
     #endregion
@@ -484,7 +464,7 @@ internal sealed class ElementList
     #region Reading
 
     /// <summary>
-    /// Applies bytes <see cref="WriteDelta"/> or <see cref="WriteKeyframe"/> made to the elements a replica holds (null: none) and returns the new
+    /// Applies bytes <see cref="WriteDeltaInto"/> or <see cref="WriteKeyframeInto"/> made to the elements a replica holds (null: none) and returns the new
     /// elements; an element that was not named is the same object, and the array is <paramref name="held"/> itself when nothing changed.
     /// </summary>
     public static IReadOnlyList<object> Apply(WireReader r, ElementShape shape, IReadOnlyList<object>? held)

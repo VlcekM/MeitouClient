@@ -78,6 +78,8 @@ Pointed and inspected NPCs still get fresh checks.
 **Faction parts**. **Observed** in `ReplicationCapture.Take`. A send prepares its seats together. `FactionCensus` reads each faction's squads
 from the registry index and counts living and capped heads in one pass over player characters. The same pass groups slots present in
 either state for the receiving factions' tutorials and their allies' map pins. Shopkeepers and sleepers are grouped once per publish.
+**Observed** in `ReplicationParts.PrepareFactions` and `SquadViewCache`. Census scratch stays with the world. The faction's cached fields and
+parallel scan become one snapshot. Unchanged squad lists share the preceding arrays after checking membership, formation and control rights.
 `FactionViewCache` checks the roster's dissolution revision for known factions and refreshes hostility and standings per affected row.
 Each array stays shared until its values change. Relation edits invalidate the source and mirrored human row, treaties both sides,
 coalition changes the affected members, and a reset or faction roster change all rows.
@@ -110,6 +112,8 @@ out, on one worker, as the publish's own fills of one character are). A characte
 (selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own
 (`FillOwn`: selection flags, the inventory window's grid, the knock-out, kidnap and talk facts). `World.ForViewers` builds the common part once per faction and view.
 Consecutive matching viewers also share the finished character when their lead, knock-out attacker and talk facts match and no inventory grid is shown.
+**Observed** in `ReplicationParts.FillSlot`. Workers write directly into the requesting seats' slots. They finish shared copies before
+applying private fields and clear the grouping tables before reuse.
 **Observed** in `World.NearbyView`. A talk target without a pointer, selection, inspection or window can share a finished copy across factions
 in the same publish when faction values, talk facts, lead status and the presence of a distinct knock-out attacker match.
 `FullFor` still fills each seat from scratch
@@ -1145,6 +1149,9 @@ A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the s
   world's tick has not moved (paused), the clients that lack the last send get it: as keyframes when they need a restart, as deltas when the pacing held them.
   A client seated after that send waits for the next.
 The send must not touch the world once `Encode` returns: its lazy keyframes are built by the workers while the world ticks on, and `Resend` asks an older send again.
+
+**Observed** in `MemberEncoder`, `CharSetEncoder` and `StreamState`. Unchanged member columns and character blocks can span sends.
+Changing an entry first copies its shared array. Keyframes and deltas write their sections into scratch storage and keep the finished bytes.
 
 **Capture and encode** (**Engine**; `ReplicationCapture`, `ReplicationSend.Encode(capture, previous, newEpoch, parallelFor)`). What the tick thread does for a send is its capture: the
 `ReplicationParts` of the last publish with the public machines, their sites and zones frozen, the parts of the factions and seats in play,

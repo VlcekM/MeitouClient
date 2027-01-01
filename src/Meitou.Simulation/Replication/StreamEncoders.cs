@@ -83,9 +83,9 @@ internal static class StreamEncoders
         var revealed = capture.Masks.RevealedTo(faction);
 
         int hostileIndex = WorldMembers.Faction.Count;
-        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part, previous, hostileIndex)]);
-        members.Values[hostileIndex] = part.HostileRow;
-        members.Gates[hostileIndex] = part.HostileToAll;
+        var all = Boxed(part.HostileToAll, previous?.GateValues, hostileIndex);
+        var hostile = new EncodedMember(HostileBytes(part, previous, hostileIndex), part.HostileRow, all);
+        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [hostile]);
 
         CharSet[] sets =
         [
@@ -95,7 +95,20 @@ internal static class StreamEncoders
         ];
 
         var machines = ElementList.Encode(MachineShape, part.Machines, previous?.Lists[0], sharedMachines);
-        return new StreamState(members, sets, [machines], null, false, previous);
+        ElementList[] lists = previous is not null && ReferenceEquals(previous.Lists[0], machines) ? previous.Lists : [machines];
+
+        return new StreamState(members, sets, lists, null, false, previous);
+    }
+
+    /// <summary>
+    /// Reuses a scalar extra's box when the previous send held the same value.
+    /// </summary>
+    static object Boxed<T>(T value, object?[]? previous, int index) where T : struct, IEquatable<T>
+    {
+        if (previous is not null && index < previous.Length && previous[index] is T held && value.Equals(held))
+            return previous[index]!;
+
+        return value;
     }
 
     /// <summary>
@@ -168,9 +181,9 @@ internal static class StreamEncoders
         var parts = capture.Parts;
         var characters = capture.Masks.VisibleTo(part.FactionIndex, part.Characters);
         int extras = WorldMembers.Seat.Count;
-        var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous,
-            [MachineChanges(part, parts, previous, extras), KoBytes(part, previous, extras + 1)]);
-        members.Values[extras + 1] = part.KoAttacker;
+        var machines = new EncodedMember(MachineChanges(part, parts, previous, extras));
+        var attacker = new EncodedMember(KoBytes(part, previous, extras + 1), Boxed(part.KoAttacker, previous?.Values, extras + 1));
+        var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous, [machines, attacker]);
 
         CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, characters, previous?.Sets[0], reuseUnits: true)];
         return new StreamState(members, sets, [], null, false, previous) { SeatFaction = part.FactionIndex };

@@ -390,11 +390,16 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
         int? camera = view is { } at ? ZoneKeys.KeyAt(at.X, at.Z) : null;
         var own = send.OwnZones(faction);
         worker.Wanted.Clear();
-        if (camera is { } centre) worker.Wanted.UnionWith(ZoneKeys.Around(centre));
+        if (camera is { } centre)
+        {
+            foreach (int key in ZoneKeys.Neighbours(centre)) worker.Wanted.Add(key);
+        }
 
-        worker.Wanted.UnionWith(own);
+        for (int i = 0; i < own.Count; i++) worker.Wanted.Add(own[i]);
+
         ZoneKeys.CollectBuildings(worker.Buildings, camera, own);
-        worker.Wanted.UnionWith(worker.Buildings);
+        foreach (int key in worker.Buildings) worker.Wanted.Add(key);
+
         WriteBuildingView(client, worker);
 
         WriteLeaves(client, zones, worker);

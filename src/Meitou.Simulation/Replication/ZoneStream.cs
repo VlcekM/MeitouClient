@@ -46,6 +46,12 @@ internal sealed class ZoneStream : ReplicationStream
     static WireWriter? s_assemble;
 
     /// <summary>
+    /// Spatial list changes accumulated until their mask is known, one writer per encoding thread.
+    /// </summary>
+    [ThreadStatic]
+    static WireWriter? s_lists;
+
+    /// <summary>
     /// Releases retained snapshot references on <see cref="Set"/> once a newer send supersedes this one.
     /// </summary>
     internal void DetachSources() => Set.DetachSources();
@@ -104,30 +110,21 @@ internal sealed class ZoneStream : ReplicationStream
         var w = s_assemble ??= new WireWriter(1024);
         w.Reset();
         bool charsChanged = CharSetCodec.WriteDeltaInto(previousSet, set, w, rebased);
-        byte[][]? bytesOf = null;   // made at the first list that changed: most zones' lists do not
+        var changes = s_lists ??= new WireWriter(1024);
+        changes.Reset();
         ulong mask = 0;
 
         for (int k = 0; k < lists.Length; k++)
         {
             var (before, now) = (previousLists?[k] ?? ElementList.None, lists[k] ?? ElementList.None);
-            if (ReferenceEquals(before, now) || now.WriteDelta(before) is not { Length: > 0 } bytes) continue;
-
-            mask |= 1UL << k;
-            bytesOf ??= new byte[lists.Length][];
-            bytesOf[k] = bytes;
+            if (now.WriteDeltaInto(before, changes)) mask |= 1UL << k;
         }
 
         if (!charsChanged && mask == 0) return [];
         if (!charsChanged) w.WriteBytes(EmptyCharacters);
 
         w.WriteVarUInt(mask);
-        if (bytesOf is not null)
-        {
-            for (int k = 0; k < bytesOf.Length; k++)
-            {
-                if ((mask & (1UL << k)) != 0) w.WriteBytes(bytesOf[k]);
-            }
-        }
+        w.WriteBytes(changes.Written);
 
         return w.ToArray();
     }
@@ -141,20 +138,16 @@ internal sealed class ZoneStream : ReplicationStream
         w.Reset();
         CharSetCodec.WriteKeyframeInto(Set, w);
         ulong mask = 0;
-        var bytesOf = new byte[Lists.Length][];
 
         for (int k = 0; k < Lists.Length; k++)
         {
-            if (Lists[k] is not { IsEmpty: false } list) continue;
-
-            mask |= 1UL << k;
-            bytesOf[k] = list.WriteKeyframe();
+            if (Lists[k] is { IsEmpty: false }) mask |= 1UL << k;
         }
 
         w.WriteVarUInt(mask);
-        for (int k = 0; k < bytesOf.Length; k++)
+        for (int k = 0; k < Lists.Length; k++)
         {
-            if ((mask & (1UL << k)) != 0) w.WriteBytes(bytesOf[k]);
+            if ((mask & (1UL << k)) != 0) Lists[k]!.WriteKeyframeInto(w);
         }
 
         return w.ToArray();

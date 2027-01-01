@@ -432,32 +432,14 @@ internal sealed class FactionViewCache(World world)
     #region Squads and seat selections
 
     /// <summary>
-    /// Last published led squad views per faction index so unchanged squads keep the same array reference across sends.
+    /// Squad views reused across sends while their members and permissions stay the same.
     /// </summary>
-    readonly ConcurrentDictionary<int, SquadView[]> _ledSquads = [];
+    internal SquadViewCache Squads { get; } = new();
 
     /// <summary>
     /// Last published seat selection views per faction index so unchanged selections keep the same list reference across sends.
     /// </summary>
     readonly ConcurrentDictionary<int, IReadOnlyList<SeatSelection>> _seatSelections = [];
-
-    /// <summary>
-    /// Reuses <paramref name="faction"/>'s previous led squad array when <paramref name="fresh"/> holds identical squad entries, avoiding
-    /// redundant faction overlay re-encoding on every send.
-    /// </summary>
-    public SquadView[] KeepLedSquads(int faction, SquadView[] fresh)
-    {
-        if (fresh.Length == 0)
-        {
-            _ledSquads[faction] = [];
-            return [];
-        }
-
-        if (_ledSquads.TryGetValue(faction, out var kept) && SameSquads(kept, fresh)) return kept;
-
-        _ledSquads[faction] = fresh;
-        return fresh;
-    }
 
     /// <summary>
     /// Reuses <paramref name="faction"/>'s previous seat selection list when <paramref name="fresh"/> holds identical entries.
@@ -474,33 +456,6 @@ internal sealed class FactionViewCache(World world)
 
         _seatSelections[faction] = fresh;
         return fresh;
-    }
-
-    /// <summary>
-    /// Whether two squad view arrays carry identical squad fields and member/controller arrays.
-    /// </summary>
-    static bool SameSquads(SquadView[] a, SquadView[] b)
-    {
-        if (a.Length != b.Length) return false;
-
-        for (int i = 0; i < a.Length; i++)
-        {
-            var x = a[i];
-            var y = b[i];
-            if (x.Id != y.Id || x.Shape != y.Shape || x.LeaderAhead != y.LeaderAhead || x.Leader != y.Leader
-                || x.OfflineControllers != y.OfflineControllers || x.OwnerSteppedBack != y.OwnerSteppedBack
-                || x.OwnersOwn != y.OwnersOwn
-                || !string.Equals(x.Name, y.Name, StringComparison.Ordinal)
-                || !string.Equals(x.TemplateId, y.TemplateId, StringComparison.Ordinal)
-                || !SameIds(x.Members, y.Members)
-                || !SameInts(x.Controllers, y.Controllers)
-                || !SameInts(x.JoinedWithSeats, y.JoinedWithSeats))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -527,22 +482,6 @@ internal sealed class FactionViewCache(World world)
     static bool SameIds(IReadOnlyList<CharacterId> a, IReadOnlyList<CharacterId> b)
     {
         if (a.Count != b.Count) return false;
-
-        for (int i = 0; i < a.Count; i++)
-        {
-            if (a[i] != b[i]) return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Whether two nullable integer lists match element for element.
-    /// </summary>
-    static bool SameInts(IReadOnlyList<int>? a, IReadOnlyList<int>? b)
-    {
-        if (ReferenceEquals(a, b)) return true;
-        if (a is null || b is null || a.Count != b.Count) return false;
 
         for (int i = 0; i < a.Count; i++)
         {

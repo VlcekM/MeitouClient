@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Meitou.Data.Gameplay;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
 
@@ -13,6 +14,11 @@ namespace Meitou.Simulation.Replication;
 /// </summary>
 internal sealed class FactionPartCache
 {
+    /// <summary>
+    /// The current send's faction counts and player slot lists. Only the tick thread and its joined view workers use them.
+    /// </summary>
+    internal FactionCensus.Batch Census { get; } = new();
+
     /// <summary>
     /// The friendly machines last handed to each faction, by faction index, with the number of the publish's list they are of
     /// (<see cref="NoteMachines"/>). A list is never changed once handed out.

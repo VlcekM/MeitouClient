@@ -96,7 +96,8 @@ internal static class ReplicaKeyframeWriter
 
         var siteShape = ElementShape.Of(typeof(IReadOnlyList<string>))!;
         var list = ElementList.Encode(siteShape, machineSites, null, null);
-        w.WriteBytes(list.WriteKeyframe());
+        list.WriteKeyframeInto(w);
+
         return w.ToArray();
     }
 
@@ -119,7 +120,8 @@ internal static class ReplicaKeyframeWriter
         WriteCharSet(w, OverlayUnits.Details, tables, characters.DetailHolders);
 
         var machines = ElementList.Encode(StreamEncoders.MachineShape, factionMachines, null, null);
-        w.WriteBytes(machines.WriteKeyframe());
+        machines.WriteKeyframeInto(w);
+
         return w.ToArray();
     }
 
@@ -160,27 +162,16 @@ internal static class ReplicaKeyframeWriter
         using var w = new WireWriter(4096);
         WriteCharSet(w, PublicUnits.Table, tables, chars);
 
-        ulong mask = 0;
-        byte[]?[]? lists = null;
+        ulong mask = items?.PopulatedMask ?? 0;
+        w.WriteVarUInt(mask);
         if (items is not null)
         {
-            lists = new byte[]?[SpatialMembers.All.Count];
             for (int k = 0; k < SpatialMembers.All.Count; k++)
             {
-                if (items.Held[k] is not { Count: > 0 } held) continue;
+                if ((mask & (1UL << k)) == 0) continue;
 
                 var shape = SpatialMembers.All[k].Member.Shape!;
-                lists[k] = ElementList.Encode(shape, held, null, null).WriteKeyframe();
-                mask |= 1UL << k;
-            }
-        }
-
-        w.WriteVarUInt(mask);
-        if (lists is not null)
-        {
-            for (int k = 0; k < lists.Length; k++)
-            {
-                if ((mask & (1UL << k)) != 0) w.WriteBytes(lists[k]!);
+                ElementList.Encode(shape, items.Held[k]!, null, null).WriteKeyframeInto(w);
             }
         }
 
@@ -209,7 +200,7 @@ internal static class ReplicaKeyframeWriter
                 var value = values[member.Index] ?? member.Default;
                 if (member.Shape is { } shape)
                 {
-                    w.WriteBytes(ElementList.Encode(shape, value, null).WriteKeyframe());
+                    ElementList.Encode(shape, value, null).WriteKeyframeInto(w);
                 }
                 else
                 {
