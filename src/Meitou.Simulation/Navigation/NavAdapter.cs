@@ -40,6 +40,9 @@ sealed class NavAdapter(NavmeshWalkability nav) : IAgentWalkability, Locks.IDoor
     public float TerrainHeight(float x, float z) => nav.TerrainHeight(x, z);
 
     /// <inheritdoc/>
+    public float BuildingGround(float x, float z) => nav.BuildingGround(x, z);
+
+    /// <inheritdoc/>
     public float WaterBed(float x, float z, float y) => nav.WaterBed(x, z, y);
 
     /// <inheritdoc/>
