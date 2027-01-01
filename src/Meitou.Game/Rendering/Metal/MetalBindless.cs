@@ -529,14 +529,27 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     public long Version => _version;
 
     /// <summary>
+    /// The current slice of distinct native texture handles that need per-encoder <c>useResources:count:usage:</c> declarations (only GPU-written
+    /// hazard-tracked targets when <see cref="UsesResidencySet"/> is active; all live textures on the fallback), refreshing the cache if needed.
+    /// </summary>
+    internal ReadOnlySpan<nint> EncoderResources
+    {
+        get
+        {
+            if (_residentVersion != _version) GatherResident();
+            return _resident.AsSpan(0, _residentCount);
+        }
+    }
+
+    /// <summary>
     /// Tells the list's open encoder which bindless textures need per-encoder <c>useResources:count:usage:</c> declarations, in one call:
     /// GPU-written hazard-tracked targets alone when <see cref="_residencySet"/> handles residency, or all distinct live textures on the fallback.
     /// The list is gathered only when an entry changed.
     /// </summary>
     public void UseResources(MetalCommandList list)
     {
-        if (_residentVersion != _version) GatherResident();
-        if (_residentCount > 0) list.UseResources(_resident, _residentCount);
+        var resources = EncoderResources;
+        if (!resources.IsEmpty) list.UseResources(_resident, resources.Length);
     }
 
     /// <summary>
