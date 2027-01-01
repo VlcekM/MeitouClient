@@ -5,6 +5,7 @@ using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Saving;
 
@@ -94,6 +95,41 @@ public static class FurnitureInventorySave
 
         var gone = DropBought(game, world, bought.Keys.ToHashSet());
         foreach (var house in bought.Values) EmptyRecord(house, gone);
+    }
+
+    /// <summary>
+    /// Moves the goods of the towns this session has not registered from Meitou's <c>meitou container</c> keys into their containers' entries: an
+    /// older Meitou save holds a town left behind that way, and the original does not know the key. A container without an entry keeps its key, so
+    /// this comes after <see cref="InteriorSave"/> made the entries.
+    /// </summary>
+    public static void WriteLeft(SaveGame game, World world, PopulationData data, IReadOnlyDictionary<string, FcsRecord> buildings)
+    {
+        SavedPieces? pieces = null;
+        foreach (var b in data.Sites.SelectMany(s => s.Buildings))
+        {
+            if (buildings.GetValueOrDefault(b.Key) is not { } house || !Keeps(house.Ints) || !ContainerSave.Holds(house)) continue;
+            if (world.Fixtures.OfBuilding(b.Key).Count > 0 || world.Fixtures.IsEmptied(b.Key) || world.Fixtures.IsRebuilt(b.Key)) continue;
+
+            pieces ??= new SavedPieces(game);
+            foreach (var f in b.Fixtures) MoveContents(pieces, data, house, b.Key, f);
+        }
+    }
+
+    /// <summary>
+    /// Moves one container's goods from its house state's key into its entry's inventory.
+    /// </summary>
+    static void MoveContents(SavedPieces pieces, PopulationData data, FcsRecord house, string building, TownFixture f)
+    {
+        if (f.StorageWidth <= 0 || f.StorageHeight <= 0 || !f.Id.StartsWith(building + "/", StringComparison.Ordinal)) return;
+
+        string key = ContainerSave.KeyPrefix + f.Id[(building.Length + 1)..];
+        if (!house.Strings.TryGetValue(key, out var text) || MachineOwns(data.Db, f.RecordId)) return;
+        if (pieces.Of(f.Id, f.RecordId, f.Position) is not { Fresh: false } entry) return;
+
+        var grid = new Inventory(f.StorageWidth, f.StorageHeight);
+        ContainerSave.Read(text, grid, data.Items, data.FactionIndex);
+        MachineSave.WriteInventory(entry.Zone.File, entry.Zone.Coordinate, entry.Instance, null, [.. MachineSave.StorageItems(grid)]);
+        house.Strings.Remove(key);
     }
 
     /// <summary>

@@ -347,6 +347,7 @@ public static partial class SaveCapture
         var nestCages = world.Interiors.WriteNestCages(game, world, data, buildings, options.Seed);
         TownMachineSave.Write(game, world);
         FurnitureInventorySave.Write(game, world, data.Db, buildings);
+        FurnitureInventorySave.WriteLeft(game, world, data, buildings);
         RuinSave.Write(game, world, data, buildings);
         if (world.Systems.OfType<Production.ProductionSystem>().FirstOrDefault() is { } production)
             RockMachineSave.Write(game.Camera.Record, world, production);
