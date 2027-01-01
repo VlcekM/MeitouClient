@@ -294,7 +294,9 @@ sealed partial class PlayerInterface
         // them.
         FaithfulScreens.PassThrough = id => id is "new-game" or "load" or "import" && FaithfulScreens.IsOpen("title");
         FaithfulScreens.RegisterPanel(TownPanel.TownScreen, TownPanel.TownPanelLayout(mainPanel));
-        FaithfulScreens.Register(FeedbackPanel.FeedbackScreen, FeedbackPanel.FeedbackLayout(), modal: true);
+        FaithfulScreens.Register(BugReport.Screen, Multiplayer.MultiplayerLayouts.BugReport(), modal: true);
+        FaithfulScreens.Register(HelpWindow.Screen, Multiplayer.MultiplayerLayouts.Help(), modal: true);
+        FaithfulScreens.Register(FeedbackPanel.FeedbackScreen, Multiplayer.MultiplayerLayouts.Review(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen,
             AdvancedOptions.WithAdvancedPanel(Multiplayer.MultiplayerLayouts.Dialog(), advancedLayout), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
@@ -2785,6 +2787,7 @@ sealed partial class PlayerInterface
     public bool UiScroll(Vector2 p, float steps)
     {
         if (!UiVisible) return false;
+        if (Help.Wheel(steps)) return true;
         if (Chat.Wheel(steps)) return true;
         var controls = ArrangeUi();
         UiInput++;

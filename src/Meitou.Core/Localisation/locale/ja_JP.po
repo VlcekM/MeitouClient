@@ -18150,3 +18150,154 @@ msgstr "自勢力がすでにこの賞金を受け取っています。"
 
 msgid "This bounty has already been claimed."
 msgstr "この賞金はすでに支払われています。"
+
+msgid "Merged with a related incident."
+msgstr "関連する事例に統合しました。"
+
+msgid "Help & Reports"
+msgstr "ヘルプと報告"
+
+msgid "Help & Reports ({1})"
+msgstr "ヘルプと報告 ({1})"
+
+msgid "Get server assistance"
+msgstr "サーバー管理者に相談"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / 復旧、プレイヤーの通報、遅延の非公開相談"
+
+msgid "Report a game bug"
+msgstr "ゲームの不具合を報告"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "GitHub で公開 / クラッシュや動作の不具合"
+
+msgid "Suggest an improvement"
+msgstr "改善を提案"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / 新機能とバランス"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "インストール、MOD、遊び方でお困りですか？"
+
+msgid "Ask on Discord"
+msgstr "Discord で質問"
+
+msgid "Show Help & Reports during play."
+msgstr "プレイ中にヘルプと報告を表示。"
+
+msgid "Once"
+msgstr "一度だけ"
+
+msgid "Sometimes"
+msgstr "時々"
+
+msgid "What were you doing?"
+msgstr "何をしていましたか？"
+
+msgid "What did you expect?"
+msgstr "本来どうなるはずでしたか？"
+
+msgid "How often?"
+msgstr "発生頻度"
+
+msgid "Steps to reproduce (optional)"
+msgstr "再現手順（任意）"
+
+msgid "Create public GitHub issue"
+msgstr "GitHub で公開報告"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "報告、ログ、設定、添付ファイルは公開されます。"
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "復旧や違反報告は非公開の問い合わせへ。"
+
+msgid "Game bug? Switch to a public report."
+msgstr "ゲームの不具合は公開報告へ。"
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "行方不明または動けないキャラクターは誰ですか？いつ、どこで？"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "いつ、どのアイテムをいくつ失いましたか？"
+
+msgid "Which building, where and who owns it?"
+msgstr "どの建物ですか？場所と所有者は？"
+
+msgid "Which player? What happened and when?"
+msgstr "どのプレイヤーですか？いつ何がありましたか？"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "何がどのくらい遅くなりましたか？他に影響を受けた人は？"
+
+msgid "Choose a category and describe what happened."
+msgstr "カテゴリを選んで状況を説明してください。"
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "公開報告の下書きにコピーしますか？送信前に個人情報を削除してください。"
+
+msgid "Send private ticket"
+msgstr "非公開で送信"
+
+msgid "Reopen"
+msgstr "再開"
+
+msgid "Assign to me"
+msgstr "自分が担当"
+
+msgid "Awaiting player"
+msgstr "プレイヤーの返信待ち"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "再開"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "担当者を指定"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "詳細を尋ねる"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "調査中"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "プレイヤーの返信待ち"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "重複を統合"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "未解決の受付番号"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "公開報告の下書き"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "プレイヤー情報を除いた公開用の概要"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "GitHub の課題を関連付ける"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "GitHub の課題番号"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "更新しました"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "更新に失敗しました。再試行してください。"

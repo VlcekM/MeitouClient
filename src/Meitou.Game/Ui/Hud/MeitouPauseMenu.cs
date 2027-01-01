@@ -218,7 +218,7 @@ internal sealed class MeitouPauseMenu
         {
             var (widget, label, danger, dividerBefore) = items[i];
             if (widget == Multiplayer.MultiplayerLayouts.MenuButton) label = player.HostMenu.MenuCaption;
-            if (widget == Multiplayer.TicketWindow.Button) label = player.Tickets.Caption;
+            if (widget == Multiplayer.TicketWindow.Button) label = player.Help.Caption;
 
             if (dividerBefore)
             {

@@ -18150,3 +18150,154 @@ msgstr "아군 세력이 이미 이 현상금을 받았습니다."
 
 msgid "This bounty has already been claimed."
 msgstr "이미 지급된 현상금입니다."
+
+msgid "Merged with a related incident."
+msgstr "관련 사건과 병합했습니다."
+
+msgid "Help & Reports"
+msgstr "도움말 및 신고"
+
+msgid "Help & Reports ({1})"
+msgstr "도움말 및 신고 ({1})"
+
+msgid "Get server assistance"
+msgstr "서버 관리자에게 도움 요청"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / 복구, 플레이어 신고 및 지연 관련 비공개 문의"
+
+msgid "Report a game bug"
+msgstr "게임 버그 신고"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "GitHub 공개 이슈 / 충돌, 오류 및 오작동"
+
+msgid "Suggest an improvement"
+msgstr "개선 사항 제안"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / 기능 및 밸런스"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "설치, 모드, 게임 방법이 궁금하신가요?"
+
+msgid "Ask on Discord"
+msgstr "Discord에서 질문"
+
+msgid "Show Help & Reports during play."
+msgstr "게임 중 도움말 및 신고 표시."
+
+msgid "Once"
+msgstr "한 번"
+
+msgid "Sometimes"
+msgstr "가끔"
+
+msgid "What were you doing?"
+msgstr "무엇을 하고 있었나요?"
+
+msgid "What did you expect?"
+msgstr "어떤 결과를 예상했나요?"
+
+msgid "How often?"
+msgstr "발생 빈도"
+
+msgid "Steps to reproduce (optional)"
+msgstr "재현 방법(선택 사항)"
+
+msgid "Create public GitHub issue"
+msgstr "GitHub에 공개 이슈 등록"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "보고서, 로그, 설정 및 첨부 파일이 공개됩니다."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "복구나 제재가 필요한가요? 비공개 문의로 전환하세요."
+
+msgid "Game bug? Switch to a public report."
+msgstr "게임 버그인가요? 공개 신고로 전환하세요."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "어느 캐릭터가 사라지거나 끼었나요? 언제부터 어디에서인가요?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "언제 어떤 아이템을 몇 개 잃었나요?"
+
+msgid "Which building, where and who owns it?"
+msgstr "어떤 건물인가요? 위치와 소유자는 누구인가요?"
+
+msgid "Which player? What happened and when?"
+msgstr "어느 플레이어인가요? 언제 무슨 일이 있었나요?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "언제부터 무엇이 느려졌고 또 누가 영향을 받았나요?"
+
+msgid "Choose a category and describe what happened."
+msgstr "분류를 선택하고 상황을 설명하세요."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "글을 공개 초안에 복사할까요? 보내기 전에 개인 정보를 삭제하세요."
+
+msgid "Send private ticket"
+msgstr "비공개 문의 전송"
+
+msgid "Reopen"
+msgstr "다시 열기"
+
+msgid "Assign to me"
+msgstr "내게 배정"
+
+msgid "Awaiting player"
+msgstr "플레이어 응답 대기"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "다시 열기"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "배정"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "추가 정보 요청"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "조사 중"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "플레이어 응답 대기"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "중복 병합"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "열린 문의 번호"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "공개 이슈 초안 작성"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "플레이어 정보를 제외한 공개 요약"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "GitHub 이슈 연결"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "GitHub 이슈 번호"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "문의 업데이트 완료"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "문의 업데이트에 실패했습니다. 다시 시도하세요."

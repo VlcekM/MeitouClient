@@ -18158,3 +18158,154 @@ msgstr "La tua fazione ha già riscosso questa taglia."
 
 msgid "This bounty has already been claimed."
 msgstr "Questa taglia è già stata riscossa."
+
+msgid "Merged with a related incident."
+msgstr "Unito a un incidente correlato."
+
+msgid "Help & Reports"
+msgstr "Aiuto e segnalazioni"
+
+msgid "Help & Reports ({1})"
+msgstr "Aiuto e segnalazioni ({1})"
+
+msgid "Get server assistance"
+msgstr "Chiedi aiuto agli amministratori"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / Ticket privati per recuperi, segnalazioni e lag"
+
+msgid "Report a game bug"
+msgstr "Segnala un bug del gioco"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "Segnalazione pubblica su GitHub / Arresti anomali e malfunzionamenti"
+
+msgid "Suggest an improvement"
+msgstr "Proponi un miglioramento"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / Funzionalità e bilanciamento"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "Serve aiuto con installazione, mod o gioco?"
+
+msgid "Ask on Discord"
+msgstr "Chiedi su Discord"
+
+msgid "Show Help & Reports during play."
+msgstr "Mostra aiuto e segnalazioni durante la partita."
+
+msgid "Once"
+msgstr "Una volta"
+
+msgid "Sometimes"
+msgstr "A volte"
+
+msgid "What were you doing?"
+msgstr "Cosa stavi facendo?"
+
+msgid "What did you expect?"
+msgstr "Cosa ti aspettavi?"
+
+msgid "How often?"
+msgstr "Con quale frequenza?"
+
+msgid "Steps to reproduce (optional)"
+msgstr "Passaggi per riprodurre il problema (facoltativi)"
+
+msgid "Create public GitHub issue"
+msgstr "Pubblica su GitHub"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "Segnalazione, registri, impostazioni e allegati saranno pubblici."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "Recupero o moderazione? Apri un ticket privato."
+
+msgid "Game bug? Switch to a public report."
+msgstr "Bug del gioco? Passa alla segnalazione pubblica."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "Quale personaggio è scomparso o bloccato? Dove e da quando?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "Quali oggetti hai perso, quanti e quando?"
+
+msgid "Which building, where and who owns it?"
+msgstr "Quale edificio, dove si trova e di chi è?"
+
+msgid "Which player? What happened and when?"
+msgstr "Quale giocatore? Cos’è successo e quando?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "Cosa è rallentato, per quanto tempo e chi altro ha avuto problemi?"
+
+msgid "Choose a category and describe what happened."
+msgstr "Scegli una categoria e descrivi l'accaduto."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "Copiare il testo in una bozza pubblica? Rimuovi i dati privati prima dell’invio."
+
+msgid "Send private ticket"
+msgstr "Invia ticket privato"
+
+msgid "Reopen"
+msgstr "Riapri"
+
+msgid "Assign to me"
+msgstr "Assegna a me"
+
+msgid "Awaiting player"
+msgstr "In attesa del giocatore"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "Riapri"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "Assegna"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "Chiedi dettagli"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "In esame"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "In attesa del giocatore"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "Unisci duplicato"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "Numero del ticket aperto"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "Prepara segnalazione pubblica"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "Riepilogo pubblico senza dati del giocatore"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "Collega segnalazione GitHub"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "Numero della segnalazione GitHub"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "Ticket aggiornato"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "Aggiornamento non riuscito. Riprova."

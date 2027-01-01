@@ -18400,3 +18400,154 @@ msgstr "Sua facção já recebeu esta recompensa."
 
 msgid "This bounty has already been claimed."
 msgstr "Esta recompensa já foi paga."
+
+msgid "Merged with a related incident."
+msgstr "Mesclado com um incidente relacionado."
+
+msgid "Help & Reports"
+msgstr "Ajuda e relatos"
+
+msgid "Help & Reports ({1})"
+msgstr "Ajuda e relatos ({1})"
+
+msgid "Get server assistance"
+msgstr "Pedir ajuda à administração"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / Chamados privados para recuperação, denúncias e lentidão"
+
+msgid "Report a game bug"
+msgstr "Relatar um erro no jogo"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "Relato público no GitHub / Travamentos, falhas e mecânicas com defeito"
+
+msgid "Suggest an improvement"
+msgstr "Sugerir uma melhoria"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / Recursos e balanceamento"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "Precisa de ajuda com a instalação, mods ou o jogo?"
+
+msgid "Ask on Discord"
+msgstr "Perguntar no Discord"
+
+msgid "Show Help & Reports during play."
+msgstr "Mostrar ajuda e relatos durante o jogo."
+
+msgid "Once"
+msgstr "Uma vez"
+
+msgid "Sometimes"
+msgstr "Às vezes"
+
+msgid "What were you doing?"
+msgstr "O que você estava fazendo?"
+
+msgid "What did you expect?"
+msgstr "O que você esperava?"
+
+msgid "How often?"
+msgstr "Com que frequência?"
+
+msgid "Steps to reproduce (optional)"
+msgstr "Passos para reproduzir (opcional)"
+
+msgid "Create public GitHub issue"
+msgstr "Publicar relato no GitHub"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "Seu relato, registros, configurações e anexos serão públicos."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "Precisa de recuperação ou moderação? Abra um chamado privado."
+
+msgid "Game bug? Switch to a public report."
+msgstr "Erro do jogo? Mude para um relato público."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "Qual personagem sumiu ou ficou preso? Onde e desde quando?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "Quais itens foram perdidos, quantos e quando?"
+
+msgid "Which building, where and who owns it?"
+msgstr "Qual edifício, onde fica e de quem é?"
+
+msgid "Which player? What happened and when?"
+msgstr "Qual jogador? O que aconteceu e quando?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "O que ficou lento, por quanto tempo e quem mais foi afetado?"
+
+msgid "Choose a category and describe what happened."
+msgstr "Escolha uma categoria e descreva o ocorrido."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "Copiar para um rascunho público? Remova dados privados antes de enviar."
+
+msgid "Send private ticket"
+msgstr "Enviar chamado privado"
+
+msgid "Reopen"
+msgstr "Reabrir"
+
+msgid "Assign to me"
+msgstr "Assumir"
+
+msgid "Awaiting player"
+msgstr "Aguardando jogador"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "Reabrir"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "Atribuir"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "Pedir detalhes"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "Em análise"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "Aguardando jogador"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "Mesclar duplicata"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "Número do chamado aberto"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "Preparar relato público"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "Resumo público sem dados do jogador"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "Vincular issue do GitHub"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "Número da issue no GitHub"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "Chamado atualizado"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "Falha ao atualizar o chamado. Tente de novo."

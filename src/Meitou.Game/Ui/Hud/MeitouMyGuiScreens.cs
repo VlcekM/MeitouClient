@@ -45,7 +45,7 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
     public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
-        or Multiplayer.TicketWindow.Screen
+        or BugReport.Screen or HelpWindow.Screen or Multiplayer.TicketWindow.Screen
         || screenId == TradeWindows.CharacterTradeScreen
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
@@ -65,7 +65,7 @@ internal sealed class MeitouMyGuiScreens
     /// <summary>
     /// HUD shortcuts use the forged button painter.
     /// </summary>
-    static bool IsShortcut(UiControl c) => c.Name is FeedbackPanel.FeedbackButton or FeedbackPanel.AdminHelpButton;
+    static bool IsShortcut(UiControl c) => c.Name == FeedbackPanel.FeedbackButton;
 
     /// <summary>
     /// Whether <paramref name="c"/> belongs to the tutorial hint strip or popup (<see cref="DrawOverlays"/>).
@@ -281,6 +281,12 @@ internal sealed class MeitouMyGuiScreens
         bool mouseDown, float s)
     {
         canvas.Input.CoverWith(controls);
+        if (screenId == HelpWindow.Screen)
+        {
+            HelpMenuPainter.Draw(canvas, controls, ptr, mouseDown, player.Width, player.Height, s);
+            return;
+        }
+
         var textures = player.UiTextures;
         var windowHeaders = new HashSet<UiControl>();
         var windowHeaderRects = new List<UiRect>();
@@ -442,7 +448,7 @@ internal sealed class MeitouMyGuiScreens
     /// <summary>
     /// Draws a forged button (or worn-parchment primary action button when <paramref name="primary"/> is true).
     /// </summary>
-    static void DrawForgedButton(KitCanvas canvas, UiControl c, Vector2 ptr, bool mouseDown, bool primary, bool danger, float s)
+    internal static void DrawForgedButton(KitCanvas canvas, UiControl c, Vector2 ptr, bool mouseDown, bool primary, bool danger, float s)
     {
         bool enabled = c.Enabled;
         bool hov = enabled && c.Bounds.Contains(ptr.X, ptr.Y);

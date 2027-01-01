@@ -1626,8 +1626,12 @@ their own login's history, newest first. An admin sees open requests oldest firs
 can browse and filter them in-game. Navigation numbers are filtered with the page. The join, login and logout refresh that view.
 No ticket goes through chat, translation or world snapshots.
 
-`TicketStore` allows one open ticket per proven login and 300 characters each for request and reply. Only an admin can resolve it,
-once. Only the owner can mark an answer read. Writes commit before notification. See
+**Observed** in `TicketPage`, `HubTickets` and `TicketStore`. Protocol 172 adds submission context, server name, assignment,
+waiting state and a private thread. Each login can have one open request. Requests, messages and final answers allow 1,000
+characters each. The server keeps the latest 32 messages plus the request and resolution. Owners may reply and acknowledge.
+Admins may reply, request details, assign, resolve, reopen, group duplicates and link issues. Reopening retains the answer
+and requires no other open ticket for that owner. Merging closes a duplicate under an open incident, keeping messages
+separate. Only admins see diagnostics, assignment and incident links. Writes commit before notification. See
 [dedicated server](dedicated-server.md#admin-tickets-and-discord) for storage and optional Discord alerts.
 
 ## Moderation

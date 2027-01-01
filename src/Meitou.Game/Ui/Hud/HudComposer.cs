@@ -798,7 +798,7 @@ internal sealed class HudComposer : IDisposable
                 _myGuiScreens.DrawShortcuts(_canvas, player, controls, baseScale);
                 if (player.FeedbackPanel.ButtonBounds.Width > 0f)
                 {
-                    _editableDocks.Add(new(HudLayoutConfig.FeedbackButtonId, Loc.Tr("Feedback"), player.FeedbackPanel.ButtonBounds,
+                    _editableDocks.Add(new(HudLayoutConfig.FeedbackButtonId, Loc.Tr("Help & Reports"), player.FeedbackPanel.ButtonBounds,
                         layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId), _feedbackOptions));
                 }
 

@@ -374,6 +374,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal FeedbackPanel FeedbackPanel => field ??= new(this);
 
     /// <summary>
+    /// Shared support entry point for both HUDs.
+    /// </summary>
+    internal HelpWindow Help => field ??= new(this);
+
+    /// <summary>
     /// The title's Multiplayer window (Host game, Join game).
     /// </summary>
     internal Multiplayer.MultiplayerDialog MultiplayerDialog => field ??= new(this);
@@ -779,10 +784,6 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The button during play (<see cref="UserConfig.FeedbackButton"/>); off, it still shows on the title and with the game menu open.
     /// </summary>
     public bool FeedbackButtonInPlay { get; set; } = true;
-    /// <summary>
-    /// Show the Admin help shortcut during play on multiplayer servers that offer tickets.
-    /// </summary>
-    internal bool AdminHelpButtonInPlay { get; set; } = true;
     /// <summary>
     /// Whether the main menu checks tracked feedback issues on GitHub for new activity (<see cref="UserConfig.FeedbackCheckActivity"/>).
     /// </summary>

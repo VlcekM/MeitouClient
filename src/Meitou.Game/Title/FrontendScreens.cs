@@ -763,7 +763,7 @@ sealed class FrontendScreens(PlayerInterface player)
                 break;
             case Multiplayer.TicketWindow.Button:
                 player.FaithfulScreens.Close("menu");
-                player.Tickets.Open();
+                player.Help.Open();
                 break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
                 player.FaithfulScreens.Close("menu");
@@ -1110,7 +1110,7 @@ sealed class FrontendScreens(PlayerInterface player)
         if (player.Tickets.Offered)
         {
             Enable(b, Multiplayer.TicketWindow.Button);
-            b.Text[Multiplayer.TicketWindow.Button] = player.Tickets.Caption.ToUpperInvariant();
+            b.Text[Multiplayer.TicketWindow.Button] = player.Help.Caption.ToUpperInvariant();
         }
         else b.Hidden.Add(Multiplayer.TicketWindow.Button);
 

@@ -1114,8 +1114,9 @@ public static class HubProtocol
     /// Version 167 adds the payment status of inspected NPC bounties (<see cref="Crime.BountyLine.Claim"/>).
     /// Version 169 adds sparring terms and both fighters' combat levels.
     /// Version 171 removes the lethal option from sparring commands and offers.
+    /// Version 172 adds ticket context, conversations and workflow actions.
     /// </summary>
-    public const int Version = 171;
+    public const int Version = 172;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

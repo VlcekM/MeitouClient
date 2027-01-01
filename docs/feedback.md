@@ -55,26 +55,23 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
 
 ## Feedback
 
-The game's FEEDBACK button (top right in both UI modes, title included, drawn over the Esc menu, its dimming and every dialog;
-shifted left of the character editor's right-hand panel while the editor is open so it stays clear of the Hair tab button; the Interface
-setting "Feedback button" (`UserConfig.FeedbackButton`,
-default on) hides it during play except with the Esc menu open; `FeedbackPanel`, `FeedbackCapture`,
-`FeedbackSender.cs`) opens a modal form: title (required, 100 chars), text (5000), the report's kind (Bug, Feature request or Other, one of the
-three required: Send stays off until one is chosen, chosen anew for each report), ticks for a screenshot, a navmesh screenshot and a save, and the
-player's Discord name and GitHub account (64 chars each, each ticked by default). log.txt and the action and dialogue logs (log_actions.txt and
-log_dialogue.txt, [simulation](simulation.md#action-log)) always go along, those that exist. A red note above the status warns when neither a
-Discord name nor a GitHub account will be sent (the report may be closed if the player cannot be asked about it), and when 100 mods or more
-are active (`FeedbackPanel.ManyMods`) that the player should check none of them causes it. The mods active are counted when the form opens
-(`FeedbackCapture.LoadedMods`): the loaded data files beside the core ones (`LoadOrder.BaseFiles`; `GameDatabase.Files`, read from memory) and the loaded code mods whose `.mod` file is not among them. Sending a Bug with any mod
-active first asks "Mods active" (a mod may cause it; check whether it also happens without mods): "Send anyway" sends, "Go back" returns to
-the form as it was (text, kind, ticks and the screenshot kept); a Feature request or Other is never asked, nor a bug without mods. Each question
-(this one and the newer version's, below, asked first) is asked once until the form is opened again. The ticks, the name and the account are kept
-in meitou.user.json (`feedback`) and saved on each send. The form is one layout in both UI styles; the logs line wraps over two lines, and
-`FeedbackFormFit` measures the arranged form each frame as the painter draws it: a one-line label or button caption wider than its box widens
-the window, a wrapped text taller than its box widens it too and, once the window is as wide as the viewport less 24 px, makes it taller. The
-size only grows, is kept for that viewport and interface scale, and starts again from the layout's (0.36 × 0.84 of the screen) when the form
-opens (Meitou's choice, as `MessageBoxFit` for the message box). **Observed** (the Faithful form's pictures at 1920 × 1080 and 1280 × 720 in English,
-German and Russian, the Meitou form's in German): the logs line does not fit on one line of the window in any of them.
+**Verified** on a local dedicated server at 1600 × 900 in both UI modes. **Help & Reports** opens private
+[server assistance](dedicated-server.md#admin-tickets-and-discord), public GitHub bug reports and Discord suggestions.
+**Observed** in `HelpWindow`. The top-right shortcut remains on the title and Esc menu when hidden in play.
+Only ticket-capable servers show assistance. On short screens the wheel and Previous/Next scroll the choices.
+Both Discord actions open the website's community invite. Suggestions go in `#suggestions`.
+
+**Observed** in `BugReport`, `TicketRequest` and `FeedbackPanel`. A bug needs a title, activity, actual and expected results.
+Frequency defaults to unknown. Reproduction steps are optional. `ReportText` rejects empty and repetitive answers.
+Routing hints match local keywords. Switching keeps drafts separate, copying the description only into an empty destination
+that can hold it. Copying private text into a public draft requires confirmation. No ticket metadata goes with it.
+
+Continue captures a screenshot and opens the public review. Screenshot, navmesh screenshot, save, Discord name and GitHub
+account are optional. The game remembers attachment and contact preferences in `meitou.user.json` on send.
+Available logs (`log.txt`, `log_actions.txt`, `log_dialogue.txt`) always accompany the issue. The form warns on missing contact
+or 100+ active mods and asks before sending with any mods or on an outdated version. `FeedbackFormFit` grows the review
+to fit translated text. Existing clients can still submit older kinds to the service.
+
 In multiplayer (host or client) the camera's location and the navmesh screenshot are sent as in singleplayer. Only the player hosting can attach a
 save (`ReplicaConnection.IsHost`): writing the world stalls the game for everyone on it, so a client's save tick is greyed ("not on this server",
 `FeedbackCapture.SaveMissing`). The host's save is the server's: once the
@@ -93,7 +90,7 @@ shows the GitHub issue link, asks the player to check in on it periodically in c
 (`%LocalAppData%\Meitou`; `FeedbackActivity`); when the Interface setting "Check my feedback for activity" (`UserConfig.FeedbackCheckActivity`,
 default on) is enabled, the main menu asynchronously polls GitHub's public REST API (with `If-None-Match` ETags, swallowing all errors) and
 shows a single scrollable "New activity on your feedback" dialog (`MessageLinkList`) listing every updated issue as a clickable link whenever
-tracked issues gain new comments or are closed or reopened. The screenshot is the frame after the press, drawn without the game menu and what it opens, the form, the settings
+tracked issues gain new comments or are closed or reopened. The screenshot is the frame after Continue, drawn without the game menu and what it opens, the form, the settings
 panel, debug overlays and pointer (the classic screens and Meitou UI's own windows alike ask `FeedbackPanel.HiddenInShot`); PNG (rows filtered), scaled to at most 2560 × 1440 and then by 0.75 until under 4.5 MB: GitHub's image proxy refuses images over 5 MB (**Verified** on a feedback issue: a 7.7 MB screenshot showed "Content length exceeded"; that 1440p frame is 5.6 MB filtered, 3.3 MB at 1080p), so the service links a picture over 5,000,000 bytes (from older games) instead of embedding it. The save is made only when Send is pressed (in multiplayer by the server, above), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs go as the
 service's one log attachment, gzipped: a single file as it is, several one after another, each after a `======== <file> ========` line
 (each is kept under 10 MiB, `GameLog`; [`MEITOU_LOG_CAP_MB`](launch-options.md#environment-variables)). The logs are written with the player's home folder (`Environment.SpecialFolder.UserProfile`)
