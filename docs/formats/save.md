@@ -860,9 +860,11 @@ PLATOON keys (**Verified**):
   every NPC squad it writes (`SaveCapture.KeepsDead`): a squad of no platoon (wild, stray, or a town's) is declared dead with no one left alive unless it is a
   town's or nest's whose template `regenerates` and whose site is not `ded`, and its place is then where its last member died; a save's platoon that loaded with
   only its dead (made as corpses with no squad) counts as declared dead at its saved place, its decayed corpses leaving the list; a declared-dead one not made
-  yet since the load counts as loaded at its saved place (the original makes the loaded zones' platoons active at load); one unloaded since (a campaign's
-  stand-in or stored squad) is dropped. **Observed** (headless, #860, two save/load rounds each): 21 Holy Nation soldiers of a platoon and two wild
-  squads of 13 and 7, killed beside the player, load back as corpses where they fell, also when the second save is made 5 ticks after the load; Squin's wiped `regenerates` gate guards, saved with
+  yet since the load counts as loaded at its saved place with the living of the save (the original makes the loaded zones' platoons active at load); one
+  unloaded since (a campaign's stand-in or stored squad) is dropped. The original does save living people in platoons with `dead` set: 126 such squads in
+  38 of 142 of its saves, for example a slaver with a captive and ten Dust Bandits, still there in saves it wrote later (**Observed**).
+  **Observed** (headless, #860, two save/load rounds each): 21 Holy Nation soldiers of a platoon and two wild squads of 13 and 7,
+  killed beside the player, load back as corpses where they fell, also when the second save is made 5 ticks after the load; Squin's wiped `regenerates` gate guards, saved with
   the player 1400 away, are made afresh at the load; with the player over 500 away at the second save, the soldiers are
   dropped; knocked-out NPCs round-trip either way. Meitou (`SaveLoader.Unmade`, engine rule): only a file-less, never-activated town platoon with `char count` > 0 and a BUILDING
   `homebuilding` becomes a stand-in made from its template on activation (in the player's box at load, else after its 5 s dwell, `PopulationSystem.ActivatesAtLoad`);
