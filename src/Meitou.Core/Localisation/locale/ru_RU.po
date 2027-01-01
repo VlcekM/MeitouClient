@@ -18353,3 +18353,9 @@ msgstr "Заявка обновлена"
 msgctxt "admin"
 msgid "Ticket update failed. Please try again."
 msgstr "Не удалось обновить заявку. Повторите попытку."
+
+msgid "Trader backpacks in shops"
+msgstr "Рюкзаки торговца в магазинах"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "Добавляет большие рюкзаки торговца в ассортимент обычных продавцов рюкзаков - очень полезно для многопользовательских серверов, где не хотят, чтобы игроки оглушали торговцев ради этого рюкзака."

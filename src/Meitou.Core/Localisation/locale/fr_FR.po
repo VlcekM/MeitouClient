@@ -18345,3 +18345,9 @@ msgstr "Ticket mis à jour"
 msgctxt "admin"
 msgid "Ticket update failed. Please try again."
 msgstr "Échec de la mise à jour du ticket. Réessayez."
+
+msgid "Trader backpacks in shops"
+msgstr "Sacs à dos de marchand en boutique"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "Ajoute les grands sacs à dos de marchand au stock des vendeurs de sacs habituels - très utile pour les serveurs multijoueurs qui ne veulent pas que les joueurs assomment les marchands pour obtenir ce sac."

@@ -18346,3 +18346,9 @@ msgstr "Anfrage aktualisiert"
 msgctxt "admin"
 msgid "Ticket update failed. Please try again."
 msgstr "Aktualisierung fehlgeschlagen. Bitte erneut versuchen."
+
+msgid "Trader backpacks in shops"
+msgstr "Händlerrucksäcke in Läden"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "Fügt den großen Händlerrucksack zum Sortiment der üblichen Rucksackhändler hinzu - sehr nützlich für Mehrspieler-Server, die nicht wollen, dass Spieler Händler niederschlagen müssen, um an diesen Rucksack zu kommen."

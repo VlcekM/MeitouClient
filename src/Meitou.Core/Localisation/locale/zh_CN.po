@@ -18919,3 +18919,9 @@ msgstr "工单已更新"
 msgctxt "admin"
 msgid "Ticket update failed. Please try again."
 msgstr "工单更新失败，请重试。"
+
+msgid "Trader backpacks in shops"
+msgstr "商店出售商人背包"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "将大型商人背包加入常规背包商人的库存中 - 对于不希望玩家为了获取该背包而击晕商人的多人服务器非常有用。"

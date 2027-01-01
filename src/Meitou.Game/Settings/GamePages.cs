@@ -1778,6 +1778,11 @@ sealed class GamePages(SettingsMenu menu)
                 + "via matching research. Mods that already unlock an item take priority. Existing buildings stay if turned off.",
             Toggle: new("Research town buildings", () => menu.WorldConfig.StockBuildings,
                 v => menu.SetWorldSwitch(WorldSwitch.StockBuildings, v), OnOff: true)));
+        result.Add(new("Trader backpacks in shops",
+            "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't "
+                + "want to deal with players knocking out traders to get access to this backpack.",
+            Toggle: new("Trader backpacks in shops", () => menu.WorldConfig.TraderBackpacksInShops,
+                v => menu.SetWorldSwitch(WorldSwitch.TraderBackpacksInShops, v), OnOff: true)));
         result.Add(new("Clothes keep blood stains",
             "When Blood on weapons and gear is on, blood slowly stains worn clothes and armour, lingers after healing, and washes out in water or "
                 + "rain. Turn off to only show blood from active wounds.",

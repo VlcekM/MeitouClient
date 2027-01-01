@@ -18337,3 +18337,9 @@ msgstr "문의 업데이트 완료"
 msgctxt "admin"
 msgid "Ticket update failed. Please try again."
 msgstr "문의 업데이트에 실패했습니다. 다시 시도하세요."
+
+msgid "Trader backpacks in shops"
+msgstr "상점에 상인 배낭 추가"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "대형 상인 배낭을 일반 배낭 상인의 재고에 추가합니다. 플레이어가 이 배낭을 얻기 위해 상인을 기절시키는 상황을 막고 싶은 멀티플레이어 서버에 매우 유용합니다."

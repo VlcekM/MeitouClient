@@ -1379,6 +1379,12 @@ sealed class UserConfig
     [WorldSetting]
     public bool StockBuildings { get; set; }
     /// <summary>
+    /// Adds the Traders Backpack Large to backpack vendors' stock (Advanced settings, off by default and left alone by the Faithful and Meitou
+    /// looks; <c>World.TraderBackpacksInShops</c>).
+    /// </summary>
+    [WorldSetting]
+    public bool TraderBackpacksInShops { get; set; }
+    /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).
     /// </summary>

@@ -286,6 +286,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.StockBuildings, (w, on) => w.StockBuildings = on);
 
     /// <summary>
+    /// "Trader backpacks in shops" (<see cref="UserConfig.TraderBackpacksInShops"/>, <see cref="World.TraderBackpacksInShops"/>).
+    /// </summary>
+    internal static readonly WorldSwitch TraderBackpacksInShops = new(c => c.TraderBackpacksInShops, (c, on) => c.TraderBackpacksInShops = on,
+        w => w.TraderBackpacksInShops, (w, on) => w.TraderBackpacksInShops = on);
+
+    /// <summary>
     /// The Advanced setting for retaining group speed in combat.
     /// </summary>
     internal static readonly WorldSwitch KeepGroupSpeedInCombat = new(c => c.KeepGroupSpeedInCombat, (c, on) => c.KeepGroupSpeedInCombat = on,
@@ -329,7 +335,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         CounterTalk,
         AnimalsEatLimbs, KeepGroupSpeedInCombat,
         TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
-        CarryUnstoredOutput, CopperDrills, StockBuildings, Luckyren,
+        CarryUnstoredOutput, CopperDrills, StockBuildings, TraderBackpacksInShops, Luckyren,
     ];
 
     /// <summary>

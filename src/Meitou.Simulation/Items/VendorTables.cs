@@ -13,6 +13,16 @@ namespace Meitou.Simulation.Items;
 public sealed class VendorTables
 {
     /// <summary>
+    /// Record id of the base Large Backpack, whose presence identifies backpack vendor lists.
+    /// </summary>
+    public const string LargeBackpackId = "1012-gamedata.base";
+
+    /// <summary>
+    /// Record id of the base Traders Backpack Large, worn by traders and absent from base vendor lists.
+    /// </summary>
+    public const string TradersBackpackLargeId = "1499-gamedata.base";
+
+    /// <summary>
     /// The tables made so far, by list record id and faction index.
     /// </summary>
     readonly Dictionary<(string List, int Faction), VendorTable> _tables = [];
@@ -21,6 +31,27 @@ public sealed class VendorTables
     /// Each faction's forbidden items, found once.
     /// </summary>
     readonly Dictionary<int, HashSet<string>> _forbidden = [];
+
+    /// <summary>
+    /// Backing field for <see cref="TraderBackpacks"/>.
+    /// </summary>
+    bool _traderBackpacks;
+
+    /// <summary>
+    /// When true, adds <see cref="TradersBackpackLargeId"/> to vendor lists that already stock <see cref="LargeBackpackId"/> (with the same
+    /// weight, when not already listed). Changing this clears cached tables so subsequent fills pick up the new entries.
+    /// </summary>
+    public bool TraderBackpacks
+    {
+        get => _traderBackpacks;
+        set
+        {
+            if (_traderBackpacks == value) return;
+
+            _traderBackpacks = value;
+            _tables.Clear();
+        }
+    }
 
     /// <summary>
     /// The table of <paramref name="list"/> for <paramref name="faction"/> (a faction index; none: -1): made on first use, else with what was taken
@@ -41,12 +72,34 @@ public sealed class VendorTables
 
     /// <summary>
     /// The list's entries as the list builder takes them (<c>FUN_140956ba0</c>, <b>Verified</b>): those of weight above 0, but for the faction the
-    /// ITEM entries it forbids (<see cref="Forbidden"/>).
+    /// ITEM entries it forbids (<see cref="Forbidden"/>). With <see cref="TraderBackpacks"/> on, appends <see cref="TradersBackpackLargeId"/> at
+    /// the same weight whenever the list already carries <see cref="LargeBackpackId"/> without it.
     /// </summary>
     List<VendorEntry> Build(PopulationData data, VendorList list, int faction)
     {
         var forbidden = Forbidden(data, faction);
-        return [.. list.Entries.Where(e => e.Weight > 0 && (e.Type != FcsRecordType.Item || !forbidden.Contains(e.Id)))];
+        var entries = new List<VendorEntry>(list.Entries.Count + 1);
+        int largeBackpackWeight = 0;
+        bool hasTraderBackpack = false;
+
+        foreach (var entry in list.Entries)
+        {
+            if (entry.Weight <= 0 || (entry.Type == FcsRecordType.Item && forbidden.Contains(entry.Id))) continue;
+
+            entries.Add(entry);
+            if (entry.Type != FcsRecordType.Container) continue;
+
+            if (entry.Id == LargeBackpackId && entry.Weight > largeBackpackWeight) largeBackpackWeight = entry.Weight;
+            else if (entry.Id == TradersBackpackLargeId) hasTraderBackpack = true;
+        }
+
+        if (_traderBackpacks && largeBackpackWeight > 0 && !hasTraderBackpack
+            && data.Db.Find(TradersBackpackLargeId) is { Type: FcsRecordType.Container })
+        {
+            entries.Add(new VendorEntry(TradersBackpackLargeId, FcsRecordType.Container, largeBackpackWeight));
+        }
+
+        return entries;
     }
 
     /// <summary>
