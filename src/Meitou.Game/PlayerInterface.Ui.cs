@@ -428,9 +428,12 @@ sealed partial class PlayerInterface
         UiPainter?.Dispose();
         UiPainter = null;
         UiTextures?.Dispose();
-        UiTextures = new UiTextureStore(overlay, UiResources, resolve);
         HudComposer?.Dispose();
-        HudComposer = new(overlay.Gpu, UiResources, resolve, UiAtlas());
+
+        var image = UiAtlas();
+        HudComposer = new(overlay.Gpu, UiResources, resolve, image);
+        UiTextures = new UiTextureStore(overlay, UiResources, resolve, HudComposer.Atlas, image);
+
         HudComposer.ModHost.PanelsChanged += UpdateMenuPause;
         _connectModHud?.Invoke(HudComposer.ModHost);
         CharacterEditor.FindAsset = resolve;
@@ -473,10 +476,10 @@ sealed partial class PlayerInterface
     public void DisposeUi()
     {
         ReleaseFaithfulPainter();
-        HudComposer?.Dispose();
-        HudComposer = null;
         UiTextures?.Dispose();
         UiTextures = null;
+        HudComposer?.Dispose();
+        HudComposer = null;
         _uiOverlay = null;
         _uiResolve = null;
         _uiRegistration?.Dispose();

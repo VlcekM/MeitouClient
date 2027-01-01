@@ -825,7 +825,7 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void PaintSkin(UiControl c, UiRect b, UiRect clip, string widgetState, bool on, int width, int height, DebugOverlay.OverlayPass pass)
     {
-        if (_resources.Skins.TryGetValue(c.Skin, out var skin) && Textures.TryGetOwnedTexture(skin.Texture, out var atlas))
+        if (_resources.Skins.TryGetValue(c.Skin, out var skin) && Textures.TryGetSkinTexture(skin.Texture, out var atlas))
         {
             Textures.TryGetMask(skin.Texture, out var atlasMask);
 

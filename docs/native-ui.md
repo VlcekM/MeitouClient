@@ -253,6 +253,8 @@ UiHost.Diagnostic; failed contribution omitted atomically, others continue. Modu
 outside registration. HUD uses actual snapshot aggregates, shared portrait rendering and original
 screen input in both modes, including I/C/M/T/Y shortcuts, map pan/zoom/orders and modal pause.
 Inventory/stat interactions and current gaps are tracked in parity ledger.
+**Observed** in `PlayerInterface.CreateUiPainter`: the HUD uploads the mod-resolved `Kenshi_UI.png` during setup.
+The player's MyGUI sprites and Faithful skins borrow that texture. Their opacity mask uses the same decoded pixels.
 The painter collects vertices into one upload/rendering and merges adjacent batches with matching
 texture, sampling mode and scissor, retaining painter order. A scissor becomes the full viewport only
 when all batch vertices lie inside it. Full GPU barriers/shared state occur at pass boundaries.

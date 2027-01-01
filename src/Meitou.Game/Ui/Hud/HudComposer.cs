@@ -389,6 +389,11 @@ internal sealed class HudComposer : IDisposable
     #region Construction
 
     /// <summary>
+    /// The HUD's atlas, also borrowed by the player's MyGUI texture store for this composer's lifetime.
+    /// </summary>
+    public MeitouAtlas Atlas => _renderer.Atlas;
+
+    /// <summary>
     /// Creates the native Meitou HUD composer on <paramref name="gpu"/>.
     /// </summary>
     public HudComposer(IGpuContext gpu, MyGuiResources resources, Func<string, string?> resolve, RgbaImage? preloadedAtlas = null)

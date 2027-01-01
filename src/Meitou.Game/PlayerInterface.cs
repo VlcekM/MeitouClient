@@ -13,6 +13,7 @@ using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Title;
 using Meitou.Game.Tutorials;
 using Meitou.Game.Ui;
@@ -1045,7 +1046,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal RgbaImage? UiAtlas()
     {
-        if (_uiAtlas is not null || UiResolve?.Invoke("Kenshi_UI.png") is not { } path) return _uiAtlas;
+        if (_uiAtlas is not null || UiResolve?.Invoke(MeitouAtlas.FileName) is not { } path) return _uiAtlas;
         if (string.Equals(_uiAtlasPath, path, StringComparison.Ordinal)) return null;
 
         _uiAtlasPath = path;
