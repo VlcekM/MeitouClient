@@ -177,5 +177,64 @@ public class MetalHighResShotsTests
             ctx.EndHeadlessFrame();
         }
     }
+
+    /// <summary>
+    /// Verifies <see cref="MetalUpscaling.BeginOffscreenCapture"/> forces full target resolution (<c>RenderScale = 1</c>,
+    /// <c>StretchPicture = false</c>, <c>FixedSceneSize = null</c>) when no upscaler is active under half-scale Retina stretching, restores the
+    /// prior context state on disposal, and preserves the active render scale when an upscaler (TAA) is enabled.
+    /// </summary>
+    [Fact]
+    [Slow]
+    public void DisabledUpscalerHalfScaleForcesFullResolutionDuringOffscreenCaptureAndRestoresAfterwards()
+    {
+        ObjectiveC.LinkMetal();
+        var device = MTLDevice.CreateSystemDefaultDevice();
+        Assert.SkipWhen(device.NativePtr == IntPtr.Zero, "No Metal GPU device available.");
+
+        var queue = device.NewCommandQueue();
+        using var ctx = new MetalContext(device, queue, MTLPixelFormat.BGRA8Unorm);
+        using var taa = new PostTaa(ctx);
+        var config = new UserConfig { MetalUseUpscaling = false, MetalRetinaResolution = false, MetalRenderDivisor = 2 };
+        var upscaling = new MetalUpscaling(config, ctx, taa, metalFx: null, metalFxSpatial: null,
+            fullScreen: () => false, backingScale: () => 2f, screenPixels: () => (2560, 1440));
+
+        upscaling.Start(MetalUpscalerMode.Disabled);
+        Assert.True(ctx.StretchPicture);
+        Assert.Equal(0.5f, ctx.RenderScale);
+
+        using (upscaling.BeginOffscreenCapture())
+        {
+            Assert.False(ctx.StretchPicture);
+            Assert.Null(ctx.FixedSceneSize);
+            Assert.Equal(1f, ctx.RenderScale);
+
+            ctx.BeginOffscreenFrame(2560, 1440);
+            ctx.EndHeadlessFrame();
+            Assert.Equal(2560, ctx.SceneWidth);
+            Assert.Equal(1440, ctx.SceneHeight);
+        }
+
+        Assert.True(ctx.StretchPicture);
+        Assert.Equal(0.5f, ctx.RenderScale);
+
+        upscaling.SetPreset(7);
+        Assert.Equal(MetalUpscalerMode.Taa, upscaling.Mode);
+        Assert.Equal(0.5f, ctx.RenderScale);
+
+        using (upscaling.BeginOffscreenCapture())
+        {
+            Assert.False(ctx.StretchPicture);
+            Assert.Null(ctx.FixedSceneSize);
+            Assert.Equal(0.5f, ctx.RenderScale);
+
+            ctx.BeginOffscreenFrame(2560, 1440);
+            ctx.EndHeadlessFrame();
+            Assert.Equal(1280, ctx.SceneWidth);
+            Assert.Equal(720, ctx.SceneHeight);
+        }
+
+        Assert.Equal(0.5f, ctx.RenderScale);
+        Assert.False(ctx.StretchPicture);
+    }
 #endif
 }
