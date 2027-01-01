@@ -1075,10 +1075,22 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a two-lane stat row (uppercase label, right-aligned base value, optional aligned <c>(+N)/(-N)</c> delta lane,
-    /// and an optional subtle fractional XP progress hairline underneath).
+    /// A stat row's change text size, before the scale.
     /// </summary>
-    public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, bool reserveDeltaLane,
+    public const float DeltaPx = 11.5f;
+
+    /// <summary>
+    /// The width the change <paramref name="deltaText"/> takes at the right of a stat row at scale <paramref name="s"/>, the gap before it included:
+    /// room for two digits, and more for a longer one. None without a change. Rows listed together share the widest, so their values line up.
+    /// </summary>
+    public float DeltaLane(string? deltaText, float s) =>
+        string.IsNullOrEmpty(deltaText) ? 0f : MathF.Max(24f * s, Renderer.MeasureText(deltaText, DeltaPx * s) + 6f * s);
+
+    /// <summary>
+    /// Draws a two-lane stat row (uppercase label, right-aligned base value, optional aligned <c>(+N)/(-N)</c> delta lane
+    /// <paramref name="deltaLaneW"/> pixels wide (<see cref="DeltaLane"/>), and an optional subtle fractional XP progress hairline underneath).
+    /// </summary>
+    public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, float deltaLaneW,
         float xpFraction, string? tooltip = null, bool showHairline = true, bool colourValue = false)
     {
         float lblPx = 11f * Scale;
@@ -1086,7 +1098,6 @@ internal sealed class KitCanvas
         float barH = showHairline ? MathF.Max(1f, MathF.Round(1.25f * Scale)) : 0f;
         float barGap = showHairline ? 1.25f * Scale : 0f;
         float textH = r.Height - barH - barGap;
-        float deltaLaneW = reserveDeltaLane ? 24f * Scale : 0f;
 
         float ty = r.Y + (textH - Renderer.LineHeight(valPx)) * 0.5f;
         float lTy = r.Y + (textH - Renderer.LineHeight(lblPx)) * 0.5f;
@@ -1102,7 +1113,7 @@ internal sealed class KitCanvas
 
         if (!string.IsNullOrEmpty(deltaText))
         {
-            float dPx = 11.5f * Scale;
+            float dPx = DeltaPx * Scale;
             float dW = Renderer.MeasureText(deltaText, dPx);
             Renderer.DrawText(deltaText, r.X + r.Width - dW, r.Y + (textH - Renderer.LineHeight(dPx)) * 0.5f, dPx,
                 deltaGood ? Tokens.Good : Tokens.BadBright);

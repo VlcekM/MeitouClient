@@ -345,7 +345,7 @@ public static partial class SaveCapture
         FurnitureInventorySave.Write(game, world, data.Db, buildings);
         RuinSave.Write(game, world, data, buildings);
         if (world.Systems.OfType<Production.ProductionSystem>().FirstOrDefault() is { } production)
-            RockMachineSave.Write(game.Camera.Record, world, production);
+            RockMachineSave.Write(game.Camera.Record, world, production, outposts);
         world.Systems.OfType<Combat.CombatSystem>().FirstOrDefault()?.WriteTurretShots(world, buildings);
         var campItems = GroundItemSave.Write(game, world, data.Items, options.GroundPoses);
 

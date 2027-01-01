@@ -1526,6 +1526,10 @@ the focus, in both UI modes (#2950).
   row's level and the inputs one per line; Panel 2 the rest of the tooltip without its paragraphs. Meitou's additions: while the bench has a smith,
   armour, crossbows and robotic limbs show at the quality he makes (with his `-Predicted Result:` grade), and `-Critical Success Chance:` for the row's
   level; a row above the bench's tech level (only researched rows are listed) reads "Needs a bench of tech level {1,num}" in Bad.
+- `QueueDescriptionPanel1` and `QueueDescriptionPanel2` are DatapanelGUIs made with the scroll flag, 54 lines a screen (`FUN_1402bf0f0`, **Verified**, disassembly), so
+  they scroll as ITEMS does; the research tab's `ResearchDescriptionPanel1` and `ResearchDescriptionPanel2` are made without it (`FUN_14049f5b0`,
+  **Verified**, disassembly), 54 lines a screen too, and do not. Meitou (`CraftDescriptionLines`): the lines lie across the panel less the bar's 20 pixels; once they pass the bottom
+  the bar shows, its arrows 16 px, its track a page, its thumb, and the wheel 50 px over the panel; another craft's description starts at its top (#4842).
 - **Queue entry description** (`FUN_1402bcf60`, **Verified** unless marked): `State:` "In production..." and, by the bench's status (building `+0x468`), a second `State:` row in Bad: 0 "Out of resources",
   1 "Output full", 3 "Upgrade required" (any other status adds none). An entry whose bench hand (entry `+0x18`, copied from the building in `FUN_1402b5ca0`) is null reads `State:`
   "Not assigned to a craft bench" in Bad instead and skips the status row; Meitou's entries always have a bench, so it never shows. Status 3 is set by `FUN_1402b5680` for an empty queue, or for a
