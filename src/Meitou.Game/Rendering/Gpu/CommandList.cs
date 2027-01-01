@@ -154,8 +154,10 @@ public sealed unsafe class CommandList : IGpuCommandList
         _device = ctx.Device;
         _vk = _device.Vk;
         Stats = stats;
-        if (_device.HasPushDescriptor) _vk.TryGetDeviceExtension(_device.Instance, _device.Device, out _push);
+
+        if (_device.HasPushDescriptor) _push = new KhrPushDescriptor(_device.DeviceContext);
         _debug = _device.DebugUtils;
+
         _cmdBindPipeline = (delegate* unmanaged<CommandBuffer, PipelineBindPoint, Pipeline, void>)Proc("vkCmdBindPipeline");
         _cmdSetViewport = (delegate* unmanaged<CommandBuffer, uint, uint, Viewport*, void>)Proc("vkCmdSetViewport");
         _cmdSetScissor = (delegate* unmanaged<CommandBuffer, uint, uint, Rect2D*, void>)Proc("vkCmdSetScissor");
@@ -181,8 +183,9 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// </summary>
     void* Proc(string name)
     {
-        var p = (void*)_vk.GetDeviceProcAddr(_device.Device, name).Handle;
-        return p != null ? p : throw new InvalidOperationException($"{name} not found on the device");
+        if (_device.DeviceContext.TryGetProcAddress(name, out var address)) return (void*)address;
+
+        throw new InvalidOperationException($"{name} not found on the device");
     }
 
     #region Recording and render passes
