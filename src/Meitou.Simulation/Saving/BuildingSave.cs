@@ -200,6 +200,7 @@ public static class BuildingSave
                         ? idOf.GetValueOrDefault(building)
                         : null;
                 string? mount = handles.Building(Hand.Read(state, "mounted")) is { } stoodOn ? idOf.GetValueOrDefault(stoodOn) : null;
+                if (mount == parent) mount = null;   // the parent names it already (WriteMount)
                 SiteLinks links;
                 if (townBuilt)
                 {
@@ -724,7 +725,7 @@ public static class BuildingSave
         if (reg.Count == 0) return townHands;
 
         WriteSites(game, world, playerFactionId, seed, townHands, db);
-        WriteParents(game, world);
+        WriteParents(game, world, db);
         return townHands;
     }
 
@@ -819,7 +820,7 @@ public static class BuildingSave
     /// Writes the parent of each site inside a building, and the height of the site above its parent's floor (the parent pass runs last, as the
     /// parents may be sites written before it).
     /// </summary>
-    static void WriteParents(SaveGame game, World world)
+    static void WriteParents(SaveGame game, World world, GameDatabase? db)
     {
         var reg = world.Buildings;
         var states = HeldSave.BuildingStates(game);
@@ -834,7 +835,8 @@ public static class BuildingSave
                 string host = TownLookup.ParentKeyOf(world, site) ?? parent;
                 var built = reg.Find(host);
                 if (!states.TryGetValue(host, out var p) && built is not null) states.TryGetValue(built.FileKey, out p);
-                (p is not null && Hand.IsComplete(p, "handle") ? Hand.Read(p, "handle") : Hand.Null).Write(state, "isInsideBuilding");
+                var hostHand = p is not null && Hand.IsComplete(p, "handle") ? Hand.Read(p, "handle") : Hand.Null;
+                hostHand.Write(state, "isInsideBuilding");
                 float? parentY = built?.Position.Y ?? world.Fixtures.PropertyPosition(host)?.Y;
                 if (parentY is null && p is not null && p.Floats.TryGetValue("world Y pos", out float savedY)) parentY = savedY;
                 if (parentY is { } y)
@@ -846,6 +848,9 @@ public static class BuildingSave
                     var instance = game.Zones[site.FileZone].BuildingList!.Instances.First(i => i.Id == site.Id);
                     instance.Position = instance.Position with { Y = offset };
                 }
+
+                if (IsMounted(site, db)) WriteMount(state, site, hostHand);
+                else ClearMount(state, site);
             }
             else
             {
@@ -853,8 +858,47 @@ public static class BuildingSave
                 state.Bools["is inside building"] = false;
                 state.Floats["player furniture Y offset"] = 0;
                 Hand.Null.Write(state, "isInsideBuilding");
+                ClearMount(state, site);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the original keeps a <c>mounted</c> handle for a site on the outside of its parent: a turret (<c>TurretBuilding</c>) or a light that
+    /// snaps to a <c>Node Light Mount</c> (<c>LightBuilding</c>). Another building that snaps to a node (GunPlank) has none
+    /// (docs/formats/zones.md "Mounted buildings").
+    /// </summary>
+    static bool IsMounted(BuildSite site, GameDatabase? db)
+    {
+        if (!site.Outside || db?.Find(site.Record) is not { } record) return false;
+        if (record.GetReferences("gun turret").Count > 0) return true;
+
+        bool snapsToNode = record.GetReferences("snaps to") is [var snap, ..] && db.Find(snap.TargetStringId)?.GetBool("is node") == true;
+        return snapsToNode && MachineData.From(db, record)?.IsLight == true;
+    }
+
+    /// <summary>
+    /// Links a mounted site (<see cref="IsMounted"/>) to the building it is mounted on as the original does: by <c>mounted</c>, and on a floor
+    /// above the ground by <c>isInsideBuilding</c> too. On the ground floor it is in no building, and the original counts its height above the host from
+    /// the instance Y. Without the handle the original sets a turret lower at each load.
+    /// </summary>
+    static void WriteMount(FcsRecord state, BuildSite site, Hand host)
+    {
+        host.Write(state, "mounted");
+        if (host.IsNull || site.Floor > 0) return;
+
+        state.Bools["is inside building"] = false;
+        state.Floats["player furniture Y offset"] = 0;
+        Hand.Null.Write(state, "isInsideBuilding");
+    }
+
+    /// <summary>
+    /// Drops the <c>mounted</c> handle an earlier save gave a site that has since been moved off its host; one loaded with the handle alone keeps it
+    /// (<see cref="BuildSite.MountedOn"/>).
+    /// </summary>
+    static void ClearMount(FcsRecord state, BuildSite site)
+    {
+        if (site.MountedOn is null && !Hand.Read(state, "mounted").IsNull) Hand.Null.Write(state, "mounted");
     }
 
     /// <summary>
