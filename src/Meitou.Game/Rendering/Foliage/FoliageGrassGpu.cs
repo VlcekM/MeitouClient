@@ -809,7 +809,12 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// <summary>
     /// Copies a result (counters, then every draw slot) into <paramref name="target"/>, after the kernels (the tests read them back).
     /// </summary>
-    public void CopyForReadback(in GrassResult r, ReadbackBuffer target)
+    public void CopyForReadback(in GrassResult r, ReadbackBuffer target) => CopyForReadback(in r, (IGpuReadback)target);
+
+    /// <summary>
+    /// Copies a result (counters, then every draw slot) into <paramref name="target"/>, after the kernels (the tests read them back).
+    /// </summary>
+    public void CopyForReadback(in GrassResult r, IGpuReadback target)
     {
         var cmd = UploadCommands;
         cmd.CopyBuffer(r.Counters, target.Handle, new GpuBufferCopy(r.CountersOffset, 0, 16));
