@@ -548,6 +548,9 @@ sealed class StatsWindow(PlayerInterface player)
         }
 
         Line("stat-description-title", title, PlayerInterface.TitleColour, 18);
+        // A stat the original lists nothing for (FUN_1408b1250 has no branch) has no headings either.
+        if (help.Affected.Count == 0 && help.Training.Count == 0) return;
+
         Line("stat-affected-heading", StatHelp.TextAt(681), PlayerInterface.MainColour);
 
         // The rows' numbers (FUN_1408b1250, HudView.StatReadouts), matched to the catalog's rows by their label, right-aligned on the row.

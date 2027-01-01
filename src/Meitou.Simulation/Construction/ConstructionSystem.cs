@@ -1099,7 +1099,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 if (world.Fixtures.HasBed(site.Id))
                 {
                     InnRentals.EvictSleepers(world, site.Id,
-                        actor => !world.Players.IsHuman(actor) || world.Players.MayUseSite(actor, site));
+                        actor => !world.Players.IsHuman(actor) || world.Players.MayUseSite(actor, site)
+                            || world.SystemOf<Locks.BedSystem>()?.HasPaid(world, site.Id, actor) == true);
                 }
 
                 break;

@@ -1138,7 +1138,7 @@ public sealed partial class FirstAidSystem
         if (!cold.CarriedBy.IsNone) return (-1, 0);
 
         // no combat test: the original's finder has none (FUN_14099e240)
-        if (cold.Medical is not { Incapacitated: false } own || cold.Race is not { } ownRace || cold.Stats is not { } stats || !HasWorkingArm(cold))
+        if (cold.Medical is not { } own || !Awake(own) || cold.Race is not { } ownRace || cold.Stats is not { } stats || !HasWorkingArm(cold))
             return (-1, 0);
         if (OwnKit(cold, ItemInfo.SplintKitFunction) is not { } kit) return (-1, 0);   // the medic's own kit, as the order and the splint use
 
@@ -1148,6 +1148,8 @@ public sealed partial class FirstAidSystem
             return (-1, 0);
 
         float skill = MathF.Min(stats[StatsEnumerated.Medic] * own.StatMultiplier(StatsEnumerated.Medic), Items.Info(kit.Item.Record)?.Quality ?? 0);
+        if (own.PlayingDead) return own.NeedsSplint(ownRace, skill) ? (i, SplintWeight) : (-1, 0);   // it reaches no one else, see Itself
+
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight);
         int best = -1;
         float bestScore = 0;

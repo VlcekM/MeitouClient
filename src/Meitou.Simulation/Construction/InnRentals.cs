@@ -68,7 +68,8 @@ public sealed record InnRentalView(string Site, string PrimarySite, string Name,
 /// Per-bed, per-chest and bed+chest combo rentals between human factions (docs/simulation.md "Inn rentals", <b>Engine</b>, Meitou only).
 /// Owners set a daily rent on any completed player-built bed or storage chest and may link chests in the same building to a bed as one combo.
 /// Renting pays the first 24 game hours and grants exclusive tenant access to the bed, its linked chests, and the host building's doors (and
-/// outpost gates), even while the landlord is offline or the door is locked and private. Auto-renews every 24 hours with a 24-hour grace period;
+/// outpost gates), even while the landlord is offline or the door is locked and private. A visitor who lies down in a listed bed without renting it
+/// pays one day's rent (<see cref="VisitorRent"/>). Auto-renews every 24 hours with a 24-hour grace period;
 /// tenants end immediately without refund, landlords give <see cref="World.ReclaimNoticeHours"/> notice and refund the unused part of the day.
 /// Saved in the house market sidecar (<see cref="SaveGame.HouseMarketName"/>).
 /// </summary>
@@ -163,6 +164,33 @@ public sealed class InnRentals
     /// Whether <paramref name="site"/> (or its linked bed) is listed for rent.
     /// </summary>
     public bool IsListedSite(string site) => _rates.ContainsKey(PrimaryOf(site));
+
+    #endregion
+
+    #region Visitors
+
+    /// <summary>
+    /// What a character of <paramref name="faction"/> pays to lie down in the listed bed <paramref name="site"/> without leasing it: its daily rent
+    /// for another human faction, whatever its <see cref="BuildSite.UseAccess"/>; 0 for a bed that is unlisted or leased, for its owner, for an NPC
+    /// and while the landlord's faction is gone.
+    /// </summary>
+    internal int VisitorRent(World world, BuildSite site, int faction)
+    {
+        if (!_rates.TryGetValue(site.Id, out long rent) || _leases.ContainsKey(site.Id)) return 0;
+        if (faction == site.Owner || !world.Players.IsHuman(faction)) return 0;
+
+        return world.Players.Of(site.Owner) is { Exists: true, Dissolved: false } ? (int)rent : 0;
+    }
+
+    /// <summary>
+    /// Pays <paramref name="rent"/> from <paramref name="visitor"/> to the owner of the listed bed <paramref name="site"/> and tells the owner.
+    /// </summary>
+    internal static void PayVisit(World world, GameDatabase db, BuildSite site, PlayerFaction visitor, int rent)
+    {
+        var landlord = world.Players.Of(site.Owner)!;
+        Transfer(world, visitor, landlord, UnitName(db, site), rent);
+        FactionMessages.RentReceived(world, landlord, rent);
+    }
 
     #endregion
 
@@ -398,13 +426,11 @@ public sealed class InnRentals
             return;
         }
 
-        tenant.Money -= rent;
-        landlord.Money += rent;
-        if (rent > 0)
-            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
-                Trading.EconomySource.InnRental, rent, tenant.Index, landlord.Index));
         string name = UnitName(data.Db, site);
-        world.Players.Upkeep.Ledger.Transfer(world, tenant.Index, landlord.Index, name, rent, PropertyTransactionKind.Rent);
+        Transfer(world, tenant, landlord, name, rent);
+        // The tenant has the bed alone, so visitors who paid for the day get what is left of it back.
+        foreach (var (visitor, left) in world.SystemOf<Locks.BedSystem>()?.EndPayments(world, primary) ?? [])
+            Refund(world, landlord.Index, visitor, name, (long)(rent * left));
         var lease = new Lease(name, landlord.Index, HouseReclaims.IdOf(data, landlord.Index), tenant.Index, HouseReclaims.IdOf(data, tenant.Index),
             rent, HouseLeases.BillingHours(world) + PeriodHours, false, -1);
         _leases[primary] = lease;
@@ -554,15 +580,8 @@ public sealed class InnRentals
         var landlord = world.Players.Of(lease.Landlord)!;
         if (tenant.Money >= lease.Rent)
         {
-            tenant.Money -= lease.Rent;
-            landlord.Money += lease.Rent;
-
+            Transfer(world, tenant, landlord, lease.Name, lease.Rent);
             FactionMessages.RentPaid(world, tenant, landlord, lease.Rent);
-            world.Players.Upkeep.Ledger.Transfer(world, tenant.Index, landlord.Index, lease.Name, lease.Rent, PropertyTransactionKind.Rent);
-
-            if (lease.Rent > 0)
-                world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
-                    Trading.EconomySource.InnRental, lease.Rent, tenant.Index, landlord.Index));
             _leases[primary] = lease with { Due = lease.Due + PeriodHours, Warned = false };
             Revision++;
             return;
@@ -581,6 +600,19 @@ public sealed class InnRentals
         Revision++;
         Tell(world, lease, Loc.Tr("The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid.",
             lease.Rent, lease.Name, grace));
+    }
+
+    /// <summary>
+    /// Moves <paramref name="rent"/> from the payer to the landlord, in both property ledgers and the economy's records.
+    /// </summary>
+    static void Transfer(World world, PlayerFaction payer, PlayerFaction landlord, string name, long rent)
+    {
+        payer.Money -= rent;
+        landlord.Money += rent;
+        world.Players.Upkeep.Ledger.Transfer(world, payer.Index, landlord.Index, name, rent, PropertyTransactionKind.Rent);
+        if (rent > 0)
+            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+                Trading.EconomySource.InnRental, rent, payer.Index, landlord.Index));
     }
 
     /// <summary>
@@ -643,20 +675,28 @@ public sealed class InnRentals
     }
 
     /// <summary>
-    /// Refunds the unused portion of the paid day from landlord to tenant, as far as the landlord's money goes.
+    /// Refunds the unused portion of the paid day from landlord to tenant.
     /// </summary>
     static void Refund(World world, Lease lease)
     {
-        if (world.Players.Of(lease.Landlord) is not { } landlord || world.Players.Of(lease.Tenant) is not { } tenant) return;
-
         double unused = Math.Clamp((lease.Due - HouseLeases.BillingHours(world)) / PeriodHours, 0, 1);
-        long refund = Math.Min((long)(lease.Rent * unused), Math.Max(0, landlord.Money));
+        Refund(world, lease.Landlord, lease.Tenant, lease.Name, (long)(lease.Rent * unused));
+    }
+
+    /// <summary>
+    /// Pays <paramref name="amount"/> of a rent back from <paramref name="from"/> to <paramref name="to"/>, as far as the landlord's money goes.
+    /// </summary>
+    static void Refund(World world, int from, int to, string name, long amount)
+    {
+        if (world.Players.Of(from) is not { } landlord || world.Players.Of(to) is not { } payer) return;
+
+        long refund = Math.Min(amount, Math.Max(0, landlord.Money));
         landlord.Money -= refund;
-        tenant.Money += refund;
-        world.Players.Upkeep.Ledger.Transfer(world, landlord.Index, tenant.Index, lease.Name, refund, PropertyTransactionKind.Refund);
+        payer.Money += refund;
+        world.Players.Upkeep.Ledger.Transfer(world, landlord.Index, payer.Index, name, refund, PropertyTransactionKind.Refund);
         if (refund > 0)
             world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
-                Trading.EconomySource.InnRental, refund, landlord.Index, tenant.Index));
+                Trading.EconomySource.InnRental, refund, landlord.Index, payer.Index));
     }
 
     /// <summary>

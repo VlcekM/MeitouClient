@@ -33,6 +33,19 @@ static class PlatoonContracts
             : OffscreenAi(p)?.Contract;
 
     /// <summary>
+    /// Whether <paramref name="ai"/> holds a contract still running at <paramref name="hours"/>, for a squad out of the world: nothing ends one there,
+    /// so its hours count alone, for the slave contracts too, whose own tests need the squad loaded (engine choice). A campaign's phase package has no
+    /// hours.
+    /// </summary>
+    public static bool Runs(AiSave ai, double hours) => ai.Contract is not null && (ai.Phase || hours < ai.ContractEnd);
+
+    /// <summary>
+    /// The AI dialogue or a split gave the platoon's squad (a contract, or a <c>change AI</c> in its place), loaded or not; null for none. Any thread.
+    /// </summary>
+    public static AiSave? AiOf(World world, Platoon p) =>
+        p.SquadId >= 0 && world.Squads.Find(p.SquadId) is { } squad ? AiSave.OfSquad(squad) : OffscreenAi(p);
+
+    /// <summary>
     /// Where an unloaded hired squad's stand-in heads and at which job (<c>FUN_1407ee790</c>, <b>Verified</b>): the job is the blackboard's current
     /// package's <c>unloaded func</c>, the contract's while one runs (<c>FUN_1402721a0</c> makes it current), and for TRAVEL_TARGET / _FAST its target
     /// is the contract's (<c>FUN_140269b60</c> -> slot 1 <c>FUN_1402859e0</c>: the package's <c>mission target</c> hand), which

@@ -27,9 +27,9 @@ public enum LockForce : byte
 }
 
 /// <summary>
-/// Force the lock of a door, container or cage (<see cref="Fixture.Id"/>): the nearest of the characters (the selection when empty) who may walks to
-/// it and cuts it (Task_CutLock, needs a tool), breaks it by strength (Task_BruteForceLock) or, for a door, bashes it with its weapon
-/// (Task_BashDoor). A prisoner forces a cage's lock where it is held: its own, or another in its reach (<c>LockSystem.PrisonerReaches</c>).
+/// Force the lock of a door, container or cage (<see cref="Fixture.Id"/>): each of the characters (the selection when empty) who may walks to it and
+/// cuts it (Task_CutLock, needs a tool), breaks it by strength (Task_BruteForceLock) or, for a door, bashes it with its weapon (Task_BashDoor). A
+/// prisoner forces a cage's lock where it is held: its own, or another in its reach (<c>LockSystem.PrisonerReaches</c>).
 /// </summary>
 public sealed record ForceLockOrder(IReadOnlyList<CharacterId> Characters, string Fixture, LockForce Force) : OrderCommand;
 
@@ -41,7 +41,9 @@ public sealed record ForceLockOrder(IReadOnlyList<CharacterId> Characters, strin
 public sealed partial class LockSystem
 {
     /// <summary>
-    /// The force-lock order: the nearest player character able to forces the locked fixture's lock (a smash only on a door that stands).
+    /// The force-lock order: every player character able to forces the locked fixture's lock (a smash only on a door that stands), as the original's
+    /// dispatch gives it to the whole selection (<c>FUN_1407fa650</c>). Those without the tool or weapon stay as they are; when that is all of them, one
+    /// says so (engine choice).
     /// </summary>
     void ForceInput(World world, ForceLockOrder order)
     {
@@ -51,8 +53,8 @@ public sealed partial class LockSystem
 
         if (fixture.Kind == FixtureKind.Door && fixture.DoorBroken) return;
         var table = world.Characters;
-        int best = -1;
-        float bestDistance = float.MaxValue;
+        bool given = false;
+        CharacterCold? unable = null;
         foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
@@ -60,32 +62,33 @@ public sealed partial class LockSystem
                     || !TaskStart.Eligible(world, c, RowOf(order.Force)))
                 continue;
 
-            float d = Vector2.Distance(Flat(table.Next[s].Position), Flat(fixture.Position));
-            if (d < bestDistance) (best, bestDistance) = (s, d);
+            if (!HasMeans(c, order.Force))
+            {
+                unable ??= c;
+                continue;
+            }
+
+            // A door without a published spot cannot be struck.
+            if (order.Force == LockForce.Smash && (world.Fixtures.DoorSpotOf(fixture) is null || SmashRefused(c, fixture))) continue;
+
+            given |= StartWork(world, s, c.IsImprisoned ? CharacterTask.Idle : CharacterTask.GoTo, RowOf(order.Force), fixture.Id, detail: order.Force,
+                queued: order.Queued);
         }
 
-        if (best < 0) return;
-        var walker = table.Cold(best)!;
-        switch (order.Force)
-        {
-            case LockForce.Tools when Lockpicking.BestTool(walker) is null:
-                world.Post(order, Line(world, walker, "I don't have any tools"));
-                return;
-            case LockForce.Smash:
-                // Task_BashDoor needs a weapon (an animal's natural one counts); a door without a published spot cannot be struck.
-                if (walker.Fighter is not { } fighter || !fighter.IsAnimal && fighter.Unarmed)
-                {
-                    world.Post(order, Line(world, walker, Loc.Mark("I need a weapon to smash that")));
-                    return;
-                }
-
-                if (world.Fixtures.DoorSpotOf(fixture) is null || SmashRefused(walker, fixture)) return;
-                break;
-        }
-
-        var task = walker.IsImprisoned ? CharacterTask.Idle : CharacterTask.GoTo;
-        StartWork(world, best, task, RowOf(order.Force), fixture.Id, detail: order.Force, queued: order.Queued);
+        if (given || unable is null) return;
+        world.Post(order, Line(world, unable, order.Force == LockForce.Smash ? Loc.Mark("I need a weapon to smash that") : "I don't have any tools"));
     }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> has what <paramref name="force"/> takes: a tool to cut (285); a weapon to smash (226, Task_BashDoor; an animal's
+    /// natural one counts); breaking by strength takes nothing.
+    /// </summary>
+    static bool HasMeans(CharacterCold c, LockForce force) => force switch
+    {
+        LockForce.Tools => Lockpicking.BestTool(c) is not null,
+        LockForce.Smash => c.Fighter is { } fighter && (fighter.IsAnimal || !fighter.Unarmed),
+        _ => true,
+    };
 
     /// <summary>
     /// Row 226's own conditions (!70 isObjectMine, !128 isAlly): a door of the smasher's faction or of an ally's is never smashed on an order.

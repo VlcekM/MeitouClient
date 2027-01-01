@@ -119,13 +119,16 @@ public sealed partial class LockSystem
     public static bool IsShackles(Items.ItemInstance? item) => item?.Lock is not null;
 
     /// <summary>
-    /// The shackle order: the first named player character able to works on the wearer's shackles (a caged one its own, or another wearer's in its
-    /// reach, <see cref="PrisonerReachesWearer"/>; cutting needs a tool). The wearer and a prisoner work where they stand, anyone else walks there.
+    /// The shackle order: every named player character able to works on the wearer's shackles (a caged one its own, or another wearer's in its reach,
+    /// <see cref="PrisonerReachesWearer"/>; cutting needs a tool, and when nobody has one, one says so), as the original's dispatch gives 201, 185 and
+    /// 186 to the whole selection (<c>FUN_1407fa650</c>). The wearer and a prisoner work where they stand, anyone else walks there.
     /// </summary>
     void ShackleInput(World world, ShackleOrder order)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(order.Wearer, out int w) || WornShackles(table.Cold(w)) is null) return;
+        bool given = false;
+        CharacterCold? unable = null;
         foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
@@ -137,14 +140,15 @@ public sealed partial class LockSystem
             if (!TaskStart.Eligible(world, c, RowOf(order.Work))) continue;
             if (order.Work == ShackleWork.Cut && Lockpicking.BestTool(c) is null)
             {
-                Say(world, c, "I don't have any tools");
+                unable ??= c;
                 continue;
             }
 
             var task = other && !c.IsImprisoned ? CharacterTask.GoTo : CharacterTask.Idle;
-            StartWork(world, s, task, RowOf(order.Work), null, order.Wearer, order.Work, order.Queued);
-            break;
+            given |= StartWork(world, s, task, RowOf(order.Work), null, order.Wearer, order.Work, order.Queued);
         }
+
+        if (!given && unable is not null) Say(world, unable, "I don't have any tools");
     }
 
     /// <summary>

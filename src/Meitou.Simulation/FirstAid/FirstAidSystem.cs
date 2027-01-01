@@ -477,11 +477,11 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     float StoppedReach => Settings.Reach * 2;
 
     /// <summary>
-    /// The desire of a treatment order on <paramref name="patient"/>, which the order step pops at 0 or less (docs/game/ai-tasks.md "Finished
-    /// tests"; <b>Verified</b>): 25 First aid (<c>FUN_14099e0a0</c>) and 60 Repairing (<c>FUN_14099df10</c>, which first gives 0 while the medic
-    /// itself is out or dead) are the patient's need of this medic (<see cref="Need"/>, <c>FUN_140998200</c>) with the kit flag of the order's
-    /// kind: the medic's items or its backpack's hold a kit of that class (<see cref="HoldsKit"/>, charges not looked at). 0 for a patient that does
-    /// not resolve.
+    /// The desire of a treatment order on <paramref name="patient"/>, which the order step pops at 0 or less (docs/game/ai-tasks.md "Finished tests";
+    /// <b>Verified</b>): 25 First aid (<c>FUN_14099e0a0</c>) and 60 Repairing (<c>FUN_14099df10</c>, which first gives 0 while the medic itself is
+    /// out or dead, playing dead not counted: <see cref="Awake"/>) are the patient's need of this medic (<see cref="Need"/>, <c>FUN_140998200</c>)
+    /// with the kit flag of the order's kind: the medic's items or its backpack's hold a kit of that class (<see cref="HoldsKit"/>, charges not
+    /// looked at). 0 for a patient that does not resolve.
     /// </summary>
     internal float TreatOrderDesire(World world, int medic, CharacterId patient, bool robot)
     {
@@ -489,7 +489,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         if (!table.TryResolveNext(patient, out int p)) return 0;
 
         var cold = table.Cold(medic)!;
-        if (robot && cold.Medical is { Incapacitated: true }) return 0;
+        if (robot && !Awake(cold.Medical)) return 0;
 
         bool kit = HoldsKit(cold, FunctionOf(robot));
         return Need(world, medic, p, organicKit: !robot && kit, robotKit: robot && kit);
@@ -497,9 +497,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
     /// <summary>
     /// The desire of a splint order on <paramref name="patient"/> (249 Splinting, <c>FUN_14099dc40</c>, <b>Verified</b>): 0 for a patient that does
-    /// not resolve, a medic out or dead, a patient fighting; X = min(the medic's skill, the quality of the splint kit with the fewest charges above
-    /// zero in the first of its items and its backpack's that holds one of the class, none: 0); <c>needsSplint</c>(X) (0.1 when a part qualifies, else
-    /// 0 or less); a patient of another faction x the relation / 100, at least 0.05 (no ally test here).
+    /// not resolve, a medic out or dead (playing dead not counted, <see cref="Awake"/>), a patient fighting; X = min(the medic's skill, the quality
+    /// of the splint kit with the fewest charges above zero in the first of its items and its backpack's that holds one of the class, none: 0);
+    /// <c>needsSplint</c>(X) (0.1 when a part qualifies, else 0 or less); a patient of another faction x the relation / 100, at least 0.05 (no ally
+    /// test here).
     /// </summary>
     internal float SplintOrderDesire(World world, int medic, CharacterId patient)
     {
@@ -507,7 +508,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         if (!table.TryResolveNext(patient, out int p) || table.Cold(p) is not { Medical: { } med, Race: { } race } other) return 0;
 
         var cold = table.Cold(medic)!;
-        if (cold.Medical is not { Incapacitated: false } || other.InCombat || cold.Stats is not { } stats) return 0;
+        if (!Awake(cold.Medical) || other.InCombat || cold.Stats is not { } stats) return 0;
         if (SplintKit(cold) is not { } kit) return 0;
 
         float skill = MathF.Min(stats[StatsEnumerated.Medic], Items.Info(kit.Record)?.Quality ?? 0);
