@@ -86,7 +86,7 @@ public sealed class NavGateRegions : IGateRegions
     /// <see cref="Label(NavWorld, float)"/> whose connection tests take the answers <paramref name="connections"/> still holds from earlier
     /// labellings and leave it this one's (null: every test is searched for). The codes are the same either way.
     /// </summary>
-    internal static NavGateRegions Label(NavWorld world, float footprint, GateConnectionMemo? connections)
+    internal static NavGateRegions Label(NavWorld world, float footprint, GateConnectionMemo? connections, GateSearchPacer? pacer = null)
     {
         var gates = GatesOf(world);
         connections?.Begin(footprint);
@@ -96,7 +96,7 @@ public sealed class NavGateRegions : IGateRegions
             return new NavGateRegions(world, [], GateInteriorCodes.Of(world, []), [], [], []);
         }
 
-        var pass = new GateCodePass(world, gates, footprint, connections);
+        var pass = new GateCodePass(world, gates, footprint, connections, pacer);
         pass.Run();
         connections?.End();
         var links = gates.Select((g, i) => new GateLink(g.Building, [pass.First[i], pass.Second[i]])).ToList();

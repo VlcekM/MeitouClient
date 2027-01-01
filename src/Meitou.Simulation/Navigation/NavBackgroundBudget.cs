@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Meitou.Simulation.Navigation;
 
 /// <summary>
@@ -20,6 +22,12 @@ internal sealed class NavBackgroundBudget
     /// Whether to restrict optional jobs. Player demand and the loading screen still have priority.
     /// </summary>
     internal bool Limited => _limited;
+
+    /// <summary>
+    /// Under pressure, halve the usual automatic tile workers for a player zone that already has a usable mesh.
+    /// Distant jobs already run serially and missing player meshes keep their boost.
+    /// </summary>
+    internal int RebuildThreads(int usual) => _limited ? Math.Max(1, usual / 2) : usual;
 
     /// <summary>
     /// Takes smoothed work per tick, including replication, against the current cadence at the requested speed. A pause or world reset removes
@@ -51,4 +59,40 @@ internal sealed class NavBackgroundBudget
     /// deadline, which is measured from the start of the preceding pass.
     /// </summary>
     internal double RelabelInterval(double normalSeconds, bool haveLabels) => _limited && haveLabels ? normalSeconds + 5 : normalSeconds;
+}
+
+/// <summary>
+/// Spreads a server's gate refresh over part of the idle interval between passes. Only the background worker waits, between complete searches.
+/// </summary>
+internal sealed class GateSearchPacer(NavBackgroundBudget budget)
+{
+    /// <summary>
+    /// Leave about a quarter of the worker's time free under sustained pressure. A long search always finishes before the next break.
+    /// </summary>
+    const int WorkMs = 24, BreakMs = 8;
+
+    /// <summary>
+    /// When the current run of searches started.
+    /// </summary>
+    long _started = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// Time actually spent waiting, excluded from the work used to schedule the next refresh.
+    /// </summary>
+    internal double WaitSeconds { get; private set; }
+
+    /// <summary>
+    /// Recheck the live budget at search boundaries. Never accumulate missed breaks or wait on a cache hit.
+    /// </summary>
+    internal void BeforeSearch()
+    {
+        if (!budget.Limited) return;
+
+        long now = Stopwatch.GetTimestamp();
+        if (Stopwatch.GetElapsedTime(_started, now).TotalMilliseconds < WorkMs) return;
+
+        Thread.Sleep(BreakMs);
+        _started = Stopwatch.GetTimestamp();
+        WaitSeconds += Stopwatch.GetElapsedTime(now, _started).TotalSeconds;
+    }
 }

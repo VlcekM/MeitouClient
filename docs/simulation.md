@@ -181,9 +181,11 @@ A tick published again, after a command in a paused game, remakes all of these (
 **Observed** in `SiteChanges`. Locks, turrets, machines and sight consume structural building changes independently in registry order.
 A new registry, missed journal entries or an unlocalized rebuild require a full refresh. Progress-only touches remain separate.
 
-**Observed** in `NavBackgroundBudget`. On dedicated servers at 82.5% of the current step budget, automatic distant builds use one worker,
-pre-baking allows one outstanding zone and at most one submission per second, and stale cache refreshes wait four seconds between starts.
-Existing gate labels allow five more seconds of coalescing. Player demand retains priority. Below 75% or on pause the restrictions lift.
+**Observed** in `NavBackgroundBudget` and `NavStreamer`. At 82.5% of the dedicated server's step budget, distant automatic builds run serially.
+Player zones with a live mesh use half the usual automatic rebuild workers (minimum one). Missing player meshes retain priority.
+Pre-baking allows one outstanding zone and one submission per second. Stale cache refreshes wait four seconds between starts.
+After the first gate labels, changes coalesce for five extra seconds. A refresh takes an 8 ms break between searches after at least
+24 ms of work. Breaks count toward the idle interval before the next pass. Below 75% or on pause the restrictions lift.
 
 **Lookups that do not grow with the world** (both modes, same answers). A finder that only takes what stands in its character's town walks that town's
 containers, cages, stores and machines (`TownAreaIndex`, emptied when one is added, removed or moved). A wall's pieces are indexed by wall

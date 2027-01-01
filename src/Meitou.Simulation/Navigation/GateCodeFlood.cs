@@ -73,6 +73,11 @@ internal sealed class GateCodeFlood : IDisposable
     readonly GateConnectionMemo? _memo;
 
     /// <summary>
+    /// A dedicated server's refresh budget. Initial labelling and ordinary path requests never wait for it.
+    /// </summary>
+    readonly GateSearchPacer? _pacer;
+
+    /// <summary>
     /// The zone slots the last connection search reached (a scratch set).
     /// </summary>
     readonly HashSet<int> _searched = [];
@@ -106,13 +111,14 @@ internal sealed class GateCodeFlood : IDisposable
     /// The walks over <paramref name="world"/>; the connection search keeps <paramref name="footprint"/> clear, and a test
     /// <paramref name="memo"/> still holds the answer of is not searched for again.
     /// </summary>
-    public GateCodeFlood(NavWorld world, float footprint, GateConnectionMemo? memo = null)
+    public GateCodeFlood(NavWorld world, float footprint, GateConnectionMemo? memo = null, GateSearchPacer? pacer = null)
     {
         _world = world;
         _query = new NavQuery(world);
         _agent = new NavAgent { Radius = footprint, DoorsClosed = true };
         _search = new GateSearchCache(_query, footprint);
         _memo = memo;
+        _pacer = pacer;
         _zoneComponent = ComputeZoneComponents(world);
     }
 
@@ -365,6 +371,7 @@ internal sealed class GateCodeFlood : IDisposable
             AddBlock(read, b);
         }
 
+        _pacer?.BeforeSearch();
         bool found = _query.GateConnected(from, a, to, b, _agent, _search);
         if (!found && NavQuery.LastSearchExhaustive)
         {
