@@ -37,14 +37,15 @@ public static class TownMachineSave
         var camera = game.Camera.Record;
         Clear(camera, Prefix);
 
-        var instances = Instances(game);
-        var pieces = new SavedPieces(game);
+        Dictionary<string, (SaveZone Zone, FcsInstance Instance, FcsRecord? State)>? instances = null;
+        SavedPieces? pieces = null;
         Dictionary<string, TownLayoutBuilding>? layouts = null;
         int n = 0;
         foreach (var m in world.Machines.All)
         {
             if (!ProductionSystem.IsTownWork(m.Site)) continue;
 
+            instances ??= Instances(game);
             string key = m.Site[ProductionSystem.TownWorkPrefix.Length..];
             if (instances.TryGetValue(key, out var placed) && placed.State is { } state)
             {
@@ -55,15 +56,18 @@ public static class TownMachineSave
             if (IsPieceKey(key))
             {
                 layouts ??= Pieces(world);
-                if (layouts.GetValueOrDefault(key) is { } piece && pieces.Of(piece) is { State: { } pieceState } entry)
+                if (!layouts.TryGetValue(key, out var piece)) continue;
+
+                pieces ??= new SavedPieces(game, indexNests: false);
+                if (pieces.Of(piece) is { State: { } pieceState } entry)
                     WriteInto(entry.Zone, entry.Instance, pieceState, m, world.GameHours);
                 continue;
             }
 
-            camera.Strings[Key(n)] = key;
-            WriteState(camera, Key(n), m);
-            WriteFarm(camera, Key(n), m, world.GameHours);
-            n++;
+            string entryKey = Key(n++);
+            camera.Strings[entryKey] = key;
+            WriteState(camera, entryKey, m);
+            WriteFarm(camera, entryKey, m, world.GameHours);
         }
     }
 
@@ -184,19 +188,8 @@ public static class TownMachineSave
     static Dictionary<string, (SaveZone Zone, FcsInstance Instance, FcsRecord? State)> Instances(SaveGame save)
     {
         var map = new Dictionary<string, (SaveZone, FcsInstance, FcsRecord?)>(StringComparer.Ordinal);
-        foreach (var zone in save.Zones.Values)
-        {
-            if (zone.BuildingList is not { } list) continue;
-
-            var states = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
-            foreach (var r in zone.BuildingStates) states[r.StringId] = r;
-
-            foreach (var i in list.Instances)
-            {
-                var state = i.States.Select(id => states.GetValueOrDefault(id)).FirstOrDefault(r => r is not null);
-                map[BuildingKey.Of(zone.Coordinate, i.Id)] = (zone, i, state);
-            }
-        }
+        foreach (var (zone, instance, state, _) in HeldSave.BuildingEntries(save))
+            map[BuildingKey.Of(zone.Coordinate, instance.Id)] = (zone, instance, state);
 
         return map;
     }
@@ -228,23 +221,41 @@ public static class TownMachineSave
     }
 
     /// <summary>
-    /// Removes the entries of the keys <paramref name="prefix"/>&lt;i&gt; (each with its parts) from the camera record.
+    /// Removes the entries of the keys <paramref name="prefix"/>&lt;i&gt; (each with its parts) from the camera record. Like the reader, stop at
+    /// the first missing string entry. Collect those exact names so each field table only needs one pass, even for thousands of worked rocks.
     /// </summary>
     internal static void Clear(FcsRecord camera, string prefix)
     {
-        for (int i = 0; camera.Strings.ContainsKey(prefix + i.ToString(CultureInfo.InvariantCulture)); i++)
+        var entries = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; ; i++)
         {
             string entry = prefix + i.ToString(CultureInfo.InvariantCulture);
-            var keys = camera.Strings.Keys.Concat(camera.Floats.Keys).Concat(camera.Ints.Keys).Concat(camera.Bools.Keys)
-                .Where(k => k.StartsWith(entry, StringComparison.Ordinal) && (k.Length == entry.Length || k[entry.Length] == ' '))
-                .ToList();
-            foreach (var k in keys)
-            {
-                camera.Strings.Remove(k);
-                camera.Floats.Remove(k);
-                camera.Ints.Remove(k);
-                camera.Bools.Remove(k);
-            }
+            if (!camera.Strings.ContainsKey(entry)) break;
+
+            entries.Add(entry);
+        }
+
+        if (entries.Count == 0) return;
+
+        ClearParts(camera.Strings, prefix, entries);
+        ClearParts(camera.Floats, prefix, entries);
+        ClearParts(camera.Ints, prefix, entries);
+        ClearParts(camera.Bools, prefix, entries);
+    }
+
+    /// <summary>
+    /// A part follows its entry name with a space. Remove from the end so each removal only shifts surviving fields.
+    /// </summary>
+    static void ClearParts<T>(OrderedDictionary<string, T> fields, string prefix, HashSet<string> entries)
+    {
+        var names = entries.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int i = fields.Count - 1; i >= 0; i--)
+        {
+            string key = fields.GetAt(i).Key;
+            if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+
+            int space = key.IndexOf(' ', prefix.Length);
+            if (names.Contains(key.AsSpan(0, space < 0 ? key.Length : space))) fields.RemoveAt(i);
         }
     }
 

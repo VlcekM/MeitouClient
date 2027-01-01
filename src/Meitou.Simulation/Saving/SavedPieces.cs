@@ -48,18 +48,24 @@ public sealed class SavedPieces
     /// <summary>
     /// Indexes every entry of the save's building lists that names a record.
     /// </summary>
-    public SavedPieces(SaveGame save)
+    public SavedPieces(SaveGame save) : this(save, indexNests: true)
     {
-        foreach (var zone in save.Zones.Values)
+    }
+
+    /// <summary>
+    /// Save writers match layout objects by record and position only. Skip reading a town handle on every building when the nest index is unused.
+    /// </summary>
+    internal SavedPieces(SaveGame save, bool indexNests)
+    {
+        foreach (var (zone, instance, state, fresh) in HeldSave.BuildingEntries(save))
         {
-            if (zone.BuildingList is not { } list) continue;
+            if (instance.Target.Length == 0) continue;
 
-            var states = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
-            foreach (var r in zone.BuildingStates) states[r.StringId] = r;
+            var piece = new SavedPiece(zone, instance, state, fresh);
+            if (!_byRecord.TryGetValue(instance.Target, out var list)) _byRecord[instance.Target] = list = [];
+            list.Add(piece);
 
-            bool fresh = list.Bools.ContainsKey("imported");
-            foreach (var i in list.Instances)
-                if (i.Target.Length > 0) Add(zone, i, states, fresh);
+            if (indexNests && !fresh && state is not null) AddToNest(piece, state);
         }
     }
 
@@ -92,18 +98,10 @@ public sealed class SavedPieces
     }
 
     /// <summary>
-    /// Indexes one entry with its building state (an inventory state can come first, docs/formats/save.md "Zone files") and whether its zone loads
-    /// fresh (<see cref="SavedPiece.Fresh"/>).
+    /// Indexes a building saved with a nest by the nest's town handle.
     /// </summary>
-    void Add(SaveZone zone, FcsInstance instance, Dictionary<string, FcsRecord> states, bool fresh)
+    void AddToNest(SavedPiece piece, FcsRecord state)
     {
-        var state = instance.States.Select(id => states.GetValueOrDefault(id)).FirstOrDefault(r => r is not null);
-        if (!_byRecord.TryGetValue(instance.Target, out var list)) _byRecord[instance.Target] = list = [];
-        var piece = new SavedPiece(zone, instance, state, fresh);
-        list.Add(piece);
-
-        if (fresh || state is null) return;
-
         var town = Hand.Read(state, "town");
         if (town.Type != (int)FcsRecordType.Nest) return;
 

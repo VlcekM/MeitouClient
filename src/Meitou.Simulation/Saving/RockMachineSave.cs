@@ -43,11 +43,11 @@ public static class RockMachineSave
             var (owner, town) = production.RockClaim(m.Site);
             if (world.Players.IsOtherHuman(owner)) continue;
 
-            camera.Strings[Key(n)] = m.Site;
-            if (owner >= 0 && owner == world.Player.Faction) camera.Bools[Key(n) + " own"] = true;
-            if (town != 0) camera.Ints[Key(n) + " town"] = town;
-            TownMachineSave.WriteState(camera, Key(n), m);
-            n++;
+            string key = Key(n++);
+            camera.Strings[key] = m.Site;
+            if (owner >= 0 && owner == world.Player.Faction) camera.Bools[key + " own"] = true;
+            if (town != 0) camera.Ints[key + " town"] = town;
+            TownMachineSave.WriteState(camera, key, m);
         }
     }
 

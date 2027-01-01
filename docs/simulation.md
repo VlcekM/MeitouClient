@@ -362,6 +362,9 @@ What belongs to each clan is sorted out once for all of them (`SideSquads`, `Cla
 and line use for its own was most of the pause with many clans. **Observed** (a public server's save, 2,863 clans, 10,511 files, first capture after the load): 3.8-5.0 s
 before, 1.2 s after, the files differing only as two runs of one build do.
 
+**Observed** in `SaveCapture.WriteBuildings`. After writing sites, parent links and job targets share the refreshed building index.
+`TownMachineSave.Clear` removes the contiguous numbered entries and their parts in one reverse pass per CAMERA field table.
+
 A server's capture is split (`SaveCapture.BeginState`, `PendingCapture.Finish`; stages are counted from the end of the write order, because record numbers and
 handle serials follow it, so only a tail can move). Stage 1, the tail, is converted: the squads' memories, carry links, slaves' owners, order and job targets,
 items' owners, the variables and the clans' sidecar are built by `Finish` on the write worker, from values `BeginState` froze (the clan model, the variables' map,

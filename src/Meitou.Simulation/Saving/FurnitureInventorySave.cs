@@ -82,7 +82,7 @@ public static class FurnitureInventorySave
             {
                 if (f.Contents is not { } grid || ContainerSave.KeyOf(f, building) is not { } key || MachineOwns(db, f.RecordId)) continue;
 
-                pieces ??= new SavedPieces(game);
+                pieces ??= new SavedPieces(game, indexNests: false);
                 if (pieces.Of(f.Id, f.RecordId, f.Position) is not { Fresh: false } entry) continue;
 
                 WriteInto(entry, f, grid);
@@ -130,7 +130,7 @@ public static class FurnitureInventorySave
 
             foreach (var instance in list.Instances.ToList())
             {
-                var state = instance.States.Select(id => states.GetValueOrDefault(id)).FirstOrDefault(r => r is not null);
+                var state = HeldSave.FirstListed(instance, states);
                 if (state is null || !Generated(instance.Id) || world.Buildings.Find(instance.Id) is not null || !Inside(state, bought)) continue;
 
                 if (Hand.Read(state, "handle") is { IsNull: false } hand) gone.Add((hand.C, hand.I));
