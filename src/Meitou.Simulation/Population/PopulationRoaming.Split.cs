@@ -27,6 +27,16 @@ public sealed partial class PopulationSystem
     readonly record struct SplitFrom(int Origin, string TemplateId, int Faction, ulong Key, bool Persistent);
 
     /// <summary>
+    /// The tick each squad with a member carried away (<see cref="LeftByCarried"/>) was first seen outside the loaded zones, by squad id.
+    /// </summary>
+    readonly Dictionary<int, long> _leftByCarried = [];
+
+    /// <summary>
+    /// The squads with a member carried away that this look found outside the loaded zones, by id.
+    /// </summary>
+    readonly SortedSet<int> _leftByCarriedNow = [];
+
+    /// <summary>
     /// The split at unload of a platoon (<c>FUN_14079c1c0</c>, <b>Verified</b>; one with 2 or more members): see
     /// <see cref="SplitCaptives(World, Squad, SplitFrom)"/>, with the platoon's origin, template, faction, key and persistence.
     /// </summary>
@@ -62,6 +72,49 @@ public sealed partial class PopulationSystem
         if (squad.Faction >= 0 && _data.IsPlayerFaction(world, squad.Faction)) return;
 
         SplitCaptives(world, squad, FromOf(world, squad), unloading: false);
+    }
+
+    /// <summary>
+    /// Splits the member carried away off each squad without a platoon whose own place has been outside the loaded zones for
+    /// <see cref="OutOfZoneSeconds"/>, as the original does for every platoon (<c>FUN_1404febd0</c>, <c>FUN_14079c600</c>, <b>Verified</b>). Such a
+    /// wild squad leaves with its site only, which the member carried beside the player keeps in the world (<see cref="AnyMemberActive"/>), and a
+    /// save files him in it, far from his carrier (#4873). A squad with a platoon is tested in <see cref="StepLoaded"/>, a town's as its town
+    /// unloads (<see cref="UnloadSquad"/>). Serial.
+    /// </summary>
+    void SplitCarriedAway(World world)
+    {
+        var table = world.Characters;
+        _leftByCarriedNow.Clear();
+        foreach (int slot in table.Slots(ColdColumn.Carried))
+        {
+            if (table.Cold(slot) is { } cold && LeftByCarried(world, cold)) _leftByCarriedNow.Add(cold.SquadId);
+        }
+
+        foreach (int id in _leftByCarried.Keys.Where(id => !_leftByCarriedNow.Contains(id)).ToList()) _leftByCarried.Remove(id);
+
+        long grace = (long)Math.Ceiling(OutOfZoneSeconds / world.TickSeconds);
+        foreach (int id in _leftByCarriedNow)
+        {
+            if (_leftByCarried.TryAdd(id, world.Tick) || world.Tick - _leftByCarried[id] < grace) continue;
+
+            _leftByCarried.Remove(id);
+            SplitLeaving(world, id);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is carried away (<see cref="CarriedAway"/>) from a squad of no town and no platoon that stands outside the
+    /// loaded zones, by its own place (<see cref="PlatoonPosition"/>), and is not held there by a player character it carries
+    /// (<see cref="PlayerCarryKeepsLoaded"/>). Player squads keep their membership.
+    /// </summary>
+    bool LeftByCarried(World world, CharacterCold cold)
+    {
+        if (cold.IsPlayer || world.Squads.Find(cold.SquadId) is not { Members.Count: > 1, Town: < 0, PlatoonId: < 0 } squad) return false;
+        if (squad.Faction >= 0 && _data.IsPlayerFaction(world, squad.Faction)) return false;
+        if (!CarriedAway(world, cold) || PlayerCarryKeepsLoaded(world, squad)) return false;
+
+        var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
+        return !ZoneActivation.InLoadedBox(at.X, at.Y, _active);
     }
 
     /// <summary>

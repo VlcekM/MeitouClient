@@ -1707,6 +1707,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         }
 
         RegisterHumanHouses(world);
+        SplitCarriedAway(world);
         StepWild(world, grace);
     }
 
