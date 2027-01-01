@@ -612,7 +612,7 @@ public sealed class InputBindings
     /// <see cref="GameHotkeys.Handles"/>; build mode's keys, <see cref="IsBuildMap"/>; the host's settings, debug menu, hide interface and photo
     /// mode keys; chat and players on a server; rotate item) rather than a read of the tick's actions (<see cref="Resolve"/>), as every other
     /// action's is, code mods' included. Select and Command are here because the host routes them as pointer buttons
-    /// (<see cref="PlayerButton"/>, and their keys <c>GameHotkeys.ClickKey</c>). An action read on the tick stays out even when photo mode or the interface also checks its key (Screenshot,
+    /// (<see cref="WorldButton"/>, and their keys <c>GameHotkeys.ClickKey</c>). An action read on the tick stays out even when photo mode or the interface also checks its key (Screenshot,
     /// Pause, QuickSave): its chord is taken at key-down for the tick. An action the game view handles only on key-down must be in one of these
     /// sets, or its chord is taken for the tick and its handler never sees it.
     /// </summary>
@@ -815,17 +815,24 @@ public sealed class InputBindings
     }
 
     /// <summary>
-    /// The button the interface and the world see for a physical one: the Select button is their left, the Command button their right
-    /// (<see cref="Clicks"/>). Any other of the three, such as the Orbit button, is their middle (which the map pans with and which stops no click
-    /// reaching the world under the interface); the extra buttons stay as they are.
+    /// The button the world sees for a physical one: the Select button is its left, the Command button its right (<see cref="Clicks"/>). Any other
+    /// of the three, such as the Orbit button, is its middle; the extra buttons stay as they are. The interface's: <see cref="InterfaceButton"/>.
     /// </summary>
-    internal MouseButton PlayerButton(MouseButton physical)
+    internal MouseButton WorldButton(MouseButton physical)
     {
         if (Clicks(InputAction.Select, physical)) return MouseButton.Left;
         if (Clicks(InputAction.Command, physical)) return MouseButton.Right;
 
         return physical is MouseButton.Left or MouseButton.Right ? MouseButton.Middle : physical;
     }
+
+    /// <summary>
+    /// The button the interface sees for a physical one: left, right and middle are themselves whatever Select and Command are bound to, as the
+    /// original hands MyGUI the physical button beside its binding lookup (<c>FUN_14082a090</c>, docs/game/ui-input.md "Mouse buttons"). An extra
+    /// button bound to Select or Command presses the interface too (engine choice: the original gives MyGUI only the three).
+    /// </summary>
+    internal MouseButton InterfaceButton(MouseButton physical) =>
+        physical is MouseButton.Left or MouseButton.Right or MouseButton.Middle ? physical : WorldButton(physical);
 
     /// <summary>
     /// Whether <paramref name="physical"/> is the button of <paramref name="action"/>, Select or Command: one bound to it, else its default. An

@@ -114,10 +114,10 @@ sealed class HostInput(GameHost host)
     }
 
     /// <summary>
-    /// Whether <paramref name="physical"/> is the Select or the Command button (<see cref="PlayerButton"/>): those are the interface's and the
+    /// Whether <paramref name="physical"/> is the Select or the Command button (<see cref="WorldButton"/>): those are the interface's and the
     /// world's clicks, never a host action's.
     /// </summary>
-    internal bool ClickButton(EngineButton physical) => PlayerButton(physical) is EngineButton.Left or EngineButton.Right;
+    internal bool ClickButton(EngineButton physical) => WorldButton(physical) is EngineButton.Left or EngineButton.Right;
 
     /// <summary>
     /// After a control tick, its game actions every loop takes: quicksave and quickload, the viewed floor's keys and the code mods' key actions.
@@ -210,10 +210,38 @@ sealed class HostInput(GameHost host)
     internal bool PushToTalkHeld() => host.Player is { UiEditing: false, ModalOpen: false }
         && host.Session.Bindings.IsHeld(InputAction.PushToTalk, host.Session.Input);
 
+    #region Pointer buttons
+
     /// <summary>
-    /// <see cref="InputBindings.PlayerButton"/>: the button the interface sees for a physical one.
+    /// What each held button's press arrived as (<see cref="PressedButton"/>), for its release.
     /// </summary>
-    internal EngineButton PlayerButton(EngineButton physical) => host.Session.Bindings.PlayerButton(physical);
+    readonly Dictionary<EngineButton, EngineButton> _pressedAs = [];
+
+    /// <summary>
+    /// The button <see cref="PlayerInterface"/> sees for a press of <paramref name="physical"/> at <paramref name="at"/>: over the interface
+    /// <see cref="InterfaceButton"/>, over the world <see cref="WorldButton"/>. Kept for the release (<see cref="ReleasedButton"/>).
+    /// </summary>
+    internal EngineButton PressedButton(EngineButton physical, Vector2 at) =>
+        _pressedAs[physical] = host.Player.InterfaceTakesPress(at) ? InterfaceButton(physical) : WorldButton(physical);
+
+    /// <summary>
+    /// The button <see cref="PlayerInterface"/> sees for the release of <paramref name="physical"/>: what its press was, wherever the pointer went
+    /// since, so a drag begun over the interface or the world ends there; <see cref="WorldButton"/> for a press it never saw.
+    /// </summary>
+    internal EngineButton ReleasedButton(EngineButton physical) =>
+        _pressedAs.Remove(physical, out var pressed) ? pressed : WorldButton(physical);
+
+    /// <summary>
+    /// <see cref="InputBindings.InterfaceButton"/>: the button the interface sees for a physical one.
+    /// </summary>
+    internal EngineButton InterfaceButton(EngineButton physical) => host.Session.Bindings.InterfaceButton(physical);
+
+    /// <summary>
+    /// <see cref="InputBindings.WorldButton"/>: the button the world sees for a physical one.
+    /// </summary>
+    EngineButton WorldButton(EngineButton physical) => host.Session.Bindings.WorldButton(physical);
+
+    #endregion
 
     /// <summary>
     /// The settings panel, over everything else also while it is minimized; null before it is made.
@@ -317,12 +345,17 @@ sealed class HostInput(GameHost host)
     SharedPress? _sharedPress;
 
     /// <summary>
-    /// Handles a pointer press on a button shared by <see cref="InputAction.Command"/> and <see cref="InputAction.Orbit"/>. Returns false when
-    /// <paramref name="button"/> is not shared, leaving normal handling unchanged.
+    /// Handles a pointer press on a button shared by <see cref="InputAction.Command"/> and <see cref="InputAction.Orbit"/>, which arrived as
+    /// <paramref name="seen"/> (<see cref="PressedButton"/>). Returns false when <paramref name="button"/> is not shared or is another button of the
+    /// interface's there, leaving normal handling unchanged.
     /// </summary>
-    internal bool SharedPointerDown(EngineButton button, Vector2 at, bool shift, bool ctrl, bool alt)
+    internal bool SharedPointerDown(EngineButton button, EngineButton seen, Vector2 at, bool shift, bool ctrl, bool alt)
     {
-        if (!host.Session.Bindings.SharedCommandOrbit(button)) return false;
+        if (seen != EngineButton.Right || !host.Session.Bindings.SharedCommandOrbit(button))
+        {
+            if (_sharedPress?.Button == button) (_sharedState, _sharedPress) = (SharedPressState.Idle, null);   // its release never came
+            return false;
+        }
 
         // Interface presses, drag cancels, menu closes and build cancels act immediately and never start orbiting.
         if (host.Player.TryConsumeSharedRightDown(at, shift, ctrl, alt))

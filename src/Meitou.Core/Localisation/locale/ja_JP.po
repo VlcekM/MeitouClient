@@ -3084,8 +3084,8 @@ msgstr "リリースを選ぶとそのノートが表示されます。"
 msgid "Select all"
 msgstr "すべて選択"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "キャラクターを選択し、インターフェースを操作します（ゲームの左ボタン）。別に割り当てると他のボタンもずれます。"
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "ワールド内のキャラクターを選択します。インターフェースは常にマウスの左ボタンで操作します。"
 
 msgid "Select none"
 msgstr "選択なし"

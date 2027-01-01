@@ -1702,6 +1702,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// Whether a press at <paramref name="p"/> is the interface's, not the world's: over one of its controls, or anywhere while a screen, a dialog
+    /// or the character editor has the pointer or an item is on it.
+    /// </summary>
+    internal bool InterfaceTakesPress(Vector2 p) =>
+        UiVisible && (TitleOpen || ModalOpen || CharacterEditor.EditorOpen || UiHoldsPointer || InventoryWindows.Held is not null) || OverHud(p);
+
+    /// <summary>
     /// Returns true when the click belonged to the HUD or the interface (the camera input should not see it).
     /// </summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl = false, bool alt = false) =>

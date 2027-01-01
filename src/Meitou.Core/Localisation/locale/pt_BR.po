@@ -4404,8 +4404,8 @@ msgstr "Ilumina os retratos e o editor de personagem com um sol quente fixo e su
 msgid "Places the character editor inside a bar at night instead of on the standard platform."
 msgstr "Edita personagens num bar à noite em vez da plataforma."
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Seleciona personagens e aciona a interface (o botão esquerdo do jogo). Atribuí-lo a outro lugar desloca os outros botões."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Seleciona personagens no mundo. A interface mantém sempre o botão esquerdo do mouse."
 
 msgid "Give orders and open context menus (default right mouse button)."
 msgstr "Dá ordens e abre menus (o botão direito do jogo)."

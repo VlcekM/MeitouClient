@@ -2485,7 +2485,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         // The debug menu takes the left clicks on its panel while it is open; a click elsewhere closes an open dropdown, else is the interface's and the world's.
-        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == EngineButton.Left)
+        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.InterfaceButton(mapped) == EngineButton.Left)
         {
             if (host.DebugMenu.DebugMenuContains(at))
             {
@@ -2500,7 +2500,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }
         }
 
-        bool select = host.Input.PlayerButton(mapped) == EngineButton.Left;
+        bool select = host.Input.InterfaceButton(mapped) == EngineButton.Left;
 
         // F12's legend opens and closes rows
         if (select && host.DebugMenu.Profiler?.Click(at) == true)
@@ -2516,8 +2516,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // PlayerInterface sees every click: it takes the HUD's controls, selects, starts a drag box or gives a move order.
         bool ctrl = Ctrl();
         bool alt = host.Input.HighlightHeld();
-        if (_hud is not null && host.Input.SharedPointerDown(mapped, at, _shiftDown, ctrl, alt)) return;
-        if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, ctrl, alt)) return;
+        if (_hud is not null)
+        {
+            var seen = host.Input.PressedButton(mapped, at);
+            if (host.Input.SharedPointerDown(mapped, seen, at, _shiftDown, ctrl, alt)) return;
+            if (_hud.MouseDown(seen, at, _shiftDown, ctrl, alt)) return;
+        }
         host.Session.Input.SetMouseButton(mapped, true);
     }
 
@@ -2559,11 +2563,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Session.Input.SetMouseButton(mapped, false);
             return;
         }
-        bool selectUp = host.Input.PlayerButton(mapped) == EngineButton.Left;
+        bool selectUp = host.Input.InterfaceButton(mapped) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
         bool suppressPlayerUp = menuClick || pickerRelease;
         if (!host.Input.SharedPointerUp(mapped, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
-            _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
+            _hud?.MouseUp(host.Input.ReleasedButton(mapped), at, _shiftDown);
         host.Session.Input.SetMouseButton(mapped, false);
     }
 

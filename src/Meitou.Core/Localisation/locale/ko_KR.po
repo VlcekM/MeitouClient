@@ -3084,8 +3084,8 @@ msgstr "릴리스를 선택하면 노트를 볼 수 있습니다."
 msgid "Select all"
 msgstr "모두 선택"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "캐릭터를 선택하고 인터페이스를 누릅니다(게임의 왼쪽 버튼). 다른 곳에 지정하면 다른 버튼도 함께 옮겨집니다."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "월드의 캐릭터를 선택합니다. 인터페이스는 항상 마우스 왼쪽 버튼으로 조작합니다."
 
 msgid "Select none"
 msgstr "선택 해제"

@@ -708,8 +708,9 @@ sealed class HeadlessGameLoop(GameHost host)
         host.Session.Input.SetPointer(button, true);
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
         bool alt = host.Input.HighlightHeld();
-        if (host.Input.SharedPointerDown(button, at, false, false, alt)) return;
-        if (host.Player.MouseDown(host.Input.PlayerButton(button), at, false, false, alt)) return;
+        var seen = host.Input.PressedButton(button, at);
+        if (host.Input.SharedPointerDown(button, seen, at, false, false, alt)) return;
+        if (host.Player.MouseDown(seen, at, false, false, alt)) return;
 
         host.Session.Input.SetMouseButton(button, true);
     }
@@ -720,7 +721,7 @@ sealed class HeadlessGameLoop(GameHost host)
     void PointerUp(MouseButton button, Vector2 at)
     {
         host.Session.Input.SetPointer(button, false);
-        if (!host.Input.SharedPointerUp(button)) host.Player.MouseUp(host.Input.PlayerButton(button), at, false);
+        if (!host.Input.SharedPointerUp(button)) host.Player.MouseUp(host.Input.ReleasedButton(button), at, false);
         host.Session.Input.SetMouseButton(button, false);
     }
 

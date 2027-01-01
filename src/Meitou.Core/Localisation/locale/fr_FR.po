@@ -3084,8 +3084,8 @@ msgstr "Sélectionnez une version pour lire ses notes."
 msgid "Select all"
 msgstr "Tout sélectionner"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Sélectionner des personnages et actionner l'interface (le bouton gauche du jeu). L'assigner ailleurs décale les autres boutons."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Sélectionner des personnages dans le monde. L'interface garde toujours le bouton gauche de la souris."
 
 msgid "Select none"
 msgstr "Ne rien sélectionner"
