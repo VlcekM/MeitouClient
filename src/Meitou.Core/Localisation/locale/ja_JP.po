@@ -11732,12 +11732,6 @@ msgstr "手合わせを申し込む"
 msgid "Spar request pending"
 msgstr "模擬戦の返答待ち"
 
-msgid "To the death?"
-msgstr "命を懸ける？"
-
-msgid "Spar to the death"
-msgstr "命懸けの決闘"
-
 msgid "Spar until knockout"
 msgstr "気絶するまで手合わせ"
 

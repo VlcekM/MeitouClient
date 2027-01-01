@@ -12542,12 +12542,6 @@ msgstr "邀请切磋"
 msgid "Spar request pending"
 msgstr "等待切磋回应"
 
-msgid "To the death?"
-msgstr "生死相搏？"
-
-msgid "Spar to the death"
-msgstr "生死决斗"
-
 msgid "Spar until knockout"
 msgstr "切磋至一方昏迷"
 

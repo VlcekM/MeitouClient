@@ -11736,12 +11736,6 @@ msgstr "Proposer un duel amical"
 msgid "Spar request pending"
 msgstr "Défi en attente"
 
-msgid "To the death?"
-msgstr "À mort ?"
-
-msgid "Spar to the death"
-msgstr "Duel à mort"
-
 msgid "Spar until knockout"
 msgstr "Duel amical jusqu’au K.-O."
 

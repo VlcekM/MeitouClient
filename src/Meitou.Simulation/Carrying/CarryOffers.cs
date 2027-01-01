@@ -32,11 +32,6 @@ public readonly record struct CarryOffer(
     public bool Sparring { get; init; }
 
     /// <summary>
-    /// Whether both fighters may deal lethal blows if the challenge is accepted.
-    /// </summary>
-    public bool ToTheDeath { get; init; }
-
-    /// <summary>
     /// The two fighters' combat levels at challenge time, including a fighter outside the viewer's detailed stream.
     /// </summary>
     public Combat.SparComparison? Comparison { get; init; }

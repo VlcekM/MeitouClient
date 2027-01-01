@@ -12152,12 +12152,6 @@ msgstr "Propor duelo de treino"
 msgid "Spar request pending"
 msgstr "Desafio pendente"
 
-msgid "To the death?"
-msgstr "Até a morte?"
-
-msgid "Spar to the death"
-msgstr "Duelo até a morte"
-
 msgid "Spar until knockout"
 msgstr "Treino até o nocaute"
 

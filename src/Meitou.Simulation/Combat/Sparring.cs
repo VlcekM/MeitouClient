@@ -12,11 +12,6 @@ namespace Meitou.Simulation.Combat;
 public sealed record SparCommand(CharacterId From, CharacterId Target, bool? Accept = null, long Expires = 0) : SimCommand
 {
     /// <summary>
-    /// The requested rule, echoed by the accepting client so it cannot accept different terms.
-    /// </summary>
-    public bool ToTheDeath { get; init; }
-
-    /// <summary>
     /// The challenger may withdraw. Only the recipient may accept.
     /// </summary>
     internal bool MaySend(bool challenger, bool recipient) => Accept switch
@@ -86,23 +81,12 @@ internal sealed class Sparring
     /// <summary>
     /// The only fighter this participant can engage.
     /// </summary>
-    internal int? Opponent(int slot) => Match(slot)?.Opponent;
-
-    /// <summary>
-    /// Only the two participants in an accepted non-lethal match pull their blows against each other.
-    /// </summary>
-    internal bool PullBlow(int attacker, int target) =>
-        Match(attacker) is { ToTheDeath: false } match && match.Opponent == target;
-
-    /// <summary>
-    /// The active opponent and agreed damage rule for a fighter.
-    /// </summary>
-    (int Opponent, bool ToTheDeath)? Match(int slot)
+    internal int? Opponent(int slot)
     {
         foreach (var pair in _active)
         {
-            if (pair.Carrier.Slot == slot) return (pair.Target.Slot, pair.ToTheDeath);
-            if (pair.Target.Slot == slot) return (pair.Carrier.Slot, pair.ToTheDeath);
+            if (pair.Carrier.Slot == slot) return pair.Target.Slot;
+            if (pair.Target.Slot == slot) return pair.Carrier.Slot;
         }
 
         return null;
@@ -177,8 +161,6 @@ internal sealed class Sparring
         if (_offers.Find(from, target) is not { } pair || pair.Expires != command.Expires) return;
         if (seat.Faction.Index != (sender ? pair.CarrierFaction : pair.TargetFaction)) return;
 
-        if (command.Accept.Value && command.ToTheDeath != pair.ToTheDeath) return;
-
         _offers.Remove(from, target);
         if (!command.Accept.Value || !Valid(world, pair) || !Free(pair)) return;
 
@@ -186,7 +168,7 @@ internal sealed class Sparring
     }
 
     /// <summary>
-    /// Keep a snapshot of the two fighters' levels with the proposed rules until the match ends.
+    /// Keep a snapshot of the two fighters' levels until the match ends.
     /// </summary>
     void Challenge(World world, SparCommand command, int faction, CharacterCold left, CharacterCold right)
     {
@@ -196,7 +178,6 @@ internal sealed class Sparring
         var offer = new CarryOffer(command.From, command.Target, left.Faction, right.Faction, left.Name, right.Name, expires)
         {
             Sparring = true,
-            ToTheDeath = command.ToTheDeath,
         };
         if (!Valid(world, offer) || !Free(offer)) return;
 

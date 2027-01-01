@@ -11732,12 +11732,6 @@ msgstr "대련 신청"
 msgid "Spar request pending"
 msgstr "대련 신청 중"
 
-msgid "To the death?"
-msgstr "죽을 때까지?"
-
-msgid "Spar to the death"
-msgstr "목숨을 건 결투"
-
 msgid "Spar until knockout"
 msgstr "기절할 때까지 대련"
 

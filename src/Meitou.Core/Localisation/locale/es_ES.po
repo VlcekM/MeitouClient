@@ -11736,12 +11736,6 @@ msgstr "Proponer entrenamiento"
 msgid "Spar request pending"
 msgstr "Duelo pendiente"
 
-msgid "To the death?"
-msgstr "¿A muerte?"
-
-msgid "Spar to the death"
-msgstr "Duelo a muerte"
-
 msgid "Spar until knockout"
 msgstr "Entrenamiento hasta el KO"
 

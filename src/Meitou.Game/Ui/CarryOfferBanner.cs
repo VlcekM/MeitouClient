@@ -71,11 +71,6 @@ sealed class CarryOfferBanner(PlayerInterface player)
     #region Sparring
 
     /// <summary>
-    /// An unsent proposal has a negative expiry. Only the server creates pending (positive) and active (zero) banners.
-    /// </summary>
-    CarryOffer? _draft;
-
-    /// <summary>
     /// The pair under the pointer during the latest banner pass.
     /// </summary>
     CarryOffer? _hoveredSpar;
@@ -90,7 +85,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
     /// </summary>
     internal CarryOffer? HoveredSpar =>
         _hoveredSpar is { } pair && _hoverBounds.Contains(player.Mouse.X, player.Mouse.Y)
-        && (pair == _draft || player.Session.CurrentSnapshot.Viewer.CarryOffers.Contains(pair)) ? pair : null;
+        && player.Session.CurrentSnapshot.Viewer.CarryOffers.Contains(pair) ? pair : null;
 
     /// <summary>
     /// Track the whole card including all child controls.
@@ -100,34 +95,6 @@ sealed class CarryOfferBanner(PlayerInterface player)
         _hoveredSpar = offer;
         _hoverBounds = bounds;
     }
-
-    /// <summary>
-    /// Start a fresh unchecked proposal for the exact fighters chosen in the context menu.
-    /// </summary>
-    internal void PrepareSpar(CharacterSnapshot fighter, CharacterSnapshot target) =>
-        _draft = new CarryOffer(fighter.Id, target.Id, fighter.Faction, target.Faction, fighter.Name, target.Name, -1) { Sparring = true };
-
-    /// <summary>
-    /// Toggle only an unsent proposal. Once sent, the terms are fixed for both sides.
-    /// </summary>
-    internal void ToggleDeath(CarryOffer offer)
-    {
-        if (_draft == offer) _draft = offer with { ToTheDeath = !offer.ToTheDeath };
-    }
-
-    /// <summary>
-    /// Dismiss a proposal if either fighter has left or can no longer take part.
-    /// </summary>
-    bool CanPropose(WorldSnapshot snapshot, CarryOffer draft) =>
-        snapshot.Viewer.SparringEnabled && snapshot.Viewer.Faction == draft.CarrierFaction
-        && Available(snapshot, draft.Carrier, draft.CarrierFaction) && Available(snapshot, draft.Target, draft.TargetFaction);
-
-    /// <summary>
-    /// A standing fighter in the original faction with no active opponent.
-    /// </summary>
-    bool Available(WorldSnapshot snapshot, CharacterId id, int faction) =>
-        player.Session.CharacterOf(id) is { Down: false, Prison: null, CarriedBy.IsNone: true } c
-        && c.Faction == faction && !IsSparring(snapshot, id);
 
     /// <summary>
     /// Each row compares the challenger and recipient in the order shown above it.
@@ -157,16 +124,11 @@ sealed class CarryOfferBanner(PlayerInterface player)
     #region Queries & commands
 
     /// <summary>
-    /// Draft, active matches, incoming invitations, then outgoing challenges in the limited banner space.
+    /// Active matches, incoming invitations, then outgoing challenges in the limited banner space.
     /// </summary>
     internal IEnumerable<CarryOffer> Visible(WorldSnapshot snapshot)
     {
         _hoveredSpar = null;
-        if (_draft is { } draft)
-        {
-            if (CanPropose(snapshot, draft)) yield return draft;
-            else _draft = null;
-        }
 
         int own = snapshot.Viewer.Faction;
         foreach (var offer in snapshot.Viewer.CarryOffers)
@@ -202,7 +164,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
     /// </summary>
     internal float Remaining(WorldSnapshot snapshot, CarryOffer offer)
     {
-        if (offer.Expires <= 0) return 0;
+        if (offer.IsActiveSpar()) return 0;
 
         long ticks = CarryOffers.LifeTicks(player.Session.Simulation.TickSeconds);
 
@@ -279,8 +241,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
     /// Active spars show Cancel; the requester can only withdraw; the recipient can accept or decline.
     /// </summary>
     internal static (string Action, bool CanDecline) Actions(WorldSnapshot snapshot, CarryOffer offer) =>
-        offer.Expires < 0 ? (Loc.Tr("Send"), true)
-        : offer.IsActiveSpar() ? (Loc.Tr("Cancel"), false)
+        offer.IsActiveSpar() ? (Loc.Tr("Cancel"), false)
         : offer.CarrierFaction == snapshot.Viewer.Faction ? (Loc.Tr("Withdraw offer"), false)
         : (Loc.Tr("Accept"), true);
 
@@ -293,9 +254,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
         string target = CharacterName(snapshot, offer.Target, offer.TargetName);
         if (offer.Sparring)
         {
-            string title = offer.Expires < 0 ? Loc.Tr("Offer to spar")
-                : offer.ToTheDeath ? Loc.Tr("Spar to the death")
-                : offer.IsActiveSpar() ? Loc.Tr("Sparring")
+            string title = offer.IsActiveSpar() ? Loc.Tr("Sparring")
                 : offer.CarrierFaction == snapshot.Viewer.Faction ? Loc.Tr("Spar request pending")
                 : Loc.Tr("Spar until knockout");
 
@@ -336,48 +295,29 @@ sealed class CarryOfferBanner(PlayerInterface player)
         player.Say(new ReleaseCarriedCommand(carried) { Tick = player.Session.CommandTick });
 
     /// <summary>
-    /// Sends a proposal, cancels an active spar, withdraws a sent challenge, or accepts an incoming offer.
+    /// Cancels an active spar, withdraws a sent challenge, or accepts an incoming offer.
     /// </summary>
     internal void Primary(CarryOffer offer)
     {
-        if (offer.Expires < 0)
-        {
-            if (_draft != offer) return;
-
-            _draft = null;
-            SendSpar(offer, null);
-            return;
-        }
-
         if (offer.IsActiveSpar() || offer.CarrierFaction == player.Session.CurrentSnapshot.Viewer.Faction) Decline(offer);
         else if (offer.Sparring) SendSpar(offer, true);
         else player.Say(new AcceptPickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
-    /// Discards an unsent proposal, declines or withdraws an invitation, or stops a match.
+    /// Declines or withdraws an invitation, or stops a match.
     /// </summary>
     internal void Decline(CarryOffer offer)
     {
-        if (offer.Expires < 0)
-        {
-            if (offer == _draft) _draft = null;
-            return;
-        }
-
         if (offer.Sparring) SendSpar(offer, false);
         else player.Say(new DeclinePickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
-    /// Send only the proposed or displayed rules. The server supplies the expiry and character levels.
+    /// Reply to this invitation or cancel this active match.
     /// </summary>
-    void SendSpar(CarryOffer offer, bool? accept) =>
-        player.Say(new SparCommand(offer.Carrier, offer.Target, accept, Math.Max(0, offer.Expires))
-        {
-            Tick = player.Session.CommandTick,
-            ToTheDeath = offer.ToTheDeath,
-        });
+    void SendSpar(CarryOffer offer, bool accept) =>
+        player.Say(new SparCommand(offer.Carrier, offer.Target, accept, offer.Expires) { Tick = player.Session.CommandTick });
 
     /// <summary>
     /// The live name of <paramref name="id"/> in <paramref name="snapshot"/>, falling back to <paramref name="fallback"/> when outside the stream.
@@ -413,17 +353,16 @@ sealed class CarryOfferBanner(PlayerInterface player)
         {
             if (index >= MaxShown) break;
 
-            if (offer.Expires >= 0 && _announced.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring)))
-                player.InterfaceSounds.Chime();
+            if (_announced.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring))) player.InterfaceSounds.Chime();
 
             var (title, detail) = Describe(snapshot, offer);
             var (action, canDecline) = Actions(snapshot, offer);
             float remaining = Remaining(snapshot, offer);
             var captured = offer;
 
-            // A new challenge must never inherit a press on a different pair or different terms in the same slot.
+            // A new challenge must never inherit a press on an earlier challenge in the same slot.
             string tag = offer.Sparring
-                ? string.Create(CultureInfo.InvariantCulture, $"spar{offer.Carrier}/{offer.Target}/{offer.Expires}/{offer.ToTheDeath}")
+                ? string.Create(CultureInfo.InvariantCulture, $"spar{offer.Carrier}/{offer.Target}/{offer.Expires}")
                 : "offer" + index.ToString(CultureInfo.InvariantCulture);
 
             EmitBannerCard(controls, ref nextY, tag, title, detail, action, canDecline, remaining,
@@ -472,7 +411,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
     {
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.CarryOfferBanner(), player.UiResources);
         var b = Bindings(title, detail, action, canDecline, nextY);
-        if (offer.Sparring) ArrangeSpar(b, offer, canDecline);
+        if (offer.Sparring) ArrangeSpar(b, canDecline);
 
         var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
         string acceptName = BannerAcceptButton + "#" + tag;
@@ -491,15 +430,14 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// Give the fighters' names the full width and align the action buttons with the checkbox or stats control below.
+    /// Give the fighters' names the full width and align the action buttons with the stats control below.
     /// </summary>
-    void ArrangeSpar(UiBindings b, CarryOffer offer, bool canDecline)
+    void ArrangeSpar(UiBindings b, bool canDecline)
     {
         if (_bannerLayout!.Find(BannerRoot) is not { } root) return;
 
         var card = b.RelativePositions[root];
         b.RelativePositions[root] = card with { Height = card.Height + SparFooter };
-        if (offer.Expires < 0) b.Text[BannerDeclineButton] = Loc.Tr("Cancel");
 
         if (_bannerLayout.Find(BannerTitle) is { } title) b.RelativePositions[title] = new(0.03f, 0.04f, 0.94f, 0.26f);
         if (_bannerLayout.Find(BannerDetail) is { } detail) b.RelativePositions[detail] = new(0.03f, 0.30f, 0.94f, 0.26f);
@@ -510,7 +448,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// The countdown sits at the bottom of the expanded card. Sparring adds a rule selector or a comparison tooltip.
+    /// The countdown sits at the bottom of the expanded card. Sparring adds a comparison tooltip.
     /// </summary>
     void AddCardFooter(List<UiControl> controls, string tag, CarryOffer offer, UiControl root, string detail, float remaining)
     {
@@ -524,33 +462,11 @@ sealed class CarryOfferBanner(PlayerInterface player)
         if (!offer.Sparring) return;
         if (MyGuiPresentation.Under(root, player.Mouse.X, player.Mouse.Y)) Hover(offer, r);
 
-        var row = new UiRect(0.03f, 0.60f, 0.54f, 0.33f).RelativeTo(r, true);
-        if (offer.Comparison is { } stats)
-        {
-            var tip = UiTooltips.TextProperties(Comparison(detail, stats));
-            controls.Add(new("SparStats#" + tag, "Button", row with { Width = row.Width * 0.55f }, Loc.Tr("Stats"), "",
-                "Kenshi_Button1", true, tip, Vector4.Zero));
-        }
-        else if (offer.Expires < 0) AddDeathToggle(controls, offer, row, tag);
-    }
+        if (offer.Comparison is not { } stats) return;
 
-    /// <summary>
-    /// Both the tick and the label toggle the rule before the challenge is sent.
-    /// </summary>
-    void AddDeathToggle(List<UiControl> controls, CarryOffer offer, UiRect row, string tag)
-    {
-        string ticked = offer.ToTheDeath ? "true" : "false";
-        string box = "SparDeath#" + tag;
-        string label = "SparDeathLabel#" + tag;
-        _bannerActions[box] = () => ToggleDeath(offer);
-        _bannerActions[label] = _bannerActions[box];
-
-        var state = new Dictionary<string, string> { ["Checked"] = ticked, ["StateSelected"] = ticked };
-        controls.Add(new(box, "Button", row with { Width = row.Height }, "", "", "Kenshi_TickBoxSkin", true, state, Vector4.Zero));
-
-        var ink = new Dictionary<string, string> { ["TextAlign"] = "Left VCenter", ["TextColour"] = MyGuiColours.PanelInk };
-        var caption = row with { X = row.X + row.Height * 1.2f, Width = row.Width - row.Height * 1.2f };
-        controls.Add(new(label, "TextBox", caption, Loc.Tr("To the death?"), "", "Kenshi_TextboxStandardText", true, ink, Vector4.Zero));
+        var button = new UiRect(0.03f, 0.60f, 0.30f, 0.33f).RelativeTo(r, true);
+        var tip = UiTooltips.TextProperties(Comparison(detail, stats));
+        controls.Add(new("SparStats#" + tag, "Button", button, Loc.Tr("Stats"), "", "Kenshi_Button1", true, tip, Vector4.Zero));
     }
 
     /// <summary>

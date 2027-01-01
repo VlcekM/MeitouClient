@@ -11740,12 +11740,6 @@ msgstr "Предложить спарринг"
 msgid "Spar request pending"
 msgstr "Ожидание ответа на вызов"
 
-msgid "To the death?"
-msgstr "До смерти?"
-
-msgid "Spar to the death"
-msgstr "Поединок насмерть"
-
 msgid "Spar until knockout"
 msgstr "Спарринг до нокаута"
 

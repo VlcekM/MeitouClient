@@ -1001,7 +1001,7 @@ internal sealed class HudBanners
             if (_dismissedCarryOffers.Contains(key)) continue;
             if (shown == 3) break;
 
-            if (offer.Expires >= 0 && _announcedCarryOffers.Add(key)) player.InterfaceSounds.Chime();
+            if (_announcedCarryOffers.Add(key)) player.InterfaceSounds.Chime();
             cursorY = DrawCarryOffer(canvas, player, snap, offer, shown, centerX, cursorY, viewportW, s, avoid);
             shown++;
         }
@@ -1017,10 +1017,10 @@ internal sealed class HudBanners
     {
         var (title, detail) = player.CarryOffers.Describe(snap, offer);
         var (action, canDecline) = CarryOfferBanner.Actions(snap, offer);
-        var banner = new OfferBanner(title, detail, action, canDecline, player.CarryOffers.Remaining(snap, offer), Closeable: offer.Expires > 0);
+        var banner = new OfferBanner(title, detail, action, canDecline, player.CarryOffers.Remaining(snap, offer), Closeable: !offer.IsActiveSpar());
 
-        // Bind a press to the displayed terms, even when a different challenge takes the same slot before release.
-        int key = offer.Sparring ? HashCode.Combine(offer.Carrier, offer.Target, offer.Expires, offer.ToTheDeath) : index;
+        // Bind a press to the displayed challenge, even when a different challenge takes the same slot before release.
+        int key = offer.Sparring ? HashCode.Combine(offer.Carrier, offer.Target, offer.Expires) : index;
         var (press, nextY) = DrawOfferBanner(canvas, banner, CarryOfferScope, key, centerX, cursorY, viewportW, s, avoid,
             offer.Sparring ? player.CarryOffers : null, offer);
 
@@ -1098,30 +1098,13 @@ internal sealed class HudBanners
     {
         if (canvas.Input.Hovers(r)) banners.Hover(offer, r);
 
-        float x = r.X + 12f * s;
-        float y = r.Y + OfferBannerHeight * s;
-        ulong id = KitMotion.Id(CarryOfferScope, index, 3);
-        if (offer.Comparison is { } stats)
-        {
-            string label = Loc.Tr("Stats");
-            float width = MathF.Max(76f * s, canvas.Renderer.MeasureText(label, 11f * s) + 22f * s);
-            var button = new UiRect(x, y, width, 25f * s);
-            string? tip = canvas.Input.Hovers(button) ? CarryOfferBanner.Comparison(names, stats) : null;
-            canvas.ForgedButton(id, button, label, fontSize: 11f, uppercase: false, tooltip: tip, silent: true);
-            return;
-        }
+        if (offer.Comparison is not { } stats) return;
 
-        if (offer.Expires >= 0) return;
-
-        string text = Loc.Tr("To the death?");
-        float size = 21f * s;
-        var box = new UiRect(x, y + 1f * s, size, size);
-        bool tick = canvas.TickBox(id, box, offer.ToTheDeath);
-        float px = 12f * s;
-        var caption = new UiRect(x + size, y, canvas.Renderer.MeasureText(text, px) + 12f * s, 24f * s);
-        var (_, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(CarryOfferScope, index, 4), caption);
-        canvas.DrawCenteredText(text, caption, px, canvas.Tokens.PaperLight, 0, uppercase: false);
-        if (tick || click) banners.ToggleDeath(offer);
+        string label = Loc.Tr("Stats");
+        float width = MathF.Max(76f * s, canvas.Renderer.MeasureText(label, 11f * s) + 22f * s);
+        var button = new UiRect(r.X + 12f * s, r.Y + OfferBannerHeight * s, width, 25f * s);
+        string? tip = canvas.Input.Hovers(button) ? CarryOfferBanner.Comparison(names, stats) : null;
+        canvas.ForgedButton(KitMotion.Id(CarryOfferScope, index, 3), button, label, fontSize: 11f, uppercase: false, tooltip: tip, silent: true);
     }
 
     /// <summary>
@@ -1157,8 +1140,7 @@ internal sealed class HudBanners
         if (banner.Decline)
         {
             var declineR = new UiRect(rightEdge - btnW, actionY, btnW, btnH);
-            string decline = offer.Expires < 0 ? Loc.Tr("Cancel") : Loc.Tr("Decline");
-            if (canvas.ForgedButton(KitMotion.Id(scope, index, 1), declineR, decline, danger: true, fontSize: 11f, uppercase: false))
+            if (canvas.ForgedButton(KitMotion.Id(scope, index, 1), declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
                 press = OfferPress.Decline;
             rightEdge = declineR.X - gap;
         }

@@ -254,7 +254,7 @@ public sealed partial class CombatSystem
         var fighter = ac.Fighter!;
         var target = dc.Fighter!;
         float toughness = dc.Stats!.ScaledToughness;
-        var ctx = MakeContext(world, d, dc) with { PullBlow = world.Players.Sparring.PullBlow(a, d) };
+        var ctx = MakeContext(world, d, dc) with { PullBlow = world.Players.Sparring.Opponent(a) == d };
         var events = _hitEvents;   // Apply is serial, so one list serves every hit
         events.Clear();
         var cover = new CoverRoll(world.Seed, Rng.Key(table.IdOf(d)), a, seq, blow);
