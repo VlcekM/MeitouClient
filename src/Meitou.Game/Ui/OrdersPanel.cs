@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Simulation;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Game.Ui;
@@ -86,6 +88,21 @@ sealed class OrdersPanel(PlayerInterface player)
     /// The dragged row and its parts as last found in the list, kept while the list scrolls it out of view.
     /// </summary>
     readonly List<UiControl> _jobDragParts = [];
+
+    /// <summary>
+    /// The character whose jobs list took the last job-row click (for double-click workplace focus).
+    /// </summary>
+    CharacterId _lastJobClickOwner = CharacterId.None;
+
+    /// <summary>
+    /// The job-list index of the last job-row click (-1: none).
+    /// </summary>
+    int _lastJobClick = -1;
+
+    /// <summary>
+    /// <see cref="Stopwatch.GetTimestamp"/> of the last job-row click.
+    /// </summary>
+    long _lastJobClickAt;
 
     /// <summary>
     /// The translations of each custom job type's owning mod (set by <see cref="Modding.GameMods.ConnectModUi"/>; null without mod jobs).
@@ -526,17 +543,86 @@ sealed class OrdersPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The button let go: a dragged job dropped on another row of the list moves there.
+    /// The world position of the static workplace a job targets (player building, natural resource node, town machine, training dummy or seat);
+    /// null for untargeted jobs, character jobs and Engineer (which works every site).
+    /// </summary>
+    internal Vector3? JobWorkplacePosition(Simulation.Production.PermaJob job)
+    {
+        if (job.Type == Data.Gameplay.Ai.TaskType.JobBuilder || job.Site is not { Length: > 0 } siteId) return null;
+
+        var snapshot = player.Session.CurrentSnapshot;
+        if (snapshot.WorkSites.FirstOrDefault(s => s.Id == siteId) is { } workSite) return workSite.Position;
+        if (snapshot.Buildings.FirstOrDefault(b => b.Id == siteId) is { } building) return building.Position;
+        if (snapshot.Dummies.FirstOrDefault(d => d.Id == siteId) is { } dummy) return dummy.Position;
+        if (snapshot.Seats.FirstOrDefault(s => s.Id == siteId) is { } seat) return seat.Position;
+        if (Simulation.Production.ProductionSystem.TryParseNaturalPosition(siteId, out var rockPosition)) return rockPosition;
+
+        if (!Simulation.Production.ProductionSystem.IsTownWork(siteId)) return null;
+
+        string key = siteId[Simulation.Production.ProductionSystem.TownWorkPrefix.Length..];
+        if (snapshot.NestBuildings.FirstOrDefault(b => b.Id == key) is { } camp) return camp.Position;
+        if (snapshot.Containers.FirstOrDefault(c => c.Id == key) is { } container) return container.Position;
+
+        return null;
+    }
+
+    /// <summary>
+    /// Flies the camera to the static workplace targeted by <paramref name="job"/> when it resolves and lies within camera range.
+    /// </summary>
+    internal bool FocusJobWorkplace(Simulation.Production.PermaJob job)
+    {
+        if (JobWorkplacePosition(job) is not { } position || !player.Session.Camera.InRange(position)) return false;
+
+        player.FocusPosition(position);
+        return true;
+    }
+
+    /// <summary>
+    /// The button let go: a dragged job dropped on another row of the list moves there; a double click on the same row focuses its static workplace.
     /// </summary>
     internal void JobDragEnd(Vector2 p)
     {
         if (JobDrag is not { } from) return;
 
         JobDrag = null;
-        if (JobRowAt(player.ArrangeUi(), p) is not { } to || to == from) return;
         if ((player.Selected().FirstOrDefault() ?? player.Lead()) is not { IsPlayer: true } lead) return;
+        if (JobRowAt(player.ArrangeUi(), p) is not { } to)
+        {
+            _lastJobClick = -1;
+            return;
+        }
 
+        if (to == from)
+        {
+            TryDoubleClickJob(lead, from, p);
+            return;
+        }
+
+        _lastJobClick = -1;
         player.Say(new Simulation.Production.MoveJob(lead.Id, from, to) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Tracks a non-drag click on job row <paramref name="index"/> of <paramref name="lead"/> and focuses its static workplace on a double click.
+    /// </summary>
+    void TryDoubleClickJob(CharacterSnapshot lead, int index, Vector2 p)
+    {
+        if ((uint)index >= (uint)lead.Jobs.Count || Vector2.DistanceSquared(p, _jobDragPress) > 16f)
+        {
+            _lastJobClick = -1;
+            return;
+        }
+
+        long now = Stopwatch.GetTimestamp();
+        bool doubleClick = lead.Id == _lastJobClickOwner
+            && index == _lastJobClick
+            && Stopwatch.GetElapsedTime(_lastJobClickAt, now).TotalSeconds <= PlayerInterface.DoubleTapSeconds;
+        (_lastJobClickOwner, _lastJobClick, _lastJobClickAt) = doubleClick
+            ? (CharacterId.None, -1, 0)
+            : (lead.Id, index, now);
+
+        if (doubleClick && FocusJobWorkplace(lead.Jobs[index]))
+            player.InterfaceSounds.Sound("General_Click");
     }
 
     /// <summary>

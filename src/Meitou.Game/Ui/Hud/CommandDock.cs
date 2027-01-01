@@ -848,10 +848,12 @@ internal sealed class CommandDock
         float reachReserve = showReach ? 52f * s : 0f;
         DrawJobRowFill(canvas, rowR, s, muted, stuck.Shown, lifted);
 
-        // Drag-to-reorder; hovering a stuck job shows its cause.
+        // Drag-to-reorder and double-click to focus a static workplace; hovering a stuck job shows its cause.
         var handleR = new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s - reachReserve, rowR.Height);
-        var (hovered, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i), handleR, silent: true);
+        var (hovered, pressed, _, doubleClicked, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i), handleR, silent: true);
         _jobDrag.Hold(i, pressed, canvas.Input.Pointer.Y, rowR.Y);
+        if (doubleClicked && !lifted && player.OrdersPanel.FocusJobWorkplace(job))
+            player.InterfaceSounds.Sound("General_Click");
         if (hovered && stuck.Shown && _jobDrag.Lifted < 0)
             canvas.Input.SetTooltip(handleR, Loc.Tr("Unable to complete action: {1}", stuck.Text));
 
