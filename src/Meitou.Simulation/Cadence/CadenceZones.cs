@@ -237,7 +237,7 @@ sealed class CadenceZones
 
         if (world.SystemOf<PopulationSystem>() is { } population)
             foreach (var site in population.Data.Sites)
-                if (population.StatusOf(site.Index) == SiteStatus.Loaded) _towns.Add(site.Position, site.Town.Radius);
+                if (population.StatusOf(site.Index) == SiteStatus.Loaded) _towns.Add(site.Position, site.Radius);
 
         _towns.Build();
     }

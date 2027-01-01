@@ -553,17 +553,16 @@ public sealed class PlayerTown
     /// </summary>
     internal TownSnapMemo LastSnap { get; } = new();
     /// <summary>
-    /// Its radius (<c>Town::getRadius</c> of a player town, <b>Verified</b>, <c>FUN_140926eb0</c>): a twin's is its placed town's
-    /// (<see cref="PlacedRadius"/>, whatever an older save's refit left in <see cref="Override"/>); else <see cref="Override"/>, or 2500 while that
-    /// is at most 1.
+    /// Its radius (<c>Town::getRadius</c> of a player town, <b>Verified</b>, <c>FUN_140926eb0</c>): <see cref="Override"/>, or 2500 while that is at
+    /// most 1. Engine choice: a twin not refitted yet keeps its placed town's (<see cref="PlacedRadius"/>) instead of the 2500.
     /// </summary>
     public float Radius =>
-        PlacedRadius > 0 ? PlacedRadius
-        : Override > 1 ? Override
+        Override > 1 ? Override
+        : PlacedRadius > 0 ? PlacedRadius
         : 2500;
     /// <summary>
-    /// The radius of the placed town it stands for (<c>Population.TownTwins</c>: one town, whose radius is the placed one's); 0 for an outpost the
-    /// player built. Fitted again after each load, not saved.
+    /// The radius the placed town it stands for has by its TOWN record (<c>Population.TownTwins</c>), its own until the first refit; 0 for an
+    /// outpost the player built. Fitted again after each load, not saved.
     /// </summary>
     public float PlacedRadius { get; set => SetField(ref field, value); }
     /// <summary>

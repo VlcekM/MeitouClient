@@ -47,7 +47,7 @@ public static class TownLookup
             if (town.Town.Type is TownType.Nest or TownType.NestMarker) continue;
 
             float distance = Vector2.Distance(new Vector2(town.Position.X, town.Position.Z), new Vector2(at.X, at.Z));
-            if (distance > town.Town.Radius || distance >= bestDistance) continue;
+            if (distance > town.Radius || distance >= bestDistance) continue;
 
             (closest, bestDistance) = (town.Index, distance);
         }

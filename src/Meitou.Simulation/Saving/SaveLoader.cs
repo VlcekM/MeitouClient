@@ -146,7 +146,8 @@ public static class SaveLoader
         LoadTowns(world, save, data, context);
         world.Projects.ClansRestored(world, data);
         world.Projects.RestoreDistrict(world, data);
-        TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
+        TownTwins.Make(world, data);   // the twins the save does not hold, and the place of those it does
+        Construction.TownRefit.SizeTwins(world, data);
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
         ChristmasOutfitSave.Restore(world, bySource);
         LinkSlavePlatoons(world, context);

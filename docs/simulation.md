@@ -242,7 +242,7 @@ faction, anyone within `World.PlayerNearRadius` of one, anyone within `World.Nea
 fight or fought (`CharacterCold.InCombat`, or a target in the combat system's state from the last tick, so a fighter and its opponent both step at full rate; a manned turret's gunner and its target count too).
 A view is `World.ViewPosition` and each seat's `PlayerSeat.ViewPosition` (set by the network layer, any thread; an input like `ViewPosition`: not hashed, not saved;
 read once a tick into `SeatEyes`, which the in-view flag reads too: [game loop](game/game-loop.md#update-time-off-screen)).
-**Middle**, once in `MidTicks` ticks (default 3, 10 Hz at the 30 Hz tick): within `MidRadius` (4000) of a led character, or inside the radius (`TownData.Radius`) of
+**Middle**, once in `MidTicks` ticks (default 3, 10 Hz at the 30 Hz tick): within `MidRadius` (4000) of a led character, or inside the radius (`TownSite.Radius`) of
 a loaded town (`SiteStatus.Loaded`). **Far**, once in `FarTicks` ticks (default 8, 3.75 Hz): everyone else. Tiers use the same machinery as the single player's
 cadence (`World.StepTicks`, `World.Turn`, the slot's turn `(Tick + slot) % period`), so every system that honours the far cadence honours the tiers; a step
 covers the ticks since the last, normally at most the far period plus the middle one less a tick (a far character promoted to middle just before its far turn waits for its next middle turn), so a character promoted from far to middle or near loses no time. A sleeping squad's member gets no turn as before.
@@ -4509,7 +4509,7 @@ classes finish once their platoon is out of its campaign, and the war assault (2
 (`AiSystem.StepWar`, so a blow at one books no Assault, [economy](game/economy.md)); the defence's start sets its mission and target town (the player town nearest
 the leader), and the war classes' start (`AiSystem.WarStart`) the campaign's target as mission town, the lead platoon as a follower's mission target
 (`Blackboard.WarLead`) and the off-screen jobs 5 / 6 (`PlatoonJobs.WarJob`); a war assault's squad roams its target town (engine choice).
-- **Current town** (`Blackboard.InTown`, on the package cadence before the choice): nearest town by X/Z, placed towns by `TownData.Radius`, player towns by their
+- **Current town** (`Blackboard.InTown`, on the package cadence before the choice): nearest town by X/Z, placed towns by `TownSite.Radius`, player towns by their
   own (`PlayerTown.Radius`); entering one fires the leader's ENTER_TOWN; the town a squad starts in counts as entered (engine choice: no line for every squad a town makes).
 - **Trader**: as the original (stay, chooser, states, leave rule); the leader's WANDERING_TRADER goal walks to the town by its plan's 53 (`TownTravel`: the
   squad's town, `SquadTown`, at the original's speed rule, with its detour and exits, docs/game/ai-tasks.md "Town goals"), members follow. Engine choices: a town's own squad never

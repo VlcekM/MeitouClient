@@ -169,7 +169,7 @@ sealed class GroundItemUnload
         foreach (var site in data.Sites)
         {
             if (site.Town.Type is TownType.Nest or TownType.NestMarker or TownType.Null) continue;
-            if (Vector2.Distance(at, new Vector2(site.Position.X, site.Position.Z)) <= site.Town.Radius) return true;
+            if (Vector2.Distance(at, new Vector2(site.Position.X, site.Position.Z)) <= site.Radius) return true;
         }
 
         return world.Buildings.Towns.Any(t => Vector2.Distance(at, new Vector2(t.Position.X, t.Position.Z)) <= t.Radius);

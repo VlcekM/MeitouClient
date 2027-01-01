@@ -554,7 +554,7 @@ sealed class LevelEditorHost(GameHost host)
             {
                 if (site.Town.Type is Data.Gameplay.TownType.Nest or Data.Gameplay.TownType.NestMarker) continue;
                 float d = ConstructionSystem.DistanceXz(site.Position, ghost.Position);
-                if (d <= site.Town.Radius && d < bestPlayerDist) return false;
+                if (d <= site.Radius && d < bestPlayerDist) return false;
             }
         }
 

@@ -1896,10 +1896,10 @@ public sealed partial class PopulationSystem
         public Vector2 Centre => new(Position.X, Position.Z);
 
         /// <summary>
-        /// A placed town: its <c>getRadius</c> (<see cref="TownData.Radius"/>) and owner.
+        /// A placed town: its <c>getRadius</c> (<see cref="TownSite.Radius"/>) and owner.
         /// </summary>
         public static WildTown Of(PopulationData data, TownSite site) =>
-            new(site.Position, site.Town.Radius, data.FactionOfSite(site.Index), site.Zone, site, 0);
+            new(site.Position, site.Radius, data.FactionOfSite(site.Index), site.Zone, site, 0);
 
         /// <summary>
         /// A town a player built, at the zone of its position.
@@ -1992,7 +1992,7 @@ public sealed partial class PopulationSystem
             if (d < best) (nearest, best) = (s, d);
         }
 
-        float radius = nearest is null || nearest.Town.Type == TownType.Ruins ? 0 : nearest.Town.Radius;
+        float radius = nearest is null || nearest.Town.Type == TownType.Ruins ? 0 : nearest.Radius;
         foreach (var o in towns)
         {
             float d = Vector2.DistanceSquared(p, o.Centre);
@@ -2047,7 +2047,7 @@ public sealed partial class PopulationSystem
         foreach (var s in data.Sites)
         {
             if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null) continue;
-            if (data.FactionOfSite(s.Index) != faction) p = PushOut(p, new Vector2(s.Position.X, s.Position.Z), s.Town.Radius, otherShare);
+            if (data.FactionOfSite(s.Index) != faction) p = PushOut(p, new Vector2(s.Position.X, s.Position.Z), s.Radius, otherShare);
         }
 
         foreach (var o in towns)
@@ -2057,7 +2057,7 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Pushes <paramref name="p"/> out of the town at <paramref name="c"/> to its <paramref name="radius"/> times <paramref name="share"/> (a point
-    /// at the centre goes +X). The radius is the town's <c>getRadius</c> (vfunc 0x2a0, <see cref="TownData.Radius"/>, a player town's
+    /// at the centre goes +X). The radius is the town's <c>getRadius</c> (vfunc 0x2a0, <see cref="TownSite.Radius"/>, a player town's
     /// <see cref="Construction.PlayerTown.Radius"/>; <b>Verified</b>, <c>FUN_1408f50d0</c>), not its <c>size radius</c> (#1311: a United Cities
     /// town's small one let Outlaw Farmers spawn in its streets).
     /// </summary>

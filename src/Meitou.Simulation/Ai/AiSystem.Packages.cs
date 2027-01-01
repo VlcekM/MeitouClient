@@ -92,7 +92,7 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The town a point is in (the original's <c>FUN_1402688d0</c>: the nearest town of any kind but a nest marker, when the point is within its
-    /// radius, <c>FUN_140926d50</c>): placed towns by <see cref="TownData.Radius"/>, the player's by <see cref="Construction.PlayerTown.Radius"/>.
+    /// radius, <c>FUN_140926d50</c>): placed towns by <see cref="TownSite.Radius"/>, the player's by <see cref="Construction.PlayerTown.Radius"/>.
     /// </summary>
     internal CampaignTown CurrentTown(World world, Vector3 p) => TownAt(data, world, p);
 
@@ -218,7 +218,7 @@ public sealed partial class AiSystem
             if (pos < 0) return null;
 
             var site = data.Sites[pos];
-            return new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius);
+            return new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Radius);
         }
 
         // A human side's search looks only at the towns it owns (the same towns in the same order as the full scan below).
@@ -264,7 +264,7 @@ public sealed partial class AiSystem
     static void Nearer(TownSite site, Vector2 at, ref PlacedTown? best, ref float bestD)
     {
         float d = Vector2.DistanceSquared(at, Flat(site.Position));
-        if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius), d);
+        if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Radius), d);
     }
 
     /// <summary>
@@ -312,7 +312,7 @@ public sealed partial class AiSystem
             if (t.Site >= data.Sites.Count) return null;
 
             var site = data.Sites[t.Site];
-            return new PlacedTown(t, Flat(site.Position), site.Town.Radius);
+            return new PlacedTown(t, Flat(site.Position), site.Radius);
         }
 
         return world.Buildings.FindTown(t.PlayerTown) is { } built ? new PlacedTown(t, Flat(built.Position), built.Radius) : null;

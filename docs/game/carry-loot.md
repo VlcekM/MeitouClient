@@ -552,7 +552,7 @@ new id, and the slaves obeying the old one are pointed to it (`PopulationSystem.
 ### The status town
 
 The status object's current town (`+0x88`) is written by 1.0.68 `FUN_1405a51e0` just before it calls the status update above (**Verified** by decompile; the only
-writer in that code range). Distances are on the ground plane from the town's centre; a town's reach is its radius (Town vfunc `0x2a0`, Meitou `TownData.Radius`)
+writer in that code range). Distances are on the ground plane from the town's centre; a town's reach is its radius (Town vfunc `0x2a0`, Meitou `TownSite.Radius`)
 times a factor, and a nest marker never holds anyone (`FUN_140926d50`). In order, the first that holds:
 1. the nearest town of the player's faction, within 1.25 x radius (`DAT_14168ba14`);
 2. the current town when there is one, within **1.5 x** radius (`DAT_14168ad18`), else the nearest town, within 1 x (`DAT_14167c308`): entering takes the radius,
