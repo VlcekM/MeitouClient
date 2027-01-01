@@ -41,9 +41,9 @@ public sealed record HubSettings
     internal IServerStore? Store { get; init; }
 
     /// <summary>
-    /// Only the dedicated instance owns remembered F10 logins in its data directory.
+    /// Only a dedicated server reserves player names and owns remembered F10 logins in its data directory.
     /// </summary>
-    internal bool RememberAdmins { get; init; }
+    internal bool Dedicated { get; init; }
 
     /// <summary>
     /// Receives committed events for optional server notifications.

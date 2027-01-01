@@ -16215,6 +16215,12 @@ msgstr "Server-Warteschlange"
 msgid "Position {1} of {2}"
 msgstr "Position {1} von {2}"
 
+msgid "That player name is taken. Choose a different name."
+msgstr "Dieser Spielername ist vergeben. Wähle einen anderen Namen."
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "Der Server konnte deinen Spielernamen nicht reservieren. Versuche es später erneut."
+
 msgid "Server is full"
 msgstr "Der Server ist voll"
 

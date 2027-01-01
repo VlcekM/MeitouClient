@@ -1078,7 +1078,8 @@ world load); `ReplicaLink` drops frames after one it could not apply until the n
 and player-hosted servers with `MaxPlayers > 0`) is above 0. Remembered admins and the host bypass the login queue and `HubSettings.MaxPlayers`; a queued client that proves `AdminAuth` is admitted immediately on the next step without consuming the join-rate slot. Queued clients are admitted in FIFO order at the configured rate (capped at 0.5/s while `ServerWorkload` is over budget, slowshift or
 `ReduceBackgroundWork` is active) while capacity allows, receiving periodic `ServerMessage.QueueStatus` updates (holding `JoinTimeout` and the
 client's 60 s wait while keep-alives keep the link open). If `Admit` finds the server full while `MaxQueue > 0` and queue space remains, the client is returned to `ClientPhase.Queued` rather than rejected. On the client, waiting in a login queue or receiving a `"the server is full"` or `"the login queue is full"` refusal (too many players logging in at once, with or without a player limit) opens the join queue UI (`MeitouJoinQueueWindow` in Meitou UI, a live message box in Faithful UI) with position/retry countdown, elapsed time and Cancel; interactive startup `--connect` / invite joins hand off to the title screen when full, queued or refused for the server's password instead of failing with an error box. Once admitted, a proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
-is reused on reconnect, closing the old connection and taking the new name. A name another connected player already goes by (any case) is numbered,
+is reused on reconnect, closing the old connection and taking the new name. After the [dedicated name check](#identity), remaining clashes with a
+connected player (case variants, and exact matches in player-hosted games) are numbered,
 "Name (2)" and so on, for as long as the player stays connected (engine choice, `SeatJoiner.FreeName`, #4672): whispers, channel invites, ignores and the
 server's console find a player by the name shown. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
@@ -1576,11 +1577,15 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 **Engine** (not in the original). Code: `Replication/Protocol/PlayerKey.cs`, `JoinProof.cs`, `PlayerKeyAlgorithm.cs`, `BCryptP256.cs`, `Replication/Hub/HubInbound.cs`
 (`Hello`, `PasswordAuth`, `Proof`), `src/Meitou.Game/Multiplayer/PlayerKeyFile.cs`.
 
-- **Name, identity, seat, faction.** The hello's name is shown to players only: two players may share one, and a player keeps their seat and faction under another. The
+- **Name, identity, seat, faction.** A player keeps their seat and faction under another display name. The
   login governs moderation. The seat (`PlayerSeat.PlayerId`) and saved roles use the original member id. A seat's number is
   given again on a load; the identity finds its faction again. Only the host and the admins see identities ("Moderation"): the seat views every client gets leave
   them out and a clan's id is a free `clan_<n>`, never the identity (a Steam player's is their SteamID64). A clan founded on joining is named `<player>'s Faction`,
   numbered when another faction has the name.
+- **Dedicated names.** **Verified** on a local TCP server with separate client keys. Another player cannot join under the exact name
+  of a current or offline player. Case matters. The same player can reconnect or change names. The latest name in
+  [server history](dedicated-server.md#server-database) stays reserved across restarts. **Observed** in `HubModeration.CheckName` and
+  `SeatJoiner.Admit`. The hub checks before queueing and again at admission, when it records the display name. A queued client reserves nothing.
 - **Key.** Each game has an ECDSA P-256 key pair (`PlayerKey`), made on its first join and kept as PKCS#8 in `<data folder>/multiplayer/player.key` (mode 600 where there
   are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new file is a new direct login. A file that cannot be read
   gives the run a key of its own and is left as it is. Bots and tests give each link a key of its own.
@@ -1616,10 +1621,10 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   answer can be guessed against offline, so an admin password should be long. A server a player joins can pass its challenges to another server on which it then plays
   as that player while the player is connected. Steam's transport is Steam's (encrypted by Steam Datagram Relay).
 
-**Verified** by `PlayerIdentityTests` (two players of one name get two seats and neither closes the other; the first back under another name with its key gets its seat,
+**Verified** by `PlayerIdentityTests` (on a non-dedicated hub two players of one name get two seats and neither closes the other; the first back under another name with its key gets its seat,
 renamed; a signature of another connection's challenge, or by another key, is refused), `AdminLoginTests` (the keyed admin answer) and `ClanSaveExtrasTests` (a bound
 identity seats its clan after a load under its new name). **Verified** (2026-12-12, Windows, `--server --no-gpu --new-game --listen --player-mode clans` with an admin
-password, `--connect --no-gpu` clients each with its own data folder, driven through the control channels): two clients named alice got seats 1 and 2 with two identities
+password, `--connect --no-gpu` clients each with its own data folder, driven through the control channels): two clients got seats 1 and 2 with two identities
 and two clans; one, restarted as carol, took seat 1 and its clan again; its admin login refused a wrong password and took the right one (neither in the server's log);
 after a server quicksave and quickload both were seated on their own clans again under new seat numbers; with an allowlist naming carol, a new player was refused with
 its identity in the reason. A second server with a host token and the allowlist: the host's client joined as host past the list; with the list removed, the host menu's

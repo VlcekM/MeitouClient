@@ -203,6 +203,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             return false;
         }
 
+        if (settings.Dedicated && !moderation.CheckName(players, client, clients)) return false;
+
         bool Pending(string alias) => clients.Any(c => c.MemberId == alias && Counted(c));
         players.Logins.Remember(players, client.MemberId, login, client.KeyId, Pending);
         return true;
@@ -295,7 +297,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         string name = client.PlayerName!;
         string clanName = Factions.ClanMembership.DefaultName(name.Length > MaxClanName ? name[..MaxClanName] : name);
         string? clanId = client.IsHost && world.Start.FromSave ? PlayerFactionId(world) : null;
-        client.PlayerName = FreeName(client, clients);
+        if (!settings.Dedicated) client.PlayerName = FreeName(client, clients);
         world.Commands.Enqueue(new SeatJoinCommand(clanId, clanName) { PlayerId = id, PlayerName = client.PlayerName, Tick = world.Tick });
     }
 
@@ -318,7 +320,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         }
 
         client.RecoverySince = 0;
-        client.PlayerName = FreeName(client, clients);
+        if (!settings.Dedicated) client.PlayerName = FreeName(client, clients);
         seat.PlayerName = client.PlayerName;
         bool held = false;
         foreach (var other in clients.Where(c => c != client && c.Seat == seat))
@@ -360,23 +362,24 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// "Name (2)", "Name (3)" and so on. The same player's older connection does not count. Whispers, channel invites, ignores and the server's console
     /// find a player by the name shown, so two of one name could not be reached (engine choice, #4672). The player keeps it while connected.
     /// </summary>
-    static string FreeName(HubClient client, IReadOnlyList<HubClient> clients)
+    internal static string FreeName(HubClient client, IReadOnlyList<HubClient> clients, Func<string, bool>? reserved = null)
     {
         string name = client.PlayerName!;
         var taken = clients
             .Where(c => c != client && c.MemberId != client.MemberId && c.PlayerName is not null && Counted(c))
             .Select(c => c.PlayerName!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string free = name;
-        for (int n = 2; taken.Contains(free); n++)
+        if (!taken.Contains(name)) return name;
+
+        for (int n = 2; ; n++)
         {
             string suffix = $" ({n})";
             string start = name;
             while (!HubProtocol.IsPlayerId(start + suffix)) start = start[..^1];
-            free = start + suffix;
-        }
 
-        return free;
+            string free = start + suffix;
+            if (!taken.Contains(free) && reserved?.Invoke(free) != true) return free;
+        }
     }
 
     /// <summary>

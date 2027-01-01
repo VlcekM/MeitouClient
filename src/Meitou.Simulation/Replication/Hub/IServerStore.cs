@@ -56,6 +56,11 @@ internal interface IServerStore
     void SaveChannels(ChatChannelsFile.Content channels);
 
     /// <summary>
+    /// Logins last seen under this exact name. Older servers allowed duplicates.
+    /// </summary>
+    List<string> PlayersNamed(string name);
+
+    /// <summary>
     /// Stores the latest known display name and routable IP address for <paramref name="playerId"/>.
     /// </summary>
     void RememberPlayer(string playerId, string name, string? ip, DateTime at);

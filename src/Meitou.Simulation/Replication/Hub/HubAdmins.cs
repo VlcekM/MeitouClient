@@ -31,7 +31,7 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     /// <summary>
     /// Whether this server remembers admin logins in its database for future reconnects and restarts.
     /// </summary>
-    bool CanRemember => settings.RememberAdmins && settings.Store is not null && !string.IsNullOrEmpty(settings.AdminPassword);
+    bool CanRemember => settings.Dedicated && settings.Store is not null && !string.IsNullOrEmpty(settings.AdminPassword);
 
     /// <summary>
     /// Custom chat channels notified on admin login and logout so channel visibility updates immediately.
@@ -125,7 +125,7 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
         bool remembered = IsRemembered(playerId);
         if (connected.Count == 0 && !remembered) return HostResult.NoSuchPlayer;
 
-        if (settings.RememberAdmins && settings.Store is not null)
+        if (settings.Dedicated && settings.Store is not null)
         {
             try
             {
@@ -189,7 +189,7 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     /// </summary>
     bool Save(HubClient client, bool? granted = null, bool? blue = null)
     {
-        if (!settings.RememberAdmins || settings.Store is null || client.IsHost) return true;
+        if (!settings.Dedicated || settings.Store is null || client.IsHost) return true;
         if (client.PlayerId is null || client.KeyId.Length == 0) return false;
 
         try

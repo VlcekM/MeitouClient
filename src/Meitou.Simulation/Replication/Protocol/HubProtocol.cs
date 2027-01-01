@@ -1119,6 +1119,16 @@ public static class HubProtocol
     public const int Version = 172;
 
     /// <summary>
+    /// A different player already uses this exact name on the dedicated server.
+    /// </summary>
+    internal const string NameTakenRefusal = "That player name is taken. Choose a different name.";
+
+    /// <summary>
+    /// The server could not read or update its player records.
+    /// </summary>
+    internal const string NameUnavailableRefusal = "The server could not reserve your player name. Try again later.";
+
+    /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.
     /// </summary>
     public const string ServerFullRefusal = "the server is full";

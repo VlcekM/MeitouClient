@@ -45,7 +45,10 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
             Write(t =>
             {
                 Initialize(t);
-                if (dedicated) t.CheckAdminPassword(password);
+                if (!dedicated) return;
+
+                t.Execute("CREATE INDEX IF NOT EXISTS players_seen_name ON players_seen(name)");
+                t.CheckAdminPassword(password);
             });
         }
         catch
@@ -204,6 +207,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     /// Commit a snapshot on a channel mutation.
     /// </summary>
     public void SaveChannels(ChatChannelsFile.Content channels) => Write(t => t.SaveChannels(channels));
+
+    /// <summary>
+    /// Logins with the exact last-seen name, including offline players.
+    /// </summary>
+    public List<string> PlayersNamed(string name) => Run(t => t.PlayersNamed(name));
 
     /// <summary>
     /// Updates the player's last-seen display name, routable IP address and timestamp.

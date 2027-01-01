@@ -259,6 +259,11 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     }
 
     /// <summary>
+    /// The name index uses SQLite's default case-sensitive binary comparison.
+    /// </summary>
+    internal List<string> PlayersNamed(string name) => Rows("SELECT player FROM players_seen WHERE name=$p0", r => r.GetString(0), name);
+
+    /// <summary>
     /// Keeps the last non-empty name and last routable IP recorded for <paramref name="playerId"/>.
     /// </summary>
     internal void RememberPlayer(string playerId, string name, string? ip, DateTime at) => Execute("""

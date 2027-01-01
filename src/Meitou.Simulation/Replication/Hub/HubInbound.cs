@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 using Meitou.Simulation.Replication.Transport;
 
@@ -240,7 +241,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 ModList(client);
                 break;
             case ClientMessage.Proof:
-                Proof(client);
+                Proof(world.Players, client);
                 break;
             case ClientMessage.Command:
                 Command(world, client);
@@ -401,7 +402,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// the key; a kicked or banned identity, or one that did not prove the server's join password, is refused unless the connection proved the host
     /// token (sent before the proof); else the client is joining.
     /// </summary>
-    void Proof(HubClient client)
+    void Proof(PlayerRoster players, HubClient client)
     {
         byte[] signature = HubProtocol.ReadAnswer(_reader);
         if (client.Phase != ClientPhase.AwaitProof)
@@ -430,7 +431,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             client.Phase = ClientPhase.Downloading;
             settings.ModDownloads!.Serve(client.Connection, digest);
         }
-        else EnterJoinOrQueue(client, identity);
+        else EnterJoinOrQueue(players, client, identity);
     }
 
     /// <summary>
@@ -453,7 +454,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// Moves a verified client into <see cref="ClientPhase.Queued"/> when the login queue or join rate limiter is enabled (host and admins bypass),
     /// or directly into <see cref="ClientPhase.Joining"/> otherwise. Rejects when the queue itself is full.
     /// </summary>
-    void EnterJoinOrQueue(HubClient client, string identity)
+    void EnterJoinOrQueue(PlayerRoster players, HubClient client, string identity)
     {
         admins.Restore(client, identity);
         bool useQueue = !client.IsHost && !client.IsAdmin && (settings.JoinRate > 0 || settings.MaxQueue > 0);
@@ -463,8 +464,12 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
-        moderation.NoteConnection(client, identity);
         client.PlayerId = identity;
+
+        // Refuse a taken name before a long wait. Admission checks again because names can change while queued.
+        if (useQueue && settings.Dedicated && !moderation.CheckName(players, client)) return;
+        if (!settings.Dedicated) moderation.NoteConnection(client);
+
         client.LastQueueSent = null;
         client.LastQueueSentAt = 0;
         client.Phase = useQueue ? ClientPhase.Queued : ClientPhase.Joining;

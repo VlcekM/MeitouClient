@@ -16206,6 +16206,12 @@ msgstr "サーバー待機列"
 msgid "Position {1} of {2}"
 msgstr "{2}人中 {1}番目"
 
+msgid "That player name is taken. Choose a different name."
+msgstr "そのプレイヤー名はすでに使われています。別の名前を選んでください。"
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "サーバーでプレイヤー名を確保できませんでした。しばらくしてからもう一度お試しください。"
+
 msgid "Server is full"
 msgstr "サーバーが満員です"
 

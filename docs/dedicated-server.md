@@ -296,6 +296,7 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 **Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances, last-seen player names and routable IPs (`players_seen`),
 custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v5, with `tickets.details` for conversations and `tickets.discord_message` for Discord edits). World loads leave these records intact.
+The [dedicated name check](replication.md#identity) reserves each player's latest display name even while offline.
 
 On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
 Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched

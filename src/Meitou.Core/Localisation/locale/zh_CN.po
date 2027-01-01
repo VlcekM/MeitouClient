@@ -17010,6 +17010,12 @@ msgstr "服务器队列"
 msgid "Position {1} of {2}"
 msgstr "第 {1} 位，共 {2} 人"
 
+msgid "That player name is taken. Choose a different name."
+msgstr "该玩家名称已被占用，请选择其他名称。"
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "服务器无法为你保留玩家名称，请稍后重试。"
+
 msgid "Server is full"
 msgstr "服务器已满"
 

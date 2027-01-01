@@ -16214,6 +16214,12 @@ msgstr "Cola del servidor"
 msgid "Position {1} of {2}"
 msgstr "Posición {1} de {2}"
 
+msgid "That player name is taken. Choose a different name."
+msgstr "Ese nombre de jugador ya está en uso. Elige otro."
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "El servidor no ha podido reservar tu nombre de jugador. Vuelve a intentarlo más tarde."
+
 msgid "Server is full"
 msgstr "El servidor está lleno"
 

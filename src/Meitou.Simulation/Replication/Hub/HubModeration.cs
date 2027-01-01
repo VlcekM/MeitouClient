@@ -81,22 +81,64 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Records the last-seen display name and routable IP address of <paramref name="identity"/> from <paramref name="client"/>.
+    /// Checks the requested name before queuing. At admission, pass the other connections too so a numbered name for chat skips offline owners.
+    /// A proven alternate login of the same member can reclaim its name.
     /// </summary>
-    public void NoteConnection(HubClient client, string identity)
+    public bool CheckName(PlayerRoster players, HubClient client, IReadOnlyList<HubClient>? admitting = null)
     {
-        string? ip = IpOf(client.Connection.Remote);
-        if (ip is not null) _lastIp[identity] = ip;
-        if (settings.Store is null) return;
+        string member = client.MemberId ?? players.Logins.Resolve(players, client.PlayerId!, client.KeyId);
+
+        bool OtherPlayer(string login) => login != client.PlayerId && players.Logins.MemberOf(login) != member;
+        bool Taken(string name) =>
+            players.Seats.Any(s => s.Id >= 1 && !s.Retired && s.PlayerId != member && s.PlayerName == name)
+            || settings.Store?.PlayersNamed(name).Any(OtherPlayer) == true;
 
         try
         {
-            settings.Store.RememberPlayer(identity, client.PlayerName ?? "", ip, DateTime.UtcNow);
+            if (Taken(client.PlayerName!))
+            {
+                replies.Reject(client, HubProtocol.NameTakenRefusal);
+                return false;
+            }
+
+            if (admitting is null) return true;
+
+            client.PlayerName = SeatJoiner.FreeName(client, admitting, Taken);
+            return NoteConnection(client);
+        }
+        catch (IOException e)
+        {
+            Console.Error.WriteLine($"hub       could not check player names: {e.Message}");
+            replies.Reject(client, HubProtocol.NameUnavailableRefusal);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Records the admitted player's name and routable IP. Dedicated servers must persist the reservation before granting a seat.
+    /// </summary>
+    public bool NoteConnection(HubClient client)
+    {
+        string identity = client.PlayerId!;
+        string? ip = IpOf(client.Connection.Remote);
+
+        try
+        {
+            settings.Store?.RememberPlayer(identity, client.PlayerName!, ip, DateTime.UtcNow);
         }
         catch (IOException e)
         {
             Console.Error.WriteLine($"hub       could not save player history for {JoinProof.Short(identity)}: {e.Message}");
+            if (settings.Dedicated)
+            {
+                replies.Reject(client, HubProtocol.NameUnavailableRefusal);
+                return false;
+            }
         }
+
+        if (ip is not null) _lastIp[identity] = ip;
+
+        return true;
     }
 
     /// <summary>

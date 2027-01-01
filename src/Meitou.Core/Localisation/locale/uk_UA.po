@@ -16210,6 +16210,12 @@ msgstr "Черга на сервер"
 msgid "Position {1} of {2}"
 msgstr "Позиція {1} з {2}"
 
+msgid "That player name is taken. Choose a different name."
+msgstr "Це ім’я гравця вже зайняте. Виберіть інше ім’я."
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "Серверу не вдалося зарезервувати ваше ім’я гравця. Спробуйте пізніше."
+
 msgid "Server is full"
 msgstr "Сервер переповнений"
 

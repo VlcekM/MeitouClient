@@ -253,9 +253,14 @@ public sealed class ReplicaConnection : IDisposable
     /// <summary>
     /// Why the link ended, as the log and the title say it (meaningful once <see cref="Ended"/>).
     /// </summary>
-    public string EndReason => State == LinkState.Rejected
-        ? $"the server refused: {RejectReason}"
-        : $"the connection closed: {Link.CloseReason}{(Link.LastFailure is { } failure ? "; " + failure : "")}";
+    public string EndReason => State switch
+    {
+        LinkState.Rejected when RejectReason == HubProtocol.NameTakenRefusal => Loc.Tr("That player name is taken. Choose a different name."),
+        LinkState.Rejected when RejectReason == HubProtocol.NameUnavailableRefusal =>
+            Loc.Tr("The server could not reserve your player name. Try again later."),
+        LinkState.Rejected => $"the server refused: {RejectReason}",
+        _ => $"the connection closed: {Link.CloseReason}{(Link.LastFailure is { } failure ? "; " + failure : "")}",
+    };
 
     /// <summary>
     /// The server's mod manifest (<c>ModParityManifest.Encode</c>'s bytes) when it refused the hello for this client's mods; null otherwise.

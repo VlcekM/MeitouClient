@@ -16627,6 +16627,12 @@ msgstr "Fila do servidor"
 msgid "Position {1} of {2}"
 msgstr "Posição {1} de {2}"
 
+msgid "That player name is taken. Choose a different name."
+msgstr "Esse nome de jogador já está em uso. Escolha outro nome."
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "O servidor não conseguiu reservar seu nome de jogador. Tente novamente mais tarde."
+
 msgid "Server is full"
 msgstr "O servidor está cheio"
 
