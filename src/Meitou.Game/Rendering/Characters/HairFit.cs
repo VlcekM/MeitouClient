@@ -187,9 +187,9 @@ public static class HairFit
     #region Resolution and fitting
 
     /// <summary>
-    /// Whether <paramref name="c"/> is a non-animal, headed character wearing a <c>hide hair</c> hat with hair (visible or hat-hidden), regardless of
-    /// <see cref="Enabled"/>; headgear authored with <c>hide hair = false</c>, a head the look hides (<see cref="CharacterAppearance.HidesHead"/>) or
-    /// forced hair off (<see cref="HeadgearHairMode.Hide"/>) has no hair to fit.
+    /// Whether <paramref name="c"/> is a non-animal, headed character wearing a hat with hair (visible or hat-hidden), regardless of
+    /// <see cref="Enabled"/>; headgear made to be worn over its hair (<see cref="MadeForHair"/>), a head the look hides
+    /// (<see cref="CharacterAppearance.HidesHead"/>) or forced hair off (<see cref="HeadgearHairMode.Hide"/>) has no hair to fit.
     /// </summary>
     internal static bool IsCandidate(CharacterAppearance c) =>
         c.Animal is null
@@ -198,7 +198,14 @@ public static class HairFit
         && c.HeadgearHair != HeadgearHairMode.Hide
         && (c.Hair is not null || c.HiddenHair is not null)
         && FindHatPart(c) is { } hat
-        && hat.Record.GetBool("hide hair", true);
+        && !MadeForHair(hat.Record);
+
+    /// <summary>
+    /// Whether <paramref name="hat"/> shows the hair and was made to: its maker, the base game or the mod that defines it, gave it
+    /// <c>hide hair = false</c> (the Bandana, a helmet with ear slots for a mod's race). Its hair is drawn as modelled, as in the original. A hat
+    /// made to hide the hair, which another mod changed to show it, was not shaped for hair and is fitted like any other.
+    /// </summary>
+    static bool MadeForHair(GameRecord hat) => !hat.GetBool("hide hair", true) && !hat.GetMadeBool("hide hair", true);
 
     /// <summary>
     /// Whether <paramref name="c"/>'s hair is currently displayed (directly or restored by <see cref="HairFit"/> for a classified open hat).
@@ -398,15 +405,12 @@ public static class HairFit
         var hat = FindHatPart(c);
         if (hat is not null) Kinds[(hat.Record.StringId, c.BodyMesh)] = sdf.Kind;
 
-        if (hat is not null && !hat.Record.GetBool("hide hair", true))
-        {
-            // Headgear authored with hide hair = false (e.g. modded ear-slot races) leaves its visible hair untouched regardless of SDF class.
-            return new Decision(null, c.Hair, null);
-        }
+        // Headgear made for visible hair leaves it untouched whatever its class.
+        if (hat is not null && MadeForHair(hat.Record)) return new Decision(null, c.Hair, null);
 
         if (sdf.Kind == HeadgearKind.FullEnclosure)
         {
-            // Full enclosure hides hair under Default; force-shown hair (HeadgearHairMode.Show) stays visible untouched.
+            // Full enclosure hides hair under Default; hair shown by force (HeadgearHairMode.Show) or by a mod's change stays visible untouched.
             return c.Hair is null ? new Decision(null, null, null) : new Decision(null, c.Hair, null);
         }
 

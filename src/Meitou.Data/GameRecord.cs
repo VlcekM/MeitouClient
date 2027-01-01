@@ -96,6 +96,12 @@ public sealed class GameRecord
     Dictionary<string, string>? _filenames;
 
     /// <summary>
+    /// The bools a mod gave another value than the record was made with, by key, with the value they had (null for a key the record had none of);
+    /// null until a mod changes one (<see cref="GetMadeBool"/>).
+    /// </summary>
+    Dictionary<string, bool?>? _madeBools;
+
+    /// <summary>
     /// The data files' name once a translation renamed the record; null while it has not.
     /// </summary>
     string? _baseName;
@@ -391,6 +397,26 @@ public sealed class GameRecord
     /// The bool <paramref name="key"/>, or <paramref name="fallback"/> when the record has none.
     /// </summary>
     public bool GetBool(string key, bool fallback = false) => _bools is not null ? _bools.GetValueOrDefault(key, fallback) : fallback;
+
+    /// <summary>
+    /// The bool <paramref name="key"/> as the record was made with it: by the base game's files together, or by the mod that defines the record.
+    /// A value another mod gave it later does not count. <paramref name="fallback"/> when the record was made without one.
+    /// </summary>
+    public bool GetMadeBool(string key, bool fallback = false) =>
+        _madeBools is not null && _madeBools.TryGetValue(key, out bool? made) ? made ?? fallback : GetBool(key, fallback);
+
+    /// <summary>
+    /// Keeps the value each bool of <paramref name="changes"/> has now, before a mod's change to the record is merged, where the change gives it
+    /// another one and no earlier mod did (<see cref="GetMadeBool"/>).
+    /// </summary>
+    internal void KeepMadeBools(OrderedDictionary<string, bool> changes)
+    {
+        foreach (var (key, value) in changes)
+        {
+            bool? made = _bools is not null && _bools.TryGetValue(key, out bool had) ? had : null;
+            if (made != value) (_madeBools ??= new(StringComparer.Ordinal)).TryAdd(key, made);
+        }
+    }
 
     /// <summary>
     /// The float <paramref name="key"/>, or <paramref name="fallback"/> when the record has none.

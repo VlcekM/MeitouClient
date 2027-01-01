@@ -616,6 +616,7 @@ public sealed class GameDatabase
             if (translation) record.Translate(source.Name);
             else record.Rename(source.Name);
         }
+        if (source.BoolsOrNull is { Count: > 0 } bools && !LoadOrder.BaseFiles.Contains(fileName)) record.KeepMadeBools(bools);
         record.ModifiedBy.Add(fileName);
         return record;
     }
