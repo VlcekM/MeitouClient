@@ -467,7 +467,7 @@ public sealed partial class PopulationSystem
         // Unknown, none in Meitou) sets 55, so it stands still.
         if (p.Job == PlatoonJob.GoHome) return;
 
-        if (StandsStill(world, p)) return;
+        if (StandsStill(world, p) || LaidInBed(world, p)) return;
 
         // Job 0 of a persistent platoon becomes GOHOME (FUN_1407ee790, Verified): it stands still too, whatever its distance from home (9216 only
         // picks GOHOME over the idle hook); only a non-persistent one takes the engine's travel.

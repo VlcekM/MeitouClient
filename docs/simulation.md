@@ -1254,7 +1254,8 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   (`PopulationSystem.LeftBehind`). A captive's or slave's split-off squad that is free and has no squad to go back to is not kept as it leaves the world
   (`PopulationSystem.Stranded`), as in the original. Faithful (the original): he goes with his squad once no member is on screen.
 - **Fights far away** (`OffscreenFights`). Meitou: every 2 s, an unloaded travelling or wild stand-in (not a town's own, not the player's,
-  not a captive's: `Platoon.Captive`, not a declared-dead one: `Platoon.Dead`, whose carried corpse must still load, #1813, not one the
+  not a captive's: `Platoon.Captive`, not someone a player laid in a bed: `LaidInBed`, #4759, not a declared-dead one: `Platoon.Dead`, whose
+  carried corpse must still load, #1813, not one the
   population is about to make in the loaded zones: `MakesNow`, as a load's first tick runs before the loading step makes the saved squads
   round the player, **Observed**: a knocked-out squad saved beside an enemy one was wiped at the load, #2292) met by an enemy
   (`AggroSystem.IsEnemy` either way) within 300 fights the first such in id order that no code mod's rule skips
@@ -1278,7 +1279,8 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   it leaves the world. The rest leave for good as in Faithful, also while neighbouring sectors hold fewer than theirs (engine choice: without a
   limit traders and other squads passing through pile up in the sectors a player comes back to, #3324). A platoon in a zone without a sector (its
   biome group makes no homeless squads: Rebirth, Port South and Okran's Shield stand in such zones) counts against the nearest one. An occupier, a
-  persistent platoon and a code mod's spawn are kept over the limit and take no place in it, and so are slaves, escaped ones too, while their
+  persistent platoon and a code mod's spawn are kept over the limit and take no place in it, and so are one under a contract (bought from slavery,
+  bailed, freed or hired) until its hours are over and one a player laid in a bed (`PopulationSystem.BoundToPlayer`, #4759), and slaves, escaped ones too, while their
   master is in the world or kept, slaves of slaves with them; slaves out of the world leave with a master the limit drops,
   and theirs with them, but for a squad that has slaves of another master too, who remains. A code
   mod's veto can keep any of those the limit drops (`WildSquadDropped`; a save's platoon, `PlatoonDespawned`), and what it keeps takes a place in
@@ -1310,7 +1312,9 @@ Implemented (`PopulationRoaming.cs`):
   (`World.ParallelFor`, 64 stand-ins a job): the Faithful orphan timer and its travel. A step changes only its own platoon, so the result does not
   depend on the order (the roaming hashes agree at 1, 4 and 16 threads). Despawns, activations, loaded squads, pools and fights follow serially in
   id order. Town squads do no off-screen work (the original's GOHOME at home), except a hired one, which follows its employer
-  ([off-screen world](game/factions-squads-towns.md#off-screen-world)).
+  ([off-screen world](game/factions-squads-towns.md#off-screen-world)). Someone a player laid in a bed (`LaidInBed`: split off
+  his squad, or with an AI dialogue gave him, and every living member in a bed) stays there (engine choice, #4759), but for one under a bodyguard or base
+  defence contract, whose stand-in follows that.
 - **Job**: the original re-reads it every unloaded step from the blackboard's current package (`unloaded func`, `FUN_1407ee790`, `FUN_140268840`, **Verified**), a campaign's
   while the war manager holds the platoon. Meitou takes it when the squad unloads (the package it runs then) and when a campaign lets the platoon go (its package's); a change to
   GOHOME or a patrol sends a roaming stand-in on its way at once. Job 0 (no branch of its own in the original: 2 for a non-persistent platoon, 4 for a persistent one) stays the engine's travel stand-in.
@@ -3964,6 +3968,7 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   platoon as it left or its record). A shop squad the town's regeneration remakes retires the vendor its old shop waited for (`Remade`).
 - A replaced vendor that gets free (not held, carried, down, enslaved or fighting) leaves the world for good once no player sees it
   (`PopulationSystem.RemoveReplaced`, each roam check on a server), as does a unique's replaced body: it has no squad to go back to.
+  One under a contract stays until that ends: bought from slavery, bailed or freed, it follows the player who did it (#4759).
 - A shop squad with nobody left alive while its shop waits is kept to be made afresh, as a `regenerates` one (`KeptWiped`), but stays out of the
   world until the day is up (`ShopVendorRespawn.Holds`); then its template remakes it, the vendor with it. Once its dead have left it too (their
   bodies gone), or if a watched shop squad is emptied before `DeclareDead` runs (such as after `SplitCaptives` or corpse removal), it starts its
