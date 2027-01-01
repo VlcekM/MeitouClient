@@ -56,7 +56,7 @@ static class PlayerShops
     /// <summary>
     /// The storages of the complete, standing shop counters <paramref name="player"/> (a faction) built inside buildings, together with any
     /// shop-stock storages (<see cref="Machine.ShopStock"/>) inside those same buildings, by the building's key, in the order of the player's
-    /// buildings: from the counters and storages a refresh found in one pass over the buildings (<paramref name="sites"/>).
+    /// buildings as the refresh found them (<paramref name="sites"/>).
     /// </summary>
     public static Dictionary<string, List<Inventory>> ByBuilding(World world, PlayerShopSites sites, int player)
     {
@@ -85,8 +85,8 @@ static class PlayerShops
     /// <summary>
     /// The storages of the complete, standing shop counters <paramref name="player"/> built inside buildings it also built (an outpost's) with
     /// townsfolk sales enabled, together with any shop-stock storages (<see cref="Machine.ShopStock"/>) in the same building or the same player
-    /// outpost, by the site id of the building each counter stands in, in the order of the player's buildings: from the counters and storages a
-    /// refresh found in one pass over the buildings (<paramref name="sites"/>).
+    /// outpost, by the site id of the building each counter stands in, in the order of the player's buildings as the refresh found them
+    /// (<paramref name="sites"/>).
     /// </summary>
     public static Dictionary<string, List<Inventory>> InBuiltBuildings(World world, PlayerShopSites sites, int player)
     {
