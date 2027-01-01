@@ -17149,6 +17149,121 @@ msgstr "Хаб досяг рівня {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "Хаб отримав {1} × {2}."
 
+msgid "Arena"
+msgstr "Арена"
+
+msgid "Move your fighter inside the arena."
+msgstr "Виведіть бійця на арену."
+
+msgid "Arena champion: {1}"
+msgstr "Чемпіон арени: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Переможець арени: {1}"
+
+msgid "Tournament"
+msgstr "Турнір"
+
+msgid "Rankings"
+msgstr "Рейтинг"
+
+msgid "Champions"
+msgstr "Чемпіони"
+
+msgid "Ready"
+msgstr "Готово"
+
+msgid "Unarmed"
+msgstr "Без зброї"
+
+msgid "Melee"
+msgstr "Ближній бій"
+
+msgid "Bracket"
+msgstr "Сітка"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Арена · на північ від бару в східчастому будинку"
+
+msgid "Ranked 1v1"
+msgstr "Рейтинговий бій"
+
+msgid "Closed"
+msgstr "Закрито"
+
+msgid "In progress"
+msgstr "Триває"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Арена"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Турнір"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Створити"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Ближній бій"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "Без зброї"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Застосувати"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Сітка"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Закрито"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "Триває"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Почати"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Пауза"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Продовжити"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Повтор"
+
+msgid "No sparring partner in the ring."
+msgstr "На арені немає партнера для спарингу."
+
+msgid "Return to the ring within five seconds."
+msgstr "Поверніться на арену протягом п’яти секунд."
+
+msgid "Manual"
+msgstr "Вручну"
+
+msgid "Random"
+msgstr "Випадково"
+
+msgid "Seeded"
+msgstr "За рейтингом"
+
+msgid "{1} · Arena"
+msgstr "{1} · Арена"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Рівень {1} · Вартові {2} · Будинки {3} · Торговці {4}"
 

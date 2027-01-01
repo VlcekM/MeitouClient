@@ -684,6 +684,11 @@ sealed class DebugMenu(GameHost host)
         new("Tools", "Action log (log_actions.txt)", "", () => host.ActionLogs.Scope.ToString().ToLowerInvariant(), host.ActionLogs.Cycle),
         new("Tools", "Teleport on map...", "", () => OnOff(host.Player.WorldMap.MapPickSticky), ToggleMapTeleport) { IsSwitch = true },
         new("Tools", "Rebuild navmesh zone", "", () => "", RebuildNavZone),
+        new("Tools", Loc.Tr("Arena"), "/arena", () => "", () =>
+        {
+            DebugMenuOpen = false;
+            host.Player.ArenaWindow.Open();
+        }) { ServerAdmin = true, Offered = () => host.Session.MayCheat && host.Player.Viewer.Projects?.Arena != null },
         new("Tools", "/hub " + Loc.Tr("Tier"), "0-5", () => host.Player.Viewer.Projects?.Tier.ToString() ?? "", () => StepHub(1))
             { ServerAdmin = true, Offered = () => host.Session.MayCheat && host.Player.Viewer.Projects?.AdminHubTier == true, Step = StepHub },
         new("Tools", "/titles...", "", () => "", OpenAdminTitles)

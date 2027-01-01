@@ -502,6 +502,31 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <div id="hubStepper"></div>
     <small id="hubNotice" role="status"></small>
 </section>
+<section id="hubArena" hidden>
+    <div class="sectionHead"><h3 data-tr>Arena</h3><span id="arenaStatus"></span></div>
+    <p id="arenaLive"></p>
+    <form id="arenaSetup" class="hubBadges">
+        <label><span data-tr>Tournament</span> <input id="arenaName" maxlength="48" value="Hub Open" required></label>
+        <label><span data-tr>Players</span> <input type="number" id="arenaLimit" min="2" max="64" value="64" required></label>
+        <label>c. <input type="number" id="arenaCats" min="0" max="10000000" value="0" required></label>
+        <button data-tr>Create</button>
+    </form>
+    <form id="arenaRules" class="hubBadges">
+        <select id="arenaMode"><option value="melee" data-tr>Melee</option><option value="unarmed" data-tr>Unarmed</option></select>
+        <label><input id="arenaLength" type="number" min="15" max="1800" value="180" required> s</label>
+        <label><span data-tr>Clan</span> ≤ <input type="number" id="arenaCap" min="0" max="64" value="0" required></label>
+        <select id="arenaFinal"><option value="1">BO1</option><option value="3">BO3</option></select>
+        <button data-tr>Apply</button>
+    </form>
+    <div class="hubBadges" id="arenaActions"></div>
+    <form class="hubBadges" id="arenaCommand">
+        <code>arena</code>
+        <input id="arenaInput" maxlength="128" placeholder="npc 1 4" required>
+        <button data-tr>Apply</button>
+    </form>
+    <small>draw random / seeded / manual · swap 1 2 · remove 1 · npc 1 4 · schedule START DEADLINE (UTC Unix) · dq 2 AFK · win 1 KO</small>
+    <details><summary data-tr>Bracket</summary><pre id="arenaList"></pre></details>
+</section>
 <section id="hubBill">
     <div class="sectionHead">
         <h3 data-tr>Current bill</h3>
@@ -2139,10 +2164,55 @@ function updateHub(data) {
     renderHub();
 }
 
+function arenaForm(selector, build) {
+    find(selector).onsubmit = event => {
+        event.preventDefault();
+        run("arena " + build(id => find("#arena" + id).value.trim()));
+    };
+}
+
+arenaForm("#arenaSetup", v => ["create", v("Limit"), v("Cats"), v("Name")].join(" "));
+arenaForm("#arenaRules", v => ["rules", v("Length"), v("Cap"), v("Mode"), v("Final")].join(" "));
+arenaForm("#arenaCommand", v => v("Input"));
+
+function renderArena(a) {
+    find("#hubArena").hidden = !a;
+    if (!a) return;
+
+    const open = a.phase === "open", running = a.phase === "running", paused = a.phase === "paused";
+    find("#arenaSetup").hidden = a.phase !== "closed";
+    find("#arenaRules").hidden = !open;
+    const phase = {open: tr("Open"), closed: tr("Closed"), running: tr("In progress"), paused: tr("Paused")};
+    const event = [a.name, phase[a.phase], a.roster.length + "/" + a.capacity, "c." + num(a.prize), a.draw, a.seconds + " s"];
+    if (a.start) event.push(new Date(a.start * 1000).toLocaleString());
+    find("#arenaStatus").textContent = event.filter(Boolean).join(" · ");
+
+    const fighter = n => n ? "#" + n + " " + a.roster[n - 1] : "—";
+    const pairs = [];
+    for (let i = 0; i < a.pairs.length; i += 2) pairs.push(fighter(a.pairs[i]) + " × " + fighter(a.pairs[i + 1]));
+    find("#arenaLive").textContent = a.left ? [a.left, a.leftHp, "×", a.rightHp, a.right, a.remaining + " s"].join(" ") : pairs[0] || "";
+    const roster = a.roster.map((_, i) => fighter(i + 1));
+    find("#arenaList").textContent = [...pairs, "", ...roster, "", ...a.results, "", ...a.champions].join("\n");
+    const actions = [];
+    for (const [command, label, visible] of [
+        ["start", tr("Start"), open], ["pause", tr("Pause"), running], ["resume", tr("Resume"), paused],
+        ["replay", tr("Replay"), running || paused], ["cancel", tr("Cancel"), open || running || paused]
+    ]) {
+        if (!visible) continue;
+        const button = element("button", label);
+        button.onclick = () => {
+            if (command !== "cancel" || confirm(label + " · " + a.name + "?")) run("arena " + command);
+        };
+        actions.push(button);
+    }
+    find("#arenaActions").replaceChildren(...actions);
+}
+
 function renderHub() {
     if (!active("hub")) return;
 
     const data = hubData;
+    renderArena(data?.arena);
     const status = hubStatusInfo(data);
     const badges = [];
     badges.push(hubPill(status.label, status.cls));

@@ -17145,6 +17145,121 @@ msgstr "허브가 {1}단계에 도달했습니다."
 msgid "The Hub received {1} × {2}."
 msgstr "허브에 {2} {1}개를 전달했습니다."
 
+msgid "Arena"
+msgstr "투기장"
+
+msgid "Move your fighter inside the arena."
+msgstr "선수를 투기장 안으로 이동시키세요."
+
+msgid "Arena champion: {1}"
+msgstr "투기장 챔피언: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "투기장 승자: {1}"
+
+msgid "Tournament"
+msgstr "토너먼트"
+
+msgid "Rankings"
+msgstr "순위"
+
+msgid "Champions"
+msgstr "역대 챔피언"
+
+msgid "Ready"
+msgstr "준비"
+
+msgid "Unarmed"
+msgstr "맨손"
+
+msgid "Melee"
+msgstr "근접전"
+
+msgid "Bracket"
+msgstr "대진표"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "투기장 · 스텝하우스 술집 북쪽"
+
+msgid "Ranked 1v1"
+msgstr "1대1 순위전"
+
+msgid "Closed"
+msgstr "종료"
+
+msgid "In progress"
+msgstr "진행 중"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "투기장"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "토너먼트"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "만들기"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "근접전"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "맨손"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "적용"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "대진표"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "종료"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "진행 중"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "시작"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "일시정지"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "계속하기"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "리플레이"
+
+msgid "No sparring partner in the ring."
+msgstr "링 안에 대련 상대가 없습니다."
+
+msgid "Return to the ring within five seconds."
+msgstr "5초 안에 링으로 돌아오세요."
+
+msgid "Manual"
+msgstr "수동"
+
+msgid "Random"
+msgstr "무작위"
+
+msgid "Seeded"
+msgstr "시드 배정"
+
+msgid "{1} · Arena"
+msgstr "{1} · 투기장"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "{1}단계 · 경비병 {2}명 · 주택 {3}채 · 상인 {4}명"
 

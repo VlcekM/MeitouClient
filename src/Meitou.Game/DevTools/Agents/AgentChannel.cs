@@ -758,6 +758,12 @@ sealed class AgentChannel(GameHost host)
             + "no-widget, mode, camera-settled, selected=<n>, pos-near=<x>,<z>,<r>[,<id>]) or with error timeout after timeout real seconds "
             + "(default 10)", ControlWaitFor);
 
+        Add("arena", "arena [action]", "inspect the arena or send the same command as /arena", (args, con) =>
+        {
+            if (args.Count > 0) host.Player.ArenaWindow.Send(string.Join(' ', args));
+            PrintData(con, JsonSerializer.Serialize(host.Player.Viewer.Projects?.Arena));
+        });
+
         Add("ui-tree", "ui-tree", "list the clickable widgets of the top screen: index, label, x y w h in screen pixels",
             (_, con) => ControlUiTree(con));
 
@@ -993,9 +999,10 @@ sealed class AgentChannel(GameHost host)
             return;
         }
 
-        if (args[0] is "hub" or "titles" or "title" && host.Player.Viewer.Projects is { } projects)
+        if (args[0] is "arena" or "hub" or "titles" or "title" && host.Player.Viewer.Projects is { } projects)
         {
             if (args[0] == "hub" && projects.Hub) host.Player.HubWindow.Open();
+            else if (args[0] == "arena" && projects.Arena != null) host.Player.ArenaWindow.Open();
             else if (args[0] is "titles" or "title" && projects.Titles) host.Player.TitlesWindow.Open();
             else host.Player.Chat.Log.Notice(Loc.Tr("Disabled"));
             PrintData(con, JsonSerializer.Serialize(projects));

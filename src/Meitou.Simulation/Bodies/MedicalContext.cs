@@ -62,6 +62,11 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     internal bool PullBlow { get; init; }
 
     /// <summary>
+    /// Score a tournament strike without applying it to the body.
+    /// </summary>
+    internal bool Arena { get; init; }
+
+    /// <summary>
     /// The strength stat, for the blood capacity.
     /// </summary>
     public float Strength { get; init; } = 50;

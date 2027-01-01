@@ -1279,6 +1279,10 @@ sealed class ChatBox(PlayerInterface player)
                     if (!admin.SendHostRequest(kind, rest)) Log.Notice(Loc.Tr("Disabled"));
                 }
                 return true;
+            case "/arena":
+                if (player.Viewer.Projects?.Arena != null) player.ArenaWindow.Send(rest);
+                else Log.Notice(Loc.Tr("Disabled"));
+                return true;
             case "/hub":
                 if (player.Viewer.Projects is { Hub: true }) player.HubWindow.Open();
                 else Log.Notice(Loc.Tr("Disabled"));

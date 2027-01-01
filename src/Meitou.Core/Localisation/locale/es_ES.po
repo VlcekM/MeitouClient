@@ -17147,6 +17147,121 @@ msgstr "El Nexo ha alcanzado el nivel {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "El Nexo recibió {1} × {2}."
 
+msgid "Arena"
+msgstr "Arena"
+
+msgid "Move your fighter inside the arena."
+msgstr "Lleva a tu luchador a la arena."
+
+msgid "Arena champion: {1}"
+msgstr "Campeón de la arena: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Ganador de la arena: {1}"
+
+msgid "Tournament"
+msgstr "Torneo"
+
+msgid "Rankings"
+msgstr "Clasificación"
+
+msgid "Champions"
+msgstr "Campeones"
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Unarmed"
+msgstr "Sin armas"
+
+msgid "Melee"
+msgstr "Cuerpo a cuerpo"
+
+msgid "Bracket"
+msgstr "Cuadro"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Arena · al norte del bar Stephouse"
+
+msgid "Ranked 1v1"
+msgstr "Duelo 1v1"
+
+msgid "Closed"
+msgstr "Cerrado"
+
+msgid "In progress"
+msgstr "En curso"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Arena"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Torneo"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Crear"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Cuerpo a cuerpo"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "Sin armas"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Aplicar"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Cuadro"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Cerrado"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "En curso"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Iniciar"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Pausa"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Reanudar"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Repetición"
+
+msgid "No sparring partner in the ring."
+msgstr "No hay rival para entrenar en el ring."
+
+msgid "Return to the ring within five seconds."
+msgstr "Vuelve al ring en cinco segundos."
+
+msgid "Manual"
+msgstr "Manual"
+
+msgid "Random"
+msgstr "Aleatorio"
+
+msgid "Seeded"
+msgstr "Por clasificación"
+
+msgid "{1} · Arena"
+msgstr "{1} · Arena"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Nivel {1} · Guardias {2} · Casas {3} · Comerciantes {4}"
 

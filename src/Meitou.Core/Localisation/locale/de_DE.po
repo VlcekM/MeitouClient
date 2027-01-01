@@ -17148,6 +17148,121 @@ msgstr "The Hub hat Stufe {1} erreicht."
 msgid "The Hub received {1} × {2}."
 msgstr "The Hub erhielt {1} × {2}."
 
+msgid "Arena"
+msgstr "Arena"
+
+msgid "Move your fighter inside the arena."
+msgstr "Bring deinen Kämpfer in die Arena."
+
+msgid "Arena champion: {1}"
+msgstr "Arenameister: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Arenasieger: {1}"
+
+msgid "Tournament"
+msgstr "Turnier"
+
+msgid "Rankings"
+msgstr "Rangliste"
+
+msgid "Champions"
+msgstr "Meister"
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Unarmed"
+msgstr "Unbewaffnet"
+
+msgid "Melee"
+msgstr "Nahkampf"
+
+msgid "Bracket"
+msgstr "Turnierbaum"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Arena · nördlich der Stephouse-Bar"
+
+msgid "Ranked 1v1"
+msgstr "Rangkampf 1v1"
+
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgid "In progress"
+msgstr "Läuft"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Arena"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Turnier"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Erstellen"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Nahkampf"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "Unbewaffnet"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Anwenden"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Turnierbaum"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "Läuft"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Starten"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Pause"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Wiederholung"
+
+msgid "No sparring partner in the ring."
+msgstr "Kein Trainingspartner im Ring."
+
+msgid "Return to the ring within five seconds."
+msgstr "Kehre innerhalb von fünf Sekunden in den Ring zurück."
+
+msgid "Manual"
+msgstr "Manuell"
+
+msgid "Random"
+msgstr "Zufällig"
+
+msgid "Seeded"
+msgstr "Gesetzt"
+
+msgid "{1} · Arena"
+msgstr "{1} · Arena"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Stufe {1} · Wachen {2} · Häuser {3} · Händler {4}"
 

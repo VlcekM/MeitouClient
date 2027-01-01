@@ -17147,6 +17147,121 @@ msgstr "The Hub ha raggiunto il livello {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "The Hub ha ricevuto {1} × {2}."
 
+msgid "Arena"
+msgstr "Arena"
+
+msgid "Move your fighter inside the arena."
+msgstr "Porta il combattente nell’arena."
+
+msgid "Arena champion: {1}"
+msgstr "Campione dell’arena: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Vincitore dell’arena: {1}"
+
+msgid "Tournament"
+msgstr "Torneo"
+
+msgid "Rankings"
+msgstr "Classifica"
+
+msgid "Champions"
+msgstr "Campioni"
+
+msgid "Ready"
+msgstr "Pronto"
+
+msgid "Unarmed"
+msgstr "A mani nude"
+
+msgid "Melee"
+msgstr "Mischia"
+
+msgid "Bracket"
+msgstr "Tabellone"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Arena · a nord del bar Stephouse"
+
+msgid "Ranked 1v1"
+msgstr "Duello 1v1"
+
+msgid "Closed"
+msgstr "Chiuso"
+
+msgid "In progress"
+msgstr "In corso"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Arena"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Torneo"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Crea"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Mischia"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "A mani nude"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Applica"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Tabellone"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Chiuso"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "In corso"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Avvia"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Pausa"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Riprendi"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Replay"
+
+msgid "No sparring partner in the ring."
+msgstr "Nessun compagno di allenamento sul ring."
+
+msgid "Return to the ring within five seconds."
+msgstr "Torna sul ring entro cinque secondi."
+
+msgid "Manual"
+msgstr "Manuale"
+
+msgid "Random"
+msgstr "Casuale"
+
+msgid "Seeded"
+msgstr "Per classifica"
+
+msgid "{1} · Arena"
+msgstr "{1} · Arena"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Livello {1} · Guardie {2} · Case {3} · Mercanti {4}"
 

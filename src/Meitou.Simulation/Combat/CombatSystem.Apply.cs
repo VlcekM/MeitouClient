@@ -254,7 +254,11 @@ public sealed partial class CombatSystem
         var fighter = ac.Fighter!;
         var target = dc.Fighter!;
         float toughness = dc.Stats!.ScaledToughness;
-        var ctx = MakeContext(world, d, dc) with { PullBlow = world.Players.Sparring.Opponent(a) == d };
+        var sparring = world.Players.Sparring;
+        var ring = sparring.Ring;
+        var ctx = MakeContext(world, d, dc) with { PullBlow = sparring.Opponent(a) == d, Arena = ring?.Opponent(a) == d };
+        if (!ctx.Arena && ring?.Opponent(d) != null) ring.Interrupted = true;
+
         var events = _hitEvents;   // Apply is serial, so one list serves every hit
         events.Clear();
         var cover = new CoverRoll(world.Seed, Rng.Key(table.IdOf(d)), a, seq, blow);
@@ -282,7 +286,15 @@ public sealed partial class CombatSystem
         var toAttacker = new Vector2(prev[a].Position.X - prev[d].Position.X, prev[a].Position.Z - prev[d].Position.Z);
         float defenderYaw = table.Next[d].Yaw;
         dSlot.HitBehind = toAttacker.X * StrictMathF.Sin(defenderYaw) + toAttacker.Y * StrictMathF.Cos(defenderYaw) < 0;
-        float xpScale = world.Players.Sparring.XpFactor(world, a, d);
+
+        if (ctx.Arena)
+        {
+            ring!.Hit(d, damage);
+            Sound(world, SoundKind.Hit, d, a, prev[d].Position, heavy: false, unarmed: fighter.Unarmed, robot: ac.Race!.IsRobot);
+            return;
+        }
+
+        float xpScale = sparring.XpFactor(world, a, d);
         var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, part, events, table.IdOf(a), xpScale);
         if (ShackledKnockOut(world, a, seq, blow, d, dc, medical, ctx)) knockout = true;
 
@@ -527,7 +539,7 @@ public sealed partial class CombatSystem
     void Punch(World world, int a, CharacterCold ac, CharacterCold dc, CombatTechnique tech, int blow, int material, float xpScale = 1)
     {
         var f = ac.Fighter!;
-        if (!f.Unarmed || f.IsAnimal || ac.Race!.IsRobot) return;
+        if (!f.Unarmed || f.IsAnimal || ac.Race!.IsRobot || world.Players.Sparring.Ring?.Opponent(a) != null) return;
 
         int limb = tech.LimbOf(blow);
         if (limb is < 0 or > 3) return;

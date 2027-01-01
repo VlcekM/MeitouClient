@@ -1115,8 +1115,9 @@ public static class HubProtocol
     /// Version 169 adds sparring terms and both fighters' combat levels.
     /// Version 171 removes the lethal option from sparring commands and offers.
     /// Version 172 adds ticket context, conversations and workflow actions.
+    /// Version 173 adds Hub arena orders, live scores and tournament administration.
     /// </summary>
-    public const int Version = 172;
+    public const int Version = 173;
 
     /// <summary>
     /// A different player already uses this exact name on the dedicated server.

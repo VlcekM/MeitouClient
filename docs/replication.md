@@ -2092,6 +2092,9 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 ### Chat badges
 
 **Engine** (Meitou only). [Clans progression](dedicated-server.md#clans-progression) uses protocol 155. Debug command 310 selects a Hub tier on admin connections when `adminHubTier` is enabled. Published sites carry the live town radius multiplier for build limits.
+**Observed** in `CommandTable` and `ProgressionView`. Protocol 173 publishes the [arena](dedicated-server.md#hub-arena) board,
+personal NPC rewards and cooldown. Key 311 takes a player's arena order. Key 312 requires admin access.
+Only the server keeps account keys, clan IDs and persistent fighter serials.
 Seat command 309 requests a delivery,
 charter or style change. Only the current seat receives its `ProgressionView`. One byte after chat flags carries the server's emblem (low three bits)
 and color index. The HUD draws the icon before the unmodified name. Orange server, blue admin and yellow Meitou names retain priority.

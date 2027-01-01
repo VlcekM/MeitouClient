@@ -17554,6 +17554,121 @@ msgstr "O Hub atingiu o nível {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "O Hub recebeu {1} × {2}."
 
+msgid "Arena"
+msgstr "Arena"
+
+msgid "Move your fighter inside the arena."
+msgstr "Leve seu lutador para dentro da arena."
+
+msgid "Arena champion: {1}"
+msgstr "Campeão da arena: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Vencedor da arena: {1}"
+
+msgid "Tournament"
+msgstr "Torneio"
+
+msgid "Rankings"
+msgstr "Classificação"
+
+msgid "Champions"
+msgstr "Campeões"
+
+msgid "Ready"
+msgstr "Pronto"
+
+msgid "Unarmed"
+msgstr "Desarmado"
+
+msgid "Melee"
+msgstr "Corpo a corpo"
+
+msgid "Bracket"
+msgstr "Chave"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Arena · ao norte do bar Stephouse"
+
+msgid "Ranked 1v1"
+msgstr "Duelo ranqueado"
+
+msgid "Closed"
+msgstr "Fechado"
+
+msgid "In progress"
+msgstr "Em andamento"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Arena"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Torneio"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Criar"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Corpo a corpo"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "Desarmado"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Aplicar"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Chave"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Fechado"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "Em andamento"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Iniciar"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Pausar"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Continuar"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Replay"
+
+msgid "No sparring partner in the ring."
+msgstr "Não há parceiro de treino no ringue."
+
+msgid "Return to the ring within five seconds."
+msgstr "Volte ao ringue em até cinco segundos."
+
+msgid "Manual"
+msgstr "Manual"
+
+msgid "Random"
+msgstr "Aleatório"
+
+msgid "Seeded"
+msgstr "Por classificação"
+
+msgid "{1} · Arena"
+msgstr "{1} · Arena"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Nível {1} · Guardas {2} · Casas {3} · Comerciantes {4}"
 

@@ -38,6 +38,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "show economy stats, inflows/outflows, reconciliation, wealth, trading volume, item cashflows and alerts"),
         ("bans", "bans [search] [--json]", "list active bans, optionally filtered by text"),
         ("warnings", "warnings [player|identity] [--json]", "list every warning, newest first, or one player's"),
+        ("arena", "arena [create|rules|schedule|draw|swap|remove|npc|start|pause|resume|replay|win|dq|cancel]", "view or run a Hub tournament"),
         ("say", "say <text...>", "announce text to every player in chat and on screen"),
         ("tell", "tell <player|identity> <text...>", "send a private server message to one online player (alias: whisper)"),
         ("channels", "channels [--json | add | set | delete | allow-players | global-opt-out | reload]",
@@ -127,6 +128,9 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             case "help":
                 reply(Help(rest));
                 return;
+            case "arena":
+                reply(Arena(rest));
+                return;
             case "say":
                 reply(Say(rest));
                 return;
@@ -205,6 +209,21 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     #endregion
 
     #region Queries and announcements
+
+    /// <summary>
+    /// Marshal tournament commands onto the same authoritative queue as in-game administration.
+    /// </summary>
+    string Arena(string action)
+    {
+        if (host.LocalWorld is not { } world || world.Projects.Arena is not { } arena) return "error: arena unavailable";
+        if (action.Length == 0) return JsonSerializer.Serialize(arena.Board);
+        if (action.Length > 128 || action.Any(char.IsControl)) return "error: invalid arena command";
+        if (action != "cancel" && arena.Board == null) return "error: arena closed";
+
+        host.Session.Enqueue(new Simulation.Progression.ArenaAdmin(action) { Tick = host.Session.CommandTick });
+        Audit?.Invoke(world, "arena " + action);
+        return "queued";
+    }
 
     /// <summary>
     /// The <c>help</c> command: all commands or one matching <paramref name="topic"/>.

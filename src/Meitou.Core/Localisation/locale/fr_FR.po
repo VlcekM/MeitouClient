@@ -17147,6 +17147,121 @@ msgstr "Le Hub a atteint le niveau {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "Le Hub a reçu {1} × {2}."
 
+msgid "Arena"
+msgstr "Arène"
+
+msgid "Move your fighter inside the arena."
+msgstr "Amenez votre combattant dans l’arène."
+
+msgid "Arena champion: {1}"
+msgstr "Champion de l’arène : {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Vainqueur de l’arène : {1}"
+
+msgid "Tournament"
+msgstr "Tournoi"
+
+msgid "Rankings"
+msgstr "Classement"
+
+msgid "Champions"
+msgstr "Champions"
+
+msgid "Ready"
+msgstr "Prêt"
+
+msgid "Unarmed"
+msgstr "À mains nues"
+
+msgid "Melee"
+msgstr "Corps à corps"
+
+msgid "Bracket"
+msgstr "Tableau"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Arène · au nord du bar Stephouse"
+
+msgid "Ranked 1v1"
+msgstr "Duel classé"
+
+msgid "Closed"
+msgstr "Fermé"
+
+msgid "In progress"
+msgstr "En cours"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Arène"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Tournoi"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Créer"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Corps à corps"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "À mains nues"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Appliquer"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Tableau"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Fermé"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "En cours"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Démarrer"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Pause"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Reprendre"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Replay"
+
+msgid "No sparring partner in the ring."
+msgstr "Aucun partenaire d’entraînement dans l’arène."
+
+msgid "Return to the ring within five seconds."
+msgstr "Revenez sur le ring dans les cinq secondes."
+
+msgid "Manual"
+msgstr "Manuel"
+
+msgid "Random"
+msgstr "Aléatoire"
+
+msgid "Seeded"
+msgstr "Par classement"
+
+msgid "{1} · Arena"
+msgstr "{1} · Arène"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Niveau {1} · Gardes {2} · Maisons {3} · Marchands {4}"
 

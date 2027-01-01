@@ -15,7 +15,7 @@ internal sealed record HubMilestone(int Tier, int Guards, int Walkers, int Homes
 /// </summary>
 internal sealed record HubAdminSnapshot(bool Enabled, bool Active, string Status, bool AdminHubTier, bool Paused, int Tier, int MaxTier,
     long Due, int Contributors, int RestoredHomes, int BuiltPlots, IReadOnlyList<ProjectCost> Costs,
-    IReadOnlyList<ResourceLeaderboard> Leaderboard, HubMilestone[] Milestones);
+    IReadOnlyList<ResourceLeaderboard> Leaderboard, HubMilestone[] Milestones, ArenaView? Arena);
 
 /// <summary>
 /// Server-side Clans state, shared across the town, player commands and chat.
@@ -26,6 +26,34 @@ sealed class ClanProjects
     /// Dormant servers do not allocate or save a ledger.
     /// </summary>
     ProjectLedger? _state;
+
+    /// <summary>
+    /// Active ring for this world's ledger.
+    /// </summary>
+    internal ArenaDirector? Arena { get; private set; }
+
+    /// <summary>
+    /// The physical venue must be restored and unobstructed. Respect the server's consent switch.
+    /// </summary>
+    bool Open(World world) => _state is { Tier: >= HubArena.First } && _works.Available && Rules(world)?.Hub == true
+        && world.Settings.Server?.NoSparring != true && HubArena.Open(world);
+
+    /// <summary>
+    /// Admit official fights only on active Clans servers.
+    /// </summary>
+    internal void ArenaCommand(World world, PopulationSystem population, SimCommand command)
+    {
+        if (Arena == null) return;
+        if (command is ArenaAdmin { Action: "cancel" } && Rules(world)?.Hub == true) Arena.Admin(world, "cancel");
+        else if (!Open(world)) return;
+        else if (command is ArenaAdmin admin) Arena.Admin(world, admin.Action);
+        else if (command is ArenaOrder order) Arena.Enter(world, population, _works.ArenaSite!, order);
+    }
+
+    /// <summary>
+    /// Referee on the serial input thread.
+    /// </summary>
+    internal void StepArena(World world, PopulationSystem population) => Arena?.Step(world, population, Open(world) ? _works.ArenaSite : null);
 
     /// <summary>
     /// Town operations resolved against the live population.
@@ -105,7 +133,11 @@ sealed class ClanProjects
     /// <summary>
     /// Preserve disabled projects across subsequent saves.
     /// </summary>
-    internal void Load(string? json) => _state = json is null ? null : JsonSerializer.Deserialize<ProjectLedger>(json);
+    internal void Load(string? json)
+    {
+        Arena = null;
+        _state = json is null ? null : JsonSerializer.Deserialize<ProjectLedger>(json);
+    }
 
     /// <summary>
     /// Once a save's clans and their players are restored: what an older save filed under clan ordinals goes under the clans' ids
@@ -130,6 +162,7 @@ sealed class ClanProjects
         if (_state is { Tier: > 0 } state && Rules(world)?.Hub == true) _works.Restore(world, data, state);
         if (_works.Available) return;
 
+        HubArena.Close(world);
         foreach (var path in HubRoad.Descents) path.Close(world);
         foreach (var (_, road) in HubRoad.Streets) road.Close(world);
     }
@@ -208,6 +241,8 @@ sealed class ClanProjects
         Pause(state, hub, titles, now);
 
         if (hub) _works.Step(world, population, state, rules!, now);
+        if (hub && state.Tier >= HubArena.First) Arena ??= new(state.Arena);
+        Arena?.Publish(world, Open(world));
 
         foreach (var seat in world.Players.Seats)
             RefreshSeat(world, population.Data, state, seat, hub, titles, now);
@@ -226,6 +261,7 @@ sealed class ClanProjects
             return;
         }
 
+        var record = hub ? Arena?.Pay(seat) : null;
         var member = titles ? Member(data, seat) : null;
         int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
         bool pure = member is not null && BadgeRentals.Check(world, data, seat, member, awards, now, _previous);
@@ -236,6 +272,9 @@ sealed class ClanProjects
             shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
             member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)
         {
+            Arena = Arena?.Board,
+            HouseWins = record?.House ?? 0,
+            HouseWait = record == null ? 0 : (int)Math.Clamp(record.Retry - now, 0, 60),
             Awards = awards,
             Proofs = member?.Proofs ?? 0,
             AdminHubTier = adminHub,
@@ -324,6 +363,6 @@ sealed class ClanProjects
             state?.Plots.Count ?? 0,
             active ? _works.Costs : [],
             active ? _works.Leaderboard : [],
-            milestones);
+            milestones, Arena?.Board);
     }
 }

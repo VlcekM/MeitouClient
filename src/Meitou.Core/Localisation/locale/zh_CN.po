@@ -17943,6 +17943,121 @@ msgstr "枢纽城已升至 {1} 级。"
 msgid "The Hub received {1} × {2}."
 msgstr "枢纽城收到 {1} × {2}。"
 
+msgid "Arena"
+msgstr "竞技场"
+
+msgid "Move your fighter inside the arena."
+msgstr "请将你的选手移入竞技场内。"
+
+msgid "Arena champion: {1}"
+msgstr "竞技场冠军：{1}"
+
+msgid "Arena winner: {1}"
+msgstr "竞技场胜者：{1}"
+
+msgid "Tournament"
+msgstr "锦标赛"
+
+msgid "Rankings"
+msgstr "排行榜"
+
+msgid "Champions"
+msgstr "历届冠军"
+
+msgid "Ready"
+msgstr "准备"
+
+msgid "Unarmed"
+msgstr "徒手"
+
+msgid "Melee"
+msgstr "近战"
+
+msgid "Bracket"
+msgstr "对阵表"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "竞技场 · 阶梯屋酒吧以北"
+
+msgid "Ranked 1v1"
+msgstr "1对1排位赛"
+
+msgid "Closed"
+msgstr "关闭"
+
+msgid "In progress"
+msgstr "进行中"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "竞技场"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "锦标赛"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "创建"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "近战"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "徒手"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "应用"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "对阵表"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "关闭"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "进行中"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "开始"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "暂停"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "继续游戏"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "回放"
+
+msgid "No sparring partner in the ring."
+msgstr "场内没有可以切磋的对手。"
+
+msgid "Return to the ring within five seconds."
+msgstr "请在五秒内回到场内。"
+
+msgid "Manual"
+msgstr "手动"
+
+msgid "Random"
+msgstr "随机"
+
+msgid "Seeded"
+msgstr "按排名"
+
+msgid "{1} · Arena"
+msgstr "{1} · 竞技场"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "等级 {1} · 守卫 {2} 人 · 住宅 {3} 栋 · 商人 {4} 人"
 

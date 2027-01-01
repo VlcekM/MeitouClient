@@ -159,6 +159,35 @@ static class MultiplayerLayouts
     #region Windows
 
     /// <summary>
+    /// The arena uses one shared modal layout for players and referees.
+    /// </summary>
+    public static MyGuiLayout Arena()
+    {
+        var c = new System.Text.StringBuilder();
+        c.Append(Label("Status", 0.035, 0.078, 0.93, 0.045, "Center", wrap: false));
+        c.Append(Label("Rules", 0.035, 0.123, 0.93, 0.045, "Center", wrap: false));
+        c.Append(Label("Match", 0.035, 0.168, 0.93, 0.05, "Center", wrap: false));
+        for (int i = 0; i < 6; i++) c.Append(Button("Page" + i, 0.035 + i * 0.156, 0.23, 0.15, 0.055));
+        for (int i = 0; i < ArenaWindow.Rows; i++)
+            c.Append(Label("Line" + i, 0.06, 0.298 + i * 0.042, 0.88, 0.041, "Left VCenter", wrap: false));
+
+        c.Append(Button("PreviousPage", 0.035, 0.601, 0.15, 0.05));
+        c.Append(Label("Paging", 0.185, 0.601, 0.1, 0.05, "Center", wrap: false));
+        c.Append(Button("NextPage", 0.285, 0.601, 0.15, 0.05));
+        c.Append(Button("spar", 0.475, 0.601, 0.30, 0.05));
+        c.Append(Button("CloseButton", 0.805, 0.601, 0.16, 0.05));
+        for (int i = 0; i < ArenaWindow.Actions.Length; i++)
+            c.Append(Button(ArenaWindow.Actions[i], 0.035 + i * 0.134, 0.67, 0.128, 0.06));
+        for (int i = 0; i < ArenaWindow.Controls.Length; i++)
+            c.Append(Button(ArenaWindow.Controls[i], 0.035 + i * 0.156, 0.745, 0.15, 0.06));
+
+        c.Append(Label("Syntax", 0.035, 0.818, 0.93, 0.056, "Center", wrap: false));
+        c.Append(Edit("ArenaCommand", 0.035, 0.884, 0.75, 0.07, 128));
+        c.Append(Button("Submit", 0.805, 0.884, 0.16, 0.07));
+        return MyGuiReader.ParseLayout(Window(0.76, 0.83, c.ToString()));
+    }
+
+    /// <summary>
     /// A page of the live restoration bill, with donation limits on the same row as each resource.
     /// </summary>
     public static MyGuiLayout Hub()
@@ -184,6 +213,7 @@ static class MultiplayerLayouts
         controls.Append(Label("HubHint", 0.035, 0.735, 0.93, 0.10, "Center", wrap: false));
         controls.Append(Button("PreviousPage", 0.035, 0.865, 0.2, 0.09));
         controls.Append(Button("NextPage", 0.245, 0.865, 0.2, 0.09));
+        controls.Append(Button("Arena", 0.475, 0.865, 0.25, 0.09));
         controls.Append(Button("CloseButton", 0.755, 0.865, 0.21, 0.09));
         return MyGuiReader.ParseLayout(Window(0.65, 0.62, controls.ToString()));
     }

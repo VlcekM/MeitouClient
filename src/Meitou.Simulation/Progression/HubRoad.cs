@@ -1,7 +1,7 @@
 using System.Numerics;
 using Meitou.Data.World;
-using Meitou.Simulation.Ground;
 using Meitou.Simulation.Population;
+using static Meitou.Simulation.Progression.HubGround;
 
 namespace Meitou.Simulation.Progression;
 
@@ -92,15 +92,6 @@ sealed class HubRoad(string name, Vector2 top, Vector2 foot, float bend, params 
             : new(float.Lerp(top.X, foot.X, t), float.Lerp(top.Y, foot.Y, Ease(t)) + offset);
     }
 
-    /// <summary>
-    /// A smooth falloff at both ends.
-    /// </summary>
-    static float Ease(float t)
-    {
-        t = Math.Clamp(t, 0, 1);
-        return t * t * (3 - 2 * t);
-    }
-
     #endregion
 
     #region Terrain and road surface
@@ -111,112 +102,54 @@ sealed class HubRoad(string name, Vector2 top, Vector2 foot, float bend, params 
     const float Tread = 62, Shoulder = 144;
 
     /// <summary>
-    /// Remove only the project's patches, exposing any underlying terrain and overlay again.
+    /// Restore the ground beneath a closed road.
     /// </summary>
-    internal void Close(World world)
-    {
-        if (world.Terrain.Patches.Find(PatchId) is null && world.Maps.Patches.Paint.Find(PatchId) is null) return;
-
-        world.TakeTerrain([
-            new RemoveTerrainPatch(PatchId) { Tick = world.Tick },
-            new RemoveMapPatch(MapKind.Paint, PatchId) { Tick = world.Tick },
-        ]);
-    }
-
-    /// <summary>
-    /// Keep a saved cut in its existing layer order. Older saves acquire the same paths as a live promotion.
-    /// </summary>
-    internal void Open(World world, TownSwaps swaps, Vector3 centre)
-    {
-        var terrain = world.Terrain.Patches;
-        var paint = world.Maps.Patches.Paint;
-        if (terrain.Find(PatchId) is not null && paint.Find(PatchId) is not null) return;
-
-        var origin = new Vector2(centre.X, centre.Z);
-        var margin = new Vector2(Shoulder + MathF.Abs(bend));
-        var min = origin + Vector2.Min(top, foot) - margin;
-        var max = origin + Vector2.Max(top, foot) + margin;
-        float Height(float x, float z) => world.Terrain.Ground?.Invoke(x, z, terrain) ?? swaps.GroundAt(x, z);
-
-        var changes = new List<SimCommand>();
-        if (terrain.Find(PatchId) is null)
-            changes.Add(new SetTerrainPatch(Grade(origin, min, max, Height)) { Tick = world.Tick });
-
-        if (paint.Find(PatchId) is null)
-            changes.Add(new SetMapPatch(Surface(origin, min, max, paint)) { Tick = world.Tick });
-
-        world.TakeTerrain(changes);
-    }
+    internal void Close(World world) => HubGround.Close(world, PatchId);
 
     /// <summary>
     /// Carry a steady downhill grade between two surveyed landings. Fade out at the ends to keep the gate stairs and house foundations on their ground.
     /// </summary>
-    TerrainPatch Grade(Vector2 origin, Vector2 min, Vector2 max, Func<float, float, float> height)
+    internal void Open(World world, TownSwaps swaps, Vector3 centre)
     {
-        var (left, first) = WorldLayout.ToSample(min.X, min.Y);
-        var (right, last) = WorldLayout.ToSample(max.X, max.Y);
-        int x0 = (int)left, z0 = (int)first;
-        int width = (int)right - x0 + 1, rows = (int)last - z0 + 1;
-        var raw = new ushort[width * rows];
-        var owned = new bool[raw.Length];
-        float start = height(origin.X + top.X, origin.Y + top.Y);
-        float end = height(origin.X + foot.X, origin.Y + foot.Y);
-
-        float run = _alongZ ? foot.Y - top.Y : foot.X - top.X;
+        var ground = new HubGround(world, swaps, PatchId);
+        var origin = new Vector2(centre.X, centre.Z);
+        var margin = new Vector2(Shoulder + MathF.Abs(bend));
+        var min = origin + Vector2.Min(top, foot) - margin;
+        var max = origin + Vector2.Max(top, foot) + margin;
         var firstPoint = origin + top;
-        for (int j = 0; j < rows; j++)
+        float start = ground.Height(firstPoint);
+        float end = ground.Height(origin + foot);
+        float run = _alongZ ? foot.Y - top.Y : foot.X - top.X;
+
+        ground.Open(min, max, Grade, Paint);
+
+        float? Grade(Vector2 at)
         {
-            for (int i = 0; i < width; i++)
+            float t = (_alongZ ? at.Y - firstPoint.Y : at.X - firstPoint.X) / run;
+            if (t <= 0 || t >= 1) return null;
+
+            var point = origin + Point(t);
+            float distance = MathF.Abs(_alongZ ? at.X - point.X : at.Y - point.Y);
+            if (distance >= Shoulder) return null;
+
+            float grade = float.Lerp(start, end, t);
+            float amount = Ease(MathF.Min(t, 1 - t) * MathF.Abs(run) / Shoulder);
+            float blend = amount * Ease((Shoulder - distance) / (Shoulder - Tread));
+            return float.Lerp(ground.Height(at), grade, blend);
+        }
+
+        // Use the editor's feathered road brush, clearing grass along the tread.
+        void Paint(int x0, int z0, int width, int rows, byte[] alpha)
+        {
+            var road = new RoadDraftRoad { Id = PatchId, Width = 104, Start = new(0), End = new(1) };
+            for (int i = 0; i <= 6; i++)
             {
-                var sample = WorldLayout.FromSample(x0 + i, z0 + j);
-                float x = (float)sample.X, z = (float)sample.Z;
-                float t = (_alongZ ? z - firstPoint.Y : x - firstPoint.X) / run;
-                if (t <= 0 || t >= 1) continue;
-
-                var centre = origin + Point(t);
-                float distance = MathF.Abs(_alongZ ? x - centre.X : z - centre.Y);
-                if (distance >= Shoulder) continue;
-
-                float grade = float.Lerp(start, end, t);
-                float amount = Ease(MathF.Min(t, 1 - t) * MathF.Abs(run) / Shoulder);
-                float blend = amount * Ease((Shoulder - distance) / (Shoulder - Tread));
-                int index = j * width + i;
-                raw[index] = WorldLayout.HeightToRaw(float.Lerp(height(x, z), grade, blend));
-                owned[index] = true;
+                var p = origin + Point(i / 6f);
+                road.Points.Add(new(p.X, 0, p.Y));
             }
+
+            RoadBrush.PaintRoad(road, x0, z0, width, rows, alpha, erase: false);
         }
-
-        return new(PatchId, x0, z0, width, rows, raw, owned);
-    }
-
-    /// <summary>
-    /// Use the editor's feathered road brush. Own only the worn strip, clearing grass there and keeping stronger existing road marks.
-    /// </summary>
-    MapPatch Surface(Vector2 origin, Vector2 min, Vector2 max, MapPatches under)
-    {
-        var (x0, z0) = MapPatch.ToSample(MapKind.Paint, min.X, min.Y);
-        var (x1, z1) = MapPatch.ToSample(MapKind.Paint, max.X, max.Y);
-        int width = x1 - x0 + 1, rows = z1 - z0 + 1;
-        var road = new RoadDraftRoad { Id = PatchId, Width = 104, Start = new(0), End = new(1) };
-        for (int i = 0; i <= 6; i++)
-        {
-            var p = origin + Point(i / 6f);
-            road.Points.Add(new(p.X, 0, p.Y));
-        }
-
-        var alpha = new byte[width * rows];
-        RoadBrush.PaintRoad(road, x0, z0, width, rows, alpha, erase: false);
-        var samples = new uint[alpha.Length];
-        var owned = new bool[alpha.Length];
-        for (int i = 0; i < alpha.Length; i++)
-        {
-            if (alpha[i] == 0) continue;
-            under.TryGet(x0 + i % width, z0 + i / width, out uint previous);
-            samples[i] = Math.Max(previous, (uint)alpha[i] << 24);
-            owned[i] = true;
-        }
-
-        return new(MapKind.Paint, PatchId, x0, z0, width, rows, samples, owned);
     }
 
     #endregion

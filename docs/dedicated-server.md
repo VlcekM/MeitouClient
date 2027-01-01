@@ -274,6 +274,10 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   At tier III the valley market uses the hillside as its eastern boundary. Tiers IV and V open two hilltop gates
   for torch-lined paths to the market and the lower street. Dropping below IV restores the old wall and removes
   the paths' [terrain](game/terrain-patches.md) and [road paint](game/map-patches.md) patches.
+- **Verified** by cycling tiers I–V on a local Clans server. The [arena](#hub-arena) opens at II with a 24 m circle,
+  26 rails, two market tents and four benches. III adds makeshift walls, shade covers and 38 benches in total.
+  IV and V have 64 benches, plated walls, quarry scaffolds and patched awnings. Downgrades remove the additions
+  and restore the original slope below II.
 - Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
   Tiers III–V also broaden the next shop restock.
 - **Verified** against the game’s squad records and `interiors.level`, then by trading and checking stock across
@@ -286,15 +290,55 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 | Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
 |---|---:|---:|---:|---:|---:|---|
 | I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, west gate L-House bar |
-| II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar |
-| III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar |
-| IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar |
+| II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar, arena |
+| III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar, arena stands and walls |
+| IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar, colosseum |
 | V | 300 | 60 | 200 | 12 | 50,000 | Mechanical shop, lower basin ranger shop, eastern Snailhouse bar |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.
   The save keeps the ledger in `meitou-house-market.json` under `projects`. The server rebuilds public buildings from the tier
   before restoring squads. The platoon's `meitou project home` links staff and pedestrians to their building or lantern across restarts.
+
+### Hub arena
+
+**Verified** on a local Clans server with restoration. The ring is 110 m west and 256 m north of the town marker,
+just beyond the Stephouse bar. Fighters walked both open approaches to the centre at IV.
+Open **Arena** from the Hub panel or use `/arena`. A blocked site or a server
+with sparring disabled cannot run bouts.
+
+- **Sparring** offers a normal invitation to the nearest eligible fighter in the ring. Server XP and injury rules apply.
+  Right-click a specific player for the same invitation.
+- **Ranked 1v1** pairs two waiting players in the circle. An account's first PvP win pays 1,000 Cats.
+- **NPC I–III** offer a Dust Bandit, Mercenary or Samurai. First wins pay 500, 1,500 and 3,000 Cats respectively.
+  The three choices share a one-minute cooldown. **Verified** template IDs in the base character records.
+- **Tournaments** take 2–64 entrants. Join with one controlled fighter. Select that same fighter in the ring and
+  press **Ready** when called. **Leave** withdraws before the draw or concedes the current bout.
+  All purses are server awards paid to the recipient's clan. Entry is free.
+
+**Observed** in `ArenaDirector`, `ArenaSeries` and `Sparring`. Official bouts score armour-adjusted blows against
+100 temporary points per fighter. Existing wounds and unrelated world damage still apply. Five seconds outside
+the rail loses. Higher remaining health wins on time. Ties and interruptions require a fresh check-in.
+The draw, results, champion titles and balances survive saves. A downgrade below II pauses a running tournament.
+**Verified** by reloading a two-player final mid-bout, checking in again and collecting one purse.
+
+Admins use **F10 → Tools → Arena** or the web dashboard's **Hub** tab. In the desk's command box use the commands
+below, prefixed with `/arena ` in chat or `arena ` in RCON. Bare `arena` in RCON returns the public board.
+
+| Command example | Effect |
+|---|---|
+| `create 64 25000 North Pass Open` | Open registration for 64, with a 25,000-Cat purse |
+| `schedule START DEADLINE` | UTC Unix seconds for automatic draw and registration close. Zero disables a timer |
+| `rules 180 2 melee 3` | Seconds per game, clan cap (0 unlimited), melee or unarmed, best of 1 or 3 in the final |
+| `npc 2 4` | Add four level II fighters. House-only pairings resolve by weighted draw |
+| `draw seeded` | Seed by wins, or choose `random` or `manual` |
+| `swap 1 4`, `remove 2` | Swap roster positions for a manual draw, or remove an entrant before locking |
+| `start` | Lock the single-elimination draw and call the first pair. Odd fields get byes |
+| `pause`, `resume`, `replay` | Stop and re-call the current pairing without losing completed results |
+| `dq 4 absent`, `win 1 decision` | Disqualify or advance a called roster number with a recorded reason |
+| `cancel` | Close the event without awarding its prize |
+
+**Verified** with one player and 63 NPC entrants. The six-round draw paired seeds 1 and 64 first and ended in a best-of-three final.
 
 ### Server database
 

@@ -701,6 +701,7 @@ sealed class WorldObjects : IDisposable
 
         // Collision only (a destroyed building's upper-floor part with no destroyed mesh).
         parts.RemoveAll(m => m.RenderHidden);
+        if (!isDestroyed) ArenaGallery.Attach(Database, b, parts);
 
         // Where it stands for the floor view (WorldObjectRenderer.StandsAbove, ClosedAround), all its parts alike; its effects carry the same.
         var standing = StandingView.Of(b, state, position);

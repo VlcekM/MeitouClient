@@ -17,7 +17,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Original Hub street fixtures and market stalls.
     /// </summary>
-    const string Torch = "42309-Newwworld.mod", Bench = "3461-otto.mod", StallA = "5248-TwoStorey.mod", StallB = "5251-TwoStorey.mod";
+    internal const string Torch = "42309-Newwworld.mod", Bench = "3461-otto.mod", StallA = "5248-TwoStorey.mod", StallB = "5251-TwoStorey.mod";
 
     /// <summary>
     /// Clearance around the midpoint of each new wall panel.
@@ -195,6 +195,10 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// </summary>
     internal void Apply(PopulationData data)
     {
+        var centre = Point(HubArena.X, HubArena.Z);
+        var arena = new HubArena(world, swaps, centre, selected, Add);
+        arena.Lay(selected >= HubArena.First && Obstructed(centre, HubArena.Shoulder + 80, includeWalls: true));
+
         foreach (var (tier, road) in HubRoad.Streets)
         {
             if (selected >= tier) road.Open(world, swaps, site.Position);
@@ -488,9 +492,10 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Ignore only municipal additions and the original wall to which the new one joins.
     /// </summary>
-    bool Obstructed(Vector3 at, float radius) =>
+    bool Obstructed(Vector3 at, float radius, bool includeWalls = false) =>
         world.Buildings.All.Any(b => b.Parent is null && ConstructionSystem.DistanceXz(b.Position, at) < radius)
-        || site.Buildings.Any(b => !HubDistrict.IsPublic(b) && !b.IsWall && !b.IsGate && ConstructionSystem.DistanceXz(b.Position, at) < radius);
+        || site.Buildings.Any(b => !HubDistrict.IsPublic(b) && (includeWalls || !b.IsWall && !b.IsGate)
+            && ConstructionSystem.DistanceXz(b.Position, at) < radius);
 
     /// <summary>
     /// Resolve a new public placement for the shared town overlay. The resident allocator must leave it alone.

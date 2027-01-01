@@ -364,6 +364,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.HubWindow HubWindow => field ??= new(this);
 
     /// <summary>
+    /// The live Hub arena and tournament controls.
+    /// </summary>
+    internal Multiplayer.ArenaWindow ArenaWindow => field ??= new(this);
+
+    /// <summary>
     /// The chat titles modal dialog (<c>/titles</c> / <c>/title</c>).
     /// </summary>
     internal Multiplayer.TitlesWindow TitlesWindow => field ??= new(this);

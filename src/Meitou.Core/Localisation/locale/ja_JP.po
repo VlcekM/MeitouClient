@@ -17145,6 +17145,121 @@ msgstr "ハブが段階{1}に到達しました。"
 msgid "The Hub received {1} × {2}."
 msgstr "ハブに{2}を{1}個届けました。"
 
+msgid "Arena"
+msgstr "闘技場"
+
+msgid "Move your fighter inside the arena."
+msgstr "選手を闘技場の中に移動させてください。"
+
+msgid "Arena champion: {1}"
+msgstr "闘技場の王者：{1}"
+
+msgid "Arena winner: {1}"
+msgstr "闘技場の勝者：{1}"
+
+msgid "Tournament"
+msgstr "大会"
+
+msgid "Rankings"
+msgstr "順位表"
+
+msgid "Champions"
+msgstr "歴代王者"
+
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Unarmed"
+msgstr "素手"
+
+msgid "Melee"
+msgstr "近接"
+
+msgid "Bracket"
+msgstr "対戦表"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "闘技場 · ステップハウスの酒場の北"
+
+msgid "Ranked 1v1"
+msgstr "ランク戦 1対1"
+
+msgid "Closed"
+msgstr "終了"
+
+msgid "In progress"
+msgstr "進行中"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "闘技場"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "大会"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "作成"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "近接"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "素手"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "適用"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "対戦表"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "終了"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "進行中"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "開始"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "一時停止"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "再開"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "リプレイ"
+
+msgid "No sparring partner in the ring."
+msgstr "リング内に模擬戦の相手がいません。"
+
+msgid "Return to the ring within five seconds."
+msgstr "5秒以内にリングに戻ってください。"
+
+msgid "Manual"
+msgstr "手動"
+
+msgid "Random"
+msgstr "ランダム"
+
+msgid "Seeded"
+msgstr "シード順"
+
+msgid "{1} · Arena"
+msgstr "{1} · 闘技場"
+
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "段階 {1} · 衛兵 {2}人 · 住宅 {3}軒 · 商人 {4}人"
 

@@ -138,7 +138,7 @@ internal sealed class MeitouHubWindow
     {
         float gap = SectionGap * s;
         float tabH = TabBarHeight * s;
-        DrawTabBar(canvas, view, new UiRect(bodyR.X, bodyR.Y, bodyR.Width, tabH), s);
+        DrawTabBar(canvas, player, view, new UiRect(bodyR.X, bodyR.Y, bodyR.Width, tabH), s);
 
         var contentR = new UiRect(bodyR.X, bodyR.Y + tabH + gap, bodyR.Width, MathF.Max(140f * s, bodyR.Height - tabH - gap));
         if (_activeTab == 1)
@@ -163,12 +163,16 @@ internal sealed class MeitouHubWindow
     }
 
     /// <summary>
-    /// Draws the two-tab switcher between Hub contributions and the per-resource contributor leaderboard.
+    /// Switches between contributions and the leaderboard, and opens the arena when available.
     /// </summary>
-    void DrawTabBar(KitCanvas canvas, ProgressionView view, UiRect r, float s)
+    void DrawTabBar(KitCanvas canvas, PlayerInterface player, ProgressionView view, UiRect r, float s)
     {
         float gap = 8f * s;
-        float tabW = (r.Width - gap) * 0.5f;
+        float tabW = view.Arena == null ? (r.Width - gap) * 0.5f : (r.Width - 2 * gap) / 3;
+        var arena = new UiRect(r.X + 2 * (tabW + gap), r.Y, tabW, r.Height);
+        if (view.Arena != null && canvas.ForgedButton(KitMotion.Id(0x8FE9u), arena, Loc.Tr("Arena"), fontSize: 12f))
+            player.ArenaWindow.Open();
+
         var leftR = new UiRect(r.X, r.Y, tabW, r.Height);
         var rightR = new UiRect(r.X + tabW + gap, r.Y, tabW, r.Height);
 
