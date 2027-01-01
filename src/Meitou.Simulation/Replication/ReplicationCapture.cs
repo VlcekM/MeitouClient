@@ -64,7 +64,7 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// Seat membership by faction frozen on the world thread for the encoder.
     /// </summary>
-    readonly Lazy<ILookup<int, SeatPart>> _detailSeats;
+    readonly Lazy<Dictionary<int, DetailGroup>> _detailSeats;
 
     /// <summary>
     /// The world, weakly: a send of another world is not a previous one.
@@ -99,7 +99,7 @@ internal sealed class ReplicationCapture
         Seats = seats;
 
         var details = parts.DetailSeats();
-        _detailSeats = new(() => details.ToLookup(static p => p.FactionIndex));
+        _detailSeats = new(() => DetailGroups(details));
     }
 
     /// <summary>
@@ -118,7 +118,7 @@ internal sealed class ReplicationCapture
         world.BeginWorkerBurst();
         try
         {
-            parts.PrepareSeats(seats);
+            parts.PrepareRoster(seats);
             parts.PrepareFactions(factions);
         }
         finally
@@ -163,14 +163,43 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The selected and inspected characters of a captured faction. Runs beside the next tick.
     /// </summary>
-    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction) => ReplicationParts.CollectDetails(_detailSeats.Value[faction]);
+    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction)
+    {
+        if (!_detailSeats.Value.TryGetValue(faction, out var group)) return [];
+
+        return group.All is { } seats ? ReplicationParts.CollectDetails(seats) : ReplicationParts.DetailsOf(group.First);
+    }
+
+    /// <summary>
+    /// Only factions with a second seat need a list. Preserve the capture order when multiple seats select the same character.
+    /// </summary>
+    readonly record struct DetailGroup(SeatPart First, List<SeatPart>? All = null);
+
+    /// <summary>
+    /// Index the frozen seat parts on the encoder without reading the live roster.
+    /// </summary>
+    static Dictionary<int, DetailGroup> DetailGroups(SeatPart[] seats)
+    {
+        var groups = new Dictionary<int, DetailGroup>(seats.Length);
+        foreach (var seat in seats)
+        {
+            int index = seat.FactionIndex;
+            if (groups.TryAdd(index, new DetailGroup(seat))) continue;
+
+            var group = groups[index];
+            if (group.All is { } all) all.Add(seat);
+            else groups[index] = new DetailGroup(group.First, [group.First, seat]);
+        }
+
+        return groups;
+    }
 
     /// <summary>
     /// The keys of the zones round the characters of <paramref name="faction"/> (the 3 x 3 block of each zone one of its squads' members stands in).
     /// </summary>
     internal IReadOnlyList<int> ZonesAround(FactionPart faction)
     {
-        var squads = faction.Views.PlayerSquads;
+        var squads = faction.Fields.Scan.PlayerSquads;
         int? first = null;
         ZoneUnion? union = null;
         for (int i = 0; i < squads.Count; i++)

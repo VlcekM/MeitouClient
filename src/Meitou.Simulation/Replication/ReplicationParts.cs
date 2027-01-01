@@ -409,7 +409,7 @@ public sealed class ReplicationParts
         var scratch = s_tutorialScratch ??= new World.TutorialScratch();
         var scan = _world.ScanFaction(pending.Faction, pending.Census, scratch, _world.FactionParts.Census.Slots);
 
-        pending.Views = pending.Cached.Finish(in scan);
+        pending.Scan = scan;
         pending.Characters = SingledOutByFaction(in pending);
         pending.Machines = FriendlyMachines(pending.Faction, production);
     }
@@ -436,9 +436,9 @@ public sealed class ReplicationParts
         public readonly World.CachedFactionViews Cached = cached;
 
         /// <summary>
-        /// The immutable faction snapshot constructed by <see cref="FinishFaction"/>.
+        /// Fields computed in the parallel scan.
         /// </summary>
-        public WorldSnapshot Views = null!;
+        public World.FactionScan Scan;
 
         /// <summary>
         /// <see cref="FactionPart.HostileToAll"/>.
@@ -464,7 +464,7 @@ public sealed class ReplicationParts
         /// The part, with the fills made and <paramref name="machines"/> for its friendly machines.
         /// </summary>
         public readonly FactionPart Finish(IReadOnlyList<MachineSnapshot> machines) =>
-            new(Faction, Views, Characters, HostileToAll, HostileRow, machines);
+            new(Faction, Cached with { Scan = Scan }, Characters, HostileToAll, HostileRow, machines);
     }
 
     /// <summary>
@@ -751,15 +751,32 @@ public sealed class ReplicationParts
         }
 
         if (bySlot is not null) return bySlot.Count == 0 ? [] : [.. bySlot.Values];
-        if (first is null) return [];
+        return first is null ? [] : DetailsOf(first);
+    }
 
-        List<CharacterSnapshot>? list = null;
-        foreach (var c in first.Characters)
+    /// <summary>
+    /// A solo player usually asks for details of every singled-out character. Their frozen array is already in slot order.
+    /// </summary>
+    internal static IReadOnlyList<CharacterSnapshot> DetailsOf(SeatPart seat)
+    {
+        var characters = seat.Sources;
+        int count = 0;
+        foreach (var c in characters)
         {
-            if (c.Selected || c.Inspected) (list ??= []).Add(c);
+            if (c.Selected || c.Inspected) count++;
         }
 
-        return list is null ? [] : list;
+        if (count == characters.Length) return characters;
+        if (count == 0) return [];
+
+        var selected = new CharacterSnapshot[count];
+        int i = 0;
+        foreach (var c in characters)
+        {
+            if (c.Selected || c.Inspected) selected[i++] = c;
+        }
+
+        return selected;
     }
 
     /// <summary>
@@ -781,14 +798,34 @@ public sealed class ReplicationParts
     /// </summary>
     public void PrepareSeats(IReadOnlyCollection<PlayerSeat> seats)
     {
-        var wanted = seats.Where(s => !_seats.ContainsKey(s.Id)).DistinctBy(static s => s.Id).ToArray();
-        if (wanted.Length == 0) return;
+        var wanted = seats.Where(s => !_seats.ContainsKey(s.Id))
+            .DistinctBy(static s => s.Id)
+            .ToArray();
 
-        var pending = new PendingSeat[wanted.Length];
+        PrepareNewSeats(wanted);
+    }
+
+    /// <summary>
+    /// Capture walks the roster once, so the first batch already contains distinct seats. Earlier requests may have populated some parts.
+    /// </summary>
+    internal void PrepareRoster(IReadOnlyList<PlayerSeat> seats)
+    {
+        if (_seats.Count == 0) PrepareNewSeats(seats);
+        else PrepareSeats(seats);
+    }
+
+    /// <summary>
+    /// Build a unique batch and publish it only after every character has been filled.
+    /// </summary>
+    void PrepareNewSeats(IReadOnlyList<PlayerSeat> wanted)
+    {
+        if (wanted.Count == 0) return;
+
+        var pending = new SeatPart[wanted.Count];
         _world.PrepareSeatViewBatch(_censuses);
         try
         {
-            _world.ParallelFor(wanted.Length, World.ParallelFromJobs, i => pending[i] = StartSeat(wanted[i]));
+            _world.ParallelFor(wanted.Count, World.ParallelFromJobs, i => pending[i] = StartSeat(wanted[i]));
         }
         finally
         {
@@ -798,13 +835,13 @@ public sealed class ReplicationParts
         FillSingled(pending);
 
         _seats.EnsureCapacity(_seats.Count + pending.Length);
-        foreach (var made in pending) _seats[made.Seat.Id] = made.Finish();
+        foreach (var made in pending) _seats[made.Seat.Id] = made;
     }
 
     /// <summary>
     /// A seat's part up to its characters' fills: what its viewer reads of the world, its views and the characters it singles out.
     /// </summary>
-    PendingSeat StartSeat(PlayerSeat seat)
+    SeatPart StartSeat(PlayerSeat seat)
     {
         var viewer = _world.Players.ViewOf(seat);
         var vf = _world.ViewerFactsOf(viewer, _world.TradeOf(seat));
@@ -812,33 +849,36 @@ public sealed class ReplicationParts
         var views = _world.SeatViewsOf(in vf, machines, _facts.Combat);
         var koAttacker = vf.KoSlot >= 0 ? _world.Characters.IdOf(vf.KoSlot) : CharacterId.None;
 
-        return new PendingSeat(seat, vf, views, SingledOutBy(in vf), [.. viewer.ShownMachines], koAttacker);
+        return new SeatPart(seat, in views, SingledOutBy(in vf), [.. viewer.ShownMachines], koAttacker, in vf);
     }
 
     /// <summary>
     /// Fills the singled-out characters of <paramref name="pending"/> for their seats, a slot's characters for all the seats that single it out
     /// together on one worker (<see cref="World.ForViewers"/>: what the seats of a faction who look at it alike have in common is filled once).
     /// </summary>
-    void FillSingled(PendingSeat[] pending)
+    void FillSingled(SeatPart[] pending)
     {
         var groups = _world.SeatFills;
         groups.Begin(_bySlot.Length);
         for (int i = 0; i < pending.Length; i++)
         {
-            var characters = pending[i].Characters;
+            var characters = pending[i].Sources;
             for (int k = 0; k < characters.Length; k++) groups.Add(characters[k].Id.Slot, i, k);
         }
 
-        _world.ParallelFor(groups.Count, World.ParallelFromJobs, g => FillSlot(pending, groups[g]));
+        if (groups.Count == 0) return;
+
+        var destinations = groups.Destinations(PublishSerial);
+        _world.ParallelFor(groups.Count, World.ParallelFromJobs, g => FillSlot(pending, groups[g], destinations));
     }
 
     /// <summary>
     /// Replaces each public source with its viewer's copy. One job owns every destination for this slot.
     /// </summary>
-    void FillSlot(PendingSeat[] pending, List<(int Seat, int Place)> asked)
+    void FillSlot(SeatPart[] pending, List<(int Seat, int Place)> asked, SeatSnapshotBuffer destinations)
     {
         var (first, place) = asked[0];
-        var source = pending[first].Characters[place];
+        var source = pending[first].Sources[place];
 
         // For just two different factions, skip grouping even if the talk views might match.
         bool separatePair = asked.Count == 2 && pending[first].Facts.Viewer.Faction != pending[asked[1].Seat].Facts.Viewer.Faction;
@@ -847,18 +887,18 @@ public sealed class ReplicationParts
             foreach (var (index, destination) in asked)
             {
                 var seat = pending[index];
-                seat.Characters[destination] = _world.ForViewer(source, _facts, in seat.Facts);
+                seat.Sources[destination] = _world.ForViewer(source, _facts, in seat.Facts, destinations);
             }
             return;
         }
 
-        _world.ForViewers(source, _facts, new SlotViewers(pending, asked));
+        _world.ForViewers(source, _facts, new SlotViewers(pending, asked), destinations);
     }
 
     /// <summary>
     /// One worker owns these destinations until it finishes the slot. Read the original facts and fill the seat arrays directly.
     /// </summary>
-    readonly struct SlotViewers(PendingSeat[] pending, List<(int Seat, int Place)> asked) : World.IViewerGroup
+    readonly struct SlotViewers(SeatPart[] pending, List<(int Seat, int Place)> asked) : World.IViewerGroup
     {
         /// <summary>
         /// Number of seats asking for this character.
@@ -878,36 +918,9 @@ public sealed class ReplicationParts
             get
             {
                 var (seat, place) = asked[index];
-                return ref pending[seat].Characters[place];
+                return ref pending[seat].Sources[place];
             }
         }
-    }
-
-    /// <summary>
-    /// A seat's part while its characters are being filled.
-    /// </summary>
-    sealed class PendingSeat(PlayerSeat seat, World.ViewerFacts facts, WorldSnapshot views, CharacterSnapshot[] sources, string[] shownMachines,
-        CharacterId koAttacker)
-    {
-        /// <summary>
-        /// The seat.
-        /// </summary>
-        public PlayerSeat Seat { get; } = seat;
-
-        /// <summary>
-        /// What the seat's viewer read of the world.
-        /// </summary>
-        public readonly World.ViewerFacts Facts = facts;
-
-        /// <summary>
-        /// Public sources in slot order, replaced in place by this seat's copies during the fill.
-        /// </summary>
-        public CharacterSnapshot[] Characters { get; } = sources;
-
-        /// <summary>
-        /// The part, with the fills made.
-        /// </summary>
-        public SeatPart Finish() => new(Seat, views, Characters, shownMachines, koAttacker) { Facts = Facts };
     }
 
     /// <summary>
@@ -960,7 +973,7 @@ public sealed class ReplicationParts
 
         foreach (var c in Characters) characters.Add(_world.ForViewer(c, _facts, in facts));
 
-        return Snapshot.WithViewer(faction.Views, part.Views) with { Characters = characters };
+        return Snapshot.WithViewer(in faction.Fields, in part.Fields) with { Characters = characters };
     }
 
     /// <summary>
@@ -986,7 +999,7 @@ public sealed class ReplicationParts
             characters.Add(rebuilt);
         }
 
-        return Snapshot.WithViewer(faction.Views, part.Views) with { Characters = characters };
+        return Snapshot.WithViewer(in faction.Fields, in part.Fields) with { Characters = characters };
     }
 
     /// <summary>

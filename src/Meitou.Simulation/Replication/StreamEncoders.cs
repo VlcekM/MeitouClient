@@ -20,11 +20,11 @@ internal static class StreamEncoders
         (int Strings, int Clips) counts)
     {
         var members = MemberEncoder.Encode(SpatialMembers.Global, parts.Snapshot, previous, []);
-        var order = ElementList.Encode(SiteShape, parts.MachineSites, previous?.Lists[0]);
+        var order = ElementList.Encode(SiteShape, parts.MachineSites, previous?.MachineList);
         var clock = ClockDelta.Capture(parts.Snapshot.Clock, previous);
 
         bool grew = previous is not null && TablesGrew(previousCounts, counts);
-        return new StreamState(members, [], [order], TablePreamble(tables, previousCounts, counts), grew, previous, clock);
+        return new StreamState(members, default, order, TablePreamble(tables, previousCounts, counts), grew, previous, clock);
     }
 
     /// <summary>
@@ -76,7 +76,7 @@ internal static class StreamEncoders
     /// out that this send's faction streams share.
     /// </summary>
     public static StreamState Faction(ReplicationCapture capture, int faction, FactionPart part, WireTables tables, StreamState? previous,
-        SharedCharSets singledOut, ConcurrentDictionary<object, byte[]>? sharedMachines = null)
+        SharedCharSets singledOut, ConcurrentDictionary<object, byte[]>? sharedMachines, bool consecutive)
     {
         var characters = capture.Masks.VisibleTo(faction, part.Characters);
         var details = capture.Masks.VisibleTo(faction, capture.DetailsOf(faction));
@@ -85,19 +85,15 @@ internal static class StreamEncoders
         int hostileIndex = WorldMembers.Faction.Count;
         var all = Boxed(part.HostileToAll, previous?.GateValues, hostileIndex);
         var hostile = new EncodedMember(HostileBytes(part, previous, hostileIndex), part.HostileRow, all);
-        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [hostile]);
+        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Fields, previous, [hostile]);
 
-        CharSet[] sets =
-        [
-            singledOut.Of(characters, previous?.Sets[0]),
-            CharSetEncoder.Encode(PublicUnits.Table, tables, revealed, previous?.Sets[1]),
-            CharSetEncoder.Encode(OverlayUnits.Details, tables, details, previous?.Sets[2], reuseUnits: true),
-        ];
+        var sets = new StreamSets(singledOut.Of(characters, previous?.Sets.Characters),
+            CharSetEncoder.Encode(PublicUnits.Table, tables, revealed, previous?.Sets.Revealed),
+            CharSetEncoder.Encode(OverlayUnits.Details, tables, details, previous?.Sets.Details, reuseUnits: consecutive));
 
-        var machines = ElementList.Encode(MachineShape, part.Machines, previous?.Lists[0], sharedMachines);
-        ElementList[] lists = previous is not null && ReferenceEquals(previous.Lists[0], machines) ? previous.Lists : [machines];
+        var machines = ElementList.Encode(MachineShape, part.Machines, previous?.MachineList, sharedMachines);
 
-        return new StreamState(members, sets, lists, null, false, previous);
+        return StreamState.Overlay(members, sets, machines, previous);
     }
 
     /// <summary>
@@ -176,17 +172,17 @@ internal static class StreamEncoders
     /// <summary>
     /// A seat's stream: its members, its changes to the machines list, the knock-out member and the characters it singles out.
     /// </summary>
-    public static StreamState Seat(SeatPart part, ReplicationCapture capture, WireTables tables, StreamState? previous)
+    public static StreamState Seat(SeatPart part, ReplicationCapture capture, WireTables tables, StreamState? previous, bool consecutive)
     {
         var parts = capture.Parts;
         var characters = capture.Masks.VisibleTo(part.FactionIndex, part.Characters);
         int extras = WorldMembers.Seat.Count;
         var machines = new EncodedMember(MachineChanges(part, parts, previous, extras));
         var attacker = new EncodedMember(KoBytes(part, previous, extras + 1), Boxed(part.KoAttacker, previous?.Values, extras + 1));
-        var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous, [machines, attacker]);
+        var members = MemberEncoder.Encode(WorldMembers.Seat, part.Fields, previous, [machines, attacker]);
 
-        CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, characters, previous?.Sets[0], reuseUnits: true)];
-        return new StreamState(members, sets, [], null, false, previous) { SeatFaction = part.FactionIndex };
+        var set = CharSetEncoder.Encode(OverlayUnits.Seat, tables, characters, previous?.Sets.Characters, reuseUnits: consecutive);
+        return StreamState.Overlay(members, new StreamSets(set), null, previous, part.FactionIndex);
     }
 
     /// <summary>
@@ -195,7 +191,7 @@ internal static class StreamEncoders
     /// </summary>
     static byte[] MachineChanges(SeatPart part, ReplicationParts parts, StreamState? previous, int index)
     {
-        var seat = part.Views.Machines;
+        var seat = part.Fields.Machines;
         var neutral = parts.PublicMachines;
         if (ReferenceEquals(seat, neutral)) return EmptyMachineChanges;
 

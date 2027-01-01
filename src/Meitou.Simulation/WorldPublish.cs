@@ -600,16 +600,16 @@ public sealed partial class World
 
     /// <summary>
     /// The views of the faction <paramref name="faction"/> (<see cref="SnapshotBucket.Faction"/>): what its players know and own, its research and
-    /// its squads. In a snapshot's other members they hold their neutral values. Made in two halves (docs/replication.md "Snapshot members"): the
+    /// its squads. Made in two halves (docs/replication.md "Snapshot members"): the
     /// members whose makers keep caches (<see cref="CachedFactionViewsOf"/>), then the ones that only read
     /// (<see cref="ScanFaction"/>).
     /// </summary>
-    internal WorldSnapshot FactionViewsOf(PlayerFaction faction)
+    internal CachedFactionViews FactionViewsOf(PlayerFaction faction)
     {
         var census = FactionCensus.Of(this, [faction])[faction];
         var views = CachedFactionViewsOf(faction, census);
 
-        return views.Finish(ScanFaction(faction, census, _tutorialScratch));
+        return views with { Scan = ScanFaction(faction, census, _tutorialScratch) };
     }
 
     /// <summary>
@@ -633,7 +633,7 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// First pass of a faction capture. Keep just these values in the batch until the scan completes so only the finished snapshot is allocated.
+    /// A faction's overlay. The first pass collects the cached values, the second adds the scan without allocating a world snapshot.
     /// </summary>
     internal readonly record struct CachedFactionViews(long Tick, Dialogue.CameraCut? CameraCut, IReadOnlyList<TownKnowledge> Towns,
         IReadOnlyList<CampView> Camps, IReadOnlySet<int> KnownFactions, SquadAi SquadAi, string? FactionColour, int FactionHeads, int CappedHeads,
@@ -645,38 +645,9 @@ public sealed partial class World
         IReadOnlyList<Trading.MarketOutpostListing> MarketListings)
     {
         /// <summary>
-        /// Combines the two passes, keeping the other buckets neutral. Neither the published snapshot nor its lists refer to the batch storage.
+        /// Fields supplied by the second pass before the part reaches any reader.
         /// </summary>
-        public WorldSnapshot Finish(in FactionScan scan) => new(Tick, [])
-        {
-            CameraCut = CameraCut,
-            Towns = Towns,
-            Camps = Camps,
-            KnownFactions = KnownFactions,
-            SquadAi = SquadAi,
-            FactionColour = FactionColour,
-            FactionHeads = FactionHeads,
-            CappedHeads = CappedHeads,
-            UnlockedBuildings = UnlockedBuildings,
-            OwnedTownBuildings = OwnedTownBuildings,
-            FactionProperties = FactionProperties,
-            PropertyLedger = PropertyLedger,
-            Research = Research,
-            OwnedTowns = OwnedTowns,
-            CraftStations = CraftStations,
-            Crafts = Crafts,
-            Standings = Standings,
-            StandingsRevision = StandingsRevision,
-            FactionFormation = FactionFormation,
-            HaulReach = HaulReach,
-            MarketListings = MarketListings,
-            PlayerSquads = scan.PlayerSquads,
-            IndependentSquads = scan.IndependentSquads,
-            TutorialFacts = scan.TutorialFacts,
-            SeatSelections = scan.SeatSelections,
-            CoalitionMapPips = scan.CoalitionMapPips,
-            ActivePings = scan.ActivePings,
-        };
+        public FactionScan Scan { get; init; }
     }
 
     /// <summary>
@@ -801,52 +772,49 @@ public sealed partial class World
         FactionViews.HostileRowOf(faction, relations);
 
     /// <summary>
-    /// The views of one viewer's seat (<see cref="SnapshotBucket.Seat"/>): its windows, sessions, held item and selection's panels. In a snapshot's
-    /// other members they hold their neutral values.
+    /// Captures the windows, sessions, held item and selection panels of one seat (<see cref="SnapshotBucket.Seat"/>).
     /// </summary>
-    internal WorldSnapshot SeatViewsOf(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
+    internal Replication.SeatFields SeatViewsOf(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
     {
         var viewer = vf.Viewer;
         var seat = viewer.Seat;
         var population = SystemOf<PopulationSystem>()?.Data;
         var panels = PanelsOf(viewer, population, combat);
 
-        return new WorldSnapshot(Tick, [])
-        {
-            Trade = vf.Trade,
-            Conversation = _dialogues?.PublishConversation(this, seat),
-            CharacterTrade = _dialogues?.PublishCharacterTrade(seat),
-            DialogueRequest = _dialogues?.PublishRequest(seat),
-            ActiveSquad = viewer.Squad,
-            OpenLoot = viewer.OpenLoot,
-            LootOpener = viewer.LootOpener,
-            ContainerOpener = viewer.OpenContainer is null ? CharacterId.None : viewer.ContainerOpener,
-            OpenContainer = viewer.OpenContainer,
-            ContainerOpenings = viewer.ContainerOpenings,
-            Held = viewer.Held is { } held ? Items.HeldItemView.Of(held) : null,
-            HeldSerial = viewer.HeldSerial,
-            InventoriesClosed = viewer.InventoriesClosed,
-            InspectedBuilding = panels?.Detail,
-            InspectedRichness = panels?.Richness,
-            InspectedProperty = panels?.Property,
-            ClaimableProperty = panels?.Claimable,
-            InspectedReclaim = panels?.Reclaim,
-            InspectedGateOpens = panels is { GateOpens: true },
-            InspectedLease = panels?.Lease,
-            InspectedInnRental = panels?.InnRental,
-            InspectedSale = panels?.Sale,
-            InspectedLevelPower = panels?.LevelPower,
-            InspectedTownMachine = panels?.TownMachine,
-            InspectedOwnMachine = panels?.OwnMachine,
-            InspectedTurret = panels?.Turret,
-            Machines = OpenContainerView(viewer) is { } container ? Production.ShownMachineList.WithExtra(machines, container) : machines,
-            ContainerSections = Items.ContainerSections.Published(this, viewer.Seat),
-            Viewer = SeatViews.Of(viewer, population),
-            Prospected = ProspectedOf(seat.Id),
-            ArrivalResult = ArrivalResultOf(),
-            PointedVerbs = vf.Talk.Verbs,
-            MapPins = Players.Pins.VisibleTo(seat, population?.Relations),
-        };
+        return new Replication.SeatFields(Tick,
+            Trade: vf.Trade,
+            Conversation: _dialogues?.PublishConversation(this, seat),
+            CharacterTrade: _dialogues?.PublishCharacterTrade(seat),
+            DialogueRequest: _dialogues?.PublishRequest(seat),
+            ActiveSquad: viewer.Squad,
+            OpenLoot: viewer.OpenLoot,
+            LootOpener: viewer.LootOpener,
+            ContainerOpener: viewer.OpenContainer is null ? CharacterId.None : viewer.ContainerOpener,
+            OpenContainer: viewer.OpenContainer,
+            ContainerOpenings: viewer.ContainerOpenings,
+            Held: viewer.Held is { } held ? Items.HeldItemView.Of(held) : null,
+            HeldSerial: viewer.HeldSerial,
+            InventoriesClosed: viewer.InventoriesClosed,
+            InspectedBuilding: panels?.Detail,
+            InspectedRichness: panels?.Richness,
+            InspectedProperty: panels?.Property,
+            ClaimableProperty: panels?.Claimable,
+            InspectedReclaim: panels?.Reclaim,
+            InspectedGateOpens: panels is { GateOpens: true },
+            InspectedLease: panels?.Lease,
+            InspectedInnRental: panels?.InnRental,
+            InspectedSale: panels?.Sale,
+            InspectedLevelPower: panels?.LevelPower,
+            InspectedTownMachine: panels?.TownMachine,
+            InspectedOwnMachine: panels?.OwnMachine,
+            InspectedTurret: panels?.Turret,
+            Machines: OpenContainerView(viewer) is { } container ? Production.ShownMachineList.WithExtra(machines, container) : machines,
+            ContainerSections: Items.ContainerSections.Published(this, viewer.Seat),
+            Viewer: SeatViews.Of(viewer, population),
+            Prospected: ProspectedOf(seat.Id),
+            ArrivalResult: ArrivalResultOf(),
+            PointedVerbs: vf.Talk.Verbs,
+            MapPins: Players.Pins.VisibleTo(seat, population?.Relations));
     }
 
     /// <summary>
@@ -1404,9 +1372,9 @@ public sealed partial class World
         /// <summary>
         /// Creates a faction view without carrying over the original viewer's seat.
         /// </summary>
-        internal CharacterSnapshot Of(CharacterSnapshot source)
+        internal CharacterSnapshot Of(CharacterSnapshot source, Replication.SeatSnapshotBuffer? buffer = null)
         {
-            var copy = source.CloneNeutral();
+            var copy = source.CloneNeutral(buffer);
             Apply(copy);
             return copy;
         }
@@ -1749,11 +1717,11 @@ public sealed partial class World
     /// A copy of the public snapshot <paramref name="source"/> filled as the viewer of <paramref name="vf"/> sees it: its faction's members and its
     /// seat's, the derived ones included (<see cref="CharacterSnapshot.CloneNeutral"/>, then <see cref="FillFaction"/> and <see cref="FillSeat"/>).
     /// </summary>
-    internal CharacterSnapshot ForViewer(CharacterSnapshot source, in PublishFacts f, in ViewerFacts vf)
+    internal CharacterSnapshot ForViewer(CharacterSnapshot source, in PublishFacts f, in ViewerFacts vf, Replication.SeatSnapshotBuffer? buffer = null)
     {
         int i = source.Id.Slot;
         var v = Viewed(i, f);
-        var s = source.CloneNeutral();
+        var s = source.CloneNeutral(buffer);
         FillFaction(s, i, in v, in f, vf.Viewer.Seat.Faction);
         FillSeat(s, i, in v, in f, in vf);
         return s;
@@ -1785,7 +1753,8 @@ public sealed partial class World
     /// Nearby talk targets can share a finished copy across factions. For shown characters, viewers of one faction share
     /// the work of <see cref="FillShared"/> before their private fills. The result of each is the one <see cref="ForViewer"/> makes.
     /// </summary>
-    internal void ForViewers<T>(CharacterSnapshot source, in PublishFacts f, T viewers) where T : struct, IViewerGroup
+    internal void ForViewers<T>(CharacterSnapshot source, in PublishFacts f, T viewers, Replication.SeatSnapshotBuffer buffer)
+        where T : struct, IViewerGroup
     {
         int i = source.Id.Slot;
         var v = Viewed(i, f);
@@ -1799,7 +1768,7 @@ public sealed partial class World
             var seen = views[k] = ViewedBy(in v, in viewer);
             if (seen == default)
             {
-                viewers[k] = NearbyView(source, in v, in f, in viewer, scratch.Nearby);
+                viewers[k] = NearbyView(source, in v, in f, in viewer, scratch.Nearby, buffer);
                 continue;
             }
 
@@ -1810,8 +1779,8 @@ public sealed partial class World
             }
 
             var key = (viewer.Viewer.Faction, seen);
-            if (scratch.Common.TryGetValue(key, out var shared)) viewers[k] = shared.Copy();
-            else viewers[k] = scratch.Common[key] = SharedFor(source, in v, in seen, in f, viewer.Viewer.Seat.Faction);
+            if (scratch.Common.TryGetValue(key, out var shared)) viewers[k] = buffer.Copy(shared);
+            else viewers[k] = scratch.Common[key] = SharedFor(source, in v, in seen, in f, viewer.Viewer.Seat.Faction, buffer);
         }
 
         for (int k = 0; k < viewers.Count; k++)
@@ -1889,14 +1858,14 @@ public sealed partial class World
     /// A nearby talk target can be requested by hundreds of seats. Share a finished copy only within this slot and this publish.
     /// </summary>
     CharacterSnapshot NearbyView(CharacterSnapshot source, in PublishedCharacter v, in PublishFacts f, in ViewerFacts vf,
-        Dictionary<TalkViewKey, CharacterSnapshot> nearby)
+        Dictionary<TalkViewKey, CharacterSnapshot> nearby, Replication.SeatSnapshotBuffer buffer)
     {
         int i = v.Id.Slot;
         var faction = FactionValuesOf(source, source.NeutralTrader, i, in v, in f, vf.Viewer.Seat.Faction);
         var key = new TalkViewKey(faction, vf.Talk.Of(v.Id), vf.LeadSlot == i, vf.HasOtherAttacker(i));
         if (nearby.TryGetValue(key, out var shared)) return shared;
 
-        var copy = faction.Of(source);
+        var copy = faction.Of(source, buffer);
         FillShared(copy, i, in v, default, in f, vf.Viewer.Faction);
         FillOwn(copy, i, in v, default, in f, in vf);
         nearby.Add(key, copy);
@@ -1916,10 +1885,11 @@ public sealed partial class World
     /// A copy of the public snapshot <paramref name="source"/> with the faction's members and the seat members that every viewer of the faction who
     /// looks at the character as <paramref name="seen"/> says has in common filled (<see cref="FillShared"/>); the viewer's own are neutral.
     /// </summary>
-    CharacterSnapshot SharedFor(CharacterSnapshot source, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, PlayerFaction faction)
+    CharacterSnapshot SharedFor(CharacterSnapshot source, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f,
+        PlayerFaction faction, Replication.SeatSnapshotBuffer buffer)
     {
         int i = source.Id.Slot;
-        var s = source.CloneNeutral();
+        var s = source.CloneNeutral(buffer);
         FillFaction(s, i, in v, in f, faction);
         FillShared(s, i, in v, in seen, in f, faction.Index);
         return s;

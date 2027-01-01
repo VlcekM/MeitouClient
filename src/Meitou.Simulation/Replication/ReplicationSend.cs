@@ -25,7 +25,7 @@ public sealed class ReplicationSend
     /// filled in turn (at least three of them, docs/simulation.md "Snapshots"), so an object comes back refilled only after that many publishes. A
     /// snapshot object the publish gives again is not refilled (docs/simulation.md "Far cadence").
     /// </summary>
-    const int TrustedPublishGap = 2;
+    internal const int TrustedPublishGap = 2;
 
     /// <summary>
     /// Whether the clock was stopped at capture, for send gap diagnostics.
@@ -129,16 +129,27 @@ public sealed class ReplicationSend
     #region Reading a send
 
     /// <summary>
-    /// Releases retained snapshot object references once a newer send has already encoded against this one, so slow clients keeping this send as
-    /// their rebase baseline only retain encoded wire bytes.
+    /// Releases retained snapshot object references once a newer send has already encoded against this one. Overlays still shared with
+    /// <paramref name="next"/> release their sources when their last use as the current overlay ends.
     /// </summary>
-    internal void DetachSources()
+    internal void DetachSources(ReplicationSend next)
     {
         _global.DetachSources();
         _spatial.DetachSources();
         foreach (var zone in _zones.Values) zone.DetachSources();
-        foreach (var faction in _factions.Values) faction.DetachSources();
-        foreach (var seat in _seats.Values) seat.DetachSources();
+        DetachOverlays(_factions, next._factions);
+        DetachOverlays(_seats, next._seats);
+    }
+
+    /// <summary>
+    /// A completely unchanged overlay can serve consecutive sends. Its keyframes and deltas never read the detachable sources.
+    /// </summary>
+    static void DetachOverlays(Dictionary<int, StreamState> current, Dictionary<int, StreamState> next)
+    {
+        foreach (var (key, state) in current)
+        {
+            if (!ReferenceEquals(state, next.GetValueOrDefault(key))) state.DetachSources();
+        }
     }
 
     /// <summary>
@@ -467,14 +478,14 @@ public sealed class ReplicationSend
                 factionKeys[index] = faction;
                 var held = before?._factions.GetValueOrDefault(faction);
                 ownZones[index] = capture.ZonesAround(part);
-                factionStates[index] = StreamEncoders.Faction(capture, faction, part, tables, held, singledOut, sharedMachines);
+                factionStates[index] = StreamEncoders.Faction(capture, faction, part, tables, held, singledOut, sharedMachines, consecutive);
             }
             else
             {
                 int index = i - factionEnd;
                 var (seat, part) = capture.Seats[index];
                 seatKeys[index] = seat;
-                seatStates[index] = StreamEncoders.Seat(part, capture, tables, before?._seats.GetValueOrDefault(seat));
+                seatStates[index] = StreamEncoders.Seat(part, capture, tables, before?._seats.GetValueOrDefault(seat), consecutive);
             }
         }
     }

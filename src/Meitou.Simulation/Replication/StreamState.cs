@@ -1,6 +1,12 @@
 namespace Meitou.Simulation.Replication;
 
 /// <summary>
+/// Character sections in wire order, held inline. A seat carries the first, a faction all three and the global stream none.
+/// A present but empty section still writes the two empty counts.
+/// </summary>
+internal readonly record struct StreamSets(CharSet? Characters, CharSet? Revealed = null, CharSet? Details = null);
+
+/// <summary>
 /// What one send holds of a stream that is not a zone (the global part, a faction's overlay, a seat's): the bytes of each member, in a fixed order, and
 /// the character sets the stream carries. It is the state the next send diffs against and the keyframe is written from, and it makes the payload that
 /// goes into a frame: a flag byte (1: a keyframe, 2: a compact clock update), what the stream starts with (<see cref="Preamble"/>), the mask of the
@@ -64,12 +70,12 @@ internal sealed class StreamState : ReplicationStream
     /// <summary>
     /// The character sets.
     /// </summary>
-    public CharSet[] Sets { get; }
+    public StreamSets Sets { get; }
 
     /// <summary>
-    /// The lists sent element by element (<see cref="ElementList"/>), after the character sets in a payload.
+    /// The list after the character sets, either global site order, faction machines or absent for seats.
     /// </summary>
-    public ElementList[] Lists { get; }
+    public ElementList? MachineList { get; }
 
     /// <summary>
     /// What the stream starts with, written after the flag byte: given the writer and whether the payload is a keyframe (null: nothing).
@@ -85,10 +91,10 @@ internal sealed class StreamState : ReplicationStream
     /// A state of the given members and sets; <paramref name="preambleChanged"/> says whether what the preamble writes grew since
     /// <paramref name="previous"/>, which makes the delta.
     /// </summary>
-    public StreamState(EncodedMembers members, CharSet[] sets, ElementList[] lists, Action<WireWriter, bool>? preamble, bool preambleChanged,
+    public StreamState(EncodedMembers members, StreamSets sets, ElementList? machineList, Action<WireWriter, bool>? preamble, bool preambleChanged,
         StreamState? previous, ClockDelta? clock = null)
     {
-        Lists = lists;
+        MachineList = machineList;
         Members = members.Bytes;
         Collections = members.Collections;
         _values = members.Values;
@@ -101,12 +107,31 @@ internal sealed class StreamState : ReplicationStream
     }
 
     /// <summary>
+    /// Reuse an overlay once its previous delta was already empty and every captured section, including its source references, is unchanged.
+    /// A nonempty previous delta belongs to its own baseline and must never be replayed as the next delta.
+    /// </summary>
+    internal static StreamState Overlay(EncodedMembers members, StreamSets sets, ElementList? machines, StreamState? previous, int seatFaction = -1)
+    {
+        if (previous is { _delta.Length: 0 } && previous.SeatFaction == seatFaction && previous.Sets == sets
+            && ReferenceEquals(previous.MachineList, machines) && ReferenceEquals(previous.Members, members.Bytes)
+            && ReferenceEquals(previous.Collections, members.Collections) && ReferenceEquals(previous.GateValues, members.Gates)
+            && ReferenceEquals(previous.Values, members.Values))
+        {
+            return previous;
+        }
+
+        return new StreamState(members, sets, machines, null, false, previous) { SeatFaction = seatFaction };
+    }
+
+    /// <summary>
     /// Drops this stream's reference when superseded. The next send may still share the entire immutable source column.
     /// </summary>
     internal void DetachSources()
     {
         _values = null;
-        for (int i = 0; i < Sets.Length; i++) Sets[i].DetachSources();
+        Sets.Characters?.DetachSources();
+        Sets.Revealed?.DetachSources();
+        Sets.Details?.DetachSources();
     }
 
     #endregion
@@ -172,7 +197,7 @@ internal sealed class StreamState : ReplicationStream
 
         bool changed = keyframe || mask != 0 || preambleChanged;
         changed |= WriteCharacters(w, previous, rebased);
-        for (int i = 0; i < Lists.Length; i++) changed |= WriteList(w, Lists[i], previous?.Lists[i]);
+        if (MachineList is not null) changed |= WriteList(w, MachineList, previous?.MachineList);
 
         return changed ? w.ToArray() : [];
     }
@@ -199,14 +224,23 @@ internal sealed class StreamState : ReplicationStream
     /// </summary>
     bool WriteCharacters(WireWriter w, StreamState? previous, bool rebased)
     {
-        bool changed = false;
-        for (int i = 0; i < Sets.Length; i++)
-        {
-            if (CharSetCodec.WriteDeltaInto(previous?.Sets[i], Sets[i], w, rebased)) changed = true;
-            else w.WriteBytes(EmptyCharacters);
-        }
+        bool changed = WriteSet(w, Sets.Characters, previous?.Sets.Characters, rebased);
+        changed |= WriteSet(w, Sets.Revealed, previous?.Sets.Revealed, rebased);
+        changed |= WriteSet(w, Sets.Details, previous?.Sets.Details, rebased);
 
         return changed;
+    }
+
+    /// <summary>
+    /// An absent section has no bytes. An unchanged section still needs the counts before the next one.
+    /// </summary>
+    static bool WriteSet(WireWriter w, CharSet? set, CharSet? previous, bool rebased)
+    {
+        if (set is null) return false;
+        if (CharSetCodec.WriteDeltaInto(previous, set, w, rebased)) return true;
+
+        w.WriteBytes(EmptyCharacters);
+        return false;
     }
 
     /// <summary>

@@ -24,14 +24,29 @@ public sealed class SeatPart
     /// the seat's to send. Its <see cref="WorldSnapshot.Machines"/> is the whole list as the seat sees it: <see cref="ShownMachines"/> in place of
     /// the neutral entries, the open container's machine last.
     /// </summary>
-    public WorldSnapshot Views { get; }
+    public WorldSnapshot Views => OverlayMembers<SeatFields>.Snapshot(in Fields, Fields.Tick, ref _views);
+
+    /// <summary>
+    /// Full public representation, made on first request. The encoder reads the compact fields directly.
+    /// </summary>
+    WorldSnapshot? _views;
+
+    /// <summary>
+    /// Only this bucket's fields, frozen on the publishing thread.
+    /// </summary>
+    internal readonly SeatFields Fields;
 
     /// <summary>
     /// The characters the seat singles out: its selection, the inspected and pointed ones, the open loot's body, the windows pinned to a character
     /// and the trade's held customer. Each is a copy of its public snapshot with the faction and seat members filled as the seat sees them; read
     /// only the <see cref="SnapshotBucket.Seat"/> members from it. Every other character has the neutral seat members.
     /// </summary>
-    public IReadOnlyList<CharacterSnapshot> Characters { get; }
+    public IReadOnlyList<CharacterSnapshot> Characters => Sources;
+
+    /// <summary>
+    /// Public sources in slot order, replaced by this seat's copies before the part is published.
+    /// </summary>
+    internal readonly CharacterSnapshot[] Sources;
 
     /// <summary>
     /// The sites of the machines whose storage the seat's windows show; their <see cref="WorldSnapshot.Machines"/> entries differ from the
@@ -48,18 +63,19 @@ public sealed class SeatPart
     /// <summary>
     /// What the publish read of the seat for this part, kept for the full snapshots made from it.
     /// </summary>
-    internal World.ViewerFacts Facts { get; init; }
+    internal readonly World.ViewerFacts Facts;
 
     /// <summary>
     /// The seat's part of <paramref name="seat"/>.
     /// </summary>
-    internal SeatPart(PlayerSeat seat, WorldSnapshot views, IReadOnlyList<CharacterSnapshot> characters, IReadOnlyList<string> shownMachines,
-        CharacterId koAttacker)
+    internal SeatPart(PlayerSeat seat, in SeatFields views, CharacterSnapshot[] characters, IReadOnlyList<string> shownMachines,
+        CharacterId koAttacker, in World.ViewerFacts facts)
     {
         Seat = seat;
         FactionIndex = seat.Faction.Index;
-        Views = views;
-        Characters = characters;
+        Fields = views;
+        Sources = characters;
+        Facts = facts;
         ShownMachines = shownMachines;
         KoAttacker = koAttacker;
     }

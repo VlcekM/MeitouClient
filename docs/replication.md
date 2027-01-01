@@ -78,8 +78,10 @@ Pointed and inspected NPCs still get fresh checks.
 **Faction parts**. **Observed** in `ReplicationCapture.Take`. A send prepares its seats together. `FactionCensus` reads each faction's squads
 from the registry index and counts living and capped heads in one pass over player characters. The same pass groups slots present in
 either state for the receiving factions' tutorials and their allies' map pins. Shopkeepers and sleepers are grouped once per publish.
-**Observed** in `ReplicationParts.PrepareFactions` and `SquadViewCache`. Census scratch stays with the world. The faction's cached fields and
-parallel scan become one snapshot. Unchanged squad lists share the preceding arrays after checking membership, formation and control rights.
+**Observed** in `OverlayMembers`. Each faction and seat part carries only its bucket's fields. The encoder reads those fields directly,
+reusing equal boxed scalars. The public `Views` accessor materializes a full snapshot on demand with the capture's tick and neutral defaults.
+**Observed** in `ReplicationParts.PrepareFactions` and `SquadViewCache`. Census scratch stays with the world.
+Unchanged squad lists share the preceding arrays after checking membership, formation and control rights.
 `FactionViewCache` checks the roster's dissolution revision for known factions and refreshes hostility and standings per affected row.
 Each array stays shared until its values change. Relation edits invalidate the source and mirrored human row, treaties both sides,
 coalition changes the affected members, and a reset or faction roster change all rows.
@@ -874,7 +876,9 @@ quantisation steps, or the absolute 68 bits when an offset is out of range. `Rec
 byte patch against the held Body, Build or Prison with 1. In a present appearance, `AppearanceWire` sets a bit when Body and Loadout.Appearance
 share an object and carries the body only in the loadout. Entries and keyframes never depend on a held character.
 
-A set keeps immutable blocks of four characters and shares byte-identical blocks with the previous send. Only consecutive zone publishes
+**Observed** in `CharSetEncoder` and `UnitTable`. A set keeps immutable blocks of four characters. Public and detail blocks store frequent
+changes such as movement and HUD updates separately from slower fields. Each group shares identical bytes with the previous send.
+The groups keep the same wire order. Only consecutive zone publishes
 can skip encoding on snapshot identity (the far cadence skipped the character). A whole zone unchanged this way shares its arrays
 (`CharSet.Again`), and every empty zone shares one empty set per table. A collection unit is written from the
 collection itself (`ElementShape.WriteWhole`), without boxing its elements.
@@ -929,8 +933,10 @@ the **global** stream's list of machine sites (`IReadOnlyList<string>`, an eleme
 ones and its extras. **Global**: the public world members that are not spatial (`SpatialMembers.Global`), the tables' new entries (strings and animation clips: name, length, definition, looping and record id; appended in id order by any encoder
 thread; a keyframe has them all and a reader starts its tables again) and the machine sites. The members are compared by their encoded bytes; a member that is the same object as in the send
 before, or whose revision did not move (`NestBuildings`, `NestMeshes`, `Ruins`, `EmptiedHouses`, `GroundItems`, `Machines`), is not encoded again (`MemberEncoder.TrustReferences` turns the
-shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart (the snapshot ring refills an object after
-three publishes, `World.PublishSerial` counts them); sends further apart compare bytes.
+shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart.
+**Observed** in `SeatFillIndex` and `SeatSnapshotBuffer`. Seat copies use a six-publish ring, the public ring's four plus the two-publish gap.
+This keeps both copies available for seat and detail comparisons while the capture is intact. Longer gaps require encoding from current
+values. Each publish reuses up to 2,048 destinations and allocates extra copies for overflow.
 **Observed** in `SpatialLists.SplitMachines`. Send workers collect only changed zones from a frozen index of machine positions
 in registry order. A zone losing its last machine still gets an empty list.
 
@@ -1161,7 +1167,8 @@ visible sneakers, details and nearby zones from captured data. It reads no live 
 `HubSettings.EncodeThreads` threads (default half the processors, 1 to 8), the hub's own (`meitou-send`, shared with the fan-out) and not the thread pool's, beside the next ticks. What the encode reads that a tick changes is the snapshot ring's character objects: a buffer of the ring
 is refilled by the fourth publish after its own (docs/simulation.md "Snapshots"), while `World.PublishSerial` still counts the third, so the job checks `ReplicationCapture.IsIntact` (the counter at
 most 2 past the capture's) before it starts and after its last read, and abandons the send otherwise (`HubStats.Abandoned`; the next send is made against the last good one and carries the abandoned send's events too: `WorldEventCollector.Reopen`
-rewinds the seal, within the log's 1024 ticks). The faction and seat parts are the capture's own objects (copies of the characters, views made for the send), and the lists the snapshot's world members hold are replaced when
+rewinds the seal, within the log's 1024 ticks). The capture holds its faction and seat parts, including the ring-backed seat copies.
+The lists the snapshot's world members hold are replaced when
 they change, never changed in place, as the render thread's reading of the same snapshot needs. One job is in flight at a time (capture to fan-out): the encode shares the string and clip tables and
 the streams' state with the send before. `ReplicationSend.Encode(world, previous, seats, newEpoch)` is the capture and the encode on the calling thread (the world's workers share the encode);
 the tests and the probe use it, so they run the hub's code. **Observed** (a local probe: capture on the tick thread after every second tick, the encode on another thread while the next ticks
