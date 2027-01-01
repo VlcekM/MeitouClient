@@ -1477,7 +1477,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         // The switches as saved, the technique choices after them, then the saved preset, as the Vulkan loop (GameLoop.ApplySavedGraphics): unless
         // the command line chose the switches (--meitou / --faithful).
-        if (!Environment.GetCommandLineArgs().Any(a => a is "--meitou" or "--faithful"))
+        if (!Program.ChoosesLook(args))
         {
             ApplySavedSwitches(settingsValues);
             ApplySavedChoices(settingsValues);

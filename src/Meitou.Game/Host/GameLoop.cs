@@ -619,7 +619,7 @@ sealed class GameLoop(GameHost host)
         if (CommandLineLook() is var (given, faithfulLook) && given) host.Config.FaithfulLook = faithfulLook;
         // The switches as saved, then the saved preset (one the launcher chose), unless the command line chose them (--meitou / --faithful):
         // switches it moved would read as another preset.
-        if (_panel is not null && !_lowEnd && !Environment.GetCommandLineArgs().Any(a => a is "--meitou" or "--faithful"))
+        if (_panel is not null && !_lowEnd && !Program.ChoosesLook(args))
         {
             foreach (var toggle in _panel.Toggles)
                 if (!LookPresets.HiddenSwitch(toggle.Label) && !_runOnly.Contains(SwitchKey(toggle.Label))

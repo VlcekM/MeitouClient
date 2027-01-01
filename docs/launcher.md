@@ -293,7 +293,7 @@ setting reaches the launcher with its release; the launcher knows none of them. 
   the technique choices among them: each stands for tier switches) saves Custom, so the game keeps that change. No saved preset shows High without saved graphics, else Custom.
 - Detect (when `presets.detect` names the game's option, `--recommend-preset <file>`) runs the played version's game, which makes a
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
-  videoMemoryMb, memoryMb, cores, problem }`; the launcher saves `preset` as above and shows `summary`. Without Vulkan (a Metal-only
+  videoMemoryMb, memoryMb, cores, problem, software, rayQueries }`; the launcher saves `preset` as above and shows `summary`. Without Vulkan (a Metal-only
   Mac, a driver that fails `vkCreateInstance`) Apple silicon takes the GPU's name from Metal (`Apple M6`) and other machines go by memory
   and cores alone; off macOS the summary names the failure (`no Vulkan device: <problem>`).
   Apple silicon goes by its GPU (`AppleGpuTiers`, an engine choice): the chip's Geekbench 7 Metal score (Geekbench Browser, M1 to M6: the
@@ -306,12 +306,22 @@ setting reaches the launcher with its release; the launcher knows none of them. 
   the M3 to M5 Max and the M3 to M5 Ultra Ultra. A chip not in the table: a later generation counts as the
   newest, a missing variant is that variant's newest score scaled by the base chips (M6 Pro: M5 Pro x M6 / M5). Under 12 GB of memory Medium at
   most, under 8 GB Low; a GPU name that is not an Apple chip's goes by memory (Medium from 16 GB, else Low). A GeForce goes by its model against the classes the tiers are meant for (`GeForceTier`: RTX 3060
-  Medium, 3070 to 4070 High, 4070 Ti to 4080 Ultra, 4080 Super and 4090 Extreme, other series by their place among these, a laptop
-  GPU a class lower); any other card by video memory (under 6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme); under
-  12 GB memory or 6 threads Medium at most. Observed: Intel Iris Xe (integrated) is Low, in 2.5 s.
+  Medium, 3070 to 4070 High, 4070 Ti to 4080 Ultra, 4080 Super and 4090 Extreme, other series by their place among these, a GTX of
+  three digits Low, a laptop GPU a class lower); a Radeon RX by its place against the same classes (`RadeonTier`: RX 400, 500, Vega, 5500 XT,
+  6400 and 6500 XT Low; 5600 XT to 5700 XT, 6600 to 6700, 7600 and 9060 Medium; 6700 XT to 6950 XT, 7700 XT to 7900 XT, 9060 XT and 9070
+  High; 7900 XTX and 9070 XT Ultra, a tier that traces only where the card's ray tracing keeps up with the class; an M or S laptop GPU a
+  class lower); an Intel Arc likewise (`ArcTier`: A5, A7 and B5 Medium, A3 and laptop GPUs Low); any other card by video memory (under
+  6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme; without ray queries Medium at most); under 12 GB memory or 6 threads
+  Medium at most. A device without ray queries gets no tier whose switches need them (High at most, `QualityTiers.NeedsRayQueries`), and
+  the summary says `no ray tracing`. Observed: Intel Iris Xe (integrated) is Low, in 2.5 s.
 - The launcher detects once by itself (`PresetDetected` in `launcher.json`): when the version Play starts can detect and the game has no
   graphics settings or preset saved yet, so the first start (or first install) of a fresh setup gets a preset; saved settings are kept.
   A failed detection is tried again at the next start.
+- The game detects by itself too (`Program.ChooseFirstPreset`), so one started without the launcher gets a preset as well: a start with
+  neither `graphics` nor `graphicsPreset` saved, that draws in a window with the saved settings (not `--low-end`, a benchmark, `--meitou`,
+  `--faithful`, a picture, a listing, `--headless`, `--hidden-window` or `--no-gpu`), probes in process before the world loads (the GPU
+  `--gpu` or the Graphics card setting asks for), logs the `hardware` line and takes the preset as the saved one, so the textures are
+  sized for it on that start. With no GPU seen nothing is taken and the next start looks again.
 - Each setting has one control: a switch a Faithful (0) / Meitou (1) drop-down, a slider with `labels` a drop-down of them, a slider with `modes`
   (named values; render scale's Ultra performance 0.33 to DLAA 1.00) a drop-down of them and Custom with the slider under it, locked to the
   mode's value but under Custom (the game's Display page alike; a value none of them reads Custom), any other slider a slider with a typed value; unsaved, a row shows the game's start value (`shown`). A setting with `shownWhen` (`key`, `value`)
