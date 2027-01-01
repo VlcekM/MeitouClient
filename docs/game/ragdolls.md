@@ -508,6 +508,8 @@ WHOLE from the loaded animated pose.
 Meitou adds GAMESTATE_CHARACTER string `meitou ragdoll` for a whole-body (not carried) ragdoll: `frozen age n`, then per body (definition order)
 position x y z and rotation x y z w, invariant floats; absent otherwise (a world without ragdolls keeps the loaded key); the original ignores it. **Observed** (headless, real data, a knocked-out
 human frozen after settling): save → load gives the same 13 body poses (offset 0), frozen flag and age; without the key it falls again from the clip.
+**Observed** in `RagdollSystem.RestoreSettled` and `SleepRestored`, a settled pose gets kinematic colliders directly.
+Only new, unconnected colliders sleep before the first step. Other bodies can land on them. Waking rebuilds the joints.
 An unsettled pose (flag 0, frozen under `FreezeEarliest`, or frozen resting on nothing, `RagdollSystem.Rests`, as saves made before the falling test hold, #1574) settles again from where it was with a new ragdoll's timers (age 0), as the original's ragdoll made on load:
 its bodies start still, and with the saved age the freeze test passed on the first tick that had no physics step. **Observed** (headless, #1388: a goat dropped from a
 carrier knocked out at 5x, saved in the air with flag 0 at age 2.17, loaded at 5x): with the saved age it froze at once with its root 9 above the floor and was saved
