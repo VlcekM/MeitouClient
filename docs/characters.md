@@ -339,7 +339,8 @@ a scheme. 31 of 103 base FACTIONs have one; 42 of 142 ARMOUR records have `dont 
 Meitou: `ItemColours`, `ItemInstance.ColourId` (factory: the record's; `CharacterAssembly.Dye`: the scheme, for any item outside the main grid), `LoadoutItem.Colour`,
 `CharacterPart.Colour`. Meitou uses the current faction. The faction tab's colour picker (Meitou only; `SetFactionColourCommand`, any seat of a
 human faction or clan, applied in a paused world too) sets that faction's scheme (`PlayerFaction.FactionColour`, a `meitou-color-` id) and re-dyes its
-members' items outside the main grid whose colour is empty or the previous scheme; others (a record's own `color`, looted) keep theirs. A vest texture (body layer) takes
+members' items outside the main grid whose colour is empty, the previous scheme or set by the item's drop button (`DyeEnabled`); others (a record's own
+`color`, looted) keep theirs, and their drop button reads as off (`InventoryLayout.DyeState`). A vest texture (body layer) takes
 its item's colour like the meshes (the shader has one shirt colour: the first dyed vest's).
 Vest slot (**Observed**, decompile `FUN_140533b50`): the body's `vestDiffuse` / `vestNormal` / `colorMap` come only from the attachment in the `shirt` slot; an
 ARMOUR in another slot draws its mesh alone, its vest fields unread. All 15 base ARMOURs with a vest texture are shirts (slot 8); the Re Final Fantasy - Viera mod

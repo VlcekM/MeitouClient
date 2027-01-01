@@ -310,7 +310,7 @@ public sealed partial class MedicalState
                         p.Limb = LimbState.Replaced;
                         p.Replacement = f.Limb;
                         p.ReplacementItem = f.Item;
-                        p.ReplacementQuality = Math.Clamp((f.Item?.Level ?? 0) * 0.01f, 0, 1);
+                        p.ReplacementQuality = (f.Item?.Level ?? 0) * 0.01f;
                     }
                     else p.Limb = LimbState.Stump;
                     break;

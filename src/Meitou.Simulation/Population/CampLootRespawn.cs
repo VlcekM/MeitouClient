@@ -77,6 +77,21 @@ internal sealed class CampLootRespawn(PopulationSystem population)
     }
 
     /// <summary>
+    /// The camp round <paramref name="home"/> (<see cref="TownCamps.Centre"/>: at the town's centre) is about to be cleared: the items lying where
+    /// it laid them are camp <paramref name="camp"/>'s no more, so that they do not stand in for what its other homes miss.
+    /// </summary>
+    internal static void Release(World world, int camp, string home)
+    {
+        if (world.NestBuildings.LootOf(camp) is not { } loot) return;
+
+        var drops = loot.Drops.Where(d => (d.Home ?? TownCamps.Centre) == home).ToList();
+        if (drops.Count == 0) return;
+
+        var lying = world.GroundItems.All.Where(g => g.Camp == camp && drops.Exists(d => At(d, g))).Select(g => g.Id).ToList();
+        foreach (int id in lying) world.GroundItems.ReleaseCamp(id);
+    }
+
+    /// <summary>
     /// The places to lay at again: as many as the camp has fewer items than it lays, taken in layout order from the places with none of its items
     /// at them (an item moved off its place still counts for the camp, so nothing is laid twice).
     /// </summary>

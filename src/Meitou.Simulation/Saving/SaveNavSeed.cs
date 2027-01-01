@@ -139,7 +139,7 @@ public static class SaveNavSeed
 
         foreach (var site in data.Sites)
         {
-            var (effectiveTown, hasReplacement) = EffectiveTown(site, townStates, data.Db, guests);
+            var (effectiveTown, hasReplacement, furnished) = EffectiveTown(site, townStates, data, guests);
             int townFaction = effectiveTown.Faction is { } fid ? data.FactionIndex(fid) : -1;
 
             if (playerIndex >= 0 && townFaction == playerIndex
@@ -157,7 +157,7 @@ public static class SaveNavSeed
             var swapped = SwappedKeys(site, stock, placements);
             var relaid = CollectSaveLayouts(data, buildings, states, savedZones, resident, playerIndex);
             var ruins = CollectSaveRuins(data, buildings, states, playerIndex, playerId);
-            if (hasReplacement)
+            if (furnished)
                 ApplyReplacementRuins(data, site, effectiveTown, townFaction, buildings, states, guests, playerIndex, playerId, relaid, ruins);
 
             EmitSiteOverlays(data, levels, townFaction, playerIndex, playerId, buildings, states, relaid, ruins, swapped, buildCache, functions,
@@ -233,18 +233,30 @@ public static class SaveNavSeed
     }
 
     /// <summary>
-    /// The save's effective <see cref="TownData"/> for <paramref name="site"/> (with its saved <c>replacementTown</c> if any), reading its guest flag
-    /// into <paramref name="guests"/>.
+    /// The save's effective <see cref="TownData"/> for <paramref name="site"/> (with its saved <c>replacementTown</c> and claim if any), whether it
+    /// is replaced and whether its homes were furnished for new residents, reading its guest flag into <paramref name="guests"/>.
     /// </summary>
-    static (TownData Town, bool Replaced) EffectiveTown(
+    static (TownData Town, bool Replaced, bool Furnished) EffectiveTown(
         TownSite site,
         Dictionary<string, FcsRecord> townStates,
-        GameDatabase db,
+        PopulationData data,
         GuestResidents guests)
     {
-        if (site.InstanceId.Length == 0 || !townStates.TryGetValue(site.InstanceId, out var state)) return (site.Record, false);
+        if (site.InstanceId.Length == 0 || !townStates.TryGetValue(site.InstanceId, out var state)) return (site.Record, false, false);
 
         guests.Read(site.Index, state);
+        var (town, replaced) = SavedVersion(site, state, data.Db);
+        if (TownClaims.Read(state) is not { } held) return (town, replaced, replaced);
+
+        bool known = held.Claim.Faction is { } id && data.FactionIndex(id) >= 0;
+        return (held.Claim.Over(town, known), replaced, replaced || held.Furnished);
+    }
+
+    /// <summary>
+    /// The version a town's saved state names (<c>replacementTown</c>), else its own record, and whether it is replaced.
+    /// </summary>
+    static (TownData Town, bool Replaced) SavedVersion(TownSite site, FcsRecord state, GameDatabase db)
+    {
         if (state.Strings.GetValueOrDefault("replacementTown") is not { Length: > 0 } replacement) return (site.Record, false);
         if (db.Find(replacement) is not { Type: FcsRecordType.Town } record) return (site.Record, false);
 

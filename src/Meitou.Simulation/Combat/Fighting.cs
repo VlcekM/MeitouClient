@@ -88,8 +88,8 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         // a basher walks to its door (Locks.LockSystem), one a mod steers where the mod has it (CharacterCold.PursuitPaused)
         if (!n.Alive || n.Task != (byte)CharacterTask.Attack || self?.Bashing is not null || self?.PursuitPaused == true)
         {
-            // a path chase ends with the fight
-            if (self?.Steer is { ChaseTarget: >= 0 } over) over.ChaseTarget = -1;
+            // a path chase ends with the fight, and the movement leaves the fight's mode (CombatSystem.InFightMode)
+            if (self?.Steer is { } over && (over.ChaseTarget >= 0 || over.Target >= 0)) (over.ChaseTarget, over.Target) = (-1, -1);
             return;
         }
 
@@ -148,13 +148,14 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         float endReach = combat.SwingReach(in st, cold);
         NotePathFailure(world, i, cold, new CharacterId(t, next[t].Generation), endReach);
         var tv = next[t].Velocity;
-        bool fleeing = UpdateRunning(cold, tc, d, tv, dt, world.Tick, IsWaitState(world, in st));
+        bool fights = combat.TargetFights(t);
+        bool fleeing = UpdateRunning(cold, tc, fights, d, tv, dt, world.Tick, IsWaitState(world, in st));
         n.TaskTime -= dt;
 
-        // Its swings are measured to where a target not in footwork will be (CombatSystem.StartAttack's aim, AimLeadSeconds ahead), so standing
+        // Its swings are measured to where a target not in a melee fight will be (CombatSystem.StartAttack's aim, AimLeadSeconds ahead), so standing
         // and the run past are too: stood within reach of the target itself, a runner's aim point would be out of reach and the chaser would stand
         // there idle while the runner got away.
-        var aim = CombatTuning.Aim(next[t].Position, tv, CombatSystem.InFootwork(tc));
+        var aim = CombatTuning.Aim(next[t].Position, tv, fights);
         var da = aim - n.Position;
         float aimGap = MathF.Sqrt(da.X * da.X + da.Z * da.Z) - CombatTuning.Footprint(cold) - CombatTuning.Footprint(tc);
 
@@ -208,13 +209,16 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// <summary>
     /// Whether the chaser runs (<see cref="CharacterCold.CombatRunning"/>): at the target out of the combat stance from RunGap (WaitRunGap while in
     /// fight state 6, waiting), back to its footwork under FootworkGap, and after a target that keeps moving away (faster than FleeingSpeed, out of
-    /// a fight) for FleeingSeconds at any gap (<c>FUN_1402af1e0</c>). Returns whether the target counts as fleeing.
+    /// a fight) for FleeingSeconds at any gap (<c>FUN_1402af1e0</c>). One that runs at somebody in a fight of its own is not fleeing
+    /// (<see cref="CombatSystem.InFightMode"/>): two that charged each other took each other for runners and circled without a blow (#4828). Returns
+    /// whether the target counts as fleeing.
     /// </summary>
-    static bool UpdateRunning(CharacterCold cold, CharacterCold? tc, Vector3 d, Vector3 tv, float dt, long tick, bool waiting)
+    static bool UpdateRunning(CharacterCold cold, CharacterCold? tc, bool targetFights, Vector3 d, Vector3 tv, float dt, long tick,
+        bool waiting)
     {
         float gap = d.Length() - CombatSteering.Radius(cold) - CombatSteering.Radius(tc);
         bool movingFast = tv.X * tv.X + tv.Z * tv.Z > CombatTuning.FleeingSpeed * CombatTuning.FleeingSpeed;
-        bool away = tc is not null && !CombatSystem.InFootwork(tc) && tick >= tc.StaggeredUntil && movingFast;
+        bool away = tc is not null && !targetFights && tick >= tc.StaggeredUntil && movingFast;
         cold.TargetFleeingTime = away ? cold.TargetFleeingTime + dt : 0;
         if (gap > CombatTuning.RunGap) cold.CombatRunning = !waiting || gap > CombatTuning.WaitRunGap;
         else if (gap < CombatTuning.FootworkGap) cold.CombatRunning = false;
@@ -299,7 +303,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     {
         DropPath(ref n, cold);
         cold.PathFailed = false;
-        if (cold.Steer is { } steer) (steer.ChaseTarget, steer.Active) = (-1, false);
+        if (cold.Steer is { } steer) (steer.ChaseTarget, steer.Target, steer.Active) = (-1, -1, false);
     }
 
     /// <summary>
@@ -382,6 +386,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         bool was = steer.Active;
         steer.Active = false;
         steer.Face = LookAt(world, in st, t, steer.Face);
+        if (st.Ranged) steer.Target = -1;
 
         // A swing or dodge has no steering: the movement is animation driven (the attack start and every swing tick set the movement's lock,
         // FUN_14065e240; any active relocating layer, including dodges, sets it too, FUN_1405b5c30; and CombatClassAI::blockState FUN_14060a190

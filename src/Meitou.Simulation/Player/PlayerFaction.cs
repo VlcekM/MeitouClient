@@ -191,7 +191,8 @@ public sealed class PlayerFaction
 
     /// <summary>
     /// The faction's position in <see cref="PlayerRoster.Factions"/> (0 for the first): what the per-faction tables of the simulation are keyed by,
-    /// stable for a game, where <see cref="Index"/> is the world's faction list place.
+    /// stable for a session, where <see cref="Index"/> is the world's faction list place. Never a key in a save: a save leaves dissolved clans
+    /// out, so a later clan's ordinal changes with the next load.
     /// </summary>
     public int Ordinal { get; internal set; }
 

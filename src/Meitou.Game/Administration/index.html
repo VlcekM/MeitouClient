@@ -1805,6 +1805,9 @@ function filteredTickets() {
         return ("#" + ticket.id).includes(query)
             || ticket.name.toLowerCase().includes(query)
             || ticket.identity.toLowerCase().includes(query)
+            || ticket.details.assignee.toLowerCase().includes(query)
+            || ticket.details.context.toLowerCase().includes(query)
+            || ticket.details.messages.some(m => m.text.toLowerCase().includes(query))
             || ticket.request.toLowerCase().includes(query)
             || ticket.reply.toLowerCase().includes(query);
     });
@@ -1823,12 +1826,13 @@ function ticketRow(ticket) {
     const head = document.createElement("div");
     head.className = "ticketHead";
     const title = element("strong", "#" + ticket.id + " · " + (ticket.name || ticket.identity));
-    const badge = resolved ? ticketPill(tr("Resolved"), "resolved") : ticketPill(tr("Open"));
+    const badge = ticketState(ticket);
     head.append(title, badge);
 
     const meta = document.createElement("div");
     meta.className = "ticketMeta";
     meta.append(element("time", new Date(ticket.at).toLocaleString(locale)));
+    if (ticket.details.assignee) meta.append(element("strong", ticket.details.assignee));
     if (resolved && !ticket.read) meta.append(ticketPill(tr("Unread"), "unread"));
 
     const preview = element("span", ticket.request);
@@ -1860,7 +1864,7 @@ function renderTicketDetail(ticket) {
         return;
     }
 
-    const key = [ticket.id, ticket.reply, ticket.read, ticket.resolved ?? "", ticket.byName, ticket.by].join("|");
+    const key = JSON.stringify([ticket, ticketData.items.filter(t => t.details.incident === ticket.id).map(t => t.id)]);
     if (key === ticketRenderedKey || ticketSending) return;
     ticketRenderedKey = key;
 
@@ -1870,7 +1874,7 @@ function renderTicketDetail(ticket) {
     headRow.className = "ticketHead";
     headRow.append(
         element("h2", tr("Ticket #{1}", num(ticket.id))),
-        resolved ? ticketPill(tr("Resolved"), "resolved") : ticketPill(tr("Open"))
+        ticketState(ticket)
     );
     const meta = document.createElement("div");
     meta.className = "ticketMeta";
@@ -1885,6 +1889,10 @@ function renderTicketDetail(ticket) {
     const reqBox = element("div", ticket.request);
     reqBox.className = "ticketBox";
     reqSection.append(element("h3", tr("Request")), reqBox);
+    const error = element("small", "");
+    error.id = "ticketError";
+    error.setAttribute("role", "status");
+    ticketTools(ticket, header, reqSection, error);
 
     if (resolved) {
         const replySection = document.createElement("div");
@@ -1896,53 +1904,122 @@ function renderTicketDetail(ticket) {
         if (ticket.resolved) replyMeta.append(element("time", new Date(ticket.resolved).toLocaleString(locale)));
         replyMeta.append(element("span", ticket.read ? tr("Read by player") : tr("Unread by player")));
         replySection.append(element("h3", tr("Reply")), replyBox, replyMeta);
-        detail.replaceChildren(header, reqSection, replySection);
+        detail.replaceChildren(header, reqSection, replySection, error);
         return;
     }
 
     const form = document.createElement("form");
     form.id = "ticketReplyForm";
-    const label = element("label", tr("Reply and resolve"));
+    const label = element("label", tr("Reply"));
     label.htmlFor = "ticketReply";
     const input = document.createElement("textarea");
     input.id = "ticketReply";
-    input.maxLength = 300;
+    input.maxLength = 1000;
     input.rows = 4;
     input.required = true;
-    input.placeholder = tr("Write a reply to resolve this ticket");
     input.value = ticketDrafts.get(ticket.id) ?? "";
 
     const actions = document.createElement("div");
     actions.id = "ticketReplyActions";
-    const counter = element("small", num(input.value.length) + " / " + num(300));
-    const send = element("button", tr("Reply and resolve"));
-    send.type = "submit";
-    send.id = "ticketSend";
-    actions.append(counter, send);
-
-    const hint = element("small", tr("Replies close the ticket permanently. Line breaks are saved as spaces."));
-    const error = element("small", "");
-    error.id = "ticketError";
-    error.setAttribute("role", "status");
+    const counter = element("small", num(input.value.length) + " / " + num(input.maxLength));
+    actions.append(counter);
+    for (const [action, title] of [["Reply", tr("Reply")], ["Ask", tr("Ask for details")], ["Resolve", tr("Reply and resolve")]]) {
+        const button = element("button", title);
+        button.type = "submit";
+        button.value = action;
+        actions.append(button);
+    }
 
     input.oninput = () => {
         ticketDrafts.set(ticket.id, input.value);
-        counter.textContent = num(input.value.length) + " / " + num(300);
+        counter.textContent = num(input.value.length) + " / " + num(input.maxLength);
         error.textContent = "";
     };
     form.onsubmit = event => {
         event.preventDefault();
-        submitTicketReply(ticket, input, send, error);
+        const button = event.submitter || actions.querySelector("button");
+        submitTicketReply(ticket, input, button, error, button.value);
     };
 
-    form.append(label, input, actions, hint, error);
+    form.append(label, input, actions, error);
     detail.replaceChildren(header, reqSection, form);
 }
 
-async function submitTicketReply(ticket, input, send, error) {
+function ticketState(ticket) {
+    if (ticket.reply) return ticketPill(tr("Resolved"), "resolved");
+    if (ticket.details.waiting) return ticketPill(tr("Awaiting player"), "unread");
+    if (ticket.details.assignee) return ticketPill(tr("Investigating"));
+    return ticketPill(tr("Open"));
+}
+
+function ticketTools(ticket, header, section, error) {
+    const data = ticket.details;
+    if (data.context) section.append(element("small", data.context));
+    for (const m of data.messages) {
+        const box = element("div", m.text);
+        box.className = "ticketBox";
+        const actor = m.admin ? tr("Admin") : ticket.name;
+        section.append(element("small", actor + " · " + new Date(m.at).toLocaleString(locale)), box);
+    }
+
+    const tools = document.createElement("div");
+    tools.className = "ticketMeta";
+    header.append(tools);
+    if (data.assignee) tools.append(element("strong", data.assignee));
+    if (ticket.reply) command("Reopen", tr("Reopen"));
+    else {
+        command("Assign", tr("Assign"), tr("Admin"), data.assignee);
+        command("Merge", tr("Merge duplicate"), tr("Open ticket number"));
+    }
+
+    const issues = "https://github.com/VlcekM/MeitouClient/issues/";
+    if (data.issue) {
+        const issue = element("a", "#" + data.issue);
+        issue.href = issues + data.issue;
+        issue.target = "_blank";
+        issue.rel = "noreferrer";
+        tools.append(issue);
+    }
+    const escalate = element("button", tr("Draft public issue"));
+    escalate.onclick = () => {
+        // Only a new, explicitly public summary leaves the dashboard. Never include request text, URLs, logs or player data.
+        const title = prompt(tr("Public summary without player details"));
+        if (!title?.trim()) return;
+
+        const query = new URLSearchParams({template: "bug.yml", title: title.trim()});
+        window.open(issues + "new?" + query, "_blank", "noopener,noreferrer");
+    };
+    tools.append(escalate);
+    command("Link", tr("Link GitHub issue"), tr("GitHub issue number"), data.issue || "");
+    for (const t of ticketData.items) {
+        if (t.id !== data.incident && t.details.incident !== ticket.id) continue;
+
+        const related = element("button", tr("Ticket #{1}", num(t.id)));
+        related.onclick = () => {
+            selectedTicketId = t.id;
+            renderTickets();
+        };
+        tools.append(related);
+    }
+
+    function command(action, title, question, initial = "") {
+        const button = element("button", title);
+        button.onclick = () => {
+            if (ticketSending) return;
+            const value = question ? prompt(question, initial) : "";
+            if (value === null) return;
+            if (action === "Merge" && !confirm(tr("Merge duplicate") + " #" + ticket.id + " → #" + value + "?")) return;
+
+            submitTicketReply(ticket, {value}, button, error, action);
+        };
+        tools.append(button);
+    }
+}
+
+async function submitTicketReply(ticket, input, send, error, action) {
     const text = input.value.trim();
     if (ticketSending) return;
-    if (!text) {
+    if (!text && action !== "Reopen" && action !== "Assign") {
         error.textContent = tr("Reply cannot be empty.");
         return;
     }
@@ -1954,15 +2031,15 @@ async function submitTicketReply(ticket, input, send, error) {
         const response = await fetch("/api/tickets/" + ticket.id + "/reply", {
             method: "POST",
             headers: {"Content-Type": "application/json", "X-Meitou": "admin"},
-            body: JSON.stringify({reply: text})
+            body: JSON.stringify({reply: text, action})
         });
         const body = await response.text();
         if (response.ok) {
-            ticketDrafts.delete(ticket.id);
+            if (["Reply", "Ask", "Resolve"].includes(action)) ticketDrafts.delete(ticket.id);
             ticketSending = false;
             ticketRenderedKey = "";
             updateTickets(JSON.parse(body));
-            feedback(tr("Reply sent and ticket resolved."));
+            feedback(tr("Ticket updated"));
             return;
         }
         let message = tr("Request failed ({1})", response.status);

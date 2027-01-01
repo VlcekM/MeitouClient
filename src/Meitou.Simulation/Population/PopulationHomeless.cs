@@ -1,6 +1,5 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
-using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Factions;
@@ -42,6 +41,10 @@ public sealed partial class PopulationSystem
     /// The squads <see cref="PatrolWaiting"/> has drawn for since the last pass.
     /// </summary>
     readonly HashSet<int> _patrolWaited = [];
+    /// <summary>
+    /// Leaders waiting for a point this tick, gathered by character slot and drawn in squad id order.
+    /// </summary>
+    readonly List<(Squad Squad, int Slot)> _waitingPatrols = [];
     /// <summary>
     /// Whether <see cref="PatrolHomeless"/> has populated <see cref="_patrolStanding"/> and homeless squad groups at least once.
     /// </summary>
@@ -162,18 +165,29 @@ public sealed partial class PopulationSystem
         if (!_patrolPassRan) return;
 
         var table = world.Characters;
+        var squads = table.SquadColumn;
         bool server = world.Settings.Server is not null;
-        foreach (var squad in world.Squads.All)
+        _waitingPatrols.Clear();
+
+        // A member can take over at any tick. Check the move first and resolve leadership only for patrols that could draw now.
+        foreach (int slot in table.Slots(ColdColumn.Patrol))
         {
-            if (_patrolWaited.Contains(squad.Id) || squad.Members.Count == 0) continue;
+            if (world.Squads.Find(squads[slot]) is not { } squad) continue;
+            if (squad.PatrolPoint is { } point && !AiSystem.PatrolMoveOver(table.Previous[slot], point)) continue;
+            if (squad.Members.Count == 0 || _patrolWaited.Contains(squad.Id)) continue;
             if (squad.Ai is null && world.Players.IsPlayed(squad.Faction)) continue;
             if (server && table.TryResolveNext(squad.Leader, out int leadSlot) && table.Previous[leadSlot].Dormant
                 && (!table.TryResolveNext(squad.Backup, out int backSlot) || table.Previous[backSlot].Dormant))
                 continue;
-            if (!TryPatrolLeader(world, table, squad, out int slot) || !Patrols(table.Cold(slot))) continue;
-            if (squad.PatrolPoint is { } point && !AiSystem.PatrolMoveOver(table.Previous[slot], point)) continue;
-            if (!_patrolWaited.Add(squad.Id)) continue;
+            if (!TryPatrolLeader(world, table, squad, out int leader) || leader != slot) continue;
 
+            _waitingPatrols.Add((squad, slot));
+        }
+
+        _waitingPatrols.Sort(static (a, b) => a.Squad.Id.CompareTo(b.Squad.Id));
+        foreach (var (squad, slot) in _waitingPatrols)
+        {
+            _patrolWaited.Add(squad.Id);
             PatrolFromPlace(world, squad, slot);
         }
 
@@ -278,8 +292,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Takes homeless squad <paramref name="id"/>, already off sector <paramref name="from"/>'s list, out of the world with its slaves there: kept
     /// by the unloaded (or unloading) sector <paramref name="to"/> while that has room (<see cref="SectorKeepsAnother"/>) or its own master remains
-    /// (<see cref="MasterRemains(World, Squad)"/>) or a code mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>), else dropped, and with it
-    /// the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
+    /// (<see cref="MasterRemains(World, Squad)"/>), it is bound to a player (<see cref="BoundToPlayer(World, Squad)"/>) or a code mod's veto keeps it
+    /// (<see cref="VetoKeeps(World, Squad)"/>), else dropped, and with it the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
     /// </summary>
     void KeepOrDrop(World world, int id, int from, int to)
     {
@@ -288,7 +302,7 @@ public sealed partial class PopulationSystem
 
         // An occupier always, as the original's persistent one, and one a code mod's veto keeps.
         var squad = world.Squads.Find(id);
-        bool kept = squad is not null && (Occupying(squad) || KeepWild && MasterRemains(world, squad));
+        bool kept = squad is not null && (Occupying(squad) || KeepWild && (MasterRemains(world, squad) || BoundToPlayer(world, squad)));
         if (!kept && (!KeepWild || !SectorKeepsAnother(world, to)) && (squad is null || !VetoKeeps(world, squad)))
         {
             Drop(world, one);
@@ -344,8 +358,9 @@ public sealed partial class PopulationSystem
     /// where the player goes, and towns that traders stop at, do not pile them up (engine choice: the original keeps none). The one limit of
     /// <see cref="KeepWild"/>, for the squads a sector keeps (<see cref="KeptWildOf"/>), a save's homeless platoons in it and the squads of members
     /// left behind knocked out (<see cref="LeftBehind"/>, which <see cref="KeepRoamers"/> keeps) together. Those kept
-    /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, and slaves while their master remains, so a
-    /// master and his slaves are one squad whichever of them left first. One a code mod's veto keeps past the limit takes a place in it.
+    /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, those bound to a player
+    /// (<see cref="BoundToPlayer(World, Platoon)"/>), and slaves while their master remains, so a master and his slaves are one squad whichever of
+    /// them left first. One a code mod's veto keeps past the limit takes a place in it.
     /// </summary>
     bool SectorKeepsAnother(World world, int sector)
     {
@@ -355,13 +370,14 @@ public sealed partial class PopulationSystem
         int kept = 0;
         foreach (var k in KeptWildOf(sector))
         {
-            if (AiSystem.Occupies(_data.Ai, k.Stored.Package) || MasterRemains(world, k.Stored)) continue;
+            if (AiSystem.Occupies(_data.Ai, k.Stored.Package) || MasterRemains(world, k.Stored) || BoundToPlayer(world, k.Stored)) continue;
             if (++kept >= most) return false;
         }
 
         foreach (var p in world.Platoons.All)
         {
             if (p.State != PlatoonState.Unloaded || !SectorCounts(p) || SectorOf(p) != sector || p.ModSpawned || OriginalKeeps(p)) continue;
+            if (BoundToPlayer(world, p)) continue;
 
             bool none = p.Saved is { } sp
                 ? !HoldsSomeone(world, p, sp) || MasterRemains(world, p, sp)
@@ -408,13 +424,32 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Whether <paramref name="p"/> is no passer-by but someone a player has to do with, whom a full sector does not drop: under a running
+    /// contract (bought from slavery, bailed, freed or hired: <see cref="PlatoonContracts.Runs"/>), or laid in a bed (<see cref="LaidInBed"/>).
+    /// </summary>
+    static bool BoundToPlayer(World world, Platoon p) =>
+        PlatoonContracts.AiOf(world, p) is { } ai && PlatoonContracts.Runs(ai, world.GameHours) || LaidInBed(world, p);
+
+    /// <summary>
+    /// The same for a homeless squad without a platoon.
+    /// </summary>
+    static bool BoundToPlayer(World world, Squad squad) =>
+        Saving.AiSave.OfSquad(squad) is { } ai && (PlatoonContracts.Runs(ai, world.GameHours) || AllInBed(world, squad));
+
+    /// <summary>
+    /// The same for a homeless squad kept as its characters.
+    /// </summary>
+    static bool BoundToPlayer(World world, StoredSquad stored) =>
+        stored.Ai is { } ai && (PlatoonContracts.Runs(ai, world.GameHours) || AllInBed(stored));
+
+    /// <summary>
     /// Whether <paramref name="p"/>, a homeless platoon (<see cref="SectorCounts"/>) leaving the world with <paramref name="squad"/>, finds its
-    /// sector full (<see cref="SectorKeepsAnother"/>): one only a Meitou switch would keep, that no code mod holds, and no slaves whose master is in
-    /// the world or kept.
+    /// sector full (<see cref="SectorKeepsAnother"/>): one only a Meitou switch would keep, that no code mod holds, not bound to a player
+    /// (<see cref="BoundToPlayer(World, Platoon)"/>), and no slaves whose master is in the world or kept.
     /// </summary>
     bool SectorFull(World world, Platoon p, Squad squad)
     {
-        if (_wildSites is null || p.ModSpawned || !SectorCounts(p) || OriginalKeeps(p)) return false;
+        if (_wildSites is null || p.ModSpawned || !SectorCounts(p) || OriginalKeeps(p) || BoundToPlayer(world, p)) return false;
         if (SectorOf(p) is not (>= 0 and var sector) || SectorKeepsAnother(world, sector)) return false;
 
         return !MasterRemains(world, squad) && !world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned);
@@ -632,8 +667,8 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// One squad's patrol (<c>Task_Patrol</c>): when its leader acts a PATROL goal or order (<see cref="Patrols"/>), it draws the next point once it
-    /// has reached the last (<see cref="PatrolPoint"/>) and walks to it. Every squad does, homeless or not, whatever its package's mission town (a
+    /// One squad's patrol (<c>Task_Patrol</c>): when its leader acts a PATROL goal or order (<see cref="CharacterCold.Patrols"/>), it draws the next
+    /// point once it reaches the last (<see cref="PatrolPoint"/>) and walks to it. Every squad does, homeless or not, whatever its package's mission town (a
     /// cannibal retreat's nest squad too, #1107): the picker's only caller is the patrol task, which reads only the platoon's <c>PatrolInfo</c>
     /// (<c>FUN_1408fd6c0</c>, <c>FUN_1408fe0d0</c>, <b>Verified</b>).
     /// </summary>
@@ -644,7 +679,7 @@ public sealed partial class PopulationSystem
         // The patrol is walked by the squad's effective leader (FUN_140792b90): a member standing in for a leader who is down (docs/game/ai-tasks.md
         // "Precedence" step 4 gives it the leader's goals). Read without caching a backup: every squad passes here, patrolling or not.
         if (table.TryResolveNext(ActingLeader(world, squad), out int lead)) slot = lead;
-        if (!Patrols(table.Cold(slot))) return;
+        if (!table.Has(ColdColumn.Patrol, slot)) return;
         _patrolSeen.Add(squad.Id);
         var at = new Vector2(table.Previous[slot].Position.X, table.Previous[slot].Position.Z);
         _homelessPatrols.TryGetValue(squad.Id, out var patrol);
@@ -664,13 +699,6 @@ public sealed partial class PopulationSystem
         squad.PatrolPoint = next.Point;
         if (world.Settings.Server is not null && table.Cold(slot)?.Ai is { } mind) mind.Replan = true;
     }
-
-    /// <summary>
-    /// Whether the leader acts a PATROL goal, or has order 22 first in its queue, running or waiting for its first point (a squad that moved out of a
-    /// bought building, <see cref="Ai.EngineOrders"/>).
-    /// </summary>
-    static bool Patrols(CharacterCold? leader) =>
-        leader?.Ai is { Goal.Task.Type: TaskType.Patrol } || leader?.OrderQueue.Front is { Row: TaskType.Patrol };
 
     /// <summary>
     /// Resolves the living effective leader of <paramref name="squad"/> for patrol tracking, falling back to <see cref="ActingLeader"/> when

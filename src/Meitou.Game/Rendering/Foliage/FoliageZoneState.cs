@@ -90,6 +90,16 @@ sealed class FoliageZoneState
     public List<FoliageGrassPatch> Patches = [];
 
     /// <summary>
+    /// Index of the patch with the longest grass range, valid while the zone has patches.
+    /// </summary>
+    public int LongestGrassPatch;
+
+    /// <summary>
+    /// The last page walk over this layout at its current origin.
+    /// </summary>
+    public FoliageGrassWalk? GrassWalk;
+
+    /// <summary>
     /// The sprite and colour map of each of <see cref="Patches"/> (looked up once when the patches are set), for the GPU grass's patch table.
     /// </summary>
     public (WorldTexture? Sprite, WorldTexture? ColourMap)[] PatchTextures = [];

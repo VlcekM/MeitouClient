@@ -467,7 +467,7 @@ public sealed partial class PopulationSystem
         // Unknown, none in Meitou) sets 55, so it stands still.
         if (p.Job == PlatoonJob.GoHome) return;
 
-        if (StandsStill(world, p)) return;
+        if (StandsStill(world, p) || LaidInBed(world, p)) return;
 
         // Job 0 of a persistent platoon becomes GOHOME (FUN_1407ee790, Verified): it stands still too, whatever its distance from home (9216 only
         // picks GOHOME over the idle hook); only a non-persistent one takes the engine's travel.
@@ -1502,7 +1502,7 @@ public sealed partial class PopulationSystem
     bool HomeRefused(Platoon p)
     {
         if (p.Guest || (uint)p.Origin >= (uint)_data.Sites.Count) return false;
-        if (p.Saved is not null) return !HomeFits(p);
+        if (p.Saved is not null && !p.Superseded) return !HomeFits(p);
 
         return Outdated(p, _data.Sites[p.Origin]);
     }
@@ -1511,11 +1511,11 @@ public sealed partial class PopulationSystem
     /// In Meitou mode (<see cref="OffscreenOverrides"/>), a town platoon stored this session from an older version of its town (one still in the
     /// world when the town changed: a squad chasing the player, say) goes at its activation as the others went at the change
     /// (<see cref="DropHomeless"/>), so it does not come back beside the new residents; Faithful refuses it (<see cref="RefuseReplacedHome"/>).
-    /// Whether it went.
+    /// One a code mod's claim replaced goes in either (<see cref="Platoon.Superseded"/>). Whether it went.
     /// </summary>
     bool DropOutdated(World world, Platoon p)
     {
-        if (!OffscreenOverrides || p.Saved is not null || (uint)p.Origin >= (uint)_data.Sites.Count) return false;
+        if ((!OffscreenOverrides || p.Saved is not null) && !p.Superseded || (uint)p.Origin >= (uint)_data.Sites.Count) return false;
         if (!Outdated(p, _data.Sites[p.Origin])) return false;
 
         Despawn(world, p);
@@ -2557,6 +2557,7 @@ public sealed partial class PopulationSystem
             CanRegenerate = false,
             ModSplit = true,
             BaseTown = baseTown,
+            Superseded = p.Superseded,
             Guest = p.Guest,
             Stored = newStored,
         };

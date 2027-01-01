@@ -256,22 +256,29 @@ sealed class SceneTransitions(GameHost host)
             SkyArrival = null;
             PresentationHour = null;
             if (e is not SceneLoadFailed) Console.Error.WriteLine($"scene     load failed: {e}");
-            host.Player.Notice(e is SceneLoadFailed ? e.Message : $"Load failed: {e.Message}", true);
+            string failure = e is SceneLoadFailed ? e.Message : $"Load failed: {e.Message}";
 
             // A world swapped in before the failure (its first tick threw, #1198) stopped mid-phase: the main menu's world replaces it.
             // Otherwise restore any navmesh/terrain state pre-seeded for the failed load so the running world stays intact.
-            if (host.Session.Epoch != load.From && !load.ToMainMenu) LeaveBrokenWorld();
-            else if (host.Session.Epoch == load.From) load.Rollback?.Invoke();
+            if (host.Session.Epoch != load.From && !load.ToMainMenu)
+            {
+                LeaveBrokenWorld(failure);
+                return;
+            }
+
+            host.Player.Notice(failure, true);
+            if (host.Session.Epoch == load.From) load.Rollback?.Invoke();
         }
     }
 
     /// <summary>
     /// The title's world in place of one a failed load left half-made: the main menu's load, or leaving the server a failed join swapped in.
+    /// <paramref name="failure"/> then shows in a message box.
     /// </summary>
-    void LeaveBrokenWorld()
+    void LeaveBrokenWorld(string failure)
     {
-        if (host.Replica is not null) host.Servers.Leave(notice: null);
-        else host.NewGame.LeaveForMainMenu();
+        if (host.Replica is not null) host.Servers.Leave(failure);
+        else host.NewGame.LeaveForMainMenu(failure);
     }
 
     /// <summary>

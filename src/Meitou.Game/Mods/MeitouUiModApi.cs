@@ -648,7 +648,7 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas, ModImages images) : 
 
     /// <inheritdoc />
     public void StatRow(UiRect rect, string label, string baseValue, string? delta = null, bool deltaGood = true, float xpFraction = 0f, string? tooltip = null) =>
-        canvas.TwoLaneStatRow(rect, label, baseValue, delta, deltaGood, !string.IsNullOrEmpty(delta), xpFraction, tooltip);
+        canvas.TwoLaneStatRow(rect, label, baseValue, delta, deltaGood, canvas.DeltaLane(delta, canvas.Scale), xpFraction, tooltip);
 
     /// <inheritdoc />
     public bool Button(string id, UiRect rect, string label, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null)

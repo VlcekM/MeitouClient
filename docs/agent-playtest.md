@@ -138,7 +138,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `clipboard` | `clipboard` |
 | `container-put` | `container-put <container fixture id> "<item>" [qty]` |
 | `craft` | `craft <bench id> [recipe key\|name] [count]` |
-| `dismantle-site` | `dismantle-site <site id>` |
+| `dismantle-site` | `dismantle-site <site id>` (or a camp piece's id in a town of the player's: that whole camp) |
 | `navnear` | `navnear <x> <z> [radius]` |
 | `door` | `door <fixture id> \| door nearest <x> <z> [--lock] [--unlock] [--close] [--open] [--break] [--repair] [--all]` |
 | `doors` | `doors [building key]` |

@@ -1535,11 +1535,8 @@ sealed class WorldMap(PlayerInterface player)
             : null;
         AddMarker(ref frame, name, group, box, colour, tooltip: tooltip, nativeTooltip: explored && lazy ? nativeTooltip : default);
 
-        if (recent)
-        {
-            var mark = GroupSize("NewDiscovered") * frame.Ui * 0.5f;
-            AddMarker(ref frame, name + "-new", "NewDiscovered", new(box.X + box.Width - mark.X / 2, box.Y - mark.Y / 2, mark.X, mark.Y), Vector4.One);
-        }
+        // The outline of a newly found place lies over the whole icon, in MyGUI's Green (FUN_14048e230, Verified).
+        if (recent) AddMarker(ref frame, name + "-new", "NewDiscovered", box, new(0, 1, 0, 1));
 
         if (frame.Level > 0 && !nest)
             AddLabel(ref frame, name + "-label", shownName, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), colour);

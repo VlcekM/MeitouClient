@@ -1795,8 +1795,8 @@ msgstr "贴花范围内的每块地形都会绘制血迹，而不只是最近的
 msgid "Keeps indoor building lamps lit during the day too. Stealth light detection counts them."
 msgstr "白天也点亮建筑内部的灯。潜行判定会把它们的灯光算进去。"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "选择角色并按下界面键（游戏里的左键）。改绑到别处时，其余按键会随之顺延。"
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "在世界中选择角色。界面始终使用鼠标左键。"
 
 msgid "Give orders and open context menus (default right mouse button)."
 msgstr "下达指令、打开菜单（游戏里的右键）。"
@@ -18714,3 +18714,172 @@ msgstr "枢纽城等级费用 (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "用于覆盖 1 至 5 级费用清单（cats 或物品 ID）的 JSON 对象。留空则使用默认值。"
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "这将移除此处的整个营地：篝火、座位、床铺和垃圾。\n要继续吗？"
+
+msgid "Clear camp"
+msgstr "清除营地"
+
+msgid "Claimed"
+msgstr "已领取"
+
+msgid "Another player has already claimed this bounty."
+msgstr "其他玩家已领取这笔赏金。"
+
+msgid "Your faction has already claimed this bounty."
+msgstr "你的派系已领取这笔赏金。"
+
+msgid "This bounty has already been claimed."
+msgstr "这笔赏金已被领取。"
+
+msgid "Merged with a related incident."
+msgstr "已合并到相关事件。"
+
+msgid "Help & Reports"
+msgstr "帮助与反馈"
+
+msgid "Help & Reports ({1})"
+msgstr "帮助与反馈 ({1})"
+
+msgid "Get server assistance"
+msgstr "联系服务器管理员"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / 私密工单，处理恢复、玩家举报和延迟问题"
+
+msgid "Report a game bug"
+msgstr "报告游戏错误"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "公开发布到 GitHub / 崩溃、异常和机制故障"
+
+msgid "Suggest an improvement"
+msgstr "提出改进建议"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / 新功能与平衡性"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "需要安装、模组或玩法方面的帮助？"
+
+msgid "Ask on Discord"
+msgstr "前往 Discord 提问"
+
+msgid "Show Help & Reports during play."
+msgstr "在游戏中显示帮助与反馈。"
+
+msgid "Once"
+msgstr "一次"
+
+msgid "Sometimes"
+msgstr "偶尔"
+
+msgid "What were you doing?"
+msgstr "当时你在做什么？"
+
+msgid "What did you expect?"
+msgstr "预期结果是什么？"
+
+msgid "How often?"
+msgstr "发生频率"
+
+msgid "Steps to reproduce (optional)"
+msgstr "复现步骤（选填）"
+
+msgid "Create public GitHub issue"
+msgstr "在 GitHub 上公开提交"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "报告、日志、设置和附件将会公开。"
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "需要恢复或管理协助？请改用私密工单。"
+
+msgid "Game bug? Switch to a public report."
+msgstr "遇到游戏错误？改用公开报告。"
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "哪个角色失踪或卡住了？从何时开始，在哪里？"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "丢失了哪些物品？数量和时间？"
+
+msgid "Which building, where and who owns it?"
+msgstr "哪栋建筑？位置和所有者？"
+
+msgid "Which player? What happened and when?"
+msgstr "哪位玩家？何时发生了什么？"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "什么变慢了？持续多久，还有谁受影响？"
+
+msgid "Choose a category and describe what happened."
+msgstr "请选择类别并描述情况。"
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "将文字复制到公开报告草稿？发送前请删除隐私信息。"
+
+msgid "Send private ticket"
+msgstr "提交私密工单"
+
+msgid "Reopen"
+msgstr "重新打开"
+
+msgid "Assign to me"
+msgstr "分配给我"
+
+msgid "Awaiting player"
+msgstr "等待玩家回复"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "重新打开"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "指派"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "询问详情"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "调查中"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "等待玩家回复"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "合并重复工单"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "未结工单编号"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "起草公开报告"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "公开摘要，请勿包含玩家信息"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "关联 GitHub 议题"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "GitHub 议题编号"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "工单已更新"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "工单更新失败，请重试。"

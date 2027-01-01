@@ -337,8 +337,7 @@ sealed class TownPlaceIndex(PopulationData data)
     }
 
     /// <summary>
-    /// Starts a refresh: the outposts' maps are emptied and a refresher made, with the shop counters (one pass over the buildings) and the homes
-    /// of the squads noted.
+    /// Starts a refresh with empty outpost maps, the current shop counters and the squads' homes.
     /// </summary>
     Refresher Begin(World world, AiSystem ai)
     {
@@ -473,7 +472,7 @@ sealed class TownPlaceIndex(PopulationData data)
     {
         var shops = new Dictionary<int, (List<TownBuilding> Shops, Dictionary<TownBuilding, ulong> Stock)>();
 
-        foreach (int player in sites.Players) AddOutpostShopsOf(world, ai, seen, sites, player, shops);
+        foreach (int player in sites.Sellers()) AddOutpostShopsOf(world, ai, seen, sites, player, shops);
 
         foreach (var (number, of) in shops)
             _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock, PlayerCounters = sites.CounterIds };
@@ -527,15 +526,19 @@ sealed class TownPlaceIndex(PopulationData data)
 
     /// <summary>
     /// One <see cref="Refresh"/>: the shops, bars and public flags noted from the buildings' records and residents, then the places of the squads'
-    /// towns; <paramref name="shops"/> are the shop counters and shop-stock storages of every faction a human plays, found in one pass over the
-    /// buildings as the refresh starts.
+    /// towns. <paramref name="shops"/> holds the shop counters and shop-stock storages of every faction a human plays as the refresh starts.
     /// </summary>
     sealed class Refresher(TownPlaceIndex index, World world, AiSystem ai, PopulationData data, Trading.PlayerShopSites shops)
     {
         /// <summary>
-        /// The buildings whose residents trade.
+        /// A home can house several squads. Keep their combined designations and the first public flag, subject to the building's own record.
         /// </summary>
-        readonly HashSet<TownBuilding> _shops = new(ReferenceEqualityComparer.Instance);
+        readonly record struct HomeUse(bool Shop, bool Bar, bool? Open);
+
+        /// <summary>
+        /// The three resident flags needed together when classifying a building.
+        /// </summary>
+        readonly Dictionary<TownBuilding, HomeUse> _homes = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
         /// Sites in this slice, reused across slices of a refresh.
@@ -554,16 +557,6 @@ sealed class TownPlaceIndex(PopulationData data)
         readonly Dictionary<string, List<Items.Inventory>> _counters = CountersOf(world, shops);
 
         /// <summary>
-        /// The buildings designated bars.
-        /// </summary>
-        readonly HashSet<TownBuilding> _bars = new(ReferenceEqualityComparer.Instance);
-
-        /// <summary>
-        /// Each building's public flag as its record or residents have it.
-        /// </summary>
-        readonly Dictionary<TownBuilding, bool> _publicFlag = new(ReferenceEqualityComparer.Instance);
-
-        /// <summary>
         /// The factions a human plays (<see cref="PopulationData.PlayerFactionsOf"/>), found at the first need of this refresh.
         /// </summary>
         int[]? _humans;
@@ -579,7 +572,7 @@ sealed class TownPlaceIndex(PopulationData data)
         static Dictionary<string, List<Items.Inventory>> CountersOf(World world, Trading.PlayerShopSites shops)
         {
             var merged = new Dictionary<string, List<Items.Inventory>>(StringComparer.Ordinal);
-            foreach (int player in shops.Players)
+            foreach (int player in shops.Sellers())
             {
                 foreach (var (key, list) in Trading.PlayerShops.ByBuilding(world, shops, player))
                 {
@@ -660,20 +653,18 @@ sealed class TownPlaceIndex(PopulationData data)
         /// </summary>
         void Note(TownBuilding b, SquadTemplate? t)
         {
+            var home = _homes.GetValueOrDefault(b);
             if (world.Fixtures.RecordOf(b.Key) is { } record)
             {
-                if (record.Template is { } id && ai.TemplateOf(id).Template is { HasShop: true }) _shops.Add(b);
-                if (record.Designation == AiSystem.DesignationBar) _bars.Add(b);
-                if (record.PublicDay is { } open) _publicFlag[b] = open;
+                bool shop = record.Template is { } id && ai.TemplateOf(id).Template is { HasShop: true };
+                _homes[b] = new(home.Shop || shop, home.Bar || record.Designation == AiSystem.DesignationBar, record.PublicDay ?? home.Open);
 
                 return;
             }
 
             if (t is null) return;
-            if (t.HasShop) _shops.Add(b);
-            if (t.BuildingDesignation == AiSystem.DesignationBar) _bars.Add(b);
 
-            _publicFlag.TryAdd(b, t.PublicDay);
+            _homes[b] = new(home.Shop || t.HasShop, home.Bar || t.BuildingDesignation == AiSystem.DesignationBar, home.Open ?? t.PublicDay);
         }
 
         /// <summary>
@@ -686,34 +677,86 @@ sealed class TownPlaceIndex(PopulationData data)
                 if (b.ResidentsTemplate.Length > 0) Note(b, ai.TemplateOf(b.ResidentsTemplate).Template);
 
             var (layout, layoutChanged) = Layout(site, buildings);
-            var stock = new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance);
-            foreach (var b in layout.Shops) stock[b] = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
 
             // Property transfers, stock, walkability and machine availability can change without a layout change.
+            index._places[site] = layout with
+            {
+                Stock = ShopStock(layout),
+                SeatOwners = SeatOwners(site, layout),
+                Posts = Posts(site, layout, layoutChanged),
+                PlayerCounters = shops.CounterIds,
+            };
+
+            if (layout.Workplaces.Count == 0)
+            {
+                index._realWork[site] = [];
+                return;
+            }
+
+            var machinesByPos = index.MachinesByPosition(world);
+            index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b, machinesByPos))];
+        }
+
+        /// <summary>
+        /// Read live stock including any counters built since the last pass.
+        /// </summary>
+        IReadOnlyDictionary<TownBuilding, ulong> ShopStock(TownPlaces layout)
+        {
+            Dictionary<TownBuilding, ulong>? changes = null;
+            foreach (var b in layout.Shops)
+            {
+                ulong stock = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
+                Update(layout.Stock, ref changes, b, stock);
+            }
+
+            return changes ?? layout.Stock;
+        }
+
+        /// <summary>
+        /// Seats are grouped by building. Resolve its owner once even if it has many seats.
+        /// </summary>
+        IReadOnlyDictionary<TownBuilding, int> SeatOwners(int site, TownPlaces layout)
+        {
             int townFaction = data.FactionOfSite(site);
-            var owners = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
+            Dictionary<TownBuilding, int>? changes = null;
+            TownBuilding? previous = null;
             foreach (var seat in layout.Seats)
             {
                 var b = seat.Building;
-                if (!owners.ContainsKey(b)) owners[b] = ai.BuildingOwner(world, b, townFaction);
+                if (ReferenceEquals(previous, b)) continue;
+
+                previous = b;
+                Update(layout.SeatOwners, ref changes, b, ai.BuildingOwner(world, b, townFaction));
             }
 
+            return changes ?? layout.SeatOwners;
+        }
+
+        /// <summary>
+        /// A changed layout starts with empty maps. An unchanged one has exactly the same building keys, so copy only at the first changed value.
+        /// </summary>
+        static void Update<T>(IReadOnlyDictionary<TownBuilding, T> previous, ref Dictionary<TownBuilding, T>? changes, TownBuilding b, T value)
+            where T : struct, IEquatable<T>
+        {
+            if (changes is null && previous.TryGetValue(b, out var old) && old.Equals(value)) return;
+
+            changes ??= new(previous, ReferenceEqualityComparer.Instance);
+            changes[b] = value;
+        }
+
+        /// <summary>
+        /// Keep the grounded posts only while both their buildings and their ground match.
+        /// </summary>
+        IReadOnlyList<SeatClaim> Posts(int site, TownPlaces layout, bool layoutChanged)
+        {
             var nav = Navigation.NavmeshWalkability.Of(world.Walkability);
             var postKey = new PostCacheKey(world.Walkability, nav?.World, nav?.DoorGeometry, world.Terrain.Patches);
-            IReadOnlyList<SeatClaim> posts;
-            if (!layoutChanged && index._postKeys.TryGetValue(site, out var prevKey) && prevKey.Matches(in postKey))
-            {
-                posts = layout.Posts;
-            }
-            else
-            {
-                posts = TownPosts(buildings);
-                index._postKeys[site] = postKey;
-            }
+            if (!layoutChanged && index._postKeys.TryGetValue(site, out var previous) && previous.Matches(in postKey))
+                return layout.Posts;
 
-            index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = posts, PlayerCounters = shops.CounterIds };
-            var machinesByPos = index.MachinesByPosition(world);
-            index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b, machinesByPos))];
+            var posts = TownPosts(index._layouts[site]);
+            index._postKeys[site] = postKey;
+            return posts;
         }
 
         /// <summary>
@@ -727,9 +770,7 @@ sealed class TownPlaceIndex(PopulationData data)
             for (int i = 0; i < buildings.Count; i++)
             {
                 var b = buildings[i];
-                bool open = IsPublic(b);
-                var state = new PlaceState(b, open, open && (IsTownShop(b) || OwnedShop(site, b)), open && (b.IsBar || _bars.Contains(b)),
-                    !world.Fixtures.IsDestroyed(b), !world.Fixtures.IsEmptied(b.Key), b.IsOutdoorTable);
+                var state = StateOf(site, b);
                 if (!changed && (!ReferenceEquals(states![i].Building, b) || states[i] != state)) changed = true;
 
                 states![i] = state;
@@ -779,9 +820,10 @@ sealed class TownPlaceIndex(PopulationData data)
         /// standing buildings other than gates (<see cref="TownGuardNodes.Posts"/>), outdoors; a layout's guard nodes are filed under their own
         /// building, never here. Each is numbered among its building's.
         /// </summary>
-        List<SeatClaim> TownPosts(IReadOnlyList<TownBuilding> buildings)
+        List<SeatClaim> TownPosts(PlaceState[] states)
         {
-            var standing = buildings.Where(b => !world.Fixtures.IsDestroyed(b));
+            var standing = states.Where(s => s.Standing)
+                .Select(s => s.Building);
             var posts = new List<SeatClaim>();
             var counts = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
             foreach (var (building, spot) in TownGuardNodes.Posts(data.Db, standing, world.Walkability))
@@ -795,28 +837,26 @@ sealed class TownPlaceIndex(PopulationData data)
         }
 
         /// <summary>
-        /// Whether a building is a shop by its layout flag or trading residents.
+        /// A building's public flag is the player's toggle, else the one noted for its residents, else the level state's. Reuse its current
+        /// standing state both for shops and for the layout's workplaces and posts.
         /// </summary>
-        bool IsTownShop(TownBuilding b) => b.IsShop || _shops.Contains(b);
+        PlaceState StateOf(int site, TownBuilding b)
+        {
+            string key = b.Key;
+            var home = _homes.GetValueOrDefault(b);
+            bool open = world.Fixtures.PublicOf(key) ?? home.Open ?? b.LevelState?.GetBool("is public day", true) ?? true;
+            bool standing = !world.Fixtures.IsDestroyed(b);
+            bool shop = open && (b.IsShop || home.Shop || (standing && OwnedShop(site, b, key)));
+
+            return new(b, open, shop, open && (b.IsBar || home.Bar), standing, !world.Fixtures.IsEmptied(key), b.IsOutdoorTable);
+        }
 
         /// <summary>
-        /// Whether building <paramref name="b"/> of town <paramref name="site"/> is a shop a human faction owns: tested for the few buildings with a
-        /// counter only, as the ownership of every building of the town need not be worked out.
+        /// Of the standing buildings, only those with an interior and a player-built counter need the human ownership check.
         /// </summary>
-        bool OwnedShop(int site, TownBuilding b) =>
-            _counters.Count != 0 && PlayerShop(b) && world.Fixtures.PlayerOwns(data, site, b, _humans ??= data.PlayerFactionsOf(world));
-
-        /// <summary>
-        /// Whether a town building the player owns is a shop (the original's shop test for a building of the player's faction): it has an interior,
-        /// stands, and holds a shop counter the player built.
-        /// </summary>
-        bool PlayerShop(TownBuilding b) => b.HasInterior && !world.Fixtures.IsDestroyed(b) && _counters.ContainsKey(b.Key);
-
-        /// <summary>
-        /// Whether a building is open to the public: the player's toggle, else its noted flag, else its level state's.
-        /// </summary>
-        bool IsPublic(TownBuilding b) => world.Fixtures.PublicOf(b.Key)
-            ?? (_publicFlag.TryGetValue(b, out bool open) ? open : b.LevelState?.GetBool("is public day", true) ?? true);
+        bool OwnedShop(int site, TownBuilding b, string key) =>
+            _counters.Count != 0 && b.HasInterior && _counters.ContainsKey(key)
+            && world.Fixtures.PlayerOwns(data, site, b, _humans ??= data.PlayerFactionsOf(world));
     }
 
     /// <summary>

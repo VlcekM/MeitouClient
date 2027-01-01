@@ -91,21 +91,74 @@ internal static class TownTwins
     {
         if (!world.Player.Exists) return;
 
-        foreach (var site in data.Sites)
+        foreach (var site in data.Sites) Fit(world, data, site);
+    }
+
+    /// <summary>
+    /// The twin of a town that changed hands while the world runs: the last human owner's goes (<see cref="Retire"/>) and a new human owner gets one
+    /// (<see cref="Fit"/>).
+    /// </summary>
+    public static void Follow(World world, PopulationData data, TownSite site)
+    {
+        if (Of(world.Buildings.Towns, site) is { } twin && twin.Owner != data.FactionOfSite(site.Index)) Retire(world, twin);
+        if (!world.Player.Exists) return;
+
+        Fit(world, data, site);
+        if (Of(world.Buildings.Towns, site) is { } now) TakeIn(world, now);
+    }
+
+    /// <summary>
+    /// The twin of one town, made when it is a human faction's and has none, with the town's radius.
+    /// </summary>
+    static void Fit(World world, PopulationData data, TownSite site)
+    {
+        if (world.Players.Of(data.FactionOfSite(site.Index)) is not { } owner) return;
+        if (site.Town.Type is TownType.NestMarker or TownType.Null || site.InstanceId.Length == 0) return;
+
+        var twin = Of(world.Buildings.Towns, site);
+        if (twin is null)
         {
-            if (world.Players.Of(data.FactionOfSite(site.Index)) is not { } owner) continue;
-            if (site.Town.Type is TownType.NestMarker or TownType.Null || site.InstanceId.Length == 0) continue;
-
-            var twin = Of(world.Buildings.Towns, site);
-            if (twin is null)
-            {
-                twin = world.Buildings.AddTown(site.Position, owner.Index, site.Town.ShownName());
-                twin.SaveTemplate = site.Record.Id;
-                twin.SaveInstance = site.InstanceId;
-                twin.Public = site.Town.IsPublic;
-            }
-
-            twin.PlacedRadius = site.Town.Radius;
+            twin = world.Buildings.AddTown(site.Position, owner.Index, site.Town.ShownName());
+            twin.SaveTemplate = site.Record.Id;
+            twin.SaveInstance = site.InstanceId;
+            twin.Public = site.Town.IsPublic;
         }
+
+        twin.PlacedRadius = site.Town.Radius;
+    }
+
+    /// <summary>
+    /// The owner's outposts at the town of <paramref name="twin"/>, one a twin left behind (<see cref="Retire"/>) say, become part of it: a load
+    /// removes one of two towns where one's centre is inside the other (<c>Saving.BuildingSave</c>).
+    /// </summary>
+    static void TakeIn(World world, PlayerTown twin)
+    {
+        foreach (var outpost in world.Buildings.Towns.Where(t => !t.Twin && t.Owner == twin.Owner).ToList())
+        {
+            float reach = MathF.Max(outpost.Radius, twin.Radius);
+            if (ConstructionSystem.DistanceXzSquared(outpost.Position, twin.Position) >= reach * reach) continue;
+
+            world.Buildings.MoveTownBuildings(outpost, twin);
+            world.Buildings.RemoveTown(outpost);
+        }
+    }
+
+    /// <summary>
+    /// A twin stands for its town no more, the town being another's: it goes, or with buildings its owner put up there stays as an ordinary outpost
+    /// round them.
+    /// </summary>
+    static void Retire(World world, PlayerTown twin)
+    {
+        if (!world.Buildings.All.Any(b => b.Town == twin.Number))
+        {
+            world.Buildings.RemoveTown(twin);
+            return;
+        }
+
+        twin.SaveTemplate = null;
+        twin.SaveInstance = null;
+        twin.SaveHandle = null;
+        twin.PlacedRadius = 0;
+        ConstructionSystem.ReassessTown(world, twin);
     }
 }

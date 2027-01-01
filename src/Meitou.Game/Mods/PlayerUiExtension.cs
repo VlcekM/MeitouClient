@@ -27,10 +27,10 @@ sealed class PlayerUiExtension(Action<string, string> command) : IUiExtension
         string[] names = new[]
         {
             "inventory", "stats", "squad", "stop", "medic", "rescue", "member", "context", "extendedstats", "floor-up", "floor-down", "build",
-            "job-remove", "job-reach", "prospect", "building-buy", "building-dismantle", "building-pause", "building-doors", "building-locks",
-            "building-public", "building-public-use", "building-trade-access", "building-upgrade", "building-downgrade", "building-put-priority",
-            "building-take-priority", "building-rename", "building-shop", "building-shop-stock", "building-sign", "machine-power",
-            "machine-battery", "machine-incinerate", "tutorial", "help",
+            "job-remove", "job-reach", "prospect", "building-buy", "building-clear-camp", "building-dismantle", "building-pause", "building-doors",
+            "building-locks", "building-public", "building-public-use", "building-trade-access", "building-upgrade", "building-downgrade",
+            "building-put-priority", "building-take-priority", "building-rename", "building-shop", "building-shop-stock", "building-sign",
+            "machine-power", "machine-battery", "machine-incinerate", "tutorial", "help",
             Game.Multiplayer.HubWindow.OpenAction, Game.Building.PropertyGifts.GiveAction, Game.Building.PropertyGifts.WithdrawAction, Game.Building.PropertyGifts.ClaimAction,
             Game.Building.PropertyGifts.SellAction, Game.Building.PropertyGifts.UnlistAction, Game.Building.PropertyGifts.BuyListedAction,
             Game.Building.PropertyGifts.RentOutAction,

@@ -81,7 +81,7 @@ public sealed class InteriorSave
 
         if (cages.Count == 0) return;
 
-        var saved = new SavedPieces(game);
+        var saved = new SavedPieces(game, indexNests: false);
         foreach (var (house, cage) in cages) NameCage(world, house, cage, saved, buildings);
         foreach (var prisoner in waiting) NamePrisoner(prisoner, buildings);
     }

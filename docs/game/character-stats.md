@@ -973,7 +973,9 @@ legs into unarmed blow damage; off ignores it as the original does ([optional-fi
 Part HP is `HP` to `HP 1` by quality (level x 0.01), rounded to the nearest 5, half up (**Verified**, `FUN_1400ce2d0` -> `FUN_1409b2310` with 5; 70..200 at level 95 gives 195).
 A race switched in the character creator (`setRace` -> `FUN_14064dd10`, **Verified** by decompile) rebuilds the parts fresh from the new race's
 `combat anatomy` and keeps the 4-slot limb table: a stump or crushed limb stays so, a fitted prosthetic is fitted again; `starting health` is not
-applied again. Meitou: `CharacterEditing.CarryLimbs` (#360, #1491: Rock Bottom's left-arm stump had come back as a healing arm on a skeleton).
+applied again. The limb table setter (`FUN_1400cfdd0`, **Verified** by disassembly) writes the state only, so the carried stump has its new part's
+full flesh and does not bleed. Meitou: `MedicalState.CarryLimbs`, the stump's flesh at its M of 5 (#360, #1491: Rock Bottom's left-arm stump had
+come back as a healing arm on a skeleton).
 The stats are left as they were: `setRace` (`FUN_1405c93d0`, Character vtable +0x3b8, the editor's only call on a race change) sets the race and
 rebuilds the anatomy, and neither touches the stats object, so no new roll and no new race multipliers (**Verified** by decompile). Meitou keeps
 `cold.Stats` in `CharacterEditing.Remake`, so a custom start's levels survive a race change (#2969).

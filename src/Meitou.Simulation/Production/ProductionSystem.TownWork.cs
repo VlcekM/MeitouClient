@@ -295,6 +295,30 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// A code mod's claim gave town <paramref name="town"/> another owner (<see cref="PopulationSystem.ClaimTown"/>): the machines already made in
+    /// its buildings are their buildings' owners' and those of its camp the town's, and the ones still to be made will be. Serial phases only.
+    /// </summary>
+    internal void TownChangedHands(World world, TownSite town)
+    {
+        if (_towns is not { } data) return;
+
+        _townIndex = null;
+        int townFaction = data.FactionOfSite(town.Index);
+        foreach (var b in town.Buildings)
+        {
+            int owner = world.Fixtures.OwnerNow(data, b, townFaction);
+            if (TownWorkSite(TownWorkId(b)) is { } made) made.Owner = owner;
+            foreach (var piece in b.LayoutBuildings)
+                if (TownWorkSite(TownWorkPrefix + piece.Id) is { } inside) inside.Owner = owner;
+        }
+
+        foreach (var piece in world.NestBuildings.Of(NestBuildings.TownCamp(town.Index)))
+            if (TownWorkSite(TownWorkPrefix + piece.Id) is { } camp) camp.Owner = townFaction;
+
+        SiteSourcesChanged();
+    }
+
+    /// <summary>
     /// The machine of a town building, of a layout object of one (<see cref="TownLayoutBuilding.Id"/>), or of a standing camp building
     /// (<see cref="NestPiece.Id"/>), made on the first call (<see cref="TownWork"/>, <see cref="PieceWork"/>, <see cref="CampWork"/>); null for a
     /// key naming none, one that is no machine, or an object of a ruin (which holds none, <see cref="DropGonePieces"/>). Serial phases only.

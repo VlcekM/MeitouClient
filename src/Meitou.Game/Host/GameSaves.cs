@@ -845,6 +845,7 @@ sealed class GameSaves(GameHost host)
                 loaded = SaveLoader.Load(world, read.Result, data, loadOptions ?? DefaultLoadOptions(data));
                 // Not with --seed or in a benchmark, whose runs are compared.
                 if (host.GameOptions is { SeedGiven: false, PlayBench: null }) world.FreshRolls((ulong)Random.Shared.NextInt64(1, long.MaxValue));
+                host.Player.MessageRoller.Clear();   // before the notices this load itself gives
                 host.Modding.RestoreModData(world, read.Result);
                 host.Modding.DropUnownedAutonomy(world);
                 if (world.Squads.Find(world.Player.Squad) is { } squad && FirstSelectable(world, squad) is { IsNone: false } first)

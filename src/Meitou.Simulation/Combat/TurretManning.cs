@@ -114,19 +114,17 @@ sealed class TurretManning
     }
 
     /// <summary>
-    /// The saved-state key of a turret: a player building's zone and id, a town building's own key.
-    /// </summary>
-    static string SaveKeyOf(World world, string key) => world.Buildings.Find(key) is { } site ? BuildingKey.Of(site.Zone, site.Id) : key;
-
-    /// <summary>
     /// The harpoons a turret first manned since loading starts with: its building's saved <see cref="ShotsKey"/> capped at the gun's shots
     /// (<c>GunClass::loadFromSerialise</c> <c>FUN_140439140</c>: min(saved, <c>+0x1c</c>); a missing key reads 0). Meitou's cap is the reload's
     /// <c>max(num shots, 1)</c> and it floors at 0.
     /// </summary>
-    static int SavedShots(World world, string key, TurretGun gun) =>
-        world.Fixtures.Saved?.GetValueOrDefault(SaveKeyOf(world, key)) is { } state && state.Ints.TryGetValue(ShotsKey, out int shots)
+    static int SavedShots(World world, string key, TurretGun gun)
+    {
+        string saved = world.Buildings.Find(key)?.LoadedKey ?? key;
+        return world.Fixtures.Saved?.GetValueOrDefault(saved) is { } state && state.Ints.TryGetValue(ShotsKey, out int shots)
             ? Math.Clamp(shots, 0, Math.Max(gun.Gun.NumShots, 1))
             : 0;
+    }
 
     /// <summary>
     /// Writes the loaded harpoons of every turret manned since loading into its building's state (<paramref name="buildings"/>, by
@@ -135,7 +133,10 @@ sealed class TurretManning
     public void WriteTurretShots(World world, IReadOnlyDictionary<string, Data.Fcs.FcsRecord> buildings)
     {
         foreach (var t in _turrets.Values)
-            if (buildings.TryGetValue(SaveKeyOf(world, t.Key), out var state)) state.Ints[ShotsKey] = t.Loaded;
+        {
+            string written = world.Buildings.Find(t.Key)?.FileKey ?? t.Key;
+            if (buildings.TryGetValue(written, out var state)) state.Ints[ShotsKey] = t.Loaded;
+        }
     }
 
     /// <summary>

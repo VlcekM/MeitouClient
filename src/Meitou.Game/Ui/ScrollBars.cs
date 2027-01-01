@@ -110,6 +110,19 @@ sealed class ScrollBars(PlayerInterface player)
     }
 
     /// <summary>
+    /// Where the lines of a description DatapanelGUI made with its scroll flag, <paramref name="content"/> pixels high together, are laid out: the
+    /// panel less its bar's width whether the bar shows or not (the flag's canvas, <c>FUN_1406fb740</c>), moved up by the panel's scroll; adds the
+    /// bar once the lines pass the panel's bottom (<see cref="DatapanelView"/>, the arrows 16 pixels a step). The one way to scroll such a panel;
+    /// never repeat its steps.
+    /// </summary>
+    internal UiRect DatapanelCanvas(List<UiControl> controls, string view, UiControl panel, float content)
+    {
+        var area = panel.Bounds;
+        float scroll = DatapanelView(view, view, controls, ref area, content, 16 * player.UiScale, area.Intersect(panel.Clip ?? area));
+        return panel.Bounds with { Y = panel.Bounds.Y - scroll, Width = Math.Max(0, panel.Bounds.Width - DatapanelBarWidth) };
+    }
+
+    /// <summary>
     /// Forgets view <paramref name="id"/>: its offset, area, track and step (its lines fit, or it shows none).
     /// </summary>
     internal void ForgetView(string id)

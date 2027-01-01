@@ -296,6 +296,18 @@ public sealed partial class PopulationSystem
     internal PlacedNest[] PlacedNests => _placedNests ??= BuildPlacedNests();
 
     /// <summary>
+    /// The nearest standing nest. A new or moved nest advances the centre revision and replaces the placement list.
+    /// </summary>
+    internal PlacedNest? NearestNest(Vector2 at)
+    {
+        var nests = PlacedNests;
+        if (nests.Length == 0) return null;
+
+        int i = TownSiteIndex.Nearest(ref _nestIndex, _wildCentresRevision, nests, static n => n.Centre, at).Position;
+        return i < 0 ? null : nests[i];
+    }
+
+    /// <summary>
     /// The faction of nest wild site <paramref name="site"/>; -1 when it is no nest.
     /// </summary>
     internal int NestFaction(int site) => _wildSites is { } sites && site >= 0 && site < sites.Count && sites[site].Kind == WildKind.Nest
@@ -2154,6 +2166,12 @@ public sealed partial class PopulationSystem
     /// What the ids of a town's camp pieces start with, before the town's index (<see cref="StandTownCamp"/>, <see cref="ResidentNests"/>).
     /// </summary>
     const string TownCampPrefix = "town";
+
+    /// <summary>
+    /// What the ids of the camp pieces laid round home <paramref name="home"/> (its building's key) of town <paramref name="site"/> start with
+    /// (<see cref="ResidentNests"/>).
+    /// </summary>
+    public static string HomeCampPrefix(int site, string home) => $"{TownCampPrefix}{site}:{home}:";
 
     /// <summary>
     /// The nests (wild sites) by the places their camps may stand at, in whole units as the camp pieces' ids have them; null until first asked.

@@ -42,4 +42,14 @@ sealed class TownSwitchObservers : IHookHolder
 
         _hooks.Notify(world, change, static (hook, w, in value) => hook.TownSwitched(w, value));
     }
+
+    /// <summary>
+    /// Passes a claim's change on the same way.
+    /// </summary>
+    internal void Observe(World world, in TownClaimChange change)
+    {
+        if (!_hooks.Active) return;
+
+        _hooks.Notify(world, change, static (hook, w, in value) => hook.TownClaimed(w, value));
+    }
 }

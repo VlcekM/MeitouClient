@@ -231,6 +231,48 @@ public sealed partial class PopulationSystem
             && !RunsHeld(p);
 
     /// <summary>
+    /// Whether <paramref name="p"/> is someone a player laid in a bed: every living member is in one, and it was split off its squad or dialogue gave
+    /// it its AI (<see cref="PlatoonContracts.AiOf"/>: bought, bailed or freed, also once that contract is over). Out of the world it lies there until
+    /// a player is back (#4759). A squad that went to bed by itself is none. Any thread: reads this platoon and its squad only.
+    /// </summary>
+    static bool LaidInBed(World world, Platoon p)
+    {
+        if (!SplitOff(p) && PlatoonContracts.AiOf(world, p) is null) return false;
+        if (p.SquadId >= 0 && world.Squads.Find(p.SquadId) is { } squad) return AllInBed(world, squad);
+        if (p.Stored is { } stored) return AllInBed(stored);
+
+        return p.Saved is { } saved && AllInBed(saved.Members.Where(m => !m.Gone && !m.IsDead)
+            .Select(m => m.Cold?.InSomething ?? Saving.HeldSave.StateOf(m.Source.GameState)));
+    }
+
+    /// <summary>
+    /// Whether every living member of a squad in the world lies in a bed.
+    /// </summary>
+    static bool AllInBed(World world, Squad squad) =>
+        AllInBed(squad.Members.Where(m => Living(world, m)).Select(m => world.Characters.Cold(m.Slot)!.InSomething));
+
+    /// <summary>
+    /// The same for a squad kept as its characters.
+    /// </summary>
+    static bool AllInBed(StoredSquad stored) =>
+        AllInBed(stored.Members.Where(m => m.Cold.Medical is not { Dead: true }).Select(m => m.Cold.InSomething));
+
+    /// <summary>
+    /// Whether <paramref name="living"/>, what each living member is held in, holds someone and nothing but beds.
+    /// </summary>
+    static bool AllInBed(IEnumerable<Locks.HeldState> living)
+    {
+        bool someone = false;
+        foreach (var held in living)
+        {
+            if (held != Locks.HeldState.Bed) return false;
+            someone = true;
+        }
+
+        return someone;
+    }
+
+    /// <summary>
     /// Whether <paramref name="p"/> runs the captured NPC package, by its name as a split gives it or by its id as an unload notes it.
     /// </summary>
     bool RunsCaptured(Platoon p) => p.Package is { } package && (package == CapturedPackage || package == PackageNamed(CapturedPackage));
@@ -471,7 +513,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Takes the replaced vendors and uniques that got free out of the world for good, once nobody sees them (Meitou): with no squad to go back to
     /// (<see cref="Rejoins"/>) and only the captive package, they stood where they were freed for ever, and the save kept them. One still held,
-    /// carried or down stays, and so does one in a fight. Serial.
+    /// carried or down stays, and so does one in a fight, or under a contract (<see cref="Ai.Blackboard.Contract"/>): bought from slavery, bailed or
+    /// freed, it follows the player who did it until that ends. Serial.
     /// </summary>
     void RemoveReplaced(World world)
     {
@@ -480,7 +523,7 @@ public sealed partial class PopulationSystem
         foreach (var p in world.Platoons.All.ToArray())
         {
             if (p.State != PlatoonState.Loaded || world.Squads.Find(p.SquadId) is not { Members.Count: > 0 } squad) continue;
-            if (!squad.Members.TrueForAll(id => LeavesForGood(world, id))) continue;
+            if (PlatoonContracts.ContractOf(world, p) is not null || !squad.Members.TrueForAll(id => LeavesForGood(world, id))) continue;
 
             Log($"{squad.Name}: {world.Characters.Cold(squad.Members[0].Slot)?.Name}, replaced and free, leaves the world");
             Despawn(world, p, release: false);

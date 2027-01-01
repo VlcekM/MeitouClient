@@ -276,41 +276,19 @@ public sealed partial class AiSystem
     /// The nest standing nearest <paramref name="at"/> (<see cref="PopulationSystem.PlacedNests"/>); null when none stands, or without a
     /// population.
     /// </summary>
-    static PlacedTown? NearestNest(World world, Vector2 at)
-    {
-        if (world.SystemOf<PopulationSystem>() is not { } population) return null;
-
-        PlacedTown? best = null;
-        float bestD = float.MaxValue;
-        var nests = population.PlacedNests;
-        for (int i = 0; i < nests.Length; i++)
-        {
-            float d = Vector2.DistanceSquared(at, nests[i].Centre);
-            if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfNest(nests[i].Site), nests[i].Centre, NestTownRadius), d);
-        }
-
-        return best;
-    }
+    static PlacedTown? NearestNest(World world, Vector2 at) =>
+        world.SystemOf<PopulationSystem>()?.NearestNest(at) is { } nest
+            ? new PlacedTown(CampaignTown.OfNest(nest.Site), nest.Centre, NestTownRadius)
+            : null;
 
     /// <summary>
     /// The player town whose centre is nearest <paramref name="at"/> (optionally restricted to towns owned by <paramref name="owner"/>); null when
     /// none matches.
     /// </summary>
-    static PlacedTown? NearestPlayerTown(World world, Vector2 at, int? owner = null)
-    {
-        PlacedTown? best = null;
-        float bestD = float.MaxValue;
-        var towns = world.Buildings.Towns;
-        for (int i = 0; i < towns.Count; i++)
-        {
-            var town = towns[i];
-            if (owner is { } faction && town.Owner != faction) continue;
-            float d = Vector2.DistanceSquared(at, Flat(town.Position));
-            if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfPlayer(town.Number), Flat(town.Position), town.Radius), d);
-        }
-
-        return best;
-    }
+    static PlacedTown? NearestPlayerTown(World world, Vector2 at, int? owner = null) =>
+        world.Buildings.NearestTown(at, owner).Town is { } town
+            ? new PlacedTown(CampaignTown.OfPlayer(town.Number), Flat(town.Position), town.Radius)
+            : null;
 
     /// <summary>
     /// The centre (X/Z) of campaign town <paramref name="t"/>, and its radius; null when it is not (or no longer) there.

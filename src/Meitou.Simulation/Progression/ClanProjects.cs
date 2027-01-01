@@ -108,6 +108,21 @@ sealed class ClanProjects
     internal void Load(string? json) => _state = json is null ? null : JsonSerializer.Deserialize<ProjectLedger>(json);
 
     /// <summary>
+    /// Once a save's clans and their players are restored: what an older save filed under clan ordinals goes under the clans' ids
+    /// (<see cref="ProjectLedger.FileByClanId"/>).
+    /// </summary>
+    internal void ClansRestored(World world, PopulationData data) => _state?.FileByClanId(world, data);
+
+    /// <summary>
+    /// A clan is gone: its donations stay under its name, its members' proofs go (<see cref="ProjectLedger.Dissolved"/>).
+    /// </summary>
+    internal void ClanDissolved(PopulationData data, PlayerFaction clan)
+    {
+        _state?.Dissolved(data, clan);
+        _works.RankAgain();
+    }
+
+    /// <summary>
     /// Recreate the district after town overrides have loaded and before restoring its people.
     /// </summary>
     internal void RestoreDistrict(World world, PopulationData data)
@@ -126,21 +141,22 @@ sealed class ClanProjects
     {
         if (!TitlesEnabled(world) || !raid.Reached || !raid.FoughtPlayer || raid.Outcome != RaidOutcome.Defeated) return;
         if (world.Buildings.FindTown(raid.Town.PlayerTown) is not { } town) return;
+        if (world.SystemOf<PopulationSystem>() is not { } population) return;
 
         foreach (var seat in world.Players.Seats)
         {
             if (seat.Away || seat.Faction.Index != town.Owner) continue;
-            if (BadgeRentals.HasDefender(world, seat, town)) Member(seat).Defended = true;
+            if (BadgeRentals.HasDefender(world, seat, town)) Member(population.Data, seat).Defended = true;
         }
     }
 
     /// <summary>
-    /// Clan ordinals and account keys survive reconnects and faction renames.
+    /// Clan ids and account keys survive reconnects, restarts and faction renames.
     /// </summary>
-    Charter Member(PlayerSeat seat)
+    Charter Member(PopulationData data, PlayerSeat seat)
     {
         var state = _state ??= new();
-        string key = seat.Faction.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + seat.MemberKey;
+        string key = ProjectLedger.MemberKeyOf(data, seat.Faction, seat.MemberKey);
         if (!state.Members.TryGetValue(key, out var member)) state.Members.Add(key, member = new());
 
         return member;
@@ -174,7 +190,7 @@ sealed class ClanProjects
             return;
         }
 
-        if (rules.Titles) BadgeRentals.Apply(world, population.Data, _state, seat, Member(seat), order, now);
+        if (rules.Titles) BadgeRentals.Apply(world, population.Data, _state, seat, Member(population.Data, seat), order, now);
     }
 
     /// <summary>
@@ -210,7 +226,7 @@ sealed class ClanProjects
             return;
         }
 
-        var member = titles ? Member(seat) : null;
+        var member = titles ? Member(data, seat) : null;
         int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
         bool pure = member is not null && BadgeRentals.Check(world, data, seat, member, awards, now, _previous);
         bool granted = member is { Badge: > 0 } && ChatBadge.HasAward(awards, member.Badge);

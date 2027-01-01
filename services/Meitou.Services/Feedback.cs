@@ -95,6 +95,10 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         string? title = Clean(b.Title, TitleMax, lines: false);
         if (title is null) return (null, "give it a title");
         string? body = Clean(b.Body, BodyMax, lines: true);
+        if (b.Kind == "bug" && (body is null || !Meitou.Online.ReportText.Meaningful(body) || !Meitou.Online.ReportText.Meaningful(title)))
+            return (null, "describe the bug and give it a meaningful title");
+
+
         string version = Clean(b.Version, VersionMax, lines: false) ?? "unknown";
         string? commit = Clean(b.Commit, VersionMax, lines: false);
         string platform = b.Platform is { } p && Platforms.Contains(p) ? p : "other";

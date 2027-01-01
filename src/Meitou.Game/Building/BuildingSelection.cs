@@ -392,6 +392,64 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
+    /// The camp piece selected when it is laid round a home in the viewer's own town (one a code mod gave it, docs/modding.md "Town claims"), so
+    /// that Dismantle clears that camp; null for anything else.
+    /// </summary>
+    Simulation.Construction.BuildingSnapshot? OwnCamp(SelectedBuilding focus)
+    {
+        if (focus.Placement is not null || player.Viewer.Faction < 0) return null;
+
+        foreach (var piece in player.Session.CurrentSnapshot.NestBuildings)
+            if (piece.CampTown.Site >= 0 && piece.Owner == player.Viewer.Faction
+                && (IsSiteOf(piece, focus.Instance) || IsSeatOf(piece, focus.Instance)))
+                return piece;
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="fixture"/> is the seat that camp piece <paramref name="piece"/> is.
+    /// </summary>
+    static bool IsSeatOf(Simulation.Construction.BuildingSnapshot piece, string fixture) =>
+        fixture.StartsWith(piece.Id, StringComparison.Ordinal) && fixture == Simulation.Locks.FixtureRegistry.CampSeatId(piece.Id);
+
+    /// <summary>
+    /// A piece of the camp laid round the selected house in the viewer's own town (<see cref="OwnCamp"/>), so that the house's panel has Clear camp:
+    /// a ruin's walls stand in the way of a click on the camp in it. Null for a house without one.
+    /// </summary>
+    Simulation.Construction.BuildingSnapshot? CampRound(SelectedBuilding focus)
+    {
+        if (focus.Placement is not null || player.Viewer.Faction < 0) return null;
+
+        string? round = null;
+        int town = -1;
+        foreach (var piece in player.Session.CurrentSnapshot.NestBuildings)
+        {
+            if (piece.CampTown.Site < 0 || piece.Owner != player.Viewer.Faction) continue;
+
+            if (piece.CampTown.Site != town)
+                round = Simulation.Population.PopulationSystem.HomeCampPrefix(town = piece.CampTown.Site, focus.Instance);
+
+            // A house moved in the level editor has another key than the ids of its camp name; the pieces standing on it name it as their parent.
+            if (piece.Parent == focus.Instance || piece.Id.StartsWith(round!, StringComparison.Ordinal)) return piece;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Dismantle pressed on a camp piece of the viewer's town, or Clear camp on the house it is laid round: asked first, since the whole camp round
+    /// that home goes, a selected piece of it with the selection.
+    /// </summary>
+    void DismantleCamp(string title, string piece) =>
+        player.Confirm(title, "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?",
+            () =>
+            {
+                player.Say(new Simulation.Construction.ConfirmDismantle(piece) { Tick = player.Session.CommandTick });
+                if (Selected is { } selected && OwnCamp(selected) is not null) SetBuilding(null);
+            });
+
+    /// <summary>
     /// The owner the name bar shows for <paramref name="faction"/> in <paramref name="town"/> (<see cref="PlayerInterface.OwnerName"/>).
     /// </summary>
     string? OwnerOf(int faction, Simulation.Locks.FixtureTown town) =>
@@ -517,7 +575,8 @@ sealed class BuildingSelection(PlayerInterface player)
     /// Whether the fixture <paramref name="fixture"/> belongs to the player's <paramref name="site"/>: its bed (<c>&lt;site&gt;@bed0</c>) or its own
     /// lock (a cage or safe, the site's id).
     /// </summary>
-    static bool IsSiteOf(Simulation.Construction.BuildingSnapshot site, string fixture) => fixture == site.Id + "@bed0" || fixture == site.Id;
+    static bool IsSiteOf(Simulation.Construction.BuildingSnapshot site, string fixture) =>
+        fixture.StartsWith(site.Id, StringComparison.Ordinal) && fixture.AsSpan(site.Id.Length) is "" or "@bed0";
 
     /// <summary>
     /// Whether a site met behind a level building's hit stands inside that building and the view shows it there (furniture in a bought house): the
@@ -647,8 +706,12 @@ sealed class BuildingSelection(PlayerInterface player)
         // and bought town-built houses still get Meitou's Rename button.
         if (playerSite && site is { LevelPlacement: null, TownBuilt: false })
             AddConstructionButtons(site, state);
+        else if (site is null && OwnCamp(focus) is not null) state.Add(DismantleButton());
         else if (playerSite && site is not null || focus.SiteId is null && detail is { Owned: true, Bed: null, Lock: null })
             state.Add(RenameButton());
+
+        if (CampRound(focus) is not null)
+            state.Add(new("", Loc.Tr("Clear camp"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-clear-camp"));
         return inspected;
     }
 
@@ -1027,12 +1090,18 @@ sealed class BuildingSelection(PlayerInterface player)
         new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: RenameAction);
 
     /// <summary>
+    /// The Dismantle button (Building slot 117).
+    /// </summary>
+    static PlayerInterface.HudLine DismantleButton() =>
+        new("", Loc.Tr("Dismantle"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-dismantle");
+
+    /// <summary>
     /// The construction buttons of a site of the player's faction without a level placement: Dismantle, Rename (Meitou), and while unfinished PAUSE
     /// CONSTRUCTION (or its [PAUSED] caption).
     /// </summary>
     static void AddConstructionButtons(Simulation.Construction.BuildingSnapshot site, List<PlayerInterface.HudLine> state)
     {
-        state.Add(new("", Loc.Tr("Dismantle"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-dismantle"));
+        state.Add(DismantleButton());
         state.Add(RenameButton());
         if (site.Complete) return;
 
@@ -1540,6 +1609,18 @@ sealed class BuildingSelection(PlayerInterface player)
             player.InterfaceSounds.Sound("General_Click");
             player.Confirm(focus.Name, Loc.Tr("Do you want to buy this building for c.{1,num}?", price),
                 () => player.Say(new Simulation.Locks.BuyBuilding(instance, price) { Tick = player.Session.CommandTick }), yes: "Yes", cancel: "No");
+            return;
+        }
+
+        if (action == "building-dismantle" && OwnCamp(focus) is { } camp)
+        {
+            DismantleCamp("Dismantle", camp.Id);
+            return;
+        }
+
+        if (action == "building-clear-camp")
+        {
+            if (CampRound(focus) is { } round) DismantleCamp("Clear camp", round.Id);
             return;
         }
 

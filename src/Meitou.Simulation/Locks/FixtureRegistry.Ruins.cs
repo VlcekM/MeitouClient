@@ -510,12 +510,12 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// A town that changed version and kept its people and its zone (<see cref="PopulationSystem.ApplyTownVersion(World, int, string, bool)"/>):
-    /// buildings in zones never loaded so far are swapped, and non-human buildings, fixtures and item slots take the new version's owner without
-    /// resetting locks, interiors or contents. Human-owned buildings are untouched.
+    /// buildings in zones never loaded so far are swapped (<paramref name="swap"/>: not in a town that is in the world), and non-human buildings,
+    /// fixtures and item slots take the new version's owner without resetting locks, interiors or contents. Human-owned buildings are untouched.
     /// </summary>
-    internal void TownKept(World world, PopulationData data, int site)
+    internal void TownKept(World world, PopulationData data, int site, bool swap = true)
     {
-        bool swapped = SwapBuildings(world, data, site, reset: false).Count > 0;
+        bool swapped = swap && SwapBuildings(world, data, site, reset: false).Count > 0;
         bool transferred = TransferTownOwners(world, data, site);
         if (!swapped && !transferred) return;
 
@@ -863,11 +863,13 @@ public sealed partial class FixtureRegistry
         data.Guests.ExcludedAt(site) is not null && data.ResidentAdmit(site, player) is not null;
 
     /// <summary>
-    /// Whether the player was given a town building: bought or taken over, else (its town not registered) saved as theirs.
+    /// Whether the player was given a town building: bought or taken over, else (its town not registered) saved as theirs, and in a town theirs by a
+    /// code mod's claim not only with the town.
     /// </summary>
     bool Granted(PopulationData data, int site, TownBuilding b, int player) =>
         _properties.TryGetValue(b.Key, out var p) ? p.Taken
-        : !_sites.Contains(site) && SavedHousingOwner(data, b) == player;
+        : !_sites.Contains(site) && SavedHousingOwner(data, b) == player
+            && (data.Sites[site].Claim?.Faction is null || _given.Contains(b.Key) || SavedTakenOver(b.Key));
 
     /// <summary>
     /// Housing reads the saved faction even when it matches the level owner, which <see cref="SavedOwner"/> filters out.

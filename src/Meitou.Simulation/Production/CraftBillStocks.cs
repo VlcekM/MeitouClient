@@ -30,19 +30,9 @@ sealed class CraftBillStocks(ProductionSystem production)
     readonly HashSet<string> _stocked = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Of the character <see cref="CountCarried(World)"/> looks at: the storage or machine its trip delivers to.
+    /// Destinations resolved for each character slot. A new occupant may reuse the answer only for identical sites, jobs and reach.
     /// </summary>
-    (Machine Machine, CraftStock Stock)? _bound;
-
-    /// <summary>
-    /// The machine that character works at.
-    /// </summary>
-    (Machine Machine, CraftStock Stock)? _at;
-
-    /// <summary>
-    /// The benches that character works at or has a job at, each with that job's storage reach (<see cref="PermaJob.HaulReach"/>).
-    /// </summary>
-    readonly List<(Machine Bench, CraftStock Stock, HaulReach? Reach)> _worked = [];
+    CraftBillWork?[] _work = [];
 
     /// <summary>
     /// By item record: the stock that character's stacks of it count to, null for none.
@@ -127,31 +117,21 @@ sealed class CraftBillStocks(ProductionSystem production)
 
         _kept.Clear();
         var table = world.Characters;
+        if (_work.Length < table.HighWater) Array.Resize(ref _work, Math.Max(table.HighWater, _work.Length * 2));
+
         foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Inventory: { } inv } cold) continue;
+            if (cold.HaulSite is null && cold.OperateSite is null && cold.Jobs.Count == 0) continue;
 
-            // Most carry none of it, so their work is not looked up.
+            var work = _work[i] ??= new CraftBillWork();
+            if (!work.Contributes(cold, _machineAt)) continue;
+
             var bag = inv.Backpack?.Contents;
-            if (!HoldsStocked(inv) && (bag is null || !HoldsStocked(bag)) || !FindWork(cold)) continue;
-
             _held.Clear();
-            CountCarried(world, cold, inv.Items);
-            if (bag is not null) CountCarried(world, cold, bag.Items);
+            CountCarried(world, cold, work, inv.Items);
+            if (bag is not null) CountCarried(world, cold, work, bag.Items);
         }
-    }
-
-    /// <summary>
-    /// Whether <paramref name="inv"/> itself holds something a stock bill makes.
-    /// </summary>
-    bool HoldsStocked(Inventory inv)
-    {
-        foreach (var item in inv.Items)
-        {
-            if (_stocked.Contains(item.Record)) return true;
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -181,38 +161,15 @@ sealed class CraftBillStocks(ProductionSystem production)
     }
 
     /// <summary>
-    /// Reads where <paramref name="cold"/> works and carries goods to. False when none of it is in a settlement with a stock bill.
+    /// Adds loose stacks to their settlement's stock. Recheck delivery, use and storage availability once per item record across both grids.
     /// </summary>
-    bool FindWork(CharacterCold cold)
-    {
-        _bound = cold is { HaulSite: { } to, HaulFetch: null } && (cold.HaulTo ?? to) == to ? Find(to) : null;
-        _at = cold.OperateSite is { } site ? Find(site) : null;
-        _worked.Clear();
-        if (_at is { Machine.Craft: not null } bench) _worked.Add((bench.Machine, bench.Stock, ProductionSystem.RunningJobReach(cold)));
-        foreach (var job in cold.Jobs)
-        {
-            if (job.Site is { } post && Find(post) is { Machine.Craft: not null } other) _worked.Add((other.Machine, other.Stock, job.HaulReach));
-        }
-
-        return _bound is not null || _at is not null || _worked.Count > 0;
-    }
-
-    /// <summary>
-    /// The machine at <paramref name="site"/> when a stock bill counts it.
-    /// </summary>
-    (Machine Machine, CraftStock Stock)? Find(string site) =>
-        _machineAt.TryGetValue(site, out var found) && found.Stock.Stocked.Count > 0 ? found : null;
-
-    /// <summary>
-    /// Adds each of <paramref name="items"/> to the stock it counts to. The answer for an item kind holds for the character's other stacks of it.
-    /// </summary>
-    void CountCarried(World world, CharacterCold cold, List<ItemInstance> items)
+    void CountCarried(World world, CharacterCold cold, CraftBillWork work, List<ItemInstance> items)
     {
         foreach (var item in items)
         {
-            if (!_stocked.Contains(item.Record) || !ProductionSystem.IsLoose(item)) continue;
+            if (!ProductionSystem.IsLoose(item) || !_stocked.Contains(item.Record)) continue;
 
-            if (!_held.TryGetValue(item.Record, out var stock)) _held.Add(item.Record, stock = StockOf(world, cold, item));
+            if (!_held.TryGetValue(item.Record, out var stock)) _held.Add(item.Record, stock = StockOf(world, cold, work, item));
             stock?.Carried.Add(item);
         }
     }
@@ -223,13 +180,13 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// while no storage takes it (<see cref="ProductionSystem.KeepsMade"/>). Other goods are the character's own, and what a storage has room for
     /// goes there with the next trip: counted now, it could keep another bench waiting for it.
     /// </summary>
-    CraftStock? StockOf(World world, CharacterCold cold, ItemInstance item)
+    CraftStock? StockOf(World world, CharacterCold cold, CraftBillWork work, ItemInstance item)
     {
-        if (_bound is { } bound && bound.Stock.Stocked.Contains(item.Record) && ProductionSystem.Brings(world, cold, bound.Machine, item))
+        if (work.Bound is { } bound && bound.Stock.Stocked.Contains(item.Record) && ProductionSystem.Brings(world, cold, bound.Machine, item))
             return bound.Stock;
-        if (_at is { } at && at.Stock.Stocked.Contains(item.Record) && ProductionSystem.UsesUp(at.Machine, item.Record)) return at.Stock;
+        if (work.At is { } at && at.Stock.Stocked.Contains(item.Record) && ProductionSystem.UsesUp(at.Machine, item.Record)) return at.Stock;
 
-        foreach (var (bench, stock, reach) in _worked)
+        foreach (var (bench, stock, reach) in work.Benches)
         {
             if (KeepsMade(world, cold, bench, item, reach)) return stock;
         }
@@ -299,6 +256,7 @@ sealed class CraftBillStocks(ProductionSystem production)
     {
         _benches.Clear();
         _machineAt.Clear();
+        foreach (var work in _work) work?.Clear();
         _jobs.Clear();
         (_previous, _groups) = (_groups, _previous);
         _pending.Clear();

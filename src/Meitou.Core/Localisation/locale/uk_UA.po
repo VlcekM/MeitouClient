@@ -3065,8 +3065,8 @@ msgstr "Виберіть випуск, щоб прочитати його нот
 msgid "Select all"
 msgstr "Вибрати все"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Вибирати персонажів і натискати інтерфейс (ліва кнопка гри). Якщо призначити її деінде, інші кнопки зсунуться."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Вибір персонажів у світі. Інтерфейс завжди натискається лівою кнопкою миші."
 
 msgid "Select none"
 msgstr "Зняти вибір"
@@ -18136,3 +18136,172 @@ msgstr "Вартість рівнів Хабу (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "JSON-об'єкт для заміни вартості рівнів від 1 до 5 (cats або ID предметів). Залиште порожнім для стандартних значень."
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "Увесь табір тут буде прибрано: вогнище, сидіння, ліжка та сміття.\nПродовжити?"
+
+msgid "Clear camp"
+msgstr "Прибрати табір"
+
+msgid "Claimed"
+msgstr "Виплачено"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Інший гравець уже отримав винагороду за цю голову."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Ваша фракція вже отримала винагороду за цю голову."
+
+msgid "This bounty has already been claimed."
+msgstr "Винагороду за цю голову вже виплачено."
+
+msgid "Merged with a related incident."
+msgstr "Об’єднано з пов’язаним інцидентом."
+
+msgid "Help & Reports"
+msgstr "Допомога й звіти"
+
+msgid "Help & Reports ({1})"
+msgstr "Допомога й звіти ({1})"
+
+msgid "Get server assistance"
+msgstr "Допомога адміністрації сервера"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / Приватні запити про відновлення, гравців і затримки"
+
+msgid "Report a game bug"
+msgstr "Повідомити про помилку гри"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "Публічно на GitHub / Збої, вильоти та помилки механік"
+
+msgid "Suggest an improvement"
+msgstr "Запропонувати покращення"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / Функції та баланс"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "Потрібна допомога зі встановленням, модами чи грою?"
+
+msgid "Ask on Discord"
+msgstr "Запитати в Discord"
+
+msgid "Show Help & Reports during play."
+msgstr "Показувати допомогу й звіти під час гри."
+
+msgid "Once"
+msgstr "Один раз"
+
+msgid "Sometimes"
+msgstr "Іноді"
+
+msgid "What were you doing?"
+msgstr "Що ви робили?"
+
+msgid "What did you expect?"
+msgstr "На що ви очікували?"
+
+msgid "How often?"
+msgstr "Як часто?"
+
+msgid "Steps to reproduce (optional)"
+msgstr "Кроки для відтворення (необов’язково)"
+
+msgid "Create public GitHub issue"
+msgstr "Оприлюднити на GitHub"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "Звіт, журнали, налаштування й вкладення буде оприлюднено."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "Потрібне відновлення чи модерація? Створіть приватний запит."
+
+msgid "Game bug? Switch to a public report."
+msgstr "Помилка гри? Перейдіть до публічного звіту."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "Який персонаж зник чи застряг? Де й коли?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "Які предмети втрачено, скільки й коли?"
+
+msgid "Which building, where and who owns it?"
+msgstr "Яка будівля, де розташована й кому належить?"
+
+msgid "Which player? What happened and when?"
+msgstr "Який гравець? Що й коли сталося?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "Що сповільнилося, як надовго й у кого ще?"
+
+msgid "Choose a category and describe what happened."
+msgstr "Виберіть категорію та опишіть, що сталося."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "Скопіювати текст у чернетку публічного звіту? Видаліть приватні дані перед надсиланням."
+
+msgid "Send private ticket"
+msgstr "Надіслати приватно"
+
+msgid "Reopen"
+msgstr "Відкрити знову"
+
+msgid "Assign to me"
+msgstr "Взяти собі"
+
+msgid "Awaiting player"
+msgstr "Очікуємо гравця"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "Відкрити знову"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "Призначити"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "Уточнити подробиці"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "У роботі"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "Очікуємо гравця"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "Об’єднати дублікат"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "Номер відкритого запиту"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "Чернетка публічного звіту"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "Публічний опис без даних гравця"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "Пов’язати із завданням GitHub"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "Номер завдання на GitHub"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "Запит оновлено"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "Не вдалося оновити запит. Спробуйте ще раз."

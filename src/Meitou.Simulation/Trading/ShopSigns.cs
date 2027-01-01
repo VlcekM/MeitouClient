@@ -1,7 +1,6 @@
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.World;
-using Meitou.Simulation.Construction;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Population;
 
@@ -68,7 +67,7 @@ internal sealed class ShopSigns
 
         // Every counter of the faction in the building takes it, so the building shows one sign whichever counter set it last.
         bool changed = false;
-        foreach (var site in world.Buildings.All)
+        foreach (var site in world.ShopCounters.Of(world))
         {
             if (site.ShopSign == sign || PlayerShops.CounterOf(world, site, faction) is null || PlayerShops.BuildingOf(world, site) != building) continue;
 
@@ -147,13 +146,12 @@ internal sealed class ShopSigns
     /// </summary>
     static List<Shop> Shops(World world, PopulationData data)
     {
-        var counters = PlayerShops.CounterSites(world);
-        if (counters.Count == 0) return [];
+        var counters = world.ShopCounters.Of(world);
+        if (counters.IsEmpty) return [];
 
-        var signs = new Dictionary<string, string>(counters.Count, StringComparer.Ordinal);
-        foreach (var site in world.Buildings.All)
+        var signs = new Dictionary<string, string>(counters.Length, StringComparer.Ordinal);
+        foreach (var site in counters)
         {
-            if (!counters.Contains(site)) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is null) continue;
 
             string building = PlayerShops.BuildingOf(world, site);

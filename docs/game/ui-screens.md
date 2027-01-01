@@ -477,7 +477,7 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
     at the top (align 8), same box. Meitou (`ProgressLine`): the bar over the line's row with the text centred, from a manned turret's gun (No Power!: a power consumer
     whose machine has no power) else the crossbow (`CombatSystem.RangedLineOf`); defensive `Defensive`, "In defensive combat mode the character will not even try to attack, focusing entirely on defense for a +20 skill bonus."; else
     `Normal` (no tooltip). The weather notice also shows here ([weather](../formats/weather.md), **Observed**). Meitou: all of them;
-    `Goal:` the name of the goal the AI chose (AI `+0x1c0`, set by the goal scorer `FUN_14050df10`; read by `FUN_14050f3c0`, **Verified** decompile), not its running plan step, so a sleeper whose goal is 153 reads Going to bed while it lies in bed; else Aimless (Meitou: a fleeing NPC, whatever started the run, shows "Running away", 35's name; else a code mod's job it runs, the name the mod gave it ([modding](../modding.md) "Mod jobs"); else on the operate task the TaskData text of the order or job row it runs, e.g. Training for 97 (**Observed**, the original through the harness: Goal: Training at a Training Dummy MkI); else when the AI is not running the character, its movement task's name, e.g. Moving, Attacking, else Aimless), tooltip "Current goal of this character."; `Encumbrance:` (int)((1 - f) × 100) "%" with f the encumbrance factor in 0..1, Bad from 50 %.
+    `Goal:` the name of the goal the AI chose (AI `+0x1c0`, set by the goal scorer `FUN_14050df10`; read by `FUN_14050f3c0`, **Verified** decompile), not its running plan step, so a sleeper whose goal is 153 reads Going to bed while it lies in bed; else Aimless (Meitou: a fleeing NPC, whatever started the run, shows "Running away", 35's name; else a code mod's job it runs, the name the mod gave it ([modding](../modding.md) "Mod jobs"); else on the operate task the TaskData text of the order or job row it runs, e.g. Training for 97 (**Observed**, the original through the harness: Goal: Training at a Training Dummy MkI), and the same on a lock order's row, e.g. Lockpicking for 76 and Cutting lock for 285, walking to the lock or at it; else when the AI is not running the character, its movement task's name, e.g. Moving, Attacking, else Aimless), tooltip "Current goal of this character."; `Encumbrance:` (int)((1 - f) × 100) "%" with f the encumbrance factor in 0..1, Bad from 50 %.
     Its row tooltip (**Verified**, decompile): Title `Encumbrance:` | Title the percent (Bad from 50 %) and ` (word)`, the burden word as the inventory's (Weightless, Lightweight, then Moderate, Heavy, Overloaded with their own Title tag; dead: Dead);
     `Athletics XP:` and `Strength XP:` as the extended lines; `Run Speed Penalty:` and `Stealth Penalty:` both the percent. Meitou: one leading tag per text (the word takes the percent's colour); the XP rows only where the extended stats are known.
     Then, alive, the "Current Skill" line (**Verified**: decompile of the HUD update `1405d4260` panel 3, 2026-10-26; vanilla screenshot "Labouring 1" while operating a machine):
@@ -645,6 +645,8 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
   the cage's owner at `+0x300` while imprisoned (`+0x2f8 == 2`) and the cage resolves, else of the faction of the status object's `+0x88`; the null key ([economy 11.1](economy.md#111-ledger))
   outside a town or when that faction books none, so a null-key bounty counts as local there. Meitou: `CrimeSystem.LocalKey` (`KeyOf` with no faction; the status town, `StandingTown`).
   - `BountyText`: `Bounty:` in Title and the local bounty in Main; not wanted locally, both Greyed with the *largest* bounty (`FUN_140853740` takes the max, not the sum).
+  - **Engine** (multiplayer NPCs, both HUDs). A paid amount is struck through and labelled Claimed. A status keeps its label and shows the struck amount
+    if the value column is free. The tooltip marks each paid faction separately using [the inspection overlay](../replication.md), even for a leader or diplomat.
   - Tooltip (attached to `BountyPanel` in `FUN_14072d3b0`), rows per faction, none for the null key (**Verified**, the loop skips a null key): name and `c.{1,num}` (Main for the local one, else Greyed); `-Wanted For: ` and the first
     four crimes joined by `, `, a row keyed `" "` with the rest (untagged for the local faction, Greyed otherwise). Then, imprisoned: "Imprisoned, sentence time:" `FOREVER`
     (length >= 2000), "Imprisoned, sentence time remaining:" ceil(length - elapsed) `{1,num} hr(s)` (both values Title), or "Imprisoned" / "Waiting to be released";
@@ -746,6 +748,8 @@ the next (**Observed**: the delegate's body is not read). Nothing new comes up w
 sits above another one instead.
 
 Meitou (`MessageRoller`, both UI modes): its own notices (Saved, Loaded, errors) share the queue, errors in `Bad` red; always at the HUD's spot; real-time timers; no notice clears the queue.
+A world that replaces the one shown (a load, an import, a new game, the main menu, a server, a replay) empties the queue and hides the message shown, as the original's `GameWorld::resetGame` (`14036cb80`, which calls the panel's `1407244d0`, **Verified**)
+does on a load, an import and a new game; only a server's announcements stay, which come with the chat.
 A sale or purchase posts no message (**Verified**: neither 1.0.68's `kenshi_x64.exe` nor its interface catalog `locale/en_GB/LC_MESSAGES/main.pot`
 holds a "sold"/"bought" line; their only "for c." text is the building purchase prompt).
 
@@ -1307,7 +1311,8 @@ for Assassination `Stealthy knock-outs:`, Engineering `Building things:` / `Repa
 `PLAYER_WEAPONS` `weapon models` entry with the highest v0 above 0 and at or below L, else `913-gamedata.base`'s + "]" (`FUN_1408b0f90`); `Armour quality:` / `Crossbow quality:`
 "[" + grade + "]", the quality of tier (int)L (`FUN_14082e6b0`, no critical) named by `FUN_1408aa890` (below 11 Prototype, to 20 Shoddy, 40 Standard, 60 High, 80 Specialist,
 else Masterwork), so the tier's name. Precision (0x18), Thieving and Lockpicking rows have no values. Meitou (`HudTips.StatsWindow`, `PlayerInterface.AddStatDescription`): every
-value above beside the catalog's rows, matched by label.
+value above beside the catalog's rows, matched by label. Robotics (6) has no branch in `FUN_1408b1250` (**Verified**, every compare of the stat read): the original lists neither what it affects nor
+how it trains, only its description, and so does Meitou.
 Medical body-part labels are larger than the stats body text. Meitou uses 16 em
 pixels at 1080 lines for medical labels, arrows and values, centred over the full
 bar height; sizing text to the inset datapanel shrinks it.
@@ -1361,7 +1366,7 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   Size (`14048fd10`, by the TOWN's type, not the group): group size × UI scale × 0.5 at level 0; type Town × 0.75 / 1.0 at levels 1 / 2, others × 0.85.
   Explored: faction colour and the name; unexplored: Neutral and `unexplored name` (the name when empty). Label: `Kenshi_StandardFont_Medium`, black
   shadow, the marker's colour, centred round(3.2 × UI scale) below the icon, none at level 0. A `recently discovered` one gets a `NewDiscovered` child
-  icon; closing the Overview on the map clears the flag (`14049c210`). Player outposts are towns of
+  icon that fills its own (0, 0, 1 × 1, `Align::Stretch`) in `Colour::Green` (`14048e5b2`–`14048e71c`, **Verified**); closing the Overview on the map clears the flag (`14049c210`). Player outposts are towns of
   the same list (TownList slot 5 returns its base container's objects of the type, then the nest list; slot 2, which `FUN_140934e10` calls,
   puts a `Town` (slot `0x268` `isTown`) in the base container, a nest in the nest list via `FUN_14092d4b0`; the base container's own pick is not read,
   **Observed**), made `discovered` and `explored`, so they show from their creation in the Player colour with their name, the marker of their level
@@ -1399,7 +1404,6 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   never referenced in the exe: the base game shows no roads (**Verified**, xrefs and a raw pointer scan). Meitou draws them with its Roads option on
   (off at start). In the Faithful interface they are one control (`UiPainter.MapRoadsType`) whose segments (about 7,000 on the whole map) go straight
   to the overlay: the open map is arranged every frame.
-- **Unknown:** where `NewDiscovered` sits on the marker (Meitou: the top-right corner, half size).
 
 ### Faction tab
 
@@ -1524,6 +1528,10 @@ the focus, in both UI modes (#2950).
   row's level and the inputs one per line; Panel 2 the rest of the tooltip without its paragraphs. Meitou's additions: while the bench has a smith,
   armour, crossbows and robotic limbs show at the quality he makes (with his `-Predicted Result:` grade), and `-Critical Success Chance:` for the row's
   level; a row above the bench's tech level (only researched rows are listed) reads "Needs a bench of tech level {1,num}" in Bad.
+- `QueueDescriptionPanel1` and `QueueDescriptionPanel2` are DatapanelGUIs made with the scroll flag, 54 lines a screen (`FUN_1402bf0f0`, **Verified**, disassembly), so
+  they scroll as ITEMS does; the research tab's `ResearchDescriptionPanel1` and `ResearchDescriptionPanel2` are made without it (`FUN_14049f5b0`,
+  **Verified**, disassembly), 54 lines a screen too, and do not. Meitou (`CraftDescriptionLines`): the lines lie across the panel less the bar's 20 pixels; once they pass the bottom
+  the bar shows, its arrows 16 px, its track a page, its thumb, and the wheel 50 px over the panel; another craft's description starts at its top (#4842).
 - **Queue entry description** (`FUN_1402bcf60`, **Verified** unless marked): `State:` "In production..." and, by the bench's status (building `+0x468`), a second `State:` row in Bad: 0 "Out of resources",
   1 "Output full", 3 "Upgrade required" (any other status adds none). An entry whose bench hand (entry `+0x18`, copied from the building in `FUN_1402b5ca0`) is null reads `State:`
   "Not assigned to a craft bench" in Bad instead and skips the status row; Meitou's entries always have a bench, so it never shows. Status 3 is set by `FUN_1402b5680` for an empty queue, or for a

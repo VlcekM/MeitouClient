@@ -295,6 +295,12 @@ public sealed class Platoon
     /// </summary>
     public string? BaseTown { get; set; }
     /// <summary>
+    /// A code mod claimed its town with residents made afresh while the platoon was in the world, away from home (<c>PopulationSystem.ClaimTown</c>):
+    /// the town makes others in its place, so it goes instead of coming back once it left the world, as one of an older version of its town does
+    /// (<see cref="BaseTown"/>, which the claim leaves as it is). Saved (<c>meitou superseded</c>).
+    /// </summary>
+    internal bool Superseded { get; set; }
+    /// <summary>
     /// A code mod moved it to its town (<c>PopulationSystem.RehomePlatoon</c>, engine API): it stays there as a guest, not one of the town's own
     /// residents, so the town still makes its residents, and a later change of the town's version leaves it where it is. Saved (<c>meitou guest</c>).
     /// </summary>
@@ -700,6 +706,7 @@ public sealed class PlatoonRegistry
             h.Add(p.SquadId);
             h.Add(p.UnloadAtTick);
             if (p.Held) h.Add(0x48656C64);   // only when held, so worlds without code mods hash as before
+            if (p.Superseded) h.Add(0x53757065);   // only after a code mod's claim, so worlds without one hash as before
             if (p.Guest) h.Add(0x47756573);   // only for a guest, so worlds without town overrides hash as before
 
             if (p.RaidReinforcement)

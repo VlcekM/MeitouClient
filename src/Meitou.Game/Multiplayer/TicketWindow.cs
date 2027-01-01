@@ -64,6 +64,7 @@ sealed class TicketWindow(PlayerInterface player)
         if (IsOpen) Close();
         if (player.FaithfulScreens.IsRegistered(Screen)) Draft = "";
 
+        _request.Reset();
         _page = null;
         _saving = _failed = _compose = false;
         _filter = TicketFilter.All;
@@ -75,6 +76,9 @@ sealed class TicketWindow(PlayerInterface player)
     void Receive(TicketPage page)
     {
         bool moved = _page?.Id != page.Id;
+        if (moved || page.Result == TicketResult.Saved || _page?.Messages.Length != page.Messages.Length || _page?.Reply != page.Reply)
+            _part = 0;
+
         _page = page;
         if (page.Result != TicketResult.Update)
         {
@@ -85,6 +89,7 @@ sealed class TicketWindow(PlayerInterface player)
         if (moved || page.Result == TicketResult.Saved)
         {
             _compose = false;
+            _request.Reset();
             if (player.FaithfulScreens.Focus?.Screen == Screen) player.FaithfulScreens.Blur();
             Draft = "";
         }
@@ -97,8 +102,8 @@ sealed class TicketWindow(PlayerInterface player)
     /// </summary>
     void Send(TicketAction action, int id, string text = "")
     {
-        _failed = _connection?.SendTicket(action, id, text) != true;
-        _saving = !_failed && action is TicketAction.Submit or TicketAction.Resolve;
+        _failed = _connection?.SendTicket(action, id, text, action == TicketAction.Submit ? _request.Context() : "") != true;
+        _saving = !_failed && action is not (TicketAction.Read or TicketAction.Show);
     }
 
     #endregion
@@ -163,7 +168,10 @@ sealed class TicketWindow(PlayerInterface player)
     [
         ("Root", new(0.11f, 0.13f, 0.78f, 0.74f)),
         ("TicketStatus", new(0.48f, 0.095f, 0.49f, 0.06f)),
-        ("TicketText", new(0.48f, 0.165f, 0.49f, 0.285f)),
+        ("TicketText", new(0.48f, 0.165f, 0.49f, 0.22f)),
+        ("EarlierButton", new(0.48f, 0.39f, 0.14f, 0.065f)),
+        ("MessageNumber", new(0.62f, 0.39f, 0.21f, 0.065f)),
+        ("LaterButton", new(0.83f, 0.39f, 0.14f, 0.065f)),
         ("TicketLabel", new(0.48f, 0.46f, 0.49f, 0.05f)),
         ("TicketReply", new(0.48f, 0.52f, 0.49f, 0.265f)),
         (Editor, new(0.48f, 0.52f, 0.49f, 0.265f)),
@@ -180,6 +188,16 @@ sealed class TicketWindow(PlayerInterface player)
     bool _compose;
 
     /// <summary>
+    /// Private incident details, reset on connection and identity changes.
+    /// </summary>
+    readonly TicketRequest _request = new(player);
+
+    /// <summary>
+    /// Distance from the newest message page.
+    /// </summary>
+    int _part;
+
+    /// <summary>
     /// Active status filter for the admin ticket browser.
     /// </summary>
     TicketFilter _filter = TicketFilter.All;
@@ -190,12 +208,32 @@ sealed class TicketWindow(PlayerInterface player)
     public bool Offered => _page is not null && _connection?.IsAdmin == _page.Admin;
 
     /// <summary>
+    /// Private queue name and unread badge for the support menu.
+    /// </summary>
+    internal string Server => MyGuiColours.Literal(_page?.Server ?? "");
+
+    /// <summary>
+    /// The inbox button includes the queue count or unread marker when relevant.
+    /// </summary>
+    internal bool Attention => _page is { Unread: true } or { Admin: true, Open: > 0 };
+
+    /// <summary>
+    /// Open moderation queue count or one unread player conversation.
+    /// </summary>
+    internal int Count => _page is { Admin: true } page ? page.Open : 1;
+
+    /// <summary>
+    /// Moderators open their inbox instead of submitting a new request.
+    /// </summary>
+    internal bool Moderator => _page is { Admin: true };
+
+    /// <summary>
     /// The moderator sees the queue size. Players see a dot until they read the reply.
     /// </summary>
     public string Caption => _page switch
     {
         { Admin: true } page => Loc.Tr("Tickets ({1})", page.Open),
-        { Unread: true } => Loc.Tr("Admin help •"),
+        { Unread: true } => Loc.Tr("Tickets ({1})", 1),
         _ => Loc.Tr("Admin help"),
     };
 
@@ -227,6 +265,18 @@ sealed class TicketWindow(PlayerInterface player)
     }
 
     /// <summary>
+    /// Switch from a bug report without overwriting an existing ticket or draft.
+    /// </summary>
+    internal void Import(string description)
+    {
+        Open();
+        if (_page is not { Admin: false, Open: 0 } || Draft.Length != 0) return;
+
+        _compose = true;
+        if (description.Length <= TicketPage.Limit) Draft = description;
+    }
+
+    /// <summary>
     /// Close without dropping the draft.
     /// </summary>
     void Close()
@@ -248,8 +298,26 @@ sealed class TicketWindow(PlayerInterface player)
 
         if (_saving || _page is not { } page || !Offered) return;
 
+        if (Composing(page) && _request.Action(e, Draft)) return;
+
         switch (e.Widget)
         {
+            case "EarlierButton":
+                _part++;
+                break;
+            case "LaterButton":
+                _part = Math.Max(0, _part - 1);
+                break;
+            case "ClaimButton" when page.Admin:
+                Send(TicketAction.Assign, page.Id);
+                break;
+            case "ReplyButton" when page.Admin:
+            case "SubmitTicket" when !page.Admin && !Composing(page) && page.Id > 0 && page.Reply.Length == 0:
+                if (!string.IsNullOrWhiteSpace(Draft)) Send(TicketAction.Reply, page.Id, Draft);
+                break;
+            case "SubmitTicket" when page.Admin && page.Reply.Length > 0:
+                Send(TicketAction.Reopen, page.Id);
+                break;
             case ListName when page.Admin && e.Action == "select":
                 if (Draft.Length == 0 && int.TryParse(e.Text, CultureInfo.InvariantCulture, out int id) && id > 0 && id != page.Id)
                     Send(TicketAction.Show, id);
@@ -275,8 +343,8 @@ sealed class TicketWindow(PlayerInterface player)
                 Send(TicketAction.Resolve, page.Id, Draft);
                 break;
             case "SubmitTicket" when !page.Admin && page.Open == 0:
-                if (_compose || page.Id == 0) Send(TicketAction.Submit, 0, Draft);
-                else _compose = true;
+                if (!Composing(page)) _compose = true;
+                else if (_request.Ready(Draft)) Send(TicketAction.Submit, 0, Draft);
                 break;
         }
     }
@@ -297,23 +365,44 @@ sealed class TicketWindow(PlayerInterface player)
         if (page.Admin) BindAdminBrowser(b, page, filtered);
         else b.Hidden.UnionWith([FilterAllButton, FilterOpenButton, FilterResolvedButton, ListName]);
 
-        bool compose = !page.Admin && (page.Id == 0 || _compose);
-        if (!compose) BindTicket(b, page);
+        bool compose = Composing(page);
+        _request.Bind(b, compose, Draft);
+        if (!compose && page.Id != 0) BindTicket(b, page);
+        else b.Hidden.UnionWith(["EarlierButton", "LaterButton", "MessageNumber", "TicketText"]);
+        if (page.Admin && page.Id == 0) b.Text["TicketStatus"] = Loc.TrIn("admin", "No tickets found");
 
-        bool edit = compose || page.Admin && page.Id != 0 && page.Reply.Length == 0;
-        if (edit) BindEditor(b, compose);
-        else b.Hidden.Add(Editor);
+        bool open = !compose && page.Id > 0 && page.Reply.Length == 0;
+        if (!open && !compose) b.Hidden.Add(Editor);
+        b.Hidden.UnionWith(["TicketLabel", "TicketReply"]);
+        BindActions(b, page, filtered, compose, open);
+    }
 
+    /// <summary>
+    /// A new request can only be composed outside the admin inbox.
+    /// </summary>
+    bool Composing(TicketPage page) => !page.Admin && (page.Id == 0 || _compose);
+
+    /// <summary>
+    /// Navigation is disabled while editing, including replies to an open ticket.
+    /// </summary>
+    void BindActions(UiBindings b, TicketPage page, IReadOnlyList<TicketListEntry> filtered, bool compose, bool open)
+    {
         int previous = page.Admin ? AdjacentId(filtered, page.Id, -1) : page.Previous;
         int next = page.Admin ? AdjacentId(filtered, page.Id, 1) : page.Next;
         bool canMove = !_saving && !compose && Draft.Length == 0;
         BindButton(b, "PreviousTicket", Loc.Tr("Previous"), previous != 0 && !compose, canMove);
         BindButton(b, "NextTicket", Loc.Tr("Next"), next != 0 && !compose, canMove);
 
-        string submit = page.Admin ? Loc.Tr("Reply and resolve")
-            : compose ? Loc.Tr("Send ticket")
+        string submit = compose ? Loc.Tr("Send private ticket")
+            : open && page.Admin ? Loc.Tr("Reply and resolve")
+            : open ? Loc.TrIn("admin", "Reply")
+            : page.Admin ? Loc.Tr("Reopen")
             : Loc.Tr("New ticket");
-        BindButton(b, "SubmitTicket", submit, edit || !page.Admin && page.Open == 0, !_saving && (!edit || !string.IsNullOrWhiteSpace(Draft)));
+        bool enabled = compose ? _request.Ready(Draft) : !open || !string.IsNullOrWhiteSpace(Draft);
+        bool show = compose || open || (page.Admin ? page.Id > 0 : page.Open == 0);
+        BindButton(b, "SubmitTicket", submit, show, !_saving && enabled);
+        BindButton(b, "ReplyButton", Loc.TrIn("admin", "Reply"), page.Admin && open, !_saving && enabled);
+        BindButton(b, "ClaimButton", Loc.Tr("Assign to me"), page.Admin && open, !_saving && Draft.Length == 0);
     }
 
     /// <summary>
@@ -419,39 +508,41 @@ sealed class TicketWindow(PlayerInterface player)
     /// <summary>
     /// Displays the saved request and answer without interpreting player-supplied colour tags.
     /// </summary>
-    static void BindTicket(UiBindings b, TicketPage page)
+    void BindTicket(UiBindings b, TicketPage page)
     {
-        if (page.Id == 0)
-        {
-            b.Text["TicketStatus"] = page.Admin ? Loc.TrIn("admin", "No tickets found") : Loc.Tr("No open tickets");
-            return;
-        }
-
-        string status = page.Reply.Length == 0 ? Loc.TrIn("admin", "Open") : Loc.TrIn("admin", "Resolved");
+        string status = page.Reply.Length > 0 ? Loc.TrIn("admin", "Resolved")
+            : page.Waiting ? Loc.Tr("Awaiting player")
+            : page.Assignee.Length > 0 ? MyGuiColours.Literal(page.Assignee)
+            : Loc.TrIn("admin", "Open");
         b.Text["TicketStatus"] = Loc.Tr("#{1} · {2} · {3}", page.Id, MyGuiColours.Literal(page.Name), status);
-        b.Text["TicketText"] = MyGuiColours.Literal(page.Request);
-        if (page.Reply.Length == 0) return;
 
-        b.Text["TicketLabel"] = Loc.Tr("Admin reply");
-        b.Text["TicketReply"] = MyGuiColours.Literal(page.Reply);
+        var parts = Conversation(page);
+        _part = Math.Clamp(_part, 0, parts.Count - 1);
+        int current = parts.Count - _part;
+        b.Text["TicketText"] = MyGuiColours.Literal(parts[current - 1]);
+        b.Text["MessageNumber"] = FormattableString.Invariant($"{current} / {parts.Count}");
+        BindButton(b, "EarlierButton", Loc.Tr("Previous"), parts.Count > 1, current > 1);
+        BindButton(b, "LaterButton", Loc.Tr("Next"), parts.Count > 1, current < parts.Count);
     }
 
     /// <summary>
-    /// Gives new requests the whole panel. Admins keep the request above the reply box.
+    /// Page long messages and private diagnostics separately. Preserve chronological order.
     /// </summary>
-    void BindEditor(UiBindings b, bool compose)
+    static List<string> Conversation(TicketPage page)
     {
-        b.Hidden.Add("TicketReply");
-        if (!compose)
-        {
-            b.Text["TicketLabel"] = Loc.Tr("Admin reply");
-            return;
-        }
+        var parts = new List<string>();
+        if (page.Context.Length > 0) Add(Loc.Tr("Details"), page.Context);
+        Add(Loc.TrIn("admin", "Request"), page.Request);
+        foreach (var m in page.Messages) Add(m.Admin ? Loc.Tr("Admin reply") : Loc.Tr("Player"), m.Text);
+        if (page.Reply.Length > 0) Add(Loc.Tr("Admin reply"), page.Reply);
+        return parts;
 
-        b.Hidden.UnionWith(["TicketText", "TicketLabel"]);
-        b.Text["TicketStatus"] = Loc.Tr("What do you need help with?");
-        var editor = player.FaithfulScreens.Layout(Screen).Widgets.First(w => w.Name == Editor);
-        b.RelativePositions[editor] = new(0.04f, 0.18f, 0.92f, 0.60f);
+        void Add(string speaker, string text)
+        {
+            const int size = 140;
+            for (int i = 0; i < text.Length; i += size)
+                parts.Add($"{speaker}\n{text.Substring(i, Math.Min(size, text.Length - i))}");
+        }
     }
 
     /// <summary>
@@ -461,6 +552,7 @@ sealed class TicketWindow(PlayerInterface player)
     {
         if (!visible) b.Hidden.Add(name);
         else if (enabled) FrontendScreens.Enable(b, name);
+        else b.Disabled.Add(name);
         b.Text[name] = label;
     }
 

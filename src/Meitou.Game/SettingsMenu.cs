@@ -2517,7 +2517,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.PlayerTagDots = Config.PlayerTagDots = UserConfig.DefaultPlayerTagDots;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
-        Player.AdminHelpButtonInPlay = Config.AdminHelpButton = true;
         if (Config.HudLayout?.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var fbDock) == true)
             fbDock.Visible = true;
         if (Player.HudComposer?.Layout.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var liveFbDock) == true)
@@ -2775,10 +2774,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         if (!Player.Tickets.Offered) return next;
 
-        Canvas.SidebarAction(Player.Tickets.Caption, At(next++), () =>
+        Canvas.SidebarAction(Player.Help.Caption, At(next++), () =>
         {
             Visible = false;
-            Player.Tickets.Open();
+            Player.Help.Open();
         }, interactive: interactive);
 
         return next;

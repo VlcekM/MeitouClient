@@ -52,6 +52,7 @@ static class TownEdits
         if (sameKey && newPos == oldPos && MathF.Abs(Quaternion.Dot(oldRot, newRot)) >= 0.999999f) return;
 
         var deltaRot = Quaternion.Normalize(newRot * Quaternion.Inverse(oldRot));
+        if (!sameKey) data.MoveClearedCamp(movedFrom, building.Key);
         var movedPieces = world.NestBuildings.MoveHome(movedFrom, building.Key, oldPos, oldRot, newPos, newRot);
         if (movedPieces.Count > 0)
         {

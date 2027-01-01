@@ -31,6 +31,11 @@ public sealed record HubSettings
     public string? TicketFile { get; init; }
 
     /// <summary>
+    /// Public server display name for the help menu.
+    /// </summary>
+    public string TicketServer { get; init; } = "";
+
+    /// <summary>
     /// Shared persistent store supplied by the dedicated server. Standalone hubs can still use the individual files.
     /// </summary>
     internal IServerStore? Store { get; init; }
