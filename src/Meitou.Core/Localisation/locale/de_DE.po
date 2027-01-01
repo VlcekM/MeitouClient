@@ -248,7 +248,7 @@ msgid "Adds a soft sheen along the edges of cloth, and a subtler one on leather.
 msgstr "Ein sanfter Schimmer an Stoffkanten, etwas auch auf Leder."
 
 msgid "Squads heal for the time they spent outside your loaded area before returning. In vanilla they come back in the exact same state."
-msgstr "Ein Trupp, der in die Umgebung deiner Trupps zurückkehrt, ist für die Zeit seiner Abwesenheit geheilt. Im Spiel kommt er so zurück, wie er ging."
+msgstr "Trupps heilen auch in der Zeit, die sie außerhalb deines geladenen Gebiets verbringen. In Vanilla heilen sie nicht weiter, wenn sie außerhalb des geladenen Gebiets sind."
 
 msgid "Swamp turtles headbutt and bite in combat. In vanilla they try to use sword or club animations they don't have, dealing hits with no animation."
 msgstr "Eine Sumpfschildkröte rammt und beißt im Kampf. Im Spiel kämpft sie mit einem für sie gezogenen Schwert oder Knüppel, dessen Bewegungen ihr Körper nicht abspielen kann, sodass ihre Schläge ohne jede Bewegung treffen."
@@ -269,7 +269,7 @@ msgid "Applies town takeovers and world-state changes immediately even when you 
 msgstr "Eine Stadt fern deiner Trupps wird übernommen oder zerstört, sobald ihre Geschichte es verlangt, sodass Karte und Fraktionen es sofort zeigen. Im Spiel ändert sie sich erst, wenn du in die Nähe kommst."
 
 msgid "Uses a ray-traced cache for finer indirect lighting near the camera."
-msgstr "Ein verfolgter Cache fügt feines indirektes Licht nahe der Kamera hinzu."
+msgstr "Nutzt einen Raytracing-Cache für feineres indirektes Licht nahe der Kamera."
 
 msgid "A trader or anyone else checking your squad for an item, a race or a carried body never turns the conversation to one of your animals. In the game a pack animal carrying the item takes over the talk, so trade and the other answers do nothing."
 msgstr "Ein Händler oder jemand anderes, der deinen Trupp nach einem Gegenstand, einer Rasse oder einem getragenen Körper überprüft, lenkt das Gespräch nie auf eines deiner Tiere. Im Spiel übernimmt ein Lasttier mit dem Gegenstand das Gespräch, sodass Handel und die anderen Antworten nichts bewirken."
@@ -744,7 +744,7 @@ msgid "Choose how bright scene colours are mapped to your display."
 msgstr "Wähle, wie helle Szenenfarben in den Bereich des Bildschirms passen."
 
 msgid "Choose between original Kenshi UI skins and Meitou's native UI."
-msgstr "Wähle die Original-Skins von Kenshi oder die Materialien von Meitou."
+msgstr "Wähle zwischen den originalen Skins von Kenshi und Meitous eigener Oberfläche."
 
 msgid "Choose between the original Kenshi title screen and Meitou's main menu over a live world scene, independent of UI style."
 msgstr "Wähle den originalen Kenshi-Titelbildschirm oder das Meitou-Hauptmenü vor einer lebendigen Weltszene, unabhängig vom Oberflächenstil."
@@ -1336,7 +1336,7 @@ msgid "Font size"
 msgstr "Schriftgröße"
 
 msgid "Blends sand and soil smoothly onto the base of buildings, rocks and tree trunks instead of a hard seam."
-msgstr "Sand und Erde wehen am Fuß von Gebäuden, Felsen und Stämmen hoch, statt einer harten Linie, wo sie den Boden berühren."
+msgstr "Lässt Sand und Erde am Fuß von Gebäuden, Felsen und Baumstämmen weich übergehen, statt an einer harten Kante zu enden."
 
 msgid "Leaves footprints and drag marks in sand, mud and snow that gradually fade with wind and rain."
 msgstr "Fußspuren und Schleifspuren in Sand, Schlamm und Schnee; Wind und Regen verwischen sie."
@@ -1417,7 +1417,7 @@ msgid "big heads"
 msgstr "große Köpfe"
 
 msgid "Classic arcade big-head mode that enlarges every character's head, hair, beard and headgear. Visual only, off by default."
-msgstr "klassischer Arcade-Großkopf-Modus: vergrößert die Köpfe aller Charaktere (Menschen, benutzerdefinierte Rassen und Tiere) samt Kiefer, Haaren, Bärten, Helmen und am Kopf befestigter Ausrüstung um das Hals-Kopf-Gelenk (nur Darstellung; standardmäßig aus)"
+msgstr "Klassischer Arcade-Modus mit großen Köpfen: Vergrößert Kopf, Haare, Bart und Kopfbedeckung aller Figuren. Nur optisch, standardmäßig aus."
 
 msgid "Bobblehead wobble"
 msgstr "Wackelkopf-Effekt"
@@ -1426,7 +1426,7 @@ msgid "spring wobble"
 msgstr "Federwackeln"
 
 msgid "Adds springy bobblehead wobble to Big head mode that reacts to movement, turns and combat. Visual only, off by default."
-msgstr "optionales Feder-Dämpfer-Wackeln für den Großkopf-Modus: Köpfe wackeln bei Bewegung, Drehungen und im Kampf, in Spielzeit berechnet und beim Pausieren sauber angehalten (nur Darstellung; standardmäßig aus)"
+msgstr "Lässt die Köpfe im Großkopf-Modus bei Bewegungen, Drehungen und im Kampf federnd wackeln. Nur optisch, standardmäßig aus."
 
 msgid "German"
 msgstr "Deutsch"
@@ -1480,7 +1480,7 @@ msgid "Grass"
 msgstr "Gras"
 
 msgid "Grass casts ray-traced shadows on the ground. This is the main performance cost of ray-traced shadows in grassy areas."
-msgstr "Gras wirft per Raytracing Schatten auf den Boden: der größere Teil der Kosten verfolgter Schatten in Grasland."
+msgstr "Gras wirft Raytracing-Schatten auf den Boden. In Gebieten mit viel Gras hat dies enorme Performance-Auswirkungen."
 
 msgid "Grass density multiplier"
 msgstr "Multiplikator der Grasdichte"
@@ -1738,7 +1738,7 @@ msgid "How many surrounding zones can show distant towns."
 msgstr "Wie viele umliegende Zonen entfernte Städte anzeigen können."
 
 msgid "How strongly bright areas glow into their surroundings."
-msgstr "Wie viel des Lichts jedes Pixels in seine Umgebung strahlt."
+msgstr "Legt fest, wie stark helle Bereiche in ihre Umgebung leuchten."
 
 msgid "Scales how often factions launch raids on your towns (default is 1)."
 msgstr "Wie oft Fraktionen Überfälle auf deine Städte beginnen (im Spiel: 1)."
@@ -2299,7 +2299,7 @@ msgid "MetalFX temporal"
 msgstr "MetalFX temporal"
 
 msgid "MetalFX temporal is the default at every tier, while spatial options are alternatives. The preset sets the render scale, and the slider lets you fine-tune it."
-msgstr "MetalFX temporal ist auf jeder Stufe der Standard; räumliche Zeilen sind ausdrückliche Alternativen. Die Voreinstellung legt die Renderskalierung fest, der Schieberegler der Renderskalierung verfeinert sie (Benutzerdefiniert)."
+msgstr "MetalFX temporal ist auf jeder Stufe der Standard, während die räumlichen Optionen Alternativen sind. Die Voreinstellung legt die Renderskalierung fest, mit dem Regler kannst du sie verfeinern."
 
 msgid "Mine"
 msgstr "Abbauen"
@@ -2977,10 +2977,10 @@ msgid "Rounds off flat polygonal edges on rocks and cliffs up close."
 msgstr "Die flachen Facetten von Felsen und Klippen aus der Nähe abrunden."
 
 msgid "Set simulation speed to fast (2x by default)."
-msgstr "Die Simulation mit doppelter Geschwindigkeit laufen lassen."
+msgstr "Setzt die Spielgeschwindigkeit auf schnell (standardmäßig 2x)."
 
 msgid "Set simulation speed to fastest (5x by default)."
-msgstr "Die Simulation mit fünffacher Geschwindigkeit laufen lassen."
+msgstr "Setzt die Spielgeschwindigkeit auf die höchste Stufe (standardmäßig 5x)."
 
 msgid "Set simulation speed to normal (1x)."
 msgstr "Die Simulation mit normaler Geschwindigkeit laufen lassen."
@@ -3442,7 +3442,7 @@ msgid "Swamp turtle attacks on the Fixes page is on"
 msgstr "Angriffe der Sumpfschildkröte auf der Seite Korrekturen ist an"
 
 msgid "Swaps left and right mouse buttons everywhere, matching vanilla Kenshi."
-msgstr "Linke und rechte Maustaste tauschen (im Spiel: aus; die Spielansicht folgt, wie im Original)."
+msgstr "Vertauscht die linke und rechte Maustaste überall, wie im Original."
 
 msgid "Replaces strong language in dialogue with milder words."
 msgstr "Tauscht einige derbe Wörter im Dialog gegen mildere (die Zensuroption des Spiels)."
@@ -3523,7 +3523,7 @@ msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrechen."
 
 msgid "The DLSS model. L and M ghost less than K and cost more."
-msgstr "Das DLSS-Modell. Standard wählt nach Renderskalierung; L und M ziehen weniger Schlieren als K und kosten mehr."
+msgstr "Das DLSS-Modell. L und M ziehen weniger Schlieren als K, kosten aber mehr Leistung."
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves, no anti-aliasing and a low render scale are faster there."
 msgstr "Welches FSR läuft. Auto wählt FSR 4 auf AMD-Grafikkarten, die es ausführen, sonst FSR 3.1. Auf integrierter Grafik kann FSR mehr kosten, als es einspart: Dort ist es ohne Kantenglättung und mit niedriger Renderskalierung schneller."
@@ -3601,7 +3601,7 @@ msgid "Also hides hats and helmets on characters from other factions."
 msgstr "Die Hüte aller anderen Figuren werden ebenso weggelassen, nicht nur die deiner eigenen."
 
 msgid "Shows a small right-click action icon next to the system cursor (except for walking) and a hand cursor over buttons and targets."
-msgstr "Das Symbol dessen, was ein Rechtsklick tun würde, neben dem Windows-Cursor (keines beim Gehen) und die Hand über Schaltflächen und Zielen."
+msgstr "Zeigt neben dem Mauszeiger des Systems ein kleines Symbol für die Rechtsklick-Aktion (außer beim Gehen) und über Schaltflächen und Zielen eine Hand."
 
 msgid "The launch arguments have --benchmark-baseline: the game ignores the graphics sliders while it is set."
 msgstr "Die Startargumente enthalten --benchmark-baseline: Das Spiel ignoriert die Grafikregler, solange es gesetzt ist."
@@ -3637,7 +3637,7 @@ msgid "The plugins of these RE_Kenshi mods do not run in Meitou."
 msgstr "Die Plugins dieser RE_Kenshi-Mods laufen in Meitou nicht."
 
 msgid "Multiplies skill and stat XP earned by everyone outside your faction, including NPCs, enemies and wild animals (vanilla is 1x)."
-msgstr "Dasselbe für alle außerhalb deiner Fraktion: andere Fraktionen, Feinde und wilde Tiere (im Spiel: 1x)."
+msgstr "Multipliziert die Erfahrung, die alle außerhalb deiner Fraktion für Fertigkeiten und Werte erhalten, auch NPCs, Feinde und wilde Tiere (Original: 1x)."
 
 msgid "The save '{1}' has no mod list."
 msgstr "Der Spielstand '{1}' hat keine Modliste."
@@ -3646,13 +3646,13 @@ msgid "The save '{1}' was made with other mods ({2}); Mods > From save applies i
 msgstr "Der Spielstand '{1}' wurde mit anderen Mods erstellt ({2}); Mods > Aus Spielstand übernimmt seine Liste."
 
 msgid "Order selected characters carrying someone to put them down."
-msgstr "Die ausgewählten Träger legen ihre Körper ab."
+msgstr "Ausgewählte Figuren setzen die getragene Person ab."
 
 msgid "Order selected characters to rescue nearby downed allies. Hold Shift to add the rescue job."
-msgstr "Die Auswahl sucht jemanden zum Retten (Umschalt: Rettungsjob hinzufügen)."
+msgstr "Ausgewählte Figuren retten am Boden liegende Verbündete in der Nähe. Mit Umschalt wird die Rettungsaufgabe hinzugefügt."
 
 msgid "Order selected characters to heal nearby wounded. Hold Shift to add the medic job."
-msgstr "Die Auswahl sucht jemanden zum Behandeln (Umschalt: Sanitäterjob hinzufügen)."
+msgstr "Ausgewählte Figuren versorgen Verwundete in der Nähe. Mit Umschalt wird die Arztaufgabe hinzugefügt."
 
 msgid "Order selected characters to sit down and rest."
 msgstr "Die Auswahl setzt sich zum Ausruhen."
@@ -3661,7 +3661,7 @@ msgid "Overall size of the UI, including text, buttons and windows. 100% scales 
 msgstr "Die Größe der gesamten Oberfläche: Text, Schaltflächen und Fenster (100 %: wie die Fensterhöhe es ergibt)."
 
 msgid "Scene resolution in full screen, stretched to fit with nearest-neighbour scaling. In windowed mode this always matches the window size."
-msgstr "Die Größe, in der die Szene im Vollbild gerendert wird, auf den Bildschirm mit dem nächsten Pixel gestreckt. Im Fenster ist es die Fenstergröße."
+msgstr "Auflösung der Szene im Vollbild, per Nearest-Neighbour-Skalierung auf den Bildschirm gestreckt. Im Fenstermodus entspricht sie immer der Fenstergröße."
 
 msgid "Controls sky light in shade, at night and indoors."
 msgstr "Das Himmelslicht im Schatten, nachts und in Innenräumen."
@@ -3746,7 +3746,7 @@ msgid "Traced sun shadows"
 msgstr "Verfolgte Sonnenschatten"
 
 msgid "How close to the camera large trees start fading out."
-msgstr "Bis zu welcher Entfernung von der Kamera große Bäume um die Bildmitte herum ausblenden."
+msgstr "Ab welcher Nähe zur Kamera große Bäume ausgeblendet werden."
 
 msgid "Fades out large trees near the camera around the centre of the screen so they don't block your view. Off by default in photo mode."
 msgstr "Bäume innerhalb der Ausblenddistanz zur Kamera blenden um die Bildmitte herum aus (im Fotomodus standardmäßig aus). Aus: wie im Original."
@@ -3893,7 +3893,7 @@ msgid "Use temporal smoothing and upscaling instead of FXAA."
 msgstr "Zeitliche Glättung und Hochskalierung statt FXAA verwenden."
 
 msgid "Uses your system cursor instead of the game's drawn pointer. Hover icons are hidden unless Enhanced hardware mouse is on."
-msgstr "Den Windows-Mauszeiger statt des gezeichneten Zeigers des Spiels verwenden (keine Hover-Zeiger, außer wenn Erweiterte Hardwaremaus an ist)."
+msgstr "Verwendet den Mauszeiger deines Systems statt des vom Spiel gezeichneten. Symbole am Zeiger erscheinen nur, wenn Erweiterte Hardwaremaus an ist."
 
 msgid "Applies depth of field in the normal strategy camera too."
 msgstr "Die Schärfentiefe auch in der Strategiekamera verwenden."
@@ -4058,7 +4058,7 @@ msgid "What happened"
 msgstr "Was passiert ist"
 
 msgid "Controls when destroyed limbs get severed. Rare only severs on a single heavy hit, while Frequent also severs when wounds worsen (default is Rare)."
-msgstr "Wann ein zerstörtes Glied abgetrennt wird: Selten nur durch einen einzelnen schweren Treffer, Häufig auch, wenn sich eine Wunde verschlimmert (im Spiel: Selten)."
+msgstr "Legt fest, wann zerstörte Gliedmaßen abgetrennt werden. Selten: nur durch einen einzelnen schweren Treffer. Häufig: auch, wenn sich Wunden verschlimmern (Standard: Selten)."
 
 msgid "Where game versions are downloaded and installed (in its versions folder)."
 msgstr "Wo Spielversionen heruntergeladen und installiert werden (in dessen Ordner versions)."
@@ -5652,7 +5652,7 @@ msgid "Unavailable menu rows"
 msgstr "Nicht verfügbare Menüzeilen"
 
 msgid "Greyed dims context menu actions your selection can't do right now, like First Aid without a medkit (Shift-click still adds the job). Faithful shows every row normally."
-msgstr "Ausgegraut: Eine Menüzeile, die deine Auswahl gerade nicht ausführen kann, etwa Erste Hilfe ohne Medikit, wird ausgegraut; mit Umschalt-Klick richtest du die Aufgabe trotzdem ein. Originalgetreu: jede Zeile wie im Spiel."
+msgstr "Ausgegraut: Aktionen im Kontextmenü, die deine Auswahl gerade nicht ausführen kann, werden ausgegraut, etwa Erste Hilfe ohne Verbandskasten (Umschalt+Klick fügt die Aufgabe dennoch hinzu). Original: Alle Zeilen sehen gleich aus."
 
 #. machine-translated
 msgid "Lockpick chance on the pointer"
@@ -6435,7 +6435,7 @@ msgstr "Sterbend nur bei Blutung"
 
 #. machine-translated
 msgid "Only shows Dying on a downed character with negative blood while they are still bleeding. Once bleeding stops, shows the knockout timer instead."
-msgstr "Eine bewusstlose Figur, die eine Gliedmaße verloren hat und deren Blut unter null liegt, wird nur als Sterbend angezeigt, solange sie noch blutet. Hat die Blutung aufgehört, kommt das Blut von selbst zurück, daher zeigt die Kopfzeile stattdessen die Dauer der Bewusstlosigkeit. Das Spiel zeigt Sterbend, bis das Blut wieder über null liegt."
+msgstr "Zeigt bei einer am Boden liegenden Figur mit negativem Blutwert nur dann „Im Sterben“ an, wenn sie noch blutet. Hat die Blutung aufgehört, steht dort stattdessen die Dauer der Bewusstlosigkeit."
 
 #. machine-translated
 msgid "Animals eat severed limbs"
@@ -6612,7 +6612,7 @@ msgid "Steady slave hunger"
 msgstr "Stabiler Sklavenhunger"
 
 msgid "Keeps fed slaves (at 100 hunger) and prisoners (at 200) steady instead of dipping below the threshold every tick and flickering between Starving and Hungry."
-msgstr "Charaktere, die vom Spiel versorgt werden, wie Sklaven bei 100 Hunger und Gefangene bei 200, bleiben auf diesem Wert, statt in jedem Tick knapp darunter zu fallen und wieder zurückzuspringen. Im Spiel flackert der Status eines Sklaven zwischen Verhungert und Hungrig oder Verwundet."
+msgstr "Hält den Hunger von Sklaven (bei 100) und Gefangenen (bei 200) stabil, statt ihn unter die Schwelle fallen zu lassen. So springt die Anzeige nicht ständig zwischen Am Verhungern und Hungrig."
 
 msgid "Formation drag"
 msgstr "Formation ziehen"
@@ -6654,13 +6654,13 @@ msgid "Haulers carry full loads"
 msgstr "Träger tragen volle Ladungen"
 
 msgid "Faithful limits haulers to 5 items per trip from farms, mines and machines like vanilla. Meitou lets them carry as much as fits in their inventory and the target storage."
-msgstr "Faithful, wie im Spiel: Ein Arbeiter bringt pro Gang 5 Stück der vollen Ausbeute einer Farm, Mine oder Maschine in ein Lager. Meitou: so viel, wie ins Lager passt und der Arbeiter tragen kann."
+msgstr "Original: Träger bringen wie in Kenshi höchstens 5 Gegenstände pro Gang von Farmen, Minen und Maschinen weg. Meitou: Sie tragen so viel, wie in ihr Inventar und das Ziellager passt."
 
 msgid "Workers carry what no storage takes"
 msgstr "Arbeiter tragen, was kein Lager nimmt"
 
 msgid "Faithful stops workers at a full farm, mine or machine when no storage accepts its output. Meitou lets them carry the output and keep working until their inventory is full, while haulers move on to their next job if storage is full."
-msgstr "Faithful, wie im Spiel: Ein Arbeiter hört an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager ihre Ausbeute nimmt. Meitou: Er trägt die Ausbeute selbst und arbeitet weiter, bis sein Inventar voll ist. Ein Arbeiter mit einem Transportauftrag für ein Lager oder eine Maschine, die die Ausbeute nimmt, lässt sie liegen, solange dort alles voll ist, und geht zu seinem nächsten Auftrag über."
+msgstr "Original: Arbeiter hören an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager die Ausbeute annimmt. Meitou: Sie nehmen die Ausbeute selbst und arbeiten weiter, bis ihr Inventar voll ist. Träger gehen zur nächsten Aufgabe über, wenn das Lager voll ist."
 
 msgid "Stats & Vitals"
 msgstr "Werte & Vitalität"
@@ -6804,7 +6804,7 @@ msgid "Plate opacity"
 msgstr "Platten-Deckkraft"
 
 msgid "Overall opacity of the Meitou HUD panels."
-msgstr "Gesamtdeckkraft der Meitou-HUD-Rostplatten."
+msgstr "Gesamtdeckkraft der Meitou-HUD-Panels."
 
 msgid "Rust grain"
 msgstr "Roststruktur"
@@ -7074,7 +7074,7 @@ msgid "Choose between fast screen-space SSAO and more accurate horizon-based GTA
 msgstr "Schnelles Screen-Space-SSAO oder präzises horizontbasiertes GTAO."
 
 msgid "Choose between ray-traced light probes alone, or probes paired with a near-camera cache."
-msgstr "Raytracing-Lichtproben oder Proben mit kameranahem Detail-Cache."
+msgstr "Wähle zwischen reinen Raytracing-Lichtsonden und Lichtsonden mit einem Cache nahe der Kamera."
 
 msgid "Sun and lamp shadows across terrain, buildings and characters."
 msgstr "Sonnen- und Lampenschatten über Gelände, Gebäude und Charaktere."
@@ -9638,7 +9638,7 @@ msgid "Dye all colourable player gear"
 msgstr "Alle färbbare Spieler-Ausrüstung färben"
 
 msgid "Off uses vanilla dye rules. Per item lets you toggle dye on extra colourable player gear. On dyes it by default. Use the drop button under the eye icon to override individual items."
-msgstr "Aus verwendet die normalen Färberegeln. Pro Gegenstand erlaubt das Färben weiterer Spielerausrüstung mit Farbkarte. Ein färbt sie standardmäßig. Der Tropfen unter dem Auge ändert die Einstellung für alle, die den Gegenstand sehen."
+msgstr "Aus verwendet die Färberegeln des Originals. Pro Gegenstand lässt dich das Färben weiterer färbbarer Spielerausrüstung einzeln einschalten. An färbt sie standardmäßig. Mit der Tropfen-Schaltfläche unter dem Augensymbol änderst du einzelne Gegenstände."
 
 msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
 msgstr "Aus verwendet die normalen Färberegeln. Pro Gegenstand erlaubt Spielern, weitere Ausrüstung einzeln zu färben. Ein färbt sie standardmäßig."
@@ -10099,7 +10099,7 @@ msgid "Makes sun and lamp highlights match physical lighting intensity, so metal
 msgstr "Glanzlichter von Sonne und Lampen so hell, wie es die eigene Beleuchtung des Spiels vorgibt: Metall sowie nasse und glänzende Flächen glänzen stärker."
 
 msgid "Lets some sunlight pass through thin grass in ray-traced shadows instead of blocking it completely."
-msgstr "In den verfolgten Grasschatten dringt etwas Sonnenlicht durch dünnes Gras, statt dass jeder Halm es ganz aufhält."
+msgstr "Lässt bei Raytracing-Schatten etwas Sonnenlicht durch dünnes Gras, statt es ganz aufzuhalten."
 
 msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
 msgstr "das Spiel beleuchtet die Glanzlichter von Sonne und Lampen etwa 7,75-mal schwächer, als es sein eigenes diffuses Licht vorgibt (seinem Spekularterm fehlt ein Faktor Pi hoch drei durch 4); Meitou fügt den Faktor wieder ein, sodass Metall sowie nasse und glänzende Flächen Sonne und Lampen so hell auffangen, wie es der Rest der Beleuchtung vorgibt (docs/formats/lighting.md \"Light model\")"
@@ -10141,7 +10141,7 @@ msgid "Sun size multiplier"
 msgstr "Sonnengrößen-Multiplikator"
 
 msgid "Controls how wide the sun is for ray-traced shadows. Higher values soften edges, especially behind distant objects."
-msgstr "Wie breit die Sonne für die verfolgten Schatten ist, in echten Sonnen: breiter macht ihre Ränder weicher, vor allem hinter fernen Objekten."
+msgstr "Legt fest, wie breit die Sonne bei Raytracing-Schatten ist. Höhere Werte machen die Kanten weicher, vor allem hinter weit entfernten Objekten."
 
 msgid "Volumetric haze"
 msgstr "Volumetrischer Dunst"
@@ -13427,7 +13427,7 @@ msgid "Blood"
 msgstr "Blut"
 
 msgid "Shows blood pools, smears, splashes and bloody weapons or clothes (on by default)."
-msgstr "Zeigt Blutlachen, Schmier- und Spritzspuren sowie Blut auf Waffen und Kleidung (aus settings.cfg übernommen; Spielstandard: an)."
+msgstr "Zeigt Blutlachen, Schmierspuren, Spritzer sowie Blut auf Waffen und Kleidung (standardmäßig an)."
 
 msgid "Debug menu"
 msgstr "Debug-Menü"
@@ -13445,7 +13445,7 @@ msgid "Shows the Feedback button during gameplay (movable in HUD layout edit). W
 msgstr "Die FEEDBACK-Schaltfläche im Spiel (im HUD-Layout-Editor verschiebbar). Ausgeschaltet erscheint sie weiterhin im Titelbildschirm und im Esc-Menü."
 
 msgid "Faithful shows only vanilla loading screens and uses the last mod's tips.txt. Meitou also shows modded loading screens and merges tips from all enabled mods."
-msgstr "Originalgetreu zeigt nur die Ladebilder des Spiels und ersetzt Tipps durch die tips.txt des letzten Mods. Meitou zeigt auch Mod-Bilder und fügt Tipps aus der tips.txt jedes aktiven Mods zusammen."
+msgstr "Original zeigt nur die Ladebildschirme des Spiels und nutzt die tips.txt der letzten Mod. Meitou zeigt auch Ladebildschirme aus Mods und führt die Tipps aller aktiven Mods zusammen."
 
 msgid "Storage size:"
 msgstr "Lagergröße:"
@@ -13567,7 +13567,7 @@ msgid "Player dogs play near their squad and obey Hold"
 msgstr "Eigene Hunde spielen beim Trupp und befolgen HALTEN"
 
 msgid "Your dogs play with severed limbs near their squad instead of running far away, and leave limbs alone when set to Hold."
-msgstr "Deine Hunde laufen beim Spielen mit einem abgetrennten Körperglied nur kurze Strecken um das nächste Truppmitglied, und mit dem Befehl HALTEN lassen sie Gliedmaßen liegen. Im Spiel rennen sie damit weit davon, egal welche Befehle sie haben."
+msgstr "Deine Hunde spielen mit abgetrennten Gliedmaßen in der Nähe ihres Trupps, statt weit wegzulaufen. Mit dem Befehl Halten lassen sie Gliedmaßen liegen."
 
 msgid "Workers skip leftovers that don't fit"
 msgstr "Arbeiter lassen Reste liegen, die nicht passen"
@@ -17299,7 +17299,7 @@ msgid "Custom curve: highlights"
 msgstr "Eigene Kurve: Lichter"
 
 msgid "Controls how softly bright highlights roll off (shoulder) on the custom tone curve."
-msgstr "Steuert, wie sanft helle Lichter auf der eigenen Tonwertkurve abrollen (Schulter)."
+msgstr "Steuert, wie sanft helle Bildbereiche auf der eigenen Tonwertkurve auslaufen (Schulter)."
 
 msgid "Grading: saturation"
 msgstr "Farbkorrektur: Sättigung"
