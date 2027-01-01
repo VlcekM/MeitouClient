@@ -547,7 +547,7 @@ static class AudioTool
                 break;
             case WwiseRandomSequence r:
                 sb.Append($" {(r.Mode == 0 ? "random" : "sequence")} loop {r.LoopCount} transition "
-                    + $"{r.TransitionMode}:{r.TransitionTime}ms avoid {r.AvoidRepeatCount} flags {r.Flags:X2}");
+                    + $"{r.TransitionMode}:{r.TransitionTime}{TimeRange(r)}ms avoid {r.AvoidRepeatCount} flags {r.Flags:X2}");
                 break;
             case WwiseSwitchContainer w:
                 sb.Append($" group {w.GroupType}:{w.GroupId:X8} default {w.DefaultSwitch:X8}");
@@ -569,6 +569,13 @@ static class AudioTool
                 break;
         }
     }
+
+    /// <summary>
+    /// The random range of a container's transition time (ms); empty when it has none.
+    /// </summary>
+    static string TimeRange(WwiseRandomSequence r) => r.TransitionTimeModMin == 0 && r.TransitionTimeModMax == 0
+        ? ""
+        : $"~[{r.TransitionTimeModMin},{r.TransitionTimeModMax}]";
 
     /// <summary>
     /// A transition fade: "cut" when it has no time and no offset, else its time, curve and offset.
@@ -653,7 +660,7 @@ static class AudioTool
     }
 
     /// <summary>
-    /// A short name for a property id (vol, pitch, lpf, fade, loop), else its number.
+    /// A short name for a property id (vol, pitch, lpf, fade, loop, delay), else its number.
     /// </summary>
     static string PropName(byte id) => id switch
     {
@@ -662,6 +669,7 @@ static class AudioTool
         WwisePropertyId.LowPass => "lpf",
         WwisePropertyId.FadeTime => "fade",
         WwisePropertyId.Loop => "loop",
+        WwisePropertyId.InitialDelay => "delay",
         _ => $"p{id:X2}",
     };
 

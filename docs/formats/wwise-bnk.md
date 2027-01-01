@@ -133,7 +133,8 @@ Action properties seen: `0x0F` (int ms, 1000 to 10000 on stops and plays: the fa
 3. u32 override bus id, u32 parent id (the actor-mixer or container above; 0 at the top).
 4. u8 priority bits (0 everywhere).
 5. Property list. Node properties seen: `0x00` volume (dB), `0x02` pitch (cents), `0x03` low-pass (0..100), `0x3A` loop count
-   (int; 0 = forever on looping beds), `0x0D` (100 on mixers and some sounds, Unknown), `0x12` (-3, once), `0x3B` (0.15, Unknown).
+   (int; 0 = forever on looping beds), `0x0D` (100 on mixers and some sounds, Unknown), `0x12` (-3, once), `0x3B` initial delay (seconds;
+   0.1 or 0.15 on 13 containers of `SFX_General_Bank`, 0.4 to 9.5 in the banks of the Workshop mod Project Kathun; [how it plays](../audio.md#meitous-player)).
    Ranges seen on volume, pitch and low-pass: each play adds a random offset in the range.
 6. Positioning: u8 bits. Bit 0 = overrides the parent's positioning. If bit 0 and bit 3 (3D) are set: u8 3D bits, u32 attenuation id;
    and if the 3D type (bits 5-6) is 3: u8 path mode, s32 transition time (ms), u32 vertex count, vertices (f32 x, y, z, s32 duration ms),
