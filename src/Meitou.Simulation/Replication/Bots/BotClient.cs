@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 using Meitou.Simulation.Replication.Transport;
 
@@ -87,7 +88,7 @@ public sealed class BotClient : IDisposable
     /// <summary>
     /// The seat interest that asks for <see cref="WantedStreams"/> and says nothing else (the view goes by the interest messages).
     /// </summary>
-    static readonly SeatInterestMessage WantedInterest =
+    internal static readonly SeatInterestMessage WantedInterest =
         new(null, CharacterId.None, null, [], false, null, 0, 0, false, false, WantedStreams);
 
     /// <summary>
@@ -111,12 +112,27 @@ public sealed class BotClient : IDisposable
     long _worstGap;
 
     /// <summary>
+    /// Optional benchmark driver. A regular bot retains its original random walk.
+    /// </summary>
+    internal BotBehaviour? Behaviour { get; }
+
+    /// <summary>
     /// A bot on <paramref name="connection"/> for the player <paramref name="playerId"/>; <paramref name="seed"/> makes its choices,
     /// <paramref name="orderEvery"/> is the mean seconds between its orders.
     /// </summary>
     public BotClient(IConnection connection, string playerId, IWireRecords records, int seed, double orderEvery = 6)
+        : this(connection, playerId, records, seed, orderEvery, null, null)
     {
-        _link = new ReplicaLink(connection, playerId, records);
+    }
+
+    /// <summary>
+    /// A benchmark bot using its own synthetic identity and a deterministic role. The swarm's caller owns a supplied key.
+    /// </summary>
+    internal BotClient(IConnection connection, string playerId, IWireRecords records, int seed, double orderEvery, BotProfile? profile, PlayerKey? key)
+    {
+        _link = new ReplicaLink(connection, playerId, records, null, null, key);
+        if (profile is not null) Behaviour = new BotBehaviour(profile, seed, orderEvery);
+
         _index = seed;
         _random = new Random(seed);
         _orderEvery = orderEvery;
@@ -130,9 +146,13 @@ public sealed class BotClient : IDisposable
     public ReplicaLink Link => _link;
 
     /// <summary>
-    /// Orders sent.
+    /// Orders sent. Profiled bots count successful decisions, with the per-action breakdown in the activity report.
     /// </summary>
-    public int Orders { get; private set; }
+    public int Orders
+    {
+        get => Behaviour?.Activity.Actions ?? field;
+        private set;
+    }
 
     /// <summary>
     /// World events received.
@@ -162,7 +182,9 @@ public sealed class BotClient : IDisposable
         if (_link.State != LinkState.Seated || _link.Assembler?.Current is not { } snapshot) return;
 
         if (!_askedForEvents) _askedForEvents = _link.SendSeatInterest(WantedInterest);
+
         if (!snapshot.Viewer.Starter.IsNone) ConfirmCreation(snapshot);
+        else if (Behaviour is { } driver) Drive(driver, snapshot, now);
         else if (now >= _nextInterest || now >= _nextOrder)
         {
             var mine = OwnCharacters(snapshot);
@@ -175,6 +197,18 @@ public sealed class BotClient : IDisposable
             _link.SendKeepAlive();
             _nextKeepAlive = now + KeepAliveEvery;
         }
+    }
+
+    /// <summary>
+    /// Drive only squads this player controls and only after creation has ended.
+    /// </summary>
+    void Drive(BotBehaviour driver, WorldSnapshot snapshot, double now)
+    {
+        if (now < _nextInterest && !driver.Due(now, snapshot.Tick)) return;
+
+        _nextInterest = now + InterestEvery;
+        var controlled = OwnCharacters(snapshot, checkControl: true);
+        if (controlled.Count > 0) driver.Step(_link, snapshot, controlled, now, !_confirmed.IsNone);
     }
 
     /// <summary>
@@ -193,9 +227,14 @@ public sealed class BotClient : IDisposable
     /// <summary>
     /// The characters of the squads the seat leads that the replica shows (those in the zones round the view).
     /// </summary>
-    static List<CharacterSnapshot> OwnCharacters(WorldSnapshot snapshot)
+    static List<CharacterSnapshot> OwnCharacters(WorldSnapshot snapshot, bool checkControl = false)
     {
-        var members = snapshot.PlayerSquads.SelectMany(squad => squad.Members).ToHashSet();
+        int seat = snapshot.Viewer.SeatId;
+        bool owner = checkControl && snapshot.Players.Any(p => p.Seat == seat && p.Role == FactionRole.Owner);
+        var members = snapshot.PlayerSquads.Where(squad => !checkControl || squad.ControlledBy(seat, owner))
+            .SelectMany(squad => squad.Members)
+            .ToHashSet();
+
         return snapshot.Characters.Where(c => members.Contains(c.Id)).ToList();
     }
 
@@ -246,18 +285,19 @@ public sealed class BotClient : IDisposable
         var ids = mine.Select(c => c.Id).ToList();
 
         _link.SendCommand(new SelectCommand(ids) { Tick = tick });
-        if (_link.SendCommand(new MoveOrder(ids, RandomTarget(mine[0].Position)) { Tick = tick })) Orders++;
+        var target = RandomTarget(_random, mine[0].Position, MinWalk, MaxWalk);
+        if (_link.SendCommand(new MoveOrder(ids, target) { Tick = tick })) Orders++;
     }
 
     /// <summary>
-    /// A place between <see cref="MinWalk"/> and <see cref="MaxWalk"/> from <paramref name="from"/>, in a random direction.
+    /// A place a distance between <paramref name="min"/> and <paramref name="max"/> from the start in a random direction.
     /// </summary>
-    Vector3 RandomTarget(Vector3 from)
+    internal static Vector3 RandomTarget(Random random, Vector3 from, float min, float max)
     {
-        var direction = new Vector2((float)_random.NextDouble() * 2 - 1, (float)_random.NextDouble() * 2 - 1);
+        var direction = new Vector2((float)random.NextDouble() * 2 - 1, (float)random.NextDouble() * 2 - 1);
         direction = direction.LengthSquared() < 0.01f ? Vector2.UnitX : Vector2.Normalize(direction);
 
-        float distance = MinWalk + (float)_random.NextDouble() * (MaxWalk - MinWalk);
+        float distance = min + (float)random.NextDouble() * (max - min);
         return new Vector3(from.X + direction.X * distance, from.Y, from.Z + direction.Y * distance);
     }
 

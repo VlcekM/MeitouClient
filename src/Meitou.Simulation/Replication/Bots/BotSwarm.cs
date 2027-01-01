@@ -41,8 +41,14 @@ public sealed class BotSwarm : IDisposable
     /// Adds a bot on <paramref name="connection"/> for <paramref name="playerId"/>, ordering about every <paramref name="orderEvery"/> seconds.
     /// </summary>
     public BotClient Add(IConnection connection, string playerId, IWireRecords records, double orderEvery = 6)
+        => Add(connection, playerId, records, orderEvery, _bots.Count, null, null);
+
+    /// <summary>
+    /// The connection index selects its role and synthetic identity even when a prior transport failed.
+    /// </summary>
+    internal BotClient Add(IConnection connection, string playerId, IWireRecords records, double orderEvery, int index, BotProfile? profile, PlayerKey? key)
     {
-        var bot = new BotClient(connection, playerId, records, _bots.Count, orderEvery);
+        var bot = new BotClient(connection, playerId, records, index, orderEvery, profile, key);
         lock (_bots) _bots.Add(bot);
         return bot;
     }
@@ -140,12 +146,17 @@ public sealed class BotSwarm : IDisposable
         long frames = links.Sum(l => l.FramesApplied);
         double kb = links.Sum(l => (double)l.BytesReceived) / 1024;
         double applyMs = links.Sum(l => l.ApplyMs);
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        string report = string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"bots {seated} seated, {rejected.Count} refused, {closed} closed of {links.Count}; {frames} frames ({frames / Math.Max(seconds, 1):0.0}/s), "
             + $"{kb / Math.Max(seconds, 1) / Math.Max(links.Count, 1):0.0} KB/s a bot, {applyMs / Math.Max(frames, 1):0.000} ms a frame to apply, "
             + $"{links.Sum(l => l.FramesFailed)} failed, {_bots.Sum(b => b.Orders)} orders, {_bots.Sum(b => b.EventsSeen)} events, "
             + $"worst frame gap {_bots.Select(b => b.TakeWorstFrameGapMs()).DefaultIfEmpty(0).Max():0} ms, "
             + $"{_bots.Count(b => b.Orders > 0)} ordered{Rejections(rejected)}");
+
+        if (_bots.Count == 0 || _bots[0].Behaviour is null) return report;
+
+        int ready = _bots.Count(b => b.Behaviour?.Activity.Ready > 0);
+        return $"{report}, {ready} ready{Environment.NewLine}botactivity {BotActivity.Summary(_bots)}";
     }
 
     /// <summary>

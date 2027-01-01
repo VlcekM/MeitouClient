@@ -694,7 +694,7 @@ static class Program
         }
         try
         {
-            save = Data.Save.SaveGame.Load(folder);
+            save = BenchmarkIdentities.Load(game, world.NoGpu, folder);
         }
         catch (Exception e) when (e is IOException or FormatException or ArgumentException or UnauthorizedAccessException)
         {

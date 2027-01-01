@@ -127,6 +127,11 @@ sealed class HubClient(IConnection connection)
     public ClientPhase Phase { get; set; }
 
     /// <summary>
+    /// Count this connection once, even when loading another world causes a fresh seat assignment.
+    /// </summary>
+    internal bool CountedJoin { get; set; }
+
+    /// <summary>
     /// The player's identity (docs/replication.md "Identity"): set once its proof was verified; null before.
     /// </summary>
     public string? PlayerId { get; set; }

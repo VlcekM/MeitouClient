@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// once the roster has it. Seat 0 is never given. A player beyond <see cref="HubSettings.MaxPlayers"/> is refused.
 /// </summary>
 sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration moderation, HubRules rules, HubChatChannels chatChannels,
-    HubTickets tickets)
+    HubTickets tickets, HubActivity activity)
 {
     /// <summary>
     /// The most characters of the player's name a join's clan name takes.
@@ -358,6 +358,12 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         {
             bool joining = !client.Announced;
             EnterWorld(world, client, seat, announce: !held && !client.Announced, holdLoading: joining);
+        }
+
+        if (!client.CountedJoin)
+        {
+            activity.Join(reconnected: !client.JoinRequested);
+            client.CountedJoin = true;
         }
 
         client.Seat = seat;

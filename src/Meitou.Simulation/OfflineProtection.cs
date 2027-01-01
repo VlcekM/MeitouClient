@@ -72,6 +72,11 @@ sealed class OfflineProtection
     public int Suspended { get; private set; }
 
     /// <summary>
+    /// The last tick's suspended slots for the activity sampler. The frame thread reads them between ticks, after the slots have resumed.
+    /// </summary>
+    internal ReadOnlySpan<int> SuspendedSlots => CollectionsMarshal.AsSpan(_before);
+
+    /// <summary>
     /// How many times other characters were suspended than in the tick before: a pass waiting for a character to be in the world runs again when this
     /// has changed, as at a spawn (<see cref="CharacterTable.Spawns"/>).
     /// </summary>

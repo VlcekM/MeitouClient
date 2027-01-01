@@ -1,5 +1,6 @@
 using Meitou.Data.Fcs;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Saving;
 
@@ -56,10 +57,19 @@ static class SquadControlSave
     internal static void Read(FcsRecord platoon, World world, Squad squad)
     {
         if (world.Players.Of(squad.Faction) is not { } faction) return;
-        if (platoon.Bools.GetValueOrDefault(SteppedBackKey)) faction.Roles.RestoreSteppedBack(squad.Id);
+
+        Read(platoon, faction.Roles, squad.Id);
+    }
+
+    /// <summary>
+    /// Restore the same squad permissions when checking saved membership before a benchmark world exists.
+    /// </summary>
+    internal static void Read(FcsRecord platoon, FactionRoles roles, int squad)
+    {
+        if (platoon.Bools.GetValueOrDefault(SteppedBackKey)) roles.RestoreSteppedBack(squad);
         if (!platoon.Bools.GetValueOrDefault(ControlledKey)) return;
 
         string joined = platoon.Strings.GetValueOrDefault(ControllersKey) ?? "";
-        faction.Roles.RestoreControl(squad.Id, joined.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        roles.RestoreControl(squad, joined.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 }

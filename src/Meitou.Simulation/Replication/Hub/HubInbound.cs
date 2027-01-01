@@ -94,6 +94,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             }
 
             bool wasSeated = client.Seat is { AwaitingRules: false };
+            if (client.CountedJoin) stats.Activity.Disconnect();
             clients.RemoveAt(i);
             connection.Dispose();
             LeaveSeat(world, client, clients);
@@ -611,6 +612,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             seat.LoadingView = null;
             if (admitted is not (Bodies.CameraViewCommand or FocusCommand)) seat.CommandedTick = world.Tick;
             if (admitted is Construction.DebugRemovePlayerBuilding remove) AuditBuildingRemoval(world, client, remove);
+            stats.Activity.Command(world, seat, admitted);
             world.Commands.Enqueue(admitted);
         }
 
@@ -673,6 +675,17 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         }
 
         if (!seat.AwaitingRules) seat.LoadingView = null;
+        SetView(seat, view);
+    }
+
+    /// <summary>
+    /// Both view message formats contribute to the same counter. Ignore repeats at the same point.
+    /// </summary>
+    void SetView(PlayerSeat seat, Vector3 view)
+    {
+        if (seat.ViewPosition == view) return;
+
+        stats.Activity.ViewChanged();
         seat.ViewPosition = view;
     }
 
@@ -687,7 +700,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
         // The game first sends seat interest when the loading screen releases the session clock.
         if (!seat.AwaitingRules) seat.LoadingView = null;
-        if (message.View is { } view && IsInWorld(view)) seat.ViewPosition = view;
+        if (message.View is { } view && IsInWorld(view)) SetView(seat, view);
 
         var highlight = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : (Vector3?)null;
         bool machinesChanged = !message.ShownMachines.SequenceEqual(seat.ShownMachines);
@@ -710,7 +723,11 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         seat.SquadFormations = message.SquadFormations;
         seat.VoiceMuted = message.VoiceMuted;
         client.WantedStreams = message.Wanted;
-        if (publishedChanged) world.MarkSeatInterestChanged();
+        if (publishedChanged)
+        {
+            stats.Activity.InterestChanged();
+            world.MarkSeatInterestChanged();
+        }
     }
 
     /// <summary>
