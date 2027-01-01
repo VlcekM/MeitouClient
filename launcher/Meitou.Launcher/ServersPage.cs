@@ -83,6 +83,16 @@ public sealed class ServersPage : UserControl
     string _search = "";
 
     /// <summary>
+    /// The address typed in the direct-connect box.
+    /// </summary>
+    string _directAddress = "";
+
+    /// <summary>
+    /// Whether the saved direct-connect address was loaded from <c>meitou.user.json</c>.
+    /// </summary>
+    bool _directAddressLoaded;
+
+    /// <summary>
     /// Active filters: hide full servers, hide other versions, favorites only.
     /// </summary>
     bool _hideFull, _hideOthers, _favoritesOnly;
@@ -123,6 +133,11 @@ public sealed class ServersPage : UserControl
     Button? _refresh;
 
     /// <summary>
+    /// The direct-connect Join button, enabled when the typed address parses.
+    /// </summary>
+    Button? _directJoin;
+
+    /// <summary>
     /// Connects the page to the window; called once.
     /// </summary>
     internal void Attach(ServersHost host)
@@ -148,13 +163,18 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// Loads favorites and recent join times from the shared <c>meitou.user.json</c>.
+    /// Loads favorites, recent join times and the last direct-connect address from the shared <c>meitou.user.json</c>.
     /// </summary>
     void LoadUserState()
     {
         var settings = GameSettings.Load();
         _favorites = new(settings.GetMultiplayerStrings("favorites"), StringComparer.OrdinalIgnoreCase);
         _recent = settings.GetMultiplayerRecent();
+        if (!_directAddressLoaded)
+        {
+            _directAddress = settings.GetMultiplayerString("address");
+            _directAddressLoaded = true;
+        }
     }
 
     /// <summary>
@@ -226,7 +246,7 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// The page's whole content: the header, the search box with the filters and Refresh, and the table.
+    /// The page's whole content: the header, the search box with the filters and Refresh, the direct-connect bar, and the table.
     /// </summary>
     void Rebuild()
     {
@@ -246,13 +266,78 @@ public sealed class ServersPage : UserControl
         tools.Margin = new(0, 0, 12, 10);
         DockPanel.SetDock(tools, Dock.Top);
 
+        var direct = DirectConnectBar();
+        direct.Margin = new(0, 0, 12, 10);
+        DockPanel.SetDock(direct, Dock.Top);
+
         DockPanel.SetDock(headerBar, Dock.Top);
         var page = new DockPanel();
         page.Children.Add(headerBar);
         page.Children.Add(tools);
+        page.Children.Add(direct);
         page.Children.Add(new Border { Classes = { "table" }, Margin = new(0, 0, 12, 6), Child = table });
         Content = page;
         ShowServers();
+    }
+
+    /// <summary>
+    /// The direct-connect row: an address input (<c>host:port</c>, <c>udp://</c>, bare host or invite link) and Join beside it.
+    /// </summary>
+    StackPanel DirectConnectBar()
+    {
+        var address = new TextBox
+        {
+            Text = _directAddress,
+            PlaceholderText = Tr("Direct connect (host:port)"),
+            Width = 320,
+            MaxLength = 300,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _directJoin = new Button
+        {
+            Content = Tr("Join"),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = JoinParser.TryParseDirectConnect(_directAddress, out _),
+        };
+        address.TextChanged += (_, _) =>
+        {
+            _directAddress = address.Text ?? "";
+            _directJoin.IsEnabled = JoinParser.TryParseDirectConnect(_directAddress, out _);
+        };
+        address.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+
+            e.Handled = true;
+            _ = JoinDirectAsync();
+        };
+        _directJoin.Click += (_, _) => _ = JoinDirectAsync();
+
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { address, _directJoin } };
+    }
+
+    /// <summary>
+    /// Starts the game directly on the address in the direct-connect box, remembering it in <c>meitou.user.json</c>.
+    /// </summary>
+    async Task JoinDirectAsync()
+    {
+        if (_host is not { } host || _directJoin is { IsEnabled: false }) return;
+        if (!JoinParser.TryParseDirectConnect(_directAddress, out var target)) return;
+
+        if (_directJoin is not null) _directJoin.IsEnabled = false;
+        try
+        {
+            var settings = GameSettings.Load();
+            settings.SetMultiplayerString("address", _directAddress.Trim());
+            if (!target.IsLobby) settings.ClearMultiplayerGateway(target.HostAndPort);
+            settings.Save(settings.Version ?? 1);
+
+            await host.Join(target, null);
+        }
+        finally
+        {
+            if (_directJoin is not null) _directJoin.IsEnabled = JoinParser.TryParseDirectConnect(_directAddress, out _);
+        }
     }
 
     /// <summary>

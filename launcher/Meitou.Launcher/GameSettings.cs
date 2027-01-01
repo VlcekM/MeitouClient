@@ -158,6 +158,21 @@ sealed class GameSettings
     }
 
     /// <summary>
+    /// Reads a string under <c>multiplayer.<paramref name="key"/></c> (e.g. <c>address</c>); empty when missing.
+    /// </summary>
+    public string GetMultiplayerString(string key) =>
+        _root["multiplayer"] is JsonObject mp && mp[key] is JsonValue v && v.TryGetValue(out string? text) ? text : "";
+
+    /// <summary>
+    /// Writes a string under <c>multiplayer.<paramref name="key"/></c>.
+    /// </summary>
+    public void SetMultiplayerString(string key, string value)
+    {
+        if (_root["multiplayer"] is not JsonObject mp) _root["multiplayer"] = mp = [];
+        mp[key] = value;
+    }
+
+    /// <summary>
     /// Reads a string list under <c>multiplayer.<paramref name="key"/></c> (e.g. <c>favorites</c>).
     /// </summary>
     public List<string> GetMultiplayerStrings(string key) =>

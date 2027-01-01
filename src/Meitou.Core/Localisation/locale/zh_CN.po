@@ -12386,6 +12386,9 @@ msgstr "服务器"
 msgid "SERVERS"
 msgstr "服务器"
 
+msgid "Direct connect (host:port)"
+msgstr "直接连接 (主机:端口)"
+
 msgid "Hide full"
 msgstr "隐藏已满"
 

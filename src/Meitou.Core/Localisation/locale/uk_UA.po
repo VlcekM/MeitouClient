@@ -11536,6 +11536,9 @@ msgstr "Сервери"
 msgid "SERVERS"
 msgstr "СЕРВЕРИ"
 
+msgid "Direct connect (host:port)"
+msgstr "Пряме підключення (хост:порт)"
+
 msgid "Hide full"
 msgstr "Сховати повні"
 
