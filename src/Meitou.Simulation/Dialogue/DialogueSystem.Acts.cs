@@ -369,7 +369,6 @@ public sealed partial class DialogueSystem
                 HomeCentre = new(at.X, at.Z), HomeRadius = old.HomeRadius };
             world.Squads.Add(squad);
             c.Ai = null;
-            c.Role = (int)SquadRole.Leader;
         }
         Memory.Copy(old.Id, squad.Id);
         Leave(world, who, c);

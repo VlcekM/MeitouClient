@@ -119,7 +119,7 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
                 var id = squad.Members[m];
                 if (!table.TryResolveNext(id, out int slot) || !table.Next[slot].Alive) continue;
                 if (table.Cold(slot) is not { IsPlayer: false, DiedTick: < 0 } cold) continue;
-                if (!IsGenericRecruit(cold, squad, template, squad.Leader == id)) continue;
+                if (!IsGenericRecruit(cold, squad, template, cold.Role == (int)SquadRole.Leader)) continue;
 
                 if (cold.BarRecruitSince < 0)
                 {

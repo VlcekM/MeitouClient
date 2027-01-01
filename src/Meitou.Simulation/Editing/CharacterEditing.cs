@@ -87,13 +87,13 @@ public static class CharacterEditing
     public const float SurgeonReach = 60;
 
     /// <summary>
-    /// What <paramref name="id"/>'s surgery costs: its record's dialogue, or its squad template's leader dialogue when it leads the squad; null: not
-    /// a surgeon.
+    /// What <paramref name="cold"/>'s surgery costs: its record's dialogue, or its squad template's leader dialogue when its squad role is leader;
+    /// null: not a surgeon.
     /// </summary>
-    internal static int? SurgeryCost(World world, SurgeonDialogues surgeons, CharacterId id, CharacterCold cold)
+    internal static int? SurgeryCost(World world, SurgeonDialogues surgeons, CharacterCold cold)
     {
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
-        return surgeons.CostOf(cold.RecordId, squad?.TemplateId, squad is not null && squad.Leader == id);
+        return surgeons.CostOf(cold.RecordId, squad?.TemplateId, squad is not null && cold.Role == (int)SquadRole.Leader);
     }
 
     /// <summary>
@@ -229,7 +229,7 @@ public static class CharacterEditing
             return false;
         }
 
-        if (SurgeryCost(world, data.Surgeons, edit.Surgeon, table.Cold(surgeon)!) is not { } cost)
+        if (SurgeryCost(world, data.Surgeons, table.Cold(surgeon)!) is not { } cost)
         {
             world.Post(faction, "That is not a surgeon.");
             return false;

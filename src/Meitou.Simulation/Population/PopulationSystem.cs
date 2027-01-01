@@ -3430,7 +3430,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         }
 
         squad.SpawnSize = squad.Members.Count;
-        if (squad.Leader.IsNone) squad.Leader = SquadRegistry.Successor(squad.Members, table);
+        if (squad.Leader.IsNone)
+        {
+            squad.Leader = SquadRegistry.Successor(squad.Members, table);
+            if (!hasLeader && !squad.Leader.IsNone && table.Cold(squad.Leader.Slot) is { } leader)
+                leader.Role = (int)SquadRole.Leader;
+        }
         world.Squads.Add(squad);
         if (world.SpawnObservers.Active)
         {
