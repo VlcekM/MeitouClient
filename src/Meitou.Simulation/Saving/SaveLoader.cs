@@ -144,6 +144,7 @@ public static class SaveLoader
         var bySource = new Dictionary<SaveCharacter, CharacterId>();
         var assembly = new CharacterAssembly(data);
         LoadTowns(world, save, data, context);
+        world.Projects.ClansRestored(world, data);
         world.Projects.RestoreDistrict(world, data);
         TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);

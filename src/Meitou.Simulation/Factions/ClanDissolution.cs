@@ -119,6 +119,7 @@ static class ClanDissolution
         world.Players.InnRentals.Dissolving(world, clan.Index);
         world.Players.Reclaims.Dissolving(data, clan.Index);
         world.SystemOf<Dialogue.DialogueSystem>()?.Memory.DropFaction(clan.Ordinal);
+        world.Projects.ClanDissolved(data, clan);
         return RuinBuildings(world, clan.Index);
     }
 
