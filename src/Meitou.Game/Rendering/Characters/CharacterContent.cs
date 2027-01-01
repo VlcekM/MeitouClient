@@ -387,10 +387,6 @@ internal sealed class PartMaterial
     /// </summary>
     Vector256<ulong> _textureMask;
     /// <summary>
-    /// How many times any material was marked stale (<see cref="MarkStale"/>), independent of settings and streamed images.
-    /// </summary>
-    public static int StaleMarks { get; private set; }
-    /// <summary>
     /// Its slot in <see cref="CharacterMaterialTable"/> (-1: none) and the update it was last drawn in.
     /// </summary>
     public int Slot = -1;
@@ -407,15 +403,6 @@ internal sealed class PartMaterial
     /// stamp.
     /// </summary>
     public long SlotUsed;
-
-    /// <summary>
-    /// A field above changed: the record is written again at the next update. Render thread.
-    /// </summary>
-    public void MarkStale()
-    {
-        RecordEpoch = 0;
-        StaleMarks++;
-    }
 
     /// <summary>
     /// One bit per texture number modulo 256. Collisions only revisit extra parts.
@@ -616,6 +603,19 @@ internal sealed class CharacterAsset
     /// without re-testing bulge bounds or hashing <see cref="BulgeSequence"/> every frame.
     /// </summary>
     internal BulgeBinding? BulgeBound;
+    /// <summary>
+    /// Changes to this look's materials since it was built. Each character sharing the look checks its own last seen version.
+    /// </summary>
+    public int MaterialVersion { get; private set; }
+
+    /// <summary>
+    /// A field of a part's material changed. Rewrite the record when next shown and refresh the texture masks of all users of this look. Render thread.
+    /// </summary>
+    public void MarkStale(PartMaterial material)
+    {
+        material.RecordEpoch = 0;
+        MaterialVersion++;
+    }
 
     /// <summary>
     /// Copies the finished <see cref="Parts"/> into the <see cref="Rows"/>: once all of them are added and their bounds are final.

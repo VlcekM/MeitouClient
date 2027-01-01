@@ -36,8 +36,9 @@ new slot (frames in flight still read the old one), uploaded in one copy; a slot
 changed or went 600 updates undrawn. A body with code mod tints ([modding](modding.md), "Look extras") places a companion record of
 them with it (`CharacterLookTints`), named in the body record's `alphaChannel.x` with material flag bit 31. An update lists the parts it draws (`CollectSlotParts`): those shown in the world and, for a
 character with a portrait request, the stowed weapon its portrait shows while the weapon is in the hands; a part drawn unlisted would read
-a stale record or slot -1. A new epoch, a material marked stale (`PartMaterial.MarkStale`) or 150 updates trigger a whole walk.
-Otherwise the renderer checks changed parts (`CharState.MaterialParts`) and, when the texture cache version changes, characters whose
+a stale record or slot -1. A new epoch or 150 updates trigger a whole walk. Marking one material stale (`CharacterAsset.MarkStale`)
+changes the version each character sharing that look checks in `CharState.MaterialParts`, even after an absence. Between whole walks the
+renderer checks changed parts and materials and, when the texture cache version changes, characters whose
 shown textures may have changed. A bit per texture number modulo 256 filters the latter. Collisions only add checks. Each material
 compares its textures' `ImageVersion` against its last check, including after an absence. Unloaded textures retry on a cache change.
 Render jobs offer texture needs and mark textures used every 500 ms, within the cache's 2 s idle limit. `CharacterTextureBudget`
