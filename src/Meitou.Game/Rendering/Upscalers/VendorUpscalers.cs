@@ -37,6 +37,30 @@ public static class VendorUpscalers
                 : null;
 
     /// <summary>
+    /// Whether DLSS can run on the device Streamline or NGX was handed: one of them attached with DLSS supported (an NVIDIA RTX card on NVIDIA's
+    /// driver, with the DLSS runtime there). Where it cannot, both were shut down as the device was made.
+    /// </summary>
+    internal static bool DlssRuns(Streamline? streamline, Ngx? ngx) => streamline is { DlssSupported: true } || ngx is { DlssSupported: true };
+
+    /// <summary>
+    /// Where DLSS cannot run (<see cref="DlssRuns"/>), takes it out of <paramref name="upscale"/>, whose start value it is: the kind, and the
+    /// kind the Meitou anti-aliasing switch turns back on, become what the post chain ran in its place anyway (PostProcess.ExternalFor): FSR
+    /// where its library loads, else TAA. So the setting shows and saves what draws. A choice of the command line
+    /// (<see cref="UpscaleOptions.Explicit"/>: --upscaler, --render-scale, --low-end, a benchmark) stays and falls back as before. The kind
+    /// taken instead; null when nothing changed.
+    /// </summary>
+    internal static UpscalerKind? TakeDlssOff(UpscaleOptions upscale, Streamline? streamline, Ngx? ngx)
+    {
+        if (upscale.Explicit || DlssRuns(streamline, ngx)) return null;
+        if (upscale.Kind != UpscalerKind.Dlss && upscale.Preferred != UpscalerKind.Dlss) return null;
+
+        var instead = FfxSwapchain.LibraryLoads(out _, out _) ? UpscalerKind.Fsr : UpscalerKind.Taa;
+        if (upscale.Kind == UpscalerKind.Dlss) upscale.Kind = instead;
+        if (upscale.Preferred == UpscalerKind.Dlss) upscale.Preferred = instead;
+        return instead;
+    }
+
+    /// <summary>
     /// Makes the upscaler of a kind: FSR, or DLSS through NGX (Linux, or with <paramref name="ngx"/>) else Streamline; null, with the reason logged,
     /// when it cannot be made.
     /// </summary>
