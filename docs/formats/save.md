@@ -111,9 +111,13 @@ GAMESTATE_BUILDING `<id>-S23` carrying `name`, `owner faction ID`, `floornum`, `
 The list is not always the position's zone: the original lists a piece in its house's zone, also where the house reaches over the border, and
 the piece's `handle` names that zone's container (**Observed** in two saves of the original: ten pieces of a house listed in 20.32 stand in
 20.33, #493; 14 of a house listed in 20.32 stand in 21.32, #4756). Its state, inventory and items are in the file that lists it, so Meitou reads them
-by that zone (`BuildSite.LoadedKey`) and lists the site there again (`BuildSite.FileZone`), which keeps its handle and all that names it; a new
-site, or one moved to another zone since the load, goes to its position's zone. A save lists a site once: entries in other files are dropped, and
+by that zone (`BuildSite.LoadedKey`). It lists a site in a building in that building's file, whichever zone the site stands in
+(`TownLookup.FileZoneOf`), any other in the file that listed it, which keeps its handle and all that names it; a new site outdoors, or one moved to
+another zone since the load, goes to its position's zone. A save lists a site once: entries in other files are dropped, and
 on load a copy outside the position's zone loses to one inside it.
+**Verified** live (1.0.65, a Longhouse across a zone border): furniture listed in the zone beside its house's shows at first, but the original saves it into the
+house's file and leaves the old entry, so the next load has each piece and its contents twice. When the furniture's zone loads before its house's (the squad on that
+side), the pieces are gone at once with their contents, and stay gone.
 A site of a faction no player plays (what stands in a house sold back to its city) keeps the player's `owner faction ID` and names its owner in
 the string `meitou site owner`; without the key it is the player's.
 **Observed**, native 1.0.68 authored-fixture load/save: an outdoor player placement's raw instance Y is a terrain offset (0 places it on

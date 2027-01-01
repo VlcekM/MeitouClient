@@ -225,7 +225,7 @@ static class ClanBuildingSave
         {
             var state = LoadedState(world, site);
             WriteSiteState(world, data, site, saved.Id, state);
-            states[site.FileKey] = state;
+            states[TownLookup.FileKeyOf(world, site)] = state;
             written.Add((site, state, MachineItems(world, site, state)));
         }
 

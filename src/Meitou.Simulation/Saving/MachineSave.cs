@@ -78,8 +78,8 @@ public static class MachineSave
         var groups = new List<(SaveZone Zone, List<(BuildSite Site, Machine Machine)> Machines)>();
         foreach (var m in world.Machines.All)
         {
-            if (world.Buildings.Find(m.Site) is not { } site || !game.Zones.TryGetValue(site.FileZone, out var zone) || zone.BuildingList is null)
-                continue;
+            if (world.Buildings.Find(m.Site) is not { } site) continue;
+            if (!game.Zones.TryGetValue(TownLookup.FileZoneOf(world, site), out var zone) || zone.BuildingList is null) continue;
 
             if (!byZone.TryGetValue(zone.Coordinate, out var group))
             {
@@ -147,7 +147,7 @@ public static class MachineSave
                 continue;
 
             WriteKeys(state, m, gameHours);
-            if (ItemsToWrite(m, file, instance) is { } items) WriteInventory(file, site, instance, items);
+            if (ItemsToWrite(m, file, instance) is { } items) WriteInventory(zone, site, instance, items);
         }
     }
 
@@ -193,10 +193,10 @@ public static class MachineSave
     /// Replaces the building's inventory record with its items, or removes the record when it holds none: the record its instance lists (the
     /// original's own, whatever its id), else <c>&lt;id&gt;-inventory</c>, marked as holding the original's sections.
     /// </summary>
-    static void WriteInventory(SaveFile file, BuildSite site, FcsInstance instance, List<SaveItem> saveItems)
+    static void WriteInventory(SaveZone zone, BuildSite site, FcsInstance instance, List<SaveItem> saveItems)
     {
-        string? id = ListedInventory(file, instance) is null ? site.Id + InventorySuffix : null;
-        if (WriteInventory(file, site.FileZone, instance, id, saveItems) is { } inventory && inventory.StringId == site.Id + InventorySuffix)
+        string? id = ListedInventory(zone.File, instance) is null ? site.Id + InventorySuffix : null;
+        if (WriteInventory(zone.File, zone.Coordinate, instance, id, saveItems) is { } inventory && inventory.StringId == site.Id + InventorySuffix)
             inventory.Bools[OriginalSectionsKey] = true;
     }
 

@@ -109,17 +109,7 @@ sealed class AgentOrders(PlayerInterface player)
     /// <summary>
     /// The zone a building id's key names (<c>b:x.y:instance</c>); null for any other id.
     /// </summary>
-    internal static ZoneCoordinate? ZoneOfKey(string id)
-    {
-        int colon = id.IndexOf(':', 2);
-        string[] zone = colon > 2 ? id[2..colon].Split('.') : [];
-
-        if (zone.Length != 2 || !int.TryParse(zone[0], NumberStyles.None, CultureInfo.InvariantCulture, out int x)
-            || !int.TryParse(zone[1], NumberStyles.None, CultureInfo.InvariantCulture, out int y))
-            return null;
-
-        return new ZoneCoordinate(x, y);
-    }
+    internal static ZoneCoordinate? ZoneOfKey(string id) => id.Length > 2 ? BuildingKey.ZoneOf(id.AsSpan(2)) : null;
 
     /// <summary>
     /// A level-data building as the control channel keeps it (its place on the ground, name and hull), remembered by its id.

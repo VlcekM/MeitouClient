@@ -1,6 +1,7 @@
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Save;
+using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
@@ -54,7 +55,16 @@ public static class PermaJobSave
     /// </summary>
     public static void Write(
         FcsRecord ai, CharacterCold cold, BuildingRegistry sites, IReadOnlyDictionary<string, FcsRecord> buildings,
-        Func<CharacterId, Hand>? handleOf = null, IReadOnlyDictionary<TaskType, string>? modJobs = null)
+        Func<CharacterId, Hand>? handleOf = null, IReadOnlyDictionary<TaskType, string>? modJobs = null) =>
+        Write(ai, cold, sites, buildings, site => BuildingKey.Of(site.OwnFileZone, site.Id), handleOf, modJobs);
+
+    /// <summary>
+    /// Writes the list as the other overload does, a job's site found in <paramref name="buildings"/> by <paramref name="fileKeyOf"/>
+    /// (<see cref="TownLookup.FileKeyOf"/>).
+    /// </summary>
+    internal static void Write(
+        FcsRecord ai, CharacterCold cold, BuildingRegistry sites, IReadOnlyDictionary<string, FcsRecord> buildings,
+        Func<BuildSite, string> fileKeyOf, Func<CharacterId, Hand>? handleOf, IReadOnlyDictionary<TaskType, string>? modJobs)
     {
         // Only the list's own numbered keys: other keys starting "pjob" (an original plugin's) stay as read.
         var oldInts = ai.Ints.Keys
@@ -76,7 +86,7 @@ public static class PermaJobSave
             if (job.Site is { } id)
             {
                 hand = sites.Find(id) is { } site
-                    && buildings.TryGetValue(site.LevelPlacement is null ? site.FileKey : id, out var state)
+                    && buildings.TryGetValue(site.LevelPlacement is null ? fileKeyOf(site) : id, out var state)
                     && Hand.IsComplete(state, "handle")
                     ? Hand.Read(state, "handle")
                     : Hand.Null;

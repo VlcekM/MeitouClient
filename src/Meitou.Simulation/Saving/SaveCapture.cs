@@ -7,6 +7,7 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
@@ -1520,7 +1521,7 @@ public static partial class SaveCapture
         if ((orders || cold.Jobs.Count > 0) && sc.Ai is { } ai)
         {
             var modJobs = world.SystemOf<PlayerSystem>()?.Extensions?.JobTypes;
-            PermaJobSave.Write(ai, cold, world.Buildings, buildings, who => HandOf(world, who), modJobs);
+            PermaJobSave.Write(ai, cold, world.Buildings, buildings, site => TownLookup.FileKeyOf(world, site), who => HandOf(world, who), modJobs);
             DeferJobTargets(ai, cold, modJobs);
         }
 

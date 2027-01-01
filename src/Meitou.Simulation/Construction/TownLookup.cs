@@ -211,6 +211,23 @@ public static class TownLookup
         site.Parent is { Length: > 0 } parent ? HostKeyOf(world, site, parent) : null;
 
     /// <summary>
+    /// The zone whose file a save being written lists <paramref name="site"/> in: that of the building it stands in, which can reach over a zone
+    /// border (docs/formats/save.md "Player-built buildings"), else its own (<see cref="BuildSite.OwnFileZone"/>).
+    /// </summary>
+    internal static ZoneCoordinate FileZoneOf(World world, BuildSite site)
+    {
+        if (ParentKeyOf(world, site) is not { } host || host == site.Id) return site.OwnFileZone;
+        if (world.Buildings.Find(host) is { } built) return FileZoneOf(world, built);
+
+        return BuildingKey.ZoneOf(host) ?? site.OwnFileZone;
+    }
+
+    /// <summary>
+    /// <paramref name="site"/>'s <see cref="BuildingKey"/> in a save being written (<see cref="FileZoneOf"/>).
+    /// </summary>
+    internal static string FileKeyOf(World world, BuildSite site) => BuildingKey.Of(FileZoneOf(world, site), site.Id);
+
+    /// <summary>
     /// The one way to read which building <paramref name="container"/> (<see cref="BuildSite.Parent"/> or <see cref="BuildSite.MountedOn"/>) of
     /// <paramref name="site"/> names, as its canonical key; never qualify the id with the site's own zone directly, as a house on a zone border is
     /// the next zone's and a building of the site's zone can carry the same id (#4175). A full <see cref="BuildingKey"/> or player site id is taken
