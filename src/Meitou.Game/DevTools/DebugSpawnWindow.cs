@@ -304,24 +304,9 @@ sealed class DebugSpawnWindow(PlayerInterface player)
         b.Text[DebugSpawnLayout.LessButton] = "-";
         b.Text[DebugSpawnLayout.MoreButton] = "+";
         b.Text[DebugSpawnLayout.SpawnButton] = "SPAWN";
-        Enable(b, DebugSpawnLayout.LessButton, DebugSpawnLayout.LessAction, _count > 1);
-        Enable(b, DebugSpawnLayout.MoreButton, DebugSpawnLayout.MoreAction, _count < DebugSpawnSquad.MaxCount);
-        Enable(b, DebugSpawnLayout.SpawnButton, DebugSpawnLayout.SpawnAction, _record is not null);
-    }
-
-    /// <summary>
-    /// Button <paramref name="name"/> raises <paramref name="action"/> when <paramref name="on"/>, else it is disabled.
-    /// </summary>
-    static void Enable(UiBindings b, string name, string action, bool on)
-    {
-        if (!on)
-        {
-            b.Disabled.Add(name);
-            return;
-        }
-
-        b.Disabled.Remove(name);
-        b.Actions[name] = action;
+        b.Enable(DebugSpawnLayout.LessButton, DebugSpawnLayout.LessAction, _count > 1);
+        b.Enable(DebugSpawnLayout.MoreButton, DebugSpawnLayout.MoreAction, _count < DebugSpawnSquad.MaxCount);
+        b.Enable(DebugSpawnLayout.SpawnButton, DebugSpawnLayout.SpawnAction, _record is not null);
     }
 
     #endregion

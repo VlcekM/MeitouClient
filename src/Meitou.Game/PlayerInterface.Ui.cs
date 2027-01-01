@@ -15,6 +15,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Editing;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Replication.Protocol;
 using EngineKey = Meitou.Game.Host.Input.Key;
 
 namespace Meitou.Game;
@@ -2143,6 +2144,13 @@ sealed partial class PlayerInterface
     /// A modal screen (the Esc menu, a message box) is up: the pointer is the interface's, even in the free camera.
     /// </summary>
     public bool ModalOpen => UiVisible && FaithfulScreens.HasModal;
+
+    /// <summary>
+    /// The one test for whether a server's prompt (its rules, a warning, the message of the day) can open now: seated in a world that shows, out of the
+    /// title, with the interface up and no other modal window or confirmation open.
+    /// </summary>
+    internal bool CanPrompt(Host.Replica.ReplicaConnection connection) =>
+        connection is { State: LinkState.Seated, Latest: not null } && UiVisible && !TitleOpen && !ModalOpen && Frontend.PendingConfirmation is null;
 
     /// <summary>
     /// The faithful screens open, bottom first (the play benchmark says which modal one stopped the game).

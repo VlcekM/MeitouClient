@@ -73,6 +73,32 @@ public sealed partial class UiBindings
     /// Widgets shown disabled by name; their children are disabled too.
     /// </summary>
     public HashSet<string> Disabled { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Makes button <paramref name="name"/> take clicks, raising <paramref name="action"/> (null: its own name), or disables it when not
+    /// <paramref name="on"/>. The one way to switch a button either way; never set <see cref="Disabled"/> and <see cref="Actions"/> by hand for it.
+    /// </summary>
+    public void Enable(string name, string? action = null, bool on = true)
+    {
+        if (!on)
+        {
+            Disabled.Add(name);
+            return;
+        }
+
+        Disabled.Remove(name);
+        Actions[name] = action ?? name;
+    }
+
+    /// <summary>
+    /// Button <paramref name="name"/> with its <paramref name="caption"/>, live or not (<see cref="Enable"/>).
+    /// </summary>
+    public void Button(string name, string caption, bool enabled)
+    {
+        Text[name] = caption;
+        Enable(name, on: enabled);
+    }
+
     /// <summary>
     /// Widgets left out by instance (one of several of a name), with everything under them.
     /// </summary>

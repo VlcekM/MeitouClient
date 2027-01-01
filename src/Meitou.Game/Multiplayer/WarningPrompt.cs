@@ -111,7 +111,7 @@ sealed class WarningPrompt(PlayerInterface player)
             return;
         }
 
-        if (IsOpen || !CanShow(connection)) return;
+        if (IsOpen || !player.CanPrompt(connection)) return;
 
         _shown ??= TakeNew(connection);
         if (_shown is null) return;
@@ -156,16 +156,6 @@ sealed class WarningPrompt(PlayerInterface player)
         _shown = null;
         player.FaithfulScreens.Close(MultiplayerLayouts.WarningScreen);
     }
-
-    /// <summary>
-    /// Whether the window can open now: seated in a world that shows, out of the title, with no other modal window or confirmation open.
-    /// </summary>
-    bool CanShow(ReplicaConnection connection) =>
-        connection is { State: LinkState.Seated, Latest: not null }
-        && player.UiVisible
-        && !player.TitleOpen
-        && !player.ModalOpen
-        && player.Frontend.PendingConfirmation is null;
 
     #endregion
 
