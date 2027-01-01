@@ -1464,7 +1464,7 @@ to `FUN_140836b70`: contribution k of the frame is x 0.6^k (counter `+0x174`, cl
   finished research that enables the same gear does not count (**Verified**, harness 1.0.65, Re_Dev blueprints without a bench: Armoured Rag
   Skirt learned, then Armoured Rag Skirt (colored) still learns; with Plate Armour Crafting finished, which enables the skirt through rebirth.mod,
   the skirt's blueprint still learns; a second Armoured Rag Skirt blueprint says "Research already known" in its tooltip and on a right click).
-  Meitou reads for the clicking character's faction; multiplayer's Learn in place reads in any window and keeps the blueprint
+  Meitou reads for the clicking character's faction. Multiplayer's Learn in place keeps shared blueprints and clears carried copies
   ([loot-recovery](loot-recovery.md#learn-in-place)).
 - **Tooltip** (`FUN_1407ab430`, **Observed** by decompile): the research name and "Research Blueprint" (Title), the item rows, then the first match of: finished
   before, "Research already known" (Title); `level` above the player's bench level (`uses_level` `FUN_140830a30` answers the level, else 0), "Needs research bench level {1,num}"
@@ -1474,7 +1474,8 @@ to `FUN_140836b70`: contribution k of the frame is x 0.6^k (counter `+0x174`, cl
   "New Weapons Grade:", "New Armour Type:", "New Items:", the name in Good. Meitou: `BlueprintRows`, `UnlockRows` (a row per requirement).
 - **Starting blueprints** (**Verified**, `CharacterHuman::setupInventorySections` `FUN_14062c4e0`): after the weapons and before the `inventory` list, a
   new character gets one blueprint (quantity forced to 1) of each RESEARCH in its CHARACTER `blueprints` list whose v0 is above 0. Base data: the settler
-  (Wheatstraw Farming) and Savant (Skeleton-Human Transformation Bible), both v0 1.
+  (Wheatstraw Farming) and Savant (Skeleton-Human Transformation Bible), both v0 1. Savant's blueprint unlocks the Peeler Machine with no
+  prerequisites (**Verified** in the base load order, RESEARCH `1534079-rebirth.mod` lists the machine in `enable buildings` and no `requirements`).
 
 ## Power
 

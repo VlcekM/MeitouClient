@@ -42,9 +42,12 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
 A multiplayer server rule, off by default (`--learn-in-place`, `learnInPlace` under `multiplayer.rules` in `meitou.user.json`, a clans rule;
 [server rules](../replication.md#server-rules)), replicated in `WorldRules.LearnInPlace`.
 
-- **Reading.** A right click on a blueprint or a map item in any window (own inventory, the open loot, an open container, a machine's storage of
-  the reader's side, the trader's stock) reads it for the reader's faction (`ReadBlueprint`, or the own-inventory quick move and `ReadMapItem`);
-  it stays. The host checks the window's access and reach, the theft rules (another faction's container: the steal roll as for a take, caught
+- **Carried blueprints.** Right-clicking a blueprint in the reader's own inventory or backpack consumes one copy on success, even with Shift.
+  If the faction already knows that research, the click clears one copy without another unlock. Unmet requirements for new research keep the
+  copy. With the rule off, [normal learning](buildings-production.md#blueprints) keeps known copies.
+- **Shared blueprints and maps.** A right click reads a blueprint in open loot, an open container, a machine's storage of the reader's side or
+  trader stock, or a map in any window, for the reader's faction and leaves it there (`ReadBlueprint`, `ReadMapItem`).
+  The host checks the window's access and reach, the theft rules (another faction's container: the steal roll as for a take, caught
   reads nothing) and the read's own checks: a blueprint's research checks ([blueprints](buildings-production.md#blueprints)), a map's towns
   not yet known to the faction, once per MAP_ITEM, every copy of it ([map items](ui-screens.md)). From a shop's stock one unit's price is paid
   on success only; a failed or repeated read costs nothing. Commands apply one after another, and research, known towns and maps read are per faction.
