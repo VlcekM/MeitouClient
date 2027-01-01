@@ -130,7 +130,7 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     public LimbReplacement? Replacement { get; set { if (field != value) { field = value; Version++; } } }
 
     /// <summary>
-    /// The prosthetic's quality interpolation parameter in [0, 1]: the item's level x 0.01.
+    /// The prosthetic's quality interpolation parameter: the item's level x 0.01, not limited to 1.
     /// </summary>
     public float ReplacementQuality { get; set { if (field != value) { field = value; Version++; } } }
 

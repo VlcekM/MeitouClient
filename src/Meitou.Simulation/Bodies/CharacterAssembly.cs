@@ -210,7 +210,8 @@ sealed class CharacterAssembly(PopulationData data)
     /// <summary>
     /// Gives what the character has on (any item outside the main grid and the bag) without a colour the wearer's scheme, which it keeps
     /// (<c>AppearanceBase::createAttachedObject</c>, docs/characters.md "Clothing colours"): the player faction's custom colour when set, else the
-    /// CHARACTER's <c>color</c>, else its current faction's.
+    /// CHARACTER's <c>color</c>, else its current faction's. An item a player set to the faction's colour
+    /// (<see cref="Items.ItemInstance.DyeEnabled"/>) takes the custom one whatever it had: it may have been in a bag when the colour changed.
     /// </summary>
     void Dye(CharacterCold cold, Inventory inventory)
     {
@@ -221,7 +222,7 @@ sealed class CharacterAssembly(PopulationData data)
         if (scheme is null) return;
 
         foreach (var item in inventory.Items)
-            if (item.ColourId.Length == 0 && item.Section != "main") item.ColourId = scheme.StringId;
+            if (item.Section != "main" && (item.ColourId.Length == 0 || custom is not null && item.DyeEnabled == true)) item.ColourId = scheme.StringId;
     }
 
     /// <summary>

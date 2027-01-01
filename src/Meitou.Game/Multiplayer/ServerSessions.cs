@@ -521,6 +521,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         host.GameOptions.TitleOnServerMods = false;
         EndReconnect();
         Swap(session);
+        host.Player.MessageRoller.Clear();
         host.BootHost.ConfigureSession();
         host.BootHost.ConfigureLevelEditor();
         host.Player.HostMenu.Connection = connection;

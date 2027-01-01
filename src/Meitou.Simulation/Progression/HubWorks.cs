@@ -1,6 +1,7 @@
 using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Localisation;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -362,10 +363,9 @@ sealed class HubWorks
         state.Paid[cost.Id] = cost.Paid + amount;
         string name = cost.Id == "cats" ? Loc.Tr("Cats") : ShownText.Record(cost.Id, cost.Name);
         world.Post(seat.Faction, Loc.Tr("The Hub received {1} × {2}.", amount, name));
-        string clanKey = seat.Faction.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string clanKey = ProjectLedger.KeyOf(population.Data, seat.Faction);
         state.Contributors.Add(clanKey);
-        if (!string.IsNullOrWhiteSpace(seat.Faction.FactionName))
-            state.ContributorNames[clanKey] = seat.Faction.FactionName;
+        state.ContributorNames[clanKey] = ClanMembership.FactionLabel(population.Data, seat.Faction);
         if (!state.Contributions.TryGetValue(cost.Id, out var byClan))
             state.Contributions[cost.Id] = byClan = [];
         byClan[clanKey] = byClan.GetValueOrDefault(clanKey) + amount;
@@ -377,7 +377,13 @@ sealed class HubWorks
     }
 
     /// <summary>
-    /// Rebuilds the cached per-resource contributor leaderboard from <paramref name="state"/>, using live faction names when available.
+    /// Ranks the donors again on the next pass (a clan dissolved).
+    /// </summary>
+    internal void RankAgain() => _leaderboardDirty = true;
+
+    /// <summary>
+    /// Rebuilds the cached per-resource contributor leaderboard from <paramref name="state"/>, using live faction names when available. A name is
+    /// listed once: a clan founded again under the name of a dissolved one shares its row (two living clans never share a name).
     /// </summary>
     void RebuildLeaderboard(World world, PopulationSystem population, ProjectLedger state)
     {
@@ -388,13 +394,12 @@ sealed class HubWorks
             return;
         }
 
-        // Map live faction ordinals to their current names so renames show up immediately.
+        // Map live faction ids to their current names so renames show up immediately.
         var liveNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var faction in world.Players.Factions)
         {
-            if (string.IsNullOrWhiteSpace(faction.FactionName)) continue;
-            string key = faction.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            liveNames[key] = faction.FactionName;
+            if (faction.Dissolved || !faction.Exists) continue;
+            liveNames[ProjectLedger.KeyOf(population.Data, faction)] = ClanMembership.FactionLabel(population.Data, faction);
         }
 
         // Preserve active bill order first, then append any historical resources from earlier bills.
@@ -417,11 +422,11 @@ sealed class HubWorks
 
             var ranks = byClan
                 .Where(kv => kv.Value > 0)
-                .Select(kv => new ContributorRank(
-                    liveNames.TryGetValue(kv.Key, out var live) ? live
+                .GroupBy(kv => liveNames.TryGetValue(kv.Key, out var live) ? live
                         : state.ContributorNames.TryGetValue(kv.Key, out var saved) ? saved
                         : "#" + kv.Key,
-                    kv.Value))
+                    kv => kv.Value, StringComparer.OrdinalIgnoreCase)
+                .Select(row => new ContributorRank(row.Key, row.Sum()))
                 .OrderByDescending(r => r.Amount)
                 .ThenBy(r => r.Clan, StringComparer.OrdinalIgnoreCase)
                 .Take(50)

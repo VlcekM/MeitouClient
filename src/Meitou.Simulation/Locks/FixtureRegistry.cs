@@ -1472,7 +1472,7 @@ public sealed partial class FixtureRegistry
 
         if (bed is { } b) list.Add(BedOf(data.Db, site.Id, record, -1, site.Owner, site.Position, site.Rotation, b, FloorOf(site)));
         IndexBuilding(site.Id, list);
-        if (Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } state)
+        if (Saved?.GetValueOrDefault(site.LoadedKey) is { } state)
             Restore(StateKeys.Of(state), site.Id, list, level: false);
 
         SyncDoors(site.Id);

@@ -225,7 +225,7 @@ static class ClanBuildingSave
         {
             var state = LoadedState(world, site);
             WriteSiteState(world, data, site, saved.Id, state);
-            states[BuildingKey.Of(site.Zone, site.Id)] = state;
+            states[site.FileKey] = state;
             written.Add((site, state, MachineItems(world, site, state)));
         }
 
@@ -240,7 +240,7 @@ static class ClanBuildingSave
     /// are not registered yet, the shots of a turret nobody manned).
     /// </summary>
     static FcsRecord LoadedState(World world, BuildSite site) =>
-        world.Fixtures.Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } loaded
+        world.Fixtures.Saved?.GetValueOrDefault(site.LoadedKey) is { } loaded
             ? SaveKeys.Of(loaded).ToRecord(FcsRecordType.GamestateBuilding, site.Id)
             : new FcsRecord();
 
@@ -444,6 +444,7 @@ static class ClanBuildingSave
             int townSite = state.Bools.GetValueOrDefault(BuildingSave.TownBuiltKey) ? BuildingSave.ResolveTownSite(state, saved.Position, data) : -1;
             var levelTown = (uint)townSite < (uint)data.Sites.Count ? data.Sites[townSite].Town : null;
             var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links, levelTown, data.Db);
+            site.ListedIn(site.Zone);   // the key Overlay puts its state under
             if (site.TownBuilt) site.TownSiteIndex = townSite;
             world.Buildings.Add(site);
             if (FullSizeWalls.Unsized(data.Db, site, state)) unsized.Add(site);

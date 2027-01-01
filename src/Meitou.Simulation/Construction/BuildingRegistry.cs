@@ -397,9 +397,43 @@ public sealed class BuildSite
     /// </summary>
     internal SiteSnapshots.Kept? Published { get; set; }
     /// <summary>
-    /// The zone the site stands in (its id and save file).
+    /// The zone the site stands in (its position's). The one whose file lists it can be another (<see cref="FileZone"/>).
     /// </summary>
     public ZoneCoordinate Zone => WorldLayout.ZoneOf(Position.X, Position.Z);
+
+    /// <summary>
+    /// The zone whose file listed the site in the loaded save, and the zone it stood in then; null for a site not read from a save. The original
+    /// lists a building in the zone it was built from, which is the next one's for a piece across a zone border (docs/formats/save.md "Zone files").
+    /// Not game state: not hashed.
+    /// </summary>
+    internal (ZoneCoordinate File, ZoneCoordinate Stood)? Listed { get; private set; }
+
+    /// <summary>
+    /// Notes the zone whose file lists the site in the save it is read from.
+    /// </summary>
+    internal void ListedIn(ZoneCoordinate zone) => Listed = (zone, Zone);
+
+    /// <summary>
+    /// The zone whose file holds the site in the save the world was loaded from, wherever it has been moved since.
+    /// </summary>
+    internal ZoneCoordinate LoadedZone => Listed?.File ?? Zone;
+
+    /// <summary>
+    /// The site's <see cref="BuildingKey"/> in the save the world was loaded from (<see cref="LoadedZone"/>): what its state is under in
+    /// <c>FixtureRegistry.Saved</c>.
+    /// </summary>
+    internal string LoadedKey => BuildingKey.Of(LoadedZone, Id);
+
+    /// <summary>
+    /// The zone whose file a save lists the site in: the one that listed it in the loaded save while it still stands in the same zone (its handle
+    /// names that file's container, and so does everything that refers to it), else the zone it stands in.
+    /// </summary>
+    internal ZoneCoordinate FileZone => Listed is { } listed && listed.Stood == Zone ? listed.File : Zone;
+
+    /// <summary>
+    /// The site's <see cref="BuildingKey"/> in a save being written (<see cref="FileZone"/>).
+    /// </summary>
+    internal string FileKey => BuildingKey.Of(FileZone, Id);
 
     /// <summary>
     /// The materials are all delivered and built: <c>sum(min(delivered, required))</c>, what progress may reach (<b>Verified</b>,

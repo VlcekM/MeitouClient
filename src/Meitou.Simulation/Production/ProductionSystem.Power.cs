@@ -1743,9 +1743,9 @@ public sealed partial class ProductionSystem
             }
             else
             {
-                // A farm wants its whole draw whoever works it and whether or not it is switched on (FarmBuilding slot 163, FUN_1400df330:
-                // |power output + increase|).
-                m.Demand = m.Data.Farm is not null || m.PowerOn ? Wanted(world, m) : 0;
+                // A machine switched off leaves the town's consumers (slot 99, FUN_1402973f0), a farm too, though its own demand (slot 163,
+                // FUN_1400df330) does not ask the switch.
+                m.Demand = m.PowerOn ? Wanted(world, m) : 0;
                 demandTotal += m.Demand;
                 grid.Consumers.Add(m);
             }

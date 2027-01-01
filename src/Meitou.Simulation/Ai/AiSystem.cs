@@ -945,10 +945,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else waiting for coworkers at a
     /// registered multi-user piece (<see cref="CoworkersText"/>), else the name a mod registered (<c>ModContext.AddJobType</c>, in
     /// <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>), else the row of the operating it runs
-    /// (<see cref="OperateRowText"/>); null for the rest.
+    /// (<see cref="OperateRowText"/>) or of its lock work (<see cref="LockRowText"/>); null for the rest.
     /// </summary>
     internal static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
-        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold) ?? LockRowText(n, cold);
 
     /// <summary>
     /// The HUD's Goal text while an operator waits at a registered multi-user machine or training dummy for coworkers to arrive; null otherwise.
@@ -969,6 +969,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         return TaskBehaviours.Text(run.Row);
     }
+
+    /// <summary>
+    /// The TaskData text of the lock system's order a character runs (<see cref="Locks.LockSystem.OwnsRow"/>): Lockpicking, Cutting lock, Breaking
+    /// shackles. Its act-out is a walk and then standing at the lock, which by themselves would read Moving and then Aimless; null on any other task.
+    /// </summary>
+    static string? LockRowText(in CharacterHot n, CharacterCold cold) =>
+        cold.Running is { } run && run.Runs((CharacterTask)n.Task) && Locks.LockSystem.OwnsRow(run.Row) ? TaskBehaviours.Text(run.Row) : null;
 
     /// <summary>
     /// The registered name of the code mod's job the character runs (docs/modding.md "Mod jobs"): the provenance of a task of its job list
