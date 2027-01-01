@@ -892,7 +892,8 @@ rock) makes output only while someone operates it.
 - health x powerSat (slot 109, `FUN_140296e00`, **Verified**): health the [construction state](#construction-state)'s progress / target capped at 1; powerSat
   the granted share of the demand, 1 with no demand. The demand (slot 163, `FUN_140299630`) does not ask the power switch; switching off (slot 99,
   `FUN_1402973f0`, **Verified**) zeroes the grant and leaves the town's frame, so a switched-off consumer works at 0, an unattended Well II
-  included (#962). Meitou: `Machine.Health`, 1 for rocks and a target of 0; `ProductionSystem.Satisfaction`.
+  included (#962). A farm has a demand of its own (`FarmBuilding` slot 163) but shares slots 99, 109 and 164 with every other machine (**Verified**, its
+  vtable), so a switched-off hydroponic farm draws nothing and stops growing too (#4791). Meitou: `Machine.Health`, 1 for rocks and a target of 0; `ProductionSystem.Satisfaction`.
 - upgrade = the research `production mult` of the building ([research](#research)), default 1. The upgrade lookup (`production mult`,
   `power increase`, `power capacity increase`) answers only for the player's buildings (owner with the player pointer +0x250, `FUN_140546dd0`);
   any other gets the default 1, 0, 0 (**Verified**, `FUN_14082ec70`).
