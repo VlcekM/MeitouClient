@@ -728,9 +728,13 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public long AnchorDue = -1, Anchored = -1;
         /// <summary>
-        /// The update stamp it was last posed in (-1: never) and the one it was last seen in (<see cref="EvictStates"/> forgets it after 60).
+        /// The current palette's stamp (-1 before its first pose) and the last update seen (<see cref="EvictStates"/> forgets it after 60).
         /// </summary>
         public long Posed = -1, Seen;
+        /// <summary>
+        /// Whether the ray tracer took this palette and can reuse its skinned geometry if the next pose matches.
+        /// </summary>
+        public bool Traced;
         /// <summary>
         /// Its index in <see cref="CharacterRenderer._live"/> in the update it was last seen in (<see cref="LiveIndex"/>).
         /// </summary>
@@ -1971,6 +1975,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         l.ClosedInterior = interior && InteriorObjects is { AllFloors: false } io && !io.InteriorView.ContainsKey(room!.PlacementId);
 
         bool newAsset = !ReferenceEquals(state.Asset, asset);
+        if (newAsset) state.Traced = false;
+
         if (l.Swim is { } swim && state.HasSwimHeadY && !newAsset)
             ShiftWorldY(ref l, SwimNodeY(in swim, state.SwimHeadY));
         else if (l.Swim is null || newAsset)
@@ -2281,13 +2287,24 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             state.Bobble.Valid = false;
         }
 
-        if (snap)
-        {
-            state.Bones.CopyTo(state.Previous, 0);
-            state.Attach.CopyTo(state.PreviousAttach, 0);
-        }
-        state.Posed = _updateStamp;
+        FinishPose(state, bones, snap);
+    }
+
+    /// <summary>
+    /// Keeps the ray tracer's pose stamp when the final palette matches bit for bit. Both backends check part placement and morphs separately.
+    /// </summary>
+    void FinishPose(CharState state, BonePose? bones, bool snap)
+    {
+        if (snap || !state.Traced || !MemoryMarshal.AsBytes(state.Bones.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(state.Previous.AsSpan())))
+            state.Posed = _updateStamp;
+
+        state.Traced = false;
         state.PosedRagdoll = bones;
+
+        if (!snap) return;
+
+        state.Bones.CopyTo(state.Previous, 0);
+        state.Attach.CopyTo(state.PreviousAttach, 0);
     }
 
     /// <summary>
