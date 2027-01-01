@@ -1164,15 +1164,16 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (cold.Ai?.Squad is not { } squad) return (default, 0);
 
-        static float R2(TownData town) => TerritoryScale * town.Radius is var r && town.Type != TownType.NestMarker && r > 0 ? r * r : -1;
+        static float R2(TownType type, float radius) =>
+            TerritoryScale * radius is var r && type != TownType.NestMarker && r > 0 ? r * r : -1;
 
         if (squad.Ai is { Town: >= 0 } board && Towns is { } towns && board.Town < towns.Sites.Count)
         {
             var site = towns.Sites[board.Town];
-            return (new Vector2(site.Position.X, site.Position.Z), R2(site.Town));
+            return (new Vector2(site.Position.X, site.Position.Z), R2(site.Town.Type, site.Radius));
         }
 
-        return Population?.NestOf(squad.Id) is { } nest ? (squad.HomeCentre, R2(nest)) : (default, 0);
+        return Population?.NestOf(squad.Id) is { } nest ? (squad.HomeCentre, R2(nest.Type, nest.Radius)) : (default, 0);
     }
 
     /// <summary>

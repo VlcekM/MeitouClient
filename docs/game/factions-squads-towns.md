@@ -713,9 +713,21 @@ Meitou (`TownTwins`): the town's own state lives on an outpost at its centre, it
 its radius, name and `is public`), made for each placed town of the player's faction when the world starts, at the population check after a
 replacement gives one to the player, and given back by a load (the save holds it as the town's own entry and state). Everything an outpost has
 (the panel's name and tick, power, research, joining buildings) the town has through it; the rules that take towns by kind take the placed town
-and skip its twin, and the world map draws only the town's own marker. The original refits such a town as any town of the player's faction (its
-level buildings are members, so it is never removed; [centre and radius](buildings-production.md)). Not modelled: Meitou's placed towns keep
-their centre and radius, so the refit leaves the twin as it is (not moved, resized, removed or merged).
+and skip its twin, and the world map draws only the town's own marker.
+
+**Radius.** The original refits such a town as any town of the player's faction: the refit's one test is the town's faction (Faction +0x250), and
+`Town::getRadius` answers the refitted radius (+0x51c) on the same test, never the type's (**Verified**, disassembly of `FUN_1405488f0` and
+`FUN_140926eb0`; [centre and radius](buildings-production.md)). Meitou (`TownRefit`) sizes the twin by the same rules from the level's buildings, an
+admin's added houses and the player's, and the placed town has that radius too (`TownSite.Radius`) while a human faction owns it. The Hub board's
+hand-in range stays the TOWN's. Engine choices:
+- The centre stays the placed town's; the original moves it to the mean of the buildings. The radius is measured from the centre kept, so it holds
+  every building either way.
+- Until its first refit the town keeps its TOWN's radius; the original's unset +0x51c reads as 2500.
+- A load sizes the town again when it has a radius saved or a building of the player's in it (`TownRefit.SizeTwins`): the original keeps the radius
+  saved, with the centre saved beside it, which Meitou does not take.
+- A town that takes in an outpost of its new owner as it changes hands is sized at once.
+- A twin takes no part in a merge, in play or as a save loads, so an outpost beside it stays an outpost. The original merges the two into the
+  larger, which can take a level town out of the world.
 
 ### Squads without packages
 

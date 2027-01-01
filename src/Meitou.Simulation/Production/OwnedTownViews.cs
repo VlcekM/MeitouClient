@@ -48,7 +48,7 @@ sealed class OwnedTownViews
             int grid = -(site.Index + 1);
             var power = framed.TryGetValue(grid, out var frame) ? frame : UnframedPower(world, site.Index, unframed);
             int owner = data.FactionIndex(site.Town.Faction ?? "");
-            fresh.Add(new OutpostSnapshot(grid, site.Town.ShownName(), site.Position, site.Town.Radius, owner, site.Town.IsPublic, power));
+            fresh.Add(new OutpostSnapshot(grid, site.Town.ShownName(), site.Position, site.Radius, owner, site.Town.IsPublic, power));
         }
 
         return Published(fresh);
@@ -78,7 +78,7 @@ sealed class OwnedTownViews
         var matched = new List<TownSite>();
         foreach (var site in data.Sites)
         {
-            if (site.Town.Radius > 0 && HasOwnedBuilding(site, owned)) matched.Add(site);
+            if (site.Radius > 0 && HasOwnedBuilding(site, owned)) matched.Add(site);
         }
 
         _sites = (data, data.SitesVersion, owned, matched);

@@ -67,7 +67,7 @@ public sealed partial class CaptiveSystem
         float bestD = float.MaxValue;
         foreach (var site in data.Sites)
         {
-            float r = site.Town.Radius, d = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
+            float r = site.Radius, d = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
             if (r > 0 && d <= r * r && d < bestD) (best, bestD) = (site.Index, d);
         }
 

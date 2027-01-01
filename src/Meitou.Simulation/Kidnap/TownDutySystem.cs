@@ -1310,7 +1310,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     float Reach(World world, CampaignTown town)
     {
-        if (town.Site >= 0) return data.Sites[town.Site].Town.Radius;
+        if (town.Site >= 0) return data.Sites[town.Site].Radius;
         var centre = Centre(world, town);
         float far = 0;
         foreach (var site in world.Buildings.All)

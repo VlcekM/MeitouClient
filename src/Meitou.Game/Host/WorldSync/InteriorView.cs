@@ -523,8 +523,8 @@ sealed partial class InteriorView(GameHost host)
     /// the viewed floor, so the piece can be placed inside one with nobody there, as the original's opener does (<c>FUN_1407f7230</c>: with the
     /// build-mode ghost's <c>is interior furniture</c> set, the nearest town to the cursor's ground point within its radius, <c>FUN_140928890</c>,
     /// and each of its buildings the player's faction owns; docs/render-objects.md "Closed interiors"). The towns are the level's (their radius, <see
-    /// cref="Meitou.Data.Gameplay.TownData.Radius"/>) and the player's outposts; the player's buildings are its complete sites within the town's
-    /// radius and the town houses it owns. They take no keep-open: the original's branch writes no timer. Per frame, only while such a ghost is out.
+    /// cref="Meitou.Simulation.Population.TownSite.Radius"/>) and the player's outposts; the player's buildings are its complete
+    /// sites within the town's radius and the town houses it owns. They take no keep-open: the original's branch writes no timer. Per frame, only while such a ghost is out.
     /// </summary>
     void OpenForFurniture(Rendering.Objects.IObjectSpace objects)
     {
@@ -558,7 +558,7 @@ sealed partial class InteriorView(GameHost host)
         foreach (var o in snapshot.Outposts) ConsiderTown(o.Position, o.Radius, at, ref best, ref nearest);
         if (host.PopData is not { } data) return best;
 
-        foreach (var site in data.Sites) ConsiderTown(site.Position, site.Town.Radius, at, ref best, ref nearest);
+        foreach (var site in data.Sites) ConsiderTown(site.Position, site.Radius, at, ref best, ref nearest);
         return best;
     }
 

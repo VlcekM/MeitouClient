@@ -212,7 +212,7 @@ internal static class MarketListings
         if (placedIdx >= 0 && placedIdx < data.Sites.Count)
         {
             var placed = data.Sites[placedIdx];
-            return (-(placedIdx + 1), placed.Town.Name, placed.Position, MathF.Max(placed.Town.Radius, 400f), OutpostTradeVisibility.Everyone,
+            return (-(placedIdx + 1), placed.Town.Name, placed.Position, MathF.Max(placed.Radius, 400f), OutpostTradeVisibility.Everyone,
                 data.FactionOfSite(placedIdx));
         }
 

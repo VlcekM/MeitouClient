@@ -351,7 +351,7 @@ static class WarProbe
         var regions = world.SystemOf<LockSystem>()?.Regions;
         var centre = TownExit.Centre(world, population.Data, inst.Target);
         float radius = inst.Target.Site >= 0
-            ? population.Data.Sites[inst.Target.Site].Town.Radius
+            ? population.Data.Sites[inst.Target.Site].Radius
             : world.Buildings.FindTown(inst.Target.PlayerTown)?.Radius ?? 0;
         var point = TownExit.Of(world, population.Data, regions, inst.Target, []);
         Console.WriteLine($"    target centre {centre:F0} radius {radius:F0} arrival {0.8f * radius:F0} point {point:F0} "

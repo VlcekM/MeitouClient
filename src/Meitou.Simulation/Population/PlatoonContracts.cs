@@ -89,7 +89,7 @@ static class PlatoonContracts
         if (town.Site >= 0 && town.Site < data.Sites.Count)
         {
             var site = data.Sites[town.Site];
-            return new ContractGoal(new Vector2(site.Position.X, site.Position.Z), site.Town.Radius, job);
+            return new ContractGoal(new Vector2(site.Position.X, site.Position.Z), site.Radius, job);
         }
 
         if (town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } built)

@@ -567,7 +567,7 @@ public static class BuildingSave
             byInstance[instanceId] = town;
             reg.ImportedTownInstances.Add(instanceId);
             town.SaveTemplate = site.Record.Id;
-            town.PlacedRadius = site.Town.Radius;   // the overlap normalisation below measures a placed town by its own radius, as the original does
+            town.PlacedRadius = site.Town.Radius;   // marks it as a twin for the overlap normalisation below
             ApplyTownStates(town, instanceId, site.Position, states);
         }
     }
@@ -632,16 +632,17 @@ public static class BuildingSave
     internal static void NormalizeTownOverlap(World world) => NormalizeTownOverlap(world.Buildings);
 
     /// <summary>
-    /// Removes a player town strictly inside its nearest other player town without changing building handles or town numbers.
+    /// Removes a player town strictly inside its nearest other player town without changing building handles or town numbers. A placed town's twin
+    /// neither goes nor makes an outpost go (engine choice: it merges with none while the game runs either, <see cref="TownRefit.Reassess"/>).
     /// </summary>
     static void NormalizeTownOverlap(BuildingRegistry reg)
     {
-        foreach (var current in reg.Towns.ToList())
+        foreach (var current in reg.Towns.Where(town => !town.Twin).ToList())
         {
             if (!reg.Towns.Contains(current)) continue;
 
             var other = reg.Towns
-                .Where(town => town != current)
+                .Where(town => town != current && !town.Twin)
                 .MinBy(town => DistanceSquaredXz(current.Position, town.Position));
             if (other is not null && DistanceSquaredXz(current.Position, other.Position) < other.Radius * other.Radius)
                 reg.RemoveTown(current);

@@ -481,7 +481,7 @@ public sealed partial class PopulationSystem
             p.Point = null;
             var at = SiteCentre(mission);
             float left = Vector2.Distance(p.Position, at);
-            if (left > MathF.Max(_data.Sites[mission].Town.Radius, _settings.RoamArrivalRadius)) Travel(p, at, StandInSpeed(p, left) * dt);
+            if (left > MathF.Max(_data.Sites[mission].Radius, _settings.RoamArrivalRadius)) Travel(p, at, StandInSpeed(p, left) * dt);
             return;
         }
 

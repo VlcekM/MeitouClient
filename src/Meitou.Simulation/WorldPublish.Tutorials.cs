@@ -152,7 +152,7 @@ public sealed partial class World
         for (int s = 0; s < sites.Count; s++)
         {
             var at = sites[s].Position;
-            float r = MathF.Abs(sites[s].Town.Radius);   // the test below squares the radius, so its sign does not count
+            float r = MathF.Abs(sites[s].Radius);   // the test below squares the radius, so its sign does not count
             if (at.X + r >= minX && at.X - r <= maxX && at.Z + r >= minZ && at.Z - r <= maxZ) towns.Add(sites[s]);
         }
     }
@@ -221,7 +221,7 @@ public sealed partial class World
 
         foreach (var site in towns)
         {
-            float dx = p.X - site.Position.X, dz = p.Z - site.Position.Z, d = dx * dx + dz * dz, r = site.Town.Radius;
+            float dx = p.X - site.Position.X, dz = p.Z - site.Position.Z, d = dx * dx + dz * dz, r = site.Radius;
             if (d <= r * r && d < bestD) (best, bestD) = (site, d);
         }
 

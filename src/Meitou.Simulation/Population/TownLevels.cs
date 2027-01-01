@@ -152,7 +152,7 @@ sealed class TownLevels(PopulationData data)
     {
         var town = data.Sites[site];
         var centre = new Vector2(town.Position.X, town.Position.Z);
-        float r2 = town.Town.Radius * town.Town.Radius;
+        float r2 = town.Radius * town.Radius;
         return Count(OwnBuildings(world, town, faction).Concat(BuiltBuildings(world, centre, r2, faction)));
     }
 
