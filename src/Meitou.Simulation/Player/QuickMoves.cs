@@ -82,8 +82,10 @@ sealed class QuickMoves(PopulationData? data)
         if (cold.Medical?.LimbPart(fitted) is not { Limb: Bodies.LimbState.Replaced } part || part.ReplacementItem != item)
             return;
         holder.Items.Remove(item);
-        bool intoBag = bag is not null && InventoryCommands.FitsInBag(item, root.Backpack) && bag.AddTo("backpack_content", item);
-        if (!root.AddTo("main", item) && !intoBag)
+
+        // The bag only when the grid has no room: added to both, the one item lay in two places and a save wrote it twice (#4883).
+        if (!root.AddTo("main", item)
+            && !(bag is not null && InventoryCommands.FitsInBag(item, root.Backpack) && bag.AddTo("backpack_content", item)))
         {
             holder.Items.Add(item);
             return;
