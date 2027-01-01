@@ -18365,3 +18365,42 @@ msgstr "Sacs à dos de marchand en boutique"
 
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "Ajoute les grands sacs à dos de marchand au stock des vendeurs de sacs habituels - très utile pour les serveurs multijoueurs qui ne veulent pas que les joueurs assomment les marchands pour obtenir ce sac."
+
+msgid "Hub tier costs"
+msgstr "Coûts des paliers du Hub"
+
+msgid "Tier {1} *"
+msgstr "Palier {1} *"
+
+msgid "Reset tier"
+msgstr "Réinitialiser le palier"
+
+msgid "Required items ({1})"
+msgstr "Objets requis ({1})"
+
+msgid "No items required for this tier."
+msgstr "Aucun objet requis pour ce palier."
+
+msgid "Add item"
+msgstr "Ajouter un objet"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "Le palier {1} doit avoir au moins un coût supérieur à 0."
+
+msgid "Edit ({1} custom)"
+msgstr "Modifier ({1} personnalisés)"
+
+msgid "Edit costs"
+msgstr "Modifier les coûts"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "Paliers de construction partagés du Hub, nouvelles boutiques, gardes et logements."
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "Personnalisez les Cats et les objets requis pour les paliers de restauration 1 à 5."
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "Locations d'insignes de chat de faction et preuves."
+
+msgid "{1} custom"
+msgstr "{1} personnalisés"

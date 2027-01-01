@@ -18357,3 +18357,42 @@ msgstr "店の在庫に商人バックパックを追加"
 
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "大型の商人バックパックを通常のバックパック商人の在庫に追加します。プレイヤーが商人を手にかけてこのバックパックを入手するのを防ぎたいマルチプレイサーバーに非常に便利です。"
+
+msgid "Hub tier costs"
+msgstr "ハブ段階コスト"
+
+msgid "Tier {1} *"
+msgstr "段階 {1} *"
+
+msgid "Reset tier"
+msgstr "段階をリセット"
+
+msgid "Required items ({1})"
+msgstr "必要アイテム ({1})"
+
+msgid "No items required for this tier."
+msgstr "この段階に必要なアイテムはありません。"
+
+msgid "Add item"
+msgstr "アイテムを追加"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "段階 {1} には 0 より大きいコストが少なくとも 1 つ必要です。"
+
+msgid "Edit ({1} custom)"
+msgstr "編集 ({1} カスタム)"
+
+msgid "Edit costs"
+msgstr "コストを編集"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "ハブの共有建設段階、新しい店、衛兵、住居。"
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "復興段階 1～5 のキャットと必要アイテムをカスタマイズします。"
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "派閥チャットバッジのレンタルと証明。"
+
+msgid "{1} custom"
+msgstr "{1} カスタム"

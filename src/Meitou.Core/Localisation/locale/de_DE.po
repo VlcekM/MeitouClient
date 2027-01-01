@@ -18366,3 +18366,42 @@ msgstr "Händlerrucksäcke in Läden"
 
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "Fügt den großen Händlerrucksack zum Sortiment der üblichen Rucksackhändler hinzu - sehr nützlich für Mehrspieler-Server, die nicht wollen, dass Spieler Händler niederschlagen müssen, um an diesen Rucksack zu kommen."
+
+msgid "Hub tier costs"
+msgstr "Hub-Stufenkosten"
+
+msgid "Tier {1} *"
+msgstr "Stufe {1} *"
+
+msgid "Reset tier"
+msgstr "Stufe zurücksetzen"
+
+msgid "Required items ({1})"
+msgstr "Benötigte Gegenstände ({1})"
+
+msgid "No items required for this tier."
+msgstr "Für diese Stufe sind keine Gegenstände erforderlich."
+
+msgid "Add item"
+msgstr "Gegenstand hinzufügen"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "Stufe {1} benötigt mindestens eine Kostenposition über 0."
+
+msgid "Edit ({1} custom)"
+msgstr "Bearbeiten ({1} angepasst)"
+
+msgid "Edit costs"
+msgstr "Kosten bearbeiten"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "Gemeinsame Hub-Ausbaustufen, neue Läden, Wachen und Häuser."
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "Cats- und Gegenstandslisten für die Wiederaufbaustufen 1 bis 5 anpassen."
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "Fraktions-Chat-Abzeichen, Mieten und Nachweise."
+
+msgid "{1} custom"
+msgstr "{1} angepasst"

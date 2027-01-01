@@ -18357,3 +18357,42 @@ msgstr "상점에 상인 배낭 추가"
 
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "대형 상인 배낭을 일반 배낭 상인의 재고에 추가합니다. 플레이어가 이 배낭을 얻기 위해 상인을 기절시키는 상황을 막고 싶은 멀티플레이어 서버에 매우 유용합니다."
+
+msgid "Hub tier costs"
+msgstr "허브 단계 비용"
+
+msgid "Tier {1} *"
+msgstr "단계 {1} *"
+
+msgid "Reset tier"
+msgstr "단계 초기화"
+
+msgid "Required items ({1})"
+msgstr "필요 아이템 ({1})"
+
+msgid "No items required for this tier."
+msgstr "이 단계에 필요한 아이템이 없습니다."
+
+msgid "Add item"
+msgstr "아이템 추가"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "단계 {1}에는 0보다 큰 비용이 하나 이상 필요합니다."
+
+msgid "Edit ({1} custom)"
+msgstr "편집 ({1} 사용자 지정)"
+
+msgid "Edit costs"
+msgstr "비용 편집"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "공유 허브 건설 단계, 신규 상점, 경비병 및 주택."
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "복구 단계 1~5의 캣과 필요 아이템 목록을 사용자 지정합니다."
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "세력 채팅 배지 대여 및 증명."
+
+msgid "{1} custom"
+msgstr "{1} 사용자 지정"

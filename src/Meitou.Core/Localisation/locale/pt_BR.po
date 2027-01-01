@@ -18607,3 +18607,42 @@ msgstr "Mochilas de comerciante nas lojas"
 
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "Coloca as mochilas grandes de comerciante no estoque dos vendedores habituais de mochilas - muito útil para servidores multijogador que não querem lidar com jogadores nocauteando comerciantes para conseguir esta mochila."
+
+msgid "Hub tier costs"
+msgstr "Custos por nível do Hub"
+
+msgid "Tier {1} *"
+msgstr "Nível {1} *"
+
+msgid "Reset tier"
+msgstr "Redefinir nível"
+
+msgid "Required items ({1})"
+msgstr "Itens necessários ({1})"
+
+msgid "No items required for this tier."
+msgstr "Nenhum item necessário para este nível."
+
+msgid "Add item"
+msgstr "Adicionar item"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "O nível {1} precisa de pelo menos um custo acima de 0."
+
+msgid "Edit ({1} custom)"
+msgstr "Editar ({1} personalizados)"
+
+msgid "Edit costs"
+msgstr "Editar custos"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "Níveis compartilhados de construção do Hub, novas lojas, guardas e moradias."
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "Personalize os Cats e itens exigidos nos níveis de restauração 1 a 5."
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "Aluguel de insígnias de chat de facção e provas."
+
+msgid "{1} custom"
+msgstr "{1} personalizados"

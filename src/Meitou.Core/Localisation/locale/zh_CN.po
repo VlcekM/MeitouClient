@@ -18939,3 +18939,42 @@ msgstr "商店出售商人背包"
 
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "将大型商人背包加入常规背包商人的库存中 - 对于不希望玩家为了获取该背包而击晕商人的多人服务器非常有用。"
+
+msgid "Hub tier costs"
+msgstr "枢纽阶段成本"
+
+msgid "Tier {1} *"
+msgstr "阶段 {1} *"
+
+msgid "Reset tier"
+msgstr "重置阶段"
+
+msgid "Required items ({1})"
+msgstr "所需物品 ({1})"
+
+msgid "No items required for this tier."
+msgstr "此阶段无需物品。"
+
+msgid "Add item"
+msgstr "添加物品"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "阶段 {1} 至少需要一项大于 0 的成本。"
+
+msgid "Edit ({1} custom)"
+msgstr "编辑（{1} 项自定义）"
+
+msgid "Edit costs"
+msgstr "编辑成本"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "共享枢纽建设阶段、新商店、守卫和住房。"
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "自定义第 1 至 5 阶段修复所需的开币和物品清单。"
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "派系聊天徽章租用与凭证。"
+
+msgid "{1} custom"
+msgstr "{1} 项自定义"
