@@ -214,6 +214,7 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
             if (admit?.Invoke(template) == false || !population.TemplateUsable(template.Id)) continue;
             if (FactionOf(template, site) != home.Faction || Trader(world, template.Id)) continue;
             if (Housed(world, home, building, template.Id) || Pending(world, home.Town, template.Id)) continue;
+            if (population.OtherHousehold(world, site, building, template)) continue;
 
             _gone.Add((template, building));
         }

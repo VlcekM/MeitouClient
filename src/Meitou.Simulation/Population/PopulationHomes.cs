@@ -35,7 +35,7 @@ public sealed partial class PopulationSystem
     {
         string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
         var housed = ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, playerOwned, admit);
-        foreach (var (b, template, key) in ResidentPlans(site, housed, seed))
+        foreach (var (b, template, key, _) in ResidentPlans(site, housed, seed))
         {
             var (at, nearY) = SpotIn(b, seed, key);
             if (BuildOne(template, factionIndex, faction, key, seed, at, siteIndex: site.Index, customizers: customizers, tick: tick) is { } one)
@@ -96,7 +96,7 @@ public sealed partial class PopulationSystem
     {
         var customizers = CustomizersOf(world);
         var squads = new List<BuiltSquad>();
-        foreach (var (b, template, baseKey) in ResidentPlans(town, housed, world.Seed))
+        foreach (var (b, template, baseKey, _) in ResidentPlans(town, housed, world.Seed))
         {
             ulong key = Rng.Mix(baseKey ^ Rng.StableHash(b.Key));
             var (at, nearY) = SpotIn(b, world.Seed, key);
@@ -192,9 +192,45 @@ public sealed partial class PopulationSystem
 
         foreach (var p in world.Platoons.All)
         {
-            if (p.Origin != town.Index || !p.Pinned || p.Guest || p.Campaign is not null || p.State == PlatoonState.Loaded || p.Dead) continue;
-            if (Outdated(p, town) || !HasUnloadedResidents(p)) continue;
-            if (HomeOf(world, p, town) is { } home) homes.Add(home.Key);
+            if (UnloadedHome(world, town, p) is { } home) homes.Add(home.Key);
+        }
+    }
+
+    /// <summary>
+    /// The home an unloaded resident platoon still holds in the current version of the town.
+    /// </summary>
+    TownBuilding? UnloadedHome(World world, TownSite town, Platoon p)
+    {
+        if (p.Origin != town.Index || !p.Pinned || p.Guest || p.Campaign is not null || p.State == PlatoonState.Loaded || p.Dead) return null;
+        if (Outdated(p, town) || !HasUnloadedResidents(p)) return null;
+
+        return HomeOf(world, p, town);
+    }
+
+    /// <summary>
+    /// Buying a house can shift the next housing roll without moving the residents. Before remaking a squad, check the actual occupants against
+    /// the whole planned household: a surviving housemate must not prevent the host or another housemate from returning.
+    /// </summary>
+    internal bool OtherHousehold(World world, TownSite town, TownBuilding home, SquadTemplate host)
+    {
+        foreach (var squad in world.Squads.Values)
+        {
+            if (squad.Town != town.Index || squad.HomeBuilding?.Key != home.Key || Belongs(squad.TemplateId)) continue;
+            if (_bosses.IsHome(world, squad) && !AllDead(world, squad)) return true;
+        }
+
+        foreach (var p in world.Platoons.All)
+            if (UnloadedHome(world, town, p)?.Key == home.Key && !Belongs(p.TemplateId)) return true;
+
+        return false;
+
+        bool Belongs(string id)
+        {
+            if (id == host.Id) return true;
+            for (int i = 0; i < host.Housemates.Count; i++)
+                if (host.Housemates[i].Id == id) return true;
+
+            return false;
         }
     }
 
@@ -219,9 +255,9 @@ public sealed partial class PopulationSystem
             : made;
 
     /// <summary>
-    /// The original order, faction and random seed for each resident squad, including housemates.
+    /// The original order, faction, random seed and host template for each resident squad, including housemates.
     /// </summary>
-    internal IEnumerable<(TownBuilding Home, SquadTemplate Template, ulong Key)> ResidentPlans(TownSite site,
+    internal IEnumerable<(TownBuilding Home, SquadTemplate Template, ulong Key, SquadTemplate Host)> ResidentPlans(TownSite site,
         IReadOnlyList<(TownBuilding Building, SquadTemplate Template)> housed, ulong seed)
     {
         for (int h = 0; h < housed.Count; h++)
@@ -239,10 +275,10 @@ public sealed partial class PopulationSystem
                     ? least + Rng.Int(
                         Rng.Hash(seed, (ulong)site.Index << 20 ^ (ulong)h, RngPurpose.Spawn, SeedSalts.Housemates + (ulong)n), most - least + 1)
                     : least;
-                for (int k = 0; k < count; k++) yield return (b, mt, ResidentKey(site.Index, h, n++));
+                for (int k = 0; k < count; k++) yield return (b, mt, ResidentKey(site.Index, h, n++), t);
             }
 
-            yield return (b, t, ResidentKey(site.Index, h, n));
+            yield return (b, t, ResidentKey(site.Index, h, n), t);
         }
     }
 
