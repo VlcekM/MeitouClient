@@ -187,7 +187,7 @@ sealed class HeadlessGameLoop(GameHost host)
     {
         var hostActions = new Multiplayer.ServerHostActions(host);
         var commands = host.Modding.WorldExtensions?.Commands;
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
+        _hub = ServerHubHost.Start(host.Install, host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
         host.ServerHub = _hub;
         if (_hub is null) return;
 

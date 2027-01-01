@@ -638,6 +638,11 @@ sealed class GameOptions
     /// disables the plugins folder).
     /// </summary>
     public string? PluginsDir;
+
+    /// <summary>
+    /// Comma-separated data mods the operator allows joining players to download. Empty by default.
+    /// </summary>
+    public string? ShareMods;
     /// <summary>
     /// <c>--utf8-names</c>: file and mod names as UTF-8 on Windows too (<see cref="Content.GameNameEncoding.UseUtf8"/>), so the names, and the record
     /// and instance ids made from them, are the same bytes on every system of a multiplayer session.
@@ -1571,6 +1576,7 @@ sealed class GameOptions
         if (g.CombatData && (g.Listen is null || g.StopWithHost))
             throw new ArgumentException("--combat-data requires a dedicated server with --listen");
 
+        if (g.ShareMods is not null && !g.Server) throw new ArgumentException("--share-mods needs --server");
         if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
         if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
             throw new ArgumentException("--plugins-dir needs a directory path or 'off'");
@@ -2734,6 +2740,9 @@ sealed class GameOptions
                 break;
             case "--mods-cfg":
                 g.ModsCfg = Next();
+                break;
+            case "--share-mods":
+                g.ShareMods = Next();
                 break;
             case "--plugins-dir":
                 g.PluginsDir = Next();

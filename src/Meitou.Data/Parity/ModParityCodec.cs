@@ -26,7 +26,8 @@ static class ModParityCodec
         using var stream = new MemoryStream();
         using (var w = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
         {
-            w.Write(Version);
+            bool offers = withWorkshopIds && manifest.Packages.Count > 0;
+            w.Write(offers ? (byte)2 : Version);
             w.Write(manifest.Engine);
             WriteConfig(w, manifest.Config);
             w.Write(manifest.Mods.Count);
@@ -34,6 +35,16 @@ static class ModParityCodec
 
             w.Write(manifest.CodeEdits.Count);
             foreach (var edit in manifest.CodeEdits) w.Write(edit);
+
+            if (offers)
+            {
+                foreach (var mod in manifest.Mods)
+                {
+                    var package = manifest.Packages.GetValueOrDefault(mod.Name);
+                    w.Write(package?.Size ?? 0);
+                    if (package is not null) w.Write(package.Digest);
+                }
+            }
         }
 
         return stream.ToArray();
@@ -122,7 +133,8 @@ static class ModParityCodec
     /// </summary>
     static ModParityManifest Read(BinaryReader r)
     {
-        if (r.ReadByte() != Version) throw new InvalidDataException("another manifest version");
+        byte version = r.ReadByte();
+        if (version is not (Version or 2)) throw new InvalidDataException("another manifest version");
 
         string engine = Text(r);
         var config = ReadConfig(r);
@@ -134,10 +146,26 @@ static class ModParityCodec
         var codeEdits = new List<string>(edits);
         for (int i = 0; i < edits; i++) codeEdits.Add(Text(r));
 
+        var packages = new Dictionary<string, ModPackage>(StringComparer.Ordinal);
+        if (version == 2)
+        {
+            foreach (var mod in mods)
+            {
+                long size = r.ReadInt64();
+                if (size == 0) continue;
+
+                string digest = Text(r);
+                if (size is < 0 or > ModPackage.MaxBytes || !ModPackage.ValidDigest(digest) || !ModPackage.Eligible(mod))
+                    throw new InvalidDataException("invalid mod package");
+
+                packages.Add(mod.Name, new(digest, size));
+            }
+        }
+
         if (r.BaseStream.Position != r.BaseStream.Length) throw new InvalidDataException("bytes after the manifest");
         if (mods.Select(m => m.Name).Distinct(StringComparer.Ordinal).Count() != mods.Count) throw new InvalidDataException("a mod is listed twice");
 
-        return new ModParityManifest(engine, config, mods, codeEdits);
+        return new ModParityManifest(engine, config, mods, codeEdits) { Packages = packages };
     }
 
     /// <summary>

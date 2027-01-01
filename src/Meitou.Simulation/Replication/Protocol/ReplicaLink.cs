@@ -156,6 +156,12 @@ public sealed class ReplicaLink : IDisposable
         _serverPassword = serverPassword is { Length: > 0 } ? serverPassword : null;
         _writer.Reset();
         HubProtocol.WriteHello(_writer, playerName, Data.Parity.ModParity.Hash, _key.PublicKey);
+        foreach (var (name, digest) in Data.Parity.ModCache.Active)
+        {
+            _writer.WriteString(name);
+            _writer.WriteString(digest);
+        }
+
         _connection.TrySend(_writer.Written);
     }
 

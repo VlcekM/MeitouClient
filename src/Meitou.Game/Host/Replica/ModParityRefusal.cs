@@ -1,5 +1,6 @@
 using Meitou.Content;
 using Meitou.Data.Parity;
+using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Game.Host.Replica;
 
@@ -25,6 +26,16 @@ sealed record ModParityRefusal(
     public string? Password { get; init; }
 
     /// <summary>
+    /// The original join transport, null for a Steam connection.
+    /// </summary>
+    public TransportKind? Socket { get; init; }
+
+    /// <summary>
+    /// Mounted and newly resolved copies to keep across the session restart.
+    /// </summary>
+    public Dictionary<string, string> Selected { get; init; } = [];
+
+    /// <summary>
     /// The refusal for the manifest bytes <paramref name="serverManifest"/> a server sent to the join <paramref name="join"/>
     /// (<see cref="Relaunch.JoinOptions"/>); null, with the reason logged, when they are not a manifest or equal the client's (nothing differs).
     /// </summary>
@@ -37,9 +48,61 @@ sealed record ModParityRefusal(
             return null;
         }
 
-        var differences = ModParityDiff.Compare(server!, local);
-        var plan = ModSyncPlan.For(differences, ModSyncVerifier.InstalledAsServer(install, server!));
-        return new ModParityRefusal(server!, local, differences, plan, address, join, playerId, install);
+        var selected = new Dictionary<string, string>();
+        var differences = DifferencesForJoin(server!, local, selected);
+        var plan = PlanFor(server!, differences, install, selected);
+        return new(server!, local, differences, plan, address, join, playerId, install) { Selected = selected };
+    }
+
+    /// <summary>
+    /// Keep mounted matches on relaunch and include changes affecting assets alone.
+    /// </summary>
+    static List<ModParityDifference> DifferencesForJoin(ModParityManifest server, ModParityManifest local, Dictionary<string, string> selected)
+    {
+        var differences = ModParityDiff.Compare(server, local).ToList();
+        var active = ModCache.Active;
+        foreach (var entry in server.ModFiles)
+        {
+            if (!active.TryGetValue(entry.Name, out string? digest)) continue;
+            if (differences.Any(d => d.Subject == entry.Name)) continue;
+
+            if (server.Packages.TryGetValue(entry.Name, out var package) && package.Digest != digest)
+                differences.Add(new(ModDifferenceKind.Changed, entry.Name, "", "", ["assets"], entry.WorkshopId, false, false));
+            else selected[entry.Name] = digest;
+        }
+
+        return differences;
+    }
+
+    /// <summary>
+    /// Resolve on-disk and cached versions before requesting permission for any network transfer.
+    /// </summary>
+    static ModSyncPlan PlanFor(ModParityManifest server, List<ModParityDifference> differences, GameInstall install,
+        Dictionary<string, string> selected)
+    {
+        var active = ModCache.Active;
+        var installed = ModSyncVerifier.InstalledAsServer(install, server);
+        bool Available(string name)
+        {
+            var entry = server.ModFiles.FirstOrDefault(e => e.Name == name);
+            if (entry is null) return false;
+            if (!active.ContainsKey(name) && installed(name)) return true;
+
+            try
+            {
+                if (ModCache.Find(entry, server.Packages.GetValueOrDefault(name), default) is not { } digest) return false;
+
+                selected[name] = digest;
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine(e.Message);
+                return false;
+            }
+        }
+
+        return ModSyncPlan.For(differences, Available, server.Packages.ContainsKey);
     }
 
     /// <summary>
@@ -50,7 +113,7 @@ sealed record ModParityRefusal(
         Console.Error.WriteLine($"mods      {Address} runs other mods ({Differences.Count} differences; its hash {Server.Hash}, yours {Local.Hash}):");
         foreach (var difference in Differences) Console.Error.WriteLine("mods        " + Describe(difference));
 
-        string items = Plan.Downloads.Count == 0 ? "none" : string.Join(", ", Plan.Downloads.Select(d => d.WorkshopId));
+        string items = Plan.Downloads.Count == 0 ? "none" : string.Join(", ", Plan.Downloads.Where(d => d.WorkshopId != 0).Select(d => d.WorkshopId));
         string code = Plan.HasCode ? " (code mods among them)" : "";
         string manual = Plan.Unobtainable.Count > 0 ? $"; to install yourself: {string.Join(", ", Plan.Unobtainable)}" : "";
         Console.Error.WriteLine($"mods      Workshop items to fetch: {items}{code}{manual}");

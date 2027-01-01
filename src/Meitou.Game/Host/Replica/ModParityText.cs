@@ -36,6 +36,13 @@ static class ModParityText
     public static string Body(ModParityRefusal refusal)
     {
         var lines = new List<string>();
+        var subscriptions = refusal.Server.ModFiles
+            .Where(m => !ModPackage.Eligible(m) && refusal.Plan.Downloads.Any(d => d.Name == m.Name))
+            .Select(m => m.Name)
+            .ToList();
+        if (subscriptions.Count > 0)
+            lines.Add(Loc.Tr("Steam will subscribe to these mods, which may run code: {1}", string.Join(", ", subscriptions)));
+
         var core = refusal.Differences
             .Where(d => d.IsCore)
             .Select(d => d.Subject)
@@ -64,7 +71,7 @@ static class ModParityText
         string names = string.Join(", ", refusal.Plan.Unobtainable.Where(name => !core.Contains(name)));
         if (names.Length > 0)
         {
-            lines.Add(Loc.Tr("Steam Workshop items are fetched through Steam only. Install these yourself: {1}", names));
+            lines.Add(Loc.Tr("Install these mods manually: {1}", names));
         }
 
         return string.Join("\n", lines);

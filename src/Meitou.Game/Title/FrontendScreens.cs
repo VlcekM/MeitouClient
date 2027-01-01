@@ -184,6 +184,11 @@ sealed class FrontendScreens(PlayerInterface player)
         public bool SplitAmount { get; init; }
 
         /// <summary>
+        /// Live progress of an optional, cancellable mod transfer.
+        /// </summary>
+        public Func<Host.Replica.ModProgress>? Download { get; set; }
+
+        /// <summary>
         /// A text-entry prompt in place of the text (<see cref="MessageTextInput"/>).
         /// </summary>
         public MessageTextInput? TextInput { get; init; }
@@ -1349,7 +1354,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         bool confirmLocked = PendingConfirmation is { } pending && pending.RemainingConfirmSeconds() > 0;
         b.Text["Root"] = PendingConfirmation?.Title ?? "";
-        b.Text["MessageText"] = PendingConfirmation?.Text ?? "";
+        b.Text["MessageText"] = PendingConfirmation?.Download?.Invoke().Text ?? PendingConfirmation?.Text ?? "";
         b.Text["ButtonA"] = PendingConfirmation?.ConfirmCaption() ?? "YES";
 
         if (PendingConfirmation is { OkOnly: true })
@@ -1572,6 +1577,13 @@ sealed class FrontendScreens(PlayerInterface player)
         }
 
         ScrollMessageText(controls);
+        if (PendingConfirmation?.Download?.Invoke() is { } progress && controls.FirstOrDefault(c => c.Name == "MessageText") is { } text)
+        {
+            float height = 10 * player.UiScale;
+            var bounds = text.Bounds;
+            var bar = new UiRect(bounds.X, bounds.Y + bounds.Height - height, bounds.Width, height);
+            ProgressLine.Add(controls, player.UiResources, player.Width, player.Height, bar, progress.Fraction, "mod-download-", text.Clip);
+        }
     }
 
     /// <summary>

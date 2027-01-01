@@ -349,10 +349,19 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     {
         string? modsHash = HubProtocol.ReadHelloModsHash(_reader);
         byte[] key = HubProtocol.ReadHelloKey(_reader);
-        if (settings.ModParity is { } parity && modsHash != parity.Hash)
+        if (settings.ModDownloads is not null && modsHash?.StartsWith(ModPublisher.Prefix, StringComparison.Ordinal) == true)
         {
-            replies.RejectMods(client, parity);
-            return;
+            client.Download = modsHash[ModPublisher.Prefix.Length..];
+        }
+        else if (settings.ModParity is { } parity && (modsHash != parity.Hash || CachedModsDiffer()))
+        {
+            if (settings.ModDownloads is null)
+            {
+                replies.RejectMods(client, parity);
+                return;
+            }
+
+            client.OfferMods = true;
         }
 
         if (key.Length == 0)
@@ -364,6 +373,27 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         (client.PlayerName, client.PublicKey, client.Nonce) = (name, key, JoinProof.NewNonce());
         client.Phase = ClientPhase.AwaitProof;
         replies.Challenge(client, client.Nonce);
+    }
+
+    /// <summary>
+    /// A session using cached assets must refresh when only textures, meshes or sounds changed.
+    /// </summary>
+    bool CachedModsDiffer()
+    {
+        if (settings.ModDownloads is not { } downloads) return false;
+
+        int left = Data.Parity.ModParityManifest.MaxMods;
+        while (!_reader.IsAtEnd)
+        {
+            if (--left < 0) throw new WireException("Too many cached mods.");
+
+            string? name = _reader.ReadString();
+            string? digest = _reader.ReadString();
+            if (name is null || digest is null) return true;
+            if (downloads.Manifest.Packages.TryGetValue(name, out var package) && package.Digest != digest) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -394,6 +424,12 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
         if (moderation.Refusal(client, identity) is { } refusal) replies.Reject(client, refusal);
         else if (PasswordRefusal(client) is { } passwordRefusal) replies.Reject(client, passwordRefusal);
+        else if (client.OfferMods) replies.RejectMods(client, settings.ModDownloads!.Manifest);
+        else if (client.Download is { } digest)
+        {
+            client.Phase = ClientPhase.Downloading;
+            settings.ModDownloads!.Serve(client.Connection, digest);
+        }
         else EnterJoinOrQueue(client, identity);
     }
 

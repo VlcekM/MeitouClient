@@ -7,6 +7,36 @@ msgstr ""
 "Language: ko_KR\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Multiplayer mod cache"
+msgstr "멀티플레이 모드 캐시"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "캐시된 멀티플레이 모드를 삭제할까요? 설치한 모드와 Steam 구독은 유지됩니다."
+
+msgid "Mod cache cleared."
+msgstr "모드 캐시를 비웠습니다."
+
+msgid "Restart the game before clearing mods in use."
+msgstr "사용 중인 모드를 삭제하려면 게임을 다시 시작하세요."
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "모드 캐시가 가득 찼습니다. 설정에서 비워 주세요."
+
+msgid "Download from server?"
+msgstr "서버에서 다운로드할까요?"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "{2}에서 {1}을 다운로드할까요? 서버 파일에 악성 코드가 포함되어 있을 수 있습니다. 신뢰하는 서버인 경우에만 계속하세요."
+
+msgid "Download and join"
+msgstr "다운로드 후 참가"
+
+msgid "Install these mods manually: {1}"
+msgstr "다음 모드를 직접 설치하세요: {1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steam에서 다음 모드를 구독합니다. 이 모드는 코드를 실행할 수 있습니다: {1}"
+
 msgid "Syncing mods"
 msgstr "모드 동기화 중"
 

@@ -7,6 +7,36 @@ msgstr ""
 "Language: ru_RU\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Multiplayer mod cache"
+msgstr "Кэш сетевых модов"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "Удалить сетевые моды из кэша? Установленные моды и подписки Steam сохранятся."
+
+msgid "Mod cache cleared."
+msgstr "Кэш модов очищен."
+
+msgid "Restart the game before clearing mods in use."
+msgstr "Чтобы удалить используемые моды из кэша, перезапустите игру."
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "Кэш модов заполнен. Очистите его в настройках."
+
+msgid "Download from server?"
+msgstr "Скачать с сервера?"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "Скачать {1} с сервера {2}? Файлы могут содержать вредоносные программы. Продолжайте, только если доверяете серверу."
+
+msgid "Download and join"
+msgstr "Скачать и войти"
+
+msgid "Install these mods manually: {1}"
+msgstr "Установите эти моды вручную: {1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steam подпишет вас на эти моды. Они могут выполнять код: {1}"
+
 msgid "Syncing mods"
 msgstr "Синхронизация модов"
 

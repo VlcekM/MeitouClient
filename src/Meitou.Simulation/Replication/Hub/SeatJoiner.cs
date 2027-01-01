@@ -418,6 +418,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// </summary>
     void CheckTimeout(HubClient client)
     {
+        if (client.Phase == ClientPhase.Downloading) return;
         if (Stopwatch.GetElapsedTime(client.JoiningSince) <= settings.JoinTimeout) return;
 
         string reason = client.Phase switch

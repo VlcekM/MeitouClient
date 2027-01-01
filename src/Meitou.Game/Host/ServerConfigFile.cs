@@ -90,7 +90,7 @@ static class ServerConfigFile
         ("--combat-data", false),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),
-        ("--plugins-dir", true),
+        ("--plugins-dir", true), ("--share-mods", true),
     ];
 
     /// <summary>

@@ -66,10 +66,34 @@ public static class WorkshopSubscribeProcess
     #region Caller
 
     /// <summary>
+    /// Child process shared with the temporary Workshop download path.
+    /// </summary>
+    internal static ProcessStartInfo Child(string argument, string libraryPath, IReadOnlyList<ulong> items)
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath ?? "")
+        {
+            RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
+        };
+        if (IsRuntimeHost(Environment.ProcessPath)) start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+
+        start.ArgumentList.Add(argument);
+        start.ArgumentList.Add(libraryPath);
+        foreach (ulong id in items) start.ArgumentList.Add(id.ToString(CultureInfo.InvariantCulture));
+
+        return start;
+    }
+
+    /// <summary>
     /// Subscribes to <paramref name="items"/> through the Steam API library at <paramref name="libraryPath"/> in a child process.
     /// </summary>
     public static Task<WorkshopSubscribeResult> RunAsync(string libraryPath, IReadOnlyList<ulong> items) =>
-        StartAsync(libraryPath, items, unsubscribe: false);
+        RunAsync(libraryPath, items, default);
+
+    /// <summary>
+    /// A cancellable subscription for an explicitly accepted executable mod.
+    /// </summary>
+    internal static Task<WorkshopSubscribeResult> RunAsync(string libraryPath, IReadOnlyList<ulong> items, CancellationToken cancel) =>
+        StartAsync(libraryPath, items, unsubscribe: false, cancel);
 
     /// <summary>
     /// Unsubscribes from <paramref name="items"/> through the Steam API library at <paramref name="libraryPath"/>.
@@ -80,23 +104,17 @@ public static class WorkshopSubscribeProcess
     /// <summary>
     /// Starts the child that subscribes to <paramref name="items"/>, or with <paramref name="unsubscribe"/> unsubscribes from them, and follows it.
     /// </summary>
-    static async Task<WorkshopSubscribeResult> StartAsync(string libraryPath, IReadOnlyList<ulong> items, bool unsubscribe)
+    static async Task<WorkshopSubscribeResult> StartAsync(string libraryPath, IReadOnlyList<ulong> items, bool unsubscribe,
+        CancellationToken cancel = default)
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath ?? "")
-        {
-            RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
-        };
-        if (IsRuntimeHost(Environment.ProcessPath)) start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
-
-        start.ArgumentList.Add(unsubscribe ? UnsubscribeArgument : Argument);
-        start.ArgumentList.Add(libraryPath);
-        foreach (ulong id in items) start.ArgumentList.Add(id.ToString(CultureInfo.InvariantCulture));
+        var start = Child(unsubscribe ? UnsubscribeArgument : Argument, libraryPath, items);
 
         try
         {
             using var child = Process.Start(start);
             if (child is null) return Failed(unsubscribe ? "Unsubscribing could not be started." : "Subscribing could not be started.");
 
+            using var registration = cancel.Register(() => Kill(child));
             return await Follow(child, unsubscribe);
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
@@ -166,7 +184,7 @@ public static class WorkshopSubscribeProcess
     /// <summary>
     /// Ends a child that ran out of time.
     /// </summary>
-    static void Kill(Process child)
+    internal static void Kill(Process child)
     {
         try
         {

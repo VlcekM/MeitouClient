@@ -11,6 +11,36 @@ msgstr ""
 msgid "Maximum frames per second when VSync is off."
 msgstr "关闭垂直同步时的每秒帧数。"
 
+msgid "Multiplayer mod cache"
+msgstr "多人游戏模组缓存"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "删除缓存的多人游戏模组？已安装的模组和 Steam 订阅将保留。"
+
+msgid "Mod cache cleared."
+msgstr "模组缓存已清空。"
+
+msgid "Restart the game before clearing mods in use."
+msgstr "请先重启游戏，再清除使用中的模组。"
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "模组缓存已满，请在设置中清空。"
+
+msgid "Download from server?"
+msgstr "从服务器下载？"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "从 {2} 下载 {1}？服务器文件可能含有恶意软件。仅在信任此服务器时继续。"
+
+msgid "Download and join"
+msgstr "下载并加入"
+
+msgid "Install these mods manually: {1}"
+msgstr "请手动安装以下模组：{1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steam 将订阅以下可能运行代码的模组：{1}"
+
 msgid "Syncing mods"
 msgstr "正在同步模组"
 

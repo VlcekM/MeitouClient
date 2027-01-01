@@ -125,12 +125,17 @@ sealed class ServerHubHost : IDisposable
     long _loggedSends;
 
     /// <summary>
+    /// Optional snapshots of shareable data mods.
+    /// </summary>
+    readonly ModPublisher? _publisher;
+
+    /// <summary>
     /// A host for a hub accepting on <paramref name="port"/> over the transport of <paramref name="options"/>, with the roster put in its player mode before
     /// the first client joins, the loose sound files of <paramref name="mods"/> named on the wire and the mods' <paramref name="commands"/> taken from
     /// players (docs/modding.md "Networked commands").
     /// </summary>
-    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands, ModParityManifest parity,
-        IHubHostActions hostActions)
+    ServerHubHost(Content.GameInstall install, GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands,
+        ModParityManifest parity, IHubHostActions hostActions)
     {
         var listener = OpenListener(options, port);
         bool dedicated = !options.StopWithHost;
@@ -151,6 +156,8 @@ sealed class ServerHubHost : IDisposable
         _identity = new ServerIdentity(options, parity, password is { Length: > 0 });
         if (dedicated) _alerts = DiscordAlerts.Start(options, _identity.Info.Name, _database);
 
+        if (!string.IsNullOrWhiteSpace(options.ShareMods)) _publisher = new ModPublisher(install, parity, options.ShareMods);
+
         var settings = new HubSettings
         {
             Mode = options.PlayerMode,
@@ -161,6 +168,7 @@ sealed class ServerHubHost : IDisposable
             DiscordUrl = options.DiscordUrl,
             KofiUrl = options.KofiUrl,
             ModParity = parity,
+            ModDownloads = _publisher,
             HostToken = ResolveHostToken(options),
             LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,
             AdminPassword = adminPassword,
@@ -300,9 +308,9 @@ sealed class ServerHubHost : IDisposable
     /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it. <paramref name="commands"/> are the mods' command types
     /// players may send (null: none). <paramref name="hostActions"/> carry out the host's saves and loads.
     /// </summary>
-    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands,
+    public static ServerHubHost? Start(Content.GameInstall install, GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, ModCommands? commands,
         Func<ModParityManifest> parity, IHubHostActions hostActions) =>
-        options.Listen is { } port ? new ServerHubHost(options, port, mods, commands, parity(), hostActions) : null;
+        options.Listen is { } port ? new ServerHubHost(install, options, port, mods, commands, parity(), hostActions) : null;
 
     /// <summary>
     /// Whether the server's host is gone (<c>--stop-with-host</c>) and the run is to end.
@@ -422,6 +430,7 @@ sealed class ServerHubHost : IDisposable
         _listing?.Dispose();
         _hosting?.Dispose();
         _hub.Dispose();
+        _publisher?.Dispose();
         _alerts?.Dispose();
         _database?.Dispose();
         _positions?.Dispose();

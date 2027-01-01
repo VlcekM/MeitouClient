@@ -74,6 +74,11 @@ public sealed class ModParityManifest
     public string Hash { get; }
 
     /// <summary>
+    /// Data packages offered for this join only. Excluded from the parity hash and the launcher's public mod list.
+    /// </summary>
+    public IReadOnlyDictionary<string, ModPackage> Packages { get; init; } = new Dictionary<string, ModPackage>();
+
+    /// <summary>
     /// The manifest as it travels (the Workshop ids included), made once.
     /// </summary>
     public byte[] Encode() => _encoded ??= ModParityCodec.Encode(this, withWorkshopIds: true);

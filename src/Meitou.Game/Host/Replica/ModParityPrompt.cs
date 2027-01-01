@@ -1,13 +1,15 @@
+using System.Diagnostics;
 using Meitou.Content;
 using Meitou.Data.Parity;
 using Meitou.Game.Multiplayer;
+using Meitou.Game.Title;
 using Meitou.Localisation;
 
 namespace Meitou.Game.Host.Replica;
 
 /// <summary>
 /// The prompt a client gets when a server refuses its mods (docs/replication.md "Mod parity"): on the title, what differs (code mods flagged) and, where
-/// the differences can be fixed, one button that fetches the missing Workshop items through Steam (<see cref="ModSyncRun"/>), writes the session's
+/// the differences can be fixed, a Workshop sync with a separately confirmed direct fallback (<see cref="ModSyncRun"/>). Writes the session's
 /// <c>mods.cfg</c> and starts the game again to join (<see cref="Relaunch"/>). The player's own <c>mods.cfg</c> is never changed.
 /// </summary>
 static class ModParityPrompt
@@ -25,7 +27,12 @@ static class ModParityPrompt
     /// <summary>
     /// The sync that runs, with the refusal it is for; null for none.
     /// </summary>
-    static (ModParityRefusal Refusal, Task<ModSyncOutcome> Task)? s_sync;
+    static ModSyncRun? s_sync;
+
+    /// <summary>
+    /// Dismissing this box cancels exactly its worker.
+    /// </summary>
+    static FrontendScreens.Confirmation? s_progress;
 
     /// <summary>
     /// Keeps <paramref name="refusal"/> to show once the title is open (the run starts on the title, not in the server's world).
@@ -45,11 +52,15 @@ static class ModParityPrompt
             Show(player, refusal);
         }
 
-        if (s_sync is { Task.IsCompleted: true } sync)
-        {
-            s_sync = null;
-            Finish(player, sync.Refusal, sync.Task.Result);
-        }
+        if (s_sync is not { } sync) return;
+        if (!ReferenceEquals(player.Frontend.PendingConfirmation, s_progress)) sync.Stop.Cancel();
+        if (sync.Worker is not { IsCompleted: true } worker) return;
+
+        player.CloseMessageBox(s_progress);
+        s_sync = null;
+        s_progress = null;
+        if (!sync.Stop.IsCancellationRequested) Finish(player, sync, worker.Result);
+        sync.Stop.Dispose();
     }
 
     /// <summary>
@@ -77,47 +88,72 @@ static class ModParityPrompt
         string body = ModParityText.Body(refusal);
 
         bool fetches = refusal.Plan.Downloads.Count > 0;
-        string button = fetches ? ModParityText.SyncButton : ModParityText.SwitchButton;
-        if (core || !refusal.Plan.CanJoinByPlan || (!fetches && OnSessionList()))
+        bool switchOnly = !fetches && OnSessionList() && refusal.Selected.Values.Order().SequenceEqual(ModCache.Active.Values.Order());
+        if (core || !refusal.Plan.CanJoinByPlan || switchOnly)
+        {
             player.MessageBox(title, body, large: true);
-        else
-            player.Confirm(title, body, () => Apply(player, refusal), button, large: true);
-    }
-
-    /// <summary>
-    /// The player's yes: fetches what is missing, or goes straight to joining with the server's list when nothing is.
-    /// </summary>
-    static void Apply(PlayerInterface player, ModParityRefusal refusal)
-    {
-        if (refusal.Plan.Downloads.Count == 0)
-        {
-            Join(player, refusal);
             return;
         }
 
-        s_sync = (refusal, ModSyncRun.Start(refusal));
-        string text = Loc.Tr("Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed.",
-            refusal.Plan.Downloads.Count);
-        player.MessageBox(Loc.Tr("Syncing mods").ToUpperInvariant(), text);
-    }
-
-    /// <summary>
-    /// A finished sync: joins when every item arrived as the server has it, else says what went wrong.
-    /// </summary>
-    static void Finish(PlayerInterface player, ModParityRefusal refusal, ModSyncOutcome outcome)
-    {
-        if (outcome.Succeeded)
+        if (!fetches)
         {
-            Join(player, refusal);
+            player.Confirm(title, body, () => Join(player, refusal), ModParityText.SwitchButton, large: true);
             return;
         }
 
-        string mismatched = string.Join("; ", outcome.Mismatched.Select(m => $"{m.Name} ({m.Problem})"));
-        string text = outcome.Problem is { } problem
-            ? Loc.Tr("Could not sync: {1}", problem)
-            : Loc.Tr("These are not the server's copies after the download: {1}", mismatched);
-        Console.Error.WriteLine($"mods      sync did not finish: {text}");
-        player.MessageBox(ModParityText.Title, text);
+        if (refusal.Plan.Downloads.All(d => d.WorkshopId == 0))
+        {
+            var sync = new ModSyncRun(refusal);
+            sync.Fallback.AddRange(refusal.Plan.Downloads.Select(d => refusal.Server.ModFiles.First(m => m.Name == d.Name)));
+            Warn(player, sync);
+            return;
+        }
+
+        player.Confirm(title, body, () => Start(player, new ModSyncRun(refusal), false), ModParityText.SyncButton, large: true);
+    }
+
+    /// <summary>
+    /// The only path to a direct transfer. A server controls its own hashes, which do not make its files trustworthy.
+    /// </summary>
+    static void Warn(PlayerInterface player, ModSyncRun sync)
+    {
+        var refusal = sync.Refusal;
+        long bytes = sync.Fallback.Sum(m => refusal.Server.Packages[m.Name].Size);
+        string size = bytes < 1048576 ? $"{bytes / 1024d:N2} KiB" : $"{bytes / 1048576d:N2} MiB";
+        string text = Loc.Tr("Download {1} from {2}? Server files may contain malware. Continue only if you trust this server.",
+            size, refusal.Address);
+        string names = string.Join("\n", sync.Fallback.Select(m => m.Name));
+        if (refusal.Differences.Any(d => d.IsCode)) names = ModParityText.Body(refusal) + "\n\n" + names;
+
+        player.Confirm(Loc.Tr("Download from server?"), text + "\n\n" + names, () => Start(player, sync, true),
+            Loc.Tr("Download and join"), large: true, confirmUnlockAt: Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency);
+    }
+
+    /// <summary>
+    /// One cancellable modal for the whole stage, with a live progress sample.
+    /// </summary>
+    static void Start(PlayerInterface player, ModSyncRun sync, bool direct)
+    {
+        s_sync = sync;
+        sync.Start(direct);
+        player.PlainMessageBox(Loc.Tr("Syncing mods"), "", sync.Stop.Cancel, large: true, button: "Cancel");
+        s_progress = player.Frontend.PendingConfirmation;
+        s_progress!.Download = () => sync.Progress;
+    }
+
+    /// <summary>
+    /// Only a complete, verified set reaches relaunch.
+    /// </summary>
+    static void Finish(PlayerInterface player, ModSyncRun sync, string? problem)
+    {
+        if (problem is not null) player.MessageBox(ModParityText.Title, Loc.Tr("Could not sync: {1}", problem));
+        else if (!sync.Direct && sync.Fallback.Count > 0)
+        {
+            var transfer = new ModSyncRun(sync.Refusal);
+            transfer.Fallback.AddRange(sync.Fallback);
+            Warn(player, transfer);
+        }
+        else Join(player, sync.Refusal);
     }
 
     /// <summary>
@@ -126,8 +162,19 @@ static class ModParityPrompt
     /// </summary>
     static void Join(PlayerInterface player, ModParityRefusal refusal)
     {
-        ModSession.RememberPlayerList(ModList.ModsCfgOverride);
-        string modsCfg = ModSession.WriteModsCfg(refusal.Server);
+        string modsCfg;
+        try
+        {
+            ModSession.RememberPlayerList(ModList.ModsCfgOverride);
+            modsCfg = ModSession.WriteModsCfg(refusal.Server);
+            ModCache.Select(refusal.Selected);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            player.MessageBox(ModParityText.Title, Loc.Tr("Could not sync: {1}", e.Message));
+            return;
+        }
+
         if (s_fromTitle) Environment.SetEnvironmentVariable(GameRelaunch.ReturnToTitleVariable, "1");   // the relaunch passes .NET's environment
 
         Relaunch.LeaveJoinPassword(refusal.Password);

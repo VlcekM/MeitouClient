@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meitou.Content;
 using Meitou.Data.Ui;
 using Meitou.Translation;
 using Meitou.Data.World;
@@ -2145,6 +2146,24 @@ sealed class GamePages(SettingsMenu menu)
             result.Add(new(_instantReplayLength.Label, "How many game seconds are kept in the rolling instant-replay buffer.",
                 Slider: _instantReplayLength, Depth: 1));
         }
+
+        AddCacheRows(result);
+    }
+
+    /// <summary>
+    /// Cache actions have their own confirmation and leave installed mods and subscriptions alone.
+    /// </summary>
+    void AddCacheRows(List<SettingsMenu.Entry> result)
+    {
+        const string question = "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept.";
+        result.Add(new("Multiplayer mod cache", question, Run: () =>
+        {
+            menu.PendingAction = ClearModCache;
+            menu.ConfirmTitle = "Clear cached files?";
+            menu.Confirmation = Loc.Tr(question);
+            menu.Focus = -1;
+        }, RunLabel: "Clear cache"));
+
         foreach (var action in menu.Values.Actions)
         {
             result.Add(new(action.Label, "Deletes cached billboard images. They will be rebuilt automatically when needed.", Run: () =>
@@ -2154,6 +2173,40 @@ sealed class GamePages(SettingsMenu menu)
                 menu.Confirmation = action.Question();
                 menu.Focus = -1;
             }, RunLabel: "Clear cache"));
+        }
+    }
+
+    /// <summary>
+    /// Never remove files that are still streaming into the current session.
+    /// </summary>
+    string ClearModCache()
+    {
+        if (ModList.SessionMods.Count > 0) return Loc.Tr("Restart the game before clearing mods in use.");
+
+        try
+        {
+            var removal = MultiplayerCache.ClearAsync();
+            _ = ReportRemoval(removal);
+            return Loc.Tr("Mod cache cleared.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Report a locked file even if the cache directory was already detached.
+    /// </summary>
+    async Task ReportRemoval(Task removal)
+    {
+        try
+        {
+            await removal;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            menu.Notice = e.Message;
         }
     }
 }

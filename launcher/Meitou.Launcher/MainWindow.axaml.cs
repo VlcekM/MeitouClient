@@ -931,6 +931,31 @@ public sealed partial class MainWindow : Window
     string Latest => _config.IncludePrereleases ? "latest nightly" : "latest";
 
     /// <summary>
+    /// Removes multiplayer downloads from the selected data folder while the game is closed.
+    /// </summary>
+    async void ClearMultiplayerCache_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_running is { HasExited: false } || Releases.GameRuns())
+        {
+            Status(Tr("Close the game first."));
+            return;
+        }
+
+        string question = Tr("Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept.");
+        if (!await ChooseAsync(Tr("Multiplayer mod cache"), [Wrapped(question)], [("Cancel", false), ("Clear cache", true)], cancel: false)) return;
+
+        try
+        {
+            await MultiplayerCache.ClearAsync();
+            Status(Tr("Mod cache cleared."));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Status(error.Message);
+        }
+    }
+
+    /// <summary>
     /// Opens the launcher's data folder.
     /// </summary>
     async void OpenDataFolder_Click(object? sender, RoutedEventArgs e)

@@ -1393,7 +1393,7 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
 - **Handshake**: the hello's last field is the client's `Hash`: `ReplicaLink` takes `ModParity.Hash` when it is made, so a process that connects (client, bot, a lobby join) must
   have made its manifest first (`ModParityLocal.Of`, which needs the loaded game data); there is no constructor argument. A `--listen` server sets `HubSettings.ModParity`; a
   hello without a hash or with another is answered with a `ModManifest` message (the server's manifest) and a `Reject`, before the seat is made (a refused client costs no seat
-  or clan). An equal hash takes the unchanged path. `ClientMessage.ModList` in the hello's place asks for the manifest alone and carries no version: the launcher, released
+  or clan). An equal hash proceeds unless a mounted package changed. `ClientMessage.ModList` in the hello's place asks for the manifest alone and carries no version: the launcher, released
   apart from the game, reads the list of servers of other builds with it, so its key, `ModManifest`'s and the manifest's encoding must keep their meaning. A hub made without `ModParity` (tests) checks nothing.
 - **Client** (`ModParityRefusal`): the manifest is read with limits (at most 4 MiB, 2048 files, 8192 files in a list, 1 KiB a text) and a mod name that is a path, starts with
   `#`, `/`, `;` or `.` or holds a control character is refused, since names end up in a `mods.cfg` line. `ModParityDiff.Compare` names what differs: **missing** (the server
@@ -1401,13 +1401,25 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
   build, a setting, the code mods' data edits (with the differing mod id(s) logged); a code mod, either side's, is flagged. The log gets one `mods` line each and the Workshop items to fetch; under `--no-gpu` the run
   exits with 3; otherwise the game starts on the title (no server world is shown; a join from the title stays on it, its window closed) and `ModParityPrompt` opens a box
   listing at most 10 differences, code mods marked as running programs on the computer, and what cannot be fetched.
-- **Sync** (`ModSyncPlan`): the plan holds Workshop item ids and mod names, never a URL, path or bytes: **Downloads** (a missing or changed mod that has a Workshop item; a missing
-  mod already on the disk with the server's files needs none), **Unobtainable** (a mod without a Workshop item, a core file) and whether the load order changes. It can make the
-  manifests equal when nothing is unobtainable, neither the build nor a setting differs, and `CodeEdits` is not the sole difference (nothing to fetch or reorder); then the box has one button, **Sync from Steam Workshop and join** (downloads) or
-  **Use the server's mods and join**. The sync runs in a process of its own (`WorkshopSubscribeProcess`, the game started with `--workshop-subscribe <library> <id>...`, the Steam
-  API library of `SteamApiLibrary.Find`; Steam's reasons shown), and afterwards `ModSyncVerifier` reads each downloaded mod's folder and compares its digests with the server's
-  entry; a mod that does not match is reported and nothing restarts. Nothing a server sends is ever downloaded or run: a code mod's DLLs run only when Steam delivered the item,
-  its digests are the server's, and the restarted game enables it as any code mod ([modding](modding.md#what-servers-check)).
+- **Sync** (`ModSyncPlan`, `ModSyncRun`): reuse matching installed or cached copies first. Otherwise ask to sync from Workshop.
+  `WorkshopFetch` asks Steam for data items by id without subscribing, waits for the item's completion callback and checks the installed folder.
+  Mods with scripts or code keep the explicit Steam subscription path and digest check. A missing build, setting, core file or unavailable
+  mod blocks automatic joining. Both UIs show progress and Cancel. A failed or cancelled sync never schedules a restart.
+- **Direct downloads** (`ModPublisher`, `ServerModDownload`): [opt in per mod](dedicated-server.md#server-config). On these servers a mismatched
+  join proves identity and password and passes moderation before receiving the version 2 game manifest. Its per-entry suffix gives the size
+  (zero for unavailable) and SHA-256 of each published snapshot. The launcher's public `ModList` and the parity hash retain the version 1 encoding.
+  A mod without a Workshop id, an unavailable item or a different Workshop revision requires a separate malware warning and affirmative
+  confirmation before any server file transfer. The warning lists the host, total and names. Each transfer uses another authenticated connection
+  to the same endpoint, a `download:<digest>` hello in place of the mod hash and reliable 64 KiB blocks tagged 254, without taking a seat.
+  Four transfers at once, paced at one block per 16 ms each. A digest checks integrity, not the publisher's trustworthiness.
+- **Cache** (`ModPackage`, `ModCache`): uncompressed sorted paths, sizes and bytes, including supported meshes, textures and sounds.
+  Allowlisted data formats only, no executable mods, Lua, locale overrides, links or base files. At most 65,536 files and 8 GiB per package, 16 GiB cache.
+  Only after the complete package and parity digests match does staging become `mp-mod-cache/<digest>` in the data folder. The session's
+  `packages.json` selects those copies by name and digest before discovery. Cached digests follow the key in the hello to catch asset-only updates.
+  Settings → Advanced → Multiplayer mod cache or launcher Settings → Multiplayer mod cache clears unused downloads without affecting installed mods.
+  **Observed** on local password-protected TCP and UDP connections with a synthetic data mod and texture: both produced the same digest. A wrong password yielded
+  no offer. Cancelling during transfer left the cache empty. A repeat join needed zero downloads, changing just the cached texture required one,
+  and clearing after unmount removed the cached files.
 - **Re-exec**: `ModSession.WriteModsCfg` writes `<data folder>/mp-session/mods.cfg` (the server's mods in its order, CRLF) and `Relaunch` starts the game again with this run's
   arguments, its `--mods-cfg`, join and `--player-id` replaced (`--mods-cfg <that file> <join> --player-id <id>`; the join is made as the refused one was: `+connect <target>`
   again, so a Steam lobby is looked up again and its host joined over the Steam transport, else `--connect <address>` with its `--transport`), once this run has ended and its window is
@@ -1418,7 +1430,7 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
   ask or tell there; when that join is given up or fails for good (Cancel, Esc, the closed Multiplayer window, another refusal, no server), the game starts its title
   again on the player's own mods, with the reason of a failure (`ServerSessions.LeavesServerMods`). A wrong password only asks again. Leaving a server that was
   entered, or losing its link, stays in the same process on the server's mods ("Same process"). The player's own `data/mods.cfg` is never written. A run already on
-  the session list is not offered the switch again (no loop). The restarted game joins when the manifests now match, else shows the prompt again. A server password typed
+  the session list is not offered the same selection again. The restarted game joins when the manifests now match, else shows the prompt again. A server password typed
   before the refusal goes with it in the environment (`Relaunch.LeaveJoinPassword`, taken out again when the join starts), never on the command line; a server that wants one nobody typed
   yet (it checks the mods first) is asked for on the title ("Server join password").
 - **Translations**: the prompt's texts are in every built-in catalog (`Loc.Tr`).

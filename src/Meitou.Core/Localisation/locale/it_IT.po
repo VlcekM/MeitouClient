@@ -7,6 +7,36 @@ msgstr ""
 "Language: it_IT\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Multiplayer mod cache"
+msgstr "Cache delle mod multigiocatore"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "Eliminare le mod multigiocatore dalla cache? Le mod installate e le iscrizioni su Steam verranno mantenute."
+
+msgid "Mod cache cleared."
+msgstr "Cache delle mod svuotata."
+
+msgid "Restart the game before clearing mods in use."
+msgstr "Riavvia il gioco prima di cancellare le mod in uso."
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "La cache delle mod è piena. Svuotala nelle impostazioni."
+
+msgid "Download from server?"
+msgstr "Scaricare dal server?"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "Scaricare {1} da {2}? I file del server potrebbero contenere malware. Continua solo se ritieni affidabile questo server."
+
+msgid "Download and join"
+msgstr "Scarica ed entra"
+
+msgid "Install these mods manually: {1}"
+msgstr "Installa manualmente queste mod: {1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steam ti iscriverà a queste mod, che potrebbero eseguire codice: {1}"
+
 msgid "Syncing mods"
 msgstr "Sincronizzazione delle mod"
 

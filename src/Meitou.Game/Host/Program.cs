@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Content;
 using Meitou.Data.Ogre;
+using Meitou.Data.Parity;
 using Meitou.Game.DevTools;
 using Meitou.Game.DevTools.Benchmark;
 using Meitou.Game.Host.Steamworks;
@@ -45,7 +46,8 @@ static class Program
     /// </summary>
     static int Main(string[] args)
     {
-        // The mod sync's child (Meitou.Steam.WorkshopSubscribeProcess): only subscribes to Workshop items, no log, window or game files.
+        // Workshop helpers have no game log, window or loaded game data.
+        if (args is [WorkshopFetch.Argument, var library, var item]) return WorkshopFetch.Run(library, item);
         if (args is [WorkshopSubscribeProcess.Argument, _, _, ..]) return WorkshopSubscribeProcess.RunChild(args[1..]);
 
         Relaunch.Remember(args);
@@ -287,13 +289,17 @@ static class Program
         try
         {
             var modsCfg = game.ModsCfg ?? Environment.GetEnvironmentVariable("MEITOU_MODS_CFG");
-            if (!string.IsNullOrEmpty(modsCfg)) ModList.UseModsCfg(modsCfg);
+            if (string.IsNullOrEmpty(modsCfg)) return null;
+
+            ModList.UseModsCfg(modsCfg);
+            if (ModSession.IsSessionList(modsCfg)) ModCache.Mount();
         }
-        catch (FileNotFoundException e)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             Console.Error.WriteLine(e.Message);
             return 2;
         }
+
         return null;
     }
 

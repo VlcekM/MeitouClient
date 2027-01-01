@@ -647,6 +647,12 @@
                             </DockPanel>
                           </Grid>
                         </Border>
+                        <Border Classes="row">
+                          <Grid ColumnDefinitions="*,150">
+                            <TextBlock Classes="name" Text="Multiplayer mod cache" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Clear cache" HorizontalAlignment="Stretch" Click="ClearMultiplayerCache_Click" />
+                          </Grid>
+                        </Border>
                         <Border Classes="row last">
                           <Grid ColumnDefinitions="*,150">
                             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">

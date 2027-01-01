@@ -211,6 +211,11 @@ public sealed record HubSettings
     public ModParityManifest? ModParity { get; init; }
 
     /// <summary>
+    /// Optional allowlisted snapshots served on authenticated connections before seating.
+    /// </summary>
+    public ModPublisher? ModDownloads { get; init; }
+
+    /// <summary>
     /// The Steam account of an in-game Steam server, for its token-authenticated loopback host only.
     /// </summary>
     internal ulong LocalSteamId { get; init; }
