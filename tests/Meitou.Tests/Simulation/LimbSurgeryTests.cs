@@ -116,6 +116,37 @@ public sealed class LimbSurgeryTests
         Assert.Equal((LimbCause.Surgery, patient), (change.Cause, change.By));
     }
 
+    /// <summary>
+    /// A right click takes a fitted prosthetic off into the main grid, or into the open bag when the grid is full: never into both, which a save
+    /// would write as two (#4883).
+    /// </summary>
+    [Theory]
+    [InlineData(false, "main")]
+    [InlineData(true, "backpack_content")]
+    public void A_prosthetic_taken_off_with_the_bag_open_lies_in_one_place(bool gridFull, string section)
+    {
+        var (world, data, patient, cold, _) = Scene();
+        using var running = world;
+        var root = cold.Inventory!;
+        var bag = new Inventory(10, 14);
+        root.Items.RemoveAll(i => i.Section == "backpack_attach");
+        root.Items.Add(new ItemInstance { Record = "bag", Section = "backpack_attach", Contents = bag });
+
+        var leg = data.Items.Create("80-t")!;
+        Assert.True(LimbSurgery.Amputate(world, data, patient, LeftLeg));
+        Assert.True(LimbSurgery.Fit(world, data, patient, leg));
+        if (gridFull) root.Items.Add(new ItemInstance { Record = "filler", Section = "main", Width = root.Width, Height = root.Height });
+
+        var token = new InventoryItemToken(root.All().ToList().IndexOf(leg), leg.Record, leg.Section, leg.X, leg.Y, leg.Quantity, leg.Quality);
+        world.Commands.Enqueue(new QuickMoveItem(patient, token, All: false, BagOpen: true) { Tick = world.Tick });
+        world.RunTick();
+
+        Assert.Equal(LimbState.Stump, cold.Medical!.LimbPart(LeftLeg)!.Limb);
+        Assert.Same(leg, Assert.Single(root.All(), i => i.Record == "80-t"));
+        Assert.Equal(section, leg.Section);
+        Assert.Equal(gridFull, bag.Items.Contains(leg));
+    }
+
     [Fact]
     public void What_cannot_be_cut_is_refused()
     {
