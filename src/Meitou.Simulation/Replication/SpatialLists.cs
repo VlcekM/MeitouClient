@@ -104,13 +104,7 @@ internal sealed class SpatialLists
     void SplitBuildings(ReplicationParts parts, SpatialLists previous, SpatialMember spatial, IReadOnlyList<Construction.BuildingSnapshot> buildings,
         IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
     {
-        int ordinal = spatial.Ordinal;
-        var dirty = new HashSet<int>();
-        foreach (var (zone, rev) in curRevs)
-            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
-        foreach (var (zone, lists) in previous.ByZone)
-            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
-
+        var dirty = CarryUnmoved(previous, spatial.Ordinal, prevRevs, curRevs);
         if (dirty.Count == 0) return;
 
         var groups = new Dictionary<int, List<object>>(dirty.Count);
@@ -133,13 +127,7 @@ internal sealed class SpatialLists
     void SplitMachines(ReplicationParts parts, SpatialLists previous, SpatialMember spatial, IReadOnlyList<Production.MachineSnapshot> machines,
         IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
     {
-        int ordinal = spatial.Ordinal;
-        var dirty = new HashSet<int>();
-        foreach (var (zone, rev) in curRevs)
-            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
-        foreach (var (zone, lists) in previous.ByZone)
-            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
-
+        var dirty = CarryUnmoved(previous, spatial.Ordinal, prevRevs, curRevs);
         if (dirty.Count == 0) return;
 
         var groups = new Dictionary<int, List<object>>(dirty.Count);
@@ -162,13 +150,7 @@ internal sealed class SpatialLists
     void SplitGroundItems(SpatialLists previous, SpatialMember spatial, IReadOnlyList<Items.GroundItemSnapshot> items,
         IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
     {
-        int ordinal = spatial.Ordinal;
-        var dirty = new HashSet<int>();
-        foreach (var (zone, rev) in curRevs)
-            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
-        foreach (var (zone, lists) in previous.ByZone)
-            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
-
+        var dirty = CarryUnmoved(previous, spatial.Ordinal, prevRevs, curRevs);
         if (dirty.Count == 0) return;
 
         var groups = new Dictionary<int, List<object>>(dirty.Count);
@@ -183,6 +165,21 @@ internal sealed class SpatialLists
         }
 
         EncodeZones(previous, spatial, [.. dirty], groups, parallelFor);
+    }
+
+    /// <summary>
+    /// Takes the send before's lists of member <paramref name="ordinal"/> for the zones whose published revision did not move, and returns the zones
+    /// whose did, to be encoded again. The one way a split by zone revision starts.
+    /// </summary>
+    HashSet<int> CarryUnmoved(SpatialLists previous, int ordinal, IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs)
+    {
+        var dirty = new HashSet<int>();
+        foreach (var (zone, rev) in curRevs)
+            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
+        foreach (var (zone, lists) in previous.ByZone)
+            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
+
+        return dirty;
     }
 
     /// <summary>

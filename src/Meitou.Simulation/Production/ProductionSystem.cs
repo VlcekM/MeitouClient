@@ -3110,9 +3110,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Where the queue entry at <paramref name="index"/> stands after the entry at <paramref name="from"/> is taken out and put back at
-    /// <paramref name="to"/> (<see cref="ResearchState.Move"/>).
+    /// <paramref name="to"/> (<see cref="ResearchState.Move"/>). The one place for it: a client's echo of the move asks here too.
     /// </summary>
-    static int IndexAfterMove(int index, int from, int to)
+    public static int IndexAfterMove(int index, int from, int to)
     {
         if (index == from) return to;
         if (from < to && index > from && index <= to) return index - 1;
