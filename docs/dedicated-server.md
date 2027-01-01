@@ -312,7 +312,7 @@ admin password and restarting revokes all remembered logins. **Blue admin name i
 
 ### Admin tickets and Discord
 
-**Verified** on a local server. **Help & Reports → Get server assistance** opens the private inbox.
+**Verified** on a local server. **Help & Reports → Open an admin ticket** opens the private inbox.
 **Observed** in `TicketRequest` and `TicketWindow`. The chosen category prompts for incident details. The server records
 login, player, clan and UTC time. Client context includes version, camera coordinates and selected character names and lasting IDs.
 Admins can claim, reply, resolve and reopen in game. The server keeps the latest ten tickets per login in the

@@ -18199,6 +18199,12 @@ msgstr "Hilfe & Meldungen"
 msgid "Help & Reports ({1})"
 msgstr "Hilfe & Meldungen ({1})"
 
+msgid "Open an admin ticket"
+msgstr "Admin-Ticket öffnen"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "Private Hilfe bei verlorenen Gegenständen, Spielermeldungen oder Lags."
+
 msgid "Get server assistance"
 msgstr "Serverhilfe anfordern"
 

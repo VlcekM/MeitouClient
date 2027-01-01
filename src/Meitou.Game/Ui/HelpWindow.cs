@@ -52,8 +52,8 @@ sealed class HelpWindow(PlayerInterface player)
         b.Text["lbTitle"] = FrontendScreens.UpperCaption("Help & Reports");
         b.Properties["lbTitle"] = new Dictionary<string, string> { ["TextColour"] = "#F5E3BC", ["FontName"] = "Kenshi_StandardFont_Large" };
         b.Properties["CommunityButton"] = b.Properties["CloseButton"] = new Dictionary<string, string> { ["TextColour"] = MyGuiColours.PanelInk };
-        b.Text["AssistanceButton"] = tickets.Moderator ? tickets.Caption : Loc.Tr("Get server assistance");
-        b.Text["ServerHint"] = Loc.Tr("{1} / Private tickets for recovery, player reports and lag", tickets.Server);
+        b.Text["AssistanceButton"] = tickets.Moderator ? tickets.Caption : Loc.Tr("Open an admin ticket");
+        b.Text["ServerHint"] = Loc.Tr("Private help with lost items, player reports or lag.");
         b.Text["ReportBug"] = Loc.Tr("Report a game bug");
         b.Text["BugHint"] = Loc.Tr("Public GitHub issue / Crashes, glitches and broken mechanics");
         b.Text["SuggestButton"] = Loc.Tr("Suggest an improvement");

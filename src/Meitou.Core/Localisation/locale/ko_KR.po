@@ -18190,6 +18190,12 @@ msgstr "도움말 및 신고"
 msgid "Help & Reports ({1})"
 msgstr "도움말 및 신고 ({1})"
 
+msgid "Open an admin ticket"
+msgstr "관리자에게 티켓 보내기"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "아이템 분실, 플레이어 신고, 지연 문제에 대해 비공개로 문의하세요."
+
 msgid "Get server assistance"
 msgstr "서버 관리자에게 도움 요청"
 

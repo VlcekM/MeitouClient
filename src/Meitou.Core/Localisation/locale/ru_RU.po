@@ -18206,6 +18206,12 @@ msgstr "Помощь и отчёты"
 msgid "Help & Reports ({1})"
 msgstr "Помощь и отчёты ({1})"
 
+msgid "Open an admin ticket"
+msgstr "Написать администратору"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "Здесь можно приватно сообщить о пропаже вещей, пожаловаться на игрока или на лаги."
+
 msgid "Get server assistance"
 msgstr "Помощь администрации сервера"
 

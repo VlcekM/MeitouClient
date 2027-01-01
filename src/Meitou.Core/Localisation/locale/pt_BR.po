@@ -18440,6 +18440,12 @@ msgstr "Ajuda e relatos"
 msgid "Help & Reports ({1})"
 msgstr "Ajuda e relatos ({1})"
 
+msgid "Open an admin ticket"
+msgstr "Abrir chamado para os admins"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "Ajuda em particular para recuperar itens, denunciar jogadores ou relatar lag."
+
 msgid "Get server assistance"
 msgstr "Pedir ajuda à administração"
 

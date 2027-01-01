@@ -18190,6 +18190,12 @@ msgstr "ヘルプと報告"
 msgid "Help & Reports ({1})"
 msgstr "ヘルプと報告 ({1})"
 
+msgid "Open an admin ticket"
+msgstr "管理者にチケットを送る"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "アイテムの紛失、プレイヤーの通報、ラグについて非公開で相談できます。"
+
 msgid "Get server assistance"
 msgstr "サーバー管理者に相談"
 

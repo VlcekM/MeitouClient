@@ -18198,6 +18198,12 @@ msgstr "Aide et signalements"
 msgid "Help & Reports ({1})"
 msgstr "Aide et signalements ({1})"
 
+msgid "Open an admin ticket"
+msgstr "Ouvrir un ticket auprès des admins"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "En privé, signalez un objet perdu, un joueur ou des problèmes de latence."
+
 msgid "Get server assistance"
 msgstr "Contacter les administrateurs"
 

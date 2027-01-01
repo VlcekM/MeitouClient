@@ -18194,6 +18194,12 @@ msgstr "Допомога й звіти"
 msgid "Help & Reports ({1})"
 msgstr "Допомога й звіти ({1})"
 
+msgid "Open an admin ticket"
+msgstr "Написати адміністратору"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "Приватно повідомте про зникнення речей, поскаржтеся на гравця або на затримки гри."
+
 msgid "Get server assistance"
 msgstr "Допомога адміністрації сервера"
 

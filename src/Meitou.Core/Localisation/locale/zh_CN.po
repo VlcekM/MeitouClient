@@ -18772,6 +18772,12 @@ msgstr "帮助与反馈"
 msgid "Help & Reports ({1})"
 msgstr "帮助与反馈 ({1})"
 
+msgid "Open an admin ticket"
+msgstr "向管理员提交工单"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "私下向管理员反映物品丢失、游戏延迟等问题，或举报玩家。"
+
 msgid "Get server assistance"
 msgstr "联系服务器管理员"
 
