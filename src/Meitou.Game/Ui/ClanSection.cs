@@ -193,7 +193,16 @@ sealed class ClanSection(PlayerInterface player)
                 lines.Add(new(BoxLabel, Loc.Tr("Kick"), Action: ActionPrefix + "kick:" + seat, ButtonWidth: 0.3f,
                     Tooltip: Loc.Tr("Remove this player from your faction into a new faction of their own.")));
         }
+
+        int unseated = SquadPanel.UnseatedMembersOf(snapshot, viewer.Faction);
+        if (unseated > 0) lines.Add(new(UnseatedLabel, unseated.ToString(CultureInfo.InvariantCulture), PlayerInterface.GreyColour));
     }
+
+    /// <summary>
+    /// What the member lists call the players without a seat yet (<see cref="SquadPanel.UnseatedMembersOf"/>), before their number: the server knows
+    /// no name of theirs.
+    /// </summary>
+    internal static string UnseatedLabel => Loc.Tr("Not online since the server started");
 
     /// <summary>
     /// Whether the viewer owns its faction (its seat's role in <see cref="WorldSnapshot.Players"/>).

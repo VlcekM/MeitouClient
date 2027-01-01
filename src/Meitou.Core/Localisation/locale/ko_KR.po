@@ -9439,6 +9439,9 @@ msgstr "플레이어 세력"
 msgid "No players currently seated."
 msgstr "현재 참여 중인 플레이어가 없습니다."
 
+msgid "Not online since the server started"
+msgstr "서버 시작 후 접속하지 않음"
+
 msgid "Away"
 msgstr "자리 비움"
 

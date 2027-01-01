@@ -9442,6 +9442,9 @@ msgstr "Fazioni di giocatori"
 msgid "No players currently seated."
 msgstr "Nessun giocatore attualmente presente."
 
+msgid "Not online since the server started"
+msgstr "Non in linea dall’avvio del server"
+
 msgid "Away"
 msgstr "Assente"
 

@@ -9439,6 +9439,9 @@ msgstr "プレイヤー派閥"
 msgid "No players currently seated."
 msgstr "現在参加中のプレイヤーはいません。"
 
+msgid "Not online since the server started"
+msgstr "サーバー起動後オンラインになっていない"
+
 msgid "Away"
 msgstr "離席中"
 

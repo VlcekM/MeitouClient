@@ -9436,6 +9436,9 @@ msgstr "Spielerfraktionen"
 msgid "No players currently seated."
 msgstr "Derzeit sind keine Spieler aktiv."
 
+msgid "Not online since the server started"
+msgstr "Seit dem Serverstart nicht online"
+
 msgid "Away"
 msgstr "Abwesend"
 

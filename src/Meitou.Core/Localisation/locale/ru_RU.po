@@ -9445,6 +9445,9 @@ msgstr "Фракции игроков"
 msgid "No players currently seated."
 msgstr "Сейчас в этой фракции нет игроков."
 
+msgid "Not online since the server started"
+msgstr "Не в сети с запуска сервера"
+
 msgid "Away"
 msgstr "Отошёл"
 

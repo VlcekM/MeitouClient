@@ -281,7 +281,9 @@ internal sealed class OverviewFactionTab
 
         List<SeatListing>? expandedMembers = showMembers ? MembersOf(snapshot, _selectedFaction) : null;
         var diplomacy = showMembers ? player.FactionWindow.Diplomacy.Lines(snapshot, _selectedFaction) : [];
-        float expandedH = expandedMembers is not null ? CardHeight(expandedMembers.Count, diplomacy.Count, s) + rowGap : 0f;
+        int unseated = showMembers ? SquadPanel.UnseatedMembersOf(snapshot, _selectedFaction) : 0;
+        int memberRows = (expandedMembers?.Count ?? 0) + (unseated > 0 ? 1 : 0);
+        float expandedH = expandedMembers is not null ? CardHeight(memberRows, diplomacy.Count, s) + rowGap : 0f;
         float contentH = factions.Count * (rowH + rowGap) + expandedH;
 
         ulong scrollId = KitMotion.Id(0x7300u);
@@ -313,7 +315,7 @@ internal sealed class OverviewFactionTab
 
                 if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
                 {
-                    int memberCount = isHuman ? CountMembers(snapshot, row.Faction) : 0;
+                    int memberCount = isHuman ? SquadPanel.PlayersOf(snapshot, row.Faction) : 0;
                     bool own = row.Faction == snapshot.Viewer.Faction;
                     var look = new RowLook(isHuman, expanded, own, memberCount, DiplomacySection.Tag(snapshot, row.Faction),
                         DiplomacySection.Shown(snapshot, row.Faction));
@@ -324,12 +326,12 @@ internal sealed class OverviewFactionTab
 
                 if (expanded && expandedMembers is not null)
                 {
-                    float cardH = CardHeight(expandedMembers.Count, diplomacy.Count, s);
+                    float cardH = CardHeight(memberRows, diplomacy.Count, s);
                     var cardR = new UiRect(innerR.X + 10f * s, y, MathF.Max(40f, innerR.Width - 10f * s), cardH);
                     if (cardR.Y + cardR.Height >= innerR.Y && cardR.Y <= innerR.Y + innerR.Height)
                     {
-                        DrawMembersCard(canvas, expandedMembers, cardR, s);
-                        DrawDiplomacy(canvas, player, diplomacy, cardR with { Y = cardR.Y + MemberCardHeight(expandedMembers.Count, s) }, s);
+                        DrawMembersCard(canvas, expandedMembers, unseated, cardR, s);
+                        DrawDiplomacy(canvas, player, diplomacy, cardR with { Y = cardR.Y + MemberCardHeight(memberRows, s) }, s);
                     }
 
                     y += cardH + rowGap;
@@ -444,20 +446,6 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Counts how many seated players belong to <paramref name="faction"/>.
-    /// </summary>
-    static int CountMembers(WorldSnapshot snapshot, int faction)
-    {
-        int count = 0;
-        for (int i = 0; i < snapshot.Players.Count; i++)
-        {
-            if (snapshot.Players[i].Faction == faction) count++;
-        }
-
-        return count;
-    }
-
-    /// <summary>
     /// Returns all seated players belonging to <paramref name="faction"/>, online first, then by role and name.
     /// </summary>
     static List<SeatListing> MembersOf(WorldSnapshot snapshot, int faction) => [.. snapshot.Players
@@ -477,16 +465,16 @@ internal sealed class OverviewFactionTab
     };
 
     /// <summary>
-    /// Computes the height of the inline expanded member card for <paramref name="memberCount"/> players.
+    /// Computes the height of the inline expanded member card of <paramref name="memberRows"/> rows.
     /// </summary>
-    static float MemberCardHeight(int memberCount, float s) => Math.Max(1, memberCount) * 22f * s + 12f * s;
+    static float MemberCardHeight(int memberRows, float s) => Math.Max(1, memberRows) * 22f * s + 12f * s;
 
     /// <summary>
-    /// The height of the card under an expanded player faction: its <paramref name="memberCount"/> players, then its
+    /// The height of the card under an expanded player faction: its <paramref name="memberRows"/> member rows, then its
     /// <paramref name="diplomacyCount"/> war and peace lines.
     /// </summary>
-    static float CardHeight(int memberCount, int diplomacyCount, float s) =>
-        MemberCardHeight(memberCount, s) + (diplomacyCount > 0 ? diplomacyCount * DiplomacyRowH * s + 6f * s : 0f);
+    static float CardHeight(int memberRows, int diplomacyCount, float s) =>
+        MemberCardHeight(memberRows, s) + (diplomacyCount > 0 ? diplomacyCount * DiplomacyRowH * s + 6f * s : 0f);
 
     /// <summary>
     /// Draws an expanded player faction's war and peace lines (<see cref="DiplomacySection.Lines"/>) from the top of <paramref name="r"/>, a press
@@ -505,9 +493,10 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Draws the inline member list card beneath an expanded player faction row.
+    /// Draws the inline member list card beneath an expanded player faction row: its seated <paramref name="members"/>, then the number of its
+    /// players not online since the server started (<paramref name="unseated"/>).
     /// </summary>
-    static void DrawMembersCard(KitCanvas canvas, List<SeatListing> members, UiRect r, float s)
+    static void DrawMembersCard(KitCanvas canvas, List<SeatListing> members, int unseated, UiRect r, float s)
     {
         canvas.Renderer.Rect(r, UiTokens.Rgba(17, 14, 12, 0.90f), 3f * s, canvas.Tokens.BrassLight with { W = 0.45f }, 1f);
 
@@ -516,7 +505,7 @@ internal sealed class OverviewFactionTab
         float rowH = 22f * s;
         float px = 11.5f * s;
 
-        if (members.Count == 0)
+        if (members.Count == 0 && unseated == 0)
         {
             float ty = r.Y + (MemberCardHeight(0, s) - canvas.Renderer.LineHeight(px)) * 0.5f;
             canvas.Renderer.DrawText(Loc.Tr("No players currently seated."), r.X + padX, ty, px, canvas.Tokens.GreyedBright);
@@ -545,6 +534,13 @@ internal sealed class OverviewFactionTab
             float textW = MathF.Max(20f, r.Width - (textX - r.X) - padX);
             float ty = ry + (rowH - canvas.Renderer.LineHeight(px)) * 0.5f;
             MeitouPanelHelpers.DrawLabelValue(canvas, m.Name, status, nameCol, statusCol, textX, textW, ty, px, s);
+        }
+
+        if (unseated > 0)
+        {
+            float ty = r.Y + padY + members.Count * rowH + (rowH - canvas.Renderer.LineHeight(px)) * 0.5f;
+            MeitouPanelHelpers.DrawLabelValue(canvas, ClanSection.UnseatedLabel, unseated.ToString(CultureInfo.InvariantCulture),
+                canvas.Tokens.GreyedBright, canvas.Tokens.GreyedBright, r.X + padX, r.Width - padX * 2f, ty, px, s);
         }
     }
 

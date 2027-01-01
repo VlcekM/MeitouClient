@@ -9860,6 +9860,9 @@ msgstr "Facções de jogadores"
 msgid "No players currently seated."
 msgstr "Nenhum jogador ocupando esta facção no momento."
 
+msgid "Not online since the server started"
+msgstr "Sem conexão desde o início do servidor"
+
 msgid "Away"
 msgstr "Ausente"
 
