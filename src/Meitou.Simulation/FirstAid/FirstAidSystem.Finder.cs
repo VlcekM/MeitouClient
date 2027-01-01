@@ -842,16 +842,18 @@ public sealed partial class FirstAidSystem
             bool enemy = EnemyOf(world, i, s);
             bool cagedNpc = other.IsImprisoned && !cold.IsPlayer;
             if (enemy && !healAll && !cagedNpc) continue;
-            if (Relations is { } r2 && r2.Knows(other.Faction) && r2.Record(other.Faction).NotReal) continue;
+
+            // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
+            bool byOption = meitou && (healNeutrals || OtherPlayerFaction(world, cold, other)) && !CarriedByEnemy(look, other);
+            if (!byOption && Relations is { } r2 && r2.Knows(other.Faction) && r2.Record(other.Faction).NotReal) continue;
+
             bool allied = Allied(world, i, s);
             if (allied && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             if (!healCarried && CarriedStranger(look, s, other)) continue;
             bool ok;
             bool shared = false;
 
-            // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
-            if (meitou && (healNeutrals || OtherPlayerFaction(world, cold, other)) && !CarriedByEnemy(look, other))
-                ok = true;
+            if (byOption) ok = true;
             else if (enemy && !cagedNpc) continue;
             else if (!other.IsImprisoned)
             {
