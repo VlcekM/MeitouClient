@@ -1,4 +1,6 @@
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Gameplay.Bodies;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Player;
 
@@ -18,6 +20,24 @@ public sealed record SparCommand(CharacterId From, CharacterId Target, bool? Acc
         true => recipient,
         false => challenger || recipient,
     };
+}
+
+/// <summary>
+/// The challenger's and recipient's levels sent only to their two factions.
+/// </summary>
+public sealed record SparComparison(SparStats Challenger, SparStats Recipient);
+
+/// <summary>
+/// The melee skills and physical attributes compared in a sparring request.
+/// </summary>
+public readonly record struct SparStats(int Attack, int Defence, int MartialArts, int Dodge, int Strength, int Dexterity, int Toughness)
+{
+    /// <summary>
+    /// Capture a fighter’s skill values as whole levels.
+    /// </summary>
+    internal static SparStats Of(CharacterStats stats) =>
+        new((int)stats[StatsEnumerated.MeleeAttack], (int)stats[StatsEnumerated.MeleeDefence], (int)stats[StatsEnumerated.MartialArts],
+            (int)stats[StatsEnumerated.Dodge], (int)stats.Strength, (int)stats.Dexterity, (int)stats.Toughness);
 }
 
 /// <summary>
@@ -126,14 +146,7 @@ internal sealed class Sparring
 
         if (command.Accept is null)
         {
-            var left = table.Cold(a)!;
-            var right = table.Cold(b)!;
-            if (seat.Faction.Index != left.Faction) return;
-
-            long expires = world.Tick + CarryOffers.LifeTicks(world.TickSeconds);
-            var offer = new CarryOffer(from, target, left.Faction, right.Faction, left.Name, right.Name, expires) { Sparring = true };
-            if (Valid(world, offer) && Free(offer)) _offers.Add(offer);
-
+            Challenge(world, command, seat.Faction.Index, table.Cold(a)!, table.Cold(b)!);
             return;
         }
 
@@ -152,6 +165,24 @@ internal sealed class Sparring
         if (!command.Accept.Value || !Valid(world, pair) || !Free(pair)) return;
 
         Start(world, combat, pair);
+    }
+
+    /// <summary>
+    /// Keep a snapshot of the two fighters' levels until the match ends.
+    /// </summary>
+    void Challenge(World world, SparCommand command, int faction, CharacterCold left, CharacterCold right)
+    {
+        if (faction != left.Faction || left.Stats is null || right.Stats is null) return;
+
+        long expires = world.Tick + CarryOffers.LifeTicks(world.TickSeconds);
+        var offer = new CarryOffer(command.From, command.Target, left.Faction, right.Faction, left.Name, right.Name, expires)
+        {
+            Sparring = true,
+        };
+        if (!Valid(world, offer) || !Free(offer)) return;
+
+        var comparison = new SparComparison(SparStats.Of(left.Stats), SparStats.Of(right.Stats));
+        _offers.Add(offer with { Comparison = comparison });
     }
 
     /// <summary>

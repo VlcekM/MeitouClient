@@ -112,7 +112,9 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     }
 
     /// <summary>
-    /// A pick-lock order: the first character listed that can reach the cage (for a prisoner, its own or one in its reach) picks its lock.
+    /// A pick-lock order: every character listed that can reach the cage (for a prisoner, its own or one in its reach) picks its lock, each adding
+    /// its time to the lock's (the original's order dispatch <c>FUN_1407fa650</c> gives 76 to the whole selection, docs/game/locks.md "Player orders
+    /// on locks").
     /// </summary>
     void PickLockInput(World world, PickLockOrder pick)
     {
@@ -138,11 +140,9 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
 
             if (c.IsImprisoned && !PrisonerReaches(world, c, cage, table.Next[s].Position)) continue;
 
-            // One picker per order (the nearest is not looked for: the first listed whose repertoire has row 76); a prisoner picks
-            // where it stands.
-            if (StartWork(world, s, c.IsImprisoned ? CharacterTask.Idle : CharacterTask.GoTo, TaskType.PickLock, cage.Id,
-                    queued: pick.Queued, point: OrderEntry.AtBuilding(world, pick, cage.Position)))
-                break;
+            // A prisoner picks where it stands.
+            StartWork(world, s, c.IsImprisoned ? CharacterTask.Idle : CharacterTask.GoTo, TaskType.PickLock, cage.Id,
+                queued: pick.Queued, point: OrderEntry.AtBuilding(world, pick, cage.Position));
         }
     }
 

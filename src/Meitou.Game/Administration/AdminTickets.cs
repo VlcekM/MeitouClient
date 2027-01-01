@@ -21,7 +21,7 @@ sealed class AdminTickets(ReplicationHub hub) : IDisposable
     /// One ticket entry serialized for the dashboard.
     /// </summary>
     sealed record TicketItem(int Id, string Name, string Identity, string Request, DateTime At, string Reply, string By, string ByName,
-        DateTime? Resolved, bool Read);
+        DateTime? Resolved, bool Read, TicketDetails Details);
 
     /// <summary>
     /// Dashboard inbox state returned by <c>GET /api/tickets</c> and after resolving a ticket.
@@ -31,7 +31,7 @@ sealed class AdminTickets(ReplicationHub hub) : IDisposable
     /// <summary>
     /// Request body for <c>POST /api/tickets/{id}/reply</c>.
     /// </summary>
-    sealed record ReplyBody(string? Reply);
+    sealed record ReplyBody(string? Reply, string? Action);
 
     /// <summary>
     /// Result produced on the frame thread for a queued reply request.
@@ -135,7 +135,7 @@ sealed class AdminTickets(ReplicationHub hub) : IDisposable
         string byName = by.Length > 0 && by != ModerationActor.ServerId && names is not null && names.TryGetValue(by, out string? known)
             ? known
             : "";
-        return new(t.Id, t.Name, t.Owner, t.Request, t.At, t.Reply, by, byName, t.Resolved, t.Read);
+        return new(t.Id, t.Name, t.Owner, t.Request, t.At, t.Reply, by, byName, t.Resolved, t.Read, t.Details);
     }
 
     #endregion
@@ -145,11 +145,11 @@ sealed class AdminTickets(ReplicationHub hub) : IDisposable
     /// <summary>
     /// Bounded queue of reply submissions waiting for the frame thread.
     /// </summary>
-    readonly Channel<(int Id, string Reply, TaskCompletionSource<ReplyOutcome> Done)> _pending =
-        Channel.CreateBounded<(int, string, TaskCompletionSource<ReplyOutcome>)>(16);
+    readonly Channel<(int Id, string Reply, TicketAction Action, TaskCompletionSource<ReplyOutcome> Done)> _pending =
+        Channel.CreateBounded<(int, string, TicketAction, TaskCompletionSource<ReplyOutcome>)>(16);
 
     /// <summary>
-    /// Validates and queues a reply to resolve an open ticket as the server.
+    /// Validates and queues a reply to update a ticket as the server.
     /// </summary>
     internal async Task<IResult> Reply(int id, HttpRequest request)
     {
@@ -166,12 +166,17 @@ sealed class AdminTickets(ReplicationHub hub) : IDisposable
             return Error(StatusCodes.Status400BadRequest, "Invalid reply payload.");
         }
 
-        string? text = body?.Reply;
-        if (string.IsNullOrWhiteSpace(text)) return Error(StatusCodes.Status400BadRequest, "Reply cannot be empty.");
+        string text = body?.Reply?.Trim() ?? "";
+        if (!Enum.TryParse<TicketAction>(body?.Action ?? "Resolve", out var action)
+            || action is not (TicketAction.Resolve or TicketAction.Reply or TicketAction.Ask or TicketAction.Reopen
+                or TicketAction.Assign or TicketAction.Merge or TicketAction.Link)) return Results.BadRequest();
+
+        if (text.Length == 0 && action is not (TicketAction.Assign or TicketAction.Reopen))
+            return Error(StatusCodes.Status400BadRequest, "Reply cannot be empty.");
         if (text.Length > TicketPage.Limit) return Error(StatusCodes.Status400BadRequest, "Reply is too long.");
 
         var done = new TaskCompletionSource<ReplyOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_pending.Writer.TryWrite((id, text, done))) return Error(StatusCodes.Status503ServiceUnavailable, "Server busy. Try again.");
+        if (!_pending.Writer.TryWrite((id, text, action, done))) return Error(StatusCodes.Status503ServiceUnavailable, "Server busy. Try again.");
 
         var outcome = await done.Task.WaitAsync(request.HttpContext.RequestAborted);
         return outcome.Snapshot is { } snapshot
@@ -185,7 +190,7 @@ sealed class AdminTickets(ReplicationHub hub) : IDisposable
     internal void Poll()
     {
         for (int i = 0; i < 4 && _pending.Reader.TryRead(out var item); i++)
-            item.Done.SetResult(ResolveOnFrame(item.Id, item.Reply));
+            item.Done.SetResult(ChangeOnFrame(item.Id, item.Reply, item.Action));
 
         Refresh();
     }
@@ -200,28 +205,22 @@ sealed class AdminTickets(ReplicationHub hub) : IDisposable
     }
 
     /// <summary>
-    /// Checks ticket state and resolves atomically on the tick thread so clients receive live updates.
+    /// Checks ticket state and applies changes atomically on the tick thread so clients receive live updates.
     /// </summary>
-    ReplyOutcome ResolveOnFrame(int id, string text)
+    ReplyOutcome ChangeOnFrame(int id, string text, TicketAction action)
     {
         if (!hub.TicketsEnabled) return new(StatusCodes.Status404NotFound, "Tickets are not enabled on this server.", null);
-
-        string line = HubModeration.OneLine(text, TicketPage.Limit);
-        if (line.Length == 0) return new(StatusCodes.Status400BadRequest, "Reply cannot be empty.", null);
 
         var all = hub.Tickets;
         if (all is null) return new(StatusCodes.Status503ServiceUnavailable, "Ticket history unavailable. Try again.", null);
 
         var existing = all.FirstOrDefault(t => t.Id == id);
         if (existing is null) return new(StatusCodes.Status404NotFound, "Ticket not found.", null);
-        if (existing.Reply.Length > 0)
+        if (hub.ResolveTicket(id, text, action) is null)
         {
             Refresh();
-            return new(StatusCodes.Status409Conflict, "This ticket has already been resolved.", null);
+            return new(StatusCodes.Status409Conflict, "Ticket update failed. Please try again.", null);
         }
-
-        if (hub.ResolveTicket(id, text) is null)
-            return new(StatusCodes.Status503ServiceUnavailable, "Could not save reply.", null);
 
         Refresh();
         return new(StatusCodes.Status200OK, null, _snapshot);

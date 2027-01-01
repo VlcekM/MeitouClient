@@ -382,6 +382,9 @@ public static class SaveLoader
         // Player-listed town houses on the global multiplayer market.
         HouseMarketSave.Load(world, data, save);
 
+        // An outpost without a building, once the houses other factions hold are back in theirs; a save of the original keeps what it lists.
+        if (camera.Record.Strings.ContainsKey(SeedKey)) Construction.TownRefit.RemoveEmpty(world);
+
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
         if (GroundItemSave.Load(save, world, data.Items, id => GroundItemSave.OwningFaction(data, id), context) is > 0 and var lost)

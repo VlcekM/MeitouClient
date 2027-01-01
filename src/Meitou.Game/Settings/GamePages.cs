@@ -680,9 +680,9 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
         result.Add(new("Discord Rich Presence", "Shows your current region, combat status, day and squad or player count on Discord.",
             Toggle: new("Discord Rich Presence", () => menu.Config.DiscordPresence, v => menu.Config.DiscordPresence = v, OnOff: true)));
-        result.Add(new("Feedback button",
-            "Shows the Feedback button during gameplay (movable in HUD layout edit). When off, it still appears on the title screen and Esc menu.",
-            Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v =>
+        result.Add(new("Help & Reports",
+            "Show Help & Reports during play.",
+            Toggle: new("Help & Reports", () => menu.Config.FeedbackButton, v =>
             {
                 menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v;
                 if (menu.Config.HudLayout?.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var cfgDock) == true)
@@ -690,9 +690,6 @@ sealed class GamePages(SettingsMenu menu)
                 if (menu.Player.HudComposer?.Layout.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var liveDock) == true)
                     liveDock.Visible = v;
             }, OnOff: true)));
-        result.Add(new("Admin help button", "Shows the Admin help button in multiplayer.",
-            Toggle: new("Admin help button", () => menu.Config.AdminHelpButton,
-                v => menu.Player.AdminHelpButtonInPlay = menu.Config.AdminHelpButton = v, OnOff: true)));
         result.Add(new("Check my feedback for activity",
             "Checks your submitted GitHub feedback issues on the main menu for new comments or status changes.",
             Toggle: new("Check my feedback for activity", () => menu.Config.FeedbackCheckActivity,

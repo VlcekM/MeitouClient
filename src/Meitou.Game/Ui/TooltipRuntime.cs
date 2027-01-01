@@ -10,6 +10,7 @@ using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Crime;
 using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui;
@@ -816,17 +817,23 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// or a rule, the turn-in line and the local faction's expiry. <paramref name="everyExpiry"/> (Meitou UI): each faction's expiry under its own
     /// rows instead, none for a prisoner.
     /// </summary>
-    List<(string Key, string Value)> BountyRows(IReadOnlyList<Simulation.Crime.BountyLine> bounties, PrisonView? prison, bool everyExpiry)
+    List<(string Key, string Value)> BountyRows(IReadOnlyList<BountyLine> bounties, PrisonView? prison, bool everyExpiry, bool claimsOnly)
     {
         var rows = new List<(string, string)>();
 
         foreach (var bounty in bounties)
         {
-            // The null key's entry has no row (the loop skips a null key); it counts only for the largest and the local bounty.
-            if (bounty.FactionIndex == Simulation.Crime.BountyLedger.NoFaction) continue;
+            if (claimsOnly && bounty.Claim == BountyClaim.None) continue;
 
-            string tone = bounty.Local ? MainTag : GreyTag, wanted = bounty.Local ? "" : GreyTag;
+            // The null key's entry has no row (the loop skips a null key); it counts only for the largest and the local bounty.
+            if (bounty.FactionIndex == BountyLedger.NoFaction) continue;
+
+            string tone = bounty.Local ? MainTag : GreyTag;
             rows.Add((tone + player.ShownFactionName(bounty.Faction), tone + Loc.Tr("c.{1,num}", bounty.Amount)));
+            if (bounty.Claim != BountyClaim.None) rows.Add((MainTag + ClaimNotice(bounty.Claim), ""));
+            if (claimsOnly) continue;
+
+            string wanted = bounty.Local ? "" : GreyTag;
             var crimes = bounty.Crimes.Split(", ", StringSplitOptions.RemoveEmptyEntries);
             if (crimes.Length > 0)
                 rows.Add((wanted + Loc.Tr("-Wanted For:") + " ", wanted + string.Join(", ", crimes.Take(4))));
@@ -834,8 +841,10 @@ sealed class TooltipRuntime(PlayerInterface player)
 
             // No expiry for a prisoner (#1064): the original's panel prints none then, and the lifetime's sweep is skipped in a cage
             // (FUN_1405cbb80), so a prisoner's hours left run below zero and read like a sentence that is over.
-            if (everyExpiry && prison is null) rows.Add((Expiry(bounty), ""));
+            if (everyExpiry && prison is null) rows.Add((BountyExpiry(bounty), ""));
         }
+
+        if (claimsOnly) return rows;
 
         if (prison is { } p)
         {
@@ -846,29 +855,49 @@ sealed class TooltipRuntime(PlayerInterface player)
             return rows;
         }
 
+        AddBountyFooter(rows, bounties, everyExpiry);
+        return rows;
+    }
+
+    /// <summary>
+    /// Keep wanted and expiry information even after a payout, without promising another reward.
+    /// </summary>
+    static void AddBountyFooter(List<(string, string)> rows, IReadOnlyList<BountyLine> bounties, bool everyExpiry)
+    {
         rows.Add(("-------------------------", ""));
-        rows.Add((Loc.Tr("This character is wanted by the authorities. Turn them in for a reward."), ""));
+        if (bounties.All(b => b.Claim == BountyClaim.None))
+            rows.Add((Loc.Tr("This character is wanted by the authorities. Turn them in for a reward."), ""));
 
         // The original appends the expiry to the turn-in line after a line break; a row of its own here, so its colour tag leads it.
         if (bounties.FirstOrDefault(v => v.Local) is { Amount: > 0 } local)
         {
             // The Meitou UI's per-faction expiry has no row for the null key, so a local null-key bounty takes it here.
-            if (!everyExpiry || local.FactionIndex == Simulation.Crime.BountyLedger.NoFaction) rows.Add((Expiry(local), ""));
+            if (!everyExpiry || local.FactionIndex == BountyLedger.NoFaction) rows.Add((BountyExpiry(local), ""));
         }
         else rows.Add((MainTag + Loc.Tr("This character is not wanted by the local faction"), ""));
-
-        return rows;
-
-        // FUN_1405d1110: int(lifetime - elapsed) hours, "Notorious" in Title above 9999 (the lifetime is then 9999999).
-        static string Expiry(Simulation.Crime.BountyLine bounty)
-        {
-            if (double.IsPositiveInfinity(bounty.HoursLeft))
-                return TitleTag + Loc.Tr("Notorious: The bounty will never expire.");
-
-            int hours = (int)bounty.HoursLeft;
-            return MainTag + Loc.Tr(hours == 1 ? "The bounty will expire in {1,num} hr" : "The bounty will expire in {1,num} hrs", hours);
-        }
     }
+
+    /// <summary>
+    /// FUN_1405d1110: int(lifetime - elapsed) hours, "Notorious" in Title above 9999 (the lifetime is then 9999999).
+    /// </summary>
+    static string BountyExpiry(BountyLine bounty)
+    {
+        if (double.IsPositiveInfinity(bounty.HoursLeft))
+            return TitleTag + Loc.Tr("Notorious: The bounty will never expire.");
+
+        int hours = (int)bounty.HoursLeft;
+        return MainTag + Loc.Tr(hours == 1 ? "The bounty will expire in {1,num} hr" : "The bounty will expire in {1,num} hrs", hours);
+    }
+
+    /// <summary>
+    /// The payout goes to the whole faction. A save without the recipient cannot distinguish who collected it.
+    /// </summary>
+    static string ClaimNotice(BountyClaim claim) => claim switch
+    {
+        BountyClaim.OtherFaction => Loc.Tr("Another player has already claimed this bounty."),
+        BountyClaim.OwnFaction => Loc.Tr("Your faction has already claimed this bounty."),
+        _ => Loc.Tr("This bounty has already been claimed.")
+    };
 
     /// <summary>
     /// Whether the bounty panel shows for the one selected character (<c>MainBarGUI</c> <c>FUN_1407211b0</c>, <b>Verified</b>): a bounty, a slave
@@ -881,11 +910,19 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// The bounty panel's own text (the other output of <c>FUN_1405d2da0</c>): wanted by the local faction, Title <c>Bounty:</c> and its amount in
     /// Main; else both Greyed with the largest bounty (<c>FUN_140853740</c>).
     /// </summary>
-    internal static PlayerInterface.HudLine BountyLine(IReadOnlyList<Simulation.Crime.BountyLine> bounties) =>
-        bounties.FirstOrDefault(v => v.Local) is { Amount: > 0 } local
-            ? new(Loc.Tr("Bounty:"), Loc.Tr("c.{1,num}", local.Amount), PlayerInterface.TitleColour, PlayerInterface.MainColour)
-            : new(Loc.Tr("Bounty:"), Loc.Tr("c.{1,num}", bounties.Count == 0 ? 0 : bounties.Max(v => v.Amount)), PlayerInterface.GreyColour,
-                PlayerInterface.GreyColour);
+    internal static PlayerInterface.HudLine BountyLine(IReadOnlyList<BountyLine> bounties)
+    {
+        var shown = bounties.FirstOrDefault(v => v.Local);
+        if (shown.Amount <= 0 && bounties.Count > 0) shown = bounties.MaxBy(v => v.Amount);
+
+        bool claimed = shown.Claim != BountyClaim.None;
+        string label = claimed ? Loc.Tr("Claimed") : Loc.Tr("Bounty:");
+        string amount = Loc.Tr("c.{1,num}", shown.Amount);
+        string labelColour = shown.Local ? PlayerInterface.TitleColour : PlayerInterface.GreyColour;
+        string valueColour = shown.Local && !claimed ? PlayerInterface.MainColour : PlayerInterface.GreyColour;
+
+        return new(label, amount, labelColour, valueColour) { StrikeValue = claimed };
+    }
 
     /// <summary>
     /// The status lines of a slave (<c>FUN_1405d4260</c>, <b>Observed</b>; docs/game/ui-screens.md section 4): a title, "Slave" (state 1), "Escaped
@@ -1051,10 +1088,11 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         var rows = wanted.Status is { } status ? StatusRows(status) : wanted.Slave is { } slave ? SlaveRows(slave, wanted.IsPlayer) : [];
 
-        // The leader, kidnapped and diplomat entries list no bounty rows (FUN_1405d4260, Verified: docs/game/ui-screens.md section 4).
+        // The original leader, kidnapped and diplomat entries list no bounty rows (FUN_1405d4260, Verified: docs/game/ui-screens.md section 4).
+        // Multiplayer still needs the notice for a paid reward alongside those statuses.
         var bare = wanted.Status is { Kind: StatusKind.Leader or StatusKind.WarLeader or StatusKind.Kidnapped or StatusKind.Diplomatic };
-        if (wanted.Bounties.Count > 0 && !bare)
-            rows.AddRange(BountyRows(wanted.Bounties, wanted.Prison, player.UiMode == UiMode.Meitou));
+        if (wanted.Bounties.Count > 0)
+            rows.AddRange(BountyRows(wanted.Bounties, wanted.Prison, player.UiMode == UiMode.Meitou, bare));
 
         if (player.ModStatusValues(wanted) is { Count: > 0 } modValues)
             rows.AddRange(CharacterPanelHooks.ValueRows(modValues));

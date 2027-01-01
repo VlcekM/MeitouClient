@@ -737,9 +737,14 @@ sealed class HudPanels(PlayerInterface player)
     PlayerInterface.HudLine BountyPanelLine(CharacterSnapshot lead)
     {
         if (TooltipRuntime.StatusLine(lead) is not { } status) return TooltipRuntime.BountyLine(lead.Bounties);
-        if (CharacterPanelHooks.ValueText(player.ModStatusValues(lead)) is not { } value) return status;
+        if (CharacterPanelHooks.ValueText(player.ModStatusValues(lead)) is { } value)
+            return status with { Value = value, ValueColour = PlayerInterface.MainColour };
 
-        return status with { Value = value, ValueColour = PlayerInterface.MainColour };
+        // Keep status labels (notably Escaped Prisoner) and use only a vacant value column for the paid amount.
+        if (status.Value.Length == 0 && lead.Bounties.Count > 0 && TooltipRuntime.BountyLine(lead.Bounties) is { StrikeValue: true } paid)
+            return status with { Value = paid.Value, ValueColour = paid.ValueColour, StrikeValue = true };
+
+        return status;
     }
 
     /// <summary>

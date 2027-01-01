@@ -173,6 +173,41 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
+    /// Whether the walker encounters a barred gate and has no other way to the open world. Unlike the NPC route score, permission to pass
+    /// depends on the walker at each gate, including gates beyond the first courtyard.
+    /// </summary>
+    internal bool ExitBlocked(World world, int from, Func<Fixture, bool> barred)
+    {
+        var graph = GateGraph(world);
+        var seen = new HashSet<int> { from };
+        var pending = new Queue<int>();
+        pending.Enqueue(from);
+        bool blocked = false;
+
+        while (pending.TryDequeue(out int code))
+        {
+            if (!graph.TryGetValue(code, out var edges)) continue;
+
+            foreach (var (next, _, gate) in edges)
+            {
+                if (next < 0 || seen.Contains(next)) continue;
+                if (FirstDoor(world, gate.Building) is { } door && barred(door))
+                {
+                    blocked = true;
+                    continue;
+                }
+
+                if (next == 0) return false;
+
+                seen.Add(next);
+                pending.Enqueue(next);
+            }
+        }
+
+        return blocked;
+    }
+
+    /// <summary>
     /// The state between two codes (<c>FUN_1402eb070</c>): 0 the same code, -1 when either is unknown, else the route through the gates whose worst
     /// gate is best (<b>Observed</b>; several gates between one pair keep the lowest state, <b>Verified</b> <c>FUN_1402eebb0</c>). Two codes no gates
     /// join count as locked (3; what the original answers is <b>Unknown</b>). <paramref name="first"/> is the first gate on the route that is not

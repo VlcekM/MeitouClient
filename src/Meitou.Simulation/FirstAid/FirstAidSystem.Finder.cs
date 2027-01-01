@@ -72,6 +72,15 @@ public sealed partial class FirstAidSystem
     /// </summary>
     float[] _sweepNeeds = [];
     /// <summary>
+    /// Which slots have scores in <see cref="_sweepNeeds"/> in the current single-player decision pass. An automatic sweep fills every slot.
+    /// </summary>
+    bool[] _decisionKnown = [];
+    /// <summary>
+    /// The slots covered by the current decision pass, zero outside a pass.
+    /// </summary>
+    int _decisionSlots;
+
+    /// <summary>
     /// The slots with a need above 0, in slot order (see <see cref="_sweepNeeds"/>).
     /// </summary>
     readonly List<int> _sweepNeedy = [];
@@ -114,7 +123,7 @@ public sealed partial class FirstAidSystem
     internal void BeginSweep(World world, bool spatial = false)
     {
         var table = world.Characters;
-        if (_sweepNeeds.Length < table.HighWater * 2) _sweepNeeds = new float[table.HighWater * 2];
+        ReserveNeeds(table.HighWater);
 
         _readOnlySweep = spatial;
         _sweepWorld = world;
@@ -126,6 +135,14 @@ public sealed partial class FirstAidSystem
         _sweepCageFactions.Clear();
         foreach (var cage in world.Fixtures.Cages) _sweepCageFactions.Add(cage.Owner);
         _sweeping = true;
+    }
+
+    /// <summary>
+    /// Makes room for both kit scores of each slot.
+    /// </summary>
+    void ReserveNeeds(int slots)
+    {
+        if (_sweepNeeds.Length < slots * 2) _sweepNeeds = new float[Math.Max(slots * 2, _sweepNeeds.Length * 2)];
     }
 
     /// <summary>
@@ -171,6 +188,40 @@ public sealed partial class FirstAidSystem
     /// Ends the sweep: the needs are worked out per medic again.
     /// </summary>
     internal void EndSweep() => _sweeping = false;
+
+    /// <summary>
+    /// Opens one serial decision pass. The look and the starts have separate scores because treatment and combat can run between them.
+    /// Only patients in range of a medic incur a health read. Tasks, movement, fighting and kit eligibility are still checked per medic.
+    /// </summary>
+    internal void BeginDecisionChecks(int slots)
+    {
+        ReserveNeeds(slots);
+        if (_decisionKnown.Length < slots) _decisionKnown = new bool[_sweepNeeds.Length / 2];
+        else Array.Clear(_decisionKnown, 0, slots);
+
+        _decisionSlots = slots;
+    }
+
+    /// <summary>
+    /// Leaves the decision pass, including on an exception. Standalone job checks always read live needs.
+    /// </summary>
+    internal void EndDecisionChecks() => _decisionSlots = 0;
+
+    /// <summary>
+    /// Reads a nearby character's two scores on its first visit this pass. A zero in both cannot score in any of the nearby patient passes.
+    /// </summary>
+    bool DecisionPatient(CharacterTable table, int s)
+    {
+        if (!_decisionKnown[s])
+        {
+            if (table.Cold(s) is not { } patient) return false;
+
+            (_sweepNeeds[s * 2], _sweepNeeds[s * 2 + 1]) = AidNeeds(patient);
+            _decisionKnown[s] = true;
+        }
+
+        return _sweepNeeds[s * 2] > 0 || _sweepNeeds[s * 2 + 1] > 0;
+    }
 
     /// <summary>
     /// Collects the slots a grid query finds.
@@ -384,7 +435,7 @@ public sealed partial class FirstAidSystem
         if (!medic.IsPlayer && (patient.IsImprisoned || OwnedChained(medic, patient))) organicKit = robotKit = true;
         if (!organicKit && !robotKit) return 0;
 
-        var (organic, robot) = _sweeping
+        var (organic, robot) = _sweeping || patientSlot < _decisionSlots && _decisionKnown[patientSlot]
             ? (_sweepNeeds[patientSlot * 2], _sweepNeeds[patientSlot * 2 + 1])
             : AidNeeds(patient);
 
@@ -626,7 +677,7 @@ public sealed partial class FirstAidSystem
     /// A serial job can move a patient between two looks. Reading current positions once in slot order avoids dispatching a full search for
     /// moved slots and then sorting grid candidates at every job. The passes still apply their exact 3D tests.
     /// </summary>
-    static void CollectNearby(CharacterTable table, Vector3 origin, float range2, bool includeFighters, List<int> candidates)
+    void CollectNearby(CharacterTable table, Vector3 origin, float range2, bool includeFighters, List<int> candidates)
     {
         var next = table.Next;
         var fighting = table.ColumnOf(ColdColumn.InCombat);
@@ -636,6 +687,7 @@ public sealed partial class FirstAidSystem
 
             var d = next[s].Position - origin;
             if (d.X * d.X + d.Z * d.Z > range2) continue;
+            if (s < _decisionSlots && !includeFighters && !DecisionPatient(table, s)) continue;
 
             candidates.Add(s);
         }

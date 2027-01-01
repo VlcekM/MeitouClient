@@ -1259,7 +1259,7 @@ public enum BedRescueNote : byte
 public sealed class AiMind
 {
     /// <summary>
-    /// Notifies the character table when this mind gains or loses a possible operator or gunner post.
+    /// Notifies the character table when a goal or post changes one of its sweep columns.
     /// </summary>
     internal event Action<ColdColumn>? PostChanged;
 
@@ -1283,11 +1283,20 @@ public sealed class AiMind
         set
         {
             if (ReferenceEquals(field, value)) return;
+
+            bool patrol = PatrolGoal;
             if (Squad.Ai is { } board && (Crowds(field) || Crowds(value))) board.CrowdMoved = true;
             field = value;
+
             PostChanged?.Invoke(ColdColumn.FollowMeDirty);
+            if (patrol != PatrolGoal) PostChanged?.Invoke(ColdColumn.Patrol);
         }
     }
+
+    /// <summary>
+    /// Whether this mind acts a patrol goal, even while waiting for its first point.
+    /// </summary>
+    internal bool PatrolGoal => Goal is { Task.Type: TaskType.Patrol };
 
     /// <summary>
     /// Whether a goal's score falls with each squad mate on it.

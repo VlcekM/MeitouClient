@@ -215,7 +215,13 @@ public sealed partial class World
     /// <param name="Talk">What the context menu and pointer ask about the NPCs the viewer shows (<see cref="TalkViews"/>), asked once here: the fills
     /// only read it.</param>
     internal readonly record struct ViewerFacts(PlayerState Viewer, int KoSlot, int LeadSlot, CharacterId Pointed, int OwnerSlot,
-        Trading.TradeView? Trade, bool AllSelectedGrids, Vector3? Highlight, TalkViews Talk);
+        Trading.TradeView? Trade, bool AllSelectedGrids, Vector3? Highlight, TalkViews Talk)
+    {
+        /// <summary>
+        /// The viewer has a knock-out attacker distinct from the target.
+        /// </summary>
+        internal bool HasOtherAttacker(int slot) => KoSlot >= 0 && KoSlot != slot;
+    }
 
     /// <summary>
     /// True on a headless dedicated server with no local player on seat 0: <see cref="Publish"/> fills only <see cref="SnapshotBucket.Public"/>
@@ -1602,7 +1608,8 @@ public sealed partial class World
             ? HealthPartsOf(cold, health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
-            ? Crime.CrimeSystem.Lines(cold, ClockTick, Settings.TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
+            ? Crime.BountyBook.Lines(cold, ClockTick, Settings.TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position),
+                Settings.Server is not null && !cold.IsPlayer ? viewerFaction : null)
             : [];
         s.Disguise = detailed && cold!.Faction == viewerFaction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
             ? DisguiseOf(cold, state[i].Position, population)
@@ -1704,7 +1711,7 @@ public sealed partial class World
         int koSlot = vf.KoSlot;
         int leadSlot = vf.LeadSlot;
 
-        s.CanStealthKo = koSlot >= 0 && i != koSlot && cold is { IsPlayer: false } && Carrying.CarrySystem.CanBeKnockedOut(cold);
+        s.CanStealthKo = vf.HasOtherAttacker(i) && cold is { IsPlayer: false } && Carrying.CarrySystem.CanBeKnockedOut(cold);
         s.StealthKoChance = s.CanStealthKo && shown
             ? Carrying.CarrySystem.StealthKoChance(this, f.Aggro, koSlot, i, published: true)
             : null;
@@ -1821,21 +1828,27 @@ public sealed partial class World
 
     /// <summary>
     /// <see cref="ForViewer"/> of the public snapshot <paramref name="source"/> for each of <paramref name="viewers"/>, into <paramref name="filled"/>
-    /// at the same places. The members the viewers of one faction who look at the character alike have in common (<see cref="FillShared"/>) are
-    /// filled once and shared: their lists and views are the same objects in each viewer's copy, which only the viewer's own members
-    /// (<see cref="FillOwn"/>) differ in. The result of each is the one <see cref="ForViewer"/> makes.
+    /// at the same places. Nearby talk targets can share a finished copy across factions. For shown characters, viewers of one faction share
+    /// the work of <see cref="FillShared"/> before their private fills. The result of each is the one <see cref="ForViewer"/> makes.
     /// </summary>
     internal void ForViewers(CharacterSnapshot source, in PublishFacts f, ViewerFacts[] viewers, CharacterSnapshot[] filled)
     {
         int i = source.Id.Slot;
         var v = Viewed(i, f);
-        var common = new Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot>();
+        Dictionary<TalkViewKey, CharacterSnapshot>? nearby = null;
+        Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot>? common = null;
         Span<ViewedCharacter> views = viewers.Length <= 128 ? stackalloc ViewedCharacter[viewers.Length] : new ViewedCharacter[viewers.Length];
 
         // The first viewer of a group can keep its shared snapshot. Make every copy before adding any seat-private values.
         for (int k = 0; k < viewers.Length; k++)
         {
             var seen = views[k] = ViewedBy(in v, in viewers[k]);
+            if (seen == default)
+            {
+                filled[k] = NearbyView(source, in v, in f, in viewers[k], nearby ??= []);
+                continue;
+            }
+
             if (k > 0 && seen == views[k - 1] && CanShareFill(v.Id, in seen, in viewers[k - 1], in viewers[k]))
             {
                 filled[k] = filled[k - 1];
@@ -1843,6 +1856,7 @@ public sealed partial class World
             }
 
             var key = (viewers[k].Viewer.Faction, seen);
+            common ??= [];
             if (common.TryGetValue(key, out var shared))
                 filled[k] = shared.Copy();
             else
@@ -1851,10 +1865,36 @@ public sealed partial class World
 
         for (int k = 0; k < viewers.Length; k++)
         {
+            if (views[k] == default) continue;
             if (k > 0 && ReferenceEquals(filled[k - 1], filled[k])) continue;
 
             FillOwn(filled[k], i, in v, in views[k], in f, in viewers[k]);
         }
+    }
+
+    /// <summary>
+    /// Without a pointer, selection, inspection or window, FillOwn only reads the talk facts and whether this character is the lead or
+    /// has a distinct knock-out attacker. Include every faction value, even when two seats belong to different factions.
+    /// </summary>
+    readonly record struct TalkViewKey(FactionValues Faction, TalkFact? Talk, bool Lead, bool OtherAttacker);
+
+    /// <summary>
+    /// A nearby talk target can be requested by hundreds of seats. Share a finished copy only within this slot and this publish.
+    /// </summary>
+    CharacterSnapshot NearbyView(CharacterSnapshot source, in PublishedCharacter v, in PublishFacts f, in ViewerFacts vf,
+        Dictionary<TalkViewKey, CharacterSnapshot> nearby)
+    {
+        int i = v.Id.Slot;
+        var faction = FactionValuesOf(source, source.NeutralTrader, i, in v, in f, vf.Viewer.Seat.Faction);
+        var key = new TalkViewKey(faction, vf.Talk.Of(v.Id), vf.LeadSlot == i, vf.HasOtherAttacker(i));
+        if (nearby.TryGetValue(key, out var shared)) return shared;
+
+        var copy = faction.Of(source);
+        FillShared(copy, i, in v, default, in f, vf.Viewer.Faction);
+        FillOwn(copy, i, in v, default, in f, in vf);
+        nearby.Add(key, copy);
+
+        return copy;
     }
 
     /// <summary>

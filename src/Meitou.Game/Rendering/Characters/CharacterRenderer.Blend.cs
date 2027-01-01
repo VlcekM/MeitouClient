@@ -34,7 +34,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             to.Parts[i].Material.SkinTone = Vector3.Lerp(a.Colours[i].Skin, b.Colours[i].Skin, t);
             to.Parts[i].Material.HairColour = Vector3.Lerp(a.Colours[i].Hair, b.Colours[i].Hair, t);
-            to.Parts[i].Material.MarkStale();
+            to.MarkStale(to.Parts[i].Material);
         }
 
         // The poses: the weights mixed (a pose one look does not set is at 0 there), the offsets summed as the asset's own set is.
@@ -68,7 +68,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             var m = asset.Parts[i].Material;
             (m.SkinTone, m.HairColour) = (rest.Colours[i].Skin, rest.Colours[i].Hair);
-            m.MarkStale();
+            asset.MarkStale(m);
         }
         asset.MorphBase = rest.MorphBase;
         asset.MorphMaxDelta = rest.MorphMaxDelta;

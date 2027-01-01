@@ -30,16 +30,16 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
     /// <summary>
     /// Resolves an open ticket from the server's operator dashboard and refreshes online viewers.
     /// </summary>
-    public SupportTicket? ResolveAsServer(IReadOnlyList<HubClient> clients, int id, string text)
+    public SupportTicket? ChangeAsServer(IReadOnlyList<HubClient> clients, int id, string text, TicketAction action)
     {
         if (_store is null || id <= 0) return null;
 
-        var saved = _store.Change(TicketAction.Resolve, ModerationActor.ServerId, ModerationActor.Server.Name, admin: true, id, text);
+        var saved = _store.Change(action, ModerationActor.ServerId, ModerationActor.Server.Name, admin: true, id, text);
         if (saved is null) return null;
 
         Version++;
-        NotifyResolved(ModerationActor.Server.Name, saved);
-        Publish(sender: null, clients, saved, TicketAction.Resolve);
+        if (action == TicketAction.Resolve) NotifyResolved(ModerationActor.Server.Name, saved);
+        Publish(sender: null, clients, saved, action);
         return saved;
     }
 
@@ -72,7 +72,10 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
             return;
         }
 
-        var saved = _store.Change(action, owner, client.PlayerName ?? "", client.IsAdmin, id, text);
+        string context = action == TicketAction.Submit ? Context(client, reader) : "";
+        if (action == TicketAction.Assign && client.IsAdmin) text = client.PlayerName ?? "";
+
+        var saved = _store.Change(action, owner, client.PlayerName ?? "", client.IsAdmin, id, text, context);
         if (saved is null)
         {
             Show(client, TicketResult.Failed);
@@ -83,6 +86,15 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
         if (action == TicketAction.Submit) settings.Notify?.Invoke(new(saved.At, saved.Id, saved.Name, Reason: saved.Request));
         else if (action == TicketAction.Resolve) NotifyResolved(client.PlayerName ?? "", saved);
         Publish(client, clients, saved, action);
+    }
+
+    /// <summary>
+    /// Use the seated identity for clan information and keep client diagnostics separate from the request.
+    /// </summary>
+    static string Context(HubClient client, WireReader reader)
+    {
+        string selection = HubModeration.OneLine(reader.ReadString() ?? "", 2000);
+        return $"Clan: {client.Seat?.Faction.Index} {client.Seat?.Faction.FactionName} · Seat: {client.Seat?.Id} · {selection}";
     }
 
     /// <summary>
@@ -131,11 +143,19 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
         int previous = i > 0 ? visible[i - 1].Id : 0;
         int next = i + 1 < visible.Count ? visible[i + 1].Id : 0;
         int open = admin ? list.Count(t => t.Reply.Length == 0) : visible.Count(t => t.Reply.Length == 0);
-        bool unread = !admin && ticket is { Reply.Length: > 0, Read: false };
+        bool unread = !admin && ticket is { Unread: true };
         IReadOnlyList<TicketListEntry> items = admin ? BuildItems(visible) : [];
 
         replies.Ticket(client, new(admin, open, previous, next, client.TicketId, ticket?.Name ?? "", ticket?.Request ?? "",
-            ticket?.Reply ?? "", unread, result) { Items = items });
+            ticket?.Reply ?? "", unread, result)
+        {
+            Items = items,
+            Server = settings.TicketServer,
+            Context = admin ? ticket?.Details.Context ?? "" : "",
+            Assignee = admin ? ticket?.Details.Assignee ?? "" : "",
+            Waiting = ticket?.Details.Waiting ?? false,
+            Messages = ticket?.Details.Messages ?? [],
+        });
     }
 
     /// <summary>

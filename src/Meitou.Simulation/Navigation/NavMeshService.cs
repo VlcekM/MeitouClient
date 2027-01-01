@@ -220,7 +220,8 @@ internal sealed class NavMeshService : IDisposable
 
         int cores = Environment.ProcessorCount;
         int threads = Math.Max(1, cores / 4);
-        if (_queue.MissingPlayerMesh(zone, Walkability.World))
+        var live = Walkability.World;
+        if (_queue.MissingPlayerMesh(zone, live))
         {
             int boost = cores / 3;
             if (Platform.LinuxAffinity.BackgroundCpuCount is { } available)
@@ -228,6 +229,7 @@ internal sealed class NavMeshService : IDisposable
 
             threads = Math.Max(threads, boost);
         }
+        else if (live.Contains(zone)) threads = BackgroundBudget.RebuildThreads(threads);
 
         return Settings with { Threads = threads };
     }

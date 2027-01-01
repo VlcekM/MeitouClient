@@ -13,8 +13,9 @@ public sealed record ReadBlueprint(CharacterId Reader, ItemOwner From, Inventory
 
 /// <summary>
 /// Multiplayer's Learn in place (docs/game/loot-recovery.md "Learn in place"; Meitou, the server's <c>--learn-in-place</c>): any faction reads a
-/// blueprint or a map item where it lies, which stays there for the next, and neither, nor a bag holding one, moves between holders: the moves
-/// refuse it (<see cref="Refuses"/>). The host checks the reader's reach, the window's access and the theft rules; the read's own checks are the
+/// shared blueprint or map item where it lies, leaving it for the next. A blueprint already in the reader's own inventory is used up
+/// (<see cref="ReadCarried"/>). Neither item nor a bag holding one moves between holders (<see cref="Refuses"/>).
+/// The host checks the reader's reach, the window's access and the theft rules; the read's own checks are the
 /// blueprint read's (<see cref="Production.ProductionSystem.Learn(World, PlayerFaction, ItemInstance)"/>) or the map read's
 /// (<see cref="MapItems.Read"/>), so a failed or repeated read costs nothing. Commands are applied one after another, so two factions reading at
 /// once each learn it.
@@ -52,13 +53,24 @@ static class BlueprintReading
     {
         if (!world.LearnInPlace) return;
 
-        var item = read.From.Holder switch
-        {
-            ItemHolder.Character => FromCharacter(world, seat, read),
-            ItemHolder.Site => FromSite(world, seat, read),
-            _ => null,
-        };
-        if (item is not null) Learn(world, seat.Faction, item);
+        if (read.From.Holder == ItemHolder.Character) ReadCharacter(world, seat, read);
+        else if (read.From.Holder == ItemHolder.Site && FromSite(world, seat, read) is { } item)
+            Learn(world, seat.Faction, item);
+    }
+
+    /// <summary>
+    /// A right click in the player's own inventory or backpack uses one blueprint even with Shift. Learn in place blocks moving a carried copy,
+    /// so the same click clears an already learned one there without reporting another unlock to mods.
+    /// </summary>
+    internal static void ReadCarried(World world, PlayerFaction faction, CharacterId reader, Inventory root, ItemInstance item)
+    {
+        bool clearKnown = world.LearnInPlace && faction.Research.IsDone(item.CompanyId);
+        bool learned = Learn(world, faction, item);
+        if (!learned && !clearKnown) return;
+        if (!root.RemoveOne(item)) return;
+
+        world.LootRecovery.NoteUsedUp(item);
+        if (learned) ItemUseObservers.Report(world, ItemUseKind.Blueprint, item.Record, reader, null, 1, true);
     }
 
     /// <summary>
@@ -73,13 +85,24 @@ static class BlueprintReading
     }
 
     /// <summary>
-    /// The item of a character window the seat may work: one of its faction's characters, or the open loot's body with the reader its looter.
+    /// Only the reader's own blueprint can be used up. A looter always leaves the copy on the body.
     /// </summary>
-    static ItemInstance? FromCharacter(World world, PlayerSeat seat, ReadBlueprint read)
+    static void ReadCharacter(World world, PlayerSeat seat, ReadBlueprint read)
     {
-        if (HeldItems.CharacterWindow(world, seat, read.From.Character, read.Reader, out _) is not { } root) return null;
+        var owner = read.From.Character;
+        if (HeldItems.CharacterWindow(world, seat, owner, read.Reader, out var cold) is not { } root) return;
 
-        return HeldItems.Find(root.All(), read.Item);
+        bool own = owner == read.Reader && cold is { IsPlayer: true } && seat.MayOrder(world.Characters, owner);
+        if (HeldItems.Find(root.All(), read.Item, checkMarks: own) is not { } item) return;
+        if (own && IsBlueprint(item))
+        {
+            if (item.LockedOn || !QuickMoves.Clickable(root, item, read.Item, out _)) return;
+
+            ReadCarried(world, seat.Faction, owner, root, item);
+            return;
+        }
+
+        Learn(world, seat.Faction, item);
     }
 
     /// <summary>

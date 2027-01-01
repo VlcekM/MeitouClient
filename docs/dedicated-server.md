@@ -290,7 +290,7 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 ### Server database
 
 **Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances, last-seen player names and routable IPs (`players_seen`),
-custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v4, with `tickets.discord_message` for Discord edits). World loads leave these records intact.
+custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v5, with `tickets.details` for conversations and `tickets.discord_message` for Discord edits). World loads leave these records intact.
 
 On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
 Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched
@@ -307,14 +307,11 @@ admin password and restarting revokes all remembered logins. **Blue admin name i
 
 ### Admin tickets and Discord
 
-**Observed** in `FeedbackPanel.AddShortcuts`. On multiplayer servers offering tickets, **Admin help** (**Tickets** for admins)
-appears beside **Feedback** during play, taking its place if Feedback is hidden. Interface settings control each button independently.
-Both default to on. The Esc menu entry remains available.
-
-**Verified** on a local hub with three logins and the Faithful UI. On a dedicated server, **Esc → Admin help** opens a private request.
-Log in as an admin with F10 for **Esc → Tickets**, or open **Tickets** in [web administration](#web-administration).
-Use Previous and Next in game to browse open tickets, then **Reply and resolve**. Players
-can read answers after reconnecting. The server keeps the latest ten tickets per login in the [server database](#server-database). [Protocol and access](replication.md#admin-tickets).
+**Verified** on a local server. **Help & Reports → Get server assistance** opens the private inbox.
+**Observed** in `TicketRequest` and `TicketWindow`. The chosen category prompts for incident details. The server records
+login, player, clan and UTC time. Client context includes version, camera coordinates and selected character names and lasting IDs.
+Admins can claim, reply, resolve and reopen in game. The server keeps the latest ten tickets per login in the
+[server database](#server-database). [Protocol and access](replication.md#admin-tickets).
 
 **Observed** in `DiscordAlerts`. Both destinations are optional and independent. Give each a Discord incoming webhook URL for a
 staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
@@ -385,8 +382,10 @@ The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` 
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the local TCP playtest channel. Host-game sessions and client playtests retain it.
 
 Tickets shows open tickets oldest first and resolved tickets newest first, with status filtering, search and an open-count badge on the tab.
-`GET /api/tickets?version=<n>` returns 204 while the inbox is unchanged. `POST /api/tickets/{id}/reply` (`{"reply": "..."}` with `X-Meitou: admin`,
-up to 300 characters, line breaks saved as spaces) resolves an open ticket as the server (`by`: `server`) and refreshes online in-game admins and the ticket's owner.
+**Observed** in `AdminTickets` and the dashboard. `GET /api/tickets?version=<n>` returns 204 while unchanged.
+`POST /api/tickets/{id}/reply` takes `X-Meitou: admin` and JSON with `action` and `reply`. Actions are `Reply`, `Ask`,
+`Resolve` (default), `Reopen`, `Assign` (admin name), `Merge` (open ticket number) and `Link` (GitHub issue number).
+**Draft public issue** opens GitHub with only a manually entered summary. Review it for private information before continuing.
 
 Hub (shown when `clanProgression` and `hubRestoration` are enabled) displays the current restoration tier, funding or construction countdown,
 contributing clans, restored ruins, built plots, the active resource bill, the five-tier milestone schedule, and per-resource contributor leaderboards.

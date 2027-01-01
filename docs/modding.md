@@ -987,8 +987,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="shelter"></a>**Shelter:** a registered system implementing `IShelterSource` (`Meitou.Simulation.Weather`) shelters places no building of the game
   covers (caves, tents, awnings): `ShelterAt(World, in ShelterAsk)` answers for a point (a character's feet, a building's position) `None`, `Roof`
   (the region's weather does not reach a character or take a corpse's flies, no rain on a farm or rain collector)
-  or `Enclosed` (also no acid ground, burning or gas, no wind for a generator, a light building works by day, and the weapon's
-  indoors modifier in the fight and on the HUD). The most sheltered answer of all
+  or `Enclosed` (also no acid ground, burning or gas, no wind for a generator, a light building works by day, a hydroponic farm grows as in a
+  building whatever the biome, and the weapon's indoors modifier in the fight and on the HUD). The most sheltered answer of all
   mods counts. It makes no building: `Sight.Inside`, floors, ownership, orders, sight and what is drawn (rain, lamps, a turning rotor) stay as they
   are, acid water still burns, and the game's own `is shelter` buildings keep stopping acid rain alone. Asked in the parallel phases for each
   character and each light, farm, rain collector and wind generator not in a building, every update: quick, thread-safe,

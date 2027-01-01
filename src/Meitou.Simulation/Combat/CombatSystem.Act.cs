@@ -33,11 +33,12 @@ public sealed partial class CombatSystem
     static bool Guarding(CharacterCold c) => c.Fighter!.Guarding || Blocking(c);
 
     /// <summary>
-    /// Whether <paramref name="c"/> is in melee combat footwork movement mode (<c>CharMovement[+0x378] == 1</c>): in combat, not running, and
-    /// actively steering on a clear line rather than path-chasing.
+    /// Whether <paramref name="c"/>'s movement is in the melee fight's mode (<c>CharMovement[+0x378] == 1</c>), its footwork or running at its
+    /// target alike: the fight's update sets it every tick in every state but the path chase (<c>FUN_14060d6a0</c> at <c>0x14060d981</c>, states
+    /// 10/11 set 0 at <c>0x14060dacd</c>, <b>Verified</b>). Such a target is never led or counted as fleeing. A shooter is not in it
+    /// (<see cref="SteerState.Target"/>).
     /// </summary>
-    internal static bool InFootwork(CharacterCold? c) =>
-        c is { InCombat: true, CombatRunning: false, Steer: { Target: >= 0, ChaseTarget: < 0 } };
+    internal static bool InFightMode(CharacterCold? c) => c is { InCombat: true, Steer: { Target: >= 0, ChaseTarget: < 0 } };
 
     /// <summary>
     /// The weapon's <c>indoors mod</c> (CharStats <c>+0x28</c>) while the fighter is indoors (<see cref="CloseQuarters"/>), else 0
@@ -1162,7 +1163,7 @@ public sealed partial class CombatSystem
         // AnimAnimal::vslot_8 (0x1405b14f5) + chooseAttack (0x14088806b, Verified): an animal still turning toward its target picks no attack.
         if (fighter.IsAnimal && cold.Animation is { AnimalTurning: true }) return -1;
 
-        // The gap to where the target will be (a target not in footwork is led by AimLeadSeconds, FUN_1402b4570).
+        // The gap to where the target will be (a target not in a melee fight is led by AimLeadSeconds, FUN_1402b4570).
         var aim = AimOf(prev, t, tc);
         var query = new AttackQuery
         {
@@ -1548,7 +1549,7 @@ public sealed partial class CombatSystem
         // the attack start's own turn, at the target's place
         if (now <= s.AttackStart + 1 && TurnsTo(prev[i].Position, prev[t].Position, out dir)) return true;
 
-        var aim = CombatTuning.Aim(prev[t].Position, prev[t].Velocity, InFootwork(tc));
+        var aim = CombatTuning.Aim(prev[t].Position, prev[t].Velocity, InFightMode(tc));
         if (!((aim - prev[i].Position).Length() > 8)) return false;
         float defence = DefenceRating(world, t, tc, target);
         float window = MathF.Max(0.6f * (20 - (defence - s.AttackSkill)) / 20, MathF.Max(0.1f, (4 - FightersAt(world, t)) / 3f));
@@ -1811,10 +1812,10 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Where target <paramref name="t"/> will be when <see cref="StartAttack"/> measures reach: its last position, led by
-    /// <see cref="CombatTuning.AimLeadSeconds"/> while not in combat footwork (<see cref="InFootwork"/>).
+    /// <see cref="CombatTuning.AimLeadSeconds"/> while not in a melee fight (<see cref="InFightMode"/>).
     /// </summary>
     static Vector3 AimOf(ReadOnlySpan<CharacterHot> prev, int t, CharacterCold? tc) =>
-        CombatTuning.Aim(prev[t].Position, prev[t].Velocity, InFootwork(tc));
+        CombatTuning.Aim(prev[t].Position, prev[t].Velocity, InFightMode(tc));
 
     /// <summary>
     /// Whether fighter <paramref name="i"/> has enough room from non-enemies to ask for an attack slot (<c>FUN_14060c670</c>,
@@ -2079,6 +2080,10 @@ public sealed partial class CombatSystem
     /// <see cref="FightersAt"/>'s count per target, made by <see cref="IndexAttackers"/>.
     /// </summary>
     int[] _fightersAt = [];
+    /// <summary>
+    /// <see cref="InFightMode"/> of each target somebody is after, as <see cref="IndexAttackers"/> found it (<see cref="TargetFights"/>).
+    /// </summary>
+    bool[] _targetFights = [];
 
     /// <summary>
     /// Lists who is after whom from the combat state as it stands (<see cref="AttackerIndex"/>), for <see cref="FightersAt"/> and the act's checks;
@@ -2093,9 +2098,24 @@ public sealed partial class CombatSystem
         _indexedSize = n;
 
         // FightersAt's counts, once per target: asked per attacker, a crowd round one target would walk its list once per member.
-        if (_fightersAt.Length < n) _fightersAt = new int[Math.Max(n, _fightersAt.Length * 2)];
-        for (int t = 0; t < n; t++) _fightersAt[t] = _index.AttackersOf(t).IsEmpty ? 0 : CountFightersAt(world, t);
+        if (_fightersAt.Length < n)
+        {
+            _fightersAt = new int[Math.Max(n, _fightersAt.Length * 2)];
+            _targetFights = new bool[_fightersAt.Length];
+        }
+        for (int t = 0; t < n; t++)
+        {
+            bool attacked = !_index.AttackersOf(t).IsEmpty;
+            _fightersAt[t] = attacked ? CountFightersAt(world, t) : 0;
+            _targetFights[t] = attacked && InFightMode(world.Characters.Cold(t));
+        }
     }
+
+    /// <summary>
+    /// <see cref="InFightMode"/> of the target <paramref name="t"/> of some fighter as of <see cref="IndexAttackers"/>, for the pursuit, whose
+    /// parallel jobs write the steering the test reads.
+    /// </summary>
+    internal bool TargetFights(int t) => (uint)t < (uint)_targetFights.Length && _targetFights[t];
 
     /// <summary>
     /// The melee fighters (engaged or circling) at <paramref name="t"/>, as of the last tick: the original's engaged count plus the askers it turned

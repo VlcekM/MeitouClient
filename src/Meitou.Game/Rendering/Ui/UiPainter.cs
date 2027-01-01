@@ -825,7 +825,7 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void PaintSkin(UiControl c, UiRect b, UiRect clip, string widgetState, bool on, int width, int height, DebugOverlay.OverlayPass pass)
     {
-        if (_resources.Skins.TryGetValue(c.Skin, out var skin) && Textures.TryGetOwnedTexture(skin.Texture, out var atlas))
+        if (_resources.Skins.TryGetValue(c.Skin, out var skin) && Textures.TryGetSkinTexture(skin.Texture, out var atlas))
         {
             Textures.TryGetMask(skin.Texture, out var atlasMask);
 
@@ -1169,10 +1169,25 @@ public sealed partial class UiPainter : IDisposable
                     font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale, shadow: true);
                 if (runs.Count == 0) font.TextScaled(line, x, y, textColour, scale);
                 else DrawRuns(font, text, line, ref cursor, runs, x, y, textColour, scale, chat ? _chatRuns : null);
+
+                if (c.Properties.GetValueOrDefault("StrikeThrough") == "true")
+                {
+                    var strike = StrikeThrough(x, y, textWidth, font.LineHeight * scale);
+                    font.Rect(strike.X, strike.Y, strike.X + strike.Width, strike.Y + strike.Height, textColour);
+                }
             }
             else if (runs.Count > 0 && text.IndexOf(line, cursor, StringComparison.Ordinal) is >= 0 and int at) cursor = at + line.Length;
             y += font.LineHeight * scale;
         }
+    }
+
+    /// <summary>
+    /// Pixel-aligned strike through the measured text in either HUD, scaled to its line height.
+    /// </summary>
+    internal static UiRect StrikeThrough(float x, float y, float width, float height)
+    {
+        float thickness = MathF.Max(1f, MathF.Round(height / 14f));
+        return new UiRect(x, MathF.Round(y + (height - thickness) * 0.5f), width, thickness);
     }
 
     /// <summary>

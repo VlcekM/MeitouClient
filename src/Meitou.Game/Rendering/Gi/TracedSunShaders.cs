@@ -81,15 +81,18 @@ static class TracedSunShaders
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 2u, o, 0.02, vec3(0.0, 1.0, 0.0), 8.0);
             while (rayQueryProceedEXT(q)) { }
             if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) return false;
-            int met = 0;
+            // Seven hits decide the enclosure. In an open street the second miss usually settles it much sooner.
+            int misses = 0;
             for (int k = 0; k < 8; k++)
             {
                 float a = 0.3927 + 0.7853982 * float(k);
                 rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 2u, o + vec3(0.0, 2.0, 0.0), 0.5, vec3(cos(a), 0.0, sin(a)), 300.0);
                 while (rayQueryProceedEXT(q)) { }
-                if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) met++;
+                if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) misses++;
+                if (misses == 2) return false;
+                if (k == 6 && misses == 0) return true;
             }
-            return met >= 7;
+            return true;
         }
 
         """;
@@ -358,6 +361,17 @@ static class TracedSunShaders
         """;
 
     /// <summary>
+    /// The position relative to the eye before perspective division. Its w is the classifier's nearness, linear across a plane.
+    /// </summary>
+    const string HomogeneousPosition = """
+        vec4 positionAt(ivec2 px)
+        {
+            ivec2 q = clamp(px, ivec2(0), ivec2(p.size.xy) - 1);
+            return p.inverse * vec4((vec2(q) + 0.5) / p.size.xy * 2.0 - 1.0, texelFetch(uDepth, q, 0).r, 1.0);
+        }
+        """;
+
+    /// <summary>
     /// Declarations shared by the compacted 32-wide trace kernels (one wave32 / SIMD-group per workgroup, zero shared memory).
     /// </summary>
     static readonly string TraceHeader = $$"""
@@ -390,11 +404,11 @@ static class TracedSunShaders
             return normalize(d);
         }
 
-        // The position, relative to the eye, of what a pixel drew.
+        {{HomogeneousPosition}}
+
         vec3 pointAt(ivec2 px)
         {
-            ivec2 q = clamp(px, ivec2(0), ivec2(p.size.xy) - 1);
-            vec4 h = p.inverse * vec4((vec2(q) + 0.5) / p.size.xy * 2.0 - 1.0, texelFetch(uDepth, q, 0).r, 1.0);
+            vec4 h = positionAt(px);
             return h.xyz / h.w;
         }
 
@@ -835,7 +849,7 @@ static class TracedSunShaders
     /// compacts unsettled pixels to the front of <c>work</c> for <see cref="Fill"/>, and compacts settled lit pixels within grass reach to the
     /// back of <c>work</c> for <see cref="FillGrass"/>.
     /// </summary>
-    public static readonly string FillClassify = ClassifyCommon + """
+    public static readonly string FillClassify = ClassifyCommon + $$"""
         layout(set = 0, binding = 0) uniform sampler2D uDepth;
         layout(set = 0, binding = 8) uniform sampler2D uQuarter;
 
@@ -845,30 +859,23 @@ static class TracedSunShaders
         shared vec2 blockAgreed[16];
         shared uint localTrace, localGrass, traceBase, grassBase;
 
-        // One over the pixel's depth, to scale: linear across the screen on a plane.
-        float nearness(ivec2 px)
-        {
-            ivec2 q = clamp(px, ivec2(0), ivec2(p.size.xy) - 1);
-            return (p.inverse * vec4((vec2(q) + 0.5) / p.size.xy * 2.0 - 1.0, texelFetch(uDepth, q, 0).r, 1.0)).w;
-        }
-
-        // The position, relative to the eye, of what a pixel drew.
-        vec3 pointAt(ivec2 px)
-        {
-            ivec2 q = clamp(px, ivec2(0), ivec2(p.size.xy) - 1);
-            vec4 h = p.inverse * vec4((vec2(q) + 0.5) / p.size.xy * 2.0 - 1.0, texelFetch(uDepth, q, 0).r, 1.0);
-            return h.xyz / h.w;
-        }
+        {{HomogeneousPosition}}
 
         // Whether px, its four neighbours and the traced pixel of its block lie on one plane, within a pixel's width.
-        bool flatAround(ivec2 px, ivec2 from)
+        bool flatAround(ivec2 px, ivec2 from, float w)
         {
-            float w = nearness(px), l = nearness(px - ivec2(1, 0)), r = nearness(px + ivec2(1, 0));
-            float d = nearness(px - ivec2(0, 1)), u = nearness(px + ivec2(0, 1));
+            float l = positionAt(px - ivec2(1, 0)).w, r = positionAt(px + ivec2(1, 0)).w;
+            float d = positionAt(px - ivec2(0, 1)).w, u = positionAt(px + ivec2(0, 1)).w;
             float slack = abs(w) * p.size.w;
             if (abs(l + r - 2.0 * w) > slack || abs(d + u - 2.0 * w) > slack) return false;
+
+            // The traced corner is already one of those four neighbours unless it is diagonally opposite.
             vec2 to = vec2(from - px);
-            return abs(nearness(from) - w - 0.5 * ((r - l) * to.x + (u - d) * to.y)) <= slack;
+            float wf;
+            if (to.x == 0.0) wf = to.y < 0.0 ? d : u;
+            else if (to.y == 0.0) wf = to.x < 0.0 ? l : r;
+            else wf = positionAt(from).w;
+            return abs(wf - w - 0.5 * ((r - l) * to.x + (u - d) * to.y)) <= slack;
         }
 
         // The answer of the 3 x 3 blocks round the pixel's own (at in answers), where they give one: all lit, or all blocked with their penumbrae alike. A share of the
@@ -925,15 +932,19 @@ static class TracedSunShaders
                     vec2 av = blockAgreed[(at.y - 1) * 4 + (at.x - 1)];
                     bool hasAgreed = outdoors && av.y >= 0.0;
                     bool settled = false;
-                    if (hasAgreed && receiver == 0u) settled = flatAround(px, from);
+                    if (hasAgreed && receiver == 0u)
+                    {
+                        vec4 h = positionAt(px);
+                        settled = flatAround(px, from, h.w);
+                        needGrass = settled && av.x == 1.0 && p.grass.x > 0.0 && length(h.xyz / h.w) < p.grass.x;
+                    }
                     else if (hasAgreed && receiver == 2u)
                     {
-                        float w = nearness(px), wf = nearness(from);
+                        float w = positionAt(px).w, wf = positionAt(from).w;
                         settled = abs(w - wf) <= 0.02 * abs(w);
                     }
                     if (!settled) needTrace = true;
-                    else if (receiver == 0u && av.x == 1.0 && p.grass.x > 0.0 && length(pointAt(px)) < p.grass.x) needGrass = true;
-                    else imageStore(uOut, px, vec4(av, 0.0, 0.0));
+                    else if (!needGrass) imageStore(uOut, px, vec4(av, 0.0, 0.0));
                 }
             }
 

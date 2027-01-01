@@ -478,18 +478,7 @@ public sealed partial class ArrestSystem : IOrderOwner
 
         if (bc.Bounties?.BookedFor(Crimes.Factions.Relations, owner) is not { Amount: > 0, Claimed: false } entry) return 0;
 
-        int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
-        claimer.Money += amount;
-        if (amount > 0)
-            world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Inflow,
-                Trading.EconomySource.Bounty, amount, -1, claimer.Index));
-        entry.Claimed = true;
-        world.Post(claimer, Loc.Tr("Received c.{1} reward.", amount));
-        world.EmitSound(SoundKind.BountyPaid, carrier, table.Next[carrier].Position);
-        var claimant = table.IdOf(carrier);
-        Note(world, ArrestEventKind.Claimed, claimant, captive, owner, amount);
-        world.BountyPaymentObservers.Report(world, claimant, captive, owner, amount);
-        return amount;
+        return PayClaim(world, table.IdOf(carrier), captive, bc, claimer, entry, (owner, owner));
     }
 
     /// <summary>
@@ -531,17 +520,32 @@ public sealed partial class ArrestSystem : IOrderOwner
         if (!table.TryResolveNext(cc.Carrying, out int b) || table.Cold(b) is not { } bc) return 0;
         if (bc.Bounties?.BookedFor(Crimes.Factions.Relations, sc.Faction) is not { Amount: > 0, Claimed: false } entry) return 0;
 
-        int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
-        var claimer = world.Players.OfOrFirst(cc);
+        return PayClaim(world, carrier, cc.Carrying, bc, world.Players.OfOrFirst(cc), entry, (entry.Faction, sc.Faction));
+    }
+
+    /// <summary>
+    /// Cages and handovers pay once into the carrier faction's shared purse and mark the same booking entry for later inspections.
+    /// A desk logs the booking faction but reports the speaker to mods. A cage uses its owner for both.
+    /// </summary>
+    int PayClaim(World world, CharacterId carrier, CharacterId captive, CharacterCold body, PlayerFaction claimer, BountyEntry entry,
+        (int Log, int Observer) factions)
+    {
+        int amount = body.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
         claimer.Money += amount;
         if (amount > 0)
+        {
             world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Inflow,
                 Trading.EconomySource.Bounty, amount, -1, claimer.Index));
+        }
+
         entry.Claimed = true;
+        if (world.Settings.Server is not null) entry.PaidFaction = claimer.Index;
+
         world.Post(claimer, Loc.Tr("Received c.{1} reward.", amount));
-        world.EmitSound(SoundKind.BountyPaid, c, table.Next[c].Position);
-        Note(world, ArrestEventKind.Claimed, carrier, cc.Carrying, entry.Faction, amount);
-        world.BountyPaymentObservers.Report(world, carrier, cc.Carrying, sc.Faction, amount);
+        world.EmitSound(SoundKind.BountyPaid, carrier.Slot, world.Characters.Next[carrier.Slot].Position);
+        Note(world, ArrestEventKind.Claimed, carrier, captive, factions.Log, amount);
+        world.BountyPaymentObservers.Report(world, carrier, captive, factions.Observer, amount);
+
         return amount;
     }
 

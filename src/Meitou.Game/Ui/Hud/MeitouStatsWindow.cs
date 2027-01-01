@@ -383,7 +383,7 @@ internal sealed class MeitouStatsWindow
         var headings = StatsWindow.StatHeadings[column];
         var modEntries = ModSkills.Listed(ModSkills.All, (SkillColumn)column).ToList();
 
-        bool hasAnyDelta = ColumnHasDelta(lead, stats);
+        float deltaLane = ColumnDeltaLane(canvas, lead, stats, s);
         float contentH = MeasureColumnHeight(stats.Length, headings.Length, modEntries, s);
         ulong colScrollId = KitMotion.Id(0x6200u, column);
         float scroll = canvas.Input.Scroll(colScrollId, colR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
@@ -405,7 +405,7 @@ internal sealed class MeitouStatsWindow
             }
 
             var rowR = new UiRect(innerR.X, y, innerR.Width, SkillRowHeight * s);
-            DrawVanillaSkillRow(canvas, player, lead, stats[i], column, i, rowR, innerR, hasAnyDelta, s);
+            DrawVanillaSkillRow(canvas, player, lead, stats[i], column, i, rowR, innerR, deltaLane, s);
             y += SkillRowHeight * s;
         }
 
@@ -421,7 +421,7 @@ internal sealed class MeitouStatsWindow
             }
 
             var rowR = new UiRect(innerR.X, y, innerR.Width, SkillRowHeight * s);
-            DrawModSkillRow(canvas, player, lead, modIndex, column, rowR, innerR, hasAnyDelta, s);
+            DrawModSkillRow(canvas, player, lead, modIndex, column, rowR, innerR, deltaLane, s);
             y += SkillRowHeight * s;
         }
 
@@ -461,7 +461,7 @@ internal sealed class MeitouStatsWindow
     /// Draws one vanilla skill row with hover/select highlight, race XP bonus indicator, base level, aligned delta lane and 2px XP hairline.
     /// </summary>
     static void DrawVanillaSkillRow(KitCanvas canvas, PlayerInterface player, CharacterSnapshot? lead, StatsEnumerated stat, int column, int index,
-        UiRect rowR, UiRect clipR, bool reserveDeltaLane, float s)
+        UiRect rowR, UiRect clipR, float deltaLaneW, float s)
     {
         if (rowR.Y + rowR.Height < clipR.Y || rowR.Y > clipR.Y + clipR.Height) return;
 
@@ -469,7 +469,7 @@ internal sealed class MeitouStatsWindow
         ulong id = KitMotion.Id(0x6300u + (uint)column * 64u, index);
         var (baseVal, baseInt, delta, xpFrac, raceMult) = ReadStat(lead, stat);
         DrawSkillRowCore(canvas, player, id, statKey, StatsWindow.StatLabel(stat), baseInt, delta, xpFrac, raceMult,
-            rowR, clipR, reserveDeltaLane, s, HudLineTip(lead, stat));
+            rowR, clipR, deltaLaneW, s, HudLineTip(lead, stat));
     }
 
     /// <summary>
@@ -492,7 +492,7 @@ internal sealed class MeitouStatsWindow
     /// Draws one code-mod skill row using the same layout and 2px XP hairline as vanilla skills.
     /// </summary>
     static void DrawModSkillRow(KitCanvas canvas, PlayerInterface player, CharacterSnapshot? lead, int modIndex, int column,
-        UiRect rowR, UiRect clipR, bool reserveDeltaLane, float s)
+        UiRect rowR, UiRect clipR, float deltaLaneW, float s)
     {
         if (rowR.Y + rowR.Height < clipR.Y || rowR.Y > clipR.Y + clipR.Height) return;
 
@@ -502,14 +502,14 @@ internal sealed class MeitouStatsWindow
         int whole = (int)MathF.Floor(val);
         float xpFrac = float.IsFinite(val) ? Math.Clamp(val - MathF.Floor(val), 0f, 1f) : 0f;
         DrawSkillRowCore(canvas, player, id, statKey, Loc.Tr(ModSkills.All[modIndex].Label), whole, 0, xpFrac, 1f,
-            rowR, clipR, reserveDeltaLane, s);
+            rowR, clipR, deltaLaneW, s);
     }
 
     /// <summary>
     /// Shared renderer for one skill row inside a column well; <paramref name="tooltip"/> shows while it is hovered.
     /// </summary>
     static void DrawSkillRowCore(KitCanvas canvas, PlayerInterface player, ulong id, string statKey, string label, int baseInt, int delta,
-        float xpFrac, float raceMult, UiRect rowR, UiRect clipR, bool reserveDeltaLane, float s, string? tooltip = null)
+        float xpFrac, float raceMult, UiRect rowR, UiRect clipR, float deltaLaneW, float s, string? tooltip = null)
     {
         var hitR = rowR.Intersect(clipR);
         var (hovered, _, clicked, _, _) = hitR.Width > 0 && hitR.Height > 0
@@ -531,7 +531,6 @@ internal sealed class MeitouStatsWindow
         float textH = rowR.Height - barH - 1f * s;
         float rightEdge = rowR.X + rowR.Width - padR;
 
-        float deltaLaneW = reserveDeltaLane ? 24f * s : 0f;
         float valPx = 12.5f * s;
         string baseText = baseInt.ToString(CultureInfo.InvariantCulture);
         float baseW = canvas.Renderer.MeasureText(baseText, valPx);
@@ -542,7 +541,7 @@ internal sealed class MeitouStatsWindow
         if (delta != 0)
         {
             string deltaText = FormatDelta(delta);
-            float dPx = 11.5f * s;
+            float dPx = KitCanvas.DeltaPx * s;
             float dW = canvas.Renderer.MeasureText(deltaText, dPx);
             float dY = rowR.Y + (textH - canvas.Renderer.LineHeight(dPx)) * 0.5f;
             canvas.Renderer.DrawText(deltaText, rightEdge - dW, dY, dPx, delta > 0 ? canvas.Tokens.Good : canvas.Tokens.BadBright);
@@ -832,16 +831,17 @@ internal sealed class MeitouStatsWindow
     }
 
     /// <summary>
-    /// Returns whether any vanilla stat in <paramref name="stats"/> currently has a non-zero effective modifier delta.
+    /// The change lane a skill column's rows align to: the widest change's (<see cref="KitCanvas.DeltaLane"/>), 0 while none has one.
     /// </summary>
-    static bool ColumnHasDelta(CharacterSnapshot? lead, StatsEnumerated[] stats)
+    static float ColumnDeltaLane(KitCanvas canvas, CharacterSnapshot? lead, StatsEnumerated[] stats, float s)
     {
-        for (int i = 0; i < stats.Length; i++)
+        float lane = 0f;
+        foreach (var stat in stats)
         {
-            if (ReadStat(lead, stats[i]).Delta != 0) return true;
+            if (ReadStat(lead, stat).Delta is var delta and not 0) lane = MathF.Max(lane, canvas.DeltaLane(FormatDelta(delta), s));
         }
 
-        return false;
+        return lane;
     }
 
     /// <summary>

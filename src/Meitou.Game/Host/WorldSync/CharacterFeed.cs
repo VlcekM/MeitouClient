@@ -461,6 +461,23 @@ sealed class CharacterFeed(GameHost host)
     internal long DrawKey(CharacterId id) => (((long)id.Slot << 32 | (uint)id.Generation) + 1) | (long)host.Saves.WorldEpoch << 56;
 
     /// <summary>
+    /// The sparring banner takes priority over ordinary world hover and the area highlight on both renderers.
+    /// </summary>
+    internal IReadOnlyList<(long Key, Vector4 Colour)> HoverKeys(PlayerInterface player, bool highlighting, bool pointerWorld)
+    {
+        if (player.UiVisible && !player.ModalOpen && player.CarryOffers.HoveredSpar is { } pair)
+            return [(DrawKey(pair.Carrier), new(1f, 0.82f, 0.4f, 1)), (DrawKey(pair.Target), new(0.45f, 0.75f, 1f, 1))];
+
+        if (highlighting)
+        {
+            return [.. player.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
+                .Select(t => (DrawKey(t.Id), t.Colour))];
+        }
+
+        return pointerWorld && player.PointerPanel.HoverTarget is { } hover ? [(DrawKey(hover.Id), hover.Colour)] : [];
+    }
+
+    /// <summary>
     /// The draw key a character's portrait is drawn from: its own, or its hatless instance's (Hide hats, portraits only).
     /// </summary>
     internal long PortraitKey(CharacterId id) => HatLooks.PortraitKey(DrawKey(id));
