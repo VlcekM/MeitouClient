@@ -5,7 +5,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
-## v0.61.1
+## v0.62.0
 
 ### Multiplayer and dedicated servers
 
