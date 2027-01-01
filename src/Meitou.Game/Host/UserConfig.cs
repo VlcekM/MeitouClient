@@ -653,6 +653,11 @@ sealed class UserConfig
     /// Whether the multiplayer chat panel is collapsed to its compact toggle button (both UIs; default expanded).
     /// </summary>
     public bool ChatCollapsed { get; set; }
+
+    /// <summary>
+    /// Whether the private-message tab is shown; private delivery and the All view remain available when hidden.
+    /// </summary>
+    public bool ChatWhisperTab { get; set; } = true;
     /// <summary>
     /// Saved width of the Faithful UI chat panel as a fraction of the screen width (null: default).
     /// </summary>

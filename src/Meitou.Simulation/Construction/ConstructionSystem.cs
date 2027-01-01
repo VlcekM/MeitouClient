@@ -2904,6 +2904,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// last source (the original's is a cache emptied at each AI update, so it changes no answer), the exact record (the original also lets any
     /// record of the same type stand in for a non-ITEM material). With <paramref name="beyondCarried"/> (<see cref="FetchOnward"/>), a material the
     /// builder already carries all the site owes of is passed over, and the ranges are measured from the site, so a chain of stops stays near it.
+    /// With FetchAllFix, active builders' loads and fetch claims reduce the demand before source selection.
     /// </summary>
     MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site, bool beyondCarried = false,
         MaterialSearch? search = null)
@@ -2920,7 +2921,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             if (material.Required <= material.Delivered) continue;
             string want = material.Item;
-            if (beyondCarried && cold.Inventory is { } inv && Short(site, inv, want) <= 0) continue;
+            if (world.FetchAllFix && Unclaimed(world, slot, cold, site, want) <= 0) continue;
 
             if (sources is null || !sources.TryGetValue(want, out var source))
             {
@@ -3071,10 +3072,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         int taken = 0;
         if (cold.Inventory is { } inv && cold.FetchRecord is { } record)
         {
-            if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose) taken = PickUpLoose(world, slot, inv, id, loose);
+            int limit = world.FetchAllFix ? Unclaimed(world, slot, cold, site, record, pickingUp: true) : int.MaxValue;
+            if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose)
+                taken = PickUpLoose(world, slot, inv, id, loose, limit);
             else if (cold.FetchSite is { } from && world.Machines.Find(from) is { } m)
             {
-                int limit = world.FetchAllFix ? Short(site, inv, record) : PickupUnits;
+                if (!world.FetchAllFix) limit = PickupUnits;
                 taken = TakeFrom(world, m, inv, record, limit);
             }
         }
@@ -3160,16 +3163,24 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// Picks up a loose material item whole, or what of it fits (<c>Task_Pickup</c>); the units taken.
     /// </summary>
-    static int PickUpLoose(World world, int slot, Inventory inv, int id, GroundItem loose)
+    static int PickUpLoose(World world, int slot, Inventory inv, int id, GroundItem loose, int limit)
     {
-        int before = loose.Item.Quantity;
+        if (limit <= 0) return 0;
+
+        int before = Math.Min(loose.Item.Quantity, limit);
+        var item = before == loose.Item.Quantity ? loose.Item : loose.Item.WithQuantity(before);
         int taken;
-        if (inv.Add(loose.Item))
+        if (inv.Add(item))
         {
-            world.GroundItems.Take(id);
             taken = before;
+            if (ReferenceEquals(item, loose.Item)) world.GroundItems.Take(id);
+            else loose.Item.Quantity -= taken;
         }
-        else taken = before - loose.Item.Quantity;
+        else
+        {
+            taken = before - item.Quantity;
+            if (!ReferenceEquals(item, loose.Item)) loose.Item.Quantity -= taken;
+        }
 
         if (taken > 0) world.EmitSound(SoundKind.PickedUp, slot, world.Characters.Next[slot].Position);
         return taken;
@@ -3202,10 +3213,72 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// The units of <paramref name="record"/> the site still owes beyond what <paramref name="inv"/> carries: what a fetch with
-    /// <see cref="World.FetchAllFix"/> takes and goes on for.
+    /// Demand left after this builder's load, other active builders' loads and their fetch claims. At pickup, earlier slots have first claim,
+    /// so fetches restored from an older save cannot wait on each other. Claims are derived from live tasks and vanish on interruption.
     /// </summary>
-    static int Short(BuildSite site, Inventory inv, string record) => Owed(site, record) - Count(inv, record);
+    int Unclaimed(World world, int slot, CharacterCold cold, BuildSite site, string record, bool pickingUp = false)
+    {
+        int left = Owed(site, record) - (cold.Inventory is { } inv ? Count(inv, record) : 0);
+        var table = world.Characters;
+        foreach (int other in table.Slots(ColdColumn.BuildSite))
+        {
+            if (other == slot || MaterialWorker(world, other, site) is not { Inventory: { } load }) continue;
+
+            left -= Count(load, record);
+        }
+
+        if (left <= 0) return 0;
+        foreach (int other in table.Slots(ColdColumn.BuildSite))
+        {
+            if (other == slot || pickingUp && other > slot || table.Next[other].Task != (byte)CharacterTask.FetchMaterials) continue;
+            if (MaterialWorker(world, other, site) is not { } worker || worker.FetchRecord != record) continue;
+
+            left -= FetchCapacity(world, worker, record, left);
+            if (left <= 0) return 0;
+        }
+
+        return left;
+    }
+
+    /// <summary>
+    /// A living, available builder whose current task can deliver materials to this root site; stale task targets hold no claim.
+    /// </summary>
+    static CharacterCold? MaterialWorker(World world, int slot, BuildSite site)
+    {
+        var table = world.Characters;
+        ref var hot = ref table.Next[slot];
+        if (!hot.Alive || !IsWork(hot.Task) || hot.Task == (byte)CharacterTask.Dismantle) return null;
+        var cold = table.Cold(slot)!;
+        if (!Able(cold) || world.Offline.Frozen(WorkOwner(cold)) || cold.BuildSite is not { } id) return null;
+
+        return Root(world.Buildings, world.Buildings.Find(id))?.Id == site.Id ? cold : null;
+    }
+
+    /// <summary>
+    /// The units an active fetch can supply from its current source, bounded by inventory room and the remaining demand. No inventory is changed.
+    /// </summary>
+    int FetchCapacity(World world, CharacterCold cold, string record, int demand)
+    {
+        int stock = 0;
+        if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose) stock = loose.Item.Quantity;
+        else if (cold.FetchSite is { } from && world.Machines.Find(from) is { } machine)
+        {
+            if (machine.Data.IsStorage && machine.Storage is { } store)
+            {
+                foreach (var item in store.Items)
+                    if (item.Record == record && item.Section == "main" && item.Contents is null) stock += item.Quantity;
+            }
+            else if (machine.Output is { } output && output.Recipe.Item == record) stock = output.Count;
+        }
+
+        if (stock <= 0 || cold.Inventory is not { } inventory || _items.Create(record, 1) is not { } unit) return 0;
+
+        var room = inventory.Copy();
+        int limit = Math.Min(stock, demand);
+        int count = 0;
+        while (count < limit && room.Add(unit.WithQuantity(1))) count++;
+        return count;
+    }
 
     /// <summary>
     /// Whether a fetcher is on a later stop of <see cref="FetchOnward"/>'s: the fix is on and it carries something the site owes.

@@ -207,6 +207,16 @@ sealed class ChatBox(PlayerInterface player)
     public bool AllowPlayerChannels => _roster.ServerFlags.HasFlag(ChatServerFlags.AllowPlayerChannels);
 
     /// <summary>
+    /// Whether the private-message view appears among the channel tabs. Hiding it does not stop private delivery or filter All.
+    /// </summary>
+    public bool WhisperTabEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Persists the private-message tab's visibility.
+    /// </summary>
+    public Action<bool>? SetWhisperTabEnabled { get; set; }
+
+    /// <summary>
     /// Whether this player may create custom chat channels on the current server.
     /// </summary>
     public bool CanCreateChannels => Connection is { } conn && (conn.IsAdmin || AllowPlayerChannels);
@@ -518,7 +528,7 @@ sealed class ChatBox(PlayerInterface player)
             ChatChannel.Global => GlobalJoined,
             ChatChannel.Faction => faction >= 0 && Ui.SquadPanel.HumanMembersOf(snapshot, faction) > 1,
             ChatChannel.Coalition => faction >= 0 && Ui.DiplomacySection.CoalitionOf(snapshot, faction) is not null,
-            ChatChannel.Whisper => false,
+            ChatChannel.Whisper => WhisperTabEnabled,
             _ => true,
         };
     }
@@ -599,6 +609,7 @@ sealed class ChatBox(PlayerInterface player)
         tabs.Add(ChatTopic.Local);
         if (IsTopicAvailable(ChatTopic.Faction)) tabs.Add(ChatTopic.Faction);
         if (IsTopicAvailable(ChatTopic.Coalition)) tabs.Add(ChatTopic.Coalition);
+        if (WhisperTabEnabled) tabs.Add(ChatTopic.Whisper);
         var channels = _roster.Channels;
         for (int i = 0; i < channels.Count; i++)
         {
@@ -624,19 +635,19 @@ sealed class ChatBox(PlayerInterface player)
 
     /// <summary>
     /// Switches the chat window's visible channel (null: All), its pings read. Picking a specific channel also sets it as the active sending channel;
-    /// an unavailable channel falls back to All.
+    /// Whisper only changes the view; an unavailable channel falls back to All.
     /// </summary>
     public void SetViewChannel(ChatChannel? channel) => SetViewTopic(channel is { } ch ? new ChatTopic(ch) : null);
 
     /// <summary>
-    /// Switches the chat window's visible topic (null: All), marking its pings read and selecting it for sending.
+    /// Switches the chat window's visible topic (null: All), marking its pings read and selecting public topics for sending. Whisper is a read-only view.
     /// </summary>
     public void SetViewTopic(ChatTopic? topic)
     {
         if (topic is { } requested && !IsTopicAvailable(requested)) topic = null;
 
         ViewTopic = topic;
-        if (topic is { } t) Topic = t;
+        if (topic is { } t && t != ChatTopic.Whisper) Topic = t;
 
         Pings.Read(topic);
 
@@ -918,6 +929,42 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// Resolves a channel popup row: Global when requested, a custom channel when supplied, otherwise the local Whisper view.
+    /// </summary>
+    internal static ChatTopic PopupTopic(bool isGlobal, ChatChannelView? custom) =>
+        isGlobal ? ChatTopic.Global
+        : custom is { } channel ? ChatTopic.Custom(channel.Id)
+        : ChatTopic.Whisper;
+
+    /// <summary>
+    /// Whether a popup row's channel is joined or its private-message tab enabled.
+    /// </summary>
+    internal bool PopupJoined(bool isGlobal, ChatChannelView? custom) =>
+        isGlobal ? GlobalJoined
+        : custom is { } channel ? channel.Flags.HasFlag(ChatChannelFlags.Joined)
+        : WhisperTabEnabled;
+
+    /// <summary>
+    /// Whether a popup row is a custom channel the player cannot leave.
+    /// </summary>
+    internal static bool PopupLocked(bool isGlobal, ChatChannelView? custom) => !isGlobal && custom is { } channel && IsChannelLocked(channel);
+
+    /// <summary>
+    /// The popup row's channel label, including custom-channel metadata.
+    /// </summary>
+    internal static string PopupName(bool isGlobal, ChatChannelView? custom) =>
+        isGlobal ? ChatLog.ChannelName(ChatChannel.Global)
+        : custom is { } channel ? PopupLabel(channel)
+        : ChatLog.ChannelName(ChatChannel.Whisper);
+
+    /// <summary>
+    /// The popup row's join, leave or local visibility action.
+    /// </summary>
+    internal string PopupAction(bool isGlobal, ChatChannelView? custom) => PopupJoined(isGlobal, custom)
+        ? isGlobal || custom is null ? Loc.Tr("Hide") : Loc.Tr("Leave")
+        : Loc.Tr("Join");
+
+    /// <summary>
     /// Requests joining or leaving a channel from the popup list.
     /// </summary>
     public void JoinOrLeave(bool isGlobal, ChatChannelView? custom)
@@ -930,7 +977,14 @@ sealed class ChatBox(PlayerInterface player)
             return;
         }
 
-        if (custom is null) return;
+        if (custom is null)
+        {
+            WhisperTabEnabled = !WhisperTabEnabled;
+            if (!WhisperTabEnabled && ViewTopic == ChatTopic.Whisper) SetViewTopic(null);
+            SetWhisperTabEnabled?.Invoke(WhisperTabEnabled);
+            return;
+        }
+
         if (custom.Flags.HasFlag(ChatChannelFlags.Joined))
         {
             conn.SendChatChannelAction(ChatChannelActionKind.Leave, custom.Name);
@@ -970,17 +1024,27 @@ sealed class ChatBox(PlayerInterface player)
     {
         var tabs = AvailableTabs();
         tabs.RemoveAt(0);
+        tabs.Remove(ChatTopic.Whisper);
         if (tabs.Count == 0) return;
 
         int index = tabs.FindIndex(t => t == Topic);
         if (index < 0)
         {
-            Topic = tabs[0]!.Value;
+            SelectSendTopic(tabs[0]!.Value);
             return;
         }
 
         int next = backwards ? (index - 1 + tabs.Count) % tabs.Count : (index + 1) % tabs.Count;
-        Topic = tabs[next]!.Value;
+        SelectSendTopic(tabs[next]!.Value);
+    }
+
+    /// <summary>
+    /// Explicitly choosing a sending channel leaves the read-only Whisper view, so channel shortcuts and Tab can resume public chat.
+    /// </summary>
+    void SelectSendTopic(ChatTopic topic)
+    {
+        Topic = topic;
+        if (ViewTopic == ChatTopic.Whisper) SetViewTopic(topic);
     }
 
     /// <summary>
@@ -1040,6 +1104,11 @@ sealed class ChatBox(PlayerInterface player)
 
         if (TryHandleShortcutOrWhisper(text, lead, links, Connection)) return;
         if (Command(text)) return;
+        if (ViewTopic == ChatTopic.Whisper)
+        {
+            Log.Notice(Loc.Tr("Usage: /w player message"));
+            return;
+        }
         if (!IsTopicAvailable(Topic)) Topic = DefaultSendTopic();
 
         ShiftLinks(links, lead, text.Length);
@@ -1064,7 +1133,7 @@ sealed class ChatBox(PlayerInterface player)
         {
             _draft.Clear();
             _caret = 0;
-            if (IsChannelAvailable(channel)) Topic = new ChatTopic(channel);
+            if (IsChannelAvailable(channel)) SelectSendTopic(new ChatTopic(channel));
             else Log.Notice(ChannelUnavailableText(channel));
             return;
         }
@@ -1100,7 +1169,7 @@ sealed class ChatBox(PlayerInterface player)
                 return true;
             }
 
-            Topic = new ChatTopic(channel);
+            SelectSendTopic(new ChatTopic(channel));
             if (restStart >= text.Length) return true;
 
             string body = text[restStart..];

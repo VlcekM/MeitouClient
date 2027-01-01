@@ -468,6 +468,7 @@ static class MultiplayerLayouts
             Button(FaithfulChatPanel.TabLocal, 0.25, 0.03, 0.11, 0.14),
             Button(FaithfulChatPanel.TabFaction, 0.37, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.TabCoalition, 0.50, 0.03, 0.14, 0.14),
+            Button(FaithfulChatPanel.TabWhisper, 0.50, 0.03, 0.14, 0.14),
             Button(FaithfulChatPanel.CustomTabPrefix + "0", 0.02, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.CustomTabPrefix + "1", 0.02, 0.03, 0.12, 0.14),
             Button(FaithfulChatPanel.CustomTabPrefix + "2", 0.02, 0.03, 0.12, 0.14),

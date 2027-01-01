@@ -1984,7 +1984,7 @@ public sealed partial class ProductionSystem
         if (job.Type == TaskType.JobBuilder)
         {
             End(world, slot);
-            Construction!.StartBuilding(world, slot, Construction.EngineerWork(world, slot)!.Value, k);
+            if (Construction!.EngineerWork(world, slot) is { } work) Construction.StartBuilding(world, slot, work, k);
             return;
         }
 
