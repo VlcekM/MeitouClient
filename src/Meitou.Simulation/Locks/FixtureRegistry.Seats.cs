@@ -159,6 +159,19 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// A code mod's claim gave town <paramref name="site"/> another owner: each seat there is its house's owner's, a camp's the town's.
+    /// </summary>
+    internal void GiveSeats(Population.PopulationData data, int site)
+    {
+        int townFaction = data.FactionOfSite(site);
+        var owners = data.Sites[site].Buildings.ToDictionary(b => b.Key, b => OwnerNow(data, b, townFaction), StringComparer.Ordinal);
+        foreach (var seat in _seatSpots.Values.Where(s => s.Site == site).ToArray())
+            _seatSpots[seat.Id] = seat with { Owner = owners.GetValueOrDefault(seat.Building, townFaction) };
+
+        _publishedSeats = null;
+    }
+
+    /// <summary>
     /// Removes a town building's seats and drops any <see cref="World.Furniture"/> reservations or clip clocks held for them.
     /// </summary>
     void RemoveSeats(World? world, string building)

@@ -151,14 +151,16 @@ static class ClanBuildingSave
 
     /// <summary>
     /// The level buildings the loaded save gave the clan whose towns have not registered since (the fixtures hold a property only once its town
-    /// does), kept as loaded; one whose town registered is the fixtures' to write, or gone from the clan.
+    /// does), kept as loaded; one whose town registered is the fixtures' to write, or gone from the clan, as is one that went with its town
+    /// (<see cref="Locks.FixtureRegistry.WentWithTown"/>).
     /// </summary>
     static IEnumerable<SaveClanProperty> UnvisitedProperties(World world, PopulationData data, SaveClan clan, SaveClan? loaded)
     {
         if (loaded is null) return [];
 
         var written = clan.Properties.Select(p => p.Building).ToHashSet(StringComparer.Ordinal);
-        return loaded.Properties.Where(p => !written.Contains(p.Building) && world.Fixtures.Unregistered(data, p.Building)).ToList();
+        return loaded.Properties.Where(p => !written.Contains(p.Building) && world.Fixtures.Unregistered(data, p.Building)
+            && !world.Fixtures.WentWithTown(p.Building)).ToList();
     }
 
     /// <summary>
@@ -223,7 +225,7 @@ static class ClanBuildingSave
         {
             var state = LoadedState(world, site);
             WriteSiteState(world, data, site, saved.Id, state);
-            states[BuildingKey.Of(site.Zone, site.Id)] = state;
+            states[site.FileKey] = state;
             written.Add((site, state, MachineItems(world, site, state)));
         }
 
@@ -238,7 +240,7 @@ static class ClanBuildingSave
     /// are not registered yet, the shots of a turret nobody manned).
     /// </summary>
     static FcsRecord LoadedState(World world, BuildSite site) =>
-        world.Fixtures.Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } loaded
+        world.Fixtures.Saved?.GetValueOrDefault(site.LoadedKey) is { } loaded
             ? SaveKeys.Of(loaded).ToRecord(FcsRecordType.GamestateBuilding, site.Id)
             : new FcsRecord();
 
@@ -442,6 +444,7 @@ static class ClanBuildingSave
             int townSite = state.Bools.GetValueOrDefault(BuildingSave.TownBuiltKey) ? BuildingSave.ResolveTownSite(state, saved.Position, data) : -1;
             var levelTown = (uint)townSite < (uint)data.Sites.Count ? data.Sites[townSite].Town : null;
             var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links, levelTown, data.Db);
+            site.ListedIn(site.Zone);   // the key Overlay puts its state under
             if (site.TownBuilt) site.TownSiteIndex = townSite;
             world.Buildings.Add(site);
             if (FullSizeWalls.Unsized(data.Db, site, state)) unsized.Add(site);

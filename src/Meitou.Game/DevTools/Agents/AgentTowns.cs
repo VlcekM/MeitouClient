@@ -32,7 +32,8 @@ sealed class AgentTowns(GameHost host)
 
         add("dismantle-site", "dismantle-site <site id>", "debug: dismantle one of the player's buildings at once, through the building panel's "
             + "confirmed Dismantle (refund, furniture lost, the outpost reassessed or removed), not the level editor's clear; queued, runs on the "
-            + "next tick (step when paused); ids from town or observe.buildings.own", ControlDismantleSite);
+            + "next tick (step when paused); ids from town or observe.buildings.own, or a camp piece in a town of the player's (its whole camp goes)",
+            ControlDismantleSite);
 
         add("navnear", "navnear <x> <z> [radius]", "debug: JSON of the navmesh polygons of the loaded zones within radius (default 200) of the point: "
             + "zone, polygon, area, walkable flag, vertices; the zones under it and whether they are loaded; and the point the town refit's "
@@ -152,7 +153,8 @@ sealed class AgentTowns(GameHost host)
 
     /// <summary>
     /// The <c>dismantle-site</c> command (usage and help at its registration in <see cref="RegisterControlTownCommands"/>): the checks the
-    /// simulation makes (a site of the player's, not a level building) are made here too so that a refusal has a reason.
+    /// simulation makes (a site of the player's, not a level building) are made here too so that a refusal has a reason. A piece of a camp in a town
+    /// of the player's takes that camp.
     /// </summary>
     void ControlDismantleSite(IReadOnlyList<string> args, DevConsole con)
     {
@@ -164,6 +166,13 @@ sealed class AgentTowns(GameHost host)
         }
 
         var world = host.LocalSession.World;
+        if (world.NestBuildings.Find(args[0]) is { Camp: < 0 } camp && camp.Owner == world.Player.Faction)
+        {
+            host.Session.Enqueue(new ConfirmDismantle(args[0]) { Tick = host.Session.CommandTick });
+            con.Print($"dismantle of the camp round {camp.Piece.Home ?? "the town's centre"} queued; it runs on the next tick");
+            return;
+        }
+
         if (world.Buildings.Find(args[0]) is not { } site)
         {
             con.Error($"no site '{args[0]}' (ids: town <number|name>)");

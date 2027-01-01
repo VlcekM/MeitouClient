@@ -108,9 +108,12 @@ scratch harness; pinned by `SaveReadTests`); with `Blood` off the loaded record 
 **Player-built buildings** (Meitou `Saving/BuildingSave`): an instance in the zone's `0-buildinglist` with id `<n>-zone<X>.<Y>-INGAME` and a
 GAMESTATE_BUILDING `<id>-S23` carrying `name`, `owner faction ID`, `floornum`, `destroyed`, `flags`, `is complete`, `pause`, `construction progress`,
 `<i>construction mats`, `world Y pos`, `handle`, `isInsideBuilding` (key set from the original's writer `FUN_1405547f0`, **Verified** by code).
-The list is not always the position's zone: a vanilla save listed a building in the zone of its id (20.32) while it stood in 20.33 (**Observed**,
-#493). Meitou writes each site in its position's zone and drops its entry from any other; on load a copy outside the position's zone loses
-to one inside it.
+The list is not always the position's zone: the original lists a piece in its house's zone, also where the house reaches over the border, and
+the piece's `handle` names that zone's container (**Observed** in two saves of the original: ten pieces of a house listed in 20.32 stand in
+20.33, #493; 14 of a house listed in 20.32 stand in 21.32, #4756). Its state, inventory and items are in the file that lists it, so Meitou reads them
+by that zone (`BuildSite.LoadedKey`) and lists the site there again (`BuildSite.FileZone`), which keeps its handle and all that names it; a new
+site, or one moved to another zone since the load, goes to its position's zone. A save lists a site once: entries in other files are dropped, and
+on load a copy outside the position's zone loses to one inside it.
 A site of a faction no player plays (what stands in a house sold back to its city) keeps the player's `owner faction ID` and names its owner in
 the string `meitou site owner`; without the key it is the player's.
 **Observed**, native 1.0.68 authored-fixture load/save: an outdoor player placement's raw instance Y is a terrain offset (0 places it on
@@ -180,6 +183,21 @@ town's state, absent: none): the town changed version but its new residents are 
 residents** (Meitou strings on a town's state, absent: none; [modding](../modding.md) "Town overrides"): `meitou guest residents` is the manifest id of
 the code mod that lets other factions' residents into the player's town, `meitou guest excluded` the faction string ids it keeps out, `|` between
 them (`GuestResidents`); read back before any town is housed, and released at a load without that mod. The original ignores these keys.
+
+**Town claims** (Meitou keys on a town's state, absent: none; [modding](../modding.md) "Town claims"): string `meitou claim` is the manifest id of
+the code mod that claims the town; beside it, each only when claimed, strings `meitou claim faction` (a FACTION or clan id), `meitou claim
+residents`, `meitou claim default resident`, `meitou claim bar squads` and `meitou claim roaming squads` (`v0,v1,v2,id` entries with `|` between
+them, "" an empty list), bool `meitou claim residents override`, and bool `meitou claim furnished` when the homes were laid out for the claimed
+squads, so a load does it again. `faction` is then the claimed owner, but a clan's town keeps the version's, as the original knows no clan, and the
+town's buildings then name no `owner faction ID` (they are the town's owner's). Bool `meitou given apart from town` on a building's state: the human
+owner of its town bought it, took it over or had it before the town (`Locks/GivenBuildings`), so it stays its when a claim takes the town away. Bool
+`meitou superseded` on a platoon's: a claim made others in its place while it was in the world, away from its town, so it goes instead of coming
+back. An import with "Dead NPCs" keeps the claim, as does one with "Buildings" of a town that is the player's by it; any other drops it and gives
+`faction` back. The original ignores these keys.
+
+**Cleared camps** (Meitou, absent: none; [simulation](../simulation.md) "Town claims"): string `meitou cleared camps` on a town's state, the
+buildings (their instance keys, `centre` for the town's own) whose residents' camp the town's owner or the mod claiming it cleared, `|` between them
+(`TownCamps`). An import with "Dead NPCs" keeps it. The original ignores the key.
 
 **Building record** (Meitou keys on a registered town building's GAMESTATE_BUILDING, [locks](../game/locks.md#building-record)): int `meitou designation`, string `meitou template` (the last assigned SQUAD_TEMPLATE id, absent: none) and the stored public byte as `is public day`; a state without them is a building with no record yet.
 
@@ -964,7 +982,7 @@ The original stands the homes' campfires, seats, torches and poles from this lis
 without the list has the 6 poles of its centre, still 6 after the original saved and loaded it again, and 74 with it; The Hub has 7 camp beds without and 23 with it, as in the original's own save.
 
 **Meitou** finds these nests from the housing and does not read the list; saving writes it for each placed town (`TownNestSave`), for homes the save has a building state of, none for a home the
-player owns. A list that names the same nests and homes stays as loaded; a save of an earlier version gets its list at the next save.
+player owns or a [cleared camp](#folder-and-state-mapping). A list that names the same nests and homes stays as loaded; a save of an earlier version gets its list at the next save.
 
 #### Wiped-out nests
 
@@ -1393,7 +1411,7 @@ id `<n>-quick.save-INGAME`), written from the town manager's player-town list (+
 (`FUN_14036b710`). **Observed** in a modded game's `quick.save`: the list has 127 entries, including two
 `player_town_template` outposts and 125 nests; the outpost states are unnamed (`0`) and omit `faction`.
 
-**Meitou:** saving removes obsolete player-outpost instances and their linked town states, including when no live outposts remain; foreign towns, nests and player-faction states that were never imported (unknown level site, empty instance) are preserved: only instances loaded as a player town and now gone are removed. This reconciles the held save with the live player-town list that the original writer enumerates (**Observed**, `FUN_14036b710`, `FUN_14092b3c0`: the original writes states from its live towns, so a state that never became a live town is not rewritten there; keeping it is a Meitou choice so a save loses no data). Outpost numbers and handle containers of removed towns are never reused: `BuildingRegistry` keeps a monotonic number counter, and the highest container given is saved as the Meitou-only int `meitou town container` on the town instance list.
+**Meitou:** saving removes obsolete player-outpost instances and their linked town states, including when no live outposts remain (a placed town that is no longer the player's leaves the list and keeps its state, with its new `faction`, its TOWN's `public` and none of a player town's keys); foreign towns, nests and player-faction states that were never imported (unknown level site, empty instance) are preserved: only instances loaded as a player town and now gone are removed. This reconciles the held save with the live player-town list that the original writer enumerates (**Observed**, `FUN_14036b710`, `FUN_14092b3c0`: the original writes states from its live towns, so a state that never became a live town is not rewritten there; keeping it is a Meitou choice so a save loses no data). Outpost numbers and handle containers of removed towns are never reused: `BuildingRegistry` keeps a monotonic number counter, and the highest container given is saved as the Meitou-only int `meitou town container` on the town instance list.
 
 An outpost's entry (**Verified** by code, `Town::vfunc_17` `14036eb20` with `FUN_140386d20`): id = the town's stored
 instance id, or a new `<n>-quick.save-INGAME` (kept on the town, so later saves reuse it); target = the town's TOWN

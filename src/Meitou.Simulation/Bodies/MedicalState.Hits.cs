@@ -420,7 +420,7 @@ public sealed partial class MedicalState
         p.Limb = LimbState.Replaced;
         p.Replacement = limb;
         p.ReplacementItem = item;
-        p.ReplacementQuality = Math.Clamp((item?.Level ?? 0) * 0.01f, 0, 1);
+        p.ReplacementQuality = (item?.Level ?? 0) * 0.01f;
         p.Wear = wear;
         p.Stun = stun;
         p.Bandage = 0;

@@ -412,7 +412,14 @@ public sealed class GroundItems
     /// <summary>
     /// Binds a lying item to the camp that laid it (a loaded save's item found where the camp lays one, <see cref="GroundItem.Camp"/>).
     /// </summary>
-    public void ClaimCamp(int id, int camp)
+    public void ClaimCamp(int id, int camp) => BindCamp(id, camp);
+
+    /// <summary>
+    /// Leaves a camp's item lying as no camp's any more, a loose item with the deadline of one dropped in play.
+    /// </summary>
+    internal void ReleaseCamp(int id) => BindCamp(id, null);
+
+    void BindCamp(int id, int? camp)
     {
         int k = IndexOf(id);
         if (k < 0) return;
@@ -420,7 +427,9 @@ public sealed class GroundItems
         var g = _items[k];
         if (Capped(g)) _cappedCount--;
 
-        _items[k] = g with { ExpiryUtc = 0, Camp = camp };
+        var bound = g with { ExpiryUtc = camp is null ? DropDeadline(g.Item) : 0, Camp = camp };
+        _items[k] = bound;
+        if (Capped(bound)) _cappedCount++;
         MarkChunkDirty(k);
         TouchZone(g.Position);
         Revision++;

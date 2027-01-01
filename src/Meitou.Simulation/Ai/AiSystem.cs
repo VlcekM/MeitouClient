@@ -945,10 +945,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else waiting for coworkers at a
     /// registered multi-user piece (<see cref="CoworkersText"/>), else the name a mod registered (<c>ModContext.AddJobType</c>, in
     /// <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>), else the row of the operating it runs
-    /// (<see cref="OperateRowText"/>); null for the rest.
+    /// (<see cref="OperateRowText"/>) or of its lock work (<see cref="LockRowText"/>); null for the rest.
     /// </summary>
     internal static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
-        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold) ?? LockRowText(n, cold);
 
     /// <summary>
     /// The HUD's Goal text while an operator waits at a registered multi-user machine or training dummy for coworkers to arrive; null otherwise.
@@ -969,6 +969,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         return TaskBehaviours.Text(run.Row);
     }
+
+    /// <summary>
+    /// The TaskData text of the lock system's order a character runs (<see cref="Locks.LockSystem.OwnsRow"/>): Lockpicking, Cutting lock, Breaking
+    /// shackles. Its act-out is a walk and then standing at the lock, which by themselves would read Moving and then Aimless; null on any other task.
+    /// </summary>
+    static string? LockRowText(in CharacterHot n, CharacterCold cold) =>
+        cold.Running is { } run && run.Runs((CharacterTask)n.Task) && Locks.LockSystem.OwnsRow(run.Row) ? TaskBehaviours.Text(run.Row) : null;
 
     /// <summary>
     /// The registered name of the code mod's job the character runs (docs/modding.md "Mod jobs"): the provenance of a task of its job list
@@ -5740,12 +5747,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether building <paramref name="key"/> of town <paramref name="town"/> is no home for a town's squad: a human faction's ownership keeps a
-    /// resident of another faction out (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>), or a code mod took it over or ruined it
+    /// Whether building <paramref name="b"/> of town <paramref name="town"/> is no home for a town's squad: a human faction's ownership keeps a
+    /// resident of another faction out (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>), but not when it has the building only with a town a
+    /// code mod claimed for it (<see cref="FixtureRegistry.OnlyWithClaim"/>), or a code mod took it over or ruined it
     /// (<see cref="FixtureRegistry.IsLostToMod"/>).
     /// </summary>
-    bool KeepsResidentsOut(World world, int town, string key) =>
-        world.Fixtures.IsLostToMod(key) || world.Fixtures.HumansKeepResidentsOut(world, data, town, key);
+    bool KeepsResidentsOut(World world, int town, TownBuilding b) => world.Fixtures.IsLostToMod(b.Key)
+        || world.Fixtures.HumansKeepResidentsOut(world, data, town, b.Key) && !world.Fixtures.OnlyWithClaim(data, town, b);
 
     /// <summary>
     /// Whether building <paramref name="key"/> is for sale to a faction a human plays (<see cref="FixtureRegistry.SalePrice"/>).
@@ -5794,8 +5802,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// squad has, the nearest of the template's <c>building</c>; else by <c>building designation</c> a shop (SHOP) or the bar (BAR, or one of the
     /// town's bar squads; shared); else the nearest with beds, else the nearest at all. None for a squad without a town or a town without building
     /// data. A squad not of the player's faction is never given a building the player owns (the original's housing leaves player-owned buildings out,
-    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into, one the player was given,
-    /// <see cref="FixtureRegistry.KeepsResidentsOut"/>).
+    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into or claimed for the player, one the player
+    /// was given, <see cref="KeepsResidentsOut"/>).
     /// </summary>
     TownBuilding? AssignHome(World world, Squad squad, SquadTemplate? template)
     {
@@ -5803,7 +5811,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.HomeBuilding is { } given)
         {
             bool lostToMod = world.Fixtures.IsLostToMod(given.Key);
-            if (players || !KeepsResidentsOut(world, squad.Town, given.Key)) return given;
+            if (players || !KeepsResidentsOut(world, squad.Town, given)) return given;
 
             // Bought before the squad came into the world, or in a save from before a bought house's squads moved out; taken over or ruined by a code
             // mod, it is given another house as Evict gives one.
@@ -5826,7 +5834,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             float bestD = float.MaxValue;
             foreach (var b in buildings)
             {
-                if (!accept(b) || (!shared && taken.Contains(b)) || !players && KeepsResidentsOut(world, squad.Town, b.Key))
+                if (!accept(b) || (!shared && taken.Contains(b)) || !players && KeepsResidentsOut(world, squad.Town, b))
                     continue;
 
                 float d = Vector2.DistanceSquared(at, Flat(b.Position));

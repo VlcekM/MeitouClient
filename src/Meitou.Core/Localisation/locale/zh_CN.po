@@ -18714,3 +18714,9 @@ msgstr "枢纽城等级费用 (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "用于覆盖 1 至 5 级费用清单（cats 或物品 ID）的 JSON 对象。留空则使用默认值。"
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "这将移除此处的整个营地：篝火、座位、床铺和垃圾。\n要继续吗？"
+
+msgid "Clear camp"
+msgstr "清除营地"

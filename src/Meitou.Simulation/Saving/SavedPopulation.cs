@@ -121,6 +121,10 @@ public sealed class SavedPlatoon
     /// </summary>
     public const string GuestKey = "meitou guest";
     /// <summary>
+    /// Set on a town platoon others were made in place of while it was in the world (<see cref="Platoon.Superseded"/>).
+    /// </summary>
+    internal const string SupersededKey = "meitou superseded";
+    /// <summary>
     /// On an unloaded guest (<see cref="GuestKey"/>), and on a squad a code mod drafted (<see cref="Platoon.ModDrafted"/>) while it is out of the
     /// world: the platoon place, x and z, its members' saved places belong to (a guest's old town, where a drafted one was last seen); read back
     /// as <see cref="Anchor"/>, so they come along with the platoon.

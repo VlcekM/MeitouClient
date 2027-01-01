@@ -1,7 +1,6 @@
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Save;
-using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
@@ -77,7 +76,7 @@ public static class PermaJobSave
             if (job.Site is { } id)
             {
                 hand = sites.Find(id) is { } site
-                    && buildings.TryGetValue(site.LevelPlacement is null ? BuildingKey.Of(site.Zone, id) : id, out var state)
+                    && buildings.TryGetValue(site.LevelPlacement is null ? site.FileKey : id, out var state)
                     && Hand.IsComplete(state, "handle")
                     ? Hand.Read(state, "handle")
                     : Hand.Null;

@@ -118,6 +118,9 @@ public static class SaveLoader
         world.GameHours = camera.Day * 24 + loaded.Clock.HourOfDay;
         NoteMissingMods(camera, data, loaded);
 
+        // The data's towns are shared too: a claim of the last game would name its owners to what is loaded before the towns are.
+        data.ClearClaims();
+
         // The table is shared by the data: its change count (read by the state hash) starts with this game, not the previous one of the session.
         if (options.ResetRelations) data.Relations.Reset();
         else if (options.ApplyRelations) data.Relations.RestartChanges();
@@ -141,6 +144,7 @@ public static class SaveLoader
         var bySource = new Dictionary<SaveCharacter, CharacterId>();
         var assembly = new CharacterAssembly(data);
         LoadTowns(world, save, data, context);
+        world.Projects.ClansRestored(world, data);
         world.Projects.RestoreDistrict(world, data);
         TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
@@ -464,11 +468,25 @@ public static class SaveLoader
     }
 
     /// <summary>
+    /// The towns' cleared camps, once each town has its owner (a change of owner forgets them).
+    /// </summary>
+    static void LoadClearedCamps(PopulationData data, SavedPopulation context)
+    {
+        foreach (var site in data.Sites)
+        {
+            if (site.InstanceId.Length == 0 || !context.TownStates.TryGetValue(site.InstanceId, out var state)) continue;
+
+            foreach (string home in TownCamps.Read(state)) site.MarkCamp(home, cleared: true);
+        }
+    }
+
+    /// <summary>
     /// The towns' replacements and ruins, the town handles the war states name, and the factions' wars and prosperity.
     /// </summary>
     static void LoadTowns(World world, SaveGame save, PopulationData data, SavedPopulation context)
     {
-        // The towns' replacements (replacementTown: the TOWN in their place, "" none) and the code mods' guest flags, before anything houses them.
+        // The towns' replacements (replacementTown: the TOWN in their place, "" none), the code mods' guest flags and claims, before anything houses
+        // them.
         data.ClearReplacements();
 
         foreach (var site in data.Sites)
@@ -476,6 +494,7 @@ public static class SaveLoader
             if (site.InstanceId.Length == 0 || !context.TownStates.TryGetValue(site.InstanceId, out var state)) continue;
 
             data.Guests.Read(site.Index, state);
+            if (TownClaims.Read(state) is { } held) data.SetClaim(site.Index, held);
             if (state.Strings.GetValueOrDefault("replacementTown") is not { Length: > 0 } replacement) continue;
 
             // A replacement the data lacks (a removed mod's TOWN) is kept in the save only: the town stands as its own record meanwhile.
@@ -485,13 +504,15 @@ public static class SaveLoader
                 site.KeepUnknownReplacement(replacement);
         }
 
+        LoadClearedCamps(data, context);
+        world.Fixtures.GivenFromSave(world, data);
         world.Fixtures.SwapsFromSave(world, data, save, context.TownStates);   // the buildings their factions have there
         world.Fixtures.LayoutsFromSave(world, data, save, context.Handles);   // the layouts the original furnished the saved buildings with
         world.Fixtures.RuinsFromSave(world, data);
 
         foreach (var site in data.Sites)
         {
-            if (site.Replacement is not null)
+            if (site.Replacement is not null || site.Held is { Furnished: true })
                 world.Fixtures.ApplyTownRuins(world, data, site.Index);   // the ruins its residents made
         }
 
@@ -932,6 +953,7 @@ public static class SaveLoader
             Unmade = unmade,
             Target = MissionTownOf(platoon.Record, data),
             Guest = platoon.Record.Bools.GetValueOrDefault(SavedPlatoon.GuestKey),
+            Superseded = platoon.Record.Bools.GetValueOrDefault(SavedPlatoon.SupersededKey),
             Regenerate = remade,
             MovedOut = !travels && MovedOut(platoon.Record),
         };

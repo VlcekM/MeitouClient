@@ -1202,6 +1202,7 @@ public sealed partial class FixtureRegistry
         if (_customNames.Remove(building)) CustomNamesRevision++;
         _resetBuildings.Remove(building);
         _transferredOwners.Remove(building);
+        _given.Set(building, false);
         _rebuilt.Remove(building);
         if (_publicFlags.Remove(building) | _accessTiers.Remove(building)) AccessRevision++;
         _levelPublic.Remove(building);
@@ -1223,7 +1224,7 @@ public sealed partial class FixtureRegistry
 
         // Saved as a human faction's (the player's, or a clan's from the sidecar): bought, and saved again as such; unless a code mod took it over
         // with its contents (TakeOverBuilding).
-        bool players = owner != levelOwner && data.Relations.IsHuman(owner);
+        bool players = data.Relations.IsHuman(owner) && (owner != levelOwner || _given.Contains(b.Key));
         bool takenOver = data.Relations.IsHuman(owner) && SavedTakenOver(b.Key);
         RegisterProperty(world, data, site, b, owner, purchased: players && !takenOver, takenOver);
         var list = FixturesOf(world, data, site, b, owner);
@@ -1471,7 +1472,7 @@ public sealed partial class FixtureRegistry
 
         if (bed is { } b) list.Add(BedOf(data.Db, site.Id, record, -1, site.Owner, site.Position, site.Rotation, b, FloorOf(site)));
         IndexBuilding(site.Id, list);
-        if (Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } state)
+        if (Saved?.GetValueOrDefault(site.LoadedKey) is { } state)
             Restore(StateKeys.Of(state), site.Id, list, level: false);
 
         SyncDoors(site.Id);
@@ -4594,6 +4595,7 @@ public sealed partial class FixtureRegistry
         h.Add(_initialApplied.Count);
         HashRecords(ref h);
         _conditions.Hash(ref h);
+        _given.Hash(ref h);
         if (_publicFlags.Count > 0)
         {
             foreach (var (b, open) in _publicFlags.OrderBy(p => p.Key, StringComparer.Ordinal))

@@ -71,6 +71,17 @@ sealed class MessageRoller(PlayerInterface player)
     }
 
     /// <summary>
+    /// Drops the message shown and those waiting: they told of a world that is gone (the original's <c>GameWorld::resetGame</c> empties its panel on
+    /// every load, import and new game, docs/game/ui-screens.md "Messages"). A server's announcements stay: they come with the chat, not the world.
+    /// </summary>
+    internal void Clear()
+    {
+        if (_notice is { Announcement: false }) _notice = null;
+        for (int left = _noticeQueue.Count; left > 0; left--)
+            if (_noticeQueue.Dequeue() is { Announcement: true } kept) _noticeQueue.Enqueue(kept);
+    }
+
+    /// <summary>
     /// Whether <paramref name="line"/> is the shown message's text or a queued one's: the original adds no copy of either (<b>Verified</b>,
     /// <c>FUN_140724530</c>).
     /// </summary>

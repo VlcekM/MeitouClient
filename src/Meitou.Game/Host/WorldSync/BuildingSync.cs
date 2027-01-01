@@ -726,17 +726,13 @@ sealed class BuildingSync(GameHost host)
         var sites = host.Session.CurrentSnapshot.Sites;
         if (LivePopData is not null || _versionsTaken == (data, sites)) return data.Sites;
 
-        if (host.Scene.Database is not { } db) return data.Sites;
-
         var boot = sites.Count > 0 ? host.LevelEditorHost.Towns.Boot : [];
         for (int i = 0; i < sites.Count; i++)
         {
             data.FollowSite(i, sites[i], boot);
             if (i >= data.Sites.Count || data.Sites[i].Record.Removed) continue;
 
-            var version = sites[i].ReplacementIn(db);
-            var known = data.Sites[i];
-            if (known.Replacement?.Id != version?.Id || version is not null && known.Town.Faction != version.Faction) data.SetReplacement(i, version);
+            data.FollowVersion(i, sites[i]);
         }
 
         _versionsTaken = (data, sites);

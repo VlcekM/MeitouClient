@@ -172,22 +172,30 @@ public sealed partial class PopulationSystem
             if (world.Fixtures.RuinOrUnfinished(b)) blocked.Add(b.Key);
         }
 
+        AddLivedIn(world, town, blocked);
+        return blocked;
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="homes"/> the buildings of <paramref name="town"/> a loaded, regenerating or unloaded kept resident squad of the town
+    /// lives in.
+    /// </summary>
+    void AddLivedIn(World world, TownSite town, HashSet<string> homes)
+    {
         foreach (var squad in world.Squads.All)
         {
             if (squad.Town != town.Index || squad.HomeBuilding is not { } home) continue;
             if (!AllDead(world, squad) || world.Platoons.Find(squad.PlatoonId) is { Regenerate: true }
                 || (squad.PlatoonId < 0 && KeptWiped(world, squad, town.Index)))
-                blocked.Add(home.Key);
+                homes.Add(home.Key);
         }
 
         foreach (var p in world.Platoons.All)
         {
             if (p.Origin != town.Index || !p.Pinned || p.Guest || p.Campaign is not null || p.State == PlatoonState.Loaded || p.Dead) continue;
             if (Outdated(p, town) || !HasUnloadedResidents(p)) continue;
-            if (HomeOf(world, p, town) is { } home) blocked.Add(home.Key);
+            if (HomeOf(world, p, town) is { } home) homes.Add(home.Key);
         }
-
-        return blocked;
     }
 
     /// <summary>

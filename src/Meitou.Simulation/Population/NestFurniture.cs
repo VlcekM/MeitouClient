@@ -458,6 +458,11 @@ public sealed class NestBuildings
     public static int TownCamp(int site) => -1 - site;
 
     /// <summary>
+    /// The town site whose camp has key <paramref name="camp"/> (<see cref="TownCamp"/>).
+    /// </summary>
+    public static int TownOf(int camp) => -1 - camp;
+
+    /// <summary>
     /// The buildings camp <paramref name="camp"/> stood up (none when it stands nothing).
     /// </summary>
     public IReadOnlyList<NestPiece> Of(int camp) => _camps.TryGetValue(camp, out var c) ? c.Layout.Pieces : [];
@@ -678,26 +683,59 @@ public sealed class NestBuildings
         .SelectMany(c => c.Value.Layout.Pieces);
 
     /// <summary>
-    /// The town of camp <paramref name="camp"/> unloads: the pieces and meshes its nests laid round <paramref name="homes"/> (the houses the player
-    /// bought) go, as the original's town takes them down with it and lays no nest round such a house again. Returns the pieces taken, whose
-    /// fixtures the caller unregisters.
+    /// A code mod's claim gave the town of camp <paramref name="camp"/> another owner: the camp is <paramref name="owner"/>'s now, and is laid afresh
+    /// as after <see cref="LayAgain"/>. False, changing nothing, when it stands nothing.
+    /// </summary>
+    public bool Give(int camp, int owner)
+    {
+        if (!_camps.TryGetValue(camp, out var c)) return false;
+
+        _camps[camp] = c with { Owner = owner, Record = "" };
+        Changed();
+        return true;
+    }
+
+    /// <summary>
+    /// Camp <paramref name="camp"/> stands as it is, but is laid afresh when its town next loads: <see cref="RecordOf"/> names no TOWN.
+    /// </summary>
+    public void LayAgain(int camp)
+    {
+        if (_camps.TryGetValue(camp, out var c)) _camps[camp] = c with { Record = "" };
+    }
+
+    /// <summary>
+    /// What the nests of camp <paramref name="camp"/> laid round <paramref name="homes"/> goes (<see cref="TownCamps.Centre"/>: round the town's
+    /// centre): pieces, meshes, items to lay and the furniture they gave the homes. Returns the pieces taken, whose fixtures the caller unregisters.
     /// </summary>
     public List<NestPiece> DropHomes(int camp, IReadOnlySet<string> homes)
     {
         if (!_camps.TryGetValue(camp, out var c)) return [];
 
-        var gone = c.Layout.Pieces.Where(p => Bought(p.Home, homes)).ToList();
-        int meshes = c.Layout.Meshes.RemoveAll(m => Bought(m.Home, homes));
-        c.Layout.Pieces.RemoveAll(p => Bought(p.Home, homes));
-        c.Layout.Drops.RemoveAll(d => Bought(d.Home, homes));
+        var gone = c.Layout.Pieces.Where(p => LaidAt(p.Home, homes)).ToList();
+        int meshes = c.Layout.Meshes.RemoveAll(m => LaidAt(m.Home, homes));
+        c.Layout.Pieces.RemoveAll(p => LaidAt(p.Home, homes));
+        c.Layout.Drops.RemoveAll(d => LaidAt(d.Home, homes));
+        Unfurnish(camp, homes);
         if (gone.Count > 0 || meshes > 0) Changed();
         return gone;
     }
 
     /// <summary>
-    /// Whether <paramref name="home"/> is one of <paramref name="homes"/>.
+    /// Camp <paramref name="camp"/> gives <paramref name="homes"/> no furniture any more.
     /// </summary>
-    static bool Bought(string? home, IReadOnlySet<string> homes) => home is not null && homes.Contains(home);
+    void Unfurnish(int camp, IReadOnlySet<string> homes)
+    {
+        var c = _camps[camp];
+        if (!c.Furniture.Keys.Any(homes.Contains)) return;
+
+        foreach (string home in homes) _furniture.Remove(home);
+        _camps[camp] = c with { Furniture = c.Furniture.Where(f => !homes.Contains(f.Key)).ToDictionary(StringComparer.Ordinal) };
+    }
+
+    /// <summary>
+    /// Whether something laid round <paramref name="home"/> (null: the town's centre) was laid at one of <paramref name="homes"/>.
+    /// </summary>
+    static bool LaidAt(string? home, IReadOnlySet<string> homes) => homes.Contains(home ?? TownCamps.Centre);
 
     /// <summary>
     /// The camps standing whose layout lays items, in key order.

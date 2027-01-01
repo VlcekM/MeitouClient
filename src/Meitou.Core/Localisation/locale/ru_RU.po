@@ -18148,3 +18148,9 @@ msgstr "Стоимость уровней Хаба (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "JSON-объект, заменяющий стоимость уровней с 1 по 5 (cats или ID предметов). Оставьте пустым для значений по умолчанию."
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "Весь лагерь здесь будет убран: костёр, сиденья, кровати и мусор.\nПродолжить?"
+
+msgid "Clear camp"
+msgstr "Убрать лагерь"

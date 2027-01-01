@@ -58,23 +58,22 @@ static class TownNestSave
     }
 
     /// <summary>
-    /// The town's nests as the original lists them: its own when it has <c>spawn in town centre</c>, then those of its homes' residents, none of a
-    /// home of the player's (the purchase drops it).
+    /// The town's nests as the original lists them: its own when it has <c>spawn in town centre</c>, then those of its homes' residents, none where
+    /// no camp is laid (<see cref="PopulationSystem.CampFreeHomes"/>: a home of the player's, whose purchase drops it, and a cleared camp).
     /// </summary>
     static List<Entry> EntriesOf(World world, PopulationData data, TownSite site, IReadOnlyDictionary<string, FcsRecord> buildings)
     {
         var entries = new List<Entry>();
-        if (site.Town.SpawnInTownCentre) entries.Add(new Entry(site.Town.Id, site.Position, null));
+        var campFree = world.SystemOf<PopulationSystem>()?.CampFreeHomes(world, site) ?? [];
+        if (site.Town.SpawnInTownCentre && !campFree.Contains(TownCamps.Centre)) entries.Add(new Entry(site.Town.Id, site.Position, null));
 
-        IReadOnlySet<string>? players = null;
         foreach (var home in site.Buildings)
         {
+            if (campFree.Contains(home.Key)) continue;
+
             var nests = PopulationSystem.NestsOf(world, data, home);
             if (nests.Count == 0 || !buildings.TryGetValue(home.Key, out var state)) continue;
             if (Hand.Read(state, "handle") is not { IsNull: false } hand) continue;
-
-            players ??= data.PlayerOwnedIn(world, site.Index);
-            if (players.Contains(home.Key)) continue;
 
             foreach (string nest in nests) entries.Add(new Entry(nest, home.Position, hand));
         }

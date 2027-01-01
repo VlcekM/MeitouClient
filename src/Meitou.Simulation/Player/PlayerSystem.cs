@@ -258,8 +258,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
 
     /// <summary>
     /// Re-dyes worn items of every non-animal member of <paramref name="faction"/> whose colour is empty or matches <paramref name="oldColour"/>,
-    /// then refreshes each changed character's look. When <paramref name="reset"/> is true, items whose own record defines a <c>color</c> (such as
-    /// the Thieves' Backpack) revert to that record colour rather than clearing to undyed.
+    /// or that a player set to the faction's colour (<see cref="ItemInstance.DyeEnabled"/>), whichever colour they were put on with, then
+    /// refreshes each changed character's look. When <paramref name="reset"/> is true, items whose own record defines a <c>color</c> (such as the
+    /// Thieves' Backpack) revert to that record colour rather than clearing to undyed.
     /// </summary>
     void RedyeFactionMembers(World world, PlayerFaction faction, string oldColour, string newColour, bool reset)
     {
@@ -274,8 +275,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             foreach (var item in inv.Items)
             {
                 if (item.Section == "main") continue;
-                if (item.ColourId.Length != 0 && (oldColour.Length == 0 || !string.Equals(item.ColourId, oldColour, StringComparison.Ordinal)))
+                if (item.DyeEnabled != true && item.ColourId.Length != 0
+                    && (oldColour.Length == 0 || !string.Equals(item.ColourId, oldColour, StringComparison.Ordinal)))
+                {
                     continue;
+                }
 
                 string target = newColour;
                 if (reset && data is not null

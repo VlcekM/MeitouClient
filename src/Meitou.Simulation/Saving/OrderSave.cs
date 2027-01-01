@@ -2,7 +2,6 @@ using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Save;
-using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
@@ -125,7 +124,7 @@ public static class OrderSave
     {
         string? key = world.Buildings.Find(id) is { } site
             ? site.LevelPlacement is null
-                ? BuildingKey.Of(site.Zone, id)
+                ? site.FileKey
                 : id
             : world.Fixtures.Find(id) is { } fixture && (fixture.Id == fixture.Building || fixture is { Kind: Locks.FixtureKind.Bed, Site: < 0 })
                 ? fixture.Building

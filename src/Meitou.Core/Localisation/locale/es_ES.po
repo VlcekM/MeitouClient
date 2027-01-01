@@ -18140,3 +18140,9 @@ msgstr "Costes de nivel de El Centro (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "Objeto JSON para sustituir las facturas de los niveles 1 a 5 (cats o ID de objetos). Déjalo vacío para usar los valores predeterminados."
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "Esto retira todo el campamento de aquí: fuego, asientos, camas y basura.\n¿Quieres continuar?"
+
+msgid "Clear camp"
+msgstr "Retirar campamento"

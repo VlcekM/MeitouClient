@@ -667,6 +667,7 @@ sealed class ReplayHost(GameHost host) : IDisposable
         old.HandTo(session);
         host.Session = session;
         host.Player.UseSession(session);
+        host.Player.MessageRoller.Clear();
         SettingsLink.ApplyUserConfig(host, null);
         old.Dispose();
 
