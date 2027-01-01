@@ -69,11 +69,11 @@ Worker-built 576-unit pages (8x8 per zone) use placement density and terrain rul
 (**Observed**, allocation trace).
 **Observed** (`FoliageGrassStore`, `FoliageGrassGpu`, `FoliageGrassShaders`): pages generate at density 2 so the sequence and the packing
 bounds stay fixed. Only the selected density's leading blades are uploaded (8 bytes each), halved for distant pages where the cull already
-draws at most half (see **Far grass thinning**). The 65 checkpoints stay on the CPU. The Vulkan
-cull gets one count per slot, refreshed together on a density change. A decrease draws the shorter prefix immediately. For increases all
+draws at most half (see **Far grass thinning**). The 65 checkpoints stay on the CPU. `FoliageGrassGpu`'s
+cull (Vulkan and Metal; [metal-gpu-cull-plan](metal-gpu-cull-plan.md)) gets one count per slot, refreshed together on a density change. A decrease draws the shorter prefix immediately. For increases all
 draws and traced shadows keep using the resident prefix while replacement pages stream nearest first. Each frame advances at least one upload step
-even if the walk consumed the budget. The loading screen waits for grass jobs and uploads only inside the default reach. Metal uses
-the same prefix on its CPU draw path.
+even if the walk consumed the budget. The loading screen waits for grass jobs and uploads only inside the default reach. The CPU fallback path
+(`MEITOU_METAL_GPU_GRASS=0`) uses the same prefix.
 
 The arena starts at 16 MiB and 8192 slots. At density 2 its cap is 64 MiB at the default distance, scaling with distance squared and kept
 area count up to 512 MiB. Lower density scales this cap in 16 MiB steps, preserving slots for sparse pages. Growth doubles on demand within
