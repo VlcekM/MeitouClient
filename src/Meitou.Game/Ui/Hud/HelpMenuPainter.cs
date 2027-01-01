@@ -10,7 +10,7 @@ namespace Meitou.Game.Ui.Hud;
 static class HelpMenuPainter
 {
     /// <summary>
-    /// Meitou's dark plate with small parchment icons and a quieter community footer.
+    /// Meitou's dark plate with a parchment title bar and a quieter community footer.
     /// </summary>
     internal static void Draw(KitCanvas canvas, IReadOnlyList<UiControl> controls, Vector2 pointer, bool down, int width, int height, float scale)
     {
@@ -21,13 +21,19 @@ static class HelpMenuPainter
         canvas.Plate(root, 6f);
         if (Find("lbTitle") is { } title)
         {
-            canvas.Rule(title.Bounds.X + 12 * s, title.Bounds.Y + title.Bounds.Height, title.Bounds.Width - 24 * s);
-            canvas.DrawCenteredText(title.Caption, title.Bounds, 19f * s, canvas.Tokens.PaperLight, 1.5f * s, uppercase: true);
+            var bar = title.Bounds;
+            canvas.PaperCard(bar, 3f, dropShadow: false);
+            float space = bar.Width;
+            if (Find("UpButton") is { } prev && Find("DownButton") is { } next)
+                space = next.Bounds.X - (prev.Bounds.X + prev.Bounds.Width);
+
+            string caption = canvas.Renderer.FitText(title.Caption, space - 16f * s, 19f * s, 1.5f * s, uppercase: true);
+            canvas.DrawCenteredText(caption, bar, 19f * s, canvas.Tokens.Secondary, 1.5f * s, uppercase: true);
         }
 
-        Route("AssistanceButton", "ServerHint", UiTokens.Rgba(92, 48, 9, 1));
-        Route("ReportBug", "BugHint", UiTokens.Rgba(121, 34, 20, 1));
-        Route("SuggestButton", "SuggestHint", UiTokens.Rgba(22, 65, 55, 1));
+        Route("AssistanceButton", "ServerHint");
+        Route("ReportBug", "BugHint");
+        Route("SuggestButton", "SuggestHint");
         if (Find("CommunityHint") is { } hint)
         {
             var r = hint.Bounds;
@@ -41,18 +47,18 @@ static class HelpMenuPainter
 
         UiControl? Find(string name) => controls.FirstOrDefault(c => c.Name == name);
 
-        void Route(string name, string description, Vector4 colour)
+        void Route(string name, string description)
         {
             if (Find(name) is not { } button || Find(description) is not { } detail) return;
 
-            DrawRoute(canvas, button, detail, pointer, down, colour, s);
+            DrawRoute(canvas, button, detail, pointer, down, s);
         }
     }
 
     /// <summary>
     /// Frame each label and its explanation as a single choice. The rim and fill brighten on hover.
     /// </summary>
-    static void DrawRoute(KitCanvas canvas, UiControl button, UiControl hint, Vector2 pointer, bool down, Vector4 colour, float s)
+    static void DrawRoute(KitCanvas canvas, UiControl button, UiControl hint, Vector2 pointer, bool down, float s)
     {
         var r = button.Bounds;
         bool hover = r.Contains(pointer.X, pointer.Y);
@@ -63,9 +69,8 @@ static class HelpMenuPainter
 
         float cy = r.Y + r.Height * 0.5f;
         float cx = r.X + 36f * s;
-        float half = 23f * s;
-        canvas.PaperCard(new(cx - half, cy - half, 2 * half, 2 * half), 6f, hover ? 1.35f : 1.2f, dropShadow: false);
-        DrawSymbol(canvas, button.Name, new(cx, cy), colour, 0.8f * s);
+        var colour = UiTokens.ParseHex(button.Properties.GetValueOrDefault("TextColour"), tokens.PaperLight);
+        DrawSymbol(canvas, button.Name, new(cx, cy), colour, s);
         DrawLabel(canvas, button, hint, hover, s);
 
         var arrow = hover ? tokens.SelectedInk : tokens.Main;
