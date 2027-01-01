@@ -716,7 +716,9 @@ public sealed partial class ProductionSystem
         var resolved = entry.Site;
 
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
+        bool closedIn = m.Indoors;
         SetCover(world, m, resolved);
+        if (m.Indoors != closedIn && m.Data.Farm is { } farm) m.CropMatch = CropMatch(m, farm, resolved);   // a cave dug or filled in by a mod
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
         if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m, resolved), Rated(world, m, resolved));
         if (m.Data.Function == MachineData.RainCollectorFunction)

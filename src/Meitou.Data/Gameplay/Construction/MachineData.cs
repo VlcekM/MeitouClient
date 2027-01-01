@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Data.Fcs;
 using Meitou.Localisation;
 
@@ -833,9 +834,9 @@ public sealed class ResourceField
     readonly IResourceNodes? _nodes;
 
     /// <summary>
-    /// The ENVIRONMENT_RESOURCES record of each BIOME_GROUP index (null for none), cached.
+    /// The ENVIRONMENT_RESOURCES record of each BIOME_GROUP index (null for none), cached; asked from several threads at once.
     /// </summary>
-    readonly Dictionary<int, GameRecord?> _resourcesOf = [];
+    readonly ConcurrentDictionary<int, GameRecord?> _resourcesOf = new();
 
     /// <summary>
     /// How far a mine finds a rock of its resource (<b>Observed</b>, <c>uses_resources</c>: 1500², 2.25e6).

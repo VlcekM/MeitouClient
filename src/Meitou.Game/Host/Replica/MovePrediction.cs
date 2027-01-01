@@ -184,12 +184,14 @@ sealed class MovePrediction
     static (IReadOnlyList<CharacterId> Characters, Vector3 Target, bool SingleNearest)? StaticTargetOf(OrderCommand order, WorldSnapshot snapshot) =>
         order switch
         {
+            OpenContainerOrder o when LockedOwner(snapshot, o.Fixture) is { } owner => owner != snapshot.Viewer.Faction
+                && ContainerOrSite(snapshot, o.Fixture) is { } p ? (o.Characters, p, false) : null,
             OpenContainerOrder o when ContainerOrSite(snapshot, o.Fixture) is { } p => (o.Characters, p, true),
             PickUpItemOrder o when GroundItem(snapshot, o.Item) is { } p => (o.Characters, p, true),
             PickLockOrder o when PickLockTarget(snapshot, o) is { } p => (o.Characters, p, false),
             DoorOrder o when Door(snapshot, o.Door) is { } p => (o.Characters, p, false),
             DoorLockOrder o when DoorOrCage(snapshot, o.Door) is { } p => (o.Characters, p, true),
-            ForceLockOrder o when LockFixture(snapshot, o.Fixture) is { } p => (o.Characters, p, true),
+            ForceLockOrder o when LockFixture(snapshot, o.Fixture) is { } p => (o.Characters, p, o.Force != LockForce.Strength),
             UseBedOrder o when Bed(snapshot, o.Bed) is { } p => (o.Characters, p, true),
             UseTurretOrder o when Site(snapshot, o.Site) is { } p => (o.Characters, p, true),
             OperateOrder o when Site(snapshot, o.Site) is { } p => (o.Characters, p, false),
@@ -219,6 +221,18 @@ sealed class MovePrediction
             if (c.Id == id) return c.Position;
 
         return Site(snapshot, id);
+    }
+
+    /// <summary>
+    /// The owning faction of container <paramref name="id"/> in <paramref name="snapshot"/> while it is locked (-1: nobody's), null for an open one or
+    /// none: every ordered character goes to another's locked one, nobody to the player's own.
+    /// </summary>
+    static int? LockedOwner(WorldSnapshot snapshot, string id)
+    {
+        foreach (var c in snapshot.Containers)
+            if (c.Id == id) return c.Locked ? c.Owner : null;
+
+        return null;
     }
 
     /// <summary>
