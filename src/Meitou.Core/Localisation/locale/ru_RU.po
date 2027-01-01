@@ -18412,3 +18412,33 @@ msgstr "Аренда значков чата фракции и подтверж�
 
 msgid "{1} custom"
 msgstr "{1} изм."
+
+msgid "Your own characters and outposts."
+msgstr "Ваши собственные персонажи и аванпосты."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "Персонажи вашей фракции под управлением других игроков."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "Участники временной коалиции. Их персонажи в сети отображаются по всей карте."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "Фракции игроков с постоянным союзным договором (видны по всей карте), союзные фракции НИП (отношения 50+) и наёмники."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "Союзные фракции НИП (отношения 50+) и нанятые отряды наёмников."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "Нейтральные фракции НИП и ближайшие несоюзные игроки в пределах загруженной области."
+
+msgid "Neutral NPC factions and towns."
+msgstr "Нейтральные фракции НИП и города."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "Несоюзные фракции игроков. Отображаются только в пределах загруженной области."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "Враждебные фракции, вражеские рейды и поверженные союзники."
+
+msgid "Hostile factions and enemy raids."
+msgstr "Враждебные фракции и вражеские рейды."

@@ -18978,3 +18978,33 @@ msgstr "派系聊天徽章租用与凭证。"
 
 msgid "{1} custom"
 msgstr "{1} 项自定义"
+
+msgid "Your own characters and outposts."
+msgstr "你自己的角色和前哨站。"
+
+msgid "Characters in your faction controlled by other players."
+msgstr "由其他玩家控制的本派系角色。"
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "临时联盟成员。其在线角色会在整张地图上显示。"
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "签有永久同盟条约的玩家派系（全图可见）、同盟 NPC 派系（关系 50+）及雇佣的雇佣兵。"
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "同盟 NPC 派系（关系 50+）及雇佣的雇佣兵小队。"
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "中立 NPC 派系，以及处于已加载范围内的非同盟玩家。"
+
+msgid "Neutral NPC factions and towns."
+msgstr "中立 NPC 派系与城镇。"
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "非同盟玩家派系。仅在处于已加载范围内时显示。"
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "敌对派系、敌方袭击队伍及倒地的盟友。"
+
+msgid "Hostile factions and enemy raids."
+msgstr "敌对派系与敌方袭击队伍。"

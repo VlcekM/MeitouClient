@@ -18404,3 +18404,33 @@ msgstr "Noleggi di stemmi chat di fazione e prove."
 
 msgid "{1} custom"
 msgstr "{1} personalizzati"
+
+msgid "Your own characters and outposts."
+msgstr "I tuoi personaggi e avamposti."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "Personaggi della tua fazione controllati da altri giocatori."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "Compagni di coalizione temporanea. I loro personaggi online compaiono su tutta la mappa."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "Fazioni di giocatori con trattato di alleanza permanente (visibili su tutta la mappa), fazioni PNG alleate (relazione 50+) e mercenari assoldati."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "Fazioni PNG alleate (relazione 50+) e squadre di mercenari assoldate."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "Fazioni PNG neutrali e giocatori vicini non alleati nel tuo raggio caricato."
+
+msgid "Neutral NPC factions and towns."
+msgstr "Fazioni PNG neutrali e città."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "Fazioni di giocatori non alleate. Visibili solo entro il tuo raggio caricato."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "Fazioni ostili, incursioni nemiche e alleati a terra."
+
+msgid "Hostile factions and enemy raids."
+msgstr "Fazioni ostili e incursioni nemiche."

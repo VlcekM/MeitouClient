@@ -18404,3 +18404,33 @@ msgstr "Alquileres de insignias de chat de facción y pruebas."
 
 msgid "{1} custom"
 msgstr "{1} personalizados"
+
+msgid "Your own characters and outposts."
+msgstr "Tus propios personajes y puestos avanzados."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "Personajes de tu facción controlados por otros jugadores."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "Compañeros de coalición temporal. Sus personajes conectados aparecen en todo el mapa."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "Facciones de jugadores con tratado de alianza permanente (visibles en todo el mapa), facciones PNJ aliadas (relación 50+) y mercenarios contratados."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "Facciones PNJ aliadas (relación 50+) y escuadrones mercenarios contratados."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "Facciones PNJ neutrales y jugadores cercanos no aliados dentro de tu rango cargado."
+
+msgid "Neutral NPC factions and towns."
+msgstr "Facciones PNJ neutrales y ciudades."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "Facciones de jugadores no aliadas. Solo se muestran mientras estén dentro de tu rango cargado."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "Facciones hostiles, incursiones enemigas y aliados derribados."
+
+msgid "Hostile factions and enemy raids."
+msgstr "Facciones hostiles e incursiones enemigas."

@@ -18396,3 +18396,33 @@ msgstr "세력 채팅 배지 대여 및 증명."
 
 msgid "{1} custom"
 msgstr "{1} 사용자 지정"
+
+msgid "Your own characters and outposts."
+msgstr "내 캐릭터와 전초기지."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "다른 플레이어가 조종하는 내 세력의 캐릭터."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "임시 연합 구성원. 접속 중인 캐릭터가 지도 전체에 표시됩니다."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "영구 동맹 조약을 맺은 플레이어 세력(지도 전체 표시), 동맹 NPC 세력(우호도 50+), 고용한 용병."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "동맹 NPC 세력(우호도 50+)과 고용한 용병 부대."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "중립 NPC 세력 및 불러온 범위 안에 있는 비동맹 플레이어."
+
+msgid "Neutral NPC factions and towns."
+msgstr "중립 NPC 세력과 마을."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "비동맹 플레이어 세력. 불러온 범위 안에 있을 때만 표시됩니다."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "적대 세력, 적 습격대, 쓰러진 아군."
+
+msgid "Hostile factions and enemy raids."
+msgstr "적대 세력과 적 습격대."

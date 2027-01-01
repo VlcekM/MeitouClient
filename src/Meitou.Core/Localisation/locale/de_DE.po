@@ -18405,3 +18405,33 @@ msgstr "Fraktions-Chat-Abzeichen, Mieten und Nachweise."
 
 msgid "{1} custom"
 msgstr "{1} angepasst"
+
+msgid "Your own characters and outposts."
+msgstr "Deine eigenen Charaktere und Außenposten."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "Charaktere deiner Fraktion, die von anderen Spielern gesteuert werden."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "Zeitweilige Koalitionspartner. Ihre aktiven Charaktere werden auf der gesamten Karte angezeigt."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "Spielerfraktionen mit dauerhaftem Bündnisvertrag (kartenweit sichtbar), verbündete NPC-Fraktionen (Beziehung 50+) und angeheuerte Söldner."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "Verbündete NPC-Fraktionen (Beziehung 50+) und angeheuerte Söldnertrupps."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "Neutrale NPC-Fraktionen sowie nicht verbündete Spieler in deiner geladenen Reichweite."
+
+msgid "Neutral NPC factions and towns."
+msgstr "Neutrale NPC-Fraktionen und Städte."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "Nicht verbündete Spielerfraktionen. Nur sichtbar, solange sie sich in deiner geladenen Reichweite befinden."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "Feindliche Fraktionen, gegnerische Überfälle und niedergeschlagene Verbündete."
+
+msgid "Hostile factions and enemy raids."
+msgstr "Feindliche Fraktionen und gegnerische Überfälle."

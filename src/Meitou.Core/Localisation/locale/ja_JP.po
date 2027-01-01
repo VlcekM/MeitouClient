@@ -18396,3 +18396,33 @@ msgstr "派閥チャットバッジのレンタルと証明。"
 
 msgid "{1} custom"
 msgstr "{1} カスタム"
+
+msgid "Your own characters and outposts."
+msgstr "自分のキャラクターと拠点。"
+
+msgid "Characters in your faction controlled by other players."
+msgstr "他のプレイヤーが操作している自派閥のキャラクター。"
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "一時的な連合メンバー。オンライン中のキャラクターはマップ全体に表示されます。"
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "恒久同盟条約を結んだプレイヤー派閥（マップ全体に表示）、同盟NPC派閥（友好度50以上）、雇用した傭兵。"
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "同盟NPC派閥（友好度50以上）と雇用した傭兵部隊。"
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "中立NPC派閥、および読み込み範囲内にいる非同盟プレイヤー。"
+
+msgid "Neutral NPC factions and towns."
+msgstr "中立NPC派閥と街。"
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "非同盟のプレイヤー派閥。読み込み範囲内にいる間のみ表示されます。"
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "敵対派閥、敵の襲撃部隊、ダウン中の味方。"
+
+msgid "Hostile factions and enemy raids."
+msgstr "敵対派閥と敵の襲撃部隊。"
