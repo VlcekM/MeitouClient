@@ -752,14 +752,14 @@ public sealed partial class PopulationSystem
     /// <paramref name="recordId"/> in squad role <paramref name="role"/>, made as a resident of its home is (<see cref="SpawnMember"/>: a look
     /// rolled for its faction and template, body, kit, name) at a node of its home building, else round the squad's spot, leading the squad when it
     /// has no leader. With <paramref name="atHome"/>, fall back to the town instead of the squad's spot. A unique record must be claimed
-    /// by the caller. Returns its id. Serial.
+    /// by the caller. Returns its id. A roaming seller supplies its current position in <paramref name="near"/>.
     /// </summary>
     internal CharacterId SpawnResident(World world, Squad squad, string recordId, SquadRole role, bool atHome = false,
-        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false)
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, Vector3? near = null)
     {
         var site = squad.Town >= 0 && squad.Town < _data.Sites.Count ? _data.Sites[squad.Town] : null;
         using var setup = world.BeginCharacterSetup();
-        var built = ResidentMember(world, squad, recordId, role, atHome ? site : null);
+        var built = ResidentMember(world, squad, recordId, role, atHome ? site : null, near);
         bool hasLeader = !squad.Leader.IsNone;
         var id = SpawnMember(world, built, squad, built.Members[0], hasLeader, player: false, idle: false, yaw: 0, site);
         squad.Members.Add(id);
@@ -1109,9 +1109,9 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The built squad <see cref="SpawnResident"/> makes its member from: the one member, the new character's slot as its member index (its own spot
     /// and name rolls), its look rolled as a town squad's (<see cref="BuildOne"/>), at a spot of the squad's home building (<see cref="SpotIn"/>),
-    /// else in the supplied town for a returning boss or at the squad's own spot for other residents.
+    /// else in the supplied town for a returning boss, by a travelling seller or at the squad's own spot.
     /// </summary>
-    BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role, TownSite? town)
+    BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role, TownSite? town, Vector3? near)
     {
         var template = TemplateOf(squad);
         var next = world.Characters.PeekNextId();
@@ -1129,7 +1129,10 @@ public sealed partial class PopulationSystem
         if (town is not null) return TownUniqueBuilt(world, town, squad.Faction, plan, members, squad.HomeBuilding, key);
 
         if (squad.HomeBuilding is not { } home)
-            return new BuiltSquad(plan, new Vector2(squad.Position.X, squad.Position.Z), squad.Faction, members, Grounded: true);
+        {
+            var centre = near ?? squad.Position;
+            return new BuiltSquad(plan, new Vector2(centre.X, centre.Z), squad.Faction, members, Grounded: true);
+        }
 
         var (at, nearY) = SpotIn(home, world.Seed, key);
         return new BuiltSquad(plan, at, squad.Faction, members, nearY, home);
@@ -1209,6 +1212,18 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Match one planned slot to one living member of the same record. Keep exhausted records in the counts so callers can distinguish
+    /// a filled post from one with no survivors.
+    /// </summary>
+    internal static bool MatchLiving(Dictionary<string, int> counts, string recordId)
+    {
+        if (counts.GetValueOrDefault(recordId) <= 0) return false;
+
+        counts[recordId]--;
+        return true;
+    }
+
+    /// <summary>
     /// Spawns only the missing members of a regenerating squad into <paramref name="squad"/>, leaving living survivors untouched (including renamed
     /// or edited characters).
     /// </summary>
@@ -1253,11 +1268,7 @@ public sealed partial class PopulationSystem
         foreach (var member in plan.Members)
         {
             if (p.MemberCap > 0 && living + missing.Count >= p.MemberCap) break;
-            if (counts.GetValueOrDefault(member.RecordId) > 0)
-            {
-                counts[member.RecordId]--;
-                continue;
-            }
+            if (MatchLiving(counts, member.RecordId)) continue;
 
             if (room <= 0 && (counts.ContainsKey(member.RecordId) || plan.Template.ChooseFrom.Any(c => c.Id == member.RecordId))) continue;
             if (_data.Db.Find(member.RecordId) is null || SquadFactory.Gated(_data.Db, states, member.RecordId)) continue;

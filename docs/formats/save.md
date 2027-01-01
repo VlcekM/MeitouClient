@@ -792,7 +792,8 @@ saved look.
 ### NPC platoons (Meitou mapping)
 
 The optional [NPC shopping](../simulation.md#npc-shopping) budget stores the last purse check as the PLATOON integer
-`meitou shopping day` alongside `money`. Absent before the first eligible check.
+`meitou shopping day` alongside `money`. [Daily restock](../simulation.md#daily-restock-meitou-only) stores an animal seller's
+last stock check in `meitou animal restock day`. Each key is absent until its first eligible check.
 
 A load first gives each placed town the save has no state of a fresh one with its level state's handle, as the import does (`SaveLoader.AddLackingTowns`):
 without one nothing of the town is saved (`started`, discovery, its residents' `hometown`), so it made its residents again at every load. **Observed** (#2047,

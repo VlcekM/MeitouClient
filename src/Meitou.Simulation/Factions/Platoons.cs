@@ -87,7 +87,7 @@ public sealed class Platoon
     public long Money { get => Purse.Money; set => Purse = Purse with { Money = value }; }
 
     /// <summary>
-    /// The unloaded balance and its shopping day, transferred together to the active squad.
+    /// The unloaded balance and daily checks, transferred together to the active squad.
     /// </summary>
     internal SquadPurse Purse { get; set; }
     /// <summary>

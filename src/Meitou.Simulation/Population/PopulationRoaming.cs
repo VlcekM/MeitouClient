@@ -316,6 +316,7 @@ public sealed partial class PopulationSystem
     void CheckCampsAndFights(World world)
     {
         _vendors.Step(world);
+        _animalRestock.Step(world);
         _campLoot.Step(world);
         RemoveReplaced(world);
         if (OffscreenFights) Fights(world);

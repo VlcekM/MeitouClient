@@ -189,6 +189,11 @@ internal static class SeedSalts
     public const ulong VendorRespawn = 0x5E4D0UL;
 
     /// <summary>
+    /// The count of each animal a trader stocks for the day.
+    /// </summary>
+    public const ulong AnimalRestock = 0xA41A1UL;
+
+    /// <summary>
     /// A stripped NPC's new gear (<c>Population.NpcRedress</c>, the server's NPC redress): the salt XORed into its rolls' key.
     /// </summary>
     public const ulong NpcRedress = 0x4E5052UL;
