@@ -130,28 +130,13 @@ sealed class CraftBillStocks(ProductionSystem production)
         foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Inventory: { } inv } cold) continue;
+            if (cold.HaulSite is null && cold.OperateSite is null && cold.Jobs.Count == 0) continue;
 
-            // Most carry none of it, so their work is not looked up.
             var bag = inv.Backpack?.Contents;
-            if (!HoldsStocked(inv) && (bag is null || !HoldsStocked(bag)) || !FindWork(cold)) continue;
-
             _held.Clear();
-            CountCarried(world, cold, inv.Items);
+            if (!CountCarried(world, cold, inv.Items)) continue;
             if (bag is not null) CountCarried(world, cold, bag.Items);
         }
-    }
-
-    /// <summary>
-    /// Whether <paramref name="inv"/> itself holds something a stock bill makes.
-    /// </summary>
-    bool HoldsStocked(Inventory inv)
-    {
-        foreach (var item in inv.Items)
-        {
-            if (_stocked.Contains(item.Record)) return true;
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -204,17 +189,22 @@ sealed class CraftBillStocks(ProductionSystem production)
         _machineAt.TryGetValue(site, out var found) && found.Stock.Stocked.Count > 0 ? found : null;
 
     /// <summary>
-    /// Adds each of <paramref name="items"/> to the stock it counts to. The answer for an item kind holds for the character's other stacks of it.
+    /// Adds loose stacks to their settlement's stock. False when the character has no relevant work and the rest of the inventory can be skipped.
     /// </summary>
-    void CountCarried(World world, CharacterCold cold, List<ItemInstance> items)
+    bool CountCarried(World world, CharacterCold cold, List<ItemInstance> items)
     {
         foreach (var item in items)
         {
-            if (!_stocked.Contains(item.Record) || !ProductionSystem.IsLoose(item)) continue;
+            if (!ProductionSystem.IsLoose(item) || !_stocked.Contains(item.Record)) continue;
+
+            // Look up work only for the first loose stock item across both grids. Even a record with no settlement gets an entry in _held.
+            if (_held.Count == 0 && !FindWork(cold)) return false;
 
             if (!_held.TryGetValue(item.Record, out var stock)) _held.Add(item.Record, stock = StockOf(world, cold, item));
             stock?.Carried.Add(item);
         }
+
+        return true;
     }
 
     /// <summary>
