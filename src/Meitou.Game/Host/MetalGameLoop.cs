@@ -3010,6 +3010,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         float savedPictureScale = host.WorldOptions.Post.PictureScale;
         float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
         var savedFixed = _ctx.FixedSceneSize;
+        float savedRenderScale = _ctx.RenderScale;
+        bool savedStretch = _ctx.StretchPicture;
         float savedAspect = host.CameraSync.ViewAspect;
         using var target = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, width, height,
             Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "photo picture"));
@@ -3017,6 +3019,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.WorldOptions.Post.PictureScale = scale;
         host.WorldOptions.Post.HdrPeak = 0f;
         _ctx.FixedSceneSize = null;
+        _ctx.StretchPicture = false;
+        if (_upscaling.Mode == MetalUpscalerMode.Disabled) _ctx.RenderScale = 1f;
         try
         {
             _postChain.ResetHistory();
@@ -3032,6 +3036,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.WorldOptions.Post.PictureScale = savedPictureScale;
             host.WorldOptions.Post.HdrPeak = savedHdrPeak;
             _ctx.FixedSceneSize = savedFixed;
+            _ctx.RenderScale = savedRenderScale;
+            _ctx.StretchPicture = savedStretch;
             host.CameraSync.ViewAspect = savedAspect;
             _postChain.ResetHistory();
         }
@@ -3054,6 +3060,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         float savedPictureScale = host.WorldOptions.Post.PictureScale;
         float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
         var savedFixed = _ctx.FixedSceneSize;
+        float savedRenderScale = _ctx.RenderScale;
+        bool savedStretch = _ctx.StretchPicture;
         float savedAspect = host.CameraSync.ViewAspect;
         using var tile = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, tw, th,
             Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "screenshot tile"));
@@ -3062,6 +3070,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.WorldOptions.Post.PictureScale = 1f;
         host.WorldOptions.Post.HdrPeak = 0f;
         _ctx.FixedSceneSize = null;
+        _ctx.StretchPicture = false;
+        if (_upscaling.Mode == MetalUpscalerMode.Disabled) _ctx.RenderScale = 1f;
         try
         {
             for (int row = 0; row < n; row++)
@@ -3085,6 +3095,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.WorldOptions.Post.PictureScale = savedPictureScale;
             host.WorldOptions.Post.HdrPeak = savedHdrPeak;
             _ctx.FixedSceneSize = savedFixed;
+            _ctx.RenderScale = savedRenderScale;
+            _ctx.StretchPicture = savedStretch;
             host.CameraSync.ViewAspect = savedAspect;
             _postChain.ResetHistory();
         }
