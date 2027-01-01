@@ -1179,6 +1179,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         state.X0 += shiftX;
         state.Z0 += shiftZ;
         state.Ground = state.Ground?.Shifted(shiftX, shiftZ);
+        state.GrassWalk = null;
 
         for (int i = 0; i < state.Patches.Count; i++)
         {
@@ -1653,19 +1654,31 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         state.MinY = prepared.MinY;
         state.MaxY = prepared.MaxY;
         state.Ground = ground;
-        state.Patches = filter ? [] : zone.Grass.Where(p => p.Grass.Sprite is not null && p.Density.Any(d => d != 0)).ToList();
-        state.PatchTextures = new (WorldTexture?, WorldTexture?)[state.Patches.Count];
-        for (int i = 0; i < state.Patches.Count; i++)
-        {
-            var p = state.Patches[i];
-            state.PatchTextures[i] = (GrassSprite(p.Grass.Sprite), _textures.Get(p.Grass.ColourMap,
-                false));   // start decoding now, not at the first draw
-        }
+        SetGrassPatches(state, filter ? [] : zone.Grass.Where(p => p.Grass.Sprite is not null && p.Density.Any(d => d != 0)).ToList());
+
         state.Ready = true;
         state.Complete = zone.Complete && !filter;
         state.MeshLayers = zone.Complete || tier != FoliageZoneTier.Far;
         state.Filtered = filter;
         state.NeedsPrune = unknown;
+    }
+
+    /// <summary>
+    /// Starts decoding the patch textures and finds the longest grass range once per layout.
+    /// </summary>
+    void SetGrassPatches(FoliageZoneState state, List<FoliageGrassPatch> patches)
+    {
+        state.Patches = patches;
+        state.GrassWalk = null;
+        state.LongestGrassPatch = 0;
+        state.PatchTextures = new (WorldTexture?, WorldTexture?)[patches.Count];
+
+        for (int i = 0; i < patches.Count; i++)
+        {
+            var p = patches[i];
+            if (p.Layer.Range.CompareTo(patches[state.LongestGrassPatch].Layer.Range) > 0) state.LongestGrassPatch = i;
+            state.PatchTextures[i] = (GrassSprite(p.Grass.Sprite), _textures.Get(p.Grass.ColourMap, false));
+        }
     }
 
     /// <summary>
@@ -1843,9 +1856,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     static readonly int CoveredGrassJobs = Math.Max(MaxGrassJobs, 16 * BackgroundWork.Threads);
     /// <summary>
-    /// The page walk's wanted pages: distance (the eye's, else past all of the eye's for a kept point's), zone and page key.
+    /// Zones with wanted grass pages, in walk order for stable ties.
     /// </summary>
-    readonly List<(float Distance, FoliageZoneState State, int Key)> _grassWanted = [];
+    readonly List<FoliageZoneState> _grassWanted = [];
     /// <summary>
     /// An eye page waited for room in the grass store last frame (<see cref="UpdateGrass"/>): kept pages are not queued meanwhile.
     /// </summary>
@@ -1891,6 +1904,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The kept points of the last page walk.
     /// </summary>
     Vector3[] _grassWalkKept = [];
+
+    /// <summary>
+    /// Advances on horizontal changes to the kept points, even when they move less than the whole walk's slack.
+    /// </summary>
+    int _grassKeptVersion;
     /// <summary>
     /// How far from the eye the store can hold grass, as the last walk that found it full and unable to grow saw it: a page nearer than the farthest
     /// held one gets its place (<see cref="MakeRoomForNearest"/>), one past this has none until the eye moves. Infinite until then (<see
@@ -2030,26 +2048,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // NearestMissingGrass and the counts, stand).
         if (!settling && (_grassSettled || _grassStalled) && GrassWalkCurrent(eye, kept)) return;
 
-        // The reach holds from where it was found, for the range and the store it was found with.
-        var from = (Eye: eye, Range: GrassRangeSetting * Scale, Store: _grass.StoreVersion);
-        if (from.Range != _grassReachFrom.Range || from.Store != _grassReachFrom.Store
-            || Vector3.DistanceSquared(eye, _grassReachFrom.Eye) > GrassWalkSlack * GrassWalkSlack)
-        {
-            // After a jump out of the whole range the held pages go: whether the store is full there is for the next page tried to say.
-            if (Vector3.DistanceSquared(eye, _grassReachFrom.Eye) > from.Range * from.Range) _grass.Full = false;
-            (_grassReach, _grassReachFrom) = (float.PositiveInfinity, from);
-        }
-
         int versionBefore = _grass.Version;
-        _grassWanted.Clear();
-        _grassNear = 0;
-        _grass.TriedFull = false;
-        NearestMissingGrass = float.PositiveInfinity;
-        _grassNearestWaiting.Clear();
-        _grassFarthestHeld.Clear();
-
-        var walk = new GrassWalkTally { VictimDistance = float.NegativeInfinity, FarthestHeld = float.NegativeInfinity };
-        foreach (var state in _zones.Values) walk.InFlight += state.GrassRunning;
+        var walk = BeginGrassWalk(eye, kept);
         foreach (var state in _zones.Values) WalkZonePages(state, eye, kept, ref walk, watch, live);
 
         float reachBefore = _grassReach;
@@ -2057,7 +2057,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
         _grassEyeWaited = walk.EyeWaiting;
         _grassSettled = !walk.Unsettled && !walk.EyeWaiting && _grassWanted.Count == 0 && walk.InFlight == 0;
-        if (_grassSettled) RememberGrassWalk(eye, kept);
+        _grassWalk = (eye, GroundUnderEye, GrassRangeSetting * Scale, _guard is not { LoadsNear: false }, _grass.Version, ThinFarGrass);
 
         if (walk.EyeWaiting && _grass.Full && walk.Victim is not null)
         {
@@ -2074,7 +2074,33 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // the reach before it).
         _grassStalled = !_grassSettled && !settling && !walk.Completed && picked == 0 && walk.InFlight == 0 && _grass.Version == versionBefore
             && _grassReach == reachBefore && GrassUploadSteps == 0;
-        if (_grassStalled) RememberGrassWalk(eye, kept);
+    }
+
+    /// <summary>
+    /// Carries over the store's reach while the eye, range and store still match and resets the global counts.
+    /// </summary>
+    GrassWalkTally BeginGrassWalk(Vector3 eye, IReadOnlyList<Vector3> kept)
+    {
+        var from = (Eye: eye, Range: GrassRangeSetting * Scale, Store: _grass.StoreVersion);
+        float travel = Vector3.DistanceSquared(eye, _grassReachFrom.Eye);
+        if (from.Range != _grassReachFrom.Range || from.Store != _grassReachFrom.Store || travel > GrassWalkSlack * GrassWalkSlack)
+        {
+            // After a jump out of the whole range the held pages go: whether the store is full there is for the next page tried to say.
+            if (travel > from.Range * from.Range) _grass.Full = false;
+            (_grassReach, _grassReachFrom) = (float.PositiveInfinity, from);
+        }
+
+        _grassWanted.Clear();
+        _grassWaiting = _grassNear = 0;
+        _grass.TriedFull = false;
+        NearestMissingGrass = float.PositiveInfinity;
+        _grassNearestWaiting.Clear();
+        _grassFarthestHeld.Clear();
+        RememberGrassKept(kept);
+
+        var walk = new GrassWalkTally { VictimDistance = float.NegativeInfinity, FarthestHeld = float.NegativeInfinity };
+        foreach (var state in _zones.Values) walk.InFlight += state.GrassRunning;
+        return walk;
     }
 
     /// <summary>
@@ -2084,7 +2110,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     {
         if (!state.Ready || state.Ground is null || state.Patches.Count == 0) return;
 
-        var longest = state.Patches.MaxBy(static patch => patch.Layer.Range)!;
+        var longest = state.Patches[state.LongestGrassPatch];
         float range = GrassRange(longest), near = range * Math.Min(1, DefaultGrassRange / GrassRangeSetting);
         float keptZone = float.PositiveInfinity;
         for (int i = 0; i < kept.Count; i++) keptZone = MathF.Min(keptZone, ZoneDistance(state.Zone, kept[i]));
@@ -2096,44 +2122,85 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             ? Math.Max(2 * GrassDenseRange(longest), Gi.TracedGrass.MinRange + 2 * Gi.TracedGrass.GridPad) + 2 * PageSize
             : float.PositiveInfinity;
 
-        for (int key = 0; key < PagesPerZone * PagesPerZone; key++)
-            WalkPage(state, key, (range, near, keptZone, thinBeyond), eye, kept, ref walk, watch, live);
+        var zone = state.GrassWalk ??= new FoliageGrassWalk();
+        var view = new GrassWalkView(new(eye.X, eye.Z), EyeLift.Of(eye, GroundUnderEye), range, near, thinBeyond, _grass.Density, _grassReach);
+        bool nearKept = keptZone <= range + PageSize * 2;
+        if (zone.Begin(state, in view, nearKept ? _grassKeptVersion : -1, _grass.Full))
+        {
+            IReadOnlyList<Vector3> points = nearKept ? kept : [];
+            for (int key = 0; key < PagesPerZone * PagesPerZone; key++)
+                WalkPage(state, key, zone, eye, points, ref walk, watch, live);
+        }
+
+        TallyGrassZone(state, zone, ref walk);
     }
 
     /// <summary>
-    /// One page of the walk at <paramref name="key"/> (<paramref name="zone"/>: range, loading range, closest kept point and thinning distance).
+    /// Combines the decisions that stand until the zone changes. Jobs and upload retries affect the global walk immediately.
     /// </summary>
-    void WalkPage(FoliageZoneState state, int key, (float Range, float Near, float Kept, float ThinBeyond) zone, Vector3 eye,
+    void TallyGrassZone(FoliageZoneState state, FoliageGrassWalk zone, ref GrassWalkTally walk)
+    {
+        if (zone.Wanted.Count > 0) _grassWanted.Add(state);
+        _grassWaiting += zone.Wanted.Count;
+        _grassNear += zone.Near;
+        NearestMissingGrass = Math.Min(NearestMissingGrass, zone.NearestMissing);
+        walk.FarthestHeld = Math.Max(walk.FarthestHeld, zone.FarthestHeld);
+        walk.Unsettled |= zone.Unsettled;
+
+        if (zone.VictimDistance <= walk.VictimDistance) return;
+
+        walk.Victim = state.Pages[zone.VictimKey];
+        walk.VictimState = state;
+        walk.VictimKey = zone.VictimKey;
+        walk.VictimDistance = zone.VictimDistance;
+    }
+
+    /// <summary>
+    /// Decides whether the eye or a kept point wants this page or more of its blades.
+    /// </summary>
+    void WalkPage(FoliageZoneState state, int key, FoliageGrassWalk zone, Vector3 eye,
         IReadOnlyList<Vector3> kept, ref GrassWalkTally walk, Stopwatch watch, bool live)
     {
-        var (range, near, keptZone, thinBeyond) = zone;
+        float range = zone.View.Range;
         int px = key % PagesPerZone, pz = key / PagesPerZone;
         float x0 = state.X0 + px * PageSize, z0 = state.Z0 + pz * PageSize;
         float ground = BoxDistance(x0, z0, PageSize, eye);
-        float d = Load(ground, eye), dk = float.PositiveInfinity;
-        if (keptZone <= range + PageSize * 2)
-        {
-            for (int i = 0; i < kept.Count; i++) dk = MathF.Min(dk, BoxDistance(x0, z0, PageSize, kept[i]));
-        }
+        float d = EyeLift.Apply(ground, zone.View.Lift), dk = float.PositiveInfinity;
         bool eyeWants = d < range + PageSize * 0.5f;
         state.Pages.TryGetValue(key, out var page);
-        if (page is not null) page.CanThin = Math.Min(ground, dk) > thinBeyond;
+
+        // A kept point cannot raise an eye page's priority. It can still keep a distant resident page at full density.
+        if (!eyeWants || page is not null && ground > zone.View.ThinBeyond)
+        {
+            zone.NeedsKept = true;
+            for (int i = 0; i < kept.Count; i++) dk = MathF.Min(dk, BoxDistance(x0, z0, PageSize, kept[i]));
+        }
+        if (page is not null) page.CanThin = Math.Min(ground, dk) > zone.View.ThinBeyond;
 
         // not sinking yet: would be seen
-        if (page?.Buffers is null && d < range * 0.8f) NearestMissingGrass = Math.Min(NearestMissingGrass, d);
+        if (page?.Buffers is null && d < range * 0.8f) zone.NearestMissing = Math.Min(zone.NearestMissing, d);
         if (page is null || NeedsDensityUpdate(page))
         {
             if (eyeWants)
             {
-                _grassWanted.Add((d, state, key));
-                if (page is null && d < near && d < _grassReach) _grassNear++;
+                zone.Want(d, key);
+                if (page is null && d < zone.View.Near && d < zone.View.Reach) zone.Near++;
             }
-            else if (dk < range + PageSize * 0.5f) _grassWanted.Add((2 * range + PageSize + dk, state, key));   // after all of the eye's
+            else if (dk < range + PageSize * 0.5f) zone.Want(2 * range + PageSize + dk, key);   // after all of the eye's
 
             // While a replacement waits for a job, the old page still participates in the nearest-page exchange and range checks.
             if (page is null) return;
         }
 
+        UpdateGrassPage(state, key, page, zone, d, dk, eyeWants, ref walk, watch, live);
+    }
+
+    /// <summary>
+    /// Accounts for a page already started, frees one out of range and advances generation and upload work in page order.
+    /// </summary>
+    void UpdateGrassPage(FoliageZoneState state, int key, FoliageGrassPage page, FoliageGrassWalk zone, float d, float dk, bool eyeWants,
+        ref GrassWalkTally walk, Stopwatch watch, bool live)
+    {
         if (eyeWants && page.PendingBlades is not null)
         {
             walk.EyeWaiting = true;
@@ -2141,13 +2208,15 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             KeepBest(_grassNearestWaiting, new(d, state, key, page), 1);
         }
 
-        if (d > walk.FarthestHeld && HoldsBlades(page)) walk.FarthestHeld = d;
+        if (d > zone.FarthestHeld && HoldsBlades(page)) zone.FarthestHeld = d;
         if (HeldCandidate(page, d)) KeepBest(_grassFarthestHeld, new(d, state, key, page), -1);
         if (page.Job is not null || page.PendingBlades is not null || page.Buffers is null || page.Uploading is not null)
-            walk.Unsettled = true;
-        if (!eyeWants && page.Buffers is not null && page.Job is null && dk > walk.VictimDistance && dk <= range + PageSize * 2)
-            (walk.Victim, walk.VictimState, walk.VictimKey, walk.VictimDistance) = (page, state, key, dk);
-        if (page.Job is null && MathF.Min(d, dk) > range + PageSize * 2)
+            zone.Unsettled = true;
+
+        float release = zone.View.Range + PageSize * 2;
+        if (!eyeWants && page.Buffers is not null && page.Job is null && dk > zone.VictimDistance && dk <= release)
+            (zone.VictimKey, zone.VictimDistance) = (key, dk);
+        if (page.Job is null && MathF.Min(d, dk) > release)
         {
             _grass.FreePage(page);
             state.GrassVersion++;
@@ -2155,7 +2224,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             return;
         }
 
-        if ((page.Job is not null || page.Uploading is not null) && d < near && d < _grassReach) _grassNear++;
+        if ((page.Job is not null || page.Uploading is not null) && d < zone.View.Near && d < zone.View.Reach)
+            zone.Near++;
+
         if (page.Job is { IsCompleted: true })
             CompleteGrassJob(state, key, page, eyeWants, ref walk, watch, live);
         else if (page.PendingBlades is not null && !_grass.Full && (eyeWants || !_grassEyeWaited))
@@ -2269,37 +2340,21 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     int StartGrassPages(int inFlight, int waitingPages)
     {
-        _grassWaiting = _grassWanted.Count;
         // Bound both the rented blades awaiting upload and the work left over if the slider moves again.
         int limit = Covered ? CoveredGrassJobs : MaxGrassJobs;
         if (GrassUploadSteps >= limit) return 0;
 
-        int free = _guard is { LoadsNear: false } ? 0 : Math.Max(0, limit - inFlight), picked = 0;
+        int free = _guard is { LoadsNear: false } ? 0 : Math.Max(0, limit - inFlight);
 
         // With a full store and pages of the eye's waiting, only a page nearer than they are is worth making: the others would only hold their
         // blades in memory.
         bool noRoom = _grass.Full && waitingPages >= MaxGrassWaiting && _grassNearestWaiting.Count > 0;
-        float makeWithin = noRoom ? _grassNearestWaiting[^1].Distance : float.PositiveInfinity;
+        if (free == 0 && !noRoom) return 0;
 
-        foreach (var wanted in _grassWanted)
-        {
-            // no room for it: nothing waits for it (Pending)
-            if (wanted.Distance >= makeWithin)
-            {
-                _grassWaiting--;
-                continue;
-            }
-
-            if (picked == free && (free == 0 || wanted.Distance >= _grassPicks[picked - 1].Distance)) continue;
-
-            int at = picked < free ? picked++ : picked - 1;
-            for (; at > 0 && _grassPicks[at - 1].Distance > wanted.Distance; at--) _grassPicks[at] = _grassPicks[at - 1];
-            _grassPicks[at] = wanted;
-        }
-
+        int picked = PickGrassPages(free, noRoom);
         for (int i = 0; i < picked; i++)
         {
-            var (pickedAt, state, key) = _grassPicks[i];
+            var (_, state, key) = _grassPicks[i];
             _grassPicks[i] = default;
             StartGrassPage(state, key);
         }
@@ -2308,13 +2363,61 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// What the walk just made saw, for <see cref="GrassWalkCurrent"/>.
+    /// Skips zones whose nearest wanted page cannot win a slot. With a cutoff every page past it must still come out of Pending.
     /// </summary>
-    void RememberGrassWalk(Vector3 eye, IReadOnlyList<Vector3> kept)
+    int PickGrassPages(int free, bool noRoom)
     {
-        _grassWalk = (eye, GroundUnderEye, GrassRangeSetting * Scale, _guard is not { LoadsNear: false }, _grass.Version, ThinFarGrass);
-        if (_grassWalkKept.Length != kept.Count) _grassWalkKept = new Vector3[kept.Count];
-        for (int i = 0; i < kept.Count; i++) _grassWalkKept[i] = kept[i];
+        float makeWithin = noRoom ? _grassNearestWaiting[^1].Distance : float.PositiveInfinity;
+        float worst = float.PositiveInfinity;
+        int picked = 0;
+
+        foreach (var state in _grassWanted)
+        {
+            var zone = state.GrassWalk!;
+            if (zone.FirstWanted >= makeWithin)
+            {
+                _grassWaiting -= zone.Wanted.Count;
+                continue;
+            }
+
+            if (!noRoom && zone.FirstWanted >= worst) continue;
+
+            foreach (var (distance, key) in zone.Wanted)
+            {
+                if (distance >= makeWithin)
+                {
+                    _grassWaiting--;
+                    continue;
+                }
+
+                if (free == 0 || distance >= worst) continue;
+
+                int at = picked < free ? picked++ : picked - 1;
+                for (; at > 0 && _grassPicks[at - 1].Distance > distance; at--) _grassPicks[at] = _grassPicks[at - 1];
+                _grassPicks[at] = (distance, state, key);
+                if (picked == free) worst = _grassPicks[picked - 1].Distance;
+            }
+        }
+
+        return picked;
+    }
+
+    /// <summary>
+    /// Saves the points for <see cref="GrassWalkCurrent"/> and invalidates dependent zones when their horizontal distances can change.
+    /// </summary>
+    void RememberGrassKept(IReadOnlyList<Vector3> kept)
+    {
+        bool changed = _grassWalkKept.Length != kept.Count;
+        if (changed) _grassWalkKept = new Vector3[kept.Count];
+
+        for (int i = 0; i < kept.Count; i++)
+        {
+            var point = kept[i];
+            changed |= point.X != _grassWalkKept[i].X || point.Z != _grassWalkKept[i].Z;
+            _grassWalkKept[i] = point;
+        }
+
+        if (changed) _grassKeptVersion++;
     }
 
     /// <summary>
@@ -5232,7 +5335,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         foreach (var st in _zones.Values)
         {
             if (st.Pages.Count == 0 || st.Patches.Count == 0) continue;
-            float reach = st.Patches.Max(GrassRange);   // pages kept round a far character (Kept) are not sorted and tested each frame
+
+            // Pages kept round a far character (Kept) are not sorted and tested each frame.
+            float reach = GrassRange(st.Patches[st.LongestGrassPatch]);
             foreach (var (k, pg) in st.Pages)
                 if (pg.Buffers is not null && BoxDistance(st.X0 + k % PagesPerZone * PageSize, st.Z0 + k / PagesPerZone * PageSize, PageSize,
                         eye) is var d && d < reach)
