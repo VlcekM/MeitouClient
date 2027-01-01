@@ -469,6 +469,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
         if (_read.Length < n) GrowStateArrays(n);
         if (_inFight.Length < _read.Length) _inFight = new bool[_read.Length];
+        if (_aggressiveTask.Length < _read.Length) Array.Resize(ref _aggressiveTask, _read.Length);
 
         bool changed = false;
         var next = table.Next;
@@ -1273,14 +1274,19 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     const int CopyBlock = 512;
 
     /// <summary>
-    /// Starts this tick's states of the first <paramref name="count"/> slots as the last tick's, on the workers: a state is a few hundred bytes.
+    /// Starts this tick's states of the first <paramref name="count"/> slots as the last tick's, on the workers: a state is a few hundred bytes. Notes
+    /// with them whose running task is aggressive (<see cref="_aggressiveTask"/>).
     /// </summary>
-    void CopyStates(World world, int count) =>
+    void CopyStates(World world, int count)
+    {
+        var table = world.Characters;
         world.ParallelFor((count + CopyBlock - 1) / CopyBlock, World.ParallelFromJobs, job =>
         {
-            int from = job * CopyBlock;
-            Array.Copy(_read, from, _write, from, Math.Min(CopyBlock, count - from));
+            int from = job * CopyBlock, end = Math.Min(count, from + CopyBlock);
+            Array.Copy(_read, from, _write, from, end - from);
+            for (int i = from; i < end; i++) _aggressiveTask[i] = table.Cold(i) is { } c && Ai.TaskAggression.OfTask(c) > 0;
         });
+    }
 
     /// <summary>
     /// Standing up from staying low under an immediate melee threat within 40 (<c>Character::threadedUpdatePeriodic</c> <c>FUN_1405d00b0</c>
