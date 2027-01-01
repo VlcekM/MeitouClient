@@ -3036,6 +3036,9 @@ public sealed partial class FixtureRegistry
         (string? Building, bool Closed) doors = default;
         foreach (var f in CagesInReach(world, towns, carrier, at))
         {
+            // An empty cage cannot supply a captive. Admits still checks a listed occupant for a stale hold.
+            if (occupied && f.Occupant.IsNone) continue;
+
             bool own = faction >= 0 && f.Owner == faction;
             float w = CageWeight(here, f, own, home);
 
