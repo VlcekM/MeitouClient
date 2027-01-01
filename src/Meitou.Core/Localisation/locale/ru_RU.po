@@ -14544,8 +14544,16 @@ msgid "No players found"
 msgstr "Игроки не найдены"
 
 msgctxt "admin"
-msgid "{1} of {2}"
-msgstr "{1} из {2}"
+msgid "{1} of {2} in this world"
+msgstr "{1} из {2} в этом мире"
+
+msgctxt "admin"
+msgid "Total players: {1}"
+msgstr "Всего игроков: {1}"
+
+msgctxt "admin"
+msgid "Distinct logins recorded by this server, including offline players"
+msgstr "Уникальные учётные записи на этом сервере, включая игроков не в сети"
 
 msgctxt "admin"
 msgid "{1} online"

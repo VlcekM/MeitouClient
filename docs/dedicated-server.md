@@ -367,7 +367,9 @@ In both game maps, foreign level-zero outposts appear only at the closest multip
 Map reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
 character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
 The server samples the markers at most four times a second and the page asks for them twice a second; players and chat refresh every second.
-Players also requests bans and warnings once a second while open.
+**Verified** in a browser against a local dedicated server. Players (`#view=players`) shows the filtered roster for this world and
+**Total players**, the distinct logins in `players_seen` across restarts. Offline players count. Reconnects, renames and rejected
+duplicates leave the total unchanged. Players also requests bans and warnings once a second while open.
 The mouse wheel zooms the map about the pointer (1x to 8x). Each nameplate sits at the free spot nearest its marker, clear of other nameplates and markers.
 
 The map also shows the players' property (`GET /api/property`, sampled every 5 seconds once asked): an orange marker for each player town, at
@@ -532,7 +534,8 @@ bind IP; Source RCON sends its password in plaintext, so expose it only over loo
 idle timeout, and per-IP brute-force lockout (5 wrong passwords lock the IP for 5 minutes, matching the F10 admin login). Commands execute on the
 frame thread. The web console runs the same commands:
 
-- `help [command]`, `status [--json]`, `players [--json]`, `bans [search] [--json]`, `saves [--json]`
+- `help [command]`, `status [--json]`, `players [--json [--total]]`, `bans [search] [--json]`, `saves [--json]`
+- `players --json` returns the current roster array. Add `--total` for an object with that array in `players` and the [dashboard total](#web-administration) in `total`.
 - `economy gdp [--days <1-30>] [--faction <name-or-id>] [--json]` reports [player GDP](#player-gdp).
 - `economy [--days <1-30>] [--json]`: show economy stats, inflows/outflows by source, reconciliation, wealth distribution, active faction wealth, mutually exclusive trade volumes, item cashflows (with buyback reversals), and unusual wealth growth alerts (30 real days retained)
 - `warnings [player|identity] [--json]`: every warning, the newest first, or one player's (a name of a seat or of an earlier warning); JSON `id`,

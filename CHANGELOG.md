@@ -10,6 +10,7 @@ than inline `Category:` prefixes.
 ### Multiplayer and dedicated servers
 
 - Dedicated servers now reject exact matches for another player's name, even when that player is offline.
+- The admin dashboard's Players tab shows the total number of distinct players across server restarts.
 - Synced multiplayer data mods through Steam Workshop with a warned server fallback and a clearable session cache.
 - Unified Help & Reports with guided bug reports, Discord suggestions, and private admin ticket conversations.
 - Let crossbow bolts pass through other clans at peace outside PvP zones (#4804).

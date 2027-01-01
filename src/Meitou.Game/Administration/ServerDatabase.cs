@@ -27,6 +27,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     long _revision = -1;
 
     /// <summary>
+    /// Cached across dashboard polls on the hub thread until another login or external edit.
+    /// </summary>
+    long? _totalPlayers;
+
+    /// <summary>
     /// Opens the store before admitting players. Never start with empty moderation on an import failure.
     /// </summary>
     internal ServerDatabase(string? password, bool dedicated)
@@ -188,6 +193,7 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
         long revision = Run(t => t.Number("PRAGMA data_version"));
         if (revision == _revision) return null;
 
+        _totalPlayers = null;
         var content = Run(t => t.Moderation(), snapshot: true);
         _revision = revision;
         return content;
@@ -216,7 +222,16 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     /// <summary>
     /// Updates the player's last-seen display name, routable IP address and timestamp.
     /// </summary>
-    public void RememberPlayer(string playerId, string name, string? ip, DateTime at) => Write(t => t.RememberPlayer(playerId, name, ip, at));
+    public void RememberPlayer(string playerId, string name, string? ip, DateTime at)
+    {
+        Write(t => t.RememberPlayer(playerId, name, ip, at));
+        _totalPlayers = null;
+    }
+
+    /// <summary>
+    /// One row per distinct login across world loads and server restarts.
+    /// </summary>
+    internal long TotalPlayers => _totalPlayers ??= Run(t => t.Number("SELECT COUNT(*) FROM players_seen"));
 
     /// <summary>
     /// Reads the player's latest known display name and routable IP address.

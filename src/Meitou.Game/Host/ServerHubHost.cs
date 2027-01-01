@@ -100,6 +100,11 @@ sealed class ServerHubHost : IDisposable
     internal Administration.EconomyMonitor? Economy => _economy;
 
     /// <summary>
+    /// Distinct logins in server history, including players absent from the current world.
+    /// </summary>
+    internal long? TotalPlayers => _database?.TotalPlayers;
+
+    /// <summary>
     /// What the server says of itself to anyone who asks on its UDP port.
     /// </summary>
     readonly ServerIdentity _identity;

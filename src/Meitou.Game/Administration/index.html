@@ -577,7 +577,11 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 </div>
 <div class="grid" id="roster" role="tabpanel" aria-labelledby="tab-players" hidden>
     <section id="directory">
-        <div class="sectionHead"><h2 data-tr>Players</h2><small id="playerCount"></small></div>
+        <div class="sectionHead">
+            <h2 data-tr>Players</h2>
+            <small id="playerCount"></small>
+            <strong id="playerTotal" title="Distinct logins recorded by this server, including offline players"></strong>
+        </div>
         <form id="playerFilters" role="search">
             <input id="findPlayer" type="search" aria-label="Filter players" placeholder="Search players and factions">
             <select id="presence" aria-label="Connection status"><option data-tr>All players</option><option data-tr>Online</option><option data-tr>Away</option></select>
@@ -1763,7 +1767,7 @@ function showPlayers() {
 
     const presence = find("#presence").selectedIndex;
     const players = filterPlayers(roster, "#findPlayer").filter(p => !presence || p.connected === (presence === 1));
-    find("#playerCount").textContent = tr("{1} of {2}", num(players.length), num(roster.length));
+    find("#playerCount").textContent = tr("{1} of {2} in this world", num(players.length), num(roster.length));
     render("#players", players, playerRow, tr("No players found"));
     showSelection();
 }
@@ -2334,14 +2338,16 @@ async function refresh() {
     const online = find("#online");
     try {
         const tasks = [
-            rcon("players --json"),
+            rcon("players --json --total"),
             request("/api/chat" + (newest ? "?latest=" + newest : "")),
             request("/api/tickets" + (ticketVersion !== "" ? "?version=" + ticketVersion : "")),
             request("/api/hub" + (hubVersion !== "" ? "?version=" + hubVersion : ""))
         ];
         if (active("roster")) tasks.push(rcon("bans --json"), rcon("warnings --json"));
         const [players, chat, tickets, hubText, bans, warned] = await Promise.all(tasks);
-        roster = JSON.parse(players);
+        const directory = JSON.parse(players);
+        roster = directory.players;
+        find("#playerTotal").textContent = tr("Total players: {1}", num(directory.total));
         online.textContent = tr("{1} online", num(roster.filter(p => p.connected).length));
         online.dataset.state = "connected";
         if (bans) {

@@ -14528,8 +14528,16 @@ msgid "No players found"
 msgstr "플레이어를 찾을 수 없습니다"
 
 msgctxt "admin"
-msgid "{1} of {2}"
-msgstr "{1} / {2}"
+msgid "{1} of {2} in this world"
+msgstr "이 월드의 {2}명 중 {1}명"
+
+msgctxt "admin"
+msgid "Total players: {1}"
+msgstr "전체 플레이어 수: {1}명"
+
+msgctxt "admin"
+msgid "Distinct logins recorded by this server, including offline players"
+msgstr "오프라인 플레이어를 포함하여 이 서버에 로그인한 계정 수(중복 제외)"
 
 msgctxt "admin"
 msgid "{1} online"

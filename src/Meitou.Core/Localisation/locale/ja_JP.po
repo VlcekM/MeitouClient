@@ -14528,8 +14528,16 @@ msgid "No players found"
 msgstr "プレイヤーが見つかりません"
 
 msgctxt "admin"
-msgid "{1} of {2}"
-msgstr "{1} / {2}"
+msgid "{1} of {2} in this world"
+msgstr "このワールドの{2}人中{1}人"
+
+msgctxt "admin"
+msgid "Total players: {1}"
+msgstr "総プレイヤー数：{1}人"
+
+msgctxt "admin"
+msgid "Distinct logins recorded by this server, including offline players"
+msgstr "このサーバーにログインしたアカウントの総数（オフラインのプレイヤーを含む）"
 
 msgctxt "admin"
 msgid "{1} online"
