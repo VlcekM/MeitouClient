@@ -1289,7 +1289,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// Photo mode starts only over a running game scene: not the title, a loading cover, a duel, a cinema flight/recording or a squad tour.
     /// </summary>
     bool PhotoAllowed() => !host.Transitions.Covered && !host.TitleScreen.TitleVisible && !host.Duel.IsDuel && host.Transitions.SkyArrival is null
-        && !host.GameOptions.NoPopulation && !_cinema.Playing && !_cinema.Recording && !_tour.Active && !_tourHolds;
+        && !host.GameOptions.NoPopulation && !_cinema.Playing && !_cinema.Recording && !_tour.Active;
 
     /// <summary>
     /// A key that goes down with modifiers held as a tick-resolved chord (<see cref="InputBindings.TakeChord"/>): it reaches that key action only,
@@ -2249,12 +2249,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return;
         }
         if (ConsoleKey(keyboard, key, ctrl) || MenuKey(key, ctrl) || ChordKey(key, ctrl) || PhotoKey(key, ctrl)) return;
-        // With the interface hidden (F7) Esc brings it back with the game menu open, as the Vulkan host does.
-        if (key == SilkKey.Escape && _hud is { UiVisible: false } && !_cinema.Clean)
+        // Esc is the game menu's, never Quit's while there is a game: with the interface hidden (F7) it comes back with the menu open,
+        // under the cinema's clean picture or a recording take it does nothing.
+        if (key == SilkKey.Escape && !host.GameOptions.NoPopulation && (_hud is { UiVisible: false } || _cinema.Recording))
         {
-            host.AgentChannel.InterfaceHidden = false;
-            _hud.UiVisible = true;
-            _hud.UiKey(EngineKey.Escape);
+            if (host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinema.Recording && _hud is not null)
+            {
+                host.AgentChannel.InterfaceHidden = false;
+                _hud.UiVisible = true;
+                _hud.UiKey(EngineKey.Escape);
+            }
             return;
         }
         if (ViewKey(key)) return;
@@ -2653,15 +2657,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.ReplaysDialog.MouseMove(at)) return true;
         if (_settings?.MouseMove(at) == true) return true;
         if (!host.Input.OrbitHeld() && host.Replays.Bar.MouseMove(at)) return true;
-        if (_cinema.MouseMove(at)) return true;
-        if (_photo is { Active: true } photo)
+        if (_photo is { Active: true } activePhoto)
         {
-            if (photo.Poses.Dragging) photo.Poses.Drag(at);
-            if (_hud is not null && photo.Lights.Dragging) photo.Lights.Drag(_hud, at);
-            if (_hud is not null && photo.Gizmo.Dragging) photo.Gizmo.Drag(_hud, at);
-            if (!host.Input.OrbitHeld() && (photo.Poses.Dragging || photo.Lights.Dragging || photo.Gizmo.Dragging || photo.Panel.MouseMove(at)))
-                return true;
+            if (activePhoto.Poses.Dragging) activePhoto.Poses.Drag(at);
+            if (_hud is not null && activePhoto.Lights.Dragging) activePhoto.Lights.Drag(_hud, at);
+            if (_hud is not null && activePhoto.Gizmo.Dragging) activePhoto.Gizmo.Drag(_hud, at);
         }
+        if (_cinema.MouseMove(at)) return true;
+        if (_photo is { Active: true } photo && !host.Input.OrbitHeld()
+            && (photo.Poses.Dragging || photo.Lights.Dragging || photo.Gizmo.Dragging || photo.Panel.MouseMove(at)))
+            return true;
 
         return false;
     }
@@ -2784,7 +2789,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 actions.Held(InputAction.MoveLeft) || actions.Held(InputAction.MoveRight) ||
                 actions.Pressed(InputAction.ToggleFreeCamera)) _hud.Follow = null;
             if (_tour.Active && HostInput.CameraInput(actions)) EndTour();
-            else if (_tourHolds && !_cinema.Playing && HostInput.CameraInput(actions)) _tourHolds = false;
+            else if (_tourHolds && !_cinema.Playing && HostInput.CameraInput(actions))
+            {
+                _tourHolds = false;
+                host.Session.Camera.TakeOver(new CameraState(host.Camera.Eye, host.Camera.Forward, Vector3.UnitY, host.Camera.Target,
+                    host.Camera.Yaw, host.Camera.Pitch, host.Camera.Distance, true), strategy: actions.Pressed(InputAction.ToggleFreeCamera));
+            }
         }
     }
 
@@ -4054,6 +4064,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 _hud.DrawSpeechOnly(overlay, size.X, size.Y, overlayPass, speech: _photo is { Active: true });
         }
         bool wrote = (!host.Transitions.Covered || Revealing()) && DrawDebugText(overlay, overlayPass, size, dt, feedbackShot, take);
+        if (!host.Transitions.Covered)
+        {
+            bool cinemaSaving = _shotFrame || take || feedbackShot || (host.AgentChannel.InterfaceHidden && !_cinema.EditorVisible);
+            _cinema.Draw(overlay, size.X, size.Y, cinemaSaving, showStatus: false);
+            if (_cinema.Clean || (!cinemaSaving && _cinema.EditorVisible))
+            {
+                overlay.Flush(size.X, size.Y, null, overlayPass);
+                wrote = true;
+            }
+        }
         if (DrawPhotoMode(overlay, overlayPass, size, feedbackShot, take)) wrote = true;
         if (!host.Transitions.Covered)
         {
@@ -4061,9 +4081,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (host.ReplaysDialog.IsOpen && !_shotFrame && !take && !feedbackShot
                 && host.ReplaysDialog.Draw(overlay, size.X, size.Y, overlayPass))
                 wrote = true;
-            bool cinemaSaving = _shotFrame || take || feedbackShot || (host.AgentChannel.InterfaceHidden && !_cinema.EditorVisible);
-            _cinema.Draw(overlay, size.X, size.Y, cinemaSaving, showStatus: false);
-            if (_cinema.Clean || (!cinemaSaving && _cinema.EditorVisible)) wrote = true;
         }
         // The mouse pointer over everything, as Vulkan draws it: the system cursor when Hardware mouse is on (enhanced, with the action's
         // pointer beside it and the hand over what a click acts on), else the game's own pointer. The free camera hides it, and saved
