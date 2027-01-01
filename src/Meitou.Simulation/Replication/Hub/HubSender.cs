@@ -349,7 +349,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
         FanOutSafely(send, active, catchUp: false, events);
 
         // A successful send replaces the previous baseline. Release its source references before the tick thread collects the result.
-        before.Item1?.DetachSources();
+        before.Item1?.DetachSources(send);
     }
 
     /// <summary>

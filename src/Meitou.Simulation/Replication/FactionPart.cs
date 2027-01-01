@@ -30,7 +30,17 @@ public sealed class FactionPart
     /// A snapshot that carries the faction's world members (<see cref="WorldSnapshot.Towns"/>, <see cref="WorldSnapshot.Research"/> and the other
     /// <see cref="SnapshotBucket.Faction"/> ones); its other members hold neutral values and are not the faction's to send.
     /// </summary>
-    public WorldSnapshot Views { get; }
+    public WorldSnapshot Views => OverlayMembers<World.CachedFactionViews>.Snapshot(in Fields, Fields.Tick, ref _views);
+
+    /// <summary>
+    /// Full public representation, made on first request. The encoder reads the compact fields directly.
+    /// </summary>
+    WorldSnapshot? _views;
+
+    /// <summary>
+    /// Only this bucket's fields, frozen on the publishing thread.
+    /// </summary>
+    internal readonly World.CachedFactionViews Fields;
 
     /// <summary>
     /// The characters whose <see cref="SnapshotBucket.Faction"/> members differ from their neutral values: a human character of the faction's shop
@@ -63,12 +73,12 @@ public sealed class FactionPart
     /// The faction part of <paramref name="faction"/>, <paramref name="hostileToAll"/> and <paramref name="hostileRow"/> from the world's relations
     /// (<see cref="World.HostileRowOf"/>; an empty row when every faction is hostile).
     /// </summary>
-    internal FactionPart(PlayerFaction faction, WorldSnapshot views, FactionCharacters characters, bool hostileToAll,
+    internal FactionPart(PlayerFaction faction, in World.CachedFactionViews views, FactionCharacters characters, bool hostileToAll,
         IReadOnlyList<bool> hostileRow, IReadOnlyList<MachineSnapshot> machines)
     {
         Machines = machines;
         Faction = faction;
-        Views = views;
+        Fields = views;
         _selection = characters;
         HostileToAll = hostileToAll;
         HostileRow = hostileRow;

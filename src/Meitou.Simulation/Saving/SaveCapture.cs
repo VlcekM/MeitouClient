@@ -1149,15 +1149,12 @@ public static partial class SaveCapture
 
         RunPlatoonJobs(world, data, options, races, jobs, (job, workerRaces) =>
         {
-            var inOrder = new List<SaveCharacter>(job.Members.Count);
-            var tracked = job.TrackWritten ? new SaveCharacter[job.Members.Count] : null;
+            var inOrder = new SaveCharacter[job.Members.Count];
             for (int i = 0; i < job.Members.Count; i++)
             {
                 var m = job.Members[i];
-                var sc = WriteCharacter(builder, world, data, options, clock, buildings, workerRaces, job.Platoon, m.Existing, m.Id,
+                inOrder[i] = WriteCharacter(builder, world, data, options, clock, buildings, workerRaces, job.Platoon, m.Existing, m.Id,
                     job.FactionId, m.IsLeader, orders: true, m.PortraitSerial, m.HandleSerial);
-                inOrder.Add(sc);
-                if (tracked is not null) tracked[i] = sc;
             }
 
             // The loader makes the squad's members in the file's order, so the file follows the squad's (a reorder on the squads screen).
@@ -1166,7 +1163,7 @@ public static partial class SaveCapture
             // The platoon's `imprisoned` is set only when it unloads (FUN_1407ef4b0), which these squads do not: the record keeps the save's value.
             SetCharCount(job.Platoon);
             NoteSlaves(job.Platoon.Record, job.SquadId);
-            job.Written = tracked;
+            if (job.TrackWritten) job.Written = inOrder;
         });
 
         foreach (var job in jobs)
@@ -1187,12 +1184,10 @@ public static partial class SaveCapture
     static SidePlatoons ClanSide(PopulationData data, ClanParts parts, PlayerFaction clan, HashSet<string> clanIds)
     {
         var record = data.Relations.Record(clan.Index);
-        var platoons = parts.Platoons[record.Id].ToList();
-        var spawned = platoons
-            .Select(lp => lp.Platoon.Name)
-            .Distinct(StringComparer.Ordinal)
-            .SelectMany(name => parts.Spawned[name])
-            .ToHashSet();
+        var platoons = parts.Platoons[record.Id].ToArray();
+        var spawned = new HashSet<(string Platoon, int Slot)>();
+        foreach (var loaded in platoons) spawned.UnionWith(parts.Spawned[loaded.Platoon.Name]);
+
         return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, spawned, platoons,
             parts.Squads.GetValueOrDefault(clan.Index) ?? [], clanIds);
     }
@@ -1411,10 +1406,16 @@ public static partial class SaveCapture
     static string FreshName(SaveBuilder builder, SaveFaction? faction, string factionName)
     {
         int n = faction?.PlatoonCounter ?? 0;
-        while (builder.IsPlatoonNameTaken($"{factionName}_{n}")) n++;
+        string candidate = $"{factionName}_{n}";
+        while (builder.IsPlatoonNameTaken(candidate))
+        {
+            n++;
+            candidate = $"{factionName}_{n}";
+        }
 
         if (faction is not null) faction.PlatoonCounter = n + 1;
-        return $"{factionName}_{n}";
+
+        return candidate;
     }
 
     /// <summary>
@@ -1743,7 +1744,11 @@ public static partial class SaveCapture
         target.Ints["body version"] = 2;
         target.Ints["Age"] = 20;
         target.Vector3S["Skin Tone"] = new Vector3(0.5f, 0.5f, 0.5f);
-        foreach (var k in new[] { "head", "idle stance", "beard", "hair style" }) target.Strings[k] = "";
+        target.Strings["head"] = "";
+        target.Strings["idle stance"] = "";
+        target.Strings["beard"] = "";
+        target.Strings["hair style"] = "";
+
         string? raceId = cold.BaseRace?.StringId
             ?? cold.Race?.StringId
             ?? cold.Appearance?.Race.StringId

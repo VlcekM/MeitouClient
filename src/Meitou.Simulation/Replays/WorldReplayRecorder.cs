@@ -193,7 +193,7 @@ public sealed class WorldReplayRecorder : IDisposable
 
         var capture = ReplicationCapture.Take(world, [seat.Id]);
         var send = ReplicationSend.Encode(capture, isKeyframe ? null : _previousSend, isKeyframe, world.ParallelFor);
-        _previousSend?.DetachSources();
+        _previousSend?.DetachSources(send);
         _previousSend = send;
 
         var eventSegment = ReadEventSegment(world, seat.Id, seat.Faction.Index);

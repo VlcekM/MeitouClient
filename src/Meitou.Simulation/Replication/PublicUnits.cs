@@ -19,7 +19,7 @@ internal static class PublicUnits
     /// <summary>
     /// The units, in wire order.
     /// </summary>
-    public static readonly UnitTable Table = Complete(new UnitTable(Build()));
+    public static readonly UnitTable Table = Complete(new UnitTable(Build(), Frequent));
 
     /// <summary>
     /// The range animation times are quantised over (seconds) and its bits: a step of 4 ms.
@@ -40,6 +40,12 @@ internal static class PublicUnits
     /// The bits of an animation weight.
     /// </summary>
     const int AnimationWeightBits = 10;
+
+    /// <summary>
+    /// Keep moving characters' pose, status and animation bytes apart from their identity and equipment.
+    /// </summary>
+    static bool Frequent(string name) => name is "Position" or "Yaw" or "DrawYaw" or "Animations" or "Flags" or "Body" or "Build"
+        or "Knockdown" or "DrawnPose" or "Task" or "LookAt" or "Stealth" or "Light" or "Bar" or "AnimationIntent" or "Activity";
 
     /// <summary>
     /// The units of the public members.

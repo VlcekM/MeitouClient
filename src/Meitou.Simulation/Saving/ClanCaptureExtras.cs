@@ -12,6 +12,11 @@ namespace Meitou.Simulation.Saving;
 sealed class ClanCaptureExtras
 {
     /// <summary>
+    /// Container and slot pairs in the detached platoons, indexed at most once while the writer resolves links.
+    /// </summary>
+    HashSet<(int C, int I)>? _slots;
+
+    /// <summary>
     /// The clan-owned slaves written, by handle.
     /// </summary>
     public List<SaveClanSlave> SlaveOwners { get; } = [];
@@ -42,6 +47,29 @@ sealed class ClanCaptureExtras
     public List<(string Platoon, IReadOnlyList<SquadMemoryData.FactionItem> Others)> Memory { get; } = [];
 
     /// <summary>
+    /// Character slots after all characters have been written and before the clans' platoons are shelved.
+    /// </summary>
+    public HashSet<(int C, int I)> SavedSlots(SaveGame game)
+    {
+        if (_slots is not null) return _slots;
+
+        int count = 0;
+        foreach (var platoon in game.Platoons) count += platoon.Characters.Count;
+
+        var slots = new HashSet<(int C, int I)>(count);
+        foreach (var platoon in game.Platoons)
+        {
+            foreach (var character in platoon.Characters)
+            {
+                var hand = character.Handle;
+                slots.Add((hand.C, hand.I));
+            }
+        }
+
+        return _slots = slots;
+    }
+
+    /// <summary>
     /// Notes the memory a platoon record was written with (null: none, which clears the record's).
     /// </summary>
     public void NoteMemory(FcsRecord record, SquadMemoryData? data)
@@ -67,6 +95,8 @@ sealed class ClanCaptureExtras
     /// </summary>
     public void NoteWritten(IEnumerable<Hand> handles)
     {
+        if (handles.TryGetNonEnumeratedCount(out int count)) WrittenCharacters.EnsureCapacity(count);
+
         foreach (var hand in handles) WrittenCharacters.Add((hand.C, hand.I));
     }
 

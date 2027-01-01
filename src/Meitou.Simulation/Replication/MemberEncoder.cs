@@ -45,7 +45,7 @@ internal static class MemberEncoder
     /// <paramref name="extras"/> already compared by the caller. Each column stays shared with the last send until its first change.
     /// An older baseline may have detached its source references without dropping any of its encoded bytes.
     /// </summary>
-    public static EncodedMembers Encode(IReadOnlyList<WorldMember> members, WorldSnapshot snapshot, StreamState? previous,
+    public static EncodedMembers Encode<T>(IReadOnlyList<WorldMember> members, in T snapshot, StreamState? previous,
         ReadOnlySpan<EncodedMember> extras)
     {
         int count = members.Count + extras.Length;
@@ -57,7 +57,7 @@ internal static class MemberEncoder
 
         for (int i = 0; i < count; i++)
         {
-            var item = i < members.Count ? EncodeMember(i, members[i], snapshot, previous) : extras[i - members.Count];
+            var item = i < members.Count ? EncodeMember(i, members[i], in snapshot, previous) : extras[i - members.Count];
             Set(ref bytes, previous?.Members, i, item.Bytes);
             Set(ref collections, previous?.Collections, i, item.Collection);
             Set(ref gates, previous?.GateValues, i, item.Gate);
@@ -85,10 +85,10 @@ internal static class MemberEncoder
     /// <summary>
     /// Encodes member <paramref name="i"/>, retaining equal boxed values so a scalar alone does not force its column to be copied.
     /// </summary>
-    static EncodedMember EncodeMember(int i, WorldMember member, WorldSnapshot snapshot, StreamState? previous)
+    static EncodedMember EncodeMember<T>(int i, WorldMember member, in T snapshot, StreamState? previous)
     {
-        var value = RetainBox(member.Get(snapshot), previous?.Values, i);
-        var gate = RetainBox(member.Gate?.Get(snapshot), previous?.GateValues, i);
+        var value = Read(in snapshot, member, previous?.Values, i);
+        var gate = member.Gate is { } revision ? Read(in snapshot, revision, previous?.GateValues, i) : null;
 
         if (previous is not null && Unchanged(i, member, value, gate, previous))
             return new EncodedMember(previous.Members[i], value, gate, previous.Collections[i]);
@@ -106,12 +106,15 @@ internal static class MemberEncoder
     /// <summary>
     /// Value members compare by value. Collections and other reference members must keep the actual source identity.
     /// </summary>
-    static object? RetainBox(object? value, object?[]? previous, int i)
+    static object? Read<T>(in T snapshot, WorldMember member, object?[]? previous, int i)
     {
-        if (!TrustReferences || value is null || previous is null || i >= previous.Length || !value.GetType().IsValueType)
-            return value;
+        var held = TrustReferences && previous is not null && i < previous.Length ? previous[i] : null;
+        if (snapshot is not WorldSnapshot world) return OverlayMembers<T>.Read(in snapshot, member, held);
 
-        return value.Equals(previous[i]) ? previous[i] : value;
+        var value = member.Get(world);
+        if (held is not null && value is not null && value.GetType().IsValueType && value.Equals(held)) return held;
+
+        return value;
     }
 
     /// <summary>

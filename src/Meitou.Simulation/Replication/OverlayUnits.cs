@@ -26,7 +26,12 @@ internal static class OverlayUnits
     /// The details of a character a seat of the faction selects or inspects: the seat members the character and the faction decide (skills, HUD,
     /// health, bounties, disguise, status, path, the ranged line and the bed). A replica takes them for the characters its seat selected or inspected.
     /// </summary>
-    public static readonly UnitTable Details = new([DetailFlags(), .. DetailMembers(), .. HudUnits.All()]);
+    public static readonly UnitTable Details = new([DetailFlags(), .. DetailMembers(), .. HudUnits.All()], Frequent);
+
+    /// <summary>
+    /// Keep path and live vitals apart from the selection's skill and tooltip lists.
+    /// </summary>
+    static bool Frequent(string name) => name is "Path" or "PathExact" or "Status" or "Meters" or "RangedLine" or "Hud" or "HudTips";
 
     /// <summary>
     /// The trader flag of a faction shop's human trader, the sleeper in the faction's building and the NPC fighting one of the faction's characters.

@@ -1,11 +1,17 @@
 namespace Meitou.Simulation.Replication;
 
 /// <summary>
-/// Groups the requests of a capture by slot in first-request order. Only indices live past the capture. The tick thread builds the index and
+/// Groups the requests of a capture by slot in first-request order. The tick thread builds the index and
 /// does not change it until all fills return.
 /// </summary>
 internal sealed class SeatFillIndex
 {
+    /// <summary>
+    /// An encoder compares seat and detail units with the prior send's copies only within the trusted gap. Keep those copies as long
+    /// as the current capture's public characters survive in the world ring, even if the worker runs behind.
+    /// </summary>
+    readonly SeatSnapshotBuffer?[] _buffers = new SeatSnapshotBuffer?[World.SnapshotSets + ReplicationSend.TrustedPublishGap];
+
     /// <summary>
     /// One-based job number per slot. Zero means no seat has asked about the slot in this batch.
     /// </summary>
@@ -30,6 +36,16 @@ internal sealed class SeatFillIndex
     /// All viewers of one character, in request order.
     /// </summary>
     internal List<(int Seat, int Place)> this[int job] => _requests[job];
+
+    /// <summary>
+    /// The current publish's destinations, selected before the parallel fills start.
+    /// </summary>
+    internal SeatSnapshotBuffer Destinations(long publish)
+    {
+        var buffer = _buffers[publish % _buffers.Length] ??= new SeatSnapshotBuffer();
+        buffer.Begin(publish);
+        return buffer;
+    }
 
     /// <summary>
     /// Starts a new batch for the published slot table.

@@ -550,9 +550,9 @@ public sealed class CharacterSnapshot
     /// copy is then filled for a viewer (<c>World.ForViewer</c>). Shares the lists and views of this snapshot, so it holds as long as this one does
     /// (docs/simulation.md "Snapshots").
     /// </summary>
-    internal CharacterSnapshot CloneNeutral()
+    internal CharacterSnapshot CloneNeutral(SeatSnapshotBuffer? buffer = null)
     {
-        var c = (CharacterSnapshot)MemberwiseClone();
+        var c = buffer?.Copy(this) ?? Copy();
         c.ResetSeatMembers();
         c.ResetFactionMembers();
 
@@ -2179,10 +2179,9 @@ public sealed record WorldSnapshot(
 
     /// <summary>
     /// This snapshot with the members of the faction's views (<paramref name="faction"/>, <see cref="SnapshotBucket.Faction"/>) and the seat's views
-    /// (<paramref name="seat"/>, <see cref="SnapshotBucket.Seat"/>, which also set <see cref="Machines"/>) taken from the two snapshots that carry
-    /// them: the one place that lists which members those buckets hold.
+    /// (<paramref name="seat"/>, <see cref="SnapshotBucket.Seat"/>, including <see cref="Machines"/>) taken directly from the captured parts.
     /// </summary>
-    internal WorldSnapshot WithViewer(WorldSnapshot faction, WorldSnapshot seat) =>
+    internal WorldSnapshot WithViewer(in World.CachedFactionViews faction, in SeatFields seat) =>
         this with
         {
             CameraCut = faction.CameraCut,
@@ -2191,8 +2190,8 @@ public sealed record WorldSnapshot(
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
             FactionColour = faction.FactionColour,
-            PlayerSquads = faction.PlayerSquads,
-            IndependentSquads = faction.IndependentSquads,
+            PlayerSquads = faction.Scan.PlayerSquads,
+            IndependentSquads = faction.Scan.IndependentSquads,
             FactionHeads = faction.FactionHeads,
             CappedHeads = faction.CappedHeads,
             UnlockedBuildings = faction.UnlockedBuildings,
@@ -2207,11 +2206,11 @@ public sealed record WorldSnapshot(
             StandingsRevision = faction.StandingsRevision,
             FactionFormation = faction.FactionFormation,
             HaulReach = faction.HaulReach,
-            TutorialFacts = faction.TutorialFacts,
-            SeatSelections = faction.SeatSelections,
+            TutorialFacts = faction.Scan.TutorialFacts,
+            SeatSelections = faction.Scan.SeatSelections,
             MarketListings = faction.MarketListings,
-            CoalitionMapPips = faction.CoalitionMapPips,
-            ActivePings = faction.ActivePings,
+            CoalitionMapPips = faction.Scan.CoalitionMapPips,
+            ActivePings = faction.Scan.ActivePings,
             Viewer = seat.Viewer,
             Prospected = seat.Prospected,
             ArrivalResult = seat.ArrivalResult,

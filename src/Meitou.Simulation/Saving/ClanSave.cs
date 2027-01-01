@@ -24,7 +24,7 @@ static class ClanSave
     internal static HashSet<string> ClanIds(PopulationData data)
     {
         var relations = data.Relations;
-        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var ids = new HashSet<string>(relations.ClanCount, StringComparer.Ordinal);
         for (int clan = relations.Count; clan < relations.Total; clan++) ids.Add(relations.Record(clan).Id);
 
         return ids;
@@ -102,7 +102,7 @@ static class ClanSave
         var relations = data.Relations;
         var players = world.Players;
         var clans = new SaveClans { Mode = (int)players.Mode, MutualWar = players.MutualWar, Start = players.StartId };
-        var clanFactions = new List<PlayerFaction>();
+        var clanFactions = new List<PlayerFaction>(relations.ClanCount);
         for (int clan = relations.Count; clan < relations.Total; clan++)
         {
             if (world.Players.Of(clan) is { } faction) clanFactions.Add(faction);
@@ -136,6 +136,7 @@ static class ClanSave
                 captured[0] = ClanOf(faction, data, world, loadedClan, index, lineUses);
             }
 
+            clans.Clans.EnsureCapacity(clanFactions.Count);
             var characterFactions = CharacterFactions(world.Characters);
             for (int i = 0; i < clanFactions.Count; i++)
             {
@@ -143,7 +144,8 @@ static class ClanSave
             }
         }
 
-        foreach (var (playerId, faction) in world.Players.Bindings)
+        clans.Bindings.EnsureCapacity(players.Bindings.Count);
+        foreach (var (playerId, faction) in players.Bindings)
         {
             string id = data.FactionRecord(faction.Index).Id;
             clans.Bindings.Add(new SaveBinding(playerId, id) { Alias = world.Players.Logins.AliasOf(playerId) });
@@ -280,11 +282,10 @@ static class ClanSave
     static void AddSaveRows(SaveGame game, SaveClans clans, Frozen frozen, ClanCaptureExtras extras)
     {
         clans.SlaveOwners.AddRange(extras.SlaveOwners);
-        clans.SlaveOwners.AddRange(KeptSlaveRows(game, extras));
         KeepUnloadedCarries(game, clans, extras);
         clans.DialogueLocks.AddRange(extras.DialogueLocks);
-        clans.DialogueLocks.AddRange(KeptDialogueLockRows(game, extras));
-        clans.Memory.AddRange(MemoryRows(game, frozen, extras));
+        KeepUnloadedRows(game, clans, extras);
+        AddMemories(game, clans, frozen, extras);
         clans.Contracts.AddRange(extras.Contracts);
     }
 
@@ -308,37 +309,32 @@ static class ClanSave
     }
 
     /// <summary>
-    /// The dialogue-lock rows the loaded save held for characters this capture did not write (their platoon was never made in the world, so their
-    /// locks stand) that are still in the save.
+    /// The slave owners and dialogue locks the loaded save held for characters this capture did not write (their platoon was never made
+    /// in the world, so the rows stand). Both refer to characters by container and slot, as do the platoons' slave lists.
     /// </summary>
-    static IEnumerable<SaveClanDialogueLock> KeptDialogueLockRows(SaveGame game, ClanCaptureExtras extras)
+    static void KeepUnloadedRows(SaveGame game, SaveClans clans, ClanCaptureExtras extras)
     {
-        if (game.Clans is not { DialogueLocks.Count: > 0 } loaded) return [];
+        if (game.Clans is not { } loaded) return;
 
-        var present = game.Platoons.SelectMany(p => p.Characters).Select(c => (c.Handle.C, c.Handle.I)).ToHashSet();
-        return loaded.DialogueLocks.Where(r =>
-            !extras.WrittenCharacters.Contains((r.Character.C, r.Character.I)) && present.Contains((r.Character.C, r.Character.I)));
-    }
+        foreach (var row in loaded.SlaveOwners)
+        {
+            if (Keep(row.Slave)) clans.SlaveOwners.Add(row);
+        }
 
-    /// <summary>
-    /// The slave rows the loaded save held for a slave this capture did not write (its platoon never made in the world, so the slave's owner stands)
-    /// that is still in the save.
-    /// </summary>
-    static IEnumerable<SaveClanSlave> KeptSlaveRows(SaveGame game, ClanCaptureExtras extras)
-    {
-        if (game.Clans is not { SlaveOwners.Count: > 0 } loaded) return [];
+        foreach (var row in loaded.DialogueLocks)
+        {
+            if (Keep(row.Character)) clans.DialogueLocks.Add(row);
+        }
 
-        var present = game.Platoons.SelectMany(p => p.Characters).Select(c => (c.Handle.C, c.Handle.I)).ToHashSet();
-        return loaded.SlaveOwners.Where(r => !extras.WrittenCharacters.Contains((r.Slave.C, r.Slave.I)) && present.Contains((r.Slave.C, r.Slave.I)));
+        bool Keep(Hand hand) => !extras.WrittenCharacters.Contains((hand.C, hand.I)) && extras.SavedSlots(game).Contains((hand.C, hand.I));
     }
 
     /// <summary>
     /// The clans' memory rows: those this capture wrote (what the platoons written remember of each clan), and the ones the loaded save held for a
     /// platoon this capture did not write (never made in the world, so its clan memory stands) that is still in the save.
     /// </summary>
-    static IEnumerable<SaveClanMemory> MemoryRows(SaveGame game, Frozen frozen, ClanCaptureExtras extras)
+    static void AddMemories(SaveGame game, SaveClans clans, Frozen frozen, ClanCaptureExtras extras)
     {
-        var rows = new List<SaveClanMemory>();
         foreach (var (platoon, others) in extras.Memory)
         {
             foreach (var other in others)
@@ -348,14 +344,21 @@ static class ClanSave
                 string clanId = frozen.RosterIds[other.Faction];
                 if (frozen.DissolvedClanIds.Contains(clanId)) continue;
 
-                rows.Add(MemoryRowOf(platoon, clanId, other));
+                clans.Memory.Add(MemoryRowOf(platoon, clanId, other));
             }
         }
 
-        var present = game.Platoons.Select(p => p.Record.StringId).ToHashSet(StringComparer.Ordinal);
-        rows.AddRange((game.Clans?.Memory ?? [])
-            .Where(r => !extras.NotedPlatoons.Contains(r.Platoon) && present.Contains(r.Platoon) && !frozen.DissolvedClanIds.Contains(r.Clan)));
-        return rows;
+        if (game.Clans is not { Memory.Count: > 0 } loaded) return;
+
+        var present = new HashSet<string>(game.Platoons.Count, StringComparer.Ordinal);
+        foreach (var platoon in game.Platoons) present.Add(platoon.Record.StringId);
+
+        foreach (var row in loaded.Memory)
+        {
+            if (extras.NotedPlatoons.Contains(row.Platoon) || !present.Contains(row.Platoon) || frozen.DissolvedClanIds.Contains(row.Clan)) continue;
+
+            clans.Memory.Add(row);
+        }
     }
 
     /// <summary>
@@ -410,6 +413,8 @@ static class ClanSave
                 clan.Towns.Add(new SaveClanTown(data.Sites[site].InstanceId, (int)faction.Towns[site]));
         }
 
+        // Every clan writes the game data factions except the player's. Avoid growing the row array for each clan in turn.
+        clan.Rows.EnsureCapacity(relations.Count);
         for (int other = 0; other < relations.Count; other++)
         {
             if (!relations.IsHuman(other)) clan.Rows.Add(RowOf(data, faction.Index, other));

@@ -168,7 +168,7 @@ internal static class CharSetCodec
     {
         if (trustSources && ReferenceEquals(previous.Sources[p], current.Sources[c]) && previous.Ids[p] == current.Ids[c]) return false;
         if ((current.Table.SharedIndex < 0 || ReferenceEquals(previous.Shared![p], current.Shared![c]))
-            && previous.Blob(p).SequenceEqual(current.Blob(c)))
+            && previous.SameBlob(p, current, c))
         {
             return false;
         }
