@@ -131,6 +131,22 @@ internal sealed class MeitouBuildWindow
     /// <param name="BaseCol">Its colour.</param>
     /// <param name="HotCol">Its colour while hovered or dragged.</param>
     readonly record struct AxisSpec(GizmoAxis Axis, Vector3 Dir, string Label, Vector4 BaseCol, Vector4 HotCol);
+
+    /// <summary>
+    /// This frame's translation arrows, in X, Y, Z order.
+    /// </summary>
+    readonly AxisSpec[] _gizmoSpecs = new AxisSpec[3];
+
+    /// <summary>
+    /// The world point the gizmo's handles stand on this frame.
+    /// </summary>
+    Vector3 _gizmoOrigin3;
+
+    /// <summary>
+    /// The world length of the gizmo's arrows this frame.
+    /// </summary>
+    float _gizmoWorldLen;
+
     /// <summary>
     /// Camera-facing axis signs (+1 or -1) so gizmo arrows perform a 180° flip to stay reachable from any orbit angle.
     /// </summary>
@@ -321,8 +337,9 @@ internal sealed class MeitouBuildWindow
             canvas.Renderer.PushOpacity(visibility);
             var target = SelectedTarget(player.Build);
             if (player.Build.Gizmo.IsGridSnap) DrawWorldGridOverlay(canvas, player, viewportW, viewportH, ps, target);
+            PlaceWorldGizmo(player, viewportW, viewportH, ps, target);
             DrawWorldFloatingDeletes(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
-            DrawWorldGizmo(canvas, player, viewportW, viewportH, ps, pointerOverPlates, target);
+            DrawWorldGizmo(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
             DrawPlacementRotateGuide(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
             canvas.Renderer.PopOpacity();
         }
@@ -1608,7 +1625,7 @@ internal sealed class MeitouBuildWindow
     /// <summary>
     /// Draws floating delete X buttons next to every queued ghost and next to the selected/hovered already-placed player furniture piece.
     /// </summary>
-    static void DrawWorldFloatingDeletes(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates)
+    void DrawWorldFloatingDeletes(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates)
     {
         var build = player.Build;
         var gizmo = build.Gizmo;
@@ -1628,7 +1645,7 @@ internal sealed class MeitouBuildWindow
             var q = build.BuildQueue[i];
             var anchor = gizmo.DeleteAnchor(q.Position, build.BoundsSizeOf(q.Building), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x7400u, i), anchor, btnH, removeLabel, removeTip,
-                viewportW, viewportH, s, pointerOverPlates, out _))
+                viewportW, viewportH, s, pointerOverPlates, selected: i == gizmo.SelectedQueuedIndex, out _))
             {
                 gizmo.DeleteQueued(build, i);
                 return;
@@ -1640,7 +1657,7 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(selSite.Position, build.BoundsSizeOf(selData), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F0u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates, out _))
+                viewportW, viewportH, s, pointerOverPlates, selected: true, out _))
             {
                 gizmo.DeleteFurniture(build, selId);
                 return;
@@ -1651,7 +1668,7 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(selLevel), build.BoundsSizeOf(selLevelData), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F0u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates, out _))
+                viewportW, viewportH, s, pointerOverPlates, selected: true, out _))
             {
                 gizmo.DeleteLevelBuilding(selKey);
                 return;
@@ -1664,7 +1681,7 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(hovSite.Position, build.BoundsSizeOf(hovData), camRight);
             bool clicked = DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates, out var deleteRect);
+                viewportW, viewportH, s, pointerOverPlates, selected: false, out var deleteRect);
             if (!pointerOverPlates) gizmo.HoverDeleteRect = deleteRect;
             if (clicked) gizmo.DeleteFurniture(build, hovId);
         }
@@ -1673,17 +1690,19 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(hovLevel), build.BoundsSizeOf(hovLevelData), camRight);
             bool clicked = DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates, out var deleteRect);
+                viewportW, viewportH, s, pointerOverPlates, selected: false, out var deleteRect);
             if (!pointerOverPlates) gizmo.HoverDeleteRect = deleteRect;
             if (clicked) gizmo.DeleteLevelBuilding(hovKey);
         }
     }
 
     /// <summary>
-    /// Projects one world anchor to screen space and draws an interactive floating X pill with action text and tooltip; returns true on click.
+    /// Projects one world anchor to screen space and draws an interactive floating X pill with action text and tooltip, the
+    /// <paramref name="selected"/> target's kept beside the gizmo's move handles (<see cref="ClearOfMoveHandles"/>); returns true on click.
     /// </summary>
-    static bool DrawDeleteButtonAt(KitCanvas canvas, PlayerInterface player, ulong id, Vector3 worldAnchor, float height,
-        string label, string tooltip, float viewportW, float viewportH, float s, bool pointerOverPlates, out UiRect? drawnRect)
+    bool DrawDeleteButtonAt(KitCanvas canvas, PlayerInterface player, ulong id, Vector3 worldAnchor, float height,
+        string label, string tooltip, float viewportW, float viewportH, float s, bool pointerOverPlates, bool selected,
+        out UiRect? drawnRect)
     {
         drawnRect = null;
         if (player.Project(worldAnchor) is not { } screen) return false;
@@ -1695,6 +1714,7 @@ internal sealed class MeitouBuildWindow
         if (screen.X < -width || screen.X > viewportW + width || screen.Y < -height || screen.Y > viewportH + height) return false;
 
         var rect = new UiRect(screen.X - width * 0.5f, screen.Y - height * 0.5f, width, height);
+        if (selected) rect = ClearOfMoveHandles(rect, 3f * s);
         drawnRect = rect;
         canvas.Input.RegisterHitArea(rect);
 
@@ -1716,11 +1736,46 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Projects and draws the 3D gizmo on the currently selected target: the X/Y/Z arrows, centre handle and yaw ring, or in the level editor's
-    /// Rotate mode the pitch, yaw and roll rings.
+    /// <paramref name="rect"/> moved right until it is <paramref name="gap"/> pixels clear of the grab areas of the gizmo's centre handle and arrows:
+    /// the handles keep their size on screen at any camera distance, while the button's world anchor closes in on them as the camera moves away.
     /// </summary>
-    void DrawWorldGizmo(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates,
-        GizmoTarget? selected)
+    UiRect ClearOfMoveHandles(UiRect rect, float gap)
+    {
+        if (!_gizmoVisible || _gizmoShowingRotate) return rect;
+
+        float reach = MathF.Max(_gizmoHitRadius, _gizmoCenterHitRadius) + gap;
+        float top = rect.Y - reach, bottom = rect.Y + rect.Height + reach;
+        float x = rect.X;
+        // Each move right can only meet arrows not met before, so one round per arrow settles it.
+        for (int round = 0; round < _gizmoAxes.Length; round++)
+        {
+            float before = x;
+            foreach (var (_, start, end) in _gizmoAxes)
+            {
+                // The part of the arrow level with the button.
+                float y0 = start.Y, y1 = end.Y;
+                if (MathF.Max(y0, y1) < top || MathF.Min(y0, y1) > bottom) continue;
+
+                float rise = y1 - y0;
+                float a = MathF.Abs(rise) < 1e-3f ? 0f : Math.Clamp((top - y0) / rise, 0f, 1f);
+                float b = MathF.Abs(rise) < 1e-3f ? 1f : Math.Clamp((bottom - y0) / rise, 0f, 1f);
+                float xa = float.Lerp(start.X, end.X, a), xb = float.Lerp(start.X, end.X, b);
+                float left = MathF.Min(xa, xb) - reach, right = MathF.Max(xa, xb) + reach;
+                if (x < right && x + rect.Width > left) x = right;
+            }
+
+            if (x == before) break;
+        }
+
+        return new UiRect(x, rect.Y, rect.Width, rect.Height);
+    }
+
+    /// <summary>
+    /// Projects the 3D gizmo of the currently selected target for this frame (<see cref="_gizmoVisible"/> says whether it shows): the X/Y/Z arrows,
+    /// centre handle and yaw ring, or in the level editor's Rotate mode the pitch, yaw and roll rings. Runs before the floating delete buttons are
+    /// drawn, which stand beside its handles.
+    /// </summary>
+    void PlaceWorldGizmo(PlayerInterface player, float viewportW, float viewportH, float s, GizmoTarget? selected)
     {
         var gizmo = player.Build.Gizmo;
         if (selected is not { } info)
@@ -1740,18 +1795,28 @@ internal sealed class MeitouBuildWindow
         float worldLen = Math.Clamp(dist * 0.16f, 7f, 140f);
         _gizmoShowingRotate = gizmo.RotateMode && player.LevelEditorPanel.LevelBuild;
 
-        ReadOnlySpan<AxisSpec> specs =
-        [
-            new(GizmoAxis.X, axisX * _gizmoSignX, "X", AxisXCol, AxisXHot),
-            new(GizmoAxis.Y, axisY * _gizmoSignY, "Y", AxisYCol, AxisYHot),
-            new(GizmoAxis.Z, axisZ * _gizmoSignZ, "Z", AxisZCol, AxisZHot),
-        ];
-        ProjectHandles(player, origin2, origin3, worldLen, specs, frame, s);
+        _gizmoSpecs[0] = new(GizmoAxis.X, axisX * _gizmoSignX, "X", AxisXCol, AxisXHot);
+        _gizmoSpecs[1] = new(GizmoAxis.Y, axisY * _gizmoSignY, "Y", AxisYCol, AxisYHot);
+        _gizmoSpecs[2] = new(GizmoAxis.Z, axisZ * _gizmoSignZ, "Z", AxisZCol, AxisZHot);
+        _gizmoOrigin3 = origin3;
+        _gizmoWorldLen = worldLen;
+        ProjectHandles(player, origin2, origin3, worldLen, _gizmoSpecs, frame, s);
+    }
+
+    /// <summary>
+    /// Draws the gizmo <see cref="PlaceWorldGizmo"/> projected this frame and finds the handle under the pointer.
+    /// </summary>
+    void DrawWorldGizmo(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates)
+    {
+        if (!_gizmoVisible) return;
+
+        var gizmo = player.Build.Gizmo;
+        var origin2 = _gizmoOrigin;
         gizmo.HoveredAxis = !pointerOverPlates && !gizmo.Dragging ? HitTestGizmo(canvas.Input.Pointer) : gizmo.ActiveAxis;
 
         bool centerHot = false;
         if (_gizmoShowingRotate) DrawRotateHandles(canvas, gizmo, origin2, s);
-        else centerHot = DrawMoveHandles(canvas, player, gizmo, origin2, origin3, worldLen, specs, s);
+        else centerHot = DrawMoveHandles(canvas, player, gizmo, origin2, _gizmoOrigin3, _gizmoWorldLen, _gizmoSpecs, s);
 
         if (gizmo.Dragging) DrawDragReadout(canvas, player, gizmo, origin2, s);
         else if (!pointerOverPlates && string.IsNullOrEmpty(canvas.Input.HoveredTooltip))
