@@ -2772,7 +2772,6 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         _hairFitVersion = version;
         var stale = _assets.Keys.Where(HairFit.IsCandidate).ToArray();
         foreach (var look in stale) _assets.Remove(look);
-        _content.InvalidateHairFit();
         _distantScanned = default;
         _portraitShown.Clear();
         _materialEpoch++;
