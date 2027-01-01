@@ -18132,3 +18132,9 @@ msgstr "허브 단계 비용 (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "1~5단계 비용(cats 또는 아이템 ID)을 덮어쓰는 JSON 객체입니다. 비워 두면 기본값을 사용합니다."
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "이곳의 야영지를 모두 철거합니다: 모닥불, 의자, 침상, 쓰레기.\n계속하시겠습니까?"
+
+msgid "Clear camp"
+msgstr "야영지 철거"

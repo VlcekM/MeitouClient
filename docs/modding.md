@@ -3076,6 +3076,33 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the same squads back, and no second set, at the next load and after a save;
   a player town makes nothing unflagged, and flagged only the admitted faction's squad after a save and a load, released without the mod; a
   guest keeps its house there though the town's faction, the player's, owns the house's door.
+- **Town claims** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town claims"): `PopulationSystem.ClaimTown(world,
+  site, context.Id, claim, keepResidents = true)` changes who owns a placed town and which squads it is filled with while the town keeps its TOWN, so
+  no replacement TOWN record is needed. A `TownClaim` names what changes, each null keeping the version's own: `Faction` (a FACTION id, or a clan's),
+  `Residents` with `ResidentsOverride`, `DefaultResident`, `BarSquads` and `RoamingSquads` (`RecordLink`s of SQUAD_TEMPLATE ids with v0 to v2 as in
+  the TOWN's lists; an empty list: none). A null claim releases the town. Whatever reads the town (guards, shops, laws, campaigns, relations, the map,
+  prices) sees the claimed owner and lists; there is no claim for "no owner" (name a faction of the mod's own). The claim lies over whatever version
+  the town is: an override that takes its place meanwhile keeps the claimed owner and lists (`HoldTown` keeps the version too). With `keepResidents`
+  the people, buildings, stock and interiors stay as they are, also in a town that is in the world; the people keep their factions (`DefectSquad`
+  moves them), and the claimed squads come as the town next makes any. Without it, as with a change of version, the residents are made afresh at the
+  next load, the zone is reset, and the squads left homeless go unless an observer moves them (one that is out in the world then goes once it left
+  it); the town must be away from the world. New owners' building swaps are never made in a town that is in the world: call `ApplyTownBuildings` once
+  it is away. It also lays the homes out for the squads the town has now, and a home belongs to the faction of the squad it is laid out for: call it
+  again after a release or another claim that keeps the residents. Buildings a human faction owns stay its, with their contents. A town claimed for a
+  human faction (the player's or a clan) is that faction's town as one the game data gives it: it has the town panel, its power and research, its
+  ruined houses can be rebuilt, and it makes no residents and takes none (`AllowGuestResidents` admits others). Those it was claimed with keep their
+  homes and shops, and the camps round them (a squatter's campfire, seats, beds and trash) while somebody lives there. The owner takes a camp away for
+  good (its loose items stay on the ground) with Clear camp on the house's panel, Dismantle on one of its pieces, or by starting to rebuild the ruin
+  it stands in; the mod does with `ClearTownCamp(world, site, context.Id, building)` (null: the camp at the town's centre; `cleared: false` lets it be
+  laid at the next load). Another owner, or the claim's release, brings the camps back at the next load. When a claim, or its release, gives that town
+  to someone else, its buildings go with it, with what is stored in them, while those the faction bought, took over or built stay its (an outpost
+  round the built ones); a change of version still leaves a human faction all it has. False, changing nothing, for an unknown town, an empty mod id, a
+  town another mod claims, a claim of nothing or naming a faction or squad the world lacks, a release by a mod that has none, the parallel phase, and
+  a town being loaded or waiting for its zone; true for the claim already in place. `TownClaimOf(site)` and `TownClaimOwner(site)` read it. Saved with
+  the world in the mod's name ([save](formats/save.md) "Town claims"); a load without that mod releases it with a log line.
+  `ITownSwitchObserver.TownClaimed` hears each change as a `TownClaimChange` (mod, claim and owner before and now, homeless platoons). Nothing runs
+  per tick. **Verified** in the live game and with synthetic towns: claims for another faction and for the player, given back, in the world and away,
+  through saves, and in Co-op and Free Clans.
 - **Driving NPCs** (engine API; serial phases): `PopulationSystem.HoldPlatoon` stops a roaming platoon's trips and its
   stand-in's travel (it still unloads, and despawns as any platoon but a mod's spawn). `HoldPlatoon(world, platoon, context.Id, held)` takes
   the hold in the mod's name: only that mod sends or releases it, another mod's hold (named or not) refuses it, and it is saved with its goal

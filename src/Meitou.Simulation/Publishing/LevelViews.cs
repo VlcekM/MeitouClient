@@ -37,8 +37,8 @@ public readonly record struct SiteView(string Id, string Name, System.Numerics.V
     public string? Replacement { get; init; }
 
     /// <summary>
-    /// The FACTION record the town belongs to under its <see cref="Replacement"/>, which may name none and leave it the one before; null for none and
-    /// without a replacement.
+    /// The FACTION record the town belongs to under its <see cref="Replacement"/>, which may name none and leave it the one before, or the one a code
+    /// mod's claim gave it (<see cref="TownSite.Claim"/>); null for none and for a town neither replaced nor claimed.
     /// </summary>
     public string? Faction { get; init; }
 
@@ -50,6 +50,7 @@ public readonly record struct SiteView(string Id, string Name, System.Numerics.V
         if (TownOf(db, Id) is not { } town) return null;
 
         if (ReplacementIn(db) is { } taken) town = TownSite.WithReplacement(town, taken);
+        else if (Faction is { } claimant) town = town with { Faction = claimant };
         return RadiusMultiplier > 0 ? town with { TownRadiusMult = RadiusMultiplier } : town;
     }
 
@@ -116,7 +117,7 @@ internal sealed class LevelViews(World world)
         {
             RadiusMultiplier = s.Town.TownRadiusMult,
             Replacement = s.Replacement?.Id,
-            Faction = s.Replacement is null ? null : s.Town.Faction,
+            Faction = s.Replacement is null && s.Claim?.Faction is null ? null : s.Town.Faction,
         })];
         return _states = Make(data);
     }

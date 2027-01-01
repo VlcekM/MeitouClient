@@ -409,7 +409,8 @@ public static class SaveImport
     /// <summary>
     /// The towns (<c>FUN_1403722d0</c>, <c>FUN_140372560</c>): nests go. With "Buildings" the non-nest towns of the player faction that were
     /// discovered stay whole (the outposts the player made are in the town instance list); every other town keeps what the player knew of it. "Dead
-    /// NPCs" also keeps the town that replaces a destroyed one.
+    /// NPCs" also keeps the town that replaces a destroyed one, and a code mod's claim on one. A placed town that is the player's by a claim is no
+    /// outpost, though the list has it: without "Buildings" it is cut as the other placed towns, not dropped.
     /// </summary>
     static void FilterTowns(SaveGame game, string playerId, ImportOptions options, PopulationData data)
     {
@@ -417,6 +418,7 @@ public static class SaveImport
         var dropped = new List<FcsRecord>();
 
         // The towns the player made (outposts) are the instance list's; the level data's are placed anyway.
+        var unlisted = new HashSet<string>(StringComparer.Ordinal);
         var made = game.TownInstanceList?.Instances.Where(i => i.States.Count > 0).Select(i => i.States[0]).ToHashSet(StringComparer.Ordinal) ?? [];
         foreach (var town in game.Towns)
         {
@@ -432,14 +434,19 @@ public static class SaveImport
             // applying an undiscovered state): dropping that state would take the entry, and the outpost, with it.
             if (mine && made.Contains(r.StringId))
             {
-                if ((options & ImportOptions.Buildings) == 0)
+                if ((options & ImportOptions.Buildings) != 0)
+                {
+                    if (town.Discovered) r.Bools["explored"] = true;
+                    continue;
+                }
+
+                if (TownClaims.Read(r) is null)
                 {
                     dropped.Add(r);
                     continue;
                 }
 
-                if (town.Discovered) r.Bools["explored"] = true;
-                continue;
+                unlisted.Add(r.StringId);
             }
 
             if (mine)
@@ -450,24 +457,27 @@ public static class SaveImport
 
             if (mine && (options & ImportOptions.Buildings) != 0 && town.Discovered) continue;   // a town of the player's faction is loaded whole
 
-            CutToKnowledge(r, options);
+            CutToKnowledge(town, options, data);
         }
 
         dropped.AddRange(TooCloseTowns(game, playerId, dropped, data));
         records.RemoveAll(r => dropped.Contains(r));
         if (game.TownInstanceList is { } list)
         {
-            var gone = dropped.Select(r => r.StringId).ToHashSet(StringComparer.Ordinal);
+            var gone = dropped.Select(r => r.StringId).Concat(unlisted).ToHashSet(StringComparer.Ordinal);
             list.Instances.RemoveAll(i => i.States.Count > 0 && gone.Contains(i.States[0]));
         }
     }
 
     /// <summary>
-    /// Cuts a town record to what the player knew of it: its knowledge flags, its handles and instance and faction keys (and the replacement town
-    /// with Dead NPCs).
+    /// Cuts a town record to what the player knew of it: its knowledge flags, its handles and instance and faction keys (and the replacement town,
+    /// the cleared camps and a code mod's claim with Dead NPCs; without it a claimed town is its own faction's again).
     /// </summary>
-    static void CutToKnowledge(FcsRecord r, ImportOptions options)
+    static void CutToKnowledge(SaveTown town, ImportOptions options, PopulationData data)
     {
+        var r = town.Record;
+        var held = TownClaims.Read(r);
+        var cleared = TownCamps.Read(r);
         foreach (var key in r.Bools.Keys.Where(k => !KnowledgeBools.Contains(k)).ToList()) r.Bools.Remove(key);
         foreach (var key in r.Floats.Keys.ToList()) r.Floats.Remove(key);
         foreach (var key in r.Ints.Keys.Where(k => !k.StartsWith("hand", StringComparison.Ordinal)
@@ -477,6 +487,10 @@ public static class SaveImport
         bool keepReplacement = (options & ImportOptions.DeadNpcs) != 0;
         foreach (var key in r.Strings.Keys.Where(k => k is not ("instance" or "faction") && !(k == "replacementTown" && keepReplacement)).ToList())
             r.Strings.Remove(key);
+
+        if (keepReplacement) TownCamps.Write(r, cleared);
+        if (held is not null && keepReplacement) TownClaims.Write(r, held);
+        else if (held is not null) town.FactionId = data.Sites.FirstOrDefault(s => s.InstanceId == town.Instance)?.Record.Faction ?? "";
 
         foreach (var key in r.References.Keys.ToList()) r.References.Remove(key);
         foreach (var key in r.Vector3S.Keys.ToList()) r.Vector3S.Remove(key);

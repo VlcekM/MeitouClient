@@ -519,6 +519,15 @@ static class PropertyTransfers
     }
 
     /// <summary>
+    /// Buildings <paramref name="ids"/> are <paramref name="owner"/>'s no more: its open windows on them close and a home among them is forgotten.
+    /// </summary>
+    internal static void Leave(World world, int owner, HashSet<string> ids)
+    {
+        CloseWindows(world, owner, ids);
+        ForgetHomes(world, ids);
+    }
+
+    /// <summary>
     /// Closes the container and machine windows the seats of <paramref name="owner"/> have open on a building given away.
     /// </summary>
     static void CloseWindows(World world, int owner, HashSet<string> ids)

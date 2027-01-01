@@ -1213,12 +1213,14 @@ public static class BuildingSave
 
     /// <summary>
     /// Reconciles saved player outposts with the live registry: removes only what was imported as a player town and is gone now, preserving
-    /// foreign towns, nests and player-faction states that were never imported.
+    /// foreign towns, nests and player-faction states that were never imported. A placed town that is no longer the player's leaves the town list
+    /// and keeps its state (<see cref="LeavePlayer"/>).
     /// </summary>
     static void RemoveObsoleteTowns(SaveGame game, World world, string playerFactionId, Dictionary<string, FcsRecord> byId, GameDatabase? db)
     {
         var imported = world.Buildings.ImportedTownInstances;
-        var live = world.Buildings.Towns.Select(town => town.SaveInstance).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var live = world.Buildings.Towns.Where(town => !world.Players.IsOtherHuman(town.Owner)).Select(town => town.SaveInstance).OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
         if (game.TownInstanceList is { } list)
         {
             foreach (var instance in list.Instances.ToList())
@@ -1226,6 +1228,8 @@ public static class BuildingSave
                 if (live.Contains(instance.Id) || !imported.Contains(instance.Id)) continue;
 
                 list.Instances.Remove(instance);
+                if (instance.Target != PlayerTown.Template) continue;   // a placed town, whose state is below
+
                 RemoveTownStates(game, TownStates(instance, byId, game).Where(state => !state.Bools.GetValueOrDefault("is nest")).ToList());
             }
         }
@@ -1235,10 +1239,30 @@ public static class BuildingSave
             if (live.Contains(group.Key) || !imported.Contains(group.Key)) continue;
             if (game.TownInstanceList?.Instances.Any(instance => instance.Id == group.Key) == true) continue;
 
-            RemoveTownStates(game, group.Where(town => !town.IsNest).Select(town => town.Record).ToList());
+            foreach (var town in group.Where(town => !town.IsNest)) LeavePlayer(world, town, playerFactionId);
         }
 
         imported.ExceptWith(imported.Where(id => !live.Contains(id)).ToList());
+    }
+
+    /// <summary>
+    /// A placed town's state once the town is no longer the player's: its owner is the town's now, its public flag the TOWN's again, and what only
+    /// a player's town has goes. What was found out about the town, its people and its handle stay.
+    /// </summary>
+    static void LeavePlayer(World world, SaveTown town, string playerFactionId)
+    {
+        var state = town.Record;
+        var data = world.SystemOf<PopulationSystem>()?.Data;
+        var site = data?.Sites.FirstOrDefault(s => s.InstanceId == town.Instance);
+        if (town.FactionId == playerFactionId) town.FactionId = site is null ? "" : TownClaims.SavedFaction(data!, site);
+
+        state.Bools["public"] = site?.Town.IsPublic ?? false;
+        state.Bools.Remove("meitou trade allies only");
+        state.Ints.Remove("meitou trade visibility");
+        state.Ints.Remove("meitou ally build access");
+        state.Ints.Remove("override");
+        state.Floats.Remove("override");
+        ModTagSave.Write(state, new Dictionary<string, string>());
     }
 
     /// <summary>

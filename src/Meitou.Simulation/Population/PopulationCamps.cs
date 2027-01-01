@@ -53,13 +53,14 @@ public sealed partial class PopulationSystem
 
         var at = new Vector2(site.Position.X, site.Position.Z);
         int owner = _data.FactionOfSite(site.Index);
-        var layout = town.SpawnInTownCentre
+        var layout = town.SpawnInTownCentre && !site.ClearedCamps.Contains(TownCamps.Centre)
             ? NestFurniture.Scatter(_data.Db, town, at, world.Walkability, world.Seed, $"{TownCampPrefix}{site.Index}:")
             : new NestLayout([], [], []);
         if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) Stale(layout.Drops);
 
         var furniture = ResidentNests(world, site, layout);
         if (!layout.IsEmpty) StandCamp(world, camp, layout, owner, at, town.Id, site.Index, fresh: true, furniture);
+        else if (world.NestBuildings.RecordOf(camp) is not null) FoldCamp(world, camp);
     }
 
     /// <summary>
@@ -68,21 +69,21 @@ public sealed partial class PopulationSystem
     /// squatters' ruins hold a campfire, stools and a camp bed in the original after a load), its items (<c>loot spawn</c>, <c>debris</c> with
     /// physics) only round a home in a zone the save has no file of (<b>Observed</b> in original saves: within the nest's <c>size radius</c> of a
     /// home of the template, not round the town's centre). A building of the player's lays none: the original lays a home's nest when housing sets
-    /// the home up (<c>FUN_14057f1f0</c> hands the town the nest with the home), and housing passes over the player's buildings. Returns the
-    /// furniture the pieces give each home (staying home takes it).
+    /// the home up (<c>FUN_14057f1f0</c> hands the town the nest with the home), and housing passes over the player's buildings
+    /// (<see cref="CampFreeHomes"/>). Returns the furniture the pieces give each home (staying home takes it).
     /// </summary>
     Dictionary<string, List<HomeSpot>> ResidentNests(World world, TownSite site, NestLayout layout)
     {
         var furniture = new Dictionary<string, List<HomeSpot>>(StringComparer.Ordinal);
         var housed = new HashSet<string>(StringComparer.Ordinal);
-        var players = _data.PlayerFactionsOf(world).Any(f => f >= 0) ? _data.PlayerOwnedIn(world, site.Index) : [];
+        var campFree = CampFreeHomes(world, site);
         CampGround? ground = null;
         foreach (var home in site.Buildings)
         {
             string templateId = world.Fixtures.ResidentsTemplate(home);
             housed.Add(templateId);
             housed.Add(home.ResidentsTemplate);
-            if (players.Contains(home.Key) || _data.Db.Find(templateId) is not { } template) continue;
+            if (campFree.Contains(home.Key) || _data.Db.Find(templateId) is not { } template) continue;
 
             var nests = template.GetReferences(NestLinks);
             if (nests.Count == 0) continue;
@@ -91,12 +92,12 @@ public sealed partial class PopulationSystem
             var ray = PlacementRayOf(world, home, layout, ground ??= new CampGround(world, _data, site));
             foreach (var link in nests)
             {
-                var nest = NestAt(world, home.Position, link.TargetStringId, $"{TownCampPrefix}{site.Index}:{home.Key}:{link.TargetStringId}:", ray);
+                var nest = NestAt(world, home.Position, link.TargetStringId, HomeCampPrefix(site.Index, home.Key) + $"{link.TargetStringId}:", ray);
                 if (nest is not null) Merge(layout, nest, fresh, home, HomeFurniture(furniture, home.Key));
             }
         }
 
-        layout.Drops.AddRange(HomelessNestDrops(world, site, housed));
+        if (!campFree.Contains(TownCamps.Centre)) layout.Drops.AddRange(HomelessNestDrops(world, site, housed));
         return furniture;
     }
 
@@ -327,12 +328,107 @@ public sealed partial class PopulationSystem
     /// The town leaves the world (<see cref="Unload"/>): the camp pieces round the houses the player bought there go, as the original's town takes
     /// its nest buildings down with it and lays none round such a house again (the pieces standing on one went at its purchase).
     /// </summary>
-    void FoldBoughtCamp(World world, int site)
-    {
-        if (_data.PlayerFactionsOf(world).All(f => f < 0)) return;
+    void FoldBoughtCamp(World world, int site) => DropCamps(world, site, CampFreeHomes(world, _data.Sites[site]));
 
-        var gone = world.NestBuildings.DropHomes(NestBuildings.TownCamp(site), _data.PlayerOwnedIn(world, site));
+    /// <summary>
+    /// What was laid round <paramref name="homes"/> of town <paramref name="site"/> goes, whoever lies in its beds or cages let out first.
+    /// </summary>
+    static void DropCamps(World world, int site, HashSet<string> homes)
+    {
+        if (homes.Count == 0) return;
+
+        var gone = world.NestBuildings.DropHomes(NestBuildings.TownCamp(site), homes);
         if (gone.Count > 0) world.Fixtures.UnregisterNestBuildings(world, gone);
+    }
+
+    /// <summary>
+    /// The homes of <paramref name="site"/> no camp is laid round: a human faction's, but not one it has only by a code mod's claim while the people
+    /// kept there live in it, and those whose camp was cleared (<see cref="TownSite.ClearedCamps"/>, <see cref="TownCamps.Centre"/> among them).
+    /// </summary>
+    HashSet<string> CampFreeHomes(World world, TownSite site)
+    {
+        var free = _data.PlayerFactionsOf(world).Any(f => f >= 0) ? _data.PlayerOwnedIn(world, site.Index) : [];
+        if (free.Count > 0 && site.Claim?.Faction is not null)
+        {
+            var livedIn = new HashSet<string>(StringComparer.Ordinal);
+            AddLivedIn(world, site, livedIn);
+            foreach (var b in site.Buildings)
+                if (livedIn.Contains(b.Key) && world.Fixtures.OnlyWithClaim(_data, site.Index, b)) free.Remove(b.Key);
+        }
+
+        free.UnionWith(site.ClearedCamps);
+        return free;
+    }
+
+    /// <summary>
+    /// The town has another owner: the camp standing there is that owner's, and is laid again at the town's next load, round the homes that have one
+    /// then.
+    /// </summary>
+    void GiveCamp(World world, int site)
+    {
+        int camp = NestBuildings.TownCamp(site), owner = _data.FactionOfSite(site);
+        if (!world.NestBuildings.Give(camp, owner)) return;
+
+        foreach (var piece in world.NestBuildings.Of(camp)) world.Fixtures.GiveFixtures(piece.Id, owner);
+    }
+
+    /// <summary>
+    /// Mod <paramref name="mod"/> (its manifest id), which claims the town (<see cref="ClaimTown"/>), takes away what the residents of
+    /// <paramref name="building"/> camp with round it (campfire, seats, beds, trash; null: the camp at the town's centre), as the town's owner does
+    /// with Dismantle, or lets it be laid again when the town next loads (<paramref name="cleared"/> false). Saved, and ended when the town has
+    /// another owner or the claim is released. True when it is so already, too. False, changing nothing, during the parallel phase, for an unknown
+    /// town, one the mod does not claim, and a building not of the town. Serial phases only.
+    /// </summary>
+    public bool ClearTownCamp(World world, int site, string mod, string? building = null, bool cleared = true)
+    {
+        if (world.Characters.Phase == TablePhase.Parallel || (uint)site >= (uint)_data.Sites.Count) return false;
+
+        var town = _data.Sites[site];
+        if (town.Held is not { } held || held.Owner != mod) return false;
+        if (building is not null && !town.Buildings.Any(b => b.Key == building)) return false;
+
+        string home = building ?? TownCamps.Centre;
+        if (cleared) ClearCamp(world, town, home);
+        else if (town.MarkCamp(home, cleared: false)) world.NestBuildings.LayAgain(NestBuildings.TownCamp(site));
+        return true;
+    }
+
+    /// <summary>
+    /// Faction <paramref name="faction"/> dismantles the camp that <paramref name="piece"/> is of: all that is laid round that home, in a town of its
+    /// own (<b>engine choice</b>: the original has no player's town with a camp in it, so none to remove). Nothing for a piece of a nest's camp or
+    /// one in another faction's town.
+    /// </summary>
+    internal void DismantleCamp(World world, string piece, int faction)
+    {
+        if (world.NestBuildings.Find(piece) is not { Camp: < 0 } found) return;
+
+        var town = _data.Sites[NestBuildings.TownOf(found.Camp)];
+        if (_data.FactionOfSite(town.Index) == faction) ClearCamp(world, town, found.Piece.Home ?? TownCamps.Centre);
+    }
+
+    /// <summary>
+    /// Work begins on ruined house <paramref name="key"/>: when its owner has it by a code mod's claim, the camp laid in it is cleared, as a purchase
+    /// clears a bought one's (<b>engine choice</b>: a claimed house is never bought).
+    /// </summary>
+    internal void RebuildStarted(World world, string key)
+    {
+        foreach (var site in _data.Sites)
+        {
+            if (site.Claim?.Faction is null || site.Buildings.FirstOrDefault(b => b.Key == key) is not { } house) continue;
+
+            if (world.Fixtures.OnlyWithClaim(_data, site.Index, house)) ClearCamp(world, site, key);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Takes the camp laid round <paramref name="home"/> away for good (<see cref="TownSite.ClearedCamps"/>); its loose items stay lying as anyone's.
+    /// </summary>
+    static void ClearCamp(World world, TownSite town, string home)
+    {
+        town.MarkCamp(home, cleared: true);
+        CampLootRespawn.Release(world, NestBuildings.TownCamp(town.Index), home);
+        DropCamps(world, town.Index, [home]);
     }
 
     /// <summary>

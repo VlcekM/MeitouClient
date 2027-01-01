@@ -61,7 +61,8 @@ public sealed record DismantleOrder(IReadOnlyList<CharacterId> Characters, strin
 
 /// <summary>
 /// The selection panel's Dismantle once confirmed (<c>Building::confirmDismantle</c>): the player's site is dismantled at once, its
-/// furniture destroyed.
+/// furniture destroyed. For a piece of the camp round a home in the player's own town, that whole camp goes
+/// (<see cref="Population.PopulationSystem.DismantleCamp"/>).
 /// </summary>
 public sealed record ConfirmDismantle(string Site) : SimCommand;
 

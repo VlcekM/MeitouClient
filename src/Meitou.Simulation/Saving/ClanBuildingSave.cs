@@ -151,14 +151,16 @@ static class ClanBuildingSave
 
     /// <summary>
     /// The level buildings the loaded save gave the clan whose towns have not registered since (the fixtures hold a property only once its town
-    /// does), kept as loaded; one whose town registered is the fixtures' to write, or gone from the clan.
+    /// does), kept as loaded; one whose town registered is the fixtures' to write, or gone from the clan, as is one that went with its town
+    /// (<see cref="Locks.FixtureRegistry.WentWithTown"/>).
     /// </summary>
     static IEnumerable<SaveClanProperty> UnvisitedProperties(World world, PopulationData data, SaveClan clan, SaveClan? loaded)
     {
         if (loaded is null) return [];
 
         var written = clan.Properties.Select(p => p.Building).ToHashSet(StringComparer.Ordinal);
-        return loaded.Properties.Where(p => !written.Contains(p.Building) && world.Fixtures.Unregistered(data, p.Building)).ToList();
+        return loaded.Properties.Where(p => !written.Contains(p.Building) && world.Fixtures.Unregistered(data, p.Building)
+            && !world.Fixtures.WentWithTown(p.Building)).ToList();
     }
 
     /// <summary>

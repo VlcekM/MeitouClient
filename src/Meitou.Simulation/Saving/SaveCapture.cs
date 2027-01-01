@@ -889,9 +889,10 @@ public static partial class SaveCapture
 
     /// <summary>
     /// Each placed town's <c>replacementTown</c> (the TOWN in its place, "" none) and, while replaced, its <c>faction</c>, into its state; a town
-    /// whose new residents are still to be made gets <see cref="PopulationSystem.OverridePendingKey"/> when <see cref="PopulationSystem.OverrideSaved"/>
-    /// (dropped once they are), a town a code mod lets guests into its flag (<see cref="GuestResidents.Write"/>), and one whose buildings
-    /// the zone files name as its faction has them <see cref="Locks.FixtureRegistry.SwapsKey"/>.
+    /// whose new residents are still to be made gets <see cref="PopulationSystem.OverridePendingKey"/> when
+    /// <see cref="PopulationSystem.OverrideSaved"/> (dropped once they are), a town a code mod lets guests into its flag
+    /// (<see cref="GuestResidents.Write"/>), one a code mod claims its claim and owner (<see cref="TownClaims"/>), one with cleared camps those
+    /// (<see cref="TownCamps"/>), and one whose buildings the zone files name as its faction has them <see cref="Locks.FixtureRegistry.SwapsKey"/>.
     /// </summary>
     static void WriteTownReplacements(SaveGame game, PopulationData data, PopulationSystem? population)
     {
@@ -908,12 +909,15 @@ public static partial class SaveCapture
             if (population?.OverrideSaved(site) == true) town.Record.Bools[PopulationSystem.OverridePendingKey] = true;
             else town.Record.Bools.Remove(PopulationSystem.OverridePendingKey);
             data.Guests.Write(site, town.Record);
-            var replacement = data.Sites[site].Replacement;
-            if (data.Sites[site].HasOwnSwaps) town.Record.Bools[Locks.FixtureRegistry.SwapsKey] = true;
+            var place = data.Sites[site];
+            var replacement = place.Replacement;
+            bool claimed = TownClaims.Write(town.Record, place.Held);
+            if (claimed || replacement is not null && place.Town.Faction is not null) town.FactionId = TownClaims.SavedFaction(data, place);
+            TownCamps.Write(town.Record, place.ClearedCamps);
+            if (place.HasOwnSwaps) town.Record.Bools[Locks.FixtureRegistry.SwapsKey] = true;
             if (replacement is null && !town.Record.Strings.ContainsKey("replacementTown")) continue;
 
-            town.Record.Strings["replacementTown"] = replacement?.Id ?? data.Sites[site].UnknownReplacement ?? "";
-            if (replacement is not null && data.Sites[site].Town.Faction is { } faction) town.Record.Strings["faction"] = faction;
+            town.Record.Strings["replacementTown"] = replacement?.Id ?? place.UnknownReplacement ?? "";
         }
     }
 
@@ -1807,6 +1811,8 @@ public static partial class SaveCapture
             if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, sp, p);
             else WriteRetaggedBaseTown(platoon.Record, sp);
             WritePatrolOrigin(platoon.Record, sp.PatrolOrigin);
+            if (p is { Superseded: true }) platoon.Record.Bools[SavedPlatoon.SupersededKey] = true;
+            else platoon.Record.Bools.Remove(SavedPlatoon.SupersededKey);
             if (p is not null && sp.UnloadedDefection is not null) WriteUnloadedDefection(platoon, sp, p, data);
 
             if (!sp.Touched)
@@ -2602,6 +2608,7 @@ public static partial class SaveCapture
             WriteCurrentTown(written.Record, squad.Ai);
             HomeLockSave.Write(written.Record, _world, squad);
             if (roamer is not null && into is null) WriteBaseTown(written.Record, roamer);
+            if (roamer is { Superseded: true }) written.Record.Bools[SavedPlatoon.SupersededKey] = true;
             return written;
         }
 
@@ -2643,6 +2650,7 @@ public static partial class SaveCapture
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
                 if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay);
                 WriteBaseTown(_written[p.Id].Record, p);
+                if (p.Superseded) _written[p.Id].Record.Bools[SavedPlatoon.SupersededKey] = true;
                 if (p.Guest) WriteGuestAnchor(_written[p.Id].Record, stored.Anchor);
                 if (p.Guest || Vector2.DistanceSquared(p.Position, stored.Anchor) > 1) _written[p.Id].Position = Ground(_world, p.Position);
             }

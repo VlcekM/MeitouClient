@@ -18136,3 +18136,9 @@ msgstr "Вартість рівнів Хабу (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "JSON-об'єкт для заміни вартості рівнів від 1 до 5 (cats або ID предметів). Залиште порожнім для стандартних значень."
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "Увесь табір тут буде прибрано: вогнище, сидіння, ліжка та сміття.\nПродовжити?"
+
+msgid "Clear camp"
+msgstr "Прибрати табір"

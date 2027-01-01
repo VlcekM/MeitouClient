@@ -1211,6 +1211,24 @@ load (`OverrideSaved`; Faithful leaves a load's own change unsaved, as the origi
 its `Platoon.BaseTown` (a world squad's its platoon's), so one of an older version stays refused after a load. A code mod's change that keeps the
 residents (`ApplyTownVersion(..., keepResidents: true)`, `KeepOffscreen`) sets neither `Repopulate` nor a zone reset: the town's own platoons
 of the old version get the new TOWN as `BaseTown` and saved `basetown` (`Retag`), so they activate and save as its residents.
+
+**Town claims** (Meitou; [modding](modding.md) "Town claims"): `TownSite.Town` is the placement's TOWN or its replacement (`TownSite.Version`) with
+a code mod's `TownClaim` over it, so every reader sees the claimed owner and squads and `SiteFactions` follows (`PopulationData.SetClaim`).
+`ClaimTown` keeps the residents as a kept change of version does (`KeepResidents`; in a town that is in the world without building swaps) or makes
+them afresh (`Repopulate`, `ResetZone`; its own unloaded platoons, whose `basetown` still names the TOWN, are despawned at the change, and one that is
+in the world, away from home, once it next would come back: `Platoon.Superseded`). Every change of a town's owner, a version's too, goes through
+`ChangeHands`: what a new human owner had there before is marked as given apart from the town (`Locks/GivenBuildings`), and the town's outpost is made
+or goes (`TownTwins.Follow`; one whose buildings its owner put up stays as an ordinary outpost round them, which a new twin takes in again). Only a
+claim takes buildings from a human faction, a change of version leaves them all: those it had only through the town, neither bought, taken over nor
+marked, go to the new owner with what is in them (`FixtureRegistry.TownOwnerChanging`), and the town's machines follow their buildings
+(`ProductionSystem.TownChangedHands`). The town's camp ([zones](formats/zones.md)) goes to the new owner as it stands and is laid again at the next
+load (`PopulationSystem.GiveCamp`, for a change of version too): round a home a human faction has only by the claim while its kept people live there,
+round none of its others. Dismantle on a piece of a camp in the player's own town or Clear camp on the panel of the house it is laid round
+(`ConfirmDismantle` with a piece's id both), work begun on a claimed ruin, or the mod (`ClearTownCamp`) clears all that is laid round that home but
+its loose items, which stay lying as anyone's, and lists the home in `TownSite.ClearedCamps` until the town changes hands or its claim ends. Claims,
+marks and cleared camps enter the state hash only while there are any. Clients get the claimed owner in `SiteView.Faction`; the squad lists stay on
+the server, which alone makes residents.
+
 Tests (the load rule only, with `OffscreenOverrides` off): `PopulationTests.A_town_takes_its_heaviest_qualifying_override_at_each_load_and_makes_its_residents`, `..._whose_residents_were_never_made_...`,
 `TownOverrideSaveTests`.
 
