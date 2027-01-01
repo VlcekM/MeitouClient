@@ -135,9 +135,21 @@ public sealed record QueueCraft(string Site, string Option, int Count = 1) : Sim
 }
 
 /// <summary>
-/// Adjusts the remaining count of the bill at Index if the displayed queue still matches.
+/// Adjusts a bill's remaining count or stock target by identity.
 /// </summary>
-public sealed record AdjustCraftBill(string Site, Guid BillId, int Delta) : SimCommand;
+public sealed record AdjustCraftBill(string Site, Guid BillId, int Delta) : SimCommand
+{
+    /// <summary>
+    /// Only the six steps offered by the quantity arrows are valid commands.
+    /// </summary>
+    internal bool HasValidDelta => Delta is -100 or -10 or -1 or 1 or 10 or 100;
+
+    /// <summary>
+    /// Bounds a quantity after a step, widening before addition so increases near the limit cannot wrap.
+    /// </summary>
+    internal static int AdjustQuantity(int value, int delta, int max = int.MaxValue) =>
+        (int)Math.Clamp((long)value + delta, 0, max);
+}
 
 /// <summary>
 /// Updates one saved bill's settings by identity.

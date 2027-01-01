@@ -16140,6 +16140,12 @@ msgstr "아이템 연구"
 msgid "Model research"
 msgstr "모델 연구"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "클릭 +1  |  Shift +10  |  Ctrl+Shift +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "클릭 -1  |  Shift -10  |  Ctrl+Shift -100"
+
 msgid "Craft a fixed amount"
 msgstr "지정 수량 제작"
 

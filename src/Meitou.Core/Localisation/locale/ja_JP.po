@@ -16140,6 +16140,12 @@ msgstr "アイテムの研究"
 msgid "Model research"
 msgstr "モデルの研究"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "クリック +1  |  Shift +10  |  Ctrl+Shift +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "クリック -1  |  Shift -10  |  Ctrl+Shift -100"
+
 msgid "Craft a fixed amount"
 msgstr "指定数を製作"
 

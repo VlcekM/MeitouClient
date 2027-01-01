@@ -16148,6 +16148,12 @@ msgstr "Recherche de l’objet"
 msgid "Model research"
 msgstr "Recherche du modèle"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "Clic +1  |  Maj +10  |  Ctrl+Maj +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "Clic -1  |  Maj -10  |  Ctrl+Maj -100"
+
 msgid "Craft a fixed amount"
 msgstr "Fabriquer une quantité fixe"
 

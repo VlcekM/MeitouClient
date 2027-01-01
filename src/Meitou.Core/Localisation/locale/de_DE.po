@@ -16149,6 +16149,12 @@ msgstr "Gegenstandsforschung"
 msgid "Model research"
 msgstr "Modellforschung"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "Klick +1  |  Umschalt +10  |  Strg+Umschalt +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "Klick -1  |  Umschalt -10  |  Strg+Umschalt -100"
+
 msgid "Craft a fixed amount"
 msgstr "Feste Menge herstellen"
 

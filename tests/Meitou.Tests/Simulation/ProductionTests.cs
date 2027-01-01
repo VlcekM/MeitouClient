@@ -20,6 +20,7 @@ using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
+using Meitou.Simulation.Replication;
 using Meitou.Simulation.Towns;
 using Meitou.Tests.Combat;
 using Meitou.Tests.Navigation;
@@ -1506,6 +1507,64 @@ public class ProductionTests
         world.ApplyPausedInterfaceCommands();
         Assert.Null(craft.NextCraft);
         Assert.Equal(2, craft.Queue.Count);
+    }
+
+    /// <summary>
+    /// The command gate and the local handler accept only arrow steps. A large step stops at either end of the quantity range.
+    /// </summary>
+    [Theory]
+    [InlineData(0, -1, 0)]
+    [InlineData(0, 1, 1)]
+    [InlineData(10, 100, 110)]
+    [InlineData(12, -10, 2)]
+    [InlineData(9, -100, 0)]
+    [InlineData(int.MaxValue - 2, 10, int.MaxValue)]
+    [InlineData(20, 0, null)]
+    [InlineData(20, 2, null)]
+    [InlineData(20, -99, null)]
+    [InlineData(20, int.MinValue, null)]
+    public void Bill_adjustments_accept_only_supported_steps(int initial, int delta, int? expected)
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop]);
+        var world = rig.World;
+        world.RunTick();
+
+        string site = rig.Sites[0];
+        var id = Guid.NewGuid();
+        var adjust = new AdjustCraftBill(site, id, delta) { Tick = world.Tick };
+        Assert.Equal(expected.HasValue, CommandGuards.Guard(world, world.Players.Seat(0)!, adjust) is not null);
+
+        world.Commands.Enqueue(new QueueCraft(site, Gadget) { BillId = id, BillSettings = new("", initial), Tick = world.Tick });
+        world.Commands.Enqueue(adjust);
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(expected ?? initial, Assert.Single(rig.Machine(0).Craft!.Queue).Bill!.Settings.Remaining);
+    }
+
+    /// <summary>
+    /// Stepping down a stock target caps its resume threshold and preserves the fixed count.
+    /// </summary>
+    [Fact]
+    public void Bill_adjustments_update_stock_target_and_resume_threshold_together()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop]);
+        var world = rig.World;
+        world.RunTick();
+
+        string site = rig.Sites[0];
+        var id = Guid.NewGuid();
+        world.Commands.Enqueue(new QueueCraft(site, Gadget) { BillId = id, BillSettings = new("Stock", 3, 105, 90), Tick = world.Tick });
+        world.Commands.Enqueue(new AdjustCraftBill(site, id, -100) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+
+        var job = Assert.Single(rig.Machine(0).Craft!.Queue);
+        Assert.Equal(new CraftBillSettings("Stock", 3, 5, 4), job.Bill!.Settings);
+
+        world.Commands.Enqueue(new AdjustCraftBill(site, id, -10) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(new CraftBillSettings("Stock", 3, 0), job.Bill!.Settings);
+        Assert.False(job.Bill.Active);
     }
 
     /// <summary>

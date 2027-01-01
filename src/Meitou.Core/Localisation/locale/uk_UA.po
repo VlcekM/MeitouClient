@@ -16145,6 +16145,12 @@ msgstr "Дослідження предмета"
 msgid "Model research"
 msgstr "Дослідження моделі"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "Клацання +1  |  Shift +10  |  Ctrl+Shift +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "Клацання -1  |  Shift -10  |  Ctrl+Shift -100"
+
 msgid "Craft a fixed amount"
 msgstr "Виготовити певну кількість"
 

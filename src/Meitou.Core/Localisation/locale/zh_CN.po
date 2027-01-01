@@ -16944,6 +16944,12 @@ msgstr "物品研究"
 msgid "Model research"
 msgstr "型号研究"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "单击 +1  |  Shift +10  |  Ctrl+Shift +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "单击 -1  |  Shift -10  |  Ctrl+Shift -100"
+
 msgid "Craft a fixed amount"
 msgstr "制作固定数量"
 
