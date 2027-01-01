@@ -30,7 +30,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// The billboards' vertex stage: each instance's quad placed by its billboard type and anchor, camera-relative, with the Meitou lighting and haze
     /// per vertex.
     /// </summary>
-    static readonly string Vertex ="#version 330 core\n" + AtmosphereShaders.Functions + FogVolumeShaders.Functions + """
+    internal static readonly string Vertex = "#version 330 core\n" + AtmosphereShaders.Functions + FogVolumeShaders.Functions + """
 
         layout(location = 0) in vec2 aCorner;       // the quad's corner, -0.5 .. 0.5, in triangle-strip order
         layout(location = 1) in vec4 aPositionRotation;   // camera-relative position, texture rotation (radians)
@@ -193,7 +193,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// The billboards' fragment stage: the textured colour (lit with the Meitou fog switch), the Meitou soft fade against the scene depth, and the
     /// coverage outputs for the reactive mask and the low-resolution target.
     /// </summary>
-    static readonly string Fragment = """
+    internal static readonly string Fragment = """
         #version 330 core
         in vec2 vUv;
         in vec3 vHazeMul, vHazeAdd;
