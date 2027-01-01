@@ -1029,7 +1029,9 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   have `resource mult` 1, `production amount` and one `consumption amount-<k>` per input section, a bench (10) also `num crafts`, `repeat`,
   `craft partial item size`; `usagenode_<k>` only while used. The house's state names each furniture entry by `internalbuildings-<k>`
   (`FUN_1405547f0`). An item slot's entry targets its ITEM_PLACEMENT_GROUP, with a state of that type under its own `<n>-zone<X>.<Y>-INGAME`
-  id (`is inside building`, `isInsideBuilding`, `floornum`, `respawn time`, `base data sid`) and no handle; its height is above the ground
+  id (`is inside building`, `isInsideBuilding`, `floornum`, `respawn time`, `base data sid`) and no handle; the item it holds is an ITEM record named by
+  the state's one instance, "1" (no states), which has the item's world position and rotation (X and Z the slot's, **Observed**, 174 items); the ITEM has a loose
+  item's keys, `insideBuilding` the house's handle and `ownedby` the residents' leader. The entry's height is above the ground
   (**Observed**, the 5627 groups against their layout slots), and a group made with no parent building adds its zone's ground height to its
   own (`FUN_1405534f0`, `FUN_1409b3710`, **Verified** by code).
   The original keeps a loaded entry as it is saved (**Observed**, harness: a Meitou-written interior of 242 objects and 36 groups loaded and saved
@@ -1132,7 +1134,7 @@ does not name that have a level state and stand inside no building (`SaveZoneBui
 inside another is not added, since a save takes those out of a ruin, a bought house and a home furnished anew; a level state whose handle slot a state of the file holds is written without its
 handle) and makes
 the missing ones from the level data as above, with `town` set to the save's town state `hand` and a new save's town states taking their level `hand`; it writes no
-`serialised interior` but on a ruin's state and on a house that holds a prisoner in one of its layout's cages or a machine no longer as it was made, whose interior it writes whole ([above](#zone-files)), no other furniture and no inventories but its town machines' (Town machines, above) and the furniture inventories of a save's entries (above), so the original makes every other interior as for a fresh zone from its `interior layout name` (only the residents differ: the
+`serialised interior` but on a ruin's state and on a house whose interior it writes whole ([above](#zone-files)), no other furniture and no inventories but its town machines' (Town machines, above) and the furniture inventories of a save's entries (above), so the original makes every other interior as for a fresh zone from its `interior layout name` (only the residents differ: the
 saved platoons). A load lays each town building whose saved state names an interior layout out with the saved interior and exterior names (the original generated
 the saved furniture from them; **Observed** headless, one game: 972 such buildings, 117 named otherwise than Meitou's housing, all laid out with the saved names), and a
 save writes them back. A file that lacks level buildings comes from an import (it keeps the removals and the player's buildings only, [Importing a game](#importing-a-game-savemanagerimportgame-fun_140378a30)), from a save made
@@ -1146,6 +1148,11 @@ files. Once time passes a live farm's `save time` is the clock then, as the orig
 the player moved to zone 21.25: after 300 ticks all 13 `save time` values of 21.25 and 22.26 are 197.7247, the capture's clock; a reload saved with no tick keeps every
 zone file byte for byte). Four base-game
 saves (one moved to Admag) keep every zone file byte for byte except door keys added to buildings whose saved state has none (3 files in the one moved, 1 in another).
+Items in the slots of houses (`Saving/PlacedItemSave`, `Saving/SavedPlaces`): a house whose slots are registered (its town was loaded) gets its interior written whole too
+([above](#zone-files)), and in a house with a saved interior each slot's item, or its due hour (0 once past), is written into
+its ITEM_PLACEMENT_GROUP as the original keeps it, one that is as it was read left alone, and not into `1-itemlist`; a load lays it in its slot with its saved pose. The original
+loads them once each, a taken one missing and a dropped one lying (**Observed**, 1.0.65 live: a shop of 24 groups, two rounds through both games). A slot without such a group (a house
+furnished anew by an override, no saved interior) keeps its item in `1-itemlist`.
 Loose items (`Saving/GroundItemSave`, `Data/Save/SaveGroundItems`): a load puts every `1-itemlist` item the data can make on the ground at its saved position and rotation
 (a WEAPON, ARMOUR or CONTAINER turned about Y only is laid as a drop: [placement](../game/carry-loot.md#dropped-item-placement));
 an item dropped in play is written where the host draws it (`SaveCaptureOptions.GroundPoses`), as the original saves the placed pose; a container's contents load into its bag; a save writes each zone's list from the items lying in it, a read item with its own record (unmodelled keys kept), a new one with the key set above minus `uniform`
@@ -1288,7 +1295,7 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
   as the original's `homelok`, [platoon blackboard](#platoon-blackboard)).
 - GAMESTATE_BUILDING `meitou lock <layout index>` (int level x 4 + broken x 2 + locked) for each interior cage or container whose lock is locked or broken (their ids are not mapped, see above).
 
-Meitou-only loose-item key (`Items/ItemSlots.WriteDue`, [ground items](../simulation.md#items-and-eating); the original keeps the same fact as each placement group's own `respawn time`, [loose items](../game/factions-squads-towns.md#loose-items-in-buildings), which Meitou does not write): GAMESTATE_BUILDING `meitou slot due item<n>` (float, the absolute game hour the empty slot n of the building's interior is next due), written for each empty slot of a building whose slots are registered and that has a state record in the save, removed when the slot holds an item again; a building whose slots were not registered keeps the loaded save's keys. A loaded hour is capped at now plus the group's longest respawn time.
+Meitou-only loose-item key (`Items/ItemSlots.WriteDue`, [ground items](../simulation.md#items-and-eating); the original keeps the same fact as each placement group's own `respawn time`, [loose items](../game/factions-squads-towns.md#loose-items-in-buildings), which Meitou writes too, and drops this key when it saves, **Observed**): GAMESTATE_BUILDING `meitou slot due item<n>` (float, the absolute game hour the empty slot n of the building's interior is next due), written for each empty slot of a building whose slots are registered and that has a state record in the save, removed when the slot holds an item again; a building whose slots were not registered keeps the loaded save's keys. A loaded hour is capped at now plus the group's longest respawn time.
 
 Meitou-only refill key (`Trading/HomeRefill.Write`): GAMESTATE_BUILDING `meitou loot opened` (float, the game hour a player first opened one of
 the building's containers since its last fill), written while the server's [loot respawn](../simulation.md#loot-respawn-meitou-only) times the

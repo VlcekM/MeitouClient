@@ -9,8 +9,9 @@ namespace Meitou.Simulation.Saving;
 /// Town ruins in a save, and the houses a town override stood up again (docs/formats/save.md "Zone files"). Setting a house destroyed destroys its
 /// layout objects with their inventories (docs/game/buildings-production.md "A ruin's objects take their items with them"), so the original saves
 /// no building inside a ruin; a save keeps the loaded zone files, which still list the objects of a house that stood when they were written. Each
-/// such entry goes with its state and its inventory; the house's <c>internalbuildings-&lt;k&gt;</c> handles and the entries' slots stay, as the
-/// original leaves them. So a ruin that stands again after the load has no saved state for its objects, which start new.
+/// such entry goes with its state and its inventory, a place for a loose item with the item it holds; the house's
+/// <c>internalbuildings-&lt;k&gt;</c> handles and the entries' slots stay, as the original leaves them. So a ruin that stands again after the load
+/// has no saved state for its objects, which start new.
 /// </summary>
 public static class RuinSave
 {
@@ -95,8 +96,8 @@ public static class RuinSave
 
     /// <summary>
     /// Removes the zone's building-list entries inside one of <paramref name="ruins"/> (<c>is inside building</c>, its <c>isInsideBuilding</c>
-    /// handle): the entry, its INVENTORY_STATE with the items and its GAMESTATE_BUILDING. A site of <paramref name="placed"/> is no furniture of the
-    /// house and stays.
+    /// handle): the entry, its INVENTORY_STATE with the items and its GAMESTATE_BUILDING, or its ITEM_PLACEMENT_GROUP with its item. A site of
+    /// <paramref name="placed"/> is no furniture of the house and stays.
     /// </summary>
     static void DropFurniture(SaveZone zone, HashSet<(int C, int I)> ruins, BuildingRegistry placed)
     {
@@ -106,7 +107,7 @@ public static class RuinSave
         var inventories = new HashSet<string>(StringComparer.Ordinal);
         foreach (var record in zone.File.Records)
         {
-            if (record.RecordType == FcsRecordType.GamestateBuilding) states[record.StringId] = record;
+            if (record.RecordType is FcsRecordType.GamestateBuilding or FcsRecordType.ItemPlacementGroup) states[record.StringId] = record;
             if (record.RecordType == FcsRecordType.InventoryState) inventories.Add(record.StringId);
         }
 
@@ -118,6 +119,7 @@ public static class RuinSave
             if (instance.States.Exists(inventories.Contains))
                 MachineSave.WriteInventory(zone.File, zone.Coordinate, instance, null, []);
 
+            SaveGroundItems.RemovePlaced(zone.File, [state]);
             zone.File.Records.Remove(state);
             list.Instances.Remove(instance);
         }

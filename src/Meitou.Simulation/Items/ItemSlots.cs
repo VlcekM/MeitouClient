@@ -8,6 +8,7 @@ using Meitou.Data.Gameplay.Economy;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Saving;
 using Meitou.Simulation.Towns;
 using Meitou.Simulation.Trading;
 
@@ -30,10 +31,12 @@ namespace Meitou.Simulation.Items;
 /// <item>It lies at the slot laid flat, turned as the slot or at random (<c>random yaw</c>), owned by the building's resident squad leader's faction
 /// when a resident squad lives in the building, else ownerless (<see cref="GroundItem.OwnedBy"/>: <c>BuildingItemGroup::spawn</c>
 /// <c>FUN_140547ed0</c>, <b>Verified</b> by disassembly).</item>
-/// <item>Engine choices: an empty slot's due hour is saved as Meitou's own key on its building's state (<see cref="WriteDue"/>), and a slot
-/// saved empty waits for it; a loaded save's other slots each take the nearest item lying in them and nearer to them than to another slot of
-/// the building (within <see cref="ClaimReach"/>, one of the group's records) instead of a new one. A save from the original has no such key:
-/// a slot emptied in it is due at once after the load.</item>
+/// <item>A loaded save's slot takes the item and the due hour its place has in the saved interior (<see cref="SavedPlaces"/>), where a save writes
+/// them (<see cref="PlacedItemSave"/>).</item>
+/// <item>Engine choices: an empty slot's due hour is also saved as Meitou's own key on its building's state (<see cref="WriteDue"/>), for a
+/// building whose interior is not saved, and a slot saved empty waits for it; a slot takes the nearest item lying in it and nearer to it than to
+/// another slot of the building (within <see cref="ClaimReach"/>, one of the group's records) instead of a new one, as older Meitou saves have
+/// them.</item>
 /// </list>
 /// Serial phases only (the population's slow-world step).
 /// </summary>
@@ -43,6 +46,19 @@ public sealed class ItemSlots
     /// How near a loaded item must lie to a slot (XZ; and within 10 in height) to be taken as its item.
     /// </summary>
     public const float ClaimReach = 2;
+
+    /// <summary>
+    /// How near in XZ an item placed in a slot stays to it (<see cref="InSpot"/>). A slot whose saved place holds an item takes a listed one only
+    /// this near: it is that place's double of an older Meitou save, which listed every slot's item as a loose one and left the saved place's
+    /// item as it was; anything farther off was dropped there.
+    /// </summary>
+    const float SpotReach = 0.1f;
+
+    /// <summary>
+    /// How far above or below its slot an item in its spot may lie: a long weapon leaning on a rack has its middle up to 15.3 above the slot
+    /// (<b>Observed</b>, a town's weapon racks).
+    /// </summary>
+    const float SpotHeight = 20;
 
     /// <summary>
     /// How near in 3D an unclaimed saved item must lie to an inactive layout's slot to count as a leftover of that layout and be dropped.
@@ -56,8 +72,8 @@ public sealed class ItemSlots
 
     /// <summary>
     /// Meitou's save key of an empty slot's due hour, then the slot's number in its building (<c>item3</c>): a float of the absolute game hour its
-    /// next item is due, in the building's GAMESTATE_BUILDING (the original keeps the respawn time in the interior's own group record, which Meitou
-    /// does not write).
+    /// next item is due, in the building's GAMESTATE_BUILDING. The original keeps it in the interior's own group record (<see cref="SavedPlaces"/>)
+    /// and drops this key when it saves (<b>Observed</b>), so a building that has one was saved last by Meitou.
     /// </summary>
     internal const string DueKey = "meitou slot due ";
 
@@ -152,6 +168,11 @@ public sealed class ItemSlots
     /// Whether each such building's residents may still come, as this step found it (<see cref="AwaitsResidents"/>).
     /// </summary>
     readonly Dictionary<string, bool> _awaiting = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The places of the loaded save's interiors, for the slots registered later (null: no save).
+    /// </summary>
+    internal SavedPlaces? SavedPlaces { get; set; }
 
     /// <summary>
     /// How many slots there are.
@@ -349,6 +370,9 @@ public sealed class ItemSlots
         int owner = data.LevelOwnerOf(b, townFaction);
         owner = world.Fixtures.PropertyOwner(b.Key) ?? owner;
         List<GroundItem>? loose = null;
+
+        // A house furnished anew has new item groups.
+        var saved = world.Fixtures.IsRebuilt(b.Key) ? null : world.Fixtures.Saved?.GetValueOrDefault(b.Key);
         foreach (var s in b.ItemSlots)
         {
             if (Group(data.Db, s.GroupId) is not { } group) continue;
@@ -363,24 +387,48 @@ public sealed class ItemSlots
                 Zone = WorldLayout.ZoneOf(s.Position.X, s.Position.Z),
             };
 
-            // A slot saved empty waits until its saved hour, at most its longest respawn time from now, and takes no item lying near it (that
-            // item is a neighbouring slot's). A house furnished anew has new item groups.
-            if (world.Fixtures.Saved?.GetValueOrDefault(b.Key) is { } saved && !world.Fixtures.IsRebuilt(b.Key)
-                && saved.Floats.TryGetValue(DueKey + s.Id[(b.Key.Length + 1)..], out float due))
+            var place = saved is null ? null : SavedPlaces?.Take(world, saved, s);
+
+            // A slot saved empty waits until its saved hour and takes no item lying near it (that item is a neighbouring slot's).
+            if (saved is not null && saved.Floats.TryGetValue(DueKey + s.Id[(b.Key.Length + 1)..], out float due))
             {
-                slot.DueAt = Math.Min(due, world.GameHours + Math.Max(group.MaxRespawnHours, group.MinRespawnHours));
+                slot.DueAt = WaitUntil(world, group, due);
             }
-            else if (Lying(loose ??= LooseNear(world, items, b.ItemSlots.Select(p => p.Position)), slot, group, b) is { } found)
+            else if (Lying(loose ??= LooseNear(world, items, b.ItemSlots.Select(p => p.Position)), slot, group, b,
+                place?.Item is null ? ClaimReach : SpotReach) is { } found)
             {
-                int claimedOwner = itemOwner >= 0 ? itemOwner : world.GroundItems.Find(found)?.OwnedBy ?? -1;
-                world.GroundItems.Claim(found, slot.Id, claimedOwner);
+                FillSaved(world, slot, found, itemOwner, b);
                 loose.RemoveAll(g => g.Id == found);   // the list's record still shows it in no slot
-                slot.Item = found;
-                slot.OwnerPending = claimedOwner < 0 && !string.IsNullOrEmpty(world.Fixtures.ResidentsTemplate(b));
+            }
+            else if (place?.Item is { } held && GroundItemSave.Lay(world, data, held) is { } laid)
+            {
+                FillSaved(world, slot, laid, itemOwner, b);
+            }
+            else if (place is not null)
+            {
+                slot.DueAt = WaitUntil(world, group, place.RespawnTime);
             }
 
             _all.Add(slot);
         }
+    }
+
+    /// <summary>
+    /// The hour a slot saved empty is due: its saved one, at most the longest respawn time from now.
+    /// </summary>
+    static double WaitUntil(World world, ItemPlacementGroup group, float due) =>
+        Math.Min(due, world.GameHours + Math.Max(group.MaxRespawnHours, group.MinRespawnHours));
+
+    /// <summary>
+    /// Puts the loaded ground item <paramref name="item"/> in <paramref name="slot"/>, owned by <paramref name="itemOwner"/>
+    /// (<see cref="ItemOwner"/>), else by the owner the save gave it.
+    /// </summary>
+    static void FillSaved(World world, Slot slot, int item, int itemOwner, TownBuilding b)
+    {
+        int owner = itemOwner >= 0 ? itemOwner : world.GroundItems.Find(item)?.OwnedBy ?? -1;
+        world.GroundItems.Claim(item, slot.Id, owner);
+        slot.Item = item;
+        slot.OwnerPending = owner < 0 && !string.IsNullOrEmpty(world.Fixtures.ResidentsTemplate(b));
     }
 
     /// <summary>
@@ -507,46 +555,83 @@ public sealed class ItemSlots
 
     /// <summary>
     /// The nearest of the <paramref name="loose"/> ground items (<see cref="LooseNear"/>), of a record the group keeps, lying in
-    /// <paramref name="slot"/> (within <see cref="ClaimReach"/> in XZ and 10 in height) and nearer to it than to any other slot of its building
-    /// <paramref name="b"/>, distances in 3D (slots lie closer together than the reach: two shelf spots of the Hub's bar 1.6 apart,
-    /// <b>Observed</b>, and shelves stand above one another, so an emptied slot must not take its neighbour's item); the first found on a tie;
-    /// null: none.
+    /// <paramref name="slot"/>: one in its spot (<see cref="InSpot"/>), else one within <paramref name="reach"/> in XZ and 10 in height; the first
+    /// found on a tie; null: none. An item another slot of the building <paramref name="b"/> has more right to
+    /// (<see cref="BelongsToAnother"/>) is not taken.
     /// </summary>
-    static int? Lying(List<GroundItem> loose, Slot slot, ItemPlacementGroup group, TownBuilding b)
+    static int? Lying(List<GroundItem> loose, Slot slot, ItemPlacementGroup group, TownBuilding b, float reach)
     {
         int? nearest = null;
-        float best = float.MaxValue;
+        var best = (Aside: true, Distance: float.MaxValue);
 
         foreach (var g in loose)
         {
-            if (g.Slot is not null || g.Item.Saved is null || MathF.Abs(g.Position.Y - slot.Position.Y) > 10) continue;
-            if (Vector2.DistanceSquared(new(g.Position.X, g.Position.Z), new(slot.Position.X, slot.Position.Z)) > ClaimReach * ClaimReach)
-                continue;
+            if (g.Slot is not null || g.Item.Saved is null) continue;
 
-            float d = Vector3.DistanceSquared(g.Position, slot.Position);
-            if (d >= best || !group.Items.Entries.Any(e => e.Id == g.Item.Record && Kept(e.Type))) continue;
-            if (b.ItemSlots.Any(o => o.Id != slot.Id && Vector3.DistanceSquared(g.Position, o.Position) < d)) continue;
+            bool inSpot = InSpot(g.Position, slot.Position);
+            if (!inSpot && (MathF.Abs(g.Position.Y - slot.Position.Y) > 10 || DistanceSquaredXZ(g.Position, slot.Position) > reach * reach)) continue;
+
+            var rank = (Aside: !inSpot, Distance: Vector3.DistanceSquared(g.Position, slot.Position));
+            if (rank.CompareTo(best) >= 0 || !group.Items.Entries.Any(e => e.Id == g.Item.Record && Kept(e.Type))) continue;
+            if (b.ItemSlots.Any(o => o.Id != slot.Id && BelongsToAnother(g.Position, rank, o.Position))) continue;
 
             nearest = g.Id;
-            best = d;
+            best = rank;
         }
 
         return nearest;
     }
 
     /// <summary>
-    /// Writes each registered building's empty slots' due hours into its saved state (<see cref="DueKey"/>), in place of the keys it had: a slot
-    /// whose item has left the ground but which <see cref="Step"/> has not seen yet counts as empty, due as the step would make it. A building
+    /// Whether an item at <paramref name="item"/> is rather the one of the slot at <paramref name="other"/> than of the slot it has
+    /// <paramref name="rank"/> for: it lies in that one's spot alone, or nearer to it in 3D. Slots lie closer together than the reach (two shelf
+    /// spots of the Hub's bar 1.6 apart, <b>Observed</b>) and shelves stand above one another, so an emptied slot must not take its neighbour's.
+    /// </summary>
+    static bool BelongsToAnother(Vector3 item, (bool Aside, float Distance) rank, Vector3 other) =>
+        (!InSpot(item, other), Vector3.DistanceSquared(item, other)).CompareTo(rank) < 0;
+
+    /// <summary>
+    /// Whether an item at <paramref name="item"/> lies where one placed in the slot at <paramref name="slot"/> does: in the slot's X and Z, at the
+    /// height its shape gives it.
+    /// </summary>
+    static bool InSpot(Vector3 item, Vector3 slot) =>
+        DistanceSquaredXZ(item, slot) <= SpotReach * SpotReach && MathF.Abs(item.Y - slot.Y) <= SpotHeight;
+
+    /// <summary>
+    /// The squared distance of two places in XZ.
+    /// </summary>
+    static float DistanceSquaredXZ(Vector3 a, Vector3 b) => Vector2.DistanceSquared(new(a.X, a.Z), new(b.X, b.Z));
+
+    /// <summary>
+    /// A registered slot as a save writes it: its id and place, the item lying in it (null: none) and the hour the next one is due.
+    /// </summary>
+    internal readonly record struct Held(string Id, string GroupId, Vector3 Position, GroundItem? Item, double DueAt);
+
+    /// <summary>
+    /// The registered slots of each building, in the order they were registered: a slot whose item has left the ground but which
+    /// <see cref="Step"/> has not seen yet counts as empty, due as the step would make it.
+    /// </summary>
+    internal IEnumerable<IGrouping<string, Held>> ByBuilding(World world)
+    {
+        var lying = world.GroundItems.All
+            .Where(g => g.Slot is not null)
+            .ToDictionary(g => g.Id);
+        Held State(Slot s)
+        {
+            var item = s.Item >= 0 ? lying.GetValueOrDefault(s.Item) : null;
+            return new Held(s.Id, s.GroupId, s.Position, item, item is null && s.Item >= 0 ? NextDue(world, _groups[s.GroupId]!, s) : s.DueAt);
+        }
+
+        return _all.Select(State).GroupBy(s => BuildingOf(s.Id)!, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Writes each registered building's empty slots' due hours into its saved state (<see cref="DueKey"/>), in place of the keys it had. A building
     /// with no slot registered this session keeps the keys of the save it was loaded from.
     /// </summary>
     public void WriteDue(World world, IReadOnlyDictionary<string, FcsRecord> buildings)
     {
-        var lying = world.GroundItems.All
-            .Where(g => g.Slot is not null)
-            .Select(g => g.Id)
-            .ToHashSet();
-
-        foreach (var slots in _all.GroupBy(s => BuildingOf(s.Id)!, StringComparer.Ordinal))
+        foreach (var slots in ByBuilding(world))
         {
             if (!buildings.TryGetValue(slots.Key, out var state)) continue;
 
@@ -557,10 +642,7 @@ public sealed class ItemSlots
 
             foreach (var s in slots)
             {
-                if (s.Item >= 0 && lying.Contains(s.Item)) continue;
-
-                double due = s.Item >= 0 ? NextDue(world, _groups[s.GroupId]!, s) : s.DueAt;
-                state.Floats[DueKey + s.Id[(slots.Key.Length + 1)..]] = (float)Math.Max(due, 0);
+                if (s.Item is null) state.Floats[DueKey + s.Id[(slots.Key.Length + 1)..]] = (float)Math.Max(s.DueAt, 0);
             }
         }
     }
@@ -608,6 +690,7 @@ public sealed class ItemSlots
     /// </summary>
     public void ResetZone(ZoneCoordinate zone)
     {
+        SavedPlaces?.Forget(zone);
         foreach (var s in _all)
             if (s.Zone == zone) (s.Item, s.DueAt) = (-1, double.MinValue);
     }

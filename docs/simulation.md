@@ -2324,12 +2324,12 @@ Town interiors' loose items (`Items/ItemSlots`, the original's rules in [loose i
 building's interior layout (`TownBuilding.ItemSlots`, id `<building>/item<n>`) is a slot registered with the town's fixtures. A due empty slot in an active zone gets one item
 (weighted pick, a weapon with a manufacturer and model, armour with the grade quality of the owner faction's armour chances: engine reading) laid flat at the slot, turned at
 random for `random yaw`, owned by the building's faction (`GroundItem.OwnedBy`) and not counted against the limit; when it leaves the ground the next is due in an int of
-[min, max] game hours. Builders fetching materials skip items another faction owns; taking one is stealing, as any owned loose item. Engine choices: slot items are saved as plain
-loose items (`ownedby` null); an empty slot's due game hour is saved as `meitou slot due item<n>` in its building's GAMESTATE_BUILDING (`ItemSlots.WriteDue`,
+[min, max] game hours. Builders fetching materials skip items another faction owns; taking one is stealing, as any owned loose item. A save writes each slot's item or due
+hour into its group's record of the house's saved interior, and a load reads it from there ([save](formats/save.md), `PlacedItemSave`). Engine choices: an empty slot's due game hour is also saved as `meitou slot due item<n>` in its building's GAMESTATE_BUILDING (`ItemSlots.WriteDue`,
 [save keys](formats/save.md)), and a slot saved empty waits for it (capped at its longest respawn time from the load) and claims nothing; on a reload each other slot
-takes the nearest saved item of its group's records lying within 2 of it in XZ and 10 in height, and nearer to it in 3D than to the building's other slots (shelf spots
-lie closer than 2, two in the Hub's bar 1.6 apart, **Observed**, and shelves stand above one another); unclaimed saved items lying within 0.1 in 3D of an inactive interior layout's slot of a non-emptied town building (matching that slot's group) are dropped on registration so items from an older or replaced layout do not float in mid-air (#1077); a save from the original has no such key, so a slot emptied in
-it is due at once after the load; upper-floor items are not hidden when a lower floor is viewed. The original, loading such a save, generates the interiors again beside those items.
+takes the nearest saved loose item of its group's records (older Meitou saves list every slot's item): one in its X and Z (0.1) up to 20 above or below (a long weapon leaning on a
+rack has its middle up to 15.3 above its slot, **Observed**), else, for a slot whose group holds no item, one within 2 in XZ and 10 in height, and in both cases nearer to it in 3D than to the building's other slots (shelf spots
+lie closer than 2, two in the Hub's bar 1.6 apart, **Observed**, and shelves stand above one another); a claimed one replaces the item the group holds; unclaimed saved items lying within 0.1 in 3D of an inactive interior layout's slot of a non-emptied town building (matching that slot's group) are dropped on registration so items from an older or replaced layout do not float in mid-air (#1077); upper-floor items are not hidden when a lower floor is viewed.
 
 ## Items and eating
 

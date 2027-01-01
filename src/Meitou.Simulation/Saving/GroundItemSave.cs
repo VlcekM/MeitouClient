@@ -11,7 +11,8 @@ namespace Meitou.Simulation.Saving;
 /// <summary>
 /// Loose items through the zone files' <c>1-itemlist</c> (docs/formats/save.md "Zone files"; docs/simulation.md "Ground items"): every listed item
 /// whose record the game data has lies in <see cref="World.GroundItems"/> after a load, with its saved position and rotation; a save writes each
-/// zone's list from them again. Entries whose item the data lacks (a missing mod) are written back as read.
+/// zone's list from them again, but for those a place of a saved interior holds (<see cref="PlacedItemSave"/>). Entries whose item the data lacks
+/// (a missing mod) are written back as read.
 /// </summary>
 public static class GroundItemSave
 {
@@ -55,24 +56,40 @@ public static class GroundItemSave
         foreach (var zone in save.Zones.Values)
         {
             foreach (var g in SaveGroundItems.Read(zone))
-            {
-                if (SavedKit.WithContents(g.Item, factory) is { } item)
-                {
-                    int owner = handles is null || g.Item.Source is not { } r ? -1 : OwnerOf(r, handles, factionOf!);
-                    int stolen = MarkStolen(item, g.Item, factionOf);
-                    if (owner < 0) owner = stolen;
-                    int id = world.GroundItems.Lay(item, g.Instance.Position, g.Instance.Rotation, owner);
-                    if (owner >= 0) population?.NoteOwner(item, id);
-                }
-                else
-                {
-                    missing++;
-                }
-            }
+                if (Lay(world, g, factory, handles, factionOf, population) is null) missing++;
         }
 
         return missing;
     }
+
+    /// <summary>
+    /// Puts an item a place of the loaded save's interiors holds on the ground (<see cref="ItemSlots"/>), as <see cref="Load(SaveGame, World,
+    /// ItemFactory, Func{string, int}?)"/> does a listed one; returns its id, null when the data cannot make it.
+    /// </summary>
+    internal static int? Lay(World world, PopulationData data, SaveGroundItem placed) =>
+        Lay(world, placed, data.Items, world.Saved?.Handles, id => OwningFaction(data, id), world.Saved);
+
+    /// <summary>
+    /// Puts one saved item on the ground with its owner and returns its id; null when the data cannot make it.
+    /// </summary>
+    static int? Lay(World world, SaveGroundItem g, ItemFactory factory, SaveHandles? handles, Func<string, int>? factionOf, SavedPopulation? population)
+    {
+        if (SavedKit.WithContents(g.Item, factory) is not { } item) return null;
+
+        int owner = handles is null || g.Item.Source is not { } r ? -1 : OwnerOf(r, handles, factionOf!);
+        int stolen = MarkStolen(item, g.Item, factionOf);
+        if (owner < 0) owner = stolen;
+        int id = world.GroundItems.Lay(item, g.Instance.Position, g.Instance.Rotation, owner);
+        if (owner >= 0) population?.NoteOwner(item, id);
+
+        return id;
+    }
+
+    /// <summary>
+    /// The index of the faction <paramref name="id"/> as an item's owner; -1 for one that does not count (unknown, or <c>not real</c>).
+    /// </summary>
+    internal static int OwningFaction(PopulationData data, string id) =>
+        data.FactionIndex(id) is var f and >= 0 && !data.FactionRecord(f).NotReal ? f : -1;
 
     /// <summary>
     /// Marks a loose item stolen from the faction Meitou's <see cref="SaveItem.StolenFrom"/> names (a dropped stolen item) and returns that
@@ -111,21 +128,28 @@ public static class GroundItemSave
     /// their handles.
     /// </summary>
     public static List<(SaveItem Item, int Camp)> Write(SaveGame game, World world, ItemFactory factory,
-        Func<int, (Vector3 Position, Quaternion Rotation)?>? poses = null)
+        Func<int, (Vector3 Position, Quaternion Rotation)?>? poses = null) => Write(game, world, factory, poses, []);
+
+    /// <summary>
+    /// <see cref="Write(SaveGame, World, ItemFactory, Func{int, ValueTuple{Vector3, Quaternion}?}?)"/>, without the items <paramref name="placed"/>,
+    /// which the places of their houses hold (<see cref="PlacedItemSave.Write"/>).
+    /// </summary>
+    internal static List<(SaveItem Item, int Camp)> Write(SaveGame game, World world, ItemFactory factory,
+        Func<int, (Vector3 Position, Quaternion Rotation)?>? poses, HashSet<int> placed)
     {
         var camps = new List<(SaveItem Item, int Camp)>();
-        var byZone = GroupByZone(world);
+        var byZone = GroupByZone(world.GroundItems.All.Where(g => !placed.Contains(g.Id)));
         foreach (var z in game.Zones.Keys.Where(z => game.Zones[z].ItemList is not null).Concat(byZone.Keys).Distinct().ToList())
         {
             var items = byZone.GetValueOrDefault(z) ?? [];
             game.Zones.TryGetValue(z, out var zone);
             var old = zone is null ? [] : SaveGroundItems.Read(zone);
             var kept = old.Where(o => factory.Create(o.Item.BaseId) is null).ToList();
-            var placed = new Dictionary<string, FcsInstance>(StringComparer.Ordinal);
-            foreach (var o in old) placed.TryAdd(o.Record.StringId, o.Instance);
+            var listed = new Dictionary<string, SaveGroundItem>(StringComparer.Ordinal);
+            foreach (var o in old) listed.TryAdd(o.Record.StringId, o);
 
-            var held = old.Where(o => o.Item.Contents is { Count: > 0 }).Select(o => o.Record.StringId).ToHashSet(StringComparer.Ordinal);
-            bool unchanged = zone is not null && items.All(i => AsSaved(i, PoseOf(i, poses), placed, held)) && items.Count + kept.Count == old.Count;
+            bool unchanged = zone is not null && items.Count + kept.Count == old.Count
+                && items.All(i => AsSaved(i, PoseOf(i, poses), listed.GetValueOrDefault(i.Item.Saved?.StringId ?? "")));
             if (unchanged) continue;
 
             if (zone is null) game.Zones[z] = zone = new SaveZone(z, new SaveFile());
@@ -150,7 +174,7 @@ public static class GroundItemSave
     /// <summary>
     /// A ground item's list entry: where it lies (<see cref="PoseOf"/>) and its item.
     /// </summary>
-    static (Vector3 Position, Quaternion Rotation, SaveItem Item) SavedEntry(GroundItem item, Func<int, (Vector3, Quaternion)?>? poses)
+    internal static (Vector3 Position, Quaternion Rotation, SaveItem Item) SavedEntry(GroundItem item, Func<int, (Vector3, Quaternion)?>? poses)
     {
         var (position, rotation) = PoseOf(item, poses);
         return (position, rotation, SavedKit.FromItem(item.Item));
@@ -161,32 +185,32 @@ public static class GroundItemSave
     /// (<c>FUN_1407626e0</c> sets the item's position <c>+0x48</c> and orientation <c>+0xb0</c>, docs/game/carry-loot.md "Dropped item placement",
     /// <b>Verified</b>), else (any other, or one not drawn) its simulation pose.
     /// </summary>
-    static (Vector3 Position, Quaternion Rotation) PoseOf(GroundItem item, Func<int, (Vector3, Quaternion)?>? poses) =>
+    internal static (Vector3 Position, Quaternion Rotation) PoseOf(GroundItem item, Func<int, (Vector3, Quaternion)?>? poses) =>
         item.Dropped && poses?.Invoke(item.Id) is { } drawn ? drawn : (item.Position, item.Rotation);
 
     /// <summary>
-    /// Whether a ground item is still as the zone's list holds it: read from one of its records (<paramref name="placed"/>, each with its list
-    /// entry), written where that entry puts it (<paramref name="pose"/>; an item picked up and dropped again keeps its record, not its place) and
-    /// with that record's mod tag and stolen mark, so a code mod's retag in place or a robbed character's new faction rewrites the zone; a container that holds items, or was read holding some
-    /// (<paramref name="held"/>), always counts as changed.
+    /// Whether a ground item is still as the save holds it: read from the record of <paramref name="old"/> (the entry of its id in the zone's list
+    /// or its place; null: none), written where that entry puts it (<paramref name="pose"/>; an item picked up and dropped again keeps its record,
+    /// not its place) and with that record's mod tag and stolen mark, so a code mod's retag in place or a robbed character's new faction rewrites
+    /// it; a container that holds items, or was read holding some, always counts as changed.
     /// </summary>
-    static bool AsSaved(GroundItem item, (Vector3 Position, Quaternion Rotation) pose, Dictionary<string, FcsInstance> placed, HashSet<string> held)
+    internal static bool AsSaved(GroundItem item, (Vector3 Position, Quaternion Rotation) pose, SaveGroundItem? old)
     {
-        if (item.Item.Saved is not { } saved || !placed.TryGetValue(saved.StringId, out var entry)) return false;
-        if (pose.Position != entry.Position || pose.Rotation != entry.Rotation) return false;
+        if (old is null || item.Item.Saved is not { } saved || saved.StringId != old.Record.StringId) return false;
+        if (pose.Position != old.Instance.Position || pose.Rotation != old.Instance.Rotation) return false;
         if (Deadline(saved) != item.ExpiryUtc) return false;
-        if (item.Item.Contents is { Items.Count: > 0 } || held.Contains(saved.StringId)) return false;
+        if (item.Item.Contents is { Items.Count: > 0 } || old.Item.Contents is { Count: > 0 }) return false;
 
         return SaveItem.TagsOf(saved) == item.Item.Tags && SavedKit.MarkAsSaved(item.Item, saved);
     }
 
     /// <summary>
-    /// The ground items of the world by the zone they lie in.
+    /// Ground items by the zone they lie in.
     /// </summary>
-    static Dictionary<ZoneCoordinate, List<GroundItem>> GroupByZone(World world)
+    static Dictionary<ZoneCoordinate, List<GroundItem>> GroupByZone(IEnumerable<GroundItem> items)
     {
         var byZone = new Dictionary<ZoneCoordinate, List<GroundItem>>();
-        foreach (var g in world.GroundItems.All)
+        foreach (var g in items)
         {
             var z = WorldLayout.ZoneOf(g.Position.X, g.Position.Z);
             if (!byZone.TryGetValue(z, out var list)) byZone[z] = list = [];
