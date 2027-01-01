@@ -16,7 +16,7 @@ public sealed class SteerState
     /// </summary>
     public bool Active;
     /// <summary>
-    /// The slot it steers at (-1: none).
+    /// The slot it steers at (-1: none, or it shoots).
     /// </summary>
     public int Target = -1;
 
@@ -533,7 +533,7 @@ public static class CombatSteering
 
     /// <summary>
     /// The point fighter <paramref name="i"/> seeks: the lead point while <paramref name="leading"/> (<see cref="LeadPoint"/>), else its band
-    /// target's place, or that target's <see cref="CombatTuning.Aim"/> point when it is not in combat footwork and that point is farther away
+    /// target's place, or that target's <see cref="CombatTuning.Aim"/> point when it is not in a melee fight and that point is farther away
     /// (<paramref name="aimedAhead"/>; engine rule, docs/game/combat.md "Fight steering": <c>StartAttack</c> measures reach to that point, so a
     /// fighter seeking the target itself paced just outside reach behind a crawling or limping enemy, #2678).
     /// </summary>
@@ -544,7 +544,7 @@ public static class CombatSteering
 
         var prev = world.Characters.Previous;
         var target = prev[s.Target].Position;
-        if (CombatSystem.InFootwork(tc)) return target;
+        if (CombatSystem.InFightMode(tc)) return target;
 
         var me = prev[i].Position;
         var aim = CombatTuning.Aim(target, prev[s.Target].Velocity, inCombat: false);

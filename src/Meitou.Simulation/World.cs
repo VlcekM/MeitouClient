@@ -1481,6 +1481,11 @@ public sealed partial class World : IDisposable
     internal Progression.ClanProjects Projects { get; } = new();
 
     /// <summary>
+    /// The counters in building order for the shop listings and signs.
+    /// </summary>
+    internal Trading.ShopCounterSites ShopCounters { get; } = new();
+
+    /// <summary>
     /// The player shops published to every viewer (<see cref="Trading.PlayerShopListings"/>).
     /// </summary>
     internal Trading.PlayerShopListings ShopListings { get; } = new();

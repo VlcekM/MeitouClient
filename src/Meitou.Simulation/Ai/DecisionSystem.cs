@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Simulation.FirstAid;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 
@@ -496,6 +497,10 @@ public sealed class DecisionSystem
     /// The job contributors whose look round is open (<see cref="BeginRounds"/> to <see cref="EndRounds"/>).
     /// </summary>
     readonly List<ILookRoundSource> _roundSources = [];
+    /// <summary>
+    /// The single-player pass sharing patient health reads, until its end or the first callback that can change health.
+    /// </summary>
+    FirstAidSystem? _checkingMedics;
 
     /// <summary>
     /// Takes the AI's think period (<paramref name="thinkEvery"/>), once when the world is made.
@@ -543,6 +548,7 @@ public sealed class DecisionSystem
         _anyRow = false;
         int every = world.Every(_thinkEvery);
         bool round = world.Settings.Server is not null;
+        BeginMedicChecks(world);
         try
         {
             if (round) BeginRounds(world, every, awake);
@@ -562,8 +568,39 @@ public sealed class DecisionSystem
         }
         finally
         {
+            EndMedicChecks();
             if (round) EndRounds();
         }
+    }
+
+    /// <summary>
+    /// Within each single-player pass the engine checks and assigns tasks without applying treatment or damage. A server has its own look rounds.
+    /// </summary>
+    void BeginMedicChecks(World world)
+    {
+        if (world.Settings.Server is not null) return;
+
+        _checkingMedics = world.SystemOf<FirstAidSystem>();
+        _checkingMedics?.BeginDecisionChecks(world.Characters.HighWater);
+    }
+
+    /// <summary>
+    /// Returns to live health reads. An order can have a custom owner, and starting its front can run several entries in succession.
+    /// </summary>
+    void EndMedicChecks()
+    {
+        _checkingMedics?.EndDecisionChecks();
+        _checkingMedics = null;
+    }
+
+    /// <summary>
+    /// A serial mod task, job or goal callback can change health and ask the finder itself. Drop shared reads before handing it the world.
+    /// The parallel desire filters are pure reads and run as usual.
+    /// </summary>
+    internal Bodies.CharacterLoadedObservers.Setup BeginModAction(World world)
+    {
+        EndMedicChecks();
+        return world.BeginCharacterSetup();
     }
 
     /// <summary>
@@ -909,6 +946,22 @@ public sealed class DecisionSystem
             return;
         }
 
+        BeginMedicChecks(world);
+        try
+        {
+            StartPicks(world);
+        }
+        finally
+        {
+            EndMedicChecks();
+        }
+    }
+
+    /// <summary>
+    /// Rechecks and starts this tick's picks in slot order.
+    /// </summary>
+    void StartPicks(World world)
+    {
         var table = world.Characters;
         for (int i = 0; i < table.HighWater; i++)
         {
@@ -979,7 +1032,12 @@ public sealed class DecisionSystem
                 continue;
             }
 
-            if (!check.Running) source.Start(world, slot);
+            if (!check.Running)
+            {
+                EndMedicChecks();
+                source.Start(world, slot);
+            }
+
             return k;
         }
 
@@ -1000,7 +1058,7 @@ public sealed class DecisionSystem
     /// Starts second-list entry <paramref name="k"/> after asking it again next to its start; nothing when it runs already. False when it is gone
     /// or can no longer run.
     /// </summary>
-    static bool StartSecond(World world, int slot, int k)
+    bool StartSecond(World world, int slot, int k)
     {
         var list = world.Characters.Cold(slot)!.SecondList;
         if ((uint)k >= (uint)list.Count) return false;
@@ -1008,7 +1066,12 @@ public sealed class DecisionSystem
         var check = PlayerOrders.SecondCheck(world, slot, list[k]);
         if (!check.Can) return false;
 
-        if (!check.Running) PlayerOrders.StartSecond(world, slot, list[k]);
+        if (!check.Running)
+        {
+            EndMedicChecks();
+            PlayerOrders.StartSecond(world, slot, list[k]);
+        }
+
         return true;
     }
 

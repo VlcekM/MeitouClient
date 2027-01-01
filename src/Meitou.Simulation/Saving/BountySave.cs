@@ -41,6 +41,8 @@ public static class BountySave
             entry.Amount = state.Ints.GetValueOrDefault($"amount{k}");
             entry.Crimes = state.Ints.GetValueOrDefault($"crimes{k}");
             entry.Claimed = state.Ints.GetValueOrDefault($"claim{k}") != 0;
+            if (entry.Claimed && state.Strings.TryGetValue($"meitou bounty paid to{k}", out var recipient))
+                entry.PaidFaction = relations.IndexOf(recipient);
             double raised = state.Ints.GetValueOrDefault($"bountyexp{k}");
             entry.RaisedTick = tick - (long)Math.Floor((now - raised) / hoursPerTick);
         }
@@ -56,6 +58,7 @@ public static class BountySave
         for (int k = 0; state.Strings.ContainsKey($"bountyfac{k}"); k++)
         {
             state.Strings.Remove($"bountyfac{k}");
+            state.Strings.Remove($"meitou bounty paid to{k}");
             foreach (var key in new[] { "bountyexp", "amount", "crimes", "claim" })
                 state.Ints.Remove($"{key}{k}");
         }
@@ -75,6 +78,8 @@ public static class BountySave
             state.Ints[$"amount{n}"] = e.Amount;
             state.Ints[$"crimes{n}"] = e.Crimes;
             state.Ints[$"claim{n}"] = e.Claimed ? 1 : 0;
+            if (e.Claimed && relations.Contains(e.PaidFaction))
+                state.Strings[$"meitou bounty paid to{n}"] = relations.Record(e.PaidFaction).Id;
             n++;
         }
     }

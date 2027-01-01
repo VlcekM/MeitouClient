@@ -348,7 +348,7 @@ sealed class NavStreamer(GameHost host)
     /// <summary>
     /// The labelling running on the pool; null when none.
     /// </summary>
-    Task<NavGateRegions>? _gateLabelling;
+    Task<(NavGateRegions Regions, double WaitSeconds)>? _gateLabelling;
 
     /// <summary>
     /// On a server, the seconds between the starts of two gate labellings at least (engine choice): a labelling floods the loaded meshes and
@@ -363,7 +363,7 @@ sealed class NavStreamer(GameHost host)
     long _lastLabelling;
 
     /// <summary>
-    /// How long the last gate labelling took, from its start to the frame that took its result (seconds).
+    /// How long the last gate labelling took up to the frame that took its result, excluding deliberate breaks (seconds).
     /// </summary>
     double _labellingSeconds;
 
@@ -388,7 +388,8 @@ sealed class NavStreamer(GameHost host)
             _labellingSeconds = Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds;
             if (done.Status == TaskStatus.RanToCompletion)
             {
-                _gateRegions = done.Result;
+                _gateRegions = done.Result.Regions;
+                _labellingSeconds -= done.Result.WaitSeconds;
                 _gateRegionsFor = 0;
             }
             else
@@ -403,11 +404,8 @@ sealed class NavStreamer(GameHost host)
         {
             _relabelGates = false;
             _lastLabelling = Stopwatch.GetTimestamp();
-            _gateLabelling = Task.Run(() =>
-            {
-                Platform.LinuxAffinity.PinCurrentToBackground();
-                return navSystem.LabelGates();
-            });
+            bool refresh = Server is not null && _gateRegions is not null;
+            _gateLabelling = Task.Run(() => LabelGates(navSystem, refresh));
         }
 
         if (_gateRegions is { } regions && _gateRegionsFor != host.Session.Epoch)
@@ -415,6 +413,18 @@ sealed class NavStreamer(GameHost host)
             _gateRegionsFor = host.Session.Epoch;
             host.Session.Enqueue(new GateRegionsCommand(regions) { Tick = host.Session.CommandTick });
         }
+    }
+
+    /// <summary>
+    /// The first labels are needed immediately. Count a refresh's breaks against the gap before the next pass.
+    /// </summary>
+    static (NavGateRegions Regions, double WaitSeconds) LabelGates(NavSystem nav, bool refresh)
+    {
+        Platform.LinuxAffinity.PinCurrentToBackground();
+        var pacer = refresh ? new GateSearchPacer(nav.BackgroundBudget) : null;
+        var regions = nav.LabelGates(pacer);
+
+        return (regions, pacer?.WaitSeconds ?? 0);
     }
 
     /// <summary>

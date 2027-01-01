@@ -61,9 +61,9 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     static void Initialize(ServerTables tables)
     {
         long version = tables.Number("PRAGMA user_version");
-        if (version == 4) return;
+        if (version == 5) return;
         if (version == 0) Import(tables);
-        else if (version is not (1 or 2 or 3)) throw new IOException("Unsupported server.sqlite3 version.");
+        else if (version is not (1 or 2 or 3 or 4)) throw new IOException("Unsupported server.sqlite3 version.");
 
         if (version < 2)
         {
@@ -77,9 +77,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
         if (!tables.HasColumn("mutes", "until")) tables.Execute("ALTER TABLE mutes ADD COLUMN until INTEGER;");
         if (!tables.HasColumn("tickets", "discord_message")) tables.Execute("ALTER TABLE tickets ADD COLUMN discord_message TEXT;");
 
+        if (!tables.HasColumn("tickets", "details")) tables.Execute("ALTER TABLE tickets ADD COLUMN details TEXT;");
+
         tables.Execute("""
             CREATE TABLE IF NOT EXISTS players_seen(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, ip TEXT, last_seen INTEGER NOT NULL);
-            PRAGMA user_version = 4;
+            PRAGMA user_version = 5;
             """);
     }
 

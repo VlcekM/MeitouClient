@@ -158,6 +158,7 @@ public sealed class CharacterCold
         _table = table;
         _columns = columns;
         _slot = slot;
+        OrderQueue.Bound = this;
         _medical?.BindColumns(columns, slot);
         columns.Write(slot, this);
         if (_slaveMaster >= 0) table.AddSlaveMaster(_slaveMaster, slot);
@@ -175,6 +176,7 @@ public sealed class CharacterCold
         if (_slaveMaster >= 0) table.RemoveSlaveMaster(_slaveMaster, _slot);
         if (_speedGroup >= 0) table.RemoveSpeedGroup(_speedGroup, _slot);
         if (_ai is not null) _ai.PostChanged -= Mark;
+        OrderQueue.Bound = null;
         _medical?.UnbindColumns(columns);
         _columns = null;
         _table = null;
@@ -545,6 +547,17 @@ public sealed class CharacterCold
     /// (Shift); changed only by the character's own partition or a serial phase.
     /// </summary>
     public OrderQueue OrderQueue { get; } = new();
+
+    /// <summary>
+    /// Acts a PATROL goal or has order 22 first in its queue, running or waiting for its first point (a squad that moved out of a bought
+    /// building, <see cref="Ai.EngineOrders"/>).
+    /// </summary>
+    internal bool Patrols => Ai is { PatrolGoal: true } || OrderQueue.PatrolFront;
+
+    /// <summary>
+    /// A change at the front of this character's order queue can start or end a patrol between the population system's full passes.
+    /// </summary>
+    internal void PatrolOrderChanged() => Mark(ColdColumn.Patrol);
 
     /// <summary>
     /// The height a walk's goal was given at (a move order's clicked ground, a site's or fixture's floor, the character walked to), for the goal
@@ -2024,6 +2037,7 @@ public sealed class CharacterCold
 
             if (_ai is not null) _ai.PostChanged += Mark;
             Mark(ColdColumn.Mind);
+            Mark(ColdColumn.Patrol);
             Mark(ColdColumn.Turret);
             Mark(ColdColumn.Operator);
             Mark(ColdColumn.Sitting);

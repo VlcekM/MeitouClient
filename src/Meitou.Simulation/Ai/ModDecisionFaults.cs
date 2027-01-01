@@ -129,7 +129,7 @@ sealed class ModDecisionFaults
 
             try
             {
-                using var setup = world.BeginCharacterSetup();
+                using var setup = world.Decisions.BeginModAction(world);
                 inner.Start(world, slot, k);
                 setup.Complete();
             }
@@ -169,7 +169,7 @@ sealed class ModDecisionFaults
 
             try
             {
-                using var setup = world.BeginCharacterSetup();
+                using var setup = world.Decisions.BeginModAction(world);
                 inner.Stop(world, slot, k);
                 setup.Complete();
             }

@@ -263,7 +263,12 @@ public sealed class ReplicaLink : IDisposable
     /// <summary>
     /// Requests a page or acts on a particular ticket.
     /// </summary>
-    public bool SendTicket(TicketAction action, int id, string text)
+    public bool SendTicket(TicketAction action, int id, string text) => SendTicket(action, id, text, "");
+
+    /// <summary>
+    /// Only new requests attach private diagnostics.
+    /// </summary>
+    internal bool SendTicket(TicketAction action, int id, string text, string context)
     {
         if (text.Length > TicketPage.Limit) return false;
 
@@ -274,6 +279,7 @@ public sealed class ReplicaLink : IDisposable
             _writer.WriteByte((byte)action);
             _writer.WriteVarInt(id);
             _writer.WriteString(text);
+            if (action == TicketAction.Submit) _writer.WriteString(context);
             return _connection.TrySend(_writer.Written);
         }
     }

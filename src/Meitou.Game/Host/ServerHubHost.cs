@@ -167,6 +167,7 @@ sealed class ServerHubHost : IDisposable
             ServerPassword = password,
             Store = _database,
             RememberAdmins = dedicated,
+            TicketServer = _identity.Info.Name,
             TicketFile = dedicated ? ServerFiles.Database : null,
             Notify = _alerts is null ? null : _alerts.Enqueue,
             ModerationFile = _database is null ? ServerFiles.Moderation : ServerFiles.Database,

@@ -373,7 +373,8 @@ public sealed class ReplicationHub : IDisposable
     /// <summary>
     /// Resolves an open ticket from the server's operator dashboard on the tick thread.
     /// </summary>
-    internal SupportTicket? ResolveTicket(int id, string text) => _tickets.ResolveAsServer(_clients, id, text);
+    internal SupportTicket? ResolveTicket(int id, string text, TicketAction action = TicketAction.Resolve) =>
+        _tickets.ChangeAsServer(_clients, id, text, action);
 
     /// <summary>
     /// Whether the identity <paramref name="playerId"/> is muted in the chat.

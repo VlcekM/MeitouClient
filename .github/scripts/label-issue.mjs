@@ -55,7 +55,16 @@ const issues = numbers.length
   ? await Promise.all(numbers.map((n) => api(`/repos/{repo}/issues/${n}`)))
   : [JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).issue];
 const earlier = await recentIssues();
-for (const issue of issues) await triage(issue);
+const left = [...issues];
+try {
+  for (; left.length; left.shift()) await triage(left[0]);
+} catch (e) {
+  // An account out of credit is no fault of the run: it ends with a warning. That is a billing error (402), or a bad request (400) known by its
+  // text; any other error fails the run.
+  const outOfCredit = e instanceof Anthropic.APIError && (e.status === 402 || (e.status === 400 && e.message.includes('credit balance is too low')));
+  if (!outOfCredit) throw e;
+  console.log(`::warning::The Anthropic account is out of credit; not fully labelled: ${left.map((i) => `#${i.number}`).join(', ')}.`);
+}
 
 /** Adds the issue's topic labels, then flags it when it repeats an earlier issue; one that reports nothing (thanks, praise) repeats none. */
 async function triage(issue) {

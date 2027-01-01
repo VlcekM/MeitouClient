@@ -16,6 +16,11 @@ internal sealed class MeitouAtlas : IDisposable
     #region Setup
 
     /// <summary>
+    /// Game file shared by native HUD regions and MyGUI image and skin references.
+    /// </summary>
+    public const string FileName = "Kenshi_UI.png";
+
+    /// <summary>
     /// Normalized UV sub-rectangle: <c>X = u0, Y = v0, Z = du, W = dv</c>.
     /// </summary>
     public readonly record struct AtlasRegion(Vector4 RectUv, float PixelWidth, float PixelHeight)
@@ -34,7 +39,7 @@ internal sealed class MeitouAtlas : IDisposable
     /// <summary>
     /// The uploaded <c>Kenshi_UI.png</c> GPU texture (null if the atlas could not be loaded).
     /// </summary>
-    readonly GpuTexture? _atlasTexture;
+    public GpuTexture? Texture { get; }
 
     /// <summary>
     /// Derived rib-cage overlay GPU texture cropped from <c>Kenshi_HealthPanelTopSkin</c> with a clean right value column.
@@ -95,7 +100,7 @@ internal sealed class MeitouAtlas : IDisposable
     /// <summary>
     /// Whether <c>Kenshi_UI.png</c> loaded cleanly.
     /// </summary>
-    public bool HasAtlas => _atlasTexture is not null;
+    public bool HasAtlas => Texture is not null;
 
     /// <summary>
     /// Alpha-weighted mean sRGB luminance of the worn paper crop (for dark-UI contrast checks).
@@ -364,8 +369,8 @@ internal sealed class MeitouAtlas : IDisposable
             return;
         }
 
-        _atlasTexture = UploadRgba(gpu, image, "Meitou UI Atlas");
-        Atlas = Sampled(gpu, _atlasTexture);
+        Texture = UploadRgba(gpu, image, "Meitou UI Atlas");
+        Atlas = Sampled(gpu, Texture);
 
         float w = image.Width, h = image.Height;
         PaperLuminance = MenuArt.MeanLuminance(image, MenuArt.PaperCrop);
@@ -470,7 +475,7 @@ internal sealed class MeitouAtlas : IDisposable
     {
         try
         {
-            if (resolve("Kenshi_UI.png") is { } path) return TextureLoader.LoadFile(path, allMips: false).Levels[0];
+            if (resolve(FileName) is { } path) return TextureLoader.LoadFile(path, allMips: false).Levels[0];
         }
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or OutOfMemoryException)
         {
@@ -837,7 +842,7 @@ internal sealed class MeitouAtlas : IDisposable
         _runSpeedIconsTexture?.Dispose();
         _katanaTexture?.Dispose();
         _ribCageTexture?.Dispose();
-        _atlasTexture?.Dispose();
+        Texture?.Dispose();
         _whiteTexture.Dispose();
     }
 }

@@ -5,18 +5,22 @@ namespace Meitou.Simulation.Navigation;
 
 /// <summary>
 /// The gate-code pass's connection tests (<see cref="GateCodeFlood.Connected"/>) remembered from one labelling to the next
-/// (docs/game/pathfinding.md "Gate codes"; engine choice). A test is a path search between two gate side points, and its answer depends only
-/// on the zones the search read: an answer is given again while each of them has the stamp it had then (<see cref="NavWorld.StampOf"/>), which
-/// is when the search would read the same meshes and links and so end the same way. Everything else of a pass (the numbering, the floods) is
-/// worked out anew each time. It holds zone coordinates and stamps, no mesh. Not thread-safe: one labelling at a time
+/// (docs/game/pathfinding.md "Gate codes"). After resolving both endpoints against the current world, a pass can reuse an answer while
+/// the meshes and border links that could affect the search or probe stay the same. The memo retains no meshes. One labelling at a time
 /// (<see cref="NavSystem.LabelGates"/>).
 /// </summary>
 internal sealed class GateConnectionMemo
 {
     /// <summary>
-    /// One remembered test: its answer, the zones its search read with the stamp each had (0: not loaded), and the last pass that asked for it.
+    /// The ordered search inputs. Each stamp identifies the resolved face's zone and revision across slot renumbering. Points alone
+    /// cannot detect a new overlapping surface in another zone winning the ray, and the search uses both points even on the same faces.
     /// </summary>
-    sealed class Known(bool connected, (ZoneCoordinate Zone, long Stamp)[] read, int pass)
+    internal readonly record struct Connection(Vector3 From, Vector3 To, long FromStamp, long ToStamp, int FromPolygon, int ToPolygon);
+
+    /// <summary>
+    /// One remembered test, the zones its search read with their stamps and the last pass that asked for it.
+    /// </summary>
+    sealed class Known(bool connected, (ZoneCoordinate Zone, long Stamp)[] read, bool searched, int pass)
     {
         /// <summary>
         /// Whether the two points connected.
@@ -29,20 +33,25 @@ internal sealed class GateConnectionMemo
         public readonly (ZoneCoordinate Zone, long Stamp)[] Read = read;
 
         /// <summary>
+        /// A* records individual meshes across reached borders. Pocket results keep whole zones with all their border links.
+        /// </summary>
+        public readonly bool MeshOnly = searched;
+
+        /// <summary>
         /// The last pass that asked for the test (<see cref="_pass"/>).
         /// </summary>
         public int Pass = pass;
     }
 
     /// <summary>
-    /// The remembered tests by their two points, in the order asked.
+    /// The remembered tests by ordered endpoints and their resolved faces.
     /// </summary>
-    readonly Dictionary<(Vector3 From, Vector3 To), Known> _known = [];
+    readonly Dictionary<Connection, Known> _known = [];
 
     /// <summary>
     /// The tests no pass asked for since the last <see cref="End"/> (a scratch list).
     /// </summary>
-    readonly List<(Vector3 From, Vector3 To)> _unasked = [];
+    readonly List<Connection> _unasked = [];
 
     /// <summary>
     /// The footprint radius the remembered tests were searched with.
@@ -95,14 +104,13 @@ internal sealed class GateConnectionMemo
     }
 
     /// <summary>
-    /// The remembered answer of the test between <paramref name="from"/> and <paramref name="to"/>, when every zone its search read has in
-    /// <paramref name="world"/> the stamp it had then; false when the test is new or one of those zones changed, loaded or was dropped.
+    /// The remembered answer for <paramref name="key"/> when all its dependencies still have the same stamps in <paramref name="world"/>.
     /// </summary>
-    public bool TryGet(NavWorld world, Vector3 from, Vector3 to, out bool connected)
+    public bool TryGet(NavWorld world, in Connection key, out bool connected)
     {
         Asked++;
         connected = false;
-        if (!_known.TryGetValue((from, to), out var known) || !Holds(world, known)) return false;
+        if (!_known.TryGetValue(key, out var known) || !Holds(world, known)) return false;
 
         known.Pass = _pass;
         connected = known.Connected;
@@ -112,7 +120,7 @@ internal sealed class GateConnectionMemo
     /// <summary>
     /// Remembers the answer just searched for on <paramref name="world"/>, with the zones of <see cref="Reading"/> and their stamps there.
     /// </summary>
-    public void Put(NavWorld world, Vector3 from, Vector3 to, bool connected, bool searched)
+    public void Put(NavWorld world, in Connection key, bool connected, bool searched)
     {
         if (searched)
         {
@@ -126,9 +134,9 @@ internal sealed class GateConnectionMemo
         var read = new (ZoneCoordinate, long)[Reading.Count];
         int i = 0;
         foreach (var zone in Reading)
-            read[i++] = (zone, world.StampOf(zone));
+            read[i++] = (zone, world.StampOf(zone, meshOnly: searched));
 
-        _known[(from, to)] = new Known(connected, read, _pass);
+        _known[key] = new Known(connected, read, searched, _pass);
     }
 
     /// <summary>
@@ -137,11 +145,10 @@ internal sealed class GateConnectionMemo
     public void End()
     {
         _unasked.Clear();
-        foreach (var (points, known) in _known)
-            if (known.Pass != _pass) _unasked.Add(points);
+        foreach (var (key, known) in _known)
+            if (known.Pass != _pass) _unasked.Add(key);
 
-        foreach (var points in _unasked)
-            _known.Remove(points);
+        foreach (var key in _unasked) _known.Remove(key);
     }
 
     /// <summary>
@@ -150,7 +157,7 @@ internal sealed class GateConnectionMemo
     static bool Holds(NavWorld world, Known known)
     {
         foreach (var (zone, stamp) in known.Read)
-            if (world.StampOf(zone) != stamp) return false;
+            if (world.StampOf(zone, known.MeshOnly) != stamp) return false;
 
         return true;
     }

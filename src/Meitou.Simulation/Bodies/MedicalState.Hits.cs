@@ -176,18 +176,43 @@ public sealed partial class MedicalState
     /// other: severed, subject to the Dismemberment setting and to the owner having a stats object). The part's <see cref="HealthPart.HitMult"/> is
     /// not touched here: <see cref="ChoosePart"/> updates it when it picks the part.
     /// </summary>
-    public void ApplyHit(int part, in HitDamage hit, in MedicalContext ctx, List<MedicalEvent>? events = null)
+    public void ApplyHit(int part, in HitDamage hit, in MedicalContext ctx, List<MedicalEvent>? events = null) =>
+        ResolveHit(part, hit, ctx, events);
+
+    /// <summary>
+    /// Apply and report the same damage. A pulled blow that would destroy a part or drain the last blood instead stuns just past collapse.
+    /// </summary>
+    internal HitDamage ResolveHit(int part, HitDamage hit, in MedicalContext ctx, List<MedicalEvent>? events)
     {
-        if (Dead) return;
+        if (Dead) return hit;
+
         var c = ctx.Constants;
         var race = ctx.Race;
         var p = Parts[part];
         float perm = c.BluntPermanentOrganDamage;
-        p.Flesh -= hit.Cut + hit.Pierce + hit.Blunt * perm;
-        p.Stun += (1 - perm) * hit.Blunt + hit.ExtraStun;
-        Blood -= (hit.Cut + hit.Pierce) * c.ImmediateBloodLoss * hit.Scale * race.BleedRate;
+        float flesh = p.Flesh - (hit.Cut + hit.Pierce + hit.Blunt * perm);
+        float stun = p.Stun + ((1 - perm) * hit.Blunt + hit.ExtraStun);
+        float blood = Blood - (hit.Cut + hit.Pierce) * c.ImmediateBloodLoss * hit.Scale * race.BleedRate;
+        float wear = p.Wear;
         if (p.IsRobotic(race) && !ctx.ExemptFromWear)
-            p.Wear += (hit.Cut + hit.Pierce + hit.Blunt) * 0.04f * c.RobotWearRate;
+            wear += (hit.Cut + hit.Pierce + hit.Blunt) * 0.04f * c.RobotWearRate;
+
+        // The next body tick checks destruction without temporary rig HP. Avoid severance and its extra blood loss too.
+        if (ctx.PullBlow && (p.DestroyedWithoutRig(flesh, stun, wear) || blood < -Capacity(ctx)))
+        {
+            float collapse = MathF.Min(p.Rig + 1, p.MaxHp * 0.5f);
+            float total = hit.Cut + hit.Pierce + hit.Blunt + hit.ExtraStun;
+            float amount = MathF.Max(0, MathF.Min(p.Flesh - p.Stun + collapse, total));
+            hit = new HitDamage(0, 0, 0, amount);
+            p.Stun += amount;
+        }
+        else
+        {
+            p.Flesh = flesh;
+            p.Stun = stun;
+            Blood = blood;
+            if (wear != p.Wear) p.Wear = wear;
+        }
 
         // The wound (FUN_1406508d0): strength max(cut, pierce) x bleed rate x scale, losing `bleeding clot rate` a second (TickBlood).
         // Opened whatever the race's bleed rate; a bloodless race's wounds drain nothing but still need first aid.
@@ -196,6 +221,8 @@ public sealed partial class MedicalState
         CheckPart(part, ctx, events, inHitPath: true, LimbCause.Blow);
         CheckBlood(ctx, events);
         LegCollapse(events, suppressKo: ctx.NoProstheticLegKo && _prostheticLegRemoved);
+
+        return hit;
     }
 
     /// <summary>
@@ -213,7 +240,7 @@ public sealed partial class MedicalState
         // rule does, VitalPartsKeepDown).
         if (down && inHitPath && p.IsVital) RestartKo(KoTime(ctx), events);
         p.WasDown = down;
-        bool destroyed = inHitPath ? p.IsDestroyed : p.Flesh - p.Stun < -p.MaxHp;
+        bool destroyed = inHitPath ? p.IsDestroyed : p.DestroyedWithoutRig(p.Flesh, p.Stun, p.Wear);
         if (!destroyed) return;
 
         // The cut-off rule (FUN_14064f300 for a blow, FUN_14064f5c0 for a tick, <b>Verified</b>): a blow needs the setting at Rare or more, a stats

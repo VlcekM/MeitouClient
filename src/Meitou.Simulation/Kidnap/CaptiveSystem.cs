@@ -397,6 +397,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     readonly List<CaptiveJob> _jobs = [];
 
     /// <summary>
+    /// Counts of running jobs by worker or captive. Several jobs can name the same character, including as both worker and captive.
+    /// </summary>
+    readonly Dictionary<CharacterId, int> _busy = [];
+
+    /// <summary>
+    /// Counts of running jobs by cage or other place, including farms. Only the last job ending frees the place.
+    /// </summary>
+    readonly Dictionary<string, int> _taken = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The captive goals of the chooser: the finders' picks, the desires and states, the starts and ends of their jobs.
     /// </summary>
     CaptiveGoals? _goalsOfChooser;
@@ -501,7 +511,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             int w = table.TryResolveNext(j.Worker, out int at) ? at : -1;
             if (j.Ordered && (w < 0 || !OrderOwner.Holds(world, w, j)))
             {
-                _jobs.RemoveAt(k);
+                RemoveJob(k);
                 End(world, j, CaptiveEventKind.GaveUp);
                 continue;
             }
@@ -512,7 +522,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
                 continue;
             }
 
-            _jobs.RemoveAt(k);
+            RemoveJob(k);
             Finish(world, w, j);
         }
     }
@@ -589,11 +599,20 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// <summary>
     /// The job a goal's act-out runs for <paramref name="worker"/> (null: none).
     /// </summary>
-    internal CaptiveJob? JobOf(CharacterId worker, TaskType goal)
+    internal CaptiveJob? JobOf(CharacterId worker, TaskType goal) =>
+        JobIndex(worker, goal) is >= 0 and var k ? _jobs[k] : null;
+
+    /// <summary>
+    /// Index of the first matching job in start order, or -1.
+    /// </summary>
+    int JobIndex(CharacterId worker, TaskType goal)
     {
-        foreach (var j in _jobs)
-            if (j.Worker == worker && j.Goal == goal) return j;
-        return null;
+        if (!Busy(worker)) return -1;
+
+        for (int k = 0; k < _jobs.Count; k++)
+            if (_jobs[k].Worker == worker && _jobs[k].Goal == goal) return k;
+
+        return -1;
     }
 
     /// <summary>
@@ -602,7 +621,37 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     internal void Begin(World world, CaptiveJob job)
     {
         _jobs.Add(job);
+        ChangeClaims(job, 1);
         Note(world, CaptiveEventKind.Started, job);
+    }
+
+    /// <summary>
+    /// Releases the job's claims before the next finder runs, including a fresh look on the same tick.
+    /// </summary>
+    void RemoveJob(int index)
+    {
+        ChangeClaims(_jobs[index], -1);
+        _jobs.RemoveAt(index);
+    }
+
+    /// <summary>
+    /// The worker, captive and place are fixed for the lifetime of a job. Keep their counts as jobs start and end.
+    /// </summary>
+    void ChangeClaims(CaptiveJob job, int change)
+    {
+        CountClaim(_busy, job.Worker, change);
+        CountClaim(_busy, job.Captive, change);
+        CountClaim(_taken, job.Cage, change);
+    }
+
+    /// <summary>
+    /// Adds or releases one claim and keeps only keys still in use.
+    /// </summary>
+    static void CountClaim<TKey>(Dictionary<TKey, int> claims, TKey key, int change) where TKey : notnull
+    {
+        int count = claims.GetValueOrDefault(key) + change;
+        if (count == 0) claims.Remove(key);
+        else claims[key] = count;
     }
 
     /// <summary>
@@ -612,9 +661,11 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// </summary>
     internal void Drop(World world, CharacterId worker, TaskType goal)
     {
-        if (JobOf(worker, goal) is not { } j) return;
+        int index = JobIndex(worker, goal);
+        if (index < 0) return;
 
-        _jobs.Remove(j);
+        var j = _jobs[index];
+        RemoveJob(index);
         var table = world.Characters;
         if (table.TryResolveNext(worker, out int w) && table.Cold(w) is { } wc)
         {
@@ -667,22 +718,12 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// <summary>
     /// Whether a job holds the character as its worker or its captive.
     /// </summary>
-    internal bool Busy(CharacterId id)
-    {
-        foreach (var j in _jobs)
-            if (j.Worker == id || j.Captive == id) return true;
-        return false;
-    }
+    internal bool Busy(CharacterId id) => _busy.ContainsKey(id);
 
     /// <summary>
     /// Whether a job is on the cage.
     /// </summary>
-    internal bool Taken(string cage)
-    {
-        foreach (var j in _jobs)
-            if (j.Cage == cage) return true;
-        return false;
-    }
+    internal bool Taken(string cage) => _taken.ContainsKey(cage);
 
     /// <summary>
     /// The distance from its target within which the job starts its work (at a cage, past the cage's <c>use range</c>): its order's own
@@ -982,10 +1023,10 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         var at = table.Next[slot].Position;
         foreach (var f in CagesOf(world, site))
         {
-            if (f.Owner < 0 || world.Players.Of(f.Owner) is not null || !world.Fixtures.CanUse(world, cold, f) || Taken(f.Id))
-                continue;
+            if (f.Owner < 0 || OccupantSlot(world, f) is not (>= 0 and var s)) continue;
+            if (world.Players.Of(f.Owner) is not null || !world.Fixtures.CanUse(world, cold, f)) continue;
+            if (Taken(f.Id) || Busy(table.IdOf(s))) continue;
 
-            if (OccupantSlot(world, f) is not (>= 0 and var s) || Busy(table.IdOf(s))) continue;
             var c = table.Cold(s)!;
             if (Spared(cold, c)) continue;
 

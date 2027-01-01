@@ -19,7 +19,7 @@ public enum Shelter : byte
 
     /// <summary>
     /// Closed in (a cave, a tent): besides the roof, no acid ground, burning or gas reaches a character, no wind turns a generator, a light building
-    /// works by day, and a fighter has its weapon's indoors modifier.
+    /// works by day, a hydroponic farm (interior furniture) grows as in a building whatever the biome, and a fighter has its weapon's indoors modifier.
     /// </summary>
     Enclosed,
 }

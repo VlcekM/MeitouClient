@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using DotRecast.Recast;
 
 namespace Meitou.Simulation.Navigation;
@@ -36,6 +37,8 @@ internal static class NavContourJoints
     /// </summary>
     public static void Add(RcContourSet set)
     {
+        if (set.conts.Count < 2) return;
+
         var counts = VertexCounts(set);
         var own = new Dictionary<(int X, int Y, int Z), int>();
         foreach (var contour in set.conts)
@@ -46,17 +49,17 @@ internal static class NavContourJoints
             Count(contour, own);
 
             var raws = RawOutlines(set, contour);
-            var added = new List<int>?[contour.nverts];
-            bool any = false;
+            List<int>?[]? added = null;
             for (int i = 0; i < contour.nverts; i++)
             {
                 if ((contour.verts[i * 4 + 3] & RegionMask) == 0) continue;
+                if (Between(contour, i, raws, own, counts) is not { } points) continue;
 
-                added[i] = Between(contour, i, raws, own, counts);
-                any |= added[i] is not null;
+                added ??= new List<int>?[contour.nverts];
+                added[i] = points;
             }
 
-            if (any) Insert(contour, added);
+            if (added is not null) Insert(contour, added);
         }
     }
 
@@ -71,6 +74,7 @@ internal static class NavContourJoints
     public static void KeepBorderHeights(RcContourSet set, int maxError)
     {
         var own = new Dictionary<(int X, int Y, int Z), int>();
+        var run = new List<(int X, int Y, int Z)>();
         foreach (var contour in set.conts)
         {
             if (!HasEdge(contour, BorderRegion)) continue;
@@ -79,17 +83,17 @@ internal static class NavContourJoints
             Count(contour, own);
 
             var raws = RawOutlines(set, contour);
-            var added = new List<int>?[contour.nverts];
-            bool any = false;
+            List<int>?[]? added = null;
             for (int i = 0; i < contour.nverts; i++)
             {
                 if ((contour.verts[i * 4 + 3] & BorderRegion) == 0) continue;
+                if (HeightPoints(contour, i, raws, own, maxError, run) is not { } points) continue;
 
-                added[i] = HeightPoints(contour, i, raws, own, maxError);
-                any |= added[i] is not null;
+                added ??= new List<int>?[contour.nverts];
+                added[i] = points;
             }
 
-            if (any) Insert(contour, added);
+            if (added is not null) Insert(contour, added);
         }
     }
 
@@ -177,7 +181,7 @@ internal static class NavContourJoints
             {
                 if (Point(points, start) != from) continue;
 
-                if (Run(points, count, start, to, own, counts, flags) is { } found) return found.Count == 0 ? null : found;
+                if (TryRun(points, count, start, to, own, counts, flags, out var found)) return found;
             }
         }
 
@@ -186,29 +190,24 @@ internal static class NavContourJoints
 
     /// <summary>
     /// Walks the raw outline from <paramref name="start"/> to <paramref name="to"/> and answers the points on the way that other contours have
-    /// as vertices, with <paramref name="flags"/>; null when one of the contour's own vertices comes first (another pass of the outline through
-    /// the start).
+    /// as vertices, with <paramref name="flags"/>. False when one of the contour's own vertices comes first (another pass of the outline through
+    /// the start). A successful run can still have no points to insert.
     /// </summary>
-    static List<int>? Run(int[] points, int count, int start, (int X, int Y, int Z) to, Dictionary<(int X, int Y, int Z), int> own,
-        Dictionary<(int X, int Y, int Z), int> counts, int flags)
+    static bool TryRun(int[] points, int count, int start, (int X, int Y, int Z) to, Dictionary<(int X, int Y, int Z), int> own,
+        Dictionary<(int X, int Y, int Z), int> counts, int flags, out List<int>? found)
     {
-        var found = new List<int>();
+        found = null;
         for (int step = 1; step < count; step++)
         {
             var point = Point(points, (start + step) % count);
-            if (point == to) return found;
-
-            if (own.ContainsKey(point)) return null;
-
+            if (point == to) return true;
+            if (own.ContainsKey(point)) return false;
             if (!SharedCorner(point, own, counts)) continue;
 
-            found.Add(point.X);
-            found.Add(point.Y);
-            found.Add(point.Z);
-            found.Add(flags);
+            Append(ref found, point, flags);
         }
 
-        return null;
+        return false;
     }
 
     /// <summary>
@@ -234,7 +233,7 @@ internal static class NavContourJoints
     /// within <paramref name="maxError"/> height cells of its outline, in order; null when it needs none or follows no raw outline.
     /// </summary>
     static List<int>? HeightPoints(RcContour contour, int i, List<(int[] Points, int Count)> raws, Dictionary<(int X, int Y, int Z), int> own,
-        int maxError)
+        int maxError, List<(int X, int Y, int Z)> run)
     {
         var from = Point(contour.verts, i);
         var to = Point(contour.verts, (i + 1) % contour.nverts);
@@ -242,11 +241,11 @@ internal static class NavContourJoints
         {
             for (int start = 0; start < count; start++)
             {
-                if (Point(points, start) != from || RawRun(points, count, start, to, own) is not { } run) continue;
+                if (Point(points, start) != from || !RawRun(points, count, start, to, own, run)) continue;
 
-                var found = new List<int>();
-                KeepHeights(run, from, to, maxError, contour.verts[i * 4 + 3] & ~BorderVertex, found);
-                return found.Count == 0 ? null : found;
+                List<int>? found = null;
+                KeepHeights(CollectionsMarshal.AsSpan(run), from, to, maxError, contour.verts[i * 4 + 3] & ~BorderVertex, ref found);
+                return found;
             }
         }
 
@@ -254,37 +253,36 @@ internal static class NavContourJoints
     }
 
     /// <summary>
-    /// The raw outline's points after <paramref name="start"/> up to <paramref name="to"/>, in order; null when one of the contour's own vertices
-    /// comes first (another pass of the outline through the start).
+    /// Fills the tile's scratch list with the raw points after <paramref name="start"/> up to <paramref name="to"/>. False when one of the
+    /// contour's own vertices comes first (another pass of the outline through the start).
     /// </summary>
-    static List<(int X, int Y, int Z)>? RawRun(int[] points, int count, int start, (int X, int Y, int Z) to,
-        Dictionary<(int X, int Y, int Z), int> own)
+    static bool RawRun(int[] points, int count, int start, (int X, int Y, int Z) to, Dictionary<(int X, int Y, int Z), int> own,
+        List<(int X, int Y, int Z)> run)
     {
-        var run = new List<(int X, int Y, int Z)>();
+        run.Clear();
         for (int step = 1; step < count; step++)
         {
             var point = Point(points, (start + step) % count);
-            if (point == to) return run;
-
-            if (own.ContainsKey(point)) return null;
+            if (point == to) return true;
+            if (own.ContainsKey(point)) return false;
 
             run.Add(point);
         }
 
-        return null;
+        return false;
     }
 
     /// <summary>
     /// Adds to <paramref name="found"/>, in order, the point of <paramref name="run"/> farthest in height from the line from
     /// <paramref name="from"/> to <paramref name="to"/> when it is more than <paramref name="maxError"/> off, and so on each side of it.
     /// </summary>
-    static void KeepHeights(List<(int X, int Y, int Z)> run, (int X, int Y, int Z) from, (int X, int Y, int Z) to, int maxError, int flags,
-        List<int> found)
+    static void KeepHeights(ReadOnlySpan<(int X, int Y, int Z)> run, (int X, int Y, int Z) from, (int X, int Y, int Z) to, int maxError, int flags,
+        ref List<int>? found)
     {
         int worst = -1;
         float worstError = maxError;
         float length = MathF.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Z - from.Z) * (to.Z - from.Z));
-        for (int k = 0; k < run.Count; k++)
+        for (int k = 0; k < run.Length; k++)
         {
             var p = run[k];
             float t = length < 1e-4f ? 0 : MathF.Sqrt((p.X - from.X) * (p.X - from.X) + (p.Z - from.Z) * (p.Z - from.Z)) / length;
@@ -298,9 +296,21 @@ internal static class NavContourJoints
         if (worst < 0) return;
 
         var kept = run[worst];
-        KeepHeights(run[..worst], from, kept, maxError, flags, found);
-        found.AddRange([kept.X, kept.Y, kept.Z, flags]);
-        KeepHeights(run[(worst + 1)..], kept, to, maxError, flags, found);
+        KeepHeights(run[..worst], from, kept, maxError, flags, ref found);
+        Append(ref found, kept, flags);
+        KeepHeights(run[(worst + 1)..], kept, to, maxError, flags, ref found);
+    }
+
+    /// <summary>
+    /// Most edges need no added vertex. Allocate their output only when keeping the first one.
+    /// </summary>
+    static void Append(ref List<int>? found, (int X, int Y, int Z) point, int flags)
+    {
+        found ??= [];
+        found.Add(point.X);
+        found.Add(point.Y);
+        found.Add(point.Z);
+        found.Add(flags);
     }
 
     /// <summary>

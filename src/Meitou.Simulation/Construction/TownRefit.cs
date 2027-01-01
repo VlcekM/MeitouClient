@@ -75,6 +75,19 @@ static class TownRefit
     }
 
     /// <summary>
+    /// Takes out every outpost a save of Meitou left without a single building (#4840; engine choice: the original removes an outpost only as it
+    /// refits one, so an empty one stands until the next placement or dismantle). One whose buildings are all of a mod no longer loaded goes too:
+    /// they are not read. Asked once a save's buildings are all read and in their outposts.
+    /// </summary>
+    public static void RemoveEmpty(World world)
+    {
+        if (world.Buildings.Towns.Count == 0) return;
+
+        var members = new TownMembers(world);
+        foreach (var town in Refittable(world).Where(t => members.Of(t).Count == 0).ToList()) world.Buildings.RemoveTown(town);
+    }
+
+    /// <summary>
     /// Moves the town's centre to its buildings (<paramref name="members"/>, <see cref="TownMembers.Of"/>) and sizes its radius to them: the centre is the mean of the houses and wall gates (weight 4) and the
     /// top-level refinery-function buildings (weight 1), put on the navmesh by the two-step 3D snap (<see cref="RefitSnap"/>, box <see cref="SnapReach"/>) at the terrain height (slot 32
     /// <c>FUN_140933b90</c>; the town keeps its old position when there is none); the radius is <see cref="ConstructionSystem.TownRadiusMargin"/> beyond the farthest building that is not a wall
