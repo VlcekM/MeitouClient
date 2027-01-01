@@ -96,7 +96,6 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             bool wasSeated = client.Seat is { AwaitingRules: false };
             clients.RemoveAt(i);
             connection.Dispose();
-            if (client.MemberId is { } memberId && !clients.Any(c => c.MemberId == memberId)) world.Players.ClearAwaitingRules(memberId);
             LeaveSeat(world, client, clients);
             if (wasSeated) anyLeftSeat = true;
         }
@@ -105,13 +104,24 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
+    /// Clear a member's pending rules only after its last connection leaves, even when it never got a seat.
     /// The seat of a client that is gone is marked <see cref="Player.PlayerSeat.Away"/> and stops looking anywhere (so the simulation no longer keeps
     /// what is round its view at full rate and its faction can fall asleep), unless another connection holds the seat now. The players are told it
     /// left when they were told it joined. A faction nobody plays any more sits down (<see cref="AwayRest"/>).
     /// </summary>
     static void LeaveSeat(World world, HubClient client, List<HubClient> rest)
     {
-        if (client.Seat is not { } seat || rest.Any(c => c.Seat == seat)) return;
+        var seat = client.Seat;
+        string? pending = client.MemberId;
+        foreach (var other in rest)
+        {
+            if (other.MemberId == pending) pending = null;
+            if (other.Seat == seat) seat = null;
+            if (pending is null && seat is null) return;
+        }
+
+        if (pending is not null) world.Players.ClearAwaitingRules(pending);
+        if (seat is null) return;
 
         bool awaitingRules = seat.AwaitingRules;
         seat.AwaitingRules = false;

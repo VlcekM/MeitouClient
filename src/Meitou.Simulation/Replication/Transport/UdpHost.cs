@@ -22,6 +22,12 @@ sealed class UdpHost : IDisposable
     const string ConnectionKey = "Meitou.Replication";
 
     /// <summary>
+    /// LiteNetLib 2.1.5 keeps 1,000 packets by default, just two per peer at 500 players. Keep room for two four-datagram frames per player on a
+    /// listener. The pool grows on demand and only keeps packet buffers up to NetConstants.MaxPacketSize (1,432 bytes) until shutdown.
+    /// </summary>
+    const int ListenerPacketLimit = 8 * Hub.HubSettings.MostDedicatedPlayers;
+
+    /// <summary>
     /// How long a client's manager runs on after its link ended, so the disconnect packet is sent again if it was lost.
     /// </summary>
     static readonly TimeSpan ShutdownLinger = TimeSpan.FromMilliseconds(700);
@@ -69,6 +75,8 @@ sealed class UdpHost : IDisposable
         _options = options;
         _accepting = accepting;
         _manager = new NetManager(CreateListener()) { UnconnectedMessagesEnabled = accepting };
+        if (accepting) _manager.PacketPoolSize = Math.Max(_manager.PacketPoolSize, ListenerPacketLimit);
+
         Configure(_manager, options);
     }
 
