@@ -78,13 +78,13 @@ public static class MachineSave
         var groups = new List<(SaveZone Zone, List<(BuildSite Site, Machine Machine)> Machines)>();
         foreach (var m in world.Machines.All)
         {
-            if (world.Buildings.Find(m.Site) is not { } site || !game.Zones.TryGetValue(site.Zone, out var zone) || zone.BuildingList is null)
+            if (world.Buildings.Find(m.Site) is not { } site || !game.Zones.TryGetValue(site.FileZone, out var zone) || zone.BuildingList is null)
                 continue;
 
-            if (!byZone.TryGetValue(site.Zone, out var group))
+            if (!byZone.TryGetValue(zone.Coordinate, out var group))
             {
                 group = (zone, []);
-                byZone[site.Zone] = group;
+                byZone[zone.Coordinate] = group;
                 groups.Add(group);
             }
 
@@ -196,7 +196,7 @@ public static class MachineSave
     static void WriteInventory(SaveFile file, BuildSite site, FcsInstance instance, List<SaveItem> saveItems)
     {
         string? id = ListedInventory(file, instance) is null ? site.Id + InventorySuffix : null;
-        if (WriteInventory(file, site.Zone, instance, id, saveItems) is { } inventory && inventory.StringId == site.Id + InventorySuffix)
+        if (WriteInventory(file, site.FileZone, instance, id, saveItems) is { } inventory && inventory.StringId == site.Id + InventorySuffix)
             inventory.Bools[OriginalSectionsKey] = true;
     }
 
@@ -444,7 +444,7 @@ public static class MachineSave
         {
             if (site.Owner != world.Player.Faction && !TownPowerSite(world, production, site)) continue;
 
-            var state = states.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id));
+            var state = states.GetValueOrDefault(site.LoadedKey);
             if (Restore(world, production, site, state) is { } m) ReadInventory(save, site, m, factory);
         }
 
@@ -478,9 +478,8 @@ public static class MachineSave
     /// </summary>
     static void ReadInventory(SaveGame save, BuildSite site, Machine m, ItemFactory factory)
     {
-        if (!save.Zones.TryGetValue(site.Zone, out var zone) || zone.BuildingList?.Instances.FirstOrDefault(i => i.Id == site.Id) is not { } instance)
-            return;
-
+        if (!save.Zones.TryGetValue(site.LoadedZone, out var zone)) return;
+        if (zone.BuildingList?.Instances.FirstOrDefault(i => i.Id == site.Id) is not { } instance) return;
         if (ListedInventory(zone.File, instance) is not { } inventory) return;
 
         bool fromZero = inventory.StringId == site.Id + InventorySuffix && !inventory.Bools.GetValueOrDefault(OriginalSectionsKey);

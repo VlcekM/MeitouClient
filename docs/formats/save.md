@@ -108,9 +108,12 @@ scratch harness; pinned by `SaveReadTests`); with `Blood` off the loaded record 
 **Player-built buildings** (Meitou `Saving/BuildingSave`): an instance in the zone's `0-buildinglist` with id `<n>-zone<X>.<Y>-INGAME` and a
 GAMESTATE_BUILDING `<id>-S23` carrying `name`, `owner faction ID`, `floornum`, `destroyed`, `flags`, `is complete`, `pause`, `construction progress`,
 `<i>construction mats`, `world Y pos`, `handle`, `isInsideBuilding` (key set from the original's writer `FUN_1405547f0`, **Verified** by code).
-The list is not always the position's zone: a vanilla save listed a building in the zone of its id (20.32) while it stood in 20.33 (**Observed**,
-#493). Meitou writes each site in its position's zone and drops its entry from any other; on load a copy outside the position's zone loses
-to one inside it.
+The list is not always the position's zone: the original lists a piece in its house's zone, also where the house reaches over the border, and
+the piece's `handle` names that zone's container (**Observed** in two saves of the original: ten pieces of a house listed in 20.32 stand in
+20.33, #493; 14 of a house listed in 20.32 stand in 21.32, #4756). Its state, inventory and items are in the file that lists it, so Meitou reads them
+by that zone (`BuildSite.LoadedKey`) and lists the site there again (`BuildSite.FileZone`), which keeps its handle and all that names it; a new
+site, or one moved to another zone since the load, goes to its position's zone. A save lists a site once: entries in other files are dropped, and
+on load a copy outside the position's zone loses to one inside it.
 A site of a faction no player plays (what stands in a house sold back to its city) keeps the player's `owner faction ID` and names its owner in
 the string `meitou site owner`; without the key it is the player's.
 **Observed**, native 1.0.68 authored-fixture load/save: an outdoor player placement's raw instance Y is a terrain offset (0 places it on
