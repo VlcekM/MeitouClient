@@ -211,19 +211,20 @@ public sealed record LimbReplacement
     /// <summary>
     /// A skill multiplier at item level <paramref name="level"/> (<c>FUN_1400cd500</c>, docs/game/character-stats.md "Limb replacements and robots",
     /// <b>Verified</b>): a field that turns a penalty into a bonus (low &lt; 1 &lt;= high) is 1 at level 40, rising from low at level 5 and on to
-    /// high at 95; any other lerps by level x 0.01.
+    /// high at 95, and keeps low below and high above; any other lerps by level x 0.01, past high above level 100.
     /// </summary>
     public static float GradeCurve(int level, float low, float high)
     {
         if (low < 1 && high >= 1)
-            return level >= 40 ? Lerp(1, high, (level - 40) / 55f) : Lerp(low, 1, (level - 5) / 35f);
-        return low + (high - low) * (level * 0.01f);
+            return level >= 40 ? Lerp(1, high, Math.Clamp((level - 40) / 55f, 0, 1)) : Lerp(low, 1, Math.Clamp((level - 5) / 35f, 0, 1));
+        return Lerp(low, high, level * 0.01f);
     }
 
     /// <summary>
-    /// Lerps from <paramref name="a"/> to <paramref name="b"/> by <paramref name="t"/> clamped to 0..1.
+    /// The plain lerp the limb item's setup uses (<c>FUN_1400ce2d0</c>, <b>Verified</b>): <paramref name="t"/> is not clamped, so a level over 100
+    /// goes past <paramref name="b"/>.
     /// </summary>
-    static float Lerp(float a, float b, float t) => a + (b - a) * Math.Clamp(t, 0, 1);
+    static float Lerp(float a, float b, float t) => a + (b - a) * t;
 
     /// <summary>
     /// Reads a LIMB_REPLACEMENT record: each multiplier pair from <c>X</c> and <c>X 1</c>, the second defaulting to the first.

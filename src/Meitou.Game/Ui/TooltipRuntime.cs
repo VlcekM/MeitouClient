@@ -1273,7 +1273,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         int grade = ArmourTooltip.GradeOf(level);
         yield return new(Loc.Tr("{1} Grade", Loc.Tr(ArmourTooltip.GradeNames[grade])), "", GradeTone(grade));
-        float t = Math.Clamp(level * 0.01f, 0, 1);
+        float t = level * 0.01f;
         float hp = MathF.Floor(limb.Hp(t));
         yield return new TooltipLine("-Max HP", Number(hp), TooltipTone.Title, TooltipTone.Ink) { Amount = TooltipAmount.One(hp, 0) };
         yield return new("-----STATS-----", "", TooltipTone.Grey);
