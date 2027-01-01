@@ -312,14 +312,61 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     /// <summary>
     /// The TOWN the town is now, as the original's <c>Town::getGameData</c> (its replacement, else its own record): <see cref="Replacement"/> with
     /// the placement's id and names (engine choice: the override records' names are editor labels; KenshiExtensionPlugin's <c>town name
-    /// override</c> takes the replacement's name) and, when it names no faction, the faction the town had; else <see cref="Record"/>.
+    /// override</c> takes the replacement's name) and, when it names no faction, the faction the town had; else <see cref="Record"/>. A code
+    /// mod's claim lies over it (<see cref="Claim"/>).
     /// </summary>
     public TownData Town { get; private set; } = Record;
 
     /// <summary>
+    /// <see cref="Town"/> without a code mod's claim: the version in place, with its own owner and squads.
+    /// </summary>
+    internal TownData Version { get; private set; } = Record;
+
+    /// <summary>
+    /// The owner and squads a code mod gave the town over its version (<see cref="PopulationSystem.ClaimTown"/>); null: none.
+    /// </summary>
+    public TownClaim? Claim => Held?.Claim;
+
+    /// <summary>
+    /// <see cref="Claim"/> with the mod it belongs to; null: none.
+    /// </summary>
+    internal HeldTownClaim? Held { get; private set; }
+
+    /// <summary>
+    /// <see cref="ClearedCamps"/>; null: none.
+    /// </summary>
+    SortedSet<string>? _clearedCamps;
+
+    /// <summary>
+    /// The homes whose residents' camps the town's owner or the mod claiming it cleared, by building key, and <see cref="TownCamps.Centre"/> for the
+    /// one at the town's centre: none is laid there until the town has another owner or its claim ends.
+    /// </summary>
+    internal IReadOnlyCollection<string> ClearedCamps => _clearedCamps is { } cleared ? cleared : [];
+
+    /// <summary>
+    /// Lists or unlists a home among the <see cref="ClearedCamps"/>; false when it already was as asked.
+    /// </summary>
+    internal bool MarkCamp(string home, bool cleared) =>
+        cleared ? (_clearedCamps ??= new SortedSet<string>(StringComparer.Ordinal)).Add(home) : _clearedCamps?.Remove(home) == true;
+
+    /// <summary>
+    /// No camp is cleared any more.
+    /// </summary>
+    internal void ForgetClearedCamps() => _clearedCamps = null;
+
+    /// <summary>
+    /// Whether the claim's faction is in the game data (false: a removed mod's, and the version's own owner stands).
+    /// </summary>
+    bool _claimantKnown;
+
+    /// <summary>
     /// Set a project's absolute radius multiplier from the original record. Reused population data must start the next world at the original size.
     /// </summary>
-    internal void SetRadiusMultiplier(float multiplier) => Town = Town with { TownRadiusMult = multiplier };
+    internal void SetRadiusMultiplier(float multiplier)
+    {
+        Version = Version with { TownRadiusMult = multiplier };
+        Town = Claimed();
+    }
 
     /// <summary>
     /// The <c>override town</c> that took the town's place (docs/game/factions-squads-towns.md "Town overrides"; saved as <c>replacementTown</c>);
@@ -339,11 +386,33 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     /// </summary>
     internal void Replace(TownData? replacement)
     {
-        Town = replacement is null ? Record : TakenOver(replacement);
+        string? owner = Town.Faction;
+        Version = replacement is null ? Record : TakenOver(replacement);
+        Town = Claimed();
+        if (Town.Faction != owner) ForgetClearedCamps();
         SwapsTaken = false;
         Replacement = replacement;
         UnknownReplacement = null;
     }
+
+    /// <summary>
+    /// Lays a claim over the version in place, or takes it off (null). <paramref name="claimantKnown"/>: whether its faction is in the game data. A
+    /// new owner has building swaps of its own to take.
+    /// </summary>
+    internal void Hold(HeldTownClaim? held, bool claimantKnown)
+    {
+        string? owner = Town.Faction;
+        Held = held;
+        _claimantKnown = claimantKnown;
+        Town = Claimed();
+        if (held is null || Town.Faction != owner) ForgetClearedCamps();
+        if (Town.Faction != owner) SwapsTaken = false;
+    }
+
+    /// <summary>
+    /// The version in place with the claim over it.
+    /// </summary>
+    TownData Claimed() => Held is null ? Version : Held.Claim.Over(Version, _claimantKnown);
 
     /// <summary>
     /// Keeps a saved <c>replacementTown</c> the data has no TOWN for (<see cref="UnknownReplacement"/>).
@@ -373,7 +442,7 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     /// <paramref name="replacement"/> as the town: the placement's id and names (the replacement's name when it sets <c>town name override</c>)
     /// and, when it names no faction, the faction the town had.
     /// </summary>
-    TownData TakenOver(TownData replacement) => WithReplacement(Record with { Faction = Town.Faction }, replacement);
+    TownData TakenOver(TownData replacement) => WithReplacement(Record with { Faction = Version.Faction }, replacement);
 
     /// <summary>
     /// The placement's instance id in the level data (<c>9-rebirth-INGAME</c>), which the save's town state names.
@@ -808,12 +877,12 @@ public sealed class PopulationData
     int[] _siteFactions = [];
 
     /// <summary>
-    /// How many times a site's faction was set (<see cref="SetReplacement"/>): what <see cref="_ownedSites"/> is checked against.
+    /// How many times a site's faction was set (<see cref="OwnerSet"/>): what <see cref="_ownedSites"/> is checked against.
     /// </summary>
     int _siteFactionsVersion;
 
     /// <summary>
-    /// Monotonic version bumped whenever a site's town or replacement changes (<see cref="SetReplacement"/>).
+    /// Monotonic version bumped whenever a site's town, replacement or claim changes (<see cref="OwnerSet"/>).
     /// </summary>
     internal int SitesVersion => _siteFactionsVersion;
 
@@ -874,20 +943,57 @@ public sealed class PopulationData
     /// </summary>
     public void SetReplacement(int site, TownData? replacement)
     {
-        var s = Sites[site];
-        s.Replace(replacement);
-        if (site < _siteFactions.Length) _siteFactions[site] = FactionOfTown(s);
+        Sites[site].Replace(replacement);
+        OwnerSet(site);
+    }
+
+    /// <summary>
+    /// Lays a code mod's claim over the version of town <paramref name="site"/>, or takes it off (null). A claimed faction the data lacks (a removed
+    /// mod's) leaves the version's own, and a save writes it back.
+    /// </summary>
+    internal void SetClaim(int site, HeldTownClaim? held)
+    {
+        Sites[site].Hold(held, held?.Claim.Faction is { } id && FactionIndex(id) >= 0);
+        OwnerSet(site);
+    }
+
+    /// <summary>
+    /// A town's faction follows what the town is now, and what was made from the towns is made again.
+    /// </summary>
+    void OwnerSet(int site)
+    {
+        if (site < _siteFactions.Length) _siteFactions[site] = FactionOfTown(Sites[site]);
         _siteFactionsVersion++;
     }
 
     /// <summary>
-    /// Every town back to its own record and unflagged for guests (a new game or a save starting; the data outlives the worlds, as
+    /// A home has another key, <paramref name="to"/> in the place of <paramref name="from"/>: its camp stays cleared when it was.
+    /// </summary>
+    internal void MoveClearedCamp(string from, string to)
+    {
+        foreach (var s in Sites)
+            if (s.MarkCamp(from, cleared: false)) s.MarkCamp(to, cleared: true);
+    }
+
+    /// <summary>
+    /// No town claimed by a code mod.
+    /// </summary>
+    internal void ClearClaims()
+    {
+        foreach (var s in Sites)
+            if (s.Held is not null) SetClaim(s.Index, null);
+    }
+
+    /// <summary>
+    /// Every town back to its own record, unclaimed and unflagged for guests (a new game or a save starting; the data outlives the worlds, as
     /// <see cref="Relations"/> does).
     /// </summary>
     public void ClearReplacements()
     {
+        ClearClaims();
         foreach (var s in Sites)
         {
+            s.ForgetClearedCamps();
             if (s.Replacement is not null || s.UnknownReplacement is not null || s.Town.TownRadiusMult != s.Record.TownRadiusMult)
                 SetReplacement(s.Index, null);
         }
@@ -1145,6 +1251,25 @@ public sealed class PopulationData
 
         SetSite(new TownSite(index, TownData.From(record), view.Position, zone));
         return true;
+    }
+
+    /// <summary>
+    /// Gives the town at <paramref name="index"/> the version and owner the server's snapshot names (<paramref name="view"/>), for a client.
+    /// </summary>
+    internal void FollowVersion(int index, SiteView view)
+    {
+        var version = view.ReplacementIn(Db);
+        var known = Sites[index];
+        if (known.Replacement?.Id != version?.Id || version is not null && known.Version.Faction != version.Faction) SetReplacement(index, version);
+
+        // A version's owner comes with it; one without a version is a code mod's claim.
+        string? claimant = version is null ? view.Faction : null;
+        if (known.Claim?.Faction == claimant) return;
+
+        // The server has the faction, though this data may not (a clan founded there): the map finds it in the snapshot's directory.
+        var claim = claimant is null ? null : new HeldTownClaim("", new TownClaim { Faction = claimant }, Furnished: false);
+        known.Hold(claim, claimantKnown: true);
+        OwnerSet(index);
     }
 
     /// <summary>

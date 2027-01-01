@@ -2156,6 +2156,12 @@ public sealed partial class PopulationSystem
     const string TownCampPrefix = "town";
 
     /// <summary>
+    /// What the ids of the camp pieces laid round home <paramref name="home"/> (its building's key) of town <paramref name="site"/> start with
+    /// (<see cref="ResidentNests"/>).
+    /// </summary>
+    public static string HomeCampPrefix(int site, string home) => $"{TownCampPrefix}{site}:{home}:";
+
+    /// <summary>
     /// The nests (wild sites) by the places their camps may stand at, in whole units as the camp pieces' ids have them; null until first asked.
     /// </summary>
     Dictionary<(int X, int Z), List<int>>? _nestsByPlace;

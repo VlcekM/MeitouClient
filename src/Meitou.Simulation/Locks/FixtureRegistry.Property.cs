@@ -336,6 +336,7 @@ public sealed partial class FixtureRegistry
             OwnersRevision++;
         }
 
+        NoteGiven(world, p, faction);
         if (p.Construction is { } site) site.Owner = faction;
         GiveFixtures(building, faction);
         world.ItemSlots.TransferBuilding(world, p.Building, faction);
@@ -389,6 +390,7 @@ public sealed partial class FixtureRegistry
     internal void ForSaleAgain(string building)
     {
         if (_properties.TryGetValue(building, out var p)) p.Purchased = false;
+        _given.Set(building, false);
     }
 
     /// <summary>
@@ -756,7 +758,9 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Writes each town building's owner into its saved record as <c>owner faction ID</c>: the original saves the live owner, not the level's
     /// string (Observed: the save METARU has Sho-Battai's Slave Shop as the Slave Traders', where its level state names the Tech Hunters). The
-    /// player's buildings keep what <see cref="WriteProperty"/> and the level gave them.
+    /// player's buildings keep what <see cref="WriteProperty"/> and the level gave them, but in a town a code mod claimed for it, whose level names
+    /// another. A clan's town leaves none, as a clan is not in the original's files: the town's owner is theirs. One its town's owner was given
+    /// apart from the town is marked (<see cref="GivenBuildings"/>).
     /// </summary>
     public void WriteOwners(PopulationData data, IReadOnlyDictionary<string, FcsRecord> states)
     {
@@ -768,10 +772,127 @@ public sealed partial class FixtureRegistry
                 if (!states.TryGetValue(b.Key, out var state)) continue;
 
                 int owner = OwnerNow(data, b, townFaction);
-                if ((uint)owner < (uint)data.Factions.Count && owner != data.PlayerFaction) state.Strings[OwnerKey] = data.FactionRecord(owner).Id;
+                bool named = owner != data.PlayerFaction || owner == townFaction && site.Claim?.Faction is not null;
+                if (named && (uint)owner < (uint)data.Factions.Count) state.Strings[OwnerKey] = data.FactionRecord(owner).Id;
+                else if (owner == townFaction && data.Relations.IsClan(owner)) state.Strings.Remove(OwnerKey);
+
+                GivenBuildings.Write(state, owner == townFaction && _given.Contains(b.Key));
             }
         }
     }
+
+    /// <summary>
+    /// The buildings the human owners of towns were given apart from their town.
+    /// </summary>
+    readonly GivenBuildings _given = new();
+
+    /// <summary>
+    /// Reads a loaded save's buildings given apart from their town, once the towns have their owners and before anything asks who was given one.
+    /// </summary>
+    internal void GivenFromSave(World world, PopulationData data)
+    {
+        if (Saved is { } saved) _given.Read(world, data, saved);
+    }
+
+    /// <summary>
+    /// A property was given to <paramref name="faction"/> (bought, taken over, handed on): marked when the faction's own town holds it.
+    /// </summary>
+    void NoteGiven(World world, Property p, int faction) =>
+        _given.Set(p.Building.Key, world.Players.Of(faction) is not null && p.Data.FactionOfSite(p.Site) == faction);
+
+    /// <summary>
+    /// A town has another owner, <paramref name="was"/> the one before. When a code mod's claim changed (<paramref name="claim"/>), what a human
+    /// faction had only with the town is no one's until the change's own step gives it its new owner. Returns the buildings a human faction keeps,
+    /// for <see cref="TownOwnerSettled"/>; null when no human faction owns the town now.
+    /// </summary>
+    internal HashSet<string>? TownOwnerChanging(World world, PopulationData data, int site, int was, bool claim)
+    {
+        int now = data.FactionOfSite(site);
+        if (was == now) return null;
+        if (claim && world.Players.Of(was) is not null) GiveUpTown(world, data, site, was, now);
+
+        _given.Forget(data.Sites[site]);
+        if (world.Players.Of(now) is null) return null;
+
+        return data.Sites[site].Buildings
+            .Where(b => HumanOwned(data, site, b, world))
+            .Select(b => b.Key)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The change is made: what the town's new human owner had before is marked as given apart from the town, and in a town it has by a code mod's
+    /// claim (<paramref name="claim"/>) a ruin it got with it is its to rebuild. <paramref name="kept"/>: <see cref="TownOwnerChanging"/>'s answer.
+    /// </summary>
+    internal void TownOwnerSettled(World world, PopulationData data, int site, HashSet<string>? kept, bool claim)
+    {
+        if (kept is null) return;
+
+        int now = data.FactionOfSite(site);
+        foreach (var b in data.Sites[site].Buildings)
+        {
+            if (OwnerNow(data, b, now) != now) continue;
+
+            if (kept.Contains(b.Key)) _given.Set(b.Key, true);
+            else if (claim && _properties.TryGetValue(b.Key, out var p)) RegisterTownConstruction(world, p);
+        }
+    }
+
+    /// <summary>
+    /// The buildings <paramref name="was"/> had only with the town leave it: no one's, its windows on them, on what stands in them and on the town's
+    /// camp closed.
+    /// </summary>
+    void GiveUpTown(World world, PopulationData data, int site, int was, int now)
+    {
+        PropertyTransfers.Leave(world, was, world.NestBuildings.Of(NestBuildings.TownCamp(site)).SelectMany(CampWindowIds)
+            .ToHashSet(StringComparer.Ordinal));
+        var lost = data.Sites[site].Buildings.Where(b => HadWithTown(data, b, was, now)).ToList();
+        if (lost.Count == 0) return;
+
+        PropertyTransfers.Leave(world, was, lost.SelectMany(WindowIds).ToHashSet(StringComparer.Ordinal));
+        SetTownOwners(world, data, site, lost.Select(b => (b, -1)));
+        OwnersRevision++;
+        DropDerivedLists();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="was"/> has town building <paramref name="b"/> only through the town it owned: it is the town's, neither bought, taken
+    /// over nor given apart from it.
+    /// </summary>
+    bool HadWithTown(PopulationData data, TownBuilding b, int was, int now)
+    {
+        if (_given.Contains(b.Key) || SavedTakenOver(b.Key)) return false;
+        if (_properties.TryGetValue(b.Key, out var p) && p.Taken) return false;
+
+        return OwnerNow(data, b, was) == was && data.LevelOwnerOf(b, was) == was && data.LevelOwnerOf(b, now) != was;
+    }
+
+    /// <summary>
+    /// Whether town building <paramref name="b"/> is its owner's only with the town, which a code mod claimed for that owner
+    /// (<see cref="HadWithTown"/>): whoever lives there keeps the home (docs/modding.md "Town claims").
+    /// </summary>
+    internal bool OnlyWithClaim(PopulationData data, int site, TownBuilding b)
+    {
+        if ((uint)site >= (uint)data.Sites.Count || data.Sites[site] is not { Claim.Faction: not null } town) return false;
+
+        int before = town.Version.Faction is { } id ? data.FactionIndex(id) : -1;
+        return HadWithTown(data, b, data.FactionOfSite(site), before);
+    }
+
+    /// <summary>
+    /// The ids an open window can name at town building <paramref name="b"/>: its own, its fixtures' and its machines'.
+    /// </summary>
+    IEnumerable<string> WindowIds(TownBuilding b) =>
+        OfBuilding(b.Key).Select(f => f.Id)
+            .Concat(b.LayoutBuildings.Select(piece => Production.ProductionSystem.TownWorkPrefix + piece.Id))
+            .Append(Production.ProductionSystem.TownWorkId(b))
+            .Append(b.Key);
+
+    /// <summary>
+    /// The ids an open window can name at camp piece <paramref name="piece"/>: its own, its fixtures' and its machine's.
+    /// </summary>
+    IEnumerable<string> CampWindowIds(NestPiece piece) =>
+        OfBuilding(piece.Id).Select(f => f.Id).Append(Production.ProductionSystem.TownWorkPrefix + piece.Id).Append(piece.Id);
 
     /// <summary>
     /// Writes every renamed town building's custom name into its saved record (<see cref="CustomNameKey"/>), and drops the key from registered
@@ -1073,6 +1194,7 @@ public sealed partial class FixtureRegistry
             OwnersRevision++;
         }
 
+        NoteGiven(world, p, faction);
         if (p.Construction is { } rebuild) rebuild.Owner = faction;   // a house sold back to its city keeps its rebuild site
         bool ruin = IsDestroyed(p.Building);
         GiveFixtures(key, p.Owner);
@@ -1112,7 +1234,11 @@ public sealed partial class FixtureRegistry
         RelayTown(world, data, site, relaid);
         ApplyTownRuins(world, data, site, reset, housed: true);
         ResetState(data, site, reset);
-        if (!_sites.Contains(site)) return;
+        if (!_sites.Contains(site))
+        {
+            TransferTownOwners(world, data, site);   // the saved owners of its other zones' buildings
+            return;
+        }
 
         RegisterAgain(world, data, site, reset, rebuilt);
         OwnersRevision++;
@@ -1271,28 +1397,42 @@ public sealed partial class FixtureRegistry
     readonly Dictionary<string, (PopulationData Data, int Owner)> _transferredOwners = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Whether a town building got its owner with its town since the load (<see cref="TransferTownOwners"/>), whoever the loaded save names.
+    /// </summary>
+    internal bool WentWithTown(string building) => _transferredOwners.ContainsKey(building);
+
+    /// <summary>
     /// Transfers every non-human building of <paramref name="site"/> (its saved owner, property, doors, cages, containers, and item slots) to its
     /// level owner under the town's current faction without resetting locks, interiors or contents. Returns whether any building was updated.
     /// </summary>
     bool TransferTownOwners(World world, PopulationData data, int site)
     {
-        var town = data.Sites[site];
         int townFaction = data.FactionOfSite(site);
-        bool registered = _sites.Contains(site);
-        bool any = false;
-        Dictionary<string, FcsRecord>? updatedSaved = null;
-        foreach (var b in town.Buildings)
-        {
-            if (HumanOwned(data, site, b, world)) continue;
+        var given = data.Sites[site].Buildings
+            .Where(b => !HumanOwned(data, site, b, world))
+            .Select(b => (b, data.LevelOwnerOf(b, townFaction)))
+            .ToList();
+        SetTownOwners(world, data, site, given);
+        return given.Count > 0;
+    }
 
-            int owner = data.LevelOwnerOf(b, townFaction);
+    /// <summary>
+    /// Gives buildings of town <paramref name="site"/> to the owner named beside each as they stand: the owner a loaded save has for them, and in a
+    /// registered town their property, fixtures and item slots.
+    /// </summary>
+    void SetTownOwners(World world, PopulationData data, int site, IEnumerable<(TownBuilding Building, int Owner)> given)
+    {
+        bool registered = _sites.Contains(site);
+        Dictionary<string, FcsRecord>? updatedSaved = null;
+        foreach (var (b, owner) in given)
+        {
             _transferredOwners[b.Key] = (data, owner);
             if (Saved is { } states && states.GetValueOrDefault(b.Key) is { } saved)
             {
                 // Clone before mutating: a save being prepared may be copying the loaded dictionary concurrently.
                 var whole = saved.Clone();
                 if ((uint)owner < (uint)data.Factions.Count) whole.Strings[OwnerKey] = data.FactionRecord(owner).Id;
-                else if (!data.Relations.IsClan(owner)) whole.Strings.Remove(OwnerKey);
+                else whole.Strings.Remove(OwnerKey);   // no one's, or a clan's with its town: the original's files know no clan
                 updatedSaved ??= new Dictionary<string, FcsRecord>(states, StringComparer.Ordinal);
                 updatedSaved[b.Key] = whole;
             }
@@ -1308,13 +1448,10 @@ public sealed partial class FixtureRegistry
                 GiveFixtures(b.Key, owner);
                 world.ItemSlots.TransferBuilding(world, b, owner);
             }
-
-            any = true;
         }
 
         if (updatedSaved is not null) Saved = updatedSaved;
-        if (any && registered) DropOwnedLists();
-        return any;
+        if (registered) DropOwnedLists();
     }
 
     /// <summary>
@@ -1438,14 +1575,19 @@ public sealed partial class FixtureRegistry
         if (state.Strings.GetValueOrDefault(OwnerKey) != player) return;
 
         int level = data.LevelOwnerOf(p.Building, data.FactionOfSite(p.Site));
-        if ((uint)level >= (uint)data.Factions.Count) return;
+        bool clans = data.Relations.IsClan(level);   // its town is a clan's: then the files name no owner
+        if (!clans && (uint)level >= (uint)data.Factions.Count) return;
 
-        string owner = data.FactionRecord(level).Id;
+        string owner = clans ? "" : data.FactionRecord(level).Id;
         var named = state.Strings
             .Where(k => k.Key.StartsWith(OwnerKey, StringComparison.Ordinal) && k.Value == player)
             .Select(k => k.Key)
             .ToList();
-        foreach (string key in named) state.Strings[key] = owner;
+        foreach (string key in named)
+        {
+            if (clans) state.Strings.Remove(key);
+            else state.Strings[key] = owner;
+        }
     }
 
     /// <summary>

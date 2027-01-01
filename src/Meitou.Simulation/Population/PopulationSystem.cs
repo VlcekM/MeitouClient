@@ -2203,11 +2203,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     void ApplyVersion(World world, TownSite site, TownData? version, bool offscreen)
     {
         string? from = site.Replacement?.Id;
+        int owner = _data.FactionOfSite(site.Index);
         _data.SetReplacement(site.Index, version);
         _states[site.Index].Repopulate = true;
         _states[site.Index].SwitchedAway |= offscreen;
         _overrides.Changed(site.Index);
-        ResetZone(world, site);
+        ChangeHands(world, site, owner, claim: false, () => ResetZone(world, site));
 
         var homeless = Homeless(world, site);
         LogSwitch(site, version, offscreen);
@@ -2253,11 +2254,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Whether a platoon is one of a town's own (not a guest's, a campaign's or a roaming one) that does not belong to its version now: a save's by
     /// its <c>basetown</c> (<see cref="HomeFits(Platoon)"/>), one stored this session by the TOWN it was stored from (<see cref="Platoon.BaseTown"/>;
-    /// unknown: it belongs).
+    /// unknown: it belongs), or one a code mod's claim made others in place of (<see cref="Platoon.Superseded"/>).
     /// </summary>
     bool Outdated(Platoon p, TownSite site)
     {
         if (p.Origin != site.Index || !p.Pinned || p.Guest || p.Campaign is not null) return false;
+        if (p.Superseded) return true;
         if (p.Saved is not null) return !HomeFits(p);
 
         return p.BaseTown is { } home && home != TownIdOf(site);
@@ -2339,7 +2341,16 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         if (world.Fixtures.IsPartial(site)) world.Fixtures.RegisterSite(world, _data, site);
         world.Fixtures.ApplyKeptBuildings(world, _data, site, keepBuildings);
+        NoteFurnished(_data.Sites[site]);
         return true;
+    }
+
+    /// <summary>
+    /// A claimed town's homes were laid out for the squads it has now, so a load does it again (<see cref="HeldTownClaim.Furnished"/>).
+    /// </summary>
+    void NoteFurnished(TownSite site)
+    {
+        if (site.Held is { Furnished: false } held) _data.SetClaim(site.Index, held with { Furnished = true });
     }
 
     /// <summary>
@@ -2368,33 +2379,160 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         string from = VersionOf(site);
         string? fromId = site.Replacement?.Id;
-        var kept = world.Platoons.All
-            .Where(p => p.Origin == site.Index && p.Pinned && !p.Guest && p.Campaign is null && !Outdated(p, site))
-            .ToList();
+        int owner = _data.FactionOfSite(site.Index);
+        var kept = Own(world, site).Where(p => !Outdated(p, site)).ToList();
         _data.SetReplacement(site.Index, version);
         _overrides.Changed(site.Index);
         Retag(kept, TownIdOf(site));
+        KeepResidents(world, site, owner, claim: false, lived: kept.Count > 0);
 
+        LogSwitch(site, version, offscreen: true);
+        world.TownSwitchObservers.Observe(world, new TownSwitch(world.Tick, site.Index, fromId, version?.Id, [], Offscreen: true));
+        _overrides.Visited(site.Index, from, VersionOf(site));
+        _overrides.CountOffscreen();
+    }
+
+    /// <summary>
+    /// The town's own platoons: not a guest's, a campaign's or a roaming one.
+    /// </summary>
+    static IEnumerable<Platoon> Own(World world, TownSite site) =>
+        world.Platoons.All.Where(p => p.Origin == site.Index && p.Pinned && !p.Guest && p.Campaign is null);
+
+    /// <summary>
+    /// The rest of a change that keeps the residents, once the town's data is changed: its buildings go to its new owner as they stand; residents
+    /// still to be made from an earlier change are the new ones, their homes laid out again. <paramref name="owner"/>: the faction the town was
+    /// before; <paramref name="claim"/>: whether a code mod's claim changed; <paramref name="lived"/>: whether it has anyone to keep.
+    /// </summary>
+    void KeepResidents(World world, TownSite site, int owner, bool claim, bool lived)
+    {
         // A place made with nobody living there (a ruin) has no one to keep: the new version makes its own residents, as in one never made.
-        if (kept.Count == 0 && PoolsOf(site.Index) is { Started: true, Residents.Desired: 0 } pools)
+        if (!lived && PoolsOf(site.Index) is { Started: true, Residents.Desired: 0 } pools)
             (pools.Started, pools.Ded) = (false, false);
 
         var state = _states[site.Index];
         if (state.Repopulate)
         {
             state.SwitchedAway = true;
-            ResetZone(world, site);
-        }
-        else
-        {
-            if (world.Fixtures.IsPartial(site.Index)) world.Fixtures.RegisterSite(world, _data, site.Index);
-            world.Fixtures.TownKept(world, _data, site.Index);
+            ChangeHands(world, site, owner, claim, () => ResetZone(world, site));
+            return;
         }
 
-        LogSwitch(site, version, offscreen: true);
-        world.TownSwitchObservers.Observe(world, new TownSwitch(world.Tick, site.Index, fromId, version?.Id, [], Offscreen: true));
-        _overrides.Visited(site.Index, from, VersionOf(site));
-        _overrides.CountOffscreen();
+        if (world.Fixtures.IsPartial(site.Index)) world.Fixtures.RegisterSite(world, _data, site.Index);
+        ChangeHands(world, site, owner, claim,
+            () => world.Fixtures.TownKept(world, _data, site.Index, swap: state.Status == SiteStatus.Unloaded));
+    }
+
+    /// <summary>
+    /// Runs a town change's own step on the buildings, <paramref name="step"/>, between the two that settle what a human faction gets or loses with
+    /// the town (<see cref="Locks.FixtureRegistry.TownOwnerChanging"/>), then gives a claimed town's camp, seats and machines their owner and fits
+    /// its twin (<see cref="TownTwins"/>). <paramref name="was"/>: the owner before; <paramref name="claim"/>: whether a code mod's claim changed.
+    /// </summary>
+    void ChangeHands(World world, TownSite site, int was, bool claim, Action step)
+    {
+        var kept = world.Fixtures.TownOwnerChanging(world, _data, site.Index, was, claim);
+        step();
+        world.Fixtures.TownOwnerSettled(world, _data, site.Index, kept, claim);
+        if (_data.FactionOfSite(site.Index) == was)
+        {
+            if (claim && site.Held is null) world.NestBuildings.LayAgain(NestBuildings.TownCamp(site.Index));
+            return;
+        }
+
+        GiveCamp(world, site.Index);
+        if (claim)
+        {
+            world.Fixtures.GiveSeats(_data, site.Index);
+            world.SystemOf<Production.ProductionSystem>()?.TownChangedHands(world, site);
+        }
+
+        TownTwins.Follow(world, _data, site);
+    }
+
+    /// <summary>
+    /// Mod <paramref name="mod"/> (its manifest id) changes who owns a placed town and which squads it is filled with, the town keeping its TOWN, or
+    /// takes its claim back (<paramref name="claim"/> null; engine API, not in the original; docs/modding.md "Town claims"). The claim lies over
+    /// whatever version the town is and is saved with the world; a load without the mod releases it (<see cref="DropUnownedTownClaims"/>). With
+    /// <paramref name="keepResidents"/> the town's people and buildings stay as they are under the new owner, in a town that is in the world too, and
+    /// the claimed squads come as places fall empty; without, the residents are made afresh at the town's next load and its buildings reset, as a
+    /// change of version does. True for the claim the mod already has too. False, changing nothing, during the parallel phase, for an unknown town,
+    /// an empty mod id, another mod's town, a claim that claims nothing or names a faction or squad the world lacks, a release of a claim the mod
+    /// does not have, and a town on its way in or out (<paramref name="keepResidents"/>) or not away from the world (without). Serial phases only.
+    /// </summary>
+    public bool ClaimTown(World world, int site, string mod, TownClaim? claim, bool keepResidents = true)
+    {
+        if (world.Characters.Phase == TablePhase.Parallel || (uint)site >= (uint)_data.Sites.Count || string.IsNullOrEmpty(mod)) return false;
+
+        var town = _data.Sites[site];
+        if (town.Held is { } held ? held.Owner != mod : claim is null) return false;
+        if (claim is not null && !TownClaims.Valid(_data, claim)) return false;
+        if (claim is not null && claim.Equals(town.Claim)) return true;
+        if (!(keepResidents && _states[site].Status == SiteStatus.Loaded) && !Switchable(world, site, byMod: true)) return false;
+
+        ChangeClaim(world, town, mod, claim?.Own(), afresh: !keepResidents);
+        return true;
+    }
+
+    /// <summary>
+    /// What code mods claim of town <paramref name="site"/>; null for an unknown town or one not claimed.
+    /// </summary>
+    public TownClaim? TownClaimOf(int site) => (uint)site < (uint)_data.Sites.Count ? _data.Sites[site].Claim : null;
+
+    /// <summary>
+    /// The manifest id of the mod that claims town <paramref name="site"/>; null for an unknown town or one not claimed.
+    /// </summary>
+    public string? TownClaimOwner(int site) => (uint)site < (uint)_data.Sites.Count ? _data.Sites[site].Held?.Owner : null;
+
+    /// <summary>
+    /// The town claims (<see cref="ClaimTown"/>) of mods that are not running (<paramref name="running"/> says no) are released, so their towns go
+    /// back to their version's owner and squads: those whose homes were furnished for the claimed squads make their residents afresh, the others keep
+    /// them. How many were. Called at a load before the loading screen's towns are made.
+    /// </summary>
+    public static int DropUnownedTownClaims(World world, Func<string, bool> running)
+    {
+        if (world.SystemOf<PopulationSystem>() is not { } population) return 0;
+
+        var unowned = population._data.Sites.Where(s => s.Held is { } held && !running(held.Owner)).ToList();
+        foreach (var site in unowned) population.ChangeClaim(world, site, site.Held!.Owner, null, afresh: site.Held.Furnished);
+        return unowned.Count;
+    }
+
+    /// <summary>
+    /// Changes a town's claim (null: none), its people kept or made <paramref name="afresh"/>; logged and heard by the observers, then the platoons
+    /// of a town made afresh that no observer moved go.
+    /// </summary>
+    void ChangeClaim(World world, TownSite site, string mod, TownClaim? claim, bool afresh)
+    {
+        var from = site.Claim;
+        int owner = _data.FactionOfSite(site.Index);
+        var own = Own(world, site).ToList();
+        _data.SetClaim(site.Index, claim is null ? null : new HeldTownClaim(mod, claim, Furnished: afresh || site.Held is { Furnished: true }));
+        if (afresh)
+        {
+            _states[site.Index].Repopulate = true;
+            _states[site.Index].SwitchedAway = true;
+            ChangeHands(world, site, owner, claim: true, () => ResetZone(world, site));
+            foreach (var p in own) p.Superseded = p.State != PlatoonState.Unloaded;   // those that are away from home, in the world: none comes back
+        }
+        else KeepResidents(world, site, owner, claim: true, lived: own.Count > 0);
+
+        List<int> homeless = afresh ? [.. own.Where(p => p.State == PlatoonState.Unloaded).Select(p => p.Id)] : [];
+        LogClaim(site, mod, claim);
+        world.TownSwitchObservers.Observe(world,
+            new TownClaimChange(world.Tick, site.Index, mod, from, claim, owner, _data.FactionOfSite(site.Index), homeless));
+        foreach (int id in homeless)
+        {
+            if (world.Platoons.Find(id) is { State: PlatoonState.Unloaded, Guest: false } p && p.Origin == site.Index) Despawn(world, p);
+        }
+    }
+
+    /// <summary>
+    /// One town log line for a town a code mod claimed or released.
+    /// </summary>
+    void LogClaim(TownSite site, string mod, TownClaim? claim)
+    {
+        int owner = _data.FactionOfSite(site.Index);
+        string of = owner >= 0 ? _data.FactionRecord(owner).Name : "no one";
+        Log($"{site.Record.Name}: {(claim is null ? "released" : "claimed")} by mod {mod}, now of {of}");
     }
 
     /// <summary>
@@ -2500,6 +2638,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         p.Position = new Vector2(at.X, at.Z);
         p.Guest = true;
         p.BaseTown = null;
+        p.Superseded = false;
         return true;
     }
 
@@ -2627,12 +2766,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
     /// <summary>
     /// Adds the replaced towns, the pending ones and the holds to the world's state hash, only once a town is replaced, pending or held (so worlds
-    /// without them hash as before), the guest flags (<see cref="GuestResidents"/>), then the platoons of an older version (<see cref="HashOutdated"/>).
+    /// without them hash as before), the guest flags (<see cref="GuestResidents"/>), claims (<see cref="TownClaims"/>) and cleared camps
+    /// (<see cref="TownCamps"/>), then the platoons of an older version (<see cref="HashOutdated"/>).
     /// </summary>
     void HashOverrides(ref StateHasher h)
     {
         HashVersions(ref h);
         _data.Guests.Hash(ref h);
+        TownClaims.Hash(ref h, _data.Sites);
+        TownCamps.Hash(ref h, _data.Sites);
         if (_world is { } world) HashOutdated(world, ref h);
     }
 
@@ -2685,6 +2827,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _states[site.Index].PendingTown = null;
         _committingSites.Remove(site.Index);
         world.Fixtures.TownReplaced(world, _data, site.Index);
+        NoteFurnished(site);
         foreach (int id in world.GroundItems.All.Where(g => WorldLayout.ZoneOf(g.Position.X, g.Position.Z) == site.Zone).Select(g => g.Id).ToList())
             world.GroundItems.Take(id);
 
@@ -3172,6 +3315,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             MasterPlatoon = master.Pinned || master.Origin < 0 ? -1 : master.Id,
             ModSpawned = master.ModSpawned,
             BaseTown = master.BaseTown ?? (site is not null ? TownIdOf(site) : null),
+            Superseded = master.Superseded,
             Stored = master.Pinned ? new StoredSquad { Name = slaves.Name, Pinned = true } : null,
         });
     }

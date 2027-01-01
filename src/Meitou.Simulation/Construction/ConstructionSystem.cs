@@ -128,9 +128,26 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     readonly XpService _xp;
 
     /// <summary>
-    /// The towns a placement is tested against.
+    /// The towns a placement is tested against, as last made (<see cref="LevelTowns"/>).
     /// </summary>
     IReadOnlyList<PlacementTown> _towns;
+
+    /// <summary>
+    /// The <see cref="PopulationData.SitesVersion"/> <see cref="_towns"/> was made at.
+    /// </summary>
+    int _townsVersion;
+
+    /// <summary>
+    /// The one way to read the level's towns a placement is tested against: made again once a town's version or owner changed.
+    /// </summary>
+    IReadOnlyList<PlacementTown> LevelTowns
+    {
+        get
+        {
+            if (_data is not null && _townsVersion != _data.SitesVersion) RefreshTowns();
+            return _towns;
+        }
+    }
 
     /// <summary>
     /// The player faction's record id (empty: none).
@@ -454,6 +471,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             case ConfirmDismantle confirm:
                 if (Root(reg, reg.Find(confirm.Site)) is { LevelPlacement: null, TownBuilt: false } doomed && doomed.Owner == faction)
                     DismantleAtOnce(world, doomed);
+                else world.SystemOf<PopulationSystem>()?.DismantleCamp(world, confirm.Site, faction);
 
                 break;
             case CancelSite cancel:
@@ -779,7 +797,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     internal void RefreshTowns()
     {
-        if (_data is not null) _towns = TownsOf(_data);
+        if (_data is null) return;
+
+        _townsVersion = _data.SitesVersion;
+        _towns = TownsOf(_data);
     }
 
     /// <summary>
@@ -1373,13 +1394,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The faction id <see cref="PlacementRules.TownBlock"/> treats as the player's for <paramref name="faction"/>: the one the system was made
-    /// with for the first player's faction, else the faction's own in the level data (none for a faction beyond it).
+    /// with for the first player's faction, else the faction's own, a clan's included (a code mod may claim a town for one).
     /// </summary>
     string PlacingFactionId(World world, int faction)
     {
         if (faction == world.Player.Faction) return _playerFactionId;
 
-        return world.SystemOf<PopulationSystem>()?.Data.FactionId(faction) ?? "";
+        return faction >= 0 && world.SystemOf<PopulationSystem>()?.Data is { } data ? data.FactionRecord(faction).Id : "";
     }
 
     /// <summary>
@@ -1388,7 +1409,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     List<PlacementTown> TownsWithOutposts(World world, int faction)
     {
-        var towns = new List<PlacementTown>(_towns.Count + world.Buildings.Towns.Count);
+        var towns = new List<PlacementTown>(LevelTowns.Count + world.Buildings.Towns.Count);
         foreach (var town in world.Buildings.Towns)
         {
             if (world.Buildings.IsTownHibernated(town.Number)) continue;
@@ -1402,7 +1423,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             });
         }
 
-        towns.AddRange(_towns);
+        towns.AddRange(LevelTowns);
         if (_data is not null && world.Projects.ReservesHub(world, _data)) Progression.HubDistrict.ReserveGround(towns);
 
         return towns;
@@ -1749,7 +1770,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         int found = 0;
         float best = radius * radius;
         var p = new Vector2(at.X, at.Z);
-        foreach (var t in _towns)
+        foreach (var t in LevelTowns)
         {
             float d = Vector2.DistanceSquared(t.Position, p);
             if (d <= best) { best = d; found = -1; }
@@ -2604,7 +2625,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (!site.Destroyed) return;
         Ruin(world, site);
         site.Destroyed = false;
-        if (site.LevelPlacement is not null) world.Fixtures.RestoreTownShell(world, site);
+        if (site.LevelPlacement is not null)
+        {
+            world.Fixtures.RestoreTownShell(world, site);
+            world.SystemOf<PopulationSystem>()?.RebuildStarted(world, site.Id);
+        }
+
         SyncChildren(world, site);
         foreach (var c in world.Buildings.PiecesOf(site.Id))
         {

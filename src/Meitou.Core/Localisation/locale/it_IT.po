@@ -18140,3 +18140,9 @@ msgstr "Costi livelli Hub (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "Oggetto JSON che sostituisce i costi dei livelli da 1 a 5 (cats o ID oggetti). Lascia vuoto per i valori predefiniti."
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "Questo rimuove l'intero accampamento qui: fuoco, sedili, letti e rifiuti.\nVuoi continuare?"
+
+msgid "Clear camp"
+msgstr "Rimuovi l'accampamento"

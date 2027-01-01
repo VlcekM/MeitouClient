@@ -18132,3 +18132,9 @@ msgstr "ハブティア必要コスト (JSON)"
 
 msgid "JSON object overriding tier 1 to 5 bills (cats or item IDs). Leave blank for defaults."
 msgstr "ティア1から5の必要コスト（catsまたはアイテムID）を上書きするJSONオブジェクト。空欄で既定値を使用します。"
+
+msgid "This removes the whole camp here: fire, seats, beds and trash.\nDo you want to continue?"
+msgstr "ここの野営地をすべて撤去します：焚き火、椅子、寝床、ゴミ。\n続けますか？"
+
+msgid "Clear camp"
+msgstr "野営地を撤去"

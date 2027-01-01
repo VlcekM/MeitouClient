@@ -5740,12 +5740,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether building <paramref name="key"/> of town <paramref name="town"/> is no home for a town's squad: a human faction's ownership keeps a
-    /// resident of another faction out (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>), or a code mod took it over or ruined it
+    /// Whether building <paramref name="b"/> of town <paramref name="town"/> is no home for a town's squad: a human faction's ownership keeps a
+    /// resident of another faction out (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>), but not when it has the building only with a town a
+    /// code mod claimed for it (<see cref="FixtureRegistry.OnlyWithClaim"/>), or a code mod took it over or ruined it
     /// (<see cref="FixtureRegistry.IsLostToMod"/>).
     /// </summary>
-    bool KeepsResidentsOut(World world, int town, string key) =>
-        world.Fixtures.IsLostToMod(key) || world.Fixtures.HumansKeepResidentsOut(world, data, town, key);
+    bool KeepsResidentsOut(World world, int town, TownBuilding b) => world.Fixtures.IsLostToMod(b.Key)
+        || world.Fixtures.HumansKeepResidentsOut(world, data, town, b.Key) && !world.Fixtures.OnlyWithClaim(data, town, b);
 
     /// <summary>
     /// Whether building <paramref name="key"/> is for sale to a faction a human plays (<see cref="FixtureRegistry.SalePrice"/>).
@@ -5794,8 +5795,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// squad has, the nearest of the template's <c>building</c>; else by <c>building designation</c> a shop (SHOP) or the bar (BAR, or one of the
     /// town's bar squads; shared); else the nearest with beds, else the nearest at all. None for a squad without a town or a town without building
     /// data. A squad not of the player's faction is never given a building the player owns (the original's housing leaves player-owned buildings out,
-    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into, one the player was given,
-    /// <see cref="FixtureRegistry.KeepsResidentsOut"/>).
+    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into or claimed for the player, one the player
+    /// was given, <see cref="KeepsResidentsOut"/>).
     /// </summary>
     TownBuilding? AssignHome(World world, Squad squad, SquadTemplate? template)
     {
@@ -5803,7 +5804,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.HomeBuilding is { } given)
         {
             bool lostToMod = world.Fixtures.IsLostToMod(given.Key);
-            if (players || !KeepsResidentsOut(world, squad.Town, given.Key)) return given;
+            if (players || !KeepsResidentsOut(world, squad.Town, given)) return given;
 
             // Bought before the squad came into the world, or in a save from before a bought house's squads moved out; taken over or ruined by a code
             // mod, it is given another house as Evict gives one.
@@ -5826,7 +5827,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             float bestD = float.MaxValue;
             foreach (var b in buildings)
             {
-                if (!accept(b) || (!shared && taken.Contains(b)) || !players && KeepsResidentsOut(world, squad.Town, b.Key))
+                if (!accept(b) || (!shared && taken.Contains(b)) || !players && KeepsResidentsOut(world, squad.Town, b))
                     continue;
 
                 float d = Vector2.DistanceSquared(at, Flat(b.Position));

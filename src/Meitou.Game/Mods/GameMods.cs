@@ -874,6 +874,11 @@ sealed class GameMods(GameHost host)
         int towns = Simulation.Population.PopulationSystem.DropUnownedGuestResidents(world, running.Contains);
         if (towns > 0)
             Console.WriteLine($"mods      {towns} town(s) a mod that is not loaded let guest residents into make none again.");
+
+        // Towns a missing mod gave another owner or other squads are their version's again.
+        int claims = Simulation.Population.PopulationSystem.DropUnownedTownClaims(world, running.Contains);
+        if (claims > 0)
+            Console.WriteLine($"mods      {claims} town(s) a mod that is not loaded claimed are as the game has them again.");
     }
 
     /// <summary>
