@@ -67,7 +67,7 @@ public sealed class StatHelpCatalog
             StatsEnumerated.Athletics => (973, 647, 654, 658, 426),
             StatsEnumerated.Swimming => (974, 659, 666, 670, 426),
             StatsEnumerated.Medic => (979, 671, 675, 680, 0),
-            StatsEnumerated.Robotics => (984, 671, 675, 680, 0),
+            StatsEnumerated.Robotics => (984, 0, 0, 0, 0),   // a description alone: FUN_1408b1250 has no branch for stat 6
             StatsEnumerated.Turrets => (956, 689, 694, 698, 0),
             StatsEnumerated.Crossbows => (957, 699, 704, 708, 0),
             StatsEnumerated.FriendlyFire => (964, 719, 722, 726, 0),

@@ -726,7 +726,8 @@ public sealed partial class MedicalState
 
     /// <summary>
     /// Puts the old body's limbs onto <paramref name="medical"/>'s rebuilt parts (<c>FUN_14064dd10</c>): stumps and crushed limbs stay so
-    /// (with stump flesh clamped to stump max HP), and fitted prosthetics keep their item, damage, wear and stun.
+    /// and are as healthy as the other new parts (the limb table setter <c>FUN_1400cfdd0</c> writes no flesh), so an untreated stump does not bleed
+    /// on the new body; fitted prosthetics keep their item, damage, wear and stun.
     /// </summary>
     internal static void CarryLimbs(ReadOnlySpan<HealthPart> previous, MedicalState medical)
     {
@@ -752,7 +753,7 @@ public sealed partial class MedicalState
             else if (old.Limb is LimbState.Stump or LimbState.Crushed)
             {
                 part.Limb = old.Limb;
-                if (old.Limb == LimbState.Stump) part.Flesh = MathF.Min(old.Flesh, part.MaxHp);
+                if (old.Limb == LimbState.Stump) part.Flesh = part.MaxHp;
             }
 
             part.WasDown = part.IsDown;

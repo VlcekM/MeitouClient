@@ -278,8 +278,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Takes homeless squad <paramref name="id"/>, already off sector <paramref name="from"/>'s list, out of the world with its slaves there: kept
     /// by the unloaded (or unloading) sector <paramref name="to"/> while that has room (<see cref="SectorKeepsAnother"/>) or its own master remains
-    /// (<see cref="MasterRemains(World, Squad)"/>) or a code mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>), else dropped, and with it
-    /// the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
+    /// (<see cref="MasterRemains(World, Squad)"/>), it is bound to a player (<see cref="BoundToPlayer(World, Squad)"/>) or a code mod's veto keeps it
+    /// (<see cref="VetoKeeps(World, Squad)"/>), else dropped, and with it the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
     /// </summary>
     void KeepOrDrop(World world, int id, int from, int to)
     {
@@ -288,7 +288,7 @@ public sealed partial class PopulationSystem
 
         // An occupier always, as the original's persistent one, and one a code mod's veto keeps.
         var squad = world.Squads.Find(id);
-        bool kept = squad is not null && (Occupying(squad) || KeepWild && MasterRemains(world, squad));
+        bool kept = squad is not null && (Occupying(squad) || KeepWild && (MasterRemains(world, squad) || BoundToPlayer(world, squad)));
         if (!kept && (!KeepWild || !SectorKeepsAnother(world, to)) && (squad is null || !VetoKeeps(world, squad)))
         {
             Drop(world, one);
@@ -344,8 +344,9 @@ public sealed partial class PopulationSystem
     /// where the player goes, and towns that traders stop at, do not pile them up (engine choice: the original keeps none). The one limit of
     /// <see cref="KeepWild"/>, for the squads a sector keeps (<see cref="KeptWildOf"/>), a save's homeless platoons in it and the squads of members
     /// left behind knocked out (<see cref="LeftBehind"/>, which <see cref="KeepRoamers"/> keeps) together. Those kept
-    /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, and slaves while their master remains, so a
-    /// master and his slaves are one squad whichever of them left first. One a code mod's veto keeps past the limit takes a place in it.
+    /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, those bound to a player
+    /// (<see cref="BoundToPlayer(World, Platoon)"/>), and slaves while their master remains, so a master and his slaves are one squad whichever of
+    /// them left first. One a code mod's veto keeps past the limit takes a place in it.
     /// </summary>
     bool SectorKeepsAnother(World world, int sector)
     {
@@ -355,13 +356,14 @@ public sealed partial class PopulationSystem
         int kept = 0;
         foreach (var k in KeptWildOf(sector))
         {
-            if (AiSystem.Occupies(_data.Ai, k.Stored.Package) || MasterRemains(world, k.Stored)) continue;
+            if (AiSystem.Occupies(_data.Ai, k.Stored.Package) || MasterRemains(world, k.Stored) || BoundToPlayer(world, k.Stored)) continue;
             if (++kept >= most) return false;
         }
 
         foreach (var p in world.Platoons.All)
         {
             if (p.State != PlatoonState.Unloaded || !SectorCounts(p) || SectorOf(p) != sector || p.ModSpawned || OriginalKeeps(p)) continue;
+            if (BoundToPlayer(world, p)) continue;
 
             bool none = p.Saved is { } sp
                 ? !HoldsSomeone(world, p, sp) || MasterRemains(world, p, sp)
@@ -408,13 +410,32 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Whether <paramref name="p"/> is no passer-by but someone a player has to do with, whom a full sector does not drop: under a running
+    /// contract (bought from slavery, bailed, freed or hired: <see cref="PlatoonContracts.Runs"/>), or laid in a bed (<see cref="LaidInBed"/>).
+    /// </summary>
+    static bool BoundToPlayer(World world, Platoon p) =>
+        PlatoonContracts.AiOf(world, p) is { } ai && PlatoonContracts.Runs(ai, world.GameHours) || LaidInBed(world, p);
+
+    /// <summary>
+    /// The same for a homeless squad without a platoon.
+    /// </summary>
+    static bool BoundToPlayer(World world, Squad squad) =>
+        Saving.AiSave.OfSquad(squad) is { } ai && (PlatoonContracts.Runs(ai, world.GameHours) || AllInBed(world, squad));
+
+    /// <summary>
+    /// The same for a homeless squad kept as its characters.
+    /// </summary>
+    static bool BoundToPlayer(World world, StoredSquad stored) =>
+        stored.Ai is { } ai && (PlatoonContracts.Runs(ai, world.GameHours) || AllInBed(stored));
+
+    /// <summary>
     /// Whether <paramref name="p"/>, a homeless platoon (<see cref="SectorCounts"/>) leaving the world with <paramref name="squad"/>, finds its
-    /// sector full (<see cref="SectorKeepsAnother"/>): one only a Meitou switch would keep, that no code mod holds, and no slaves whose master is in
-    /// the world or kept.
+    /// sector full (<see cref="SectorKeepsAnother"/>): one only a Meitou switch would keep, that no code mod holds, not bound to a player
+    /// (<see cref="BoundToPlayer(World, Platoon)"/>), and no slaves whose master is in the world or kept.
     /// </summary>
     bool SectorFull(World world, Platoon p, Squad squad)
     {
-        if (_wildSites is null || p.ModSpawned || !SectorCounts(p) || OriginalKeeps(p)) return false;
+        if (_wildSites is null || p.ModSpawned || !SectorCounts(p) || OriginalKeeps(p) || BoundToPlayer(world, p)) return false;
         if (SectorOf(p) is not (>= 0 and var sector) || SectorKeepsAnother(world, sector)) return false;
 
         return !MasterRemains(world, squad) && !world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned);

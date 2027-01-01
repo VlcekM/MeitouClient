@@ -3291,6 +3291,9 @@ public sealed partial class FixtureRegistry
         {
             if (site.Owner == actor.Faction) return 0.5f;
 
+            // A bed that charges the actor is taken by order only, so no search spends its faction's money.
+            if (world.Players.InnRentals.VisitorRent(world, site, actor.Faction) > 0) return 0;
+
             return world.Players.MayUseSite(actor.Faction, site) ? 0.01f : 0;
         }
 
