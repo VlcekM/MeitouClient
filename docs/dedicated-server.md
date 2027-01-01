@@ -229,11 +229,11 @@ and a string for a switch ended the start with exit code 2; with `--stop-with-ho
   "adminHubTier": false,
   "chatTitles": true,
   "hubCosts": {
-    "1": { "cats": 5000000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000, "584-gamedata.base": 800, "579-gamedata.base": 250, "42160-gamedata.base": 150, "42164-gamedata.base": 100, "1514-gamedata.base": 250 },
-    "2": { "cats": 12500000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000, "584-gamedata.base": 1200, "579-gamedata.base": 450, "42160-gamedata.base": 300, "42164-gamedata.base": 200, "1514-gamedata.base": 400 },
-    "3": { "cats": 22500000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000, "584-gamedata.base": 1600, "579-gamedata.base": 700, "42160-gamedata.base": 500, "42164-gamedata.base": 350, "1514-gamedata.base": 600 },
-    "4": { "cats": 37500000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000, "584-gamedata.base": 2100, "579-gamedata.base": 1000, "42160-gamedata.base": 750, "42164-gamedata.base": 550, "1514-gamedata.base": 850 },
-    "5": { "cats": 72500000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000, "584-gamedata.base": 2800, "579-gamedata.base": 1400, "42160-gamedata.base": 1100, "42164-gamedata.base": 800, "1514-gamedata.base": 1200 }
+    "1": { "cats": 1250000, "580-gamedata.base": 160, "42159-gamedata.base": 80, "584-gamedata.base": 50, "579-gamedata.base": 25, "42160-gamedata.base": 15, "42164-gamedata.base": 15, "1514-gamedata.base": 25 },
+    "2": { "cats": 2250000, "580-gamedata.base": 280, "42159-gamedata.base": 140, "584-gamedata.base": 90, "579-gamedata.base": 45, "42160-gamedata.base": 30, "42164-gamedata.base": 25, "1514-gamedata.base": 45 },
+    "3": { "cats": 3500000, "580-gamedata.base": 440, "42159-gamedata.base": 220, "584-gamedata.base": 135, "579-gamedata.base": 75, "42160-gamedata.base": 50, "42164-gamedata.base": 35, "1514-gamedata.base": 75 },
+    "4": { "cats": 5000000, "580-gamedata.base": 600, "42159-gamedata.base": 320, "584-gamedata.base": 190, "579-gamedata.base": 105, "42160-gamedata.base": 75, "42164-gamedata.base": 55, "1514-gamedata.base": 105 },
+    "5": { "cats": 7000000, "580-gamedata.base": 800, "42159-gamedata.base": 440, "584-gamedata.base": 260, "579-gamedata.base": 145, "42160-gamedata.base": 100, "42164-gamedata.base": 75, "1514-gamedata.base": 145 }
   }
 }
 ```
