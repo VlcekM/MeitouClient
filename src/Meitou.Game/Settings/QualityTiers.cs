@@ -188,7 +188,7 @@ sealed class QualityTiers(SettingsMenu menu)
     ];
 
     /// <summary>
-    /// The renderer is Metal (set by the Metal loop before its settings exist): the <see cref="PresetToggle.MetalOnly"/> rows apply.
+    /// The renderer is Metal (set with its host, before anything asks for a tier): the <see cref="PresetToggle.MetalOnly"/> rows apply.
     /// </summary>
     internal static bool MetalTiers;
 
@@ -221,9 +221,18 @@ sealed class QualityTiers(SettingsMenu menu)
     internal static readonly string[] GiSwitches = ["Indirect light", "Indoor GI"];
 
     /// <summary>
-    /// The device has the GI: on Metal its switches exist only then (MetalGameLoop), on Vulkan the device was made with ray queries.
+    /// The launcher keys of every switch that does nothing without the traced scene, whether a tier sets it or not.
     /// </summary>
-    static bool GiHere => MetalTiers || WorldFrame.RayTracingAvailable;
+    internal static readonly IReadOnlySet<string> TracedSceneKeys = new HashSet<string>(SwitchKeys(
+    [
+        .. GiSwitches, .. TracedSwitches, WorldFrame.TracedGrassSwitch, WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch,
+        WorldFrame.GiCacheSwitch, WorldFrame.GiRaysSwitch,
+    ]));
+
+    /// <summary>
+    /// The device has the GI: it was made with ray queries.
+    /// </summary>
+    static bool GiHere => WorldFrame.RayTracingAvailable;
 
     /// <summary>
     /// The settings no tier sets that the look holds instead (<see cref="LookPresets.IsLook"/>), by their launcher key, each group with why no tier
@@ -572,7 +581,7 @@ sealed class QualityTiers(SettingsMenu menu)
 
     /// <summary>
     /// <c>--benchmark-baseline</c>, at start instead of the saved settings: the Medium tier, then no GI, ground parallax or tessellation (Medium's
-    /// rock smoothing too), no upscaler and SMAA at full size. Nothing is saved (GameHost leaves the saved graphics as they are).
+    /// rock smoothing too), no upscaler and SMAA at full size. Nothing is saved (SettingsHost leaves the saved graphics as they are).
     /// </summary>
     internal void ApplyBenchmarkBaseline()
     {

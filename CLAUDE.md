@@ -98,7 +98,10 @@ drop-in replacement that runs original content and mods unchanged.
   game on a Mac when its feature first runs. A new or changed compute kernel passes `MetalComputeKernelTests` (it runs on every platform:
   `dotnet test --filter "FullyQualifiedName~MetalComputeKernelTests"`); keep a kernel as a static string so the test finds it, or add the
   kernel a method builds to the test. What the translation cannot take is listed in [the Metal backend](docs/metal-backend.md).
-- Where Metal can't do it, say so: a Metal note in the feature's doc and, for a setting, `LauncherSchema`'s Vulkan-only mark.
+- Host code goes into a class both loops use (as `SettingsHost` and `LoadingHost`), never into `GameLoop` or `MetalGameLoop` alone: the two are
+  being merged. What differs by renderer goes behind `IGameRenderer`.
+- Where Metal can't do it, say so: a Metal note in the feature's doc and, for a setting, `LauncherSchema`'s Vulkan-only mark, which takes its row
+  out of the launcher and the game on Metal.
 - Avoid fat uber-shaders (register pressure on Metal and iGPUs): never gate heavy shader work (extra texture reads, loops, raymarches,
   `kenshiShadow`, `atmoSkySeen`, `atmoVolume`, `giIrradiance`) or distinct draw modes (world vs studio/portrait/icon, ground vs rock,
   shadowed vs unshadowed) behind a runtime uniform/bitmask branch in a hot fragment shader — compile them out with `#define` variants or

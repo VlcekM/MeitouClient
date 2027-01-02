@@ -23,7 +23,7 @@ visual checks. This plan does not include GI work, and it does not change `--ren
 | 4 | World event feedback | P0 | Yes |
 | 5 | Blood, debris and luckyren Mode | P1 | Done; debris gameplay check passed |
 | 6 | Deterministic stills and UI showcase | P1 | Yes for repeatable checks |
-| 7 | Metal settings parity and no-op controls | P1 | Partly |
+| 7 | Metal settings parity and no-op controls | P1 | Done |
 | 8 | Renderer-only content-check gaps | P2 | No |
 
 P0 means "cannot easily reach or observe a large part of the game". P1 means "content can be
@@ -294,45 +294,7 @@ Metal warm-up frames render without advancing the simulation.
 
 ## Item 7: Metal settings parity and no-op controls
 
-### Why
-
-The shared settings menu exposes many controls, but Metal supplies only a subset of the graphics
-values and does not wire some callbacks. This makes content checks misleading: a toggle can look
-enabled while nothing changes.
-
-### Changes
-
-- Add the missing graphics values to `CreateMetalSettings` where the Metal renderer supports
-  them:
-  - **Time of day** and **time speed**, using `session.Clock` (and `duelHour` for a duel). The
-    shared Advanced page currently filters these labels out, so add the row there as well;
-  - **weather particles** and **particle density**, using `gpu.WeatherParticles` and
-    `gpu.ParticleDensity`.
-- Wire the shared controls that already exist in `SettingsMenu` but have no Metal host hook:
-  - **camera rotation speed** -> `CameraRotateSpeedChanged` and
-    `session.Camera.Settings.RotateSpeedX/Y`;
-  - **keep textures at characters** -> `gpu.Kept` from squad positions;
-  - **towns keep their schedule** -> include `ResidentSchedule` in the `OffscreenChanged`
-    tuple.
-- For controls whose renderer path is absent, hide them on Metal or label them explicitly rather
-  than presenting a no-op. The water reflection, Meitou water, luckyren, character flights and
-  hardware-mouse controls are now wired.
-- Keep the shared `SettingsMenu` pages (Interface, Controls, Advanced, Audio, Fixes); only the
-  values supplied by Metal are reduced today.
-
-### Acceptance
-
-- Every visible setting changes the running Metal game immediately or is clearly marked
-  unsupported.
-- Time of day/time speed moves the sun and weather as expected.
-- Camera speed, resident schedule, keep-textures and particle density each show
-  an observable effect.
-- Character flights and luckyren are not presented as working before their items land.
-- Vulkan's settings and saved keys are unchanged.
-
-### Suggested commit
-
-`metal: complete the settings values and callbacks`
+Done: Metal has the settings Vulkan has, and no row for one that does nothing there ([metal-backend](metal-backend.md), "The UI").
 
 ## Item 8: Renderer-only content-check gaps
 

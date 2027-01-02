@@ -773,6 +773,23 @@ sealed class LookPresets(SettingsMenu menu)
     }
 
     /// <summary>
+    /// At start, with a Faithful look saved: the graphics switches that <paramref name="unsaved"/> says the settings file does not have (it was written
+    /// before they existed) as that look has them, off but for a preset's own, where their start value is the Meitou one.
+    /// </summary>
+    internal void StartFaithful(Func<string, bool> unsaved)
+    {
+        var toggles = menu.Values.Toggles.Where(t => IsGraphicsSwitch(t) && unsaved(t.Label)).ToList();
+        if (toggles.Count == 0) return;
+
+        var look = SavedLook(faithful: true);
+        foreach (var toggle in toggles)
+        {
+            bool on = LookOn(look, SettingsMenu.SwitchKey(toggle.Label), meitou: false);
+            if (toggle.Get() != on) toggle.Set(on);
+        }
+    }
+
+    /// <summary>
     /// Sets the Meitou quality switches as the tier has them; the active preset's look is applied after.
     /// </summary>
     void SetMeitouSwitches(int tier)

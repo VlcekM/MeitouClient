@@ -120,6 +120,10 @@ sealed partial class GameHost(
     /// </summary>
     internal GameLoop GameLoop = null!;
     /// <summary>
+    /// The settings menu, the settings applied at start and their saving.
+    /// </summary>
+    internal SettingsHost SettingsHost = null!;
+    /// <summary>
     /// Loading screens, step progress and background-load frames.
     /// </summary>
     internal LoadingHost Loader = null!;
@@ -377,6 +381,7 @@ sealed partial class GameHost(
     void CreateFeatures()
     {
         GameLoop = new(this);
+        SettingsHost = new(this);
         Loader = new(this);
         Transitions = new(this);
         Input = new(this);

@@ -659,50 +659,50 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// What the upscaler rows report as their state; null on a host without them.
     /// </summary>
-    public Func<string>? UpscalerStatus { get; init; }
+    public Func<string>? UpscalerStatus { get; set; }
 
     /// <summary>
     /// Whether a Display row, by its row's key (a Tab panel label or the catalogue key), is shown now; null on a host without conditional rows
     /// (the Metal host hides the render scale or the render resolution by the upscaler and full screen).
     /// </summary>
-    public Func<string, bool>? DisplayRowShown { get; init; }
+    public Func<string, bool>? DisplayRowShown { get; set; }
 
     /// <summary>
     /// The Render resolution row's choices with their pixel sizes on the screen as it is now; null: the catalogue's names.
     /// </summary>
-    public Func<string[]>? RenderResolutionLabels { get; init; }
+    public Func<string[]>? RenderResolutionLabels { get; set; }
 
     /// <summary>
     /// What the Frame generation row reports as its state ("active", "off", ...); null on a host without that setting.
     /// </summary>
-    public Func<string>? FrameGenerationStatus { get; init; }
+    public Func<string>? FrameGenerationStatus { get; set; }
 
     /// <summary>
     /// Whether the current display supports HDR output; null on a host that does not query display capability before enabling it.
     /// </summary>
-    public Func<bool>? HdrSupported { get; init; }
+    public Func<bool>? HdrSupported { get; set; }
 
     /// <summary>
     /// The Monitor row's monitor names, in the order its numbers count (<see cref="Rendering.Display.GlfwMonitors.Names"/>); null on a host without that
     /// setting.
     /// </summary>
-    public Func<IReadOnlyList<string>>? MonitorNames { get; init; }
+    public Func<IReadOnlyList<string>>? MonitorNames { get; set; }
 
     /// <summary>
     /// Moves a full-screen window to the newly chosen monitor.
     /// </summary>
-    public Action? MonitorChanged { get; init; }
+    public Action? MonitorChanged { get; set; }
 
     /// <summary>
     /// The Full screen and Resolution rows on a host that switches screen modes itself (the Vulkan game); null: full screen is the panel's switch.
     /// </summary>
-    internal ScreenModeHooks? ScreenModeRows { get; init; }
+    internal ScreenModeHooks? ScreenModeRows { get; set; }
 
     /// <summary>
     /// The Graphics card row's cards: every Vulkan device (<see cref="Rendering.Gpu.Core.VulkanDevice.Candidates"/>) with why the game cannot draw on
     /// it (null when it can); null on a host without that setting.
     /// </summary>
-    public Func<IReadOnlyList<(string Name, string? Unusable)>>? GpuCards { get; init; }
+    public Func<IReadOnlyList<(string Name, string? Unusable)>>? GpuCards { get; set; }
 
     /// <summary>
     /// The attackers per target of the loaded game data (CONSTANTS <c>max num attack slots</c>, 1 to 5), the Faithful value.

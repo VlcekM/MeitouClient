@@ -37,7 +37,7 @@ namespace Meitou.Game.Host;
 /// behind the loading screen, the settings panel, the keyboard and mouse, then one <see cref="Frame"/> after another until the window closes or the
 /// game quits.
 /// </summary>
-sealed class GameLoop(GameHost host)
+sealed class GameLoop(GameHost host) : IGameRenderer
 {
     // The display and its window (none headless: --headless draws into an offscreen picture), and the frame rate as this run started.
     #region State
@@ -58,14 +58,6 @@ sealed class GameLoop(GameHost host)
     /// A run without a window (<c>--headless</c>), and vsync as the run started.
     /// </summary>
     bool _headless, _vsync;
-    /// <summary>
-    /// The frame limit in use (0 = unlimited), and the one the run started with.
-    /// </summary>
-    int _fpsLimit, _initialFpsLimit;
-    /// <summary>
-    /// Vsync and full screen as last written to the config: a change is saved at the end.
-    /// </summary>
-    bool _savedVSync, _savedFullScreen;
 
     /// <summary>
     /// The frame generation the setting last asked for, and the one the display is set up for (that one, or off where it cannot be had):
@@ -83,46 +75,15 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _hdrWanted, _hdrConfigSeen, _hdrAsked, _hdrActiveForGen;
 
-    // The debug overlay the interface draws through, the Faithful / Meitou switches and the settings panel (null without an overlay).
+    // The debug overlay the interface draws through, and the settings menu (null without an overlay).
     /// <summary>
     /// The debug overlay.
     /// </summary>
     DebugOverlay? _overlay;
     /// <summary>
-    /// The Faithful / Meitou switches of the look (<see cref="WorldFrame.LiveSwitches"/>).
-    /// </summary>
-    IReadOnlyList<Enhancement> _switches = [];
-    /// <summary>
-    /// F1's switch of every look switch between Faithful and Meitou.
-    /// </summary>
-    MeitouToggle _meitou = null!;
-    /// <summary>
-    /// The settings panel; null without an overlay.
+    /// The settings menu (<see cref="SettingsHost.Menu"/>), once the start has made it.
     /// </summary>
     SettingsMenu? _panel;
-
-    /// <summary>
-    /// --low-end (WorldOptions.LowEnd) and --benchmark-baseline are presets for this run: the saved sliders and switches would undo them, so they are
-    /// left as saved.
-    /// </summary>
-    bool _lowEnd;
-
-    /// <summary>
-    /// The keys this run leaves as saved (<see cref="RunOnlySettings.Keys"/>).
-    /// </summary>
-    HashSet<string> _runOnly = [];
-
-    /// <summary>
-    /// The command line overrides a switch or quality-preset key for this run (<see cref="RunOnlySettings.LeavesPresetAlone"/>): the saved quality
-    /// preset is left as saved.
-    /// </summary>
-    bool _presetRunOnly;
-
-    /// <summary>
-    /// The saved look (<see cref="UserConfig.FaithfulLook"/>), Given when <c>--meitou</c> / <c>--faithful</c> chose this run's
-    /// (<see cref="ApplyCommandLineLook"/>): written back in its place.
-    /// </summary>
-    (bool? Look, bool Given) _savedLook;
 
     /// <summary>
     /// Whether <see cref="DlssOffWhereUnsupported"/> has already logged replacing DLSS on this run.
@@ -134,10 +95,6 @@ sealed class GameLoop(GameHost host)
     /// The cinematic camera.
     /// </summary>
     Cinema _cinema = null!;
-    /// <summary>
-    /// The settings window, once made (the agent channel's <c>gfx</c>).
-    /// </summary>
-    internal SettingsMenu? Panel => _panel;
 
     /// <summary>
     /// The cinema (or the tour) holds the drawn camera: the rig's state is not applied until a camera input takes it back.
@@ -388,9 +345,8 @@ sealed class GameLoop(GameHost host)
         CreateDebugTools();
         // --log-spikes: the run's allocations by type (the runtime's samples, one per ~100 KB), printed with the summary.
         using var spikeGc = SpikeLog.Enabled ? new BenchGcListener() : null;
-        CreateSettingsPanel();
-        SettingsLink.ApplyUserConfig(host, host.Player);
-        ApplySavedGraphics();
+        if (!host.SettingsHost.Start(_overlay, this)) _quit = true;
+        _panel = host.SettingsHost.Menu;
         if (!PrecompileActiveShaders()) return 0;
         if (!BeginWorldWarm()) return 0;
         host.AgentChannel.SettingsPanel = _panel;
@@ -398,7 +354,8 @@ sealed class GameLoop(GameHost host)
         SetUpCameraFlights();
         ConnectInput();
         Console.WriteLine(GameOptions.Usage[GameOptions.Usage.IndexOf("Keys:", StringComparison.Ordinal)..]);
-        Console.WriteLine($"display   vsync {(_vsync ? "on" : "off")}, frame limit {(_vsync || _fpsLimit <= 0 ? "none" : _fpsLimit + " fps")}, "
+        int fpsLimit = host.SettingsHost.FpsLimit;
+        Console.WriteLine($"display   vsync {(_vsync ? "on" : "off")}, frame limit {(_vsync || fpsLimit <= 0 ? "none" : fpsLimit + " fps")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second; "
             + $"settings in {host.Config.Path}");
 
@@ -424,17 +381,10 @@ sealed class GameLoop(GameHost host)
     VulkanDisplay OpenDisplay()
     {
         _headless = host.WorldOptions.Headless;   // --headless: no window, no swapchain, no input devices; the loop draws into an offscreen picture
-        _vsync = !_headless && (host.GameOptions.VSync ?? host.Config.VSync);
-        _fpsLimit = host.GameOptions.FpsLimit ?? (_headless ? 30 : host.Config.FpsLimit);
-        _initialFpsLimit = _fpsLimit;
+        _vsync = host.SettingsHost.StartPacing();
         VulkanDisplay.RayTracing = host.WorldOptions.WantsRayTracing;
         VulkanDisplay.Gpu = Rendering.Gpu.Core.GpuChoice.Asked(host.WorldOptions.Gpu, host.Config.Gpu);
-        // The game's methods compiled ahead, from now on (with code mods: once they are initialized), behind the loading.
-        if (!host.GameOptions.NoPrecompile) host.Modding.StartWarmup();
-        // The world's files are read on a worker from here on: while the window and the device are made, then behind the loading screen.
-        _sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
-        // The title's character comes from the save Continue loads: read on a worker from the start too, it was 1 to 3 s of the title's boot.
-        if (host.GameOptions.BootsToTitle && host.StartSave is null) Title.TitleScreen.PrefetchTitleSave(host.Install);
+        _sceneRead = host.Loader.StartWorkers();
         host.Sound.BeginAudio();
         _hdrConfigSeen = host.Config.Hdr;
         _hdrWanted = !_headless && (host.GameOptions.Hdr ?? host.Config.Hdr);
@@ -495,14 +445,14 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void ShowOnMac(IMacWindow mac)
     {
-        _savedVSync = _vsync;
         WindowKeepAlive.Use(KeepMacWindowAlive);
         mac.HandleEvents("the device's set-up");
         if (host.WorldOptions.HiddenWindow) return;
 
-        _savedFullScreen = host.Config.FullScreen && !host.WorldOptions.Windowed;
+        bool fullScreen = host.Config.FullScreen && !host.WorldOptions.Windowed;
+        host.SettingsHost.StartedFullScreen = fullScreen;
         _windowFocused = !host.WorldOptions.Background;
-        mac.Show(host.WorldOptions.Background, _savedFullScreen);
+        mac.Show(host.WorldOptions.Background, fullScreen);
         if (!Unpaced) mac.LoadProgress = LoadFraction;
     }
 
@@ -537,7 +487,7 @@ sealed class GameLoop(GameHost host)
         }
 
         // Wayland drops a client that attaches a buffer before configure. On Windows the RX 5500 XT crashed in QueuePresent during startup (#3135).
-        bool radeonFullScreen = OperatingSystem.IsWindows() && _savedFullScreen && _display.Device.IsAmd;
+        bool radeonFullScreen = OperatingSystem.IsWindows() && host.SettingsHost.StartedFullScreen && _display.Device.IsAmd;
         if (_window.Native?.Wayland is not null || radeonFullScreen)
         {
             Reveal(_window);
@@ -567,7 +517,7 @@ sealed class GameLoop(GameHost host)
             _modeOnFocus = fullScreen ? _screen!.ChosenFullScreen : ScreenMode.Window;
             fullScreen = false;
         }
-        (_savedVSync, _savedFullScreen) = (_vsync, fullScreen);
+        host.SettingsHost.StartedFullScreen = fullScreen;
 
         bool exclusiveLater = fullScreen && OperatingSystem.IsWindows() && _screen!.ChosenFullScreen == ScreenMode.Exclusive;
         if (_window is null) { }
@@ -715,113 +665,39 @@ sealed class GameLoop(GameHost host)
         host.DebugMenu.Profiler = _overlay is null ? null : new FrameProfiler(_display.Context, () => _display.Context.GpuFrameMs);
     }
 
-    /// <summary>
-    /// The Faithful / Meitou switches (Shift+F1 turns Meitou off and back on; plain F2..F4 and F8 are the game's speed and screenshot keys) and the
-    /// settings panel, which keeps the shared rendering settings' callbacks and persistence keys with the game's own modal layout.
-    /// </summary>
-    void CreateSettingsPanel()
+    /// <inheritdoc/>
+    bool IGameRenderer.VSync { get => _display.VSync; set => _display.VSync = value; }
+
+    /// <inheritdoc/>
+    bool IGameRenderer.FullScreen => FullScreenOn();
+
+    /// <inheritdoc/>
+    bool IGameRenderer.FullScreenChosen => Mac?.FullScreenChosen ?? FullScreenOn();
+
+    /// <inheritdoc/>
+    Action<bool>? IGameRenderer.SetFullScreen => Mac is { } mac ? mac.SetFullScreen : null;
+
+    /// <inheritdoc/>
+    IEnumerable<Slider> IGameRenderer.DisplaySliders() => [];
+
+    /// <inheritdoc/>
+    bool IGameRenderer.Has(string key) => LauncherSchema.Has(key, LauncherSchema.VulkanRenderer);
+
+    /// <inheritdoc/>
+    void IGameRenderer.ConnectSettings(SettingsMenu menu)
     {
-        _switches = WorldFrame.LiveSwitches(host.WorldOptions, () => host.Gpu, () => host.Camera, () => host.Render);
-        _meitou = new MeitouToggle(_switches);
-        _lowEnd = Environment.GetCommandLineArgs().Contains("--low-end") || host.GameOptions.BenchmarkBaseline
-            || host.GameOptions.Benchmark is not null;
-        _runOnly = RunOnlySettings.Keys(_switches);
-        _presetRunOnly = RunOnlySettings.LeavesPresetAlone(_switches, _runOnly);
-        if (_overlay is null) return;
-        var values = WorldFrame.CreateSettingsPanel(_overlay, host.Gpu, host.Render,
-            getHour: () => (float)host.Session.Clock.HourOfDay,
-            setHour: v =>
-            {
-                host.Session.Clock.SetHourOfDay(v);
-                if (host.Duel.IsDuel) host.Duel.HeldHour = v;
-            },
-            getVSync: () => _display.VSync, setVSync: v => _display.VSync = v,
-            getFullScreen: Mac is null ? null : FullScreenOn, setFullScreen: Mac is { } mac ? mac.SetFullScreen : null, switches: _switches,
-            extraChoices: [new PanelChoice(() => $"UI mode: {host.Player.UiMode}", () => ["Faithful", "Meitou"], () => (int)host.Player.UiMode,
-                index =>
-                {
-                    host.Player.SetUiMode(index switch { 0 => Data.Ui.UiMode.Faithful, 1 => Data.Ui.UiMode.Meitou,
-                        _ => throw new ArgumentOutOfRangeException(nameof(index)) });
-                    return $"UI mode: {host.Player.UiMode}";
-                })]);
-        var frameLimit = new Slider("Frame limit", 0, 360, () => _fpsLimit, v => _fpsLimit = (int)MathF.Round(v), "0",
-            Text: v => v <= 0 ? "Unlimited" : $"{v:0} fps");
-        _panel = new SettingsMenu(host.Player, values, host.Session.Bindings, SaveSettings, frameLimit, host.Config)
-        {
-            UpscalerStatus = () => host.Gpu.Post?.ActiveUpscaler ?? "Off",
-            MonitorNames = _screen is null ? null : GlfwMonitors.Names,
-            MonitorChanged = MonitorChanged,
-            ScreenModeRows = _screen?.Hooks,
-            GpuCards = _headless ? null : GpuCards,
-            // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
-            FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGen,
-                host.Config.FrameGenerationMethod),
-        };
-        SettingsLink.Connect(_panel, host);
+        menu.UpscalerStatus = () => host.Gpu.Post?.ActiveUpscaler ?? "Off";
+        menu.MonitorNames = _screen is null ? null : GlfwMonitors.Names;
+        menu.MonitorChanged = MonitorChanged;
+        menu.ScreenModeRows = _screen?.Hooks;
+        menu.GpuCards = _headless ? null : GpuCards;
+
+        // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
+        menu.FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGen, host.Config.FrameGenerationMethod);
     }
 
-    /// <summary>
-    /// Whether the command line overrides <paramref name="label"/> for this run, so neither saved graphics values nor the saved quality preset
-    /// should move it.
-    /// </summary>
-    bool SliderOverridden(string label) =>
-        _runOnly.Contains(label)
-        || (host.WorldOptions.Post.Upscale.Explicit && WorldFrame.UpscalerSliders.Contains(label));
-
-    /// <summary>
-    /// The saved sliders, the look the command line chose, then the saved switches and preset.
-    /// </summary>
-    void ApplySavedGraphics()
-    {
-        var args = Environment.GetCommandLineArgs();
-        if (_panel is not null && !_lowEnd)
-            foreach (var slider in _panel.Sliders)
-                // the saved one was applied before the boot (Program); the technique choices set switches, so they come after the switches below,
-                // and not at all when the command line chose the look (a saved GTAO choice would turn --faithful's occlusion back on)
-                if (!WorldFrame.ChoiceSliders.Contains(slider.Label) && !SliderOverridden(slider.Label)
-                        && host.Config.Graphics.TryGetValue(slider.Label, out float v))
-                    slider.Set(Math.Clamp(v, slider.Min, slider.Max));
-        ApplyCommandLineLook();
-        if (_panel is not null && !_lowEnd) ApplySavedSwitches(args);
-        if (host.GameOptions.BenchmarkBaseline) _panel?.Tiers.ApplyBenchmarkBaseline();
-        if (host.GameOptions.Benchmark is { } tier) ApplyBenchmarkTier(tier);
-        DlssOffWhereUnsupported();   // a saved DLSS: it was the start value where it cannot run too
-        if (_panel is not null) Console.WriteLine(_panel.Tiers.StartLine());
-    }
-
-    /// <summary>
-    /// The look as the command line chose it: Faithful or Meitou for "all", else read from the switches; the saved look stays saved
-    /// (<see cref="SaveSettings"/>).
-    /// </summary>
-    void ApplyCommandLineLook()
-    {
-        if (CommandLineLook() is not (true, var faithfulLook)) return;
-
-        _savedLook = (host.Config.FaithfulLook, true);
-        host.Config.FaithfulLook = faithfulLook;
-    }
-
-    /// <summary>
-    /// The switches as saved but those the command line sets (<see cref="RunOnlySettings.Keys"/>), then the saved preset (one the launcher chose,
-    /// or High on a fresh/reset config) unless <c>--meitou</c> / <c>--faithful</c> chose switches: it would move them.
-    /// </summary>
-    void ApplySavedSwitches(string[] args)
-    {
-        foreach (var toggle in _panel!.Toggles)
-            if (!LookPresets.HiddenSwitch(toggle.Label) && !_runOnly.Contains(SwitchKey(toggle.Label))
-                    && host.Config.Graphics.TryGetValue(SwitchKey(toggle.Label), out float v) && (v >= 0.5f) != toggle.Get())
-                toggle.Set(v >= 0.5f);
-
-        // The technique choices after the switches they stand for: the launcher writes the choice alone, and it wins (a file of switches only
-        // keeps them).
-        foreach (var choice in _panel.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label) && !_runOnly.Contains(s.Label)))
-        {
-            if (host.Config.Graphics.TryGetValue(choice.Label, out float c) && MathF.Round(c) != MathF.Round(choice.Get()))
-                choice.Set(Math.Clamp(c, choice.Min, choice.Max));
-        }
-
-        if (!RunOnlySettings.SwitchesOnCommandLine(args)) _panel.Tiers.ApplySavedPreset(SliderOverridden);
-    }
+    /// <inheritdoc/>
+    void IGameRenderer.SettingsApplied() => DlssOffWhereUnsupported();   // a saved DLSS: it was the start value where it cannot run too
 
     /// <summary>
     /// DLSS is the anti-aliasing's start value; on a GPU that cannot run it the choice becomes FSR or TAA, which ran in its place anyway
@@ -834,25 +710,6 @@ sealed class GameLoop(GameHost host)
 
         _dlssOffLogged = true;
         Console.WriteLine($"upscaler  DLSS cannot run on this GPU: the anti-aliasing is {instead.ToString().ToUpperInvariant()} instead");
-    }
-
-    /// <summary>
-    /// <c>--benchmark</c>'s tier over the default settings, and the hash of what it set for result.json; without the settings panel the run
-    /// cannot set it and quits.
-    /// </summary>
-    void ApplyBenchmarkTier(int tier)
-    {
-        if (_panel is null)
-        {
-            Console.Error.WriteLine("--benchmark: no settings panel to set the tier with; the run stops");
-            _quit = true;
-            return;
-        }
-
-        _panel.Tiers.ApplyBenchmarkTier(tier);
-        var settings = _panel.Sliders.Select(s => (s.Label, s.Get().ToString("R", CultureInfo.InvariantCulture)))
-            .Concat(_panel.Toggles.Select(t => (SwitchKey(t.Label), t.Get() ? "on" : "off")));
-        host.PlayBench.Applied = BenchmarkSpec.AppliedHash(settings);
     }
 
     #endregion
@@ -1478,12 +1335,16 @@ sealed class GameLoop(GameHost host)
         if (!_shiftDown) return false;
         if (key == EngineKey.F1)
         {
-            Console.WriteLine(_meitou.Toggle());
-            host.Config.FaithfulLook = !_meitou.On;
+            Console.WriteLine(host.SettingsHost.ToggleMeitou());
             return true;
         }
-        if (key == EngineKey.F2 && _switches.FirstOrDefault(e => e.Id == "skin") is { } skin)   // the skin switch alone, to compare faces
-        { skin.IsMeitou = !skin.IsMeitou; Console.WriteLine($"skin      {skin.State}"); return true; }
+        // The skin switch alone, to compare faces.
+        if (key == EngineKey.F2 && host.SettingsHost.Switches.FirstOrDefault(e => e.Id == "skin") is { } skin)
+        {
+            skin.IsMeitou = !skin.IsMeitou;
+            Console.WriteLine($"skin      {skin.State}");
+            return true;
+        }
         if (key == EngineKey.F11)
         {
             // Ctrl+Shift+F11 is the original's navmesh rebuild, which players press by habit: not the view.
@@ -1923,10 +1784,11 @@ sealed class GameLoop(GameHost host)
     {
         if (host.Transitions.UnpacedLoading) return 0;
 
+        int fpsLimit = host.SettingsHost.FpsLimit;
         if (Mac is { InBackground: true } mac && !Unpaced && !host.WorldOptions.HiddenWindow)
-            return BackgroundPacing.Period(_display.VSync, _fpsLimit, mac.RefreshRate);
+            return BackgroundPacing.Period(_display.VSync, fpsLimit, mac.RefreshRate);
 
-        return !_display.VSync && _fpsLimit > 0 ? (_frameGen is { Enabled: true } ? 2.0 : 1.0) / _fpsLimit : 0;
+        return !_display.VSync && fpsLimit > 0 ? (_frameGen is { Enabled: true } ? 2.0 : 1.0) / fpsLimit : 0;
     }
 
     /// <summary>
@@ -2842,7 +2704,8 @@ sealed class GameLoop(GameHost host)
         _stats.Add("Performance");
         if (FpsCounter.TickLine(host.Session) is { } tickLine) _stats.Add(tickLine);
 
-        string limit = _display.VSync ? "vsync" : _fpsLimit > 0 ? $"limit {_fpsLimit}" : "uncapped";
+        int fpsLimit = host.SettingsHost.FpsLimit;
+        string limit = _display.VSync ? "vsync" : fpsLimit > 0 ? $"limit {fpsLimit}" : "uncapped";
         string gpuMs = _gpuSamples > 0 ? $"{_gpuSum / _gpuSamples:0.0}" : "-";
         _stats.Add($"  frame rate    {_statsFrames / _statsTimer:0} fps rendered, {_statsPresented / _statsTimer:0} fps presented, {limit}; "
             + $"graphics card {gpuMs} ms a frame");
@@ -2895,25 +2758,6 @@ sealed class GameLoop(GameHost host)
     }
 
     // ---- pictures and profiles ----
-
-    /// <summary>
-    /// The look the command line chose: Given when <c>--meitou</c> or <c>--faithful</c> is on it; Faithful by the last <c>all</c> (<c>--faithful
-    /// all</c> true, <c>--meitou all</c> false), null when only some switches are named (the menu then reads the look from the switches without
-    /// saving it).
-    /// </summary>
-    static (bool Given, bool? Faithful) CommandLineLook()
-    {
-        var args = Environment.GetCommandLineArgs();
-        bool given = false;
-        bool? faithful = null;
-        for (int i = 0; i + 1 < args.Length; i++)
-            if (args[i] is "--meitou" or "--faithful")
-            {
-                given = true;
-                if (args[i + 1].Split(',', StringSplitOptions.TrimEntries).Contains("all")) faithful = args[i] == "--faithful";
-            }
-        return (given, faithful);
-    }
 
     /// <summary>
     /// Reads a picture back and hands it to the screenshot writer (<see cref="ScreenshotWriter"/>).
@@ -3087,7 +2931,7 @@ sealed class GameLoop(GameHost host)
         {
         }
         host.TitleScreen.RememberPlace();
-        SaveSettings();
+        host.SettingsHost.Save();
         // Collect the last frames' GPU timestamps and print the --log-spikes run summary: the game's own one-shot runs
         // otherwise dispose the profiler before the frame ring has delivered them.
         host.DebugMenu.Profiler?.Flush();
@@ -3112,61 +2956,6 @@ sealed class GameLoop(GameHost host)
         _systemPointer.Dispose();
         _silkInput?.Dispose();
     }
-
-    /// <summary>
-    /// The settings into meitou.user.json; the command line's window and vsync overrides, and the keys and look it sets for one run
-    /// (<see cref="_runOnly"/>, <see cref="_savedLook"/>), stay this run's.
-    /// </summary>
-    void SaveSettings()
-    {
-        host.Modding.FlushLuaSettings();
-        bool fullScreen = Mac?.FullScreenChosen ?? FullScreenOn();
-        SettingsLink.SaveDisplayChoices(host.Config, _display.VSync, ref _savedVSync, _fpsLimit, ref _initialFpsLimit, fullScreen,
-            ref _savedFullScreen);
-        if (_panel is not null && !_lowEnd)
-        {
-            foreach (var slider in _panel.Sliders)
-            {
-                if (!_runOnly.Contains(slider.Label) && !host.AgentGraphics.GfxRunOnly.Contains(slider.Label))
-                    host.Config.Graphics[slider.Label] = slider.Get();
-            }
-
-            foreach (var toggle in _panel.Toggles)
-            {
-                if (!_runOnly.Contains(SwitchKey(toggle.Label)) && !host.AgentGraphics.GfxRunOnly.Contains(toggle.Label))
-                    host.Config.Graphics[SwitchKey(toggle.Label)] = toggle.Get() ? 1 : 0;
-            }
-
-            if (!_presetRunOnly) _panel.Tiers.SavePreset();
-        }
-        host.Config.Bindings = host.Session.Bindings.ToDictionary();
-        host.Config.ModBindings = host.Session.Bindings.ModChanges(host.Config.ModBindings);
-        if (!host.GameOptions.LowEnd || host.Player.UiMode != Data.Ui.UiMode.Faithful)
-            host.Config.UiMode = host.Player.UiMode;   // --low-end's Faithful UI is for the run
-        SaveConfig();
-    }
-
-    /// <summary>
-    /// Writes meitou.user.json with the saved look in place of the one the command line chose for this run (<see cref="_savedLook"/>).
-    /// </summary>
-    void SaveConfig()
-    {
-        if (!_savedLook.Given)
-        {
-            host.Config.Save();
-            return;
-        }
-
-        bool? runLook = host.Config.FaithfulLook;
-        host.Config.FaithfulLook = _savedLook.Look;
-        host.Config.Save();
-        host.Config.FaithfulLook = runLook;
-    }
-
-    /// <summary>
-    /// The config key of a look switch's label.
-    /// </summary>
-    static string SwitchKey(string label) => SettingsMenu.SwitchKeyPrefix + label;
 
     /// <summary>
     /// Waits until <paramref name="period"/> has passed since <paramref name="start"/>: sleeps most of it, spins the last 1.5 ms.

@@ -2,7 +2,9 @@ using System.Diagnostics;
 using Meitou.Data;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Display;
+using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Title;
 
 namespace Meitou.Game.Host;
 
@@ -119,6 +121,23 @@ sealed class LoadingHost(GameHost host)
     /// in that queue).
     /// </summary>
     internal int PendingLoads() => (host.ActiveObjects?.Pending ?? 0) + (host.ActiveCharacters?.PendingLoads ?? 0);
+
+    /// <summary>
+    /// Starts on workers what need not wait for the window and the device, and goes on behind the loading screen: the game's methods compiled ahead
+    /// (with code mods: once they are initialized; not for a still, which ends before play would call them), the save the title's character comes
+    /// from, and the world's files, whose reading it returns (null when the host was given its scene).
+    /// </summary>
+    internal Task<WorldScene?>? StartWorkers()
+    {
+        bool still = host.WorldOptions.Screenshot is not null;
+        if (!still && !host.GameOptions.NoPrecompile) host.Modding.StartWarmup();
+        var sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
+
+        // The title's character comes from the save Continue loads: read on a worker from the start too, it was 1 to 3 s of the title's boot.
+        if (host.GameOptions.BootsToTitle && host.StartSave is null) TitleScreen.PrefetchTitleSave(host.Install);
+
+        return sceneRead;
+    }
 
     /// <summary>
     /// Opens the loading screen on the window (nothing without an overlay, e.g. headless).

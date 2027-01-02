@@ -6,6 +6,7 @@ using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Rendering.Sky;
+using Meitou.Game.Settings;
 
 namespace Meitou.Game;
 
@@ -26,6 +27,7 @@ sealed partial class GameHost
     int Metal()
     {
         MetalRenderer = true;
+        QualityTiers.MetalTiers = true;
         // The banks and the output device load on a worker while the window, the world and the renderers are made; the loop reads the world on
         // another behind its loading screen.
         Sound.BeginAudio();

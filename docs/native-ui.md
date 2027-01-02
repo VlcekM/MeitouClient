@@ -83,7 +83,7 @@ rows above its tabs:
   (`MT1:` + base64 of the deflated JSON), Paste adds one with its side (at most 64 KiB inflated; names at most 40 characters,
   `LookPresetFile`, shared with the launcher). A preset whose file fails to write is not added. Unsaved `faithfulLook` is guessed from
   the effect switches (tier switches and bloom ignored) and not saved; `--faithful all` / `--meitou all` set it, a partial list leaves it
-  guessed.
+  guessed. With a saved Faithful look an effect switch that has no saved value (one added since) starts Faithful (`LookPresets.StartFaithful`).
 - **Quality**: Potato / Low / Medium / High / Ultra / Extreme / Custom, always the tier the settings sit at (`CurrentPreset`; a moved slider
   makes it Custom). Each tier is meant for a class of GPU: Potato an Intel integrated one or a card under 3 GB, Low a GTX 1050 Ti to an RTX 3050, Medium an RTX 3060, High an RTX 3070 to
   4070, Ultra an RTX 4070 Ti to 4080, Extreme above. It sets the distance, foliage, grass, reflection, shadow, particle density,

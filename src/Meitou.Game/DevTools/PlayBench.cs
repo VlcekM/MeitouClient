@@ -233,7 +233,7 @@ sealed class PlayBench(GameHost host)
     internal Func<string>? RunDescription { get; set; }
 
     /// <summary>
-    /// The launcher benchmark's hash of the settings its tier put in effect (GameLoop sets it); null outside one.
+    /// The launcher benchmark's hash of the settings its tier put in effect (SettingsHost sets it); null outside one.
     /// </summary>
     internal string? Applied { get; set; }
 

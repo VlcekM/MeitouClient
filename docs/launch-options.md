@@ -428,7 +428,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--no-load-cache` | | off | Skips reading and writing load caches (foliage layouts, character LODs, world colour map, terrain colour tiles). |
 | `--cache-root <dir>` | folder | the data folder (`MEITOU_DATA_DIR`) | Moves all derived caches (LODs, impostors, shaders, pipelines, terrain tiles, navmesh, audio codebooks, item icons) into this directory. Settings, saves, and photo presets stay put. Individual `MEITOU_*_CACHE` variables still take precedence. |
 | `--low-end` | | off | Low-end PC preset, the Potato quality tier: short draw distances, no GI/shadows/reflections/AO/relief/light shafts/AA, `0.75` render scale, sparse grass and particles, simple terrain shading, and Faithful UI/main menu (leaves saved settings untouched). Flags placed after it override graphics options. |
-| `--benchmark-baseline` | | off | Locked Vulkan benchmark configuration: `1920x1080` window (implies `--windowed`, later `--size` overrides), Medium tier, no GI (no ray queries), no ground parallax or tessellation, no upscaler, SMAA at native scale. Ignores and preserves saved settings. Later graphics flags are ignored in the game (honored in the viewer). Vulkan only (Metal applies saved settings over it). |
+| `--benchmark-baseline` | | off | Locked benchmark configuration: `1920x1080` window (implies `--windowed`, later `--size` overrides), Medium tier, no GI (no ray queries), no ground parallax or tessellation, no upscaler, SMAA at native scale. Ignores and preserves saved settings. Later graphics flags are ignored in the game (honored in the viewer). On Metal the saved upscaler (at scale 1) or render resolution stays. |
 
 ### Post-processing and upscaling (`PostProcessOptions.cs`)
 
