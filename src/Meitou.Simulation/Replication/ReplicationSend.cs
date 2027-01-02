@@ -426,7 +426,8 @@ public sealed class ReplicationSend
         var parts = capture.Parts;
         using var groups = ZoneCharacters.Group(parts, capture.Masks);
         var current = groups.Lists;
-        var keys = current.Keys.ToHashSet();
+        var keys = groups.Keys;
+        keys.UnionWith(current.Keys);
         keys.UnionWith(spatial.ByZone.Keys);
         if (before is not null)
         {

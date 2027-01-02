@@ -148,9 +148,16 @@ internal sealed class ElementList
     /// <see cref="Encode(ElementShape, object?, ElementList?, ConcurrentDictionary{object, byte[]}?)"/>.
     /// </summary>
     public static ElementList Encode(ElementShape shape, IReadOnlyList<object> elements, object? collection, ElementList? previous,
-        ConcurrentDictionary<object, byte[]>? sharedBytes = null)
+        ConcurrentDictionary<object, byte[]>? sharedBytes = null) =>
+        EncodePlaces(shape, elements, collection, previous, sharedBytes, null);
+
+    /// <summary>
+    /// Encodes the elements at the frozen zone indices, or all elements when no indices are supplied. Keeps the collection only for identity checks.
+    /// </summary>
+    internal static ElementList EncodePlaces(ElementShape shape, IReadOnlyList<object> elements, object? collection, ElementList? previous,
+        ConcurrentDictionary<object, byte[]>? sharedBytes, List<int>? places)
     {
-        int count = elements.Count;
+        int count = places?.Count ?? elements.Count;
         if (count == 0)
         {
             if (previous is { IsEmpty: true }) return previous;
@@ -166,7 +173,7 @@ internal sealed class ElementList
 
         for (int b = 0; b < blocks; b++)
         {
-            var (items, sources, reused) = EncodeBlock(shape, elements, previous, w, b, count, sharedBytes);
+            var (items, sources, reused) = EncodeBlock(shape, elements, previous, w, b, count, sharedBytes, places);
             if (itemBlocks is null)
             {
                 if (reused) continue;
@@ -188,7 +195,7 @@ internal sealed class ElementList
     /// Encodes one 64-element block, returning the previous block's arrays unchanged when every slot in the block matches.
     /// </summary>
     static (byte[][] Items, object?[] Sources, bool Reused) EncodeBlock(ElementShape shape, IReadOnlyList<object> elements, ElementList? previous,
-        WireWriter w, int block, int count, ConcurrentDictionary<object, byte[]>? sharedBytes)
+        WireWriter w, int block, int count, ConcurrentDictionary<object, byte[]>? sharedBytes, List<int>? places)
     {
         int start = block << BlockShift;
         int len = BlockLength(count, block);
@@ -202,7 +209,7 @@ internal sealed class ElementList
         for (int j = 0; j < len; j++)
         {
             int i = start + j;
-            var element = elements[i];
+            var element = elements[places is null ? i : places[i]];
             var encoded = Reused(shape, previous, i, element) ?? EncodeElementShared(shape, w, previous, i, element, sharedBytes);
 
             if (items is null)

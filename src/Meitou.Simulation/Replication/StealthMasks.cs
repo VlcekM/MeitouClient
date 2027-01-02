@@ -193,7 +193,8 @@ internal sealed class StealthMasks
         {
             if (parts.Character(slot) is not { } c || !IsSneaking(c) || table.Cold(slot) is not { } cold) continue;
 
-            sides ??= new Dictionary<int, List<int>>(world.Players.Factions.Count);
+            // Only factions with a sneaker or a carried player need an entry, even on a server with many saved factions.
+            sides ??= [];
             var side = CachedSide(world, sides, cold.Faction);
 
             (sneakers ??= []).Add(new Sneaker(c, side, Spotters(world, cold, side)));

@@ -64,14 +64,7 @@ internal sealed class ZoneStream : ReplicationStream
         get
         {
             if (Set.Count > 0) return true;
-            if (ReferenceEquals(Lists, EmptyLists)) return false;
-
-            for (int i = 0; i < Lists.Length; i++)
-            {
-                if (Lists[i] is { IsEmpty: false }) return true;
-            }
-
-            return false;
+            return !ReferenceEquals(Lists, EmptyLists) && SpatialLists.HasElements(Lists);
         }
     }
 
@@ -90,6 +83,9 @@ internal sealed class ZoneStream : ReplicationStream
         if (previous is not null && ReferenceEquals(set.Data, previous.Set.Data) && ReferenceEquals(set.Ids, previous.Set.Ids)
             && ReferenceEquals(set.Shared, previous.Set.Shared) && SameLists(previous.Lists, lists))
         {
+            // Character-free zones share the immutable empty set. A prior delta must never be sent a second time.
+            if (set.Count == 0 && previous.Delta.Length == 0) return previous;
+
             return new ZoneStream(set, lists, []);
         }
 
