@@ -64,6 +64,18 @@ public static class ObjectLodGen
     public static float NormalWeight { get; set; } = 0.004f;
 
     /// <summary>
+    /// The object LOD bias of the settings (the inverse of the "Object LOD distance x" slider, set each frame). Above 1 it brings the levels nearer,
+    /// a mesh file's own ones only as far as <see cref="LodCurve.Near"/> lets them.
+    /// </summary>
+    public static float Bias { get; set; } = 1;
+
+    /// <summary>
+    /// How many pixels a mesh file's own level may stray from the original surface, per unit of <see cref="Bias"/>, where the bias draws it nearer
+    /// than the file says (an engine choice: 8 pixels at the lowest setting, where the generated levels may stray by 2).
+    /// </summary>
+    public static float FileTolerance { get; set; } = 2f;
+
+    /// <summary>
     /// The disk cache of the levels: <c>MEITOU_OBJECT_LOD_CACHE</c>, else <see cref="LoadCaches.Root"/>'s <c>objlods</c>.
     /// </summary>
     public static string Root
@@ -123,6 +135,11 @@ public static class ObjectLodGen
     /// one that asks meanwhile waits for it.
     /// </summary>
     static readonly ConcurrentDictionary<string, Lazy<FoliageLodSet?>> Sets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// How far each level of a mesh file strays from its level 0 (mesh units, level 0 first), by mesh key.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, float[]> Strays = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The plan of a mesh (null: it gets no generated levels), made once per mesh and pixel scale and kept, so a mesh remade with another
@@ -189,6 +206,77 @@ public static class ObjectLodGen
     }
 
     /// <summary>
+    /// The LOD value from which each level of a mesh file (level 0 first) strays by no more than <see cref="FileTolerance"/>, for
+    /// <see cref="LodCurve.Near"/>. Some of Kenshi's files lose whole pieces at their reduced levels (the Skeleton Limb Bench its limbs, floors half
+    /// of their few triangles), which shows when the levels are brought nearer. For an instance of scale 1, as <see cref="Distances"/>. Measured once
+    /// per mesh and kept on disk beside the generated levels; null where the bias of now (1 or less) does not ask for it.
+    /// </summary>
+    public static float[]? FileNear(string key, string path, Model model, float radius, IReadOnlyList<MeshLodLevel> fileLevels, float pixelsPerRadian,
+        string variant)
+    {
+        var result = new float[fileLevels.Count];
+        if (fileLevels.Count < 2 || fileLevels.Any(l => l.ManualMesh is not null)) return result;
+        if (!Strays.TryGetValue(key, out var strays))
+        {
+            if (Bias <= 1) return null;
+            strays = LoadStrays(path, model, fileLevels, variant);
+            Strays[key] = strays;
+        }
+        for (int l = 1; l < result.Length && l < strays.Length; l++) result[l] = strays[l] * pixelsPerRadian / FileTolerance - radius;
+        return result;
+    }
+
+    /// <summary>
+    /// The file levels' deviations (<see cref="Strays"/>) from the disk cache, else measured and saved there.
+    /// </summary>
+    static float[] LoadStrays(string path, Model model, IReadOnlyList<MeshLodLevel> fileLevels, string variant)
+    {
+        string? file = null;
+        try
+        {
+            file = Path.ChangeExtension(FoliageLodCache.PathForDigest("", FoliageLodCache.DigestOf(path), Root, FoliageLodBuilder.Version, variant),
+                ".stray");
+            if (File.Exists(file) && File.ReadAllBytes(file) is { } bytes && bytes.Length == fileLevels.Count * sizeof(float))
+                return System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes).ToArray();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var strays = MeasureStrays(model, fileLevels);
+        if (file is null) return strays;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            string temporary = $"{file}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllBytes(temporary, System.Runtime.InteropServices.MemoryMarshal.AsBytes<float>(strays).ToArray());
+            File.Move(temporary, file, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return strays;
+    }
+
+    /// <summary>
+    /// How far each file level strays from level 0 (<see cref="FoliageLodBuilder.Measure"/>), the worst of the parts.
+    /// </summary>
+    static float[] MeasureStrays(Model model, IReadOnlyList<MeshLodLevel> fileLevels)
+    {
+        var result = new float[fileLevels.Count];
+        foreach (var part in model.Parts)
+        {
+            if (part.Indices.Length == 0) continue;
+            uint[] before = part.Indices;
+            float stray = 0;
+            for (int l = 1; l < result.Length; l++)
+            {
+                var own = LevelIndices(part, fileLevels[l], before);
+                if (own != before && !own.AsSpan().SequenceEqual(before))
+                    stray = Math.Max(stray, FoliageLodBuilder.Measure(part.Vertices, part.Indices, own, twoSided: true).Distance);
+                before = own;
+                result[l] = Math.Max(result[l], stray);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
     /// The levels in cache file <paramref name="file"/>, else built and saved there. A file under the mesh's own name
     /// (<paramref name="named"/>), as older versions wrote them, is renamed and used.
     /// </summary>
@@ -233,21 +321,29 @@ public static class ObjectLodGen
     }
 
     /// <summary>
-    /// The triangles of each file level (level 0 first), summed over the parts, a part without indices of its own at a level keeping the level
-    /// before's (as the upload does).
+    /// The one way to read a part's triangles at a level: the level's own list for its submesh, or the level before's
+    /// (<paramref name="before"/>) where it has none or no triangle list; never index <see cref="MeshLodLevel.Indices"/> directly.
+    /// </summary>
+    internal static uint[] LevelIndices(ModelPart part, MeshLodLevel level, uint[] before)
+    {
+        var own = part.SubMeshIndex < level.Indices.Count ? level.Indices[part.SubMeshIndex] : null;
+        return own is { Length: > 0 } && own.Length % 3 == 0 ? own : before;
+    }
+
+    /// <summary>
+    /// The triangles of each file level (level 0 first), summed over the parts (<see cref="LevelIndices"/>).
     /// </summary>
     public static int[] FileTriangles(Model model, IReadOnlyList<MeshLodLevel> levels)
     {
         var result = new int[levels.Count];
         foreach (var part in model.Parts)
         {
-            int previous = part.Indices.Length;
-            result[0] += previous / 3;
+            var indices = part.Indices;
+            result[0] += indices.Length / 3;
             for (int l = 1; l < levels.Count; l++)
             {
-                var own = part.SubMeshIndex < levels[l].Indices.Count ? levels[l].Indices[part.SubMeshIndex] : null;
-                if (own is { Length: > 0 } && own.Length % 3 == 0) previous = own.Length;
-                result[l] += previous / 3;
+                indices = LevelIndices(part, levels[l], indices);
+                result[l] += indices.Length / 3;
             }
         }
         return result;
@@ -351,6 +447,21 @@ public static class ObjectLodGen
 public sealed class LodCurve(float[] all, bool[] isGenerated, float[] generated, int[] generatedMap, float[] plain, int[] plainMap)
 {
     /// <summary>
+    /// A list of distances to pick among with the merged level of each.
+    /// </summary>
+    sealed record Picks(float Bias, float[] Distances, int[] Map);
+
+    /// <summary>
+    /// The list with the generated levels, and the file's only.
+    /// </summary>
+    readonly Picks _generated = new(1, generated, generatedMap), _plain = new(1, plain, plainMap);
+
+    /// <summary>
+    /// Both lists with the file's levels held back (<see cref="HeldBack"/>), each remade when <see cref="ObjectLodGen.Bias"/> changes.
+    /// </summary>
+    Picks? _heldGenerated, _heldPlain;
+
+    /// <summary>
     /// A mesh with only the distances it came with.
     /// </summary>
     public static LodCurve Of(float[] distances)
@@ -360,24 +471,77 @@ public sealed class LodCurve(float[] all, bool[] isGenerated, float[] generated,
     }
 
     /// <summary>
+    /// The same curve with its file levels held back (<see cref="Near"/>): <paramref name="fileNear"/> is <see cref="ObjectLodGen.FileNear"/>, one
+    /// value per level of the file (null: not measured).
+    /// </summary>
+    public LodCurve With(float[]? fileNear)
+    {
+        float[]? near = null;
+        if (fileNear is not null)
+        {
+            near = new float[all.Length];
+            for (int i = 0, file = 0; i < near.Length; i++)
+                if (!isGenerated[i] && file < fileNear.Length) near[i] = fileNear[file++];
+        }
+        return new LodCurve(all, isGenerated, generated, generatedMap, plain, plainMap) { Near = near };
+    }
+
+    /// <summary>
     /// The distances of every merged level.
     /// </summary>
     public float[] All => all;
 
     /// <summary>
-    /// The distances picked among: with the generated levels when <see cref="ObjectLodGen.Enabled"/>, else the file's only.
+    /// For each merged level, the LOD value from which a mesh file's own level is close enough to the original to be drawn nearer than the file says
+    /// (<see cref="ObjectLodGen.FileNear"/>; 0 for a generated one); null while not measured: a bias then brings every level nearer alike.
     /// </summary>
-    float[] Active => ObjectLodGen.Enabled ? generated : plain;
+    public float[]? Near { get; private init; }
 
     /// <summary>
-    /// The merged level of each entry of <see cref="Active"/>.
+    /// The list picked from: with the generated levels when <see cref="ObjectLodGen.Enabled"/>, else the file's only.
     /// </summary>
-    int[] Map => ObjectLodGen.Enabled ? generatedMap : plainMap;
+    Picks Active => ObjectLodGen.Enabled ? Held(_generated, ref _heldGenerated) : Held(_plain, ref _heldPlain);
+
+    /// <summary>
+    /// <paramref name="picks"/> as it is at the bias of now: itself up to 1, above it with the file's levels held back (kept in
+    /// <paramref name="held"/>).
+    /// </summary>
+    Picks Held(Picks picks, ref Picks? held)
+    {
+        float bias = ObjectLodGen.Bias;
+        if (bias <= 1 || Near is null) return picks;
+        var kept = held;
+        if (kept is null || kept.Bias != bias) held = kept = HeldBack(picks, bias);
+        return kept;
+    }
+
+    /// <summary>
+    /// The list for a value times <paramref name="bias"/> with a file's level coming no nearer than <see cref="Near"/>, but never later than the
+    /// file says. A level that a coarser one overtakes this way is left out, so a generated level does not wait for a file's.
+    /// </summary>
+    Picks HeldBack(Picks picks, float bias)
+    {
+        var distances = new List<float>();
+        var map = new List<int>();
+        float next = float.PositiveInfinity;
+        for (int i = picks.Map.Length - 1; i > 0; i--)
+        {
+            float d = picks.Distances[i], held = Math.Max(d, Math.Min(d * bias, Near![picks.Map[i]]));
+            if (held >= next) continue;
+            distances.Insert(0, next = held);
+            map.Insert(0, picks.Map[i]);
+        }
+        return new Picks(bias, [0, .. distances], [0, .. map]);
+    }
 
     /// <summary>
     /// The merged level for a LOD value (<see cref="MeshLod.Select(ReadOnlySpan{float}, float)"/>).
     /// </summary>
-    public int Select(float value) => Map[MeshLod.Select(Active, value)];
+    public int Select(float value)
+    {
+        var active = Active;
+        return active.Map[MeshLod.Select(active.Distances, value)];
+    }
 
     /// <summary>
     /// The pair of levels to draw (<see cref="MeshLod.Blend"/>), as merged level numbers. A generated level is never cross-faded (its deviation is
@@ -386,22 +550,24 @@ public sealed class LodCurve(float[] all, bool[] isGenerated, float[] generated,
     /// </summary>
     public LodBlend Blend(float value)
     {
-        var b = MeshLod.Blend(Active, value);
-        var map = Map;
+        var active = Active;
+        var b = MeshLod.Blend(active.Distances, value);
+        var map = active.Map;
         int lower = map[b.Lower], upper = map[b.Upper];
-        if (b.IsBlending && (isGenerated[lower] || isGenerated[upper])) { int level = map[MeshLod.Select(Active, value)]; return new LodBlend(level,
-                level, 0); }
-        return new LodBlend(lower, upper, b.T);
+        if (b.IsBlending && (isGenerated[lower] || isGenerated[upper])) lower = upper = map[MeshLod.Select(active.Distances, value)];
+        return new LodBlend(lower, upper, lower == upper ? 0 : b.T);
     }
 
     /// <summary>
     /// The finest merged level that either way of picking can draw at a LOD value (<see cref="ObjectMeshCache.LevelFor"/>): what a mesh has to hold,
     /// so that switching
-    /// <see cref="ObjectLodGen.Enabled"/> (the A/B switch) does not make every mesh remake itself.
+    /// <see cref="ObjectLodGen.Enabled"/> (the A/B switch) does not make every mesh remake itself. The file's own list counts as it is without the
+    /// holding back, which would keep the finest level of a mesh that draws a generated one.
     /// </summary>
     public int LevelFor(float value)
     {
         float v = Math.Max(value, 0) / 1.07f;
-        return Math.Min(generatedMap[MeshLod.Select(generated, v)], plainMap[MeshLod.Select(plain, v)]);
+        var withGenerated = Held(_generated, ref _heldGenerated);
+        return Math.Min(withGenerated.Map[MeshLod.Select(withGenerated.Distances, v)], plainMap[MeshLod.Select(plain, v)]);
     }
 }

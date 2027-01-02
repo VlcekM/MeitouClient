@@ -1116,6 +1116,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         var watch = Stopwatch.StartNew();
         _selectionDraws.Clear();   // kept for one frame's outline at most: the meshes they name may go now
         _eyeNow = eye;
+        ObjectLodGen.Bias = LodBias;
         _meshes.LodBias = LodBias * LensLod;
         if (LodPixelsPerRadian > 0) _meshes.PixelsPerRadian = LodPixelsPerRadian;
         _meshes.LookAhead = MeshMargin;

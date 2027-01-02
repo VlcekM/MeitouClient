@@ -53,6 +53,11 @@ sealed class DecodedObjectMesh
     public LodCurve? Curve;
 
     /// <summary>
+    /// From where each of the file's own levels is close enough to the original (<see cref="ObjectLodGen.FileNear"/>); null: not measured.
+    /// </summary>
+    public float[]? FileNear;
+
+    /// <summary>
     /// The finest level held (0: all of them): see <see cref="ObjectMeshCache.LevelFor"/>.
     /// </summary>
     public int MinLevel;
@@ -600,6 +605,11 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
     public void Rebalance(ObjectMesh m, float near)
     {
         if (m.Status != ObjectMesh.State.Resident || m.Gpu is not { } gpu || m.Reshape is not null || m.Distant) return;
+        if (ObjectLodGen.Bias > 1 && gpu.Curve.Near is null)
+        {
+            Retarget(m, m.KeepLevelIndices ? 0 : near);   // loaded before the bias went above 1: its file's levels are measured now
+            return;
+        }
         if (m.KeepLevelIndices)
         {
             // A map feature drawn through the terrain shader wants every level (it was marked after the mesh was made for farther users).
@@ -661,6 +671,10 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
             DecodedObjectMesh? decoded = null;
             try { decoded = m.Reshape.Result; }
             catch (AggregateException e) { WarningLines.Add(Messages, $"mesh {m.Key}: {e.InnerException?.Message ?? e.Message}"); }
+            // How near its file's levels may come is taken over whatever becomes of the rest: measured since the mesh was loaded, or for another
+            // render size. A file that cannot be read again counts as measured, so it is not asked again.
+            if (m.Gpu is { } held && (held.Curve.Near is null || decoded?.FileNear is not null))
+                held.Curve = held.Curve.With(decoded is null ? [] : decoded.FileNear);
             if (decoded is null || m.Gpu is not { } old || old.MinLevel == decoded.MinLevel)
             {
                 decoded?.ReleasePacked();
@@ -966,14 +980,16 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
 
         // Generated levels among the file's (docs/render-objects.md, "Generated levels"): a mesh drawn through the normal path, not a distant one,
         // without a skeleton.
+        string variant = MeshWeld.CacheVariant(weld);
+        var fileNear = depth == 0 && !distant ? ObjectLodGen.FileNear(name + variant, path, model, radius, levels, PixelsPerRadian, variant) : null;
         LodCurve? curve = null;
-        if (depth == 0 && !distant && !keep && mesh.SkeletonName is null && ObjectLodGen.PlanFor(name + MeshWeld.CacheVariant(weld), path, model,
-                radius, levels, PixelsPerRadian, MeshWeld.CacheVariant(weld)) is { } plan)
+        if (depth == 0 && !distant && !keep && mesh.SkeletonName is null && ObjectLodGen.PlanFor(name + variant, path, model, radius, levels,
+                PixelsPerRadian, variant) is { } plan)
         {
             levels = ObjectLodGen.Apply(plan, model, levels);
             curve = plan.Curve;
         }
-        curve ??= LodCurve.Of([.. levels.Select(l => l.Distance)]);
+        curve = (curve ?? LodCurve.Of([.. levels.Select(l => l.Distance)])).With(fileNear);
 
         // The finest level anything near enough can draw: the levels above it are not decoded or uploaded (the vertices only they use, and their
         // indices and manual meshes, stay out). Only a mesh drawn through the normal path (not the terrain shader's, which wants every level) and
@@ -983,10 +999,10 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
             minLevel = curve.LevelFor((nearIsPlacement ? near - 6 * radius : near) * lodBias);
         int beforeManual = levels.Count;
         var manual = DecodeManualLevels(levels, minLevel, distant, depth, keep, lodBias);
-        if (levels.Count != beforeManual) curve = LodCurve.Of([.. levels.Select(l => l.Distance)]);
+        if (levels.Count != beforeManual) curve = LodCurve.Of([.. levels.Select(l => l.Distance)]).With(fileNear);
         if (minLevel >= levels.Count) minLevel = levels.Count - 1;   // the chain ended earlier than the distances said
         var result = new DecodedObjectMesh { Model = model, Levels = levels, Manual = manual, Centre = centre, Radius = radius, Top = top, Min = min,
-                Max = max, Curve = curve, MinLevel = minLevel };
+                Max = max, Curve = curve, MinLevel = minLevel, FileNear = fileNear };
         try
         {
             foreach (var part in model.Parts) result.Prepared.Add(PreparePart(result, part, keep));
@@ -1140,8 +1156,7 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         for (int l = 1; l < levelCount; l++)
         {
             var level = decoded.Levels[l];
-            uint[]? own = level.ManualMesh is null && part.SubMeshIndex < level.Indices.Count ? level.Indices[part.SubMeshIndex] : null;
-            arrays[l] = level.ManualMesh is not null ? [] : own is { Length: > 0 } && own.Length % 3 == 0 ? own : arrays[l - 1];
+            arrays[l] = level.ManualMesh is not null ? [] : ObjectLodGen.LevelIndices(part, level, arrays[l - 1]);
         }
         float uvScale = MeshTexelScale.Of(part);   // of the whole part: the textures' mip streaming needs it however few levels are held
         int minLevel = decoded.MinLevel;

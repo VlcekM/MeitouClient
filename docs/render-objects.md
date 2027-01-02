@@ -84,6 +84,17 @@ another name uses the levels already made; its first build runs on a streaming t
 4,000 to 142,000 triangles, i5-9400F, one thread): 4.2 s for all, of which `MeshSimplifier.Chain` 2.0 s; without the triangle blocks of
 `FoliageLodBuilder.Farthest` and with every step measured, 24.4 s for the same levels.
 
+**A file's own levels under an "Object LOD distance x" below 1** (Low, Medium and Potato; `ObjectLodGen.Bias` above 1): Kenshi's reduced
+levels are made for the distance the file gives and some lose whole pieces. **Verified** (the mesh files, `FoliageLodBuilder.Measure`):
+`BENCH Robot Limbs.mesh` (Skeleton Limb Bench, 9370 triangles, radius 40) strays by 3.9 units at its 500 level (2798 triangles) and by 5.0 at its
+1000 level (938), the hanging limbs gone; of 1027 building and land meshes with file levels and no generated ones 503 stray by over 2 pixels (1080p)
+at a quarter of their distance. So a file level comes nearer than the file says only where it strays by at most `FileTolerance` (2) pixels per
+unit of bias (`LodCurve.Near`, an engine choice), and never later than the file says. At a slider of 1 and above nothing changes. The deviations are
+measured on a streaming thread when a mesh first loads under a bias above 1 and kept beside the generated levels (`.stray` files, by the mesh
+file's content); a mesh loaded before the slider went below 1 is measured once it did (`ObjectMeshCache.Rebalance`), two at a time. The pixels are
+those of an instance of scale 1. **Verified** (the levels picked for all 1262 of these meshes, one of each at the same distance, 1080p, a slider of
+0.25): under 1.5 % more triangles out to 2000 units, 6 % at 3000, 5 % at 4000.
+
 ## Arrival prefetch
 
 During a character flight or squad tour hop ([viewer.md](viewer.md#squad-tour)) the host sets `WorldFrame` `Ahead` to the landing
