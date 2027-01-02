@@ -98,6 +98,22 @@ public abstract class GridPatch
     private protected bool[]? OwnedMarks => _owned;
 
     /// <summary>
+    /// Whether another patch of this id covers the same rectangle with the same samples and ownership. A hash alone cannot distinguish every edit.
+    /// </summary>
+    internal bool SameContent(GridPatch other)
+    {
+        if (Column0 != other.Column0 || Row0 != other.Row0 || Columns != other.Columns || Rows != other.Rows) return false;
+        if (!_owned.AsSpan().SequenceEqual(other._owned)) return false;
+
+        return (this, other) switch
+        {
+            (TerrainPatch a, TerrainPatch b) => a.Raw.SequenceEqual(b.Raw),
+            (MapPatch a, MapPatch b) => a.Kind == b.Kind && a.Biome == b.Biome && a.Samples.SequenceEqual(b.Samples),
+            _ => false,
+        };
+    }
+
+    /// <summary>
     /// Whether the patch overlaps grid columns <paramref name="column0"/>..<paramref name="column1"/> and rows <paramref name="row0"/>..
     /// <paramref name="row1"/> (ends excluded).
     /// </summary>
@@ -281,10 +297,35 @@ internal sealed class GridPatchList<TPatch> where TPatch : GridPatch
         ArgumentNullException.ThrowIfNull(previous);
         if (ReferenceEquals(previous, this)) return [];
 
-        var kept = Items.Intersect(previous.Items).ToArray();
-        bool reordered = !kept.SequenceEqual(previous.Items.Intersect(Items));
-        var changed = reordered ? Items.Union(previous.Items) : Items.Except(previous.Items).Union(previous.Items.Except(Items));
+        var current = MatchPrevious(previous);
+        var kept = current.Intersect(previous.Items);
+        bool reordered = !kept.SequenceEqual(previous.Items.Intersect(current));
+        var changed = reordered
+            ? current.Union(previous.Items)
+            : current.Except(previous.Items).Union(previous.Items.Except(current));
 
         return [.. changed.Select(p => (p.Column0, p.Row0, p.Column1, p.Row1))];
+    }
+
+    /// <summary>
+    /// A save can be decoded twice into separate objects. Reuse the previous references for identical patches so the set operations compare
+    /// by reference and each patch's samples are compared at most once.
+    /// </summary>
+    TPatch[] MatchPrevious(GridPatchList<TPatch> previous)
+    {
+        if (Items.Length == 0 || previous.Items.Length == 0) return Items;
+
+        var byId = previous.Items.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        TPatch[]? matched = null;
+        for (int i = 0; i < Items.Length; i++)
+        {
+            var patch = Items[i];
+            if (!byId.TryGetValue(patch.Id, out var old) || ReferenceEquals(old, patch) || !patch.SameContent(old)) continue;
+
+            matched ??= (TPatch[])Items.Clone();
+            matched[i] = old;
+        }
+
+        return matched ?? Items;
     }
 }

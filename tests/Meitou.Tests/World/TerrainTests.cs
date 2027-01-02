@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Meitou.Content;
+using Meitou.Data.Save;
 using Meitou.Data.World;
 
 namespace Meitou.Tests.World;
@@ -110,6 +111,49 @@ public class TerrainTests
         Assert.Equal(3, n1);
         Assert.Equal([0, 0, 0, 0], map.Downsample(2, out int n2));
         Assert.Equal(2, n2);
+    }
+
+    [Fact]
+    public void Terrain_patches_reread_from_a_save_are_unchanged_until_a_patch_is_added_or_edited()
+    {
+        var patches = TerrainPatches.Of([new("a", 10, 0, 2, 1, [4, 5], [false, true]), new("b", 20, 0, 1, 1, [6])]);
+        var file = SaveTerrainPatches.Write(patches);
+        var saved = SaveTerrainPatches.Read(file)!;
+        var reread = SaveTerrainPatches.Read(file)!;
+        Assert.Empty(reread.ChangedSince(saved));
+
+        var added = reread.With(new TerrainPatch("c", 30, 0, 1, 1, [7]));
+        Assert.Equal((30, 0, 31, 1), Assert.Single(added.ChangedSince(saved)));
+
+        var edited = added.With(new TerrainPatch("b", 20, 0, 1, 1, [8]));
+        var editedRects = edited.ChangedSince(added);
+        Assert.NotEmpty(editedRects);
+        Assert.All(editedRects, r => Assert.Equal((20, 0, 21, 1), r));
+    }
+
+    [Fact]
+    public void Reordering_reread_terrain_patches_reports_both_overlapping_rectangles()
+    {
+        var before = TerrainPatches.Of([new("a", 10, 0, 2, 1, [4, 5]), new("b", 11, 0, 1, 1, [6])]);
+        var after = TerrainPatches.Of([new("b", 11, 0, 1, 1, [6]), new("a", 10, 0, 2, 1, [4, 5])]);
+
+        var changed = after.ChangedSince(before);
+        Assert.Equal(2, changed.Count);
+        Assert.Contains((10, 0, 12, 1), changed);
+        Assert.Contains((11, 0, 12, 1), changed);
+    }
+
+    [Fact]
+    public void A_biome_edit_with_the_same_patch_hash_still_changes_its_rectangle()
+    {
+        // Both mix 'a', 'b' (98), 2: the first patch ends in an unowned sample, the second in a strength of 2.
+        var before = MapPatches.Empty(MapKind.Biome).With(new MapPatch(MapKind.Biome, "p", 64, 64, 1, 1, [98], [false], "a"));
+        var after = before.With(new MapPatch(MapKind.Biome, "p", 64, 64, 1, 1, [2], biome: "ab"))
+            .With(new MapPatch(MapKind.Biome, "q", 900, 900, 1, 1, [255], biome: "ab"));
+
+        var changed = after.ChangedSince(before);
+        Assert.Contains((64, 64, 65, 65), changed);
+        Assert.Contains((900, 900, 901, 901), changed);
     }
 
     // --- Base game -------------------------------------------------------------------------------
