@@ -424,9 +424,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         pair.Checked = world.Tick;
 
-        // The XP step of the check (FUN_1408c7330) is reached by a mover that is not in combat mode, or one staying low or crippled (posture 1 or 2,
-        // the heard-ability gate FUN_1406643d0).
-        bool xpGate = speed > 0.01f && !combat || tc.Medical is { Prone: true };
+        // The XP step of the check (FUN_1408c7330) is reached only by one in stealth mode (sneaking and not in combat mode, FUN_1405c9750), or one
+        // staying low or crippled (posture 1 or 2): the gate FUN_1406643d0. Walking or running past a listener trains nothing.
+        bool xpGate = stealth >= 0 && !combat || tc.Medical is { Prone: true };
         pair.Heard = Roll(in s, target, stealth, effects, speed, place, sure, world.Tick < pair.AlarmUntil, xpGate, out xpCheck);
 
         return pair.Heard;
