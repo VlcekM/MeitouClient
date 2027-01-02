@@ -2172,21 +2172,26 @@ public static partial class SaveCapture
     /// <summary>
     /// Whether a save's platoon is dropped as the original's saver (<c>FUN_140372ef0</c>) drops a declared-dead one: declared dead
     /// (<see cref="Platoon.Dead"/>) and in the world but not kept by <see cref="KeepsDeclared"/>, or out of it since it left; one not made yet
-    /// counts as in the world (the original makes the platoons of the loaded zones active at load) with no one carried at its saved place; or
-    /// made with only its dead (<see cref="MadeDead"/>, which the original declares dead as it loads) with none of them left or none kept by
-    /// <see cref="KeepsDead"/> at its place.
+    /// counts as in the world (the original makes the platoons of the loaded zones active at load) at its saved place, with no one carried and its
+    /// living those of the save; or made with only its dead (<see cref="MadeDead"/>, which the original declares dead as it loads) with none of them
+    /// left or none kept by <see cref="KeepsDead"/> at its place.
     /// </summary>
     static bool DropsDead(World world, SavedPlatoon sp, SavePlatoon platoon)
     {
         var p = sp.PlatoonId >= 0 ? world.Platoons.Find(sp.PlatoonId) : null;
         if (p is { Dead: true, State: PlatoonState.Loaded })
             return world.Squads.Find(p.SquadId) is not { } squad || !KeepsDeclared(world, squad.Members, p.Position);
-        if (p is { Dead: true }) return sp.Touched || !PlayerNear(world, p.Position);
+        if (p is { Dead: true }) return sp.Touched || !AnyoneLeft(sp) && !PlayerNear(world, p.Position);
         if (!MadeDead(sp) || p is { AwaitsLeave: true }) return false;   // one that regenerates is not declared dead: always written
 
         var lying = LyingDead(world, sp);
         return lying.Count == 0 || !KeepsDead(world, lying, Flat(platoon.Position));
     }
+
+    /// <summary>
+    /// Whether a save's platoon not made since the load has a member alive.
+    /// </summary>
+    static bool AnyoneLeft(SavedPlatoon sp) => sp.Members.Any(m => m is { Gone: false, IsDead: false });
 
     /// <summary>
     /// A save's platoon whose members were all dead when it came into the world: made as corpses with no squad (<c>SavedCharacters.Spawn</c>), so
