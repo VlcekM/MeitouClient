@@ -49,7 +49,10 @@ the next start that finds it logs each, records them as faulted for that device 
 made, once) and the renderer does without them (`SkyRenderer` falls back to the simple sky; `WorldObjectRenderer` falls back to `objects lean` /
 `objects solid lean`, dithers see-through items in the opaque pass, and turns off building mip feedback; `CharacterRenderer` dithers its
 see-through items when `characters see-through` faulted, #2596). Foliage mesh colour variants and debris switch independently to
-[lean lighting](render-objects.md#lean-lighting) after a fault, keeping geometry, cut-outs and texture feedback. Deleting `pipeline-faults.txt` tries again; a
+[lean lighting](render-objects.md#lean-lighting) after a fault, keeping geometry and cut-outs, a foliage program together with its feedback
+variant; a fault making a feedback variant turns off foliage mip feedback (impostors keep theirs). The feedback variant draws only the frames that
+sample, so it must be lit as the plain one: lit lean alone, those frames lost sun shadows and GI, a flicker on tree trunks and rocks
+(**Verified**, #4881: a `faulted` line written for `foliage meshes solid feedback`, RX 9070 XT). Deleting `pipeline-faults.txt` tries again; a
 new driver version starts clean. Only the game's device guards (tests' devices do not); Metal guards nothing (every program counts as
 made). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
