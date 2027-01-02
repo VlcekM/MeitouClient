@@ -468,6 +468,7 @@ sealed class GameLoop(GameHost host)
         // X11 opens it where Silk.NET asks (50,50), the desktop's corner, which can be another monitor (Observed 2026-10-26, XWayland): on the
         // chosen monitor instead, else the primary, the one full screen starts on; leaving full screen puts it back where it was when full screen
         // began. Elsewhere only onto a chosen monitor: Wayland places windows itself.
+        if (_screen is not null && _display.Monitor is null) RememberedMonitor.Keep(host.Config, GlfwMonitors.Names(), OnWayland);
         var monitor = ChosenMonitor();
         bool placed = _window?.Native?.X11 is not null || (monitor is not null && _window?.Native?.Wayland is null);
         if (_window is not null && placed && Mac is null) GlfwMonitors.MoveWindowTo(_window, monitor);
@@ -1059,9 +1060,15 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The monitor asked for (1-based): <c>--monitor</c> for its run, else the Monitor setting; null: automatic (<see cref="UserConfig.Monitor"/>).
+    /// The monitor asked for (1-based): <c>--monitor</c> for its run, else the Monitor setting; null: automatic (<see cref="UserConfig.Monitor"/>),
+    /// and without a window.
     /// </summary>
-    int? ChosenMonitor() => _display.Monitor ?? (host.Config.Monitor > 0 ? host.Config.Monitor : null);
+    int? ChosenMonitor() => _display.Monitor is not null || _window is null ? _display.Monitor : RememberedMonitor.Find(host.Config, GlfwMonitors.Names(), OnWayland);
+
+    /// <summary>
+    /// Whether the game's window is a Wayland one, which is never told where it is.
+    /// </summary>
+    bool OnWayland => _window?.Native?.Wayland is not null;
 
     /// <summary>
     /// Moves a full-screen window to the monitor the Monitor setting now names.
@@ -1813,7 +1820,7 @@ sealed class GameLoop(GameHost host)
     /// Whether the pointer is locked and moved here for a slowed gizmo drag. Not on Wayland, where no program can put it back down elsewhere: the
     /// gizmo slows what it drags by itself there (<see cref="BuildGizmo.PointerSlowed"/>).
     /// </summary>
-    bool SlowsPointer() => _window?.Native?.Wayland is null && host.Input.SlowGizmoDrag();
+    bool SlowsPointer() => !OnWayland && host.Input.SlowGizmoDrag();
 
     /// <summary>
     /// Moves the locked pointer of a slowed gizmo drag by <paramref name="step"/>, within the window, and the drag with it.

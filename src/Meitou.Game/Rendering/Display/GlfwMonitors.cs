@@ -30,7 +30,7 @@ static class GlfwMonitors
             for (int i = 0; i < count; i++) names[i] = glfw.GetMonitorName(monitors[i]) ?? "";
             return names;
         }
-        catch (Exception e) when (e is NotSupportedException or DllNotFoundException or EntryPointNotFoundException)
+        catch (Exception e) when (e is GlfwException or NotSupportedException or DllNotFoundException or EntryPointNotFoundException)
         {
             return [];
         }
