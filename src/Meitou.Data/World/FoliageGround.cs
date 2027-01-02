@@ -316,7 +316,7 @@ public sealed class FoliageOverlay
     {
         int zonesPerTile = WorldLayout.ZoneCount / TerrainMaps.OverlayTiles;
         string tile = TerrainMaps.OverlayTile(install, "new_overlay", zone.X / zonesPerTile, zone.Y / zonesPerTile);
-        var image = TextureLoader.LoadImage(File.ReadAllBytes(tile));
+        var image = TextureLoader.LoadImageFile(tile);
         if (image.Width != TilePixels || image.Height != TilePixels)
             throw new InvalidDataException($"Overlay tile is {image.Width}x{image.Height}, not {TilePixels}².");
         return image.Pixels;

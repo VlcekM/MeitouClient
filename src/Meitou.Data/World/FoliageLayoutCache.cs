@@ -498,7 +498,9 @@ public sealed class FoliageLayoutCache
     static void AddInstances(FoliageZone result, ReadOnlySpan<InstanceOnDisk> disk, FoliageMesh[] meshes, FoliageLayer[] layers)
     {
         var list = result.Instances;
-        list.Capacity = disk.Length;
+
+        // Navigation reuses the list across zones. A sparse cache hit must not shrink the next placement's buffer.
+        list.EnsureCapacity(disk.Length);
         foreach (ref readonly var d in disk)
         {
             list.Add(new FoliageInstance(meshes[d.Mesh], layers[d.Layer], new Vector3(d.X, d.Y, d.Z), d.Scale, d.Yaw,

@@ -64,6 +64,12 @@ public sealed class FoliageWorld : IDisposable
     /// them again (it kept the first snapshot's for good, and placed a save's zones with the title's ownership).
     /// </summary>
     IReadOnlySet<(int X, int Z)>? _townsOwned;
+
+    /// <summary>
+    /// Largest level town range in the current snapshot, used to check placement cache eligibility.
+    /// </summary>
+    float _levelRange;
+
     /// <summary>
     /// The overlay tiles read, by tile (at most four kept) when no shared cache is given.
     /// </summary>
@@ -171,7 +177,10 @@ public sealed class FoliageWorld : IDisposable
     void UseTowns(IReadOnlySet<(int X, int Z)> owned)
     {
         if (ReferenceEquals(owned, _townsOwned)) return;
-        (_towns, _townsOwned) = (ReadTowns(_db, _world, owned), owned);
+
+        var towns = ReadTowns(_db, _world, owned);
+        _levelRange = towns.Count == 0 ? 0 : towns.Max(t => t.Range);
+        (_towns, _townsOwned) = (towns, owned);
     }
 
     /// <summary>
@@ -213,7 +222,10 @@ public sealed class FoliageWorld : IDisposable
         FoliageTown? best = null;
         float bestDistance = float.MaxValue;
         foreach (var t in _towns!) Consider(t);
-        foreach (var t in ExtraTowns) Consider(t);
+
+        var extra = ExtraTowns;
+        for (int i = 0; i < extra.Count; i++) Consider(extra[i]);
+
         return best;
 
         void Consider(FoliageTown t)
@@ -310,16 +322,17 @@ public sealed class FoliageWorld : IDisposable
     /// </summary>
     bool ExtraTownsReach(ZoneCoordinate zone)
     {
-        if (ExtraTowns.Count == 0) return false;
+        var extra = ExtraTowns;
+        if (extra.Count == 0) return false;
 
         Open();
-        float levelRange = _towns!.Select(t => t.Range).DefaultIfEmpty(0).Max();
         var (x0, z0) = WorldLayout.ZoneOrigin(zone);
-        foreach (var t in ExtraTowns)
+        for (int i = 0; i < extra.Count; i++)
         {
+            var t = extra[i];
             float dx = MathF.Max(MathF.Max((float)x0 - t.At.X, t.At.X - (float)(x0 + WorldLayout.ZoneSize)), 0);
             float dz = MathF.Max(MathF.Max((float)z0 - t.At.Y, t.At.Y - (float)(z0 + WorldLayout.ZoneSize)), 0);
-            float reach = MathF.Max(t.Range, levelRange);
+            float reach = MathF.Max(t.Range, _levelRange);
             if (dx * dx + dz * dz <= reach * reach) return true;
         }
 
