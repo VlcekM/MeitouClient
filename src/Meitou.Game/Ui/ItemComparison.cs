@@ -73,7 +73,7 @@ static class ItemComparison
         if (tips.ItemRecordOf?.Invoke(tip.Record) is not { } record) return null;
 
         if (record.Type is FcsRecordType.Weapon or FcsRecordType.Crossbow)
-            return WornWeapon(tip, wearer, grid);
+            return WornWeapon(tips, tip, wearer, grid, record.Type);
 
         string? section = SectionOf(record);
         if (section is null || wearer.ClosedSlots.Contains(section)) return null;
@@ -82,11 +82,24 @@ static class ItemComparison
     }
 
     /// <summary>
-    /// The back weapon when the hovered weapon fits the back upright and the back holds one, else the hip weapon when it fits the hip.
+    /// The worn item that <paramref name="tip"/> would replace: a melee weapon with a melee weapon, or a crossbow
+    /// with a crossbow, when the character has one equipped in either back or hip slot even if the hovered weapon
+    /// does not fit that slot; otherwise the back weapon when the hovered weapon fits it, else the hip weapon.
     /// Equip tries those slots in that order (<see cref="InventoryCommands.TryEquip"/>).
     /// </summary>
-    static InventoryItemView? WornWeapon(TooltipRuntime.ItemTip tip, CharacterSnapshot wearer, InventoryView grid)
+    static InventoryItemView? WornWeapon(TooltipRuntime tips, TooltipRuntime.ItemTip tip, CharacterSnapshot wearer, InventoryView grid, FcsRecordType weaponType)
     {
+        // Compare melee with melee and crossbow with crossbow when the character has one equipped in
+        // either slot, even if the hovered weapon does not fit that slot. When shopping, "is this better
+        // than my sword?" is usually the question.
+        foreach (var section in new[] { "back", "hip" })
+        {
+            if (wearer.ClosedSlots.Contains(section)) continue;
+            var item = FirstIn(grid, section);
+            if (item is not null && tips.ItemRecordOf?.Invoke(item.Record) is { Type: var itemType } && itemType == weaponType) return item;
+        }
+
+        // Fall back to the current back-then-hip fit choice.
         if (WornIn(tip, wearer, grid, "back") is { } back) return back;
 
         return WornIn(tip, wearer, grid, "hip");
