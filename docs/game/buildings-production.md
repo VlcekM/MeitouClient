@@ -1260,6 +1260,9 @@ An isolated bench uses its own premises. What its people carry of the goods its 
 on a trip to a storage or machine there, for the machine the character works at when that uses it up, and for the character's own bench while no
 storage takes it. Other character inventories and items on the ground are excluded.
 
+The quantity arrows in the queue and **Details** change the value by 1 per click, 10 with Shift, or 100 with Ctrl+Shift.
+Quantities stop at zero and the unpause threshold stays below the stock target.
+
 **Details** edits the bill and lists the output's unlocks, record source and ingredient quantities. Its output previews show armour on a compatible
 body or other items in their ground pose, alongside the inventory icon. The scrollable per-item and bill-total ingredient lists share inventory icons.
 Bill totals multiply recipe costs and craft hours by the remaining fixed quantity or the current deficit to the stock target.

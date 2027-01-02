@@ -138,11 +138,11 @@ public sealed partial class ProductionSystem
     /// </summary>
     void AdjustBill(World world, AdjustCraftBill order)
     {
-        if (order.Delta is not (-1 or 1) || world.Machines.Find(order.Site)?.Craft is not { } state
+        if (!order.HasValidDelta || world.Machines.Find(order.Site)?.Craft is not { } state
             || state.Queue.Find(job => job.Bill?.Id == order.BillId)?.Bill is not { } bill) return;
 
         var settings = bill.Settings;
-        int quantity = (int)Math.Clamp((long)(settings.StockTarget ?? settings.Remaining) + order.Delta, 0, int.MaxValue);
+        int quantity = AdjustCraftBill.AdjustQuantity(settings.StockTarget ?? settings.Remaining, order.Delta);
         settings = settings.StockTarget.HasValue ? settings with { StockTarget = quantity } : settings with { Remaining = quantity };
         EditBill(world, new(order.Site, order.BillId, settings) { Tick = order.Tick });
     }

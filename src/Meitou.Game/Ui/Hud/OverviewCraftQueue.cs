@@ -326,9 +326,7 @@ internal sealed class OverviewCraftQueue
         float x = at.X + at.Width - 103f * s;
         var up = new UiRect(x, at.Y + 2f * s, 18f * s, 12f * s);
         var down = new UiRect(x, at.Y + 15f * s, 18f * s, 12f * s);
-        int delta = 0;
-        if (canvas.ForgedChevronButton(KitMotion.Id(0x7490u, index), up, up: true)) delta = 1;
-        if (canvas.ForgedChevronButton(KitMotion.Id(0x7491u, index), down, up: false)) delta = -1;
+        int delta = CraftBillQuantity.DrawButtons(canvas, KitMotion.Id(0x7490u, index), up, KitMotion.Id(0x7491u, index), down);
         if (delta != 0)
             player.Say(new AdjustCraftBill(site, billId, delta) { Tick = player.Session.CommandTick });
     }

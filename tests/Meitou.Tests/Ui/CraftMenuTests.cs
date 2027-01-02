@@ -45,6 +45,30 @@ public sealed class CraftMenuTests
     }
 
     /// <summary>
+    /// Both arrows use the same step, and Ctrl alone keeps the single-unit click.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(false, true, 1)]
+    [InlineData(true, false, 10)]
+    [InlineData(true, true, 100)]
+    public void Bill_arrows_use_the_click_modifiers(bool shift, bool ctrl, int step)
+    {
+        Assert.Equal(step, CraftBillQuantity.Delta(true, shift, ctrl));
+        Assert.Equal(-step, CraftBillQuantity.Delta(false, shift, ctrl));
+    }
+
+    /// <summary>
+    /// Large steps in Details stop at the unpause threshold's ceiling or zero.
+    /// </summary>
+    [Fact]
+    public void Bill_threshold_steps_stay_below_the_target()
+    {
+        Assert.Equal(4, AdjustCraftBill.AdjustQuantity(2, 100, max: 4));
+        Assert.Equal(0, AdjustCraftBill.AdjustQuantity(2, -10, max: 4));
+    }
+
+    /// <summary>
     /// Totals follow live remaining work, draft edits, and the deficit to a stock target.
     /// </summary>
     [Theory]
