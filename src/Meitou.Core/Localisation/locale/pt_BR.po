@@ -4476,6 +4476,9 @@ msgstr "Ao construir: põe na fila a construção segurada onde ela está, como 
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "Gira um quarto de volta o item do inventário no mouse, ou o que está sob o ponteiro (requer Rotação de itens na página Avançado)."
 
+msgid "Pans the map or tech tree."
+msgstr "Move o mapa ou a árvore tecnológica."
+
 msgid "Enter or leave Photo mode, pausing the game and hiding the UI with free camera, lens, exposure, time of day and composition controls."
 msgstr "Modo foto: a simulação pausa, a interface some, e uma câmera livre com lente, rolagem, exposição, hora do dia e guias de composição tira fotos."
 
@@ -18488,6 +18491,9 @@ msgstr "Squad XP: {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "Alternar modo replay"
+
+msgid "Pan Map"
+msgstr "Mover mapa"
 
 msgid "The server could not be started."
 msgstr "Não foi possível iniciar o servidor."

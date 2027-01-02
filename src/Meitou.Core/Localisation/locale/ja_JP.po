@@ -3796,6 +3796,9 @@ msgstr "回転"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "マウスで持っているインベントリのアイテム、またはポインター下のアイテムを 90 度回転させます（詳細ページのアイテムの回転が必要）。"
 
+msgid "Pans the map or tech tree."
+msgstr "マップまたはテックツリーをパンします。"
+
 msgid "Turret gunners turn"
 msgstr "砲塔の射手が回転する"
 
@@ -18073,6 +18076,9 @@ msgstr "部隊の経験値：{1}"
 
 msgid "Toggle Replay Mode"
 msgstr "リプレイモード切替"
+
+msgid "Pan Map"
+msgstr "マップを移動"
 
 msgid "The server could not be started."
 msgstr "サーバーを起動できませんでした。"

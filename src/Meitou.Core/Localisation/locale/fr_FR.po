@@ -3796,6 +3796,9 @@ msgstr "Rotation"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "Fait pivoter d'un quart de tour l'objet d'inventaire sous la souris, ou celui sous le pointeur (nécessite Rotation des objets dans la page Avancé)."
 
+msgid "Pans the map or tech tree."
+msgstr "Fait panoramiquer la carte ou l'arbre technologique."
+
 msgid "Turret gunners turn"
 msgstr "Les tireurs de tourelle pivotent"
 
@@ -18081,6 +18084,9 @@ msgstr "XP d'escouade : {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "Basculer le mode replay"
+
+msgid "Pan Map"
+msgstr "Déplacer la carte"
 
 msgid "Ground parallax depth"
 msgstr "Profondeur de parallaxe du sol"

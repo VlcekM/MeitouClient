@@ -382,6 +382,10 @@ public enum InputAction
     /// Meitou's own: save the rolling instant-replay buffer to a <c>.mrep</c> clip file (unbound by default).
     /// </summary>
     SaveInstantReplay,
+    /// <summary>
+    /// Meitou's own: pans the map or tech tree (default the middle button; also pans in the world as Orbit if Orbit is also Middle).
+    /// </summary>
+    PanMap,
 }
 
 /// <summary>
@@ -863,15 +867,15 @@ public sealed class InputBindings
     /// <summary>
     /// The other actions of <paramref name="action"/>'s key map that have <paramref name="binding"/>: what binding it there takes the key from.
     /// Rotate item shares its control with whatever acts elsewhere, so it neither takes nor loses one. Orbit and Command may also share a mouse
-    /// button (<see cref="CanShare"/>).
+    /// button (<see cref="CanShare"/>). PanMap coexists by context with Orbit and RotateItem.
     /// </summary>
     public InputAction[] Holders(InputAction action, Binding binding)
     {
-        if (action == InputAction.RotateItem) return [];
+        if (action == InputAction.RotateItem || action == InputAction.PanMap) return [];
 
         return [.. Actions
             .Where(a => IsBuildMap(a) == IsBuildMap(action))
-            .Where(a => a != action && a != InputAction.RotateItem && !CanShare(action, a, binding) && Get(a).Contains(binding))];
+            .Where(a => a != action && a != InputAction.RotateItem && a != InputAction.PanMap && !CanShare(action, a, binding) && Get(a).Contains(binding))];
     }
 
     /// <summary>
@@ -952,6 +956,7 @@ public sealed class InputBindings
         Set(InputAction.ToggleReplayRecord);   // unbound by default; rebindable in Controls
         Set(InputAction.SaveInstantReplay);    // unbound by default; rebindable in Controls
         Set(InputAction.RotateItem, MouseButton.Middle);   // over an item only: elsewhere the button is still Orbit's
+        Set(InputAction.PanMap, MouseButton.Middle);       // over map/tech tree: pans the map
         Set(InputAction.Orbit, MouseButton.Middle, Key.LeftControl);
         // the game's buttons, rebindable: orbit with the right button and select with the middle one, say
         Set(InputAction.Select, MouseButton.Left);

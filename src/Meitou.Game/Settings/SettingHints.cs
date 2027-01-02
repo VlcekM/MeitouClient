@@ -333,6 +333,7 @@ static class SettingHints
         InputAction.Rest => "Order selected characters to sit down and rest.",
         InputAction.PutDown => "Order selected characters carrying someone to put them down.",
         InputAction.RotateItem => "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings.",
+        InputAction.PanMap => "Pans the map or tech tree.",
         InputAction.EditHud => "Open or close the HUD layout editor.",
         InputAction.TogglePhotoMode => "Enter or leave Photo mode, pausing the game and hiding the UI with free camera, lens, exposure, time of day "
             + "and composition controls.",

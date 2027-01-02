@@ -3796,6 +3796,9 @@ msgstr "회전"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "마우스에 든 인벤토리 아이템, 또는 포인터 아래의 아이템을 90도 돌립니다(고급 페이지의 아이템 회전 필요)."
 
+msgid "Pans the map or tech tree."
+msgstr "맵 또는 기술 트리를 이동합니다."
+
 msgid "Turret gunners turn"
 msgstr "포탑 사수 회전"
 
@@ -18073,6 +18076,9 @@ msgstr "분대 경험치: {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "리플레이 모드 전환"
+
+msgid "Pan Map"
+msgstr "맵 이동"
 
 msgid "The server could not be started."
 msgstr "서버를 시작할 수 없습니다."

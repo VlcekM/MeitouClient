@@ -435,6 +435,11 @@ internal sealed class OverviewMapTab
             if (MathF.Abs(wheel) > 0.001f) map.MapWheel(ptr, wheel);
         }
 
+        // The pan button from bindings (default Middle; may be any mouse button).
+        MouseButton? panButton = PanMapButton(player);
+        bool panJustPressed = panButton is { } pb && inside && input.ButtonJustPressed(pb) && !map.ModMapPress(ptr, pb);
+        bool panDown = panButton is { } pd && input.ButtonDown(pd);
+
         var (left, middle, right) = OwnPresses(input, map, ptr, inside);
         if (left && player.AltHeld && player.TacticalPings.Available && map.WorldAt(ptr) is { } pingWorld)
         {
@@ -443,7 +448,7 @@ internal sealed class OverviewMapTab
             return;
         }
 
-        if (left || middle)
+        if (left || middle || panJustPressed)
         {
             _panLast = ptr;
             if (left) _leftStart = ptr;
@@ -451,7 +456,7 @@ internal sealed class OverviewMapTab
 
         if (_panLast is { } prev)
         {
-            if (input.LeftDown || input.MiddleDown)
+            if (input.LeftDown || input.MiddleDown || panDown)
             {
                 var delta = ptr - prev;
                 if (delta.LengthSquared() > 0f && !_placingPin) map.PanBy(delta);
@@ -459,7 +464,7 @@ internal sealed class OverviewMapTab
             }
             else
             {
-                if (_leftStart is { } start && Vector2.Distance(start, ptr) <= 4f * MathF.Max(1f, s) && inside)
+                if (_leftStart is { } start && left && Vector2.Distance(start, ptr) <= 4f * MathF.Max(1f, s) && inside)
                     HandleMapClick(input, player, map, ptr);
                 _panLast = null;
                 _leftStart = null;
@@ -491,6 +496,17 @@ internal sealed class OverviewMapTab
 
         return (Own(input.LeftJustPressed, MouseButton.Left), Own(input.MiddleJustPressed, MouseButton.Middle),
             Own(input.RightJustPressed, MouseButton.Right));
+    }
+
+    /// <summary>
+    /// The mouse button bound to <see cref="InputAction.PanMap"/>, if any: the button that pans the map.
+    /// </summary>
+    static MouseButton? PanMapButton(PlayerInterface player)
+    {
+        foreach (var binding in player.Session.Bindings.Get(InputAction.PanMap))
+            if (binding.IsMouse) return binding.Button;
+
+        return null;
     }
 
     /// <summary>
