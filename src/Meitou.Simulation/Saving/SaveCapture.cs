@@ -1723,7 +1723,8 @@ public static partial class SaveCapture
 
         if (medical is not null && sc.Medical is { } mr)
         {
-            DeferredCharacterFields.CaptureMedical(mr, medical, deferred);
+            float koPoint = MedicalState.KoPoint(data.Bodies.Constants, stats?.ScaledToughness ?? 0);
+            DeferredCharacterFields.CaptureMedical(mr, medical, koPoint, deferred);
             if (sc.Platoon.File is { } file) SavedLimbs.Write(medical, file, mr);
         }
     }

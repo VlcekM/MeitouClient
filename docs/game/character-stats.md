@@ -282,7 +282,13 @@ between -25 and 0 loads on its feet; with the byte cleared by hand it falls at o
   clears on an update where no vital part is at stage 2. So a vital part between the KO point and 0 does not keep a
   character down; one under it does ("Recovery coma") until every vital part is back to 0. Legs use h - s + bandage
   against the KO point ([ragdolls](ragdolls.md)).
-- Save keys: `coma` = `+0x162`, `unconcious` = `+0x161`, `incapacitated` = `+0x160` (a leg-collapse part at stage > 0).
+- Save keys: `coma` = `+0x162`, `unconcious` = `+0x161`, `incapacitated` = `+0x160`, the [crippled flag](combat.md#crippled-flag), not a knock-out
+  (**Verified**, disassembly of `FUN_140649320`, `FUN_140644450` and the save's `FUN_14064ea50` / `FUN_14064fb40`): each medical update clears it and sets it again for a leg at stage > 0, conscious or not.
+  An animal's arms and legs always have stage 0, a hunger KO skips the parts (the flag stays clear), and the dead are not updated, so they keep their last one.
+  In saves only the original wrote, the key was the legs' answer for every person, awake, knocked out or dead, and false for every animal.
+- A character loads at posture 0, so one saved with `incapacitated` gets a KO timer of 3 from its first update, over the saved `KO` ([leg loss](#cut-off-and-leg-loss)).
+  **Observed** live (1.0.65) in a save of its own: 2892 s became 3 for somebody with a leg off and stayed for two with sound legs.
+  Meitou: `MedicalState.SavedCrippled` writes the key; `ReadSave` does not read it, the legs are saved.
 - Meitou: `MedicalState.VitalPartsKeepDown`, `RestartKo`, the wake test `Blood >= 0` (-25 with `HasFreshStump`).
 
 ### Cut-off and leg loss

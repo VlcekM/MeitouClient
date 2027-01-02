@@ -51,9 +51,17 @@ public sealed partial class MedicalState
     /// (<see cref="WriteExtraLimbs"/>); a body with one part per limb slot, as every base-game race, writes none.
     /// </summary>
     public void WriteSave(IDictionary<string, float> floats, IDictionary<string, bool> bools, IDictionary<string, string> strings,
-        IDictionary<string, int>? ints = null)
+        IDictionary<string, int>? ints = null) =>
+        WriteSave(floats, bools, strings, ints, float.NegativeInfinity);
+
+    /// <summary>
+    /// <see cref="WriteSave(IDictionary{string, float}, IDictionary{string, bool}, IDictionary{string, string}, IDictionary{string, int})"/> with
+    /// the KO point a body not ticked since its load has (<see cref="SavedCrippled"/>).
+    /// </summary>
+    internal void WriteSave(IDictionary<string, float> floats, IDictionary<string, bool> bools, IDictionary<string, string> strings,
+        IDictionary<string, int>? ints, float koPoint)
     {
-        Vitals.Write(floats, bools);
+        Vitals(koPoint).Write(floats, bools);
         WriteParts(floats, strings, _parts, []);
         if (ints is not null) WriteExtraLimbs(ints);
     }
@@ -72,14 +80,25 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// Takes the body's vital signs and flags for the writer.
+    /// Takes the body's vital signs and flags for the writer; <paramref name="koPoint"/> as in <see cref="SavedCrippled"/>.
     /// </summary>
-    internal SavedVitals Vitals => new(Coma, Dead, Unconscious, Incapacitated, Decapitated, Blood, Bleeding, Hunger, Fed, KoTimer);
+    internal SavedVitals Vitals(float koPoint) =>
+        new(Coma, Dead, Unconscious, SavedCrippled(koPoint), Decapitated, Blood, Bleeding, Hunger, Fed, KoTimer);
+
+    /// <summary>
+    /// The save key <c>incapacitated</c>, the crippled flag (medical <c>+0x160</c>, <c>FUN_140649320</c>, <b>Verified</b> disassembly): a leg is
+    /// down (<see cref="HealthPart.LegDown"/>), conscious or not. Never an animal's, and clear while starving (<see cref="StarvedBelow"/>), when the
+    /// original skips the legs. The original starts a loaded character that has it with a knock-out timer of <see cref="LegLossKoSeconds"/>, so it
+    /// must not stand for a knock-out (docs/game/character-stats.md "Cut-off and leg loss"). <paramref name="koPoint"/> is the KO point
+    /// (<see cref="KoPoint"/>) of a body not ticked since its load; minus infinity when it is not known, which leaves the legs that are down at any.
+    /// </summary>
+    bool SavedCrippled(float koPoint) =>
+        HasStatsObject && !(Hunger < StarvedBelow) && (_legKoKnown ? LegsDown : AnyLegDown(koPoint));
 
     /// <summary>
     /// The body's own fields in the save, apart from the limbs.
     /// </summary>
-    internal readonly record struct SavedVitals(bool Coma, bool Dead, bool Unconscious, bool Incapacitated, bool Decapitated,
+    internal readonly record struct SavedVitals(bool Coma, bool Dead, bool Unconscious, bool Crippled, bool Decapitated,
         float Blood, float Bleeding, float Hunger, float Fed, float KoTimer)
     {
         /// <summary>
@@ -90,7 +109,7 @@ public sealed partial class MedicalState
             bools["coma"] = Coma;
             bools["dead"] = Dead;
             bools["unconcious"] = Unconscious;
-            bools["incapacitated"] = Incapacitated;
+            bools["incapacitated"] = Crippled;
 
             // Meitou-only (docs/formats/save.md "Limbs"): the original reads its keys by name, so it ignores this one.
             if (Decapitated) bools[DecapitatedKey] = true;
