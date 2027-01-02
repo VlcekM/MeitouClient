@@ -68,6 +68,10 @@ public sealed class SavedMember
     /// </summary>
     internal bool Unconscious => Medical?.Unconscious ?? Source.Medical?.Bools.GetValueOrDefault("unconcious") == true;
     /// <summary>
+    /// The member's packed limb states (<see cref="SaveLimbs"/>), from its saved record until a medical state has been built.
+    /// </summary>
+    internal int LimbBits => Medical?.LimbBits ?? Source.Medical?.Ints.GetValueOrDefault(SaveLimbs.Key) ?? 0;
+    /// <summary>
     /// Its inventory when its platoon left the world (null: the save's).
     /// </summary>
     public Inventory? Inventory { get; set; }

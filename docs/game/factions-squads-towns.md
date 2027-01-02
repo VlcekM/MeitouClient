@@ -1207,6 +1207,11 @@ platoon's `forces` entry, makes it leader when there is none, and adds its chara
 **Verified**) sets every entry of the campaign free again and changes no platoon's home town, squad type or persistence; a start too weak to go
 ends the same way, so the new squads it made stay.
 
+A raid's squads are destroyed as they leave the world after it, so the original makes new ones for the next. With Meitou's `KeepRoamers` they live on
+and are drafted again, healed for the time away but never given a limb back, so a squad out of the world that only a keep switch holds and that has a
+living member with a limb lost (no prosthetic) is despawned in step 3 and a new one made in its place (`KeptMaimed`, #4912). A `special leader` is
+the same person each time, as in the original, wounds and lost limbs included.
+
 Meitou: step 2 takes the loaded sectors' homeless squads with no home town (`HomeOf`; homed at the campaign's home, engine stand-in) and step 3
 the town's free roaming platoons (platoon id order), then its loaded homeless squads (squad id order; a squad's home is worked out once, at
 its first patrol or draft); each joins only once the start goes
