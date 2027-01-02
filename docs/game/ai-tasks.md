@@ -2274,7 +2274,7 @@ feed, eject on; heal, help off (on in 4), rescue, stay, shootfirst off. Meitou: 
 place of these (`SquadAiRules.For`, [modding](../modding.md#registration-surface)); a squad without them reads these, as every character does in the original. Readers (**Verified** by decompile):
 - **Heal Allies** (+0x110): the medic finder's other-faction test, pass 1 only ([Medic jobs](#medic-jobs)); "Characters with the medic job will also heal characters of allied factions".
 - Meitou-only lines after the nine (not in the original): **Heal Neutrals**, a player medic's pass 2 takes any free downed stranger that is no enemy and not carried by one, without the
-  `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Players**, the same for a stranger of another
+  not-real faction (Drifters, Vagrants, Slaves), `heals strangers`, class and `FUN_14059a670` tests; an imprisoned one keeps pass 2's own rules; **Heal All**, the same with enemies too; **Heal Players**, the same for a stranger of another
   player faction only (a clan's or the host's, started and not dissolved, never the medic's own: other players' characters without random ones). All
   three take the downed animals of another player faction too (Heal Neutrals only when that faction is no enemy); every other animal stays out of pass 2, as in the original;
   **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
