@@ -5996,7 +5996,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// Collects both big (<paramref name="bigMinRadius"/> and above) and small (<paramref name="smallMinRadius"/> up to
     /// <paramref name="bigMinRadius"/>, spanning at least <paramref name="smallMinAngle"/> with <paramref name="smallSlack"/> travel slack) traced
-    /// foliage instances in a single pass over ready zones. Render thread.
+    /// foliage instances in a single pass over ready zones. <paramref name="smallLimit"/> counts both. Render thread.
     /// </summary>
     internal void RayInstancesPair(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
         List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> bigInto, int bigLimit,
