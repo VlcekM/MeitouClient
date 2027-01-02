@@ -11583,6 +11583,9 @@ msgstr "Servidores"
 msgid "SERVERS"
 msgstr "SERVIDORES"
 
+msgid "Direct connect (host:port)"
+msgstr "Conexión directa (host:puerto)"
+
 msgid "Hide full"
 msgstr "Ocultar llenos"
 

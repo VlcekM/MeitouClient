@@ -11579,6 +11579,9 @@ msgstr "서버"
 msgid "SERVERS"
 msgstr "서버"
 
+msgid "Direct connect (host:port)"
+msgstr "직접 연결 (host:port)"
+
 msgid "Hide full"
 msgstr "가득 찬 서버 숨기기"
 

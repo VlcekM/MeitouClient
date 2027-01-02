@@ -11579,6 +11579,9 @@ msgstr "サーバー"
 msgid "SERVERS"
 msgstr "サーバー"
 
+msgid "Direct connect (host:port)"
+msgstr "直接接続 (host:port)"
+
 msgid "Hide full"
 msgstr "満員を非表示"
 

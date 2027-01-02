@@ -11999,6 +11999,9 @@ msgstr "Servidores"
 msgid "SERVERS"
 msgstr "SERVIDORES"
 
+msgid "Direct connect (host:port)"
+msgstr "Conexão direta (host:porta)"
+
 msgid "Hide full"
 msgstr "Ocultar cheios"
 

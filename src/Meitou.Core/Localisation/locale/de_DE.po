@@ -11577,6 +11577,9 @@ msgstr "Server"
 msgid "SERVERS"
 msgstr "SERVER"
 
+msgid "Direct connect (host:port)"
+msgstr "Direkt verbinden (Host:Port)"
+
 msgid "Hide full"
 msgstr "Volle ausblenden"
 

@@ -671,7 +671,8 @@ The Servers page (`ServersPage.cs`) shows the public server list ([replication](
 worker (`Meitou.Online.ServerScan`): a favorite star, each server's name and optional DNS address (full address on hover), players, mode,
 mod count, version, relative last-joined time and ping. Favorites stay at the top; the list opens sorted by players descending,
 and clicking any column header sorts by that column (flipping direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
-out; Refresh reads the list again. While the servers are asked the rows are drawn again as the answers come, but not while the player is at a
+out; Refresh reads the list again. A direct-connect bar (`host:port`, `udp://`, bare host defaulting to `27015`, or an invite link) starts
+the played version on an unlisted server through the same `+connect` path and remembers the address in `meitou.user.json`. While the servers are asked the rows are drawn again as the answers come, but not while the player is at a
 row's button (over it, pressing it, waiting for its Join or reading its popup), so no click is lost (#4634). Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
 than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
 marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. Clicking the mod

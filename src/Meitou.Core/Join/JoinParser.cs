@@ -19,6 +19,11 @@ public static class JoinParser
     public const string ConnectLobbySwitch = "+connect_lobby";
 
     /// <summary>
+    /// The port a server listens on when none is given.
+    /// </summary>
+    public const int DefaultServerPort = 27015;
+
+    /// <summary>
     /// The longest text read (a Rich Presence value is at most 255 bytes).
     /// </summary>
     const int MaxTextLength = 300;
@@ -63,6 +68,52 @@ public static class JoinParser
         if (path.StartsWith("ip/", StringComparison.Ordinal)) return TryParseAddress(path["ip/".Length..], out target);
 
         return false;
+    }
+
+    /// <summary>
+    /// Reads a direct-connect address typed or pasted by the player: an invite link, a <c>+connect</c> text, a connect value
+    /// (<c>ip:host:port</c>, <c>lobby:id</c>), or a server address (<c>host</c>, <c>host:port</c>, <c>[ipv6]:port</c>, bare IPv6, with an optional
+    /// <c>udp://</c> prefix; <paramref name="defaultPort"/> when no port is given).
+    /// </summary>
+    public static bool TryParseDirectConnect(string? text, out JoinTarget target, int defaultPort = DefaultServerPort)
+    {
+        target = default;
+        string trimmed = text?.Trim() ?? "";
+        if (trimmed.Length is 0 or > MaxTextLength) return false;
+
+        if (TryParseLink(trimmed, out target) || TryParsePresence(trimmed, out target) || TryParseConnectValue(trimmed, out target))
+            return true;
+
+        if (trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) return false;
+
+        int scheme = trimmed.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0)
+        {
+            if (!trimmed[..scheme].Equals("udp", StringComparison.OrdinalIgnoreCase)) return false;
+
+            trimmed = trimmed[(scheme + 3)..];
+            if (trimmed.Length == 0) return false;
+        }
+
+        return TryParseAddress(WithDefaultPort(trimmed, defaultPort), out target);
+    }
+
+    /// <summary>
+    /// <paramref name="hostAndPort"/> with <paramref name="defaultPort"/> when it has no port (a bare host, or an IPv6 address, which gets its
+    /// brackets).
+    /// </summary>
+    static string WithDefaultPort(string hostAndPort, int defaultPort)
+    {
+        string port = defaultPort.ToString(CultureInfo.InvariantCulture);
+        if (hostAndPort.StartsWith('[')) return hostAndPort.EndsWith(']') ? $"{hostAndPort}:{port}" : hostAndPort;
+
+        int colons = hostAndPort.Count(c => c == ':');
+        return colons switch
+        {
+            0 => $"{hostAndPort}:{port}",
+            1 => hostAndPort,
+            _ => $"[{hostAndPort}]:{port}",
+        };
     }
 
     /// <summary>
