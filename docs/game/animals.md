@@ -177,7 +177,9 @@ moving an item out of its inventory clears it, and a loot take (or an item moved
   adding flesh. The ordinary [self-healing tick](character-stats.md) fills the difference; Meitou's self-healing keeps up the same way. A code mod's raised part multiplier (Limb Toughness, `HealthPart.HpMultiplier`) grows with the size instead of being overwritten by it: overwritten, the medical tick healed only to the plain maximum and a growing animal showed a permanent wound of the mod's bonus (#2133, **Observed** with the port loaded on the reporter's save: a Golden Wolf teen's stomach and chest stuck 5 HP under the raised maximum, healing again after the change).
 - Saves: GAMESTATE_CHARACTER float `age` = slot 0x398 (`FUN_1406280a0`), read back through slot 0x388 (**Verified**: 159 828 vanilla platoon
   records all have it, people 1, animals 0.00002 .. 2.07). Loading an animal below 0.99 rebuilds its look (`FUN_140627b30`).
-- Age word (slot 0x3a0, `FUN_1408882b0`): below 0.4 "Pup", below 0.6 "Teen", up to 1.1 "Adult", above "Elder".
+- Age word (slot 0x3a0, `FUN_1408882b0`, **Verified**): below 0.4 "Pup", below 0.6 "Teen", up to 1.1 "Adult", above "Elder". Meitou (engine
+  choice): 1.1 itself is "Elder" too. Growth stops at 1.1, and at 30 updates a second one step is only 2 or 3 of a float's smallest steps there
+  (`lifespan` 40), so about one animal in three stopped at exactly 1.1 and stayed "Adult" for good (#4864).
 
 - `+0x6fc` is only the step gate of that look refresh (**Verified**: the decompile reads it only in `FUN_1405cdf00` and sets it in the constructor
   `FUN_1405c8150`). Gameplay reads the live age (slot 0x398, `FUN_1405e2010` returns `+0x700`): the mouth-food update `FUN_1405dc650`, the dog-play scores
