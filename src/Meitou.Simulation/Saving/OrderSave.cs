@@ -3,7 +3,6 @@ using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Save;
 using Meitou.Simulation.Ai;
-using Meitou.Simulation.Construction;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
 
@@ -61,7 +60,8 @@ public static class OrderSave
             int kind = e.Row == TaskType.None ? -1 : e.Owner.SaveKind(e);
             if (kind < 0) continue;
 
-            Put(ai, i, SavedRow(e.Row), e.Point == default ? e.TaskPoint : e.Point, e.Site is { } site ? SiteHand(world, site, buildings) : Hand.Null, e.Site, kind);
+            var building = e.Site is { } site ? SiteHand(world, site, buildings) : Hand.Null;
+            Put(ai, i, SavedRow(e.Row), e.Point == default ? e.TaskPoint : e.Point, building, e.Site, kind);
             if (!e.Target.IsNone) target(ai, Target + i, e.Target);
             if (e.Reach is { } reach) ai.Floats[MeitouReach + i] = reach;
             i++;
@@ -123,16 +123,12 @@ public static class OrderSave
     /// </summary>
     static Hand SiteHand(World world, string id, IReadOnlyDictionary<string, FcsRecord> buildings)
     {
-        string? key = world.Buildings.Find(id) is { } site
-            ? site.LevelPlacement is null
-                ? TownLookup.FileKeyOf(world, site)
-                : id
+        string? building = world.Buildings.Find(id) is not null
+            ? id
             : world.Fixtures.Find(id) is { } fixture && (fixture.Id == fixture.Building || fixture is { Kind: Locks.FixtureKind.Bed, Site: < 0 })
                 ? fixture.Building
                 : null;
-        return key is not null && buildings.TryGetValue(key, out var state) && Hand.IsComplete(state, "handle")
-            ? Hand.Read(state, "handle")
-            : Hand.Null;
+        return building is null ? Hand.Null : HeldSave.HandOfBuilding(world, building, buildings);
     }
 
     /// <summary>

@@ -1583,7 +1583,7 @@ public static partial class SaveCapture
         if (sc.Ai is { } fieldsAi) CharacterSaveFields.Write(fieldsAi, cold, CharacterSaveRecord.Orders);
 
         // A new record has no held keys of the save to leave as read: a captive of a save's platoon split into one of its own (#677).
-        HeldSave.Write(g, cold, isNew ? null : link, world.Fixtures, buildings);
+        HeldSave.Write(g, cold, isNew ? null : link, world, buildings);
 
         // Carrying or carried: the bool says which, the partner's handle is written once every character has one. A squad that left the world in a
         // carry keeps its link (FUN_1404ff410 wrote the record before the destroy unlinked it); a saved carry not yet relinked keeps its handle too.

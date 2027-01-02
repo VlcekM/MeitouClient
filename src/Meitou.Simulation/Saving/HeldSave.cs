@@ -1,5 +1,6 @@
 using Meitou.Data.Fcs;
 using Meitou.Data.Save;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
 
 namespace Meitou.Simulation.Saving;
@@ -133,12 +134,26 @@ public static class HeldSave
     /// <summary>
     /// Writes them back. The original's keys are left as read while the held state and fixture did not change since loading
     /// (<paramref name="loaded"/>) and those keys name it; otherwise <c>in what</c> is the handle of the fixture's own state in
-    /// <paramref name="buildings"/>: its building's when the fixture is the building's own (a placed cage or standalone bed), a layout cage's
-    /// or a nest cage's entry under the cage's id (<see cref="InteriorSave"/>), also while the nest is out of the world. With no such state it is the
+    /// <paramref name="buildings"/> (<see cref="HandOf(World, string, IReadOnlyDictionary{string, FcsRecord})"/>). With no such state it is the
     /// null handle with <c>in something</c> 0 (the original would hold a prisoner with no prison; Meitou's keys keep the truth).
     /// </summary>
+    internal static void Write(
+        FcsRecord state, CharacterCold cold, SavedCharacterLink? loaded, World world, IReadOnlyDictionary<string, FcsRecord> buildings) =>
+        Write(state, cold, loaded, world, world.Fixtures, buildings);
+
+    /// <summary>
+    /// The overload without the world, kept for mods built against it: it finds no building of the player's in <paramref name="buildings"/>.
+    /// </summary>
     public static void Write(
-        FcsRecord state, CharacterCold cold, SavedCharacterLink? loaded, FixtureRegistry fixtures, IReadOnlyDictionary<string, FcsRecord> buildings)
+        FcsRecord state, CharacterCold cold, SavedCharacterLink? loaded, FixtureRegistry fixtures, IReadOnlyDictionary<string, FcsRecord> buildings) =>
+        Write(state, cold, loaded, null, fixtures, buildings);
+
+    /// <summary>
+    /// Both overloads' write.
+    /// </summary>
+    static void Write(
+        FcsRecord state, CharacterCold cold, SavedCharacterLink? loaded, World? world, FixtureRegistry fixtures,
+        IReadOnlyDictionary<string, FcsRecord> buildings)
     {
         if (cold.SentenceStart > 0 || cold.SentenceLength > 0 || state.Floats.ContainsKey("psts"))
         {
@@ -146,11 +161,13 @@ public static class HeldSave
             state.Floats["psts"] = cold.SentenceLength;
         }
 
-        // A held state read from Meitou's keys alone (the original's said free), or a free state over a pre-cloned record that still holds an old
-        // fixture, is written again.
+        var hand = cold.InSomething != HeldState.None && cold.InWhat is { } id ? HandOf(world, fixtures, id, buildings) : Hand.Null;
+
+        // A held state read from Meitou's keys alone (the original's said free), one whose building has another handle now (a bed moved into another
+        // zone), or a free state over a pre-cloned record that still holds an old fixture, is written again.
         bool named = cold.InSomething == HeldState.None
             ? StateOf(state) == HeldState.None && state.Ints.GetValueOrDefault("in something") == 0 && Hand.Read(state, "in what").IsNull
-            : state.Ints.GetValueOrDefault("in something") != 0;
+            : state.Ints.GetValueOrDefault("in something") != 0 && (hand.IsNull || hand == Hand.Read(state, "in what"));
         if (loaded is not null && named && loaded.InSomething == cold.InSomething && loaded.InWhat == cold.InWhat) return;
 
         if (cold.InSomething != HeldState.None && cold.InWhat is { } what)
@@ -163,11 +180,6 @@ public static class HeldSave
             state.Ints.Remove(MeitouState);
             state.Strings.Remove(MeitouWhat);
         }
-
-        var hand = Hand.Null;
-        if (cold.InSomething != HeldState.None && cold.InWhat is { } id
-            && buildings.TryGetValue(fixtures.Find(id) is { } f ? StateKey(f) : id, out var b) && Hand.IsComplete(b, "handle"))
-            hand = Hand.Read(b, "handle");
 
         state.Ints["in something"] = hand.IsNull ? 0 : (int)cold.InSomething;
         hand.Write(state, "in what");
@@ -190,8 +202,35 @@ public static class HeldSave
     }
 
     /// <summary>
-    /// The key of the state that stands for a fixture in the building states: its building's when it is the building's own or an outdoor bed,
-    /// else its own id, which only a layout cage with a saved entry has a state under.
+    /// The handle of the building a site or fixture id names in a save being written, from its state in <paramref name="buildings"/>; the null
+    /// handle when the save holds none (Meitou's key then names it alone).
     /// </summary>
-    static string StateKey(Fixture f) => f.Id == f.Building || f is { Kind: FixtureKind.Bed, Indoors: false } ? f.Building : f.Id;
+    internal static Hand HandOf(World world, string id, IReadOnlyDictionary<string, FcsRecord> buildings) =>
+        HandOf(world, world.Fixtures, id, buildings);
+
+    /// <summary>
+    /// <see cref="HandOf(World, string, IReadOnlyDictionary{string, FcsRecord})"/>, a building of the player's left out without a world.
+    /// </summary>
+    static Hand HandOf(World? world, FixtureRegistry fixtures, string id, IReadOnlyDictionary<string, FcsRecord> buildings)
+    {
+        string building = fixtures.Find(id) is { } f ? BuildingOf(f) : id;
+        return HandOfBuilding(world, building, buildings);
+    }
+
+    /// <summary>
+    /// The handle of a building by its id or key in a save being written: one the player placed is found under its key in the zone file that lists it.
+    /// The null handle when the save holds no state for it.
+    /// </summary>
+    internal static Hand HandOfBuilding(World? world, string building, IReadOnlyDictionary<string, FcsRecord> buildings)
+    {
+        string key = world?.Buildings.Find(building) is { LevelPlacement: null } site ? TownLookup.FileKeyOf(world, site) : building;
+        return buildings.TryGetValue(key, out var state) && Hand.IsComplete(state, "handle") ? Hand.Read(state, "handle") : Hand.Null;
+    }
+
+    /// <summary>
+    /// The building that stands for a fixture in a save: its own when the fixture is the building's own (a placed cage) or a bed standing on its own
+    /// (a town's or one the player built, indoors too), else the fixture itself: a layout cage's or a nest cage's entry has its state under the
+    /// cage's id (<see cref="InteriorSave"/>).
+    /// </summary>
+    static string BuildingOf(Fixture f) => f.Id == f.Building || f is { Kind: FixtureKind.Bed, Indoors: false } ? f.Building : f.Id;
 }

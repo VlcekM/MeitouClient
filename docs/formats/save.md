@@ -1269,7 +1269,12 @@ number names, where they are put; one for whom the standing nest has neither fre
 entry when the save holds it (the house's saved interior, else the one `InteriorSave` writes, [Zone files](#zone-files)), the entry's
 `locked` and `lock lvl` as the cage's lock is now; a prisoner of a platoon the save leaves as read gets it too. The held characters are bound (`FixtureRegistry.Bind`) when a town registers
 and again when a saved or stored platoon comes in, since a town's saved platoons are made after it registers. Unchanged held state keeps
-the original keys as read; a changed one without a building handle writes `in something` 0 and the null handle. `sentence`/`psts` are written while a sentence is set or the save had them; Meitou's start equals `World.GameHours` (day x 24 + hour).
+the original keys as read while they name its building's handle; a changed one without a building handle writes `in something` 0 and the null handle.
+Somebody in a bed, cage or pole the player built (people and animals, the player's own too) has `in something` 1 or 2 and that building's own handle, the
+piece's and not the house's for one in a house, with the container of the zone that lists it ([Zone files](#zone-files)) (**Observed**, files 1.0.65 wrote: Camp Beds and a
+Prisoner Cage outdoors, a Bed in a house). With `in something` 0 the original drops them to the ground beside it at the load (**Observed**, 1.0.65, loaded twice).
+Meitou writes the same (`HeldSave.HandOf`; `OrderSave` for an order on such a building, `tjobT<i>`), and into a platoon the save leaves as read
+when only Meitou's keys hold its member (`InteriorSave.NameHeld`). `sentence`/`psts` are written while a sentence is set or the save had them; Meitou's start equals `World.GameHours` (day x 24 + hour).
 
 Job lists (`Saving/PermaJobSave`): the original's GAMESTATE_AI (`ai`) keys `jobs`, `pjob<i>`, `pjobT<i>`
 ([perma-jobs](../game/ai-tasks.md#perma-jobs)), plus Meitou's string `meitou pjob<i>` (the job's building id, which wins on load over the handle) and
