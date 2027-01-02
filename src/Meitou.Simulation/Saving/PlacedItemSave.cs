@@ -15,36 +15,58 @@ namespace Meitou.Simulation.Saving;
 internal static class PlacedItemSave
 {
     /// <summary>
-    /// Writes each registered slot into its place, one that is as it was read left alone, and returns the ids of the ground items the places hold
-    /// now; a slot of a house whose interior the save does not hold has none, and its item stays a listed one. After the interiors
-    /// (<see cref="InteriorSave"/>) and the ruins, before the loose items. <paramref name="poses"/>: <see cref="GroundItemSave.PoseOf"/>.
+    /// The ground items in the slots of the houses: the ids of those the places hold (<paramref name="Placed"/>), and the others by id, which stay
+    /// listed ones, with their house's handle (the null one when it has none) and its residents' leader, who owns them (null: not known).
     /// </summary>
-    public static HashSet<int> Write(SaveGame game, World world, IReadOnlyDictionary<string, FcsRecord> buildings,
+    internal sealed record Goods(HashSet<int> Placed, Dictionary<int, (Hand House, StolenMark? Owner)> Listed);
+
+    /// <summary>
+    /// Writes each registered slot into its place, one that is as it was read left alone, and returns the ground items in the slots
+    /// (<see cref="Goods"/>); a slot of a house whose interior the save does not hold, as after a town override furnished it anew, has no place, and
+    /// its item stays a listed one. After the interiors (<see cref="InteriorSave"/>) and the ruins, before the loose items.
+    /// <paramref name="poses"/>: <see cref="GroundItemSave.PoseOf"/>.
+    /// </summary>
+    public static Goods Write(SaveGame game, World world, IReadOnlyDictionary<string, FcsRecord> buildings,
         Func<int, (Vector3 Position, Quaternion Rotation)?>? poses)
     {
-        var placed = new HashSet<int>();
-        var houses = world.ItemSlots.ByBuilding(world)
-            .Where(h => buildings.TryGetValue(h.Key, out var state) && FurnitureInventorySave.Keeps(state.Ints))
-            .ToList();
-        if (houses.Count == 0) return placed;
+        var goods = new Goods([], []);
+        var houses = world.ItemSlots.ByBuilding(world).ToList();
+        if (houses.Count == 0) return goods;
 
-        var places = new SavedPlaces(game.Zones.Values);
+        SavedPlaces? places = null;
         var owners = Owners(world);
         var changed = new List<Change>();
         foreach (var house in houses)
         {
+            buildings.TryGetValue(house.Key, out var state);
+            bool keeps = state is not null && FurnitureInventorySave.Keeps(state.Ints);
+            var handle = state is null ? Hand.Null : Hand.Read(state, "handle");
+            StolenMark? owner = owners.TryGetValue(house.Key, out var leader) ? leader : null;
             foreach (var slot in house)
             {
-                if (places.Take(world, buildings[house.Key], slot.GroupId, slot.Position) is not { } place) continue;
+                if (!keeps || (places ??= new SavedPlaces(game.Zones.Values)).Take(world, state!, slot.GroupId, slot.Position) is not { } place)
+                {
+                    if (slot.Item is { } loose) goods.Listed[loose.Id] = (handle, owner);
+                    continue;
+                }
 
-                if (slot.Item is { } item) placed.Add(item.Id);
+                if (slot.Item is { } item) goods.Placed.Add(item.Id);
                 if (Changes(world, place, slot, poses)) changed.Add(new Change(place, slot, house.Key));
             }
         }
 
         foreach (var zone in changed.GroupBy(c => c.Place.Zone)) WriteZone(world, zone.Key, [.. zone], buildings, owners, poses);
 
-        return placed;
+        return goods;
+    }
+
+    /// <summary>
+    /// Notes the residents' leader as the owner of an item in their house's slot, written as <paramref name="saved"/> once its handle is known; an
+    /// item of somebody else keeps its owner.
+    /// </summary>
+    internal static void NoteOwner(GroundItem item, SaveItem saved, StolenMark owner)
+    {
+        if ((item.OwnedBy < 0 || item.OwnedBy == owner.Faction) && !item.Item.Mark.KnowsOwner) SavedKit.OwnerNotes?.Add((saved, owner));
     }
 
     /// <summary>
@@ -86,9 +108,7 @@ internal static class PlacedItemSave
             var entry = GroundItemSave.SavedEntry(item, poses);
             entries.Add((place.Group, entry));
 
-            // The residents' leader owns it, once its handle is known; an item of somebody else keeps its owner.
-            if (owners.TryGetValue(house, out var owner) && (item.OwnedBy < 0 || item.OwnedBy == owner.Faction) && !item.Item.Mark.KnowsOwner)
-                SavedKit.OwnerNotes?.Add((entry.Item, owner));
+            if (owners.TryGetValue(house, out var owner)) NoteOwner(item, entry.Item, owner);
         }
 
         SaveGroundItems.WritePlaced(zone, entries);

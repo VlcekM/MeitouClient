@@ -353,8 +353,8 @@ public static partial class SaveCapture
         if (world.Systems.OfType<Production.ProductionSystem>().FirstOrDefault() is { } production)
             RockMachineSave.Write(game.Camera.Record, world, production, outposts);
         world.Systems.OfType<Combat.CombatSystem>().FirstOrDefault()?.WriteTurretShots(world, buildings);
-        var placed = PlacedItemSave.Write(game, world, buildings, options.GroundPoses);
-        var campItems = GroundItemSave.Write(game, world, data.Items, options.GroundPoses, placed);
+        var goods = PlacedItemSave.Write(game, world, buildings, options.GroundPoses);
+        var campItems = GroundItemSave.Write(game, world, data.Items, options.GroundPoses, goods);
 
         return (outposts, buildings, campItems, campCages);
     }
