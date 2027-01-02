@@ -18587,3 +18587,12 @@ msgstr "Враждебные фракции, вражеские рейды и п
 
 msgid "Hostile factions and enemy raids."
 msgstr "Враждебные фракции и вражеские рейды."
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "Вывод Extended Dynamic Range для HDR- или XDR-дисплея."
+
+msgid "The current display does not support HDR output."
+msgstr "Текущий дисплей не поддерживает вывод HDR."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "Яркость белого в нитах. «Автоматически» совпадает с белым цветом macOS."

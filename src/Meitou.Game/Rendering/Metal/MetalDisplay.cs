@@ -264,6 +264,150 @@ public sealed unsafe class MetalDisplay : IDisposable
 
     #endregion
 
+    #region HDR (EDR)
+
+    /// <summary>
+    /// CoreGraphics framework path for extended-linear sRGB colour-space lookup.
+    /// </summary>
+    const string CoreGraphicsPath = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
+
+    /// <summary>
+    /// Objective-C selectors for querying <c>NSScreen</c> EDR headroom and configuring <c>CAMetalLayer</c> HDR output.
+    /// </summary>
+    static readonly Selector RespondsToSelector = new("respondsToSelector:"),
+        MaxPotentialEdrSelector = new("maximumPotentialExtendedDynamicRangeColorComponentValue"),
+        MaxEdrSelector = new("maximumExtendedDynamicRangeColorComponentValue"),
+        SetWantsEdrSelector = new("setWantsExtendedDynamicRangeContent:"),
+        SetColorspaceSelector = new("setColorspace:");
+
+    /// <summary>
+    /// CoreGraphics <c>kCGColorSpaceExtendedLinearSRGB</c> <c>CFStringRef</c>, resolved once (zero when unavailable).
+    /// </summary>
+    static readonly IntPtr ExtendedLinearSrgbName = LoadExtendedLinearSrgbName();
+
+    /// <summary>
+    /// Stopwatch timestamp of the last EDR headroom query (0: none yet), rate-limited to once a second.
+    /// </summary>
+    long _edrPollStamp;
+
+    /// <summary>
+    /// The window's screen's maximum potential EDR headroom from the last poll (1.0 on SDR screens).
+    /// </summary>
+    float _potentialEdr = 1f;
+
+    /// <summary>
+    /// Whether the layer is presenting Extended Dynamic Range (RGBA16Float, Extended Linear sRGB).
+    /// </summary>
+    public bool HdrActive { get; private set; }
+
+    /// <summary>
+    /// The screen's current live EDR headroom multiplier (1.0 = SDR white ceiling, &gt; 1.0 on HDR/XDR displays), refreshed about once a second.
+    /// </summary>
+    public float EdrHeadroom { get; private set; } = 1f;
+
+    /// <summary>
+    /// Refreshes the screen's potential and live EDR headroom from <c>NSWindow.screen</c>, at most once a second unless <paramref name="force"/> is set.
+    /// </summary>
+    public void RefreshEdrHeadroom(bool force = false)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (!force && _edrPollStamp != 0 && now - _edrPollStamp < Stopwatch.Frequency) return;
+
+        _edrPollStamp = now;
+        var screen = ObjectiveC.IntPtr_objc_msgSend(NSWindow, "screen");
+        (_potentialEdr, EdrHeadroom) = QueryScreenEdr(screen);
+    }
+
+    /// <summary>
+    /// Whether the layer should be in HDR mode for <paramref name="wantHdr"/> given the last polled screen capability.
+    /// </summary>
+    public bool WantHdrActive(bool wantHdr) => wantHdr && _potentialEdr > 1.001f && ExtendedLinearSrgbName != IntPtr.Zero;
+
+    /// <summary>
+    /// Switches the layer between Extended Linear sRGB HDR (<see cref="MTLPixelFormat.RGBA16Float"/>) and SDR (<see cref="MTLPixelFormat.BGRA8Unorm"/>).
+    /// Call outside a frame after draining in-flight GPU work.
+    /// </summary>
+    public bool ApplyHdr(bool enable)
+    {
+        bool want = WantHdrActive(enable);
+        if (want == HdrActive) return HdrActive;
+
+        if (want)
+        {
+            var colorSpace = CGColorSpaceCreateWithName(ExtendedLinearSrgbName);
+            if (colorSpace == IntPtr.Zero) return HdrActive;
+
+            _layer.PixelFormat = MTLPixelFormat.RGBA16Float;
+            ObjectiveC.objc_msgSend(Layer.NativePtr, SetWantsEdrSelector, true);
+            SendVoidPtr(Layer.NativePtr, SetColorspaceSelector.SelPtr, colorSpace);
+            CGColorSpaceRelease(colorSpace);
+            HdrActive = true;
+            Console.WriteLine($"metal     HDR output on (EDR headroom {EdrHeadroom:0.00}x, potential {_potentialEdr:0.00}x)");
+            return true;
+        }
+
+        _layer.PixelFormat = MTLPixelFormat.BGRA8Unorm;
+        ObjectiveC.objc_msgSend(Layer.NativePtr, SetWantsEdrSelector, false);
+        SendVoidPtr(Layer.NativePtr, SetColorspaceSelector.SelPtr, IntPtr.Zero);
+        HdrActive = false;
+        Console.WriteLine("metal     HDR output off");
+        return false;
+    }
+
+    /// <summary>
+    /// Queries <c>NSScreen</c> for its potential and current EDR headroom; returns (1, 1) when no screen is attached or the selectors are absent.
+    /// </summary>
+    static (float Potential, float Current) QueryScreenEdr(IntPtr screen)
+    {
+        if (screen == IntPtr.Zero) return (1f, 1f);
+
+        float potential = SendBytePtr(screen, RespondsToSelector.SelPtr, MaxPotentialEdrSelector.SelPtr) != 0
+            ? MathF.Max((float)SendDouble(screen, MaxPotentialEdrSelector.SelPtr), 1f)
+            : 1f;
+        float current = SendBytePtr(screen, RespondsToSelector.SelPtr, MaxEdrSelector.SelPtr) != 0
+            ? MathF.Max((float)SendDouble(screen, MaxEdrSelector.SelPtr), 1f)
+            : 1f;
+        return (potential, current);
+    }
+
+    /// <summary>
+    /// Loads CoreGraphics and dereferences the exported <c>kCGColorSpaceExtendedLinearSRGB</c> <c>CFStringRef</c>.
+    /// </summary>
+    static IntPtr LoadExtendedLinearSrgbName()
+    {
+        if (!NativeLibrary.TryLoad(CoreGraphicsPath, out var library)) return IntPtr.Zero;
+
+        return NativeLibrary.TryGetExport(library, "kCGColorSpaceExtendedLinearSRGB", out var symbol)
+            ? Marshal.ReadIntPtr(symbol)
+            : IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// <c>objc_msgSend</c> with one pointer argument returning ObjC <c>BOOL</c> (<see cref="byte"/>), for <c>respondsToSelector:</c>.
+    /// </summary>
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    static extern byte SendBytePtr(IntPtr receiver, IntPtr selector, IntPtr arg);
+
+    /// <summary>
+    /// <c>objc_msgSend</c> with one pointer argument returning void, for <c>setColorspace:</c>.
+    /// </summary>
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    static extern void SendVoidPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
+
+    /// <summary>
+    /// CoreGraphics <c>CGColorSpaceCreateWithName</c>.
+    /// </summary>
+    [DllImport(CoreGraphicsPath)]
+    static extern IntPtr CGColorSpaceCreateWithName(IntPtr name);
+
+    /// <summary>
+    /// CoreGraphics <c>CGColorSpaceRelease</c>.
+    /// </summary>
+    [DllImport(CoreGraphicsPath)]
+    static extern void CGColorSpaceRelease(IntPtr space);
+
+    #endregion
+
     #region Frames
 
     /// <summary>

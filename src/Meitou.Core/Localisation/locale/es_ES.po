@@ -18579,3 +18579,12 @@ msgstr "Facciones hostiles, incursiones enemigas y aliados derribados."
 
 msgid "Hostile factions and enemy raids."
 msgstr "Facciones hostiles e incursiones enemigas."
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "Salida Extended Dynamic Range para una pantalla HDR o XDR."
+
+msgid "The current display does not support HDR output."
+msgstr "La pantalla actual no admite salida HDR."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "Brillo del blanco, en nits. Automático coincide con el blanco de macOS."

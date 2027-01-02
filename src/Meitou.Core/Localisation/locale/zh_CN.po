@@ -19153,3 +19153,12 @@ msgstr "敌对派系、敌方袭击队伍及倒地的盟友。"
 
 msgid "Hostile factions and enemy raids."
 msgstr "敌对派系与敌方袭击队伍。"
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "用于 HDR 或 XDR 显示器的扩展动态范围（EDR）输出。"
+
+msgid "The current display does not support HDR output."
+msgstr "当前显示器不支持 HDR 输出。"
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "白色的亮度，单位为尼特。自动则与 macOS 白色一致。"

@@ -81,7 +81,7 @@ public static unsafe class FramebufferCapture
     /// <summary>
     /// Converts half-float RGBA channels (HDR backbuffer values in gamma 2.2 space) to clamped 8-bit UNORM. NaN and negative values clamp to 0.
     /// </summary>
-    static byte[] ConvertHalfRgba(ReadOnlySpan<Half> src)
+    internal static byte[] ConvertHalfRgba(ReadOnlySpan<Half> src)
     {
         var dst = new byte[src.Length];
         for (int i = 0; i < src.Length; i++)
