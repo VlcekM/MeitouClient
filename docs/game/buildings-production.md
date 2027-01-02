@@ -116,8 +116,10 @@ record whose count (slot 5, `FUN_1403411c0`: always 2) is above 0, i.e. the firs
 while the character has room, then ends. Meitou takes the material instead of the first listed record (engine choice). Meitou fix (Fixes page
 `Builders fetch all they need`, on by default; `World.FetchAllFix`, #1545): the builder takes the units of the material the site still owes
 (required - delivered over its entries of that record, rounded up), less what it already carries, while it has room, so a farm upgrade or an
-Iron Plates wall is one trip instead of one per 2 units; builders sharing a site each take the full amount (engine choice), the surplus staying
-in their inventories, and a builder that took something goes on to the next source of what the site still owes beyond what it carries while a
+Iron Plates wall is one trip instead of one per 2 units. Active builders share demand: carried loads and fetches that fit their inventories
+are deducted before another trip starts; pickup rechecks demand, with earlier character slots taking priority over other pending fetches.
+Claims come from live tasks, so interrupted work releases them without saved reservation state. A builder that took something goes on
+to the next source of what the site still owes beyond the builders' committed loads while a
 unit of it fits, so stock spread over several storages is one trip (#2805; `ConstructionSystem.FetchOnward`). Under the same fix a full
 delivery bar hands over every carried unit the site owes, not one per material (#1999): fed
 one unit per 5 s, the load un-stalled the site for a moment after each unit, and the other Engineer-job characters, the storage emptied for them,

@@ -2022,7 +2022,9 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   and item links; never shown as an overhead speech bubble and not published to `AdminChat`). `/r <message>` (`/reply`) replies to the last player
   who whispered you (typing `/r ` expands to `/w <player> `). Whispers show in every channel view as `[W] [hh:mm:ss] From/To Name: text` in
   lavender-pink, respect `/ignore`, and ring a ping chime on incoming messages; in the Meitou UI, an incoming whisper's `From Name` is underlined
-  and clicking it opens chat prefilled with `/w <sender> `.
+  and clicking it opens chat prefilled with `/w <sender> `. The Channels popup can show or hide a dedicated Whisper tab in both HUD styles;
+  its visibility is remembered locally without changing private delivery or existing views. It is read-only: plain text there is not broadcast;
+  private commands and reply actions still work.
 - **Ignores and local commands** (this player's own, never sent as chat): `/help` lists the `@` words and commands (`ChatHelp`; `/announce` and `/say`
   only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/motd` reopens the server's MOTD (and Clans guide on a Clans
   server), `/rules` reopens the server's join rules read-only, `/unstuck` triggers [Unstuck](#unstuck) for the

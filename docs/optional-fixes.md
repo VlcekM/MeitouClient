@@ -499,3 +499,9 @@ original's behaviour), or is to get one.
 - **Fix** (Advanced setting "Trader backpacks in shops", `World.TraderBackpacksInShops`, off by default): `VendorTables.Build` appends
   `1499-gamedata.base` at the same weight as `1012-gamedata.base` to any vendor list that already stocks `1012-gamedata.base` without
   `1499-gamedata.base`. Off keeps the original vendor lists.
+
+## Builders share material demand
+
+- **Verified** (original task analysis in [material delivery](game/buildings-production.md#material-delivery)): a building fetch takes up to two units.
+- **Fix** (`Builders fetch all they need`, `World.FetchAllFix`): active builders share outstanding demand, including carried loads and pending fetches;
+  pickup is capped to that demand. Interrupted tasks release their derived claims. Off preserves the original two-unit building fetch.

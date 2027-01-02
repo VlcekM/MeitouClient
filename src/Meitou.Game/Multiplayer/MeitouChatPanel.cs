@@ -664,7 +664,7 @@ internal sealed class MeitouChatPanel
 
         bool showGlobal = chat.AllowGlobalOptOut || !chat.GlobalJoined;
         bool canCreate = chat.CanCreateChannels;
-        int rowCount = (showGlobal ? 1 : 0) + chat.Roster.Channels.Count;
+        int rowCount = 1 + (showGlobal ? 1 : 0) + chat.Roster.Channels.Count;
         int visibleRows = Math.Clamp(rowCount == 0 ? 1 : rowCount, 1, (int)PopupMaxVisible);
         float listH = visibleRows * rowH;
         float createH = canCreate ? CreateSectionHeight(s) : 0f;
@@ -707,6 +707,8 @@ internal sealed class MeitouChatPanel
             renderer.PushClip(listR);
             float curY = listR.Y - scroll;
             int idx = 0;
+            DrawPopupRow(canvas, chat, new UiRect(listR.X, curY, innerW, rowH), idx++, false, null, px, s);
+            curY += rowH;
             if (showGlobal)
             {
                 DrawPopupRow(canvas, chat, new UiRect(listR.X, curY, innerW, rowH), idx++, true, null, px, s);
@@ -815,8 +817,8 @@ internal sealed class MeitouChatPanel
     {
         var renderer = canvas.Renderer;
         var tokens = canvas.Tokens;
-        bool joined = isGlobal ? chat.GlobalJoined : ch!.Flags.HasFlag(ChatChannelFlags.Joined);
-        bool locked = !isGlobal && ChatBox.IsChannelLocked(ch!);
+        bool joined = chat.PopupJoined(isGlobal, ch);
+        bool locked = ChatBox.PopupLocked(isGlobal, ch);
         float btnW = 58f * s;
         var nameR = new UiRect(r.X + 4f * s, r.Y + 2f * s, MathF.Max(20f, r.Width - btnW - 10f * s), r.Height - 4f * s);
         var btnR = new UiRect(r.X + r.Width - btnW - 2f * s, r.Y + 2f * s, btnW, r.Height - 4f * s);
@@ -827,14 +829,14 @@ internal sealed class MeitouChatPanel
             if (rowHov) renderer.Rect(r, tokens.Paper with { W = 0.14f }, 3f * s);
             if (rowClick)
             {
-                chat.SetViewTopic(isGlobal ? ChatTopic.Global : ChatTopic.Custom(ch!.Id));
+                chat.SetViewTopic(ChatBox.PopupTopic(isGlobal, ch));
                 chat.ChannelsPopupOpen = false;
                 return;
             }
         }
 
-        string label = isGlobal ? ChatLog.ChannelName(ChatChannel.Global) : ChatBox.PopupLabel(ch!);
-        var accent = ChatRows.Ink(ChatInk.Tag(isGlobal ? ChatTopic.Global : ChatTopic.Custom(ch!.Id)));
+        string label = ChatBox.PopupName(isGlobal, ch);
+        var accent = ChatRows.Ink(ChatInk.Tag(ChatBox.PopupTopic(isGlobal, ch)));
         float textY = nameR.Y + (nameR.Height - renderer.LineHeight(px)) * 0.5f;
         renderer.DrawText(renderer.FitText(label, nameR.Width, px), nameR.X, textY, px, joined ? accent : tokens.GreyedBright);
 
@@ -844,7 +846,7 @@ internal sealed class MeitouChatPanel
             return;
         }
 
-        string actionLabel = joined ? (isGlobal ? Loc.Tr("Hide") : Loc.Tr("Leave")) : Loc.Tr("Join");
+        string actionLabel = chat.PopupAction(isGlobal, ch);
         var (btnHov, _, btnClick, _, _) = canvas.Input.Interact(KitMotion.Id(PopupScope, index + 1, 1), btnR);
         var btnFill = joined
             ? (btnHov ? tokens.BadBright with { W = 0.35f } : tokens.WellFill with { W = 0.72f })

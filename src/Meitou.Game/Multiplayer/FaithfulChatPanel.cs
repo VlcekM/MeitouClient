@@ -21,7 +21,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// </summary>
     internal const string RootName = "ChatPanel", LinesBox = "ChatLines", InputBox = "ChatInput",
         TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
-        TabCoalition = "ChatTabCoalition", CustomTabPrefix = "ChatTabCustom", ChannelsButton = "ChatChannelsButton",
+        TabCoalition = "ChatTabCoalition", TabWhisper = "ChatTabWhisper", CustomTabPrefix = "ChatTabCustom", ChannelsButton = "ChatChannelsButton",
         TitlesButton = "ChatTitlesButton", MuteVoiceToggle = "ChatMuteVoice", ToggleButton = "ChatToggleButton", ResizeGrip = "ChatResizeGrip",
         SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText",
         PopupRoot = "ChatChannelsPopup", PopupTitle = "ChatPopupTitle", PopupClose = "ChatPopupClose",
@@ -63,6 +63,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         (TabLocal, ChatTopic.Local),
         (TabFaction, ChatTopic.Faction),
         (TabCoalition, ChatTopic.Coalition),
+        (TabWhisper, ChatTopic.Whisper),
     ];
 
     /// <summary>
@@ -354,7 +355,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     #region Layout and binding
 
     static bool IsInteractive(string name) =>
-        name is TabAll or TabGlobal or TabLocal or TabFaction or TabCoalition
+        name is TabAll or TabGlobal or TabLocal or TabFaction or TabCoalition or TabWhisper
             or ChannelsButton or TitlesButton or MuteVoiceToggle or ToggleButton or ResizeGrip
         || name.StartsWith(CustomTabPrefix, StringComparison.Ordinal);
 
@@ -395,10 +396,10 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             && rowIdx >= 0 && rowIdx < _popupRows.Count)
         {
             var (isGlobal, ch) = _popupRows[rowIdx];
-            bool joined = isGlobal ? chat.GlobalJoined : ch!.Flags.HasFlag(ChatChannelFlags.Joined);
+            bool joined = chat.PopupJoined(isGlobal, ch);
             if (joined)
             {
-                chat.SetViewTopic(isGlobal ? ChatTopic.Global : ChatTopic.Custom(ch!.Id));
+                chat.SetViewTopic(ChatBox.PopupTopic(isGlobal, ch));
                 chat.ChannelsPopupOpen = false;
             }
 
@@ -410,8 +411,8 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             && actIdx >= 0 && actIdx < _popupRows.Count)
         {
             var (isGlobal, ch) = _popupRows[actIdx];
-            bool joined = isGlobal ? chat.GlobalJoined : ch!.Flags.HasFlag(ChatChannelFlags.Joined);
-            bool locked = !isGlobal && joined && ChatBox.IsChannelLocked(ch!);
+            bool joined = chat.PopupJoined(isGlobal, ch);
+            bool locked = joined && ChatBox.PopupLocked(isGlobal, ch);
             if (!locked) chat.JoinOrLeave(isGlobal, ch);
             return true;
         }
@@ -680,7 +681,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     }
 
     static int TotalPopupItems(ChatBox chat) =>
-        (chat.AllowGlobalOptOut || !chat.GlobalJoined ? 1 : 0) + chat.Roster.Channels.Count;
+        1 + (chat.AllowGlobalOptOut || !chat.GlobalJoined ? 1 : 0) + chat.Roster.Channels.Count;
 
     void BindPopup(UiBindings b, ChatBox chat)
     {
@@ -707,6 +708,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         else b.Hidden.Add(PopupCreate);
 
         _popupItems.Clear();
+        _popupItems.Add((false, null));
         if (chat.AllowGlobalOptOut || !chat.GlobalJoined) _popupItems.Add((true, null));
         foreach (var ch in chat.Roster.Channels) _popupItems.Add((false, ch));
 
@@ -746,9 +748,9 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
             var (isGlobal, ch) = _popupItems[idx];
             _popupRows.Add((isGlobal, ch));
-            bool joined = isGlobal ? chat.GlobalJoined : ch!.Flags.HasFlag(ChatChannelFlags.Joined);
-            bool locked = !isGlobal && ChatBox.IsChannelLocked(ch!);
-            string label = isGlobal ? ChatLog.ChannelName(ChatChannel.Global) : ChatBox.PopupLabel(ch!);
+            bool joined = chat.PopupJoined(isGlobal, ch);
+            bool locked = ChatBox.PopupLocked(isGlobal, ch);
+            string label = ChatBox.PopupName(isGlobal, ch);
             b.Text[rowName] = MyGuiColours.Literal(label);
             var rowProps = new Dictionary<string, string> { ["StateSelected"] = joined ? "true" : "false" };
             if (!joined)
@@ -763,7 +765,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
                 b.Properties[actName] = new Dictionary<string, string> { ["TextColour"] = "0.62 0.59 0.54" };
                 b.Disabled.Add(actName);
             }
-            else b.Text[actName] = joined ? (isGlobal ? Loc.Tr("Hide") : Loc.Tr("Leave")) : Loc.Tr("Join");
+            else b.Text[actName] = chat.PopupAction(isGlobal, ch);
         }
     }
 

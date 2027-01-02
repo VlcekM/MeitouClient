@@ -186,8 +186,19 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.Chat.Log.SetRememberedIgnore = (remote, name, ignored) => SetServerList(host.Config.Multiplayer?.IgnoredPlayers, remote, name, ignored);
         ui.Chat.Collapsed = host.Config.ChatCollapsed;
         ui.Chat.SetCollapsed = KeepChatCollapsed;
+        ui.Chat.WhisperTabEnabled = host.Config.ChatWhisperTab;
+        ui.Chat.SetWhisperTabEnabled = KeepWhisperTabEnabled;
         ui.ChatPanel.SavedSize = () => (host.Config.FaithfulChatWidth, host.Config.FaithfulChatHeight);
         ui.ChatPanel.SaveSize = KeepFaithfulChatSize;
+    }
+
+    /// <summary>
+    /// Saves the private-message tab's visibility through the same config as the other chat preferences.
+    /// </summary>
+    void KeepWhisperTabEnabled(bool enabled)
+    {
+        host.Config.ChatWhisperTab = enabled;
+        host.Config.Save();
     }
 
     /// <summary>
