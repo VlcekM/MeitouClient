@@ -44,8 +44,9 @@ internal sealed class MeitouInventoryWindows
         canvas.Scale = baseScale;
 
         bool drewAny = false;
-        var ptr = player.Mouse;
-        var topHit = player.FaithfulScreens.HitTest(ptr);
+        // A popup mod overlay is painted over these windows (PlayerInterface.AddPopupOverlays): nothing under it shows the pointer's hover.
+        var ptr = player.PointerOverPopupOverlay ? new Vector2(-1e6f) : player.Mouse;
+        var topHit = player.PointerOverPopupOverlay ? null : player.FaithfulScreens.HitTest(ptr);
         for (int i = 0; i < frames.Count; i++)
         {
             var frame = frames[i];
