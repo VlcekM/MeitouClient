@@ -6,6 +6,7 @@ using Meitou.Data.World;
 using Meitou.Game.Host.Cameras;
 using Meitou.Game.Host.Replica;
 using Meitou.Localisation;
+using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
 using Meitou.Simulation.Replication.Protocol;
@@ -36,6 +37,12 @@ sealed class ReplayHost(GameHost host) : IDisposable
     /// Rolling instant-replay RAM buffer shared by single-player and multiplayer live sessions.
     /// </summary>
     readonly ReplayBuffer _buffer = new();
+
+    /// <summary>
+    /// Shared loose-sound id resolver for loaded code mods, reused by both <see cref="WorldReplayRecorder"/> and every <see cref="ReplaySession"/>
+    /// so a mod sound gets the same id when recorded and when played back.
+    /// </summary>
+    readonly ModSoundAssets _soundAssets = new(() => host.Modding.Mods?.Mods ?? []);
 
     /// <summary>
     /// Single-player / listen-server recorder.
@@ -261,7 +268,7 @@ sealed class ReplayHost(GameHost host) : IDisposable
     /// </summary>
     WorldReplayRecorder EnsureWorldRecorder()
     {
-        _worldRecorder ??= new WorldReplayRecorder(_buffer, ReplayFormat.DefaultKeyframeIntervalTicks);
+        _worldRecorder ??= new WorldReplayRecorder(_buffer, ReplayFormat.DefaultKeyframeIntervalTicks) { SoundAssets = _soundAssets };
         _worldRecorder.BufferEnabled = host.Config.InstantReplay;
         return _worldRecorder;
     }
@@ -449,7 +456,7 @@ sealed class ReplayHost(GameHost host) : IDisposable
         var (ground, walkability) = host.BootHost.SessionBase;
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
         var records = BuildRecords();
-        var replay = new ReplaySession(source, records, soundAssets: null, host.Scene.Focus, bounds, ground, host.Config.TickRate,
+        var replay = new ReplaySession(source, records, _soundAssets, host.Scene.Focus, bounds, ground, host.Config.TickRate,
             walkability, live.Bindings, isLiveRewind: true, filePath: null, startAtEnd: true, ownsSource: true);
 
         AttachDrivers(replay, walkability, source.Metadata.Multiplayer);
@@ -612,7 +619,7 @@ sealed class ReplayHost(GameHost host) : IDisposable
 
         host.Transitions.StartSceneLoad(fromTitle, null,
             SceneTransitions.Stage("navmesh", () => PrepareNavmesh(reader, focus)),
-            SceneTransitions.Stage("index", () => Task.Run(() => bloodTimeline = ReplaySession.ScanBloodTimeline(reader))),
+            SceneTransitions.Stage("index", () => Task.Run(() => bloodTimeline = ReplaySession.ScanBloodTimeline(reader, _soundAssets))),
             SceneTransitions.Stage("build", () =>
             {
                 SwapToReplay(reader, path, bloodTimeline);
@@ -651,7 +658,7 @@ sealed class ReplayHost(GameHost host) : IDisposable
         var (ground, walkability) = host.BootHost.SessionBase;
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
         var records = BuildRecords();
-        var session = new ReplaySession(reader, records, soundAssets: null, host.Scene.Focus, bounds, ground, host.Config.TickRate,
+        var session = new ReplaySession(reader, records, _soundAssets, host.Scene.Focus, bounds, ground, host.Config.TickRate,
             walkability, host.Session.Bindings, isLiveRewind: false, filePath: path, startAtEnd: false, ownsSource: true,
             bloodTimeline: bloodTimeline);
 
