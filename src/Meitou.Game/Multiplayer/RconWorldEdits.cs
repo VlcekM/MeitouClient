@@ -5,6 +5,7 @@ using Meitou.Data.Fcs;
 using Meitou.Game.Host;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Session;
@@ -44,6 +45,7 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         ("put", "put <container id> \"<item>\" [--qty <n>]", "put items into a container (ids from 'containers')"),
         ("explode", "explode <x> <z> | <town> | @<player> [--level <1-5|name>]", "a debug blast hitting everyone around the point"),
         ("relation", "relation <faction> <other|all> [value]", "show two factions' relation, or set it both ways (-100 to 100)"),
+        ("calm", "calm <town> | calm <faction> <other>", "clear temporary hostility (TEMP_ENEMY), long-term grudge memory, mutual bounties and active brawls between non-hostile NPCs in a town or between two factions"),
         ("damagemult", "damagemult <0-100>", "the global damage multiplier"),
         ("weather-sim", "weather-sim <none|dust|acid|off>", "what the simulation reads as the weather everywhere; off: the schedule's"),
         ("time", "time <hh:mm> | +<hours>", "move the clock forward to the next hh:mm, or by hours"),
@@ -97,6 +99,7 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         "put" => Put(world, data, args),
         "explode" => Explode(world, data, args),
         "relation" => Relation(world, data, args),
+        "calm" => Calm(world, data, args),
         "damagemult" => DamageMultiplier(world, args),
         "towns" => Towns(world, data, args),
         "buildings" => Buildings(world, data, args),
@@ -294,6 +297,35 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
 
         RconCheats.Apply(world, null, new DebugSetRelation(a, all ? null : b, value) { Tick = world.Tick });
         return $"{relations.Record(a).Name} and {(all ? "every faction" : relations.Record(b).Name)}: {value.ToString("0.#", inv)}";
+    }
+
+    /// <summary>
+    /// The <c>calm</c> command (<see cref="DialogueSystem.CalmTown"/>, <see cref="DialogueSystem.CalmFactions"/>): clears temporary hostility
+    /// (<c>TEMP_ENEMY</c>), long-term grudge memory, mutual bounties and active brawls between non-hostile NPCs in a town or between two factions.
+    /// </summary>
+    static string Calm(World world, PopulationData data, List<string> args)
+    {
+        if (args.Count is < 1 or > 2) return Usage("calm");
+        if (world.SystemOf<DialogueSystem>() is not { } talk) return "error: the world has no dialogue system";
+
+        if (args.Count == 1)
+        {
+            if (PlacedTown(world, data, args, out string error) is not { } town) return $"error: {error}";
+
+            int calmed = 0;
+            world.RunOperatorStep(() => calmed = talk.CalmTown(world, town.Index));
+            return $"calmed {town.Town.Name} ({calmed} squad memory pass(es))";
+        }
+
+        var relations = data.Relations;
+        int a = relations.Find(args[0]), b = relations.Find(args[1]);
+        if (a < 0) return $"error: no faction '{args[0]}'";
+        if (b < 0) return $"error: no faction '{args[1]}'";
+        if (a == b) return "error: the two factions must differ";
+
+        int count = 0;
+        world.RunOperatorStep(() => count = talk.CalmFactions(world, a, b));
+        return $"calmed {relations.Record(a).Name} and {relations.Record(b).Name} ({count} squad(s))";
     }
 
     /// <summary>

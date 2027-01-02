@@ -232,6 +232,98 @@ public sealed class SquadMemory
     }
 
     /// <summary>
+    /// Clears the long-term tag bits in <paramref name="mask"/> that <paramref name="squad"/> holds on <paramref name="faction"/> (its shared
+    /// player-faction entry when human, plus any per-character entries of that faction). Drops entries that become empty.
+    /// </summary>
+    public void ClearLongOfFaction(World world, int squad, int faction, uint mask)
+    {
+        if (squad < 0 || faction < 0 || mask == 0 || !_groups.TryGetValue(squad, out var group)) return;
+
+        if (world.Players.Of(faction) is { } human && _player.TryGetValue((human.Ordinal, squad), out var shared))
+        {
+            shared.Long &= ~mask;
+            if (shared.Long == 0 && shared.Short == 0)
+            {
+                _player.Remove((human.Ordinal, squad));
+                if (!_tempPlayerAlly.Contains((human.Ordinal, squad))) group.Factions.Remove(human.Ordinal);
+            }
+        }
+
+        List<CharacterId>? empty = null;
+        foreach (var (who, entry) in group.Own)
+        {
+            if ((entry.Long & mask) == 0) continue;
+            if (!world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s)?.Faction != faction) continue;
+
+            entry.Long &= ~mask;
+            if (entry.Long == 0 && entry.Short == 0) (empty ??= []).Add(who);
+        }
+
+        if (empty is not null)
+        {
+            foreach (var who in empty) Drop((squad, who));
+        }
+
+        if (_groups.TryGetValue(squad, out var remaining) && remaining.Own.Count == 0 && remaining.Factions.Count == 0) DropSquad(squad);
+    }
+
+    /// <summary>
+    /// Clears <paramref name="shortMask"/> and <paramref name="longMask"/> on an unloaded platoon's <see cref="SquadMemoryData"/> for
+    /// <paramref name="faction"/>; returns whether any entry changed.
+    /// </summary>
+    internal static bool ClearDataOfFaction(World world, SquadMemoryData data, int faction, uint shortMask, uint longMask)
+    {
+        if (faction < 0 || (shortMask == 0 && longMask == 0)) return false;
+
+        bool changed = ClearDataFactionEntry(world, data, faction, shortMask, longMask);
+        for (int i = data.Entries.Count - 1; i >= 0; i--)
+        {
+            var item = data.Entries[i];
+            if ((item.Short & shortMask) == 0 && (item.Long & longMask) == 0) continue;
+            if (!world.Characters.TryResolveNext(item.Who, out int s) || world.Characters.Cold(s)?.Faction != faction) continue;
+
+            uint nextShort = item.Short & ~shortMask, nextLong = item.Long & ~longMask;
+            if (nextShort == 0 && nextLong == 0) data.Entries.RemoveAt(i);
+            else data.Entries[i] = item with { Long = nextLong, Short = nextShort };
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Clears <paramref name="shortMask"/> and <paramref name="longMask"/> on the human-faction entry of <paramref name="data"/>, if any.
+    /// </summary>
+    static bool ClearDataFactionEntry(World world, SquadMemoryData data, int faction, uint shortMask, uint longMask)
+    {
+        if (world.Players.Of(faction) is not { } human) return false;
+
+        if (human.Ordinal == 0)
+        {
+            if (data.Player is not { } p || ((p.Short & shortMask) == 0 && (p.Long & longMask) == 0)) return false;
+
+            uint nextShort = p.Short & ~shortMask, nextLong = p.Long & ~longMask;
+            data.Player = nextShort == 0 && nextLong == 0 ? null : p with { Long = nextLong, Short = nextShort };
+            return true;
+        }
+
+        for (int i = data.Others.Count - 1; i >= 0; i--)
+        {
+            var other = data.Others[i];
+            if (other.Faction != human.Ordinal || other.Entry is not { } e) continue;
+            if ((e.Short & shortMask) == 0 && (e.Long & longMask) == 0) return false;
+
+            uint nextShort = e.Short & ~shortMask, nextLong = e.Long & ~longMask;
+            var nextEntry = nextShort == 0 && nextLong == 0 ? (SquadMemoryData.Item?)null : e with { Long = nextLong, Short = nextShort };
+            if (nextEntry is null && !other.TempAlly) data.Others.RemoveAt(i);
+            else data.Others[i] = other with { Entry = nextEntry };
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Clears a short-term tag on every character the squad remembers (<c>FUN_140671e70</c>, <b>Verified</b>; <see cref="ClearShort"/> on each).
     /// </summary>
     public void ClearShortOfAll(int squad, int tag)
