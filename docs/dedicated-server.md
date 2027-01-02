@@ -636,7 +636,7 @@ Seats are not saved: after a load a player is found only once they have joined a
   whether the warden considers the sentence served, and carrier id and name. A truncated reply gives the total match count.
 - `heal <who> [--limbs]`, `resuscitate <who>`, `kill <who>`, `ko <who> [seconds]`, `wake <who>`, `maxstats <who>`, `setstat <who> <stat> <value>`
   (a `StatsEnumerated` name), `hunger <who> <1-300>`, `damage <who> <cut>`, `removelimb <who> [part id]`, `strip <who> [--backpack]`,
-  `clear-bounties <who>`, `tp <who> <place>`
+  `clear-bounties <who>` (also clears `TEMP_ENEMY` / `Criminal` / `Aggressor` tags with the booking faction), `tp <who> <place>`
 - `kill --radius <m> <place> [--animals]`: everyone living within the radius (at most 2000 m) but player characters; animals only when asked
 - `give <who> "<item>" [qty] [quality] [--equip] [--maker <id or name>] [--model <id or name>] [--level <n>]`: each target gets the items
   (quantity 1-1000, quality 0-100, or exact weapon grade flags matching the dev console's `give`); `--equip` wears one and fits a
