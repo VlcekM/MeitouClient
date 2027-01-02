@@ -18704,3 +18704,9 @@ msgstr "最大気絶時間（分）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "等速時の気絶タイマーの上限（分）（0：上限なし）。回復昏睡と失血による気絶は引き続き適用されます。"
+
+msgid "IME only in text fields"
+msgstr "入力欄でのみ IME を有効にする"
+
+msgid "Keeps the Windows input method from intercepting movement keys and shortcuts while you play."
+msgstr "ゲーム中に移動キーやショートカットキーを押したときに、Windows の IME が反応しないようにします。"

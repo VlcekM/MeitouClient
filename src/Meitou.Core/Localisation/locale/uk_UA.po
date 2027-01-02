@@ -18708,3 +18708,9 @@ msgstr "Макс. тривалість нокауту (хвилини)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Максимальний таймер непритомності у хвилинах на швидкості 1x (0: без обмеження). Відновна кома та крововтрата й надалі діють."
+
+msgid "IME only in text fields"
+msgstr "IME лише в текстових полях"
+
+msgid "Keeps the Windows input method from intercepting movement keys and shortcuts while you play."
+msgstr "Не дає методу вводу Windows перехоплювати клавіші руху та сполучення клавіш під час гри."

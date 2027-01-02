@@ -2845,11 +2845,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool Command() => Held(SilkKey.SuperLeft, SilkKey.SuperRight);
 
     /// <summary>
-    /// Whether photo mode has a text field open (preset naming, typed slider value, or the pose list's filter).
-    /// </summary>
-    bool PhotoTakesText() => _photo is { Active: true } && (_photo.Naming is not null || _photo.Typing is not null || _photo.Poses.ListOpen);
-
-    /// <summary>
     /// A text field or a window with text fields has the keyboard: the dev console, the settings dialog (its search and number fields), an
     /// edit box or the chat, the replays dialog, photo mode's text fields, the debug menu's text or the sandbox picker. There Command edits as in
     /// every Mac app (Cmd+C, X, V, A, Z, and Cmd+F for the settings' search): the key goes on as with Ctrl, which keeps working too. Anywhere else a
@@ -2857,7 +2852,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// binding (Cmd+C must not act as C).
     /// </summary>
     bool TextHasKeys() => host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true || _hud?.UiEditing == true
-        || host.ReplaysDialog.IsTyping || PhotoTakesText()
+        || host.ReplaysDialog.IsTyping || _photo?.TakesText == true
         || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText
         || host.Sandbox.SandboxPicker is { Open: true };
 

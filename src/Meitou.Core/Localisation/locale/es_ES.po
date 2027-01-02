@@ -18712,3 +18712,9 @@ msgstr "Duración máxima de KO (minutos)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Temporizador máximo de inconsciencia en minutos a velocidad 1x (0: sin límite). El coma de recuperación y la pérdida de sangre siguen aplicándose."
+
+msgid "IME only in text fields"
+msgstr "IME solo en campos de texto"
+
+msgid "Keeps the Windows input method from intercepting movement keys and shortcuts while you play."
+msgstr "Evita que el método de entrada de Windows intercepte las teclas de movimiento y los atajos de teclado durante la partida."

@@ -18712,3 +18712,9 @@ msgstr "Durée maximale d'assommement (minutes)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Durée maximale du minuteur d'inconscience en minutes à vitesse 1x (0 : sans limite). Le coma de récupération et la perte de sang s'appliquent toujours."
+
+msgid "IME only in text fields"
+msgstr "IME dans les champs de texte uniquement"
+
+msgid "Keeps the Windows input method from intercepting movement keys and shortcuts while you play."
+msgstr "Empêche la méthode de saisie de Windows d’intercepter les touches de déplacement et les raccourcis clavier en jeu."

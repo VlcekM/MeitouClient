@@ -381,6 +381,8 @@ sealed class GameLoop(GameHost host)
         bool lacksRayQueries = BenchmarkSpec.LacksRayQueries(host.GameOptions, device.HasRayQuery, device.DeviceName);
         if (lacksRayQueries) return BenchmarkSpec.NoRayQueriesExit;
 
+        using var ime = WindowIme.ForWindow(_window);
+        ime?.SetEnabled(!host.Config.FixImeOutsideTextFields);
         ShowWindow();
         if (LoadWorld() is { } exit) return exit;
         CreateDebugTools();
@@ -404,6 +406,7 @@ sealed class GameLoop(GameHost host)
         ConnectGameEvents();
         while (_window?.IsClosing != true && !_quit)
         {
+            ime?.SetEnabled(!host.Config.FixImeOutsideTextFields || TakesTextInput());
             if (!Frame()) break;
         }
 
@@ -1110,10 +1113,21 @@ sealed class GameLoop(GameHost host)
     // ---- keyboard ----
 
     /// <summary>
-    /// Whether a text field takes the keys (the settings panel, the debug menu's field, the dev console, an edited UI field).
+    /// Whether a field or the settings panel takes the edit keys.
     /// </summary>
     bool TextFieldFocused() => _panel?.Modal == true || host.ReplaysDialog.IsTyping || host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuTakesText
         || host.DevConsoleHost.ConsoleOpen || host.Player.UiEditing;
+
+    /// <summary>
+    /// Whether a destination in <see cref="OnKeyChar"/> takes text. A modal settings panel can also be waiting for a key binding.
+    /// </summary>
+    bool TakesTextInput()
+    {
+        if (host.Transitions.Covered) return false;
+        if (_panel?.Modal == true) return host.DevConsoleHost.ConsoleOpen || _panel.TakesText;
+
+        return TextFieldFocused() || host.Sandbox.SandboxPicker is { Open: true } || _photo.TakesText;
+    }
 
     /// <summary>
     /// Whether a held key repeats: a text field's erase and caret keys, or the debug menu's arrows (its list scrolls with them).

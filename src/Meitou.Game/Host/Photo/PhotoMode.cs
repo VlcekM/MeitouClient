@@ -816,6 +816,11 @@ sealed class PhotoMode
     public Vector2? FocusSpot => Active && _dof && _autoFocus ? _focusSpot : null;
 
     /// <summary>
+    /// A preset name, slider value or pose filter takes typed characters.
+    /// </summary>
+    internal bool TakesText => Active && (Naming is not null || Typing is not null || Poses.ListOpen);
+
+    /// <summary>
     /// A key: the photo mode key starts the mode; while it is on every key is taken. Esc and the same key leave, F7 (the interface key) hides the
     /// panel, Enter and F8 take the picture, PageUp and PageDown set the lens, V levels the roll, the camera's keys go on to the free camera and the
     /// rest are dropped (no order, load or window opens under it). False when the key is not for photo mode.
@@ -863,7 +868,7 @@ sealed class PhotoMode
     /// </summary>
     public bool ButtonDown(Binding button, KeyModifiers held)
     {
-        if (Active && (Naming is not null || Typing is not null || Poses.ListOpen)) return false;
+        if (TakesText) return false;
 
         return BoundDown(button, held) || (Active && PauseDown(button, held));
     }
