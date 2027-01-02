@@ -209,6 +209,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly TownLevels _levels;
     /// <summary>
+    /// The live counts for player outposts, separate from the levels kept for placed towns.
+    /// </summary>
+    readonly OutpostLevels _outpostLevels = new();
+    /// <summary>
     /// Seats that closed build mode this tick (<see cref="Construction.BuildModeClosed"/>): their town levels are recalculated in
     /// <see cref="SlowWorld"/>, once this tick's placements are in, as the original's close follows its commit.
     /// </summary>

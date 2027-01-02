@@ -9,9 +9,38 @@ namespace Meitou.Simulation.Production;
 sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
 {
     /// <summary>
+    /// Registered access includes structural edits. Sources covers the part of the production site stamp outside the building registry.
+    /// </summary>
+    readonly record struct Stamp(long Epoch, long Machines, long Rentals, long Sources, long Access, int Moves);
+
+    /// <summary>
+    /// Publish the index and its last validated revisions together. A reader can finish with the previous snapshot.
+    /// </summary>
+    sealed record Snapshot(Stamp Stamp, Layout Layout)
+    {
+        /// <summary>
+        /// A site journal cannot explain a change to the machine list, rental tenants or an unregistered source.
+        /// Moved sites may be outside the registry, so always rebuild on a move.
+        /// </summary>
+        internal bool SameSources(Stamp now) =>
+            Stamp.Epoch == now.Epoch && Stamp.Machines == now.Machines && Stamp.Rentals == now.Rentals && Stamp.Moves == now.Moves
+            && (Layout.BuildingsOnly || Stamp.Sources == now.Sources);
+
+        /// <summary>
+        /// Fast path for the rest of the searches on this revision.
+        /// </summary>
+        internal bool Current(Stamp now) => Stamp.Access == now.Access && SameSources(now);
+    }
+
+    /// <summary>
     /// Publish complete maps only. Rebuilds serialize under <see cref="_buildGate"/> so parallel workers share one build instead of racing.
     /// </summary>
-    volatile Layout? _layout;
+    volatile Snapshot? _snapshot;
+
+    /// <summary>
+    /// Read under the build lock. Each index can go several ticks between queries and consumes edits independently.
+    /// </summary>
+    readonly Construction.SiteChanges _changes = new();
 
     /// <summary>
     /// Serializes <see cref="Build"/> so concurrent worker threads share a single layout rebuild per revision.
@@ -81,7 +110,7 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
     }
 
     /// <summary>
-    /// The layout of <paramref name="machines"/> as the world stands: the last one while no site or machine has changed.
+    /// Keep a layout across edits to buildings with no machine. Check membership again after a move, tenant change or change of source.
     /// </summary>
     Layout LayoutOf(World world, long sites, IReadOnlyList<Machine> machines, long kindRevision)
     {
@@ -89,21 +118,37 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
 
         // Different factions can take turns claiming the same rock in a single operator pass. Unregistered rocks are candidates for every
         // faction regardless of owner, so those claims leave every bucket intact.
-        long access = world.Buildings.RegisteredAccessRevision;
-        long rentals = world.Players.InnRentals.TenantRevision;
-        int moves = world.Buildings.Moves;
-        var layout = _layout;
-        if (layout is not null && layout.Matches(world, buildings, access, rentals, sites, kindRevision, moves)) return layout;
+        var now = new Stamp(world.Epoch, kindRevision, world.Players.InnRentals.TenantRevision, sites - buildings,
+            world.Buildings.RegisteredAccessRevision, world.Buildings.Moves);
+        var snapshot = _snapshot;
+        if (snapshot is not null && snapshot.Current(now)) return snapshot.Layout;
 
         lock (_buildGate)
         {
-            layout = _layout;
-            if (layout is not null && layout.Matches(world, buildings, access, rentals, sites, kindRevision, moves)) return layout;
+            snapshot = _snapshot;
+            if (snapshot is not null && snapshot.Current(now)) return snapshot.Layout;
 
-            layout = Build(world, buildings, access, rentals, sites, kindRevision, moves, machines);
-            _layout = layout;
+            bool incremental = _changes.ReadIds(world.Buildings);
+            var layout = incremental && snapshot is not null && snapshot.SameSources(now) && Unaffected(world)
+                ? snapshot.Layout
+                : Build(world, buildings, sites, machines);
+            _snapshot = new Snapshot(now, layout);
             return layout;
         }
+    }
+
+    /// <summary>
+    /// Machine removal or replacement advances the kind revision. A site with a surviving machine also matters when its building
+    /// was removed, is not yet resolved or now resolves to a different owner. Require a journal entry for the revision change.
+    /// </summary>
+    bool Unaffected(World world)
+    {
+        if (_changes.Ids.Count == 0) return false;
+
+        foreach (var id in _changes.Ids)
+            if (world.Machines.Find(id) is not null) return false;
+
+        return true;
     }
 
     /// <summary>
@@ -111,7 +156,7 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
     /// The full spatial cell map (<see cref="Layout.Around"/>) is built lazily only if an unscoped <see cref="Near"/> or <see cref="Within"/> query
     /// runs.
     /// </summary>
-    Layout Build(World world, long buildings, long access, long rentals, long sites, long kindRevision, int moves, IReadOnlyList<Machine> machines)
+    Layout Build(World world, long buildings, long sites, IReadOnlyList<Machine> machines)
     {
         var openCells = new Dictionary<(int, int), List<int>>();
         var byOwner = new Dictionary<int, List<int>>();
@@ -169,8 +214,7 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
             open.Add(k);
         }
 
-        return new Layout(world, buildings, access, rentals, sites, kindRevision, moves, buildingsOnly, radius, machines, places,
-            owners, tenants, openCells, byOwner, unplaced, nonRegistered);
+        return new Layout(buildingsOnly, radius, machines, places, owners, tenants, openCells, byOwner, unplaced, nonRegistered);
     }
 
     /// <summary>
@@ -226,45 +270,10 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
     sealed class Layout
     {
         /// <summary>
-        /// World this layout was built for.
-        /// </summary>
-        readonly World _world;
-
-        /// <summary>
-        /// Building registry revision when built.
-        /// </summary>
-        readonly long _buildings;
-
-        /// <summary>
-        /// Building access-tier revision when built.
-        /// </summary>
-        readonly long _access;
-
-        /// <summary>
-        /// Inn tenant revision when built.
-        /// </summary>
-        readonly long _rentals;
-
-        /// <summary>
-        /// Full site stamp when built (checked only when <see cref="_buildingsOnly"/> is false).
-        /// </summary>
-        readonly long _sites;
-
-        /// <summary>
-        /// Per-kind machine revision when built.
-        /// </summary>
-        readonly long _machines;
-
-        /// <summary>
-        /// Building move counter when built.
-        /// </summary>
-        readonly int _moves;
-
-        /// <summary>
         /// True when every machine in this layout resolved from <see cref="World.Buildings"/> (so fixture streaming and own-site additions cannot
         /// invalidate it).
         /// </summary>
-        readonly bool _buildingsOnly;
+        internal bool BuildingsOnly { get; }
 
         /// <summary>
         /// The machines, in registry order. A copy: the registry reuses its list.
@@ -327,14 +336,13 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
         readonly ConcurrentDictionary<(int, int), (Machine[] Machines, Vector3[] Places)> _around = new();
 
         /// <summary>
-        /// A layout of <paramref name="machines"/> made for the given stamps.
+        /// A layout of <paramref name="machines"/> in registry order.
         /// </summary>
-        public Layout(World world, long buildings, long access, long rentals, long sites, long kindRevision, int moves, bool buildingsOnly,
-            float radius, IReadOnlyList<Machine> machines, Vector3[] places, int[] owners, int[] tenants,
+        public Layout(bool buildingsOnly, float radius, IReadOnlyList<Machine> machines, Vector3[] places, int[] owners, int[] tenants,
             Dictionary<(int, int), List<int>> openCells, Dictionary<int, List<int>> byOwner, List<int> unplaced, List<int> nonRegistered)
         {
-            (_world, _buildings, _access, _rentals, _sites, _machines, _moves, _buildingsOnly, _radius) =
-                (world, buildings, access, rentals, sites, kindRevision, moves, buildingsOnly, radius);
+            BuildingsOnly = buildingsOnly;
+            _radius = radius;
             _machinesList = [.. machines];
             _places = places;
             _owners = owners;
@@ -344,14 +352,6 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
             _unplaced = unplaced;
             _nonRegistered = nonRegistered;
         }
-
-        /// <summary>
-        /// Whether this layout is still valid for the given world and stamps.
-        /// </summary>
-        public bool Matches(World world, long buildings, long access, long rentals, long sites, long kindRevision, int moves) =>
-            ReferenceEquals(_world, world) && _machines == kindRevision && _moves == moves
-            && _access == access && _rentals == rentals
-            && (_buildingsOnly ? _buildings == buildings : _sites == sites);
 
         /// <summary>
         /// Fills <paramref name="into"/> with machines accessible to <paramref name="owner"/> within horizontal squared distance

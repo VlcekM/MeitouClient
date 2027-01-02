@@ -119,7 +119,13 @@ public static class TownLookup
     /// The outpost number <paramref name="site"/> belongs to by membership, never by distance: its own <see cref="BuildSite.Town"/>, else its root
     /// building's (furniture loaded without one); 0 for none.
     /// </summary>
-    public static int MemberKey(BuildingRegistry reg, BuildSite site) => site.Town != 0 ? site.Town : reg.TownRoot(site).Town;
+    public static int MemberKey(BuildingRegistry reg, BuildSite site) => MemberKey(reg, site, null);
+
+    /// <summary>
+    /// Tracks the container ids consulted for membership, including a missing parent that may be registered later.
+    /// </summary>
+    internal static int MemberKey(BuildingRegistry reg, BuildSite site, HashSet<string>? dependencies) =>
+        site.Town != 0 ? site.Town : reg.TownRoot(site, dependencies).Town;
 
     /// <summary>
     /// The outpost <paramref name="site"/> belongs to by membership (<see cref="MemberKey"/>); null for none or one that is gone.

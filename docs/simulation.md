@@ -168,7 +168,9 @@ at the last attempt. A stable return or a new world resets the threshold.
 (`ProductionSystem.ServerMachineTicks`). **Observed** in `ProductionSystem.Power`. Servers check machine state every four ticks and cache unframed NPC output
 for sixteen. Towns rotate over at most thirty ticks. Unchanged generation, draws, battery rates and starting mode reuse the installed grants.
 Fuel and flowing batteries advance every tick. Idle banks wake on edits, membership, ownership or research changes.
-Occupied skeleton beds and racks restore their operator counts after each reset. An idle machine's published view is compared every fourth publish (`MachineRegistry.ServerViewTurns`).
+Occupied skeleton beds and racks restore their operator counts after each reset.
+**Observed** in `MachineRegistry.MakeServerViews`. With fixed places the server visits one quarter of machines per publish, plus those worked
+this tick or last. Operator changes update these marks directly. A repeated publish, shown storage or mod text source checks all machines.
 **Observed** in `WorkSiteViews` and `SiteSnapshots`. The server gathers work sites every six ticks. After site-specific updates it checks those sites
 and one sixteenth of the rest per update. A registry change or a repeated publish with changes checks all sites.
 Each squad's board, new minds and held seats are looked at every fourth tick (`AiSystem.ServerSquadTurns`), an NPC gunner's post too (`TurretManning.KeepsGun`).
@@ -176,7 +178,9 @@ A worker standing at its machine is taken to be there for 16 ticks (`ServerAtSit
 takes 15 publishes (`PlotOutposts`). Sleepers are put back on their bed every fourth tick (`ServerBedTurns`), and who has to leave a shut building is
 looked at over the 30 ticks of a round (`LeaveSweep`). A selected character's stat lines and tooltips are made again every 10 ticks, its blood and food each publish (`World.HudOf`).
 The views that list or count over the whole world are made again every 4 to 30 ticks (`SlowView`: containers, smiths, shops, shop signs, map figures;
-`FactionViewCache`, `WorkSiteViews`, `OwnedTownViews`), and one outpost in 15 has its level counted at each publish (`OutpostViews`).
+`FactionViewCache`, `WorkSiteViews`, `OwnedTownViews`), and one outpost in 15 has its level checked at each publish (`OutpostViews`).
+**Observed** in `OutpostLevels`. Counts are reused until a site in the old or new town changes. Edits to a parent used for town membership,
+record changes and a gap in the site journal invalidate all counts. Placed towns keep their own recalculation rules.
 One wild site starts loading a tick (`SpreadsWildStarts`), those started within a second share the counts of the population's squads (`SharedCountSeconds`),
 and at most one town is registered for a human faction's house a population check (`RegisterHumanHouses`). A town's rooms and lamps are worked out on the
 population's build thread (`ISightSource.Prepare`) before it is registered. During incremental activation the spawn preamble follows on a later tick.
@@ -185,6 +189,10 @@ A tick published again, after a command in a paused game, remakes all of these (
 
 **Observed** in `SiteChanges`. Locks, turrets, machines and sight consume structural building changes independently in registry order.
 A new registry, missed journal entries or an unlocalized rebuild require a full refresh. Progress-only touches remain separate.
+**Observed** in `MachineNeighborhood`. Unrelated building edits leave machine searches intact. A move, a tenant or source change,
+or an edit to a machine site rebuilds the affected search index on demand.
+**Observed** in `WorkSurfaces`. A fixed work point and reference height reuse the loaded mesh's surface answer per thread.
+An off-surface height may use an adjacent mesh, so it expires on any navigation world change. Worker reach and height limits stay live.
 
 **Observed** in `NavBackgroundBudget` and `NavStreamer`. At 82.5% of the dedicated server's step budget, distant automatic builds run serially.
 Player zones with a live mesh use half the usual automatic rebuild workers (minimum one). Missing player meshes retain priority.

@@ -539,7 +539,7 @@ public sealed class Machine : IPowerDraw
         get;
         set
         {
-            field = value;
+            SetOperators(ref field, value);
             if (value != 0) EmptyBedWorked?.Invoke();
         }
     }
@@ -562,7 +562,23 @@ public sealed class Machine : IPowerDraw
     /// <summary>
     /// Operators last tick: what a consumer's draw is scaled by (the grid runs after the operators, so its result applies one tick later).
     /// </summary>
-    public int LastOperators { get; set; }
+    public int LastOperators { get; set => SetOperators(ref field, value); }
+
+    /// <summary>
+    /// Machines worked this tick or last take part in every server publish.
+    /// </summary>
+    internal bool WorkedRecently => Operators > 0 || LastOperators > 0;
+
+    /// <summary>
+    /// Keep the registry's publish set current even when a mod writes either count directly.
+    /// </summary>
+    void SetOperators(ref int count, int value)
+    {
+        bool before = WorkedRecently;
+        count = value;
+        if (WorkedRecently != before) Registry?.NoteOperators(this);
+    }
+
     /// <summary>
     /// The power factor its work is scaled by: granted / demand for a consumer (1 with no demand); health is <see cref="Health"/>
     /// (docs/game/buildings-production.md "Power").
@@ -665,6 +681,11 @@ public sealed class Machine : IPowerDraw
     /// things from first. Normal by default. Engine setting, not in the original.
     /// </summary>
     public Items.StoragePriority TakePriority { get; internal set; }
+
+    /// <summary>
+    /// Whether either direction overrides the default ordering of storage candidates.
+    /// </summary>
+    internal bool HasStoragePriority => PutPriority != Items.StoragePriority.Normal || TakePriority != Items.StoragePriority.Normal;
     /// <summary>
     /// A storage's shop stock toggle, the player's setting on its panel (save key <c>meitou shop stock</c>): when on, its inventory is available
     /// to the player's owned shop alongside its shop counters. Off by default. Engine setting, not in the original.
@@ -803,7 +824,7 @@ public sealed class Machine : IPowerDraw
         h.Add(Charge);
         h.Add(Granted);
         if (Broken) h.Add(0x42726B6E);
-        if (PutPriority != Items.StoragePriority.Normal || TakePriority != Items.StoragePriority.Normal)
+        if (HasStoragePriority)
         {
             h.Add(0x50726931);
             h.Add((int)PutPriority);
@@ -977,6 +998,11 @@ public sealed class MachineRegistry
     bool[] _viewChanged = [];
 
     /// <summary>
+    /// Places needing an extra view between their usual server turns, updated when worker counts change.
+    /// </summary>
+    bool[] _operatorViews = [];
+
+    /// <summary>
     /// The changed views of the publish with their places, reused.
     /// </summary>
     readonly List<(int Index, MachineSnapshot View)> _viewChanges = [];
@@ -995,7 +1021,7 @@ public sealed class MachineRegistry
     int _viewTurn;
 
     /// <summary>
-    /// The machines one worker job makes the views of (<see cref="MakeViews"/>).
+    /// The machines one worker job makes the views of, a multiple of <see cref="ServerViewTurns"/> so each block starts on turn zero.
     /// </summary>
     const int ViewBlock = 256;
 
@@ -1226,6 +1252,17 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
+    /// A change of places rebuilds the marks at publication. In between, update only the machine that started or stopped work.
+    /// </summary>
+    internal void NoteOperators(Machine machine)
+    {
+        if (_publishedRevision != Revision) return;
+
+        int i = machine.ListIndex;
+        if ((uint)i < (uint)_all.Count && _all[i] == machine) _operatorViews[i] = machine.WorkedRecently;
+    }
+
+    /// <summary>
     /// Notes a machine added, replaced or removed, once the lists by kind have it.
     /// </summary>
     void NoteSetChange()
@@ -1280,8 +1317,7 @@ public sealed class MachineRegistry
     /// <summary>
     /// Recounts <see cref="AnyStoragePriority"/> from the machines; serial phases only.
     /// </summary>
-    internal void RecountPriorities() =>
-        AnyStoragePriority = _all.Any(m => m.PutPriority != Items.StoragePriority.Normal || m.TakePriority != Items.StoragePriority.Normal);
+    internal void RecountPriorities() => AnyStoragePriority = _all.Any(m => m.HasStoragePriority);
 
     /// <summary>
     /// Adds a machine.
@@ -1296,7 +1332,7 @@ public sealed class MachineRegistry
         AddToKinds(machine);
         BumpKindRevisions(machine);
         NoteSetChange();
-        RecountPriorities();
+        AnyStoragePriority |= machine.HasStoragePriority;
         Touch();
     }
 
@@ -1484,34 +1520,45 @@ public sealed class MachineRegistry
         int before = _published.Count;
         for (int i = _all.Count; i < before; i++) TouchZone(_publishedZones[i]);
 
-        MakeViews(world, items, shown, holders);
+        PrepareViews(before, samePlaces);
+        MakeViews(world, items, shown, holders, samePlaces);
         CollectChanges(before);
+        _publishedRevision = Revision;
         if (_viewChanges.Count == 0 && before == _all.Count) return _published;
 
         _published = samePlaces ? _published.With(_viewChanges) : BlockList<MachineSnapshot>.Of(_views.AsSpan(0, _all.Count)!, _published);
-        _publishedRevision = Revision;
         Version++;
         return _published;
     }
 
     /// <summary>
-    /// Makes every machine's view now into <see cref="_views"/> and marks those that changed. On the workers while none shows its storage and no mod
-    /// changes the shown texts: a view then reads the world and writes its own machine's cache alone. Else in order on the calling thread (the stolen
-    /// marks and a mod's text source are asked one at a time).
+    /// Realign the operator marks and release references beyond the new end only when the machine list changes.
     /// </summary>
-    void MakeViews(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders)
+    void PrepareViews(int before, bool samePlaces)
     {
+        if (samePlaces) return;
+
         int count = _all.Count;
         if (_views.Length < count)
         {
             int room = Math.Max(count, _views.Length * 2);
             Array.Resize(ref _views, room);
             Array.Resize(ref _viewChanged, room);
+            Array.Resize(ref _operatorViews, room);
             Array.Resize(ref _publishedZones, room);
         }
 
-        Array.Clear(_views, count, _views.Length - count);
+        if (count < before) Array.Clear(_views, count, before - count);
+        for (int i = 0; i < count; i++) _operatorViews[i] = _all[i].WorkedRecently;
+    }
 
+    /// <summary>
+    /// Refresh the due views and mark changes. Stolen marks and mod text sources require the full list in order on the calling thread.
+    /// Otherwise each worker reads the world and updates only its machines' caches.
+    /// </summary>
+    void MakeViews(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders, bool samePlaces)
+    {
+        int count = _all.Count;
         if (shown.Count > 0 || ShownText.Any)
         {
             for (int i = 0; i < count; i++) TakeView(i, _all[i].View.ViewOf(world, _all[i], items, shown.Contains(_all[i].Site), holders));
@@ -1520,13 +1567,38 @@ public sealed class MachineRegistry
 
         world.ParallelFor((count + ViewBlock - 1) / ViewBlock, parallelFrom: 2, job =>
         {
+            int start = job * ViewBlock;
             int end = Math.Min((job + 1) * ViewBlock, count);
-            for (int i = job * ViewBlock; i < end; i++)
+            if (samePlaces && _viewTurns == ServerViewTurns)
+            {
+                MakeServerViews(world, items, start, end);
+                return;
+            }
+
+            for (int i = start; i < end; i++)
             {
                 var m = _all[i];
                 TakeView(i, LooksAgain(m, i) ? m.View.ViewOf(world, m, items, shown: false) : m.View.Last!);
             }
         });
+    }
+
+    /// <summary>
+    /// With fixed places every machine already has a view. Visit just this turn and the worked machines due outside it, once each.
+    /// </summary>
+    void MakeServerViews(World world, ItemFactory items, int start, int end)
+    {
+        for (int i = start + _viewTurn; i < end; i += ServerViewTurns) Refresh(i);
+
+        var worked = _operatorViews.AsSpan(0, end);
+        for (int i = NextMark(worked, start - 1); i >= 0; i = NextMark(worked, i))
+            if (i % ServerViewTurns != _viewTurn) Refresh(i);
+
+        void Refresh(int i)
+        {
+            var m = _all[i];
+            TakeView(i, m.View.ViewOf(world, m, items, shown: false));
+        }
     }
 
     /// <summary>
@@ -1554,8 +1626,9 @@ public sealed class MachineRegistry
         _crossings.Clear();
         _viewChanges.Clear();
         var marked = _viewChanged.AsSpan(0, _all.Count);
-        for (int i = marked.IndexOf(true); i >= 0; i = NextMark(marked, i))
+        for (int i = NextMark(marked, -1); i >= 0; i = NextMark(marked, i))
         {
+            marked[i] = false;
             _viewChanges.Add((i, _views[i]!));
 
             int zone = ZoneOf(_all[i]);
@@ -1564,9 +1637,12 @@ public sealed class MachineRegistry
 
             _publishedZones[i] = zone;
         }
-
-        static int NextMark(ReadOnlySpan<bool> marks, int from) => marks[(from + 1)..].IndexOf(true) is >= 0 and var next ? from + 1 + next : -1;
     }
+
+    /// <summary>
+    /// The first marked place strictly after <paramref name="from"/>, or -1 at the end of the range.
+    /// </summary>
+    static int NextMark(ReadOnlySpan<bool> marks, int from) => marks[(from + 1)..].IndexOf(true) is >= 0 and var next ? from + 1 + next : -1;
 
     /// <summary>
     /// The key of the zone <paramref name="m"/> stands in.
@@ -1579,5 +1655,5 @@ public sealed class MachineRegistry
     /// <see cref="World.ShownMachines"/>).
     /// </summary>
     bool LooksAgain(Machine m, int index) =>
-        index % _viewTurns == _viewTurn || m.Operators > 0 || m.LastOperators > 0 || m.View.Last is null;
+        index % _viewTurns == _viewTurn || m.WorkedRecently || m.View.Last is null;
 }

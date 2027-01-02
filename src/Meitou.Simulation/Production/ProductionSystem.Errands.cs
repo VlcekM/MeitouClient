@@ -912,24 +912,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     (CharacterId Id, Vector2 Goal)? FindIntruder(World world, int slot, CharacterCold cold, LiftedBodies lifted, ErrandKind kind)
     {
-        var table = world.Characters;
-        var at = table.Next[slot].Position;
         if (kind == ErrandKind.OutOfTown) return FindTownIntruder(world, slot, cold, lifted);
-        if (EnclosedAt(world, at, cold) is not { } site) return null;
-        CharacterId? best = null;
-        float bestD = float.MaxValue;
-        foreach (int s in table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated))
-        {
-            if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical.Incapacitated: true } body) continue;
-            var id = table.IdOf(s);
-            if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone) continue;
-            if (kind == ErrandKind.OutOfBuilding && body.InSomething != HeldState.None) continue;
-            if (Carry!.Friendly(cold, body) || CarrySystem.NeedsConsent(world, slot, s)) continue;
-            if (EnclosedAt(world, table.Next[s].Position, cold) != site) continue;
-            float d = Gap(at, table.Next[s].Position);
-            if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
-        }
+        if (EnclosedAt(world, world.Characters.Next[slot].Position, cold) is not { } site) return null;
 
+        var best = NearestIntruder(world, slot, cold, lifted, kind, site, null, null);
         return best is { } found ? (found, OutsideGoal(world, site, kind)) : null;
     }
 
@@ -942,27 +928,56 @@ public sealed partial class ProductionSystem
     /// </summary>
     (CharacterId Id, Vector2 Goal)? FindTownIntruder(World world, int slot, CharacterCold cold, LiftedBodies lifted)
     {
-        var table = world.Characters;
-        var at = table.Next[slot].Position;
         if (CurrentPlayerTown(world, slot, cold, cold) is not { } town) return null;
-        var walls = world.SystemOf<Kidnap.TownDutySystem>();
-        CharacterId? best = null;
-        float bestD = float.MaxValue;
-        foreach (int s in table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious))
-        {
-            if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical: { Unconscious: true, Dead: false } } body) continue;
-            var id = table.IdOf(s);
-            if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone || !CarrySystem.CanBeLifted(body)) continue;
-            if (Carry!.Friendly(cold, body) || CarrySystem.NeedsConsent(world, slot, s) || CurrentPlayerTown(world, s, body, cold) != town) continue;
-            if (walls is not null && !walls.AmInsideTownWalls(world, table.Next[s].Position)) continue;
-            float d = Gap(at, table.Next[s].Position);
-            if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
-        }
 
-        if (best is not { } found) return null;
+        var walls = world.SystemOf<Kidnap.TownDutySystem>();
+        if (NearestIntruder(world, slot, cold, lifted, ErrandKind.OutOfTown, null, town, walls) is not { } found) return null;
         if (walls is not null && !walls.TownLets(world, cold, Population.CampaignTown.OfPlayer(town.Number))) return null;
 
         return (found, OutsideTownGoal(world, town));
+    }
+
+    /// <summary>
+    /// Posture changes select candidates. Discard out-of-sight and losing slots before looking up their buildings and towns.
+    /// Keep the original ground distance and strict comparison so a tie still goes to the first slot.
+    /// </summary>
+    CharacterId? NearestIntruder(World world, int slot, CharacterCold cold, LiftedBodies lifted, ErrandKind kind,
+        BuildSite? site, PlayerTown? town, Kidnap.TownDutySystem? walls)
+    {
+        var table = world.Characters;
+        var at = table.Next[slot].Position;
+        var candidates = town is null
+            ? table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated)
+            : table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious);
+        CharacterId? best = null;
+        float bestD = float.MaxValue;
+        foreach (int s in candidates)
+        {
+            if (s == slot || !table.Next[s].Alive) continue;
+            var position = table.Next[s].Position;
+            float d = Gap(at, position);
+            if (!(d <= ErrandSight && d < bestD)) continue;
+
+            if (table.Cold(s) is not { Medical.Incapacitated: true, IsImprisoned: false, CarriedBy.IsNone: true } body) continue;
+            var id = table.IdOf(s);
+            if (lifted.Contains(id) || Carry!.Friendly(cold, body) || CarrySystem.NeedsConsent(world, slot, s)) continue;
+
+            if (town is not null)
+            {
+                if (body.Medical is not { Unconscious: true, Dead: false } || !CarrySystem.CanBeLifted(body)) continue;
+                if (CurrentPlayerTown(world, s, body, cold) != town) continue;
+                if (walls is not null && !walls.AmInsideTownWalls(world, position)) continue;
+            }
+            else
+            {
+                if (kind == ErrandKind.OutOfBuilding && body.InSomething != HeldState.None) continue;
+                if (EnclosedAt(world, position, cold) != site) continue;
+            }
+
+            (best, bestD) = (id, d);
+        }
+
+        return best;
     }
 
     /// <summary>

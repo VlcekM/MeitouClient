@@ -43,7 +43,7 @@ sealed class TownLevels(PopulationData data)
     readonly record struct Part(int Version, int Function, bool House, int Research);
 
     /// <summary>
-    /// Each building record's part by record id: the outposts' figures are counted again at every change of any building.
+    /// Each building record's contribution, shared between placed towns and outposts.
     /// </summary>
     readonly ConcurrentDictionary<string, Part> _parts = new(StringComparer.Ordinal);
 
