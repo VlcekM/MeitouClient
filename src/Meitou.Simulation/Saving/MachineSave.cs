@@ -318,10 +318,11 @@ public static class MachineSave
 
     /// <summary>
     /// The crafting keys (<b>Observed</b>, <c>CraftingBuilding::vfunc_17</c>): <c>num crafts</c> (a float), <c>repeat</c>, and per queued craft k
-    /// <c>current&lt;k&gt;</c> (the item), <c>currentExtraData&lt;k&gt;</c> (a weapon's model, else empty), <c>current prog&lt;k&gt;</c> and
-    /// <c>crit&lt;k&gt;</c>, then the partly drawn items (<b>Verified</b>, <c>FUN_1402b8440</c>): every remembered level above 0, with the sections'
-    /// own levels stored first, as strings <c>craft partial item sid &lt;k&gt;</c> (the item), floats <c>craft partial item val &lt;k&gt;</c> and the
-    /// int <c>craft partial item size</c> (how many).
+    /// <c>current&lt;k&gt;</c> (the item), <c>currentExtraData&lt;k&gt;</c> (a weapon's model; else the original writes the item's material and
+    /// Meitou nothing, which the original accepts), <c>current prog&lt;k&gt;</c> and <c>crit&lt;k&gt;</c>, then the partly drawn items
+    /// (<b>Verified</b>, <c>FUN_1402b8440</c>): every remembered level above 0, with the sections' own levels stored first, as strings
+    /// <c>craft partial item sid &lt;k&gt;</c> (the item), floats <c>craft partial item val &lt;k&gt;</c> and the int
+    /// <c>craft partial item size</c> (how many).
     /// </summary>
     static void WriteCraft(FcsRecord state, Machine m, CraftState c)
     {
@@ -588,10 +589,10 @@ public static class MachineSave
             string n = k.ToString(CultureInfo.InvariantCulture);
             if (!state.Strings.TryGetValue("current" + n, out var item)) continue;
 
-            string? model = state.Strings.GetValueOrDefault("currentExtraData" + n) is { Length: > 0 } x ? x : null;
+            string? extra = state.Strings.GetValueOrDefault("currentExtraData" + n) is { Length: > 0 } x ? x : null;
             byte critical = (byte)Math.Clamp(state.Ints.GetValueOrDefault("crit" + n, 2), 0, 2);
             var bill = ReadBill(state, m.Site, n);
-            production.RestoreCraft(m, item, model, state.Floats.GetValueOrDefault("current prog" + n), critical, bill);
+            production.RestoreCraft(m, item, extra, state.Floats.GetValueOrDefault("current prog" + n), critical, bill);
         }
 
         if (state.Strings.TryGetValue("meitou bill bound", out var bound)) production.RestoreCraftBinding(m, bound);
