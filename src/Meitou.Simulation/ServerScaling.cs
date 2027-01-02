@@ -888,6 +888,13 @@ public sealed record ServerScaling
     public bool NpcRelationsChange { get; init; }
 
     /// <summary>
+    /// Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards, as in the original
+    /// (<c>--npc-ally-town-fights</c>; docs/simulation.md "Fixed NPC relations"). Off by default on a Clans server so one player's crime in a city
+    /// does not pull resident NPCs and town guards into a prolonged brawl.
+    /// </summary>
+    public bool NpcAllyTownFights { get; init; }
+
+    /// <summary>
     /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>; docs/simulation.md "No boss assassination"):
     /// the chance against a unique character no player plays is 0, and the pointer says why.
     /// </summary>

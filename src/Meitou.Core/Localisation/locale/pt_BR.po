@@ -18772,6 +18772,12 @@ msgstr "Mochilas de comerciante nas lojas"
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "Coloca as mochilas grandes de comerciante no estoque dos vendedores habituais de mochilas - muito útil para servidores multijogador que não querem lidar com jogadores nocauteando comerciantes para conseguir esta mochila."
 
+msgid "Resident NPCs fight town guards for allies"
+msgstr "NPCs residentes enfrentam guardas da cidade por aliados"
+
+msgid "Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."
+msgstr "NPCs residentes (como os Ladrões Shinobi) defendem jogadores aliados contra os guardas da cidade anfitriã; desativado por padrão para que o crime de um jogador não inicie uma briga prolongada com os guardas."
+
 msgid "Hub tier costs"
 msgstr "Custos por nível do Hub"
 

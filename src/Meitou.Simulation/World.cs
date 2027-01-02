@@ -993,6 +993,13 @@ public sealed partial class World : IDisposable
     public bool FixedNpcRelations => Settings.Server is { NpcRelationsChange: false } && Players.Mode == PlayerMode.FreeClans;
 
     /// <summary>
+    /// The server's town-peace guard for resident NPCs (Meitou, on by default on a Clans server, <c>--npc-ally-town-fights</c> turns it off;
+    /// docs/simulation.md "Resident NPCs stay out of town guard fights"): resident NPCs do not use <c>Protect allies</c> to attack their host
+    /// town's non-hostile guards on behalf of an allied player faction. Never in a single player's world or Co-op.
+    /// </summary>
+    public bool NoNpcAllyTownFights => Settings.Server is { NpcAllyTownFights: false } && Players.Mode == PlayerMode.FreeClans;
+
+    /// <summary>
     /// Whether this character is a registered boss outside player control.
     /// </summary>
     internal bool IsNpcBoss(int target) => Characters.Cold(target) is { IsPlayer: false } && Uniques.IsBoss(Characters.IdOf(target));

@@ -78,7 +78,7 @@ static class ServerConfigFile
         ("--remove-empty-outposts", true),
         ("--spawn-towns", true), ("--start-stats", true),
         ("--reclaim-notice", true), ("--no-landlords", false), ("--no-road-building", false), ("--no-meitou-chat-highlight", false),
-        ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--no-boss-assassination", false),
+        ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--npc-ally-town-fights", false), ("--no-boss-assassination", false),
         ("--no-player-shops", false), ("--hide-speed-voters", false), ("--no-feedback-saves", false), ("--player-quicksaves", false), ("--max-houses-per-town", true),
         ("--player-chat-channels", false), ("--global-chat-opt-out", false),
         ("--chat-local-radius", true),

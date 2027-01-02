@@ -18530,6 +18530,12 @@ msgstr "Zaini da mercante nei negozi"
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "Aggiunge gli zaini grandi da mercante alla merce dei soliti venditori di zaini - molto utile per i server multigiocatore che non vogliono avere giocatori che stordiscono i mercanti per ottenere questo zaino."
 
+msgid "Resident NPCs fight town guards for allies"
+msgstr "Gli NPC residenti combattono le guardie per gli alleati"
+
+msgid "Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."
+msgstr "Gli NPC residenti (come i Ladri Shinobi) difendono i giocatori alleati contro le guardie della città ospite; disattivato di default così il crimine di un giocatore non innesca una lunga rissa con le guardie."
+
 msgid "Hub tier costs"
 msgstr "Costi dei livelli dell'Hub"
 

@@ -767,8 +767,34 @@ public sealed partial class AiSystem
 
         var id = new CharacterId(foe, prev[foe].Generation);
         bool barred = SwimBarred(world, slot, id) || world.Characters.Cold(slot) is not { } me
-            || !PassesHoldPost(world, slot, me, foe, fights.StateOf(id));
+            || !PassesHoldPost(world, slot, me, foe, fights.StateOf(id))
+            || SuppressesAllyTownFight(world, slot, me, squad, best, foe);
         return barred ? (0, CharacterId.None) : (MathF.Min(value, CombatSystem.ProtectCap), id);
+    }
+
+    /// <summary>
+    /// Whether <see cref="World.NoNpcAllyTownFights"/> stops an NPC in <paramref name="slot"/> from attacking <paramref name="foe"/> to defend a
+    /// human-faction ally <paramref name="ally"/>: true when the looker is an NPC resident of a non-player town whose owner is (or is allied with)
+    /// <paramref name="foe"/>'s NPC faction and not hostile to the looker's faction, so one player's crime in a city does not drag resident NPCs
+    /// (such as Shinobi Thieves) and town guards into a brawl.
+    /// </summary>
+    bool SuppressesAllyTownFight(World world, int slot, CharacterCold me, Squad squad, int ally, int foe)
+    {
+        if (!world.NoNpcAllyTownFights || me.IsPlayer || data.IsPlayerFaction(world, me.Faction)) return false;
+
+        var table = world.Characters;
+        if (table.Cold(ally) is not { } ac || (!ac.IsPlayer && !data.IsPlayerFaction(world, ac.Faction))) return false;
+        if (table.Cold(foe) is not { } fc || fc.IsPlayer || data.IsPlayerFaction(world, fc.Faction)) return false;
+        if (!data.Relations.Knows(me.Faction) || !data.Relations.Knows(fc.Faction) || data.Relations.IsHostile(me.Faction, fc.Faction)) return false;
+
+        var town = SquadTown.OwnedHome(world, squad) ?? CampaignTown.None;
+        if (town.IsNone) town = HeldStatusTown(data, world, me, table.Previous[slot].Position);
+        if (town.Site < 0) return false;
+
+        int townOwner = data.FactionOfSite(town.Site);
+        if (townOwner < 0 || !data.Relations.Knows(townOwner)) return false;
+
+        return fc.Faction == townOwner || data.Relations.IsAlly(townOwner, fc.Faction);
     }
 
     /// <summary>

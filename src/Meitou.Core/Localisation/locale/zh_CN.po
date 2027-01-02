@@ -19104,6 +19104,12 @@ msgstr "商店出售商人背包"
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "将大型商人背包加入常规背包商人的库存中 - 对于不希望玩家为了获取该背包而击晕商人的多人服务器非常有用。"
 
+msgid "Resident NPCs fight town guards for allies"
+msgstr "驻城NPC为盟友与城镇守卫交战"
+
+msgid "Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."
+msgstr "驻城NPC（如忍者盗贼）会为了保护盟友玩家而攻击所在城镇的守卫；默认关闭，避免单个玩家在城内犯罪引发长时间的守卫混战。"
+
 msgid "Hub tier costs"
 msgstr "枢纽阶段成本"
 

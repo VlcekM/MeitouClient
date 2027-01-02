@@ -18522,6 +18522,12 @@ msgstr "상점에 상인 배낭 추가"
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "대형 상인 배낭을 일반 배낭 상인의 재고에 추가합니다. 플레이어가 이 배낭을 얻기 위해 상인을 기절시키는 상황을 막고 싶은 멀티플레이어 서버에 매우 유용합니다."
 
+msgid "Resident NPCs fight town guards for allies"
+msgstr "상주 NPC가 동맹을 위해 마을 경비병과 싸움"
+
+msgid "Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."
+msgstr "시노비 도둑단 같은 마을 상주 NPC가 동맹 플레이어를 지키기 위해 해당 마을 경비병과 싸웁니다. 한 플레이어의 범죄로 경비병과의 긴 난투가 벌어지지 않도록 기본값은 꺼짐입니다."
+
 msgid "Hub tier costs"
 msgstr "허브 단계 비용"
 

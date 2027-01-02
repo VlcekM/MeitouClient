@@ -18522,6 +18522,12 @@ msgstr "店の在庫に商人バックパックを追加"
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "大型の商人バックパックを通常のバックパック商人の在庫に追加します。プレイヤーが商人を手にかけてこのバックパックを入手するのを防ぎたいマルチプレイサーバーに非常に便利です。"
 
+msgid "Resident NPCs fight town guards for allies"
+msgstr "常駐NPCが同盟プレイヤーのために街の衛兵と戦う"
+
+msgid "Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."
+msgstr "シノビ盗賊団などの街の常駐NPCが、同盟プレイヤーを守るためにその街の衛兵へ反撃します。1人のプレイヤーの犯罪で衛兵との長時間の乱闘が起きないよう、既定ではオフです。"
+
 msgid "Hub tier costs"
 msgstr "ハブ段階コスト"
 

@@ -18530,6 +18530,12 @@ msgstr "Händlerrucksäcke in Läden"
 msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
 msgstr "Fügt den großen Händlerrucksack zum Sortiment der üblichen Rucksackhändler hinzu - sehr nützlich für Mehrspieler-Server, die nicht wollen, dass Spieler Händler niederschlagen müssen, um an diesen Rucksack zu kommen."
 
+msgid "Resident NPCs fight town guards for allies"
+msgstr "Ansässige NPCs kämpfen für Verbündete gegen Stadtwachen"
+
+msgid "Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."
+msgstr "Ansässige NPCs (wie die Shinobi-Diebe) verteidigen verbündete Spieler gegen die Wachen der Gaststadt; standardmäßig aus, damit das Verbrechen eines einzelnen Spielers in einer Stadt keinen stundenlangen Wachkampf auslöst."
+
 msgid "Hub tier costs"
 msgstr "Hub-Stufenkosten"
 

@@ -444,6 +444,13 @@ sealed class GameOptions
     public bool NpcRelationsChange { get; set; }
 
     /// <summary>
+    /// Resident NPCs defend allied players against the host town's guards, as in the original (<c>--npc-ally-town-fights</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NpcAllyTownFights"/>); without it a Clans server keeps resident NPCs out of host-town guard fights over
+    /// allied players.
+    /// </summary>
+    public bool NpcAllyTownFights { get; set; }
+
+    /// <summary>
     /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.NoBossAssassination"/>).
     /// </summary>
@@ -1315,6 +1322,7 @@ sealed class GameOptions
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
+          --npc-ally-town-fights     with --server: resident NPCs defend allied players against the host town's guards, as in the original (default: off in Clans)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --spawn-towns <list>       with --server: extra starting towns by comma-separated name or record id (default none)
           --start-stats <n|n-n>      with --server: every stat of a new player's characters starts at that level, 1-100, or is rolled in that range (default: the game start's)
@@ -2053,6 +2061,9 @@ sealed class GameOptions
             case "--npc-relations-change":
                 g.NpcRelationsChange = true;
                 break;
+            case "--npc-ally-town-fights":
+                g.NpcAllyTownFights = true;
+                break;
             case "--no-boss-assassination":
                 g.NoBossAssassination = true;
                 break;
@@ -2572,6 +2583,7 @@ sealed class GameOptions
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NpcRelationsChange = NpcRelationsChange,
+            NpcAllyTownFights = NpcAllyTownFights,
             NoBossAssassination = NoBossAssassination,
             VendorLeash = VendorLeash,
             BossLeashOverride = BossLeash,

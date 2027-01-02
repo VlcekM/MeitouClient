@@ -1835,6 +1835,10 @@ Whatever the rules, the characters of players who are not there leave the world 
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
 - `npcRelationsChange` (`--npc-relations-change`, Clans only) lets the relations between NPC factions change as in the original; without it they stay as
   they are in Clans ([fixed NPC relations](simulation.md#fixed-npc-relations-meitou-only)). In Co-op they always change normally; server only, not in `WorldRules`.
+- `npcAllyTownFights` (`--npc-ally-town-fights`, Clans only) lets resident NPCs (such as Shinobi Thieves) defend allied players against the host town's
+  guards as in the original; off by default in Clans so one player's crime in a city does not trigger a prolonged brawl between resident NPCs and town
+  guards ([resident NPCs stay out of town guard fights](simulation.md#resident-npcs-stay-out-of-town-guard-fights-meitou-only)). In Co-op it is always on;
+  server only, not in `WorldRules`.
 - `noBossAssassination` (`--no-boss-assassination`) leaves the stealth knock-out and the kidnap of a sleeper no chance against a unique
   character ([no boss assassination](simulation.md#no-boss-assassination-meitou-only)); not in `WorldRules`: a seat is told per character
   (`CharacterSnapshot.BossImmune`, protocol 68).

@@ -4420,6 +4420,16 @@ changes their relation or their war flag: deeds (`Event`), a witnessed crime and
 They keep the values of the data or the save. Relations with a human faction change as ever, and the operator's own change (RCON `relation`,
 the debug menu: cause `Debug`) still applies. A single player's world has no such rule.
 
+### Resident NPCs stay out of town guard fights (Meitou only)
+
+A Clans server rule, on by default (`--npc-ally-town-fights`, `npcAllyTownFights` in [`meitou.server.json`](dedicated-server.md#server-config),
+turns it off; `ServerScaling.NpcAllyTownFights`, `World.NoNpcAllyTownFights`). In the original, when a player allied with a town-resident NPC
+faction (such as Shinobi Thieves) commits a crime and town guards attack them, the residents' `Protect allies` goal (`15` / `288`) attacks the
+guards, pulling both squads into a self-renewing `TEMP_ENEMY` and Assault-bounty brawl even when faction relations stay fixed at `0`. Engine rule
+(`AiSystem.SuppressesAllyTownFight`): an NPC resident of a non-player town does not use `Protect allies` to attack a non-hostile NPC of the host
+town's faction (or its allies) on behalf of a human-faction ally. Defending that ally from outside enemies (such as Fogmen) and defending the
+resident's own faction still work as normal. Inactive in Co-op and single player.
+
 ### No boss assassination (Meitou only)
 
 A dedicated server's rule, off by default (`--no-boss-assassination`, `noBossAssassination` in

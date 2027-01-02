@@ -402,6 +402,9 @@ static class ServerRules
         Switch("--npc-relations-change", ServerRuleScope.Clans, Loc.Mark("NPC faction relations change"),
             Loc.Mark("Fights and dialogue change the relations between NPC factions; off, they stay as they are."))
             with { Category = ServerRuleCategory.World, BaseGame = On },
+        Switch("--npc-ally-town-fights", ServerRuleScope.Clans, Loc.Mark("Resident NPCs fight town guards for allies"),
+            Loc.Mark("Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."))
+            with { Category = ServerRuleCategory.World, BaseGame = On },
         Switch("--freeze-offline", ServerRuleScope.Clans, Loc.Mark("Freeze offline factions"),
             Loc.Mark("A faction with no player online is suspended, its characters and buildings protected."))
             with { Category = ServerRuleCategory.Clans },
