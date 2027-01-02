@@ -212,6 +212,9 @@ Meitou (`SavedCharacters.Make`, `IWalkability.SeatHeight`): a character made fro
 is put on the column's surface nearest in height (from a hill hidden inside a building on its lowest floor, `HiddenHillFloor`, "Heights" below; engine choice) and its saved ragdoll is dropped; a column with no face keeps the saved position (no 30-unit snap), and so does a character over every face of its column
 (engine choice: the floors of a building the save or the world's state adds enter the mesh after its characters are made, and the ground under them would take it).
 A load seeds `NavSystem.Runtime` and `TerrainEditLayer.Shared` from the save (`SaveNavSeed`, `GameSaves.PrepareSaveNavmesh`) and waits for the mesh round the save's first player character before it makes the world, so the initial zone load hits the on-disk cache with the final building hash and the player's squad there is made on it; a character made where no mesh is loaded keeps its saved position.
+**Verified** on a Clans server loading a populated Hub with regraded plots. The first full snapshot reconciles saved construction
+sites in `BuildingSync` by registry ID. Sites withdrawn during load leave the navmesh in the same update that installs their
+replacements. The server's walkable polygons then contain only the new floors. Level buildings use zone-qualified keys.
 
 ### Walls
 

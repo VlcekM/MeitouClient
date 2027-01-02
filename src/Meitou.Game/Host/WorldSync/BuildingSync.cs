@@ -95,6 +95,24 @@ sealed class BuildingSync(GameHost host)
     internal void AdoptPreparedNav(World world) => _navPreparedFor = world;
 
     /// <summary>
+    /// On a world change the old world's sites and level edits go. Keep the navmesh staged for this particular save.
+    /// </summary>
+    bool BeginWorld()
+    {
+        if (_buildingsWorld == host.Session.Epoch) return false;
+
+        bool keepNav = ReferenceEquals(_navPreparedFor, (host.Session as WorldSession)?.World);
+        bool prepared = keepNav && _navPreparedFor is not null;
+        _navPreparedFor = null;
+        ForgetBuildings(keepNav);
+        _buildingsWorld = host.Session.Epoch;
+
+        host.LevelEditorHost.LevelEditsFollowWorld();
+        host.LevelEditorHost.ReplayPending();
+        return prepared;
+    }
+
+    /// <summary>
     /// Once a frame, before the world is drawn. When <paramref name="visual"/> is false (an unwatched dedicated server), only the navmesh-syncing
     /// steps run; renderer-only overlays, shop signs, doors, rotors, turrets, ground items, corpse flies and farm crops are skipped.
     /// </summary>
@@ -104,32 +122,30 @@ sealed class BuildingSync(GameHost host)
         // staging the runtime overlay already belongs to the incoming world.
         if (host.Transitions.ActiveSceneLoad is not null || host.GameOptions.GraphicsStudio is not null) return;
 
-        if (_buildingsWorld != host.Session.Epoch)
-        {
-            // A new world (a loaded save, a new game): the old world's sites go, the new one's first snapshot carries all of its own.
-            bool keepNav = ReferenceEquals(_navPreparedFor, (host.Session as WorldSession)?.World);
-            _navPreparedFor = null;
-            ForgetBuildings(keepNav);
-            _buildingsWorld = host.Session.Epoch;
-            // The old world's level edits leave the level data, the loaded save's own (if any) are put back.
-            host.LevelEditorHost.LevelEditsFollowWorld();
-            host.LevelEditorHost.ReplayPending();
-        }
+        bool prepared = BeginWorld();
         var snapshot = host.Session.CurrentSnapshot;
+
         host.TownChanges.UpdateRuins(snapshot);
         host.TownChanges.UpdateEmptiedHouses(snapshot);
         UpdateFoliageTowns(snapshot);
         UpdateMapFeatures(snapshot);
         UpdateFogVolumes(snapshot);
+
         if (snapshot.VisibleBuildingsRevision != _buildingsRevision || !ReferenceEquals(snapshot.NestBuildings, _nestBuildings))
         {
-            DiffBuildings(snapshot);
+            DiffBuildings(snapshot, prepared);
             _buildingsRevision = snapshot.VisibleBuildingsRevision;
             _nestBuildings = snapshot.NestBuildings;
         }
 
-        if (!visual) return;
+        if (visual) UpdateVisuals(snapshot);
+    }
 
+    /// <summary>
+    /// Update the overlays needed by a rendered frame, including the construction stage between structural revisions.
+    /// </summary>
+    void UpdateVisuals(WorldSnapshot snapshot)
+    {
         host.ShopSigns.Update(snapshot);
         if (!ReferenceEquals(snapshot.NestMeshes, _nestMeshes))
         {
@@ -144,7 +160,9 @@ sealed class BuildingSync(GameHost host)
         UpdateTurretPoses(snapshot);
         UpdateRotors(snapshot);
         host.FarmCrops.UpdateFarms(snapshot);
+
         if (host.ObjectSpace is not { } objects) return;
+
         _constructionLook.Clear();
         foreach (var site in snapshot.Buildings)
             if (!site.Complete && !site.Destroyed && !site.Hibernated) _constructionLook[site.Id] = ConstructionLook(site);
@@ -281,11 +299,66 @@ sealed class BuildingSync(GameHost host)
     /// changed one goes out and in again, a new one goes in; lamps and effects follow each one's completion. Navmesh changes are applied in one
     /// batch so unchanged pre-seeded buildings trigger no rebuild.
     /// </summary>
-    void DiffBuildings(WorldSnapshot snapshot)
+    void DiffBuildings(WorldSnapshot snapshot, bool prepared)
     {
-        var current = new Dictionary<string, BuildingSnapshot>(StringComparer.Ordinal);
         var navRemoves = new List<string>();
         var navAdds = new List<BuildingPlacement>();
+        var current = VisibleSites(snapshot, navRemoves);
+        if (prepared) ReconcileSeed(current, navRemoves);
+
+        foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray()) Hide(id, navRemoves);
+
+        foreach (var site in current.Values)
+        {
+            var placement = Placement(site);
+            if (ShownBuildings.TryGetValue(site.Id, out var shown) && shown.Record == site.Record && shown.Position == site.Position
+                    && shown.Rotation == site.Rotation && shown.Destroyed == site.Destroyed
+                    && shown.Parent == site.Parent && shown.Outside == site.Outside)
+            {
+                if (site.Complete && !shown.Complete) AddToNavmesh(site, placement, navAdds);   // newly complete
+                UpdateLamps(site);
+                UpdateEffects(site);
+                ShownBuildings[site.Id] = site;
+                continue;
+            }
+
+            if (shown is not null && _navBuildings.Remove(site.Id)) navRemoves.Add(site.Id);   // moved or changed: out, then in again
+            if (shown is not null && _litBuildings.Remove(site.Id)) host.ActiveLamps?.RemoveRuntime(site.Id);
+            if (shown is not null && _effectBuildings.Remove(site.Id)) host.ActiveEffects?.RemoveBuildingEffects(site.Id);
+
+            host.ObjectSpace?.AddRuntime(placement);
+            AddToNavmesh(site, placement, navAdds);
+            UpdateLamps(site);
+            UpdateEffects(site);
+            ShownBuildings[site.Id] = site;
+        }
+
+        host.Nav?.UpdateRuntimeBuildings(navRemoves, navAdds);
+    }
+
+    /// <summary>
+    /// A site retired before the first snapshot (for example a vacant Hub home regraded on load) was never in ShownBuildings.
+    /// SaveNavSeed keys construction sites by their own registry id. A level building or town override keeps its zone-qualified key.
+    /// </summary>
+    void ReconcileSeed(Dictionary<string, BuildingSnapshot> current, List<string> navRemoves)
+    {
+        if (host.Nav is not { } nav) return;
+
+        foreach (var placement in nav.Runtime.All())
+        {
+            if (!placement.PlayerOwned || placement.Key != placement.InstanceId) continue;
+            if (current.ContainsKey(placement.Key)) continue;
+
+            if (BuildingRegistry.TryParseId(placement.Key, out _, out _)) navRemoves.Add(placement.Key);
+        }
+    }
+
+    /// <summary>
+    /// Level ruins already drawn by the level, hibernated buildings and stowed sites do not need runtime placements.
+    /// </summary>
+    Dictionary<string, BuildingSnapshot> VisibleSites(WorldSnapshot snapshot, List<string> navRemoves)
+    {
+        var current = new Dictionary<string, BuildingSnapshot>(StringComparer.Ordinal);
         foreach (var site in snapshot.Buildings)
         {
             // One hibernated off-map or stowed in a carrier's closed space stays out of the world overlays.
@@ -303,32 +376,9 @@ sealed class BuildingSync(GameHost host)
             if (site.LevelPlacement is not { } level || !site.Destroyed || !host.TownChanges.LevelDestroyed(level))
                 current[site.Id] = site;   // a ruin the level already draws as one needs no overlay
         }
-        foreach (var site in snapshot.NestBuildings) current[site.Id] = site;   // the loaded nests' buildings, complete
-        foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray()) Hide(id, navRemoves);
-        foreach (var site in current.Values)
-        {
-            var placement = Placement(site);
-            if (ShownBuildings.TryGetValue(site.Id, out var shown) && shown.Record == site.Record && shown.Position == site.Position
-                    && shown.Rotation == site.Rotation && shown.Destroyed == site.Destroyed
-                    && shown.Parent == site.Parent && shown.Outside == site.Outside)
-            {
-                if (site.Complete && !shown.Complete) AddToNavmesh(site, placement, navAdds);   // newly complete
-                UpdateLamps(site);
-                UpdateEffects(site);
-                ShownBuildings[site.Id] = site;
-                continue;
-            }
-            if (shown is not null && _navBuildings.Remove(site.Id)) navRemoves.Add(site.Id);   // moved or changed: out, then in again
-            if (shown is not null && _litBuildings.Remove(site.Id)) host.ActiveLamps?.RemoveRuntime(site.Id);
-            if (shown is not null && _effectBuildings.Remove(site.Id)) host.ActiveEffects?.RemoveBuildingEffects(site.Id);
-            host.ObjectSpace?.AddRuntime(placement);
-            AddToNavmesh(site, placement, navAdds);
-            UpdateLamps(site);
-            UpdateEffects(site);
-            ShownBuildings[site.Id] = site;
-        }
 
-        host.Nav?.UpdateRuntimeBuildings(navRemoves, navAdds);
+        foreach (var site in snapshot.NestBuildings) current[site.Id] = site;   // the loaded nests' buildings, complete
+        return current;
     }
 
     /// <summary>
