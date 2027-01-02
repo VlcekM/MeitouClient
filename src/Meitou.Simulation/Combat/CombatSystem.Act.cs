@@ -41,6 +41,11 @@ public sealed partial class CombatSystem
     internal static bool InFightMode(CharacterCold? c) => c is { InCombat: true, Steer: { Target: >= 0, ChaseTarget: < 0 } };
 
     /// <summary>
+    /// Kept for mods built against v0.61.0, including MeitouCohesion. Footwork excludes fighters running at their target.
+    /// </summary>
+    internal static bool InFootwork(CharacterCold? c) => c is { CombatRunning: false } && InFightMode(c);
+
+    /// <summary>
     /// The weapon's <c>indoors mod</c> (CharStats <c>+0x28</c>) while the fighter is indoors (<see cref="CloseQuarters"/>), else 0
     /// (<c>FUN_1408844c0</c>, <c>FUN_1408862d0</c>; docs/game/combat.md "Indoors"). With fists it is the fists item's (the <c>FISTS</c> record's
     /// 8), and 8 when there is no item at all (<c>FUN_140884370</c>).
