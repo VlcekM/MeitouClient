@@ -62,6 +62,21 @@ public static class TownLookup
         town.Owner == faction && IsActiveOutpost(world, town);
 
     /// <summary>
+    /// Count the outposts the faction sees in Plots, optionally stopping at the raid scaling limit.
+    /// </summary>
+    internal static int CountOutposts(World world, int faction, int limit = int.MaxValue)
+    {
+        int count = 0;
+        foreach (var town in world.Buildings.Towns)
+        {
+            if (!IsOwnedOutpost(world, town, faction)) continue;
+            if (++count == limit) break;
+        }
+
+        return count;
+    }
+
+    /// <summary>
     /// A player-built settlement present in the live world.
     /// </summary>
     internal static bool IsActiveOutpost(World world, PlayerTown town) =>

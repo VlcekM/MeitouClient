@@ -22,6 +22,7 @@ internal static class PropertyReceipts
     /// </summary>
     internal static string Label(PropertyTransaction row) => row.Kind switch
     {
+        PropertyTransactionKind.Founding => Loc.Tr("Outpost founding"),
         PropertyTransactionKind.Property => Loc.Tr("Property upkeep"),
         PropertyTransactionKind.Buildings => Loc.Tr("Building upkeep"),
         PropertyTransactionKind.Sale or PropertyTransactionKind.TownSale => Loc.Tr("Gross sales"),

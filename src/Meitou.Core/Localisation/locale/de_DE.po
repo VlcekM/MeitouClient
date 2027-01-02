@@ -16705,8 +16705,8 @@ msgstr "Dein Charakter ist inaktiv, während das Navmesh erstellt wird. Bitte wa
 msgid "Gizmo axis"
 msgstr "Gizmo-Achse"
 
-msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
-msgstr "Die Cats, die ein Außenposten auf den Stufen 0, 1, 2 und 3 täglich zahlt: vier ganze Zahlen, durch Kommas getrennt (0: keine)."
+msgid "Daily tier prices (0-3), comma-separated. Clans adds expansion and founding fees. Enter 0 to disable all outpost fees."
+msgstr "Tagespreise der Stufen 0–3, durch Kommas getrennt. Bei Clans fallen auch Erweiterungs- und Gründungsgebühren an. 0 schaltet alle Außenpostengebühren aus."
 
 msgid "Offline upkeep"
 msgstr "Unterhalt offline"
@@ -18712,3 +18712,18 @@ msgstr "Maximale K.-o.-Dauer (Minuten)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Maximaler Bewusstlosigkeits-Timer in Minuten bei 1x-Geschwindigkeit (0: unbegrenzt). Erholungskoma und Blutverlust gelten weiterhin."
+
+msgid "Outpost founding"
+msgstr "Außenposten gründen"
+
+msgid "Not enough money to found outposts. You need c.{1,num}."
+msgstr "Nicht genug Geld für die Gründung. Du brauchst c.{1,num}."
+
+msgid "New outposts: {1,num}. Pay c.{2,num} now? Total outpost upkeep will be c.{3,num} per day."
+msgstr "Neue Außenposten: {1,num}. Jetzt c.{2,num} zahlen? Der Unterhalt aller Außenposten beträgt dann c.{3,num} pro Tag."
+
+msgid "Tiers 0-3: {1,num}/{2,num}/{3,num}/{4,num} cats/day + {5,num} per earlier outpost."
+msgstr "Stufen 0–3: {1,num}/{2,num}/{3,num}/{4,num} Cats pro Tag + {5,num} je älterem Außenposten."
+
+msgid "Founding fees (1st/2nd/3rd/4th and later): {1,num}/{2,num}/{3,num}/{4,num} cats."
+msgstr "Gründungskosten (1./2./3./ab dem 4.): {1,num}/{2,num}/{3,num}/{4,num} Cats."

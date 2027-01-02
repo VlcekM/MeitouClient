@@ -1180,26 +1180,13 @@ public sealed partial class PopulationSystem : IStateHashed
         if (RaidStrength.Rule(world) is not { } rule || rule == RaidScaling.Off) return raid.Required;
         if (!OutpostRaid(world, campaign, raid.Target)) return raid.Required;
 
-        int outposts = rule == RaidScaling.Outposts ? CountOutposts(world, raid.Enemy) : 0;
+        int outposts = rule == RaidScaling.Outposts
+            ? Construction.TownLookup.CountOutposts(world, raid.Enemy, RaidStrength.OutpostLimit)
+            : 0;
         int tier = rule == RaidScaling.Tier ? LevelOf(world, raid.Target) : 0;
         float multiplier = RaidStrength.Multiplier(rule, outposts, tier);
 
         return campaign.ForceThreshold(_settings.RaidSizeMult * multiplier);
-    }
-
-    /// <summary>
-    /// Count the outposts the faction sees in Plots, stopping when more would no longer change raid strength.
-    /// </summary>
-    static int CountOutposts(World world, int faction)
-    {
-        int count = 0;
-        foreach (var town in world.Buildings.Towns)
-        {
-            if (!Construction.TownLookup.IsOwnedOutpost(world, town, faction)) continue;
-            if (++count == RaidStrength.OutpostLimit) break;
-        }
-
-        return count;
     }
 
     /// <summary>

@@ -657,7 +657,7 @@ internal sealed class OverviewPlotsTab
         canvas.Renderer.PushClip(innerR);
         float y = innerR.Y - scroll;
 
-        y = DrawDetailsSection(canvas, entry, raids, snapshot.Rules.OutpostUpkeep, innerR.X, y, innerR.Width, s);
+        y = DrawDetailsSection(canvas, entry, raids, snapshot, innerR.X, y, innerR.Width, s);
 
         if (entry.Role is FactionPropertyRole.Rented or FactionPropertyRole.RentedOut)
             y = DrawLeaseSection(canvas, player, entry, innerR.X, y + 8f * s, innerR.Width, s);
@@ -709,7 +709,7 @@ internal sealed class OverviewPlotsTab
     /// <summary>
     /// Draws the DETAILS key-value section and returns the Y below it.
     /// </summary>
-    static float DrawDetailsSection(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, OutpostPrices? prices,
+    static float DrawDetailsSection(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, WorldSnapshot snapshot,
         float x, float y, float w, float s)
     {
         float headH = 18f * s;
@@ -744,7 +744,7 @@ internal sealed class OverviewPlotsTab
         y += rowH;
 
         if (entry.Kind == FactionPropertyKind.Outpost)
-            y = DrawOutpostDetails(canvas, entry, raids, prices, new UiRect(x, y, w, rowH));
+            y = DrawOutpostDetails(canvas, entry, raids, snapshot, new UiRect(x, y, w, rowH));
 
         return DrawPropertyTerms(canvas, entry, x, y, w, rowH);
     }
@@ -752,7 +752,7 @@ internal sealed class OverviewPlotsTab
     /// <summary>
     /// Shows the selected outpost's own raid strength even when the summary spans several tiers.
     /// </summary>
-    static float DrawOutpostDetails(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, OutpostPrices? prices, UiRect row)
+    static float DrawOutpostDetails(KitCanvas canvas, FactionPropertyEntry entry, PlotRaids? raids, WorldSnapshot snapshot, UiRect row)
     {
         canvas.KeyValueRow(row, Loc.Tr("Status"), Loc.Tr("Tier {1}", entry.TownLevel), canvas.Tokens.BrassLight, fontSize: 12f);
         row = row with { Y = row.Y + row.Height };
@@ -765,9 +765,9 @@ internal sealed class OverviewPlotsTab
             row = row with { Y = row.Y + row.Height };
         }
 
-        if (prices is not null)
+        if (snapshot.Rules.OutpostUpkeep is not null)
         {
-            canvas.KeyValueRow(row, Loc.Tr("Est. daily upkeep"), Loc.Tr("c.{1,num}", prices.Daily(entry.TownLevel)), fontSize: 12f);
+            canvas.KeyValueRow(row, Loc.Tr("Est. daily upkeep"), Loc.Tr("c.{1,num}", UpkeepEstimate.OutpostDaily(snapshot, entry)), fontSize: 12f);
             row = row with { Y = row.Y + row.Height };
         }
 

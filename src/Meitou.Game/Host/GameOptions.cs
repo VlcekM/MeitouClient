@@ -1301,7 +1301,7 @@ sealed class GameOptions
           --market-order-expiry <d>  with --server: expire inactive player shop buy orders after d real days, 0-3650 (default 0: off, proposed 7)
           --hide-unfunded-buy-orders with --server: hide unfunded buy orders and cap advertised counts to affordable units
           --suspend-abandoned-shops  with --server: suspend shops of inactive or dissolved factions using --abandoned-house-reclaim days
-          --outpost-upkeep <a,b,c,d> with --server: daily cats per outpost tier 0-3 (Clans default 250,500,1000,2000, otherwise 0)
+          --outpost-upkeep <a,b,c,d> with --server: base daily cats by tier (Clans 500,1000,2000,4000 + expansion and founding fees, 0 disables all)
           --town-property-upkeep <pct> with --server: daily % upkeep on player-owned NPC-town real estate, 0-100 (default 2, 0 disables)
           --offline-upkeep           with --server: charge property and outpost upkeep even when the faction is offline
           --no-offline-rent          with --server: skip recurring house and inn rent while the tenant is offline

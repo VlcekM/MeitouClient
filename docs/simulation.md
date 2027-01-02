@@ -4084,9 +4084,18 @@ Unlist it first and resolve any pending reclaim, house lease or active inn renta
 
 Dedicated servers charge `townPropertyUpkeep` (default 2%, 0 disables) on the reference value of player-owned NPC-town real estate
 once per game day. This includes registered purchases, takeovers and admin-placed town houses. A leased house bills its landlord.
-Separately, `outpostUpkeep` charges a fixed daily price per active player-built outpost at its current tier. Clans defaults to
-250, 500, 1000 and 2000 cats for tiers 0 through 3. Other modes default to zero. Hibernated outposts and placed towns are excluded.
-Both fees apply only to factions with at least one online member at midnight, unless `offlineUpkeep` is enabled.
+
+**Observed** in `OutpostPrices` and `PropertyUpkeep`. Each active player-built outpost pays its tier price per day. Clans defaults to
+500, 1000, 2000 and 4000 cats for tiers 0 through 3. Add 500 cats for each preceding active outpost of that clan in town number order.
+Three tier-0 outposts cost 500 + 1000 + 1500 = 3000 per day. Hibernated outposts and placed towns do not count.
+Other modes default to zero. An explicit `outpostUpkeep` replaces the tier prices. Zero disables all outpost charges.
+
+**Observed** in `OutpostFounding` and `BuildMode`. With upkeep enabled, Clans charges 2500 cats to found the first outpost,
+10000 for the second, 25000 for the third and 50000 for each subsequent one. Only the net increase after placement and merging counts.
+Build mode quotes the whole queue and resulting daily outpost total before payment. Repricing or insufficient funds leaves the batch unplaced.
+The ledger and `outpost_founding` outflow record the one-time charge. Existing outposts owe only the daily fee.
+
+Both daily fees apply only to factions with at least one online member at midnight, unless `offlineUpkeep` is enabled.
 With `realDayBilling` (`--real-day-billing`), property upkeep, outpost upkeep, house leases and inn rentals bill per real UTC day (24 real hours) instead of per in-game day.
 Sellers receive the full price for counter sales and filled purchase orders, including in player towns.
 

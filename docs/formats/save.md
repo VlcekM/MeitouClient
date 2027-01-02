@@ -527,8 +527,9 @@ timestamps persist separately on each counter's `GAMESTATE_BUILDING` (or clan si
 billing state: `lastDay` is the last initialized or billed in-game day index (`floor(gameHours / 24)`), and `carries` maps faction string ids to
 fractional town property upkeep remainders in `(0, 1)`. Optional `accounts` rows store that day's payments and receipts by faction id and building key
 or persistent outpost instance id. The optional `ledger` maps faction ids to recent transactions in reverse chronological order.
-Each row stores game hours, transaction kind, display name, signed amount and any fee withheld. A malformed file loads as none, with a console warning; a reclaim or lease whose factions the game lacks
-is dropped.
+Each row stores game hours, transaction kind, display name, signed amount and any fee withheld. **Observed** in `PropertyTransactionKind`
+and `OutpostFounding`, kind 8 records a [founding fee](../simulation.md#property-upkeep) as a negative amount.
+A malformed file loads as none, with a console warning. A reclaim or lease whose factions the game lacks is dropped.
 
 ### Save requests (`FUN_14047c310`)
 

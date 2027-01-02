@@ -125,8 +125,13 @@ static class ClansGuideSlides
     /// </summary>
     static string OutpostsGuide(WorldRules rules)
     {
-        var lines = new List<string>(2);
-        if (rules.OutpostUpkeep is { } prices) lines.Add(Ui.UpkeepEstimate.Schedule(prices));
+        var lines = new List<string>(3);
+        if (rules.OutpostUpkeep is { } prices)
+        {
+            lines.Add(Ui.UpkeepEstimate.Schedule(prices));
+            lines.Add(Loc.Tr("Founding fees (1st/2nd/3rd/4th and later): {1,num}/{2,num}/{3,num}/{4,num} cats.",
+                OutpostPrices.Founding(0), OutpostPrices.Founding(1), OutpostPrices.Founding(2), OutpostPrices.Founding(3)));
+        }
 
         lines.Add(Loc.Tr("Active player outposts pay daily upkeep by tier at midnight while online (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved faction ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."));
 

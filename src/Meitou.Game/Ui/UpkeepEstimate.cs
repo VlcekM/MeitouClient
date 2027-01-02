@@ -1,5 +1,6 @@
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Game.Ui;
 
@@ -19,6 +20,11 @@ internal sealed class UpkeepEstimate
     readonly OutpostPrices? _prices;
 
     /// <summary>
+    /// Use the full list, regardless of sorting or filters in Plots.
+    /// </summary>
+    readonly WorldSnapshot _snapshot;
+
+    /// <summary>
     /// Taxable houses and active outposts subject to a tier schedule.
     /// </summary>
     internal readonly FactionPropertyEntry[] Properties;
@@ -29,7 +35,7 @@ internal sealed class UpkeepEstimate
     internal readonly decimal Total;
 
     /// <summary>
-    /// Combined daily fee, including fixed outpost charges.
+    /// Combined daily fee, including tier prices and expansion surcharges.
     /// </summary>
     internal readonly string DailyTotal;
 
@@ -38,6 +44,7 @@ internal sealed class UpkeepEstimate
     /// </summary>
     internal UpkeepEstimate(WorldSnapshot snapshot)
     {
+        _snapshot = snapshot;
         _rate = PropertyUpkeep.Rate(snapshot.Rules.TownPropertyUpkeepPercent);
         _prices = snapshot.Rules.OutpostUpkeep;
         Properties = snapshot.FactionProperties
@@ -62,13 +69,24 @@ internal sealed class UpkeepEstimate
     /// </summary>
     internal string OutpostRule => _prices is null
         ? Loc.Tr("Outposts are exempt. Landlords pay for rented houses.")
-        : Schedule(_prices);
+        : Schedule(_prices, _snapshot.Viewer.Mode == PlayerMode.FreeClans);
 
     /// <summary>
     /// Daily prices in tier order for the ledger and Clans guide.
     /// </summary>
-    internal static string Schedule(OutpostPrices prices) =>
-        Loc.Tr("Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats", prices.Tier0, prices.Tier1, prices.Tier2, prices.Tier3);
+    internal static string Schedule(OutpostPrices prices, bool clans = true) => clans
+        ? Loc.Tr("Tiers 0-3: {1,num}/{2,num}/{3,num}/{4,num} cats/day + {5,num} per earlier outpost.",
+            prices.Tier0, prices.Tier1, prices.Tier2, prices.Tier3, OutpostPrices.ExpansionStep)
+        : Loc.Tr("Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats", prices.Tier0, prices.Tier1, prices.Tier2, prices.Tier3);
+
+    /// <summary>
+    /// Town numbers follow registry order. The oldest active outpost has no surcharge.
+    /// </summary>
+    internal static long OutpostDaily(WorldSnapshot snapshot, FactionPropertyEntry entry)
+    {
+        int earlier = snapshot.FactionProperties.Count(p => p.Kind == FactionPropertyKind.Outpost && p.TownNumber < entry.TownNumber);
+        return snapshot.Rules.OutpostUpkeep!.Daily(entry.TownLevel, earlier, snapshot.Viewer.Mode);
+    }
 
     /// <summary>
     /// An outpost is its own location, so identify its kind instead of repeating its name.
@@ -92,6 +110,6 @@ internal sealed class UpkeepEstimate
     /// The percentage applies only to houses.
     /// </summary>
     decimal Charge(FactionPropertyEntry entry) => entry.Kind == FactionPropertyKind.Outpost
-        ? _prices!.Daily(entry.TownLevel)
+        ? OutpostDaily(_snapshot, entry)
         : entry.UpkeepValue * _rate;
 }

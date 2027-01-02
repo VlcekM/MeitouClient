@@ -206,6 +206,11 @@ public enum PropertyTransactionKind : byte
     /// House purchase or sale.
     /// </summary>
     House = 7,
+
+    /// <summary>
+    /// One-time payment for newly founded outposts.
+    /// </summary>
+    Founding = 8,
 }
 
 /// <summary>

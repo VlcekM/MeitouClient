@@ -17495,8 +17495,8 @@ msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍
 msgid "Gizmo axis"
 msgstr "操作轴方向"
 
-msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
-msgstr "前哨在 0、1、2、3 级时每天缴纳的开币：四个整数，用英文逗号分隔（0：无）。"
+msgid "Daily tier prices (0-3), comma-separated. Clans adds expansion and founding fees. Enter 0 to disable all outpost fees."
+msgstr "用逗号分隔 0–3 级的每日费用。氏族模式另收扩张费和建站费。输入 0 可取消所有前哨站费用。"
 
 msgid "Offline upkeep"
 msgstr "离线维护费"
@@ -19286,3 +19286,18 @@ msgstr "最大昏迷时长（分钟）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1倍速下的最大击晕计时上限（分钟，0：无上限）。恢复昏迷和失血昏迷仍按原规则生效。"
+
+msgid "Outpost founding"
+msgstr "建立前哨站"
+
+msgid "Not enough money to found outposts. You need c.{1,num}."
+msgstr "资金不足，建立前哨站需要 c.{1,num}。"
+
+msgid "New outposts: {1,num}. Pay c.{2,num} now? Total outpost upkeep will be c.{3,num} per day."
+msgstr "新建前哨站数量：{1,num}。现在支付 c.{2,num} 吗？所有前哨站的每日维护费将合计为 c.{3,num}。"
+
+msgid "Tiers 0-3: {1,num}/{2,num}/{3,num}/{4,num} cats/day + {5,num} per earlier outpost."
+msgstr "0–3 级每天分别收取 {1,num}/{2,num}/{3,num}/{4,num} 开币，每有一座更早建立的前哨站加收 {5,num} 开币。"
+
+msgid "Founding fees (1st/2nd/3rd/4th and later): {1,num}/{2,num}/{3,num}/{4,num} cats."
+msgstr "建站费（第 1/2/3/4 座及以后）：{1,num}/{2,num}/{3,num}/{4,num} 开币。"

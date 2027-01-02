@@ -63,6 +63,11 @@ public sealed class PlayerSeat
     public PlayerFaction Faction { get; internal set; }
 
     /// <summary>
+    /// Last founding quote for this seat's build queue.
+    /// </summary>
+    internal Construction.OutpostQuote? OutpostQuote { get; set; }
+
+    /// <summary>
     /// The opaque id of the player the seat was given to (<see cref="SeatJoinCommand.PlayerId"/>: on a server, its verified identity, docs/replication.md
     /// "Identity"); null for seat 0 and for a join that gave none. What the seat's faction is bound to. Not a secret: the seat views carry it to every client.
     /// </summary>
@@ -150,6 +155,7 @@ public sealed class PlayerSeat
     /// </summary>
     internal void Rehome(PlayerFaction faction)
     {
+        OutpostQuote = null;
         Faction = faction;
         Projects = null;
         ArenaReply = 0;

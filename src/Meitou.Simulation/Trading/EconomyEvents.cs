@@ -226,6 +226,11 @@ internal enum EconomySource : byte
     /// Payment from an NPC city to the faction returning a house.
     /// </summary>
     CityBuyback,
+
+    /// <summary>
+    /// A clan founded one or more new outposts.
+    /// </summary>
+    OutpostFounding,
 }
 
 /// <summary>
@@ -349,6 +354,7 @@ internal static class EconomyNames
         EconomySource.ClanMerge => "clan_merge",
         EconomySource.PurseMerge => "purse_merge",
         EconomySource.DissolvedExit => "dissolved_exit",
+        EconomySource.OutpostFounding => "outpost_founding",
         EconomySource.PropertyUpkeep => "property_upkeep",
         EconomySource.CityBuyback => "city_buyback",
         _ => "unknown",

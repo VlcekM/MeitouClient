@@ -313,7 +313,7 @@ public sealed record ServerScaling
         TownPropertyUpkeepOverride ?? (mode == Player.PlayerMode.FreeClans ? DefaultTownPropertyUpkeepPercent : 0);
 
     /// <summary>
-    /// Optional daily cats per outpost tier. Null selects the mode default.
+    /// Daily base price per outpost tier. Null selects the mode default. All zero disables Clans expansion and founding fees too.
     /// </summary>
     public OutpostPrices? OutpostUpkeep { get; init; }
 

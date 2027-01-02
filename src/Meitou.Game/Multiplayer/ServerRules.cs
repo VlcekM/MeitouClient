@@ -460,7 +460,7 @@ static class ServerRules
             Loc.Mark("The most houses one faction may own or rent in a town (0: no limit)."))
             with { Whole = true, Category = ServerRuleCategory.Economy, BaseGame = "0" },
         new("--outpost-upkeep", ServerRuleKind.Text, ServerRuleScope.Both, Loc.Mark("Outpost upkeep"),
-            Loc.Mark("The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."))
+            Loc.Mark("Daily tier prices (0-3), comma-separated. Clans adds expansion and founding fees. Enter 0 to disable all outpost fees."))
         {
             Default = OutpostPrices.Clans.Option,
             CoopDefault = "0",

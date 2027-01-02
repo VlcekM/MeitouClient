@@ -181,7 +181,7 @@ Keys: [`clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCo
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
-`outpostUpkeep` (a string of four daily prices in tier order, e.g. `"250,500,1000,2000"`, or `0` to disable),
+`outpostUpkeep` (a string of four daily prices in tier order, e.g. `"500,1000,2000,4000"`, or `0` to disable),
 `townPropertyUpkeep`, `offlineUpkeep`, `townHouseBuyback` ([property upkeep and house returns](simulation.md#property-upkeep)),
 `noOfflineRent`, `rentGraceHours`, `realDayBilling` ([renting](simulation.md#renting)),
 `perPlayerVendorCats`, `vendorStockMult`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,

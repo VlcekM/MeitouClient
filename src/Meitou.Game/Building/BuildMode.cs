@@ -93,6 +93,11 @@ sealed class BuildMode(PlayerInterface player)
     internal readonly List<QueuedGhost> BuildQueue = [];
 
     /// <summary>
+    /// Keep a copy until the server has priced any new towns, so declining a quote leaves the queue editable.
+    /// </summary>
+    (long Request, QueuedGhost[] Queue)? _awaitingQuote;
+
+    /// <summary>
     /// Reversible build-mode actions for Undo (<c>Ctrl+Z</c> / <c>Backspace</c>) and Redo (<c>Ctrl+Y</c> / <c>Ctrl+Shift+Z</c>).
     /// </summary>
     abstract record BuildEdit;
@@ -406,6 +411,7 @@ sealed class BuildMode(PlayerInterface player)
         Gizmo.Reset();
         if (on)
         {
+            _awaitingQuote = null;
             BuildQueue.Clear();
             _undoStack.Clear();
             _redoStack.Clear();
@@ -1008,6 +1014,7 @@ sealed class BuildMode(PlayerInterface player)
     {
         if (Active && !player.FaithfulScreens.IsOpen("build")) SetBuildMode(false);   // Esc closed the window
         player.LevelEditorPanel.UpdateLevelEditor();
+        CheckFoundingQuote();
         UpdateSite();
         UpdateStorageOpening();
         player.Furniture.UpdateRock();
@@ -2404,14 +2411,57 @@ sealed class BuildMode(PlayerInterface player)
 
         if (BuildQueue.Count == 0) return;
 
+        SubmitQueue(null);
+    }
+
+    /// <summary>
+    /// Resume simulation as for ordinary placement. Only a net new outpost returns a prompt instead of placing immediately.
+    /// </summary>
+    void SubmitQueue(OutpostQuote? accepted)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        bool priced = snapshot.Rules.OutpostUpkeep is not null && snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
+        long request = priced ? Random.Shared.NextInt64(1, long.MaxValue) : 0;
+        if (priced) _awaitingQuote = (request, [.. BuildQueue]);
+
         player.InterfaceSounds.Sound("Building_Confirm");
-        var planned = BuildQueue.Select(q =>
-            new PlannedBuilding(q.Building.Id, q.Position, q.Rotation, q.Floor, q.Parent, GhostBoundsSize(q.Building), q.Outside));
-        player.Say(new PlaceBuildings([.. planned]) { Tick = player.Session.CommandTick });
-        BuildQueue.Clear();
-        _undoStack.Clear();
-        _redoStack.Clear();
+        player.Say(new PlaceBuildings(BuildQueue.ConvertAll(Plan))
+        {
+            Tick = player.Session.CommandTick,
+            QuoteRequest = request,
+            Accepted = accepted is null ? null : accepted with { Request = request },
+        });
         SetBuildMode(false);
+    }
+
+    /// <summary>
+    /// Preserve the ghost bounds used by the server to place a newly founded town.
+    /// </summary>
+    PlannedBuilding Plan(QueuedGhost q) =>
+        new(q.Building.Id, q.Position, q.Rotation, q.Floor, q.Parent, GhostBoundsSize(q.Building), q.Outside);
+
+    /// <summary>
+    /// Reopen the original queue behind the price dialog. A late reply cannot confirm a replacement queue.
+    /// </summary>
+    void CheckFoundingQuote()
+    {
+        if (_awaitingQuote is not { } pending || Active || player.FaithfulScreens.HasModal) return;
+        if (player.Session.CurrentSnapshot.OutpostQuote is not { } quote || quote.Request != pending.Request) return;
+
+        SetBuildMode(true);
+        if (!Active) return;
+
+        BuildQueue.AddRange(pending.Queue);
+        string title = Loc.Tr("Outpost founding");
+        if (player.Session.CurrentSnapshot.Viewer.Money < quote.Fee)
+        {
+            player.MessageBox(title, OutpostFounding.InsufficientFunds(quote.Fee));
+            return;
+        }
+
+        string body = Loc.Tr("New outposts: {1,num}. Pay c.{2,num} now? Total outpost upkeep will be c.{3,num} per day.",
+            quote.Added, quote.Fee, quote.Daily);
+        player.Confirm(title, body, () => SubmitQueue(quote));
     }
 
     /// <summary>

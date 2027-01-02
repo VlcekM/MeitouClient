@@ -431,7 +431,7 @@ sealed class PlotsTab(PlayerInterface player)
             return lines;
         }
 
-        AddPropertyDetails(lines, entry, raids, snapshot.Rules.OutpostUpkeep);
+        AddPropertyDetails(lines, entry, raids, snapshot);
         AddLeaseDetails(lines, entry);
         AddPropertyActions(lines, snapshot, entry);
         return lines;
@@ -440,7 +440,7 @@ sealed class PlotsTab(PlayerInterface player)
     /// <summary>
     /// The selected property's location, condition, outpost figures and daily finances.
     /// </summary>
-    static void AddPropertyDetails(List<PlayerInterface.HudLine> lines, FactionPropertyEntry entry, PlotRaids? raids, OutpostPrices? prices)
+    static void AddPropertyDetails(List<PlayerInterface.HudLine> lines, FactionPropertyEntry entry, PlotRaids? raids, WorldSnapshot snapshot)
     {
         var (status, tone) = StatusBadge(entry);
         string statusCol = tone switch
@@ -460,8 +460,8 @@ sealed class PlotsTab(PlayerInterface player)
                 Loc.Tr("{1,num}/{2,num}", (int)entry.PowerGenerated, (int)entry.PowerDemand)));
 
             if (raids is { } clan) lines.Add(new(PlotRaids.Label, clan.AtTier(entry.TownLevel), Tooltip: clan.Hint));
-            if (prices is not null)
-                lines.Add(new(Loc.Tr("Est. daily upkeep"), Loc.Tr("c.{1,num}", prices.Daily(entry.TownLevel))));
+            if (snapshot.Rules.OutpostUpkeep is not null)
+                lines.Add(new(Loc.Tr("Est. daily upkeep"), Loc.Tr("c.{1,num}", UpkeepEstimate.OutpostDaily(snapshot, entry))));
         }
 
         if (entry.SubCount > 0)

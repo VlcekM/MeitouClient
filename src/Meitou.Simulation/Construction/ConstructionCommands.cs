@@ -47,7 +47,23 @@ public sealed record PlannedBuilding(string Record, Vector3 Position, Quaternion
 /// Build mode's Confirm: creates a site per plan, in order, for the player faction (docs/simulation.md "Buildings"). A plan failing the data rules is
 /// dropped with a message.
 /// </summary>
-public sealed record PlaceBuildings(IReadOnlyList<PlannedBuilding> Plans) : SimCommand;
+public sealed record PlaceBuildings(IReadOnlyList<PlannedBuilding> Plans) : SimCommand
+{
+    /// <summary>
+    /// Build mode's request number. Zero for direct orders, which authorize the current fee.
+    /// </summary>
+    public long QuoteRequest { get; init; }
+
+    /// <summary>
+    /// The cost accepted in build mode. The server prices the batch again before charging.
+    /// </summary>
+    public OutpostQuote? Accepted { get; init; }
+}
+
+/// <summary>
+/// A private price for one build queue. Daily is the clan's resulting total for all active outposts.
+/// </summary>
+public sealed record OutpostQuote(long Request, int Added, long Fee, long Daily);
 
 /// <summary>
 /// Player orders 2 Build / 95 Repair: the characters (the selection when empty) deliver what they carry to <see cref="Site"/> and work it.

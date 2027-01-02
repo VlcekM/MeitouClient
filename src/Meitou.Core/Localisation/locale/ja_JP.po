@@ -16697,8 +16697,8 @@ msgstr "ナビメッシュを構築しているため、キャラクターは一
 msgid "Gizmo axis"
 msgstr "ギズモ軸"
 
-msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
-msgstr "拠点がティア0、1、2、3で毎日支払うキャットです。整数4つを半角カンマで区切って入力します（0：なし）。"
+msgid "Daily tier prices (0-3), comma-separated. Clans adds expansion and founding fees. Enter 0 to disable all outpost fees."
+msgstr "レベル0～3の1日あたりの料金をカンマで区切って入力します。クランでは拡張料と設立費もかかります。0で前哨基地の全料金を無効にします。"
 
 msgid "Offline upkeep"
 msgstr "オフライン中の維持費"
@@ -18704,3 +18704,18 @@ msgstr "最大気絶時間（分）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "等速時の気絶タイマーの上限（分）（0：上限なし）。回復昏睡と失血による気絶は引き続き適用されます。"
+
+msgid "Outpost founding"
+msgstr "前哨基地の設立"
+
+msgid "Not enough money to found outposts. You need c.{1,num}."
+msgstr "前哨基地の設立資金が足りません。c.{1,num} が必要です。"
+
+msgid "New outposts: {1,num}. Pay c.{2,num} now? Total outpost upkeep will be c.{3,num} per day."
+msgstr "新しい前哨基地は{1,num}か所です。今すぐ c.{2,num} を支払いますか？全拠点の維持費は1日あたり c.{3,num} になります。"
+
+msgid "Tiers 0-3: {1,num}/{2,num}/{3,num}/{4,num} cats/day + {5,num} per earlier outpost."
+msgstr "レベル0～3：1日{1,num}/{2,num}/{3,num}/{4,num}キャット＋先に建てた前哨基地1か所につき{5,num}キャット。"
+
+msgid "Founding fees (1st/2nd/3rd/4th and later): {1,num}/{2,num}/{3,num}/{4,num} cats."
+msgstr "設立費（1か所目/2か所目/3か所目/4か所目以降）：{1,num}/{2,num}/{3,num}/{4,num}キャット。"

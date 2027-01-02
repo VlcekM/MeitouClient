@@ -6,6 +6,7 @@ namespace Meitou.Simulation.Replication;
 /// </summary>
 internal readonly record struct SeatFields(long Tick,
     Trading.TradeView? Trade, Dialogue.ConversationView? Conversation, Dialogue.CharacterTradeView? CharacterTrade,
+    Construction.OutpostQuote? OutpostQuote,
     Dialogue.DialogueRequest? DialogueRequest, int ActiveSquad, CharacterId OpenLoot, CharacterId LootOpener, CharacterId ContainerOpener,
     string? OpenContainer, int ContainerOpenings, Items.HeldItemView? Held, long HeldSerial, long InventoriesClosed,
     Locks.BuildingDetail? InspectedBuilding, Production.RichnessView? InspectedRichness, Construction.PropertyListing? InspectedProperty,

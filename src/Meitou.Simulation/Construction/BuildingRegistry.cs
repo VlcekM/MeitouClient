@@ -994,6 +994,49 @@ public sealed partial class BuildingRegistry
     internal int TownContainerFloor { get; set; }
 
     /// <summary>
+    /// Save just what placing a batch and refitting its towns can change. A quote must undo adoption, merges and ID allocation as well as
+    /// the provisional sites. Keep revisions monotonic so observers discard any indices they built during placement.
+    /// </summary>
+    internal Action PlacementRollback()
+    {
+        int count = _sites.Count;
+        int last = _lastTownNumber;
+        var counters = _counters.ToArray();
+        var towns = _towns.Select(t => (Town: t, t.Position, t.Override)).ToArray();
+        var members = _sites.Select(s => (s.Town, s.ForeignTown, s.InNoTown)).ToArray();
+
+        return Restore;
+
+        void Restore()
+        {
+            while (_sites.Count > count) Remove(_sites[^1]);
+
+            for (int i = 0; i < count; i++)
+            {
+                var site = _sites[i];
+                (site.Town, site.ForeignTown, site.InNoTown) = members[i];
+            }
+
+            _counters.Clear();
+            foreach (var (zone, value) in counters) _counters.Add(zone, value);
+
+            foreach (var town in _towns) town.Changed -= TouchTown;
+            _towns.Clear();
+            _townsByNumber.Clear();
+            _lastTownNumber = last;
+            foreach (var (town, position, radius) in towns)
+            {
+                town.Position = position;
+                town.Override = radius;
+                RegisterTown(town);
+            }
+
+            TouchTown();
+            Changed();
+        }
+    }
+
+    /// <summary>
     /// Makes a player town with the next number.
     /// </summary>
     public PlayerTown AddTown(Vector3 position, int owner, string name = PlayerTown.DefaultName)
@@ -1001,12 +1044,20 @@ public sealed partial class BuildingRegistry
         int number = Math.Max(_lastTownNumber, _towns.Count == 0 ? 0 : _towns.Max(t => t.Number)) + 1;
         _lastTownNumber = number;
         var town = new PlayerTown { Number = number, Name = name, Position = position, Owner = owner };
-        town.Changed += TouchTown;
-        _towns.Add(town);
-        _townsByNumber[number] = town;
+        RegisterTown(town);
         TownsRevision++;
         Changed();
         return town;
+    }
+
+    /// <summary>
+    /// Add a new or restored town to both lookups in creation order.
+    /// </summary>
+    void RegisterTown(PlayerTown town)
+    {
+        town.Changed += TouchTown;
+        _towns.Add(town);
+        _townsByNumber[town.Number] = town;
     }
 
     /// <summary>

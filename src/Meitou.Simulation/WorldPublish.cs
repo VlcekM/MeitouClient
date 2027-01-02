@@ -786,6 +786,7 @@ public sealed partial class World
             Conversation: _dialogues?.PublishConversation(this, seat),
             CharacterTrade: _dialogues?.PublishCharacterTrade(seat),
             DialogueRequest: _dialogues?.PublishRequest(seat),
+            OutpostQuote: seat.OutpostQuote,
             ActiveSquad: viewer.Squad,
             OpenLoot: viewer.OpenLoot,
             LootOpener: viewer.LootOpener,

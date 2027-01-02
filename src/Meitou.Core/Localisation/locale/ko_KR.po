@@ -16697,8 +16697,8 @@ msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다.
 msgid "Gizmo axis"
 msgstr "기즈모 축"
 
-msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
-msgstr "전초기지가 0, 1, 2, 3등급에서 매일 내는 캣입니다. 정수 4개를 쉼표로 구분하세요(0: 없음)."
+msgid "Daily tier prices (0-3), comma-separated. Clans adds expansion and founding fees. Enter 0 to disable all outpost fees."
+msgstr "0~3단계의 하루 요금을 쉼표로 구분해 입력하세요. 클랜 모드에서는 확장 및 건설 비용이 추가됩니다. 0을 입력하면 전초기지 비용이 모두 해제됩니다."
 
 msgid "Offline upkeep"
 msgstr "오프라인 유지비"
@@ -18704,3 +18704,18 @@ msgstr "최대 기절 시간(분)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1배속 기준 기절 타이머의 최대 시간(분)(0: 제한 없음). 회복 혼수상태와 출혈 기절은 그대로 적용됩니다."
+
+msgid "Outpost founding"
+msgstr "전초기지 건설"
+
+msgid "Not enough money to found outposts. You need c.{1,num}."
+msgstr "전초기지 건설 자금이 부족합니다. c.{1,num}이 필요합니다."
+
+msgid "New outposts: {1,num}. Pay c.{2,num} now? Total outpost upkeep will be c.{3,num} per day."
+msgstr "새 전초기지 {1,num}곳을 건설하려면 지금 c.{2,num}을 지불하시겠습니까? 전체 전초기지 유지비는 하루 c.{3,num}이 됩니다."
+
+msgid "Tiers 0-3: {1,num}/{2,num}/{3,num}/{4,num} cats/day + {5,num} per earlier outpost."
+msgstr "0~3단계: 하루 {1,num}/{2,num}/{3,num}/{4,num}캣에 기존 전초기지 한 곳당 {5,num}캣 추가."
+
+msgid "Founding fees (1st/2nd/3rd/4th and later): {1,num}/{2,num}/{3,num}/{4,num} cats."
+msgstr "건설 비용(첫 번째/두 번째/세 번째/네 번째부터): {1,num}/{2,num}/{3,num}/{4,num}캣."

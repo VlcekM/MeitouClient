@@ -517,14 +517,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// Places the plans, gives the walls their town and attaches them, reassesses once with the last placed building's town, then orders the selection to build the last
     /// building placed. The sites are <paramref name="faction"/>'s, the placing seat's.
     /// </summary>
-    void PlaceAll(World world, PlaceBuildings place, int faction, PlayerSeat? seat)
+    void PlaceAll(World world, PlaceBuildings place, int faction, PlayerSeat seat)
     {
         var reg = world.Buildings;
+        var founding = OutpostFounding.Begin(world, this, seat, place);
         var placed = new List<BuildSite>(place.Plans.Count);
         foreach (var plan in place.Plans)
             if (Place(world, plan, faction, seat) is { } site) placed.Add(site);
 
         Settle(world, placed, faction, seat);
+        if (founding is not null && !founding.Settle(world, seat, place)) return;
 
         // Confirm ends by sending the selection to build the last building created (FUN_1404d72a0: order 2 through FUN_1407f9e20, Shift ignored).
         if (placed.Count > 0) OrderBuild(world, world.Ordered(place, []), Root(reg, placed[^1]), queued: false, faction);

@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Construction;
 /// <list type="bullet">
 /// <item>Charges <see cref="ServerScaling.TownPropertyUpkeepPercent"/> (default 2%) per in-game day on player-owned NPC-town real estate from its
 /// reference value (<see cref="HouseReclaims.ValueOf"/>), tracking fractional remainders in <c>[0, 1)</c> per faction so rounding never drifts.</item>
-/// <item>Charges the configured daily price for each active outpost at its current tier.</item>
+/// <item>Charges each active outpost its tier price and any Clans expansion surcharge.</item>
 /// <item>Charges only factions with at least one online member at midnight, prevents duplicate charges per building per rule, avoids double taxation
 /// across save reloads via <see cref="SavedPropertyUpkeep"/>, and caps deductions at available balance (no negative balances or destructive
 /// penalties).</item>
@@ -113,28 +113,19 @@ public sealed class PropertyUpkeep
 
         _charges.Clear();
         if (rate > 0) CollectHouses(world, data, rate);
-        if (prices is not null) CollectOutposts(world, population, prices);
 
         foreach (var faction in world.Players.Factions)
         {
             if (!faction.Exists || faction.Dissolved) continue;
             if (!rules.OfflineUpkeep && !world.Players.HasOnlineMember(faction)) continue;
 
+            if (prices is not null)
+            {
+                foreach (var (town, amount) in prices.Charges(world, population, faction.Index))
+                    AddCharge(faction.Index, "", town, amount);
+            }
+
             ApplyPropertyUpkeep(world, faction, HouseReclaims.IdOf(data, faction.Index), days);
-        }
-    }
-
-    /// <summary>
-    /// Use the same live outposts as Plots. Take their level at settlement even if their published views have yet to refresh.
-    /// </summary>
-    void CollectOutposts(World world, PopulationSystem population, OutpostPrices prices)
-    {
-        foreach (var town in world.Buildings.Towns)
-        {
-            if (ActiveFaction(world, town.Owner) is null || !TownLookup.IsActiveOutpost(world, town)) continue;
-
-            int tier = population.TownLevel(world, town.Number);
-            AddCharge(town.Owner, "", town.Number, prices.Daily(tier));
         }
     }
 

@@ -1492,6 +1492,13 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Dialogue.DialogueRequest? DialogueRequest { get; init; }
+
+    /// <summary>
+    /// The founding cost and resulting upkeep awaiting confirmation by this seat.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.OutpostQuote? OutpostQuote { get; init; }
+
     /// <summary>
     /// The last camera cut to a character starting an announcement for the viewer's faction (the host acts on each cut once; null: none).
     /// </summary>
@@ -2220,6 +2227,7 @@ public sealed record WorldSnapshot(
             Conversation = seat.Conversation,
             CharacterTrade = seat.CharacterTrade,
             DialogueRequest = seat.DialogueRequest,
+            OutpostQuote = seat.OutpostQuote,
             ActiveSquad = seat.ActiveSquad,
             OpenLoot = seat.OpenLoot,
             LootOpener = seat.LootOpener,

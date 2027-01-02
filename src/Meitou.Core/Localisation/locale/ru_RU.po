@@ -16713,8 +16713,8 @@ msgstr "Ваш персонаж приостановлен, пока строи�
 msgid "Gizmo axis"
 msgstr "Ось гизмо"
 
-msgid "The cats an outpost pays each day at tiers 0, 1, 2 and 3: four whole numbers separated by commas (0: none)."
-msgstr "Сколько катов форпост платит в день на уровнях 0, 1, 2 и 3: четыре целых числа через запятую (0: нисколько)."
+msgid "Daily tier prices (0-3), comma-separated. Clans adds expansion and founding fees. Enter 0 to disable all outpost fees."
+msgstr "Суточные ставки для уровней 0–3 через запятую. В режиме кланов взимается также плата за расширение и основание. Введите 0, чтобы отключить все сборы за аванпосты."
 
 msgid "Offline upkeep"
 msgstr "Содержание не в сети"
@@ -18720,3 +18720,18 @@ msgstr "Макс. длительность нокаута (минуты)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Максимальный таймер потери сознания в минутах на скорости 1x (0: без ограничения). Восстановительная кома и потеря крови по-прежнему действуют."
+
+msgid "Outpost founding"
+msgstr "Основание аванпостов"
+
+msgid "Not enough money to found outposts. You need c.{1,num}."
+msgstr "Недостаточно денег на основание аванпостов. Нужно c.{1,num}."
+
+msgid "New outposts: {1,num}. Pay c.{2,num} now? Total outpost upkeep will be c.{3,num} per day."
+msgstr "Новых аванпостов: {1,num}. Заплатить c.{2,num} сейчас? Содержание всех аванпостов обойдётся в c.{3,num} в день."
+
+msgid "Tiers 0-3: {1,num}/{2,num}/{3,num}/{4,num} cats/day + {5,num} per earlier outpost."
+msgstr "Уровни 0–3: {1,num}/{2,num}/{3,num}/{4,num} катов в день + {5,num} за каждый предыдущий аванпост."
+
+msgid "Founding fees (1st/2nd/3rd/4th and later): {1,num}/{2,num}/{3,num}/{4,num} cats."
+msgstr "Стоимость основания (1-й/2-й/3-й/с 4-го): {1,num}/{2,num}/{3,num}/{4,num} катов."

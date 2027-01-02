@@ -1072,6 +1072,8 @@ Version 128 drops `SeatView.CharactersStayOnLeave` (protocol 96) and adds `World
 Version 129 adds the [Clans raid size rule](#server-rules) to `WorldRules`.
 Version 130 adds `FactionPropertyEntry.UpkeepValue` for the [daily upkeep breakdown](simulation.md#property-upkeep).
 Version 133 sends the server's [daily outpost prices](simulation.md#property-upkeep) in `WorldRules.OutpostUpkeep`.
+**Observed** in `SeatFields` and `PlaceBuildings`. Protocol 178 adds a private `OutpostQuote` and a request number and accepted quote
+on placement. Direct orders (request zero) authorize the current founding price. The server always checks the balance.
 Version 135 adds `ServerMessage.QueueStatus` (kind 17: 1-based position, total queued, `QueueReason`) for the server's login queue.
 Version 136 adds `DebugClearItems` for admin removal of dropped ground items.
 Version 137 adds `ChatItemLink` payloads on chat messages (`ChatLine.Items`) and `HeldItemView.Tooltip`.
