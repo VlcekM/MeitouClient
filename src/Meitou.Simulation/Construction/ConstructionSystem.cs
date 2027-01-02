@@ -275,13 +275,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// Whether a BUILDING record is a shell with interior (its functionality's <c>function</c> 19); read once.
     /// </summary>
-    bool IsShell(string record) => _shells.GetOrAdd(record, id =>
-        _db.Find(id) is { } r && TownBuildings.FunctionOf(_db, r, []) is { } f && f.GetInt("function") == ShellWithInterior);
+    bool IsShell(string record) => _shells.GetOrAdd(record, static (id, db) =>
+    {
+        return db.Find(id) is { } r && TownBuildings.FunctionOf(db, r, []) is { } f && f.GetInt("function") == ShellWithInterior;
+    }, _db);
 
     /// <summary>
     /// The build data of a BUILDING record (null for any other record); read once.
     /// </summary>
-    public BuildingBuildData? Data(string record) => _buildData.GetOrAdd(record, ReadData);
+    public BuildingBuildData? Data(string record) => _buildData.GetOrAdd(record, static (id, system) => system.ReadData(id), this);
 
     /// <summary>
     /// <see cref="Data"/>'s first read of a record.
