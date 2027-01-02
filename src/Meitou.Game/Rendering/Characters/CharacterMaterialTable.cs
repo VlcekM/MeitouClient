@@ -86,7 +86,7 @@ internal sealed class CharacterMaterialTable : IDisposable
 
     /// <summary>
     /// <paramref name="m"/>'s <see cref="PartMaterial.Record"/> into a new slot (its old one, if any, retired), uploaded at <see cref="Flush"/>; a
-    /// body with code mod tints first places their companion record (<see cref="CharacterLookTints"/>) and names its slot in the body's
+    /// body with code mod tints or images first places their companion record (<see cref="CharacterLookTints"/>) and names its slot in the body's
     /// <c>alphaChannel.x</c> (exact as a float while the table is below 2^24 slots).
     /// </summary>
     public void Place(PartMaterial m)
@@ -103,16 +103,16 @@ internal sealed class CharacterMaterialTable : IDisposable
     }
 
     /// <summary>
-    /// A body's tint companion into a new slot (its old one retired), or none without tints.
+    /// A body's tint companion into a new slot (its old one retired), or none without tints or images.
     /// </summary>
     void PlaceTints(PartMaterial m)
     {
         if (m.TintSlot >= 0) Retire(m.TintSlot);
         m.TintSlot = -1;
-        if (m.Tints.Count == 0) return;
+        if (!CharacterLookTints.Needed(m)) return;
 
         int slot = Take();
-        _host[slot] = CharacterLookTints.Record(m.Tints);
+        _host[slot] = CharacterLookTints.Record(m.Tints, m.Decals, in m.Bound);
         m.TintSlot = slot;
         _dirty.Add(slot);
     }
