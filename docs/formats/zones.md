@@ -87,6 +87,16 @@ A turret's `mounted` handle (TYPE BUILDING) names its parent by C/I = that build
 `handleC`/`handleI` in the same zone (**Verified**: Shark's harpoon turret `7523` names the
 `Residential` tower it stands on, zone 21.42).
 
+<a id="mounted-buildings"></a>
+**Mounted buildings** (**Verified** live, 1.0.65: a Mounted Crossbow built on a Longhouse's roof, a Spotlight on its wall, each saved unfinished and
+finished). `mounted` names the host for a turret and for a light snapped to a `Node Light Mount`; a free-standing one has the null handle. On floor 0 the
+piece is in no building: `is inside building` false, null `isInsideBuilding`, `player furniture Y offset` 0, its instance Y the height above the host.
+Above floor 0 `isInsideBuilding` names the host as well, and the offset is that height too. `flags` is 1 in both. Of the level data's 1,317 mounted
+states 1,291 have `mounted` alone, whatever the floor.
+**Verified** live: a Mounted Crossbow on a Defensive Wall (floor 0) saved with `isInsideBuilding` alone is set 33 lower at each load; with `mounted` it
+stays, and on a roof (floor 1) it stays either way.
+Meitou writes both forms (`BuildingSave.WriteMount`).
+
 Building state writer/reader (**Verified** by code, no player-built building in the sample saves): Building slot 17
 `FUN_140552320` writes, slot 18 `FUN_140552b70` and slot 112 `FUN_140555650` read; the shared part is slot 111
 `FUN_1405547f0`. Keys a writer must produce for a player-built building:
