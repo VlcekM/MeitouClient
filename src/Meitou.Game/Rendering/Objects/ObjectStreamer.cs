@@ -261,6 +261,21 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
         public List<Instance> Real { get; } = [];
 
         /// <summary>
+        /// The animated full-detail instances of <see cref="Real"/> (doors, turret joints and rotating parts; <see cref="IsAnimated"/>), so shadow
+        /// mover passes walk only them without scanning static buildings.
+        /// </summary>
+        public List<Instance> Animated { get; } = [];
+
+        /// <summary>
+        /// Adds <paramref name="inst"/> to <see cref="Real"/> and, when animated, to <see cref="Animated"/>.
+        /// </summary>
+        public void AddReal(Instance inst)
+        {
+            Real.Add(inst);
+            if (IsAnimated(inst.Placed)) Animated.Add(inst);
+        }
+
+        /// <summary>
         /// The distant stand-ins (buildings' distant meshes) drawn past the object distance.
         /// </summary>
         public List<Instance> Stand { get; } = [];
@@ -387,6 +402,12 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     static ZoneCoordinate ZoneOf(PlacedMesh p) => WorldLayout.ZoneOf(p.Transform.M41, p.Transform.M43);
 
     /// <summary>
+    /// Whether <paramref name="placed"/> is an animated building part (a door, a turret joint or a rotating part) whose transform can change
+    /// between frames.
+    /// </summary>
+    internal static bool IsAnimated(PlacedMesh placed) => placed.DoorIndex >= 0 || placed.Joints is not null;
+
+    /// <summary>
     /// Makes the landmark pseudo-zone from the collected placements (the render thread, once) and lets the zones be laid out without them.
     /// </summary>
     public void SetLandmarks(List<(PlacedMesh Placed, float Radius)> placements)
@@ -399,7 +420,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
             inst.Landmark = true;
             inst.Skylink = LandmarkClass.IsSkylink(placed);
             inst.Radius = radius;
-            zone.Real.Add(inst);
+            zone.AddReal(inst);
         }
         LandmarkZone = zone;
     }
@@ -465,6 +486,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
             foreach (var inst in z.Real)
                 if (Match(inst)) removed(inst);
         z.Real.RemoveAll(Match);
+        z.Animated.RemoveAll(Match);
         z.Stand.RemoveAll(Match);
         z.Unresolved.RemoveAll(Match);
         z.Parked.RemoveAll(Match);
@@ -523,7 +545,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
             // the zone's own layout already had it (a level-editor building's parts are named by its instance id, not its key)
             else if (z.Real.Any(inst => inst.Placed.PlacementId == id
                 || laid.Items.Count > 0 && inst.Placed.PlacementId == laid.Items[0].PlacementId)) continue;
-            foreach (var item in laid.Items) z.Real.Add(Make(item, stand: false, z));
+            foreach (var item in laid.Items) z.AddReal(Make(item, stand: false, z));
             foreach (var item in laid.Stand) z.Stand.Add(Make(item, stand: true, z));
             if (laid.Interiors.Count > 0)
             {
@@ -863,7 +885,7 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
             while (f.Index < total)
             {
                 int i = f.Index++;
-                if (i < real) f.Zone.Real.Add(Make(f.Laid.Items[i], stand: false, f.Zone));
+                if (i < real) f.Zone.AddReal(Make(f.Laid.Items[i], stand: false, f.Zone));
                 else f.Zone.Stand.Add(Make(f.Laid.Stand[i - real], stand: true, f.Zone));
                 if ((f.Index & 63) == 0 && watch.Elapsed.TotalMilliseconds >= budgetMs) return;
             }

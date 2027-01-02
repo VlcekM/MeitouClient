@@ -1460,6 +1460,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         inst.Centre = centre;
         inst.DoorOpen = -1;   // a door part is posed again from its placement (DoorPoses.Pose)
         inst.TurretStamp = -1;   // a turret part is posed again (JointPoses.Pose)
+        inst.RotorFrame = -1;   // a rotor part is posed again on its next draw or trace
         inst.Radius = radius;
         // A farm's plants have no draw distance of their own (the game's farm batch entity is given none, docs/game/buildings-production.md).
         inst.PartShare = inst.Placed.Kind == PlacedKind.BuildingPart && !inst.Placed.FarmPlant
@@ -1690,9 +1691,23 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         foreach (var zone in _streamer.AllZones)
         {
             if (ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, eye) > range) continue;
+            // Pose animated parts (rotors, turrets, doors) on the render thread before parallel GatherRayChunk reads inst.Transform, because
+            // UpdateLighting runs before DrawSceneObjects and TracedSun skips cascade depth draws (otherwise the TLAS trails by a frame).
+            foreach (var inst in zone.Animated)
+                if (inst.Gpu is { } gpu && inst.Materials is not null && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst)
+                    && !UnderConstruction(inst) && !Arriving(inst))
+                    PoseAnimated(inst, gpu);
+
             QueueRayZone(zone.Real, landmarks: false);
         }
-        if (_streamer.LandmarkZone is { } landmarks) QueueRayZone(landmarks.Real, landmarks: true);
+        if (_streamer.LandmarkZone is { } landmarks)
+        {
+            foreach (var inst in landmarks.Animated)
+                if (inst.Gpu is { } gpu && inst.Materials is not null && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst) && !Arriving(inst))
+                    PoseAnimated(inst, gpu);
+
+            QueueRayZone(landmarks.Real, landmarks: true);
+        }
         while (_rayResults.Count < _rayChunks.Count) _rayResults.Add([]);
 
         // Create the lazy room index before readers start. The view, streaming lists and lamp table stay fixed until the jobs join.
@@ -2743,19 +2758,19 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         float standInBand = Math.Clamp(standIn * 0.1f, 50, 1500);
         float distantBand = Math.Clamp(DistantReach * 0.15f, 500, 4000);
         bool still = _casters != DepthCasters.Movers;
-        foreach (var zone in _landmarksOnly || !still ? [] : _streamer.ZonesNear(eye, Math.Max(real, NoDistant ? 0 : DistantReach), frustum))
+        foreach (var zone in _landmarksOnly ? [] : _streamer.ZonesNear(eye, Math.Max(real, NoDistant || !still ? 0 : DistantReach), frustum))
         {
             if (ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, eye) <= real)
-                foreach (var inst in zone.Real) DrawReal(zone, inst, real, eye, frustum, options, now);
-            if (NoDistant) continue;
+                foreach (var inst in still ? zone.Real : zone.Animated) DrawReal(zone, inst, real, eye, frustum, options, now);
+            if (NoDistant || !still) continue;
             foreach (var inst in zone.Stand) DrawDistant(zone, inst, eye, frustum, now, standIn, standInBand, distantBand);
         }
 
         // The landmarks (a few hundred, kept apart from the zones): the same test with their own reach, the part distance still applying.
-        if (still && _streamer.LandmarkZone is { } landmarkZone)
+        if (_streamer.LandmarkZone is { } landmarkZone)
         {
             float reach = LandmarkReach;
-            foreach (var inst in landmarkZone.Real) DrawReal(landmarkZone, inst, reach, eye, frustum, options, now);
+            foreach (var inst in still ? landmarkZone.Real : landmarkZone.Animated) DrawReal(landmarkZone, inst, reach, eye, frustum, options, now);
         }
 
         // The crops of the player's farms: drawn as real objects, in the shadow passes too.
@@ -2917,15 +2932,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             Unresolve(zone, inst);
             return;
         }
+        if (_casters == DepthCasters.Still && ObjectStreamer.IsAnimated(inst.Placed)) return;
 
         // A shadow pass keeps what the floor view hides above the viewed floor, so a lower floor stays shaded under its ceiling
         // (docs/render-objects.md "Closed interiors"): only a closed building's interior parts stay out.
-        bool castHidden = _depthPass && HiddenFloorsCast && !InteriorDebug.ShadowsLeaveOutHidden;
-        if ((castHidden ? OutsideHidden(inst.Placed) : InteriorHidden(inst.Placed) || StandsAbove(inst)) || ClosedAround(inst) || Arriving(inst))
-            return;
+        if (HiddenForPass(inst, _depthPass)) return;
 
-        if (inst.Placed.DoorIndex >= 0) Doors.Pose(inst, gpu);
-        if (inst.Placed.Joints is not null) Joints.Pose(inst, gpu);
+        PoseAnimated(inst, gpu);
         float value = Vector3.Distance(inst.Centre, eye) - inst.Radius;
         float limit = Math.Min(range, inst.Limit);
         bool keptByBuilding = MirrorCullKeep is { } keep
@@ -4375,21 +4388,17 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// The moved meshes (<see cref="Moving"/>) a shadow cascade may hold, added to the lists: their bounding spheres (xyz centre, w radius) and,
-    /// to tell that one turned, a point on each one's sphere that turns with it.
+    /// The moved meshes (<see cref="Moving"/>) and animated building parts (doors, turrets, rotors) a shadow cascade may hold, added to the lists:
+    /// their bounding spheres (xyz centre, w radius) and, to tell that one turned, a point on each one's sphere that turns with it.
     /// </summary>
     public void MoverCasters(List<Vector4> spheres, List<Vector3> turns)
     {
         foreach (var slot in Moving.Slots)
             foreach (var inst in slot.Instances)
-            {
-                if (inst.Gpu is null) continue;
+                if (inst.Gpu is not null) AddMoverCaster(inst, spheres, turns);
 
-                var t = inst.Transform;
-                var axis = new Vector3(t.M11, t.M12, t.M13);
-                spheres.Add(new Vector4(inst.Centre, inst.Radius));
-                turns.Add(inst.Centre + axis * (inst.Radius / MathF.Max(axis.Length(), 1e-6f)));
-            }
+        foreach (var zone in _streamer.AllZones) CollectAnimatedMovers(zone.Animated, spheres, turns);
+        if (_streamer.LandmarkZone is { } landmarks) CollectAnimatedMovers(landmarks.Animated, spheres, turns);
     }
 
     /// <summary>
@@ -4421,6 +4430,79 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             key = key * 31 + i + 1;
         }
         return key;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="inst"/> is hidden in the current pass (interior floor cut, closed interior or arriving building).
+    /// </summary>
+    bool HiddenForPass(ObjectStreamer.Instance inst, bool depthPass)
+    {
+        bool castHidden = depthPass && HiddenFloorsCast && !InteriorDebug.ShadowsLeaveOutHidden;
+        return (castHidden ? OutsideHidden(inst.Placed) : InteriorHidden(inst.Placed) || StandsAbove(inst))
+            || ClosedAround(inst) || Arriving(inst);
+    }
+
+    /// <summary>
+    /// Updates <paramref name="inst"/>'s transform and centre to this frame's door, turret or rotor pose when it is animated.
+    /// </summary>
+    void PoseAnimated(ObjectStreamer.Instance inst, GpuObjectMesh gpu)
+    {
+        if (inst.Placed.DoorIndex >= 0) Doors.Pose(inst, gpu);
+        if (inst.Placed.Joints is not null) Joints.Pose(inst, gpu);
+    }
+
+    /// <summary>
+    /// Poses and adds every drawable animated instance of <paramref name="instances"/> to the shadow mover lists.
+    /// </summary>
+    void CollectAnimatedMovers(List<ObjectStreamer.Instance> instances, List<Vector4> spheres, List<Vector3> turns)
+    {
+        foreach (var inst in instances)
+        {
+            if (inst.Gpu is not { } gpu || !ReferenceEquals(inst.Mesh.Gpu, gpu) || HiddenForPass(inst, depthPass: true)) continue;
+
+            PoseAnimated(inst, gpu);
+            AddMoverCaster(inst, spheres, turns);
+        }
+    }
+
+    /// <summary>
+    /// Appends <paramref name="inst"/>'s bounding sphere and a turning point on its rim to <paramref name="spheres"/> and <paramref name="turns"/>.
+    /// </summary>
+    static void AddMoverCaster(ObjectStreamer.Instance inst, List<Vector4> spheres, List<Vector3> turns)
+    {
+        spheres.Add(new Vector4(inst.Centre, inst.Radius));
+        turns.Add(MoverTurnPoint(inst));
+    }
+
+    /// <summary>
+    /// A point on <paramref name="inst"/>'s bounding sphere that moves whenever the instance turns: for jointed parts, along the local axis most
+    /// perpendicular to all of its joints' axes so spinning about any local axis shifts the point.
+    /// </summary>
+    static Vector3 MoverTurnPoint(ObjectStreamer.Instance inst)
+    {
+        var t = inst.Transform;
+        var axis = new Vector3(t.M11, t.M12, t.M13);
+        if (inst.Placed.Joints is { Count: > 0 } joints)
+        {
+            var p = inst.Placed.Transform;
+            float d0 = MaxJointDot(UnitRow(p.M11, p.M12, p.M13), joints);
+            float d1 = MaxJointDot(UnitRow(p.M21, p.M22, p.M23), joints);
+            float d2 = MaxJointDot(UnitRow(p.M31, p.M32, p.M33), joints);
+            if (d1 <= d0 && d1 <= d2) axis = new Vector3(t.M21, t.M22, t.M23);
+            else if (d2 <= d0 && d2 <= d1) axis = new Vector3(t.M31, t.M32, t.M33);
+        }
+
+        return inst.Centre + axis * (inst.Radius / MathF.Max(axis.Length(), 1e-6f));
+
+        static Vector3 UnitRow(float x, float y, float z) =>
+            new Vector3(x, y, z) is var v && v.LengthSquared() > 1e-12f ? Vector3.Normalize(v) : Vector3.UnitX;
+
+        static float MaxJointDot(Vector3 dir, IReadOnlyList<TurnJoint> list)
+        {
+            float max = 0;
+            for (int k = 0; k < list.Count; k++) max = MathF.Max(max, MathF.Abs(Vector3.Dot(dir, list[k].Axis)));
+            return max;
+        }
     }
 
     #endregion

@@ -1448,7 +1448,8 @@ internal sealed unsafe class GiScene : IDisposable
         bool equal = false, close = false;
         if (ReuseTop && topSlot.BuiltTrace == TopFastTrace && topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
             (equal, close) = CompareInstances(bytes, built.AsSpan(0, bytes.Length), TopRefitChanges);
-        bool moving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 }), same = equal && !moving;
+        bool blasMoving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 });
+        bool moving = blasMoving || MovingObjects > 0, same = equal && !blasMoving;
         bool refitTop = close && moving && topSlot.BuiltUpdatable && topSlot.Refits < TopRefits;
         NoteTop(topSlot, bytes, same, refitTop, close, moving);
         TopReused = same;
