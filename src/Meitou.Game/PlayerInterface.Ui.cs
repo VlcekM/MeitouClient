@@ -1322,6 +1322,12 @@ sealed partial class PlayerInterface
     int _messageControlsStart = -1;
 
     /// <summary>
+    /// Index in <see cref="_uiBase"/> where the <see cref="UiOverlayLayer.Popup"/> mod overlays start with the native Meitou HUD (-1 without any), so
+    /// <see cref="DrawGameUi"/> paints them above <see cref="HudComposer.DrawOverlayLayer"/>, over the windows the HUD skins.
+    /// </summary>
+    int _popupControlsStart = -1;
+
+    /// <summary>
     /// Index in the arranged controls list where per-frame top overlays (held item drag, context menu, hover tooltips, inspector) begin,
     /// so <see cref="DrawGameUi"/> paints them above <see cref="HudComposer.DrawOverlayLayer"/>.
     /// </summary>
@@ -1573,6 +1579,7 @@ sealed partial class PlayerInterface
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
+        _popupControlsStart = -1;
         _nativeSkinnedRanges.Clear();
         bool tutorialsAdded = false;
         if (NativeMeitouHud && CharacterEditor.EditorOpen)
@@ -1602,11 +1609,22 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// Adds the popup mod overlays over the screens just added. The native Meitou HUD paints the windows it skins over every control drawn in list
-    /// order, so there they go under the first of those: the press goes to what is drawn on top, a popup over a mod's screen included.
+    /// Adds the popup mod overlays over the screens just added (<see cref="PopupIndex"/>). With the native Meitou HUD they are painted after the
+    /// windows the HUD skins (<see cref="_popupControlsStart"/>), so a popup is on top of the game's windows both to the eye and to the pointer.
     /// </summary>
-    void AddPopupOverlays(List<UiControl> controls, IReadOnlyList<UiControl> popups) =>
-        InsertControls(controls, _nativeSkinnedRanges.Count > 0 ? _nativeSkinnedRanges[0].Start : controls.Count, popups);
+    void AddPopupOverlays(List<UiControl> controls, IReadOnlyList<UiControl> popups)
+    {
+        int at = PopupIndex(NativeMeitouHud, _modalControlsStart, controls.Count);
+        InsertControls(controls, at, popups);
+        if (NativeMeitouHud && popups.Count > 0) _popupControlsStart = at;
+    }
+
+    /// <summary>
+    /// Where the popup mod overlays go among <paramref name="count"/> arranged controls: over every screen, and with the native Meitou HUD
+    /// (<paramref name="nativeHud"/>) under the first modal one (<paramref name="modalStart"/>, -1 when none is open), which that HUD paints over
+    /// them. In the Faithful style they stay over the modal screens too.
+    /// </summary>
+    internal static int PopupIndex(bool nativeHud, int modalStart, int count) => nativeHud && modalStart >= 0 ? Math.Min(modalStart, count) : count;
 
     /// <summary>
     /// Puts <paramref name="added"/> at <paramref name="at"/> among the arranged controls: the screens' starts recorded at or after that place move
@@ -1897,13 +1915,15 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over an active native frontend modal
-    /// dialog or floating overlay layer, otherwise only when no faithful screen, popup mod overlay or mod overlay drawn over the HUD
+    /// dialog, over its floating overlay layer unless a popup mod overlay (<paramref name="overPopup"/>), painted over that layer, covers
+    /// <paramref name="p"/> outside HUD Edit Mode, otherwise only when no faithful screen, popup mod overlay or mod overlay drawn over the HUD
     /// (<see cref="ModOverlayOverHud"/>) covers <paramref name="p"/>: input follows what is drawn on top.
     /// </summary>
     internal bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
         NativeFrontendDialogActive
         || (CharacterEditor.EditorOpen && HudComposer!.ContainsOverlay(p))
-        || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup && !ModOverlayOverHud(p));
+        || !ModalOpen && (HudComposer!.ContainsOverlay(p) && (!overPopup || HudComposer.EditOverlay.Active)
+            || !FaithfulScreens.Contains(p) && !overPopup && !ModOverlayOverHud(p));
 
     /// <summary>
     /// A left press on interface control <paramref name="c"/>: an overlay edit box takes it, else any focused edit box is blurred. A squad portrait
@@ -2266,11 +2286,14 @@ sealed partial class PlayerInterface
             int modalStart = _modalControlsStart >= 0 ? Math.Min(_modalControlsStart, topStart) : topStart;
             int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, topStart) : topStart;
 
-            if (modalStart > 0)
-                DrawMeitouControlSlice(controls, 0, modalStart, width, height, minimumTextPixels);
+            int overStart = _popupControlsStart >= 0 ? Math.Min(_popupControlsStart, modalStart) : modalStart;
+
+            // The popup mod overlays, then the modal screens, over the windows the composer paints (AddPopupOverlays).
+            if (overStart > 0)
+                DrawMeitouControlSlice(controls, 0, overStart, width, height, minimumTextPixels);
             HudComposer.DrawOverlayLayer(this, null, width, height, controls, flush: false);
-            if (messageStart > modalStart)
-                DrawMeitouControlSlice(controls, modalStart, messageStart, width, height, minimumTextPixels);
+            if (messageStart > overStart)
+                DrawMeitouControlSlice(controls, overStart, messageStart, width, height, minimumTextPixels);
             HudComposer.DrawFrontendLayer(this, null, width, height, controls, flush: false);
             if (messageStart < controls.Count)
                 DrawMeitouControlSlice(controls, messageStart, controls.Count, width, height, minimumTextPixels);
@@ -2632,15 +2655,13 @@ sealed partial class PlayerInterface
     /// and they are drawn over every mod overlay control, so they are the windows on top.
     /// </summary>
     bool EscapeForWindowsOnTop(Key key) =>
-        key == Key.Escape && !FaithfulScreens.HasKeyboardFocus && EscapeClosesAll() && WindowsOverModOverlays(NativeMeitouHud, _uiBase);
+        key == Key.Escape && !FaithfulScreens.HasKeyboardFocus && EscapeClosesAll() && WindowsOverModOverlays(_uiBase);
 
     /// <summary>
-    /// Whether the game's windows are drawn over every mod overlay control in <paramref name="controls"/>: always with the native Meitou HUD
-    /// (<paramref name="nativeHud"/>, <see cref="DrawGameUi"/>), else while no <see cref="UiOverlayLayer.Popup"/> overlay, which the Faithful style
-    /// draws over its screens, is arranged.
+    /// Whether the game's windows are drawn over every mod overlay control in <paramref name="controls"/>: while no
+    /// <see cref="UiOverlayLayer.Popup"/> overlay, which both styles draw over the game's windows (<see cref="AddPopupOverlays"/>), is arranged.
     /// </summary>
-    internal static bool WindowsOverModOverlays(bool nativeHud, IReadOnlyList<UiControl> controls) =>
-        nativeHud || !controls.Any(c => UiHost.LayerOf(c) == UiOverlayLayer.Popup);
+    internal static bool WindowsOverModOverlays(IReadOnlyList<UiControl> controls) => !controls.Any(c => UiHost.LayerOf(c) == UiOverlayLayer.Popup);
 
     /// <summary>
     /// Whether Esc runs the original's close-all (<see cref="EscapeCloseAll"/>): an inventory, prospecting, overview or stats window is shown and no
