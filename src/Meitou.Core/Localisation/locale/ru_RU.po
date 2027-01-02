@@ -3796,6 +3796,9 @@ msgstr "Поворот"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "Поворачивает предмет инвентаря на курсоре или под курсором на четверть оборота (нужно «Вращение предметов» на странице расширенных настроек)."
 
+msgid "Pans the map or tech tree."
+msgstr "Перемещает карту или дерево технологий."
+
 msgid "Turret gunners turn"
 msgstr "Стрелки турелей поворачиваются"
 
@@ -18089,6 +18092,9 @@ msgstr "Опыт отряда: {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "Переключить режим повтора"
+
+msgid "Pan Map"
+msgstr "Переместить карту"
 
 msgid "Ground parallax depth"
 msgstr "Глубина параллакса земли"

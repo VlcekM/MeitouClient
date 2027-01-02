@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 using Meitou.Simulation.Production;
@@ -613,7 +614,7 @@ internal sealed class OverviewTechTreeTab
             return;
         }
 
-        HandleCanvasPanZoom(canvas, viewR, s);
+        HandleCanvasPanZoom(canvas, player, viewR, s);
 
         // Build queue index lookup for fast #1/#2 badge drawing.
         var queueRank = new Dictionary<string, int>(research.Queue.Count, StringComparer.Ordinal);
@@ -2339,7 +2340,7 @@ internal sealed class OverviewTechTreeTab
     /// <summary>
     /// Handles smooth drag panning (left or middle button) and cursor-centered wheel zooming inside <paramref name="viewR"/>.
     /// </summary>
-    void HandleCanvasPanZoom(KitCanvas canvas, UiRect viewR, float s)
+    void HandleCanvasPanZoom(KitCanvas canvas, PlayerInterface player, UiRect viewR, float s)
     {
         var input = canvas.Input;
         var ptr = input.Pointer;
@@ -2356,7 +2357,12 @@ internal sealed class OverviewTechTreeTab
             _pan = new Vector2((ptr.X - viewR.X) / newEff - graphAtCursor.X, (ptr.Y - viewR.Y) / newEff - graphAtCursor.Y);
         }
 
-        if (inside && (input.LeftJustPressed || input.MiddleJustPressed))
+        // The pan button from bindings (default Middle; may be any mouse button).
+        MouseButton? panButton = PanMapButton(player);
+        bool panJustPressed = panButton is { } pb && inside && input.ButtonJustPressed(pb);
+        bool panDown = panButton is { } pd && input.ButtonDown(pd);
+
+        if (inside && (input.LeftJustPressed || input.MiddleJustPressed || panJustPressed))
         {
             _panLast = ptr;
             _panStart = ptr;
@@ -2365,7 +2371,7 @@ internal sealed class OverviewTechTreeTab
 
         if (_panLast is { } prev)
         {
-            if (input.LeftDown || input.MiddleDown)
+            if (input.LeftDown || input.MiddleDown || panDown)
             {
                 var delta = ptr - prev;
                 _pan += delta / MathF.Max(0.1f, _zoom * s);
@@ -2379,6 +2385,17 @@ internal sealed class OverviewTechTreeTab
         }
 
         ClampPan(viewR, s);
+    }
+
+    /// <summary>
+    /// The mouse button bound to <see cref="InputAction.PanMap"/>, if any: the button that pans the tech tree canvas.
+    /// </summary>
+    static MouseButton? PanMapButton(PlayerInterface player)
+    {
+        foreach (var binding in player.Session.Bindings.Get(InputAction.PanMap))
+            if (binding.IsMouse) return binding.Button;
+
+        return null;
     }
 
     /// <summary>

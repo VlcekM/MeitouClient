@@ -1333,7 +1333,7 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
 
 - **Projection:** the image spans world X and Z −147456…147456, world (0, 0) at its centre, +X right, **+Z down** (`14048cf70`; also checked by drawing
   the placed towns on `GUI_Map.dds`: Shark lands in the swamp, Stoat in the Great Desert, Mongrel on the Fog Islands).
-- **Mouse:** left or middle press pans with the `hand` cursor, no threshold; release ends it. Right press does nothing; right **release** inside the view
+- **Mouse:** left press pans with the `hand` cursor, no threshold; release ends it. Middle (default `PanMap`, rebindable to Button4 / Button5 etc. in Controls) also pans; the bound button is `InputAction.PanMap`, middle by default. Right press does nothing; right **release** inside the view
   orders the selection to move (task 0x1d, the shared order dispatcher `1407f9e20`) to the point under the cursor, clamped to the image, Y = max(terrain,
   100). Shift is read but not used (no queueing); a town marker takes clicks like the map under it. Extra selected characters get a random offset
   rand·√(60·count)+5 around the point (Meitou: `Formation.Scatter`, see [ui-input](ui-input.md)).

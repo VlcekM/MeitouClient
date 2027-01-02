@@ -3780,6 +3780,9 @@ msgstr "Поворот"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "Повертає предмет інвентарю на миші або той, що під курсором, на чверть оберту (потребує \"Обертання предмета\" на сторінці \"Розширені\")."
 
+msgid "Pans the map or tech tree."
+msgstr "Переміщує мапу або дерево технологій."
+
 msgid "Turret gunners turn"
 msgstr "Навідники турелей повертаються"
 
@@ -18077,6 +18080,9 @@ msgstr "Досвід загону: {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "Режим повтору"
+
+msgid "Pan Map"
+msgstr "Перемістити мапу"
 
 msgid "The server could not be started."
 msgstr "Не вдалося запустити сервер."

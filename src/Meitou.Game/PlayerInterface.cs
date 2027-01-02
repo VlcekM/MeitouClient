@@ -1874,7 +1874,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // docs/game/ui-input.md "Squad bar portraits").
         if (button == MouseButton.Right && PortraitBar.PortraitMemberAt(p) is { } member) return PortraitRightDown(p, member, shift);
         if (button == MouseButton.Right && HudButtonRightDown(p)) return true;
-        if (button == MouseButton.Middle && UiVisible && WorldMap.MapPointerDown(p, MouseButton.Middle)) return true;
+        if (UiVisible && Session.Bindings.Get(InputAction.PanMap).Contains(Binding.Of(button)) && WorldMap.MapPointerDown(p, button)) return true;
         if (button == MouseButton.Right && !OverHud(p))
             return !deferWorldRight && WorldRightDown(p, shift, ctrl, alt);
         if (bindable && !UiEditing && !ModalOpen && !TitleOpen && !CharacterEditor.EditorOpen)
@@ -2278,6 +2278,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             WorldMap.MapDrag = null;
         }
         if (button == MouseButton.Middle) WorldMap.MapDrag = null;
+        if (UiVisible && Session.Bindings.Get(InputAction.PanMap).Contains(Binding.Of(button))) WorldMap.MapDrag = null;
         if (button == MouseButton.Right && _memberPress is { } pressed)
         {
             _memberPress = null;

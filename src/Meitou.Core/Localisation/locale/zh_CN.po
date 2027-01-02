@@ -5071,6 +5071,9 @@ msgstr "建造时：将手持的建筑在当前位置排队，与左键点击相
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "将鼠标上的物品或指针下的物品转动四分之一圈（需要在高级页面开启“物品旋转”）。"
 
+msgid "Pans the map or tech tree."
+msgstr "平移地图或科技树。"
+
 msgid "Enter or leave Photo mode, pausing the game and hiding the UI with free camera, lens, exposure, time of day and composition controls."
 msgstr "拍照模式：模拟暂停，界面隐藏，一个带有镜头、滚转、曝光、一天中的时间和构图辅助线的自由镜头用于拍照。"
 
@@ -18871,6 +18874,9 @@ msgstr "小队经验：{1}"
 
 msgid "Toggle Replay Mode"
 msgstr "切换回放模式"
+
+msgid "Pan Map"
+msgstr "平移地图"
 
 msgid "Ground parallax depth"
 msgstr "地面视差深度"
