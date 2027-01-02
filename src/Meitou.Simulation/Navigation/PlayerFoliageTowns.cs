@@ -44,7 +44,7 @@ public sealed class PlayerFoliageTowns
     /// <summary>
     /// How far a point can be from <paramref name="town"/> and still have its placement decided differently by it.
     /// </summary>
-    public float Reach(FoliageTown town) => MathF.Max(town.Range, LevelRange);
+    public float Reach(FoliageTown town) => town.Reach(LevelRange);
 
     /// <summary>
     /// Whether <paramref name="town"/> can change foliage inside the box <paramref name="min"/>..<paramref name="max"/> grown by
@@ -63,10 +63,9 @@ public sealed class PlayerFoliageTowns
     /// </summary>
     public static List<FoliageTown> Difference(IReadOnlyList<FoliageTown> a, IReadOnlyList<FoliageTown> b)
     {
-        var list = new List<FoliageTown>();
-        list.AddRange(a.Where(t => !b.Contains(t)));
-        list.AddRange(b.Where(t => !a.Contains(t)));
-        return list;
+        var before = a.ToHashSet();
+        var now = b.ToHashSet();
+        return [.. a.Where(t => !now.Contains(t)), .. b.Where(t => !before.Contains(t))];
     }
 
     /// <summary>

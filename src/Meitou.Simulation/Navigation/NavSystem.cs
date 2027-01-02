@@ -27,6 +27,10 @@ public sealed class NavSystem : IDisposable
     /// </summary>
     readonly Lazy<BuildingFootprints> _footprints;
     /// <summary>
+    /// <see cref="BuiltOver"/>, made when a building first asks.
+    /// </summary>
+    readonly Lazy<BuiltOverRocks> _builtOver;
+    /// <summary>
     /// The level data the gates' records and the long-range grid's obstacles come from.
     /// </summary>
     readonly WorldLevelData _levels;
@@ -66,6 +70,7 @@ public sealed class NavSystem : IDisposable
         this._terrainHeight = terrainHeight;
         _placementHeight = (x, z) => terrainHeight((float)x, (float)z);
         _footprints = new(() => new BuildingFootprints(install, db, levels));
+        _builtOver = new(() => new BuiltOverRocks(install, db, levels, _footprints.Value));
 
         // The long-range grid reads every second heightmap sample (36 units) when it is first needed: the simulation's own grid is coarse far from
         // the start.
@@ -594,6 +599,11 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
+    /// Finds the rocks buildings stand in, which the host hands back with the player's towns (<see cref="SetPlayerTowns"/>).
+    /// </summary>
+    internal BuiltOverRocks BuiltOver => _builtOver.Value;
+
+    /// <summary>
     /// The player's towns now (founded, moved or gone ones differ from the last call): they keep <c>avoid towns</c> foliage away from the next
     /// build of the zones they reach, which are built again when loaded, as the original's live town list does at its next foliage placement.
     /// Call before the buildings of the same change are added.
@@ -754,5 +764,6 @@ public sealed class NavSystem : IDisposable
     {
         _service.Dispose();
         _routeGround.Dispose();
+        if (_builtOver.IsValueCreated) _builtOver.Value.Dispose();
     }
 }

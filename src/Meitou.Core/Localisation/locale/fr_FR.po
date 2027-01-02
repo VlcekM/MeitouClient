@@ -13349,6 +13349,12 @@ msgstr "Poteaux partagés entre Hommes du Brouillard"
 msgid "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests."
 msgstr "Les Hommes du Brouillard peuvent utiliser les poteaux à otages de tous les nids de leur faction. Sinon, ils risquent de faire des allers-retours entre deux nids avec un captif."
 
+msgid "Rocks stay out of buildings"
+msgstr "Pas de rochers dans les bâtiments"
+
+msgid "Keeps the map's rocks away while one of your buildings stands on the spot. In vanilla a rock can come back over your storages when the outpost's centre moves."
+msgstr "Les rochers de la carte restent absents tant qu'un de vos bâtiments occupe l'emplacement. Dans le jeu d'origine, un rocher peut réapparaître sur vos stockages quand le centre de l'avant-poste se déplace."
+
 msgid "Hide robot replies from organics"
 msgstr "Masquer les réponses de robot aux organiques"
 

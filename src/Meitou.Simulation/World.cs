@@ -793,6 +793,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FogmenPolesFix { get; set; } = true;
     /// <summary>
+    /// A rock or tree of the map stays away while a player's building stands in it (<see cref="Navigation.BuiltOverRocks"/>; Fixes settings, Meitou,
+    /// #4311); off, it comes back once the outpost's centre moves out of range, as in the game (docs/optional-fixes.md "Rocks over buildings").
+    /// </summary>
+    public bool BuiltRocksFix { get; set; } = true;
+    /// <summary>
     /// A freed character's thanks (event 13) cuts in over a line of its own still on show (<see cref="Dialogue.DialogueSystem"/>; Fixes settings,
     /// Meitou, #2060); off, the thanks is dropped while that line shows, as the game does, so a prisoner whose join is in its thanks (Cat in the
     /// Tower of the Dust King) stays where it was freed (docs/optional-fixes.md "Freed prisoners talked to just before stay silent").

@@ -13349,6 +13349,12 @@ msgstr "Los neblinos comparten postes de prisionero"
 msgid "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests."
 msgstr "Los neblinos pueden usar los postes de prisionero de cualquier nido de su facción. De lo contrario, pueden llevar a un cautivo de un nido a otro sin parar."
 
+msgid "Rocks stay out of buildings"
+msgstr "Sin rocas dentro de los edificios"
+
+msgid "Keeps the map's rocks away while one of your buildings stands on the spot. In vanilla a rock can come back over your storages when the outpost's centre moves."
+msgstr "Las rocas del mapa no aparecen mientras uno de tus edificios ocupe el sitio. En el original, una roca puede volver a aparecer sobre tus almacenes cuando se desplaza el centro del puesto avanzado."
+
 msgid "Hide robot replies from organics"
 msgstr "Ocultar respuestas de robot para orgánicos"
 

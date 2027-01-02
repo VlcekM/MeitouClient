@@ -7,6 +7,7 @@ using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Saving;
@@ -15,7 +16,13 @@ namespace Meitou.Simulation.Saving;
 /// The navmesh runtime overlay (buildings and player foliage towns) extracted read-only from a <see cref="SaveGame"/> before its zones are loaded,
 /// so the initial zone load computes the final <c>BuildingHash</c> and hits the on-disk cache without building twice.
 /// </summary>
-public sealed record SaveNavState(IReadOnlyList<BuildingPlacement> Buildings, IReadOnlyList<FoliageTown> Towns);
+public sealed record SaveNavState(IReadOnlyList<BuildingPlacement> Buildings, IReadOnlyList<FoliageTown> Towns)
+{
+    /// <summary>
+    /// The player's buildings and sites on the ground, finished or not, whose rocks stay away (<see cref="BuiltOverRocks"/>).
+    /// </summary>
+    internal IReadOnlyList<BuiltSite> Built { get; init; } = [];
+}
 
 /// <summary>
 /// Computes a save's <see cref="SaveNavState"/> without mutating <see cref="PopulationData"/> or creating a <see cref="World"/>: player-built sites,
@@ -42,17 +49,18 @@ public static class SaveNavSeed
         var buildCache = new Dictionary<string, BuildingBuildData?>(StringComparer.Ordinal);
         var placements = new Dictionary<string, BuildingPlacement>(StringComparer.Ordinal);
         var towns = new List<FoliageTown>();
+        var built = new List<BuiltSite>();
         var townInstances = new HashSet<string>(StringComparer.Ordinal);
         float outpostRange = FoliageWorld.OutpostRange(data.Db);
 
         if (playerFaction is not null)
         {
-            ReadPlayerSitesAndTowns(save, data, playerFaction.Id, playerIndex, states, handles, buildCache, placements, towns, townInstances,
-                outpostRange);
+            ReadPlayerSitesAndTowns(save, data, playerFaction.Id, playerIndex, states, handles, buildCache, placements, towns, built,
+                townInstances, outpostRange);
         }
 
         ReadTownOverlays(save, data, levels, playerIndex, playerId, states, handles, buildCache, placements, towns, townInstances, outpostRange);
-        return new SaveNavState([.. placements.Values], towns);
+        return new SaveNavState([.. placements.Values], towns) { Built = built };
     }
 
     /// <summary>
@@ -69,6 +77,7 @@ public static class SaveNavSeed
         Dictionary<string, BuildingBuildData?> buildCache,
         Dictionary<string, BuildingPlacement> placements,
         List<FoliageTown> towns,
+        List<BuiltSite> built,
         HashSet<string> townInstances,
         float outpostRange)
     {
@@ -85,6 +94,8 @@ public static class SaveNavSeed
         foreach (var site in reg.All)
         {
             if (site.Hibernated) continue;
+            if (site.Parent is null || site.Outside) built.Add(new BuiltSite(site.Record, site.Position, site.Rotation));
+
             var build = BuildDataOf(data.Db, site.Record, buildCache);
             if (build is null || build.PathMode == 0 || !site.Complete && build.BuildThreshold != 0) continue;
 

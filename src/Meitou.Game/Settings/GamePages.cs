@@ -1385,6 +1385,11 @@ sealed class GamePages(SettingsMenu menu)
             "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests.",
             Toggle: new("Fogmen share prisoner poles", () => menu.WorldConfig.FixFogmenPoles,
                 v => menu.SetWorldSwitch(WorldSwitch.FogmenPoles, v), Remaster: true, OnOff: true)));
+        result.Add(new("Rocks stay out of buildings",
+            "Keeps the map's rocks away while one of your buildings stands on the spot. In vanilla a rock can come back over your storages when the "
+                + "outpost's centre moves.",
+            Toggle: new("Rocks stay out of buildings", () => menu.WorldConfig.FixBuiltRocks,
+                v => menu.SetWorldSwitch(WorldSwitch.BuiltRocks, v), Remaster: true, OnOff: true)));
         result.Add(new("Freed prisoners always thank you",
             "Prisoners you free right after talking still thank you and offer to join instead of staying silent while their previous line is still "
                 + "up.",

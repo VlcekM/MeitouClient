@@ -218,6 +218,15 @@ sealed class BuildingSync(GameHost host)
     (Simulation.Navigation.NavSystem? Nav, Meitou.Data.GameDatabase? Db, int DbVersion) _foliageKey;
 
     /// <summary>
+    /// The rocks the player's buildings stand in, which stay away as the outposts' do.
+    /// </summary>
+    readonly BuiltRockSync _builtRocks = new();
+    /// <summary>
+    /// The built-over rocks the foliage placer was last given.
+    /// </summary>
+    IReadOnlyList<FoliageTown> _foliageRocks = [];
+
+    /// <summary>
     /// Gives the navmesh the player's outposts as towns that keep <c>avoid towns</c> foliage away, then the foliage renderer the navmesh's list, so
     /// the renderer is never handed a list the same frame replaces. Before the sites are diffed, so a building added in the same snapshot is built
     /// with them.
@@ -237,15 +246,17 @@ sealed class BuildingSync(GameHost host)
     void UpdateNavFoliageTowns(Simulation.Navigation.NavSystem nav, Meitou.Data.GameDatabase db, WorldSnapshot snapshot)
     {
         var key = (nav, db, db.Version);
-        bool sameKey = key == _foliageKey;
+        var rocks = _builtRocks.Update(nav, snapshot);
+        bool sameKey = key == _foliageKey && ReferenceEquals(rocks, _foliageRocks);
         if (sameKey && ReferenceEquals(snapshot.Outposts, _foliageOutposts)) return;
 
         bool sameTowns = sameKey && _foliageOutposts is { } before && SameFoliageTowns(before, snapshot.Outposts);
-        (_foliageOutposts, _foliageKey) = (snapshot.Outposts, key);
+        (_foliageOutposts, _foliageKey, _foliageRocks) = (snapshot.Outposts, key, rocks);
         if (sameTowns) return;
 
         float range = FoliageWorld.OutpostRange(db);
-        nav.SetPlayerTowns([.. snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, Owned: true))]);
+        var outposts = snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, Owned: true));
+        nav.SetPlayerTowns([.. outposts, .. rocks]);
     }
 
     /// <summary>
@@ -501,6 +512,7 @@ sealed class BuildingSync(GameHost host)
         host.FarmCrops.ForgetFarms();
         if (!keepNav && _navBuildings.Count > 0) host.Nav?.UpdateRuntimeBuildings(_navBuildings, []);
         _navBuildings.Clear();
+        _builtRocks.Forget();
         host.Modding.Mods?.Navigation.Forget();
         ShownBuildings.Clear();
         _constructionLook.Clear();

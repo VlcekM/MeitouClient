@@ -43,6 +43,8 @@ Algorithm verification does not establish screenshot parity for complete generat
   The drawn foliage uses the same list (round 11, **Observed**: the three Goonrock boulder spots draw empty ground): `FoliageRenderer.SetPlayerTowns`, fed from `BuildingSync` with
   `NavRuntimeBuildings.FoliageTowns`, sets `FoliageWorld.ExtraTowns` on each worker's layout and drops the laid-out zones a changed town can reach (a layout already running keeps what it started
   with). A zone a town reaches is neither read from nor saved to the layout cache (`FoliageWorld.ExtraTownsReach`: the cache key knows only the level's towns).
+  **Rocks buildings stand in** ([optional fix](../optional-fixes.md#rocks-over-buildings-4311)): the same list carries each one as a `FoliageTown` with
+  `BuiltOver`, which rejects only the copies at its place and is never a point's nearest town.
   A town with range 0 keeps nothing away (**Observed**: Newwworld's The Hub `18919-Newwworld.mod`, so its trees grow among the buildings, issue #522).
 - **No building test** (**Verified (decompiled)**, `FUN_1406d2410`): the mesh placer rejects by slope, zone, town range, altitude and the overlay's road
   channel only (the grid test there is the overlay A byte, `FUN_1406d82d0`); nothing checks buildings, so a tree can stand in a building's yard or room.

@@ -993,10 +993,22 @@ sealed class GameSaves(GameHost host)
         var terrain = SaveTerrainPatches.Read(save.TerrainPatches) ?? TerrainPatches.Empty;
         var maps = SaveMapPatches.Read(save.MapPatches) ?? GroundMaps.Empty;
         var seed = SaveNavSeed.Extract(save, data, host.Scene.Objects?.Levels);
-        var aroundTarget = ApplyPreparedNavmesh(seed.Buildings, seed.Towns, terrain, maps, target, out rollback);
+        var aroundTarget = ApplyPreparedNavmesh(seed.Buildings, [.. seed.Towns, .. RocksBuiltOver(seed, target)], terrain, maps, target, out rollback);
 
         // A server's world starts with every human faction's characters standing in their zones, not only the first player's.
         return host.GameOptions.Server ? Task.WhenAll(aroundTarget, NavmeshAround(HumanPositions(save))) : aroundTarget;
+    }
+
+    /// <summary>
+    /// The rocks the save's buildings round <paramref name="target"/> stand in, so the zones loaded first are built without them at once. The rest of
+    /// the world's follow on a worker once it runs (<see cref="WorldSync.BuiltRockSync"/>).
+    /// </summary>
+    IReadOnlyList<FoliageTown> RocksBuiltOver(SaveNavState seed, Vector3? target)
+    {
+        if (host.Nav is not { } nav || target is not { } at || !WorldSwitch.BuiltRocks.Setting(host.Config)) return [];
+
+        const float reach = WorldLayout.ZoneSize * 2;
+        return nav.BuiltOver.Of(seed.Built.Where(b => Vector3.DistanceSquared(b.Position, at) < reach * reach));
     }
 
     /// <summary>

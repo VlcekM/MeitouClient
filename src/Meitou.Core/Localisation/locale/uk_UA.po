@@ -13342,6 +13342,12 @@ msgstr "Спільні стовпи для полонених у туманни�
 msgid "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests."
 msgstr "Туманники можуть використовувати стовпи для полонених у будь-якому гнізді своєї фракції. Інакше вони можуть без кінця носити полоненого туди й назад між гніздами."
 
+msgid "Rocks stay out of buildings"
+msgstr "Камені не з'являються в будівлях"
+
+msgid "Keeps the map's rocks away while one of your buildings stands on the spot. In vanilla a rock can come back over your storages when the outpost's centre moves."
+msgstr "Камені мапи не з'являються там, де стоїть ваша будівля. В оригіналі камінь може повернутися поверх ваших сховищ, коли центр аванпосту зміщується."
+
 msgid "Hide robot replies from organics"
 msgstr "Приховувати репліки роботів для органіків"
 

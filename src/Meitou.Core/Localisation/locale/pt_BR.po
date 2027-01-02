@@ -13765,6 +13765,12 @@ msgstr "Homens da Névoa compartilham postes de prisioneiro"
 msgid "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests."
 msgstr "Os Homens da Névoa podem usar postes de prisioneiro em qualquer ninho da própria facção. Caso contrário, podem ficar levando um prisioneiro de um ninho a outro sem parar."
 
+msgid "Rocks stay out of buildings"
+msgstr "Sem rochas dentro das construções"
+
+msgid "Keeps the map's rocks away while one of your buildings stands on the spot. In vanilla a rock can come back over your storages when the outpost's centre moves."
+msgstr "As rochas do mapa ficam ausentes enquanto uma construção sua ocupar o local. No original, uma rocha pode reaparecer sobre seus depósitos quando o centro do posto avançado se desloca."
+
 msgid "Hide robot replies from organics"
 msgstr "Ocultar respostas de robô para orgânicos"
 
