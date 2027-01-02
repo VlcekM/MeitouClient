@@ -2356,7 +2356,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return true;
         if (key == SilkKey.F11 && _shiftDown)
         {
-            host.DebugOverlays.ToggleNavOverlay();
+            // Ctrl+Shift+F11 is the original's navmesh rebuild, which players press by habit: not the view (as in the Vulkan loop).
+            if (!Ctrl()) host.DebugOverlays.ToggleNavOverlay();
             return true;
         }
         if (key == SilkKey.F9 && (_shiftDown || Ctrl()))
@@ -3545,8 +3546,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // Diagnostic isolation for the far-travel freeze: skip the runtime building/ground-item/lamps diff.
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_NO_BUILDINGS") != "1") host.BuildingSync.UpdateBuildings();
         // The interior view (docs/formats/zones.md): the player's building opens, its upper floors and their characters are hidden.
-        // It must run before the character draw list (which carries aboveFloor) and before the shadow casters.
-        host.Interiors.UpdateInteriorView();
+        // It must run before the character draw list (which carries aboveFloor) and before the shadow casters. The title's scene holds its own
+        // view (TitleScreen.ApplyTitleCamera): the player's, empty there, would close the bar it opens again.
+        if (host.TitleScreen.TitleVisible) host.Interiors.ClearSurfaceHide();
+        else host.Interiors.UpdateInteriorView();
         // The next world tick may run on its own thread while the frame is drawn, as in the Vulkan loop (docs/simulation.md "Tick ahead").
         host.FrameRunner.TickAhead = !host.Transitions.Covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !host.TitleScreen.TitleVisible
             && !host.Player.CharacterEditor.EditorOpen && host.GameOptions.PlayBench is null && host.FrameRunner.TickAheadWanted();
