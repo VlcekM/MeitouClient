@@ -10,10 +10,15 @@ namespace Meitou.Game.Host;
 static class RunOnlySettings
 {
     /// <summary>
-    /// Panel rows that are the session's state, not graphics settings: kept out of <c>graphics</c> in meitou.user.json (vsync and full screen have
-    /// their own keys).
+    /// Panel rows kept out of <c>graphics</c> in meitou.user.json: the session's hour, and those with config keys of their own (vsync, full screen,
+    /// Metal's upscaling).
     /// </summary>
-    static readonly HashSet<string> SessionSliders = ["Time of day", "VSync", "Full screen"];
+    static readonly HashSet<string> SessionSliders =
+    [
+        "Time of day", "VSync", "Full screen",
+        SettingsMenu.MetalUseUpscalingSlider, SettingsMenu.MetalPresetSlider, SettingsMenu.MetalRenderScaleSlider,
+        SettingsMenu.MetalRetinaResolutionSlider, SettingsMenu.MetalRenderResolutionSlider, SettingsMenu.MetalUiResolutionSlider,
+    ];
 
     /// <summary>
     /// The settings rows a command-line option sets for one run (<c>--water-grid</c>, <c>--fog</c>, ...), by option: this run neither reads nor

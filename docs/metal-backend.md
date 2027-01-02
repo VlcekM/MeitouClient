@@ -804,11 +804,9 @@ PNG takes) are wired on Metal. The shared trade/dialogue/build/editor screens us
 host callbacks `ConfigurePlayerInterface` supplies (build services, rocks, factions, tooltips, editor previews); the
 character editor opens on a new game. The settings panel, title, New Game, save/load and audio are wired; the panel
 keys and pointer hover/clicks/scroll work, and camera movement, selection and orders belong to the interactive loop.
-The panel makes its own switch rows over Metal's renderers (`MetalGameLoop.CreateMetalSettings`); each named as a catalogue switch
-(`Enhancements`) takes that switch's Faithful / Meitou marks (`WorldFrame.MarkFromCatalogue`), so the Faithful look turns off the same
-switches as on Vulkan. Without them it skipped every hand-made row: the sky's, the indirect light, the foliage modes and dithering
-(**Observed**: Metal's Faithful left clouds, high altitude clouds, night air and night sky on). The skin and item icon
-rows had their own names; layout 7 moves `Meitou: Skin scattering` and `Meitou: Enhanced item icons` to the shared `Meitou: Skin` and
+The settings are the shared ones ([engine](engine.md#host-and-loading)): the same rows as on Vulkan, plus Metal's upscaling rows and minus what
+`LauncherSchema` marks Vulkan-only and, on a Mac without the indirect light, what needs its traced scene (`QualityTiers.TracedSceneKeys`). Layout 7
+moves the keys of two former Metal-only rows, `Meitou: Skin scattering` and `Meitou: Enhanced item icons`, to the shared `Meitou: Skin` and
 `Meitou: Item icons`, the keys the launcher writes.
 
 ### 6. The remaining effects

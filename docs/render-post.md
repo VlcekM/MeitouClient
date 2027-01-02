@@ -325,8 +325,9 @@ bug ([metal-backend](metal-backend.md) "Encoders and program state").
 ## Contact shadows
 
 The `contact` switch (`PostOptions.ContactShadows`, Meitou, off by default: what the screen does not show casts nothing; never with the sun shadows Off or
-traced, whose rays hold them): short sun shadows from the scene depth at the render size, for what the cascades' texels are too coarse for (armour plates,
-straps, a boot on the ground, the ground's own relief). One full-screen pass (`PostProcessShaders.Contact`):
+traced, whose rays hold them; Vulkan only, Metal's chain has no such pass and its settings no row for it): short sun shadows from the scene depth at the
+render size, for what the cascades' texels are too coarse for (armour plates, straps, a boot on the ground, the ground's own relief). One full-screen pass
+(`PostProcessShaders.Contact`):
 
 - The march (`contactHit`): the ray to the sun is walked on the screen a pixel at a time, at most 48 steps (two pixels a step past 48 pixels; cut short past
   96), over at most 8 units, its depth exact at each pixel (1 / depth is linear on the screen). No noise: the same picture every frame. What hides the ray
@@ -617,7 +618,8 @@ desert 1.4x too.
 ## Bloom
 
 An optional effect (`PostOptions.Bloom`, Off | On), off in the Meitou look as in the game (magnitude 0), with its strength under it, 0..0.25 (0.13 by
-default; KenshiNative's 0.04). `--bloom <s>` sets the strength and turns it on for one run.
+default; KenshiNative's 0.04). `--bloom <s>` sets the strength and turns it on for one run. Vulkan only: Metal's chain has no bloom pass, and its
+settings no row for it.
 Port of KenshiNative's `docs/features/bloom-rewrite.md`, which has the derivation and its checks.
 `Bloom.cs` runs after the upscaler on the picture the composite reads; no history.
 The composite mixes, `lerp(scene, psf ⊗ scene, strength)`, in linear light before exposure, so a

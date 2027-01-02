@@ -28,7 +28,7 @@ static class LauncherSchema
     /// <summary>
     /// The names a setting's <see cref="SettingDescription.Renderer"/> takes.
     /// </summary>
-    const string VulkanRenderer = "vulkan", MetalRenderer = "metal";
+    internal const string VulkanRenderer = "vulkan", MetalRenderer = "metal";
     /// <summary>
     /// The launcher's Full screen hint: borderless or, on Vulkan with <see cref="ExclusiveHint"/>'s switch, exclusive.
     /// </summary>
@@ -40,10 +40,11 @@ static class LauncherSchema
         "Switches the monitor to the game's resolution instead of using a borderless window. Use this if borderless doesn't work well for you.";
 
     /// <summary>
-    /// The switches that need tessellation shaders: Vulkan only (the Metal renderer has none, docs/metal-backend.md "Tessellation").
+    /// The switches that do nothing on Metal, whose menu has no row for them either (<see cref="Has"/>): those that need tessellation shaders
+    /// (docs/metal-backend.md "Tessellation"), and those whose pass its post chain does not have (docs/render-post.md "Bloom", "Contact shadows").
     /// </summary>
-    static readonly string[] TessellationSwitches =
-        [WorldFrame.GroundDisplaceSwitch, WorldFrame.RockSmoothingSwitch];
+    static readonly string[] VulkanSwitches =
+        [WorldFrame.GroundDisplaceSwitch, WorldFrame.RockSmoothingSwitch, WorldFrame.BloomSwitch, "Contact shadows"];
 
     /// <summary>
     /// The schema key of a <see cref="UserConfig"/> property: its name in camel case.
@@ -68,7 +69,7 @@ static class LauncherSchema
     };
 
     /// <summary>
-    /// The Tab panel sliders of the Vulkan renderer (WorldFrame.CreateSettingsPanel) with their ranges; the game clamps a saved value to its slider.
+    /// The Tab panel sliders (WorldFrame.CreateSettingsPanel) with their ranges; the game clamps a saved value to its slider.
     /// </summary>
     static IEnumerable<SettingDescription> GraphicsSliders() =>
     [
@@ -144,7 +145,7 @@ static class LauncherSchema
         Graphics(WorldFrame.MaterialDistanceSlider, 2000, 100000, 500, 30000) with { Logarithmic = true },
         Graphics(WorldFrame.GroundReliefQualitySlider, 0, 2, 1, 2) with { Labels = LowMediumHigh },
         Graphics(WorldFrame.GroundReliefDepthSlider, 0, 80, 0.5f, 20) with { Format = "0.0", Suffix = " cm" },
-        Graphics(WorldFrame.GroundDisplaceDistanceSlider, 10, 200, 1, 100) with { Suffix = " m" },
+        Graphics(WorldFrame.GroundDisplaceDistanceSlider, 10, 200, 1, 100) with { Suffix = " m", Renderer = VulkanRenderer },
         Graphics(WorldFrame.GroundParallaxDepthSlider, 10, 200, 5, 100) with { Suffix = " %" },
         Graphics(WorldFrame.GroundParallaxDistanceSlider, 10, 150, 1, 60) with { Suffix = " m" },
         Graphics(WorldFrame.BloodDrawsSlider, Rendering.Terrain.TerrainDecalRenderer.MinSurfaceDraws,
@@ -254,7 +255,8 @@ static class LauncherSchema
         Graphics(WorldFrame.HeatHazeStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouHeatHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.NightGradeStrengthSlider, 0, 1, 0.05f, NightGrade.MeitouStrength) with { Format = "0.00" },
         Graphics(WorldFrame.AdaptiveExposureSlider, 1, 3, 0.05f, PostOptions.MeitouAdaptiveExposureStrength) with { Format = "0.00", Suffix = "x" },
-        Graphics(WorldFrame.BloomStrengthSlider, 0, 0.25f, 0.005f, new PostOptions().BloomStrength) with { Format = "0.000" },
+        Graphics(WorldFrame.BloomStrengthSlider, 0, 0.25f, 0.005f, new PostOptions().BloomStrength) with
+            { Format = "0.000", Renderer = VulkanRenderer },
         Graphics(WorldFrame.DofApertureSlider, 0.25f, 22, 0.05f, new PostOptions().DofAperture) with { Logarithmic = true, Format = "0.00" },
         Graphics(WorldFrame.VignetteStrengthSlider, 0, 1, 0.05f, new PostOptions().VignetteStrength) with { Format = "0.00" },
         Graphics(WorldFrame.GrainStrengthSlider, 0, 1, 0.05f, new PostOptions().GrainStrength) with { Format = "0.00" },
@@ -366,7 +368,7 @@ static class LauncherSchema
             On = on,
             Shown = shown ? 1 : 0,
             Impact = LookPresets.ImpactOf(label),
-            Renderer = TessellationSwitches.Contains(label) ? VulkanRenderer : null,
+            Renderer = VulkanSwitches.Contains(label) ? VulkanRenderer : null,
         };
         // The switches a technique choice stands for are saved but not shown: the choice is their row (the launcher writes it, the game applies it
         // last).
@@ -714,6 +716,12 @@ static class LauncherSchema
     /// when not listed.
     /// </summary>
     internal static SettingDescription? Find(string key) => Catalogue.Value.Find.GetValueOrDefault(key);
+
+    /// <summary>
+    /// Whether the setting saved under <paramref name="key"/> acts on <paramref name="renderer"/>: one it has no part in is marked with the other
+    /// (<see cref="SettingDescription.Renderer"/>), so the launcher's page and the game's menu leave out the same ones.
+    /// </summary>
+    internal static bool Has(string key, string renderer) => Find(key)?.Renderer is not { } only || only == renderer;
 
     /// <summary>
     /// Where a setting comes on its page (the launcher's order, the game's too); unlisted ones go last, in their own order.

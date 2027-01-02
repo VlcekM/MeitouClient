@@ -123,7 +123,7 @@ static class BenchmarkSpec
     /// <summary>
     /// The settings every Metal run has whatever the scenario and tier (GameOptions, MetalBenchmark, QualityTiers.ApplyBenchmarkTier): a
     /// full-screen Space (a window is held to the display's refresh rate), the scene and the interface 1920x1080 pixels on any display, and the
-    /// Metal path has no upscaler or anti-aliasing here, no ray queries and no indirect light.
+    /// Metal path has no upscaler or anti-aliasing here. A tier sets every setting but those marked Vulkan-only (LauncherSchema).
     /// </summary>
     static readonly string[] MetalFixedSettings =
     [
@@ -135,7 +135,8 @@ static class BenchmarkSpec
         "no mods: base data and core mods only, no code mods",
         "look Meitou",
         "no upscaler and no anti-aliasing at every tier",
-        "no ray queries and no indirect light; tiers with traced switches are refused",
+        "ray queries and indirect light only for a tier with traced switches",
+        "the tier sets every setting but the Vulkan-only ones",
         "texture quality: the tier's table value, before the device",
         "scene-npc " + GameOptions.DefaultSceneNpc,
         "the whole script; settings neither read nor written; no autosave",

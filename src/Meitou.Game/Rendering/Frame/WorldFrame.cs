@@ -716,17 +716,20 @@ static partial class WorldFrame
     ];
 
     /// <summary>
-    /// The Tab settings panel over <paramref name="g"/>'s renderers: the sliders (the viewer's clock, window and the render settings), the Faithful /
-    /// Meitou switches as checkboxes, the cache actions, the texture column and the weather choices.
+    /// The Tab settings panel over <paramref name="g"/>'s renderers, Vulkan's or Metal's: the sliders (the viewer's clock, window and the render
+    /// settings), the Faithful / Meitou switches as checkboxes, the cache actions, the texture column and the weather choices. The game adds its
+    /// renderer's own display rows (<paramref name="displaySliders"/>) and leaves out the settings that do nothing on it
+    /// (<paramref name="has"/>, by the key a setting is saved under).
     /// </summary>
     public static SettingsPanel CreateSettingsPanel(DebugOverlay ui, WorldGpu g, WorldRenderOptions r, Func<float>? getHour = null,
         Action<float>? setHour = null,
         Func<bool>? getVSync = null, Action<bool>? setVSync = null, IReadOnlyList<Enhancement>? switches = null,
         Func<float>? getTimeSpeed = null, Action<float>? setTimeSpeed = null, Func<bool>? getFullScreen = null, Action<bool>? setFullScreen = null,
-        IReadOnlyList<PanelChoice>? extraChoices = null)
+        IEnumerable<Slider>? displaySliders = null, Func<string, bool>? has = null)
     {
         var sliders = new List<Slider>();
         AddViewerSliders(sliders, getHour, setHour, getTimeSpeed, setTimeSpeed, getVSync, setVSync, getFullScreen, setFullScreen);
+        sliders.AddRange(displaySliders ?? []);
         if (g.Objects is { } objects) AddObjectSliders(sliders, objects);
         if (g.Characters is { } characters) sliders.Add(CharacterDistance(characters));
         if (g.Foliage is { } foliage) AddFoliageSliders(sliders, foliage);
@@ -734,7 +737,7 @@ static partial class WorldFrame
         AddTerrainSliders(sliders, g, r);
         if (g.Shadow is { } shadow) AddShadowSliders(sliders, shadow);
         AddSkySliders(sliders, g.Sky, g.Options);
-        if (g.Post is { } post) AddPostSliders(sliders, g, post);
+        if (g.PostChain?.Options is { } post) AddPostSliders(sliders, g, post);
 
         // Anisotropic filtering (docs/render-post.md "Texture filtering"): the most any texture is sampled with; the world's textures ask 8x,
         // so 8x and 16x look the same there.
@@ -745,12 +748,18 @@ static partial class WorldFrame
 
         var toggles = SettingsToggles(g, switches);
         RayTracingAvailable = g.Sky.Gpu.HasRayQuery;
-        AddChoiceSliders(sliders, toggles, g);
+        if (has is not null)
+        {
+            sliders.RemoveAll(s => !has(s.Label));
+            toggles.RemoveAll(t => !has(SettingsMenu.SwitchKey(t.Label)));
+        }
+
+        AddChoiceSliders(sliders, toggles, g);   // over the switches left
         var actions = SettingsActions(g);
         var side = TextureSliders();
 
         // The camera region's weathers of its season (the current one marked): a click starts one now.
-        var choices = new List<PanelChoice>(extraChoices ?? []);
+        var choices = new List<PanelChoice>();
         if (g.Weather is { } weather)
             choices.Add(new PanelChoice(weather.ChoiceLabel, weather.Choices, weather.Current, weather.Choose));
         return new SettingsPanel(ui, "Settings   (Tab hides this)", sliders, toggles, "Meitou improvements (unticked: as the game)", actions, side,
@@ -763,7 +772,7 @@ static partial class WorldFrame
     /// <summary>
     /// Applies the quality tier's reflection resolution to either world backend.
     /// </summary>
-    internal static void ApplyReflectionScale(WorldGpu gpu, float scale)
+    static void ApplyReflectionScale(WorldGpu gpu, float scale)
     {
         if (gpu.Options is { } options) options.ReflectionScale = scale;
         if (gpu.Reflection is { } reflection) reflection.RenderScale = scale;
@@ -772,10 +781,10 @@ static partial class WorldFrame
     /// <summary>
     /// Sun shadows (Off / Faithful cascades / Meitou cascades / Traced), ambient occlusion (Off / SSAO / GTAO) and
     /// global illumination (Off / Probes / Probes + hybrid) as choices: each reads and writes the Faithful / Meitou switches and the shadow distance
-    /// it stands for, so a settings file of the switches still loads. Both settings panels have them (each where it has the switches). Traced and the
-    /// indirect light are independent: either keeps the traced scene.
+    /// it stands for, so a settings file of the switches still loads. Each is there where its switches are. Traced and the indirect light are
+    /// independent: either keeps the traced scene.
     /// </summary>
-    internal static void AddChoiceSliders(List<Slider> sliders, List<Toggle> toggles, WorldGpu g)
+    static void AddChoiceSliders(List<Slider> sliders, List<Toggle> toggles, WorldGpu g)
     {
         if (sliders.FirstOrDefault(s => s.Label == ShadowDistanceSlider) is { } distance && g.Shadow is { } shadow
             && ChoiceToggle(toggles, "Shadows") is not null)
@@ -926,7 +935,7 @@ static partial class WorldFrame
     /// <summary>
     /// The objects' and landmarks' draw distances, the distant towns' range and the object LOD.
     /// </summary>
-    internal static void AddObjectSliders(List<Slider> sliders, WorldObjectRenderer objects)
+    static void AddObjectSliders(List<Slider> sliders, WorldObjectRenderer objects)
     {
         sliders.Add(new Slider(ObjectDistanceSlider, 1000, 400000, () => objects.ObjectDistance, v => objects.ObjectDistance = v, "0",
             Logarithmic: true,
@@ -946,16 +955,16 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// The game's NPC View Range: characters farther than this from the eye are not drawn, in steps of 50 (also the Metal panel's).
+    /// The game's NPC View Range: characters farther than this from the eye are not drawn, in steps of 50.
     /// </summary>
-    internal static Slider CharacterDistance(Characters.CharacterRenderer characters) =>
+    static Slider CharacterDistance(Characters.CharacterRenderer characters) =>
         new(CharacterDistanceSlider, Characters.CharacterRenderer.MinDrawDistance, Characters.CharacterRenderer.MaxDrawDistance,
             () => characters.DrawDistance, v => characters.DrawDistance = MathF.Round(v / 50) * 50, "0", Step: 50);
 
     /// <summary>
     /// The foliage's distance, LOD, class ranges, impostor distances and the grass's distance and density.
     /// </summary>
-    internal static void AddFoliageSliders(List<Slider> sliders, FoliageRenderer foliage)
+    static void AddFoliageSliders(List<Slider> sliders, FoliageRenderer foliage)
     {
         static float Round50(float v) => MathF.Round(v / 50) * 50;
 
@@ -1018,22 +1027,21 @@ static partial class WorldFrame
 
     /// <summary>
     /// How rough the Meitou water's sea is (<see cref="WaveSet.SeaScale"/>, in tenths): read every frame, the sea eases over to a new value.
-    /// Also the Metal panel's.
     /// </summary>
-    internal static Slider WaveScale() => new(WaveScaleSlider, 0, WaveSet.MaxSeaScale, () => WaveSet.SeaScale,
+    static Slider WaveScale() => new(WaveScaleSlider, 0, WaveSet.MaxSeaScale, () => WaveSet.SeaScale,
         v => WaveSet.SeaScale = MathF.Round(v * 10) / 10, "0.0", Step: 0.1f);
 
     /// <summary>
-    /// The haze distance row (<c>--fog</c>): the options' value goes to every frame's draw. Also the Metal panel's.
+    /// The haze distance row (<c>--fog</c>): the options' value goes to every frame's draw.
     /// </summary>
-    internal static Slider HazeDistance(WorldOptions options) => new(HazeDistanceSlider, 10000, 1000000, () => options.FogDistance,
+    static Slider HazeDistance(WorldOptions options) => new(HazeDistanceSlider, 10000, 1000000, () => options.FogDistance,
         v => options.FogDistance = MathF.Round(v / 1000) * 1000, "0", Logarithmic: true);
 
     /// <summary>
     /// The material distance row (<c>--material-distance</c>): beyond it the terrain shows the biomes' ground colour. The draw's value and the
-    /// texture streamer's are read each frame. Also the Metal panel's.
+    /// texture streamer's are read each frame.
     /// </summary>
-    internal static Slider MaterialDistance(WorldRenderOptions r, TerrainStreamer? streamer, WorldOptions? options) =>
+    static Slider MaterialDistance(WorldRenderOptions r, TerrainStreamer? streamer, WorldOptions? options) =>
         new(MaterialDistanceSlider, 2000, 100000, () => r.MaterialDistance, v =>
         {
             r.MaterialDistance = MathF.Round(v / 500) * 500;
@@ -1043,9 +1051,8 @@ static partial class WorldFrame
 
     /// <summary>
     /// The impostor memory budget row (<c>--impostor-budget</c>), read at each scan: the lowest positions are the automatic rule (docs/impostors.md).
-    /// Also the Metal panel's.
     /// </summary>
-    internal static Slider ImpostorBudget(FoliageRenderer foliage) => new(ImpostorBudgetSlider, 0, 2048,
+    static Slider ImpostorBudget(FoliageRenderer foliage) => new(ImpostorBudgetSlider, 0, 2048,
         () => (float)(foliage.ImpostorBudgetMb ?? 0),
         v => foliage.ImpostorBudgetMb = v < ImpostorBudgetFloor ? null : MathF.Round(v / 16) * 16, "0", Step: 16,
         Text: v => v < ImpostorBudgetFloor ? "Automatic" : string.Create(CultureInfo.InvariantCulture, $"{MathF.Round(v / 16) * 16:0} MB"));
@@ -1054,7 +1061,7 @@ static partial class WorldFrame
     /// The reflection's samples per texel as a power of two, 1 (off) to 8 (docs/render-water.md "Shading and reflection"): the targets are made
     /// again at the new count on the next frame.
     /// </summary>
-    internal static Slider ReflectionSamples(ReflectionPass reflection, WorldOptions? options) => new(ReflectionSamplesSlider, 0, 3,
+    static Slider ReflectionSamples(ReflectionPass reflection, WorldOptions? options) => new(ReflectionSamplesSlider, 0, 3,
         () => Math.Clamp((int)MathF.Round(MathF.Log2(Math.Max(reflection.Samples, 1))), 0, 3), v =>
         {
             reflection.Samples = 1 << Math.Clamp((int)MathF.Round(v), 0, 3);
@@ -1065,7 +1072,7 @@ static partial class WorldFrame
     /// The Meitou water's grid segments and wave resolution: made once with the water, so a new value takes effect at the next start (<c>Program</c> reads
     /// the saved ones before the world loads).
     /// </summary>
-    internal static void AddWaterSizeSliders(List<Slider> sliders, WorldOptions options)
+    static void AddWaterSizeSliders(List<Slider> sliders, WorldOptions options)
     {
         static int Segments(float v) => Math.Clamp((int)MathF.Round(v / 64) * 64, 64, 1024);
         static int WaveSize(float v) => v >= 0.5f ? 256 : 128;
@@ -1112,7 +1119,7 @@ static partial class WorldFrame
     /// The shadows' range, map size, filter and the Meitou cascade count. The game's <c>Shadow Range</c>
     /// slider goes 1000 to 9000; the viewer allows more (the cascades stretch over it), and its left end (0) turns the shadows off (low-end GPUs).
     /// </summary>
-    internal static void AddShadowSliders(List<Slider> sliders, ShadowPass shadow)
+    static void AddShadowSliders(List<Slider> sliders, ShadowPass shadow)
     {
         const float off = KenshiShadows.MinRange * 0.9f;
         sliders.Add(new Slider(ShadowDistanceSlider, off, 200000, () => shadow.Enabled ? shadow.Settings.Range : off, v =>
@@ -1136,41 +1143,41 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// The switch of the Faithful cascades' cheaper filter, shared by the Vulkan and Metal panels.
+    /// The switch of the Faithful cascades' cheaper filter.
     /// </summary>
-    internal static Toggle SimpleShadows(ShadowPass shadow) => new(SimpleShadowsSwitch, () => shadow.SimpleFilter, v => shadow.SimpleFilter = v,
+    static Toggle SimpleShadows(ShadowPass shadow) => new(SimpleShadowsSwitch, () => shadow.SimpleFilter, v => shadow.SimpleFilter = v,
         Remaster: true, OnOff: true, Optional: true);
 
     /// <summary>
-    /// The switch of the simple terrain material, shared by the Vulkan and Metal panels.
+    /// The switch of the simple terrain material.
     /// </summary>
-    internal static Toggle SimpleTerrain() => new(SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v,
+    static Toggle SimpleTerrain() => new(SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v,
         Remaster: true, OnOff: true, Optional: true);
 
     /// <summary>
-    /// The switch of the far grass cover, shared by the Vulkan and Metal panels.
+    /// The switch of the far grass cover.
     /// </summary>
-    internal static Toggle GrassCover(FoliageRenderer foliage) => new(GrassCoverSwitch, () => foliage.GrassFarCover, v => foliage.GrassFarCover = v,
+    static Toggle GrassCover(FoliageRenderer foliage) => new(GrassCoverSwitch, () => foliage.GrassFarCover, v => foliage.GrassFarCover = v,
         Remaster: true, OnOff: true);
 
     /// <summary>
-    /// The switch of the near tree fade, shared by the Vulkan and Metal panels.
+    /// The switch of the near tree fade.
     /// </summary>
-    internal static Toggle NearTreeFade(FoliageRenderer foliage) => new(NearTreeFadeSwitch, () => foliage.NearFade.Enabled,
+    static Toggle NearTreeFade(FoliageRenderer foliage) => new(NearTreeFadeSwitch, () => foliage.NearFade.Enabled,
         v => foliage.NearFade.Enabled = v, Remaster: true, OnOff: true);
 
     /// <summary>
-    /// The Meitou cascade count row (also the Metal panel's): <see cref="ShadowPass.MinCascadeSetting"/> to <see cref="ShadowPass.MaxCascadeSetting"/>,
-    /// five by default. The atlas is made again at the new count on the next frame.
+    /// The Meitou cascade count row: <see cref="ShadowPass.MinCascadeSetting"/> to <see cref="ShadowPass.MaxCascadeSetting"/>, five by default. The
+    /// atlas is made again at the new count on the next frame.
     /// </summary>
-    internal static Slider ShadowCascades(ShadowPass shadow) => new(ShadowCascadesSlider, ShadowPass.MinCascadeSetting, ShadowPass.MaxCascadeSetting,
+    static Slider ShadowCascades(ShadowPass shadow) => new(ShadowCascadesSlider, ShadowPass.MinCascadeSetting, ShadowPass.MaxCascadeSetting,
         () => shadow.MeitouCascades, v => shadow.MeitouCascades = Math.Clamp((int)MathF.Round(v), ShadowPass.MinCascadeSetting,
             ShadowPass.MaxCascadeSetting), "0", Step: 1);
 
     /// <summary>
-    /// The high clouds' sliders (the altocumulus's and the cirrus's amount and density), shared by the Vulkan and Metal panels.
+    /// The high clouds' sliders (the altocumulus's and the cirrus's amount and density).
     /// </summary>
-    public static void AddHighCloudSliders(List<Slider> sliders)
+    static void AddHighCloudSliders(List<Slider> sliders)
     {
         sliders.Add(new Slider(HighCloudAmountSlider, 0, 100, () => HighClouds.Amount, v => HighClouds.Amount = MathF.Round(v / 5) * 5, "0"));
         sliders.Add(new Slider(HighCloudDensitySlider, 0, 100, () => HighClouds.Density, v => HighClouds.Density = MathF.Round(v / 5) * 5, "0"));
@@ -1212,16 +1219,16 @@ static partial class WorldFrame
     /// The post chain's rows: anti-aliasing and upscaling, the weather's particles, then the look (tone map, grade, haze, bloom, night grade,
     /// shafts).
     /// </summary>
-    static void AddPostSliders(List<Slider> sliders, WorldGpu g, PostProcess post)
+    static void AddPostSliders(List<Slider> sliders, WorldGpu g, PostOptions post)
     {
         // Upscaling (docs/engine.md "Upscaling"): FSR and DLSS fall back to TAA where their library or backend is missing.
-        var up = post.Options.Upscale;
-        sliders.Add(new Slider(UpscalerSliders[0], 0, 5, () => AntiAliasingSlider(post.Options), v =>
+        var up = post.Upscale;
+        sliders.Add(new Slider(UpscalerSliders[0], 0, 5, () => AntiAliasingSlider(post), v =>
         {
             up.Kind = AntiAliasingKind(v);
             int i = (int)MathF.Round(v);
-            post.Options.Smaa = i == 2;
-            post.Options.Fxaa = i >= 1 && i != 2;   // 0: no anti-aliasing at all (FXAA off, no upscaler); FXAA stays the fallback of the upscalers
+            post.Smaa = i == 2;
+            post.Fxaa = i >= 1 && i != 2;   // 0: no anti-aliasing at all (FXAA off, no upscaler); FXAA stays the fallback of the upscalers
             up.Spatial = i is 1 or 2;
             if (up.Kind != UpscalerKind.Off) up.Preferred = up.Kind;   // what the Meitou anti-aliasing switch turns back on
         }, "0"));
@@ -1234,17 +1241,17 @@ static partial class WorldFrame
         sliders.Add(DlssPresetSliderFor(up));
         sliders.Add(FsrVersionSliderFor(up));
         sliders.Add(Fsr4VariantSliderFor(up));
-        sliders.Add(SmaaQuality(post.Options));
+        sliders.Add(SmaaQuality(post));
 
-        AddParticleSliders(sliders, g, post.Options);
-        AddLookSliders(sliders, post.Options);
+        AddParticleSliders(sliders, g, post);
+        AddLookSliders(sliders, post);
     }
 
     /// <summary>
     /// The weather's particles (docs/render-post.md "Particles"): off, forced to a quarter or half of the render size, by sprite size (the Meitou
     /// default), or all full size (as the game); and their density.
     /// </summary>
-    internal static void AddParticleSliders(List<Slider> sliders, WorldGpu g, PostOptions options)
+    static void AddParticleSliders(List<Slider> sliders, WorldGpu g, PostOptions options)
     {
         sliders.Add(new Slider(ParticleSliders[0], 0, 4, () => WeatherParticlesSlider(g.WeatherParticles, options), v =>
         {
@@ -1318,7 +1325,7 @@ static partial class WorldFrame
     /// <summary>
     /// The exposure, tone map, custom tone curve, grading sliders and heat haze.
     /// </summary>
-    internal static void AddToneSliders(List<Slider> sliders, PostOptions options)
+    static void AddToneSliders(List<Slider> sliders, PostOptions options)
     {
         sliders.Add(new Slider(ExposureSlider, 0.25f, 4, () => options.Exposure, v => options.Exposure = Round20(v), "0.00", Faithful: 1));
         sliders.Add(new Slider(ToneMapSlider, 1, 5, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
@@ -1364,7 +1371,7 @@ static partial class WorldFrame
     /// <summary>
     /// The night grading, the adaptive exposure, the light shafts and the ambient occlusion's quality.
     /// </summary>
-    internal static void AddLightSliders(List<Slider> sliders, PostOptions options)
+    static void AddLightSliders(List<Slider> sliders, PostOptions options)
     {
         sliders.Add(new Slider(NightGradeStrengthSlider, 0, 1, () => options.NightGradeStrength, v => options.NightGradeStrength = Round20(v),
             "0.00"));
@@ -1390,17 +1397,17 @@ static partial class WorldFrame
         Text: v => QualityName((int)MathF.Round(v)));
 
     /// <summary>
-    /// The light shafts' quality row (also the Metal panel's): Low, Medium, High, Ultra (<see cref="PostOptions.ShaftQuality"/>).
+    /// The light shafts' quality row: Low, Medium, High, Ultra (<see cref="PostOptions.ShaftQuality"/>).
     /// </summary>
-    internal static Slider ShaftQuality(PostOptions options) => new(ShaftQualitySlider, 0, PostOptions.MaxShaftQuality, () => options.ShaftQuality,
+    static Slider ShaftQuality(PostOptions options) => new(ShaftQualitySlider, 0, PostOptions.MaxShaftQuality, () => options.ShaftQuality,
         v => options.ShaftQuality = Math.Clamp((int)MathF.Round(v), 0, PostOptions.MaxShaftQuality), "0",
         Text: v => QualityName((int)MathF.Round(v)));
 
     /// <summary>
-    /// The ambient occlusion's quality row (also the Metal panel's): GTAO's budget, and the SSAO's taps (<see cref="PostOptions.GtaoQuality"/>,
+    /// The ambient occlusion's quality row: GTAO's budget, and the SSAO's taps (<see cref="PostOptions.GtaoQuality"/>,
     /// <see cref="PostOptions.SsaoTaps"/>).
     /// </summary>
-    internal static Slider OcclusionQuality(PostOptions options) => new(GtaoQualitySlider, 0, 2, () => options.GtaoQuality,
+    static Slider OcclusionQuality(PostOptions options) => new(GtaoQualitySlider, 0, 2, () => options.GtaoQuality,
         v => options.GtaoQuality = Math.Clamp((int)MathF.Round(v), 0, 2), "0", Text: v => QualityName((int)MathF.Round(v)));
 
     /// <summary>
@@ -1421,7 +1428,7 @@ static partial class WorldFrame
             .Select(SwitchToggle)
             .ToList() ?? [];
 
-        if (g.Post is { } post) AddPostToggles(toggles, post);
+        if (g.PostChain?.Options is { } post) AddPostToggles(toggles, post);
         if (g.Foliage is { } farGrass)
         {
             toggles.Add(GrassCover(farGrass));
@@ -1446,39 +1453,16 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// A Faithful / Meitou switch as its checkbox (ticked: Meitou), as both settings panels show it.
+    /// A Faithful / Meitou switch as its checkbox (ticked: Meitou).
     /// </summary>
-    internal static Toggle SwitchToggle(Enhancement e) =>
+    static Toggle SwitchToggle(Enhancement e) =>
         new(e.Name, () => e.IsMeitou, v => e.IsMeitou = v, () => e.IsMeitou ? e.Meitou : e.Faithful, Remaster: true,
             OnOff: e.Faithful is "off" or "none", Optional: e.Optional);
 
     /// <summary>
-    /// Gives each row of <paramref name="toggles"/> named as a Faithful / Meitou switch of <paramref name="catalogue"/> that switch's marks (its sides'
-    /// names, Faithful / Meitou, off / on, optional), so a panel that makes its own rows over its own renderer (Metal's) takes the looks as the
-    /// catalogue's rows do: Faithful turns only marked switches off.
+    /// The hybrid GI's parts (<c>--gi-hybrid</c>), plain on / off rows of <paramref name="options"/>; they act while the Hybrid GI choice is on.
     /// </summary>
-    internal static void MarkFromCatalogue(List<Toggle> toggles, IReadOnlyList<Enhancement> catalogue)
-    {
-        for (int i = 0; i < toggles.Count; i++)
-        {
-            var t = toggles[i];
-            if (t.Remaster || catalogue.FirstOrDefault(e => e.Name == t.Label) is not { } e) continue;
-
-            toggles[i] = t with
-            {
-                Text = () => t.Get() ? e.Meitou : e.Faithful,
-                Remaster = true,
-                OnOff = e.Faithful is "off" or "none",
-                Optional = e.Optional,
-            };
-        }
-    }
-
-    /// <summary>
-    /// The hybrid GI's parts (<c>--gi-hybrid</c>), plain on / off rows of <paramref name="options"/>; they act while the Hybrid GI choice is on. Both
-    /// settings panels show them.
-    /// </summary>
-    internal static IEnumerable<Toggle> GiHybridToggles(PostOptions options) =>
+    static IEnumerable<Toggle> GiHybridToggles(PostOptions options) =>
     [
         new(GiRelocateSwitch, () => options.GiRelocate, v => options.GiRelocate = v),
         new(GiCloudShadowsSwitch, () => options.GiCloudShadows, v => options.GiCloudShadows = v),
@@ -1489,23 +1473,23 @@ static partial class WorldFrame
     /// <summary>
     /// The post chain's switches: bloom, the camera effects, the hybrid GI's parts and the traced sun shadows' grass.
     /// </summary>
-    static void AddPostToggles(List<Toggle> toggles, PostProcess post)
+    static void AddPostToggles(List<Toggle> toggles, PostOptions post)
     {
-        toggles.Add(new Toggle(BloomSwitch, () => post.Options.Bloom, v => post.Options.Bloom = v, Remaster: true, OnOff: true, Optional: true));
-        toggles.Add(new Toggle(CameraEffectsSwitch, () => post.Options.CameraEffectsEverywhere, v => post.Options.CameraEffectsEverywhere = v,
+        toggles.Add(new Toggle(BloomSwitch, () => post.Bloom, v => post.Bloom = v, Remaster: true, OnOff: true, Optional: true));
+        toggles.Add(new Toggle(CameraEffectsSwitch, () => post.CameraEffectsEverywhere, v => post.CameraEffectsEverywhere = v,
             Remaster: true, OnOff: true, Optional: true));
 
-        toggles.AddRange(GiHybridToggles(post.Options));
-        toggles.Add(new Toggle(GiCharactersSwitch, () => post.Options.CharacterOcclusion, v => post.Options.CharacterOcclusion = v));
+        toggles.AddRange(GiHybridToggles(post));
+        toggles.Add(new Toggle(GiCharactersSwitch, () => post.CharacterOcclusion, v => post.CharacterOcclusion = v));
 
         // The traced sun shadows' grass, a plain on / off row; it acts while the sun is traced.
-        toggles.Add(new Toggle(TracedGrassSwitch, () => post.Options.TracedGrass, v => post.Options.TracedGrass = v));
+        toggles.Add(new Toggle(TracedGrassSwitch, () => post.TracedGrass, v => post.TracedGrass = v));
     }
 
     /// <summary>
     /// Per-group impostor toggles (<see cref="Impostors.ImpostorGroup"/>), plain on / off rows; they act while Far impostors is on.
     /// </summary>
-    internal static void AddImpostorGroupToggles(List<Toggle> toggles, FoliageRenderer foliage)
+    static void AddImpostorGroupToggles(List<Toggle> toggles, FoliageRenderer foliage)
     {
         var groups = foliage.ImpostorGroups;
         var rows = new[]
@@ -1523,7 +1507,7 @@ static partial class WorldFrame
     /// <summary>
     /// The Advanced materials' parts (<see cref="WorldOptions.Chars2Parts"/>), plain on / off rows; they act while it is on.
     /// </summary>
-    internal static void AddMaterialToggles(List<Toggle> toggles, WorldGpu g, WorldOptions materials)
+    static void AddMaterialToggles(List<Toggle> toggles, WorldGpu g, WorldOptions materials)
     {
         var parts = new[]
         {

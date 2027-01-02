@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime;
-using Meitou.Data.Textures;
 using Meitou.Data.World;
 using Meitou.Game.DevTools;
 using Meitou.Game.DevTools.Benchmark;
@@ -49,7 +48,7 @@ namespace Meitou.Game.Host;
 /// the scene's host pass, guests inside it, the frame committed with the present). The loop is interactive: the strategy camera and the HUD's
 /// selection/orders read the window's input, while the frontend, audio and the remaining host services wait (docs/metal-backend.md).
 /// </summary>
-sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
+sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start) : IGameRenderer
 {
     #region Run and window
 
@@ -67,21 +66,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// The display's window.
     /// </summary>
     IWindow _window = null!;
-
-    /// <summary>
-    /// The frame cap without vsync (0: none), changed live by the settings' Frame limit.
-    /// </summary>
-    int _fpsLimit;
-
-    /// <summary>
-    /// The frame cap the run started with (then the one last saved), so <c>--fps-limit</c> and <c>--headless</c> do not overwrite the saved value.
-    /// </summary>
-    int _initialFpsLimit;
-
-    /// <summary>
-    /// The vsync state the run started with (then the one last saved), so <c>--no-vsync</c> and <c>--headless</c> do not overwrite the saved value.
-    /// </summary>
-    bool _savedVSync;
 
     /// <summary>
     /// The GPU allocation the memory guard keeps the caches under.
@@ -174,19 +158,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _openSettingsForStill;
 
     /// <summary>
-    /// The full-screen state the run started in (<see cref="StartsFullScreen"/>), then the one last saved.
-    /// </summary>
-    bool _runFullScreen;
-
-    /// <summary>
     /// Live HDR output tracking: what the run wants (CLI override until the user toggles <see cref="UserConfig.Hdr"/>) and the last config value seen.
     /// </summary>
     bool _hdrWanted, _hdrConfigSeen;
-
-    /// <summary>
-    /// A headless run's frame limit unless <c>--fps-limit</c> gives one, as the Vulkan loop's.
-    /// </summary>
-    const int HeadlessFpsLimit = 30;
 
     /// <summary>
     /// --headless: the window is never shown and no frame is presented; the loop draws its picture for the control channel
@@ -289,12 +263,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     MetalDisplay OpenDisplay()
     {
-        // Same setting as VulkanDisplay: Metal used to always present with display sync, even under --no-vsync.
         _headless = host.WorldOptions.Headless;
-        bool vsync = !_headless && (host.GameOptions.VSync ?? host.Config.VSync);
-        _fpsLimit = host.GameOptions.FpsLimit ?? (_headless ? HeadlessFpsLimit : host.Config.FpsLimit);
-        _initialFpsLimit = _fpsLimit;
-        _sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
+        bool vsync = host.SettingsHost.StartPacing();
+        _sceneRead = host.Loader.StartWorkers();
         _display = new MetalDisplay(WindowOptions.Default with
         {
             Size = new Vector2D<int>(host.WorldOptions.Width, host.WorldOptions.Height),
@@ -304,16 +275,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
         }, vsync);
-        _savedVSync = _display.VSync;
 
-        _runFullScreen = StartsFullScreen();
+        bool fullScreen = StartsFullScreen();
+        host.SettingsHost.StartedFullScreen = fullScreen;
         _hdrConfigSeen = host.Config.Hdr;
         _hdrWanted = !_headless && (host.GameOptions.Hdr ?? host.Config.Hdr);
         if (_headless) ShowNothing();
         else
         {
             _windowFocused = !host.WorldOptions.Background;
-            _display.MacWindow.Show(host.WorldOptions.Background, _runFullScreen);
+            _display.MacWindow.Show(host.WorldOptions.Background, fullScreen);
             if (_hdrWanted)
             {
                 _display.RefreshEdrHeadroom(force: true);
@@ -396,7 +367,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     MetalContext OpenContext()
     {
-        Console.WriteLine($"metal     vsync {(_display.VSync ? "on" : "off")}, frame cap {(_fpsLimit > 0 ? $"{_fpsLimit} fps" : "off")}");
+        int fpsLimit = host.SettingsHost.FpsLimit;
+        Console.WriteLine($"metal     vsync {(_display.VSync ? "on" : "off")}, frame cap {(fpsLimit > 0 ? $"{fpsLimit} fps" : "off")}");
         return _ctx = new MetalContext(_display);
     }
 
@@ -443,10 +415,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     string BenchDescription()
     {
         var window = _window.FramebufferSize;
+        int fpsLimit = host.SettingsHost.FpsLimit;
         string pacing = _display.VSync
             ? "vsync on"
-            : _fpsLimit > 0
-                ? $"vsync off, frame cap {_fpsLimit}"
+            : fpsLimit > 0
+                ? $"vsync off, frame cap {fpsLimit}"
                 : "frame limit and vsync off";
         string guard = _memoryGuard?.Status ?? "guard off";
         string scene = $"scene {_ctx.SceneWidth}x{_ctx.SceneHeight} in {window.X}x{window.Y}";
@@ -703,12 +676,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_overlay is not null) CreateInterface(_overlay);
         CreatePhotoMode();
         PlaceStartCamera();
-        SettingsLink.ApplyUserConfig(host, _hud);
         WindowKeepAlive.Tick();
 
-        // The shared settings layout: Metal supplies the settings it can change live (window, upscaler, distances,
-        // shadows, sky and the composite); the Interface/Controls/Advanced/Audio pages are the game's own.
-        if (_overlay is not null && _hud is not null) CreateSettingsMenu(_hud);
+        if (!host.SettingsHost.Start(_overlay, this)) _quit = true;
+        _settings = host.SettingsHost.Menu;
+        if (_openSettingsForStill && _settings is not null) _settings.Visible = true;
         ConnectScreenActions();
         OpenStartSave();
         WindowKeepAlive.Tick();
@@ -773,7 +745,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // Let the queue finish before the renderers release views, buffers and bindless entries; a quit during a
         // streaming upload otherwise freed resources the GPU was still reading and could fault on the way out.
         host.TitleScreen.RememberPlace();
-        SaveSettings();
+        host.SettingsHost.Save();
         host.Loader.Screen?.Dispose();
         host.Loader.Screen = null;
         _ctx.Finish();
@@ -951,9 +923,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _worldGpu.Water = null;
             _water = null;
         }
+        TurnOffOptedOut();
+    }
+
+    /// <summary>
+    /// Turns off what the environment's diagnostic options rule out (<see cref="ReadSwitches"/>, the ground relief): once the renderers are made, and
+    /// again after the saved settings, which may have turned it on.
+    /// </summary>
+    void TurnOffOptedOut()
+    {
         if (!_metalShadows) _shadow.Enabled = false;
         if (!_metalCloudShadows) _sky.CloudShadows = false;
         if (!_metalImpostors) _foliage?.DisableImpostors();
+        if (!GroundRelief.Enabled) GroundRelief.ParallaxActive = false;
     }
 
     /// <summary>
@@ -1651,188 +1633,60 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     #region Settings
 
     /// <summary>
-    /// The settings Metal can change live (null without the HUD).
-    /// </summary>
-    SettingsPanel? _settingsValues;
-
-    /// <summary>
-    /// The settings dialog (null without the HUD).
+    /// The settings dialog (<see cref="SettingsHost.Menu"/>), once the start has made it; null without the HUD.
     /// </summary>
     SettingsMenu? _settings;
 
-    /// <summary>
-    /// See <see cref="RunOnly"/>.
-    /// </summary>
-    HashSet<string>? _runOnly;
+    /// <inheritdoc/>
+    bool IGameRenderer.VSync { get => _display.VSync; set => _display.VSync = value; }
+
+    /// <inheritdoc/>
+    bool IGameRenderer.FullScreen => _display.MacWindow.FullScreen;
+
+    /// <inheritdoc/>
+    bool IGameRenderer.FullScreenChosen => _display.MacWindow.FullScreenChosen;
+
+    /// <inheritdoc/>
+    Action<bool>? IGameRenderer.SetFullScreen => _display.MacWindow.SetFullScreen;
 
     /// <summary>
-    /// Whether this run uses a preset for this run alone (<c>--low-end</c>, <c>--benchmark-baseline</c>, <c>--benchmark</c>), so saved graphics
-    /// values and the saved preset are neither applied nor overwritten.
+    /// The upscaling (docs/metal-backend.md "Upscaling"): its switch, the preset and the render scale under it, and the resolutions without it.
     /// </summary>
-    bool SkipSavedGraphics => host.GameOptions.LowEnd || host.GameOptions.BenchmarkBaseline || host.GameOptions.Benchmark is not null;
-
-    /// <summary>
-    /// The keys this run neither reads from nor writes to meitou.user.json (<see cref="RunOnlySettings.Keys"/>), made the first time they are asked.
-    /// </summary>
-    HashSet<string> RunOnly => _runOnly ??= RunOnlySettings.Keys(LiveSwitches);
-
-    /// <summary>
-    /// The settings dialog over Metal's live settings, with the saved values.
-    /// </summary>
-    void CreateSettingsMenu(PlayerInterface hud)
-    {
-        QualityTiers.MetalTiers = true;   // the presets' Metal rows (QualityTiers.AllPresetToggles)
-        _settingsValues = CreateMetalSettings();
-        _settings = new SettingsMenu(hud, _settingsValues, host.Session.Bindings, SaveSettings,
-            new Slider("Frame limit", 0, 360, () => _fpsLimit, v => _fpsLimit = (int)MathF.Round(v), "0",
-                Text: v => v <= 0 ? "Unlimited" : $"{v:0} fps"), host.Config)
-        {
-            UpscalerStatus = _upscaling.UpscalerStatusText,
-            DisplayRowShown = DisplayRowShown,
-            RenderResolutionLabels = RenderResolutionLabels,
-            HdrSupported = HdrDisplaySupported,
-        };
-        SettingsLink.Connect(_settings, host);
-        ApplySavedSettings(_settingsValues, _settings);
-    }
-
-    /// <summary>
-    /// The saved graphics values, the preset and the diagnostic opt-outs that win over them.
-    /// </summary>
-    void ApplySavedSettings(SettingsPanel settingsValues, SettingsMenu settings)
-    {
-        // The saved graphics values are the same keys the Vulkan panel uses. The Metal display choices have their own
-        // config fields, and a command-line upscaler/scale stays explicit for this run.
-        var metalDisplayKeys = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "VSync", "Full screen", SettingsMenu.MetalUseUpscalingSlider, SettingsMenu.MetalPresetSlider, SettingsMenu.MetalRenderScaleSlider,
-            WorldFrame.UpscalerSliders[1], SettingsMenu.MetalRetinaResolutionSlider, SettingsMenu.MetalRenderResolutionSlider,
-            SettingsMenu.MetalUiResolutionSlider,
-        };
-        var args = Environment.GetCommandLineArgs();
-        bool KeepSlider(string label) => RunOnly.Contains(label) || metalDisplayKeys.Contains(label);
-        if (!SkipSavedGraphics)
-        {
-            foreach (var slider in settingsValues.Sliders)
-                if (!KeepSlider(slider.Label) && !WorldFrame.ChoiceSliders.Contains(slider.Label)
-                        && host.Config.Graphics.TryGetValue(slider.Label, out float value))
-                    slider.Set(Math.Clamp(value, slider.Min, slider.Max));
-
-            // The switches as saved but those the command line sets, the technique choices after them, then the saved preset unless --meitou /
-            // --faithful chose switches, as the Vulkan loop (GameLoop.ApplySavedSwitches).
-            ApplySavedSwitches(settingsValues);
-            ApplySavedChoices(settingsValues);
-            if (!RunOnlySettings.SwitchesOnCommandLine(args)) settings.Tiers.ApplySavedPreset(KeepSlider);
-        }
-
-        if (host.GameOptions.Benchmark is { } tier)
-            host.PlayBench.Applied = MetalBenchmark.ApplyTier(settings, settingsValues, tier);
-        Console.WriteLine(settings.Tiers.StartLine());
-        // The impostor atlas path is re-enabled after the frame-slot fence. Keep the diagnostic off switch as a
-        // fallback; the saved "Far impostors" toggle is otherwise allowed through.
-        if (_foliage is not null && !_metalImpostors) _foliage.DisableImpostors();
-        // The saved Cloud shadows and Shadow distance settings can re-enable the safe-mode suspects after the sky and the
-        // shadow pass were made; keep both off until the black-terrain path is fixed, unless the diagnostic env asks.
-        if (!_metalCloudShadows) _sky.CloudShadows = false;
-        if (!_metalShadows) _shadow.Enabled = false;
-        if (_openSettingsForStill) settings.Visible = true;
-    }
-
-    /// <summary>
-    /// The saved switches (not the hidden ones, nor those the command line sets for this run).
-    /// </summary>
-    void ApplySavedSwitches(SettingsPanel settingsValues)
-    {
-        foreach (var toggle in settingsValues.Toggles)
-            if (!LookPresets.HiddenSwitch(toggle.Label) && !RunOnly.Contains(SettingsMenu.SwitchKeyPrefix + toggle.Label)
-                    && host.Config.Graphics.TryGetValue(SettingsMenu.SwitchKeyPrefix + toggle.Label, out float value)
-                    && (value >= 0.5f) != toggle.Get())
-                toggle.Set(value >= 0.5f);
-    }
-
-    /// <summary>
-    /// The saved technique choices (<see cref="WorldFrame.ChoiceSliders"/>) after the switches they stand for: the launcher writes the choice
-    /// alone, and it wins.
-    /// </summary>
-    void ApplySavedChoices(SettingsPanel settingsValues)
-    {
-        foreach (var choice in settingsValues.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label) && !RunOnly.Contains(s.Label)))
-            if (host.Config.Graphics.TryGetValue(choice.Label, out float c) && MathF.Round(c) != MathF.Round(choice.Get()))
-                choice.Set(Math.Clamp(c, choice.Min, choice.Max));
-    }
-
-    /// <summary>
-    /// The settings Metal supplies: display, world distances, lighting, characters, ground relief, water and effects.
-    /// </summary>
-    SettingsPanel CreateMetalSettings()
-    {
-        var sliders = new List<Slider>();
-        var toggles = new List<Toggle>();
-        AddDisplaySettings(sliders);
-        AddWorldSettings(sliders, toggles);
-        AddLightingSettings(sliders, toggles);
-        AddCharacterSettings(sliders, toggles);
-        AddWaterSettings(sliders, toggles);
-        AddEffectSettings(sliders, toggles);
-
-        // The rows made here over Metal's renderers take the catalogue's Faithful / Meitou marks, so the looks reach them as on Vulkan.
-        WorldFrame.MarkFromCatalogue(toggles, LiveSwitches);
-        WorldFrame.AddChoiceSliders(sliders, toggles, _worldGpu);   // the launcher's technique choices, over the switches above
-        var actions = new List<PanelAction>();
-        if (_foliage?.ImpostorDiskCache is { } cache)
-            actions.Add(new PanelAction("Delete billboard cache", () =>
-            {
-                var (files, bytes) = cache.Measure();
-                return $"Delete {files} billboard atlases ({bytes / 1048576.0:0} MB) in {cache.Root}?";
-            }, () =>
-            {
-                var (files, bytes) = cache.Clear();
-                Console.WriteLine($"impostors deleted {files} cached atlases ({bytes / 1048576.0:0} MB) from {cache.Root}");
-                return $"Deleted {files} atlases ({bytes / 1048576.0:0} MB); they are baked again when next needed.";
-            }));
-        return new SettingsPanel(_overlay!, "Settings   (Tab hides this)", sliders, toggles, "Metal switches", actions, null, null)
-        {
-            SetReflectionScale = scale => WorldFrame.ApplyReflectionScale(_worldGpu, scale),
-        };
-    }
-
-    /// <summary>
-    /// VSync, full screen, the MetalFX preset, filtering and texture quality.
-    /// </summary>
-    void AddDisplaySettings(List<Slider> sliders)
-    {
-        // Display: VSync, full screen, the MetalFX scale preset, the free render scale under it and filtering. The frame limit is added by
-        // SettingsMenu itself.
-        sliders.Add(new Slider("VSync", 0, 1, () => _display.VSync ? 1 : 0, v => _display.VSync = v >= 0.5f,
-            Text: v => v >= 0.5f ? "on" : "off (uncapped)"));
-        sliders.Add(new Slider("Full screen", 0, 1, () => _display.MacWindow.FullScreen ? 1 : 0, v => _display.MacWindow.SetFullScreen(v >= 0.5f),
-            Text: v => v >= 0.5f ? "on" : "window"));
-        sliders.Add(new Slider(SettingsMenu.MetalUseUpscalingSlider, 0, 1, () => _upscaling.Enabled ? 1 : 0,
-            v => _upscaling.SetEnabled(v >= 0.5f), "0"));
-        sliders.Add(new Slider(SettingsMenu.MetalPresetSlider, 0, 8, () => _upscaling.CurrentPresetIndex(), v =>
+    IEnumerable<Slider> IGameRenderer.DisplaySliders() =>
+    [
+        new(SettingsMenu.MetalUseUpscalingSlider, 0, 1, () => _upscaling.Enabled ? 1 : 0, v => _upscaling.SetEnabled(v >= 0.5f), "0"),
+        new(SettingsMenu.MetalPresetSlider, 0, 8, () => _upscaling.CurrentPresetIndex(), v =>
         {
             int index = (int)MathF.Round(v);
             if (index is >= 0 and <= 7) _upscaling.SetPreset(index);
-        }, "0"));
-        sliders.Add(new Slider(SettingsMenu.MetalRenderScaleSlider, 0.33f, 1, () => _ctx.RenderScale, _upscaling.SetRenderScale, "0.00",
-            Text: RenderScaleText, Step: 0.01f));
-        sliders.Add(new Slider(SettingsMenu.MetalRetinaResolutionSlider, 0, 1, () => host.Config.MetalRetinaResolution ? 1 : 0,
-            v => _upscaling.SetRetinaResolution(v >= 0.5f), "0"));
-        sliders.Add(new Slider(SettingsMenu.MetalRenderResolutionSlider, 1, UserConfig.MetalRenderDivisorMax, () => _upscaling.Divisor,
-            v => _upscaling.SetDivisor((int)MathF.Round(v)), "0"));
-        sliders.Add(new Slider(SettingsMenu.MetalUiResolutionSlider, 0, 1, () => host.Config.MetalUiAtScreenResolution ? 1 : 0,
-            v => _upscaling.SetUiAtScreen(v >= 0.5f), "0"));
-        sliders.Add(new Slider(WorldFrame.FilteringSlider, 0, 4, () => MathF.Log2(_ctx.Samplers.MaxAnisotropy),
-            v => _ctx.Samplers.MaxAnisotropy = 1 << (int)MathF.Round(v), "0",
-            Text: v => (1 << (int)MathF.Round(v)) + "x"));
-        string LabelText(float v) => TextureQuality.Labels[Math.Clamp((int)MathF.Round(v), 0, TextureQuality.Maximum)];
-        sliders.Add(new Slider(WorldFrame.CharacterTextureQualitySlider, 0, TextureQuality.Maximum, () => TextureQuality.CharacterLevel,
-            v => TextureQuality.CharacterLevel = (int)MathF.Round(v), "0", Text: LabelText));
-        sliders.Add(new Slider(WorldFrame.TerrainTextureQualitySlider, 0, TextureQuality.Maximum, () => TextureQuality.TerrainLevel,
-            v => TextureQuality.TerrainLevel = (int)MathF.Round(v), "0", Text: LabelText));
-        sliders.Add(new Slider(WorldFrame.ObjectTextureQualitySlider, 0, TextureQuality.Maximum, () => TextureQuality.ObjectLevel,
-            v => TextureQuality.ObjectLevel = (int)MathF.Round(v), "0", Text: LabelText));
+        }, "0"),
+        new(SettingsMenu.MetalRenderScaleSlider, 0.33f, 1, () => _ctx.RenderScale, _upscaling.SetRenderScale, "0.00", Text: RenderScaleText,
+            Step: 0.01f),
+        new(SettingsMenu.MetalRetinaResolutionSlider, 0, 1, () => host.Config.MetalRetinaResolution ? 1 : 0,
+            v => _upscaling.SetRetinaResolution(v >= 0.5f), "0"),
+        new(SettingsMenu.MetalRenderResolutionSlider, 1, UserConfig.MetalRenderDivisorMax, () => _upscaling.Divisor,
+            v => _upscaling.SetDivisor((int)MathF.Round(v)), "0"),
+        new(SettingsMenu.MetalUiResolutionSlider, 0, 1, () => host.Config.MetalUiAtScreenResolution ? 1 : 0,
+            v => _upscaling.SetUiAtScreen(v >= 0.5f), "0"),
+    ];
+
+    /// <summary>
+    /// Not the settings only Vulkan has, nor without the GI (<see cref="CreateGi"/>) those that need its traced scene.
+    /// </summary>
+    bool IGameRenderer.Has(string key) =>
+        LauncherSchema.Has(key, LauncherSchema.MetalRenderer) && (_worldGpu.ProbeGi is not null || !QualityTiers.TracedSceneKeys.Contains(key));
+
+    /// <inheritdoc/>
+    void IGameRenderer.ConnectSettings(SettingsMenu menu)
+    {
+        menu.UpscalerStatus = _upscaling.UpscalerStatusText;
+        menu.DisplayRowShown = DisplayRowShown;
+        menu.RenderResolutionLabels = RenderResolutionLabels;
+        menu.HdrSupported = HdrDisplaySupported;
     }
+
+    /// <inheritdoc/>
+    void IGameRenderer.SettingsApplied() => TurnOffOptedOut();
 
     /// <summary>
     /// Whether a Display row of the Metal upscaling is shown: with the switch on the preset and the render scale, off the interface's size and, in a
@@ -1870,205 +1724,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var (width, height) = MetalContext.SceneSize(pixels.X, pixels.Y, scale);
         string ratio = scale.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         return $"{ratio} ({width} x {height} px)";
-    }
-
-    /// <summary>
-    /// The object, character, foliage and terrain distances.
-    /// </summary>
-    void AddWorldSettings(List<Slider> sliders, List<Toggle> toggles)
-    {
-        // World: the distances the Metal renderers actually read every frame.
-        if (_objects is not null) WorldFrame.AddObjectSliders(sliders, _objects);
-        if (_characters is not null) sliders.Add(WorldFrame.CharacterDistance(_characters));
-        if (_foliage is not null)
-        {
-            WorldFrame.AddFoliageSliders(sliders, _foliage);
-            toggles.Add(SwitchToggle("range"));
-            toggles.Add(WorldFrame.NearTreeFade(_foliage));
-            toggles.Add(WorldFrame.GrassCover(_foliage));
-            WorldFrame.AddImpostorGroupToggles(toggles, _foliage);
-            toggles.Add(SwitchToggle("grassbend"));
-            toggles.Add(SwitchToggle("impostors"));
-        }
-        sliders.Add(new Slider(WorldFrame.TerrainErrorSlider, 1, 32, () => host.Render.TerrainPixelError,
-            v => host.Render.TerrainPixelError = v, "0.0", Logarithmic: true,
-            Faithful: WorldRenderOptions.DefaultTerrainPixelError, Meitou: Enhancements.MeitouTerrainPixelError));
-        sliders.Add(WorldFrame.MaterialDistance(host.Render, _streamer, host.WorldOptions));
-    }
-
-    /// <summary>
-    /// The shadow controls and the sky's switches.
-    /// </summary>
-    void AddLightingSettings(List<Slider> sliders, List<Toggle> toggles)
-    {
-        // Lighting: the same shadow controls the Vulkan settings expose, and the sky switches the Metal sky reads.
-        WorldFrame.AddShadowSliders(sliders, _shadow);
-        toggles.Add(SwitchToggle("shadows"));
-        toggles.Add(SwitchToggle("movers"));
-        toggles.Add(WorldFrame.SimpleShadows(_shadow));
-        WorldFrame.AddSkySliders(sliders, _sky, host.WorldOptions);
-        if (_worldGpu.ProbeGi is { } probeGi)
-        {
-            toggles.Add(SwitchToggle("gi"));
-            toggles.Add(SwitchToggle("interiorgi"));
-            AddTracedSettings(toggles);
-        }
-        toggles.Add(SwitchToggle("ssr"));
-        toggles.Add(SwitchToggle("shafts"));   // without it Low, which draws shadows, could not hold the shafts off
-        foreach (string id in (string[])["volhaze", "cloudshadows", "night", "planetshine", "stars", "clouds", "highclouds"]) toggles.Add(SwitchToggle(id));
-    }
-
-    /// <summary>
-    /// The switches that need the indirect light's traced scene, under the same names as the Vulkan panel's (so the saved values and the quality
-    /// tiers reach them): the hybrid GI and its parts, the traced sun shadows and their grass, the lamp shadows and the GI traced on characters.
-    /// </summary>
-    void AddTracedSettings(List<Toggle> toggles)
-    {
-        var post = host.WorldOptions.Post;
-        toggles.Add(SwitchToggle("gihybrid"));
-        toggles.AddRange(WorldFrame.GiHybridToggles(post));
-        toggles.Add(SwitchToggle("traced"));
-        toggles.Add(new Toggle(WorldFrame.TracedGrassSwitch, () => post.TracedGrass, v => post.TracedGrass = v));
-        toggles.Add(SwitchToggle("lampshadows"));
-        toggles.Add(new Toggle(WorldFrame.GiCharactersSwitch, () => post.CharacterOcclusion, v => post.CharacterOcclusion = v));
-    }
-
-    /// <summary>
-    /// The row of the Faithful / Meitou switch <paramref name="id"/> over the live renderer (<see cref="WorldFrame.LiveSwitches"/>).
-    /// </summary>
-    Toggle SwitchToggle(string id) => WorldFrame.SwitchToggle(LiveSwitches.First(e => e.Id == id));
-
-    /// <summary>
-    /// See <see cref="LiveSwitches"/>.
-    /// </summary>
-    IReadOnlyList<Enhancement>? _liveSwitches;
-
-    /// <summary>
-    /// The Faithful / Meitou switches over the live renderer, made the first time a row asks.
-    /// </summary>
-    IReadOnlyList<Enhancement> LiveSwitches =>
-        _liveSwitches ??= WorldFrame.LiveSwitches(host.WorldOptions, () => _worldGpu, () => host.Camera, () => host.Render);
-
-    /// <summary>
-    /// The character and icon switches, and ground relief.
-    /// </summary>
-    void AddCharacterSettings(List<Slider> sliders, List<Toggle> toggles)
-    {
-        // The Meitou character, icon and audio switches from the Vulkan panel, which the shared renderers read.
-        if (_characters is not null)
-        {
-            toggles.Add(SwitchToggle("skin"));
-            toggles.Add(SwitchToggle("icons"));
-            toggles.Add(SwitchToggle("chars2"));
-            toggles.Add(SwitchToggle("ik"));
-            WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
-            toggles.Add(SwitchToggle("hairfit"));
-        }
-        toggles.Add(SwitchToggle("trails"));
-        toggles.Add(SwitchToggle("normalframe"));
-        toggles.Add(WorldFrame.SimpleTerrain());
-        // Ground relief (docs/render-terrain.md): the Tab panel's quality, depth, parallax distance and toggle.
-        if (GroundRelief.Enabled)
-        {
-            sliders.Add(new Slider(WorldFrame.GroundReliefQualitySlider, 0, 2, () => GroundRelief.Quality,
-                v => GroundRelief.Quality = Math.Clamp((int)MathF.Round(v), 0, 2), "0",
-                Text: v => GroundRelief.QualityName((int)MathF.Round(v))));
-            sliders.Add(new Slider(WorldFrame.GroundReliefDepthSlider, 0, 40, () => GroundRelief.Depth * 10,
-                v => GroundRelief.Depth = MathF.Round(v * 2) / 20, "0.0"));
-            sliders.Add(new Slider(WorldFrame.GroundParallaxDepthSlider, 10, 200, () => GroundRelief.ParallaxScale * 100,
-                v => GroundRelief.ParallaxScale = MathF.Round(v / 5) / 20, "0"));
-            sliders.Add(new Slider(WorldFrame.GroundParallaxDistanceSlider, 10, 150, () => GroundRelief.ParallaxDistance / 10,
-                v => GroundRelief.ParallaxDistance = MathF.Round(v) * 10, "0"));
-            toggles.Add(SwitchToggle("parallax"));
-        }
-    }
-
-    /// <summary>
-    /// The Faithful / Meitou water switch, the water reflection, the Meitou water clarity and its contact foam.
-    /// </summary>
-    void AddWaterSettings(List<Slider> sliders, List<Toggle> toggles)
-    {
-        if (_water is not null) toggles.Add(SwitchToggle("water"));
-        toggles.Add(SwitchToggle("contactfoam"));
-        toggles.Add(SwitchToggle("watershadows"));
-        toggles.Add(SwitchToggle("waterpbr"));
-        toggles.Add(SwitchToggle("waterclouds"));
-        toggles.Add(SwitchToggle("watercaustics"));
-        toggles.Add(SwitchToggle("waterscum"));
-        toggles.Add(SwitchToggle("underwater"));
-        // Water reflection: the same game setting and reflection range the Vulkan panel exposes; the reflection pass is seam-neutral.
-        if (_worldGpu.Reflection is { } reflection)
-        {
-            sliders.Add(new Slider(WorldFrame.WaterReflectionSlider, 0, 4, () => reflection.Level,
-                v => reflection.Level = (int)MathF.Round(v), "0",
-                Text: v => (int)MathF.Round(v) switch { 0 => "0 off", 1 => "1 landscape", 2 => "2 characters",
-                    3 => "3 buildings", _ => "4 everything" }));
-            sliders.Add(new Slider(WorldFrame.ReflectionRangeSlider, 0.1f, 50, () => reflection.Range,
-                v => reflection.Range = v, "0.00", Logarithmic: true));
-            sliders.Add(WorldFrame.ReflectionSamples(reflection, host.WorldOptions));
-        }
-        // Water: the Meitou clarity controls only mean something on the Meitou surface; the menu hides them while the water is Faithful.
-        if (_water is not null)
-        {
-            sliders.Add(new Slider(WorldFrame.WaterClaritySlider, 0.25f, 8, () => _water.Clarity,
-                v => _water.Clarity = v, "0.00", Logarithmic: true));
-            sliders.Add(new Slider(WorldFrame.FarWaterClaritySlider, 0, 1, () => _water.FarClarity,
-                v => _water.FarClarity = v, "0.00", Text: v => v <= 0 ? "0 (true slant)" : v.ToString("0.00", CultureInfo.InvariantCulture)));
-            sliders.Add(new Slider(WorldFrame.WaterClearDistanceSlider, 1000, 100000,
-                () => _water.ClearDistance, v => _water.ClearDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
-            sliders.Add(WorldFrame.WaveScale());
-            WorldFrame.AddWaterSizeSliders(sliders, host.WorldOptions);
-        }
-    }
-
-    /// <summary>
-    /// The tone map, grading, heat haze, particles, light shafts and dithering.
-    /// </summary>
-    void AddEffectSettings(List<Slider> sliders, List<Toggle> toggles)
-    {
-        // Effects: the composite already supports the game's exposure/tone-map/grading path, even before the rest of
-        // the Vulkan post chain is ported.
-        var post = host.WorldOptions.Post;
-        WorldFrame.AddToneSliders(sliders, post);
-        WorldFrame.AddParticleSliders(sliders, _worldGpu, post);
-        WorldFrame.AddLightSliders(sliders, post);
-        toggles.Add(SwitchToggle("ao"));
-        toggles.Add(SwitchToggle("gtao"));
-        toggles.Add(SwitchToggle("dither"));
-    }
-
-    /// <summary>
-    /// Saves the display choices, the interface mode, the bindings and the graphics values.
-    /// </summary>
-    void SaveSettings()
-    {
-        host.Modding.FlushLuaSettings();
-        SettingsLink.SaveDisplayChoices(host.Config, _display.VSync, ref _savedVSync, _fpsLimit, ref _initialFpsLimit,
-            _display.MacWindow.FullScreenChosen, ref _runFullScreen);
-        if (_upscaling.Enabled) host.Config.MetalRenderScale = _ctx.RenderScale;   // without the upscaler it renders by the division
-        if (_hud is not null && (!host.GameOptions.LowEnd || _hud.UiMode != Meitou.Data.Ui.UiMode.Faithful))
-            host.Config.UiMode = _hud.UiMode;   // --low-end's Faithful UI is for the run
-        host.Config.Bindings = host.Session.Bindings.ToDictionary();
-        host.Config.ModBindings = host.Session.Bindings.ModChanges(host.Config.ModBindings);
-        if (_settingsValues is not null && !SkipSavedGraphics)
-        {
-            foreach (var slider in _settingsValues.Sliders)
-            {
-                // These have their own config fields; the rest use the same graphics keys as the Vulkan settings.
-                if (RunOnly.Contains(slider.Label) || slider.Label == WorldFrame.UpscalerSliders[1] ||
-                    slider.Label is SettingsMenu.MetalUseUpscalingSlider or SettingsMenu.MetalPresetSlider or SettingsMenu.MetalRenderScaleSlider
-                        or SettingsMenu.MetalRetinaResolutionSlider or SettingsMenu.MetalRenderResolutionSlider
-                        or SettingsMenu.MetalUiResolutionSlider) continue;
-                host.Config.Graphics[slider.Label] = slider.Get();
-            }
-            foreach (var toggle in _settingsValues.Toggles)
-                if (!RunOnly.Contains(SettingsMenu.SwitchKeyPrefix + toggle.Label))
-                    host.Config.Graphics[SettingsMenu.SwitchKeyPrefix + toggle.Label] = toggle.Get() ? 1 : 0;
-
-            // Values or switches set for the run would read as another preset.
-            if (!RunOnlySettings.LeavesPresetAlone(LiveSwitches, RunOnly)) _settings?.Tiers.SavePreset();
-        }
-        host.Config.Save();
     }
 
     #endregion
@@ -3504,10 +3159,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         if (host.Transitions.UnpacedLoading) return 0;
 
+        int fpsLimit = host.SettingsHost.FpsLimit;
         if (!_still && !_bench.Active && !_headless && _display.MacWindow.InBackground)
-            return BackgroundPacing.Period(_display.VSync, _fpsLimit, _display.MacWindow.RefreshRate);
+            return BackgroundPacing.Period(_display.VSync, fpsLimit, _display.MacWindow.RefreshRate);
 
-        return !_display.VSync && _fpsLimit > 0 ? 1.0 / _fpsLimit : 0;
+        return !_display.VSync && fpsLimit > 0 ? 1.0 / fpsLimit : 0;
     }
 
     /// <summary>

@@ -28,9 +28,12 @@ settings and current key list belong in viewer. Quicksave F5/loadF9; cinematic F
 `WorldBoot` reads a world's content on a worker with no window (navmesh, towns' buildings, population data, ragdoll rigs, animations);
 GameHost adds the code mods and the systems. GameHost keeps only its Metal platform split (`GameHost.Metal.cs`); every feature is a class the host holds and makes in
 `CreateFeatures`: `GameLoop` (the Vulkan and headless run), `HeadlessGameLoop` (`--no-gpu`, [launch options](launch-options.md#without-a-gpu):
-the weather, effect groups and buildings kept on the CPU, `HeadlessEffects` and `HeadlessObjects` behind `IEffectGroups` and `IObjectSpace`), `GameSound`, `GameSaves`, `TitleScreen`, the scenarios, `Host/WorldSync`, `Effects`, `DevTools`, `Editor`;
+the weather, effect groups and buildings kept on the CPU, `HeadlessEffects` and `HeadlessObjects` behind `IEffectGroups` and `IObjectSpace`), `SettingsHost`, `GameSound`, `GameSaves`, `TitleScreen`, the scenarios, `Host/WorldSync`, `Effects`, `DevTools`, `Editor`;
 PlayerInterface keeps the input entry points, selection, commands and shared UI helpers (core and `PlayerInterface.Ui.cs`); its windows, HUD panels, picking and pointer are classes it makes on first use (`Ui`, `Building`, `Title`, `Editor`). StandardSystems supplies order. NavAdapter
 bridges Navigation; never let UI/rendering duplicate simulation state.
+`GameLoop` and `MetalGameLoop` share `SettingsHost` (the settings menu, the saved and the command line's settings at start, saving) and
+`LoadingHost.StartWorkers` (what a start reads and compiles while the window opens). What only one renderer has comes through `IGameRenderer`, which each
+of the two implements: its display rows, which settings act on it (`Has`), vsync and full screen.
 GUI executable attaches a caller's console; folder prompt creates its own when necessary.
 Native splash precedes Vulkan (Windows only); worker loading and render-thread GPU steps keep the window
 responsive. Both backends draw the start's loading frames through `ILoadingCanvas` (`LoadingHost.LoadingFrame`): Vulkan's swapchain, or
