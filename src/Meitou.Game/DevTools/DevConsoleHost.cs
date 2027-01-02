@@ -412,7 +412,14 @@ sealed class DevConsoleHost(GameHost host)
         Add("money", "money [<delta>]", "add (or with a minus take away) cats; never below 0; without a number, print the purse (on a server: an admin's, for "
             + "their faction)", ConsoleMoney);
 
-        Add("heal", "heal", "heal the inspected character (else the selected characters)", ConsoleHeal);
+        Add("heal", "heal [--limbs] | heal --radius <m> [<x> <z>] [--limbs]",
+            "heal the inspected character (else the selected characters), or with --radius every living character (players, NPCs and animals) "
+            + "within <m> metres (max 2000) of X Z or of the inspected/selected squad member, with a local wave effect; --limbs restores lost limbs",
+            ConsoleHeal);
+        Add("heal-click", "heal-click [on|off] [<radius m>] [--radius <m>=40] [--limbs]",
+            "the F10 switch Heal area on click: while on, a left click on the ground heals every living character within the radius and shows a "
+            + "local expanding wave; no on/off argument toggles (flags alone turn it on); stays on until switched off or another game loads",
+            ConsoleHealClick);
 
         Add("resuscitate", "resuscitate", "bring the inspected or selected dead character back to life", ConsoleResuscitate);
 
@@ -824,8 +831,103 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     void ConsoleHeal(IReadOnlyList<string> args, DevConsole con)
     {
-        if (!Need(args, 0, 0, Self("heal"))) return;
-        Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Heal, ""));
+        if (args.Any(a => a.Equals("--radius", StringComparison.OrdinalIgnoreCase)))
+        {
+            ConsoleHealArea(args, con);
+            return;
+        }
+
+        bool limbs = false;
+        foreach (string a in args)
+        {
+            if (a.Equals("--limbs", StringComparison.OrdinalIgnoreCase)) limbs = true;
+            else
+            {
+                con.Error("usage: heal [--limbs] | heal --radius <m> [<x> <z>] [--limbs]");
+                return;
+            }
+        }
+
+        Report(con, host.DebugMenu.DebugApply(limbs ? DebugMenu.DebugRow.HealFully : DebugMenu.DebugRow.Heal, ""));
+    }
+
+    /// <summary>
+    /// The <c>heal --radius</c> form: heals every living character within the radius around the given X Z or the inspected/selected character,
+    /// playing the client-local wave effect for the admin.
+    /// </summary>
+    void ConsoleHealArea(IReadOnlyList<string> args, DevConsole con)
+    {
+        const string usage = "usage: heal --radius <m> [<x> <z>] [--limbs]";
+        float radius = 0;
+        bool limbs = false;
+        var coords = new List<float>();
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (args[i].Equals("--limbs", StringComparison.OrdinalIgnoreCase)) limbs = true;
+            else if (args[i].Equals("--radius", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Count || !float.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out radius)
+                    || !float.IsFinite(radius) || radius is <= 0 or > 2000)
+                {
+                    con.Error(usage);
+                    return;
+                }
+            }
+            else if (float.TryParse(args[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float coord) && float.IsFinite(coord))
+            {
+                coords.Add(coord);
+            }
+            else
+            {
+                con.Error(usage);
+                return;
+            }
+        }
+
+        if (radius <= 0 || coords.Count is not (0 or 2))
+        {
+            con.Error(usage);
+            return;
+        }
+
+        if (!host.Session.MayCheat)
+        {
+            con.Error("heal: admin permission required");
+            return;
+        }
+
+        Vector3 centre;
+        string onName = "";
+        if (coords.Count == 2)
+        {
+            float y = host.Session.Camera.Current.Target.Y;
+            centre = new Vector3(coords[0], y, coords[1]);
+        }
+        else
+        {
+            var snap = host.Session.CurrentSnapshot;
+            var target = snap.Characters.FirstOrDefault(c => c.Inspected && !c.IsPlayer)
+                ?? snap.Characters.FirstOrDefault(c => c.IsPlayer && c.Selected)
+                ?? snap.Characters.FirstOrDefault(c => c.IsPlayer);
+            if (target is null)
+            {
+                con.Error("heal: no character to centre on (pass <x> <z>)");
+                return;
+            }
+
+            centre = target.Position;
+            onName = target.Name;
+        }
+
+        Report(con, host.DebugMenu.DebugHealAreaApply(centre, radius, limbs, onName, host.Session.CommandTick));
+    }
+
+    /// <summary>
+    /// The <c>heal-click</c> command (usage and help at its registration in <see cref="RegisterConsoleCommands"/>).
+    /// </summary>
+    void ConsoleHealClick(IReadOnlyList<string> args, DevConsole con)
+    {
+        Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.HealAreaClick, string.Join(' ', args)));
     }
 
     /// <summary>

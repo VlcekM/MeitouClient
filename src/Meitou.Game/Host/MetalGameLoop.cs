@@ -4384,6 +4384,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var menu = host.DebugMenu;
         if (_hud.WorldMap.MapPick is not null && _hud.WorldMap.MapTabShown) menu.DrawMapPickHint(overlay, size.X, size.Y, scale, overlayPass);
         if (menu.ExplodeClickOn) menu.DrawExplodeClickHint(overlay, size.X, size.Y, scale, overlayPass);
+        if (menu.HealClickOn) menu.DrawHealClickHint(overlay, size.X, size.Y, scale, overlayPass);
         if (menu.InspectorMenuOpen) menu.DrawInspectorMenu(overlay, size.X, size.Y, top, scale, overlayPass);
         if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DrawConsole(overlay, size.X, size.Y, scale, overlayPass);
         return true;

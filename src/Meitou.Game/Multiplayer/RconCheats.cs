@@ -32,7 +32,8 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     [
         ("characters", "characters <player>", "list a player's characters: id (for --id), name, state, position"),
         ("npcs", "npcs <name...>", "find NPCs by part of their name: id (for --id), state, position, faction, town and task"),
-        ("heal", "heal <who> [--limbs]", "heal characters; --limbs gives lost limbs back"),
+        ("heal", "heal <who> [--limbs] | heal --radius <m> <place> [--limbs]",
+            "heal characters, or everyone living within the radius (at most 2000 m); --limbs gives lost limbs back"),
         ("resuscitate", "resuscitate <who>", "bring dead characters back to life"),
         ("kill", "kill <who> | kill --radius <m> <place> [--animals]", "kill characters, or everyone within the radius (at most 2000 m) but "
             + "player characters and the dead; animals only with --animals"),
@@ -79,7 +80,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     {
         "characters" => List(world, args),
         "npcs" => Npcs(world, data, args),
-        "heal" => Heal(world, args),
+        "heal" => Heal(world, data, args),
         "resuscitate" => Resuscitate(world, args),
         "kill" => Kill(world, data, args),
         "remove" => Remove(world, args),
@@ -188,16 +189,56 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     }
 
     /// <summary>
-    /// The <c>heal</c> command.
+    /// The <c>heal</c> command: the characters named, or with <c>--radius</c> every living character around a place (<see cref="HealArea"/>).
     /// </summary>
-    static string Heal(World world, List<string> args)
+    static string Heal(World world, PopulationData data, List<string> args)
     {
         bool limbs = RconTargets.TakeFlag(args, "--limbs");
-        if (!RconTargets.Characters(world, args, living: true, out var seat, out var ids, out string error)) return $"error: {error}";
+        if (!RconTargets.TakeOption(args, "--radius", out string? radius, out string error)) return $"error: {error}";
+        if (radius is not null) return HealArea(world, data, args, radius, limbs);
+        if (!RconTargets.Characters(world, args, living: true, out var seat, out var ids, out error)) return $"error: {error}";
         if (args.Count > 0) return Usage("heal");
 
         Apply(world, seat, new DebugHeal(ids, limbs) { Tick = world.Tick });
         return $"healed {Who(world, ids)}{(limbs ? ", limbs restored" : "")}";
+    }
+
+    /// <summary>
+    /// The <c>heal --radius</c> command: every living character (players, NPCs and animals) within the radius of a place.
+    /// </summary>
+    static string HealArea(World world, PopulationData data, List<string> args, string radiusText, bool limbs)
+    {
+        if (!RconTargets.Number(radiusText, out float radius) || radius is <= 0 or > 2000) return Usage("heal");
+        if (!RconTargets.Position(world, data, args, out var at, out string place, out string error)) return $"error: {error}";
+
+        var centre = new Vector2(at.X, at.Z);
+        int count = CountLivingInArea(world, centre, radius);
+        if (count == 0) return string.Create(CultureInfo.InvariantCulture, $"nobody living to heal within {radius:0} m of {place}");
+
+        Apply(world, null, new DebugHealArea(centre, radius, limbs, place) { Tick = world.Tick });
+        return string.Create(CultureInfo.InvariantCulture,
+            $"healed {count} within {radius:0} m of {place}{(limbs ? ", limbs restored" : "")}");
+    }
+
+    /// <summary>
+    /// Counts living characters (players, NPCs and animals) within <paramref name="radius"/> of <paramref name="centre"/> on the ground plane.
+    /// </summary>
+    static int CountLivingInArea(World world, Vector2 centre, float radius)
+    {
+        var table = world.Characters;
+        float radiusSq = radius * radius;
+        int count = 0;
+        for (int slot = 0; slot < table.HighWater; slot++)
+        {
+            var id = table.IdOf(slot);
+            if (!table.IsAlive(id) || table.Cold(slot) is not { Medical: { Dead: false } }) continue;
+
+            var at = table.Previous[slot].Position;
+            float dx = at.X - centre.X, dz = at.Z - centre.Y;
+            if (dx * dx + dz * dz <= radiusSq) count++;
+        }
+
+        return count;
     }
 
     /// <summary>

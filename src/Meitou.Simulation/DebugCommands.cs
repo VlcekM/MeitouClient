@@ -46,6 +46,12 @@ public sealed record DebugTeleport(IReadOnlyList<CharacterId> Characters, Vector
 public sealed record DebugHeal(IReadOnlyList<CharacterId> Characters, bool Limbs = false) : DebugCommand;
 
 /// <summary>
+/// Heals every living character (players, NPCs and animals) within <see cref="Radius"/> metres of <see cref="At"/> (X, Z); with
+/// <see cref="Limbs"/> their lost and crushed limbs come back first (<see cref="MedicalState.RestoreLimbs"/>).
+/// </summary>
+public sealed record DebugHealArea(Vector2 At, float Radius = 40, bool Limbs = false, string On = "") : DebugCommand;
+
+/// <summary>
 /// Resuscitates dead characters (<see cref="MedicalState.Resuscitate"/>): restores health, blood and hunger, clears corpse decay and flies, returns
 /// buried player characters to a living squad of their own faction, and restores unique and platoon status; living characters are left alone.
 /// </summary>
@@ -1095,6 +1101,9 @@ static class DebugCheats
             case DebugHeal heal when data is not null:
                 Heal(world, data, assembly, heal);
                 break;
+            case DebugHealArea healArea when data is not null:
+                HealArea(world, data, assembly, healArea);
+                break;
             case DebugResuscitate resuscitate when data is not null:
                 Resuscitate(world, data, assembly, resuscitate);
                 break;
@@ -1403,22 +1412,57 @@ static class DebugCheats
     }
 
     /// <summary>
+    /// Heals one character (<paramref name="limbs"/>: its lost and crushed limbs come back first). Returns true when the character exists and is
+    /// alive.
+    /// </summary>
+    static bool HealOne(World world, PopulationData data, CharacterAssembly? assembly, CharacterId id, bool limbs)
+    {
+        if (MedicalBody.Of(world, data, id) is not ({ Dead: false } medical, var ctx)) return false;
+
+        // The look and kit follow the limbs (boots, two-handed holds), as after a prosthetic is fitted.
+        if (limbs && medical.RestoreLimbs() && world.Characters.TryResolveNext(id, out int healed))
+            assembly?.RefreshEquipment(world.Characters.Cold(healed)!);
+
+        medical.Heal(ctx);
+        return true;
+    }
+
+    /// <summary>
     /// Heals the characters (their limbs too when asked).
     /// </summary>
     static void Heal(World world, PopulationData data, CharacterAssembly? assembly, DebugHeal heal)
     {
-        var table = world.Characters;
-        foreach (var id in heal.Characters)
-        {
-            if (MedicalBody.Of(world, data, id) is ({ } medical, var ctx))
-            {
-                // The look and kit follow the limbs (boots, two-handed holds), as after a prosthetic is fitted.
-                if (heal.Limbs && medical.RestoreLimbs() && table.TryResolveNext(id, out int healed))
-                    assembly?.RefreshEquipment(table.Cold(healed)!);
+        foreach (var id in heal.Characters) HealOne(world, data, assembly, id, heal.Limbs);
+    }
 
-                medical.Heal(ctx);
-            }
+    /// <summary>
+    /// Heals every living character (players, NPCs and animals) within <paramref name="area"/>'s radius of its centre on the ground plane;
+    /// non-finite numbers do nothing.
+    /// </summary>
+    static void HealArea(World world, PopulationData data, CharacterAssembly? assembly, DebugHealArea area)
+    {
+        if (!float.IsFinite(area.Radius) || !float.IsFinite(area.At.X) || !float.IsFinite(area.At.Y)) return;
+
+        var table = world.Characters;
+        float radius = Math.Clamp(area.Radius, 0.01f, 2000f);
+        float radiusSq = radius * radius;
+        int healed = 0;
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { Medical: { Dead: false } }) continue;
+
+            var pos = table.Next[s].Position;
+            float dx = pos.X - area.At.X, dz = pos.Z - area.At.Y;
+            if (dx * dx + dz * dz > radiusSq) continue;
+
+            if (HealOne(world, data, assembly, table.IdOf(s), area.Limbs)) healed++;
         }
+
+        string where = $"{area.At.X:0},{area.At.Y:0}{(area.On.Length > 0 ? $" (on {area.On})" : "")} r={radius:0.#}";
+        string suffix = area.Limbs ? ", limbs restored" : "";
+        world.Post(area, healed == 0
+            ? $"Heal area at {where}: nobody living in range."
+            : $"Heal area at {where}: healed {healed}{(healed == 1 ? " character" : " characters")}{suffix}.");
     }
 
     /// <summary>

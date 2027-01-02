@@ -219,6 +219,11 @@ sealed class DebugMenu(GameHost host)
         /// Removes dropped loose items on the ground globally or within a radius around the camera target.
         /// </summary>
         ClearItems,
+
+        /// <summary>
+        /// Switches AoE heal on click: left-clicking the ground heals every living character within a radius and shows a local wave.
+        /// </summary>
+        HealAreaClick,
     }
 
     /// <summary>
@@ -231,7 +236,7 @@ sealed class DebugMenu(GameHost host)
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
             "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate", "1s build", "1s craft", "Discover all towns",
             "Free building", "Clear corpses & limbs", "Hide player name", "Control NPCs", "    Include player corpses", "Weather",
-            "Clear dropped items (radius m)",
+            "Clear dropped items (radius m)", "Heal area on click",
     ];
 
     /// <summary>
@@ -284,9 +289,9 @@ sealed class DebugMenu(GameHost host)
             new("Combat", [(int)DebugRow.Damage, (int)DebugRow.RemoveLimb, (int)DebugRow.ForceHits, (int)DebugRow.DamageMultiplier,
                 (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
             new("Cheats", [(int)DebugRow.StatsTo1000, (int)DebugRow.OnePunch, (int)DebugRow.AutoHeal, (int)DebugRow.Heal,
-                (int)DebugRow.HealFully, (int)DebugRow.Resuscitate, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove,
-                (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FreeBuild, (int)DebugRow.FastCraft, (int)DebugRow.HideName,
-                (int)DebugRow.ControlNpcs, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
+                (int)DebugRow.HealFully, (int)DebugRow.HealAreaClick, (int)DebugRow.Resuscitate, (int)DebugRow.SetHunger, (int)DebugRow.Guard,
+                (int)DebugRow.InstantMove, (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FreeBuild, (int)DebugRow.FastCraft,
+                (int)DebugRow.HideName, (int)DebugRow.ControlNpcs, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
         if (host.Session.MayCheat && (host.Session.ChristmasParts & ChristmasState.Sleigh) != 0)
         {
@@ -952,6 +957,7 @@ sealed class DebugMenu(GameHost host)
         bool turnOn = on ?? (kept.Count > 0 || !ExplodeClickOn);
         if (turnOn)
         {
+            _healClickWorld = 0;
             _explodeClickWorld = host.Session.Epoch;
             if (kept.Count > 0 || !ExplodeClickOn) _explodeClickArgs = string.Join(' ', kept);
             host.Player.Picking.WorldClick = ExplodeClickPress;
@@ -959,8 +965,122 @@ sealed class DebugMenu(GameHost host)
                 + $"(game unpaused only); explode-click off ends it";
         }
         _explodeClickWorld = 0;
-        host.Player.Picking.WorldClick = null;
+        if (host.Player.Picking.WorldClick == ExplodeClickPress) host.Player.Picking.WorldClick = null;
         return "explode-click off";
+    }
+
+    /// <summary>
+    /// The "Heal area on click" switch (F10 Cheats row, console <c>heal-click</c>): the epoch of the world it was switched on in.
+    /// </summary>
+    long _healClickWorld;
+
+    /// <summary>
+    /// Radius in metres used by each AoE heal click.
+    /// </summary>
+    float _healClickRadius = 40;
+
+    /// <summary>
+    /// Whether each AoE heal click also restores lost and crushed limbs.
+    /// </summary>
+    bool _healClickLimbs;
+
+    /// <summary>
+    /// Heal area on click is on in the running world.
+    /// </summary>
+    internal bool HealClickOn => _healClickWorld != 0 && _healClickWorld == host.Session.Epoch;
+
+    /// <summary>
+    /// <paramref name="field"/> is empty (toggle) or <c>[on|off] [&lt;radius m&gt;] [--radius &lt;m&gt;] [--limbs]</c>. While on, a left click on
+    /// the ground heals every living character in radius and plays a client-local wave effect; the switch is the world's, so it is off after another
+    /// game loads.
+    /// </summary>
+    string SetHealClick(string field)
+    {
+        const string usage = "usage: heal-click [on|off] [<radius m>] [--radius <m>] [--limbs]";
+        bool? on = null;
+        float? radius = null;
+        bool limbs = false;
+        bool sawOption = false;
+        var words = field.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < words.Length; i++)
+        {
+            string w = words[i].ToLowerInvariant();
+            if (w is "on" or "1" or "true") on = true;
+            else if (w is "off" or "0" or "false") on = false;
+            else if (w == "--limbs") { limbs = true; sawOption = true; }
+            else if (w == "--radius" && i + 1 < words.Length
+                && float.TryParse(words[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed)
+                && float.IsFinite(parsed) && parsed is >= 0.01f and <= 2000f)
+            {
+                radius = parsed;
+                sawOption = true;
+                i++;
+            }
+            else if (float.TryParse(words[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float bare)
+                && float.IsFinite(bare) && bare is >= 0.01f and <= 2000f)
+            {
+                radius = bare;
+                sawOption = true;
+            }
+            else return DebugFail(usage);
+        }
+
+        bool turnOn = on ?? (sawOption || !HealClickOn);
+        if (turnOn)
+        {
+            _explodeClickWorld = 0;
+            _healClickWorld = host.Session.Epoch;
+            if (radius is { } r) _healClickRadius = r;
+            if (sawOption) _healClickLimbs = limbs;
+            host.Player.Picking.WorldClick = HealClickPress;
+            return string.Create(CultureInfo.InvariantCulture,
+                $"heal-click on (r={_healClickRadius:0.#} m{(_healClickLimbs ? ", limbs" : "")})")
+                + ": left click on the ground heals all living characters in range; heal-click off ends it";
+        }
+
+        _healClickWorld = 0;
+        if (host.Player.Picking.WorldClick == HealClickPress) host.Player.Picking.WorldClick = null;
+        return "heal-click off";
+    }
+
+    /// <summary>
+    /// A left press on the world while AoE heal on click is on: heals all living characters within <see cref="_healClickRadius"/> of the ground
+    /// point and starts a client-local wave effect.
+    /// </summary>
+    bool HealClickPress(Vector3? ground)
+    {
+        if (!HealClickOn) return false;
+        if (DebugMenuOpen || host.DevConsoleHost.ConsoleOpen) return false;
+        if (ground is not { } at) return true;
+
+        _debugStatus = DebugHealAreaApply(at, _healClickRadius, _healClickLimbs, "", host.Session.CommandTick);
+        return true;
+    }
+
+    /// <summary>
+    /// Queues <see cref="DebugHealArea"/> at <paramref name="centre"/> and plays the client-local expanding wave for the admin who triggered it.
+    /// </summary>
+    internal string DebugHealAreaApply(Vector3 centre, float radius, bool limbs, string onName, long tick)
+    {
+        float clamped = Math.Clamp(radius, 0.01f, 2000f);
+        host.Session.Enqueue(new DebugHealArea(new Vector2(centre.X, centre.Z), clamped, limbs, onName) { Tick = tick });
+        host.Player.MoveMarker.SpawnHealWave(centre, clamped, host.Session.CurrentSnapshot.Characters);
+        string where = onName.Length > 0 ? $" on {onName}" : string.Create(CultureInfo.InvariantCulture, $" at {centre.X:0}, {centre.Z:0}");
+        return string.Create(CultureInfo.InvariantCulture, $"heal area{where} (r={clamped:0.#} m{(limbs ? ", limbs" : "")})");
+    }
+
+    /// <summary>
+    /// The hint while AoE heal on click is on (<paramref name="scale"/> and <paramref name="pass"/> as for <see cref="DrawDebugMenu"/>).
+    /// </summary>
+    internal void DrawHealClickHint(DebugOverlay o, int width, int height, float scale = 1, DebugOverlay.OverlayPass? pass = null)
+    {
+        string text = string.Create(CultureInfo.InvariantCulture,
+            $"heal-click ON: left click = AoE heal (r={_healClickRadius:0.#} m{(_healClickLimbs ? ", limbs" : "")}). Switch off: heal-click off")
+            + (host.Session.Simulation.IsPaused ? "   PAUSED: unpause, the heal runs in the next tick" : "");
+        float w = text.Length * o.CharWidth * scale + 20 * scale, x = (width - w) / 2;
+        o.Rect(x, 8 * scale, x + w, (8 + 12) * scale + o.LineHeight * scale, DebugOverlay.PanelColour);
+        o.TextScaled(text, x + 10 * scale, 12 * scale, new Vector4(0.45f, 1f, 0.65f, 1), scale);
+        o.Flush(width, height, null, pass);
     }
 
     /// <summary>
@@ -1031,7 +1151,7 @@ sealed class DebugMenu(GameHost host)
         : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.Resuscitate or DebugRow.RemoveLimb
             or DebugRow.ForceHits or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal
             or DebugRow.InstantMove or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode
-            or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FastBuild or DebugRow.FastCraft or DebugRow.DiscoverTowns
+            or DebugRow.ExplodeClick or DebugRow.HealAreaClick or DebugRow.Recruit or DebugRow.FastBuild or DebugRow.FastCraft or DebugRow.DiscoverTowns
             or DebugRow.FreeBuild or DebugRow.ClearCorpses or DebugRow.IncludePlayerCorpses or DebugRow.HideName or DebugRow.ControlNpcs
             or DebugRow.Weather));
 
@@ -1739,6 +1859,8 @@ sealed class DebugMenu(GameHost host)
                 return DebugRecruitApply(tick);
             case DebugRow.Heal or DebugRow.HealFully:
                 return DebugHealApply(tick, targets, row == DebugRow.HealFully);
+            case DebugRow.HealAreaClick:
+                return SetHealClick(field);
             case DebugRow.Resuscitate:
                 return DebugResuscitateApply(tick, targets);
             case DebugRow.SetHunger:
@@ -2582,6 +2704,12 @@ sealed class DebugMenu(GameHost host)
                 case DebugRow.ExplodeClick:
                     rowOn = ExplodeClickOn;
                     value = ExplodeClickOn ? $"on{(_explodeClickArgs.Length > 0 ? ", " + _explodeClickArgs : "")}" : "off";
+                    break;
+                case DebugRow.HealAreaClick:
+                    rowOn = HealClickOn;
+                    value = HealClickOn
+                        ? string.Create(CultureInfo.InvariantCulture, $"on, {_healClickRadius:0.#} m{(_healClickLimbs ? ", limbs" : "")}")
+                        : "off";
                     break;
                 case DebugRow.Guard:
                     rowOn = view.Guard;

@@ -67,6 +67,17 @@ public sealed unsafe class MarkerRenderer : IDisposable
     public readonly record struct GhostArrow(Vector3 At, Quaternion Turn);
 
     /// <summary>
+    /// One living character inside an active <see cref="HealWave"/>: its position and horizontal distance from the wave's centre.
+    /// </summary>
+    public readonly record struct HealWaveTarget(Vector3 At, float Distance);
+
+    /// <summary>
+    /// One client-local AoE heal wave at <see cref="Centre"/>, expanding to <see cref="Radius"/> at progress <see cref="Progress"/> (0 to 1), with
+    /// the affected characters' positions (<see cref="Targets"/>) pulsed as the wave front passes them.
+    /// </summary>
+    public readonly record struct HealWave(Vector3 Centre, float Radius, float Progress, HealWaveTarget[] Targets);
+
+    /// <summary>
     /// The vertex shader: the mesh turned and placed relative to the eye, lit by the sun at the draw's contrast (<see cref="Contrast"/>, the
     /// facing arrows' <see cref="GhostArrowContrast"/>).
     /// </summary>
@@ -230,9 +241,9 @@ public sealed unsafe class MarkerRenderer : IDisposable
     long _idleSince;
 
     /// <summary>
-    /// The vertex ranges of the marker, arrow, rotation ring and blue snap node sphere meshes in the buffer (count 0: the mesh is missing).
+    /// The vertex ranges of the marker, arrow, rotation ring, blue snap node sphere and procedural wave ring meshes in the buffer (count 0: missing).
     /// </summary>
-    readonly (int First, int Count) _marker, _arrow, _ring, _sphere;
+    readonly (int First, int Count) _marker, _arrow, _ring, _sphere, _waveRing;
 
     /// <summary>
     /// Premultiplied alpha blending: the colour over the picture by one minus its alpha.
@@ -277,11 +288,16 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// frame, between the rig's ticks).
     /// </summary>
     public bool Rotation { get; set; }
+    /// <summary>
+    /// This frame's client-local AoE heal waves, replaced each frame (empty: none).
+    /// </summary>
+    public HealWave[] HealWaves { get; set; } = [];
 
     /// <summary>
     /// Makes the programs and pipelines, uploads the meshes' vertices and picks the sample count.
     /// </summary>
-    MarkerRenderer(IGpuContext gpu, ChristmasModels models, float[] data, (int, int) marker, (int, int) arrow, (int, int) ring, (int, int) sphere)
+    MarkerRenderer(IGpuContext gpu, ChristmasModels models, float[] data, (int, int) marker, (int, int) arrow, (int, int) ring, (int, int) sphere,
+        (int, int) waveRing)
     {
         Models = models;
         _material = new ChristmasMaterial(gpu, models);
@@ -291,6 +307,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
         this._arrow = arrow;
         this._ring = ring;
         this._sphere = sphere;
+        this._waveRing = waveRing;
         _program = LegacyProgram.Create(gpu, Vertex, Fragment, "markers");
         _segment = new NativeSegment(gpu, _program, PrimitiveType.Triangles, "markers");
         _viewProjection = _program.Uniform("uViewProjection");
@@ -331,8 +348,57 @@ public sealed unsafe class MarkerRenderer : IDisposable
         var arrow = Append(data, find, "arrow.mesh", 1);
         var ring = Append(data, find, "rotate.mesh", 1);
         var sphere = Append(data, find, "unit_sphere.mesh", BlueNodeScale);
+        var waveRing = AppendWaveRing(data);
         var models = new ChristmasModels(data, find);
-        return new MarkerRenderer(gpu, models, [.. data], marker, arrow, ring, sphere);
+        return new MarkerRenderer(gpu, models, [.. data], marker, arrow, ring, sphere, waveRing);
+    }
+
+    /// <summary>
+    /// Appends a procedural 64-segment unit ring band (outer radius 1, inner radius 0.86, height 0.05 to 0.45) for AoE heal waves, with top, outer
+    /// and inner faces so it stays readable from both top-down and low camera angles without external mesh assets.
+    /// </summary>
+    static (int First, int Count) AppendWaveRing(List<float> data)
+    {
+        const int segments = 64;
+        const float rIn = 0.86f, rOut = 1f, yBot = 0.05f, yTop = 0.45f;
+        int first = data.Count / 6;
+
+        static void AddVertex(List<float> dst, Vector3 p, Vector3 n) => dst.AddRange([p.X, p.Y, p.Z, n.X, n.Y, n.Z]);
+
+        static void AddQuad(List<float> dst, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n)
+        {
+            AddVertex(dst, a, n);
+            AddVertex(dst, b, n);
+            AddVertex(dst, c, n);
+            AddVertex(dst, a, n);
+            AddVertex(dst, c, n);
+            AddVertex(dst, d, n);
+        }
+
+        for (int i = 0; i < segments; i++)
+        {
+            float a0 = i * (MathF.Tau / segments);
+            float a1 = (i + 1) * (MathF.Tau / segments);
+            float c0 = MathF.Cos(a0), s0 = MathF.Sin(a0);
+            float c1 = MathF.Cos(a1), s1 = MathF.Sin(a1);
+            var nOut = Vector3.Normalize(new Vector3(c0 + c1, 0, s0 + s1));
+
+            var inTop0 = new Vector3(c0 * rIn, yTop, s0 * rIn);
+            var inTop1 = new Vector3(c1 * rIn, yTop, s1 * rIn);
+            var outTop0 = new Vector3(c0 * rOut, yTop, s0 * rOut);
+            var outTop1 = new Vector3(c1 * rOut, yTop, s1 * rOut);
+            var inBot0 = new Vector3(c0 * rIn, yBot, s0 * rIn);
+            var inBot1 = new Vector3(c1 * rIn, yBot, s1 * rIn);
+            var outBot0 = new Vector3(c0 * rOut, yBot, s0 * rOut);
+            var outBot1 = new Vector3(c1 * rOut, yBot, s1 * rOut);
+
+            // Top face (+Y), outer rim (+radial), inner rim (-radial), all CCW from outside.
+            AddQuad(data, inTop0, inTop1, outTop1, outTop0, Vector3.UnitY);
+            AddQuad(data, outBot0, outTop0, outTop1, outBot1, nOut);
+            AddQuad(data, inBot0, inBot1, inTop1, inTop0, -nOut);
+        }
+
+        return (first, data.Count / 6 - first);
     }
 
     /// <summary>
@@ -382,7 +448,8 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// </summary>
     public bool Active => Christmas?.SnowTime != null || Christmas?.Draws.Count > 0
         || Strength > 0 && _marker.Count > 0 || (Arrows.Length > 0 || GhostArrows.Length > 0) && _arrow.Count > 0
-        || Rotation && _ring.Count > 0 || BlueNodes.Length > 0 && _sphere.Count > 0;
+        || Rotation && _ring.Count > 0 || BlueNodes.Length > 0 && _sphere.Count > 0
+        || HealWaves.Length > 0 && _waveRing.Count > 0;
 
     /// <summary>
     /// Draws over the finished <paramref name="picture"/> (after the tone map, so the colours come out as the material gives them, whatever the
@@ -506,6 +573,51 @@ public sealed unsafe class MarkerRenderer : IDisposable
             var c = hidden ? BlueNodeHidden : BlueNodeVisible;
             foreach (var p in blueNodes)
                 Draw(cmd, _sphere, p - eye, Matrix4x4.Identity, c);
+        }
+
+        var healWaves = HealWaves;
+        if (healWaves.Length > 0 && _waveRing.Count > 0) DrawHealWaves(cmd, eye, healWaves, hidden);
+    }
+
+    /// <summary>
+    /// Draws each active AoE heal wave: the expanding emerald front, a faint outer boundary ring, and a rising halo pulse on each affected character
+    /// as the front crosses its distance.
+    /// </summary>
+    void DrawHealWaves(IGpuCommandList cmd, Vector3 eye, HealWave[] waves, bool hidden)
+    {
+        foreach (var wave in waves)
+        {
+            float p = Math.Clamp(wave.Progress, 0f, 1f);
+            float eased = 1f - (1f - p) * (1f - p);
+            float currentRadius = MathF.Max(0.5f, wave.Radius * eased);
+            float fade = 1f - p * p;
+
+            // Expanding wave front from the centre.
+            var frontScale = Matrix4x4.CreateScale(currentRadius, 1f + 0.8f * (1f - p), currentRadius);
+            var frontColour = new Vector4(0.2f, 1f, 0.55f, (hidden ? 0.25f : 0.85f) * fade);
+            Draw(cmd, _waveRing, wave.Centre - eye, frontScale, frontColour, contrast: 0.15f);
+
+            // Subtle outer boundary ring showing the full radius.
+            var edgeScale = Matrix4x4.CreateScale(wave.Radius, 0.45f, wave.Radius);
+            var edgeColour = new Vector4(0.25f, 0.95f, 0.65f, (hidden ? 0.1f : 0.3f) * (1f - p));
+            Draw(cmd, _waveRing, wave.Centre - eye, edgeScale, edgeColour, contrast: 0.15f);
+
+            // Rising halo on each living character inside the radius once the wave front reaches it.
+            foreach (var target in wave.Targets)
+            {
+                float ratio = wave.Radius > 0.01f ? Math.Clamp(target.Distance / wave.Radius, 0f, 1f) : 0f;
+                float hitAt = 1f - MathF.Sqrt(MathF.Max(0f, 1f - ratio));
+                if (p < hitAt) continue;
+
+                float local = (p - hitAt) / 0.45f;
+                if (local >= 1f) continue;
+
+                float pulseFade = 1f - local * local;
+                float haloRadius = 0.8f + 1.4f * local;
+                var haloOffset = target.At + new Vector3(0, 0.3f + 1.6f * local, 0) - eye;
+                var haloColour = new Vector4(0.55f, 1f, 0.7f, (hidden ? 0.3f : 0.9f) * pulseFade);
+                Draw(cmd, _waveRing, haloOffset, Matrix4x4.CreateScale(haloRadius, 0.7f, haloRadius), haloColour, contrast: 0.1f);
+            }
         }
     }
 

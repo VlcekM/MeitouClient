@@ -299,6 +299,7 @@ public static class CommandTable
         new(173, typeof(DebugGiveItem), CommandAccess.Debug),
         new(174, typeof(DebugGuard), CommandAccess.Debug),
         new(175, typeof(DebugHeal), CommandAccess.Debug),
+        new(313, typeof(DebugHealArea), CommandAccess.Debug),
         new(176, typeof(DebugHoldItem), CommandAccess.Debug),
         new(177, typeof(DebugInstantMove), CommandAccess.Debug),
         new(178, typeof(DebugKill), CommandAccess.Debug),
