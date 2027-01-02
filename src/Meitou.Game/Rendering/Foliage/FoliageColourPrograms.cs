@@ -46,9 +46,10 @@ sealed class FoliageColourPrograms : IDisposable
     readonly NativeFrame _frame;
 
     /// <summary>
-    /// The texture feedback whose set the feedback programs declare; null: there are none.
+    /// The texture feedback whose set the feedback programs declare; null: there are none, on this device or after a driver fault making one
+    /// (<see cref="FeedbackFaulted"/>).
     /// </summary>
-    readonly TextureFeedback? _feedback;
+    public TextureFeedback? Feedback { get; }
 
     /// <summary>
     /// The programs made so far, by their base bits and lighting mode.
@@ -56,31 +57,58 @@ sealed class FoliageColourPrograms : IDisposable
     readonly Dictionary<(int Bits, LightingMode Lighting), ReflectedProgram> _programs = [];
 
     /// <summary>
-    /// Which full programs need lean lighting on this driver, indexed by base bits.
+    /// Which programs need lean lighting on this driver, indexed by base bits: a program and its feedback variant alike. The feedback one draws
+    /// only the frames that sample (<see cref="TextureFeedback.ActiveThisFrame"/>), so lit differently the picture flickered at their rate (#4881).
     /// </summary>
     readonly bool[] _faulted = new bool[BaseCount];
 
     /// <summary>
-    /// Makes the full programs that have not faulted, including the feedback variants when available.
+    /// Makes the full programs that have not faulted, including the feedback variants when available (<see cref="Feedback"/>).
     /// </summary>
     public FoliageColourPrograms(IGpuContext gpu, NativeFrame frame, TextureFeedback? feedback)
     {
-        (_gpu, _frame, _feedback) = (gpu, frame, feedback);
+        (_gpu, _frame) = (gpu, frame);
+        Feedback = feedback is not null && !FeedbackFaulted(gpu) ? feedback : null;
 
         for (int bits = 0; bits < BaseCount; bits++)
         {
-            if ((bits & FeedbackBit) != 0 && feedback is null) continue;
+            bool withFeedback = (bits & FeedbackBit) != 0;
+            if (withFeedback && Feedback is null) continue;
 
-            _faulted[bits] = LeanLighting.AfterFault(gpu, Name(bits, LightingMode.Full));
+            _faulted[bits] = withFeedback ? _faulted[bits & ~FeedbackBit] : LeanLighting.AfterFault(gpu, Name(bits, LightingMode.Full));
             if (!_faulted[bits]) _programs[(bits, LightingMode.Full)] = Make(bits, LightingMode.Full);
             Display.WindowKeepAlive.Tick();
         }
     }
 
     /// <summary>
+    /// Guards the feedback variants, full and lean, against a driver fault: whether making one faulted in an earlier run on this device and
+    /// driver. The meshes then draw every frame with the programs without the feedback, as the buildings do.
+    /// </summary>
+    static bool FeedbackFaulted(IGpuContext gpu)
+    {
+        bool faulted = false;
+        for (int bits = 0; bits < BaseCount; bits++)
+        {
+            if ((bits & FeedbackBit) == 0) continue;
+
+            faulted |= gpu.GuardPipelines(Name(bits, LightingMode.Full)) == PipelineRecord.Faulted;
+            faulted |= gpu.GuardPipelines(Name(bits, LightingMode.Lean)) == PipelineRecord.Faulted;
+        }
+
+        if (faulted)
+        {
+            Console.WriteLine("foliage   texture mip feedback off: the driver faulted making a feedback pipeline in an earlier run on this device "
+                + "and driver");
+        }
+
+        return faulted;
+    }
+
+    /// <summary>
     /// The program for this frame's lighting (<see cref="LeanLighting.Mode"/>, or lean after a driver fault): <paramref name="solid"/> without
     /// the discards, <paramref name="surface"/> selecting ground-blend / resolved no-blend / leaf-card shading, <paramref name="feedback"/> with
-    /// the texture feedback writes (only on a renderer that has the feedback).
+    /// the texture feedback writes (only with <see cref="Feedback"/>).
     /// </summary>
     public ReflectedProgram Get(bool solid, FoliageSurfaceMode surface, bool feedback)
     {
@@ -114,7 +142,7 @@ sealed class FoliageColourPrograms : IDisposable
         bool groundBlend = surface == FoliageSurfaceMode.GroundBlend;
         bool leafCard = surface == FoliageSurfaceMode.LeafCard;
         string fragment = FoliageShaders.MeshFragmentNative(solid, feedback, groundBlend, lighting, leafCard);
-        GpuSetLayout[] own = feedback ? [_feedback!.SetLayout] : [];
+        GpuSetLayout[] own = feedback ? [Feedback!.SetLayout] : [];
 
         return new ReflectedProgram(_gpu, _frame, FoliageShaders.MeshVertexNative(), fragment, Name(bits, lighting), FoliageShaders.InstanceLocation,
             own);

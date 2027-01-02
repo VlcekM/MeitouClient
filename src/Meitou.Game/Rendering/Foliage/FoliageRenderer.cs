@@ -104,9 +104,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
     /// <summary>
     /// The meshes' colour programs. Solid: without the discards (EarlyDepth). With the texture feedback writes (only with
-    /// <see cref="_feedback"/>): drawn only by the view that samples the feedback (<see cref="FeedbackView"/>); a fragment program that stores to
-    /// a buffer is tested for depth after it ran unless it forces the early tests, which the one with the discards cannot, so every other view
-    /// keeps the programs without. Without the terrain-object blend (<c>NO_GROUND_BLEND</c>): the leaves and cut-out cards
+    /// <see cref="FoliageColourPrograms.Feedback"/>): drawn only by the view that samples the feedback (<see cref="FeedbackView"/>); a fragment
+    /// program that stores to a buffer is tested for depth after it ran unless it forces the early tests, which the one with the discards
+    /// cannot, so every other view keeps the programs without. Without the terrain-object blend (<c>NO_GROUND_BLEND</c>): the leaves and cut-out cards
     /// (<see cref="MeshSurface.Foliage"/>) and the water reflection's draws, which take no band, go without the ground's samplers.
     /// </summary>
     readonly FoliageColourPrograms _colour;
@@ -117,7 +117,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly WorldTextureCache _textures;
 
     /// <summary>
-    /// Optional GPU visibility and mip feedback buffer shared with objects (null when disabled or unavailable).
+    /// Optional GPU visibility and mip feedback buffer shared with objects (null when disabled or unavailable), for the impostors; the meshes go by
+    /// <see cref="FoliageColourPrograms.Feedback"/>, which a driver fault turns off.
     /// </summary>
     readonly TextureFeedback? _feedback;
 
@@ -394,7 +395,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _grassMotionProgram = new ReflectedProgram(gpu, _nativeFrame, FoliageShaders.GrassMotionVertexNative(),
             FoliageShaders.GrassMotionFragmentNative(), "foliage grass motion", FoliageShaders.InstanceLocation);
         Display.WindowKeepAlive.Tick();
-        _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu), Feedback = _feedback };
+        _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu), Feedback = _colour.Feedback };
         _rays = new FoliageRayScene(gpu, _textures, _zones);
         NearFade = new FoliageNearFade(gpu);
         GrassBend = new FoliageGrassBend(gpu);
@@ -3274,7 +3275,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// Whether this view's colour draws write the texture feedback: the main view's scene pass on a frame that samples it.
     /// </summary>
-    bool FeedbackView => _feedback is { ActiveThisFrame: true } && !_depthPass;
+    bool FeedbackView => _colour.Feedback is { ActiveThisFrame: true } && !_depthPass;
 
     /// <summary>
     /// The colour program with the discards and terrain-object ground blend for this view (<see cref="FeedbackView"/>).
@@ -4608,7 +4609,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, p, 0);
         job.PerProgramFrameBind = _nativeFrame.NeedsPerProgramBind;
         if (!depth && !prepass && FeedbackView)
-            (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (_feedback!.Set, ColourMesh.P.Index, ColourSolidMesh.P.Index);
+            (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (_colour.Feedback!.Set, ColourMesh.P.Index, ColourSolidMesh.P.Index);
         else
             (job.FeedbackSet, job.FeedbackProgA, job.FeedbackProgB) = (default, -1, -1);
         var view = new ViewConstants { ViewProjection = Projected(viewProjection, eye), Eye = eye, LightDir = light, FogColour = fogColour,
