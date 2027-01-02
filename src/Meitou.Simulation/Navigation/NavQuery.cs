@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 using Meitou.Simulation;
@@ -220,6 +221,11 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         Doors is not null && mesh.DoorOf is { } of && of[polygon] is var d and >= 0 && Doors.IsClosed(mesh.DoorIds![d]);
 
     /// <summary>
+    /// Filters start polygons when continuing from a closed door's edge.
+    /// </summary>
+    internal bool ClosedStart(NavRef face) => IsDoorClosed(World.Mesh(face.Zone), face.Polygon);
+
+    /// <summary>
     /// The closed door whose polygon <paramref name="start"/> is when the walker at <paramref name="from"/> stands in it; null otherwise. A start the
     /// search snapped to or tried beside the walker gets none, so a walker by a closed gate does not path through it.
     /// </summary>
@@ -317,6 +323,10 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         /// The open list of node indices, by <see cref="Node.F"/>.
         /// </summary>
         public readonly PriorityQueue<int, float> Open = new();
+        /// <summary>
+        /// The polygon chain of an exact path, consumed by the funnel before this thread searches again. Public corridors own their lists.
+        /// </summary>
+        public readonly List<NavRef> Chain = [];
         /// <summary>
         /// Scratch buffer of closed polygon keys reused by <see cref="LastSearchReachedRanges"/> so failed searches avoid LOH allocations.
         /// </summary>
@@ -537,10 +547,11 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// As <see cref="FindPath(Vector3, Vector3, NavAgent?)"/>, from the nearest start polygon <paramref name="skipStart"/> does not rule out;
     /// <paramref name="start"/> is the one taken (Zone −1 when none was found).
     /// </summary>
-    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start) =>
-        TryFindCorridor(from, to, agent, skipStart, out start, out var corridor) == true && corridor is not null
-            ? new PathResult(Pull(corridor, agent))
-            : PathResult.NotFound;
+    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start)
+    {
+        TryFindCorridor(from, to, agent, skipStart, out start, out var path, pull: true);
+        return path;
+    }
 
     /// <summary>
     /// Whether a navmesh corridor exists from <paramref name="from"/> to <paramref name="to"/> for <paramref name="agent"/>, without string-pulling:
@@ -548,16 +559,17 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// <paramref name="from"/> has no start polygon on the loaded mesh.
     /// </summary>
     internal bool? TryCanReach(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart = null) =>
-        TryFindCorridor(from, to, agent, skipStart, out _, out _);
+        TryFindCorridor(from, to, agent, skipStart, out _, out _, pull: false);
 
     /// <summary>
     /// Shared corridor lookup behind <see cref="FindPath(Vector3, Vector3, NavAgent, Func{NavRef, bool}?, out NavRef)"/> and
-    /// <see cref="TryCanReach"/>: returns null when no start polygon exists, false when no corridor reaches <paramref name="to"/>, and true with
-    /// <paramref name="corridor"/> populated when reachable.
+    /// <see cref="TryCanReach"/>: returns null when no start polygon exists, false when no corridor reaches <paramref name="to"/>, and true
+    /// when reachable. Only trace and pull the polygon chain if the caller needs the actual path.
     /// </summary>
-    bool? TryFindCorridor(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start, out Corridor? corridor)
+    bool? TryFindCorridor(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start, out PathResult path, bool pull)
     {
-        corridor = null;
+        path = PathResult.NotFound;
+
         if (!TryFindStart(from, out start, out var startPoint, skipStart))
         {
             ClearLastSearch();
@@ -579,6 +591,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
 
         int doorsVersion = Doors?.Version ?? 0;
         string? startDoor = StartDoorAt(start, from);
+
         if (JustFailed(start, startPoint, goal, goalPoint, agent, startDoor))
         {
             s_searchScratch!.Exhaustive = true;
@@ -586,10 +599,9 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
             return false;
         }
 
-        corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, false, startDoor);
-        if (corridor is null)
+        int end = RunSearch(start, startPoint, goal, goalPoint, agent, startDoor, 0, null, out var scratch);
+        if (end < 0)
         {
-            var scratch = s_searchScratch!;
             var failure = new FailedSearch(start, startPoint, goal, goalPoint, agent, startDoor, doorsVersion)
             {
                 World = new(World),
@@ -598,9 +610,16 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
             };
             scratch.Failed = failure;
             _failed = failure;
+            return false;
         }
 
-        return corridor is not null;
+        if (pull)
+        {
+            TraceChain(scratch, end, scratch.Chain);
+            path = new PathResult(Pull(scratch.Chain, startPoint, goalPoint, agent));
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -722,25 +741,6 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         }
 
         return s.Ranges = NavKeyRange.Coalesce(keys.AsSpan(0, count), s.ReachedRanges);
-    }
-
-    /// <summary>
-    /// Adds to <paramref name="into"/> the zone slots of the polygons the last search on this thread reached, expanded or not: a search reads
-    /// the mesh and the links of the zones it expands polygons in, and of their neighbours only what lies across those links.
-    /// </summary>
-    internal static void AddZonesOfLastSearch(HashSet<int> into)
-    {
-        if (s_searchScratch is not { } s) return;
-
-        int last = -1;
-        for (int i = 0; i < s.Count; i++)
-        {
-            int zone = s.At(i).Ref.Zone;
-            if (zone == last) continue;
-
-            last = zone;
-            into.Add(last);
-        }
     }
 
     /// <summary>
@@ -987,6 +987,16 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     static Corridor TraceCorridor(SearchScratch scratch, Vector3 startPoint, Vector3 goalPoint, int last)
     {
         var path = new List<NavRef>();
+        TraceChain(scratch, last, path);
+        return new Corridor(path, startPoint, goalPoint, scratch.Iterations);
+    }
+
+    /// <summary>
+    /// Fills the caller's polygon list in walking order.
+    /// </summary>
+    static void TraceChain(SearchScratch scratch, int last, List<NavRef> path)
+    {
+        path.Clear();
         for (int idx = last; idx >= 0;)
         {
             ref readonly var n = ref scratch.At(idx);
@@ -995,7 +1005,6 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         }
 
         path.Reverse();
-        return new Corridor(path, startPoint, goalPoint, scratch.Iterations);
     }
 
     /// <summary>
@@ -1498,43 +1507,65 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// <summary>
     /// The straight path through a corridor: the funnel over the portals, each pulled in by the agent's radius.
     /// </summary>
-    public List<Vector3> Pull(Corridor c, NavAgent agent)
+    public List<Vector3> Pull(Corridor c, NavAgent agent) => Pull(c.Polygons, c.Start, c.Goal, agent);
+
+    /// <summary>
+    /// The portal ends are temporary. Keep up to 768 bytes on the stack and rent a single buffer for longer corridors.
+    /// </summary>
+    List<Vector3> Pull(List<NavRef> polys, Vector3 start, Vector3 goal, NavAgent agent)
     {
-        var polys = c.Polygons;
-        var (portalsL, portalsR) = Portals(c, agent);
-        var path = Funnel(c, portalsL, portalsR);
+        int capacity = Math.Max(2, polys.Count + 1);
+        PortalEnds[]? rented = null;
+        Span<PortalEnds> portals = capacity <= 32 ? stackalloc PortalEnds[capacity] : (rented = ArrayPool<PortalEnds>.Shared.Rent(capacity));
+        List<Vector3> path;
+
+        try
+        {
+            int count = Portals(polys, start, goal, agent, portals);
+            path = Funnel(portals[..count]);
+        }
+        finally
+        {
+            if (rented is not null) ArrayPool<PortalEnds>.Shared.Return(rented);
+        }
 
         // Heights: the surface of the corridor polygon the point lies in.
         for (int i = 0; i < path.Count; i++) path[i] = OnSurface(path[i], polys);
+
         return path;
     }
 
     /// <summary>
+    /// The two ends of a crossing after wall clearance.
+    /// </summary>
+    readonly record struct PortalEnds(Vector3 Left, Vector3 Right);
+
+    /// <summary>
     /// The corridor's portals from its start to its goal, as left and right ends, each pulled in by the agent's radius where it touches a wall.
     /// </summary>
-    (List<Vector3> Left, List<Vector3> Right) Portals(Corridor c, NavAgent agent)
+    int Portals(List<NavRef> polys, Vector3 start, Vector3 goal, NavAgent agent, Span<PortalEnds> portals)
     {
-        var polys = c.Polygons;
-        var portalsL = new List<Vector3>(polys.Count + 1);
-        var portalsR = new List<Vector3>(polys.Count + 1);
-        portalsL.Add(c.Start);
-        portalsR.Add(c.Start);
+        int count = 0;
+        portals[count++] = new(start, start);
+
         for (int i = 0; i + 1 < polys.Count; i++)
         {
             var from = polys[i];
             var to = polys[i + 1];
-            bool lw = true, rw = true;
-            if (!FindPortal(from, to, out var l, out var r, out lw, out rw))
+            if (!FindPortal(from, to, out var l, out var r, out bool lw, out bool rw))
             {
                 l = r = World.Mesh(to.Zone).Centre(to.Polygon);
             }
+
             var d = r - l;
             float len = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
             bool OnPortal(Vector3 p) =>
                 DistanceToLine(l, d, p) < 1e-3f && (p.X - l.X) * d.X + (p.Z - l.Z) * d.Z is var t && t >= 0 && t <= len * len;
+
             // A start on the portal's own line (a point on a shared edge) already stands past it: the funnel from a point on its line is degenerate
             // and swung out to the portal's end (Observed, Swamp Village stair foot: 153 for 83).
-            if (len > 1e-4f && portalsL.Count == 1 && OnPortal(c.Start)) continue;
+            if (len > 1e-4f && count == 1 && OnPortal(start)) continue;
+
             // Pull in by the radius the ends that touch a wall (an obstacle or a drop), never past the middle; the other ends are open ground.
             if (len > 1e-4f)
             {
@@ -1545,28 +1576,29 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
                 l += u * insetL;
                 r -= u * insetR;
             }
-            portalsL.Add(l);
-            portalsR.Add(r);
+
+            portals[count++] = new(l, r);
         }
-        portalsL.Add(c.Goal);
-        portalsR.Add(c.Goal);
-        return (portalsL, portalsR);
+
+        portals[count++] = new(goal, goal);
+        return count;
     }
 
     /// <summary>
     /// The funnel over the portals: the straight path from the corridor's start to its goal, at the portals' heights.
     /// </summary>
-    static List<Vector3> Funnel(Corridor c, List<Vector3> portalsL, List<Vector3> portalsR)
+    static List<Vector3> Funnel(ReadOnlySpan<PortalEnds> portals)
     {
-        var path = new List<Vector3> { c.Start };
-        var apex = c.Start;
-        var left = c.Start;
-        var right = c.Start;
+        var apex = portals[0].Left;
+        var path = new List<Vector3> { apex };
+        var left = apex;
+        var right = apex;
         int apexIndex = 0, leftIndex = 0, rightIndex = 0;
-        for (int i = 1; i < portalsL.Count; i++)
+
+        for (int i = 1; i < portals.Length; i++)
         {
-            var nl = portalsL[i];
-            var nr = portalsR[i];
+            var (nl, nr) = portals[i];
+
             // Tighten the right side.
             if (Cross(apex, right, nr) >= 0)
             {
@@ -1606,8 +1638,11 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
                 }
             }
         }
-        if (!Same(path[^1], c.Goal)) path.Add(c.Goal);
-        else path[^1] = c.Goal;
+
+        var goal = portals[^1].Left;
+        if (!Same(path[^1], goal)) path.Add(goal);
+        else path[^1] = goal;
+
         return path;
     }
 

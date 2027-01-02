@@ -216,18 +216,18 @@ public sealed class SaveItem
     /// </summary>
     public static void WriteTags(FcsRecord r, string tags)
     {
-        List<string>? old = null;
-        foreach (string key in r.Strings.Keys)
-            if (key.StartsWith(ModTagKeyPrefix, StringComparison.Ordinal)) (old ??= []).Add(key);
-
-        if (old is not null)
-            foreach (string key in old) r.Strings.Remove(key);
+        var strings = r.Strings;
+        for (int i = strings.Count - 1; i >= 0; i--)
+        {
+            if (strings.GetAt(i).Key.StartsWith(ModTagKeyPrefix, StringComparison.Ordinal)) strings.RemoveAt(i);
+        }
 
         string shared = Meitou.Content.ItemTags.Shared(tags);
-        if (shared.Length > 0) r.Strings[ModTagKey] = shared;
-        else r.Strings.Remove(ModTagKey);
+        if (shared.Length > 0) strings[ModTagKey] = shared;
+        else strings.Remove(ModTagKey);
 
-        foreach (var (mod, mark) in Meitou.Content.ItemTags.Entries(tags)) r.Strings[ModTagKeyPrefix + mod] = mark;
+        if (tags.Length == 0) return;
+        foreach (var (mod, mark) in Meitou.Content.ItemTags.Entries(tags)) strings[ModTagKeyPrefix + mod] = mark;
     }
 
     /// <summary>
@@ -322,65 +322,82 @@ public static class SaveInventory
     /// <summary>
     /// The records an INVENTORY_STATE reaches: its items and, through containers, their contents' states and items (not the state itself).
     /// </summary>
-    internal static HashSet<string> Reachable(SaveFile file, FcsRecord inventory) => Reachable(file, inventory, out _);
-
-    /// <summary>
-    /// <see cref="Reachable(SaveFile, FcsRecord)"/>, with the file's records by string id it walked them through (the first of each id; null when
-    /// the inventory links nothing).
-    /// </summary>
-    static HashSet<string> Reachable(SaveFile file, FcsRecord inventory, out Dictionary<string, FcsRecord>? records)
+    internal static HashSet<string> Reachable(SaveFile file, FcsRecord inventory)
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
-        records = null;
-        if (inventory.Instances.Count == 0) return found;
-
-        var byId = new Dictionary<string, FcsRecord>(file.Records.Count, StringComparer.Ordinal);
-        foreach (var r in file.Records) byId.TryAdd(r.StringId, r);
-        void Walk(FcsRecord r)
-        {
-            foreach (var i in r.Instances)
-                if (found.Add(i.Target) && byId.TryGetValue(i.Target, out var next)) Walk(next);
-        }
-        Walk(inventory);
-        records = byId;
+        FindLinks(file, inventory, found, new Dictionary<string, FcsRecord>(StringComparer.Ordinal));
         return found;
     }
 
     /// <summary>
-    /// The records of the ids <paramref name="old"/> that the file holds (<paramref name="byId"/>, its records by string id), by string id.
+    /// Walks the inventory through the first record of each id. The writer also uses this index to match old items.
     /// </summary>
-    static Dictionary<string, FcsRecord> OldRecords(HashSet<string> old, Dictionary<string, FcsRecord> byId)
+    static void FindLinks(SaveFile file, FcsRecord inventory, HashSet<string> found, Dictionary<string, FcsRecord> byId)
     {
-        var records = new Dictionary<string, FcsRecord>(old.Count, StringComparer.Ordinal);
-        foreach (string id in old)
-            if (byId.TryGetValue(id, out var r)) records[id] = r;
+        if (inventory.InstancesOrNull is not { Count: > 0 }) return;
 
-        return records;
+        byId.EnsureCapacity(file.Records.Count);
+        foreach (var r in file.Records) byId.TryAdd(r.StringId, r);
+
+        void Walk(FcsRecord r)
+        {
+            if (r.InstancesOrNull is not { Count: > 0 } links) return;
+
+            foreach (var i in links)
+                if (found.Add(i.Target) && byId.TryGetValue(i.Target, out var next)) Walk(next);
+        }
+
+        Walk(inventory);
     }
 
     /// <summary>
     /// The INVENTORY_ITEM_STATE of an item: a copy of its <see cref="SaveItem.Source"/> when it has one (the keys the engine does not model kept),
     /// else the key set every real item record has (null handles, empty colour and uniform), with the modelled keys written over.
     /// </summary>
-    internal static FcsRecord ItemRecord(SaveItem item, PendingItemFields? pending = null)
+    internal static FcsRecord ItemRecord(SaveItem item, PendingItemFields? pending = null, FcsRecord? previous = null)
     {
-        var r = RecordOf(item, pending);
+        FcsRecord r;
+        if (previous is not null && pending?.CanReuse(previous) == true && !ReferenceEquals(previous, item.Source))
+        {
+            r = previous;
+            r.ByteSize = 0;
+            r.InstancesOrNull?.Clear();
+            r.Vector4SOrNull?.Clear();
+            r.FilenamesOrNull?.Clear();
+            r.ReferencesOrNull?.Clear();
+        }
+        else r = new FcsRecord { Type = (int)FcsRecordType.InventoryItemState, Name = "0" };
+
+        FillRecord(r, item, pending);
         item.WrittenAs(r);
         return r;
     }
 
     /// <summary>
-    /// Whether two item lists are written as the same records (<see cref="RecordOf"/>, the contents of containers too), in the same order.
+    /// Whether two item lists are written as the same records (<see cref="FillRecord"/>, the contents of containers too), in the same order.
     /// </summary>
     public static bool SameRecords(IReadOnlyList<SaveItem> a, IReadOnlyList<SaveItem> b)
+    {
+        if (a.Count != b.Count) return false;
+        if (a.Count == 0) return true;
+
+        return SameContents(a, b, new FcsRecord(), new FcsRecord());
+    }
+
+    /// <summary>
+    /// Reuses two scratch records for every item and nested bag. Neither side is needed once its keys have been compared.
+    /// </summary>
+    static bool SameContents(IReadOnlyList<SaveItem> a, IReadOnlyList<SaveItem> b, FcsRecord left, FcsRecord right)
     {
         if (a.Count != b.Count) return false;
 
         for (int i = 0; i < a.Count; i++)
         {
-            if (!SameKeys(RecordOf(a[i]), RecordOf(b[i]))) return false;
+            FillRecord(left, a[i], null);
+            FillRecord(right, b[i], null);
+            if (!SameKeys(left, right)) return false;
             if (a[i].Contents is null != b[i].Contents is null) return false;
-            if (a[i].Contents is { } x && !SameRecords(x, b[i].Contents!)) return false;
+            if (a[i].Contents is { } x && !SameContents(x, b[i].Contents!, left, right)) return false;
         }
 
         return true;
@@ -390,13 +407,16 @@ public static class SaveInventory
     /// Whether two records hold the same keys with the same values.
     /// </summary>
     static bool SameKeys(FcsRecord a, FcsRecord b) =>
-        Same(a.Strings, b.Strings) && Same(a.Ints, b.Ints) && Same(a.Floats, b.Floats) && Same(a.Bools, b.Bools) && Same(a.Vector3S, b.Vector3S);
+        Same(a.Strings, b.Strings) && Same(a.Ints, b.Ints) && Same(a.Floats, b.Floats) && Same(a.Bools, b.Bools)
+        && Same(a.Vector3SOrNull, b.Vector3SOrNull);
 
     /// <summary>
     /// Whether two key maps hold the same keys with equal values, in any order.
     /// </summary>
-    static bool Same<T>(OrderedDictionary<string, T> a, OrderedDictionary<string, T> b)
+    static bool Same<T>(OrderedDictionary<string, T>? a, OrderedDictionary<string, T>? b)
     {
+        if (a is null) return b is null || b.Count == 0;
+        if (b is null) return a.Count == 0;
         if (a.Count != b.Count) return false;
 
         foreach (var (k, v) in a)
@@ -407,9 +427,13 @@ public static class SaveInventory
     /// <summary>
     /// The INVENTORY_ITEM_STATE keys of an item (<see cref="ItemRecord"/>), not linked to it.
     /// </summary>
-    static FcsRecord RecordOf(SaveItem item, PendingItemFields? pending = null)
+    static void FillRecord(FcsRecord r, SaveItem item, PendingItemFields? pending)
     {
-        var r = new FcsRecord { Type = (int)FcsRecordType.InventoryItemState, Name = "0" };
+        r.StringsOrNull?.Clear();
+        r.IntsOrNull?.Clear();
+        r.FloatsOrNull?.Clear();
+        r.BoolsOrNull?.Clear();
+        r.Vector3SOrNull?.Clear();
 
         // Source records belong to the loaded game. Copy every unmodelled key before the simulation can resume.
         if (item.Source is { } s)
@@ -419,20 +443,22 @@ public static class SaveInventory
             foreach (var (k, v) in s.Ints) r.Ints[k] = v;
             foreach (var (k, v) in s.Floats) r.Floats[k] = v;
             foreach (var (k, v) in s.Bools) r.Bools[k] = v;
-            foreach (var (k, v) in s.Vector3S) r.Vector3S[k] = v;
+            if (s.Vector3SOrNull is { } vectors)
+            {
+                foreach (var (k, v) in vectors) r.Vector3S[k] = v;
+            }
         }
 
-        if (pending is null) WriteItemFields(r, item, item.Source is null);
-        else pending.Add(r, item, item.Source is null);
-        return r;
+        if (pending is null) WriteItemFields(r, item);
+        else pending.Add(r, item);
     }
 
     /// <summary>
     /// Writes only the item's immutable values. The source keys, container links and record ids have already been captured.
     /// </summary>
-    internal static void WriteItemFields(FcsRecord r, SaveItem item, bool fresh)
+    internal static void WriteItemFields(FcsRecord r, SaveItem item)
     {
-        if (fresh)
+        if (item.Source is null)
         {
             ReserveItem(r, null);
             r.Strings["uniform"] = "";
@@ -440,20 +466,50 @@ public static class SaveInventory
             Hand.Null.Write(r, "insideBuilding");
             Hand.Null.Write(r, "ownedby");
         }
+
+        WriteIdentity(r, item);
+        WriteState(r, item);
+
+        item.OwnedBy?.Write(r, "ownedby");
+        if (item.StolenFrom is { } stolenFrom) r.Strings[SaveItem.StolenFromKey] = stolenFrom;
+        else r.Strings.Remove(SaveItem.StolenFromKey);
+
+        r.Bools.Remove(SaveItem.ModRotatedKey);
+        if (item.Rotated) r.Bools[SaveItem.RotatedKey] = true;
+        else r.Bools.Remove(SaveItem.RotatedKey);
+
+        SaveItem.WriteTags(r, item.ModTag);
+        r.Bools["in inventory"] = true;
+    }
+
+    /// <summary>
+    /// Item definition, dye, special flags, maker and inventory section in file order.
+    /// </summary>
+    static void WriteIdentity(FcsRecord r, SaveItem item)
+    {
         r.Bools["death"] = item.Death;
         if (item.Unique) r.Bools["unique"] = true;
         else r.Bools.Remove("unique");
+
         r.Strings["material sid"] = item.MaterialId;
         r.Strings["company sid"] = item.CompanyId;
         r.Strings["uniform"] = item.Uniform;
         r.Strings["color sid"] = item.ColourId;
         if (item.DyeEnabled is bool dye) r.Bools["meitou dye"] = dye;
         else r.Bools.Remove("meitou dye");
+
         if (item.Crafter.Length > 0) r.Strings["crafter"] = item.Crafter;   // written only when not empty, as the original
         WriteMeitouString(r, SaveItem.CrafterClanKey, item.CrafterClan);
         WriteMeitouString(r, SaveItem.CrafterPlayersKey, item.CrafterPlayers);
         r.Strings["section"] = item.Section;
         r.Strings["base data sid"] = item.BaseId;
+    }
+
+    /// <summary>
+    /// Item function, placement, stack, condition and lock values.
+    /// </summary>
+    static void WriteState(FcsRecord r, SaveItem item)
+    {
         r.Ints["item function"] = item.ItemFunction;
         r.Ints["inventory x"] = item.X;
         r.Ints["inventory y"] = item.Y;
@@ -461,10 +517,12 @@ public static class SaveInventory
         r.Ints["quantity"] = item.Quantity;
         r.Floats["charges"] = item.Charges;
         r.Floats["quality"] = item.Quality;
+
         // A prosthetic's condition: written where the record had it or it is not zero.
         WriteCondition(r, "dam", item.Damage);
         WriteCondition(r, "wear", item.Wear);
         WriteCondition(r, "stun", item.Stun);
+
         if (item.Lock is { } l)
         {
             r.Ints["lock lvl"] = l.Level;
@@ -472,33 +530,18 @@ public static class SaveInventory
             r.Bools["broken"] = l.Broken;
             r.Floats["hardness"] = l.Hardness;
         }
-        item.OwnedBy?.Write(r, "ownedby");
-        if (item.StolenFrom is { } stolenFrom) r.Strings[SaveItem.StolenFromKey] = stolenFrom;
-        else r.Strings.Remove(SaveItem.StolenFromKey);
-        r.Bools.Remove(SaveItem.ModRotatedKey);
-        if (item.Rotated) r.Bools[SaveItem.RotatedKey] = true;
-        else r.Bools.Remove(SaveItem.RotatedKey);
-        SaveItem.WriteTags(r, item.ModTag);
-        r.Bools["in inventory"] = true;
     }
 
     /// <summary>
-    /// Room in an item's record for the keys <see cref="RecordOf"/> gives it: a new item's key set, or its source's keys and a few written over
-    /// them, so the copy does not grow the record's tables again and again. The order of the keys is untouched.
+    /// Reserve the common keys or the source's full count. Padding every table would force identical cloned records to resize.
     /// </summary>
     static void ReserveItem(FcsRecord r, FcsRecord? source)
     {
-        if (source is null)
-        {
-            r.Reserve(ints: 16, floats: 3, bools: 3, strings: 8);
-            return;
-        }
-
         r.Reserve(
-            ints: Math.Max(16, source.Ints.Count + 2),
-            floats: Math.Max(3, source.Floats.Count + 2),
-            bools: Math.Max(3, source.Bools.Count + 2),
-            strings: Math.Max(8, source.Strings.Count + 2));
+            ints: Math.Max(15, source?.Ints.Count ?? 0),
+            floats: Math.Max(2, source?.Floats.Count ?? 0),
+            bools: Math.Max(2, source?.Bools.Count ?? 0),
+            strings: Math.Max(6, source?.Strings.Count ?? 0));
     }
 
     /// <summary>
@@ -541,55 +584,115 @@ public static class SaveInventory
     /// </summary>
     internal static void Replace(SaveFile file, FcsRecord inventory, IReadOnlyList<SaveItem> items, Func<int, string> idOf, PendingItemFields? pending)
     {
-        if (inventory.Instances.Count == 0 && items.Count == 0) return;
+        if (inventory.InstancesOrNull is not { Count: > 0 } && items.Count == 0) return;
 
-        // The old records are looked up through the index the walk made, not by a second scan of the whole file for each character.
-        var old = Reachable(file, inventory, out var byId);
-        var oldRecords = old.Count == 0 ? null : OldRecords(old, byId!);
-        var reused = new Dictionary<string, FcsRecord>(old.Count, StringComparer.Ordinal);
-        var added = new List<FcsRecord>();
-        int? next = null;
+        var records = pending?.Records ?? new InventoryRecords();
+        records.Replace(file, inventory, items, idOf, pending);
+    }
 
-        FcsRecord Take(FcsRecord fresh, string? oldId)
+    /// <summary>
+    /// Inventory link scratch, reused within one worker's batch. No index survives an inventory edit.
+    /// </summary>
+    internal sealed class InventoryRecords
+    {
+        /// <summary>
+        /// Item and nested inventory ids the old inventory reached.
+        /// </summary>
+        readonly HashSet<string> _old = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The first record of each id in the current file.
+        /// </summary>
+        readonly Dictionary<string, FcsRecord> _byId = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// New records retaining their old id and position.
+        /// </summary>
+        readonly Dictionary<string, FcsRecord> _reused = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Records appended in depth-first order once all old links are resolved.
+        /// </summary>
+        readonly List<FcsRecord> _added = [];
+
+        /// <summary>
+        /// Next free number after the first new record needs one.
+        /// </summary>
+        int? _next;
+
+        /// <summary>
+        /// Rewrites one inventory, discarding the temporary index before moving on to another character.
+        /// </summary>
+        internal void Replace(SaveFile file, FcsRecord inventory, IReadOnlyList<SaveItem> items, Func<int, string> idOf, PendingItemFields? pending)
         {
-            if (oldId is not null && oldRecords is not null && oldRecords.TryGetValue(oldId, out var was) && !reused.ContainsKey(oldId))
+            try
+            {
+                FindLinks(file, inventory, _old, _byId);
+                Fill(file, inventory, items, idOf, pending, 0);
+                if (_old.Count > 0) ReplaceOldRecords(file, _old, _reused);
+                file.Records.AddRange(_added);
+            }
+            finally
+            {
+                _old.Clear();
+                _byId.Clear();
+                _reused.Clear();
+                _added.Clear();
+                _next = null;
+            }
+        }
+
+        /// <summary>
+        /// Each reachable id can be claimed only once, including when a stack was split after loading.
+        /// </summary>
+        FcsRecord? Previous(string? id) =>
+            id is not null && _old.Contains(id) && !_reused.ContainsKey(id) ? _byId.GetValueOrDefault(id) : null;
+
+        /// <summary>
+        /// Reuses the original record number and flags or assigns a new number at the end of the file.
+        /// </summary>
+        void Assign(SaveFile file, Func<int, string> idOf, FcsRecord fresh, FcsRecord? was)
+        {
+            if (was is not null)
             {
                 (fresh.Id, fresh.StringId, fresh.Name, fresh.Flags) = (was.Id, was.StringId, was.Name, was.Flags);
-                reused[oldId] = fresh;
+                _reused[was.StringId] = fresh;
+                return;
             }
-            else
-            {
-                int id = next ?? SaveBuilder.NextNumber(file);
-                fresh.Id = id;
-                fresh.StringId = idOf(id);
-                file.Data.NextId = Math.Max(file.Data.NextId, id);
-                next = id + 1;
-                added.Add(fresh);
-            }
-            return fresh;
+
+            int id = _next ?? SaveBuilder.NextNumber(file);
+            fresh.Id = id;
+            fresh.StringId = idOf(id);
+            file.Data.NextId = Math.Max(file.Data.NextId, id);
+            _next = id + 1;
+            _added.Add(fresh);
         }
 
-        void Fill(FcsRecord state, IReadOnlyList<SaveItem> list, int depth)
+        /// <summary>
+        /// Links an inventory's items in order, writing each container's contents before the next sibling.
+        /// </summary>
+        void Fill(SaveFile file, FcsRecord state, IReadOnlyList<SaveItem> list, Func<int, string> idOf, PendingItemFields? pending, int depth)
         {
             state.Instances.Clear();
-            int index = 0;
-            foreach (var item in list)
+            state.Instances.EnsureCapacity(list.Count);
+
+            for (int i = 0; i < list.Count; i++)
             {
-                var r = Take(ItemRecord(item, pending), item.Source?.StringId);
-                state.Instances.Add(Link(++index, r.StringId));
-                if (item.Contents is { } contents && depth < 4)
-                {
-                    string? oldInner = item.Source is { Instances.Count: > 0 } s ? s.Instances[0].Target : null;
-                    var inner = Take(new FcsRecord { Type = (int)FcsRecordType.InventoryState, Name = "0" }, oldInner);
-                    r.Instances.Add(Link(1, inner.StringId));
-                    Fill(inner, contents, depth + 1);
-                }
+                var item = list[i];
+                var previous = Previous(item.Source?.StringId);
+                var record = ItemRecord(item, pending, previous);
+                Assign(file, idOf, record, previous);
+                state.Instances.Add(Link(i + 1, record.StringId));
+
+                if (item.Contents is not { } contents || depth >= 4) continue;
+
+                string? oldInner = item.Source?.InstancesOrNull is { Count: > 0 } links ? links[0].Target : null;
+                var inner = new FcsRecord { Type = (int)FcsRecordType.InventoryState, Name = "0" };
+                Assign(file, idOf, inner, Previous(oldInner));
+                record.Instances.Add(Link(1, inner.StringId));
+                Fill(file, inner, contents, idOf, pending, depth + 1);
             }
         }
-
-        Fill(inventory, items, 0);
-        if (old.Count > 0) ReplaceOldRecords(file, old, reused);
-        file.Records.AddRange(added);
     }
 
     /// <summary>

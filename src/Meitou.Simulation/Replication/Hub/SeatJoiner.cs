@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// once the roster has it. Seat 0 is never given. A player beyond <see cref="HubSettings.MaxPlayers"/> is refused.
 /// </summary>
 sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration moderation, HubRules rules, HubChatChannels chatChannels,
-    HubTickets tickets)
+    HubTickets tickets, HubActivity activity)
 {
     /// <summary>
     /// The most characters of the player's name a join's clan name takes.
@@ -42,6 +42,11 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// Reusable list of queued clients for <see cref="StepQueue"/> so idle frames allocate nothing.
     /// </summary>
     readonly List<HubClient> _queued = [];
+
+    /// <summary>
+    /// Distinct members counted against the player limit. The tick thread clears their identities after each admission check.
+    /// </summary>
+    readonly HashSet<string?> _countedMembers = [];
 
     /// <summary>
     /// Forgets that the mode and mutual war were set (a new world).
@@ -203,6 +208,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             return false;
         }
 
+        if (settings.Dedicated && !moderation.CheckName(players, client, clients)) return false;
+
         bool Pending(string alias) => clients.Any(c => c.MemberId == alias && Counted(c));
         players.Logins.Remember(players, client.MemberId, login, client.KeyId, Pending);
         return true;
@@ -221,12 +228,15 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     {
         if (settings.MaxPlayers <= 0 || client.IsHost || client.IsAdmin) return false;
 
-        int players = clients
-            .Where(c => c != client && c.MemberId != memberId && Counted(c))
-            .Select(c => c.MemberId)
-            .Distinct()
-            .Count();
-        return players >= settings.MaxPlayers;
+        for (int i = 0; i < clients.Count && _countedMembers.Count < settings.MaxPlayers; i++)
+        {
+            var other = clients[i];
+            if (other != client && other.MemberId != memberId && Counted(other)) _countedMembers.Add(other.MemberId);
+        }
+
+        bool full = _countedMembers.Count >= settings.MaxPlayers;
+        _countedMembers.Clear();
+        return full;
     }
 
     /// <summary>
@@ -255,7 +265,17 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// <summary>
     /// The remote seat held by the identity <paramref name="playerId"/>, or null.
     /// </summary>
-    static PlayerSeat? FindSeat(World world, string playerId) => world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == playerId);
+    static PlayerSeat? FindSeat(World world, string playerId)
+    {
+        var seats = world.Players.Seats;
+        for (int i = 0; i < seats.Count; i++)
+        {
+            var seat = seats[i];
+            if (seat.Id >= 1 && seat.PlayerId == playerId) return seat;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// While the host watches Players, offer an unbound guest a vacant clan before founding one. The client waits up to 60 seconds for Welcome.
@@ -295,7 +315,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         string name = client.PlayerName!;
         string clanName = Factions.ClanMembership.DefaultName(name.Length > MaxClanName ? name[..MaxClanName] : name);
         string? clanId = client.IsHost && world.Start.FromSave ? PlayerFactionId(world) : null;
-        client.PlayerName = FreeName(client, clients);
+        if (!settings.Dedicated) client.PlayerName = FreeName(client, clients);
         world.Commands.Enqueue(new SeatJoinCommand(clanId, clanName) { PlayerId = id, PlayerName = client.PlayerName, Tick = world.Tick });
     }
 
@@ -318,7 +338,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         }
 
         client.RecoverySince = 0;
-        client.PlayerName = FreeName(client, clients);
+        if (!settings.Dedicated) client.PlayerName = FreeName(client, clients);
         seat.PlayerName = client.PlayerName;
         bool held = false;
         foreach (var other in clients.Where(c => c != client && c.Seat == seat))
@@ -338,6 +358,12 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         {
             bool joining = !client.Announced;
             EnterWorld(world, client, seat, announce: !held && !client.Announced, holdLoading: joining);
+        }
+
+        if (!client.CountedJoin)
+        {
+            activity.Join(reconnected: !client.JoinRequested);
+            client.CountedJoin = true;
         }
 
         client.Seat = seat;
@@ -360,23 +386,47 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// "Name (2)", "Name (3)" and so on. The same player's older connection does not count. Whispers, channel invites, ignores and the server's console
     /// find a player by the name shown, so two of one name could not be reached (engine choice, #4672). The player keeps it while connected.
     /// </summary>
-    static string FreeName(HubClient client, IReadOnlyList<HubClient> clients)
+    internal static string FreeName(HubClient client, IReadOnlyList<HubClient> clients, Func<string, bool>? reserved = null)
     {
         string name = client.PlayerName!;
-        var taken = clients
-            .Where(c => c != client && c.MemberId != client.MemberId && c.PlayerName is not null && Counted(c))
-            .Select(c => c.PlayerName!)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string free = name;
-        for (int n = 2; taken.Contains(free); n++)
+        for (int i = 0; i < clients.Count; i++)
+        {
+            var other = clients[i];
+            if (Competes(client, other) && string.Equals(name, other.PlayerName, StringComparison.OrdinalIgnoreCase))
+                return NumberedName(client, clients, reserved);
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// Whether this other connection reserves its name for a different player.
+    /// </summary>
+    static bool Competes(HubClient client, HubClient other) =>
+        other != client && other.MemberId != client.MemberId && other.PlayerName is not null && Counted(other);
+
+    /// <summary>
+    /// Only a collision needs a set for repeated suffix checks.
+    /// </summary>
+    static string NumberedName(HubClient client, IReadOnlyList<HubClient> clients, Func<string, bool>? reserved)
+    {
+        string name = client.PlayerName!;
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < clients.Count; i++)
+        {
+            var other = clients[i];
+            if (Competes(client, other)) taken.Add(other.PlayerName!);
+        }
+
+        for (int n = 2; ; n++)
         {
             string suffix = $" ({n})";
             string start = name;
             while (!HubProtocol.IsPlayerId(start + suffix)) start = start[..^1];
-            free = start + suffix;
-        }
 
-        return free;
+            string free = start + suffix;
+            if (!taken.Contains(free) && reserved?.Invoke(free) != true) return free;
+        }
     }
 
     /// <summary>
@@ -418,6 +468,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// </summary>
     void CheckTimeout(HubClient client)
     {
+        if (client.Phase == ClientPhase.Downloading) return;
         if (Stopwatch.GetElapsedTime(client.JoiningSince) <= settings.JoinTimeout) return;
 
         string reason = client.Phase switch

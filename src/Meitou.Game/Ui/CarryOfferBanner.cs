@@ -1,7 +1,10 @@
 using System.Globalization;
+using System.Numerics;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Carrying;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Game.Ui;
@@ -27,6 +30,11 @@ sealed class CarryOfferBanner(PlayerInterface player)
     /// Vertical gap in relative screen height between stacked Faithful banners.
     /// </summary>
     internal const float FaithfulBannerGap = 0.008f;
+
+    /// <summary>
+    /// Extra height for the Faithful sparring banner's controls.
+    /// </summary>
+    const float SparFooter = 0.044f;
 
     /// <summary>
     /// Maximum number of banners of each kind shown at once.
@@ -60,13 +68,68 @@ sealed class CarryOfferBanner(PlayerInterface player)
 
     #endregion
 
+    #region Sparring
+
+    /// <summary>
+    /// The pair under the pointer during the latest banner pass.
+    /// </summary>
+    CarryOffer? _hoveredSpar;
+
+    /// <summary>
+    /// Last drawn card under the pointer. The world outline pass can precede this frame's banners.
+    /// </summary>
+    UiRect _hoverBounds;
+
+    /// <summary>
+    /// Keep a hover only while the pointer stays over a current banner.
+    /// </summary>
+    internal CarryOffer? HoveredSpar =>
+        _hoveredSpar is { } pair && _hoverBounds.Contains(player.Mouse.X, player.Mouse.Y)
+        && player.Session.CurrentSnapshot.Viewer.CarryOffers.Contains(pair) ? pair : null;
+
+    /// <summary>
+    /// Track the whole card including all child controls.
+    /// </summary>
+    internal void Hover(CarryOffer offer, UiRect bounds)
+    {
+        _hoveredSpar = offer;
+        _hoverBounds = bounds;
+    }
+
+    /// <summary>
+    /// Each row compares the challenger and recipient in the order shown above it.
+    /// </summary>
+    internal static string Comparison(string names, SparComparison stats)
+    {
+        var a = stats.Challenger;
+        var b = stats.Recipient;
+
+        return string.Join("\n", names,
+            Row(StatsEnumerated.MeleeAttack, a.Attack, b.Attack),
+            Row(StatsEnumerated.MeleeDefence, a.Defence, b.Defence),
+            Row(StatsEnumerated.MartialArts, a.MartialArts, b.MartialArts),
+            Row(StatsEnumerated.Dodge, a.Dodge, b.Dodge),
+            Row(StatsEnumerated.Strength, a.Strength, b.Strength),
+            Row(StatsEnumerated.Dexterity, a.Dexterity, b.Dexterity),
+            Row(StatsEnumerated.Toughness, a.Toughness, b.Toughness));
+    }
+
+    /// <summary>
+    /// A translated stat name followed by the two whole levels.
+    /// </summary>
+    static string Row(StatsEnumerated stat, int a, int b) => Loc.Tr("{1} ({2})", StatsWindow.StatLabel(stat), Loc.Tr("{1} vs {2}", a, b));
+
+    #endregion
+
     #region Queries & commands
 
     /// <summary>
-    /// Active sparring matches first, then incoming invitations, then outgoing challenges in the limited banner space.
+    /// Active matches, incoming invitations, then outgoing challenges in the limited banner space.
     /// </summary>
     internal IEnumerable<CarryOffer> Visible(WorldSnapshot snapshot)
     {
+        _hoveredSpar = null;
+
         int own = snapshot.Viewer.Faction;
         foreach (var offer in snapshot.Viewer.CarryOffers)
         {
@@ -192,7 +255,8 @@ sealed class CarryOfferBanner(PlayerInterface player)
         if (offer.Sparring)
         {
             string title = offer.IsActiveSpar() ? Loc.Tr("Sparring")
-                : offer.CarrierFaction == snapshot.Viewer.Faction ? Loc.Tr("Spar request pending") : Loc.Tr("Spar until knockout");
+                : offer.CarrierFaction == snapshot.Viewer.Faction ? Loc.Tr("Spar request pending")
+                : Loc.Tr("Spar until knockout");
 
             return (title, Loc.Tr("{1} vs. {2}", carrier, target));
         }
@@ -236,24 +300,24 @@ sealed class CarryOfferBanner(PlayerInterface player)
     internal void Primary(CarryOffer offer)
     {
         if (offer.IsActiveSpar() || offer.CarrierFaction == player.Session.CurrentSnapshot.Viewer.Faction) Decline(offer);
-        else Accept(offer);
+        else if (offer.Sparring) SendSpar(offer, true);
+        else player.Say(new AcceptPickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
-    /// Accepts the displayed challenge or pick-up offer.
+    /// Declines or withdraws an invitation, or stops a match.
     /// </summary>
-    void Accept(CarryOffer offer) =>
-        player.Say(offer.Sparring
-            ? new Meitou.Simulation.Combat.SparCommand(offer.Carrier, offer.Target, true, offer.Expires) { Tick = player.Session.CommandTick }
-            : new AcceptPickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
+    internal void Decline(CarryOffer offer)
+    {
+        if (offer.Sparring) SendSpar(offer, false);
+        else player.Say(new DeclinePickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
+    }
 
     /// <summary>
-    /// Declines or withdraws the displayed challenge or pick-up offer.
+    /// Reply to this invitation or cancel this active match.
     /// </summary>
-    internal void Decline(CarryOffer offer) =>
-        player.Say(offer.Sparring
-            ? new Meitou.Simulation.Combat.SparCommand(offer.Carrier, offer.Target, false, offer.Expires) { Tick = player.Session.CommandTick }
-            : new DeclinePickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
+    void SendSpar(CarryOffer offer, bool accept) =>
+        player.Say(new SparCommand(offer.Carrier, offer.Target, accept, offer.Expires) { Tick = player.Session.CommandTick });
 
     /// <summary>
     /// The live name of <paramref name="id"/> in <paramref name="snapshot"/>, falling back to <paramref name="fallback"/> when outside the stream.
@@ -295,10 +359,14 @@ sealed class CarryOfferBanner(PlayerInterface player)
             var (action, canDecline) = Actions(snapshot, offer);
             float remaining = Remaining(snapshot, offer);
             var captured = offer;
-            string tag = "offer" + index.ToString(CultureInfo.InvariantCulture);
+
+            // A new challenge must never inherit a press on an earlier challenge in the same slot.
+            string tag = offer.Sparring
+                ? string.Create(CultureInfo.InvariantCulture, $"spar{offer.Carrier}/{offer.Target}/{offer.Expires}")
+                : "offer" + index.ToString(CultureInfo.InvariantCulture);
 
             EmitBannerCard(controls, ref nextY, tag, title, detail, action, canDecline, remaining,
-                () => Primary(captured), canDecline ? () => Decline(captured) : null);
+                () => Primary(captured), canDecline ? () => Decline(captured) : null, offer);
             index++;
         }
     }
@@ -339,10 +407,12 @@ sealed class CarryOfferBanner(PlayerInterface player)
     /// advances <paramref name="nextY"/> past the card.
     /// </summary>
     void EmitBannerCard(List<UiControl> controls, ref float nextY, string tag, string title, string detail, string action, bool canDecline,
-        float remaining, Action onPrimary, Action? onDecline)
+        float remaining, Action onPrimary, Action? onDecline, CarryOffer offer = default)
     {
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.CarryOfferBanner(), player.UiResources);
         var b = Bindings(title, detail, action, canDecline, nextY);
+        if (offer.Sparring) ArrangeSpar(b, canDecline);
+
         var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
         string acceptName = BannerAcceptButton + "#" + tag;
         string declineName = BannerDeclineButton + "#" + tag;
@@ -351,21 +421,52 @@ sealed class CarryOfferBanner(PlayerInterface player)
 
         foreach (var c in arranged)
         {
-            string name = c.Name switch
-            {
-                BannerAcceptButton => acceptName,
-                BannerDeclineButton => declineName,
-                _ => c.Name + "#" + tag,
-            };
-            controls.Add(c with { Name = name, Pickable = c.Name is BannerRoot or BannerAcceptButton or BannerDeclineButton });
-            if (c.Name != BannerRoot || remaining <= 0) continue;
+            var control = c with { Name = c.Name + "#" + tag, Pickable = c.Name is BannerRoot or BannerAcceptButton or BannerDeclineButton };
+            controls.Add(control);
+            if (c.Name == BannerRoot) AddCardFooter(controls, tag, offer, control, detail, remaining);
+        }
 
-            var r = c.Bounds;
+        if (_bannerLayout.Find(BannerRoot) is { } root) nextY += b.RelativePositions[root].Height + FaithfulBannerGap;
+    }
+
+    /// <summary>
+    /// Give the fighters' names the full width and align the action buttons with the stats control below.
+    /// </summary>
+    void ArrangeSpar(UiBindings b, bool canDecline)
+    {
+        if (_bannerLayout!.Find(BannerRoot) is not { } root) return;
+
+        var card = b.RelativePositions[root];
+        b.RelativePositions[root] = card with { Height = card.Height + SparFooter };
+
+        if (_bannerLayout.Find(BannerTitle) is { } title) b.RelativePositions[title] = new(0.03f, 0.04f, 0.94f, 0.26f);
+        if (_bannerLayout.Find(BannerDetail) is { } detail) b.RelativePositions[detail] = new(0.03f, 0.30f, 0.94f, 0.26f);
+        if (_bannerLayout.Find(BannerAcceptButton) is { } accept)
+            b.RelativePositions[accept] = new(0.59f, 0.60f, canDecline ? 0.19f : 0.39f, 0.33f);
+        if (_bannerLayout.Find(BannerDeclineButton) is { } decline)
+            b.RelativePositions[decline] = new(0.79f, 0.60f, 0.19f, 0.33f);
+    }
+
+    /// <summary>
+    /// The countdown sits at the bottom of the expanded card. Sparring adds a comparison tooltip.
+    /// </summary>
+    void AddCardFooter(List<UiControl> controls, string tag, CarryOffer offer, UiControl root, string detail, float remaining)
+    {
+        var r = root.Bounds;
+        if (remaining > 0)
+        {
             var bar = new UiRect(r.X, r.Y + r.Height - 2, r.Width * remaining, 2);
             ProgressLine.AddStrip(controls, player.UiResources, bar, "BannerCountdown#" + tag);
         }
 
-        if (_bannerLayout.Find(BannerRoot) is { } root) nextY += root.Position.Height + FaithfulBannerGap;
+        if (!offer.Sparring) return;
+        if (MyGuiPresentation.Under(root, player.Mouse.X, player.Mouse.Y)) Hover(offer, r);
+
+        if (offer.Comparison is not { } stats) return;
+
+        var button = new UiRect(0.03f, 0.60f, 0.30f, 0.33f).RelativeTo(r, true);
+        var tip = UiTooltips.TextProperties(Comparison(detail, stats));
+        controls.Add(new("SparStats#" + tag, "Button", button, Loc.Tr("Stats"), "", "Kenshi_Button1", true, tip, Vector4.Zero));
     }
 
     /// <summary>

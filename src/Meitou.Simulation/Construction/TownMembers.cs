@@ -22,6 +22,11 @@ sealed class TownMembers
     readonly Dictionary<int, List<(int Order, BuildSite Site)>> _strays = [];
 
     /// <summary>
+    /// The houses an admin added to placed towns (<see cref="BuildSite.TownBuilt"/>).
+    /// </summary>
+    readonly List<BuildSite> _added = [];
+
+    /// <summary>
     /// Groups the buildings of <paramref name="world"/>.
     /// </summary>
     public TownMembers(World world)
@@ -31,6 +36,7 @@ sealed class TownMembers
         for (int i = 0; i < sites.Count; i++)
         {
             var site = sites[i];
+            if (site.TownBuilt) _added.Add(site);
             bool named = site.Town != 0 && world.Buildings.FindTown(site.Town) is not null;
             var (groups, key) = named ? (_named, site.Town) : (_strays, site.Owner);
             if (!groups.TryGetValue(key, out var group)) groups[key] = group = [];
@@ -54,4 +60,10 @@ sealed class TownMembers
 
         return [.. named.Concat(strays).OrderBy(s => s.Order).Select(s => s.Site)];
     }
+
+    /// <summary>
+    /// The houses an admin added to placed town <paramref name="site"/> (<see cref="BuildSite.TownSiteIndex"/>): buildings of that
+    /// town, in no outpost.
+    /// </summary>
+    public IEnumerable<BuildSite> AddedTo(int site) => _added.Where(s => s.TownSiteIndex == site);
 }

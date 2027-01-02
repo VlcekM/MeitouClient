@@ -1112,7 +1112,7 @@ public sealed partial class AiSystem
     /// Whether a placed building stands in or is mounted on building <paramref name="home"/> (a placed building's id, a level building's
     /// instance id or a town building's key).
     /// </summary>
-    static bool PlacedIn(World world, Construction.BuildSite site, string home) =>
+    internal static bool PlacedIn(World world, Construction.BuildSite site, string home) =>
         site.Container is { } parent && (parent == home || world.Buildings.Find(home)?.LevelPlacement?.InstanceId == parent);
 
     /// <summary>

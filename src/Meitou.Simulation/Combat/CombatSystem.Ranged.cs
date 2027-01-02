@@ -115,33 +115,6 @@ public sealed partial class CombatSystem : IProjectileSource
     readonly ProjectileFlight _projectiles = new();
 
     /// <summary>
-    /// The state of <see cref="FirstHull"/>'s grid query.
-    /// </summary>
-    struct LineScan
-    {
-        /// <summary>
-        /// The characters the query reads.
-        /// </summary>
-        public CharacterTable Table;
-        /// <summary>
-        /// The shooter's slot (never hit).
-        /// </summary>
-        public int Self;
-        /// <summary>
-        /// The segment's start and its whole length as a vector.
-        /// </summary>
-        public Vector3 From, Seg;
-        /// <summary>
-        /// The segment fraction of the nearest hull entry so far (1: none).
-        /// </summary>
-        public float Best;
-        /// <summary>
-        /// The slot whose hull is entered first so far (-1: none).
-        /// </summary>
-        public int Hit;
-    }
-
-    /// <summary>
     /// The cover roll of a bolt: a function of the victim, the bolt and the armour piece.
     /// </summary>
     readonly struct BoltCover(ulong seed, ulong victimKey, int bolt) : ICoverRoll
@@ -393,24 +366,13 @@ public sealed partial class CombatSystem : IProjectileSource
     /// </summary>
     int FirstHull(World world, int self, Vector3 from, Vector3 seg, float length, out float at)
     {
-        var scan = new LineScan { Table = world.Characters, Self = self, From = from, Seg = seg, Best = 1, Hit = -1 };
+        var clan = world.Players.OfCharacter(world.Characters.Cold(self));
+        var scan = new BoltScan(world, world.Characters.IdOf(self), clan, from, seg);
         int chunks = Math.Max(1, (int)MathF.Ceiling(length / RangedTuning.LineChunk));
         for (int k = 0; k < chunks; k++)
         {
             var mid = from + seg * ((k + 0.5f) / chunks);
-            world.Grid.Query(mid.X, mid.Z, length / chunks * 0.5f + RangedTuning.MaxHullReach, ref scan, static (int other, ref LineScan st) =>
-            {
-                if (other == st.Self || other == st.Hit) return;
-
-                var state = st.Table.Previous;
-                if (!Shootable(state, st.Table, other)) return;
-                if (!HitHull(st.From, st.Seg, state[other].Position, HullHalf(st.Table.Cold(other)!), out float t)) return;
-                if (t < st.Best || t == st.Best && other < st.Hit)
-                {
-                    st.Best = t;
-                    st.Hit = other;
-                }
-            });
+            world.Grid.Query(mid.X, mid.Z, length / chunks * 0.5f + RangedTuning.MaxHullReach, ref scan, BoltScan.Visit);
             if (scan.Hit >= 0 && scan.Best <= (k + 1f) / chunks) break;
         }
 

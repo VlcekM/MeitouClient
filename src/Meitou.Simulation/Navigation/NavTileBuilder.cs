@@ -51,7 +51,7 @@ internal static class NavTileBuilder
     /// </summary>
     internal static RcPolyMesh? BuildTile(ZoneGeometry g, NavBuildSettings s, float[] verts, int[] indices, int[] areas, List<int> tris,
         List<int> carvers, List<int> painters, List<int> solids, List<int> meshSolids, TileTicks ticks, float x0, float z0, float tileWorld,
-        out HeightGrid?[]? detail)
+        bool retainSamples, out HeightGrid?[]? detail)
     {
         detail = null;
         var ctx = new RcContext();
@@ -75,7 +75,7 @@ internal static class NavTileBuilder
         long t2 = Stopwatch.GetTimestamp();
         var result = Partition(ctx, chf, s, ticks, steps);
         long t5 = Stopwatch.GetTimestamp();
-        detail = result is null ? null : NavPolygonHeights.Sample(result, chf, TileBorderCells);
+        detail = result is null ? null : NavPolygonHeights.Sample(result, chf, TileBorderCells, retainSamples);
         long t6 = Stopwatch.GetTimestamp();
 
         Interlocked.Add(ref ticks.Raster, t1 - t0);
@@ -250,9 +250,10 @@ internal static class NavTileBuilder
         uncovered = 0;
         long t1 = Stopwatch.GetTimestamp();
         RcContourSet contours;
+        using var outlines = new NavTileContours(chf);
         try
         {
-            contours = RcContours.BuildContours(ctx, chf, maxError, s.MaxEdgeLength, 1);
+            contours = outlines.Build(ctx, maxError, s.MaxEdgeLength);
         }
         catch (Exception)
         {

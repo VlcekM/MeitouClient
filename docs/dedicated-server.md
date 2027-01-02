@@ -101,7 +101,11 @@ and two per parallel job. The line's form:
 
 **Observed** in `ServerLoopProfile`. A dedicated server also logs `loopprof` for windows with steps. Work in ms per step includes intervening
 control frames and excludes limiter sleep. Gaps measure time between completed batches including sleep. Only work is divided by the step count.
-`pausedMs` is total GC pause time in the window, `allocatedMB` process-wide allocation and `at` the matching load sample's Unix second.
+`pausedMs` is total GC pause time in the window and `at` the matching load sample's Unix second.
+`ServerAllocationProfile` records process-wide managed `allocatedMB` (decimal) over `allocationSeconds`. A timer samples about every 100 ms,
+including during saves. `peakAllocatedMBps` estimates the largest rolling one-second allocation ending in the window, interpolating the starting
+count between readings (`n/a` before one second). History survives report boundaries and resets on world replacement or rewind.
+`allocationGapMs` is the maximum interval between readings. A long gap, e.g. during GC, can obscure a burst.
 `gcprof` reports the latest blocking and background full collections when their indices change. The monitor logs its own collection requests separately.
 
 Dedicated servers (without `--stop-with-host`) also write `meitou` lines (`MeitouHolderLog`) with UTC ISO-8601 timestamps whenever a player
@@ -183,7 +187,12 @@ Keys: [`clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCo
 `nestRespawn`, [`relocateNests`](simulation.md#nest-respawn-meitou-only), `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `bossRegear`,
 `townGuardRespawn`, `policeRespawn`, `civilianRespawn`, `npcProsthetics`, `npcReturnHome`, `prisonerDecay`, `freeOrphanedSlaves` ([town recovery](simulation.md#town-recovery)),
 `npcGateRepair`, `npcDoorRepair`, `npcBuildingRepair`, `npcTurretRepair`, `abandonedHouseReclaim`, `abandonedBuildingDismantle`, `removeEmptyOutposts` ([infrastructure maintenance](simulation.md#infrastructure-maintenance)), `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`, `hideSpeedVoters`,
-`noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `chatTranslation`, `chatTranslationUrl`, `chatTranslationRegion`, `chatTranslationDailyChars`, `chatTranslationChannels`, `chatTranslationKey`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, [`logoutNearEnemies`](simulation.md#logging-off), `noSparring`, `sparringXp`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `serverPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir` ([launch options](launch-options.md)).
+`noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `chatTranslation`, `chatTranslationUrl`, `chatTranslationRegion`, `chatTranslationDailyChars`, `chatTranslationChannels`, `chatTranslationKey`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, [`logoutNearEnemies`](simulation.md#logging-off), `noSparring`, `sparringXp`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `serverPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir`, `shareMods` ([launch options](launch-options.md)).
+
+`"shareMods": "My Town,My Armour"` or `--share-mods "My Town,My Armour"` allows [direct downloads](replication.md#mod-parity)
+of these enabled data mods (exact names without `.mod`, comma-separated). Empty by default. Share only content you may redistribute.
+The server snapshots approved files to temporary storage at startup. Allow disk space for the uncompressed copies and restart to update them.
+Steam Workshop is tried first when an item id is available.
 
 `adminPassword`, `serverPassword`, `rconPassword`, `hostToken` and `chatTranslationKey` (strings) are file-only (no command-line flags, so they are not logged or exposed in process
 arguments); `MEITOU_ADMIN_PASSWORD`, `MEITOU_SERVER_PASSWORD`, `MEITOU_RCON_PASSWORD`, `MEITOU_HOST_TOKEN` and `MEITOU_CHAT_TRANSLATION_KEY` override them when set and non-empty. `worldSetting` (also `worldSettings`, object of
@@ -220,11 +229,11 @@ and a string for a switch ended the start with exit code 2; with `--stop-with-ho
   "adminHubTier": false,
   "chatTitles": true,
   "hubCosts": {
-    "1": { "cats": 5000000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000, "584-gamedata.base": 800, "579-gamedata.base": 250, "42160-gamedata.base": 150, "42164-gamedata.base": 100, "1514-gamedata.base": 250 },
-    "2": { "cats": 12500000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000, "584-gamedata.base": 1200, "579-gamedata.base": 450, "42160-gamedata.base": 300, "42164-gamedata.base": 200, "1514-gamedata.base": 400 },
-    "3": { "cats": 22500000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000, "584-gamedata.base": 1600, "579-gamedata.base": 700, "42160-gamedata.base": 500, "42164-gamedata.base": 350, "1514-gamedata.base": 600 },
-    "4": { "cats": 37500000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000, "584-gamedata.base": 2100, "579-gamedata.base": 1000, "42160-gamedata.base": 750, "42164-gamedata.base": 550, "1514-gamedata.base": 850 },
-    "5": { "cats": 72500000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000, "584-gamedata.base": 2800, "579-gamedata.base": 1400, "42160-gamedata.base": 1100, "42164-gamedata.base": 800, "1514-gamedata.base": 1200 }
+    "1": { "cats": 1250000, "580-gamedata.base": 160, "42159-gamedata.base": 80, "584-gamedata.base": 50, "579-gamedata.base": 25, "42160-gamedata.base": 15, "42164-gamedata.base": 15, "1514-gamedata.base": 25 },
+    "2": { "cats": 2250000, "580-gamedata.base": 280, "42159-gamedata.base": 140, "584-gamedata.base": 90, "579-gamedata.base": 45, "42160-gamedata.base": 30, "42164-gamedata.base": 25, "1514-gamedata.base": 45 },
+    "3": { "cats": 3500000, "580-gamedata.base": 440, "42159-gamedata.base": 220, "584-gamedata.base": 135, "579-gamedata.base": 75, "42160-gamedata.base": 50, "42164-gamedata.base": 35, "1514-gamedata.base": 75 },
+    "4": { "cats": 5000000, "580-gamedata.base": 600, "42159-gamedata.base": 320, "584-gamedata.base": 190, "579-gamedata.base": 105, "42160-gamedata.base": 75, "42164-gamedata.base": 55, "1514-gamedata.base": 105 },
+    "5": { "cats": 7000000, "580-gamedata.base": 800, "42159-gamedata.base": 440, "584-gamedata.base": 260, "579-gamedata.base": 145, "42160-gamedata.base": 100, "42164-gamedata.base": 75, "1514-gamedata.base": 145 }
   }
 }
 ```
@@ -250,13 +259,16 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   the Hub marker for the final walls and their clearance. A nearer outpost cannot allow outdoor building or moves there.
   Existing bases stay in place and owners can still furnish their houses.
 - Each tier expands the live town radius by 10% of its original size and adds 40 sale plots on clear ground.
-  Graded lanes connect the ridge courts. The outer gates move with the town, with cliffs and the Stationhouse closing the perimeter.
+  Graded lanes connect the ridge courts. The outer gates move with the town. The western Watchtower stands in the basin wall.
   The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
   Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%
   of project housing, preserving existing deeds.
-- **Verified** by counting plots on a Clans server at each tier and loading a tier V save with 105 project homes.
-  The 200 plots include 113 Storm Houses, 33 Watchtowers, 24 L-Houses, 12 Bughouses, 8 Stephouses, 3 Longhouses,
-  3 Snailhouses, 3 Y-Houses and a Stationhouse. The earlier plot numbers stay reserved, even after demolition.
+- **Verified** by expanding every tier in the simulation with the base game and comparing collision hulls and base mesh vertices
+  against the graded heightmap. The 200 plots include 136 Storm Houses, 10 Watchtowers, 24 L-Houses, 12 Bughouses, 8 Stephouses,
+  3 Longhouses, 3 Snailhouses, 3 Y-Houses and a Stationhouse. Homes and public buildings clear the gates and their stairs.
+- **Observed** in `HubDistrict` and `HubFoundations`. A masked [terrain patch](game/terrain-patches.md) supports homes, halls and
+  project gates after road grading. Vacant town homes on earlier plots move on load. Purchased and furnished homes stay put.
+  Demolished homes keep their plot numbers.
 - **Verified** by reading the base game's squad and AI records and tracking 60 characters on a Clans server.
   Each tier adds four street lanterns with three independent walkers each. The server draws from the mixed civilian
   roster (`42067-rebirth.mod`) and uses the [town patrol](game/ai-tasks.md#town-goals) in `3382-gamedata.base`
@@ -265,6 +277,10 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   At tier III the valley market uses the hillside as its eastern boundary. Tiers IV and V open two hilltop gates
   for torch-lined paths to the market and the lower street. Dropping below IV restores the old wall and removes
   the paths' [terrain](game/terrain-patches.md) and [road paint](game/map-patches.md) patches.
+- **Verified** by cycling tiers 0–V on a local Clans server. The [arena](#hub-arena) opens at I with a 24 m circle,
+  26 rails, two market tents and four benches. II keeps this layout. III adds makeshift walls, shade covers and 38 benches in total.
+  IV and V have 64 benches, plated walls, quarry scaffolds and patched awnings. Downgrades remove the additions
+  and restore the original slope at tier 0. The ring extends beyond the tier I boundary without increasing the town radius.
 - Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
   Tiers III–V also broaden the next shop restock.
 - **Verified** against the game’s squad records and `interiors.level`, then by trading and checking stock across
@@ -276,10 +292,10 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 | Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
 |---|---:|---:|---:|---:|---:|---|
-| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, west gate L-House bar |
+| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, north square L-House bar, arena |
 | II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar |
-| III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar |
-| IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar |
+| III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar, arena stands and walls |
+| IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar, colosseum |
 | V | 300 | 60 | 200 | 12 | 50,000 | Mechanical shop, lower basin ranger shop, eastern Snailhouse bar |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
@@ -287,10 +303,51 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   The save keeps the ledger in `meitou-house-market.json` under `projects`. The server rebuilds public buildings from the tier
   before restoring squads. The platoon's `meitou project home` links staff and pedestrians to their building or lantern across restarts.
 
+### Hub arena
+
+**Verified** on a local Clans server with restoration. The ring is 110 m west and 256 m north of the town marker,
+in the north pass. The Stephouse bar opens just south of it at II. Fighters walked both open approaches to the centre at IV.
+Open **Arena** from the Hub panel or use `/arena`. A blocked site or a server
+with sparring disabled cannot run bouts.
+
+- **Sparring** offers a normal invitation to the nearest eligible fighter in the ring. Server XP and injury rules apply.
+  Right-click a specific player for the same invitation.
+- **Ranked 1v1** pairs two waiting players in the circle. An account's first PvP win pays 1,000 Cats.
+- **NPC I–III** offer a Dust Bandit, Mercenary or Samurai. First wins pay 500, 1,500 and 3,000 Cats respectively.
+  The three choices share a one-minute cooldown. **Verified** template IDs in the base character records.
+- **Tournaments** take 2–64 entrants. Join with one controlled fighter. Select that same fighter in the ring and
+  press **Ready** when called. **Leave** withdraws before the draw or concedes the current bout.
+  All purses are server awards paid to the recipient's clan. Entry is free.
+
+**Observed** in `ArenaDirector`, `ArenaSeries` and `Sparring`. Official bouts score armour-adjusted blows against
+100 temporary points per fighter. Existing wounds and unrelated world damage still apply. Five seconds outside
+the rail loses. Higher remaining health wins on time. Ties and interruptions require a fresh check-in.
+The draw, results, champion titles and balances survive saves. A downgrade to tier 0 pauses a running tournament.
+**Verified** by resuming a tier I tournament after tier 0 and by reloading a two-player final mid-bout and collecting one purse.
+
+Admins use **F10 → Tools → Arena** or the web dashboard's **Hub** tab. In the desk's command box use the commands
+below, prefixed with `/arena ` in chat or `arena ` in RCON. Bare `arena` in RCON returns the public board.
+
+| Command example | Effect |
+|---|---|
+| `create 64 25000 North Pass Open` | Open registration for 64, with a 25,000-Cat purse |
+| `schedule START DEADLINE` | UTC Unix seconds for automatic draw and registration close. Zero disables a timer |
+| `rules 180 2 melee 3` | Seconds per game, clan cap (0 unlimited), melee or unarmed, best of 1 or 3 in the final |
+| `npc 2 4` | Add four level II fighters. House-only pairings resolve by weighted draw |
+| `draw seeded` | Seed by wins, or choose `random` or `manual` |
+| `swap 1 4`, `remove 2` | Swap roster positions for a manual draw, or remove an entrant before locking |
+| `start` | Lock the single-elimination draw and call the first pair. Odd fields get byes |
+| `pause`, `resume`, `replay` | Stop and re-call the current pairing without losing completed results |
+| `dq 4 absent`, `win 1 decision` | Disqualify or advance a called roster number with a recorded reason |
+| `cancel` | Close the event without awarding its prize |
+
+**Verified** with one player and 63 NPC entrants. The six-round draw paired seeds 1 and 64 first and ended in a best-of-three final.
+
 ### Server database
 
 **Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances, last-seen player names and routable IPs (`players_seen`),
-custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v4, with `tickets.discord_message` for Discord edits). World loads leave these records intact.
+custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v5, with `tickets.details` for conversations and `tickets.discord_message` for Discord edits). World loads leave these records intact.
+The [dedicated name check](replication.md#identity) reserves each player's latest display name even while offline.
 
 On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
 Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched
@@ -307,14 +364,11 @@ admin password and restarting revokes all remembered logins. **Blue admin name i
 
 ### Admin tickets and Discord
 
-**Observed** in `FeedbackPanel.AddShortcuts`. On multiplayer servers offering tickets, **Admin help** (**Tickets** for admins)
-appears beside **Feedback** during play, taking its place if Feedback is hidden. Interface settings control each button independently.
-Both default to on. The Esc menu entry remains available.
-
-**Verified** on a local hub with three logins and the Faithful UI. On a dedicated server, **Esc → Admin help** opens a private request.
-Log in as an admin with F10 for **Esc → Tickets**, or open **Tickets** in [web administration](#web-administration).
-Use Previous and Next in game to browse open tickets, then **Reply and resolve**. Players
-can read answers after reconnecting. The server keeps the latest ten tickets per login in the [server database](#server-database). [Protocol and access](replication.md#admin-tickets).
+**Verified** on a local server. **Help & Reports → Open an admin ticket** opens the private inbox.
+**Observed** in `TicketRequest` and `TicketWindow`. The chosen category prompts for incident details. The server records
+login, player, clan and UTC time. Client context includes version, camera coordinates and selected character names and lasting IDs.
+Admins can claim, reply, resolve and reopen in game. The server keeps the latest ten tickets per login in the
+[server database](#server-database). [Protocol and access](replication.md#admin-tickets).
 
 **Observed** in `DiscordAlerts`. Both destinations are optional and independent. Give each a Discord incoming webhook URL for a
 staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
@@ -364,7 +418,9 @@ In both game maps, foreign level-zero outposts appear only at the closest multip
 Map reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
 character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
 The server samples the markers at most four times a second and the page asks for them twice a second; players and chat refresh every second.
-Players also requests bans and warnings once a second while open.
+**Verified** in a browser against a local dedicated server. Players (`#view=players`) shows the filtered roster for this world and
+**Total players**, the distinct logins in `players_seen` across restarts. Offline players count. Reconnects, renames and rejected
+duplicates leave the total unchanged. Players also requests bans and warnings once a second while open.
 The mouse wheel zooms the map about the pointer (1x to 8x). Each nameplate sits at the free spot nearest its marker, clear of other nameplates and markers.
 
 The map also shows the players' property (`GET /api/property`, sampled every 5 seconds once asked): an orange marker for each player town, at
@@ -385,8 +441,10 @@ The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` 
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the local TCP playtest channel. Host-game sessions and client playtests retain it.
 
 Tickets shows open tickets oldest first and resolved tickets newest first, with status filtering, search and an open-count badge on the tab.
-`GET /api/tickets?version=<n>` returns 204 while the inbox is unchanged. `POST /api/tickets/{id}/reply` (`{"reply": "..."}` with `X-Meitou: admin`,
-up to 300 characters, line breaks saved as spaces) resolves an open ticket as the server (`by`: `server`) and refreshes online in-game admins and the ticket's owner.
+**Observed** in `AdminTickets` and the dashboard. `GET /api/tickets?version=<n>` returns 204 while unchanged.
+`POST /api/tickets/{id}/reply` takes `X-Meitou: admin` and JSON with `action` and `reply`. Actions are `Reply`, `Ask`,
+`Resolve` (default), `Reopen`, `Assign` (admin name), `Merge` (open ticket number) and `Link` (GitHub issue number).
+**Draft public issue** opens GitHub with only a manually entered summary. Review it for private information before continuing.
 
 Hub (shown when `clanProgression` and `hubRestoration` are enabled) displays the current restoration tier, funding or construction countdown,
 contributing clans, restored ruins, built plots, the active resource bill, the five-tier milestone schedule, and per-resource contributor leaderboards.
@@ -527,7 +585,8 @@ bind IP; Source RCON sends its password in plaintext, so expose it only over loo
 idle timeout, and per-IP brute-force lockout (5 wrong passwords lock the IP for 5 minutes, matching the F10 admin login). Commands execute on the
 frame thread. The web console runs the same commands:
 
-- `help [command]`, `status [--json]`, `players [--json]`, `bans [search] [--json]`, `saves [--json]`
+- `help [command]`, `status [--json]`, `players [--json [--total]]`, `bans [search] [--json]`, `saves [--json]`
+- `players --json` returns the current roster array. Add `--total` for an object with that array in `players` and the [dashboard total](#web-administration) in `total`.
 - `economy gdp [--days <1-30>] [--faction <name-or-id>] [--json]` reports [player GDP](#player-gdp).
 - `economy [--days <1-30>] [--json]`: show economy stats, inflows/outflows by source, reconciliation, wealth distribution, active faction wealth, mutually exclusive trade volumes, item cashflows (with buyback reversals), and unusual wealth growth alerts (30 real days retained)
 - `warnings [player|identity] [--json]`: every warning, the newest first, or one player's (a name of a seat or of an earlier warning); JSON `id`,

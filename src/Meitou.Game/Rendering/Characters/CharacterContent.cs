@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Security.Cryptography;
@@ -386,10 +387,6 @@ internal sealed class PartMaterial
     /// </summary>
     Vector256<ulong> _textureMask;
     /// <summary>
-    /// How many times any material was marked stale (<see cref="MarkStale"/>), independent of settings and streamed images.
-    /// </summary>
-    public static int StaleMarks { get; private set; }
-    /// <summary>
     /// Its slot in <see cref="CharacterMaterialTable"/> (-1: none) and the update it was last drawn in.
     /// </summary>
     public int Slot = -1;
@@ -406,15 +403,6 @@ internal sealed class PartMaterial
     /// stamp.
     /// </summary>
     public long SlotUsed;
-
-    /// <summary>
-    /// A field above changed: the record is written again at the next update. Render thread.
-    /// </summary>
-    public void MarkStale()
-    {
-        RecordEpoch = 0;
-        StaleMarks++;
-    }
 
     /// <summary>
     /// One bit per texture number modulo 256. Collisions only revisit extra parts.
@@ -615,6 +603,19 @@ internal sealed class CharacterAsset
     /// without re-testing bulge bounds or hashing <see cref="BulgeSequence"/> every frame.
     /// </summary>
     internal BulgeBinding? BulgeBound;
+    /// <summary>
+    /// Changes to this look's materials since it was built. Each character sharing the look checks its own last seen version.
+    /// </summary>
+    public int MaterialVersion { get; private set; }
+
+    /// <summary>
+    /// A field of a part's material changed. Rewrite the record when next shown and refresh the texture masks of all users of this look. Render thread.
+    /// </summary>
+    public void MarkStale(PartMaterial material)
+    {
+        material.RecordEpoch = 0;
+        MaterialVersion++;
+    }
 
     /// <summary>
     /// Copies the finished <see cref="Parts"/> into the <see cref="Rows"/>: once all of them are added and their bounds are final.
@@ -1335,7 +1336,7 @@ internal sealed class CharacterContent : IDisposable
 
             meshes.Remove(key);
             _loadedByGpu.Remove(mesh.Gpu);
-            prepared.TryRemove(key, out _);
+            if (prepared.TryRemove(key, out _)) _meshGeneration++;
             onEvict?.Invoke(key);
             ReleaseMesh(mesh);
         }
@@ -1392,10 +1393,21 @@ internal sealed class CharacterContent : IDisposable
     #region Fetching on workers
 
     /// <summary>
-    /// The appearances being prepared on workers for <see cref="Fetched"/> with the <see cref="HairFit.Version"/> captured when started, kept until
-    /// <see cref="Build"/> takes them or <see cref="InvalidateHairFit"/> drops stale hatted entries.
+    /// What a pending upload depends on besides its appearance. A close-up needs its own meshes, and a request that waits for fitted hair
+    /// can also satisfy an ordinary request for the same meshes.
     /// </summary>
-    readonly Dictionary<CharacterAppearance, (Task Task, int HairFitVersion)> _fetching = [];
+    sealed record Fetch(Task Work, int Generation, int HairVersion, bool FitArmour, bool Close, bool WithHair);
+
+    /// <summary>
+    /// Preparations awaiting <see cref="Build"/>, including looks whose parts were already ready. A look abandoned before upload can be collected.
+    /// </summary>
+    readonly ConditionalWeakTable<CharacterAppearance, Fetch> _fetching = new();
+
+    /// <summary>
+    /// A mesh eviction invalidates earlier readiness checks, including preparations still running when a mesh was retired.
+    /// </summary>
+    int _meshGeneration;
+
     /// <summary>
     /// How many preparations are running on workers (incremented on the render thread, decremented by the worker).
     /// </summary>
@@ -1434,32 +1446,25 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public bool Fetched(CharacterAppearance c, bool urgent = false, bool withHair = false)
     {
-        if (_fetching.TryGetValue(c, out var fetch))
+        bool close = _closeUp.Contains(c);
+        withHair |= close;
+        int hairVersion = HairFit.Version;
+        bool fitArmour = ArmourClipFix.Enabled;
+
+        if (_fetching.TryGetValue(c, out var fetch) && fetch.Close == close)
         {
-            if (fetch.HairFitVersion == HairFit.Version) return fetch.Task.IsCompleted;
-            _fetching.Remove(c);
+            withHair |= fetch.WithHair;
+            if (fetch.WithHair == withHair && fetch.Generation == _meshGeneration && fetch.HairVersion == hairVersion && fetch.FitArmour == fitArmour)
+                return fetch.Work.IsCompleted;
         }
+
         if (!urgent && Volatile.Read(ref _fetchesRunning) >= FetchLimit) return false;
 
-        // Every mesh prepared already (a look that only lost a limb or its head, or changed what it carries): built at once, so the character is not
-        // left undrawn a frame.
-        bool closeUp = _closeUp.Contains(c);
-        if (AllPrepared(c, closeUp, withHair || closeUp)) return true;
-        int hairFitVersion = HairFit.Version;
-        if (Start(c, urgent, closeUp, withHair || closeUp) is not { } started) return true;   // no body mesh: Build reports it
-        _fetching[c] = (started, hairFitVersion);
-        return false;
-    }
-
-    /// <summary>
-    /// Drops in-flight or completed fetches for hatted characters when <see cref="HairFit.Enabled"/> toggles so stale pre-toggle fetches never reach
-    /// <see cref="Build"/> on the render thread.
-    /// </summary>
-    internal void InvalidateHairFit()
-    {
-        if (_fetching.Count == 0) return;
-
-        foreach (var look in _fetching.Keys.Where(HairFit.IsCandidate).ToArray()) _fetching.Remove(look);
+        // A look that only lost a limb or changed equipment can build immediately. Remember that answer while it waits for upload budget:
+        // rechecking each part scans the fitted mesh caches. A missing body mesh is reported by Build.
+        var work = AllPrepared(c, close, withHair) ? null : Start(c, urgent, close, withHair);
+        _fetching.AddOrUpdate(c, new Fetch(work ?? Task.CompletedTask, _meshGeneration, hairVersion, fitArmour, close, withHair));
+        return work is null;
     }
 
     /// <summary>
@@ -1486,6 +1491,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public void ReleaseCloseUps()
     {
+        foreach (var look in _closeUp) _fetching.Remove(look);
         _closeUp.Clear();
         ReleaseCloseUpCache(_prepared, static key => key.Close && key.Bones != IconBones);
         ReleaseCloseUpCache(_fittedPrepared, static key => key.Close);

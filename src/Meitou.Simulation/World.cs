@@ -1157,6 +1157,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool StockBuildings { get; set; }
     /// <summary>
+    /// Adds the Traders Backpack Large (<see cref="Items.VendorTables.TradersBackpackLargeId"/>) to vendor lists that already stock the Large
+    /// Backpack (<see cref="Items.VendorTables.LargeBackpackId"/>), at the same weight (Advanced settings, off by default; docs/optional-fixes.md).
+    /// Off keeps vanilla vendor lists unchanged.
+    /// </summary>
+    public bool TraderBackpacksInShops
+    {
+        get => VendorTables.TraderBackpacks;
+        set => VendorTables.TraderBackpacks = value;
+    }
+    /// <summary>
     /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
     public PlayerState Player { get; } = new();
@@ -1479,6 +1489,11 @@ public sealed partial class World : IDisposable
     /// Clans public works and badge rentals.
     /// </summary>
     internal Progression.ClanProjects Projects { get; } = new();
+
+    /// <summary>
+    /// The counters in building order for the shop listings and signs.
+    /// </summary>
+    internal Trading.ShopCounterSites ShopCounters { get; } = new();
 
     /// <summary>
     /// The player shops published to every viewer (<see cref="Trading.PlayerShopListings"/>).
@@ -2411,6 +2426,7 @@ public sealed partial class World : IDisposable
             prof?.Lap(TickProfile.Commit, e.System);
         }
 
+        Projects.Arena?.Commit(this);
         Squads.Refresh(table, Player.Faction);
         prof?.Lap(TickProfile.Commit);
         table.Phase = TablePhase.SlowWorld;

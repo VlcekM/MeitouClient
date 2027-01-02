@@ -136,7 +136,7 @@ public static class HitResolver
         var effect = ArmourStack.Stack(armour, covering, packet.ArmourPenetration);
         var damage = Resolve(packet, effect, toughness, ctx.Options.GlobalDamageMultiplier, c);
         if (ctx.DamageTaken != 1) damage = Taken(damage, ctx.DamageTaken);
-        medical.ApplyHit(part, damage, ctx, events);
+        if (!ctx.Arena) damage = medical.ResolveHit(part, damage, ctx, events);
         return (part, damage, Absorbed(packet, effect), struck);
     }
 

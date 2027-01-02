@@ -12,6 +12,11 @@ namespace Meitou.Simulation.Progression;
 sealed class ProjectLedger
 {
     /// <summary>
+    /// Arena results and the current tournament.
+    /// </summary>
+    public ArenaBook Arena { get; set; } = new();
+
+    /// <summary>
     /// Completed tiers.
     /// </summary>
     public int Tier { get; set; }

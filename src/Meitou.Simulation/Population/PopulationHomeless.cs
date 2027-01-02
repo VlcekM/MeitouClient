@@ -1,6 +1,5 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
-using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Factions;
@@ -42,6 +41,10 @@ public sealed partial class PopulationSystem
     /// The squads <see cref="PatrolWaiting"/> has drawn for since the last pass.
     /// </summary>
     readonly HashSet<int> _patrolWaited = [];
+    /// <summary>
+    /// Leaders waiting for a point this tick, gathered by character slot and drawn in squad id order.
+    /// </summary>
+    readonly List<(Squad Squad, int Slot)> _waitingPatrols = [];
     /// <summary>
     /// Whether <see cref="PatrolHomeless"/> has populated <see cref="_patrolStanding"/> and homeless squad groups at least once.
     /// </summary>
@@ -162,18 +165,29 @@ public sealed partial class PopulationSystem
         if (!_patrolPassRan) return;
 
         var table = world.Characters;
+        var squads = table.SquadColumn;
         bool server = world.Settings.Server is not null;
-        foreach (var squad in world.Squads.All)
+        _waitingPatrols.Clear();
+
+        // A member can take over at any tick. Check the move first and resolve leadership only for patrols that could draw now.
+        foreach (int slot in table.Slots(ColdColumn.Patrol))
         {
-            if (_patrolWaited.Contains(squad.Id) || squad.Members.Count == 0) continue;
+            if (world.Squads.Find(squads[slot]) is not { } squad) continue;
+            if (squad.PatrolPoint is { } point && !AiSystem.PatrolMoveOver(table.Previous[slot], point)) continue;
+            if (squad.Members.Count == 0 || _patrolWaited.Contains(squad.Id)) continue;
             if (squad.Ai is null && world.Players.IsPlayed(squad.Faction)) continue;
             if (server && table.TryResolveNext(squad.Leader, out int leadSlot) && table.Previous[leadSlot].Dormant
                 && (!table.TryResolveNext(squad.Backup, out int backSlot) || table.Previous[backSlot].Dormant))
                 continue;
-            if (!TryPatrolLeader(world, table, squad, out int slot) || !Patrols(table.Cold(slot))) continue;
-            if (squad.PatrolPoint is { } point && !AiSystem.PatrolMoveOver(table.Previous[slot], point)) continue;
-            if (!_patrolWaited.Add(squad.Id)) continue;
+            if (!TryPatrolLeader(world, table, squad, out int leader) || leader != slot) continue;
 
+            _waitingPatrols.Add((squad, slot));
+        }
+
+        _waitingPatrols.Sort(static (a, b) => a.Squad.Id.CompareTo(b.Squad.Id));
+        foreach (var (squad, slot) in _waitingPatrols)
+        {
+            _patrolWaited.Add(squad.Id);
             PatrolFromPlace(world, squad, slot);
         }
 
@@ -653,8 +667,8 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// One squad's patrol (<c>Task_Patrol</c>): when its leader acts a PATROL goal or order (<see cref="Patrols"/>), it draws the next point once it
-    /// has reached the last (<see cref="PatrolPoint"/>) and walks to it. Every squad does, homeless or not, whatever its package's mission town (a
+    /// One squad's patrol (<c>Task_Patrol</c>): when its leader acts a PATROL goal or order (<see cref="CharacterCold.Patrols"/>), it draws the next
+    /// point once it reaches the last (<see cref="PatrolPoint"/>) and walks to it. Every squad does, homeless or not, whatever its package's mission town (a
     /// cannibal retreat's nest squad too, #1107): the picker's only caller is the patrol task, which reads only the platoon's <c>PatrolInfo</c>
     /// (<c>FUN_1408fd6c0</c>, <c>FUN_1408fe0d0</c>, <b>Verified</b>).
     /// </summary>
@@ -665,7 +679,7 @@ public sealed partial class PopulationSystem
         // The patrol is walked by the squad's effective leader (FUN_140792b90): a member standing in for a leader who is down (docs/game/ai-tasks.md
         // "Precedence" step 4 gives it the leader's goals). Read without caching a backup: every squad passes here, patrolling or not.
         if (table.TryResolveNext(ActingLeader(world, squad), out int lead)) slot = lead;
-        if (!Patrols(table.Cold(slot))) return;
+        if (!table.Has(ColdColumn.Patrol, slot)) return;
         _patrolSeen.Add(squad.Id);
         var at = new Vector2(table.Previous[slot].Position.X, table.Previous[slot].Position.Z);
         _homelessPatrols.TryGetValue(squad.Id, out var patrol);
@@ -685,13 +699,6 @@ public sealed partial class PopulationSystem
         squad.PatrolPoint = next.Point;
         if (world.Settings.Server is not null && table.Cold(slot)?.Ai is { } mind) mind.Replan = true;
     }
-
-    /// <summary>
-    /// Whether the leader acts a PATROL goal, or has order 22 first in its queue, running or waiting for its first point (a squad that moved out of a
-    /// bought building, <see cref="Ai.EngineOrders"/>).
-    /// </summary>
-    static bool Patrols(CharacterCold? leader) =>
-        leader?.Ai is { Goal.Task.Type: TaskType.Patrol } || leader?.OrderQueue.Front is { Row: TaskType.Patrol };
 
     /// <summary>
     /// Resolves the living effective leader of <paramref name="squad"/> for patrol tracking, falling back to <see cref="ActingLeader"/> when
@@ -960,9 +967,12 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Whether a sector files the platoon in its uncounted set, not its load (docs/game/factions-squads-towns.md "Sector and nest counts"): a
-    /// persistent one, one in a live campaign, or a nest's.
+    /// persistent one (including a town's own pinned resident platoon that has not been declared dead or cleared, <c>FUN_14057f820</c>), one in a
+    /// live campaign, or a nest's.
     /// </summary>
-    bool Uncounted(Platoon p) => p.Saved?.Wild == WildKind.Nest || p.Campaign is not null || PersistentPlatoon(p);
+    bool Uncounted(Platoon p) =>
+        p.Saved?.Wild == WildKind.Nest || p.Campaign is not null || PersistentPlatoon(p)
+        || p.Pinned && !p.Dead && !p.PersistentCleared;
 
     /// <summary>
     /// The zone of the sector in view (<c>DAT_142135230</c>, set every frame from the GameWorld +0x580 object's place): the focus as RefreshZones

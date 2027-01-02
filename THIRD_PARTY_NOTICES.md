@@ -333,7 +333,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 (version 2026.3.1), a port of Recast Navigation. The tile heightfield stage (`NavTriangleRaster.cs`, `NavSpanField.cs`,
 `NavTileSpans.cs`, `NavCompactField.cs`) is adapted from DotRecast's `RcRasterizations`, `RcFilters` and `RcCompacts`.
 The region stage (`NavTileRegions.cs`, `NavRegionDistances.cs`, `NavWatershed.cs`, `NavMonotoneRegions.cs`, `NavRegionMerge.cs`)
-is adapted from `RcRegions.cs` at commit `16976369bebab455b59bcb93c799c775a91d816d`. Both stages use reusable buffers.
+is adapted from `RcRegions.cs`. The contour stage (`NavTileContours.cs`, `NavContourSimplifier.cs`) is adapted from `RcContours.cs`.
+All three stages use reusable buffers and are based on commit `16976369bebab455b59bcb93c799c775a91d816d`.
 The notice below carries those files' copyright lines.
 
 ```

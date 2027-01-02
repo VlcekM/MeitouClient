@@ -6,7 +6,7 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// Tick-weighted frame costs for a dedicated server. The limiter only contributes to the elapsed gap, never to work.
 /// </summary>
-sealed class ServerLoopProfile
+sealed class ServerLoopProfile : IDisposable
 {
     /// <summary>
     /// Milliseconds per step including the intervening control-only frames.
@@ -29,9 +29,14 @@ sealed class ServerLoopProfile
     ServerHubHost.Report? _last;
 
     /// <summary>
-    /// Process-wide counters at the start of this window.
+    /// Process-wide allocation totals and rolling peaks.
     /// </summary>
-    (TimeSpan Paused, long Allocated) _start;
+    readonly ServerAllocationProfile _allocations = new();
+
+    /// <summary>
+    /// Process-wide GC pause time at the start of this window.
+    /// </summary>
+    TimeSpan _paused;
 
     /// <summary>
     /// Last completed blocking collection reported.
@@ -49,8 +54,14 @@ sealed class ServerLoopProfile
     internal void Reset()
     {
         BreakInterval();
+        _allocations.Reset();
         Clear();
     }
+
+    /// <summary>
+    /// Release the allocation sampler at the end of the run.
+    /// </summary>
+    public void Dispose() => _allocations.Dispose();
 
     /// <summary>
     /// Time spent paused or loading does not count towards the next step's gap.
@@ -76,14 +87,16 @@ sealed class ServerLoopProfile
         if (window is null || ReferenceEquals(window, _last)) return;
 
         _last = window;
+        var allocation = _allocations.Finish();
         if (BenchStats.Summarize(_work) is { } work)
         {
             var gap = BenchStats.Summarize(_gaps);
-            double paused = (GC.GetTotalPauseDuration() - _start.Paused).TotalMilliseconds;
-            double allocated = (GC.GetTotalAllocatedBytes() - _start.Allocated) / 1e6;
+            double paused = (GC.GetTotalPauseDuration() - _paused).TotalMilliseconds;
+            string peak = allocation.PeakMBps?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a";
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"loopprof  steps={work.N} workMeanMs={work.Mean:F2} workP95Ms={work.P95:F2} workP99Ms={work.P99:F2} workMaxMs={work.Max:F2} " +
-                $"gapP99Ms={gap?.P99 ?? 0:F2} gapMaxMs={gap?.Max ?? 0:F2} pausedMs={paused:F2} allocatedMB={allocated:F2} at={window.At}"));
+                $"gapP99Ms={gap?.P99 ?? 0:F2} gapMaxMs={gap?.Max ?? 0:F2} pausedMs={paused:F2} allocatedMB={allocation.AllocatedMB:F2} " +
+                $"allocationSeconds={allocation.Seconds:F6} peakAllocatedMBps={peak} allocationGapMs={allocation.MaxGapMs:F2} at={window.At}"));
         }
 
         LogCollection(GCKind.FullBlocking, ref _blocking);
@@ -116,6 +129,6 @@ sealed class ServerLoopProfile
     {
         _work.Clear();
         _gaps.Clear();
-        _start = (GC.GetTotalPauseDuration(), GC.GetTotalAllocatedBytes());
+        _paused = GC.GetTotalPauseDuration();
     }
 }

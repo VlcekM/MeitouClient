@@ -31,7 +31,24 @@ public static class ModSyncVerifier
     {
         var mods = ModList.Discover(install).ToDictionary(m => m.Name, StringComparer.Ordinal);
         return name => mods.TryGetValue(name, out var mod) && server.Mods.FirstOrDefault(m => m.Name == name) is { } wanted
-            && wanted.SameContent(ModParityBuilder.EntryOf(mod));
+            && wanted.SameContent(ModParityBuilder.EntryOf(mod)) && MatchesPackage(server, mod);
+    }
+
+    /// <summary>
+    /// If this server advertises assets, an installed copy must match them too.
+    /// </summary>
+    static bool MatchesPackage(ModParityManifest server, ModInfo mod)
+    {
+        if (!server.Packages.TryGetValue(mod.Name, out var package)) return true;
+
+        try
+        {
+            return ModPackage.Pack(mod) == package;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

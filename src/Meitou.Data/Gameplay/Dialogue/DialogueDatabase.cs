@@ -510,6 +510,11 @@ public sealed class DialogueSet
     }
 
     /// <summary>
+    /// Whether the player's conversation can open the animal purchase window (DA 48), regardless of line conditions.
+    /// </summary>
+    public bool SellsAnimals => TalkReaches(static action => action == DialogueActions.ChooseAnimalsBuying);
+
+    /// <summary>
     /// Whether a line's action provides a player service other than a trade: selling or buying slaves, buying animals, the character editor, or
     /// raising faction rank (Shinobi Thieves membership).
     /// </summary>

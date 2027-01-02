@@ -215,7 +215,13 @@ public sealed partial class World
     /// <param name="Talk">What the context menu and pointer ask about the NPCs the viewer shows (<see cref="TalkViews"/>), asked once here: the fills
     /// only read it.</param>
     internal readonly record struct ViewerFacts(PlayerState Viewer, int KoSlot, int LeadSlot, CharacterId Pointed, int OwnerSlot,
-        Trading.TradeView? Trade, bool AllSelectedGrids, Vector3? Highlight, TalkViews Talk);
+        Trading.TradeView? Trade, bool AllSelectedGrids, Vector3? Highlight, TalkViews Talk)
+    {
+        /// <summary>
+        /// The viewer has a knock-out attacker distinct from the target.
+        /// </summary>
+        internal bool HasOtherAttacker(int slot) => KoSlot >= 0 && KoSlot != slot;
+    }
 
     /// <summary>
     /// True on a headless dedicated server with no local player on seat 0: <see cref="Publish"/> fills only <see cref="SnapshotBucket.Public"/>
@@ -594,59 +600,59 @@ public sealed partial class World
 
     /// <summary>
     /// The views of the faction <paramref name="faction"/> (<see cref="SnapshotBucket.Faction"/>): what its players know and own, its research and
-    /// its squads. In a snapshot's other members they hold their neutral values. Made in two halves (docs/replication.md "Snapshot members"): the
+    /// its squads. Made in two halves (docs/replication.md "Snapshot members"): the
     /// members whose makers keep caches (<see cref="CachedFactionViewsOf"/>), then the ones that only read
     /// (<see cref="ScanFaction"/>).
     /// </summary>
-    internal WorldSnapshot FactionViewsOf(PlayerFaction faction)
+    internal CachedFactionViews FactionViewsOf(PlayerFaction faction)
     {
         var census = FactionCensus.Of(this, [faction])[faction];
         var views = CachedFactionViewsOf(faction, census);
 
-        return WithScan(views, ScanFaction(faction, census, _tutorialScratch));
+        return views with { Scan = ScanFaction(faction, census, _tutorialScratch) };
     }
 
     /// <summary>
-    /// The members of <see cref="FactionViewsOf(PlayerFaction)"/> made on the thread that ticks the world, with the heads <paramref name="census"/>
-    /// counted for <paramref name="faction"/> (made for many factions at once): their makers keep caches of their own (the standings, the known
-    /// factions, the owned properties, the production views, the market listings). The members of <see cref="FactionScan"/> hold their neutral
-    /// values; <see cref="WithScan"/> puts them in.
+    /// Captures the members whose makers keep caches, with the heads <paramref name="census"/> counted for <paramref name="faction"/>.
+    /// Each worker reads its own faction after the tick thread has prepared the shared inputs.
     /// </summary>
-    internal WorldSnapshot CachedFactionViewsOf(PlayerFaction faction, FactionCensus census)
+    internal CachedFactionViews CachedFactionViewsOf(PlayerFaction faction, FactionCensus census)
     {
         var population = SystemOf<PopulationSystem>()?.Data;
         var (standings, standingsRevision) = FactionViews.StandingsOf(faction, population?.Relations);
         var craftStations = _production?.CraftStationsView(this, faction) ?? [];
 
-        return new WorldSnapshot(Tick, [])
-        {
-            CameraCut = _dialogues?.PublishCut(faction),
-            Towns = faction.Towns,
-            Camps = faction.Camps,
-            KnownFactions = FactionViews.KnownOf(faction),
-            SquadAi = faction.SquadAi,
-            FactionColour = faction.FactionColour,
-            FactionHeads = census.Heads,
-            CappedHeads = census.Capped,
-            UnlockedBuildings = faction.Research.Offered(CopperDrills, StockBuildings),
-            OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
-            FactionProperties = Construction.FactionProperties.ForFaction(this, population, faction.Index),
-            PropertyLedger = Settings.Server is null ? [] : Players.Upkeep.Ledger.For(faction.Index),
-            Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
-            OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
-            CraftStations = craftStations,
-            Crafts = _production?.CraftsView(this, faction, craftStations) ?? Snapshot.Crafts,
-            Standings = standings,
-            StandingsRevision = standingsRevision,
-            FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
-            HaulReach = faction.HaulReach,
-            MarketListings = Trading.MarketListings.ForFaction(this, population, faction),
-        };
+        return new CachedFactionViews(Tick, _dialogues?.PublishCut(faction), faction.Towns, faction.Camps, FactionViews.KnownOf(faction),
+            faction.SquadAi, faction.FactionColour, census.Heads, census.Capped, faction.Research.Offered(CopperDrills, StockBuildings),
+            Fixtures.OwnedProperties(faction.Index), Construction.FactionProperties.ForFaction(this, population, faction.Index),
+            Settings.Server is null ? [] : Players.Upkeep.Ledger.For(faction.Index),
+            _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty, _production?.OwnedTownsView(this, faction) ?? [],
+            craftStations, _production?.CraftsView(this, faction, craftStations) ?? Snapshot.Crafts, standings, standingsRevision,
+            SquadAiKeys.FormationOf(this, faction.Index, population?.Factions), faction.HaulReach,
+            Trading.MarketListings.ForFaction(this, population, faction));
+    }
+
+    /// <summary>
+    /// A faction's overlay. The first pass collects the cached values, the second adds the scan without allocating a world snapshot.
+    /// </summary>
+    internal readonly record struct CachedFactionViews(long Tick, Dialogue.CameraCut? CameraCut, IReadOnlyList<TownKnowledge> Towns,
+        IReadOnlyList<CampView> Camps, IReadOnlySet<int> KnownFactions, SquadAi SquadAi, string? FactionColour, int FactionHeads, int CappedHeads,
+        IReadOnlySet<string> UnlockedBuildings, IReadOnlySet<string> OwnedTownBuildings,
+        IReadOnlyList<Construction.FactionPropertyEntry> FactionProperties, IReadOnlyList<Data.Save.PropertyTransaction> PropertyLedger,
+        Production.ResearchSnapshot Research, IReadOnlyList<Production.OutpostSnapshot> OwnedTowns,
+        IReadOnlyList<Production.CraftStationView> CraftStations, IReadOnlyDictionary<string, IReadOnlyList<Production.CraftOptionView>> Crafts,
+        IReadOnlyList<FactionStanding> Standings, long StandingsRevision, int FactionFormation, HaulReach HaulReach,
+        IReadOnlyList<Trading.MarketOutpostListing> MarketListings)
+    {
+        /// <summary>
+        /// Fields supplied by the second pass before the part reaches any reader.
+        /// </summary>
+        public FactionScan Scan { get; init; }
     }
 
     /// <summary>
     /// The members of a faction's views (<see cref="FactionViewsOf(PlayerFaction)"/>) that walk its squads, the characters or the seats, read the
-    /// tick's state alone and keep no cache (<see cref="ScanFaction"/>), so a send's capture makes each faction's on a worker beside the others'.
+    /// tick's state and reuse immutable views per faction (<see cref="ScanFaction"/>), so workers can scan different factions together.
     /// </summary>
     /// <param name="PlayerSquads">The squads the faction leads (<see cref="WorldSnapshot.PlayerSquads"/>).</param>
     /// <param name="IndependentSquads">Its squads it does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).</param>
@@ -670,25 +676,13 @@ public sealed partial class World
         IReadOnlyList<int>? ownSlots = null;
         if (playerSlotsByFaction is not null) ownSlots = playerSlotsByFaction.TryGetValue(faction.Index, out var found) ? found : [];
 
-        return new FactionScan(PublishSquads(census.LedSquads, faction), PublishIndependentSquads(census.IndependentSquads),
+        var (led, independent) = FactionViews.Squads.Of(this, faction, census.PlayerSquads);
+
+        return new FactionScan(led, independent,
             PublishTutorialFacts(faction, population, scratch, ownSlots), SeatSelectionsOf(faction),
             AllyMapPipsOf(faction, population, playerSlotsByFaction),
             Players.Coalitions.PingsVisibleToReadOnly(faction.Index, population?.Relations, Tick));
     }
-
-    /// <summary>
-    /// <paramref name="views"/> (<see cref="CachedFactionViewsOf"/>) with the members of <paramref name="scan"/> put in.
-    /// </summary>
-    internal static WorldSnapshot WithScan(WorldSnapshot views, in FactionScan scan) =>
-        views with
-        {
-            PlayerSquads = scan.PlayerSquads,
-            IndependentSquads = scan.IndependentSquads,
-            TutorialFacts = scan.TutorialFacts,
-            SeatSelections = scan.SeatSelections,
-            CoalitionMapPips = scan.CoalitionMapPips,
-            ActivePings = scan.ActivePings,
-        };
 
     /// <summary>
     /// Live world map character pins of all living characters belonging to <paramref name="faction"/>'s coalition mates or permanent allies, but
@@ -778,52 +772,49 @@ public sealed partial class World
         FactionViews.HostileRowOf(faction, relations);
 
     /// <summary>
-    /// The views of one viewer's seat (<see cref="SnapshotBucket.Seat"/>): its windows, sessions, held item and selection's panels. In a snapshot's
-    /// other members they hold their neutral values.
+    /// Captures the windows, sessions, held item and selection panels of one seat (<see cref="SnapshotBucket.Seat"/>).
     /// </summary>
-    internal WorldSnapshot SeatViewsOf(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
+    internal Replication.SeatFields SeatViewsOf(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
     {
         var viewer = vf.Viewer;
         var seat = viewer.Seat;
         var population = SystemOf<PopulationSystem>()?.Data;
         var panels = PanelsOf(viewer, population, combat);
 
-        return new WorldSnapshot(Tick, [])
-        {
-            Trade = vf.Trade,
-            Conversation = _dialogues?.PublishConversation(this, seat),
-            CharacterTrade = _dialogues?.PublishCharacterTrade(seat),
-            DialogueRequest = _dialogues?.PublishRequest(seat),
-            ActiveSquad = viewer.Squad,
-            OpenLoot = viewer.OpenLoot,
-            LootOpener = viewer.LootOpener,
-            ContainerOpener = viewer.OpenContainer is null ? CharacterId.None : viewer.ContainerOpener,
-            OpenContainer = viewer.OpenContainer,
-            ContainerOpenings = viewer.ContainerOpenings,
-            Held = viewer.Held is { } held ? Items.HeldItemView.Of(held) : null,
-            HeldSerial = viewer.HeldSerial,
-            InventoriesClosed = viewer.InventoriesClosed,
-            InspectedBuilding = panels?.Detail,
-            InspectedRichness = panels?.Richness,
-            InspectedProperty = panels?.Property,
-            ClaimableProperty = panels?.Claimable,
-            InspectedReclaim = panels?.Reclaim,
-            InspectedGateOpens = panels is { GateOpens: true },
-            InspectedLease = panels?.Lease,
-            InspectedInnRental = panels?.InnRental,
-            InspectedSale = panels?.Sale,
-            InspectedLevelPower = panels?.LevelPower,
-            InspectedTownMachine = panels?.TownMachine,
-            InspectedOwnMachine = panels?.OwnMachine,
-            InspectedTurret = panels?.Turret,
-            Machines = OpenContainerView(viewer) is { } container ? Production.ShownMachineList.WithExtra(machines, container) : machines,
-            ContainerSections = Items.ContainerSections.Published(this, viewer.Seat),
-            Viewer = SeatViews.Of(viewer, population),
-            Prospected = ProspectedOf(seat.Id),
-            ArrivalResult = ArrivalResultOf(),
-            PointedVerbs = vf.Talk.Verbs,
-            MapPins = Players.Pins.VisibleTo(seat, population?.Relations),
-        };
+        return new Replication.SeatFields(Tick,
+            Trade: vf.Trade,
+            Conversation: _dialogues?.PublishConversation(this, seat),
+            CharacterTrade: _dialogues?.PublishCharacterTrade(seat),
+            DialogueRequest: _dialogues?.PublishRequest(seat),
+            ActiveSquad: viewer.Squad,
+            OpenLoot: viewer.OpenLoot,
+            LootOpener: viewer.LootOpener,
+            ContainerOpener: viewer.OpenContainer is null ? CharacterId.None : viewer.ContainerOpener,
+            OpenContainer: viewer.OpenContainer,
+            ContainerOpenings: viewer.ContainerOpenings,
+            Held: viewer.Held is { } held ? Items.HeldItemView.Of(held) : null,
+            HeldSerial: viewer.HeldSerial,
+            InventoriesClosed: viewer.InventoriesClosed,
+            InspectedBuilding: panels?.Detail,
+            InspectedRichness: panels?.Richness,
+            InspectedProperty: panels?.Property,
+            ClaimableProperty: panels?.Claimable,
+            InspectedReclaim: panels?.Reclaim,
+            InspectedGateOpens: panels is { GateOpens: true },
+            InspectedLease: panels?.Lease,
+            InspectedInnRental: panels?.InnRental,
+            InspectedSale: panels?.Sale,
+            InspectedLevelPower: panels?.LevelPower,
+            InspectedTownMachine: panels?.TownMachine,
+            InspectedOwnMachine: panels?.OwnMachine,
+            InspectedTurret: panels?.Turret,
+            Machines: OpenContainerView(viewer) is { } container ? Production.ShownMachineList.WithExtra(machines, container) : machines,
+            ContainerSections: Items.ContainerSections.Published(this, viewer.Seat),
+            Viewer: SeatViews.Of(viewer, population),
+            Prospected: ProspectedOf(seat.Id),
+            ArrivalResult: ArrivalResultOf(),
+            PointedVerbs: vf.Talk.Verbs,
+            MapPins: Players.Pins.VisibleTo(seat, population?.Relations));
     }
 
     /// <summary>
@@ -994,16 +985,11 @@ public sealed partial class World
     {
         if (viewer.OpenContainer is not { } id || Items.GroundBags.Find(this, id) is not { Contents: not null } f) return null;
 
-        var grid = f.Contents;
         float? steal = Characters.TryResolveNext(viewer.ContainerOpener, out int thief)
             ? Crime.CrimeSystem.StealChanceOf(this, thief, Crime.StealSource.Of(f))
             : null;
         var population = SystemOf<PopulationSystem>()?.Data;
-        // A mod container's items in its own sections show in its mod's window, not in this grid; they keep their indices.
-        var sections = Items.ContainerSections.Of(this, id, out _);
-        var items = grid.Items.Select(ContainerItem);
-        if (sections.Count > 0) items = items.Where(view => !sections.Any(s => s.Name == grid.Items[view.Index].Section));
-        var storage = new InventoryView(grid.Width, grid.Height, 0, 0, Array.AsReadOnly(items.ToArray()));
+        var storage = ContainerStorage(id, f.Contents, f.Owner, population, steal);
         var (heading, capacity) = population?.Db is { } db && db.Find(f.RecordId) is { } rec
             ? Data.Gameplay.Construction.MachineData.StorageWindow(db, rec)
             : default;
@@ -1014,108 +1000,29 @@ public sealed partial class World
             StorageLimitName = heading,
             StorageCapacity = capacity,
         };
+    }
+
+    /// <summary>
+    /// A mod container's items in its own sections show in its mod's window and keep their indices. Build the filter only for an open container.
+    /// </summary>
+    InventoryView ContainerStorage(string id, Items.Inventory grid, int owner, PopulationData? population, float? steal)
+    {
+        var sections = Items.ContainerSections.Of(this, id, out _);
+        var items = grid.Items.Select(ContainerItem);
+        if (sections.Count > 0) items = items.Where(view => !sections.Any(s => s.Name == grid.Items[view.Index].Section));
+
+        return new InventoryView(grid.Width, grid.Height, 0, 0, Array.AsReadOnly(items.ToArray()));
 
         // An item of the container, stolen for the container's owner faction as a storage's.
         InventoryItemView ContainerItem(Items.ItemInstance item, int index) =>
-            WithStolenMark(InventoryItemView.Of(index, item), item, f.Owner, population) with { Section = "main", StealChance = steal };
+            WithStolenMark(InventoryItemView.Of(index, item), item, owner, population) with { Section = "main", StealChance = steal };
     }
-
-    /// <summary>
-    /// The squads the faction leads, for <see cref="WorldSnapshot.PlayerSquads"/>, with <see cref="ShownMembers"/> and <see cref="ControllersOf"/>.
-    /// Runs on a worker in a send's capture (<see cref="ScanFaction"/>): reads only, no cache, no mod, no
-    /// <see cref="ParallelFor(int, Action{int})"/>.
-    /// </summary>
-    SquadView[] PublishSquads(IEnumerable<Squad> led, PlayerFaction faction) =>
-        FactionViews.KeepLedSquads(faction.Index, [.. led.Select(s => PublishSquad(s, faction))]);
-
-    /// <summary>
-    /// Only seat numbers enter the snapshot. An offline member keeps the right to leave with their characters after reconnecting.
-    /// </summary>
-    SquadView PublishSquad(Squad squad, PlayerFaction faction)
-    {
-        var members = ShownMembers(squad);
-        int[]? joined = null;
-        if (Players.Mode == PlayerMode.FreeClans)
-        {
-            for (int i = 0; i < members.Length; i++)
-            {
-                if (!Characters.TryResolveNext(members[i], out int slot) || Characters.Cold(slot) is not { } cold) continue;
-                if (Factions.Clans.ClaimOf(faction, cold) is not { } key) continue;
-
-                joined ??= new int[members.Length];
-                joined[i] = Players.RemoteSeatOf(faction, key)?.Id ?? -1;
-            }
-        }
-
-        return new SquadView(squad.Id, squad.Name, members)
-        {
-            TemplateId = squad.TemplateId,
-            Shape = squad.Shape,
-            LeaderAhead = squad.LeaderAhead,
-            Leader = squad.Leader,
-            Controllers = ControllersOf(squad, faction),
-            OfflineControllers = OfflineControllersOf(squad, faction),
-            OwnerSteppedBack = faction.Roles.OwnerSteppedBack(squad.Id),
-            OwnersOwn = faction.Roles.ControllersOf(squad.Id) is not null && Factions.ClanMembership.IsOwnersOwn(this, faction, squad.Id),
-            JoinedWithSeats = joined,
-        };
-    }
-
-    /// <summary>
-    /// The seats of <paramref name="faction"/> whose players may control <paramref name="squad"/> besides the owner, or null when every player may
-    /// (<see cref="SquadView.Controllers"/>).
-    /// </summary>
-    int[]? ControllersOf(Squad squad, PlayerFaction faction)
-    {
-        if (faction.Roles.ControllersOf(squad.Id) is not { } keys) return null;
-
-        return [.. Players.SeatsPlaying(faction).Where(seat => keys.Contains(seat.MemberKey)).Select(static seat => seat.Id)];
-    }
-
-    /// <summary>
-    /// How many current members of <paramref name="faction"/> besides its owner are on <paramref name="squad"/>'s control list while holding no seat
-    /// (<see cref="SquadView.OfflineControllers"/>).
-    /// </summary>
-    int OfflineControllersOf(Squad squad, PlayerFaction faction)
-    {
-        if (faction.Roles.ControllersOf(squad.Id) is not { Count: > 0 } keys) return 0;
-
-        bool hostPlays = ClanMembership.IsPlayed(this, Players.Seats[0]);
-        int count = 0;
-        for (int i = 0; i < keys.Count; i++)
-        {
-            string key = keys[i];
-            if (key == faction.Roles.Owner) continue;
-            if (Players.IsMember(faction, key, hostPlays) && !Players.HasSeatOn(faction, key, hostPlays)) count++;
-        }
-
-        return count;
-    }
-
-    /// <summary>
-    /// The squads of a faction it does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>. Runs on a worker in a send's capture
-    /// (<see cref="ScanFaction"/>): reads only, no cache, no mod, no <see cref="ParallelFor(int, Action{int})"/>.
-    /// </summary>
-    SquadView[] PublishIndependentSquads(IEnumerable<Squad> independent) =>
-        [.. independent.Select(s => new SquadView(s.Id, s.Name, ShownMembers(s)) { TemplateId = s.TemplateId, Leader = s.Leader })];
 
     /// <summary>
     /// Whether the character in slot <paramref name="i"/> of <paramref name="state"/> is published: in the table and not out of the world with its
     /// player (<see cref="CharacterCold.Departed"/>, which the tick's end puts back in the table like any suspended one).
     /// </summary>
     bool Shown(ReadOnlySpan<CharacterHot> state, int i) => state[i].Alive && Characters.Cold(i) is not { Departed: true };
-
-    /// <summary>
-    /// The members of <paramref name="squad"/> a squad view lists: all but the departed (<see cref="CharacterCold.Departed"/>), who are in no
-    /// snapshot.
-    /// </summary>
-    CharacterId[] ShownMembers(Squad squad)
-    {
-        if (!Departures.Any) return [.. squad.Members];
-
-        var table = Characters;
-        return [.. squad.Members.Where(id => (uint)id.Slot >= (uint)table.HighWater || table.Cold(id.Slot) is not { Departed: true })];
-    }
 
     #endregion
 
@@ -1465,9 +1372,9 @@ public sealed partial class World
         /// <summary>
         /// Creates a faction view without carrying over the original viewer's seat.
         /// </summary>
-        internal CharacterSnapshot Of(CharacterSnapshot source)
+        internal CharacterSnapshot Of(CharacterSnapshot source, Replication.SeatSnapshotBuffer? buffer = null)
         {
-            var copy = source.CloneNeutral();
+            var copy = source.CloneNeutral(buffer);
             Apply(copy);
             return copy;
         }
@@ -1602,7 +1509,8 @@ public sealed partial class World
             ? HealthPartsOf(cold, health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
-            ? Crime.CrimeSystem.Lines(cold, ClockTick, Settings.TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
+            ? Crime.BountyBook.Lines(cold, ClockTick, Settings.TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position),
+                Settings.Server is not null && !cold.IsPlayer ? viewerFaction : null)
             : [];
         s.Disguise = detailed && cold!.Faction == viewerFaction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
             ? DisguiseOf(cold, state[i].Position, population)
@@ -1704,7 +1612,7 @@ public sealed partial class World
         int koSlot = vf.KoSlot;
         int leadSlot = vf.LeadSlot;
 
-        s.CanStealthKo = koSlot >= 0 && i != koSlot && cold is { IsPlayer: false } && Carrying.CarrySystem.CanBeKnockedOut(cold);
+        s.CanStealthKo = vf.HasOtherAttacker(i) && cold is { IsPlayer: false } && Carrying.CarrySystem.CanBeKnockedOut(cold);
         s.StealthKoChance = s.CanStealthKo && shown
             ? Carrying.CarrySystem.StealthKoChance(this, f.Aggro, koSlot, i, published: true)
             : null;
@@ -1809,52 +1717,160 @@ public sealed partial class World
     /// A copy of the public snapshot <paramref name="source"/> filled as the viewer of <paramref name="vf"/> sees it: its faction's members and its
     /// seat's, the derived ones included (<see cref="CharacterSnapshot.CloneNeutral"/>, then <see cref="FillFaction"/> and <see cref="FillSeat"/>).
     /// </summary>
-    internal CharacterSnapshot ForViewer(CharacterSnapshot source, in PublishFacts f, in ViewerFacts vf)
+    internal CharacterSnapshot ForViewer(CharacterSnapshot source, in PublishFacts f, in ViewerFacts vf, Replication.SeatSnapshotBuffer? buffer = null)
     {
         int i = source.Id.Slot;
         var v = Viewed(i, f);
-        var s = source.CloneNeutral();
+        var s = source.CloneNeutral(buffer);
         FillFaction(s, i, in v, in f, vf.Viewer.Seat.Faction);
         FillSeat(s, i, in v, in f, in vf);
         return s;
     }
 
     /// <summary>
-    /// <see cref="ForViewer"/> of the public snapshot <paramref name="source"/> for each of <paramref name="viewers"/>, into <paramref name="filled"/>
-    /// at the same places. The members the viewers of one faction who look at the character alike have in common (<see cref="FillShared"/>) are
-    /// filled once and shared: their lists and views are the same objects in each viewer's copy, which only the viewer's own members
-    /// (<see cref="FillOwn"/>) differ in. The result of each is the one <see cref="ForViewer"/> makes.
+    /// One slot's requests in seat order. The worker borrows the facts and writes results directly to the corresponding seat.
     /// </summary>
-    internal void ForViewers(CharacterSnapshot source, in PublishFacts f, ViewerFacts[] viewers, CharacterSnapshot[] filled)
+    internal interface IViewerGroup
+    {
+        /// <summary>
+        /// The number of requests.
+        /// </summary>
+        int Count { get; }
+
+        /// <summary>
+        /// The facts a seat saw when the batch started.
+        /// </summary>
+        ref readonly ViewerFacts Facts(int index);
+
+        /// <summary>
+        /// The destination of the request's finished snapshot.
+        /// </summary>
+        ref CharacterSnapshot this[int index] { get; }
+    }
+
+    /// <summary>
+    /// <see cref="ForViewer"/> of the public snapshot <paramref name="source"/> for each of <paramref name="viewers"/>.
+    /// Nearby talk targets can share a finished copy across factions. For shown characters, viewers of one faction share
+    /// the work of <see cref="FillShared"/> before their private fills. The result of each is the one <see cref="ForViewer"/> makes.
+    /// </summary>
+    internal void ForViewers<T>(CharacterSnapshot source, in PublishFacts f, T viewers, Replication.SeatSnapshotBuffer buffer)
+        where T : struct, IViewerGroup
     {
         int i = source.Id.Slot;
         var v = Viewed(i, f);
-        var common = new Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot>();
-        Span<ViewedCharacter> views = viewers.Length <= 128 ? stackalloc ViewedCharacter[viewers.Length] : new ViewedCharacter[viewers.Length];
+        using var scratch = ViewerScratch.Rent(viewers.Count);
+        var views = scratch.Views;
 
         // The first viewer of a group can keep its shared snapshot. Make every copy before adding any seat-private values.
-        for (int k = 0; k < viewers.Length; k++)
+        for (int k = 0; k < viewers.Count; k++)
         {
-            var seen = views[k] = ViewedBy(in v, in viewers[k]);
-            if (k > 0 && seen == views[k - 1] && CanShareFill(v.Id, in seen, in viewers[k - 1], in viewers[k]))
+            ref readonly var viewer = ref viewers.Facts(k);
+            var seen = views[k] = ViewedBy(in v, in viewer);
+            if (seen == default)
             {
-                filled[k] = filled[k - 1];
+                viewers[k] = NearbyView(source, in v, in f, in viewer, scratch.Nearby, buffer);
                 continue;
             }
 
-            var key = (viewers[k].Viewer.Faction, seen);
-            if (common.TryGetValue(key, out var shared))
-                filled[k] = shared.Copy();
-            else
-                filled[k] = common[key] = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
+            if (k > 0 && seen == views[k - 1] && CanShareFill(v.Id, in seen, in viewers.Facts(k - 1), in viewer))
+            {
+                viewers[k] = viewers[k - 1];
+                continue;
+            }
+
+            var key = (viewer.Viewer.Faction, seen);
+            if (scratch.Common.TryGetValue(key, out var shared)) viewers[k] = buffer.Copy(shared);
+            else viewers[k] = scratch.Common[key] = SharedFor(source, in v, in seen, in f, viewer.Viewer.Seat.Faction, buffer);
         }
 
-        for (int k = 0; k < viewers.Length; k++)
+        for (int k = 0; k < viewers.Count; k++)
         {
-            if (k > 0 && ReferenceEquals(filled[k - 1], filled[k])) continue;
+            if (views[k] == default) continue;
+            if (k > 0 && ReferenceEquals(viewers[k - 1], viewers[k])) continue;
 
-            FillOwn(filled[k], i, in v, in views[k], in f, in viewers[k]);
+            FillOwn(viewers[k], i, in v, in views[k], in f, in viewers.Facts(k));
         }
+    }
+
+    /// <summary>
+    /// One slot's group tables. Return only empty tables to the worker, including when a fill throws or starts another fill.
+    /// </summary>
+    sealed class ViewerScratch(int size) : IDisposable
+    {
+        /// <summary>
+        /// Keep room for a busy server but never retain an unusually large group.
+        /// </summary>
+        const int RetainedSeats = 512;
+
+        /// <summary>
+        /// The spare set of tables on this worker.
+        /// </summary>
+        [ThreadStatic]
+        static ViewerScratch? s_free;
+
+        /// <summary>
+        /// Value-only flags written in request order before each private fill.
+        /// </summary>
+        internal readonly ViewedCharacter[] Views = new ViewedCharacter[size];
+
+        /// <summary>
+        /// Completed nearby talk views by their exact visible values.
+        /// </summary>
+        internal readonly Dictionary<TalkViewKey, CharacterSnapshot> Nearby = [];
+
+        /// <summary>
+        /// Snapshots without private values, grouped by faction and visibility.
+        /// </summary>
+        internal readonly Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot> Common = [];
+
+        /// <summary>
+        /// Take exclusive ownership until this slot is finished.
+        /// </summary>
+        internal static ViewerScratch Rent(int count)
+        {
+            if (count > RetainedSeats) return new ViewerScratch(count);
+
+            var scratch = s_free;
+            s_free = null;
+            return scratch ?? new ViewerScratch(RetainedSeats);
+        }
+
+        /// <summary>
+        /// Release all references to this publish before reusing the tables.
+        /// </summary>
+        public void Dispose()
+        {
+            if (Views.Length > RetainedSeats) return;
+
+            Nearby.Clear();
+            Common.Clear();
+            s_free = this;
+        }
+    }
+
+    /// <summary>
+    /// Without a pointer, selection, inspection or window, FillOwn only reads the talk facts and whether this character is the lead or
+    /// has a distinct knock-out attacker. Include every faction value, even when two seats belong to different factions.
+    /// </summary>
+    readonly record struct TalkViewKey(FactionValues Faction, TalkFact? Talk, bool Lead, bool OtherAttacker);
+
+    /// <summary>
+    /// A nearby talk target can be requested by hundreds of seats. Share a finished copy only within this slot and this publish.
+    /// </summary>
+    CharacterSnapshot NearbyView(CharacterSnapshot source, in PublishedCharacter v, in PublishFacts f, in ViewerFacts vf,
+        Dictionary<TalkViewKey, CharacterSnapshot> nearby, Replication.SeatSnapshotBuffer buffer)
+    {
+        int i = v.Id.Slot;
+        var faction = FactionValuesOf(source, source.NeutralTrader, i, in v, in f, vf.Viewer.Seat.Faction);
+        var key = new TalkViewKey(faction, vf.Talk.Of(v.Id), vf.LeadSlot == i, vf.HasOtherAttacker(i));
+        if (nearby.TryGetValue(key, out var shared)) return shared;
+
+        var copy = faction.Of(source, buffer);
+        FillShared(copy, i, in v, default, in f, vf.Viewer.Faction);
+        FillOwn(copy, i, in v, default, in f, in vf);
+        nearby.Add(key, copy);
+
+        return copy;
     }
 
     /// <summary>
@@ -1869,10 +1885,11 @@ public sealed partial class World
     /// A copy of the public snapshot <paramref name="source"/> with the faction's members and the seat members that every viewer of the faction who
     /// looks at the character as <paramref name="seen"/> says has in common filled (<see cref="FillShared"/>); the viewer's own are neutral.
     /// </summary>
-    CharacterSnapshot SharedFor(CharacterSnapshot source, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, PlayerFaction faction)
+    CharacterSnapshot SharedFor(CharacterSnapshot source, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f,
+        PlayerFaction faction, Replication.SeatSnapshotBuffer buffer)
     {
         int i = source.Id.Slot;
-        var s = source.CloneNeutral();
+        var s = source.CloneNeutral(buffer);
         FillFaction(s, i, in v, in f, faction);
         FillShared(s, i, in v, in seen, in f, faction.Index);
         return s;
@@ -2266,7 +2283,7 @@ public sealed partial class World
             && Nullable.Equals(cached.CarryCapacity, carryCapacity)
             && cached.Burden.Equals(burden);
 
-        var shownItems = ItemsOf(grid, cold.Faction, population, steal, withoutDeath, scalarsMatch ? cached!.Items : null);
+        var shownItems = ItemsOf(grid, cold.Faction, population, steal, withoutDeath, cached?.Items);
         if (scalarsMatch && ReferenceEquals(shownItems, cached!.Items)) return cached;
 
         var view = new InventoryView(grid.Width, grid.Height, bagW, bagH, shownItems)
@@ -2291,7 +2308,6 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// <summary>
     /// Thread-local staging list reused by <see cref="ItemsOf"/> so publishing avoids LINQ and resize allocations.
     /// </summary>
     [ThreadStatic]
@@ -2310,26 +2326,18 @@ public sealed partial class World
         views.Clear();
         try
         {
+            bool same = previous is not null;
             foreach (var shown in grid.Shown())
             {
                 if (withoutDeath && shown.Item is { Death: true, Section: "main" }) continue;
-                views.Add(ItemViewOf(shown.Index, shown.Item, faction, population, steal));
+
+                var before = previous is not null && views.Count < previous.Count ? previous[views.Count] : null;
+                var view = ItemViewOf(shown.Index, shown.Item, faction, population, steal?.Invoke(shown.Item), before);
+                same &= ReferenceEquals(view, before);
+                views.Add(view);
             }
 
-            if (previous is not null && previous.Count == views.Count)
-            {
-                bool same = true;
-                for (int i = 0; i < views.Count; i++)
-                {
-                    if (!views[i].Equals(previous[i]))
-                    {
-                        same = false;
-                        break;
-                    }
-                }
-
-                if (same) return previous;
-            }
+            if (same && previous is not null && previous.Count == views.Count) return previous;
 
             return views.Count == 0 ? Array.Empty<InventoryItemView>() : Array.AsReadOnly(views.ToArray());
         }
@@ -2342,18 +2350,39 @@ public sealed partial class World
     /// <summary>
     /// One item of <see cref="ItemsOf"/>, with its stolen mark for its holder's <paramref name="faction"/> (<see cref="WithStolenMark"/>).
     /// </summary>
-    InventoryItemView ItemViewOf(int index, Items.ItemInstance item, int faction, PopulationData? population, Func<Items.ItemInstance, float?>? steal) =>
-        WithStolenMark(InventoryItemView.Of(index, item, steal?.Invoke(item)), item, faction, population);
+    InventoryItemView ItemViewOf(int index, Items.ItemInstance item, int faction, PopulationData? population, float? steal, InventoryItemView? before)
+    {
+        var (from, owner) = VisibleMark(item, faction, population);
+        if (before is not null && before.StolenFrom == from && before.StolenOwner == owner && before.Matches(index, item, steal))
+            return before;
+
+        return MarkedItem(InventoryItemView.Of(index, item, steal), from, owner);
+    }
 
     /// <summary>
     /// <paramref name="view"/> of <paramref name="item"/> with the stolen faction and the robbed character's name, only when the item counts as
     /// stolen for its holder's <paramref name="faction"/> (<see cref="Items.ItemInstance.IsStolenFor"/>): a character's, or a storage's or
     /// container's owner faction, the building being the holder there (<c>FUN_14079e550</c>, <b>Verified</b> in the decompile).
     /// </summary>
-    internal InventoryItemView WithStolenMark(InventoryItemView view, Items.ItemInstance item, int faction, PopulationData? population) =>
+    internal InventoryItemView WithStolenMark(InventoryItemView view, Items.ItemInstance item, int faction, PopulationData? population)
+    {
+        var (from, owner) = VisibleMark(item, faction, population);
+        return MarkedItem(view, from, owner);
+    }
+
+    /// <summary>
+    /// Apply a visible theft mark to an otherwise neutral view.
+    /// </summary>
+    static InventoryItemView MarkedItem(InventoryItemView view, int from, string? owner) =>
+        from < 0 ? view : view with { StolenFrom = from, StolenOwner = owner };
+
+    /// <summary>
+    /// Read the holder-dependent fields even when the item and its stack have not changed.
+    /// </summary>
+    (int From, string? Owner) VisibleMark(Items.ItemInstance item, int faction, PopulationData? population) =>
         item.IsStolenFor(faction, population)
-            ? view with { StolenFrom = item.StolenFrom, StolenOwner = ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) }
-            : view;
+            ? (item.StolenFrom, ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip))
+            : (-1, null);
 
     /// <summary>
     /// A code mod's bar (<see cref="CharacterCold.ModTaskBar"/>) as drawn: no caption shows as an empty one, and a fill that is not a number
@@ -2503,8 +2532,14 @@ public sealed partial class World
         GameConstants? constants, bool inBuilding, bool inside, Data.GameDatabase? db = null)
     {
         if (Settings.Server is null) return MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);
+
         if (!RepeatedPublish && cold.KeptHud is { } kept && Tick - kept.Tick < ServerHudTicks)
-            return kept.View with { Blood = med.Blood, Bleeding = med.Bleeding, Fed = med.Fed };
+        {
+            var prior = kept.View;
+            if (prior.Blood.Equals(med.Blood) && prior.Bleeding.Equals(med.Bleeding) && prior.Fed.Equals(med.Fed)) return prior;
+
+            return prior with { Blood = med.Blood, Bleeding = med.Bleeding, Fed = med.Fed };
+        }
 
         var view = MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);
         cold.KeptHud = new Publishing.KeptHud(Tick, view);

@@ -31,14 +31,19 @@ public sealed record HubSettings
     public string? TicketFile { get; init; }
 
     /// <summary>
+    /// Public server display name for the help menu.
+    /// </summary>
+    public string TicketServer { get; init; } = "";
+
+    /// <summary>
     /// Shared persistent store supplied by the dedicated server. Standalone hubs can still use the individual files.
     /// </summary>
     internal IServerStore? Store { get; init; }
 
     /// <summary>
-    /// Only the dedicated instance owns remembered F10 logins in its data directory.
+    /// Only a dedicated server reserves player names and owns remembered F10 logins in its data directory.
     /// </summary>
-    internal bool RememberAdmins { get; init; }
+    internal bool Dedicated { get; init; }
 
     /// <summary>
     /// Receives committed events for optional server notifications.
@@ -95,7 +100,7 @@ public sealed record HubSettings
     /// <summary>
     /// The default maximum number of proven clients waiting in a dedicated server's login queue (<c>--max-queue</c>).
     /// </summary>
-    public const int DefaultMaxQueue = 64;
+    public const int DefaultMaxQueue = 500;
 
     /// <summary>
     /// The highest <see cref="MaxQueue"/> a server is given (<c>--max-queue</c>).
@@ -204,6 +209,11 @@ public sealed record HubSettings
     /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
     /// </summary>
     public ModParityManifest? ModParity { get; init; }
+
+    /// <summary>
+    /// Optional allowlisted snapshots served on authenticated connections before seating.
+    /// </summary>
+    public ModPublisher? ModDownloads { get; init; }
 
     /// <summary>
     /// The Steam account of an in-game Steam server, for its token-authenticated loopback host only.

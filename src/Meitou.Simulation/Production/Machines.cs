@@ -218,6 +218,11 @@ public sealed class FarmState(int plants)
 public sealed class CraftJob(CraftRecipe recipe)
 {
     /// <summary>
+    /// The immutable bill and settlement counts at the last latch check. A queue edit can replace the bill without changing either count.
+    /// </summary>
+    (CraftBill? Bill, IReadOnlyDictionary<string, int>? Totals, IReadOnlyDictionary<string, int>? Graded) _checkedStock;
+
+    /// <summary>
     /// The recipe of the craft.
     /// </summary>
     public CraftRecipe Recipe { get; } = recipe;
@@ -247,6 +252,22 @@ public sealed class CraftJob(CraftRecipe recipe)
     /// The save's <c>crit</c>: 2 not rolled yet, 1 a critical, 0 none (<b>Observed</b>, <c>CraftingBuilding::vfunc_17</c>).
     /// </summary>
     public byte Critical { get; set; } = 2;
+
+    /// <summary>
+    /// Updates a stock-target bill only when its settings or its settlement's published quantities changed. Returns whether its latch changed.
+    /// </summary>
+    internal bool UpdateStock(CraftStock stock)
+    {
+        if (Bill is not { Settings.StockTarget: not null } bill) return false;
+        if (ReferenceEquals(bill, _checkedStock.Bill) && stock.Totals == _checkedStock.Totals && stock.GradedTotals == _checkedStock.Graded)
+            return false;
+
+        int current = CraftBillSettings.CountStock(stock.Totals, stock.GradedTotals, Option.Kind, Option.Item, Option.Level, bill.Settings);
+        Bill = bill.WithStock(current);
+        _checkedStock = (Bill, stock.Totals, stock.GradedTotals);
+
+        return !ReferenceEquals(Bill, bill);
+    }
 }
 
 /// <summary>
@@ -940,14 +961,9 @@ public sealed class MachineRegistry
     readonly Dictionary<int, long> _zoneRevisions = [];
 
     /// <summary>
-    /// Frozen snapshot of <see cref="_zoneRevisions"/> as of <see cref="_publishedZonesAt"/>.
+    /// Frozen snapshot of <see cref="_zoneRevisions"/> until the next <see cref="TouchZone"/>.
     /// </summary>
     Dictionary<int, long>? _publishedZoneRevisions;
-
-    /// <summary>
-    /// The <see cref="Version"/> at which <see cref="_publishedZoneRevisions"/> was copied (-1: never).
-    /// </summary>
-    long _publishedZonesAt = -1;
 
     /// <summary>
     /// Cached set of item records made or crafted by non-town-work suppliers, keyed by <see cref="SuppliersRevision"/>.
@@ -1359,23 +1375,18 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
-    /// Frozen per-zone machine revisions for incremental spatial replication; rebuilt only when <see cref="Version"/> moved.
+    /// Frozen per-zone machine revisions for incremental spatial replication. Machine edits need no copy until they change a published zone.
     /// </summary>
-    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions()
-    {
-        if (_publishedZonesAt != Version || _publishedZoneRevisions is null)
-        {
-            _publishedZoneRevisions = new Dictionary<int, long>(_zoneRevisions);
-            _publishedZonesAt = Version;
-        }
-
-        return _publishedZoneRevisions;
-    }
+    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions() => _publishedZoneRevisions ??= new Dictionary<int, long>(_zoneRevisions);
 
     /// <summary>
     /// Marks <paramref name="zone"/> dirty in <see cref="_zoneRevisions"/>.
     /// </summary>
-    void TouchZone(int zone) => _zoneRevisions[zone] = _zoneRevisions.GetValueOrDefault(zone) + 1;
+    void TouchZone(int zone)
+    {
+        _zoneRevisions[zone] = _zoneRevisions.GetValueOrDefault(zone) + 1;
+        _publishedZoneRevisions = null;
+    }
 
     /// <summary>
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed

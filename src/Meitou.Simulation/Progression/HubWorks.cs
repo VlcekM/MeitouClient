@@ -29,6 +29,11 @@ sealed class HubWorks
     TownSite? _site;
 
     /// <summary>
+    /// Site hosting the arena when the town can be restored.
+    /// </summary>
+    internal TownSite? ArenaSite => Available ? _site : null;
+
+    /// <summary>
     /// Whether the board is available.
     /// </summary>
     internal bool Available => _site is { Replacement: null, UnknownReplacement: null } && _site.Record.Id == Hub;

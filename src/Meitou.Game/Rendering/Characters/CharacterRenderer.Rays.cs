@@ -70,7 +70,7 @@ internal sealed partial class CharacterRenderer
         public float LightDistance;
 
         /// <summary>
-        /// The update its palette's pose was made in: the same while the pose is held (frozen, or thinned by its size on screen).
+        /// The stamp of its bone palette, retained for held poses and identical reevaluations.
         /// </summary>
         public long Pose;
 
@@ -183,6 +183,7 @@ internal sealed partial class CharacterRenderer
     {
         (c.Key, c.Anchor, c.BoneBase, c.Centre) = (l.Key, l.World.Translation, (uint)l.BoneBase, l.Centre);
         c.Pose = l.State.Posed;
+        l.State.Traced = true;
         c.Interior = l.Interior;
         c.Parts.Clear();
 

@@ -633,16 +633,47 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
     /// </summary>
     public ChatChannelRoster RosterFor(HubClient client, IReadOnlyList<HubClient> clients)
     {
+        Span<int> online = stackalloc int[_file.Channels.Count];
+        CountMembers(clients, online);
+        return BuildRoster(client, online);
+    }
+
+    /// <summary>
+    /// Online members in channel order for one tick-thread broadcast. There are at most <see cref="HubProtocol.MaxCustomChannels"/> channels.
+    /// </summary>
+    void CountMembers(IReadOnlyList<HubClient> clients, Span<int> online)
+    {
+        if (online.IsEmpty) return;
+
+        online.Clear();
+        foreach (var other in HubChat.Seated(clients))
+        {
+            if (other.PlayerId is not { } identity) continue;
+
+            for (int i = 0; i < online.Length; i++)
+            {
+                if (_file.Channels[i].IsMember(identity)) online[i]++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Only the counts are common to every recipient. Visibility, permissions and membership flags are personal.
+    /// </summary>
+    ChatChannelRoster BuildRoster(HubClient client, ReadOnlySpan<int> online)
+    {
         string identity = client.PlayerId ?? "";
         var serverFlags = HubChatTranslation.FlagsOf(settings);
         if (AllowPlayerChannels) serverFlags |= ChatServerFlags.AllowPlayerChannels;
         if (AllowGlobalOptOut) serverFlags |= ChatServerFlags.AllowGlobalOptOut;
         if (IsGlobalMember(identity)) serverFlags |= ChatServerFlags.GlobalJoined;
 
+        if (online.IsEmpty) return new ChatChannelRoster(serverFlags, []);
+
         var list = new List<ChatChannelView>();
-        var seated = HubChat.Seated(clients).ToList();
-        foreach (var ch in _file.Channels)
+        for (int i = 0; i < online.Length; i++)
         {
+            var ch = _file.Channels[i];
             bool member = ch.IsMember(identity);
             bool invited = ch.Invited.Contains(identity);
             bool kicked = ch.Kicked.Contains(identity);
@@ -661,13 +692,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             if (invited) flags |= ChatChannelFlags.Invited;
             if (manage) flags |= ChatChannelFlags.CanManage;
 
-            int onlineMembers = 0;
-            foreach (var other in seated)
-            {
-                if (other.PlayerId is { } pid && ch.IsMember(pid)) onlineMembers++;
-            }
-
-            list.Add(new ChatChannelView(ch.Id, ch.Name, flags, ch.OwnerName, onlineMembers));
+            list.Add(new ChatChannelView(ch.Id, ch.Name, flags, ch.OwnerName, online[i]));
         }
 
         return new ChatChannelRoster(serverFlags, list);
@@ -678,10 +703,20 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
     /// </summary>
     public void SendRoster(HubClient client, IReadOnlyList<HubClient> clients)
     {
+        Span<int> online = stackalloc int[_file.Channels.Count];
+        CountMembers(clients, online);
+        SendCountedRoster(client, online);
+    }
+
+    /// <summary>
+    /// Writes a personal roster with the channel totals counted for this send.
+    /// </summary>
+    void SendCountedRoster(HubClient client, ReadOnlySpan<int> online)
+    {
         if (client.Phase != ClientPhase.Active || !client.Connection.IsOpen) return;
 
         _writer.Reset();
-        HubProtocol.WriteChatChannels(_writer, RosterFor(client, clients));
+        HubProtocol.WriteChatChannels(_writer, BuildRoster(client, online));
         client.Connection.TrySend(_writer.Written);
     }
 
@@ -690,7 +725,9 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
     /// </summary>
     public void BroadcastRosters(IReadOnlyList<HubClient> clients)
     {
-        foreach (var client in HubChat.Seated(clients)) SendRoster(client, clients);
+        Span<int> online = stackalloc int[_file.Channels.Count];
+        CountMembers(clients, online);
+        foreach (var client in HubChat.Seated(clients)) SendCountedRoster(client, online);
     }
 
     void SendNotice(HubClient client, ChatChannelNoticeKind kind, string channel, string detail = "")
@@ -734,10 +771,14 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
         }
     }
 
+    /// <summary>
+    /// Operator listing with the same online counts used in player rosters.
+    /// </summary>
     string ListRcon(IReadOnlyList<HubClient> clients, bool json)
     {
-        var seated = HubChat.Seated(clients).ToList();
-        var items = _file.Channels.Select(ch => new
+        var online = new int[_file.Channels.Count];
+        CountMembers(clients, online);
+        var items = _file.Channels.Select((ch, index) => new
         {
             id = ch.Id,
             name = ch.Name,
@@ -747,7 +788,7 @@ sealed class HubChatChannels(HubSettings settings, HubModeration moderation) : I
             allowOptOut = ch.AllowOptOut,
             inviteOnly = ch.InviteOnly,
             hasPassword = ch.HasPassword,
-            onlineMembers = seated.Count(c => c.PlayerId is { } pid && ch.IsMember(pid)),
+            onlineMembers = online[index],
         }).ToList();
 
         if (json)

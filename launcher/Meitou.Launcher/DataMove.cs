@@ -34,7 +34,7 @@ public static class DataMove
     static readonly string[] CachePatterns =
     [
         "audio", "cardtrim", "charlods", "foliage", "glass", "icons", "impostors", "lods", "navmesh", "objlods", "shader-cache", "terrain",
-        "pipeline-cache.bin*", "downloads", "news-cache", "releases-cache.json",
+        Meitou.Content.MultiplayerCache.Folder, "pipeline-cache.bin*", "downloads", "news-cache", "releases-cache.json",
     ];
 
     /// <summary>

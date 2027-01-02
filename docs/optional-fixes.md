@@ -487,3 +487,15 @@ original's behaviour), or is to get one.
   target outposts) to walkable ground outside the nearest outer gate before spawning members (sparing captives, dead squads, town-bound residents,
   wild squads, and non-campaign contracted allies/mercenaries); and `MoveOutOfPlayerWalls` also repairs inside-walls members when the squad's
   code-0 place sits outside the outpost's radius. Off keeps the original behaviour.
+
+## Traders Backpack Large absent from backpack shops
+
+- **Original** (**Verified**, merged base data `gamedata.base`, `Dialogue.mod`, `rebirth.mod` and `__world reactions Slavers.mod`):
+  `Traders Backpack Large` (`1499-gamedata.base`) is worn by five trader `CHARACTER` templates (`Holy Armour Trader`, `Holy Hat Trader`,
+  `Boot trader`, `Boot trader holy`, `Clothing trader holy`) and appears in no `VENDOR_LIST`, so players can only obtain it by knocking out
+  traders. Meanwhile `Large Backpack` (`1012-gamedata.base`) is stocked in `adventure shop` (`50386-rebirth.mod`),
+  `adventure shop (low food)` (`1533537-__world reactions Slavers.mod`), `item vendor adv` (`1028-gamedata.base`) and
+  `item vendor std` (`1029-gamedata.base`).
+- **Fix** (Advanced setting "Trader backpacks in shops", `World.TraderBackpacksInShops`, off by default): `VendorTables.Build` appends
+  `1499-gamedata.base` at the same weight as `1012-gamedata.base` to any vendor list that already stocks `1012-gamedata.base` without
+  `1499-gamedata.base`. Off keeps the original vendor lists.

@@ -112,6 +112,11 @@ internal sealed class MeitouMultiplayerWindow
     readonly MeitouDifficultyPanel _difficultyPanel = new(IdDifficultyPrefix);
 
     /// <summary>
+    /// Graphical modal editor for the <c>--hub-costs</c> tier bills.
+    /// </summary>
+    readonly MeitouHubCostsEditor _hubCostsEditor = new();
+
+    /// <summary>
     /// Active Host sub-page: 0 server setup, 1 server rules, 2 world settings (new game only).
     /// </summary>
     int _hostSubPage;
@@ -150,7 +155,11 @@ internal sealed class MeitouMultiplayerWindow
             _difficultyPanel.Reset();
         }
 
-        if (!isOpen && _wasOpen) _difficultyPanel.Reset(canvas.Input);
+        if (!isOpen && _wasOpen)
+        {
+            _difficultyPanel.Reset(canvas.Input);
+            _hubCostsEditor.Close(canvas.Input);
+        }
         _wasOpen = isOpen;
 
         if (!isOpen && OwnsTextEdit(canvas.Input.EditingId)) canvas.Input.CancelEdit();
@@ -163,9 +172,16 @@ internal sealed class MeitouMultiplayerWindow
         bool prevBlocked = canvas.Input.BlockedByWindow;
         float s = MeitouDialogWidgets.ComputeScale(viewportW, viewportH, LogicalWidth, LogicalHeight);
         canvas.Scale = s;
-        canvas.Input.BlockedByWindow = !isOpen || player.FaithfulScreens.IsOpen("message");
+        bool messageOpen = !isOpen || player.FaithfulScreens.IsOpen("message");
+        canvas.Input.BlockedByWindow = messageOpen || _hubCostsEditor.IsOpen;
 
         DrawWindow(canvas, player, dialog, viewportW, viewportH, isOpen, s);
+
+        if (_hubCostsEditor.IsOpen)
+        {
+            canvas.Input.BlockedByWindow = messageOpen;
+            _hubCostsEditor.Draw(canvas, player, viewportW, viewportH);
+        }
 
         canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
@@ -178,6 +194,8 @@ internal sealed class MeitouMultiplayerWindow
     /// </summary>
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
+        if (_hubCostsEditor.IsOpen) return _hubCostsEditor.HandleKey(input, key);
+
         if (player.MultiplayerDialog.Page == MultiplayerPage.Host
             && player.MultiplayerDialog.Selection == MultiplayerDialog.NewGameRow
             && _hostSubPage == 2)
@@ -321,6 +339,7 @@ internal sealed class MeitouMultiplayerWindow
         {
             _hostSubPage = chosen;
             _difficultyPanel.Reset(canvas.Input);
+            _hubCostsEditor.Close(canvas.Input);
             if (OwnsTextEdit(canvas.Input.EditingId)) canvas.Input.CancelEdit();
         }
 
@@ -681,21 +700,26 @@ internal sealed class MeitouMultiplayerWindow
     /// <summary>
     /// A full-width settings row for one rule: caption and wrapped hint on the left, direct inline control on the right.
     /// </summary>
-    static void DrawRuleCard(KitCanvas canvas, MultiplayerDialog dialog, ServerRulesPage rules, int ruleIndex, UiRect rowR,
+    void DrawRuleCard(KitCanvas canvas, MultiplayerDialog dialog, ServerRulesPage rules, int ruleIndex, UiRect rowR,
         float controlW, float textW, float captionPx, float hintPx, float hintLineH, float s)
     {
         var rule = ServerRules.All[ruleIndex];
         var t = canvas.Tokens;
-        bool customized = rules.IsSet(rule);
+        bool enabled = ServerRules.IsEnabled(rules.Settings, rule, dialog.HostedMode);
+        bool customized = enabled && rules.IsSet(rule);
 
-        var fill = customized ? UiTokens.Rgba(42, 34, 24, 0.72f) : UiTokens.Rgba(20, 16, 13, 0.56f);
+        var fill = customized
+            ? UiTokens.Rgba(42, 34, 24, 0.72f)
+            : enabled
+                ? UiTokens.Rgba(20, 16, 13, 0.56f)
+                : UiTokens.Rgba(16, 13, 11, 0.36f);
         var rim = customized ? t.BrassLight with { W = 0.55f } : t.PlateRimSoft;
         canvas.Renderer.Rect(rowR, fill, 5f * s, rim, 1f * s);
 
         float textX = rowR.X + 12f * s;
         float captionY = rowR.Y + 8f * s;
-        var captionColour = customized ? t.BrassLight : t.PaperLight;
-        var baseStatus = ServerRules.BaseGameStatus(rules.Settings, rule, dialog.HostedMode);
+        var captionColour = !enabled ? t.GreyedBright : customized ? t.BrassLight : t.PaperLight;
+        var baseStatus = enabled ? ServerRules.BaseGameStatus(rules.Settings, rule, dialog.HostedMode) : null;
         float badgePx = 10f * s, badgeGap = 8f * s;
         float badgeW = baseStatus is { } bs ? canvas.Renderer.MeasureText(bs.Label, badgePx) + 12f * s : 0f;
         float captionMaxW = baseStatus is not null ? MathF.Max(60f * s, textW - badgeW - badgeGap) : textW;
@@ -716,31 +740,51 @@ internal sealed class MeitouMultiplayerWindow
 
         var hintLines = canvas.Renderer.WrapText(Loc.Tr(rule.Hint), textW, hintPx);
         float hintY = captionY + canvas.Renderer.LineHeight(captionPx) + 4f * s;
+        var hintColour = enabled ? t.GreyedBright : t.GreyedBright with { W = 0.6f };
         for (int i = 0; i < hintLines.Count; i++)
-            canvas.Renderer.DrawText(hintLines[i], textX, hintY + i * hintLineH, hintPx, t.GreyedBright);
+            canvas.Renderer.DrawText(hintLines[i], textX, hintY + i * hintLineH, hintPx, hintColour);
 
         float ctrlH = FieldHeight * s;
         var ctrlR = new UiRect(rowR.X + rowR.Width - controlW - 12f * s, rowR.Y + (rowR.Height - ctrlH) * 0.5f, controlW, ctrlH);
         ulong ctrlId = KitMotion.Id(RuleControlScope, ruleIndex);
+        DrawRuleControl(canvas, dialog, rules, rule, ctrlId, ctrlR, enabled, s);
+    }
+
+    /// <summary>
+    /// Draws the inline control for one rule row (switch, choice, Hub tier costs button, or text input).
+    /// </summary>
+    void DrawRuleControl(KitCanvas canvas, MultiplayerDialog dialog, ServerRulesPage rules, ServerRule rule, ulong ctrlId, UiRect ctrlR,
+        bool enabled, float s)
+    {
+        if (rule.Option == "--hub-costs")
+        {
+            string current = ServerRules.Value(rules.Settings, rule);
+            int customTiers = ServerRules.CountCustomHubTiers(current);
+            string label = customTiers > 0 ? Loc.Tr("Edit ({1} custom)", customTiers) : Loc.Tr("Edit costs");
+            if (canvas.ForgedButton(ctrlId, ctrlR, label, disabled: !enabled, fontSize: 11.5f))
+                _hubCostsEditor.Open(current, json => rules.SetTyped(rule, json));
+            return;
+        }
+
         if (rule.Kind == ServerRuleKind.Switch)
         {
-            int current = rules.IsOn(rule) ? 1 : 0;
-            int chosen = canvas.SegmentedSwitch(ctrlId, ctrlR, [Loc.Tr("Off"), Loc.Tr("On")], current);
-            if (chosen != current) rules.SetOn(rule, chosen == 1);
+            int current = enabled && rules.IsOn(rule) ? 1 : 0;
+            int chosen = canvas.SegmentedSwitch(ctrlId, ctrlR, [Loc.Tr("Off"), Loc.Tr("On")], current, enabled ? null : static _ => true);
+            if (enabled && chosen != current) rules.SetOn(rule, chosen == 1);
         }
         else if (rule.Kind == ServerRuleKind.Choice && rule.Choices is { Count: > 0 } choices)
         {
             int current = rules.ChoiceIndex(rule);
             string[] labels = [.. choices.Select(c => Loc.Tr(c.Label))];
-            int chosen = canvas.SegmentedSwitch(ctrlId, ctrlR, labels, current);
-            if (chosen != current) rules.SetChoice(rule, chosen);
+            int chosen = canvas.SegmentedSwitch(ctrlId, ctrlR, labels, current, enabled ? null : static _ => true);
+            if (enabled && chosen != current) rules.SetChoice(rule, chosen);
         }
         else
         {
             string before = ServerRules.Value(rules.Settings, rule);
             string placeholder = rule.DefaultFor(dialog.HostedMode);
             string typed = MeitouDialogWidgets.DrawTextInput(canvas, ctrlId, ctrlR, before, placeholder, s);
-            if (typed != before) rules.SetTyped(rule, typed);
+            if (enabled && typed != before) rules.SetTyped(rule, typed);
         }
     }
 

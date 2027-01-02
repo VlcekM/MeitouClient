@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Content;
 using Meitou.Data.Ogre;
+using Meitou.Data.Parity;
 using Meitou.Game.DevTools;
 using Meitou.Game.DevTools.Benchmark;
 using Meitou.Game.Host.Steamworks;
@@ -45,7 +46,8 @@ static class Program
     /// </summary>
     static int Main(string[] args)
     {
-        // The mod sync's child (Meitou.Steam.WorkshopSubscribeProcess): only subscribes to Workshop items, no log, window or game files.
+        // Workshop helpers have no game log, window or loaded game data.
+        if (args is [WorkshopFetch.Argument, var library, var item]) return WorkshopFetch.Run(library, item);
         if (args is [WorkshopSubscribeProcess.Argument, _, _, ..]) return WorkshopSubscribeProcess.RunChild(args[1..]);
 
         Relaunch.Remember(args);
@@ -287,13 +289,17 @@ static class Program
         try
         {
             var modsCfg = game.ModsCfg ?? Environment.GetEnvironmentVariable("MEITOU_MODS_CFG");
-            if (!string.IsNullOrEmpty(modsCfg)) ModList.UseModsCfg(modsCfg);
+            if (string.IsNullOrEmpty(modsCfg)) return null;
+
+            ModList.UseModsCfg(modsCfg);
+            if (ModSession.IsSessionList(modsCfg)) ModCache.Mount();
         }
-        catch (FileNotFoundException e)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             Console.Error.WriteLine(e.Message);
             return 2;
         }
+
         return null;
     }
 
@@ -411,12 +417,19 @@ static class Program
             pluginsDirectory: game.EffectivePluginsDir());
         Data.GameDatabase? db = null;
         Data.Gameplay.NewGameStart? start = null;
-        if ((game.ListStarts || game.NewGame) && PrepareNewGame(install, dataPhase, game, rest, world, out db, out start) is { } startExit)
-            return startExit;
+        Data.World.WorldLevelData? levels = null;
+        if (game.ListStarts || game.NewGame)
+        {
+            if (PrepareNewGame(install, dataPhase, game, rest, world, out db, out start, out levels) is { } startExit)
+                return startExit;
+        }
+
         if (LoadStartSave(game, world, out var save) is { } loadExit) return loadExit;
         Replica.ReplicaConnection? replica = null;
         if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit)
             return Multiplayer.GameRelaunch.ReturnToTitle(game, world, connectExit, Replica.ReplicaStart.Failure);
+
+        WorldScene? LoadWorld() => WorldFrame.Load(install, world, db, dataPhase.LoadData, levels);
 
         // Interactive: the host reads the world behind its loading screen (docs/engine.md "Loading"); a picture reads it first.
         if (world.Screenshot is null)
@@ -424,11 +437,11 @@ static class Program
             var sceneHost = new GameHost(install, null!, new AssetLocator(install), world, game, config, start)
             {
                 StartSave = save, Splash = splash, DataPhase = dataPhase, Replica = replica,
-                LoadScene = () => WorldFrame.Load(install, world, db, dataPhase.LoadData),
+                LoadScene = LoadWorld,
             };
             return RunGame(sceneHost);
         }
-        using var scene = WorldFrame.Load(install, world, db, dataPhase.LoadData);
+        using var scene = LoadWorld();
         if (scene is null) return 1;
         return RunGame(new GameHost(install, scene, new AssetLocator(install), world, game, config, start)
         {
@@ -629,8 +642,9 @@ static class Program
     /// round its place; an exit code when the run ends here.
     /// </summary>
     static int? PrepareNewGame(GameInstall install, ModDataPhase dataPhase, GameOptions game, string[] rest, WorldOptions world,
-        out Data.GameDatabase? db, out Data.Gameplay.NewGameStart? start)
+        out Data.GameDatabase? db, out Data.Gameplay.NewGameStart? start, out Data.World.WorldLevelData? levels)
     {
+        levels = null;
         db = dataPhase.LoadData();
         var starts = Data.Gameplay.NewGameStart.LoadAll(db);
         start = null;
@@ -651,8 +665,12 @@ static class Program
             return 2;
         }
         // Load the world round the place the squad will stand: the start's town drawn with the world's seed, as StartPlayer draws it.
-        var at = Simulation.Population.PopulationSystem.StartPlace(
-            Simulation.Population.PopulationData.Create(db, Data.World.WorldLevelData.Load(install).Towns()), game.Seed, start).Centre;
+        // The scene takes ownership of the same placements and applies building swaps after the start has been picked.
+        levels = Data.World.WorldLevelData.Load(install, includeInteriors: !world.NoObjects);
+        var population = Simulation.Population.PopulationData.Create(db, levels.Towns());
+        var at = Simulation.Population.PopulationSystem.StartPlace(population, game.Seed, start).Centre;
+        if (world.NoObjects) levels = null;
+
         (world.X, world.Z) = (at.X, at.Y);
         world.Town = null;
         if (!rest.Contains("--time")) world.Hour = (float)Simulation.Session.GameClock.DefaultStartHour;
@@ -688,7 +706,7 @@ static class Program
         }
         try
         {
-            save = Data.Save.SaveGame.Load(folder);
+            save = BenchmarkIdentities.Load(game, world.NoGpu, folder);
         }
         catch (Exception e) when (e is IOException or FormatException or ArgumentException or UnauthorizedAccessException)
         {

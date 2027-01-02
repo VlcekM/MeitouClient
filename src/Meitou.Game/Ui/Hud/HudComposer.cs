@@ -149,7 +149,16 @@ internal sealed class HudComposer : IDisposable
     /// The chat titles dialog (<c>/titles</c>), drawn natively.
     /// </summary>
     readonly Multiplayer.MeitouTitlesWindow _titlesWindow = new();
+
+    /// <summary>
+    /// Hub restoration and the arena opened from it.
+    /// </summary>
     readonly Multiplayer.MeitouHubWindow _hubWindow = new();
+
+    /// <summary>
+    /// Arena bracket, scoreboard and referee desk.
+    /// </summary>
+    readonly Multiplayer.MeitouArenaWindow _arenaWindow = new();
 
     /// <summary>
     /// Unified Clans MOTD &amp; onboarding guide window, drawn natively.
@@ -310,7 +319,12 @@ internal sealed class HudComposer : IDisposable
     /// <summary>
     /// Whether a native kit widget, inline editor, or build gizmo drag is currently capturing pointer or keyboard input.
     /// </summary>
-    public bool CapturesPointer => _input.CapturesPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
+    public bool CapturesPointer => HoldsPointer || _input.CapturesPointer;
+
+    /// <summary>
+    /// <see cref="CapturesPointer"/> without a text box that only has the keyboard: a press beside it is the world's.
+    /// </summary>
+    internal bool HoldsPointer => _input.HoldsPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
 
     /// <summary>
     /// Whether an inline editable label (e.g. Outpost name) currently has keyboard focus.
@@ -382,6 +396,11 @@ internal sealed class HudComposer : IDisposable
     #endregion
 
     #region Construction
+
+    /// <summary>
+    /// The HUD's atlas, also borrowed by the player's MyGUI texture store for this composer's lifetime.
+    /// </summary>
+    public MeitouAtlas Atlas => _renderer.Atlas;
 
     /// <summary>
     /// Creates the native Meitou HUD composer on <paramref name="gpu"/>.
@@ -788,7 +807,7 @@ internal sealed class HudComposer : IDisposable
                 _myGuiScreens.DrawShortcuts(_canvas, player, controls, baseScale);
                 if (player.FeedbackPanel.ButtonBounds.Width > 0f)
                 {
-                    _editableDocks.Add(new(HudLayoutConfig.FeedbackButtonId, Loc.Tr("Feedback"), player.FeedbackPanel.ButtonBounds,
+                    _editableDocks.Add(new(HudLayoutConfig.FeedbackButtonId, Loc.Tr("Help & Reports"), player.FeedbackPanel.ButtonBounds,
                         layout.GetOrCreate(HudLayoutConfig.FeedbackButtonId), _feedbackOptions));
                 }
 
@@ -854,6 +873,7 @@ internal sealed class HudComposer : IDisposable
         bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewTitles = _titlesWindow.Draw(_canvas, player, width, height);
         bool drewHub = !feedback.HiddenInShot(Multiplayer.HubWindow.Screen) && _hubWindow.Draw(_canvas, player, width, height);
+        bool drewArena = !feedback.HiddenInShot(Multiplayer.ArenaWindow.Screen) && _arenaWindow.Draw(_canvas, player, width, height);
         bool drewMotd = !feedback.HiddenInShot(Multiplayer.MultiplayerLayouts.MotdScreen) && _motdWindow.Draw(_canvas, player, width, height);
         bool drewRules = !feedback.HiddenInShot(Multiplayer.MultiplayerLayouts.RulesScreen) && _rulesWindow.Draw(_canvas, player, width, height);
         bool drewWarning = _warningWindow.Draw(_canvas, player, width, height);
@@ -864,7 +884,8 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = prevBlocked;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewJoinQueue || drewHostMenu || drewPlayers || drewTitles || drewHub || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewShortcuts;
+            || drewJoinQueue || drewHostMenu || drewPlayers || drewTitles || drewHub || drewArena
+            || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewShortcuts;
         if (flush && drewAny)
             _renderer.Flush(target);
     }
@@ -1129,6 +1150,7 @@ internal sealed class HudComposer : IDisposable
             if (player.Players.IsOpen && _playersWindow.HandleKey(player, _input, key)) return true;
             if (player.TitlesWindow.IsOpen && _titlesWindow.HandleKey(player, key)) return true;
             if (player.HubWindow.IsOpen && _hubWindow.HandleKey(player, key)) return true;
+            if (player.ArenaWindow.IsOpen && _arenaWindow.HandleKey(player, _input, key)) return true;
             if (player.Motd.IsOpen && _motdWindow.HandleKey(player, key)) return true;
             if (player.RulesPrompt.IsOpen && _rulesWindow.HandleKey(player, _input, key)) return true;
             if (player.Warning.IsOpen && _warningWindow.HandleKey(player, _input, key)) return true;

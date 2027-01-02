@@ -366,7 +366,7 @@ internal sealed class InspectorDock
             canvas.Input.RegisterHitArea(badgeR);
             canvas.Plate(badgeR, radius: 5f, dropShadow: true);
             canvas.KeyValueRow(new UiRect(badgeR.X + 12f * s, badgeR.Y, badgeR.Width - 24f * s, badgeR.Height),
-                statusLine.Label, statusLine.Value, canvas.Tokens.BadBright, 12f, BadgeTooltip(player, lead, statusLine));
+                statusLine.Label, statusLine.Value, canvas.Tokens.BadBright, 12f, BadgeTooltip(player, lead, statusLine), statusLine.StrikeValue);
             if (!badgeBelow) topCursorY = badgeR.Y;
         }
 
@@ -556,7 +556,7 @@ internal sealed class InspectorDock
         y += (compactState ? 4f : 6f) * s;
 
         var stats = lead.Hud?.Stats;
-        bool hasAnyDelta = HasAnyStatDelta(lead, stats, effectiveStats);
+        float deltaLane = StatDeltaLane(canvas, lead, stats, effectiveStats);
 
         float btnH = 22f * s;
         float btnTopMargin = 5f * s;
@@ -588,7 +588,7 @@ internal sealed class InspectorDock
             var (valueStr, delta, xpFrac) = StatRow(lead, st, effectiveStats);
             string? deltaStr = FormatDelta(delta);
             canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowDrawH), HudPanels.WithoutColon(Loc.Tr(st.Label)), valueStr,
-                deltaStr, delta > 0, hasAnyDelta, xpFrac, FormatTooltip(null, st.Tip), statHairlines, colourValue: effectiveStats);
+                deltaStr, delta > 0, deltaLane, xpFrac, FormatTooltip(null, st.Tip), statHairlines, colourValue: effectiveStats);
             rowY += rowStep;
         }
 
@@ -607,17 +607,16 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// Whether any stat row in <paramref name="stats"/> carries a non-zero modifier delta, so all rows align to a shared delta lane.
+    /// The change lane all the rows of <paramref name="stats"/> align to: the widest change's (<see cref="KitCanvas.DeltaLane"/>), 0 while none has
+    /// one.
     /// </summary>
-    static bool HasAnyStatDelta(CharacterSnapshot lead, IReadOnlyList<HudStatLine>? stats, bool effectiveStats)
+    static float StatDeltaLane(KitCanvas canvas, CharacterSnapshot lead, IReadOnlyList<HudStatLine>? stats, bool effectiveStats)
     {
-        if (stats is null) return false;
-        for (int i = 0; i < stats.Count; i++)
-        {
-            if (StatRow(lead, stats[i], effectiveStats).Delta != 0) return true;
-        }
+        float lane = 0f;
+        for (int i = 0; i < (stats?.Count ?? 0); i++)
+            lane = MathF.Max(lane, canvas.DeltaLane(FormatDelta(StatRow(lead, stats![i], effectiveStats).Delta), canvas.Scale));
 
-        return false;
+        return lane;
     }
 
     /// <summary>

@@ -1,6 +1,12 @@
 namespace Meitou.Simulation.Replication;
 
 /// <summary>
+/// Character sections in wire order, held inline. A seat carries the first, a faction all three and the global stream none.
+/// A present but empty section still writes the two empty counts.
+/// </summary>
+internal readonly record struct StreamSets(CharSet? Characters, CharSet? Revealed = null, CharSet? Details = null);
+
+/// <summary>
 /// What one send holds of a stream that is not a zone (the global part, a faction's overlay, a seat's): the bytes of each member, in a fixed order, and
 /// the character sets the stream carries. It is the state the next send diffs against and the keyframe is written from, and it makes the payload that
 /// goes into a frame: a flag byte (1: a keyframe, 2: a compact clock update), what the stream starts with (<see cref="Preamble"/>), the mask of the
@@ -8,6 +14,8 @@ namespace Meitou.Simulation.Replication;
 /// </summary>
 internal sealed class StreamState : ReplicationStream
 {
+    #region State
+
     /// <summary>
     /// The faction this seat's private overlay was captured for. Ignored for non-seat streams.
     /// </summary>
@@ -55,15 +63,6 @@ internal sealed class StreamState : ReplicationStream
     public object?[] Values => _values ?? [];
 
     /// <summary>
-    /// Releases retained snapshot object references once this stream is no longer the immediate previous send.
-    /// </summary>
-    internal void DetachSources()
-    {
-        _values = null;
-        for (int i = 0; i < Sets.Length; i++) Sets[i].DetachSources();
-    }
-
-    /// <summary>
     /// The value of each member's gate (a revision) when the bytes were made.
     /// </summary>
     public object?[] GateValues { get; }
@@ -71,12 +70,12 @@ internal sealed class StreamState : ReplicationStream
     /// <summary>
     /// The character sets.
     /// </summary>
-    public CharSet[] Sets { get; }
+    public StreamSets Sets { get; }
 
     /// <summary>
-    /// The lists sent element by element (<see cref="ElementList"/>), after the character sets in a payload.
+    /// The list after the character sets, either global site order, faction machines or absent for seats.
     /// </summary>
-    public ElementList[] Lists { get; }
+    public ElementList? MachineList { get; }
 
     /// <summary>
     /// What the stream starts with, written after the flag byte: given the writer and whether the payload is a keyframe (null: nothing).
@@ -92,10 +91,10 @@ internal sealed class StreamState : ReplicationStream
     /// A state of the given members and sets; <paramref name="preambleChanged"/> says whether what the preamble writes grew since
     /// <paramref name="previous"/>, which makes the delta.
     /// </summary>
-    public StreamState(EncodedMembers members, CharSet[] sets, ElementList[] lists, Action<WireWriter, bool>? preamble, bool preambleChanged,
+    public StreamState(EncodedMembers members, StreamSets sets, ElementList? machineList, Action<WireWriter, bool>? preamble, bool preambleChanged,
         StreamState? previous, ClockDelta? clock = null)
     {
-        Lists = lists;
+        MachineList = machineList;
         Members = members.Bytes;
         Collections = members.Collections;
         _values = members.Values;
@@ -104,13 +103,45 @@ internal sealed class StreamState : ReplicationStream
         Preamble = preamble;
         Clock = clock;
 
-        if (previous is not null) _delta = MakeDelta(previous, preamble, preambleChanged, rebased: false);
+        if (previous is not null) _delta = Write(previous, preamble, preambleChanged, rebased: false);
     }
+
+    /// <summary>
+    /// Reuse an overlay once its previous delta was already empty and every captured section, including its source references, is unchanged.
+    /// A nonempty previous delta belongs to its own baseline and must never be replayed as the next delta.
+    /// </summary>
+    internal static StreamState Overlay(EncodedMembers members, StreamSets sets, ElementList? machines, StreamState? previous, int seatFaction = -1)
+    {
+        if (previous is { _delta.Length: 0 } && previous.SeatFaction == seatFaction && previous.Sets == sets
+            && ReferenceEquals(previous.MachineList, machines) && ReferenceEquals(previous.Members, members.Bytes)
+            && ReferenceEquals(previous.Collections, members.Collections) && ReferenceEquals(previous.GateValues, members.Gates)
+            && ReferenceEquals(previous.Values, members.Values))
+        {
+            return previous;
+        }
+
+        return new StreamState(members, sets, machines, null, false, previous) { SeatFaction = seatFaction };
+    }
+
+    /// <summary>
+    /// Drops this stream's reference when superseded. The next send may still share the entire immutable source column.
+    /// </summary>
+    internal void DetachSources()
+    {
+        _values = null;
+        Sets.Characters?.DetachSources();
+        Sets.Revealed?.DetachSources();
+        Sets.Details?.DetachSources();
+    }
+
+    #endregion
+
+    #region Payloads
 
     /// <summary>
     /// Writes every member and character set.
     /// </summary>
-    protected override byte[] BuildKeyframe() => Write(keyframe: true, Preamble, MembersMask(null), [], []);
+    protected override byte[] BuildKeyframe() => Write(null, Preamble, preambleChanged: true, rebased: false);
 
     /// <summary>
     /// The change from <paramref name="held"/>, this stream's state in an older send than the one this was made after (a client that was not sent the
@@ -118,13 +149,15 @@ internal sealed class StreamState : ReplicationStream
     /// <paramref name="preambleChanged"/> says whether that grew since. Empty when nothing changed.
     /// </summary>
     public byte[] DeltaFrom(StreamState held, Action<WireWriter, bool>? preamble, bool preambleChanged) =>
-        MakeDelta(held, preamble, preambleChanged, rebased: true);
+        Write(held, preamble, preambleChanged, rebased: true);
 
     /// <summary>
     /// The mask of the members that differ from <paramref name="previous"/> (every member for none).
     /// </summary>
     ulong MembersMask(StreamState? previous)
     {
+        if (previous is not null && ReferenceEquals(Members, previous.Members) && ReferenceEquals(Collections, previous.Collections)) return 0;
+
         ulong mask = 0;
 
         for (int i = 0; i < Members.Length; i++)
@@ -142,60 +175,17 @@ internal sealed class StreamState : ReplicationStream
         Collections[i] is null ? ReferenceEquals(Members[i], previous.Members[i]) : ReferenceEquals(Collections[i], previous.Collections[i]);
 
     /// <summary>
-    /// The payload of what changed since <paramref name="previous"/>, empty if nothing did; <paramref name="rebased"/>: <paramref name="previous"/> is
-    /// an older send's state than the one this was made after.
+    /// Writes each section into a single scratch writer. Only a changed payload needs its own array. A null baseline writes the whole
+    /// stream, and a rebased delta compares against an older send than the one this was made after.
     /// </summary>
-    byte[] MakeDelta(StreamState previous, Action<WireWriter, bool>? preamble, bool preambleChanged, bool rebased)
+    byte[] Write(StreamState? previous, Action<WireWriter, bool>? preamble, bool preambleChanged, bool rebased)
     {
+        bool keyframe = previous is null;
         ulong mask = MembersMask(previous);
-        var clock = Clock is { } current && (mask & (1UL << ClockDelta.Ordinal)) != 0 && current.CanPatch(previous.Clock) ? current : null;
-        int tailCount = Sets.Length + Lists.Length;
-        byte[][] setDeltas = tailCount > 0 ? new byte[tailCount][] : [];
-        var collectionDeltas = CollectionDeltas(previous, mask);
-        bool changed = mask != 0 || preambleChanged;
+        var clock = previous is not null && Clock is { } current && (mask & (1UL << ClockDelta.Ordinal)) != 0 && current.CanPatch(previous.Clock)
+            ? current
+            : null;
 
-        for (int i = 0; i < Sets.Length; i++)
-        {
-            setDeltas[i] = CharSetCodec.WriteDelta(previous.Sets[i], Sets[i], rebased);
-            changed |= setDeltas[i].Length > 0;
-        }
-
-        for (int i = 0; i < Lists.Length; i++)
-        {
-            setDeltas[Sets.Length + i] = Lists[i].WriteDelta(previous.Lists[i]);
-            changed |= setDeltas[Sets.Length + i].Length > 0;
-        }
-
-        return changed ? Write(keyframe: false, preamble, mask, setDeltas, collectionDeltas, clock) : [];
-    }
-
-    /// <summary>
-    /// What each collection member of <paramref name="mask"/> changed since <paramref name="previous"/> (null for the other members).
-    /// </summary>
-    byte[]?[] CollectionDeltas(StreamState previous, ulong mask)
-    {
-        if (mask == 0) return [];
-
-        byte[]?[]? deltas = null;
-
-        for (int i = 0; i < Members.Length; i++)
-        {
-            if ((mask & (1UL << i)) == 0 || Collections[i] is not { } elements) continue;
-
-            deltas ??= new byte[]?[Members.Length];
-            deltas[i] = previous.Collections[i] is { } before ? elements.WriteDelta(before) : elements.WriteKeyframe();
-            if (deltas[i]!.Length == 0) deltas[i] = elements.WriteUnchanged();
-        }
-
-        return deltas ?? [];
-    }
-
-    /// <summary>
-    /// Writes a payload that starts with what <paramref name="preamble"/> writes.
-    /// </summary>
-    byte[] Write(bool keyframe, Action<WireWriter, bool>? preamble, ulong mask, byte[][] setDeltas, byte[]?[] collectionDeltas,
-        ClockDelta? clock = null)
-    {
         var w = s_write ??= new WireWriter(1024);
         w.Reset();
         byte flags = keyframe ? (byte)1 : (byte)0;
@@ -203,38 +193,72 @@ internal sealed class StreamState : ReplicationStream
         w.WriteByte(flags);
         preamble?.Invoke(w, keyframe);
         w.WriteVarUInt(mask);
+        WriteMembers(w, mask, previous, clock);
+
+        bool changed = keyframe || mask != 0 || preambleChanged;
+        changed |= WriteCharacters(w, previous, rebased);
+        if (MachineList is not null) changed |= WriteList(w, MachineList, previous?.MachineList);
+
+        return changed ? w.ToArray() : [];
+    }
+
+    /// <summary>
+    /// Writes the selected members, including the list length and zero changes for a selected collection with the same contents.
+    /// </summary>
+    void WriteMembers(WireWriter w, ulong mask, StreamState? previous, ClockDelta? clock)
+    {
+        if (mask == 0) return;
 
         for (int i = 0; i < Members.Length; i++)
         {
             if ((mask & (1UL << i)) == 0) continue;
 
             if (clock is not null && i == ClockDelta.Ordinal) clock.Write(w);
-            else w.WriteBytes(MemberBytes(i, keyframe, collectionDeltas));
+            else if (Collections[i] is { } list) WriteList(w, list, previous?.Collections[i]);
+            else w.WriteBytes(Members[i]);
         }
-
-        for (int i = 0; i < Sets.Length; i++)
-        {
-            var bytes = keyframe ? CharSetCodec.WriteKeyframe(Sets[i]) : setDeltas[i];
-            w.WriteBytes(bytes.Length > 0 ? bytes : EmptyCharacters);
-        }
-
-        for (int i = 0; i < Lists.Length; i++)
-        {
-            var bytes = keyframe ? Lists[i].WriteKeyframe() : setDeltas[Sets.Length + i];
-            w.WriteBytes(bytes.Length > 0 ? bytes : Lists[i].WriteUnchanged());
-        }
-
-        return w.ToArray();
     }
 
     /// <summary>
-    /// The bytes member <paramref name="i"/> goes into a payload as: its own, or for a collection its elements (all of them in a keyframe, else what
-    /// changed).
+    /// Writes the character sections, including an empty marker for an unchanged set.
     /// </summary>
-    byte[] MemberBytes(int i, bool keyframe, byte[]?[] collectionDeltas)
+    bool WriteCharacters(WireWriter w, StreamState? previous, bool rebased)
     {
-        if (Collections[i] is not { } elements) return Members[i];
+        bool changed = WriteSet(w, Sets.Characters, previous?.Sets.Characters, rebased);
+        changed |= WriteSet(w, Sets.Revealed, previous?.Sets.Revealed, rebased);
+        changed |= WriteSet(w, Sets.Details, previous?.Sets.Details, rebased);
 
-        return keyframe ? elements.WriteKeyframe() : collectionDeltas[i]!;
+        return changed;
     }
+
+    /// <summary>
+    /// An absent section has no bytes. An unchanged section still needs the counts before the next one.
+    /// </summary>
+    static bool WriteSet(WireWriter w, CharSet? set, CharSet? previous, bool rebased)
+    {
+        if (set is null) return false;
+        if (CharSetCodec.WriteDeltaInto(previous, set, w, rebased)) return true;
+
+        w.WriteBytes(EmptyCharacters);
+        return false;
+    }
+
+    /// <summary>
+    /// Writes one list, reporting whether its contents changed.
+    /// </summary>
+    static bool WriteList(WireWriter w, ElementList list, ElementList? previous)
+    {
+        if (previous is null)
+        {
+            list.WriteKeyframeInto(w);
+            return true;
+        }
+
+        if (list.WriteDeltaInto(previous, w)) return true;
+
+        list.WriteUnchangedInto(w);
+        return false;
+    }
+
+    #endregion
 }

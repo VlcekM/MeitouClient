@@ -23,7 +23,7 @@ internal abstract class ReplicationStream
     /// <summary>
     /// The delta as it goes on the wire.
     /// </summary>
-    volatile PackedSegment? _packedDelta;
+    PackedSegment? _packedDelta;
 
     /// <summary>
     /// Only streams used by a client need a lock.
@@ -62,15 +62,29 @@ internal abstract class ReplicationStream
     }
 
     /// <summary>
-    /// The delta packed once on demand.
+    /// Only deltas large enough for compression need a lock. Smaller streams can publish their immutable wrapper directly.
     /// </summary>
     public PackedSegment PackedDelta
     {
         get
         {
-            if (_packedDelta is { } ready) return ready;
+            if (Volatile.Read(ref _packedDelta) is { } ready) return ready;
 
-            lock (Gate) return _packedDelta ??= SegmentPacking.PackDelta(Delta);
+            var delta = Delta;
+            if (delta.Length < SegmentPacking.DeltaMinLength)
+            {
+                var packed = SegmentPacking.PackDelta(delta);
+                return Interlocked.CompareExchange(ref _packedDelta, packed, null) ?? packed;
+            }
+
+            lock (Gate)
+            {
+                if (_packedDelta is { } cached) return cached;
+
+                var packed = SegmentPacking.PackDelta(delta);
+                Volatile.Write(ref _packedDelta, packed);
+                return packed;
+            }
         }
     }
 

@@ -98,26 +98,36 @@ public sealed class NavMeshCache
     /// The cached mesh when the file exists and matches the hashes; null otherwise (missing, stale or damaged).
     /// </summary>
     public ZoneNavMesh? TryLoad(int zoneX, int zoneZ, uint buildingHash, uint settingsHash) =>
-        TryLoad(zoneX, zoneZ, buildingHash, settingsHash, allowStale: false);
+        TryLoad(zoneX, zoneZ, buildingHash, settingsHash, allowStale: false, out _);
 
     /// <summary>
     /// Initial server loads may ignore the shared stamp. The format, coordinates and zone geometry must always match.
     /// </summary>
-    internal ZoneNavMesh? TryLoad(int zoneX, int zoneZ, uint buildingHash, uint currentStamp, bool allowStale)
+    internal ZoneNavMesh? TryLoad(int zoneX, int zoneZ, uint buildingHash, uint currentStamp, bool allowStale, out NavCacheResult result)
     {
         var path = PathOf(zoneX, zoneZ);
+        result = NavCacheResult.Missing;
         if (!File.Exists(path)) return null;
 
         try
         {
+            result = NavCacheResult.Invalid;
             using var r = new BinaryReader(File.OpenRead(path), Encoding.UTF8);
-            if (!ReadHeader(r, zoneX, zoneZ, out uint buildings, out uint stamp) || buildings != buildingHash) return null;
+            if (!ReadHeader(r, zoneX, zoneZ, out uint buildings, out uint stamp)) return null;
+
+            result = NavCacheResult.Geometry;
+            if (buildings != buildingHash) return null;
+
+            result = NavCacheResult.Stamp;
             if (!allowStale && stamp != currentStamp) return null;
 
-            return ReadBody(r, zoneX, zoneZ);
+            var mesh = ReadBody(r, zoneX, zoneZ);
+            result = mesh is null ? NavCacheResult.Invalid : NavCacheResult.Hit;
+            return mesh;
         }
         catch (Exception e) when (e is IOException or EndOfStreamException or InvalidDataException or OverflowException or OutOfMemoryException)
         {
+            result = NavCacheResult.Invalid;
             return null;
         }
     }

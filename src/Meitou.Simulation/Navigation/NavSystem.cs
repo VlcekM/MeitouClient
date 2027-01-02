@@ -150,6 +150,11 @@ public sealed class NavSystem : IDisposable
     public Task<NavZoneReady> LoadZone(ZoneCoordinate zone) => _service.Request(zone);
 
     /// <summary>
+    /// Requests a zone on behalf of the streamer's first caller, for server build accounting.
+    /// </summary>
+    internal Task<NavZoneReady> StreamZone(ZoneCoordinate zone, NavDemand demand) => _service.Request(zone, demand);
+
+    /// <summary>
     /// Where a zone whose mesh is not live is on its way (<see cref="NavMeshService.StepOf"/>).
     /// </summary>
     internal NavBuildStep BuildStep(ZoneCoordinate zone) => _service.StepOf(zone);
@@ -713,12 +718,17 @@ public sealed class NavSystem : IDisposable
     /// the loaded navmesh, and a path search for each connection test a navmesh change reached since the last labelling,
     /// <see cref="GateConnectionMemo"/>): call it off the simulation thread. One labelling at a time.
     /// </summary>
-    public NavGateRegions LabelGates()
+    public NavGateRegions LabelGates() => LabelGates(null);
+
+    /// <summary>
+    /// A refresh with an optional server budget for its connection searches.
+    /// </summary>
+    internal NavGateRegions LabelGates(GateSearchPacer? pacer)
     {
         lock (_labelGate)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var regions = NavGateRegions.Label(Walkability.World, GateFootprint, _connections);
+            var regions = NavGateRegions.Label(Walkability.World, GateFootprint, _connections, pacer);
             if (watch.Elapsed.TotalSeconds >= SlowLabellingSeconds) LogSlowLabelling(regions, watch.Elapsed.TotalSeconds);
 
             return regions;

@@ -146,6 +146,8 @@ sealed class HeadlessGameLoop(GameHost host)
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         if (host.Nav is not null) host.Nav.Covered = false;
         WorldFrame.FinishLoadingGc(sustainedLowLatency: !host.GameOptions.Server);
+        using var profile = _workload is null ? null : new ServerLoopProfile();
+        _loopProfile = profile;
         if (dedicated) _gcMonitor = new ServerGcMonitor();
         if (dedicated && serverOptions is { HugePages: true }) _hugePages = Platform.LinuxHugePages.Start();
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
@@ -187,17 +189,14 @@ sealed class HeadlessGameLoop(GameHost host)
     {
         var hostActions = new Multiplayer.ServerHostActions(host);
         var commands = host.Modding.WorldExtensions?.Commands;
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
+        _hub = ServerHubHost.Start(host.Install, host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
         host.ServerHub = _hub;
         if (_hub is null) return;
 
         _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false,
             host.GameOptions.ReleaseNormalSeconds ?? ServerClockPolicy.NormalSpeedTimeoutSeconds);
         if (!host.GameOptions.StopWithHost)
-        {
             _workload = new ServerWorkload(host.GameOptions.Slowshift != SlowshiftMode.Off);
-            _loopProfile = new ServerLoopProfile();
-        }
 
         _rcon = Multiplayer.RconServer.Start(host.GameOptions);
         _site = Administration.AdminSite.Start(host, _hub.Hub, _workload);
@@ -708,8 +707,9 @@ sealed class HeadlessGameLoop(GameHost host)
         host.Session.Input.SetPointer(button, true);
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
         bool alt = host.Input.HighlightHeld();
-        if (host.Input.SharedPointerDown(button, at, false, false, alt)) return;
-        if (host.Player.MouseDown(host.Input.PlayerButton(button), at, false, false, alt)) return;
+        var seen = host.Input.PressedButton(button, at);
+        if (host.Input.SharedPointerDown(button, seen, at, false, false, alt)) return;
+        if (host.Player.MouseDown(seen, at, false, false, alt)) return;
 
         host.Session.Input.SetMouseButton(button, true);
     }
@@ -720,7 +720,7 @@ sealed class HeadlessGameLoop(GameHost host)
     void PointerUp(MouseButton button, Vector2 at)
     {
         host.Session.Input.SetPointer(button, false);
-        if (!host.Input.SharedPointerUp(button)) host.Player.MouseUp(host.Input.PlayerButton(button), at, false);
+        if (!host.Input.SharedPointerUp(button)) host.Player.MouseUp(host.Input.ReleasedButton(button), at, false);
         host.Session.Input.SetMouseButton(button, false);
     }
 

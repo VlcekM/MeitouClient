@@ -13,6 +13,21 @@ namespace Meitou.Game.Ui;
 sealed class ScreenRouter(PlayerInterface player)
 {
     /// <summary>
+    /// Use light text on the dark panel and enabled buttons while retaining the selected state.
+    /// </summary>
+    static void SupportInk(UiBindings b, MyGuiLayout layout)
+    {
+        b.Properties["lbTitle"] = new Dictionary<string, string> { ["TextColour"] = "#F5E3BC", ["FontName"] = "Kenshi_StandardFont_Large" };
+        foreach (var widget in layout.Widgets)
+        {
+            if (widget.Type != "Button" || b.Disabled.Contains(widget.Name) || b.Hidden.Contains(widget.Name)) continue;
+            if (b.Properties.TryGetValue(widget.Name, out var props) && props.GetValueOrDefault("StateSelected") == "true") continue;
+
+            b.Properties.TryAdd(widget.Name, new Dictionary<string, string> { ["TextColour"] = MyGuiColours.PanelInk });
+        }
+    }
+
+    /// <summary>
     /// A faithful screen's event: its click sound, the inventory scroll bars and the lists' own, then the feature that owns the screen.
     /// </summary>
     internal void FaithfulAction(MyGuiEvent e)
@@ -38,10 +53,13 @@ sealed class ScreenRouter(PlayerInterface player)
 
         if (e.Screen == "editor") player.CharacterEditor.EditorAction(e);
         else if (e.Screen == "file") player.CharacterEditor.Files.FileDialogAction(e);
+        else if (e.Screen == BugReport.Screen) player.FeedbackPanel.Report.Action(e);
+        else if (e.Screen == HelpWindow.Screen) player.Help.Action(e);
         else if (e.Screen == FeedbackPanel.FeedbackScreen) player.FeedbackPanel.FeedbackFormAction(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.DialogScreen) player.MultiplayerDialog.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.HostScreen) player.HostMenu.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.PlayersScreen) player.Players.Action(e);
+        else if (e.Screen == Multiplayer.ArenaWindow.Screen) player.ArenaWindow.Action(e);
         else if (e.Screen == Multiplayer.HubWindow.Screen) player.HubWindow.Action(e);
         else if (e.Screen == Multiplayer.TitlesWindow.Screen) player.TitlesWindow.Action(e);
         else if (e.Screen == Multiplayer.TicketWindow.Screen) player.Tickets.Action(e);
@@ -187,9 +205,23 @@ sealed class ScreenRouter(PlayerInterface player)
         foreach (var button in layout.Widgets.Where(w => w.Type == "Button" && !w.Properties.ContainsKey("TemplateEvent")))
             b.Disabled.Add(button.Name);
 
+        if (id == BugReport.Screen)
+        {
+            player.FeedbackPanel.Report.Bind(b);
+            SupportInk(b, layout);
+            return b;
+        }
+
+        if (id == HelpWindow.Screen)
+        {
+            player.Help.Bind(b);
+            return b;
+        }
+
         if (id == FeedbackPanel.FeedbackScreen)
         {
             player.FeedbackPanel.BindFeedbackScreen(b);
+            SupportInk(b, layout);
             return b;
         }
 
@@ -211,6 +243,12 @@ sealed class ScreenRouter(PlayerInterface player)
             return b;
         }
 
+        if (id == Multiplayer.ArenaWindow.Screen)
+        {
+            player.ArenaWindow.Bind(b);
+            return b;
+        }
+
         if (id == Multiplayer.HubWindow.Screen)
         {
             player.HubWindow.Bind(b);
@@ -226,6 +264,7 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == Multiplayer.TicketWindow.Screen)
         {
             player.Tickets.Bind(b);
+            SupportInk(b, layout);
             return b;
         }
 

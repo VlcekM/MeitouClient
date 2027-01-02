@@ -73,10 +73,17 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
     internal string Shown(ServerRule rule)
     {
         if (!Live(rule)) return Loc.Tr(ServerRules.ClansOnlyText);
+        if (!ServerRules.IsEnabled(dialog.Settings, rule, dialog.HostedMode)) return Loc.Tr("Off");
         if (rule.Kind == ServerRuleKind.Switch) return IsOn(rule) ? Loc.Tr("On") : Loc.Tr("Off");
         if (rule.Kind == ServerRuleKind.Choice && rule.Choices is { Count: > 0 } choices) return Loc.Tr(choices[ChoiceIndex(rule)].Label);
 
         string value = ServerRules.Value(dialog.Settings, rule);
+        if (rule.Option == "--hub-costs")
+        {
+            int custom = ServerRules.CountCustomHubTiers(value);
+            return custom > 0 ? Loc.Tr("{1} custom", custom) : Loc.Tr("Default");
+        }
+
         if (value.Length > 0) return value;
 
         string fallback = rule.DefaultFor(dialog.HostedMode);

@@ -138,6 +138,21 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     int Badge, int Leased, int Ink, BadgeTerms Terms, bool Renew, bool Pure, bool Cpu, int Donations, bool Noble, bool Defended, int Contributors)
 {
     /// <summary>
+    /// Live arena standings on a restored Hub.
+    /// </summary>
+    public ArenaView? Arena { get; init; }
+
+    /// <summary>
+    /// House challenges this account has already won.
+    /// </summary>
+    public int HouseWins { get; init; }
+
+    /// <summary>
+    /// Seconds before another house challenge is available.
+    /// </summary>
+    public int HouseWait { get; init; }
+
+    /// <summary>
     /// Whether the server offers the F10 tier control to administrators.
     /// </summary>
     public bool AdminHubTier { get; init; }

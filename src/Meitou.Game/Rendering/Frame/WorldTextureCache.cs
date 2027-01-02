@@ -104,7 +104,7 @@ public sealed class WorldTexture
     internal bool NeedsHeaders => Pack is null && Source is null;
 
     /// <summary>
-    /// When something last read <see cref="Key"/>, <see cref="Environment.TickCount64"/>.
+    /// Last use in <see cref="Environment.TickCount64"/> milliseconds. Zero until a deferred texture is first requested.
     /// </summary>
     internal long LastUsed;
 
@@ -432,7 +432,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         get
         {
             long now = Environment.TickCount64;
-            return _cache.Values.Count(t => t.State == WorldTexture.Residency.Unloaded && now - t.LastUsed <= 2000);
+            return _cache.Values.Count(t => t.State == WorldTexture.Residency.Unloaded && t.LastUsed != 0 && now - t.LastUsed <= 2000);
         }
     }
 
@@ -711,7 +711,11 @@ public sealed unsafe class WorldTextureCache : IDisposable
             }
             return t;
         }
-        _cache[key] = t = new WorldTexture { Border = border, Owner = this, Name = name, Cut = cut, LastUsed = Environment.TickCount64 };
+
+        // Registering a deferred material does not request its maps. Only a draw or a range check can tell which ones it needs.
+        _cache[key] = t = new WorldTexture { Border = border, Owner = this, Name = name, Cut = cut };
+        if (!deferred) t.LastUsed = Environment.TickCount64;
+
         _byNumber.Add(t);
         t.Number = (uint)_byNumber.Count;
 

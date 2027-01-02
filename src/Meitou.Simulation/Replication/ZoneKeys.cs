@@ -9,6 +9,16 @@ namespace Meitou.Simulation.Replication;
 public static class ZoneKeys
 {
     /// <summary>
+    /// Distance in zones from the centre of a character view to its edge.
+    /// </summary>
+    const int Radius = 1;
+
+    /// <summary>
+    /// Number of keys in the character view, including the centre.
+    /// </summary>
+    internal const int NeighbourCount = (Radius * 2 + 1) * (Radius * 2 + 1);
+
+    /// <summary>
     /// The key of <paramref name="zone"/>.
     /// </summary>
     public static int KeyOf(ZoneCoordinate zone) => unchecked((int)(((uint)(ushort)zone.X << 16) | (ushort)zone.Y));
@@ -26,7 +36,15 @@ public static class ZoneKeys
     /// <summary>
     /// The keys of the 3 by 3 zones round <paramref name="centre"/>: what a client holds for its view.
     /// </summary>
-    public static IEnumerable<int> Around(int centre) => Around(centre, 1);
+    public static IEnumerable<int> Around(int centre)
+    {
+        foreach (int key in Neighbours(centre)) yield return key;
+    }
+
+    /// <summary>
+    /// The character view in wire order without allocating an iterator for every client.
+    /// </summary>
+    internal static Neighbourhood Neighbours(int centre) => new(ZoneOf(centre), Radius);
 
     /// <summary>
     /// Building streams use a separate key so their outer ring never brings characters or other spatial members with it.
@@ -52,7 +70,7 @@ public static class ZoneKeys
         streams.Clear();
         if (camera is { } centre)
         {
-            foreach (int key in Around(centre, 2)) streams.Add(BuildingStream(key));
+            foreach (int key in new Neighbourhood(ZoneOf(centre), 2)) streams.Add(BuildingStream(key));
         }
 
         for (int i = 0; i < own.Count; i++) streams.Add(BuildingStream(own[i]));
@@ -61,13 +79,64 @@ public static class ZoneKeys
     /// <summary>
     /// The inclusive square of zones extending the given number of zones each way from the centre.
     /// </summary>
-    static IEnumerable<int> Around(int centre, int radius)
+    internal struct Neighbourhood
     {
-        var zone = ZoneOf(centre);
+        /// <summary>
+        /// Last column in the view.
+        /// </summary>
+        readonly int _right;
 
-        for (int dx = -radius; dx <= radius; dx++)
+        /// <summary>
+        /// First row of every column.
+        /// </summary>
+        readonly int _top;
+
+        /// <summary>
+        /// Last row of every column.
+        /// </summary>
+        readonly int _bottom;
+
+        /// <summary>
+        /// Current column, starting at the left edge.
+        /// </summary>
+        int _x;
+
+        /// <summary>
+        /// Current row, starting one before the first.
+        /// </summary>
+        int _y;
+
+        /// <summary>
+        /// Starts just before the first key.
+        /// </summary>
+        internal Neighbourhood(ZoneCoordinate zone, int radius)
         {
-            for (int dy = -radius; dy <= radius; dy++) yield return KeyOf(new ZoneCoordinate(zone.X + dx, zone.Y + dy));
+            _x = zone.X - radius;
+            _right = zone.X + radius;
+            _top = zone.Y - radius;
+            _bottom = zone.Y + radius;
+            _y = _top - 1;
+        }
+
+        /// <summary>
+        /// The current key in X-major order.
+        /// </summary>
+        public readonly int Current => KeyOf(new ZoneCoordinate(_x, _y));
+
+        /// <summary>
+        /// A copy for one traversal.
+        /// </summary>
+        public readonly Neighbourhood GetEnumerator() => this;
+
+        /// <summary>
+        /// Advances down the column, then across to the next one.
+        /// </summary>
+        public bool MoveNext()
+        {
+            if (++_y <= _bottom) return true;
+
+            _y = _top;
+            return ++_x <= _right;
         }
     }
 }

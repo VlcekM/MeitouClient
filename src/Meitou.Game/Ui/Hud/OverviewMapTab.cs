@@ -983,20 +983,34 @@ internal sealed class OverviewMapTab
         var legendR = new UiRect(legendX, barR.Y, legendW, barR.Height);
         MeitouPanelHelpers.DrawWarmWell(canvas, legendR, 4f);
 
+        bool clans = map.IsClans(snapshot);
         float x = legendR.X + 12f * s;
         float px = 11.5f * s;
         float ty = legendR.Y + (legendR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.PlayerColour, Loc.Tr("Player"), s);
+        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.PlayerColour, Loc.Tr("Player"), s,
+            Loc.Tr("Your own characters and outposts."));
         if (map.IsMultiplayer(snapshot))
         {
-            DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.MemberColour, Loc.Tr("Member"), s);
-            if (map.IsClans(snapshot))
-                DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.CoalitionColour, Loc.Tr("Coalition"), s);
+            DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.MemberColour, Loc.Tr("Member"), s,
+                Loc.Tr("Characters in your faction controlled by other players."));
+            if (clans)
+                DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.CoalitionColour, Loc.Tr("Coalition"), s,
+                    Loc.Tr("Temporary coalition mates. Their online characters appear across the entire map."));
         }
 
-        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.AllyColour, Loc.Tr("Ally"), s);
-        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.NeutralColour, Loc.Tr("Neutral"), s);
-        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.EnemyColour, Loc.Tr("Enemy"), s);
+        string allyTip = clans
+            ? Loc.Tr("Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries.")
+            : Loc.Tr("Allied NPC factions (relation 50+) and hired mercenary squads.");
+        string neutralTip = clans
+            ? Loc.Tr("Neutral NPC factions, and nearby non-allied players within your loaded range.")
+            : Loc.Tr("Neutral NPC factions and towns.");
+        string enemyTip = clans
+            ? Loc.Tr("Hostile factions, enemy raids, and downed allies.")
+            : Loc.Tr("Hostile factions and enemy raids.");
+
+        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.AllyColour, Loc.Tr("Ally"), s, allyTip);
+        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.NeutralColour, Loc.Tr("Neutral"), s, neutralTip);
+        DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.EnemyColour, Loc.Tr("Enemy"), s, enemyTip);
 
         string hint = Loc.Tr("Shift-click to pin | Right-click to move");
         float hintW = canvas.Renderer.MeasureText(hint, 11f * s);
@@ -1009,15 +1023,27 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Draws a single colour dot + label inside the map legend strip.
+    /// Draws a single colour dot + label inside the map legend strip, showing <paramref name="tooltip"/> on hover.
     /// </summary>
-    static void DrawLegendSwatch(KitCanvas canvas, ref float x, UiRect barR, float ty, float px, Vector4 colour, string label, float s)
+    static void DrawLegendSwatch(KitCanvas canvas, ref float x, UiRect barR, float ty, float px, Vector4 colour, string label, float s,
+        string? tooltip = null)
     {
+        float startX = x;
         float dot = 8f * s;
+        float textW = canvas.Renderer.MeasureText(label, px);
+        float endX = startX + dot + 5f * s + textW;
+        bool hovered = false;
+        if (!string.IsNullOrEmpty(tooltip))
+        {
+            var hitR = new UiRect(startX - 3f * s, barR.Y, endX - startX + 6f * s, barR.Height);
+            hovered = canvas.Input.Hovers(hitR);
+            if (hovered) canvas.Input.SetTooltip(hitR, tooltip);
+        }
+
         float dy = barR.Y + (barR.Height - dot) * 0.5f;
-        canvas.Renderer.Rect(new UiRect(x, dy, dot, dot), colour, dot * 0.5f, canvas.Tokens.PlateRim with { W = 0.6f }, 1f);
-        x += dot + 5f * s;
-        x += canvas.Renderer.DrawText(label, x, ty, px, canvas.Tokens.Main) + 14f * s;
+        canvas.Renderer.Rect(new UiRect(startX, dy, dot, dot), colour, dot * 0.5f, canvas.Tokens.PlateRim with { W = 0.6f }, 1f);
+        canvas.Renderer.DrawText(label, startX + dot + 5f * s, ty, px, hovered ? canvas.Tokens.BrassLight : canvas.Tokens.Main);
+        x = endX + 14f * s;
     }
 
     /// <summary>
@@ -1057,14 +1083,18 @@ internal sealed class OverviewMapTab
         y += closeSz + 8f * s;
 
         int idx = 0;
-        map.ShowOwnPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.PlayerColour, Loc.Tr("Own characters"), map.ShowOwnPins, s);
+        map.ShowOwnPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.PlayerColour, Loc.Tr("Own characters"), map.ShowOwnPins, s,
+            tooltip: Loc.Tr("Your own characters and outposts."));
         if (clans)
         {
             map.ShowCoalitionPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.CoalitionColour, Loc.Tr("Coalition"),
-                map.ShowCoalitionPins, s);
-            map.ShowAllyPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.AllyColour, Loc.Tr("Allies"), map.ShowAllyPins, s);
+                map.ShowCoalitionPins, s,
+                tooltip: Loc.Tr("Temporary coalition mates. Their online characters appear across the entire map."));
+            map.ShowAllyPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.AllyColour, Loc.Tr("Allies"), map.ShowAllyPins, s,
+                tooltip: Loc.Tr("Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."));
             map.ShowOtherPlayerPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.NeutralColour, Loc.Tr("Other players"),
-                map.ShowOtherPlayerPins, s);
+                map.ShowOtherPlayerPins, s,
+                tooltip: Loc.Tr("Non-allied player factions. Only shown while within your loaded range."));
         }
 
         map.ShowCustomPins = DrawFilterRow(canvas, player, ref y, x, w, idx++, WorldMap.MarketPinColour, Loc.Tr("Custom pins"), map.ShowCustomPins,
@@ -1105,10 +1135,15 @@ internal sealed class OverviewMapTab
     /// and returns its toggled state.
     /// </summary>
     static bool DrawFilterRow(KitCanvas canvas, PlayerInterface player, ref float y, float x, float w, int index, Vector4 dotCol, string label,
-        bool current, float s, string? iconGroup = null)
+        bool current, float s, string? iconGroup = null, string? tooltip = null)
     {
         float rowH = 25f * s;
         float tickSz = 19f * s;
+        if (!string.IsNullOrEmpty(tooltip))
+        {
+            var rowR = new UiRect(x, y, w, rowH);
+            if (canvas.Input.Hovers(rowR)) canvas.Input.SetTooltip(rowR, tooltip);
+        }
         float leadW = 8f * s;
         if (iconGroup is not null
             && player.UiTextures?.TryResolveImageSampled(player.UiResources, "Kenshi_MapMarkers", iconGroup, iconGroup) is { } sprite)

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Meitou.Data;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Construction;
 
@@ -552,17 +553,16 @@ public sealed class PlayerTown
     /// </summary>
     internal TownSnapMemo LastSnap { get; } = new();
     /// <summary>
-    /// Its radius (<c>Town::getRadius</c> of a player town, <b>Verified</b>, <c>FUN_140926eb0</c>): a twin's is its placed town's
-    /// (<see cref="PlacedRadius"/>, whatever an older save's refit left in <see cref="Override"/>); else <see cref="Override"/>, or 2500 while that
-    /// is at most 1.
+    /// Its radius (<c>Town::getRadius</c> of a player town, <b>Verified</b>, <c>FUN_140926eb0</c>): <see cref="Override"/>, or 2500 while that is at
+    /// most 1. Engine choice: a twin not refitted yet keeps its placed town's (<see cref="PlacedRadius"/>) instead of the 2500.
     /// </summary>
     public float Radius =>
-        PlacedRadius > 0 ? PlacedRadius
-        : Override > 1 ? Override
+        Override > 1 ? Override
+        : PlacedRadius > 0 ? PlacedRadius
         : 2500;
     /// <summary>
-    /// The radius of the placed town it stands for (<c>Population.TownTwins</c>: one town, whose radius is the placed one's); 0 for an outpost the
-    /// player built. Fitted again after each load, not saved.
+    /// The radius the placed town it stands for has by its TOWN record (<c>Population.TownTwins</c>), its own until the first refit; 0 for an
+    /// outpost the player built. Fitted again after each load, not saved.
     /// </summary>
     public float PlacedRadius { get; set => SetField(ref field, value); }
     /// <summary>
@@ -764,6 +764,12 @@ public sealed partial class BuildingRegistry
     /// The player towns in creation order.
     /// </summary>
     readonly List<PlayerTown> _towns = [];
+
+    /// <summary>
+    /// The centres of the player towns for status and building lookups, in town creation order.
+    /// </summary>
+    TownSiteIndex? _townIndex;
+
     /// <summary>
     /// The player towns by number.
     /// </summary>
@@ -949,6 +955,36 @@ public sealed partial class BuildingRegistry
     /// The player town numbered <paramref name="number"/>; null when there is none.
     /// </summary>
     public PlayerTown? FindTown(int number) => number > 0 ? _townsByNumber.GetValueOrDefault(number) : null;
+
+    /// <summary>
+    /// Nearest player town in X/Z, preferring the first of a tie. Owner-specific contract searches consider only that employer's towns.
+    /// </summary>
+    internal (PlayerTown? Town, float D2) NearestTown(Vector2 at, int? owner = null)
+    {
+        if (_towns.Count == 0) return (null, float.MaxValue);
+        if (owner is null)
+        {
+            var (i, d2) = TownSiteIndex.Nearest(ref _townIndex, TownsRevision, _towns, Centre, at);
+            return (i < 0 ? null : _towns[i], d2);
+        }
+
+        PlayerTown? best = null;
+        float distance = float.MaxValue;
+        foreach (var town in _towns)
+        {
+            if (town.Owner != owner) continue;
+
+            float d = Vector2.DistanceSquared(at, Centre(town));
+            if (d < distance) (best, distance) = (town, d);
+        }
+
+        return (best, distance);
+    }
+
+    /// <summary>
+    /// A player town's centre on the ground plane.
+    /// </summary>
+    static Vector2 Centre(PlayerTown town) => new(town.Position.X, town.Position.Z);
 
     /// <summary>
     /// The highest town number ever given in this world; numbers of removed towns are never reused (the AI's campaign state holds them).

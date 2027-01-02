@@ -13,6 +13,7 @@ using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Title;
 using Meitou.Game.Tutorials;
 using Meitou.Game.Ui;
@@ -363,6 +364,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.HubWindow HubWindow => field ??= new(this);
 
     /// <summary>
+    /// The live Hub arena and tournament controls.
+    /// </summary>
+    internal Multiplayer.ArenaWindow ArenaWindow => field ??= new(this);
+
+    /// <summary>
     /// The chat titles modal dialog (<c>/titles</c> / <c>/title</c>).
     /// </summary>
     internal Multiplayer.TitlesWindow TitlesWindow => field ??= new(this);
@@ -371,6 +377,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The Feedback and Admin help shortcuts in both UI styles and the feedback form.
     /// </summary>
     internal FeedbackPanel FeedbackPanel => field ??= new(this);
+
+    /// <summary>
+    /// Shared support entry point for both HUDs.
+    /// </summary>
+    internal HelpWindow Help => field ??= new(this);
 
     /// <summary>
     /// The title's Multiplayer window (Host game, Join game).
@@ -779,10 +790,6 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public bool FeedbackButtonInPlay { get; set; } = true;
     /// <summary>
-    /// Show the Admin help shortcut during play on multiplayer servers that offer tickets.
-    /// </summary>
-    internal bool AdminHelpButtonInPlay { get; set; } = true;
-    /// <summary>
     /// Whether the main menu checks tracked feedback issues on GitHub for new activity (<see cref="UserConfig.FeedbackCheckActivity"/>).
     /// </summary>
     public bool FeedbackCheckActivity { get; set; } = true;
@@ -1045,7 +1052,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal RgbaImage? UiAtlas()
     {
-        if (_uiAtlas is not null || UiResolve?.Invoke("Kenshi_UI.png") is not { } path) return _uiAtlas;
+        if (_uiAtlas is not null || UiResolve?.Invoke(MeitouAtlas.FileName) is not { } path) return _uiAtlas;
         if (string.Equals(_uiAtlasPath, path, StringComparison.Ordinal)) return null;
 
         _uiAtlasPath = path;
@@ -1185,6 +1192,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         string? Tooltip = null, string? Action = null, float ButtonWidth = 0.5f, IReadOnlyList<(string Key, string Value)>? TooltipRows = null)
     {
         /// <summary>
+        /// Strike through the value alone, leaving its label readable.
+        /// </summary>
+        public bool StrikeValue { get; init; }
+
+        /// <summary>
         /// With a value, the line is a progress line (<see cref="ProgressLine"/>) filled by it: the value centred over the bar, no label.
         /// </summary>
         public float? Fill { get; init; }
@@ -1320,7 +1332,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             var labelArea = line.Action is not null ? text with { Width = Math.Max(0, button.X - text.X) } : labelBox;
             AddLineText(controls, $"{panel}-label-{i}", labelArea, line.Label, line.LabelColour, "Left Top", labelProperties, tipProperties, clip);
             AddLineText(controls, $"{panel}-value-{i}", valueBox, line.Action is null ? line.Value : "", line.ValueColour, "Right Top",
-                valueProperties, tipProperties, clip);
+                valueProperties, tipProperties, clip, line.StrikeValue);
         }
 
         static Dictionary<string, string> Face(string name, float? pixels)
@@ -1438,12 +1450,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// its panel).
     /// </summary>
     void AddLineText(List<UiControl> controls, string name, UiRect box, string text, string? colour, string align, Dictionary<string, string> face,
-        Dictionary<string, string>? tipProperties, UiRect? clip)
+        Dictionary<string, string>? tipProperties, UiRect? clip, bool strike = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
 
         var ink = colour ?? MyGuiColours.TemplateInk(UiResources, "Kenshi_TextboxStandardText");
         var textProperties = LineProperties(face, align, ink, tipProperties);
+        if (strike) textProperties["StrikeThrough"] = "true";
+
         controls.Add(new(name, "TextBox", box, Loc.Tr(text), "", "Kenshi_TextboxStandardText", true, textProperties, Vector4.Zero,
             Pickable: tipProperties is not null, Clip: clip));
     }
@@ -1693,6 +1707,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
         return (button == MouseButton.Right || InventoryWindows.Held is not null) && PortraitBar.PortraitMemberAt(p) is not null;
     }
+
+    /// <summary>
+    /// Whether a press at <paramref name="p"/> is the interface's, not the world's: over one of its controls, or anywhere while a screen, a dialog
+    /// or the character editor has the pointer or an item is on it.
+    /// </summary>
+    internal bool InterfaceTakesPress(Vector2 p) =>
+        UiVisible && (TitleOpen || ModalOpen || CharacterEditor.EditorOpen || UiHoldsPointer || InventoryWindows.Held is not null) || OverHud(p);
 
     /// <summary>
     /// Returns true when the click belonged to the HUD or the interface (the camera input should not see it).

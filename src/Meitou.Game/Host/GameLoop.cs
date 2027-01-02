@@ -1541,7 +1541,7 @@ sealed class GameLoop(GameHost host)
         }
 
         host.Player.UiVisible = PanelLive() && !host.GameOptions.NoPopulation;
-        bool select = physical is { } pressed && host.Input.PlayerButton(pressed) == EngineButton.Left;   // the Select button, whichever it is bound to
+        bool select = physical is { } pressed && host.Input.InterfaceButton(pressed) == EngineButton.Left;   // the interface's left button
         if (PanelLive() && physical is { } settingsButton && _panel?.MouseDown(at, settingsButton) == true)
         {
             _panelDrag = true;
@@ -1565,8 +1565,9 @@ sealed class GameLoop(GameHost host)
             // Ctrl and Highlight (Alt) with the right button: pick up / put down and loot (docs/game/ui-input.md, Meitou's carry bindings).
             bool ctrl = Held(SilkKey.ControlLeft, SilkKey.ControlRight);
             bool alt = host.Input.HighlightHeld();
-            if (host.Input.SharedPointerDown(button, at, _shiftDown, ctrl, alt)) return;
-            if (host.Player.MouseDown(host.Input.PlayerButton(button), at, _shiftDown, ctrl, alt)) return;
+            var seen = host.Input.PressedButton(button, at);
+            if (host.Input.SharedPointerDown(button, seen, at, _shiftDown, ctrl, alt)) return;
+            if (host.Player.MouseDown(seen, at, _shiftDown, ctrl, alt)) return;
             host.Session.Input.SetMouseButton(button, true);
         }
     }
@@ -1681,12 +1682,12 @@ sealed class GameLoop(GameHost host)
         }
 
         bool cinemaDrag = _cinema.MouseUp();
-        bool selectUp = physical is { } lifted && host.Input.PlayerButton(lifted) == EngineButton.Left;
+        bool selectUp = physical is { } lifted && host.Input.InterfaceButton(lifted) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
         bool suppressPlayerUp = host.Transitions.Covered || cinemaDrag || pickerRelease || _panelDrag || _debugMenuClick
             || _panel?.Modal == true;
         if (physical is { } released && !host.Input.SharedPointerUp(released, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
-            host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
+            host.Player.MouseUp(host.Input.ReleasedButton(released), at, _shiftDown);
         _debugMenuClick = false;
         _panel?.MouseUp(at, physical);
         _panelDrag = false;
@@ -1800,7 +1801,12 @@ sealed class GameLoop(GameHost host)
         RepeatEditKey();
         double now = _frame.Elapsed.TotalSeconds, dt = now - _last;
         _last = now;
+        bool loading = host.Transitions.UnpacedLoading;
         double frameDt = BeginFrameTime(dt);
+
+        // A headless reveal can follow a slow upload or HUD build. None of that covered time belongs to the first live tick.
+        if (loading && !host.Transitions.Covered) (dt, frameDt) = (0, 0);
+
         AdvanceWorld(frameDt);
         MoveCamera(dt);
         host.AgentChannel.PollControl();
@@ -1850,6 +1856,8 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     double FramePeriod()
     {
+        if (host.Transitions.UnpacedLoading) return 0;
+
         if (Mac is { InBackground: true } mac && !Unpaced && !host.WorldOptions.HiddenWindow)
             return BackgroundPacing.Period(_display.VSync, _fpsLimit, mac.RefreshRate);
 
@@ -2189,12 +2197,8 @@ sealed class GameLoop(GameHost host)
             && !host.ScreenshotRequested && takeFile is null;
         bool outlining = host.Config.HoverOutline && outlines;
         if (host.Gpu.HoverOutline is { } renderer) renderer.Tints = host.Config.OutlineTint;
-        if (outlining && highlighting)
-            host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
-                .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];
-        else
-            host.Gpu.HoverKeys = outlining && pointerWorld && host.Player.PointerPanel.HoverTarget is { } hover
-                ? [(host.Characters.DrawKey(hover.Id), hover.Colour)] : [];
+        host.Gpu.HoverKeys = outlining ? host.Characters.HoverKeys(host.Player, highlighting, pointerWorld) : [];
+
         // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)
@@ -2442,9 +2446,11 @@ sealed class GameLoop(GameHost host)
     {
         // Hidden by F7, the cinema's clean picture and in recorded frames.
         bool revealing = host.Loader.Screen is { Exiting: true } && host.Transitions.ActiveSceneLoad is null && !host.Transitions.Warming && host.Transitions.SkyArrival is null;
-        // Bake/upload menu surfaces, fonts and pipelines behind the opaque cover, before timing the reveal.
-        bool warmTitleUi = host.Transitions.Warming && host.Player.TitleOpen && host.Transitions.SkyArrival is null;
-        bool ui = !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && (!covered || revealing || warmTitleUi);
+
+        // Bake menu surfaces, fonts and pipelines behind the opaque cover. Offscreen there is no animated reveal to prepare the HUD.
+        bool warmUi = host.Transitions.Warming && host.Transitions.SkyArrival is null
+            && (host.Player.TitleOpen || host.Transitions.HeadlessView && host.Transitions.MeasuresPace);
+        bool ui = !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && (!covered || revealing || warmUi);
         host.Player.UiVisible = ui && !host.GameOptions.NoPopulation;
         host.ScreenshotRequested = false;
 

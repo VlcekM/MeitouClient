@@ -269,9 +269,18 @@ speaker, opens the character trading window (`CharacterTrading_AnimalBuying` `FU
 1. every animal (slot 0x248) within 3000 units of the speaker, of the speaker's faction, whose town (`FUN_1405ce5f0`) is the speaker's, not dead;
 2. then the animals of the speaker's own platoon within 2304 units not dead and not yet listed.
 
-Who sells (**Verified**, rebirth.mod SQUAD_TEMPLATE records under the install's load order, #736): `Merchant Nomads` (63537, `is trader`) is led by
-`Nomad Animal Trader` (63538), whose package reaches DA 48; the goat herders `Nomads` (42336: 1 to 5 `Nomad`, 3 to 7 Goats, a Pack Beast) are led by a plain
-`Nomad` with no talk line of its own, so they sell nothing.
+Nomads (**Verified**, base load order through rebirth.mod, squad and town references, animal races and event-1 dialogue paths to DA 48, #736).
+Counts are before squad scaling.
+
+- Travelling `Merchant Nomads` (63537) have a `Nomad Animal Trader` (63538), 1 to 4 Pack Beasts (Garru), 1 to 3 Pack Bulls and 0 to 1 Wild Bull.
+  The template sets `is trader` but has no `vendors` list.
+- Settled Nomads and Settled Nomad Village use `Town Merchant Nomad shop` (63750), with `Nomad Animal Trader Town` (63752),
+  2 to 4 Garru and 1 to 3 Wild Bulls.
+- The goat herders `Nomads` (42336, 1 to 5 Nomads, 3 to 7 Goats and a Pack Beast) have a plain `Nomad` leader with no talk line and sell nothing.
+
+**Verified** (same load order and dialogue check, Holy Farm 18024): the Holy Farm Leader offers DA 48. Domesticated Bulls belong to a
+separate `holy farm bulls` squad in the town's bar list. Cornelius, Settler's Pup and Beloved Goat have `unique` set on their animal records.
+[Server daily restock](../simulation.md#daily-restock-meitou-only) covers only non-unique animals in the seller's own template.
 
 Rows: price = (val0 if 1 or more, else 14000) x (age + 0.1), truncated. Panel 1 "Strength:" (stats vfunc 0x10) and "Melee Attack:"
 (`FUN_140884ee0`; both read the age), "Gender:" Female / Male (appearance `sex female`, `FUN_140295a50`); panel 2 the name and "Age:" with

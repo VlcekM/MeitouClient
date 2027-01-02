@@ -111,37 +111,6 @@ sealed class ProjectileFlight
     /// </summary>
     int _nextProjectile;
 
-    /// <summary>
-    /// What a bolt's flight step tests against the click hulls in the grid query.
-    /// </summary>
-    struct FlightScan
-    {
-        /// <summary>
-        /// The characters, for their last-tick places and click hulls.
-        /// </summary>
-        public CharacterTable Table;
-
-        /// <summary>
-        /// The shooter and the friend just passed, both left out.
-        /// </summary>
-        public int Shooter, Skip;
-
-        /// <summary>
-        /// The step's start and its length and direction.
-        /// </summary>
-        public Vector3 From, Seg;
-
-        /// <summary>
-        /// Hulls entered at or before <see cref="After"/> are passed already; the nearest so far is at <see cref="Best"/> (fractions of the step).
-        /// </summary>
-        public float After, Best;
-
-        /// <summary>
-        /// The body hit so far, -1 for none.
-        /// </summary>
-        public int Hit;
-    }
-
     #region Pool
 
     /// <summary>
@@ -355,30 +324,11 @@ sealed class ProjectileFlight
     /// </summary>
     static int FirstBody(World world, in Projectile p, Vector3 seg, float step, float after, float ground, out float best)
     {
-        var scan = new FlightScan
-        {
-            Table = world.Characters,
-            Shooter = p.Shooter,
-            Skip = p.Passed,
-            From = p.Position,
-            Seg = seg,
-            After = after,
-            Best = ground < 0 ? 1 : ground,
-            Hit = -1,
-        };
+        var shooter = new CharacterId(p.Shooter, p.ShooterGeneration);
+        var clan = world.Players.OfCharacter(p.ShooterFaction, p.ShooterIsPlayer);
+        var scan = new BoltScan(world, shooter, clan, p.Position, seg, p.Passed, after, ground < 0 ? 1 : ground);
         var mid = p.Position + seg * 0.5f;
-        world.Grid.Query(mid.X, mid.Z, step * 0.5f + RangedTuning.MaxHullReach, ref scan, static (int other, ref FlightScan st) =>
-        {
-            if (other == st.Shooter || other == st.Skip || !CombatSystem.Shootable(st.Table.Previous, st.Table, other)) return;
-
-            var half = CombatSystem.HullHalf(st.Table.Cold(other)!);
-            if (!CombatSystem.HitHull(st.From, st.Seg, st.Table.Previous[other].Position, half, out float t)) return;
-            if (t > st.After && (t < st.Best || t == st.Best && other < st.Hit))
-            {
-                st.Best = t;
-                st.Hit = other;
-            }
-        });
+        world.Grid.Query(mid.X, mid.Z, step * 0.5f + RangedTuning.MaxHullReach, ref scan, BoltScan.Visit);
 
         best = scan.Best;
         return scan.Hit;

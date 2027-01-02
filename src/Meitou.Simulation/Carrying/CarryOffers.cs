@@ -32,6 +32,11 @@ public readonly record struct CarryOffer(
     public bool Sparring { get; init; }
 
     /// <summary>
+    /// The two fighters' combat levels at challenge time, including a fighter outside the viewer's detailed stream.
+    /// </summary>
+    public Combat.SparComparison? Comparison { get; init; }
+
+    /// <summary>
     /// Whether this entry represents an ongoing sparring match (no expiry) rather than a pending offer.
     /// </summary>
     public bool IsActiveSpar() => Sparring && Expires == 0;

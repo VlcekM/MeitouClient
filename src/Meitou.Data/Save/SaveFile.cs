@@ -15,7 +15,7 @@ public sealed class SaveFile
     /// <summary>
     /// The buffer of <see cref="WriteFile"/>'s stream: the writer hands it a few bytes at a time.
     /// </summary>
-    const int WriteBufferSize = 1 << 16;
+    internal const int WriteBufferSize = 1 << 16;
 
     /// <summary>
     /// The FCS part: header and records.
@@ -170,7 +170,7 @@ public sealed class SaveFile
     /// </summary>
     public void WriteFile(string path)
     {
-        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, WriteBufferSize);
-        Write(stream);
+        using var output = new SaveFileOutput();
+        output.WriteFile(this, path);
     }
 }

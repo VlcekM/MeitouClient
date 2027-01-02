@@ -176,7 +176,7 @@ sealed class TownRangeRing(GameHost host)
 
     /// <summary>
     /// The level's towns whose circle comes within <see cref="ViewExtent"/> of <paramref name="target"/>. Nest markers and towns the editor
-    /// deleted have no radius.
+    /// deleted have no radius; a player faction's town has its twin's, which grows with its buildings.
     /// </summary>
     IEnumerable<(int Number, Vector3 Position, float Radius)> LevelTowns(Vector3 target)
     {
@@ -188,7 +188,9 @@ sealed class TownRangeRing(GameHost host)
         }
 
         var at = new Vector2(target.X, target.Z);
-        return _levelTowns.Where(t => MathF.Abs(Vector2.Distance(at, new(t.Position.X, t.Position.Z)) - t.Radius) <= ViewExtent);
+        var twins = host.Session.CurrentSnapshot.Outposts.Where(o => o.Twin).ToList();
+        var towns = _levelTowns.Select(t => twins.Find(o => o.Position == t.Position) is { } twin ? t with { Radius = twin.Radius } : t);
+        return towns.Where(t => MathF.Abs(Vector2.Distance(at, new(t.Position.X, t.Position.Z)) - t.Radius) <= ViewExtent);
     }
 
     /// <summary>

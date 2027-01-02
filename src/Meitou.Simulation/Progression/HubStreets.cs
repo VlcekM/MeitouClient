@@ -10,14 +10,14 @@ namespace Meitou.Simulation.Progression;
 /// <summary>
 /// Furnishes the district roads and joins their gates to the terrain-following curtains.
 /// </summary>
-sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBuilding> additions, int selected)
+sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBuilding> additions, int selected, HubFoundations pads)
 {
     #region Street furniture
 
     /// <summary>
     /// Original Hub street fixtures and market stalls.
     /// </summary>
-    const string Torch = "42309-Newwworld.mod", Bench = "3461-otto.mod", StallA = "5248-TwoStorey.mod", StallB = "5251-TwoStorey.mod";
+    internal const string Torch = "42309-Newwworld.mod", Bench = "3461-otto.mod", StallA = "5248-TwoStorey.mod", StallB = "5251-TwoStorey.mod";
 
     /// <summary>
     /// Clearance around the midpoint of each new wall panel.
@@ -61,7 +61,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Keep a lane through the east gate at Z = -82 and run the cross streets between the shop fronts.
     /// </summary>
-    internal void Furnish()
+    void Furnish()
     {
         FurnishRoads();
         Place("west-light", Torch, 710, -30);
@@ -160,10 +160,12 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// </summary>
     void Place(string key, string model, int x, int z, float yaw = 0)
     {
-        var at = Point(x, z);
-        if (Obstructed(at, 95)) return;
+        var at = site.Position + new Vector3(x, 0, z);
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+        if (Obstructed(at, 95) || pads.Blocked(model, at, rotation)) return;
 
-        Add(key, model, at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+        at.Y = HubGround.Height(world, swaps, at.X, at.Z, world.Terrain.Patches);
+        Add(key, model, at, rotation);
     }
 
     #endregion
@@ -195,6 +197,12 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// </summary>
     internal void Apply(PopulationData data)
     {
+        // The north pass extends beyond the tier I boundary. Give only arena fixtures the reach of the entire site.
+        var centre = HubArena.Centre(site.Position);
+        float reach = MathF.Max(site.Town.Radius, ConstructionSystem.DistanceXz(site.Position, centre) + HubArena.Shoulder);
+        var arena = new HubArena(world, swaps, centre, selected, (key, model, at, rotation) => Add(key, model, at, rotation, reach));
+        arena.Lay(selected >= HubArena.First && Obstructed(centre, HubArena.Shoulder + 80, includeWalls: true));
+
         foreach (var (tier, road) in HubRoad.Streets)
         {
             if (selected >= tier) road.Open(world, swaps, site.Position);
@@ -203,6 +211,18 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
 
         foreach (var path in HubRoad.Descents)
             if (!_wanted.Contains(path.PatchId)) path.Close(world);
+
+        foreach (var gate in site.Buildings.Concat(additions))
+        {
+            if (gate.IsGate && _wanted.Contains(gate.InstanceId) && gate.Resolved is { } part)
+                pads.Include(gate.BuildingId, gate.Position, part.Placement.Rotation);
+        }
+
+        pads.Apply();
+        if (selected > 0) Furnish();
+
+        foreach (var path in HubRoad.Descents)
+            if (_wanted.Contains(path.PatchId)) LightPath(path);
 
         additions.AddRange(site.UnderWorks.Except(_displaced));
         site.UnderWorks = _displaced;
@@ -218,7 +238,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
 
         if (HubDistrict.HallTier(building) is { } tier) return tier > selected;
 
-        return !_wanted.Contains(building.InstanceId);
+        return !_wanted.Contains(building.InstanceId) || _replaced.Contains(building.InstanceId);
     }
 
     /// <summary>
@@ -240,7 +260,6 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
             if (!ReplacePanel(construction, wall, gate, path.Key, path.Originals(site))) continue;
 
             path.Open(world, swaps, site.Position);
-            LightPath(path);
         }
     }
 
@@ -272,11 +291,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         {
             var p = path.Point(i / 5f);
             int x = (int)p.X, z = (int)p.Y + 54;
-            var at = Point(x, z);
-            if (Obstructed(at, 95)) continue;
-            if (world.Terrain.Ground is { } ground) at.Y = ground(at.X, at.Z, world.Terrain.Patches);
-
-            Add(path.Key + "-torch-" + i, Torch, at, Quaternion.Identity);
+            Place(path.Key + "-torch-" + i, Torch, x, z);
         }
     }
 
@@ -337,7 +352,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     }
 
     /// <summary>
-    /// The northern ridge is impassable. Wrap the exposed end of the high road, widening around the last two large houses in tier V.
+    /// Wrap the exposed end of the high road, widening the perimeter in tier V.
     /// </summary>
     void HighRoad(ConstructionSystem construction, BuildingBuildData wall)
     {
@@ -413,7 +428,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         Curtain("basin-south", wall, construction, Point(-2240, 2060), Point(-2570, 2220), Point(-3040, 2260), Point(-3420, 2070),
             Point(-3630, 1610), Point(-3720, 930), outer.Start);
 
-        // The rear of the Stationhouse replaces two panels, leaving the door and stair on the street.
+        // The western Watchtower fills the break in the wall and faces into the street.
         var pass = Gate("west-pass", gate, -2580, -1970, Vector3.UnitZ);
         Curtain("station-south", wall, construction, outer.End, Point(-3760, -270), Point(-3650, -392));
         Curtain("station-north", wall, construction, Point(-3650, -705), Point(-3450, -1590), Point(-3035, -2250),
@@ -437,7 +452,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         var start = Point(x, z);
         var end = start + direction * gate.LinkLength;
         var centre = (start + end) / 2;
-        start.Y = swaps.GroundAt(centre.X, centre.Z);
+        start.Y = pads.Ground(centre.X, centre.Z);
         var piece = WallLine.Facing(gate, start, start + direction);
         var ends = WallLine.Ends(gate, start, piece.Rotation);
         if (!Obstructed((ends.Start + ends.End) / 2, 128)) Add(key, gate.Id, start, piece.Rotation);
@@ -454,7 +469,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
         bool reverse = !existingLine && start.Y < end.Y;
         if (reverse) (start, end) = (end, start);
         var snap = new WallSnap(end, reverse ? start - end : end - start, 2);
-        var pieces = WallLine.Layout(wall, construction.Data, swaps.GroundAt, start, null, end, snap, reversed: reverse);
+        var pieces = WallLine.Layout(wall, construction.Data, pads.Ground, start, null, end, snap, reversed: reverse);
         for (int i = 0; i < pieces.Count; i++)
         {
             var part = pieces[i];
@@ -474,7 +489,14 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Existing placements indexed before the tier transition.
     /// </summary>
-    readonly HashSet<string> _existing = site.Buildings.Select(b => b.InstanceId).ToHashSet(StringComparer.Ordinal);
+    readonly Dictionary<string, TownBuilding> _existing = site.Buildings
+        .Where(HubDistrict.IsPublic)
+        .ToDictionary(b => b.InstanceId, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Street furniture that must follow a change of ground height without losing its key.
+    /// </summary>
+    readonly HashSet<string> _replaced = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Terrain height relative to the town's marker.
@@ -482,23 +504,24 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     Vector3 Point(int x, int z)
     {
         float a = site.Position.X + x, b = site.Position.Z + z;
-        return new(a, swaps.GroundAt(a, b), b);
+        return new(a, pads.Ground(a, b), b);
     }
 
     /// <summary>
     /// Ignore only municipal additions and the original wall to which the new one joins.
     /// </summary>
-    bool Obstructed(Vector3 at, float radius) =>
+    bool Obstructed(Vector3 at, float radius, bool includeWalls = false) =>
         world.Buildings.All.Any(b => b.Parent is null && ConstructionSystem.DistanceXz(b.Position, at) < radius)
-        || site.Buildings.Any(b => !HubDistrict.IsPublic(b) && !b.IsWall && !b.IsGate && ConstructionSystem.DistanceXz(b.Position, at) < radius);
+        || site.Buildings.Any(b => !HubDistrict.IsPublic(b) && (includeWalls || !b.IsWall && !b.IsGate)
+            && ConstructionSystem.DistanceXz(b.Position, at) < radius);
 
     /// <summary>
     /// Resolve a new public placement for the shared town overlay. The resident allocator must leave it alone.
     /// </summary>
-    bool Add(string key, string model, Vector3 at, Quaternion rotation)
+    bool Add(string key, string model, Vector3 at, Quaternion rotation, float? reach = null)
     {
         string id = HubDistrict.Prefix + key;
-        if (_existing.Contains(id))
+        if (_existing.TryGetValue(id, out var old) && Math.Abs(old.Position.Y - at.Y) < 0.1f)
         {
             _wanted.Add(id);
             return true;
@@ -506,7 +529,8 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
 
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
         var placement = new BuildingPlacement(zone, id, model, new(at.X, 0, at.Z), rotation, null, at.Y);
-        if (swaps.Addition(site.InstanceId, placement, site.Town.Radius) is not { } building) return false;
+        if (swaps.Addition(site.InstanceId, placement, reach ?? site.Town.Radius) is not { } building) return false;
+        if (old is not null) _replaced.Add(id);
         _wanted.Add(id);
         additions.Add(building with { CanHouse = false });
         return true;

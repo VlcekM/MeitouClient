@@ -1,3 +1,4 @@
+using Meitou.Data.World;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Replication;
@@ -18,6 +19,17 @@ internal sealed class ReplicationCapture
     /// that.
     /// </summary>
     const int RingSlack = World.SnapshotSets - 2;
+
+    /// <summary>
+    /// Immutable 3 by 3 blocks shared across factions and sends, bounded to centres in the world grid.
+    /// </summary>
+    static readonly IReadOnlyList<int>?[] Blocks = new IReadOnlyList<int>?[WorldLayout.ZoneCount * WorldLayout.ZoneCount];
+
+    /// <summary>
+    /// One reusable ordered union per encoder worker for factions spread across zones.
+    /// </summary>
+    [ThreadStatic]
+    static ZoneUnion? s_union;
 
     /// <summary>
     /// The world the capture is of.
@@ -52,7 +64,7 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// Seat membership by faction frozen on the world thread for the encoder.
     /// </summary>
-    readonly Lazy<ILookup<int, SeatPart>> _detailSeats;
+    readonly Lazy<Dictionary<int, DetailGroup>> _detailSeats;
 
     /// <summary>
     /// The world, weakly: a send of another world is not a previous one.
@@ -87,7 +99,7 @@ internal sealed class ReplicationCapture
         Seats = seats;
 
         var details = parts.DetailSeats();
-        _detailSeats = new(() => details.ToLookup(static p => p.FactionIndex));
+        _detailSeats = new(() => DetailGroups(details));
     }
 
     /// <summary>
@@ -106,7 +118,7 @@ internal sealed class ReplicationCapture
         world.BeginWorkerBurst();
         try
         {
-            parts.PrepareSeats(seats);
+            parts.PrepareRoster(seats);
             parts.PrepareFactions(factions);
         }
         finally
@@ -151,23 +163,143 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The selected and inspected characters of a captured faction. Runs beside the next tick.
     /// </summary>
-    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction) => ReplicationParts.CollectDetails(_detailSeats.Value[faction]);
+    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction)
+    {
+        if (!_detailSeats.Value.TryGetValue(faction, out var group)) return [];
+
+        return group.All is { } seats ? ReplicationParts.CollectDetails(seats) : ReplicationParts.DetailsOf(group.First);
+    }
+
+    /// <summary>
+    /// Only factions with a second seat need a list. Preserve the capture order when multiple seats select the same character.
+    /// </summary>
+    readonly record struct DetailGroup(SeatPart First, List<SeatPart>? All = null);
+
+    /// <summary>
+    /// Index the frozen seat parts on the encoder without reading the live roster.
+    /// </summary>
+    static Dictionary<int, DetailGroup> DetailGroups(SeatPart[] seats)
+    {
+        var groups = new Dictionary<int, DetailGroup>(seats.Length);
+        foreach (var seat in seats)
+        {
+            int index = seat.FactionIndex;
+            if (groups.TryAdd(index, new DetailGroup(seat))) continue;
+
+            var group = groups[index];
+            if (group.All is { } all) all.Add(seat);
+            else groups[index] = new DetailGroup(group.First, [group.First, seat]);
+        }
+
+        return groups;
+    }
 
     /// <summary>
     /// The keys of the zones round the characters of <paramref name="faction"/> (the 3 x 3 block of each zone one of its squads' members stands in).
     /// </summary>
-    internal int[] ZonesAround(FactionPart faction)
+    internal IReadOnlyList<int> ZonesAround(FactionPart faction)
     {
-        var centres = new HashSet<int>();
-
-        foreach (var squad in faction.Views.PlayerSquads)
+        var squads = faction.Fields.Scan.PlayerSquads;
+        int? first = null;
+        ZoneUnion? union = null;
+        for (int i = 0; i < squads.Count; i++)
         {
-            foreach (var member in squad.Members)
+            var members = squads[i].Members;
+            for (int k = 0; k < members.Count; k++)
             {
-                if (Parts.Character(member.Slot) is { } c) centres.Add(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
+                if (Parts.Character(members[k].Slot) is not { } c) continue;
+
+                int centre = ZoneKeys.KeyAt(c.Position.X, c.Position.Z);
+                first ??= centre;
+                if (first == centre) continue;
+
+                if (union is null)
+                {
+                    union = s_union ??= new ZoneUnion();
+                    union.Begin(first.Value);
+                }
+
+                union.Add(centre);
             }
         }
 
-        return [.. centres.SelectMany(ZoneKeys.Around).Distinct()];
+        if (union is null) return first is { } key ? Block(key) : [];
+
+        var result = union.Keys.ToArray();
+        if (result.Length > Blocks.Length) s_union = null;
+
+        return result;
+    }
+
+    /// <summary>
+    /// Share a single-centre result without exposing its backing array through the send. Off-map coordinates keep their signed wire keys.
+    /// </summary>
+    static IReadOnlyList<int> Block(int centre)
+    {
+        var zone = ZoneKeys.ZoneOf(centre);
+        if (!zone.IsInsideGrid) return MakeBlock(centre);
+
+        ref var slot = ref Blocks[zone.Y * WorldLayout.ZoneCount + zone.X];
+        if (Volatile.Read(ref slot) is { } block) return block;
+
+        var made = Array.AsReadOnly(MakeBlock(centre));
+        return Interlocked.CompareExchange(ref slot, made, null) ?? made;
+    }
+
+    /// <summary>
+    /// A complete block in wire order, including neighbours outside the world grid.
+    /// </summary>
+    static int[] MakeBlock(int centre)
+    {
+        var keys = new int[ZoneKeys.NeighbourCount];
+        int index = 0;
+        foreach (int key in ZoneKeys.Neighbours(centre)) keys[index++] = key;
+
+        return keys;
+    }
+
+    /// <summary>
+    /// Append the block of each centre in squad order, keeping the first occurrence of overlapping keys.
+    /// </summary>
+    sealed class ZoneUnion
+    {
+        /// <summary>
+        /// Keys already appended for this faction.
+        /// </summary>
+        readonly HashSet<int> _seen = [];
+
+        /// <summary>
+        /// Skip repeated centres when a squad travels together.
+        /// </summary>
+        int _last;
+
+        /// <summary>
+        /// The keys in first-visit order. Only the copy handed to the send survives the next use.
+        /// </summary>
+        internal readonly List<int> Keys = [];
+
+        /// <summary>
+        /// Start a new faction with its first centre.
+        /// </summary>
+        internal void Begin(int first)
+        {
+            _seen.Clear();
+            Keys.Clear();
+            Add(first);
+        }
+
+        /// <summary>
+        /// Append any new keys around this centre.
+        /// </summary>
+        internal void Add(int centre)
+        {
+            if (Keys.Count != 0 && _last == centre) return;
+
+            _last = centre;
+            foreach (int key in ZoneKeys.Neighbours(centre))
+            {
+                if (_seen.Add(key)) Keys.Add(key);
+            }
+        }
     }
 }

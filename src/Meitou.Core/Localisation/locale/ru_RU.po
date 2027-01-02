@@ -7,6 +7,36 @@ msgstr ""
 "Language: ru_RU\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Multiplayer mod cache"
+msgstr "Кэш сетевых модов"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "Удалить сетевые моды из кэша? Установленные моды и подписки Steam сохранятся."
+
+msgid "Mod cache cleared."
+msgstr "Кэш модов очищен."
+
+msgid "Restart the game before clearing mods in use."
+msgstr "Чтобы удалить используемые моды из кэша, перезапустите игру."
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "Кэш модов заполнен. Очистите его в настройках."
+
+msgid "Download from server?"
+msgstr "Скачать с сервера?"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "Скачать {1} с сервера {2}? Файлы могут содержать вредоносные программы. Продолжайте, только если доверяете серверу."
+
+msgid "Download and join"
+msgstr "Скачать и войти"
+
+msgid "Install these mods manually: {1}"
+msgstr "Установите эти моды вручную: {1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steam подпишет вас на эти моды. Они могут выполнять код: {1}"
+
 msgid "Syncing mods"
 msgstr "Синхронизация модов"
 
@@ -3084,8 +3114,8 @@ msgstr "Выберите выпуск, чтобы прочитать замет�
 msgid "Select all"
 msgstr "Выбрать все"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Выберите персонажей и нажмите интерфейс (левая кнопка в игре). Если назначить её на другое, остальные кнопки сдвинутся."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Выбор персонажей в мире. Интерфейс всегда нажимается левой кнопкой мыши."
 
 msgid "Select none"
 msgstr "Снять выбор"
@@ -14514,8 +14544,16 @@ msgid "No players found"
 msgstr "Игроки не найдены"
 
 msgctxt "admin"
-msgid "{1} of {2}"
-msgstr "{1} из {2}"
+msgid "{1} of {2} in this world"
+msgstr "{1} из {2} в этом мире"
+
+msgctxt "admin"
+msgid "Total players: {1}"
+msgstr "Всего игроков: {1}"
+
+msgctxt "admin"
+msgid "Distinct logins recorded by this server, including offline players"
+msgstr "Уникальные учётные записи на этом сервере, включая игроков не в сети"
 
 msgctxt "admin"
 msgid "{1} online"
@@ -16118,6 +16156,12 @@ msgstr "Исследование предмета"
 msgid "Model research"
 msgstr "Исследование модели"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "Щелчок +1  |  Shift +10  |  Ctrl+Shift +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "Щелчок -1  |  Shift -10  |  Ctrl+Shift -100"
+
 msgid "Craft a fixed amount"
 msgstr "Изготовить заданное количество"
 
@@ -16191,6 +16235,12 @@ msgstr "Очередь на сервер"
 
 msgid "Position {1} of {2}"
 msgstr "Позиция {1} из {2}"
+
+msgid "That player name is taken. Choose a different name."
+msgstr "Это имя игрока уже занято. Выберите другое имя."
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "Серверу не удалось зарезервировать ваше имя игрока. Повторите попытку позже."
 
 msgid "Server is full"
 msgstr "Сервер переполнен"
@@ -17116,6 +17166,145 @@ msgstr "Хаб достиг уровня {1}."
 
 msgid "The Hub received {1} × {2}."
 msgstr "Хаб получил {1} × {2}."
+
+msgid "Admin"
+msgstr "Администратор"
+
+msgid "Round {1}"
+msgstr "Раунд {1}"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "Пригласите бойца поблизости на спарринг на ринге."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "Встаньте в очередь на дуэль или вызовите на бой НИП."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "Заявите одного бойца и подтвердите готовность по вызову."
+
+msgid "No entries yet."
+msgstr "Записей пока нет."
+
+msgid "Prize"
+msgstr "Приз"
+
+msgid "Arena"
+msgstr "Арена"
+
+msgid "Move your fighter inside the arena."
+msgstr "Выведите бойца на арену."
+
+msgid "Arena champion: {1}"
+msgstr "Чемпион арены: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Победитель арены: {1}"
+
+msgid "Tournament"
+msgstr "Турнир"
+
+msgid "Rankings"
+msgstr "Рейтинг"
+
+msgid "Champions"
+msgstr "Чемпионы"
+
+msgid "Ready"
+msgstr "Готов"
+
+msgid "Unarmed"
+msgstr "Без оружия"
+
+msgid "Melee"
+msgstr "Ближний бой"
+
+msgid "Bracket"
+msgstr "Сетка"
+
+msgid "Arena · The Hub's north pass"
+msgstr "Арена · северный перевал Хаба"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Арена · к северу от бара в ступенчатом доме"
+
+msgid "Ranked 1v1"
+msgstr "Рейтинговый бой"
+
+msgid "Closed"
+msgstr "Закрыто"
+
+msgid "In progress"
+msgstr "В процессе"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Арена"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Турнир"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Создать"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Ближний бой"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "Без оружия"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Применить"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Сетка"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Закрыто"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "В процессе"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Запустить"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Пауза"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Продолжить"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Повтор"
+
+msgid "No sparring partner in the ring."
+msgstr "На арене нет партнёра для спарринга."
+
+msgid "Return to the ring within five seconds."
+msgstr "Вернитесь на арену в течение пяти секунд."
+
+msgid "Manual"
+msgstr "Вручную"
+
+msgid "Random"
+msgstr "Случайно"
+
+msgid "Seeded"
+msgstr "По рейтингу"
+
+msgid "{1} · Arena"
+msgstr "{1} · Арена"
 
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Уровень {1} · Стража {2} · Дома {3} · Торговцы {4}"
@@ -18154,3 +18343,247 @@ msgstr "Весь лагерь здесь будет убран: костёр, с
 
 msgid "Clear camp"
 msgstr "Убрать лагерь"
+
+msgid "Claimed"
+msgstr "Выплачено"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Другой игрок уже получил награду за эту голову."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Ваша фракция уже получила награду за эту голову."
+
+msgid "This bounty has already been claimed."
+msgstr "Награда за эту голову уже выплачена."
+
+msgid "Merged with a related incident."
+msgstr "Объединено с похожим инцидентом."
+
+msgid "Help & Reports"
+msgstr "Помощь и отчёты"
+
+msgid "Help & Reports ({1})"
+msgstr "Помощь и отчёты ({1})"
+
+msgid "Open an admin ticket"
+msgstr "Написать администратору"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "Здесь можно приватно сообщить о пропаже вещей, пожаловаться на игрока или на лаги."
+
+msgid "Get server assistance"
+msgstr "Помощь администрации сервера"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / Личные обращения о восстановлении, игроках и задержках"
+
+msgid "Report a game bug"
+msgstr "Сообщить об ошибке игры"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "Публично на GitHub / Сбои, вылеты и ошибки механик"
+
+msgid "Suggest an improvement"
+msgstr "Предложить улучшение"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / Функции и баланс"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "Нужна помощь с установкой, модами или игрой?"
+
+msgid "Ask on Discord"
+msgstr "Спросить в Discord"
+
+msgid "Show Help & Reports during play."
+msgstr "Показывать помощь и отчёты в игре."
+
+msgid "Once"
+msgstr "Один раз"
+
+msgid "Sometimes"
+msgstr "Иногда"
+
+msgid "What were you doing?"
+msgstr "Что вы делали?"
+
+msgid "What did you expect?"
+msgstr "Чего вы ожидали?"
+
+msgid "How often?"
+msgstr "Как часто?"
+
+msgid "Steps to reproduce (optional)"
+msgstr "Шаги для воспроизведения (необязательно)"
+
+msgid "Create public GitHub issue"
+msgstr "Опубликовать на GitHub"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "Отчёт, журналы, настройки и вложения будут опубликованы."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "Нужна помощь с восстановлением или модерацией? Создайте личное обращение."
+
+msgid "Game bug? Switch to a public report."
+msgstr "Ошибка игры? Перейдите к публичному отчёту."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "Какой персонаж пропал или застрял? Где и когда?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "Какие предметы пропали, сколько и когда?"
+
+msgid "Which building, where and who owns it?"
+msgstr "Какое здание, где находится и кому принадлежит?"
+
+msgid "Which player? What happened and when?"
+msgstr "Какой игрок? Что и когда произошло?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "Что замедлилось, как надолго и у кого ещё?"
+
+msgid "Choose a category and describe what happened."
+msgstr "Выберите категорию и опишите случившееся."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "Скопировать текст в черновик публичного отчёта? Удалите личные данные перед отправкой."
+
+msgid "Send private ticket"
+msgstr "Отправить лично"
+
+msgid "Reopen"
+msgstr "Открыть снова"
+
+msgid "Assign to me"
+msgstr "Взять себе"
+
+msgid "Awaiting player"
+msgstr "Ждём игрока"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "Открыть снова"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "Назначить"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "Уточнить детали"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "В работе"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "Ждём игрока"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "Объединить дубликат"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "Номер открытой заявки"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "Черновик публичного отчёта"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "Публичная сводка без данных игрока"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "Связать с задачей GitHub"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "Номер задачи на GitHub"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "Заявка обновлена"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "Не удалось обновить заявку. Повторите попытку."
+
+msgid "Trader backpacks in shops"
+msgstr "Рюкзаки торговца в магазинах"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "Добавляет большие рюкзаки торговца в ассортимент обычных продавцов рюкзаков - очень полезно для многопользовательских серверов, где не хотят, чтобы игроки оглушали торговцев ради этого рюкзака."
+
+msgid "Hub tier costs"
+msgstr "Стоимость уровней Хаба"
+
+msgid "Tier {1} *"
+msgstr "Уровень {1} *"
+
+msgid "Reset tier"
+msgstr "Сбросить уровень"
+
+msgid "Required items ({1})"
+msgstr "Необходимые предметы ({1})"
+
+msgid "No items required for this tier."
+msgstr "Для этого уровня предметы не требуются."
+
+msgid "Add item"
+msgstr "Добавить предмет"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "Для уровня {1} требуется хотя бы одна позиция больше 0."
+
+msgid "Edit ({1} custom)"
+msgstr "Изменить ({1} изм.)"
+
+msgid "Edit costs"
+msgstr "Изменить стоимость"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "Общие уровни восстановления Хаба, новые магазины, стража и жильё."
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "Настройка стоимости в катах и предметах для уровней восстановления с 1 по 5."
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "Аренда значков чата фракции и подтверждения."
+
+msgid "{1} custom"
+msgstr "{1} изм."
+
+msgid "Your own characters and outposts."
+msgstr "Ваши собственные персонажи и аванпосты."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "Персонажи вашей фракции под управлением других игроков."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "Участники временной коалиции. Их персонажи в сети отображаются по всей карте."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "Фракции игроков с постоянным союзным договором (видны по всей карте), союзные фракции НИП (отношения 50+) и наёмники."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "Союзные фракции НИП (отношения 50+) и нанятые отряды наёмников."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "Нейтральные фракции НИП и ближайшие несоюзные игроки в пределах загруженной области."
+
+msgid "Neutral NPC factions and towns."
+msgstr "Нейтральные фракции НИП и города."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "Несоюзные фракции игроков. Отображаются только в пределах загруженной области."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "Враждебные фракции, вражеские рейды и поверженные союзники."
+
+msgid "Hostile factions and enemy raids."
+msgstr "Враждебные фракции и вражеские рейды."

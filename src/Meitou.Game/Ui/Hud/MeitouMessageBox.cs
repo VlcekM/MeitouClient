@@ -89,8 +89,9 @@ internal sealed class MeitouMessageBox
 
         float bodyPx = (confirm.Large ? LargeBodyPx : 13f) * s;
         float lineStep = canvas.Renderer.LineHeight(bodyPx) + 2f * s;
+        var progress = confirm.Download?.Invoke();
         var wrapped = !confirm.SplitAmount && confirm.TextInput is null && confirm.Links is null
-            ? canvas.Renderer.WrapText(confirm.Text, MathF.Max(80f, innerW - 24f * s), bodyPx)
+            ? canvas.Renderer.WrapText(progress?.Text ?? confirm.Text, MathF.Max(80f, innerW - 24f * s), bodyPx)
             : [];
         float bodyH = confirm.SplitAmount || confirm.TextInput is not null
             ? 96f * s
@@ -125,6 +126,13 @@ internal sealed class MeitouMessageBox
             DrawLinksBody(canvas, links, bodyPx, lineStep, wellR, s);
         else
             DrawMessageTextBody(canvas, wrapped, bodyPx, lineStep, wellR, s);
+
+        if (progress is not null)
+        {
+            var bar = new UiRect(wellR.X + 12 * s, wellR.Y + wellR.Height - 10 * s, wellR.Width - 24 * s, 5 * s);
+            canvas.Renderer.Rect(bar, UiTokens.Rgba(8, 6, 5, 0.8f));
+            canvas.Renderer.Rect(bar with { Width = bar.Width * progress.Fraction }, canvas.Tokens.Main);
+        }
 
         // Bottom buttons row.
         var btnRowR = new UiRect(winR.X + pad, wellR.Y + bodyH + 12f * s, innerW, btnH);

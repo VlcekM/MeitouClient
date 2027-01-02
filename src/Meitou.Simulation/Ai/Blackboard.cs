@@ -265,7 +265,7 @@ public sealed class Blackboard
     /// <summary>
     /// The squad's packages by slot, lowest slot first.
     /// </summary>
-    readonly SortedDictionary<int, List<AiPackage>> _slots = [];
+    readonly SortedList<int, List<AiPackage>> _slots = [];
 
     /// <summary>
     /// Makes the board with the template's packages by slot; no package runs until the first <see cref="Update"/>.
@@ -346,7 +346,17 @@ public sealed class Blackboard
     /// <summary>
     /// All packages in slot order (highest first), as listed.
     /// </summary>
-    public IEnumerable<SlottedPackage> Packages => _slots.Reverse().SelectMany(s => s.Value.Select(p => new SlottedPackage(s.Key, p)));
+    public IEnumerable<SlottedPackage> Packages
+    {
+        get
+        {
+            for (int i = _slots.Count - 1; i >= 0; i--)
+            {
+                int slot = _slots.GetKeyAtIndex(i);
+                foreach (var package in _slots.GetValueAtIndex(i)) yield return new SlottedPackage(slot, package);
+            }
+        }
+    }
 
     /// <summary>
     /// A contract package (the original's <c>contractjob</c>, set by dialogue's <c>AI contract</c>): while it runs it takes precedence over every
@@ -680,8 +690,11 @@ public sealed class Blackboard
             EndRunning(contract);
         }
 
-        foreach (var (slot, list) in _slots.Reverse())
-            if (TrySlot(slot, list, rules)) return;
+        // Priority runs backwards through the sorted slots. Avoid materializing a reversed copy on every squad update.
+        for (int i = _slots.Count - 1; i >= 0; i--)
+        {
+            if (TrySlot(_slots.GetKeyAtIndex(i), _slots.GetValueAtIndex(i), rules)) return;
+        }
     }
 
     /// <summary>
@@ -814,8 +827,9 @@ public sealed class Blackboard
     /// </summary>
     internal bool AnySlottedPackage<TState>(TState state, Func<TState, AiPackage, bool> match)
     {
-        foreach (var (_, list) in _slots)
+        for (int slot = 0; slot < _slots.Count; slot++)
         {
+            var list = _slots.GetValueAtIndex(slot);
             for (int i = 0; i < list.Count; i++)
                 if (match(state, list[i])) return true;
         }
@@ -1259,7 +1273,7 @@ public enum BedRescueNote : byte
 public sealed class AiMind
 {
     /// <summary>
-    /// Notifies the character table when this mind gains or loses a possible operator or gunner post.
+    /// Notifies the character table when a goal or post changes one of its sweep columns.
     /// </summary>
     internal event Action<ColdColumn>? PostChanged;
 
@@ -1283,11 +1297,20 @@ public sealed class AiMind
         set
         {
             if (ReferenceEquals(field, value)) return;
+
+            bool patrol = PatrolGoal;
             if (Squad.Ai is { } board && (Crowds(field) || Crowds(value))) board.CrowdMoved = true;
             field = value;
+
             PostChanged?.Invoke(ColdColumn.FollowMeDirty);
+            if (patrol != PatrolGoal) PostChanged?.Invoke(ColdColumn.Patrol);
         }
     }
+
+    /// <summary>
+    /// Whether this mind acts a patrol goal, even while waiting for its first point.
+    /// </summary>
+    internal bool PatrolGoal => Goal is { Task.Type: TaskType.Patrol };
 
     /// <summary>
     /// Whether a goal's score falls with each squad mate on it.

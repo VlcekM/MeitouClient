@@ -39,9 +39,18 @@ Windows full screen on AMD shows the window before creating the first swapchain,
 RX 5500 XT): four startup crashes in `vkQueuePresentKHR` during the initial loading frames.
 On Wayland the window is shown and its first configure taken before the first loading frame is presented: a buffer attached before the shell role makes the compositor drop the client (**Verified** natively on KDE Wayland, GLFW 3.4). Full screen at start shows the window before going full screen there: GLFW ignores showing a full-screen window, and on Wayland (unlike X11) going full screen while hidden never maps it (**Verified** KDE Plasma, GLFW 3.4, PR #77). Scene transitions draw loading between stages, wait on asynchronous results, and
 preserve world on failure. Gameplay warm-up waits for nearby population, terrain, scenery, character
-assets and used textures (including deferred loads), then <40ms frames for0.5s (max5s for frame pacing). Once the content was ready, a frame
+assets and used textures, then <40 ms frames for 0.5 s (max 5 s for frame pacing). Once the content was ready, a frame
 with a few things pending again (a part resolved the next frame, the title camera's drift) pauses that run instead of restarting it; a long frame still
-restarts it (`SceneTransitions.CoveredFrame`). **Observed** (655 mods): restarts held the menu about 1 s and a save 0.6 s longer.
+restarts it (`SceneTransitions.WarmView`). **Observed** (655 mods): restarts held the menu about 1 s and a save 0.6 s longer.
+**Observed** in `Program.PrepareNewGame` and `WorldObjects.Load`, a `--new-game` start passes its world levels to the scene
+after picking the town, before building swaps. In `WorldTextureCache` the two-second recent-use window starts at first demand for
+a deferred texture. Registering an unused map leaves it out of the loading count.
+
+**Observed** in `SceneTransitions`, ordinary `--headless` skips the frame cap during scene loads and warm-up. Vulkan checks content,
+then draws the HUD while scenery fades in (0.5 s). Metal settles explicitly. Both dismiss the panels immediately.
+Standalone `--headless --screenshot-after` runs show scenery immediately and skip instant replay buffering. Vulkan still warms the HUD and
+checks content again after a normal draw. Commands (`--exec`), a control port or replay playback keep the ordinary behavior.
+Play benchmarks and direct `--screenshot` captures keep their own timing.
 After 5s of continuous `VramGuard` pressure, content it holds back is no longer waited for (it cannot load until the use falls).
 While the guard acts (`Active`: pressure, or ranges not back at 1) and for 10 s after, the game shows a warning at the screen's top left
 edge (shifted right of the chat panel, or below it when horizontal room is tight, while chat is visible and would overlap) to lower Texture
@@ -140,9 +149,11 @@ one point after its last reader, never while anything keeps it; a buffer that is
 These, the terrain levels (`TerrainTextures.Mips`, `Cut`, `CutBlocks`) and the impostor reader's scratch rent from `BoundedBytePool.Streaming`:
 power-of-two arrays (a 4.2 MB file rents 8 MB), at most 256 MB idle; a return over that goes to the GC. `ArrayPool<byte>.Shared` held them per core
 and kept them: **Observed** (#1352, heap dumps, a player save, vanilla, RTX 4070) 581 MB idle in it after warm-up and 673 MB after 30 min of play.
-Navmesh tile building (`NavCompactField`, `NavSpanField`, `NavTileSpans`, `NavTileRegions`, `NavWatershed`) likewise uses `NavTilePool` (128 MB
-shared idle cap, cleared when `NavBuildQueue` empties) instead of `ArrayPool<T>.Shared` and `[ThreadStatic]` scratch: **Observed** (5 built zones,
-vanilla) LOH after disposing meshes/gatherer dropped from 423 MB to 175 MB while building and 45 MB once idle.
+Navmesh tile workers share array size classes in `NavTilePool`. The idle array budget is 128 MiB plus 16 MiB per concurrent worker slot,
+capped at 384 MiB. The pool releases idle arrays and watershed scratch ten seconds after the last build. Tile contours borrow edge masks and
+raw points, with DotRecast handling holes. Each tile shares one pair of height and ownership buffers across polygons until packing.
+Incremental builds keep their samples with the tile instead of returning them to the pool. Server log lines starting with `navmesh   lookups`
+count disk outcomes and build starts by the first request for a zone in each nonempty ten-second interval.
 **Observed** A/B (same save, headless, then five `tp` hops to towns 40 s apart at speed 5): RSS after warm-up 5.7-5.8 to 4.7 GB, after the hops
 7.4 to 5.5 GB; warm-up GC counts and pauses about the same (70-71/31-32/11-12, 1.0 s vs 73/35/13, 1.4 s).
 **Observed** (swamp, 1920x1080, 3000-frame flight, 4 alternating pairs, 2026-10-21): allocated 6.2 GB to 4.8 GB (2.1 to 1.6 MB a frame), gen0+gen1
@@ -158,7 +169,7 @@ finished refine, a mismatched load, and `UnloadImpostor`/teardown (after the `Ne
 **Observed** (swamp, 1920x1080, 3000-frame flight, 2026-10-21): traced large-object allocations after loading 6.0 to 1.8 GB (`ImpostorAtlas.Read`
 4.2 GB to 85 MB); 4 alternating pairs (both orders): allocated 4.9-5.0 to 4.0-4.1 GB, peak working set 5.4-6.4 to 4.9-5.8 GB (set while loading),
 0 MB native held at the end, gen2 counts 3-4 vs 3, p99 unchanged. Cancel on window close. Helpers/services dispose/join with their owning scene/session.
-After warm-up, loading panels ease off the left/right edges over 0.7s while the loading image fades to the live scene and UI (Faithful: hidden at once, as the original).
+In a window after warm-up, loading panels ease off the left/right edges over 0.7s while the loading image fades to the live scene and UI (Faithful: hidden at once, as the original).
 Input remains blocked through this reveal. A new game ends warm-up as soon as the characters the editor's scene draws are drawable (the shown one, and in the editor bar
 the seated others; `CharacterFeed.EditorDraws`), skips the sky arrival and opens the character editor first (`CharacterEditorHost`); once it closes, the loading screen returns and the world warms up as above. Sky loads dismiss only panels that were shown, keeping the sky flight visible.
 

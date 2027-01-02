@@ -76,7 +76,7 @@ public sealed record WildSite(int Index, WildKind Kind, ZoneCoordinate Zone, int
 /// sector's own picks; world-state gated templates are skipped. The spot: a random point of the sector, pushed out of the nearest town to twice its
 /// radius and out of other towns of another faction to their radius, clear of players (<see cref="PatrolClearance"/>), walkable, terrain
 /// no lower than <see cref="SpawnFloor"/>; 40 tries (the original's 4 rounds of 10), else that squad is not
-/// made. A sector whose nearest town is the player's makes none, nor does one a town stands in, nor one whose own town is a nest with roaming
+/// made. A sector a town stands in makes none, nor does one whose own town is a nest with roaming
 /// squads.</item>
 /// <item><b>Nests</b> (6.3). The original adds one nest per area tick until a group has <c>num nests</c> x the nests multiplier; here the layout is
 /// made at once from the world seed (engine choice; the end state is the same count): each nest's TOWN is a weighted pick from the group's
@@ -294,6 +294,18 @@ public sealed partial class PopulationSystem
     /// the parallel steps read it freely.
     /// </summary>
     internal PlacedNest[] PlacedNests => _placedNests ??= BuildPlacedNests();
+
+    /// <summary>
+    /// The nearest standing nest. A new or moved nest advances the centre revision and replaces the placement list.
+    /// </summary>
+    internal PlacedNest? NearestNest(Vector2 at)
+    {
+        var nests = PlacedNests;
+        if (nests.Length == 0) return null;
+
+        int i = TownSiteIndex.Nearest(ref _nestIndex, _wildCentresRevision, nests, static n => n.Centre, at).Position;
+        return i < 0 ? null : nests[i];
+    }
 
     /// <summary>
     /// The faction of nest wild site <paramref name="site"/>; -1 when it is no nest.
@@ -1830,11 +1842,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     bool MakesPatrols(WildSite site, Vector2 centre, PlayerSide side)
     {
-        // A sector whose nearest town is a player's, a placed town or one a player built, makes nothing (6.2).
-        if (NearestTown(_data, centre, side.Towns, out _) is { } nearest && side.IsPlayer(nearest.Faction)) return false;
-
-        // A sector a town stands in is never drawn by the area tick (Town::setup's flag +0x30, FUN_1408f9240), so its load-time fill makes none
-        // either (#1311: Outlaw Farmers made in a United Cities town's own sector).
+        // A sector a town stands in (including a player town, Town::setup flag +0x30, FUN_1408f9240) is never drawn by the area tick, so its
+        // load-time fill makes none either (#1311: Outlaw Farmers made in a United Cities town's own sector). A player town never blocks homeless
+        // spawns in neighbouring sectors: FUN_1408f8060's player-faction test only gates adding the nearest town's own roaming pool 2.
         if (side.TownZones.Contains(site.Zone)) return false;
 
         // The original draws from an owning nest's roaming pool within its free budget (docs/game/factions-squads-towns.md "Homeless squads").
@@ -1884,10 +1894,10 @@ public sealed partial class PopulationSystem
         public Vector2 Centre => new(Position.X, Position.Z);
 
         /// <summary>
-        /// A placed town: its <c>getRadius</c> (<see cref="TownData.Radius"/>) and owner.
+        /// A placed town: its <c>getRadius</c> (<see cref="TownSite.Radius"/>) and owner.
         /// </summary>
         public static WildTown Of(PopulationData data, TownSite site) =>
-            new(site.Position, site.Town.Radius, data.FactionOfSite(site.Index), site.Zone, site, 0);
+            new(site.Position, site.Radius, data.FactionOfSite(site.Index), site.Zone, site, 0);
 
         /// <summary>
         /// A town a player built, at the zone of its position.
@@ -1980,7 +1990,7 @@ public sealed partial class PopulationSystem
             if (d < best) (nearest, best) = (s, d);
         }
 
-        float radius = nearest is null || nearest.Town.Type == TownType.Ruins ? 0 : nearest.Town.Radius;
+        float radius = nearest is null || nearest.Town.Type == TownType.Ruins ? 0 : nearest.Radius;
         foreach (var o in towns)
         {
             float d = Vector2.DistanceSquared(p, o.Centre);
@@ -2035,7 +2045,7 @@ public sealed partial class PopulationSystem
         foreach (var s in data.Sites)
         {
             if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null) continue;
-            if (data.FactionOfSite(s.Index) != faction) p = PushOut(p, new Vector2(s.Position.X, s.Position.Z), s.Town.Radius, otherShare);
+            if (data.FactionOfSite(s.Index) != faction) p = PushOut(p, new Vector2(s.Position.X, s.Position.Z), s.Radius, otherShare);
         }
 
         foreach (var o in towns)
@@ -2045,7 +2055,7 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Pushes <paramref name="p"/> out of the town at <paramref name="c"/> to its <paramref name="radius"/> times <paramref name="share"/> (a point
-    /// at the centre goes +X). The radius is the town's <c>getRadius</c> (vfunc 0x2a0, <see cref="TownData.Radius"/>, a player town's
+    /// at the centre goes +X). The radius is the town's <c>getRadius</c> (vfunc 0x2a0, <see cref="TownSite.Radius"/>, a player town's
     /// <see cref="Construction.PlayerTown.Radius"/>; <b>Verified</b>, <c>FUN_1408f50d0</c>), not its <c>size radius</c> (#1311: a United Cities
     /// town's small one let Outlaw Farmers spawn in its streets).
     /// </summary>

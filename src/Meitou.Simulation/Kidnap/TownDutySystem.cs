@@ -413,9 +413,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// Row 114's finder (<c>FUN_1405a70a0</c>, which is row 242's <c>FUN_1405a59a0</c>, <b>Verified</b>): the nearest storage in reach that takes one
-    /// of the character's carried items (<see cref="Production.ProductionSystem.Ditchable"/>). Engine choice: only storages of its own faction or the
-    /// town's, in the town it stands in (<see cref="StoreFor"/>; the finder's own owner test is <b>Unknown</b>). <paramref name="register"/> false is
-    /// a read-only look (the planner's, on a worker).
+    /// of the character's carried items (<see cref="Production.ProductionSystem.Ditchable"/>), among those of its own faction or of the player it works
+    /// for. Engine choice: only those of the town it stands in (<see cref="StoreFor"/>). <paramref name="register"/> false is a read-only look (the
+    /// planner's, on a worker).
     /// </summary>
     public (string Id, Vector2 Spot)? DitchStore(World world, Squad squad, CharacterCold cold, Vector3 at, bool register)
     {
@@ -930,9 +930,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         _disposals?.Fresh(world) == true && CandidateTownsRegistered(world, slot, cold);
 
     /// <summary>
-    /// Whether 184's finder (<see cref="StashStore"/>) registers nothing for a member of <paramref name="squad"/> standing in <paramref name="town"/>.
+    /// Whether 184's finder (<see cref="StashStore"/>) registers nothing for <paramref name="cold"/>, a member of <paramref name="squad"/> standing in
+    /// <paramref name="town"/>.
     /// </summary>
-    internal bool StashRegistered(World world, Squad squad, CampaignTown town) => SiteRegistered(world, StoreSearch(squad, town).Search);
+    internal bool StashRegistered(World world, Squad squad, CharacterCold cold, CampaignTown town) =>
+        SiteRegistered(world, StoreSearch(world, squad, cold, town, loot: true).Search);
 
     /// <summary>
     /// Whether <paramref name="town"/>'s fixtures need no registering: it is no placed town, or it is registered.
@@ -1308,7 +1310,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     float Reach(World world, CampaignTown town)
     {
-        if (town.Site >= 0) return data.Sites[town.Site].Town.Radius;
+        if (town.Site >= 0) return data.Sites[town.Site].Radius;
         var centre = Centre(world, town);
         float far = 0;
         foreach (var site in world.Buildings.All)
@@ -1692,12 +1694,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// 184 Ditching loot's finder (<c>FUN_14059b040</c>): with stolen goods carried and a current town, the storage buildings (functions 2 and 13) of
-    /// that town that take one of them, the nearest by squared 3D distance within <see cref="Production.ProductionSystem.JobRangeSq"/> (the default
-    /// ROAM_FAR bound); its id (a player town's machine, else a container's fixture) and where the member walks. A member with a home town standing
-    /// in a TOWN-type town reads the <i>home</i> town's storages (any owner); otherwise the current town's, owned by the member's faction or the
-    /// town's (the nearest-allies finder's building test, <c>FUN_1408ca5d0</c> with <c>FUN_140621230</c>, <b>Observed</b>: a storage has an
-    /// inventory, so only those two owners pass).
+    /// 184 Ditching loot's finder (<c>FUN_14059b040</c>, <b>Verified</b>): with stolen goods carried and a current town, the storage buildings
+    /// (functions 2 and 13) that take one of them, the nearest by squared 3D distance within
+    /// <see cref="Production.ProductionSystem.JobRangeSq"/> (the default ROAM_FAR bound); its id (a player town's machine, else a container's
+    /// fixture) and where the member walks. A member with a home building standing in a TOWN-type town reads that building's storages (any owner);
+    /// otherwise the current town's, owned by the member's faction alone, so a slaver passing through a town leaves its storages alone.
     /// </summary>
     internal (string Id, Vector2 Spot)? StashStore(World world, Squad squad, CharacterCold cold, Vector3 at, CampaignTown town)
             => StoreFor(world, squad, cold, at, town, [.. LootOf(world, cold)], register: true, loot: true);
@@ -1711,21 +1712,21 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             bool register, bool loot)
     {
         if (carried.Count == 0) return null;
-        var (listed, search) = StoreSearch(squad, town);
+        var (home, search) = StoreSearch(world, squad, cold, town, loot);
         if (register && search.Site >= 0) world.Fixtures.RegisterSite(world, data, search.Site);
-        int townOwner = search.Owner(world, data);
-        bool Usable(int owner) => listed || owner == cold.Faction || townOwner < 0 || owner == townOwner;
         string? record = world.StorageHooks.Active ? Items.StorageHooks.OneRecord(carried) : null;
         (string, Vector2)? best = null;
         float bestD = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
-        if (search.PlayerTown > 0)
+        if (home is not null || search.PlayerTown > 0)
         {
-            foreach (var m in _foodStores.StorageFor(world, search.PlayerTown))
+            foreach (var m in home is null ? _foodStores.StorageFor(world, search.PlayerTown) : world.Machines.Stores)
             {
                 if (Vector3.DistanceSquared(at, m.Position) > Production.ProductionSystem.JobRangeSq) continue;
-                if (world.Buildings.Find(m.Site) is not { Complete: true } site
-                        || Construction.TownLookup.MemberKey(world.Buildings, site) != search.PlayerTown || !Usable(site.Owner))
+                if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
+                if (home is null
+                        ? Construction.TownLookup.MemberKey(world.Buildings, site) != search.PlayerTown || !StoreOwner(world, cold, site.Owner, loot)
+                        : !AiSystem.PlacedIn(world, site, home))
                     continue;
 
                 float d = Vector3.DistanceSquared(at, site.Position);
@@ -1737,7 +1738,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             }
         }
 
-        var scan = new StashContainerScan(this, world, cold, at, search, carried, listed, townOwner, loot, record, best, bestD, bestRank,
+        var scan = new StashContainerScan(this, world, cold, at, search, carried, home, loot, record, best, bestD, bestRank,
             best is not null ? -1 : int.MaxValue);
         world.Fixtures.ForEachContainerInRange(at.X, at.Z, MathF.Sqrt(Production.ProductionSystem.JobRangeSq), ref scan, VisitStashContainer);
         return scan.Best;
@@ -1747,7 +1748,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// State for scanning spatially indexed containers in <see cref="StoreFor"/> without closure allocations.
     /// </summary>
     struct StashContainerScan(TownDutySystem self, World world, CharacterCold cold, Vector3 at, CampaignTown search, List<ItemInstance> carried,
-        bool listed, int townOwner, bool loot, string? record, (string, Vector2)? best, float bestD, StoragePriority bestRank, int bestOrder)
+        string? home, bool loot, string? record, (string, Vector2)? best, float bestD, StoragePriority bestRank, int bestOrder)
     {
         /// <summary>
         /// Owning duty system.
@@ -1780,14 +1781,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         public readonly List<ItemInstance> Carried = carried;
 
         /// <summary>
-        /// Whether any owner is usable (home town lookup).
+        /// The home building whose storages alone are searched, whoever owns them; null: the town's.
         /// </summary>
-        public readonly bool Listed = listed;
-
-        /// <summary>
-        /// Town owner faction index.
-        /// </summary>
-        public readonly int TownOwner = townOwner;
+        public readonly string? Home = home;
 
         /// <summary>
         /// Whether using 184 loot acceptance rules.
@@ -1825,14 +1821,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     static void VisitStashContainer(Fixture f, int order, ref StashContainerScan s)
     {
-        if (!s.Listed && f.Owner != s.Cold.Faction && s.TownOwner >= 0 && f.Owner != s.TownOwner) return;
+        if (s.Home is { } home ? f.Building != home : !StoreOwner(s.World, s.Cold, f.Owner, s.Loot)) return;
 
         float d = Vector3.DistanceSquared(s.At, f.Position);
         if (d > Production.ProductionSystem.JobRangeSq) return;
 
         bool beatsDist = d < s.BestD || d == s.BestD && order < s.BestOrder;
         if (!beatsDist && !s.World.StorageMayOutrank(s.BestRank)) return;
-        if (s.World.Fixtures.TownOfFixture(s.World, f) != s.Search) return;
+        if (s.Home is null && s.World.Fixtures.TownOfFixture(s.World, f) != s.Search) return;
 
         bool accepts = false;
         for (int i = 0; i < s.Carried.Count; i++)
@@ -1854,13 +1850,29 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// The town <see cref="StoreFor"/> searches from <paramref name="town"/>, the one the member stands in: its squad's home town (any owner:
-    /// listed) for a squad with a home town standing in a TOWN-type town, else that town.
+    /// Whether <see cref="StoreFor"/> may use a storage of faction <paramref name="owner"/>: for 184 (<paramref name="loot"/>) the character's own
+    /// alone, else the storage finder's test (<see cref="Production.ProductionSystem.FinderOwns"/>).
     /// </summary>
-    (bool Listed, CampaignTown Search) StoreSearch(Squad squad, CampaignTown town)
+    static bool StoreOwner(World world, CharacterCold cold, int owner, bool loot) =>
+        loot ? owner == cold.Faction : Production.ProductionSystem.FinderOwns(world, cold, owner);
+
+    /// <summary>
+    /// What <see cref="StoreFor"/> searches for a member standing in <paramref name="town"/>: that town's storages, or for 184
+    /// (<paramref name="loot"/>) those in the home building its Ownerships name (<c>Building::findAllFurnitureWithFunction</c> <c>FUN_1408ca520</c>
+    /// on <c>+0x38</c>, <b>Verified</b>; the player faction's for one of its characters, else its squad's) when it has one and stands in a
+    /// TOWN-type town. Search is the town whose fixtures the search needs registered: with a home, the home's.
+    /// </summary>
+    (string? Home, CampaignTown Search) StoreSearch(World world, Squad squad, CharacterCold cold, CampaignTown town, bool loot)
     {
-        bool listed = squad.Town >= 0 && town.Site >= 0 && data.Sites[town.Site].Town.Type == Data.Gameplay.TownType.Town;
-        return (listed, listed ? CampaignTown.OfSite(squad.Town) : town);
+        if (!loot || town.Site < 0 || data.Sites[town.Site].Town.Type != Data.Gameplay.TownType.Town) return (null, town);
+
+        string? home = world.Players.Of(cold.Faction) is { } side ? side.Home : Crime.CrimeSystem.HomeKey(squad);
+        if (home is null) return (null, town);
+
+        var at = world.Fixtures.LevelTownOf(home);
+        if (at.IsNone) at = squad.Town >= 0 ? CampaignTown.OfSite(squad.Town) : town;   // a home not registered yet, or a placed one
+
+        return (home, at);
     }
 
     #endregion

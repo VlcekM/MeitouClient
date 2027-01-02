@@ -1,4 +1,6 @@
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Gameplay.Bodies;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Player;
 
@@ -21,6 +23,24 @@ public sealed record SparCommand(CharacterId From, CharacterId Target, bool? Acc
 }
 
 /// <summary>
+/// The challenger's and recipient's levels sent only to their two factions.
+/// </summary>
+public sealed record SparComparison(SparStats Challenger, SparStats Recipient);
+
+/// <summary>
+/// The melee skills and physical attributes compared in a sparring request.
+/// </summary>
+public readonly record struct SparStats(int Attack, int Defence, int MartialArts, int Dodge, int Strength, int Dexterity, int Toughness)
+{
+    /// <summary>
+    /// Capture a fighter’s skill values as whole levels.
+    /// </summary>
+    internal static SparStats Of(CharacterStats stats) =>
+        new((int)stats[StatsEnumerated.MeleeAttack], (int)stats[StatsEnumerated.MeleeDefence], (int)stats[StatsEnumerated.MartialArts],
+            (int)stats[StatsEnumerated.Dodge], (int)stats.Strength, (int)stats.Dexterity, (int)stats.Toughness);
+}
+
+/// <summary>
 /// Consensual melee between two human fighters. Only the active pair bypasses the clan shield.
 /// </summary>
 internal sealed class Sparring
@@ -34,6 +54,11 @@ internal sealed class Sparring
     /// Accepted pairs, with generation and original faction for cleanup.
     /// </summary>
     readonly List<CarryOffer> _active = [];
+
+    /// <summary>
+    /// A separate referee owns the ring, the bout's life and the players' consent.
+    /// </summary>
+    internal Progression.ArenaFight? Ring { get; private set; }
 
     /// <summary>
     /// Whether challenges are available in this world.
@@ -59,10 +84,28 @@ internal sealed class Sparring
     }
 
     /// <summary>
+    /// Whether a casual match already occupies the Hub ring.
+    /// </summary>
+    internal bool InCircle(World world, System.Numerics.Vector3 centre)
+    {
+        foreach (var pair in _active)
+        {
+            if (Inside(pair.Carrier) || Inside(pair.Target)) return true;
+        }
+
+        return false;
+
+        bool Inside(CharacterId id) => world.Characters.TryResolveNext(id, out int slot)
+            && Progression.HubWorks.InRange(world.Characters.Next[slot].Position, centre, Progression.HubArena.Ring);
+    }
+
+    /// <summary>
     /// The only fighter this participant can engage.
     /// </summary>
     internal int? Opponent(int slot)
     {
+        if (Ring?.Opponent(slot) is { } opponent) return opponent;
+
         foreach (var pair in _active)
         {
             if (pair.Carrier.Slot == slot) return pair.Target.Slot;
@@ -77,7 +120,9 @@ internal sealed class Sparring
     /// are actively sparring each other, else 1.
     /// </summary>
     internal float XpFactor(World world, int a, int b) =>
-        Opponent(a) == b ? world.Settings.Server?.SparringXp ?? ServerScaling.DefaultSparringXp : 1;
+        Opponent(a) != b ? 1 :
+        Ring?.Opponent(a) == b ? 0 :
+        world.Settings.Server?.SparringXp ?? ServerScaling.DefaultSparringXp;
 
     /// <summary>
     /// Drop invalid invitations, end knocked-out or invalid matches, and re-engage any active fighter whose queue emptied.
@@ -88,6 +133,12 @@ internal sealed class Sparring
         if (_offers.Pending.Count > 0) _offers.Expire(world.Tick, pair => !Valid(world, pair));
 
         FinishInterrupted(world, combat);
+        if (Ring is { Fighters: [var a, var b] })
+        {
+            ResumeIfIdle(world, combat, a.Id, b.Id);
+            ResumeIfIdle(world, combat, b.Id, a.Id);
+        }
+
         for (int i = 0; i < _active.Count; i++)
         {
             var pair = _active[i];
@@ -126,14 +177,7 @@ internal sealed class Sparring
 
         if (command.Accept is null)
         {
-            var left = table.Cold(a)!;
-            var right = table.Cold(b)!;
-            if (seat.Faction.Index != left.Faction) return;
-
-            long expires = world.Tick + CarryOffers.LifeTicks(world.TickSeconds);
-            var offer = new CarryOffer(from, target, left.Faction, right.Faction, left.Name, right.Name, expires) { Sparring = true };
-            if (Valid(world, offer) && Free(offer)) _offers.Add(offer);
-
+            Challenge(world, command, seat.Faction.Index, table.Cold(a)!, table.Cold(b)!);
             return;
         }
 
@@ -155,22 +199,71 @@ internal sealed class Sparring
     }
 
     /// <summary>
+    /// Keep a snapshot of the two fighters' levels until the match ends.
+    /// </summary>
+    void Challenge(World world, SparCommand command, int faction, CharacterCold left, CharacterCold right)
+    {
+        if (faction != left.Faction || left.Stats is null || right.Stats is null) return;
+
+        long expires = world.Tick + CarryOffers.LifeTicks(world.TickSeconds);
+        var offer = new CarryOffer(command.From, command.Target, left.Faction, right.Faction, left.Name, right.Name, expires)
+        {
+            Sparring = true,
+        };
+        if (!Valid(world, offer) || !Free(offer)) return;
+
+        var comparison = new SparComparison(SparStats.Of(left.Stats), SparStats.Of(right.Stats));
+        _offers.Add(offer with { Comparison = comparison });
+    }
+
+    /// <summary>
     /// Start two focused attacks together. Roll back the first if the second cannot start.
     /// </summary>
     void Start(World world, CombatSystem combat, CarryOffer pair)
     {
-        var table = world.Characters;
-        int a = pair.Carrier.Slot;
-        int b = pair.Target.Slot;
         var active = pair with { Expires = 0 };
-
         _active.Add(active);
-        _offers.Expire(world.Tick, other => !Free(other));
-        PlayerOrders.Stop(world, a, table.Cold(a)!);
-        PlayerOrders.Stop(world, b, table.Cold(b)!);
+        if (!StartOrders(world, combat, active.Carrier, active.Target)) End(world, combat, active);
+    }
 
-        if (!combat.OrderSpar(world, a, active.Target) || !combat.OrderSpar(world, b, active.Carrier))
-            End(world, combat, active);
+    /// <summary>
+    /// Enter both contestants together, rolling back a refused engagement.
+    /// </summary>
+    internal bool StartRing(World world, CombatSystem combat, Progression.ArenaFight bout)
+    {
+        var a = bout.Fighters[0].Id;
+        var b = bout.Fighters[1].Id;
+        if (Ring is not null || a == b || Opponent(a.Slot) != null || Opponent(b.Slot) != null) return false;
+
+        Ring = bout;
+        if (StartOrders(world, combat, a, b)) return true;
+
+        EndRing(world, combat);
+        return false;
+    }
+
+    /// <summary>
+    /// Stop official attacks without removing unrelated orders.
+    /// </summary>
+    internal void EndRing(World world, CombatSystem combat)
+    {
+        if (Ring is not { Fighters: [var a, var b] }) return;
+
+        StopSide(world, combat, a.Id, b.Id);
+        StopSide(world, combat, b.Id, a.Id);
+        Ring = null;
+    }
+
+    /// <summary>
+    /// Both forms of consensual melee start from a clean queue.
+    /// </summary>
+    bool StartOrders(World world, CombatSystem combat, CharacterId a, CharacterId b)
+    {
+        _offers.Expire(world.Tick, other => !Free(other));
+        PlayerOrders.Stop(world, a.Slot, world.Characters.Cold(a.Slot)!);
+        PlayerOrders.Stop(world, b.Slot, world.Characters.Cold(b.Slot)!);
+
+        return combat.OrderSpar(world, a.Slot, b) && combat.OrderSpar(world, b.Slot, a);
     }
 
     /// <summary>
@@ -197,7 +290,8 @@ internal sealed class Sparring
     bool Valid(World world, CarryOffer pair) =>
         Enabled && pair.CarrierFaction != pair.TargetFaction
         && Ready(world, pair.Carrier, pair.CarrierFaction) && Ready(world, pair.Target, pair.TargetFaction)
-        && !CarryOffers.HostileFactions(world, pair.CarrierFaction, pair.TargetFaction);
+        && !CarryOffers.HostileFactions(world, pair.CarrierFaction, pair.TargetFaction)
+        && (pair.Expires == 0 || world.Projects.Arena is not { } arena || !arena.Reserved(world, pair.Carrier) && !arena.Reserved(world, pair.Target));
 
     /// <summary>
     /// A standing, free human fighter.

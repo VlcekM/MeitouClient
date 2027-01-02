@@ -364,7 +364,6 @@ public sealed partial class PopulationSystem
         Leave(world, squad, id, cold);
 
         cold.SquadId = made.Id;
-        cold.Role = (int)SquadRole.Leader;
         cold.Ai = null;
         made.Members.Add(id);
         made.Leader = id;
@@ -558,10 +557,9 @@ public sealed partial class PopulationSystem
         // A saved squad otherwise writes only its original members on the next save or unload.
         AdoptSaved(world, parent);
         cold.SquadId = parent.Id;
-        cold.Role = (int)SquadRole.Squad1;
         cold.Ai = null;
         parent.Members.Add(id);
-        if (parent.Leader.IsNone) parent.Leader = id;
+        if (parent.Leader.IsNone || cold.Role == (int)SquadRole.Leader && !cold.FormerUnique) parent.Leader = id;
     }
 
     /// <summary>

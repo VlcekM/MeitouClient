@@ -1111,8 +1111,23 @@ public static class HubProtocol
     /// <see cref="Progression.ProjectAction.Deliver"/>).
     /// Version 165 adds optional Discord and Ko-fi links to <see cref="ServerMessage.Motd"/> (<see cref="MotdPayload"/>).
     /// Version 166 adds the clock votes a player is told by voter where the server hides who votes (<see cref="Player.SeatView.ClockVotes"/>).
+    /// Version 167 adds the payment status of inspected NPC bounties (<see cref="Crime.BountyLine.Claim"/>).
+    /// Version 169 adds sparring terms and both fighters' combat levels.
+    /// Version 171 removes the lethal option from sparring commands and offers.
+    /// Version 172 adds ticket context, conversations and workflow actions.
+    /// Version 173 adds Hub arena orders, live scores and tournament administration.
     /// </summary>
-    public const int Version = 166;
+    public const int Version = 173;
+
+    /// <summary>
+    /// A different player already uses this exact name on the dedicated server.
+    /// </summary>
+    internal const string NameTakenRefusal = "That player name is taken. Choose a different name.";
+
+    /// <summary>
+    /// The server could not read or update its player records.
+    /// </summary>
+    internal const string NameUnavailableRefusal = "The server could not reserve your player name. Try again later.";
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/>.

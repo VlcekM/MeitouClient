@@ -7,6 +7,36 @@ msgstr ""
 "Language: ja_JP\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Multiplayer mod cache"
+msgstr "マルチプレイ用MODのキャッシュ"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "マルチプレイ用MODのキャッシュを削除しますか？インストール済みのMODとSteamのサブスクライブはそのまま残ります。"
+
+msgid "Mod cache cleared."
+msgstr "MODのキャッシュを削除しました。"
+
+msgid "Restart the game before clearing mods in use."
+msgstr "使用中のMODを削除するにはゲームを再起動してください。"
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "MODのキャッシュがいっぱいです。設定から削除してください。"
+
+msgid "Download from server?"
+msgstr "サーバーからダウンロードしますか？"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "{2}から{1}をダウンロードしますか？サーバーのファイルにはマルウェアが含まれている可能性があります。信頼できるサーバーの場合のみ続行してください。"
+
+msgid "Download and join"
+msgstr "ダウンロードして参加"
+
+msgid "Install these mods manually: {1}"
+msgstr "次のMODを手動でインストールしてください：{1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steamで次のMODをサブスクライブします。コードを実行する可能性があります：{1}"
+
 msgid "Syncing mods"
 msgstr "Modを同期中"
 
@@ -3084,8 +3114,8 @@ msgstr "リリースを選ぶとそのノートが表示されます。"
 msgid "Select all"
 msgstr "すべて選択"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "キャラクターを選択し、インターフェースを操作します（ゲームの左ボタン）。別に割り当てると他のボタンもずれます。"
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "ワールド内のキャラクターを選択します。インターフェースは常にマウスの左ボタンで操作します。"
 
 msgid "Select none"
 msgstr "選択なし"
@@ -14498,8 +14528,16 @@ msgid "No players found"
 msgstr "プレイヤーが見つかりません"
 
 msgctxt "admin"
-msgid "{1} of {2}"
-msgstr "{1} / {2}"
+msgid "{1} of {2} in this world"
+msgstr "このワールドの{2}人中{1}人"
+
+msgctxt "admin"
+msgid "Total players: {1}"
+msgstr "総プレイヤー数：{1}人"
+
+msgctxt "admin"
+msgid "Distinct logins recorded by this server, including offline players"
+msgstr "このサーバーにログインしたアカウントの総数（オフラインのプレイヤーを含む）"
 
 msgctxt "admin"
 msgid "{1} online"
@@ -16102,6 +16140,12 @@ msgstr "アイテムの研究"
 msgid "Model research"
 msgstr "モデルの研究"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "クリック +1  |  Shift +10  |  Ctrl+Shift +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "クリック -1  |  Shift -10  |  Ctrl+Shift -100"
+
 msgid "Craft a fixed amount"
 msgstr "指定数を製作"
 
@@ -16175,6 +16219,12 @@ msgstr "サーバー待機列"
 
 msgid "Position {1} of {2}"
 msgstr "{2}人中 {1}番目"
+
+msgid "That player name is taken. Choose a different name."
+msgstr "そのプレイヤー名はすでに使われています。別の名前を選んでください。"
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "サーバーでプレイヤー名を確保できませんでした。しばらくしてからもう一度お試しください。"
 
 msgid "Server is full"
 msgstr "サーバーが満員です"
@@ -17100,6 +17150,145 @@ msgstr "ハブが段階{1}に到達しました。"
 
 msgid "The Hub received {1} × {2}."
 msgstr "ハブに{2}を{1}個届けました。"
+
+msgid "Admin"
+msgstr "管理者"
+
+msgid "Round {1}"
+msgstr "第{1}回戦"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "近くの戦士をリングでの練習試合に誘おう。"
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "決闘の順番を待つか、NPCに挑戦しよう。"
+
+msgid "Enter with one fighter and check in when called."
+msgstr "戦士を1人登録し、呼ばれたら準備完了を押そう。"
+
+msgid "No entries yet."
+msgstr "まだ記録がありません。"
+
+msgid "Prize"
+msgstr "賞金"
+
+msgid "Arena"
+msgstr "闘技場"
+
+msgid "Move your fighter inside the arena."
+msgstr "選手を闘技場の中に移動させてください。"
+
+msgid "Arena champion: {1}"
+msgstr "闘技場の王者：{1}"
+
+msgid "Arena winner: {1}"
+msgstr "闘技場の勝者：{1}"
+
+msgid "Tournament"
+msgstr "大会"
+
+msgid "Rankings"
+msgstr "順位表"
+
+msgid "Champions"
+msgstr "歴代王者"
+
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Unarmed"
+msgstr "素手"
+
+msgid "Melee"
+msgstr "近接"
+
+msgid "Bracket"
+msgstr "対戦表"
+
+msgid "Arena · The Hub's north pass"
+msgstr "闘技場 · ハブ北の峠"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "闘技場 · ステップハウスの酒場の北"
+
+msgid "Ranked 1v1"
+msgstr "ランク戦 1対1"
+
+msgid "Closed"
+msgstr "終了"
+
+msgid "In progress"
+msgstr "進行中"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "闘技場"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "大会"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "作成"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "近接"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "素手"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "適用"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "対戦表"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "終了"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "進行中"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "開始"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "一時停止"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "再開"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "リプレイ"
+
+msgid "No sparring partner in the ring."
+msgstr "リング内に模擬戦の相手がいません。"
+
+msgid "Return to the ring within five seconds."
+msgstr "5秒以内にリングに戻ってください。"
+
+msgid "Manual"
+msgstr "手動"
+
+msgid "Random"
+msgstr "ランダム"
+
+msgid "Seeded"
+msgstr "シード順"
+
+msgid "{1} · Arena"
+msgstr "{1} · 闘技場"
 
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "段階 {1} · 衛兵 {2}人 · 住宅 {3}軒 · 商人 {4}人"
@@ -18138,3 +18327,247 @@ msgstr "ここの野営地をすべて撤去します：焚き火、椅子、寝
 
 msgid "Clear camp"
 msgstr "野営地を撤去"
+
+msgid "Claimed"
+msgstr "支払済み"
+
+msgid "Another player has already claimed this bounty."
+msgstr "他のプレイヤーがすでにこの賞金を受け取っています。"
+
+msgid "Your faction has already claimed this bounty."
+msgstr "自勢力がすでにこの賞金を受け取っています。"
+
+msgid "This bounty has already been claimed."
+msgstr "この賞金はすでに支払われています。"
+
+msgid "Merged with a related incident."
+msgstr "関連する事例に統合しました。"
+
+msgid "Help & Reports"
+msgstr "ヘルプと報告"
+
+msgid "Help & Reports ({1})"
+msgstr "ヘルプと報告 ({1})"
+
+msgid "Open an admin ticket"
+msgstr "管理者にチケットを送る"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "アイテムの紛失、プレイヤーの通報、ラグについて非公開で相談できます。"
+
+msgid "Get server assistance"
+msgstr "サーバー管理者に相談"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / 復旧、プレイヤーの通報、遅延の非公開相談"
+
+msgid "Report a game bug"
+msgstr "ゲームの不具合を報告"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "GitHub で公開 / クラッシュや動作の不具合"
+
+msgid "Suggest an improvement"
+msgstr "改善を提案"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / 新機能とバランス"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "インストール、MOD、遊び方でお困りですか？"
+
+msgid "Ask on Discord"
+msgstr "Discord で質問"
+
+msgid "Show Help & Reports during play."
+msgstr "プレイ中にヘルプと報告を表示。"
+
+msgid "Once"
+msgstr "一度だけ"
+
+msgid "Sometimes"
+msgstr "時々"
+
+msgid "What were you doing?"
+msgstr "何をしていましたか？"
+
+msgid "What did you expect?"
+msgstr "本来どうなるはずでしたか？"
+
+msgid "How often?"
+msgstr "発生頻度"
+
+msgid "Steps to reproduce (optional)"
+msgstr "再現手順（任意）"
+
+msgid "Create public GitHub issue"
+msgstr "GitHub で公開報告"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "報告、ログ、設定、添付ファイルは公開されます。"
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "復旧や違反報告は非公開の問い合わせへ。"
+
+msgid "Game bug? Switch to a public report."
+msgstr "ゲームの不具合は公開報告へ。"
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "行方不明または動けないキャラクターは誰ですか？いつ、どこで？"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "いつ、どのアイテムをいくつ失いましたか？"
+
+msgid "Which building, where and who owns it?"
+msgstr "どの建物ですか？場所と所有者は？"
+
+msgid "Which player? What happened and when?"
+msgstr "どのプレイヤーですか？いつ何がありましたか？"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "何がどのくらい遅くなりましたか？他に影響を受けた人は？"
+
+msgid "Choose a category and describe what happened."
+msgstr "カテゴリを選んで状況を説明してください。"
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "公開報告の下書きにコピーしますか？送信前に個人情報を削除してください。"
+
+msgid "Send private ticket"
+msgstr "非公開で送信"
+
+msgid "Reopen"
+msgstr "再開"
+
+msgid "Assign to me"
+msgstr "自分が担当"
+
+msgid "Awaiting player"
+msgstr "プレイヤーの返信待ち"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "再開"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "担当者を指定"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "詳細を尋ねる"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "調査中"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "プレイヤーの返信待ち"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "重複を統合"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "未解決の受付番号"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "公開報告の下書き"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "プレイヤー情報を除いた公開用の概要"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "GitHub の課題を関連付ける"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "GitHub の課題番号"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "更新しました"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "更新に失敗しました。再試行してください。"
+
+msgid "Trader backpacks in shops"
+msgstr "店の在庫に商人バックパックを追加"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "大型の商人バックパックを通常のバックパック商人の在庫に追加します。プレイヤーが商人を手にかけてこのバックパックを入手するのを防ぎたいマルチプレイサーバーに非常に便利です。"
+
+msgid "Hub tier costs"
+msgstr "ハブ段階コスト"
+
+msgid "Tier {1} *"
+msgstr "段階 {1} *"
+
+msgid "Reset tier"
+msgstr "段階をリセット"
+
+msgid "Required items ({1})"
+msgstr "必要アイテム ({1})"
+
+msgid "No items required for this tier."
+msgstr "この段階に必要なアイテムはありません。"
+
+msgid "Add item"
+msgstr "アイテムを追加"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "段階 {1} には 0 より大きいコストが少なくとも 1 つ必要です。"
+
+msgid "Edit ({1} custom)"
+msgstr "編集 ({1} カスタム)"
+
+msgid "Edit costs"
+msgstr "コストを編集"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "ハブの共有建設段階、新しい店、衛兵、住居。"
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "復興段階 1～5 のキャットと必要アイテムをカスタマイズします。"
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "派閥チャットバッジのレンタルと証明。"
+
+msgid "{1} custom"
+msgstr "{1} カスタム"
+
+msgid "Your own characters and outposts."
+msgstr "自分のキャラクターと拠点。"
+
+msgid "Characters in your faction controlled by other players."
+msgstr "他のプレイヤーが操作している自派閥のキャラクター。"
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "一時的な連合メンバー。オンライン中のキャラクターはマップ全体に表示されます。"
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "恒久同盟条約を結んだプレイヤー派閥（マップ全体に表示）、同盟NPC派閥（友好度50以上）、雇用した傭兵。"
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "同盟NPC派閥（友好度50以上）と雇用した傭兵部隊。"
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "中立NPC派閥、および読み込み範囲内にいる非同盟プレイヤー。"
+
+msgid "Neutral NPC factions and towns."
+msgstr "中立NPC派閥と街。"
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "非同盟のプレイヤー派閥。読み込み範囲内にいる間のみ表示されます。"
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "敵対派閥、敵の襲撃部隊、ダウン中の味方。"
+
+msgid "Hostile factions and enemy raids."
+msgstr "敵対派閥と敵の襲撃部隊。"

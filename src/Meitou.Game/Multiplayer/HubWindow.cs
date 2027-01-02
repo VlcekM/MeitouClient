@@ -272,6 +272,7 @@ sealed class HubWindow(PlayerInterface player)
     internal void Action(MyGuiEvent e)
     {
         if (e.Widget == "CloseButton") Close();
+        else if (e.Widget == "Arena") player.ArenaWindow.Open();
         else if (e.Widget == "PreviousPage") _start = Math.Max(0, _start - PageSize);
         else if (e.Widget == "NextPage") _start += PageSize;
         else if (_offers.TryGetValue(e.Widget, out var order) && player.Viewer.Projects is { Hub: true, Due: 0 } view && view.Tier == order.Selection)
@@ -295,6 +296,7 @@ sealed class HubWindow(PlayerInterface player)
         if (player.Viewer.Projects is not { Hub: true } view) return;
 
         bool funding = view.Tier < 5 && view.Due == 0;
+        PageButton(b, "Arena", Loc.Tr("Arena"), view.Arena != null);
         BindSummary(b, view, funding);
         var actor = funding ? player.Selected().FirstOrDefault(Carrier) : null;
         if (actor is not null) b.Text["HubCarrier"] = actor.Name.Replace("#", "##") + "   ·   c." + Number(player.Viewer.Money);
@@ -338,8 +340,13 @@ sealed class HubWindow(PlayerInterface player)
     /// <summary>
     /// Planned cumulative numbers match the population and construction rules.
     /// </summary>
-    internal static string Benefits(int tier) => Loc.Tr("Tier {1} · Guards {2} · Homes {3} · Merchants {4}",
-        tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), HubDistrict.Merchants(tier));
+    internal static string Benefits(int tier)
+    {
+        string benefits = Loc.Tr("Tier {1} · Guards {2} · Homes {3} · Merchants {4}",
+            tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), HubDistrict.Merchants(tier));
+
+        return tier == HubArena.First ? Loc.Tr("{1} · Arena", benefits) : benefits;
+    }
 
     /// <summary>
     /// Localized record names for both the bill, confirmation and leaderboard.

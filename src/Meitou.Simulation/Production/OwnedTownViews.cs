@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Production;
@@ -34,36 +33,44 @@ sealed class OwnedTownViews
 
     /// <summary>
     /// The towns of <paramref name="data"/> holding a building of <paramref name="owned"/>, numbered <c>-(site.Index + 1)</c> (the grid key), with
-    /// their frame's totals from <paramref name="framed"/>, else <paramref name="unframed"/>'s; the last list while nothing in it changed.
+    /// their frame's totals from <paramref name="framed"/>, else <see cref="ProductionSystem.UnframedPower"/>. Copy only on the first change.
     /// </summary>
     public IReadOnlyList<OutpostSnapshot> Of(World world, PopulationData data, IReadOnlySet<string> owned, Dictionary<int, TownPower> framed,
-        Func<int, TownPower> unframed)
+        ProductionSystem production)
     {
         var sites = SitesOf(data, owned);
         if (sites.Count == 0) return [];
 
-        var fresh = new List<OutpostSnapshot>(sites.Count);
-        foreach (var site in sites)
+        var next = _published.Length == sites.Count ? _published : new OutpostSnapshot[sites.Count];
+        for (int i = 0; i < sites.Count; i++)
         {
+            var site = sites[i];
             int grid = -(site.Index + 1);
-            var power = framed.TryGetValue(grid, out var frame) ? frame : UnframedPower(world, site.Index, unframed);
+            var power = framed.TryGetValue(grid, out var frame) ? frame : UnframedPower(world, site.Index, production);
             int owner = data.FactionIndex(site.Town.Faction ?? "");
-            fresh.Add(new OutpostSnapshot(grid, site.Town.ShownName(), site.Position, site.Town.Radius, owner, site.Town.IsPublic, power));
+            string name = site.Town.ShownName();
+            if (next[i] is { } held && held.Number == grid && held.Name == name && held.Position.Equals(site.Position)
+                && held.Radius.Equals(site.Radius) && held.Owner == owner && held.Public == site.Town.IsPublic && held.Power == power)
+                continue;
+
+            if (ReferenceEquals(next, _published)) next = (OutpostSnapshot[])_published.Clone();
+
+            next[i] = new OutpostSnapshot(grid, name, site.Position, site.Radius, owner, site.Town.IsPublic, power);
         }
 
-        return Published(fresh);
+        return _published = next;
     }
 
     /// <summary>
-    /// Makes the totals <see cref="Of"/> asks <paramref name="unframed"/> for this tick, so that a call of it on a worker only reads them:
-    /// <paramref name="unframed"/> writes caches every faction shares (the save's layout objects, the rotors, the town-less buildings' grids).
+    /// Makes the totals <see cref="Of"/> asks for this tick, so that a call of it on a worker only reads them.
+    /// <see cref="ProductionSystem.UnframedPower"/> writes shared caches of the save's layout objects, the rotors and the town-less buildings' grids.
     /// </summary>
     public void Prepare(World world, PopulationData data, IReadOnlySet<string> owned, Dictionary<int, TownPower> framed,
-        Func<int, TownPower> unframed)
+        ProductionSystem production)
     {
         foreach (var site in SitesOf(data, owned))
         {
-            if (!framed.ContainsKey(-(site.Index + 1))) _ = UnframedPower(world, site.Index, unframed);
+            if (!framed.ContainsKey(-(site.Index + 1))) _ = UnframedPower(world, site.Index, production);
         }
     }
 
@@ -78,7 +85,7 @@ sealed class OwnedTownViews
         var matched = new List<TownSite>();
         foreach (var site in data.Sites)
         {
-            if (site.Town.Radius > 0 && HasOwnedBuilding(site, owned)) matched.Add(site);
+            if (site.Radius > 0 && HasOwnedBuilding(site, owned)) matched.Add(site);
         }
 
         _sites = (data, data.SitesVersion, owned, matched);
@@ -100,14 +107,14 @@ sealed class OwnedTownViews
     }
 
     /// <summary>
-    /// The unframed totals of site <paramref name="index"/>, made by <paramref name="unframed"/> once a tick, on a server once in
+    /// The unframed totals of site <paramref name="index"/>, made by <paramref name="production"/> once a tick, on a server once in
     /// <see cref="ServerUnframedTicks"/>, each site on a tick of its own.
     /// </summary>
-    TownPower UnframedPower(World world, int index, Func<int, TownPower> unframed)
+    TownPower UnframedPower(World world, int index, ProductionSystem production)
     {
         if (_unframed.TryGetValue(index, out var kept) && (kept.Tick == world.Tick || KeepsUnframed(world, index, kept.Tick))) return kept.Power;
 
-        var power = unframed(index);
+        var power = production.UnframedPower(world, index);
         _unframed[index] = (world.Tick, power);
         return power;
     }
@@ -118,15 +125,4 @@ sealed class OwnedTownViews
     static bool KeepsUnframed(World world, int index, long tick) =>
         world.Settings.Server is not null && !world.RepeatedPublish && tick <= world.Tick
         && (tick + index) / ServerUnframedTicks == (world.Tick + index) / ServerUnframedTicks;
-
-    /// <summary>
-    /// <see cref="_published"/> while it holds exactly <paramref name="fresh"/>, else a new published copy of it.
-    /// </summary>
-    IReadOnlyList<OutpostSnapshot> Published(List<OutpostSnapshot> fresh)
-    {
-        if (_published.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(fresh))) return _published;
-
-        _published = [.. fresh];
-        return _published;
-    }
 }

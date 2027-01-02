@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
+using Silk.NET.Core.Contexts;
 using Silk.NET.Core.Native;
 using Silk.NET.Vulkan;
 using Silk.NET.Vulkan.Extensions.EXT;
@@ -98,6 +99,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     {
         this._options = options;
         Vk = Vk.GetApi();
+        DeviceContext = new LamdaNativeContext(name => Vk.GetDeviceProcAddr(Device, name));
     }
 
     #region Public state
@@ -118,6 +120,11 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// The logical device.
     /// </summary>
     public Device Device { get; private set; }
+    /// <summary>
+    /// Resolves commands on the logical device after feature selection. Silk.NET 2.23's TryGetDeviceExtension enumerates all GPUs again and
+    /// can pass a null handle to the loader if the second call returns fewer GPUs than the first.
+    /// </summary>
+    internal INativeContext DeviceContext { get; }
     /// <summary>
     /// The physical device's properties (limits, type, API version).
     /// </summary>
@@ -1451,10 +1458,17 @@ public sealed unsafe class VulkanDevice : IDisposable
                 continue;
             }
 
-            if (result is not (Result.Success or Result.Incomplete)) throw new NoUsableGpuException($"vkEnumeratePhysicalDevices failed: {result}");
-            if (n == 0) throw new NoUsableGpuException([]);
+            if (result is not (Result.Success or Result.Incomplete))
+                throw new NoUsableGpuException($"vkEnumeratePhysicalDevices failed: {result}");
 
-            return devices[..(int)n];
+            var available = devices
+                .Take((int)n)
+                .Where(d => d.Handle != 0)
+                .ToArray();
+
+            if (available.Length == 0) throw new NoUsableGpuException([]);
+
+            return available;
         }
     }
 
@@ -1507,13 +1521,15 @@ public sealed unsafe class VulkanDevice : IDisposable
     HashSet<string> DeviceExtensions(PhysicalDevice d)
     {
         uint n = 0;
-        Vk.EnumerateDeviceExtensionProperties(d, (byte*)null, &n, null);
+        if (Vk.EnumerateDeviceExtensionProperties(d, (byte*)null, &n, null) != Result.Success || n == 0) return [];
+
         var exts = new ExtensionProperties[n];
         var set = new HashSet<string>();
 
         fixed (ExtensionProperties* p = exts)
         {
-            Vk.EnumerateDeviceExtensionProperties(d, (byte*)null, &n, p);
+            var result = Vk.EnumerateDeviceExtensionProperties(d, (byte*)null, &n, p);
+            if (result is not (Result.Success or Result.Incomplete)) return [];
 
             for (int i = 0; i < n; i++)
             {
@@ -2231,19 +2247,11 @@ public sealed unsafe class VulkanDevice : IDisposable
         }
 
         if (HasPipelineExecutableProperties)
-        {
-            if (!Vk.TryGetDeviceExtension(Instance, Device, out KhrPipelineExecutableProperties execExt))
-                throw new VulkanException("VK_KHR_pipeline_executable_properties was enabled but its entry points did not load");
-
-            PipelineExecutableProperties = execExt;
-        }
+            PipelineExecutableProperties = new KhrPipelineExecutableProperties(DeviceContext);
 
         if (HasRayQuery)
         {
-            if (!Vk.TryGetDeviceExtension(Instance, Device, out KhrAccelerationStructure accelerationStructures))
-                throw new VulkanException("VK_KHR_acceleration_structure was enabled but its entry points did not load");
-
-            AccelerationStructures = accelerationStructures;
+            AccelerationStructures = new KhrAccelerationStructure(DeviceContext);
             var asProps = new PhysicalDeviceAccelerationStructurePropertiesKHR
             {
                 SType = StructureType.PhysicalDeviceAccelerationStructurePropertiesKhr,

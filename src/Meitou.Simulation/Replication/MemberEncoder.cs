@@ -8,7 +8,12 @@ namespace Meitou.Simulation.Replication;
 /// <param name="Collections">The elements of each collection member (null for the others).</param>
 /// <param name="Values">The object each member had.</param>
 /// <param name="Gates">The value of each member's gate when the bytes were made.</param>
-internal sealed record EncodedMembers(byte[][] Bytes, ElementList?[] Collections, object?[] Values, object?[] Gates);
+internal readonly record struct EncodedMembers(byte[][] Bytes, ElementList?[] Collections, object?[] Values, object?[] Gates);
+
+/// <summary>
+/// One encoded member or extra and the source and revision used to recognize it on the next send.
+/// </summary>
+internal readonly record struct EncodedMember(byte[] Bytes, object? Value = null, object? Gate = null, ElementList? Collection = null);
 
 /// <summary>
 /// Encodes the members of a <see cref="WorldSnapshot"/> a stream carries, keeping the previous send's bytes (the same array) for a member that did not
@@ -37,63 +42,90 @@ internal static class MemberEncoder
 
     /// <summary>
     /// The bytes, elements, objects and gate values of <paramref name="members"/> in <paramref name="snapshot"/>, followed by the
-    /// <paramref name="extras"/> (bytes made by the caller, each of which becomes the previous send's array when equal to it). <paramref name="previous"/>
-    /// is the stream's state in the send before (null: none).
+    /// <paramref name="extras"/> already compared by the caller. Each column stays shared with the last send until its first change.
+    /// An older baseline may have detached its source references without dropping any of its encoded bytes.
     /// </summary>
-    public static EncodedMembers Encode(IReadOnlyList<WorldMember> members, WorldSnapshot snapshot, StreamState? previous,
-        ReadOnlySpan<byte[]> extras)
+    public static EncodedMembers Encode<T>(IReadOnlyList<WorldMember> members, in T snapshot, StreamState? previous,
+        ReadOnlySpan<EncodedMember> extras)
     {
         int count = members.Count + extras.Length;
-        var made = new EncodedMembers(new byte[count][], new ElementList?[count], new object?[count], new object?[count]);
+        var bytes = previous?.Members ?? new byte[count][];
+        var collections = previous?.Collections ?? new ElementList?[count];
+        var gates = previous?.GateValues ?? new object?[count];
+        var sources = previous?.Values;
+        var values = sources is { Length: > 0 } ? sources : new object?[count];
 
-        for (int i = 0; i < members.Count; i++) EncodeMember(made, i, members[i], snapshot, previous);
+        for (int i = 0; i < count; i++)
+        {
+            var item = i < members.Count ? EncodeMember(i, members[i], in snapshot, previous) : extras[i - members.Count];
+            Set(ref bytes, previous?.Members, i, item.Bytes);
+            Set(ref collections, previous?.Collections, i, item.Collection);
+            Set(ref gates, previous?.GateValues, i, item.Gate);
+            Set(ref values, sources, i, item.Value);
+        }
 
-        // Extras already compared their scratch bytes with the previous send before making a copy.
-        extras.CopyTo(made.Bytes.AsSpan(members.Count));
-
-        return made;
+        return new EncodedMembers(bytes, collections, values, gates);
     }
 
     /// <summary>
-    /// Encodes member <paramref name="i"/> into <paramref name="made"/>.
+    /// An older send can still be writing a keyframe or a catch-up delta. Only write to this send's own array.
     /// </summary>
-    static void EncodeMember(EncodedMembers made, int i, WorldMember member, WorldSnapshot snapshot, StreamState? previous)
+    internal static void Set<T>(ref T[] column, T[]? previous, int i, T value) where T : class?
     {
-        var value = made.Values[i] = member.Get(snapshot);
-        var gate = made.Gates[i] = member.Gate?.Get(snapshot);
-
-        if (member.Shape is { } shape)
+        if (ReferenceEquals(column, previous))
         {
-            made.Bytes[i] = Element;
-            var before = previous?.Collections[i];
+            if (ReferenceEquals(column[i], value)) return;
 
-            if (Unchanged(i, member, value, gate, previous)) made.Collections[i] = before;
-            else if (member.Name == nameof(WorldSnapshot.TheftContainers) && value is IReadOnlySet<string> ids)
-            {
-                made.Collections[i] = ElementList.EncodeStableSet(shape, ids, before);
-            }
-            else made.Collections[i] = ElementList.Encode(shape, value, before);
-
-            return;
+            column = (T[])column.Clone();
         }
 
-        made.Bytes[i] = Unchanged(i, member, value, gate, previous) ? previous!.Members[i] : EncodeBytes(i, member, value, previous);
+        column[i] = value;
+    }
+
+    /// <summary>
+    /// Encodes member <paramref name="i"/>, retaining equal boxed values so a scalar alone does not force its column to be copied.
+    /// </summary>
+    static EncodedMember EncodeMember<T>(int i, WorldMember member, in T snapshot, StreamState? previous)
+    {
+        var value = Read(in snapshot, member, previous?.Values, i);
+        var gate = member.Gate is { } revision ? Read(in snapshot, revision, previous?.GateValues, i) : null;
+
+        if (previous is not null && Unchanged(i, member, value, gate, previous))
+            return new EncodedMember(previous.Members[i], value, gate, previous.Collections[i]);
+
+        if (member.Shape is not { } shape) return new EncodedMember(EncodeBytes(i, member, value, previous), value, gate);
+
+        var before = previous?.Collections[i];
+        var elements = member.Name == nameof(WorldSnapshot.TheftContainers) && value is IReadOnlySet<string> ids
+            ? ElementList.EncodeStableSet(shape, ids, before)
+            : ElementList.Encode(shape, value, before);
+
+        return new EncodedMember(Element, value, gate, elements);
+    }
+
+    /// <summary>
+    /// Value members compare by value. Collections and other reference members must keep the actual source identity.
+    /// </summary>
+    static object? Read<T>(in T snapshot, WorldMember member, object?[]? previous, int i)
+    {
+        var held = TrustReferences && previous is not null && i < previous.Length ? previous[i] : null;
+        if (snapshot is not WorldSnapshot world) return OverlayMembers<T>.Read(in snapshot, member, held);
+
+        var value = member.Get(world);
+        if (held is not null && value is not null && value.GetType().IsValueType && value.Equals(held)) return held;
+
+        return value;
     }
 
     /// <summary>
     /// Whether member <paramref name="index"/> cannot have changed since the previous send.
     /// </summary>
-    static bool Unchanged(int index, WorldMember member, object? value, object? gate, StreamState? previous)
+    static bool Unchanged(int index, WorldMember member, object? value, object? gate, StreamState previous)
     {
-        if (previous is null || !TrustReferences) return false;
+        if (!TrustReferences) return false;
         if (member.Gate is not null && index < previous.GateValues.Length && Equals(gate, previous.GateValues[index])) return true;
-        if (index >= previous.Values.Length) return false;
 
-        var before = previous.Values[index];
-        if (value is null) return before is null;
-        if (value.GetType().IsValueType) return value.Equals(before);
-
-        return ReferenceEquals(value, before);
+        return index < previous.Values.Length && ReferenceEquals(value, previous.Values[index]);
     }
 
     /// <summary>

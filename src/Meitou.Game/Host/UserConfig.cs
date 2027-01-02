@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -610,12 +610,12 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool NoAnimations { get; set; }
     /// <summary>
-    /// The FEEDBACK button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
+    /// The Help &amp; Reports button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
     /// open.
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
     /// <summary>
-    /// Show the Admin help shortcut during play on multiplayer servers that offer tickets.
+    /// Legacy config member retained for compatibility. The combined shortcut follows FeedbackButton.
     /// </summary>
     public bool AdminHelpButton { get; set; } = true;
     /// <summary>
@@ -1378,6 +1378,12 @@ sealed class UserConfig
     /// </summary>
     [WorldSetting]
     public bool StockBuildings { get; set; }
+    /// <summary>
+    /// Adds the Traders Backpack Large to backpack vendors' stock (Advanced settings, off by default and left alone by the Faithful and Meitou
+    /// looks; <c>World.TraderBackpacksInShops</c>).
+    /// </summary>
+    [WorldSetting]
+    public bool TraderBackpacksInShops { get; set; }
     /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).

@@ -21,6 +21,11 @@ enum ClientPhase
     AwaitProof,
 
     /// <summary>
+    /// A proven transfer link has no seat and never enters the queue.
+    /// </summary>
+    Downloading,
+
+    /// <summary>
     /// The player proved its identity and is waiting in the login queue for admission.
     /// </summary>
     Queued,
@@ -71,6 +76,17 @@ sealed class HubClient(IConnection connection)
     #region Pump state
 
     /// <summary>
+    /// Content address requested instead of a seat, checked against the server's published snapshots.
+    /// </summary>
+    public string? Download { get; set; }
+
+    /// <summary>
+    /// Send the offered packages only after checking the password and player identity.
+    /// </summary>
+    public bool OfferMods { get; set; }
+
+
+    /// <summary>
     /// The seat, written atomically.
     /// </summary>
     PlayerSeat? _seat;
@@ -109,6 +125,11 @@ sealed class HubClient(IConnection connection)
     /// Where the client is in joining (tick thread).
     /// </summary>
     public ClientPhase Phase { get; set; }
+
+    /// <summary>
+    /// Count this connection once, even when loading another world causes a fresh seat assignment.
+    /// </summary>
+    internal bool CountedJoin { get; set; }
 
     /// <summary>
     /// The player's identity (docs/replication.md "Identity"): set once its proof was verified; null before.

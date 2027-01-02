@@ -384,6 +384,27 @@ public sealed class SaveBuilder
     #region Platoons and characters
 
     /// <summary>
+    /// Platoon handles cleared on creation, in record order.
+    /// </summary>
+    static readonly string[] EmptyPlatoonHandles =
+    [
+        "currenttown", "hometown", "homebuilding", "occupied", "separated", "target town", "mission employer", "mission target", "mission town",
+    ];
+
+    /// <summary>
+    /// Platoon strings initialized to the empty string, in record order.
+    /// </summary>
+    static readonly string[] EmptyPlatoonStrings =
+    [
+        "replacementAI", "contractjob", "mission data", "map area name", "map area sid", "currentPackage", "basetown",
+    ];
+
+    /// <summary>
+    /// Character handles cleared on creation, in record order.
+    /// </summary>
+    static readonly string[] EmptyCharacterHandles = ["TI town", "isindoors", "carrying", "in what", "slaver"];
+
+    /// <summary>
     /// Adds a platoon: its PLATOON record and an empty platoon file (named <c>&lt;name&gt;.platoon</c>, the record's <c>content file</c>) with the
     /// characters' INSTANCE_COLLECTION. Characters are added with <see cref="AddCharacter"/>.
     /// </summary>
@@ -394,10 +415,8 @@ public sealed class SaveBuilder
         r.Reserve(ints: 60, floats: 3, bools: 12, strings: 12);
         Game.Quick.Records.Add(r);
         Game.Quick.Data.NextId = Math.Max(Game.Quick.Data.NextId, r.Id);
-        // `persistent` with `sqt` 1 (every sqt-1 platoon of the samples is persistent): a caller writing another pool sets both.
-        foreach (var k in new[] { "intact", "is resident", "canref", "persistent" }) r.Bools[k] = k is "intact" or "canref" or "persistent";
-        foreach (var k in new[] { "special", "dead", "never been activated", "imprisoned", "runningAwayMode", "homelok", "campaign" })
-            r.Bools[k] = false;
+        FillPlatoonFlags(r);
+
         r.Floats["towntime"] = 0;
         r.Floats["jobhr"] = 0;
         r.Ints["squad index"] = squadIndex;
@@ -408,14 +427,11 @@ public sealed class SaveBuilder
         r.Ints["slave count"] = 0;
         int cs = Serial();
         new Hand((int)FcsRecordType.Platoon, _nextContainer++, cs, 0, 0).Write(r, "handle");
-        foreach (var prefix in new[] { "currenttown", "hometown", "homebuilding", "occupied", "separated", "target town", "mission employer",
-            "mission target", "mission town" })
-        {
-            Hand.Null.Write(r, prefix);
-        }
+        foreach (var prefix in EmptyPlatoonHandles) Hand.Null.Write(r, prefix);
+
         r.Vector3S["position"] = position;
-        foreach (var k in new[] { "replacementAI", "contractjob", "mission data", "map area name", "map area sid", "currentPackage", "basetown" })
-            r.Strings[k] = "";
+        foreach (var key in EmptyPlatoonStrings) r.Strings[key] = "";
+
         r.Strings["platoon stringID"] = name;
         r.Strings["faction name"] = factionName;
         r.Strings["faction stringID"] = factionId;
@@ -426,6 +442,25 @@ public sealed class SaveBuilder
         Game.Platoons.Add(platoon);
         NotePlatoon(platoon, 1);
         return platoon;
+    }
+
+    /// <summary>
+    /// The flags of a new persistent platoon.
+    /// </summary>
+    static void FillPlatoonFlags(FcsRecord r)
+    {
+        // `persistent` with `sqt` 1 (every sqt-1 platoon of the samples is persistent): a caller writing another pool sets both.
+        r.Bools["intact"] = true;
+        r.Bools["is resident"] = false;
+        r.Bools["canref"] = true;
+        r.Bools["persistent"] = true;
+        r.Bools["special"] = false;
+        r.Bools["dead"] = false;
+        r.Bools["never been activated"] = false;
+        r.Bools["imprisoned"] = false;
+        r.Bools["runningAwayMode"] = false;
+        r.Bools["homelok"] = false;
+        r.Bools["campaign"] = false;
     }
 
     /// <summary>
@@ -480,6 +515,7 @@ public sealed class SaveBuilder
         var c = new SaveCharacter(platoon, instance);
 
         // The file's records come in the order: the character's items are made first by callers, so the six states are appended here in a fixed order.
+        instance.States.EnsureCapacity(6);
         c.GameState = AddState(file, instance, FcsRecordType.GamestateCharacter);
         c.Ai = AddState(file, instance, FcsRecordType.GamestateAi, "ai");
         c.Inventory = AddState(file, instance, FcsRecordType.InventoryState);
@@ -517,7 +553,7 @@ public sealed class SaveBuilder
         switch (type)
         {
             case FcsRecordType.GamestateCharacter: r.Reserve(ints: 40, floats: 5, bools: 8, strings: 3); break;
-            case FcsRecordType.CharacterAppearance: r.Reserve(floats: 44, bools: 2, strings: 5); break;
+            case FcsRecordType.CharacterAppearance: r.Reserve(bools: 2, strings: 5); break;
         }
     }
 
@@ -526,7 +562,11 @@ public sealed class SaveBuilder
     /// </summary>
     static void FillGameState(FcsRecord g, string name, string ownerFactionId, bool isLeader, int squadMemberType, float age, int portraitSerial)
     {
-        foreach (var k in new[] { "tn", "escap", "kidn", "carrying", "stealth" }) g.Bools[k] = false;
+        g.Bools["tn"] = false;
+        g.Bools["escap"] = false;
+        g.Bools["kidn"] = false;
+        g.Bools["carrying"] = false;
+        g.Bools["stealth"] = false;
         g.Bools["is leader"] = isLeader;
         g.Floats["ssct"] = 0;
         g.Floats["disguiseblown"] = 0;
@@ -539,7 +579,8 @@ public sealed class SaveBuilder
         g.Ints["portrait_serial"] = portraitSerial;
         g.Ints["squad mem type"] = squadMemberType;
         g.Ints["personality"] = 0;
-        foreach (var prefix in new[] { "TI town", "isindoors", "carrying", "in what", "slaver" }) Hand.Null.Write(g, prefix);
+        foreach (var prefix in EmptyCharacterHandles) Hand.Null.Write(g, prefix);
+
         g.Strings["name"] = name;
         g.Strings["owner faction ID"] = ownerFactionId;
     }
@@ -625,6 +666,8 @@ public sealed class SaveBuilder
     /// </summary>
     public static void OrderCharacters(SavePlatoon platoon, IReadOnlyList<SaveCharacter> first)
     {
+        if (AlreadyOrdered(platoon, first)) return;
+
         var front = new HashSet<SaveCharacter>(first);
         var rest = platoon.Characters.Where(c => !front.Contains(c)).ToList();
         var order = first.Where(platoon.Characters.Contains).Concat(rest).ToList();
@@ -638,6 +681,26 @@ public sealed class SaveBuilder
         collection.Instances.Clear();
         collection.Instances.AddRange(order.Select(c => c.Instance));
         collection.Instances.AddRange(others);
+    }
+
+    /// <summary>
+    /// New squads are written in member order. Skip rebuilding both lists only when the full character and instance sequences match.
+    /// A partial order or an unrecognised instance still goes through the preserving reorder.
+    /// </summary>
+    static bool AlreadyOrdered(SavePlatoon platoon, IReadOnlyList<SaveCharacter> first)
+    {
+        if (first.Count != platoon.Characters.Count) return false;
+
+        var collection = platoon.Collection;
+        if (collection is not null && collection.Instances.Count != first.Count) return false;
+
+        for (int i = 0; i < first.Count; i++)
+        {
+            if (first[i] != platoon.Characters[i]) return false;
+            if (collection is not null && first[i].Instance != collection.Instances[i]) return false;
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -20,13 +20,21 @@ static class SaveIdentities
     /// <summary>
     /// <see cref="Hide(SaveGame)"/> over the save's <paramref name="clans"/> (null: none) and the player faction's <paramref name="platoons"/>.
     /// </summary>
-    internal static void Hide(SaveClans? clans, IEnumerable<SavePlatoon> platoons)
+    internal static void Hide(SaveClans? clans, IEnumerable<SavePlatoon> platoons) =>
+        Remap(clans, platoons, new Dictionary<string, string>(StringComparer.Ordinal));
+
+    /// <summary>
+    /// Use the same rewrite for detached benchmark saves. The selected members have synthetic logins in <paramref name="names"/> already.
+    /// Everyone else gets an anonymous label, so no original account can be used to connect to a mapped clan.
+    /// </summary>
+    internal static void Remap(SaveClans? clans, IEnumerable<SavePlatoon> platoons, Dictionary<string, string> names)
     {
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
         string Hidden(string id)
         {
             if (id.StartsWith('#')) return id;
+
             if (!names.TryGetValue(id, out string? name)) names[id] = name = $"player-{names.Count + 1}";
+
             return name;
         }
 

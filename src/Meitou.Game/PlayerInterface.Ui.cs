@@ -294,11 +294,14 @@ sealed partial class PlayerInterface
         // them.
         FaithfulScreens.PassThrough = id => id is "new-game" or "load" or "import" && FaithfulScreens.IsOpen("title");
         FaithfulScreens.RegisterPanel(TownPanel.TownScreen, TownPanel.TownPanelLayout(mainPanel));
-        FaithfulScreens.Register(FeedbackPanel.FeedbackScreen, FeedbackPanel.FeedbackLayout(), modal: true);
+        FaithfulScreens.Register(BugReport.Screen, Multiplayer.MultiplayerLayouts.BugReport(), modal: true);
+        FaithfulScreens.Register(HelpWindow.Screen, Multiplayer.MultiplayerLayouts.Help(), modal: true);
+        FaithfulScreens.Register(FeedbackPanel.FeedbackScreen, Multiplayer.MultiplayerLayouts.Review(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen,
             AdvancedOptions.WithAdvancedPanel(Multiplayer.MultiplayerLayouts.Dialog(), advancedLayout), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
+        FaithfulScreens.Register(Multiplayer.ArenaWindow.Screen, Multiplayer.MultiplayerLayouts.Arena(), modal: true);
         FaithfulScreens.Register(Multiplayer.HubWindow.Screen, Multiplayer.MultiplayerLayouts.Hub(), modal: true);
         FaithfulScreens.Register(Multiplayer.TitlesWindow.Screen, Multiplayer.MultiplayerLayouts.Titles(), modal: true);
         FaithfulScreens.Register(Multiplayer.TicketWindow.Screen, Multiplayer.MultiplayerLayouts.Tickets(), modal: true);
@@ -428,9 +431,12 @@ sealed partial class PlayerInterface
         UiPainter?.Dispose();
         UiPainter = null;
         UiTextures?.Dispose();
-        UiTextures = new UiTextureStore(overlay, UiResources, resolve);
         HudComposer?.Dispose();
-        HudComposer = new(overlay.Gpu, UiResources, resolve, UiAtlas());
+
+        var image = UiAtlas();
+        HudComposer = new(overlay.Gpu, UiResources, resolve, image);
+        UiTextures = new UiTextureStore(overlay, UiResources, resolve, HudComposer.Atlas, image);
+
         HudComposer.ModHost.PanelsChanged += UpdateMenuPause;
         _connectModHud?.Invoke(HudComposer.ModHost);
         CharacterEditor.FindAsset = resolve;
@@ -473,10 +479,10 @@ sealed partial class PlayerInterface
     public void DisposeUi()
     {
         ReleaseFaithfulPainter();
-        HudComposer?.Dispose();
-        HudComposer = null;
         UiTextures?.Dispose();
         UiTextures = null;
+        HudComposer?.Dispose();
+        HudComposer = null;
         _uiOverlay = null;
         _uiResolve = null;
         _uiRegistration?.Dispose();
@@ -1364,7 +1370,7 @@ sealed partial class PlayerInterface
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
             || FaithfulScreens.IsOpen("file") || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen
             || MultiplayerDialog.Joins?.QueueState is not null || HostMenu.IsOpen || Players.IsOpen || TitlesWindow.IsOpen
-            || HubWindow.IsOpen || Motd.IsOpen || Warning.IsOpen || RulesPrompt.IsOpen);
+            || HubWindow.IsOpen || ArenaWindow.IsOpen || Motd.IsOpen || Warning.IsOpen || RulesPrompt.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1558,7 +1564,7 @@ sealed partial class PlayerInterface
                 or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
-                or Multiplayer.TitlesWindow.Screen or Multiplayer.HubWindow.Screen
+                or Multiplayer.TitlesWindow.Screen or Multiplayer.HubWindow.Screen or Multiplayer.ArenaWindow.Screen
                 or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen
                 or Multiplayer.MultiplayerLayouts.RulesScreen or Building.ShopSignPicker.ScreenId
                 or DevTools.DebugRelationsLayout.Screen
@@ -2135,9 +2141,14 @@ sealed partial class PlayerInterface
     /// <summary>
     /// Whether the interface takes the pointer: a screen or drag that captures it, or an item lifted.
     /// </summary>
-    public bool UiCapturesPointer => UiVisible && (FaithfulScreens.CapturesPointer || WorldMap.MapDrag is not null
+    public bool UiCapturesPointer => UiHoldsPointer || (UiVisible && NativeMeitouHud && HudComposer!.CapturesPointer);
+
+    /// <summary>
+    /// <see cref="UiCapturesPointer"/> without a text box of the Meitou HUD that only has the keyboard: a press beside it is the world's.
+    /// </summary>
+    internal bool UiHoldsPointer => UiVisible && (FaithfulScreens.CapturesPointer || WorldMap.MapDrag is not null
         || InventoryWindows.LiftPress is not null || ScrollBars.ScrollDrag is not null || Production.QueueCapturesPointer
-        || _uiHost.CapturesPointer || (NativeMeitouHud && HudComposer!.CapturesPointer));
+        || _uiHost.CapturesPointer || (NativeMeitouHud && HudComposer!.HoldsPointer));
 
     /// <summary>
     /// A modal screen (the Esc menu, a message box) is up: the pointer is the interface's, even in the free camera.
@@ -2777,6 +2788,7 @@ sealed partial class PlayerInterface
     public bool UiScroll(Vector2 p, float steps)
     {
         if (!UiVisible) return false;
+        if (Help.Wheel(steps)) return true;
         if (Chat.Wheel(steps)) return true;
         var controls = ArrangeUi();
         UiInput++;

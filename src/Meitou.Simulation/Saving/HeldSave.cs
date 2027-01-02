@@ -23,30 +23,49 @@ public static class HeldSave
     /// The zones' building state records by <see cref="Meitou.Data.World.BuildingKey"/> (the building lists' instances and their
     /// GAMESTATE_BUILDING state).
     /// </summary>
-    public static Dictionary<string, FcsRecord> BuildingStates(SaveGame save)
+    public static Dictionary<string, FcsRecord> BuildingStates(SaveGame save) => BuildingStates(save, new(StringComparer.Ordinal));
+
+    /// <summary>
+    /// Rebuilds the index after writing player sites, reusing the table that held the buildings before the write.
+    /// </summary>
+    internal static Dictionary<string, FcsRecord> BuildingStates(SaveGame save, Dictionary<string, FcsRecord> map)
     {
-        var map = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
+        map.Clear();
+        foreach (var (zone, instance, state, _) in BuildingEntries(save))
+            if (state is not null) map[Data.World.BuildingKey.Of(zone.Coordinate, instance.Id)] = state;
+
+        return map;
+    }
+
+    /// <summary>
+    /// Building-list entries in file order with their first GAMESTATE_BUILDING and the zone's fresh-load flag. The state ids are local to
+    /// the zone, so all zones can share a single scratch index.
+    /// </summary>
+    internal static IEnumerable<(SaveZone Zone, FcsInstance Instance, FcsRecord? State, bool Fresh)> BuildingEntries(SaveGame save)
+    {
+        var states = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
         foreach (var zone in save.Zones.Values)
         {
             if (zone.BuildingList is not { } list) continue;
 
-            var states = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
+            states.Clear();
             foreach (var r in zone.BuildingStates) states[r.StringId] = r;
-            foreach (var i in list.Instances)
-            {
-                // The building state; an inventory state can come first (docs/formats/save.md "Zone files").
-                foreach (var id in i.States)
-                {
-                    if (states.TryGetValue(id, out var state))
-                    {
-                        map[Data.World.BuildingKey.Of(zone.Coordinate, i.Id)] = state;
-                        break;
-                    }
-                }
-            }
-        }
 
-        return map;
+            bool fresh = list.Bools.ContainsKey("imported");
+            foreach (var instance in list.Instances)
+                yield return (zone, instance, FirstListed(instance, states), fresh);
+        }
+    }
+
+    /// <summary>
+    /// The first state of the kinds indexed in <paramref name="states"/>. An inventory state can come first (docs/formats/save.md "Zone files").
+    /// </summary>
+    internal static FcsRecord? FirstListed(FcsInstance instance, Dictionary<string, FcsRecord> states)
+    {
+        foreach (string id in instance.States)
+            if (states.TryGetValue(id, out var state)) return state;
+
+        return null;
     }
 
     /// <summary>

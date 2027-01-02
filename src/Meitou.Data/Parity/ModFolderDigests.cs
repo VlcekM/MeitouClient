@@ -68,7 +68,7 @@ static class ModFolderDigests
     /// <summary>
     /// A file of a mod: its path relative to the mod's folder (forward slashes) and its full path.
     /// </summary>
-    readonly record struct ModFile(string Path, string Full);
+    internal readonly record struct ModFile(string Path, string Full);
 
     /// <summary>
     /// The files of a mod's folder that count, by list.
@@ -118,7 +118,7 @@ static class ModFolderDigests
     /// <summary>
     /// Every file under <paramref name="folder"/> but links, in ordinal path order.
     /// </summary>
-    static IEnumerable<ModFile> FilesOf(string folder)
+    internal static IEnumerable<ModFile> FilesOf(string folder)
     {
         var links = FileAttributes.ReparsePoint;
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = links };

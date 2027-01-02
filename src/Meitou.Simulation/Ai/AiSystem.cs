@@ -1739,7 +1739,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     const float ShopNoCounterFactor = 0.4f;
 
     /// <summary>
-    /// The nearest town whose <see cref="TownData.Radius"/> holds a point (as the game's position lookup, <c>FUN_140928890</c>), -1 when none.
+    /// The nearest town whose <see cref="TownSite.Radius"/> holds a point (as the game's position lookup, <c>FUN_140928890</c>), -1 when none.
     /// </summary>
     internal int TownAt(Vector3 p)
     {
@@ -1749,7 +1749,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         for (int s = 0; s < data.Sites.Count; s++)
         {
             var site = data.Sites[s];
-            float r = site.Town.Radius, d = Vector2.DistanceSquared(at, Flat(site.Position));
+            float r = site.Radius, d = Vector2.DistanceSquared(at, Flat(site.Position));
             if (d <= r * r && d < bestD) (best, bestD) = (s, d);
         }
 
@@ -2003,7 +2003,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (town.Site >= 0)
         {
             var site = data.Sites[town.Site];
-            return (site.Position, MathF.Max(PatrolScatterMin, site.Town.Radius * 0.5f));
+            return (site.Position, MathF.Max(PatrolScatterMin, site.Radius * 0.5f));
         }
 
         if (town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } player)

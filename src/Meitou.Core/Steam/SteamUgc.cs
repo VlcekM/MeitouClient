@@ -292,7 +292,7 @@ public sealed unsafe class SteamUgc : IDisposable
         var utilsOf = (delegate* unmanaged[Cdecl]<nint, int, nint, nint>)Export("SteamAPI_ISteamClient_GetISteamUtils");
         nint client = ((delegate* unmanaged[Cdecl]<nint>)Export("SteamClient"))();
         int user = ((delegate* unmanaged[Cdecl]<int>)Export("SteamAPI_GetHSteamUser"))();
-        int pipe = ((delegate* unmanaged[Cdecl]<int>)Export("SteamAPI_GetHSteamPipe"))();
+        int pipe = Pipe;
         if (client == 0) return (0, 0);
 
         nint ugcVersion = Marshal.StringToCoTaskMemUTF8(KenshiUgcVersion);
@@ -342,6 +342,33 @@ public sealed unsafe class SteamUgc : IDisposable
     /// Asks the client to download or update an item; false when it will not.
     /// </summary>
     public bool Download(ulong id) => _download(_ugc, id, 0) != 0;
+
+    /// <summary>
+    /// Steamworks' pipe for the download child's callback pump.
+    /// </summary>
+    internal static int Pipe => ((delegate* unmanaged[Cdecl]<int>)Export("SteamAPI_GetHSteamPipe"))();
+
+    /// <summary>
+    /// Current download counters, zero while Steam has no byte estimate.
+    /// </summary>
+    internal (ulong Done, ulong Total) Progress(ulong id)
+    {
+        ulong done = 0, total = 0;
+        var read = (delegate* unmanaged[Cdecl]<nint, ulong, ulong*, ulong*, byte>)Export("SteamAPI_ISteamUGC_GetItemDownloadInfo");
+        return read(_ugc, id, &done, &total) == 0 ? default : (done, total);
+    }
+
+    /// <summary>
+    /// The installed folder Steam reports for the completed item, including temporary downloads.
+    /// </summary>
+    internal string? InstalledFolder(ulong id)
+    {
+        ulong size = 0;
+        uint time = 0;
+        byte* path = stackalloc byte[4096];
+        var read = (delegate* unmanaged[Cdecl]<nint, ulong, ulong*, byte*, uint, uint*, byte>)Export("SteamAPI_ISteamUGC_GetItemInstallInfo");
+        return read(_ugc, id, &size, path, 4096, &time) == 0 ? null : Marshal.PtrToStringUTF8((nint)path);
+    }
 
     /// <summary>
     /// Lets Steamworks handle what the client sent since the last call.

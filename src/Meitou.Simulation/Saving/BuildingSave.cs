@@ -567,7 +567,7 @@ public static class BuildingSave
             byInstance[instanceId] = town;
             reg.ImportedTownInstances.Add(instanceId);
             town.SaveTemplate = site.Record.Id;
-            town.PlacedRadius = site.Town.Radius;   // the overlap normalisation below measures a placed town by its own radius, as the original does
+            town.PlacedRadius = site.Town.Radius;   // marks it as a twin for the overlap normalisation below
             ApplyTownStates(town, instanceId, site.Position, states);
         }
     }
@@ -632,16 +632,17 @@ public static class BuildingSave
     internal static void NormalizeTownOverlap(World world) => NormalizeTownOverlap(world.Buildings);
 
     /// <summary>
-    /// Removes a player town strictly inside its nearest other player town without changing building handles or town numbers.
+    /// Removes a player town strictly inside its nearest other player town without changing building handles or town numbers. A placed town's twin
+    /// neither goes nor makes an outpost go (engine choice: it merges with none while the game runs either, <see cref="TownRefit.Reassess"/>).
     /// </summary>
     static void NormalizeTownOverlap(BuildingRegistry reg)
     {
-        foreach (var current in reg.Towns.ToList())
+        foreach (var current in reg.Towns.Where(town => !town.Twin).ToList())
         {
             if (!reg.Towns.Contains(current)) continue;
 
             var other = reg.Towns
-                .Where(town => town != current)
+                .Where(town => town != current && !town.Twin)
                 .MinBy(town => DistanceSquaredXz(current.Position, town.Position));
             if (other is not null && DistanceSquaredXz(current.Position, other.Position) < other.Radius * other.Radius)
                 reg.RemoveTown(current);
@@ -709,7 +710,14 @@ public static class BuildingSave
     /// handle each player town (by number) was written with. The game database resolves template ownership when pruning obsolete outposts;
     /// production callers supply it, with the population system as a fallback.
     /// </summary>
-    public static IReadOnlyDictionary<int, Hand> Write(SaveGame game, World world, string playerFactionId, ulong seed = 0, GameDatabase? db = null)
+    public static IReadOnlyDictionary<int, Hand> Write(SaveGame game, World world, string playerFactionId, ulong seed = 0, GameDatabase? db = null) =>
+        Write(game, world, playerFactionId, seed, db, null);
+
+    /// <summary>
+    /// Writes the registry and refreshes the capture's building index for both the parent links and the later job targets.
+    /// </summary>
+    internal static IReadOnlyDictionary<int, Hand> Write(SaveGame game, World world, string playerFactionId, ulong seed, GameDatabase? db,
+        Dictionary<string, FcsRecord>? buildings)
     {
         var reg = world.Buildings;
 
@@ -721,10 +729,14 @@ public static class BuildingSave
         RemoveDismantled(game, playerFactionId, live);
         db ??= world.SystemOf<PopulationSystem>()?.Data.Db;
         var townHands = WriteTowns(game, world, playerFactionId, seed, db);
-        if (reg.Count == 0) return townHands;
+        if (reg.Count == 0 && buildings is null) return townHands;
 
-        WriteSites(game, world, playerFactionId, seed, townHands, db);
-        WriteParents(game, world);
+        if (reg.Count > 0) WriteSites(game, world, playerFactionId, seed, townHands, db);
+
+        // Dismantling can remove the last site, so refresh the capture's index even for an empty registry.
+        buildings = HeldSave.BuildingStates(game, buildings ?? new(StringComparer.Ordinal));
+        WriteParents(game, world, buildings);
+
         return townHands;
     }
 
@@ -819,12 +831,12 @@ public static class BuildingSave
     /// Writes the parent of each site inside a building, and the height of the site above its parent's floor (the parent pass runs last, as the
     /// parents may be sites written before it).
     /// </summary>
-    static void WriteParents(SaveGame game, World world)
+    static void WriteParents(SaveGame game, World world, Dictionary<string, FcsRecord> states)
     {
         var reg = world.Buildings;
-        var states = HeldSave.BuildingStates(game);
-        foreach (var site in reg.All.Where(s => s.LevelPlacement is null))
+        foreach (var site in reg.All)
         {
+            if (site.LevelPlacement is not null) continue;
             if (!states.TryGetValue(site.FileKey, out var state)) continue;
 
             if (site.Parent is { } parent)

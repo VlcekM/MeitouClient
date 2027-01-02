@@ -132,6 +132,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly ShopVendorRespawn _vendors;
     /// <summary>
+    /// The daily restock of animals sold by resident and roaming traders.
+    /// </summary>
+    readonly AnimalRestock _animalRestock;
+    /// <summary>
     /// The server's boss respawn (<see cref="World.BossRespawnHours"/>): unique characters dead or held for that long are made again.
     /// </summary>
     readonly BossRespawn _bosses;
@@ -325,6 +329,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _levels = new TownLevels(_data);
         _live = new WorldStates(data.Db, data.Relations);
         _vendors = new ShopVendorRespawn(this, data);
+        _animalRestock = new AnimalRestock(this, data, _vendors);
         _bosses = new BossRespawn(this, data);
         _guards = new BossGuards(this, data, _bosses, _vendors);
         _nestRespawn = new NestRespawn(this, data, this._settings);
@@ -497,6 +502,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Players.Wars.Step(world, _data);
         world.Players.BossClaims.Step(world);
         Leadership.Step(world);
+        world.Projects.StepArena(world, this);
         foreach (var c in commands)
         {
             if (c is FocusCommand f) NoteFocus(world, f);
@@ -505,6 +511,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is DebugResetPopulation) _resetAsked = true;
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
+            else if (c is Progression.ArenaOrder or Progression.ArenaAdmin) world.Projects.ArenaCommand(world, this, c);
             else if (c is Progression.DebugHubTier tier) _hubTier = tier;
             else if (c is Progression.ProjectOrder project) world.Projects.Apply(world, this, project);
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
@@ -891,6 +898,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// The nests with a decided centre (<see cref="PlacedNests"/>); null until asked for and after a centre changes.
     /// </summary>
     PlacedNest[]? _placedNests;
+
+    /// <summary>
+    /// The centres of <see cref="PlacedNests"/> for the status town search, in wild site order.
+    /// </summary>
+    TownSiteIndex? _nestIndex;
 
     /// <summary>
     /// The player characters of a <see cref="Discover"/> check, with their zones.
@@ -3425,7 +3437,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         }
 
         squad.SpawnSize = squad.Members.Count;
-        if (squad.Leader.IsNone) squad.Leader = SquadRegistry.Successor(squad.Members, table);
+        if (squad.Leader.IsNone)
+        {
+            squad.Leader = SquadRegistry.Successor(squad.Members, table);
+            if (!hasLeader && !squad.Leader.IsNone && table.Cold(squad.Leader.Slot) is { } leader)
+                leader.Role = (int)SquadRole.Leader;
+        }
         world.Squads.Add(squad);
         if (world.SpawnObservers.Active)
         {

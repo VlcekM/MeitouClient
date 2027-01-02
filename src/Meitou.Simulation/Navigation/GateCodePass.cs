@@ -26,10 +26,10 @@ internal sealed class GateCodePass
     /// A pass over <paramref name="world"/> for <paramref name="gates"/>; its connection tests keep <paramref name="footprint"/> clear and
     /// take the answers <paramref name="connections"/> still holds from earlier passes (null: every test is searched for).
     /// </summary>
-    public GateCodePass(NavWorld world, List<GateSide> gates, float footprint, GateConnectionMemo? connections = null)
+    public GateCodePass(NavWorld world, List<GateSide> gates, float footprint, GateConnectionMemo? connections = null, GateSearchPacer? pacer = null)
     {
         _gates = gates;
-        _flood = new GateCodeFlood(world, footprint, connections);
+        _flood = new GateCodeFlood(world, footprint, connections, pacer);
         First = new int[gates.Count];
         Second = new int[gates.Count];
         Codes = new int[]?[world.ZoneCount];

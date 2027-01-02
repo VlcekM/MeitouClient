@@ -316,6 +316,7 @@ public sealed partial class PopulationSystem
     void CheckCampsAndFights(World world)
     {
         _vendors.Step(world);
+        _animalRestock.Step(world);
         _campLoot.Step(world);
         RemoveReplaced(world);
         if (OffscreenFights) Fights(world);
@@ -481,7 +482,7 @@ public sealed partial class PopulationSystem
             p.Point = null;
             var at = SiteCentre(mission);
             float left = Vector2.Distance(p.Position, at);
-            if (left > MathF.Max(_data.Sites[mission].Town.Radius, _settings.RoamArrivalRadius)) Travel(p, at, StandInSpeed(p, left) * dt);
+            if (left > MathF.Max(_data.Sites[mission].Radius, _settings.RoamArrivalRadius)) Travel(p, at, StandInSpeed(p, left) * dt);
             return;
         }
 

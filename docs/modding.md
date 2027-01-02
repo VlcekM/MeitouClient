@@ -110,8 +110,8 @@ the server's is refused with the server's manifest, so the client can show what 
 its `.mod` file, the `leveldata` folder, `.xml` collision files, every `*.lua` script and, for a code mod, its `meitou.json` and root-level DLLs
 (`.so`, `.dylib`), each by SHA-256 of the bytes; plus the load order, the game's build, the settings the replica's own data depends on and the
 fingerprints of what the code mods' data phases changed. A code mod is therefore the same code on both sides, not merely the same name. The client
-only ever fetches Workshop items by id through Steam, and a mod's code runs only after its files were checked against the server's digests; a server
-never makes a client download or run a DLL. Mods marked `"serverOnly": true` (and standalone plugins in `--plugins-dir`) are excluded
+fetches executable mods only through Steam and checks the result against the server's digests. Direct server downloads are restricted
+to [data packages](replication.md#mod-parity). Mods marked `"serverOnly": true` (and standalone plugins in `--plugins-dir`) are excluded
 from the parity manifest and hash: they run only on the simulation host, so installing or updating them never requires clients to install
 or update anything.
 

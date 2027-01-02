@@ -569,12 +569,12 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// A town's radius (<c>Town::getRadius</c>, <b>Verified</b> <c>FUN_140926eb0</c>): a placed town's <see cref="TownData.Radius"/>
+    /// A town's radius (<c>Town::getRadius</c>, <b>Verified</b> <c>FUN_140926eb0</c>): a placed town's <see cref="TownSite.Radius"/>
     /// (<c>town radius mult</c> × its type base); a player town's own (<see cref="Construction.PlayerTown.Radius"/>, 2500 when it is gone).
     /// </summary>
     float RadiusOf(World world, CampaignTown t)
     {
-        if (t.Site >= 0) return _data.Sites[t.Site].Town.Radius;
+        if (t.Site >= 0) return _data.Sites[t.Site].Radius;
 
         return world.Buildings.FindTown(t.PlayerTown)?.Radius ?? 2500;
     }
@@ -718,7 +718,7 @@ public sealed partial class PopulationSystem : IStateHashed
         {
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
 
-            float r = site.Town.Radius;
+            float r = site.Radius;
             if (r > 0 && Vector2.DistanceSquared(at, SiteCentre(site.Index)) <= r * r)
                 return CampaignTown.OfSite(site.Index);
         }
@@ -2163,8 +2163,8 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         foreach (var site in _data.Sites)
         {
-            if (site.Town.Type is TownType.NestMarker or TownType.Null || site.Town.Radius <= 0) continue;
-            if (Reaches(SiteCentre(site.Index), site.Town.Radius)) return true;
+            if (site.Town.Type is TownType.NestMarker or TownType.Null || site.Radius <= 0) continue;
+            if (Reaches(SiteCentre(site.Index), site.Radius)) return true;
         }
 
         foreach (var town in world.Buildings.Towns)
@@ -3186,7 +3186,7 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 h.Add(Rng.StableHash(k.TemplateId));
                 h.Add(k.Stored.Members.Count);
-                if (k.Purse.ShoppingDay.HasValue) k.Purse.Hash(ref h);
+                if (k.Purse.ShoppingDay.HasValue || k.Purse.AnimalDay.HasValue) k.Purse.Hash(ref h);
                 k.Stay?.Hash(ref h);
                 foreach (var m in k.Stored.Members)
                 {

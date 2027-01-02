@@ -36,7 +36,7 @@ sealed class AdminHub(Func<World?> world, Func<bool> configuredEnabled)
     /// Published JSON payload returned by <c>GET /api/hub</c>.
     /// </summary>
     sealed record Payload(int Version, bool Enabled, bool Active, string Status, bool AdminHubTier, bool Paused, int Tier, int MaxTier,
-        long Due, int Contributors, int RestoredHomes, int BuiltPlots, CostItem[] Costs, BoardItem[] Leaderboard, MilestoneItem[] Milestones);
+        long Due, int Contributors, int RestoredHomes, int BuiltPlots, CostItem[] Costs, BoardItem[] Leaderboard, MilestoneItem[] Milestones, ArenaView? Arena = null);
 
     /// <summary>
     /// Cached payload together with its pre-serialized JSON body and change-detection key.
@@ -119,7 +119,7 @@ sealed class AdminHub(Func<World?> world, Func<bool> configuredEnabled)
             new MilestoneItem(m.Tier, m.Guards, m.Walkers, m.Homes, m.Merchants, m.VendorBonus, m.Completed, m.Building)).ToArray();
 
         return new Payload(0, snap.Enabled, snap.Active, snap.Status, snap.AdminHubTier, snap.Paused, snap.Tier, snap.MaxTier,
-            snap.Due, snap.Contributors, snap.RestoredHomes, snap.BuiltPlots, costs, boards, milestones);
+            snap.Due, snap.Contributors, snap.RestoredHomes, snap.BuiltPlots, costs, boards, milestones, snap.Arena);
     }
 
     /// <summary>

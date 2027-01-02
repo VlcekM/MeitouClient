@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Text.Json;
 using Meitou.Data.Fcs;
@@ -35,6 +36,17 @@ public sealed class SaveKeys
     /// Whether no key is held.
     /// </summary>
     public bool IsEmpty => Ints.Count == 0 && Floats.Count == 0 && Bools.Count == 0 && Strings.Count == 0;
+
+    /// <summary>
+    /// Copies the loaded keys into a detached state for the next save.
+    /// </summary>
+    internal void CopyTo(SaveKeys target)
+    {
+        foreach (var (key, value) in Ints) target.Ints.Add(key, value);
+        foreach (var (key, value) in Floats) target.Floats.Add(key, value);
+        foreach (var (key, value) in Bools) target.Bools.Add(key, value);
+        foreach (var (key, value) in Strings) target.Strings.Add(key, value);
+    }
 
     /// <summary>
     /// The keys of <paramref name="record"/>.
@@ -203,6 +215,33 @@ public sealed class SaveClanOutpost
 public sealed class SaveClanSite
 {
     /// <summary>
+    /// A captured building record, owned by this site until someone asks for its editable keys.
+    /// </summary>
+    FcsRecord? _captured;
+
+    /// <summary>
+    /// The editable keys, materialized on demand for sites made by a capture.
+    /// </summary>
+    SaveKeys? _state;
+
+    /// <summary>
+    /// A site with editable keys, as read from the sidecar.
+    /// </summary>
+    public SaveClanSite()
+    {
+    }
+
+    /// <summary>
+    /// Takes ownership of a detached building record. The sidecar writer can read it directly without making another set of maps.
+    /// </summary>
+    public SaveClanSite(FcsRecord captured) => _captured = captured;
+
+    /// <summary>
+    /// Still available for direct serialization while the editable keys have not been requested.
+    /// </summary>
+    internal FcsRecord? Captured => _captured;
+
+    /// <summary>
     /// The instance id.
     /// </summary>
     public required string Id { get; init; }
@@ -225,7 +264,23 @@ public sealed class SaveClanSite
     /// <summary>
     /// The keys of its GAMESTATE_BUILDING.
     /// </summary>
-    public SaveKeys State { get; init; } = new();
+    public SaveKeys State
+    {
+        get
+        {
+            if (_state is not null) return _state;
+
+            var keys = _captured is { } record ? SaveKeys.Of(record) : new SaveKeys();
+            var saved = Interlocked.CompareExchange(ref _state, keys, null) ?? keys;
+            _captured = null;
+            return saved;
+        }
+        init
+        {
+            _state = value;
+            _captured = null;
+        }
+    }
 
     /// <summary>
     /// What its machine holds (inputs, output, finished crafts, storage), in the sections the original's writer gives the player's
@@ -307,26 +362,59 @@ static class ClanStateJson
     /// <summary>
     /// A record's keys as an object of four objects (only the ones that hold a key).
     /// </summary>
-    public static void WriteKeys(Utf8JsonWriter w, string name, SaveKeys keys)
+    public static void WriteKeys(Utf8JsonWriter w, string name, SaveKeys keys) => WriteKeys(w, name, keys, null);
+
+    /// <summary>
+    /// Writes either already sorted keys or the captured FCS fields with the same names and types.
+    /// </summary>
+    static void WriteKeys(Utf8JsonWriter w, string name, SaveKeys? keys, FcsRecord? item)
     {
         w.WriteStartObject(name);
-        WriteMap(w, "ints", keys.Ints, (wr, k, v) => wr.WriteNumber(k, v));
-        WriteMap(w, "floats", keys.Floats, (wr, k, v) => wr.WriteNumber(k, v));
-        WriteMap(w, "bools", keys.Bools, (wr, k, v) => wr.WriteBoolean(k, v));
-        WriteMap(w, "strings", keys.Strings, (wr, k, v) => wr.WriteString(k, v));
+        WriteMap(w, "ints", keys?.Ints, (wr, k, v) => wr.WriteNumber(k, v), item?.IntsOrNull);
+        WriteMap(w, "floats", keys?.Floats, (wr, k, v) => wr.WriteNumber(k, v), item?.FloatsOrNull);
+        WriteMap(w, "bools", keys?.Bools, (wr, k, v) => wr.WriteBoolean(k, v), item?.BoolsOrNull);
+        WriteMap(w, "strings", keys?.Strings, (wr, k, v) => wr.WriteString(k, v), item?.StringsOrNull);
         w.WriteEndObject();
     }
 
     /// <summary>
     /// One kind of key as an object; nothing for none.
     /// </summary>
-    static void WriteMap<T>(Utf8JsonWriter w, string name, SortedDictionary<string, T> map, Action<Utf8JsonWriter, string, T> write)
+    static void WriteMap<T>(Utf8JsonWriter w, string name, SortedDictionary<string, T>? map, Action<Utf8JsonWriter, string, T> write,
+        OrderedDictionary<string, T>? item = null)
     {
-        if (map.Count == 0) return;
+        if (map is not { Count: > 0 } && item is not { Count: > 0 }) return;
 
         w.WriteStartObject(name);
-        foreach (var (key, value) in map) write(w, key, value);
+        if (item is not null) WriteItemFields(w, item, write);
+        else
+        {
+            foreach (var (key, value) in map!) write(w, key, value);
+        }
+
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Captured records retain file order. Emit them in the same ordinal order as SaveKeys without building a sorted tree for every field type.
+    /// </summary>
+    static void WriteItemFields<T>(Utf8JsonWriter w, OrderedDictionary<string, T> item, Action<Utf8JsonWriter, string, T> write)
+    {
+        var buffer = ArrayPool<KeyValuePair<string, T>>.Shared.Rent(item.Count);
+        var fields = buffer.AsSpan(0, item.Count);
+        try
+        {
+            int index = 0;
+            foreach (var field in item) fields[index++] = field;
+            fields.Sort(static (a, b) => string.CompareOrdinal(a.Key, b.Key));
+
+            foreach (var (key, value) in fields) write(w, key, value);
+        }
+        finally
+        {
+            fields.Clear();
+            ArrayPool<KeyValuePair<string, T>>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>
@@ -480,6 +568,7 @@ static class ClanStateJson
             WriteHand(w, "character", character);
             w.WriteString("player", player);
             w.WriteEndObject();
+            SaveClans.FlushBatch(w);
         }
 
         w.WriteEndArray();
@@ -499,6 +588,7 @@ static class ClanStateJson
             w.WriteString("dialogue", l.Dialogue);
             w.WriteBoolean("locked", l.Locked);
             w.WriteEndObject();
+            SaveClans.FlushBatch(w);
         }
         w.WriteEndArray();
     }
@@ -580,6 +670,7 @@ static class ClanStateJson
 
             if (m.TempAlly) w.WriteBoolean("tempAlly", true);
             w.WriteEndObject();
+            SaveClans.FlushBatch(w);
         }
         w.WriteEndArray();
     }
@@ -682,9 +773,11 @@ static class ClanStateJson
             w.WriteNumberValue(site.Rotation.Z);
             w.WriteNumberValue(site.Rotation.W);
             w.WriteEndArray();
-            WriteKeys(w, "state", site.State);
+            if (site.Captured is { } record) WriteKeys(w, "state", null, record);
+            else WriteKeys(w, "state", site.State);
             if (site.Items.Count > 0) WriteItems(w, "items", site.Items);
             w.WriteEndObject();
+            SaveClans.FlushBatch(w);
         }
         w.WriteEndArray();
     }
@@ -698,9 +791,10 @@ static class ClanStateJson
         foreach (var item in items)
         {
             w.WriteStartObject();
-            WriteKeys(w, "keys", SaveKeys.Of(item.Record));
+            WriteKeys(w, "keys", null, item.Record);
             if (item.Contents is { } contents) WriteItems(w, "contents", contents);
             w.WriteEndObject();
+            SaveClans.FlushBatch(w);
         }
         w.WriteEndArray();
     }

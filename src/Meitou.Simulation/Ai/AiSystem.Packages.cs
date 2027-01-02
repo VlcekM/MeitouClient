@@ -92,7 +92,7 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The town a point is in (the original's <c>FUN_1402688d0</c>: the nearest town of any kind but a nest marker, when the point is within its
-    /// radius, <c>FUN_140926d50</c>): placed towns by <see cref="TownData.Radius"/>, the player's by <see cref="Construction.PlayerTown.Radius"/>.
+    /// radius, <c>FUN_140926d50</c>): placed towns by <see cref="TownSite.Radius"/>, the player's by <see cref="Construction.PlayerTown.Radius"/>.
     /// </summary>
     internal CampaignTown CurrentTown(World world, Vector3 p) => TownAt(data, world, p);
 
@@ -218,7 +218,7 @@ public sealed partial class AiSystem
             if (pos < 0) return null;
 
             var site = data.Sites[pos];
-            return new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius);
+            return new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Radius);
         }
 
         // A human side's search looks only at the towns it owns (the same towns in the same order as the full scan below).
@@ -264,7 +264,7 @@ public sealed partial class AiSystem
     static void Nearer(TownSite site, Vector2 at, ref PlacedTown? best, ref float bestD)
     {
         float d = Vector2.DistanceSquared(at, Flat(site.Position));
-        if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius), d);
+        if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Radius), d);
     }
 
     /// <summary>
@@ -276,41 +276,19 @@ public sealed partial class AiSystem
     /// The nest standing nearest <paramref name="at"/> (<see cref="PopulationSystem.PlacedNests"/>); null when none stands, or without a
     /// population.
     /// </summary>
-    static PlacedTown? NearestNest(World world, Vector2 at)
-    {
-        if (world.SystemOf<PopulationSystem>() is not { } population) return null;
-
-        PlacedTown? best = null;
-        float bestD = float.MaxValue;
-        var nests = population.PlacedNests;
-        for (int i = 0; i < nests.Length; i++)
-        {
-            float d = Vector2.DistanceSquared(at, nests[i].Centre);
-            if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfNest(nests[i].Site), nests[i].Centre, NestTownRadius), d);
-        }
-
-        return best;
-    }
+    static PlacedTown? NearestNest(World world, Vector2 at) =>
+        world.SystemOf<PopulationSystem>()?.NearestNest(at) is { } nest
+            ? new PlacedTown(CampaignTown.OfNest(nest.Site), nest.Centre, NestTownRadius)
+            : null;
 
     /// <summary>
     /// The player town whose centre is nearest <paramref name="at"/> (optionally restricted to towns owned by <paramref name="owner"/>); null when
     /// none matches.
     /// </summary>
-    static PlacedTown? NearestPlayerTown(World world, Vector2 at, int? owner = null)
-    {
-        PlacedTown? best = null;
-        float bestD = float.MaxValue;
-        var towns = world.Buildings.Towns;
-        for (int i = 0; i < towns.Count; i++)
-        {
-            var town = towns[i];
-            if (owner is { } faction && town.Owner != faction) continue;
-            float d = Vector2.DistanceSquared(at, Flat(town.Position));
-            if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfPlayer(town.Number), Flat(town.Position), town.Radius), d);
-        }
-
-        return best;
-    }
+    static PlacedTown? NearestPlayerTown(World world, Vector2 at, int? owner = null) =>
+        world.Buildings.NearestTown(at, owner).Town is { } town
+            ? new PlacedTown(CampaignTown.OfPlayer(town.Number), Flat(town.Position), town.Radius)
+            : null;
 
     /// <summary>
     /// The centre (X/Z) of campaign town <paramref name="t"/>, and its radius; null when it is not (or no longer) there.
@@ -334,7 +312,7 @@ public sealed partial class AiSystem
             if (t.Site >= data.Sites.Count) return null;
 
             var site = data.Sites[t.Site];
-            return new PlacedTown(t, Flat(site.Position), site.Town.Radius);
+            return new PlacedTown(t, Flat(site.Position), site.Radius);
         }
 
         return world.Buildings.FindTown(t.PlayerTown) is { } built ? new PlacedTown(t, Flat(built.Position), built.Radius) : null;

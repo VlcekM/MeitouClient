@@ -44,11 +44,10 @@ sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
         long? At, double? SendsPerSecond, bool Slowshift, bool ReducedBackground, double TargetRate, double? BudgetMs, double? EffectiveSpeed);
 
     /// <summary>
-    /// The hub: the clients connected, the bytes a second the sockets took (all clients, their average and the busiest one's), the running
-    /// averages in ms of a send's capture, encode and fan-out and of the pump, and since the hub started the sends skipped for a busy fan-out, the
-    /// sends abandoned and the frames dropped.
+    /// Connected clients, seated clients past rule acceptance, socket bytes per second (total, mean and busiest client), running means in
+    /// milliseconds for capture, encoding, fan-out and pump, and cumulative skipped sends, abandoned sends and dropped frames.
     /// </summary>
-    sealed record Network(int Players, double BytesPerSecond, double PerPlayer, double Busiest, double CaptureMs, double EncodeMs,
+    sealed record Network(int Players, int Seated, double BytesPerSecond, double PerPlayer, double Busiest, double CaptureMs, double EncodeMs,
         double FanOutMs, double PumpMs, long Skipped, long Abandoned, long Dropped);
 
     /// <summary>
@@ -60,10 +59,11 @@ sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
         int[] Collections);
 
     /// <summary>
-    /// One sample: when (Unix seconds) and the figures. The characters and the world's size are null while no world is loaded.
+    /// One sample, timestamped in Unix seconds and monotonic milliseconds for rates between distinct samples.
+    /// World-specific gauges are absent during loading. Hub counters continue across worlds.
     /// </summary>
-    sealed record Sample(long At, Characters? Characters, Extent? World, Tick Tick, Network Network, Machine Process,
-        ServerWorkload.Reading? Workload);
+    sealed record Sample(long At, long SampledMs, Characters? Characters, Extent? World, Tick Tick, Network Network, Machine Process,
+        ServerWorkload.Reading? Workload, HubActivity.Reading Counters, WorldActivitySampler.Reading? Activity);
 
     /// <summary>
     /// The counters a rate is taken between: when they were read (<see cref="Stopwatch.GetTimestamp"/>), the ticks the clock ran, the
@@ -113,6 +113,11 @@ sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
     readonly Queue<Reading> _readings = new();
 
     /// <summary>
+    /// Per-server scratch for measuring the activity behind a given population.
+    /// </summary>
+    readonly WorldActivitySampler _activity = new();
+
+    /// <summary>
     /// The last sample published by the frame thread; null before the first.
     /// </summary>
     volatile Sample? _sample;
@@ -139,7 +144,7 @@ sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
         // Nobody watched for a while: a rate from the old readings would be one over that whole time.
         if (since > 2 * EveryMs) _readings.Clear();
 
-        _sample = Take();
+        _sample = Take(now);
         Volatile.Write(ref _sampledAt, now);
     }
 
@@ -159,7 +164,7 @@ sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
     /// <summary>
     /// The figures as of now. The world's are left out while none is loaded (or a load covers it), as the hub's frame is.
     /// </summary>
-    Sample Take()
+    Sample Take(long now)
     {
         var rates = RatesTo(Read());
         var world = RconCommands.Scope(host)?.World;
@@ -167,8 +172,10 @@ sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
         var extent = world is null ? null : ExtentOf(world);
 
         var reading = workload.Read(world, host.Session.Simulation);
+        var counters = stats.Activity.Capture(stats, world);
 
-        return new Sample(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), characters, extent, TickOf(world), NetworkOf(), MachineOf(rates), reading);
+        return new Sample(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), now, characters, extent, TickOf(world), NetworkOf(), MachineOf(rates),
+            reading, counters, world is null ? null : _activity.Capture(world));
     }
 
     /// <summary>
@@ -264,7 +271,7 @@ sealed class ServerLive(GameHost host, HubStats stats, ServerWorkload workload)
     Network NetworkOf()
     {
         var (perPlayer, busiest) = stats.ClientRates();
-        return new Network(stats.Clients, Math.Round(stats.BytesPerSecond), Math.Round(perPlayer), Math.Round(busiest),
+        return new Network(stats.Clients, stats.Seated, Math.Round(stats.BytesPerSecond), Math.Round(perPlayer), Math.Round(busiest),
             Math.Round(stats.Capture.Mean, 2), Math.Round(stats.Encode.Mean, 2), Math.Round(stats.FanOutWall.Mean, 2),
             Math.Round(stats.Pump.Mean, 2), stats.SkippedBusy, stats.Abandoned, stats.FramesDropped);
     }

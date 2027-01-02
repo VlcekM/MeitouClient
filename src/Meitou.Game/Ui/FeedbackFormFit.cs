@@ -50,7 +50,7 @@ sealed class FeedbackFormFit(PlayerInterface player)
     {
         if (_size == Vector2.Zero || _viewport != Viewport) return;
 
-        b.Positions["Root"] = new(0, 0, _size.X, _size.Y);
+        b.Positions["Root"] = new((player.Width - _size.X) * 0.5f, (player.Height - _size.Y) * 0.5f, _size.X, _size.Y);
     }
 
     /// <summary>

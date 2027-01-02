@@ -592,10 +592,10 @@ internal sealed class NavTileStitcher
         {
             for (int i = i0; i <= i0 + 1; i++)
             {
-                if (i < 0 || j < 0 || i >= grid.Columns || j >= grid.Rows || !grid.Own![j * grid.Columns + i]) continue;
+                if (i < 0 || j < 0 || i >= grid.Columns || j >= grid.Rows || !grid.Owns(j * grid.Columns + i)) continue;
 
                 float w = (1 - MathF.Abs(u - i)) * (1 - MathF.Abs(v - j));
-                float value = grid.Values[j * grid.Columns + i];
+                float value = grid.Sample(j * grid.Columns + i);
                 sum += w * value;
                 weight += w;
                 low = MathF.Min(low, value);
@@ -631,11 +631,11 @@ internal sealed class NavTileStitcher
             for (int i = Math.Max(0, i0 - 1); i <= Math.Min(i0 + 1, grid.Columns - 1); i++)
             {
                 float d = (i - u) * (i - u) + (j - v) * (j - v);
-                if (!grid.Own![j * grid.Columns + i] || d >= best) continue;
+                if (!grid.Owns(j * grid.Columns + i) || d >= best) continue;
                 if (beside is { } side && !side.Has(grid.X0 + i * grid.Step, grid.Z0 + j * grid.Step)) continue;
 
                 best = d;
-                height = grid.Values[j * grid.Columns + i];
+                height = grid.Sample(j * grid.Columns + i);
             }
         }
 

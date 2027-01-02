@@ -85,7 +85,7 @@ internal static class TownTwins
     /// <summary>
     /// Gives every placed town of the player's faction (nest markers and nulls left out) a twin, fitted to it: the town's position, radius and shown
     /// name, its TOWN and instance for the save, and its <c>is public</c> as the tick (the original's town setup sets +0x380 from it); a twin a load
-    /// gave back is fitted with the radius.
+    /// gave back is fitted with the radius and the centre.
     /// </summary>
     public static void Make(World world, PopulationData data)
     {
@@ -104,15 +104,21 @@ internal static class TownTwins
         if (!world.Player.Exists) return;
 
         Fit(world, data, site);
-        if (Of(world.Buildings.Towns, site) is { } now) TakeIn(world, now);
+        if (Of(world.Buildings.Towns, site) is { } now) TakeIn(world, data, now);
     }
 
     /// <summary>
-    /// The twin of one town, made when it is a human faction's and has none, with the town's radius.
+    /// The twin of one town, made when it is a human faction's and has none, with the town's centre and radius. A town of any other faction has its
+    /// TOWN's radius again.
     /// </summary>
     static void Fit(World world, PopulationData data, TownSite site)
     {
-        if (world.Players.Of(data.FactionOfSite(site.Index)) is not { } owner) return;
+        if (world.Players.Of(data.FactionOfSite(site.Index)) is not { } owner)
+        {
+            site.RefitRadius = 0;
+            return;
+        }
+
         if (site.Town.Type is TownType.NestMarker or TownType.Null || site.InstanceId.Length == 0) return;
 
         var twin = Of(world.Buildings.Towns, site);
@@ -125,14 +131,22 @@ internal static class TownTwins
         }
 
         twin.PlacedRadius = site.Town.Radius;
+        twin.Position = site.Position;
+        Measure(site, twin);
     }
 
     /// <summary>
-    /// The owner's outposts at the town of <paramref name="twin"/>, one a twin left behind (<see cref="Retire"/>) say, become part of it: a load
-    /// removes one of two towns where one's centre is inside the other (<c>Saving.BuildingSave</c>).
+    /// Gives a placed town the radius its twin was refitted to (<see cref="TownRefit"/>), the two being one town (<see cref="TownSite.Radius"/>).
     /// </summary>
-    static void TakeIn(World world, PlayerTown twin)
+    internal static void Measure(TownSite site, PlayerTown twin) => site.RefitRadius = twin.Override > 1 ? twin.Override : 0;
+
+    /// <summary>
+    /// The owner's outposts at the town of <paramref name="twin"/>, one a twin left behind (<see cref="Retire"/>) say, become part of it as it
+    /// changes hands: those with their centre in the town, or the town's in them. The town is then sized to hold their buildings.
+    /// </summary>
+    static void TakeIn(World world, PopulationData data, PlayerTown twin)
     {
+        bool took = false;
         foreach (var outpost in world.Buildings.Towns.Where(t => !t.Twin && t.Owner == twin.Owner).ToList())
         {
             float reach = MathF.Max(outpost.Radius, twin.Radius);
@@ -140,7 +154,10 @@ internal static class TownTwins
 
             world.Buildings.MoveTownBuildings(outpost, twin);
             world.Buildings.RemoveTown(outpost);
+            took = true;
         }
+
+        if (took) TownRefit.SizeTwin(world, data, twin);
     }
 
     /// <summary>
@@ -159,6 +176,7 @@ internal static class TownTwins
         twin.SaveInstance = null;
         twin.SaveHandle = null;
         twin.PlacedRadius = 0;
+        twin.Override = 0;
         ConstructionSystem.ReassessTown(world, twin);
     }
 }

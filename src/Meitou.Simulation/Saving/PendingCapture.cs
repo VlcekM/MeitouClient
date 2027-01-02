@@ -24,11 +24,6 @@ public sealed class PendingCapture
     readonly SaveCapture.MemoryPass _pass;
 
     /// <summary>
-    /// The faction ids of the world's clans when the capture began.
-    /// </summary>
-    readonly IReadOnlySet<string> _clanIds;
-
-    /// <summary>
     /// What the capture learns about the clans (the clan-owned slaves are known from the start, the rest is added by <see cref="Finish"/>).
     /// </summary>
     readonly ClanCaptureExtras _extras;
@@ -82,7 +77,6 @@ public sealed class PendingCapture
         Game = game;
         _pass = pass;
         _db = data.Db;
-        _clanIds = ClanSave.ClanIds(data);
         _variables = world.Variables.Snapshot();
         _clans = ClanSave.Freeze(world, data, game.Clans);
         if (_clans.Model is { } clans) CaptureJoinedWith(world, clans);
@@ -135,7 +129,7 @@ public sealed class PendingCapture
     /// </summary>
     static Dictionary<(int C, int I), bool> SettledSlaves(SaveCapture.MemoryPass pass)
     {
-        var settled = new Dictionary<(int C, int I), bool>();
+        var settled = new Dictionary<(int C, int I), bool>(pass.ColdHandles.Count);
         foreach (var (cold, hand) in pass.ColdHandles) settled[(hand.C, hand.I)] = !(cold.SlaveState == 1 && cold.SlaveMaster < 0);
 
         return settled;
@@ -152,7 +146,7 @@ public sealed class PendingCapture
     void WriteMemories()
     {
         var pass = _pass;
-        var sides = new ClanSides(Game, _clanIds);
+        var sides = new ClanSides(Game, _clans.ClanIds);
         var played = PlayedContainers();
         foreach (var (record, data) in pass.Targets)
         {
@@ -161,7 +155,8 @@ public sealed class PendingCapture
             _extras.NoteMemory(record, data);
         }
 
-        _extras.NoteWritten(pass.ColdHandles.Values);
+        if (Game.Clans is { Carries.Count: > 0 } or { DialogueLocks.Count: > 0 } or { SlaveOwners.Count: > 0 })
+            _extras.NoteWritten(pass.ColdHandles.Values);
 
         // The carry links (FUN_1406280a0 writes the partner's handle under `carrying`, the null one when it is not saved).
         foreach (var (state, character, partner) in pass.Carries)
@@ -199,7 +194,7 @@ public sealed class PendingCapture
     HashSet<int> PlayedContainers()
     {
         string? player = Game.PlayerFaction?.Id;
-        return [.. Game.Platoons.Where(p => p.FactionId == player || _clanIds.Contains(p.FactionId)).Select(p => p.Handle.C)];
+        return [.. Game.Platoons.Where(p => p.FactionId == player || _clans.ClanIds.Contains(p.FactionId)).Select(p => p.Handle.C)];
     }
 
     /// <summary>
@@ -235,7 +230,7 @@ public sealed class PendingCapture
     {
         if (_settled is not { } settled) return;
 
-        var inSave = Game.Characters.Select(sc => (sc.Handle.C, sc.Handle.I)).ToHashSet();
+        var inSave = _extras.SavedSlots(Game);
         var byMaster = pass.Slaves.ToLookup(s => s.Master, s => s.Slave);
         foreach (var (record, squad) in pass.SlaveLists)
         {

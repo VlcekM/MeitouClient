@@ -27,6 +27,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     long _revision = -1;
 
     /// <summary>
+    /// Cached across dashboard polls on the hub thread until another login or external edit.
+    /// </summary>
+    long? _totalPlayers;
+
+    /// <summary>
     /// Opens the store before admitting players. Never start with empty moderation on an import failure.
     /// </summary>
     internal ServerDatabase(string? password, bool dedicated)
@@ -45,7 +50,10 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
             Write(t =>
             {
                 Initialize(t);
-                if (dedicated) t.CheckAdminPassword(password);
+                if (!dedicated) return;
+
+                t.Execute("CREATE INDEX IF NOT EXISTS players_seen_name ON players_seen(name)");
+                t.CheckAdminPassword(password);
             });
         }
         catch
@@ -61,9 +69,9 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     static void Initialize(ServerTables tables)
     {
         long version = tables.Number("PRAGMA user_version");
-        if (version == 4) return;
+        if (version == 5) return;
         if (version == 0) Import(tables);
-        else if (version is not (1 or 2 or 3)) throw new IOException("Unsupported server.sqlite3 version.");
+        else if (version is not (1 or 2 or 3 or 4)) throw new IOException("Unsupported server.sqlite3 version.");
 
         if (version < 2)
         {
@@ -77,9 +85,11 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
         if (!tables.HasColumn("mutes", "until")) tables.Execute("ALTER TABLE mutes ADD COLUMN until INTEGER;");
         if (!tables.HasColumn("tickets", "discord_message")) tables.Execute("ALTER TABLE tickets ADD COLUMN discord_message TEXT;");
 
+        if (!tables.HasColumn("tickets", "details")) tables.Execute("ALTER TABLE tickets ADD COLUMN details TEXT;");
+
         tables.Execute("""
             CREATE TABLE IF NOT EXISTS players_seen(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, ip TEXT, last_seen INTEGER NOT NULL);
-            PRAGMA user_version = 4;
+            PRAGMA user_version = 5;
             """);
     }
 
@@ -183,6 +193,7 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
         long revision = Run(t => t.Number("PRAGMA data_version"));
         if (revision == _revision) return null;
 
+        _totalPlayers = null;
         var content = Run(t => t.Moderation(), snapshot: true);
         _revision = revision;
         return content;
@@ -204,9 +215,23 @@ internal sealed class ServerDatabase : IServerStore, IDisposable
     public void SaveChannels(ChatChannelsFile.Content channels) => Write(t => t.SaveChannels(channels));
 
     /// <summary>
+    /// Logins with the exact last-seen name, including offline players.
+    /// </summary>
+    public List<string> PlayersNamed(string name) => Run(t => t.PlayersNamed(name));
+
+    /// <summary>
     /// Updates the player's last-seen display name, routable IP address and timestamp.
     /// </summary>
-    public void RememberPlayer(string playerId, string name, string? ip, DateTime at) => Write(t => t.RememberPlayer(playerId, name, ip, at));
+    public void RememberPlayer(string playerId, string name, string? ip, DateTime at)
+    {
+        Write(t => t.RememberPlayer(playerId, name, ip, at));
+        _totalPlayers = null;
+    }
+
+    /// <summary>
+    /// One row per distinct login across world loads and server restarts.
+    /// </summary>
+    internal long TotalPlayers => _totalPlayers ??= Run(t => t.Number("SELECT COUNT(*) FROM players_seen"));
 
     /// <summary>
     /// Reads the player's latest known display name and routable IP address.

@@ -92,6 +92,10 @@ public sealed class PathService : IDisposable
     /// </summary>
     readonly ConcurrentDictionary<CharacterId, long> _newest = new();
     /// <summary>
+    /// Shared by queue releases and every worker wake-up, including those where another worker took the last request.
+    /// </summary>
+    readonly Predicate<PathRequest> _isStale;
+    /// <summary>
     /// The path threads (none for a synchronous service, and none before the first <see cref="BeginTick"/> or request).
     /// </summary>
     Thread[] _threads = [];
@@ -180,6 +184,7 @@ public sealed class PathService : IDisposable
     public PathService(IWalkability walkability, bool synchronous)
     {
         this._walkability = walkability;
+        _isStale = IsStale;
         IsSynchronous = synchronous;
     }
 
@@ -275,7 +280,7 @@ public sealed class PathService : IDisposable
                 return;
             }
 
-            int dropped = _queue.Release(IsStale);
+            int dropped = _queue.Release(_isStale);
             if (dropped > 0)
             {
                 Interlocked.Add(ref _skipped, dropped);
@@ -453,7 +458,7 @@ public sealed class PathService : IDisposable
         {
             while (true)
             {
-                bool found = _queue.TryTake(nearOnly, IsStale, out var request, out int dropped);
+                bool found = _queue.TryTake(nearOnly, _isStale, out var request, out int dropped);
                 if (dropped > 0)
                 {
                     Interlocked.Add(ref _skipped, dropped);

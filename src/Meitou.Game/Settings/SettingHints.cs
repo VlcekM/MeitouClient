@@ -275,8 +275,7 @@ static class SettingHints
         InputAction.ZoomIn => "Zoom the camera closer.",
         InputAction.ZoomOut => "Zoom the camera farther away.",
         InputAction.Orbit => "Hold and move the mouse to rotate the camera.",
-        InputAction.Select => "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons "
-            + "along.",
+        InputAction.Select => "Select characters in the world. The interface always keeps the left mouse button.",
         InputAction.Command => "Give orders and open context menus (default right mouse button).",
         InputAction.ToggleFreeCamera => "Switch between normal orbit camera and free camera.",
         InputAction.Pause => "Pause or resume the game.",

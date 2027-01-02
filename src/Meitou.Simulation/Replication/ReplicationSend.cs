@@ -25,7 +25,7 @@ public sealed class ReplicationSend
     /// filled in turn (at least three of them, docs/simulation.md "Snapshots"), so an object comes back refilled only after that many publishes. A
     /// snapshot object the publish gives again is not refilled (docs/simulation.md "Far cadence").
     /// </summary>
-    const int TrustedPublishGap = 2;
+    internal const int TrustedPublishGap = 2;
 
     /// <summary>
     /// Whether the clock was stopped at capture, for send gap diagnostics.
@@ -80,7 +80,7 @@ public sealed class ReplicationSend
     /// <summary>
     /// The keys of the zones round each faction's characters, by faction index.
     /// </summary>
-    readonly Dictionary<int, int[]> _ownZones;
+    readonly Dictionary<int, IReadOnlyList<int>> _ownZones;
 
     /// <summary>
     /// The seat streams, by seat id.
@@ -113,7 +113,7 @@ public sealed class ReplicationSend
     /// </summary>
     ReplicationSend(long tick, int epoch, long baseSequence, WeakReference<World> world, WireTables tables, Dictionary<int, ZoneStream> zones,
         StreamState global, (int, int) counts, Dictionary<int, StreamState> factions, Dictionary<int, StreamState> seats, SpatialLists spatial,
-        long publishSerial, Dictionary<int, int[]> ownZones)
+        long publishSerial, Dictionary<int, IReadOnlyList<int>> ownZones)
     {
         (Tick, Epoch, _baseSequence, _world, _tables) = (tick, epoch, baseSequence, world, tables);
         (_zones, _global, _counts, _factions, _seats) = (zones, global, counts, factions, seats);
@@ -129,16 +129,27 @@ public sealed class ReplicationSend
     #region Reading a send
 
     /// <summary>
-    /// Releases retained snapshot object references once a newer send has already encoded against this one, so slow clients keeping this send as
-    /// their rebase baseline only retain encoded wire bytes.
+    /// Releases retained snapshot object references once a newer send has already encoded against this one. Overlays still shared with
+    /// <paramref name="next"/> release their sources when their last use as the current overlay ends.
     /// </summary>
-    internal void DetachSources()
+    internal void DetachSources(ReplicationSend next)
     {
         _global.DetachSources();
         _spatial.DetachSources();
         foreach (var zone in _zones.Values) zone.DetachSources();
-        foreach (var faction in _factions.Values) faction.DetachSources();
-        foreach (var seat in _seats.Values) seat.DetachSources();
+        DetachOverlays(_factions, next._factions);
+        DetachOverlays(_seats, next._seats);
+    }
+
+    /// <summary>
+    /// A completely unchanged overlay can serve consecutive sends. Its keyframes and deltas never read the detachable sources.
+    /// </summary>
+    static void DetachOverlays(Dictionary<int, StreamState> current, Dictionary<int, StreamState> next)
+    {
+        foreach (var (key, state) in current)
+        {
+            if (!ReferenceEquals(state, next.GetValueOrDefault(key))) state.DetachSources();
+        }
     }
 
     /// <summary>
@@ -275,60 +286,75 @@ public sealed class ReplicationSend
     /// A zone's change for a client whose last send is <paramref name="held"/>, as it goes on the wire; null when <paramref name="held"/> does not hold
     /// the zone (the client is sent its keyframe).
     /// </summary>
-    internal PackedSegment? ZoneDeltaPacked(int zone, ReplicationSend? held)
-    {
-        if (Continues(held)) return ZoneDeltaPacked(zone);
-        if (!_zones.TryGetValue(zone, out var stream)) return Unpacked;
-
-        return Rebased(held!, SegmentKind.Zone, zone, () => held!._zones.TryGetValue(zone, out var before) ? stream.DeltaFrom(before) : null);
-    }
+    internal PackedSegment? ZoneDeltaPacked(int zone, ReplicationSend? held) =>
+        Continues(held) ? ZoneDeltaPacked(zone) : Rebased(held!, SegmentKind.Zone, zone);
 
     /// <summary>
     /// The global part's change for a client whose last send is <paramref name="held"/>, as it goes on the wire: the table entries it lacks are those
     /// added since that send.
     /// </summary>
-    internal PackedSegment GlobalPacked(ReplicationSend? held)
-    {
-        if (Continues(held)) return GlobalPacked();
-
-        var preamble = StreamEncoders.TablePreamble(_tables, held!._counts, _counts);
-        bool grew = StreamEncoders.TablesGrew(held._counts, _counts);
-        return Rebased(held, SegmentKind.Global, 0, () => _global.DeltaFrom(held._global, preamble, grew))!;
-    }
+    internal PackedSegment GlobalPacked(ReplicationSend? held) =>
+        Continues(held) ? GlobalPacked() : Rebased(held!, SegmentKind.Global, 0)!;
 
     /// <summary>
     /// A faction overlay's change for a client whose last send is <paramref name="held"/>, as it goes on the wire (<see cref="Faction"/>'s rules).
     /// </summary>
     internal PackedSegment FactionPacked(int faction, ReplicationSend? held) =>
-        Continues(held) ? FactionPacked(faction) : OverlayFrom(held!, SegmentKind.Faction, faction, _factions, held!._factions);
+        Continues(held) ? FactionPacked(faction) : Rebased(held!, SegmentKind.Faction, faction)!;
 
     /// <summary>
     /// A seat overlay's change for a client whose last send is <paramref name="held"/>, as it goes on the wire (<see cref="Seat"/>'s rules).
     /// </summary>
     internal PackedSegment SeatPacked(int seat, ReplicationSend? held) =>
-        Continues(held) ? SeatPacked(seat) : OverlayFrom(held!, SegmentKind.Seat, seat, _seats, held!._seats);
+        Continues(held) ? SeatPacked(seat) : Rebased(held!, SegmentKind.Seat, seat)!;
 
     /// <summary>
-    /// An overlay's change from <paramref name="held"/>'s state of it: its keyframe (flagged in its first byte) when that send did not hold it, as
-    /// this send's own delta is when the send before did not.
+    /// Only a cache miss builds a closure over the two sends. Lazy releases the old send after computing the shared segment.
     /// </summary>
-    PackedSegment OverlayFrom(ReplicationSend held, SegmentKind kind, int key, Dictionary<int, StreamState> streams,
-        Dictionary<int, StreamState> heldStreams)
+    PackedSegment? Rebased(ReplicationSend held, SegmentKind kind, int key)
     {
-        if (!streams.TryGetValue(key, out var state)) return Unpacked;
-
-        return Rebased(held, kind, key, () => heldStreams.TryGetValue(key, out var before) ? state.DeltaFrom(before, null, false) : state.Keyframe)!;
+        var rebased = LazyInitializer.EnsureInitialized(ref _rebased);
+        return rebased.GetOrAdd((held.Sequence, kind, key), static (id, pair) =>
+        {
+            return new Lazy<PackedSegment?>(() => pair.Current.PackFrom(pair.Held, id.Kind, id.Key));
+        }, (Current: this, Held: held)).Value;
     }
 
     /// <summary>
-    /// The packed bytes <paramref name="make"/> gives (null stays null), made once for every client behind by the same sends.
+    /// Makes a change from the held baseline on the first request for this stream.
     /// </summary>
-    PackedSegment? Rebased(ReplicationSend held, SegmentKind kind, int key, Func<byte[]?> make)
+    PackedSegment? PackFrom(ReplicationSend held, SegmentKind kind, int key)
     {
-        PackedSegment? Pack() => make() is { } bytes ? SegmentPacking.PackDelta(bytes) : null;
+        switch (kind)
+        {
+            case SegmentKind.Zone:
+                if (!_zones.TryGetValue(key, out var stream)) return Unpacked;
+                if (!held._zones.TryGetValue(key, out var before)) return null;
 
-        var rebased = LazyInitializer.EnsureInitialized(ref _rebased);
-        return rebased.GetOrAdd((held.Sequence, kind, key), _ => new Lazy<PackedSegment?>(Pack)).Value;
+                return SegmentPacking.PackDelta(stream.DeltaFrom(before));
+            case SegmentKind.Global:
+                var preamble = StreamEncoders.TablePreamble(_tables, held._counts, _counts);
+                bool grew = StreamEncoders.TablesGrew(held._counts, _counts);
+                return SegmentPacking.PackDelta(_global.DeltaFrom(held._global, preamble, grew));
+            case SegmentKind.Faction:
+                return OverlayFrom(key, _factions, held._factions);
+            case SegmentKind.Seat:
+                return OverlayFrom(key, _seats, held._seats);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+    }
+
+    /// <summary>
+    /// An overlay's change from its state in the held send: its keyframe (flagged in its first byte) when that send did not hold it, as
+    /// this send's own delta is when the send before did not.
+    /// </summary>
+    static PackedSegment OverlayFrom(int key, Dictionary<int, StreamState> streams, Dictionary<int, StreamState> heldStreams)
+    {
+        if (!streams.TryGetValue(key, out var state)) return Unpacked;
+
+        var bytes = heldStreams.TryGetValue(key, out var before) ? state.DeltaFrom(before, null, false) : state.Keyframe;
+        return SegmentPacking.PackDelta(bytes);
     }
 
     #endregion
@@ -394,13 +420,14 @@ public sealed class ReplicationSend
     /// Encodes every zone stream, faction overlay, and seat overlay in a single parallel pass so worker threads stay saturated without a barrier
     /// between zones and overlays.
     /// </summary>
-    static (Dictionary<int, ZoneStream>, Dictionary<int, StreamState>, Dictionary<int, StreamState>, Dictionary<int, int[]>) EncodeStreams(
+    static (Dictionary<int, ZoneStream>, Dictionary<int, StreamState>, Dictionary<int, StreamState>, Dictionary<int, IReadOnlyList<int>>) EncodeStreams(
         ReplicationCapture capture, SpatialLists spatial, WireTables tables, ReplicationSend? before, Action<int, Action<int>> parallelFor)
     {
         var parts = capture.Parts;
         using var groups = ZoneCharacters.Group(parts, capture.Masks);
         var current = groups.Lists;
-        var keys = current.Keys.ToHashSet();
+        var keys = groups.Keys;
+        keys.UnionWith(current.Keys);
         keys.UnionWith(spatial.ByZone.Keys);
         if (before is not null)
         {
@@ -415,7 +442,7 @@ public sealed class ReplicationSend
         var seatKeys = new int[capture.Seats.Length];
         var factionStates = new StreamState[factionKeys.Length];
         var seatStates = new StreamState[seatKeys.Length];
-        var ownZones = new int[factionKeys.Length][];
+        var ownZones = new IReadOnlyList<int>[factionKeys.Length];
         var singledOut = new SharedCharSets(OverlayUnits.Faction, tables);
         var sharedMachines = new ConcurrentDictionary<object, byte[]>(ReferenceEqualityComparer.Instance);
 
@@ -452,14 +479,14 @@ public sealed class ReplicationSend
                 factionKeys[index] = faction;
                 var held = before?._factions.GetValueOrDefault(faction);
                 ownZones[index] = capture.ZonesAround(part);
-                factionStates[index] = StreamEncoders.Faction(capture, faction, part, tables, held, singledOut, sharedMachines);
+                factionStates[index] = StreamEncoders.Faction(capture, faction, part, tables, held, singledOut, sharedMachines, consecutive);
             }
             else
             {
                 int index = i - factionEnd;
                 var (seat, part) = capture.Seats[index];
                 seatKeys[index] = seat;
-                seatStates[index] = StreamEncoders.Seat(part, capture, tables, before?._seats.GetValueOrDefault(seat));
+                seatStates[index] = StreamEncoders.Seat(part, capture, tables, before?._seats.GetValueOrDefault(seat), consecutive);
             }
         }
     }

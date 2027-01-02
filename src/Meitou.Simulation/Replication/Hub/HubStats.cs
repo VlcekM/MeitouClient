@@ -110,6 +110,16 @@ public sealed record ClientStats(int Seat, string? PlayerId, string Remote, doub
 public sealed class HubStats
 {
     /// <summary>
+    /// Aggregate remote player input and connection totals. Access only on the frame thread between ticks.
+    /// </summary>
+    internal HubActivity Activity { get; } = new();
+
+    /// <summary>
+    /// Open seated clients past rules acceptance, sampled alongside <see cref="Clients"/>.
+    /// </summary>
+    internal int Seated { get; set; }
+
+    /// <summary>
     /// Sends encoded.
     /// </summary>
     long _sends;

@@ -7,6 +7,36 @@ msgstr ""
 "Language: es_ES\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Multiplayer mod cache"
+msgstr "Caché de mods multijugador"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "¿Borrar la caché de mods multijugador? Se conservarán los mods instalados y las suscripciones de Steam."
+
+msgid "Mod cache cleared."
+msgstr "Caché de mods vaciada."
+
+msgid "Restart the game before clearing mods in use."
+msgstr "Reinicia el juego antes de borrar los mods en uso."
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "La caché de mods está llena. Vacíala en Ajustes."
+
+msgid "Download from server?"
+msgstr "¿Descargar del servidor?"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "¿Descargar {1} de {2}? Los archivos del servidor pueden contener programas maliciosos. Continúa solo si confías en este servidor."
+
+msgid "Download and join"
+msgstr "Descargar y unirse"
+
+msgid "Install these mods manually: {1}"
+msgstr "Instala estos mods manualmente: {1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steam te suscribirá a estos mods, que pueden ejecutar código: {1}"
+
 msgid "Syncing mods"
 msgstr "Sincronizando mods"
 
@@ -3084,8 +3114,8 @@ msgstr "Selecciona una versión para leer sus notas."
 msgid "Select all"
 msgstr "Seleccionar todo"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Selecciona personajes y pulsa la interfaz (el botón izquierdo del juego). Asignarlo a otro sitio desplaza los demás botones."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Selecciona personajes en el mundo. La interfaz conserva siempre el botón izquierdo del ratón."
 
 msgid "Select none"
 msgstr "No seleccionar nada"
@@ -14506,8 +14536,16 @@ msgid "No players found"
 msgstr "No se encontraron jugadores"
 
 msgctxt "admin"
-msgid "{1} of {2}"
-msgstr "{1} de {2}"
+msgid "{1} of {2} in this world"
+msgstr "{1} de {2} en este mundo"
+
+msgctxt "admin"
+msgid "Total players: {1}"
+msgstr "Jugadores en total: {1}"
+
+msgctxt "admin"
+msgid "Distinct logins recorded by this server, including offline players"
+msgstr "Cuentas distintas registradas por este servidor, incluidos los jugadores sin conexión"
 
 msgctxt "admin"
 msgid "{1} online"
@@ -16110,6 +16148,12 @@ msgstr "Investigación del objeto"
 msgid "Model research"
 msgstr "Investigación del modelo"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "Clic +1  |  Mayús +10  |  Ctrl+Mayús +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "Clic -1  |  Mayús -10  |  Ctrl+Mayús -100"
+
 msgid "Craft a fixed amount"
 msgstr "Fabricar una cantidad fija"
 
@@ -16183,6 +16227,12 @@ msgstr "Cola del servidor"
 
 msgid "Position {1} of {2}"
 msgstr "Posición {1} de {2}"
+
+msgid "That player name is taken. Choose a different name."
+msgstr "Ese nombre de jugador ya está en uso. Elige otro."
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "El servidor no ha podido reservar tu nombre de jugador. Vuelve a intentarlo más tarde."
 
 msgid "Server is full"
 msgstr "El servidor está lleno"
@@ -17102,6 +17152,145 @@ msgstr "El Nexo ha alcanzado el nivel {1}."
 
 msgid "The Hub received {1} × {2}."
 msgstr "El Nexo recibió {1} × {2}."
+
+msgid "Admin"
+msgstr "Administrador"
+
+msgid "Round {1}"
+msgstr "Ronda {1}"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "Invita a un luchador cercano a entrenar en el cuadrilátero."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "Ponte en cola para un duelo o desafía a un PNJ."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "Inscribe a un luchador y confirma cuando te llamen."
+
+msgid "No entries yet."
+msgstr "Aún no hay entradas."
+
+msgid "Prize"
+msgstr "Premio"
+
+msgid "Arena"
+msgstr "Arena"
+
+msgid "Move your fighter inside the arena."
+msgstr "Lleva a tu luchador a la arena."
+
+msgid "Arena champion: {1}"
+msgstr "Campeón de la arena: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Ganador de la arena: {1}"
+
+msgid "Tournament"
+msgstr "Torneo"
+
+msgid "Rankings"
+msgstr "Clasificación"
+
+msgid "Champions"
+msgstr "Campeones"
+
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Unarmed"
+msgstr "Sin armas"
+
+msgid "Melee"
+msgstr "Cuerpo a cuerpo"
+
+msgid "Bracket"
+msgstr "Cuadro"
+
+msgid "Arena · The Hub's north pass"
+msgstr "Arena · paso norte de El Nexo"
+
+msgid "Arena · north of the Stephouse bar"
+msgstr "Arena · al norte del bar Stephouse"
+
+msgid "Ranked 1v1"
+msgstr "Duelo 1v1"
+
+msgid "Closed"
+msgstr "Cerrado"
+
+msgid "In progress"
+msgstr "En curso"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Arena"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Torneo"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Crear"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Cuerpo a cuerpo"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "Sin armas"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Aplicar"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Cuadro"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Cerrado"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "En curso"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Iniciar"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Pausa"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Reanudar"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Repetición"
+
+msgid "No sparring partner in the ring."
+msgstr "No hay rival para entrenar en el ring."
+
+msgid "Return to the ring within five seconds."
+msgstr "Vuelve al ring en cinco segundos."
+
+msgid "Manual"
+msgstr "Manual"
+
+msgid "Random"
+msgstr "Aleatorio"
+
+msgid "Seeded"
+msgstr "Por clasificación"
+
+msgid "{1} · Arena"
+msgstr "{1} · Arena"
 
 msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Nivel {1} · Guardias {2} · Casas {3} · Comerciantes {4}"
@@ -18146,3 +18335,247 @@ msgstr "Esto retira todo el campamento de aquí: fuego, asientos, camas y basura
 
 msgid "Clear camp"
 msgstr "Retirar campamento"
+
+msgid "Claimed"
+msgstr "Cobrada"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Otro jugador ya ha cobrado esta recompensa."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Tu facción ya ha cobrado esta recompensa."
+
+msgid "This bounty has already been claimed."
+msgstr "Esta recompensa ya se ha cobrado."
+
+msgid "Merged with a related incident."
+msgstr "Se ha unido a una incidencia relacionada."
+
+msgid "Help & Reports"
+msgstr "Ayuda e informes"
+
+msgid "Help & Reports ({1})"
+msgstr "Ayuda e informes ({1})"
+
+msgid "Open an admin ticket"
+msgstr "Abrir un ticket para los admins"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "Ayuda privada para recuperar objetos, denunciar a un jugador o informar de problemas de lag."
+
+msgid "Get server assistance"
+msgstr "Pedir ayuda al servidor"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / Consultas privadas sobre recuperación, denuncias y retrasos"
+
+msgid "Report a game bug"
+msgstr "Informar de un error"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "Informe público en GitHub / Cierres, fallos y mecánicas rotas"
+
+msgid "Suggest an improvement"
+msgstr "Sugerir una mejora"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / Funciones y equilibrio"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "¿Necesitas ayuda con la instalación, los mods o el juego?"
+
+msgid "Ask on Discord"
+msgstr "Preguntar en Discord"
+
+msgid "Show Help & Reports during play."
+msgstr "Mostrar ayuda e informes al jugar."
+
+msgid "Once"
+msgstr "Una vez"
+
+msgid "Sometimes"
+msgstr "A veces"
+
+msgid "What were you doing?"
+msgstr "¿Qué estabas haciendo?"
+
+msgid "What did you expect?"
+msgstr "¿Qué esperabas que ocurriera?"
+
+msgid "How often?"
+msgstr "¿Con qué frecuencia?"
+
+msgid "Steps to reproduce (optional)"
+msgstr "Pasos para reproducirlo (opcional)"
+
+msgid "Create public GitHub issue"
+msgstr "Publicar informe en GitHub"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "El informe, los registros, los ajustes y los adjuntos serán públicos."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "¿Necesitas recuperar algo o ayuda de moderación? Abre un ticket privado."
+
+msgid "Game bug? Switch to a public report."
+msgstr "¿Error del juego? Cambia a un informe público."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "¿Qué personaje falta o está atascado? ¿Dónde y desde cuándo?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "¿Qué objetos perdiste, cuántos y cuándo?"
+
+msgid "Which building, where and who owns it?"
+msgstr "¿Qué edificio, dónde está y de quién es?"
+
+msgid "Which player? What happened and when?"
+msgstr "¿Qué jugador? ¿Qué pasó y cuándo?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "¿Qué iba lento, durante cuánto tiempo y a quién más le pasó?"
+
+msgid "Choose a category and describe what happened."
+msgstr "Elige una categoría y describe lo ocurrido."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "¿Copiar el texto a un borrador público? Elimina los datos privados antes de enviarlo."
+
+msgid "Send private ticket"
+msgstr "Enviar ticket privado"
+
+msgid "Reopen"
+msgstr "Reabrir"
+
+msgid "Assign to me"
+msgstr "Asignarme"
+
+msgid "Awaiting player"
+msgstr "Esperando al jugador"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "Reabrir"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "Asignar"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "Pedir detalles"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "En investigación"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "Esperando al jugador"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "Fusionar duplicado"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "Número del ticket abierto"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "Preparar informe público"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "Resumen público sin datos del jugador"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "Vincular informe de GitHub"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "Número de informe en GitHub"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "Ticket actualizado"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "No se pudo actualizar el ticket. Inténtalo de nuevo."
+
+msgid "Trader backpacks in shops"
+msgstr "Mochilas de comerciante en tiendas"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "Añade las mochilas grandes de comerciante al inventario de los vendedores habituales de mochilas - muy útil para servidores multijugador que no quieren lidiar con jugadores noqueando a comerciantes para conseguir esta mochila."
+
+msgid "Hub tier costs"
+msgstr "Costes por nivel del Hub"
+
+msgid "Tier {1} *"
+msgstr "Nivel {1} *"
+
+msgid "Reset tier"
+msgstr "Restablecer nivel"
+
+msgid "Required items ({1})"
+msgstr "Objetos necesarios ({1})"
+
+msgid "No items required for this tier."
+msgstr "No se requieren objetos para este nivel."
+
+msgid "Add item"
+msgstr "Añadir objeto"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "El nivel {1} necesita al menos un coste mayor que 0."
+
+msgid "Edit ({1} custom)"
+msgstr "Editar ({1} personalizados)"
+
+msgid "Edit costs"
+msgstr "Editar costes"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "Niveles de construcción compartidos del Hub, nuevas tiendas, guardias y viviendas."
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "Personaliza las listas de Cats y objetos para los niveles de restauración 1 a 5."
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "Alquileres de insignias de chat de facción y pruebas."
+
+msgid "{1} custom"
+msgstr "{1} personalizados"
+
+msgid "Your own characters and outposts."
+msgstr "Tus propios personajes y puestos avanzados."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "Personajes de tu facción controlados por otros jugadores."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "Compañeros de coalición temporal. Sus personajes conectados aparecen en todo el mapa."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "Facciones de jugadores con tratado de alianza permanente (visibles en todo el mapa), facciones PNJ aliadas (relación 50+) y mercenarios contratados."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "Facciones PNJ aliadas (relación 50+) y escuadrones mercenarios contratados."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "Facciones PNJ neutrales y jugadores cercanos no aliados dentro de tu rango cargado."
+
+msgid "Neutral NPC factions and towns."
+msgstr "Facciones PNJ neutrales y ciudades."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "Facciones de jugadores no aliadas. Solo se muestran mientras estén dentro de tu rango cargado."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "Facciones hostiles, incursiones enemigas y aliados derribados."
+
+msgid "Hostile factions and enemy raids."
+msgstr "Facciones hostiles e incursiones enemigas."

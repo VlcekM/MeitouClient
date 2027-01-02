@@ -691,9 +691,52 @@ public sealed partial class WwisePlayer : IDisposable
     }
 
     /// <summary>
-    /// The instance for a played node; null for a node that cannot play or that a playback limit turns away.
+    /// The instance for a played node, which waits out the node's initial delay first; null for a node that cannot play or that a playback limit
+    /// turns away.
     /// </summary>
-    Instance? Create(WwiseObject node, Instance? parent) => AdmitPlay(node, parent) ? NewInstance(node, parent) : null;
+    Instance? Create(WwiseObject node, Instance? parent)
+    {
+        double delay = InitialDelay(node, parent?.GameObject ?? _postingObject);
+        if (delay > 0) return new DelayedInstance(this, node, parent, delay);
+
+        return AdmitPlay(node, parent, parent?.GameObject ?? _postingObject) ? NewInstance(node, parent) : null;
+    }
+
+    /// <summary>
+    /// The seconds a play of <paramref name="node"/> waits before it starts (docs/audio.md "Meitou's player"): its initial delay, its game
+    /// parameter curves for it and a roll in its range. Engine choice: not for music, whose segments keep their own time.
+    /// </summary>
+    double InitialDelay(WwiseObject node, ulong gameObject)
+    {
+        if (node is not (WwiseSound or WwiseActorMixer or WwiseRandomSequence or WwiseSwitchContainer or WwiseLayerContainer)) return 0;
+
+        var own = NodeOf(node)!;
+        return own.Properties.Float(WwisePropertyId.InitialDelay) + Roll(own.Properties, WwisePropertyId.InitialDelay)
+            + CurveSum(own, InitialDelayCurve, gameObject);
+    }
+
+    /// <summary>
+    /// What a node's game parameter curves add to its property <paramref name="property"/> on <paramref name="gameObject"/>.
+    /// </summary>
+    float CurveSum(WwiseNodeBase node, byte property, ulong gameObject)
+    {
+        float sum = 0;
+        foreach (var rtpc in node.Rtpcs)
+            if (rtpc.ParameterId == property)
+                sum += WwiseCurves.Evaluate(rtpc.Points, Parameter(rtpc.GameParameterId, gameObject));
+        return sum;
+    }
+
+    /// <summary>
+    /// A random value in the property's range (0 without one).
+    /// </summary>
+    float Roll(WwiseProperties props, byte id) =>
+        props.Ranges.TryGetValue(id, out var r) ? Roll(r.Min, r.Max) : 0;
+
+    /// <summary>
+    /// A random value from <paramref name="min"/> to <paramref name="max"/>.
+    /// </summary>
+    float Roll(float min, float max) => min + (float)_random.NextDouble() * (max - min);
 
     /// <summary>
     /// The instance of a node's kind; null for a node that cannot play.
@@ -770,6 +813,14 @@ public sealed partial class WwisePlayer : IDisposable
     /// Advanced settings bit 3: the node's own limit replaces its parent's.
     /// </summary>
     const byte OverridesParentLimit = 0x08;
+    /// <summary>
+    /// The game parameter curve that adds to a node's initial delay, in seconds.
+    /// </summary>
+    const byte InitialDelayCurve = 6;
+    /// <summary>
+    /// The game parameter curve that adds to a random or sequence container's transition time, in seconds.
+    /// </summary>
+    const byte TransitionTimeCurve = 7;
 
     /// <summary>
     /// Topmost plays counted for a limit. Collecting them never starts a child.
@@ -777,17 +828,17 @@ public sealed partial class WwisePlayer : IDisposable
     readonly List<Instance> _playing = [];
 
     /// <summary>
-    /// Applies the playback limits of <paramref name="node"/> and its parents to a new play of it under <paramref name="parent"/> (docs/audio.md
-    /// "Playback limits"). A limit the parent already plays inside is not a new play there. False when a full limit turns the play away; a full
-    /// limit that stops the oldest stops as many as make room.
+    /// Applies the playback limits of <paramref name="node"/> and its parents to a new play of it on <paramref name="gameObject"/> under
+    /// <paramref name="parent"/> (docs/audio.md "Playback limits"). A limit the parent already plays inside is not a new play there, unless all of
+    /// that play was still waiting to start. False when a full limit turns the play away; a full limit that stops the oldest stops as many as make
+    /// room.
     /// </summary>
-    bool AdmitPlay(WwiseObject node, Instance? parent)
+    bool AdmitPlay(WwiseObject node, Instance? parent, ulong gameObject)
     {
-        ulong gameObject = parent?.GameObject ?? _postingObject;
         for (var limited = node; limited is not null; limited = ParentOf(limited))
         {
             if (LimitOf(limited) is not { } max) continue;
-            if (parent is not null && IsUnder(parent.Node, limited.Id)) continue;
+            if (parent?.TopUnder(limited.Id) is { Waiting: false }) continue;
 
             _playing.Clear();
             foreach (var r in RootsOf(gameObject)) r.CollectPlays(limited.Id, _playing);
@@ -925,6 +976,30 @@ public sealed partial class WwisePlayer : IDisposable
         protected bool Stopping => _stopping;
 
         /// <summary>
+        /// Whether nothing of this instance has started yet: every child waits out an initial delay. Such a play counts toward no playback limit.
+        /// </summary>
+        public virtual bool Waiting
+        {
+            get
+            {
+                foreach (var c in _children)
+                    if (!c.Waiting) return false;
+
+                return _children.Count > 0;
+            }
+        }
+
+        /// <summary>
+        /// The topmost of this instance and its parents whose node is the bank object <paramref name="id"/> or under it; null when this one's is not.
+        /// </summary>
+        public Instance? TopUnder(uint id)
+        {
+            Instance? top = null;
+            for (var i = this; i is not null && _player.IsUnder(i.Node, id); i = i.Parent) top = i;
+            return top;
+        }
+
+        /// <summary>
         /// This instance's fade times its parents'.
         /// </summary>
         public float Fade => _fade * (Parent?.Fade ?? 1);
@@ -1008,11 +1083,11 @@ public sealed partial class WwisePlayer : IDisposable
 
         /// <summary>
         /// Adds to <paramref name="into"/> the plays of the bank object <paramref name="limited"/> in this tree
-        /// that are not stopping: each topmost instance whose node is it or under it.
+        /// that have started and are not stopping: each topmost instance whose node is it or under it.
         /// </summary>
         public void CollectPlays(uint limited, List<Instance> into)
         {
-            if (Done || _stopping) return;
+            if (Done || _stopping || Waiting) return;
 
             if (_player.IsUnder(Node, limited))
             {
@@ -1048,15 +1123,15 @@ public sealed partial class WwisePlayer : IDisposable
         }
 
         /// <summary>
-        /// Plays the bank object <paramref name="childId"/> as a child of this instance.
+        /// Plays the bank object <paramref name="childId"/> as a child of this instance and returns it; null when it cannot play.
         /// </summary>
-        protected void Play(uint childId)
+        protected Instance? Play(uint childId)
         {
-            if (_player._objects.TryGetValue(childId, out var o) && _player.Create(o, this) is { } child)
-            {
-                _children.Add(child);
-                child.Start();
-            }
+            if (!_player._objects.TryGetValue(childId, out var o) || _player.Create(o, this) is not { } child) return null;
+
+            _children.Add(child);
+            child.Start();
+            return child;
         }
     }
 
@@ -1073,6 +1148,63 @@ public sealed partial class WwisePlayer : IDisposable
     }
 
     /// <summary>
+    /// A play waiting out its node's initial delay: the node then plays as this one's child, and this ends with it. Nothing sounds, fades or counts
+    /// toward a playback limit before that; a stop drops it at once.
+    /// </summary>
+    sealed class DelayedInstance(WwisePlayer player, WwiseObject node, Instance? parent, double seconds) : Instance(player, node, parent)
+    {
+        /// <summary>
+        /// Seconds until the node plays.
+        /// </summary>
+        double _wait = seconds;
+        /// <summary>
+        /// Whether the wait is over and the node was played (or turned away).
+        /// </summary>
+        bool _started;
+
+        public override bool Waiting => !_started || base.Waiting;
+
+        public override void Start()
+        {
+        }
+
+        public override void StateChanged(uint group)
+        {
+            if (!Stopping) base.StateChanged(group);
+        }
+
+        public override void Advance(double dt)
+        {
+            if (_started)
+            {
+                base.Advance(dt);
+                return;
+            }
+
+            if (Stopping)
+            {
+                End();
+                return;
+            }
+
+            _wait -= dt;
+            if (_wait > 0) return;
+
+            bool admitted = _player.AdmitPlay(Node, Parent, GameObject);
+            _started = true;
+            if (!admitted || _player.NewInstance(Node, this) is not { } play)
+            {
+                End();
+                return;
+            }
+
+            StartTime = play.StartTime;
+            _children.Add(play);
+            play.Start();
+        }
+    }
+
+    /// <summary>
     /// A random or sequence container. Continuous (flags bit 3) plays one child after another until the loop count runs out (0 = forever);
     /// otherwise (step) plays one child per play. Random picks by weight, skipping the last <c>avoid repeat</c> picks.
     /// </summary>
@@ -1083,14 +1215,52 @@ public sealed partial class WwisePlayer : IDisposable
         /// </summary>
         int _index, _played;
         /// <summary>
-        /// Seconds until the next child is tried (the transition wait, or 0.1 when a child could not play); negative when none is due.
+        /// Whether a next child comes once <see cref="_wait"/> is over; otherwise it comes, if at all, when the current one ends.
         /// </summary>
-        double _wait = -1;
+        bool _due;
+        /// <summary>
+        /// Seconds until the next child: the transition time or trigger rate, or <see cref="RetryTime"/>.
+        /// </summary>
+        double _wait;
+        /// <summary>
+        /// The last child played; null when it could not play.
+        /// </summary>
+        Instance? _latest;
+
+        /// <summary>
+        /// The seconds before the child after one that could not play (its media is in a bank not loaded), as in the original: ten of its mix
+        /// buffers (1024 frames at 48000 Hz).
+        /// </summary>
+        const double RetryTime = 10 * 1024 / 48000.0;
 
         /// <summary>
         /// Whether the container plays its children one after another (flags bit 3) rather than one per play.
         /// </summary>
         bool Continuous => (node.Flags & 0x08) != 0;
+
+        /// <summary>
+        /// Whether the children start at a steady rate, each the transition time after the last one's start, and may overlap (transition mode 5).
+        /// </summary>
+        bool TriggerRate => Continuous && node.TransitionMode == 5;
+
+        /// <summary>
+        /// Whether children are left to play: a step container plays one, a continuous one its list for each loop (0 forever).
+        /// </summary>
+        bool More => Continuous ? node.LoopCount == 0 || _played < node.LoopCount * ListLength : _played == 0;
+
+        /// <summary>
+        /// The number of children one loop plays.
+        /// </summary>
+        int ListLength => node.Playlist.Length > 0 ? node.Playlist.Length : node.Children.Length;
+
+        /// <summary>
+        /// The seconds before the next child: the transition time, a roll in its range and its game parameter curves, never below 0.
+        /// </summary>
+        double Transition()
+        {
+            double ms = node.TransitionTime + _player.Roll(node.TransitionTimeModMin, node.TransitionTimeModMax);
+            return Math.Max(0, ms / 1000 + _player.CurveSum(node.Node, TransitionTimeCurve, GameObject));
+        }
 
         public override void Start() => Next();
 
@@ -1105,10 +1275,9 @@ public sealed partial class WwisePlayer : IDisposable
                 End();
                 return;
             }
-            int total = Continuous && node.LoopCount > 0 ? node.LoopCount * list.Length : 1;
-            if (Continuous ? node.LoopCount > 0 && _played >= total : _played >= 1)
+            if (!More)
             {
-                End();
+                if (_children.Count == 0) End();
                 return;
             }
             _played++;
@@ -1134,28 +1303,48 @@ public sealed partial class WwisePlayer : IDisposable
                 recent.Add(pick);
                 while (recent.Count > Math.Min(node.AvoidRepeatCount, list.Length - 1)) recent.RemoveAt(0);
             }
-            Play(pick);
-            if (_children.Count == 0 && !Done) _wait = 0.1; // a child that cannot play (its media is in a bank not loaded): try the next soon
+            _latest = Play(pick);
+            if (Done) return;
+
+            if (_latest is null)
+            {
+                _due = true;
+                _wait = Math.Max(RetryTime, node.TransitionMode is 3 or 5 ? Transition() : 0);
+            }
+            else if (TriggerRate && More)
+            {
+                _due = true;
+                _wait = Math.Max(0, _wait + Transition()); // what the last wait overran by is kept, so the rate holds
+            }
         }
 
         public override void Advance(double dt)
         {
+            bool waiting = _latest is { Done: false, Waiting: true }; // the trigger rate counts from when a child starts, after its own delay
             base.Advance(dt);
-            if (Done || _wait < 0) return;
+            if (Done || !_due || waiting) return;
             _wait -= dt;
-            if (_wait < 0) Next();
+            if (_wait > 0) return;
+
+            _due = false;
+            Next();
         }
 
         protected override void ChildEnded(Instance child)
         {
-            if (Done || _children.Count > 0) return;
-            if (!Continuous)
+            if (Done || _due || _children.Count > 0) return;
+            if (!More)
             {
                 End();
                 return;
             }
+
             // Transition mode 3 waits the transition time between children; the others (0 none, 1/2 crossfades) start the next at once.
-            if (node.TransitionMode == 3) _wait = node.TransitionTime / 1000.0;
+            if (node.TransitionMode == 3)
+            {
+                _due = true;
+                _wait = Transition();
+            }
             else Next();
         }
     }
@@ -1312,9 +1501,9 @@ public sealed partial class WwisePlayer : IDisposable
             foreach (var n in _chain)
             {
                 var props = NodeOf(n)!.Properties;
-                _rolledVolume += Roll(props, WwisePropertyId.Volume);
-                _rolledPitch += Roll(props, WwisePropertyId.Pitch);
-                _rolledLowPass += Roll(props, WwisePropertyId.LowPass);
+                _rolledVolume += player.Roll(props, WwisePropertyId.Volume);
+                _rolledPitch += player.Roll(props, WwisePropertyId.Pitch);
+                _rolledLowPass += player.Roll(props, WwisePropertyId.LowPass);
             }
             var positioning = _chain.Select(n => NodeOf(n)!.Positioning).FirstOrDefault(p => p.OverridesParent);
             if (positioning is { HasPaths: true })
@@ -1358,17 +1547,6 @@ public sealed partial class WwisePlayer : IDisposable
                 _voice = new Voice(clip, plays, skip, limit, phase, musicClip is null ? player._pcm.Get(clip) : null);
             }
         }
-
-        /// <summary>
-        /// A random value in the property's range (0 without one).
-        /// </summary>
-        float Roll((IReadOnlyDictionary<byte, uint> Values, IReadOnlyDictionary<byte, (float Min, float Max)> Ranges) props, byte id) =>
-            props.Ranges.TryGetValue(id, out var r) ? r.Min + (float)_player._random.NextDouble() * (r.Max - r.Min) : 0;
-
-        /// <summary>
-        /// A random value in the property's range (0 without one).
-        /// </summary>
-        float Roll(WwiseProperties props, byte id) => Roll((props.Values, props.Ranges), id);
 
         public override void Start()
         {

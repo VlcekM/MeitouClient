@@ -4,7 +4,8 @@
 launcher, keeps mod presets and starts the game. Styled after the Meitou UI kit ([meitou-ui](meitou-ui.md)) with its own title bar; Exo 2
 (`KenshiFonts`) and the rust, parchment, forged button, tickbox and katana textures from `Kenshi_UI.png` (`MeitouSkin`, `NineSliceSurface`)
 are read from the Kenshi install at runtime (falling back to token gradients without an install), nothing is shipped. Mods come only from disk (`mods/` and downloaded workshop
-items); the launcher never downloads or hosts mods.
+items). The launcher never downloads or hosts mods. Settings → Multiplayer mod cache → Clear cache removes the game's
+[session downloads](replication.md#mod-parity) after confirmation while the game is closed.
 
 Tooltips open beside the pointer, never under it (`ToolTipPlacement.cs`): below the cursor, else above it with a 4 px gap. **Observed**
 (Avalonia 12.1.4 `ManagedPopupPositioner`, decompiled): a flip keeps the popup's offset, so the stock pointer placement (offset 20 px down)
@@ -584,7 +585,7 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
   versioned accessors, so `ISteamUGC` and `ISteamUtils` come from the `SteamClient` export's `ISteamClient` by version string,
   `STEAMUGC_INTERFACE_VERSION008` and `SteamUtils008`. **Verified** (Kenshi 1.0.68, Steam): those strings are in `kenshi_x64.exe`, and the
   DLL exports `SteamAPI_Init`, `SteamClient`, `SteamAPI_GetHSteamUser`/`Pipe`, `SteamAPI_ISteamClient_GetISteamUGC`/`Utils`,
-  `SteamAPI_ISteamUGC_SubscribeItem`/`GetItemState`/`DownloadItem` and `SteamAPI_ISteamUtils_IsAPICallCompleted`/`GetAPICallResult`.
+  `SteamAPI_ISteamUGC_SubscribeItem`/`GetItemState`/`DownloadItem`/`GetItemDownloadInfo`/`GetItemInstallInfo` and `SteamAPI_ISteamUtils_IsAPICallCompleted`/`GetAPICallResult`.
   A current library's accessors (`SteamAPI_SteamUGC_v0NN`, `SteamAPI_SteamUtils_v0NN`) are found by trying the version numbers.
 - It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeProcess` in `Meitou.Core/Steam`, shared with
   the game's mod sync), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher

@@ -138,11 +138,11 @@ public sealed partial class ProductionSystem
     /// </summary>
     void AdjustBill(World world, AdjustCraftBill order)
     {
-        if (order.Delta is not (-1 or 1) || world.Machines.Find(order.Site)?.Craft is not { } state
+        if (!order.HasValidDelta || world.Machines.Find(order.Site)?.Craft is not { } state
             || state.Queue.Find(job => job.Bill?.Id == order.BillId)?.Bill is not { } bill) return;
 
         var settings = bill.Settings;
-        int quantity = (int)Math.Clamp((long)(settings.StockTarget ?? settings.Remaining) + order.Delta, 0, int.MaxValue);
+        int quantity = AdjustCraftBill.AdjustQuantity(settings.StockTarget ?? settings.Remaining, order.Delta);
         settings = settings.StockTarget.HasValue ? settings with { StockTarget = quantity } : settings with { Remaining = quantity };
         EditBill(world, new(order.Site, order.BillId, settings) { Tick = order.Tick });
     }
@@ -179,19 +179,13 @@ public sealed partial class ProductionSystem
             bool latchChanged = false;
             foreach (var job in craft.Queue)
             {
-                if (job.Bill is not { } bill) continue;
-
-                int current = CraftBillSettings.CountStock(craft.BillStock, craft.GradedBillStock, job.Option.Kind, job.Option.Item,
-                    job.Option.Level, bill.Settings);
-                var updated = bill.WithStock(current);
-                if (updated == bill) continue;
-
-                job.Bill = updated;
-                latchChanged = true;
+                if (job.UpdateStock(stock)) latchChanged = true;
             }
 
+            if (!latchChanged) continue;
+
             if (craft.NextCraft is { } next && next != before) Bind(world, machine, craft, next);
-            if (latchChanged) world.Machines.Touch();
+            world.Machines.Touch();
         }
     }
 

@@ -109,7 +109,7 @@ public sealed partial class FoliageRenderer
     /// </summary>
     const long ImpostorBakeIdleMs = 10000;
     /// <summary>
-    /// Atlas bytes uploaded per frame while settling; <see cref="_impostorUploadsWaiting"/>: more wait for the next frame.
+    /// Atlas bytes uploaded per frame under cover or while settling, and in play. The staging lives in chunks kept for good.
     /// </summary>
     const long SettleUploadBytes = 64L << 20, UploadBytesPerFrame = 6L << 20;
     /// <summary>
@@ -281,9 +281,16 @@ public sealed partial class FoliageRenderer
     }
 
     /// <summary>
-    /// Whether this frame may upload more atlas levels: always while settling, else until <see cref="UploadMsPerFrame"/> went on it.
+    /// A shared limit for new and refined atlases. Covered frames can spend the foliage loading budget but still bound staging as for stills.
+    /// In play a flight reaching a new biome can request dozens at once, so both limits are tighter.
     /// </summary>
-    bool UploadTimeLeft(bool settling) => settling || _impostorWatch.Elapsed.TotalMilliseconds < UploadMsPerFrame;
+    bool CanUploadAtlas(bool settling, long uploaded, long next = 0)
+    {
+        long limit = settling || Covered ? SettleUploadBytes : UploadBytesPerFrame;
+        if (uploaded >= limit || uploaded + next > limit) return false;
+
+        return settling || _impostorWatch.Elapsed.TotalMilliseconds < (Covered ? CoveredBudgetMs : UploadMsPerFrame);
+    }
 
     #endregion
 
@@ -971,13 +978,12 @@ public sealed partial class FoliageRenderer
                 s.Next = new ImpostorTextures(Gpu, atlas, first, s.RefineSkip, s.RefineSkip + 1, TakeMade(s));
                 _impostorBytes += s.Next.Bytes;
             }
-            long budget = settling ? SettleUploadBytes : UploadBytesPerFrame;
-            if (uploaded >= budget || !UploadTimeLeft(settling))
+            if (!CanUploadAtlas(settling, uploaded))
             {
                 _impostorUploadsWaiting = settling;
                 continue;
             }
-            UploadRefineSteps(s.Next, budget, settling, ref uploaded);
+            UploadAtlasSteps(s.Next, settling, ref uploaded);
             if (!s.Next.Complete)
             {
                 _impostorUploadsWaiting = settling;
@@ -997,18 +1003,16 @@ public sealed partial class FoliageRenderer
     }
 
     /// <summary>
-    /// Uploads steps of a refine's textures in one batch while the frame's budget and time last (at least one step).
+    /// Uploads slabs in one batch while the frame's budget and time last. The first slab goes even if it exceeds the remaining budget.
     /// </summary>
-    void UploadRefineSteps(ImpostorTextures next, long budget, bool settling, ref long uploaded)
+    void UploadAtlasSteps(ImpostorTextures next, bool settling, ref long uploaded)
     {
-        using (var batch = Gpu.Uploads.Begin())
+        using var batch = Gpu.Uploads.Begin();
+        do
         {
-            do
-            {
-                uploaded += next.NextStepBytes;
-                next.UploadStep(batch);
-            } while (!next.Complete && uploaded + next.NextStepBytes <= budget && UploadTimeLeft(settling));
-        }
+            uploaded += next.NextStepBytes;
+            next.UploadStep(batch);
+        } while (!next.Complete && CanUploadAtlas(settling, uploaded, next.NextStepBytes));
     }
 
     /// <summary>
@@ -1352,17 +1356,13 @@ public sealed partial class FoliageRenderer
             }
             if (s.Stage != FoliageImpostorStage.Uploading) continue;
 
-            // At most a budget of atlas levels a frame, over all atlases: the copy into the staging is render-thread time (a flight that
-            // reaches a new biome asks for dozens at once), and while settling, when no frames end, the staging lives in the frame's
-            // constant chunks, which are kept for good.
-            long budget = settling ? SettleUploadBytes : UploadBytesPerFrame;
-            if (uploaded >= budget || !UploadTimeLeft(settling))
+            if (!CanUploadAtlas(settling, uploaded))
             {
                 _impostorUploadsWaiting = settling;
                 continue;
             }
             double tOne = impWatch.Elapsed.TotalMilliseconds;
-            bool done = UploadImpostor(a, budget, ref uploaded);
+            bool done = UploadImpostor(a, settling, ref uploaded);
             double uploadMs = impWatch.Elapsed.TotalMilliseconds - tOne;
             if (uploadMs > 3) SpikeLog.Note($"slow impostor upload {Label(a)}", ms: uploadMs);
             if (done) _impostorWork.RemoveAt(i--);
@@ -1440,7 +1440,7 @@ public sealed partial class FoliageRenderer
     /// <summary>
     /// The atlas's textures (made on a worker first), level by level within the frame's upload budget; true when resident.
     /// </summary>
-    bool UploadImpostor(FoliageMeshAsset a, long budget, ref long uploaded)
+    bool UploadImpostor(FoliageMeshAsset a, bool settling, ref long uploaded)
     {
         var s = a.Impostor!;
         if (s.Textures is null)
@@ -1470,14 +1470,8 @@ public sealed partial class FoliageRenderer
             s.Skip = s.Textures.SkipOf(0);   // levels, or the atlas's first level when it was read without the finer ones (the plan then refines)
             _impostorBytes += s.Textures.Bytes;
         }
-        using var batch = Gpu.Uploads.Begin();
 
-        // At least one step (a level larger than the budget still goes), then while the budget lasts.
-        do
-        {
-            uploaded += s.Textures.NextStepBytes;
-            s.Textures.UploadStep(batch);
-        } while (!s.Textures.Complete && uploaded + s.Textures.NextStepBytes <= budget && UploadTimeLeft(budget >= SettleUploadBytes));
+        UploadAtlasSteps(s.Textures, settling, ref uploaded);
         if (!s.Textures.Complete) return false;
         s.Stage = FoliageImpostorStage.Ready;
         if (SpikeLog.Enabled) SpikeLog.Note($"impostor ready {Label(a)} skip {s.Skip}");

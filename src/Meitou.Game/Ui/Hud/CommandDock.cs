@@ -848,10 +848,12 @@ internal sealed class CommandDock
         float reachReserve = showReach ? 52f * s : 0f;
         DrawJobRowFill(canvas, rowR, s, muted, stuck.Shown, lifted);
 
-        // Drag-to-reorder; hovering a stuck job shows its cause.
+        // Drag-to-reorder and double-click to focus a static workplace; hovering a stuck job shows its cause.
         var handleR = new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s - reachReserve, rowR.Height);
-        var (hovered, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i), handleR, silent: true);
+        var (hovered, pressed, _, doubleClicked, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i), handleR, silent: true);
         _jobDrag.Hold(i, pressed, canvas.Input.Pointer.Y, rowR.Y);
+        if (doubleClicked && !lifted && FocusJobWorkplace(player, job))
+            player.InterfaceSounds.Sound("General_Click");
         if (hovered && stuck.Shown && _jobDrag.Lifted < 0)
             canvas.Input.SetTooltip(handleR, Loc.Tr("Unable to complete action: {1}", stuck.Text));
 
@@ -960,6 +962,41 @@ internal sealed class CommandDock
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// Flies the camera to the static workplace targeted by <paramref name="job"/> when it resolves and lies within camera range.
+    /// </summary>
+    static bool FocusJobWorkplace(PlayerInterface player, PermaJob job)
+    {
+        if (JobWorkplacePosition(player.Session.CurrentSnapshot, job) is not { } position || !player.Session.Camera.InRange(position))
+            return false;
+
+        player.FocusPosition(position);
+        return true;
+    }
+
+    /// <summary>
+    /// The world position of the static workplace a job targets (player building, natural resource node, town machine, training dummy or seat);
+    /// null for untargeted jobs, character jobs and Engineer (which works every site).
+    /// </summary>
+    static Vector3? JobWorkplacePosition(WorldSnapshot snapshot, PermaJob job)
+    {
+        if (job.Type == Data.Gameplay.Ai.TaskType.JobBuilder || job.Site is not { Length: > 0 } siteId) return null;
+
+        if (snapshot.WorkSites.FirstOrDefault(s => s.Id == siteId) is { } workSite) return workSite.Position;
+        if (snapshot.Buildings.FirstOrDefault(b => b.Id == siteId) is { } building) return building.Position;
+        if (snapshot.Dummies.FirstOrDefault(d => d.Id == siteId) is { } dummy) return dummy.Position;
+        if (snapshot.Seats.FirstOrDefault(s => s.Id == siteId) is { } seat) return seat.Position;
+        if (ProductionSystem.TryParseNaturalPosition(siteId, out var rockPosition)) return rockPosition;
+
+        if (!ProductionSystem.IsTownWork(siteId)) return null;
+
+        string key = siteId[ProductionSystem.TownWorkPrefix.Length..];
+        if (snapshot.NestBuildings.FirstOrDefault(b => b.Id == key) is { } camp) return camp.Position;
+        if (snapshot.Containers.FirstOrDefault(c => c.Id == key) is { } container) return container.Position;
+
+        return null;
+    }
 
     /// <summary>
     /// The shown name of a run speed mode, in the order of <see cref="OrdersPanel.RunSpeedIcons"/>.

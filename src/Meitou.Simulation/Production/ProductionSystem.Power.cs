@@ -249,7 +249,7 @@ public sealed partial class ProductionSystem
 
         while (_ownedTowns.Count <= faction.Ordinal) _ownedTowns.Add(new OwnedTownViews());
 
-        return _ownedTowns[faction.Ordinal].Of(world, data, owned, _townPower, site => UnframedPower(world, site));
+        return _ownedTowns[faction.Ordinal].Of(world, data, owned, _townPower, this);
     }
 
     /// <summary>
@@ -261,13 +261,13 @@ public sealed partial class ProductionSystem
         var owned = world.Fixtures.OwnedProperties(faction.Index);
         if (owned.Count == 0 || world.SystemOf<PopulationSystem>()?.Data is not { } data) return;
 
-        _ownedTowns[faction.Ordinal].Prepare(world, data, owned, _townPower, site => UnframedPower(world, site));
+        _ownedTowns[faction.Ordinal].Prepare(world, data, owned, _townPower, this);
     }
 
     /// <summary>
     /// The totals of level town <paramref name="site"/> with no frame of its own: its generators' output and its draws' demand.
     /// </summary>
-    TownPower UnframedPower(World world, int site) => new(NpcOutput(world, site), NpcDraws(world, site).Sum(d => d.Demand), 0, 0, 0, 0);
+    internal TownPower UnframedPower(World world, int site) => new(NpcOutput(world, site), NpcDraws(world, site).Sum(d => d.Demand), 0, 0, 0, 0);
 
     /// <summary>
     /// The towns' round-robin cursor of the power frame (the static <c>DAT_14213543c</c>, advanced before each use); not saved.
@@ -815,17 +815,20 @@ public sealed partial class ProductionSystem
     /// </summary>
     void NpcGeneration(World world, PowerGrid grid)
     {
-        grid.Draws.Clear();
+        var draws = new PseudoDrawWriter(grid.Draws);
         if (grid.Town > 0)
         {
             grid.Generation = 0;
-            AddTownlessDraws(world, grid.Town, grid.Draws);
-            return;
+            AddTownlessDraws(world, grid.Town, ref draws);
+        }
+        else
+        {
+            int index = -grid.Town - 1;
+            grid.Generation = NpcOutput(world, index);
+            FillNpcDraws(world, index, ref draws);
         }
 
-        int index = -grid.Town - 1;
-        grid.Generation = NpcOutput(world, index);
-        FillNpcDraws(world, index, grid.Draws);
+        draws.Finish();
     }
 
     /// <summary>
@@ -849,7 +852,7 @@ public sealed partial class ProductionSystem
     /// Appends the draws of the town-less level buildings whose nearest town is grid <paramref name="grid"/> (<see cref="TownlessGrid"/>) to
     /// <paramref name="draws"/>.
     /// </summary>
-    void AddTownlessDraws(World world, int grid, List<PseudoDraw> draws)
+    void AddTownlessDraws(World world, int grid, ref PseudoDrawWriter draws)
     {
         if (!TownlessByGrid(world).TryGetValue(grid, out var near)) return;
 
@@ -858,7 +861,7 @@ public sealed partial class ProductionSystem
             if (b.Destroyed) continue;
 
             if (Draw(world, b.RecordId, b.Position) is { } draw)
-                draws.Add(new PseudoDraw(b.Key, draw, TownlessGetsBattery(world, b)));
+                draws.Add(b.Key, draw, TownlessGetsBattery(world, b));
         }
     }
 
@@ -899,15 +902,16 @@ public sealed partial class ProductionSystem
     /// </summary>
     List<PseudoDraw> NpcDraws(World world, int index)
     {
-        var draws = new List<PseudoDraw>();
-        FillNpcDraws(world, index, draws);
-        return draws;
+        var list = new List<PseudoDraw>();
+        var draws = new PseudoDrawWriter(list);
+        FillNpcDraws(world, index, ref draws);
+        return list;
     }
 
     /// <summary>
     /// Appends the draws of level-data town <paramref name="index"/> to <paramref name="draws"/>.
     /// </summary>
-    void FillNpcDraws(World world, int index, List<PseudoDraw> draws)
+    void FillNpcDraws(World world, int index, ref PseudoDrawWriter draws)
     {
         if (SiteAt(world, index) is not { } site) return;
 
@@ -917,17 +921,17 @@ public sealed partial class ProductionSystem
             if (b.Destroyed) continue;
 
             if (own && Draw(world, b.BuildingId, b.Position) is { } draw)
-                draws.Add(new PseudoDraw(b.Key, draw, LevelGetsBattery(world, site, b)));
+                draws.Add(b.Key, draw, LevelGetsBattery(world, site, b));
             if (pieces.Length == 0 || world.Fixtures.IsDestroyed(b)) continue;   // a ruin holds no layout objects (FUN_140557280)
 
             foreach (var item in pieces)
             {
                 if (Draw(world, item.RecordId, item.Outdoors ? item.Position : null) is { } drawn)
-                    draws.Add(new PseudoDraw(item.Id, drawn, PieceGetsBattery(world, item)));
+                    draws.Add(item.Id, drawn, PieceGetsBattery(world, b, item));
             }
         }
 
-        AddTownlessDraws(world, -(index + 1), draws);
+        AddTownlessDraws(world, -(index + 1), ref draws);
     }
 
     /// <summary>
@@ -957,16 +961,17 @@ public sealed partial class ProductionSystem
     /// A layout object's <c>gets battery</c>, as <see cref="LevelGetsBattery"/> reads it: its own entry's in the save
     /// (<see cref="Saving.SavedPieces"/>), else the constructor's (an interior made again from its layout has no state).
     /// </summary>
-    static bool PieceGetsBattery(World world, TownLayoutBuilding piece) =>
-        SavedPieceState(world, piece) is not { } saved || saved.Bools.GetValueOrDefault("gets battery");
+    static bool PieceGetsBattery(World world, TownBuilding house, TownLayoutBuilding piece) =>
+        SavedPieceState(world, house, piece) is not { } saved || saved.Bools.GetValueOrDefault("gets battery");
 
     /// <summary>
     /// The saved GAMESTATE_BUILDING of a layout object whose zone loads it (<see cref="Saving.SavedPiece.Fresh"/>); null for none, and for the
     /// objects of a house a town override furnished anew (<see cref="Locks.FixtureRegistry.IsRebuilt"/>: the save's are the old ones').
     /// </summary>
-    static Meitou.Data.Fcs.FcsRecord? SavedPieceState(World world, TownLayoutBuilding piece)
+    static Meitou.Data.Fcs.FcsRecord? SavedPieceState(World world, TownBuilding house, TownLayoutBuilding piece)
     {
-        if (world.Fixtures.IsRebuilt(piece.House)) return null;
+        // The layout belongs to this house. Reading piece.House would slice a fresh key from its id for every consumer.
+        if (world.Fixtures.IsRebuilt(house.Key)) return null;
 
         return world.Fixtures.SavedPieces?.Of(piece) is { Fresh: false, State: { } state } ? state : null;
     }
@@ -1131,7 +1136,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     void LevelGenerator(World world, Machine m, TownSite town, TownBuilding b, TownLayoutBuilding? piece)
     {
-        (m.PowerOn, m.Health) = piece is null ? NpcGeneratorState(world, town, b) : PieceGeneratorState(world, piece);
+        (m.PowerOn, m.Health) = piece is null ? NpcGeneratorState(world, town, b) : PieceGeneratorState(world, b, piece);
         if (m.Data.IsWind)
         {
             m.WindSpeed = WindSpeedAt(world, m.Position) ?? 0;
@@ -1280,7 +1285,7 @@ public sealed partial class ProductionSystem
         foreach (var piece in pieces)
         {
             var data = Data(piece.RecordId)!;
-            total += Generated(data, PieceGeneratorHealth(world, piece), data.IsWind ? PieceWind(world, piece) : 0);
+            total += Generated(data, PieceGeneratorHealth(world, b, piece), data.IsWind ? PieceWind(world, piece) : 0);
         }
 
         return total;
@@ -1319,13 +1324,13 @@ public sealed partial class ProductionSystem
     /// (<see cref="SavedPieceState"/>; an entry is only in a zone file that loads, so the guard holds); with no entry (a fresh zone, or an interior
     /// made again from its layout) complete and switched on (<c>FUN_140562340</c>).
     /// </summary>
-    float PieceGeneratorHealth(World world, TownLayoutBuilding piece) => Switched(PieceGeneratorState(world, piece));
+    float PieceGeneratorHealth(World world, TownBuilding house, TownLayoutBuilding piece) => Switched(PieceGeneratorState(world, house, piece));
 
     /// <summary>
     /// A layout generator's switch and construction fraction, as <see cref="PieceGeneratorHealth"/> reads them.
     /// </summary>
-    (bool On, float Fraction) PieceGeneratorState(World world, TownLayoutBuilding piece) =>
-        SavedPieceState(world, piece) is { } saved ? SwitchedState(piece.RecordId, saved, null) : (true, 1);
+    (bool On, float Fraction) PieceGeneratorState(World world, TownBuilding house, TownLayoutBuilding piece) =>
+        SavedPieceState(world, house, piece) is { } saved ? SwitchedState(piece.RecordId, saved, null) : (true, 1);
 
     /// <summary>
     /// A switch and construction fraction as one fraction: 0 when switched off.

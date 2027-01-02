@@ -157,7 +157,7 @@ static class ReplicaStart
         var refusal = serverMods is null
             ? null
             : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, Relaunch.JoinOptions(game), playerId, install) is { } differs
-            ? differs with { Password = game.JoinPassword }
+            ? differs with { Password = ResolveJoinPassword(game), Socket = SteamTransports.Wanted(game) ? null : game.EffectiveTransport }
             : null;
         refusal?.Log();
         return new(null, failure, 3, refusal)

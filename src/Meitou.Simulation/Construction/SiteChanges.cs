@@ -75,62 +75,89 @@ internal sealed class SiteChanges
     long _cursor;
 
     /// <summary>
-    /// All ids touched since the previous read, including removals and replacements.
+    /// Distinct changes since the previous read.
     /// </summary>
-    readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Live sites in creation order, with only the last incarnation of any reused id.
-    /// </summary>
-    readonly List<BuildSite> _sites = [];
-
-    /// <summary>
-    /// Creation orders collected alongside the sites, keeping dictionary lookups out of the sort.
-    /// </summary>
-    readonly List<long> _orders = [];
+    readonly OrderedSites _changes = new();
 
     /// <summary>
     /// All affected ids, including those absent from <see cref="Sites"/>.
     /// </summary>
-    internal IReadOnlySet<string> Ids => _ids;
+    internal IReadOnlySet<string> Ids => _changes.Ids;
 
     /// <summary>
-    /// The current affected sites in registry order.
+    /// The current affected sites in registry order after <see cref="Read"/>, empty after <see cref="ReadIds"/>.
     /// </summary>
-    internal IReadOnlyList<BuildSite> Sites => _sites;
+    internal IReadOnlyList<BuildSite> Sites => _changes.Sites;
 
     /// <summary>
     /// Takes all pending edits plus any extra ids the reader must reconsider. False requires a full refresh at this call.
     /// </summary>
     internal bool Read(BuildingRegistry registry, IEnumerable<string>? extra = null)
     {
-        _ids.Clear();
-        _sites.Clear();
+        if (!ReadIds(registry)) return false;
+
+        if (extra is not null) _changes.Ids.UnionWith(extra);
+        _changes.Collect(registry);
+        return true;
+    }
+
+    /// <summary>
+    /// Advances the journal without resolving or sorting sites. False requires a full refresh at this call.
+    /// </summary>
+    internal bool ReadIds(BuildingRegistry registry)
+    {
+        _changes.Clear();
         if (_journal != registry.Journal)
         {
             _journal = registry.Journal;
             _cursor = -1;
         }
 
-        if (!_journal.Read(ref _cursor, _ids)) return false;
+        return _journal.Read(ref _cursor, _changes.Ids);
+    }
+}
 
-        if (extra is not null) _ids.UnionWith(extra);
-        CollectSites(registry);
-        return true;
+/// <summary>
+/// Resolves a set of site ids in building creation order, keeping only the current incarnation of a reused id.
+/// </summary>
+internal sealed class OrderedSites
+{
+    /// <summary>
+    /// Creation orders collected alongside the sites, keeping dictionary lookups out of the sort.
+    /// </summary>
+    readonly List<long> _orders = [];
+
+    /// <summary>
+    /// Ids to resolve, including any removed since they were recorded.
+    /// </summary>
+    internal HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The live sites after <see cref="Collect"/>.
+    /// </summary>
+    internal List<BuildSite> Sites { get; } = [];
+
+    /// <summary>
+    /// Starts another selection.
+    /// </summary>
+    internal void Clear()
+    {
+        Ids.Clear();
+        Sites.Clear();
     }
 
     /// <summary>
     /// Scan in order when at least half the registry is affected. Otherwise resolve each id once, sorting only if necessary.
     /// </summary>
-    void CollectSites(BuildingRegistry registry)
+    internal void Collect(BuildingRegistry registry)
     {
-        if (_ids.Count == 0) return;
+        if (Ids.Count == 0) return;
 
-        if (_ids.Count >= registry.Count - _ids.Count)
+        if (Ids.Count >= registry.Count - Ids.Count)
         {
             foreach (var site in registry.All)
             {
-                if (_ids.Contains(site.Id)) _sites.Add(site);
+                if (Ids.Contains(site.Id)) Sites.Add(site);
             }
 
             return;
@@ -138,15 +165,15 @@ internal sealed class SiteChanges
 
         bool sorted = true;
         _orders.Clear();
-        foreach (string id in _ids)
+        foreach (string id in Ids)
         {
             if (registry.Find(id, out long order) is not { } site) continue;
 
             if (_orders.Count > 0 && order < _orders[^1]) sorted = false;
             _orders.Add(order);
-            _sites.Add(site);
+            Sites.Add(site);
         }
 
-        if (!sorted) CollectionsMarshal.AsSpan(_orders).Sort(CollectionsMarshal.AsSpan(_sites));
+        if (!sorted) CollectionsMarshal.AsSpan(_orders).Sort(CollectionsMarshal.AsSpan(Sites));
     }
 }

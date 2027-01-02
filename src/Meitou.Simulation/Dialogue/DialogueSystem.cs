@@ -983,8 +983,9 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             if (_data.Relations.Knows(human)) playerFaction = _data.FactionRecord(human).Id;
         }
 
-        return _dialogue.SetFor(cold.RecordId, squad?.TemplateId, squad is not null && squad.Leader == world.Characters.IdOf(slot),
-            cold.IsPlayer, animal, playerFaction);
+        // Leader dialogue comes from the character's squad role (FUN_14062b210 assigns it once at setup), not a promoted squad.Leader successor.
+        bool leader = squad is not null && cold.Role == (int)SquadRole.Leader;
+        return _dialogue.SetFor(cold.RecordId, squad?.TemplateId, leader, cold.IsPlayer, animal, playerFaction);
     }
 
     /// <summary>

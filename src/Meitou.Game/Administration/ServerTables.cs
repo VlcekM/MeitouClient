@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Security.Cryptography;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
@@ -84,7 +85,7 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     /// </summary>
     internal void Create() => Execute("""
         CREATE TABLE tickets(id INTEGER PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, request TEXT NOT NULL,
-            at INTEGER NOT NULL, reply TEXT NOT NULL, responder TEXT, resolved INTEGER, acknowledged INTEGER NOT NULL, discord_message TEXT);
+            at INTEGER NOT NULL, reply TEXT NOT NULL, responder TEXT, resolved INTEGER, acknowledged INTEGER NOT NULL, discord_message TEXT, details TEXT);
         CREATE UNIQUE INDEX open_ticket ON tickets(owner) WHERE reply='';
         CREATE TABLE bans(player TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL,
             actor_name TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER, ip TEXT);
@@ -157,16 +158,21 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
     /// Preserve the ticket allocator's ordering.
     /// </summary>
     internal List<SupportTicket> Tickets() => Rows(
-        "SELECT id, owner, name, request, at, reply, responder, resolved, acknowledged FROM tickets ORDER BY id", r =>
+        "SELECT id, owner, name, request, at, reply, responder, resolved, acknowledged, details FROM tickets ORDER BY id", r =>
             new SupportTicket(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), Time(r, 4), r.GetString(5),
-                OptionalText(r, 6), OptionalTime(r, 7), r.GetBoolean(8)));
+                OptionalText(r, 6), OptionalTime(r, 7), r.GetBoolean(8))
+            {
+                Details = OptionalText(r, 9) is { } json ? JsonSerializer.Deserialize<TicketDetails>(json) ?? throw new JsonException() : new(),
+            });
 
     /// <summary>
     /// Insert without overwriting an existing request.
     /// </summary>
     internal void InsertTicket(SupportTicket t) =>
-        Execute("INSERT INTO tickets(id, owner, name, request, at, reply, responder, resolved, acknowledged) VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8)",
-            t.Id, t.Owner, t.Name, t.Request, t.At.Ticks, t.Reply, t.By, t.Resolved?.Ticks, t.Read);
+        Execute("""
+            INSERT INTO tickets(id, owner, name, request, at, reply, responder, resolved, acknowledged, details)
+            VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9)
+            """, t.Id, t.Owner, t.Name, t.Request, t.At.Ticks, t.Reply, t.By, t.Resolved?.Ticks, t.Read, JsonSerializer.Serialize(t.Details));
 
     /// <summary>
     /// Returns the stored Discord webhook message ID for ticket <paramref name="id"/>, if any.
@@ -181,21 +187,21 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
         Execute("UPDATE tickets SET discord_message=$p1 WHERE id=$p0", id, messageId);
 
     /// <summary>
-    /// Only transition an open ticket to answered, or an answered ticket to acknowledged.
+    /// Update the conversation atomically without replacing its webhook reference.
     /// </summary>
     internal void ChangeTicket(SupportTicket t, int? removed)
     {
         if (removed.HasValue) Execute("DELETE FROM tickets WHERE id=$p0 AND owner=$p1", removed, t.Owner);
-        if (t.Reply.Length == 0)
+        if (t.Id > Number("SELECT COALESCE(MAX(id), 0) FROM tickets"))
         {
             InsertTicket(t);
             return;
         }
 
-        int changed = t.Read
-            ? Execute("UPDATE tickets SET acknowledged=1 WHERE id=$p0 AND owner=$p1 AND reply<>''", t.Id, t.Owner)
-            : Execute("UPDATE tickets SET reply=$p2,responder=$p3,resolved=$p4 WHERE id=$p0 AND owner=$p1 AND reply=''",
-                t.Id, t.Owner, t.Reply, t.By, t.Resolved?.Ticks);
+        int changed = Execute("""
+            UPDATE tickets SET reply=$p2,responder=$p3,resolved=$p4,acknowledged=$p5,details=$p6
+            WHERE id=$p0 AND owner=$p1
+            """, t.Id, t.Owner, t.Reply, t.By, t.Resolved?.Ticks, t.Read, JsonSerializer.Serialize(t.Details));
 
         if (changed != 1) throw new IOException("Ticket changed outside the server.");
     }
@@ -251,6 +257,11 @@ internal sealed class ServerTables(SqliteConnection connection, SqliteTransactio
             if (!existing.Contains(record)) insert(record);
         }
     }
+
+    /// <summary>
+    /// The name index uses SQLite's default case-sensitive binary comparison.
+    /// </summary>
+    internal List<string> PlayersNamed(string name) => Rows("SELECT player FROM players_seen WHERE name=$p0", r => r.GetString(0), name);
 
     /// <summary>
     /// Keeps the last non-empty name and last routable IP recorded for <paramref name="playerId"/>.

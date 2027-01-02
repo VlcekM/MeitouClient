@@ -705,7 +705,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// <summary>
     /// Offer a match with exactly one selected fighter, or withdraw that fighter's pending challenge.
     /// </summary>
-    (string Caption, Action Give)? SparVerb(CharacterSnapshot target)
+    internal (string Caption, Action Give)? SparVerb(CharacterSnapshot target)
     {
         var snapshot = player.Session.CurrentSnapshot;
         if (!snapshot.Viewer.SparringEnabled || target.Animal || target.Down || target.Prison is not null || !OfferTarget(target)) return null;

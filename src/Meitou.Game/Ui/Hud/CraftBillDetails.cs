@@ -591,8 +591,7 @@ internal sealed class CraftBillDetails
         if (canvas.Input.EditingId != id && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int entered))
             value = entered;
 
-        if (canvas.ForgedChevronButton(id + 2, down, up: false) && value > 0) value--;
-        if (canvas.ForgedChevronButton(id + 3, up, up: true) && value < max) value++;
-        return Math.Clamp(value, 0, max);
+        int delta = CraftBillQuantity.DrawButtons(canvas, id + 3, up, id + 2, down);
+        return AdjustCraftBill.AdjustQuantity(value, delta, max);
     }
 }

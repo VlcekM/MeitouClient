@@ -68,7 +68,7 @@ internal sealed class SpatialLists
             _buildingZoneRevisions = parts.BuildingZoneRevisions,
         };
 
-        if (previous is not null) made.ByZone.EnsureCapacity(previous.ByZone.Count);
+        if (previous is not null) made.KeepZones(previous);
 
         foreach (var spatial in SpatialMembers.All)
         {
@@ -76,20 +76,20 @@ internal sealed class SpatialLists
             var (value, gate) = (spatial.Source(parts), member.Gate?.Get(parts.Snapshot));
             (made._values[spatial.Ordinal], made._gates[spatial.Ordinal]) = (value, gate);
 
-            if (previous is not null && made.Unchanged(previous, spatial, member, value, gate))
-                made.Keep(previous, spatial.Ordinal);
-            else if (member.Name == nameof(WorldSnapshot.GroundItems) && previous is not null && MemberEncoder.TrustReferences
+            if (previous is not null && Unchanged(previous, spatial, member, value, gate)) continue;
+
+            if (member.Name == nameof(WorldSnapshot.GroundItems) && previous is not null && MemberEncoder.TrustReferences
                 && previous._groundZoneRevisions is { } prevRevs && made._groundZoneRevisions is { } curRevs
                 && value is IReadOnlyList<Items.GroundItemSnapshot> groundItems)
                 made.SplitGroundItems(previous, spatial, groundItems, prevRevs, curRevs, parallelFor);
             else if (member.Name == nameof(WorldSnapshot.Machines) && previous is not null && MemberEncoder.TrustReferences
                 && previous._machineZoneRevisions is { } prevMachRevs && made._machineZoneRevisions is { } curMachRevs
                 && value is IReadOnlyList<Production.MachineSnapshot> machines)
-                made.SplitMachines(parts, previous, spatial, machines, prevMachRevs, curMachRevs, parallelFor);
+                made.SplitIndexed(previous, spatial, machines, parts.MachineZones().Places, prevMachRevs, curMachRevs, parallelFor);
             else if (member.Name == nameof(WorldSnapshot.Buildings) && previous is not null && MemberEncoder.TrustReferences
                 && previous._buildingZoneRevisions is { } prevBldRevs && made._buildingZoneRevisions is { } curBldRevs
                 && value is IReadOnlyList<Construction.BuildingSnapshot> buildings)
-                made.SplitBuildings(parts, previous, spatial, buildings, prevBldRevs, curBldRevs, parallelFor);
+                made.SplitIndexed(previous, spatial, buildings, parts.BuildingZonePlaces, prevBldRevs, curBldRevs, parallelFor);
             else
                 made.Split(parts, previous, spatial, value, parallelFor);
         }
@@ -98,61 +98,55 @@ internal sealed class SpatialLists
     }
 
     /// <summary>
-    /// Incremental spatial split for <see cref="WorldSnapshot.Buildings"/>: carries unchanged building zones by reference and re-encodes only zones
-    /// whose published building revision moved.
+    /// Carries all nonempty zones by reference. A zone emptied in the last send has already sent its removals.
     /// </summary>
-    void SplitBuildings(ReplicationParts parts, SpatialLists previous, SpatialMember spatial, IReadOnlyList<Construction.BuildingSnapshot> buildings,
-        IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
+    void KeepZones(SpatialLists previous)
     {
-        int ordinal = spatial.Ordinal;
-        var dirty = new HashSet<int>();
-        foreach (var (zone, rev) in curRevs)
-            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
+        ByZone.EnsureCapacity(previous.ByZone.Count);
         foreach (var (zone, lists) in previous.ByZone)
-            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
-
-        if (dirty.Count == 0) return;
-
-        var groups = new Dictionary<int, List<object>>(dirty.Count);
-        var places = parts.BuildingZonePlaces;
-        foreach (int zone in dirty)
-        {
-            if (buildings.Count == 0 || !places.TryGetValue(zone, out var indices)) continue;
-
-            var group = groups[zone] = new List<object>(indices.Count);
-            foreach (int i in indices) group.Add(buildings[i]);
-        }
-
-        EncodeZones(previous, spatial, [.. dirty], groups, parallelFor);
+            if (HasElements(lists)) ByZone.Add(zone, lists);
     }
 
     /// <summary>
-    /// Incremental spatial split for <see cref="WorldSnapshot.Machines"/>: carries unchanged machine zones by reference and re-encodes only zones
-    /// whose published machine revision moved.
+    /// Whether a zone still holds any spatial element.
     /// </summary>
-    void SplitMachines(ReplicationParts parts, SpatialLists previous, SpatialMember spatial, IReadOnlyList<Production.MachineSnapshot> machines,
-        IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
+    internal static bool HasElements(ElementList?[] lists)
     {
-        int ordinal = spatial.Ordinal;
+        foreach (var list in lists)
+            if (list is { IsEmpty: false }) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Zones whose revision moved, including zones emptied since the previous publish.
+    /// </summary>
+    static HashSet<int> DirtyZones(IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs)
+    {
         var dirty = new HashSet<int>();
         foreach (var (zone, rev) in curRevs)
             if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
-        foreach (var (zone, lists) in previous.ByZone)
-            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
 
+        return dirty;
+    }
+
+    /// <summary>
+    /// Machines and buildings already have per-zone indices in registry order. Read the captured lists through those indices directly.
+    /// </summary>
+    void SplitIndexed(SpatialLists previous, SpatialMember spatial, IReadOnlyList<object> elements, IReadOnlyDictionary<int, List<int>> places,
+        IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
+    {
+        var dirty = DirtyZones(prevRevs, curRevs);
         if (dirty.Count == 0) return;
 
-        var groups = new Dictionary<int, List<object>>(dirty.Count);
-        var places = parts.MachineZones().Places;
-        foreach (int zone in dirty)
+        EncodeZones(previous, spatial.Ordinal, [.. dirty], Encode, parallelFor);
+
+        ElementList Encode(int zone, ElementList? before)
         {
-            if (machines.Count == 0 || !places.TryGetValue(zone, out var indices)) continue;
+            if (elements.Count == 0 || !places.TryGetValue(zone, out var indices)) return ElementList.None;
 
-            var group = groups[zone] = new List<object>(indices.Count);
-            foreach (int i in indices) group.Add(machines[i]);
+            return ElementList.EncodePlaces(spatial.Member.Shape!, elements, null, before, null, indices);
         }
-
-        EncodeZones(previous, spatial, [.. dirty], groups, parallelFor);
     }
 
     /// <summary>
@@ -162,13 +156,7 @@ internal sealed class SpatialLists
     void SplitGroundItems(SpatialLists previous, SpatialMember spatial, IReadOnlyList<Items.GroundItemSnapshot> items,
         IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
     {
-        int ordinal = spatial.Ordinal;
-        var dirty = new HashSet<int>();
-        foreach (var (zone, rev) in curRevs)
-            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
-        foreach (var (zone, lists) in previous.ByZone)
-            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
-
+        var dirty = DirtyZones(prevRevs, curRevs);
         if (dirty.Count == 0) return;
 
         var groups = new Dictionary<int, List<object>>(dirty.Count);
@@ -188,7 +176,7 @@ internal sealed class SpatialLists
     /// <summary>
     /// Whether the member cannot have changed since the send before.
     /// </summary>
-    bool Unchanged(SpatialLists previous, SpatialMember spatial, WorldMember member, object? value, object? gate)
+    static bool Unchanged(SpatialLists previous, SpatialMember spatial, WorldMember member, object? value, object? gate)
     {
         if (!MemberEncoder.TrustReferences) return false;
 
@@ -196,17 +184,6 @@ internal sealed class SpatialLists
         if (member.Gate is not null && Equals(gate, previous._gates[k])) return true;
 
         return value is not null && !value.GetType().IsValueType && ReferenceEquals(value, previous._values[k]);
-    }
-
-    /// <summary>
-    /// Takes the send before's lists of member <paramref name="ordinal"/> as they are.
-    /// </summary>
-    void Keep(SpatialLists previous, int ordinal)
-    {
-        foreach (var (zone, lists) in previous.ByZone)
-        {
-            if (lists[ordinal] is { IsEmpty: false } list) Lists(zone)[ordinal] = list;
-        }
     }
 
     /// <summary>
@@ -233,49 +210,56 @@ internal sealed class SpatialLists
     }
 
     /// <summary>
-    /// Encodes the elements of <paramref name="zoneKeys"/> (in parallel when enough zones changed) and stores non-empty or cleared lists.
+    /// Encodes a member split into per-zone lists. Zones absent from the groups have lost their elements.
     /// </summary>
     void EncodeZones(SpatialLists? previous, SpatialMember spatial, int[] zoneKeys, Dictionary<int, List<object>> groups,
         Action<int, Action<int>>? parallelFor)
     {
+        EncodeZones(previous, spatial.Ordinal, zoneKeys, Encode, parallelFor);
+
+        ElementList Encode(int zone, ElementList? before) => groups.TryGetValue(zone, out var group)
+            ? ElementList.Encode(spatial.Member.Shape!, group, null, before)
+            : ElementList.None;
+    }
+
+    /// <summary>
+    /// Encodes the affected zones in parallel when enough changed. Only the calling thread updates the zone dictionary.
+    /// </summary>
+    void EncodeZones(SpatialLists? previous, int ordinal, int[] zoneKeys, Func<int, ElementList?, ElementList> encode,
+        Action<int, Action<int>>? parallelFor)
+    {
         if (zoneKeys.Length == 0) return;
 
-        int ordinal = spatial.Ordinal;
-        var shape = spatial.Member.Shape!;
         if (parallelFor is null || zoneKeys.Length < 8)
         {
-            for (int i = 0; i < zoneKeys.Length; i++)
-            {
-                int zone = zoneKeys[i];
-                var before = previous?.ByZone.GetValueOrDefault(zone)?[ordinal];
-                var list = ElementList.Encode(shape, groups.GetValueOrDefault(zone) ?? [], null, before);
-                if (!list.IsEmpty || before is { IsEmpty: false }) Lists(zone)[ordinal] = list;
-            }
+            foreach (int zone in zoneKeys) Store(previous, zone, ordinal, Encode(zone));
 
             return;
         }
 
-        var encoded = new ElementList?[zoneKeys.Length];
-        parallelFor(zoneKeys.Length, i =>
-        {
-            int zone = zoneKeys[i];
-            var before = previous?.ByZone.GetValueOrDefault(zone)?[ordinal];
-            var list = ElementList.Encode(shape, groups.GetValueOrDefault(zone) ?? [], null, before);
-            if (!list.IsEmpty || before is { IsEmpty: false }) encoded[i] = list;
-        });
+        var encoded = new ElementList[zoneKeys.Length];
+        parallelFor(zoneKeys.Length, i => encoded[i] = Encode(zoneKeys[i]));
 
-        for (int i = 0; i < zoneKeys.Length; i++)
-            if (encoded[i] is { } list) Lists(zoneKeys[i])[ordinal] = list;
+        for (int i = 0; i < zoneKeys.Length; i++) Store(previous, zoneKeys[i], ordinal, encoded[i]);
+
+        ElementList Encode(int zone) => encode(zone, previous?.ByZone.GetValueOrDefault(zone)?[ordinal]);
     }
 
     /// <summary>
-    /// The lists of a zone, made when the zone has none yet.
+    /// Copies the shared zone array only on its first change. Older sends can still be building keyframes from the original array.
     /// </summary>
-    ElementList?[] Lists(int zone)
+    void Store(SpatialLists? previous, int zone, int ordinal, ElementList list)
     {
-        if (!ByZone.TryGetValue(zone, out var lists)) ByZone[zone] = lists = new ElementList?[SpatialMembers.All.Count];
+        ByZone.TryGetValue(zone, out var lists);
+        var held = lists?[ordinal];
+        if (ReferenceEquals(held, list) || (list.IsEmpty && held is not { IsEmpty: false })) return;
 
-        return lists;
+        if (lists is null)
+            ByZone[zone] = lists = new ElementList?[SpatialMembers.All.Count];
+        else if (ReferenceEquals(lists, previous?.ByZone.GetValueOrDefault(zone)))
+            ByZone[zone] = lists = (ElementList?[])lists.Clone();
+
+        lists[ordinal] = list;
     }
 
     #endregion

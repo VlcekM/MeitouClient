@@ -6,7 +6,7 @@ namespace Meitou.Simulation.Navigation;
 /// What a zone's build kept of its tiles (<see cref="NavTileReuse"/>): per tile the key of its inputs (<see cref="NavTileKey"/>; 0: the tile had no
 /// triangles), its mesh and its polygons' height samples, and the samples' own-region marks the stitch reads. Never changed once made.
 /// </summary>
-internal sealed record NavTileState(ulong[] Keys, RcPolyMesh?[] Meshes, HeightGrid?[]?[] Details, bool[]?[]?[] Owns);
+internal sealed record NavTileState(ulong[] Keys, RcPolyMesh?[] Meshes, HeightGrid?[]?[] Details);
 
 /// <summary>
 /// A zone build's reuse of the tiles of the build before it (docs/simulation.md "Server scaling", incremental rebuild): a tile whose inputs
@@ -46,26 +46,13 @@ internal sealed class NavTileReuse
 
         mesh = previous.Meshes[tile];
         details = previous.Details[tile];
-        var owns = previous.Owns[tile];
-        for (int p = 0; details is not null && p < details.Length; p++)
-        {
-            if (details[p] is { } grid) grid.Own = owns![p];
-        }
 
         Interlocked.Increment(ref _reused);
         return true;
     }
 
     /// <summary>
-    /// Keeps the tiles of this build, to be taken from by the next. Called when the tiles are built, before the stitch gives up the samples'
-    /// own-region marks.
+    /// Keeps the tiles of this build including their shared sample buffers, to be taken from by the next.
     /// </summary>
-    public void Keep(ulong[] keys, RcPolyMesh?[] meshes, HeightGrid?[]?[] details)
-    {
-        var owns = new bool[]?[details.Length][];
-        for (int tile = 0; tile < details.Length; tile++)
-            owns[tile] = details[tile]?.Select(grid => grid?.Own).ToArray()!;
-
-        Result = new NavTileState(keys, meshes, details, owns);
-    }
+    public void Keep(ulong[] keys, RcPolyMesh?[] meshes, HeightGrid?[]?[] details) => Result = new NavTileState(keys, meshes, details);
 }

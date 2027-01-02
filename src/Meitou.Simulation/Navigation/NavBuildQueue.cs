@@ -321,19 +321,15 @@ internal sealed class NavBuildQueue
     }
 
     /// <summary>
-    /// Releases the claim, waking any worker waiting to build the same zone again. Drops idle tile scratch when all work ends.
+    /// Releases the claim, waking any worker waiting to build the same zone again.
     /// </summary>
     public void Finish(ZoneCoordinate zone)
     {
-        bool idle;
         lock (_zones)
         {
             _active.Remove(zone);
-            idle = _zones.Count == 0 && _active.Count == 0;
             Monitor.PulseAll(_zones);
         }
-
-        if (idle) NavTilePool.Clear();
     }
 
     /// <summary>

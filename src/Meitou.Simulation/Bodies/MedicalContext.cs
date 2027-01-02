@@ -57,6 +57,16 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public float DamageTaken { get; init; } = 1;
 
     /// <summary>
+    /// Whether this melee blow must stop short of destroying a part or causing death from blood loss.
+    /// </summary>
+    internal bool PullBlow { get; init; }
+
+    /// <summary>
+    /// Score a tournament strike without applying it to the body.
+    /// </summary>
+    internal bool Arena { get; init; }
+
+    /// <summary>
     /// The strength stat, for the blood capacity.
     /// </summary>
     public float Strength { get; init; } = 50;

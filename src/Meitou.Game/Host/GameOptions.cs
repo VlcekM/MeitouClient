@@ -638,6 +638,11 @@ sealed class GameOptions
     /// disables the plugins folder).
     /// </summary>
     public string? PluginsDir;
+
+    /// <summary>
+    /// Comma-separated data mods the operator allows joining players to download. Empty by default.
+    /// </summary>
+    public string? ShareMods;
     /// <summary>
     /// <c>--utf8-names</c>: file and mod names as UTF-8 on Windows too (<see cref="Content.GameNameEncoding.UseUtf8"/>), so the names, and the record
     /// and instance ids made from them, are the same bytes on every system of a multiplayer session.
@@ -1337,7 +1342,7 @@ sealed class GameOptions
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: up to 500 on dedicated UDP/TCP, 200 on Steam or hosted games (default 0: no limit)
           --join-rate <n>            with --listen: max players admitted from the login queue per second (default 2 on dedicated, 0: unlimited)
-          --max-queue <n>            with --listen: max players waiting in the login queue (default 64 on dedicated, 0: reject when full)
+          --max-queue <n>            with --listen: max players waiting in the login queue (default 500 on dedicated, 0: reject when full)
           --public                   with --listen over UDP: put the server on the public server list (its address becomes public)
           --server-name <text>       with --listen: the server's name in the server browser, up to 48 characters (default "Meitou server")
           --public-host <name>       with --public: DNS name resolving to this server's public IPv4 address
@@ -1571,6 +1576,7 @@ sealed class GameOptions
         if (g.CombatData && (g.Listen is null || g.StopWithHost))
             throw new ArgumentException("--combat-data requires a dedicated server with --listen");
 
+        if (g.ShareMods is not null && !g.Server) throw new ArgumentException("--share-mods needs --server");
         if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
         if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
             throw new ArgumentException("--plugins-dir needs a directory path or 'off'");
@@ -2734,6 +2740,9 @@ sealed class GameOptions
                 break;
             case "--mods-cfg":
                 g.ModsCfg = Next();
+                break;
+            case "--share-mods":
+                g.ShareMods = Next();
                 break;
             case "--plugins-dir":
                 g.PluginsDir = Next();

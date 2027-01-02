@@ -450,6 +450,20 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     public static InventoryItemView Of(int index, Items.ItemInstance item) => Of(index, item, null);
 
     /// <summary>
+    /// Compare the fields read by <see cref="Of(int, Items.ItemInstance)"/> before allocating a replacement. Stacks can change in place without
+    /// changing the grid. The caller checks the holder's stolen mark separately.
+    /// </summary>
+    internal bool Matches(int index, Items.ItemInstance item, float? chance) =>
+        Index == index && Record == item.Record && Name == item.Name && Section == item.Section
+        && X == item.X && Y == item.Y && Width == item.Width && Height == item.Height && Quantity == item.Quantity
+        && Weight.Equals(item.Weight) && Quality.Equals(item.Quality) && Nullable.Equals(StealChance, chance)
+        && Material == item.MaterialId && Rotated == item.Rotated && Colour == item.ColourId && DyeEnabled == item.DyeEnabled
+        && Nullable.Equals(Charge, item.ChargeFraction) && Company == item.CompanyId && Crafter == item.Crafter
+        && CrafterClan == item.CrafterClan && CrafterPlayers == item.CrafterPlayers && ModTag == item.ModTag && Tags == item.Tags
+        && Level == item.Level && Charges.Equals(item.Charges) && MaxCharges.Equals(item.MaxCharges) && Unique == item.Unique
+        && Uniform == item.Uniform && BagItems == (item.Contents?.Items.Count ?? -1) && Lock == Items.ItemLockView.Of(item);
+
+    /// <summary>
     /// Includes the viewer's steal chance in the initial view so an inventory publish needs no second copy for it.
     /// </summary>
     internal static InventoryItemView Of(int index, Items.ItemInstance item, float? stealChance) =>
@@ -536,9 +550,9 @@ public sealed class CharacterSnapshot
     /// copy is then filled for a viewer (<c>World.ForViewer</c>). Shares the lists and views of this snapshot, so it holds as long as this one does
     /// (docs/simulation.md "Snapshots").
     /// </summary>
-    internal CharacterSnapshot CloneNeutral()
+    internal CharacterSnapshot CloneNeutral(SeatSnapshotBuffer? buffer = null)
     {
-        var c = (CharacterSnapshot)MemberwiseClone();
+        var c = buffer?.Copy(this) ?? Copy();
         c.ResetSeatMembers();
         c.ResetFactionMembers();
 
@@ -1886,13 +1900,13 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyDictionary<string, IReadOnlyList<Production.CraftOptionView>> Crafts { get; init; } =
-        new Dictionary<string, IReadOnlyList<Production.CraftOptionView>>();
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, IReadOnlyList<Production.CraftOptionView>>.Empty;
     /// <summary>
     /// Each crafting bench's current smith (by site), for the Craft tab's queue description; a bench nobody has worked has none.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyDictionary<string, Production.CraftSmithView> Smiths { get; init; } =
-        new Dictionary<string, Production.CraftSmithView>();
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, Production.CraftSmithView>.Empty;
 
     /// <summary>
     /// Identifies the world the snapshot is of (<see cref="World.Epoch"/>): another value after a new game or a load, never 0 for a published one.
@@ -2165,10 +2179,9 @@ public sealed record WorldSnapshot(
 
     /// <summary>
     /// This snapshot with the members of the faction's views (<paramref name="faction"/>, <see cref="SnapshotBucket.Faction"/>) and the seat's views
-    /// (<paramref name="seat"/>, <see cref="SnapshotBucket.Seat"/>, which also set <see cref="Machines"/>) taken from the two snapshots that carry
-    /// them: the one place that lists which members those buckets hold.
+    /// (<paramref name="seat"/>, <see cref="SnapshotBucket.Seat"/>, including <see cref="Machines"/>) taken directly from the captured parts.
     /// </summary>
-    internal WorldSnapshot WithViewer(WorldSnapshot faction, WorldSnapshot seat) =>
+    internal WorldSnapshot WithViewer(in World.CachedFactionViews faction, in SeatFields seat) =>
         this with
         {
             CameraCut = faction.CameraCut,
@@ -2177,8 +2190,8 @@ public sealed record WorldSnapshot(
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
             FactionColour = faction.FactionColour,
-            PlayerSquads = faction.PlayerSquads,
-            IndependentSquads = faction.IndependentSquads,
+            PlayerSquads = faction.Scan.PlayerSquads,
+            IndependentSquads = faction.Scan.IndependentSquads,
             FactionHeads = faction.FactionHeads,
             CappedHeads = faction.CappedHeads,
             UnlockedBuildings = faction.UnlockedBuildings,
@@ -2193,11 +2206,11 @@ public sealed record WorldSnapshot(
             StandingsRevision = faction.StandingsRevision,
             FactionFormation = faction.FactionFormation,
             HaulReach = faction.HaulReach,
-            TutorialFacts = faction.TutorialFacts,
-            SeatSelections = faction.SeatSelections,
+            TutorialFacts = faction.Scan.TutorialFacts,
+            SeatSelections = faction.Scan.SeatSelections,
             MarketListings = faction.MarketListings,
-            CoalitionMapPips = faction.CoalitionMapPips,
-            ActivePings = faction.ActivePings,
+            CoalitionMapPips = faction.Scan.CoalitionMapPips,
+            ActivePings = faction.Scan.ActivePings,
             Viewer = seat.Viewer,
             Prospected = seat.Prospected,
             ArrivalResult = seat.ArrivalResult,

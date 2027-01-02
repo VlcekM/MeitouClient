@@ -239,10 +239,19 @@ static class ClanBuildingSave
     /// new one: a key no writer sets now keeps its loaded value, as in the player's patched zone record (the contents of containers whose fixtures
     /// are not registered yet, the shots of a turret nobody manned).
     /// </summary>
-    static FcsRecord LoadedState(World world, BuildSite site) =>
-        world.Fixtures.Saved?.GetValueOrDefault(site.LoadedKey) is { } loaded
-            ? SaveKeys.Of(loaded).ToRecord(FcsRecordType.GamestateBuilding, site.Id)
-            : new FcsRecord();
+    static FcsRecord LoadedState(World world, BuildSite site)
+    {
+        if (world.Fixtures.Saved?.GetValueOrDefault(site.LoadedKey) is not { } loaded) return new FcsRecord();
+
+        // The sidecar orders its four field maps at serialization. No intermediate sorted copy is needed to patch these keys.
+        var state = new FcsRecord { RecordType = FcsRecordType.GamestateBuilding, Name = "0", StringId = site.Id };
+        state.Reserve(loaded.Ints.Count, loaded.Floats.Count, loaded.Bools.Count, loaded.Strings.Count);
+        foreach (var (key, value) in loaded.Ints) state.Ints.Add(key, value);
+        foreach (var (key, value) in loaded.Floats) state.Floats.Add(key, value);
+        foreach (var (key, value) in loaded.Bools) state.Bools.Add(key, value);
+        foreach (var (key, value) in loaded.Strings) state.Strings.Add(key, value);
+        return state;
+    }
 
     /// <summary>
     /// Writes a site's keys, doors, containers, parent and outpost into its state, preserving <see cref="BuildSite.ForeignTown"/> (such as
@@ -284,13 +293,12 @@ static class ClanBuildingSave
     /// </summary>
     static SaveClanSite SiteOf(BuildSite site, FcsRecord state, List<SaveClanItem> items)
     {
-        var saved = new SaveClanSite
+        var saved = new SaveClanSite(state)
         {
             Id = site.Id,
             Target = StockBuildings.WithoutFullSize(site.Record),
             Position = site.Position,
             Rotation = site.Rotation,
-            State = SaveKeys.Of(state),
         };
         saved.Items.AddRange(items);
         return saved;

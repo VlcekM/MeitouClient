@@ -34,18 +34,33 @@ static class Leadership
     /// </summary>
     static void KeepOwner(World world, PlayerFaction faction, List<string> members)
     {
-        var roles = faction.Roles;
-        string? gone = roles.Owner;
-        if (gone is not null && members.Contains(gone)) return;
+        string? gone = faction.Roles.Owner;
+        if (!EnsureOwner(faction.Roles, members, world, faction)) return;
 
-        if (gone is not null) roles.Forget(gone);
-        string? next = roles.Leaders.FirstOrDefault(members.Contains) ?? FirstPlayed(world, faction) ?? members.FirstOrDefault();
-        if (next is null) return;
+        if (gone is not null) world.Post(faction, Loc.Tr("{1} now owns the faction.", NameOf(world, faction.Roles.Owner!)));
+        world.Departures.Return(world);
+    }
+
+    /// <summary>
+    /// True when a new owner was chosen. Before a dedicated world has any seats, only saved members and leaders participate.
+    /// </summary>
+    internal static bool EnsureOwner(FactionRoles roles, List<string> members, World? world = null, PlayerFaction? faction = null)
+    {
+        if (roles.Owner is { } owner)
+        {
+            if (members.Contains(owner)) return false;
+
+            roles.Forget(owner);
+        }
+
+        string? next = roles.Leaders.FirstOrDefault(members.Contains)
+            ?? (world is not null && faction is not null ? FirstPlayed(world, faction) : null)
+            ?? members.FirstOrDefault();
+        if (next is null) return false;
 
         roles.Owner = next;
         roles.Demote(next);
-        if (gone is not null) world.Post(faction, Loc.Tr("{1} now owns the faction.", NameOf(world, next)));
-        world.Departures.Return(world);
+        return true;
     }
 
     /// <summary>

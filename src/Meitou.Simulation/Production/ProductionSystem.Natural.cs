@@ -133,6 +133,12 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// The world position encoded in a natural rock site id (<see cref="NaturalId"/>); false for any other id.
+    /// </summary>
+    public static bool TryParseNaturalPosition(string id, out Vector3 position) =>
+        TryParseNaturalCoords(id, out _, out position);
+
+    /// <summary>
     /// Parses the record id span and position out of a <see cref="NaturalId"/> without allocating; false for any other id.
     /// </summary>
     static bool TryParseNaturalCoords(string id, out ReadOnlySpan<char> record, out Vector3 position)

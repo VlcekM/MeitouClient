@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Construction;
@@ -29,29 +30,31 @@ static class TownRefit
 
     /// <summary>
     /// Reassesses <paramref name="touched"/> (null: the town the building belongs to is not a player outpost, so only the others are refitted). A
-    /// placed town's twin (<see cref="PlayerTown.Twin"/>) is left as it is: it keeps the placed town's centre and radius, which the player's buildings do
-    /// not move, is not removed for having none of them (the level's buildings are the level town's) and takes no part in a merge (Meitou: the twin
-    /// and its placed town stay one town). <paramref name="owner"/>: the faction whose other outposts are refitted (one no human plays: every human
-    /// faction's).
+    /// placed town's twin (<see cref="PlayerTown.Twin"/>) gets its radius only (<see cref="Resize"/>) and takes no part in a merge (engine choice: a
+    /// placed town can neither go nor take in the larger outpost next to it). <paramref name="owner"/>: the faction whose other towns are refitted
+    /// (one no human plays: every human faction's).
     /// </summary>
     public static void Reassess(World world, PlayerTown? touched, int owner, ConstructionSystem? kinds)
     {
-        if (touched is { Twin: true }) touched = null;
-
         var members = new TownMembers(world);
-        bool removed = touched is not null && Refit(world, touched, members.Of(touched), kinds);
+        bool removed = touched is not null && Refit(world, touched, members, kinds);
         bool all = !world.Players.IsPlayed(owner);
-        foreach (var other in Refittable(world).Where(t => t != touched && (all || t.Owner == owner)).ToList())
-            Refit(world, other, members.Of(other), kinds);
+        foreach (var other in Played(world).Where(t => t != touched && (all || t.Owner == owner)).ToList())
+            Refit(world, other, members, kinds);
 
-        if (touched is not null && !removed) Merge(world, touched, kinds);
+        if (touched is { Twin: false } && !removed) Merge(world, touched, kinds);
     }
 
     /// <summary>
-    /// The human factions' outposts a reassessment refits and merges: all but the twins.
+    /// The human factions' towns in the world, the twins too.
     /// </summary>
-    static IEnumerable<PlayerTown> Refittable(World world) =>
-        world.Buildings.Towns.Where(t => world.Players.IsPlayed(t.Owner) && !t.Twin && !world.Buildings.IsTownHibernated(t.Number));
+    static IEnumerable<PlayerTown> Played(World world) =>
+        world.Buildings.Towns.Where(t => world.Players.IsPlayed(t.Owner) && !world.Buildings.IsTownHibernated(t.Number));
+
+    /// <summary>
+    /// The human factions' outposts that can move, merge and go: all but the twins.
+    /// </summary>
+    static IEnumerable<PlayerTown> Refittable(World world) => Played(world).Where(t => !t.Twin);
 
     /// <summary>
     /// Shrinks any refittable outpost whose saved <see cref="PlayerTown.Override"/> exceeds the radius of its current members (without moving its
@@ -75,15 +78,35 @@ static class TownRefit
     }
 
     /// <summary>
-    /// Moves the town's centre to its buildings (<paramref name="members"/>, <see cref="TownMembers.Of"/>) and sizes its radius to them: the centre is the mean of the houses and wall gates (weight 4) and the
+    /// Takes out every outpost a save of Meitou left without a single building (#4840; engine choice: the original removes an outpost only as it
+    /// refits one, so an empty one stands until the next placement or dismantle). One whose buildings are all of a mod no longer loaded goes too:
+    /// they are not read. Asked once a save's buildings are all read and in their outposts.
+    /// </summary>
+    public static void RemoveEmpty(World world)
+    {
+        if (world.Buildings.Towns.Count == 0) return;
+
+        var members = new TownMembers(world);
+        foreach (var town in Refittable(world).Where(t => members.Of(t).Count == 0).ToList()) world.Buildings.RemoveTown(town);
+    }
+
+    /// <summary>
+    /// Moves the town's centre to its buildings (<see cref="TownMembers.Of"/>) and sizes its radius to them: the centre is the mean of the houses and wall gates (weight 4) and the
     /// top-level refinery-function buildings (weight 1), put on the navmesh by the two-step 3D snap (<see cref="RefitSnap"/>, box <see cref="SnapReach"/>) at the terrain height (slot 32
     /// <c>FUN_140933b90</c>; the town keeps its old position when there is none); the radius is <see cref="ConstructionSystem.TownRadiusMargin"/> beyond the farthest building that is not a wall
     /// piece, at least <see cref="ConstructionSystem.TownRadiusStart"/>, within [<see cref="ConstructionSystem.TownRadiusMin"/>,
     /// <see cref="ConstructionSystem.TownRadiusMax"/>]. A town with no such building keeps its centre and radius, and is removed when it has no
-    /// building at all. Returns true when the town was removed.
+    /// building at all. Returns true when the town was removed. A twin is only resized (<see cref="Resize"/>).
     /// </summary>
-    static bool Refit(World world, PlayerTown town, List<BuildSite> members, ConstructionSystem? kinds)
+    static bool Refit(World world, PlayerTown town, TownMembers grouped, ConstructionSystem? kinds)
     {
+        if (town.Twin)
+        {
+            if (world.SystemOf<PopulationSystem>()?.Data is { } data) Resize(data, town, grouped, kinds);
+            return false;
+        }
+
+        var members = grouped.Of(town);
         var (sum, weight) = Weigh(members, kinds);
         if (weight == 0)
         {
@@ -98,6 +121,53 @@ static class TownRefit
 
         town.Override = Math.Clamp(RadiusOf(town, members, kinds), ConstructionSystem.TownRadiusMin, ConstructionSystem.TownRadiusMax);
         return false;
+    }
+
+    /// <summary>
+    /// Sizes the human factions' placed towns once a save's buildings are all read, those with a radius saved or a building of the player's in them
+    /// (engine choice: the original keeps the radius saved, which goes with the centre saved beside it, and Meitou keeps the placed town's centre).
+    /// </summary>
+    public static void SizeTwins(World world, PopulationData data)
+    {
+        if (!world.Buildings.Towns.Any(t => t.Twin)) return;
+
+        var members = new TownMembers(world);
+        foreach (var twin in Played(world).Where(t => t.Twin && (t.Override > 1 || members.Of(t).Count > 0)))
+            Resize(data, twin, members, world.SystemOf<ConstructionSystem>());
+    }
+
+    /// <summary>
+    /// Sizes one placed town's twin that took in an outpost's buildings (<see cref="TownTwins"/>), as a merge reassesses the survivor.
+    /// </summary>
+    public static void SizeTwin(World world, PopulationData data, PlayerTown twin) =>
+        Resize(data, twin, new TownMembers(world), world.SystemOf<ConstructionSystem>());
+
+    /// <summary>
+    /// Sizes a placed town's twin to the buildings the town has, the level's, those an admin added and the player's, by an outpost's rules
+    /// (the original tells the two apart nowhere: its one test is the town's faction, <b>Verified</b>, <c>FUN_1405488f0</c>). Engine choice: the
+    /// centre stays the placed town's, where the original moves it to the buildings' mean, as the residents, the camps and the map's marker stand
+    /// by it; the radius is measured from there, so it still holds every building.
+    /// </summary>
+    static void Resize(PopulationData data, PlayerTown twin, TownMembers grouped, ConstructionSystem? kinds)
+    {
+        if (TownTwins.SiteOf(data, twin) is not (>= 0 and var index)) return;
+
+        var site = data.Sites[index];
+        List<BuildSite> members = [.. grouped.Of(twin), .. grouped.AddedTo(index)];
+        bool centred = Weigh(members, kinds).Weight > 0;
+        float radius = RadiusOf(twin, members, kinds);
+        foreach (var b in site.Buildings)
+        {
+            centred |= (kinds?.FunctionKey(b.BuildingId) ?? Fluff) is Shell or Gate or Refinery;
+            if (kinds?.IsWallPiece(b.BuildingId) == true) continue;
+
+            radius = MathF.Max(radius, ConstructionSystem.DistanceXz(b.Position, twin.Position) + ConstructionSystem.TownRadiusMargin);
+        }
+
+        if (!centred) return;
+
+        twin.Override = Math.Clamp(radius, ConstructionSystem.TownRadiusMin, ConstructionSystem.TownRadiusMax);
+        TownTwins.Measure(site, twin);
     }
 
     /// <summary>

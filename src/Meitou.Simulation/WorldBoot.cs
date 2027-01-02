@@ -181,6 +181,7 @@ public sealed class WorldBoot
         if (levels is not null)
         {
             data.Layouts = layouts;
+            data.Footprints = new BuildingFootprints(o.Install, o.Database, null);
             data.Swaps = new TownSwaps(o.Database, levels, layouts, (x, z) => o.Heights.HeightAt((float)x, (float)z));
             _ = Task.Run(data.Swaps.Warm);
             data.Sight = new BuildingSight(o.Install, o.Database, levels, layouts!);

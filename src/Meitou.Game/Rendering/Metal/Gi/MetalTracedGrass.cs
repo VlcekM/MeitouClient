@@ -296,7 +296,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         if (sameCellAndRange && _frame - _patchStampFrame < TracedGrass.StampCooldownFrames)
             return;
 
-        var snappedEye = new Vector3((cellX + 0.5f) * TracedGrass.GridSnap, eye.Y, (cellZ + 0.5f) * TracedGrass.GridSnap);
+        var snappedEye = TracedGrass.GatherEye(cellX, cellZ, eye.Y);
         int stamp = foliage.RayGrassStamp(snappedEye, _range + TracedGrass.GridPad);
         _patchStampFrame = _frame;
         if (sameCellAndRange && stamp == _patchStamp)
@@ -330,16 +330,22 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         int builds = 0, buildCost = 0, swayTriangles = 0;
         _untraced = float.MaxValue;
         float phase = foliage.RayGrassPhase;
+        float farthest = _entries.Count < _patches.Count
+            ? TracedGrass.FarthestResident(_entries, static e => e.Corner, _patchCellX, _patchCellZ, _patchRange)
+            : float.MaxValue;
+
         foreach (var patch in _patches)
         {
             if (patch.Key is FoliageGrassBuffer { Dropped: true }) continue;
-            if (_shown.Count >= TracedGrass.MaxInstances)
+            bool exhausted = TracedGrass.BuildsExhausted(builds, maxBuilds, buildCost, maxBuildCost, allowUrgentOne);
+            if (_shown.Count >= TracedGrass.MaxInstances || patch.Distance > farthest && exhausted)
             {
                 _untraced = MathF.Min(_untraced, patch.Distance);
                 break;
             }
 
-            var entry = Current(patch, cuts, phase, maxBuilds, maxBuildCost, allowUrgentOne, ref builds, ref buildCost);
+            bool pending = exhausted && patch.Key is FoliageGrassBuffer { EverTraced: false };
+            var entry = pending ? null : Current(patch, cuts, phase, maxBuilds, maxBuildCost, allowUrgentOne, ref builds, ref buildCost);
             if (entry is null)
             {
                 _untraced = MathF.Min(_untraced, patch.Distance);
@@ -391,6 +397,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
 
         var made = NewEntry(patch, blades, cards, hash);
         _entries[patch.Key] = made;
+        if (patch.Key is FoliageGrassBuffer buffer) buffer.EverTraced = true;
         var sway = made.Updatable ? new Vector4(patch.Sway, phase, FoliageRenderer.RayGrassFrequency, 0) : default;
         _jobs.Add((patch, made, blades, cards, sway, true, [.. _pageCuts]));
         return made;

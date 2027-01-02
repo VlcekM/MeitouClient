@@ -5,6 +5,59 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.62.1
+
+### Multiplayer and dedicated servers
+
+- Dedicated servers now reject exact matches for another player's name, even when that player is offline.
+- Raised the default login queue cap to 500.
+- The admin dashboard's Players tab shows the total number of distinct players across server restarts.
+
+### Gameplay and controls
+
+- Fixed low homeless squad spawns near player outposts and visited towns.
+
+## v0.62.0
+
+### Multiplayer and dedicated servers
+
+- Synced multiplayer data mods through Steam Workshop with a warned server fallback and a clearable session cache.
+- Unified Help & Reports with guided bug reports, Discord suggestions, and private admin ticket conversations.
+- Let crossbow bolts pass through other clans at peace outside PvP zones (#4804).
+- Moved returning characters out of other players' locked buildings and gated bases when no exit is accessible.
+- Sent multiplayer sparring challenges directly, removed lethal sparring, and highlighted both fighters on sparring banners.
+- Struck out paid NPC bounties in both multiplayer HUDs and showed who collected each faction's reward.
+- Added Clans progression and Hub restoration rules to the Host UI, and kept Hub donations and title progress after a clan dissolves and the server restarts.
+- Included other players' downed animals in Heal Players, Heal Neutrals, and Heal All, and skipped non-robotic animals in Robotics (#4722).
+- Recorded the attacker on prisoner execution blows.
+- Reduced dedicated server CPU overhead across gate searches, live mesh rebuilds, crafting, town shops, dialogue views, and captive/patrol lookups.
+
+### Gameplay and controls
+
+- Added an optional setting to stock Traders Backpack Large in backpack shops.
+- Consumed carried blueprints on right-click under Learn in place and let players clear already-known copies.
+- Cleared the stolen mark on goods placed in an ally's storage, matching own storage (#4715).
+- Stopped switched-off hydroponic farms from growing or drawing power (#4791), and gave indoor farms full yield in mod-enclosed interiors.
+- Made rented beds charge visitors and pay their owner (#4790), and kept bought slaves laid in a bed in the world when leaving (#4759).
+- Let medics playing dead repair and splint themselves with Robotics and Splint Rigging (#4802), and kept robotic limbs scaling past level 100 (#4762).
+- Fixed charging fighters circling each other (#4828), kept promoted squad successors from inheriting leader dialogue, and kept NPCs storing goods only in their own faction's storage (#4836).
+- Let all selected characters work on an ordered lockpick and showed Lockpicking as their active goal instead of idle.
+- Preserved building contents saved in an adjacent zone (#4756), removed empty outposts on load (#4840), and kept worked rocks bound to their outpost across renumbering.
+- Stopped limb-less starts from bleeding after changing race in the character editor (#4807).
+- Kept UI mouse clicks on the physical mouse buttons regardless of the Select key binding (#4280, #4323).
+
+### Interface, graphics, and performance
+
+- Fixed map outlines for newly discovered places (#4796), scrolling Crafting tab descriptions (#4842), three-digit stat modifiers overlapping values (#4843), and pre-load messages persisting after load (#4758).
+- Updated the item color drop button to reflect and track faction colors (#4757), removed Robotics training hints to match the original (#4755), kept the building Remove button clear of gizmo handles, and switched inventory and trader windows to the slim scrollbar in Meitou UI.
+- Kept hair untouched under headgear that does not hide it (#4521) and fitted hair under hats modded to show it.
+- Respected start delays on sounds and sound containers (#4768), and translated remaining settings, character-trade, replay, and inspector strings (#4683).
+- Reduced CPU and GPU overhead for HUD atlases, traced grass and shadows, character meshes and materials, sleeping ragdolls, and medic target scoring (#3955).
+
+### Modding
+
+- Added town claims so code mods can assign a placed town a new owner and squads, growing its radius with its buildings like an outpost.
+
 ## v0.61.0
 
 ### Multiplayer and dedicated servers

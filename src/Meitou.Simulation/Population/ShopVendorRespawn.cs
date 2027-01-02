@@ -179,16 +179,21 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// Whether a member of the squad stands at a vendor post (<see cref="IsVendor"/>) and is there: alive, not held in a cage and not carried off by
     /// a stranger (<see cref="PopulationSystem.CarriedAway"/>). Knocked out at home is on duty.
     /// </summary>
-    bool OnDuty(World world, Squad squad, IReadOnlyList<VendorPost> posts)
+    bool OnDuty(World world, Squad squad, IReadOnlyList<VendorPost> posts) => !VendorOnDuty(world, squad, posts).IsNone;
+
+    /// <summary>
+    /// The first available vendor, also the point where a travelling animal seller receives new stock.
+    /// </summary>
+    internal CharacterId VendorOnDuty(World world, Squad squad, IReadOnlyList<VendorPost> posts)
     {
         var table = world.Characters;
         foreach (var id in squad.Members)
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
-            if (IsVendor(cold, posts) && Present(world, cold)) return true;
+            if (IsVendor(cold, posts) && Present(world, cold)) return id;
         }
 
-        return false;
+        return CharacterId.None;
     }
 
     /// <summary>
@@ -359,7 +364,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// else as squad members, its <c>squad</c> and <c>squad2</c>) that passes <paramref name="test"/> (record, template, whether it leads), each
     /// record once, in that order.
     /// </summary>
-    List<VendorPost> PlannedPosts(SquadTemplate template, Func<string, string, bool, bool> test)
+    internal List<VendorPost> PlannedPosts(SquadTemplate template, Func<string, string, bool, bool> test)
     {
         var posts = new List<VendorPost>();
         if (template.Leader is { } leader) AddPost(test, template.Id, posts, leader.Id, SquadRole.Leader);

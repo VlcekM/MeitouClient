@@ -144,7 +144,7 @@ public sealed class ReplicationHub : IDisposable
         _voice = new HubVoice(_settings, _moderation, _chat);
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, _moderation, rules, _chat,
             _chatChannels, _voice, _tickets);
-        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels, _tickets);
+        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels, _tickets, Stats.Activity);
         int threads = Math.Max(1, Math.Max(_settings.EncodeThreads, _settings.FanOutThreads));
         _sendThreads = new ThreadScheduler("meitou-send", threads, Platform.LinuxAffinity.PinCurrentToSend);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats, _sendThreads), _sendThreads, _settings);
@@ -373,7 +373,8 @@ public sealed class ReplicationHub : IDisposable
     /// <summary>
     /// Resolves an open ticket from the server's operator dashboard on the tick thread.
     /// </summary>
-    internal SupportTicket? ResolveTicket(int id, string text) => _tickets.ResolveAsServer(_clients, id, text);
+    internal SupportTicket? ResolveTicket(int id, string text, TicketAction action = TicketAction.Resolve) =>
+        _tickets.ChangeAsServer(_clients, id, text, action);
 
     /// <summary>
     /// Whether the identity <paramref name="playerId"/> is muted in the chat.
@@ -392,8 +393,14 @@ public sealed class ReplicationHub : IDisposable
         if (Stopwatch.GetElapsedTime(_ratesAt) < RateEvery) return;
 
         _ratesAt = Stopwatch.GetTimestamp();
-        foreach (var client in _clients) client.ReadRate();
+        int seated = 0;
+        foreach (var client in _clients)
+        {
+            client.ReadRate();
+            if (client is { Connection.IsOpen: true, Phase: ClientPhase.Active, Seat.AwaitingRules: false }) seated++;
+        }
 
+        Stats.Seated = seated;
         Stats.Clients = _clients.Count;
         Stats.BytesPerSecond = _clients.Sum(c => c.BytesPerSecond);
         Stats.PerClient = _clients.Select(ClientStatsOf).ToList();

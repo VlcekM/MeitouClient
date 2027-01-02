@@ -502,6 +502,31 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <div id="hubStepper"></div>
     <small id="hubNotice" role="status"></small>
 </section>
+<section id="hubArena" hidden>
+    <div class="sectionHead"><h3 data-tr>Arena</h3><span id="arenaStatus"></span></div>
+    <p id="arenaLive"></p>
+    <form id="arenaSetup" class="hubBadges">
+        <label><span data-tr>Tournament</span> <input id="arenaName" maxlength="48" value="Hub Open" required></label>
+        <label><span data-tr>Players</span> <input type="number" id="arenaLimit" min="2" max="64" value="64" required></label>
+        <label>c. <input type="number" id="arenaCats" min="0" max="10000000" value="0" required></label>
+        <button data-tr>Create</button>
+    </form>
+    <form id="arenaRules" class="hubBadges">
+        <select id="arenaMode"><option value="melee" data-tr>Melee</option><option value="unarmed" data-tr>Unarmed</option></select>
+        <label><input id="arenaLength" type="number" min="15" max="1800" value="180" required> s</label>
+        <label><span data-tr>Clan</span> ≤ <input type="number" id="arenaCap" min="0" max="64" value="0" required></label>
+        <select id="arenaFinal"><option value="1">BO1</option><option value="3">BO3</option></select>
+        <button data-tr>Apply</button>
+    </form>
+    <div class="hubBadges" id="arenaActions"></div>
+    <form class="hubBadges" id="arenaCommand">
+        <code>arena</code>
+        <input id="arenaInput" maxlength="128" placeholder="npc 1 4" required>
+        <button data-tr>Apply</button>
+    </form>
+    <small>draw random / seeded / manual · swap 1 2 · remove 1 · npc 1 4 · schedule START DEADLINE (UTC Unix) · dq 2 AFK · win 1 KO</small>
+    <details><summary data-tr>Bracket</summary><pre id="arenaList"></pre></details>
+</section>
 <section id="hubBill">
     <div class="sectionHead">
         <h3 data-tr>Current bill</h3>
@@ -577,7 +602,11 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 </div>
 <div class="grid" id="roster" role="tabpanel" aria-labelledby="tab-players" hidden>
     <section id="directory">
-        <div class="sectionHead"><h2 data-tr>Players</h2><small id="playerCount"></small></div>
+        <div class="sectionHead">
+            <h2 data-tr>Players</h2>
+            <small id="playerCount"></small>
+            <strong id="playerTotal" title="Distinct logins recorded by this server, including offline players"></strong>
+        </div>
         <form id="playerFilters" role="search">
             <input id="findPlayer" type="search" aria-label="Filter players" placeholder="Search players and factions">
             <select id="presence" aria-label="Connection status"><option data-tr>All players</option><option data-tr>Online</option><option data-tr>Away</option></select>
@@ -1763,7 +1792,7 @@ function showPlayers() {
 
     const presence = find("#presence").selectedIndex;
     const players = filterPlayers(roster, "#findPlayer").filter(p => !presence || p.connected === (presence === 1));
-    find("#playerCount").textContent = tr("{1} of {2}", num(players.length), num(roster.length));
+    find("#playerCount").textContent = tr("{1} of {2} in this world", num(players.length), num(roster.length));
     render("#players", players, playerRow, tr("No players found"));
     showSelection();
 }
@@ -1805,6 +1834,9 @@ function filteredTickets() {
         return ("#" + ticket.id).includes(query)
             || ticket.name.toLowerCase().includes(query)
             || ticket.identity.toLowerCase().includes(query)
+            || ticket.details.assignee.toLowerCase().includes(query)
+            || ticket.details.context.toLowerCase().includes(query)
+            || ticket.details.messages.some(m => m.text.toLowerCase().includes(query))
             || ticket.request.toLowerCase().includes(query)
             || ticket.reply.toLowerCase().includes(query);
     });
@@ -1823,12 +1855,13 @@ function ticketRow(ticket) {
     const head = document.createElement("div");
     head.className = "ticketHead";
     const title = element("strong", "#" + ticket.id + " · " + (ticket.name || ticket.identity));
-    const badge = resolved ? ticketPill(tr("Resolved"), "resolved") : ticketPill(tr("Open"));
+    const badge = ticketState(ticket);
     head.append(title, badge);
 
     const meta = document.createElement("div");
     meta.className = "ticketMeta";
     meta.append(element("time", new Date(ticket.at).toLocaleString(locale)));
+    if (ticket.details.assignee) meta.append(element("strong", ticket.details.assignee));
     if (resolved && !ticket.read) meta.append(ticketPill(tr("Unread"), "unread"));
 
     const preview = element("span", ticket.request);
@@ -1860,7 +1893,7 @@ function renderTicketDetail(ticket) {
         return;
     }
 
-    const key = [ticket.id, ticket.reply, ticket.read, ticket.resolved ?? "", ticket.byName, ticket.by].join("|");
+    const key = JSON.stringify([ticket, ticketData.items.filter(t => t.details.incident === ticket.id).map(t => t.id)]);
     if (key === ticketRenderedKey || ticketSending) return;
     ticketRenderedKey = key;
 
@@ -1870,7 +1903,7 @@ function renderTicketDetail(ticket) {
     headRow.className = "ticketHead";
     headRow.append(
         element("h2", tr("Ticket #{1}", num(ticket.id))),
-        resolved ? ticketPill(tr("Resolved"), "resolved") : ticketPill(tr("Open"))
+        ticketState(ticket)
     );
     const meta = document.createElement("div");
     meta.className = "ticketMeta";
@@ -1885,6 +1918,10 @@ function renderTicketDetail(ticket) {
     const reqBox = element("div", ticket.request);
     reqBox.className = "ticketBox";
     reqSection.append(element("h3", tr("Request")), reqBox);
+    const error = element("small", "");
+    error.id = "ticketError";
+    error.setAttribute("role", "status");
+    ticketTools(ticket, header, reqSection, error);
 
     if (resolved) {
         const replySection = document.createElement("div");
@@ -1896,53 +1933,122 @@ function renderTicketDetail(ticket) {
         if (ticket.resolved) replyMeta.append(element("time", new Date(ticket.resolved).toLocaleString(locale)));
         replyMeta.append(element("span", ticket.read ? tr("Read by player") : tr("Unread by player")));
         replySection.append(element("h3", tr("Reply")), replyBox, replyMeta);
-        detail.replaceChildren(header, reqSection, replySection);
+        detail.replaceChildren(header, reqSection, replySection, error);
         return;
     }
 
     const form = document.createElement("form");
     form.id = "ticketReplyForm";
-    const label = element("label", tr("Reply and resolve"));
+    const label = element("label", tr("Reply"));
     label.htmlFor = "ticketReply";
     const input = document.createElement("textarea");
     input.id = "ticketReply";
-    input.maxLength = 300;
+    input.maxLength = 1000;
     input.rows = 4;
     input.required = true;
-    input.placeholder = tr("Write a reply to resolve this ticket");
     input.value = ticketDrafts.get(ticket.id) ?? "";
 
     const actions = document.createElement("div");
     actions.id = "ticketReplyActions";
-    const counter = element("small", num(input.value.length) + " / " + num(300));
-    const send = element("button", tr("Reply and resolve"));
-    send.type = "submit";
-    send.id = "ticketSend";
-    actions.append(counter, send);
-
-    const hint = element("small", tr("Replies close the ticket permanently. Line breaks are saved as spaces."));
-    const error = element("small", "");
-    error.id = "ticketError";
-    error.setAttribute("role", "status");
+    const counter = element("small", num(input.value.length) + " / " + num(input.maxLength));
+    actions.append(counter);
+    for (const [action, title] of [["Reply", tr("Reply")], ["Ask", tr("Ask for details")], ["Resolve", tr("Reply and resolve")]]) {
+        const button = element("button", title);
+        button.type = "submit";
+        button.value = action;
+        actions.append(button);
+    }
 
     input.oninput = () => {
         ticketDrafts.set(ticket.id, input.value);
-        counter.textContent = num(input.value.length) + " / " + num(300);
+        counter.textContent = num(input.value.length) + " / " + num(input.maxLength);
         error.textContent = "";
     };
     form.onsubmit = event => {
         event.preventDefault();
-        submitTicketReply(ticket, input, send, error);
+        const button = event.submitter || actions.querySelector("button");
+        submitTicketReply(ticket, input, button, error, button.value);
     };
 
-    form.append(label, input, actions, hint, error);
+    form.append(label, input, actions, error);
     detail.replaceChildren(header, reqSection, form);
 }
 
-async function submitTicketReply(ticket, input, send, error) {
+function ticketState(ticket) {
+    if (ticket.reply) return ticketPill(tr("Resolved"), "resolved");
+    if (ticket.details.waiting) return ticketPill(tr("Awaiting player"), "unread");
+    if (ticket.details.assignee) return ticketPill(tr("Investigating"));
+    return ticketPill(tr("Open"));
+}
+
+function ticketTools(ticket, header, section, error) {
+    const data = ticket.details;
+    if (data.context) section.append(element("small", data.context));
+    for (const m of data.messages) {
+        const box = element("div", m.text);
+        box.className = "ticketBox";
+        const actor = m.admin ? tr("Admin") : ticket.name;
+        section.append(element("small", actor + " · " + new Date(m.at).toLocaleString(locale)), box);
+    }
+
+    const tools = document.createElement("div");
+    tools.className = "ticketMeta";
+    header.append(tools);
+    if (data.assignee) tools.append(element("strong", data.assignee));
+    if (ticket.reply) command("Reopen", tr("Reopen"));
+    else {
+        command("Assign", tr("Assign"), tr("Admin"), data.assignee);
+        command("Merge", tr("Merge duplicate"), tr("Open ticket number"));
+    }
+
+    const issues = "https://github.com/VlcekM/MeitouClient/issues/";
+    if (data.issue) {
+        const issue = element("a", "#" + data.issue);
+        issue.href = issues + data.issue;
+        issue.target = "_blank";
+        issue.rel = "noreferrer";
+        tools.append(issue);
+    }
+    const escalate = element("button", tr("Draft public issue"));
+    escalate.onclick = () => {
+        // Only a new, explicitly public summary leaves the dashboard. Never include request text, URLs, logs or player data.
+        const title = prompt(tr("Public summary without player details"));
+        if (!title?.trim()) return;
+
+        const query = new URLSearchParams({template: "bug.yml", title: title.trim()});
+        window.open(issues + "new?" + query, "_blank", "noopener,noreferrer");
+    };
+    tools.append(escalate);
+    command("Link", tr("Link GitHub issue"), tr("GitHub issue number"), data.issue || "");
+    for (const t of ticketData.items) {
+        if (t.id !== data.incident && t.details.incident !== ticket.id) continue;
+
+        const related = element("button", tr("Ticket #{1}", num(t.id)));
+        related.onclick = () => {
+            selectedTicketId = t.id;
+            renderTickets();
+        };
+        tools.append(related);
+    }
+
+    function command(action, title, question, initial = "") {
+        const button = element("button", title);
+        button.onclick = () => {
+            if (ticketSending) return;
+            const value = question ? prompt(question, initial) : "";
+            if (value === null) return;
+            if (action === "Merge" && !confirm(tr("Merge duplicate") + " #" + ticket.id + " → #" + value + "?")) return;
+
+            submitTicketReply(ticket, {value}, button, error, action);
+        };
+        tools.append(button);
+    }
+}
+
+async function submitTicketReply(ticket, input, send, error, action) {
     const text = input.value.trim();
     if (ticketSending) return;
-    if (!text) {
+    if (!text && action !== "Reopen" && action !== "Assign") {
         error.textContent = tr("Reply cannot be empty.");
         return;
     }
@@ -1954,15 +2060,15 @@ async function submitTicketReply(ticket, input, send, error) {
         const response = await fetch("/api/tickets/" + ticket.id + "/reply", {
             method: "POST",
             headers: {"Content-Type": "application/json", "X-Meitou": "admin"},
-            body: JSON.stringify({reply: text})
+            body: JSON.stringify({reply: text, action})
         });
         const body = await response.text();
         if (response.ok) {
-            ticketDrafts.delete(ticket.id);
+            if (["Reply", "Ask", "Resolve"].includes(action)) ticketDrafts.delete(ticket.id);
             ticketSending = false;
             ticketRenderedKey = "";
             updateTickets(JSON.parse(body));
-            feedback(tr("Reply sent and ticket resolved."));
+            feedback(tr("Ticket updated"));
             return;
         }
         let message = tr("Request failed ({1})", response.status);
@@ -2058,10 +2164,55 @@ function updateHub(data) {
     renderHub();
 }
 
+function arenaForm(selector, build) {
+    find(selector).onsubmit = event => {
+        event.preventDefault();
+        run("arena " + build(id => find("#arena" + id).value.trim()));
+    };
+}
+
+arenaForm("#arenaSetup", v => ["create", v("Limit"), v("Cats"), v("Name")].join(" "));
+arenaForm("#arenaRules", v => ["rules", v("Length"), v("Cap"), v("Mode"), v("Final")].join(" "));
+arenaForm("#arenaCommand", v => v("Input"));
+
+function renderArena(a) {
+    find("#hubArena").hidden = !a;
+    if (!a) return;
+
+    const open = a.phase === "open", running = a.phase === "running", paused = a.phase === "paused";
+    find("#arenaSetup").hidden = a.phase !== "closed";
+    find("#arenaRules").hidden = !open;
+    const phase = {open: tr("Open"), closed: tr("Closed"), running: tr("In progress"), paused: tr("Paused")};
+    const event = [a.name, phase[a.phase], a.roster.length + "/" + a.capacity, "c." + num(a.prize), a.draw, a.seconds + " s"];
+    if (a.start) event.push(new Date(a.start * 1000).toLocaleString());
+    find("#arenaStatus").textContent = event.filter(Boolean).join(" · ");
+
+    const fighter = n => n ? "#" + n + " " + a.roster[n - 1] : "—";
+    const pairs = [];
+    for (let i = 0; i < a.pairs.length; i += 2) pairs.push(fighter(a.pairs[i]) + " × " + fighter(a.pairs[i + 1]));
+    find("#arenaLive").textContent = a.left ? [a.left, a.leftHp, "×", a.rightHp, a.right, a.remaining + " s"].join(" ") : pairs[0] || "";
+    const roster = a.roster.map((_, i) => fighter(i + 1));
+    find("#arenaList").textContent = [...pairs, "", ...roster, "", ...a.results, "", ...a.champions].join("\n");
+    const actions = [];
+    for (const [command, label, visible] of [
+        ["start", tr("Start"), open], ["pause", tr("Pause"), running], ["resume", tr("Resume"), paused],
+        ["replay", tr("Replay"), running || paused], ["cancel", tr("Cancel"), open || running || paused]
+    ]) {
+        if (!visible) continue;
+        const button = element("button", label);
+        button.onclick = () => {
+            if (command !== "cancel" || confirm(label + " · " + a.name + "?")) run("arena " + command);
+        };
+        actions.push(button);
+    }
+    find("#arenaActions").replaceChildren(...actions);
+}
+
 function renderHub() {
     if (!active("hub")) return;
 
     const data = hubData;
+    renderArena(data?.arena);
     const status = hubStatusInfo(data);
     const badges = [];
     badges.push(hubPill(status.label, status.cls));
@@ -2257,14 +2408,16 @@ async function refresh() {
     const online = find("#online");
     try {
         const tasks = [
-            rcon("players --json"),
+            rcon("players --json --total"),
             request("/api/chat" + (newest ? "?latest=" + newest : "")),
             request("/api/tickets" + (ticketVersion !== "" ? "?version=" + ticketVersion : "")),
             request("/api/hub" + (hubVersion !== "" ? "?version=" + hubVersion : ""))
         ];
         if (active("roster")) tasks.push(rcon("bans --json"), rcon("warnings --json"));
         const [players, chat, tickets, hubText, bans, warned] = await Promise.all(tasks);
-        roster = JSON.parse(players);
+        const directory = JSON.parse(players);
+        roster = directory.players;
+        find("#playerTotal").textContent = tr("Total players: {1}", num(directory.total));
         online.textContent = tr("{1} online", num(roster.filter(p => p.connected).length));
         online.dataset.state = "connected";
         if (bans) {

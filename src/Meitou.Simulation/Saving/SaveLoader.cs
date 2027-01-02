@@ -146,7 +146,8 @@ public static class SaveLoader
         LoadTowns(world, save, data, context);
         world.Projects.ClansRestored(world, data);
         world.Projects.RestoreDistrict(world, data);
-        TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
+        TownTwins.Make(world, data);   // the twins the save does not hold, and the place of those it does
+        Construction.TownRefit.SizeTwins(world, data);
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
         ChristmasOutfitSave.Restore(world, bySource);
         LinkSlavePlatoons(world, context);
@@ -381,6 +382,9 @@ public static class SaveLoader
 
         // Player-listed town houses on the global multiplayer market.
         HouseMarketSave.Load(world, data, save);
+
+        // An outpost without a building, once the houses other factions hold are back in theirs; a save of the original keeps what it lists.
+        if (camera.Record.Strings.ContainsKey(SeedKey)) Construction.TownRefit.RemoveEmpty(world);
 
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));

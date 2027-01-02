@@ -84,12 +84,12 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
     /// <summary>
     /// Scratch list of active clients reused on the tick thread during <see cref="Publish"/> so frames without a send allocate nothing.
     /// </summary>
-    readonly List<HubClient> _active = [];
+    List<HubClient> _active = [];
 
     /// <summary>
-    /// Scratch list of clients waiting for a resend reused on the tick thread during <see cref="Resend"/>.
+    /// Targets of the one job in flight. Only <see cref="Collect"/> returns this list to the tick thread once the job completes.
     /// </summary>
-    readonly List<HubClient> _waiting = [];
+    List<HubClient> _targets = [];
 
     /// <summary>
     /// Active seat ids on the tick thread. Membership must stay constant time as the number of seats grows.
@@ -125,7 +125,6 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
     {
         Settle();
         _active.Clear();
-        _waiting.Clear();
         fanOut.Dispose();
     }
 
@@ -136,6 +135,8 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
     public bool Collect()
     {
         if (!_running.IsCompleted) return false;
+
+        _targets.Clear();
         if (Interlocked.Exchange(ref _finished, null) is not { } done) return true;
 
         if (done.Send is { } send) _previous = send;
@@ -257,18 +258,15 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
     {
         if (!Collect() || _previous is not { } send) return;
 
-        _waiting.Clear();
         for (int i = 0; i < active.Count; i++)
         {
             var c = active[i];
-            if ((c.NeedsResync || (standing && FanOut.IsBehind(c, send))) && Holds(send, c)) _waiting.Add(c);
+            if ((c.NeedsResync || (standing && FanOut.IsBehind(c, send))) && Holds(send, c)) _targets.Add(c);
         }
 
-        if (_waiting.Count == 0) return;
+        if (_targets.Count == 0) return;
 
-        var batch = _waiting.ToArray();
-        _waiting.Clear();
-        _running = threads.Run(() => FanOutSafely(send, batch, catchUp: true, events: null));
+        _running = threads.Run(() => FanOutSafely(send, _targets, catchUp: true, events: null));
     }
 
     /// <summary>
@@ -290,16 +288,16 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
         }
 
         long publishStart = Stopwatch.GetTimestamp();
-        var targets = active.ToArray();
-        active.Clear();
 
         // Without a send to take deltas against, no client's baseline can be continued.
         if (_previous is null)
-            for (int i = 0; i < targets.Length; i++) targets[i].NeedsResync = true;
+        {
+            foreach (var client in active) client.NeedsResync = true;
+        }
 
         world.EnsurePublished();
         long start = Stopwatch.GetTimestamp();
-        if (Capture(world, targets) is not { } capture) return;
+        if (Capture(world, active) is not { } capture) return;
 
         stats.Capture.Add(HubStats.MsSince(start));
 
@@ -309,7 +307,10 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
         (WorldEventCollector, long)? sealedEvents = collector is null ? null : (collector, collector.SealedFrom);
         var before = (_previous, _previousTick, _previousSnapshot);
         (_previousTick, _previousSnapshot, _due) = (tick, world.Snapshot, NextDue(world, now, interval));
-        _running = threads.Run(() => Finish(capture, before, targets, events, sealedEvents));
+
+        // The worker takes the full list and the tick thread continues with the empty one, even if it runs ahead of the send.
+        (_active, _targets) = (_targets, active);
+        _running = threads.Run(() => Finish(capture, before, active, events, sealedEvents));
         _cadence.ObserveCapture(Stopwatch.GetElapsedTime(publishStart).TotalSeconds);
     }
 
@@ -317,7 +318,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
     /// The capture of the world's last publish with the parts of the seats in play; null when it failed (logged; the clients get the next send as a
     /// delta against the last good one).
     /// </summary>
-    ReplicationCapture? Capture(World world, HubClient[] active)
+    ReplicationCapture? Capture(World world, List<HubClient> active)
     {
         try
         {
@@ -337,7 +338,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
     /// The worker's part of a send: encodes <paramref name="capture"/> against the last send and fans it out, then reports to the tick thread. A
     /// send whose capture the ring overwrote meanwhile, or whose encode failed, is not fanned out and leaves the last send as it was.
     /// </summary>
-    void Finish(ReplicationCapture capture, (ReplicationSend?, long?, WorldSnapshot?) before, HubClient[] active, WorldEventSend? events,
+    void Finish(ReplicationCapture capture, (ReplicationSend?, long?, WorldSnapshot?) before, List<HubClient> active, WorldEventSend? events,
         (WorldEventCollector, long)? sealedEvents)
     {
         var send = EncodeIntact(capture, before.Item1);
@@ -348,7 +349,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
         FanOutSafely(send, active, catchUp: false, events);
 
         // A successful send replaces the previous baseline. Release its source references before the tick thread collects the result.
-        before.Item1?.DetachSources();
+        before.Item1?.DetachSources(send);
     }
 
     /// <summary>
@@ -401,7 +402,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, H
     /// <summary>
     /// Runs the fan-out; a failure is logged and every client restarts from keyframes (it may have been half done).
     /// </summary>
-    void FanOutSafely(ReplicationSend send, HubClient[] clients, bool catchUp, WorldEventSend? events)
+    void FanOutSafely(ReplicationSend send, List<HubClient> clients, bool catchUp, WorldEventSend? events)
     {
         try
         {

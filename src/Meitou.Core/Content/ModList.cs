@@ -120,6 +120,9 @@ public static class ModList
                     mods[name] = new ModInfo(name, file, ModSource.Local);
                 }
             }
+
+        foreach (var mod in SessionMods) mods[mod.Name] = mod;
+
         return [.. mods.Values.OrderBy(m => m.Name, StringComparer.Ordinal)];
     }
 
@@ -207,6 +210,16 @@ public static class ModList
     public static string? ModsCfgOverride { get; private set; }
 
     /// <summary>
+    /// Verified data folders mounted only by a multiplayer session, before discovery and database loading.
+    /// </summary>
+    public static IReadOnlyList<ModInfo> SessionMods { get; private set; } = [];
+
+    /// <summary>
+    /// Use the verified copies in place of same-named local or Workshop mods for this session.
+    /// </summary>
+    public static void MountSessionMods(IReadOnlyList<ModInfo> mods) => SessionMods = mods;
+
+    /// <summary>
     /// Reads the enabled mods from <paramref name="file"/> from now on (<c>--mods-cfg</c>, <c>MEITOU_MODS_CFG</c>); a missing file is an error, not
     /// an empty list.
     /// </summary>
@@ -214,6 +227,8 @@ public static class ModList
     {
         file = Path.GetFullPath(file);
         if (!File.Exists(file)) throw new FileNotFoundException($"mods.cfg file not found: {file}", file);
+
+        SessionMods = [];
         ModsCfgOverride = file;
     }
 
@@ -231,7 +246,7 @@ public static class ModList
     /// <summary>
     /// Back to the install's own <c>data/mods.cfg</c> (tests).
     /// </summary>
-    public static void ClearModsCfg() => (ModsCfgOverride, NoMods) = (null, false);
+    public static void ClearModsCfg() => (ModsCfgOverride, NoMods, SessionMods) = (null, false, Array.Empty<ModInfo>());
 
     /// <summary>
     /// The file the enabled mods are read from: <see cref="ModsCfgOverride"/>, else <c>data/mods.cfg</c>.

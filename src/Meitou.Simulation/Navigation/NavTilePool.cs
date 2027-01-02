@@ -7,8 +7,8 @@ namespace Meitou.Simulation.Navigation;
 /// <summary>
 /// Bounded pool of transient arrays and watershed scratch used while building navmesh tiles: replaces <c>ArrayPool&lt;T&gt;.Shared</c> and
 /// <c>[ThreadStatic]</c> scratch in the tile builders, whose per-core stacks and worker threads retained gigabytes of LOH arrays after a server's
-/// pre-bake (docs/engine.md "Pooled buffers"). Every typed bucket shares one total idle-byte cap (<see cref="MaxIdleBytes"/>); returns past the cap
-/// go to the GC, and <see cref="Clear"/> drops all idle buffers when the build queue empties.
+/// pre-bake (docs/engine.md "Pooled buffers"). Workers share the same size classes and give up their scratch to the next worker.
+/// A short idle grace period covers gaps between zone requests without pinning the buffers for the session.
 /// </summary>
 internal static class NavTilePool
 {
@@ -20,10 +20,44 @@ internal static class NavTilePool
     const int MinLength = 1024;
 
     /// <summary>
-    /// Maximum total idle bytes kept across all typed array buckets together (engine choice: enough to keep active tile workers hot without pinning
-    /// gigabytes on the LOH).
+    /// Room for the walk, cut and merged fields, compact spans and region buffers per parallel worker, shared across tile phases.
     /// </summary>
-    const long MaxIdleBytes = 128L << 20;
+    const long WorkerBytes = 16L << 20;
+
+    /// <summary>
+    /// Absolute ceiling on returned arrays, even when two large builds overlap.
+    /// </summary>
+    const long MaxIdleBytes = 384L << 20;
+
+    /// <summary>
+    /// Release scratch after ten seconds without a build, including builds outside the streaming queue.
+    /// </summary>
+    static readonly TimeSpan Grace = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// One timer shared by the pool. A late callback rechecks the most recent return under the gate.
+    /// </summary>
+    static readonly Timer Trim = new(ReleaseIdle);
+
+    /// <summary>
+    /// Combined worker limits of the active tile loops.
+    /// </summary>
+    static int s_workers;
+
+    /// <summary>
+    /// Time the last loop completed in monotonic milliseconds.
+    /// </summary>
+    static long s_lastFinish;
+
+    /// <summary>
+    /// Shared space for geometry and sample buffers plus the current burst's worker high water mark.
+    /// </summary>
+    static long s_budget = BaseBytes;
+
+    /// <summary>
+    /// Base pool budget in bytes.
+    /// </summary>
+    const long BaseBytes = 128L << 20;
 
     /// <summary>
     /// Guards every bucket's stacks, <see cref="s_idleBytes"/> and <see cref="Watersheds"/>.
@@ -31,7 +65,7 @@ internal static class NavTilePool
     static readonly Lock Gate = new();
 
     /// <summary>
-    /// Idle watershed scratch instances kept between tiles (at most one per core, cleared by <see cref="Clear"/>).
+    /// Idle watershed scratch instances kept between tiles (at most one per core, cleared by <see cref="ReleaseIdle"/>).
     /// </summary>
     static readonly Stack<NavWatershed> Watersheds = new();
 
@@ -49,6 +83,11 @@ internal static class NavTilePool
     /// Pooled <see cref="float"/> arrays for zone geometry vertex copies and tile scratch.
     /// </summary>
     public static Bucket<float> Floats { get; } = new();
+
+    /// <summary>
+    /// Pooled polygon sample ownership marks, one buffer per tile.
+    /// </summary>
+    public static Bucket<bool> Bools { get; } = new();
 
     /// <summary>
     /// Pooled <see cref="ulong"/> arrays for occupancy bitmasks.
@@ -109,12 +148,58 @@ internal static class NavTilePool
     }
 
     /// <summary>
-    /// Drops all idle arrays and watershed scratch so no tile-build LOH buffers remain retained once building goes idle.
+    /// Reserves scratch capacity for a tile loop. Any worker can borrow a returned buffer, even on a different scheduler thread.
     /// </summary>
-    public static void Clear()
+    public static BuildScope Building(int workers)
     {
         lock (Gate)
         {
+            s_workers += workers;
+            s_budget = Math.Min(MaxIdleBytes, Math.Max(s_budget, BaseBytes + s_workers * WorkerBytes));
+        }
+
+        return new BuildScope(workers);
+    }
+
+    /// <summary>
+    /// The workers of one build until its last samples have been packed.
+    /// </summary>
+    internal readonly struct BuildScope(int workers) : IDisposable
+    {
+        /// <summary>
+        /// Arms the idle timer only after all concurrent builds finish.
+        /// </summary>
+        public void Dispose()
+        {
+            lock (Gate)
+            {
+                s_workers -= workers;
+                if (s_workers != 0) return;
+
+                s_lastFinish = Environment.TickCount64;
+                Trim.Change(Grace, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Releases the arrays after a quiet period. If a new build started it will arm the timer again when done.
+    /// </summary>
+    static void ReleaseIdle(object? state)
+    {
+        lock (Gate)
+        {
+            if (s_workers != 0) return;
+
+            var remaining = Grace - TimeSpan.FromMilliseconds(Environment.TickCount64 - s_lastFinish);
+            if (remaining > TimeSpan.Zero)
+            {
+                Trim.Change(remaining, Timeout.InfiniteTimeSpan);
+                return;
+            }
+
+            s_budget = BaseBytes;
+            Bools.ClearLocked();
             Ints.ClearLocked();
             Floats.ClearLocked();
             Ulongs.ClearLocked();
@@ -181,7 +266,7 @@ internal static class NavTilePool
             long bytes = array.Length * ElementBytes;
             lock (Gate)
             {
-                if (s_idleBytes + bytes > MaxIdleBytes) return;
+                if (s_idleBytes + bytes > s_budget) return;
 
                 _idle[size].Push(array);
                 s_idleBytes += bytes;

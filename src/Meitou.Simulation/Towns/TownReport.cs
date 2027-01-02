@@ -35,7 +35,7 @@ public sealed record TownEntry(int Number, TownSite? Placed, PlayerTown? Outpost
     /// <summary>
     /// The town's radius.
     /// </summary>
-    public float Radius => Outpost?.Radius ?? Placed!.Town.Radius;
+    public float Radius => Outpost?.Radius ?? Placed!.Radius;
 }
 
 /// <summary>

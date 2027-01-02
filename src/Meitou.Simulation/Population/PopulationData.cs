@@ -318,6 +318,18 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     public TownData Town { get; private set; } = Record;
 
     /// <summary>
+    /// The one way to read how far a placed town reaches in the world (<c>Town::getRadius</c>, <b>Verified</b>, <c>FUN_140926eb0</c>); never read
+    /// <see cref="Town"/>'s own, which a human faction's town outgrows with its buildings (<see cref="RefitRadius"/>).
+    /// </summary>
+    public float Radius => RefitRadius > 0 ? RefitRadius : Town.Radius;
+
+    /// <summary>
+    /// The radius a human faction's town was refitted to (<see cref="TownTwins.Measure"/>); 0 for any other and until its first refit. Written in
+    /// serial phases, saved with its twin.
+    /// </summary>
+    internal float RefitRadius { get; set; }
+
+    /// <summary>
     /// <see cref="Town"/> without a code mod's claim: the version in place, with its own owner and squads.
     /// </summary>
     internal TownData Version { get; private set; } = Record;
@@ -994,6 +1006,7 @@ public sealed class PopulationData
         foreach (var s in Sites)
         {
             s.ForgetClearedCamps();
+            s.RefitRadius = 0;
             if (s.Replacement is not null || s.UnknownReplacement is not null || s.Town.TownRadiusMult != s.Record.TownRadiusMult)
                 SetReplacement(s.Index, null);
         }
@@ -1050,6 +1063,11 @@ public sealed class PopulationData
     /// The replaced towns' building swaps; null without level data.
     /// </summary>
     public TownSwaps? Swaps { get; set; }
+
+    /// <summary>
+    /// Collision hulls for siting municipal buildings, shared by worlds using the same game data.
+    /// </summary>
+    internal Navigation.BuildingFootprints? Footprints { get; set; }
 
     /// <summary>
     /// The buildings of town <paramref name="site"/> and those not made there (<see cref="TownSwaps"/>).
@@ -1342,7 +1360,7 @@ public sealed class PopulationData
         float bestD = float.MaxValue;
         for (int s = 0; s < Sites.Count; s++)
         {
-            float r = Sites[s].Town.Radius, d = Vector2.DistanceSquared(new(p.X, p.Z), new(Sites[s].Position.X, Sites[s].Position.Z));
+            float r = Sites[s].Radius, d = Vector2.DistanceSquared(new(p.X, p.Z), new(Sites[s].Position.X, Sites[s].Position.Z));
             if (d <= r * r && d < bestD) (best, bestD) = (s, d);
         }
 
