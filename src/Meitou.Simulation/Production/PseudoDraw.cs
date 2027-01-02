@@ -44,27 +44,38 @@ ref struct PseudoDrawWriter(List<PseudoDraw> draws)
     int _count;
 
     /// <summary>
-    /// Keeps the draw already in this slot when its inputs match. Every grant starts at zero as it would on a new consumer.
+    /// Whether a draw was added or replaced while gathering this frame.
+    /// </summary>
+    bool _changed;
+
+    /// <summary>
+    /// Keeps the draw and its grant when its inputs match. ShareOut overwrites every grant when the frame changes.
     /// </summary>
     internal void Add(string key, float demand, bool battery)
     {
         int index = _count++;
         if (index == draws.Count)
         {
+            _changed = true;
             draws.Add(new PseudoDraw(key, demand, battery));
             return;
         }
 
         var old = draws[index];
-        if (old.Key == key && old.Demand == demand && old.GetsBattery == battery) old.Granted = 0;
-        else draws[index] = new PseudoDraw(key, demand, battery);
+        if (old.Key == key && old.Demand == demand && old.GetsBattery == battery) return;
+
+        _changed = true;
+        draws[index] = new PseudoDraw(key, demand, battery);
     }
 
     /// <summary>
-    /// Drops consumers that disappeared since this town's last power frame.
+    /// Drops vanished consumers and reports any difference from the previous frame.
     /// </summary>
-    internal void Finish()
+    internal readonly bool Finish()
     {
-        if (_count < draws.Count) draws.RemoveRange(_count, draws.Count - _count);
+        if (_count == draws.Count) return _changed;
+
+        draws.RemoveRange(_count, draws.Count - _count);
+        return true;
     }
 }

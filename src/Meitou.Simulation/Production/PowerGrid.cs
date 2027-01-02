@@ -22,6 +22,11 @@ sealed class PowerGrid(int town)
     internal readonly List<Machine> Batteries = [];
 
     /// <summary>
+    /// Rates and stored energy in battery membership order.
+    /// </summary>
+    internal readonly BatteryBank Bank = new();
+
+    /// <summary>
     /// Draws of level buildings without a machine in their original order.
     /// </summary>
     internal readonly List<PseudoDraw> Draws = [];
@@ -62,12 +67,21 @@ sealed class PowerGrid(int town)
     internal TownPower Power;
 
     /// <summary>
+    /// Machine inputs and the grants still installed from the previous frame, in membership order.
+    /// </summary>
+    internal readonly GridGrants Grants = new();
+
+    /// <summary>
     /// Indexes batteries once per membership change, in the same order as filtering the full list.
     /// </summary>
     internal void Add(Machine machine)
     {
         Machines.Add(machine);
-        if (machine.Data.IsBattery) Batteries.Add(machine);
+        if (!machine.Data.IsBattery) return;
+
+        Batteries.Add(machine);
+        machine.Bank = Bank;
+        Bank.Invalidate();
     }
 
     /// <summary>
@@ -75,8 +89,11 @@ sealed class PowerGrid(int town)
     /// </summary>
     internal void Clear()
     {
+        Grants.Invalidate();
         Machines.Clear();
+        foreach (var battery in Batteries) battery.Bank = null;
         Batteries.Clear();
+        Bank.Invalidate();
         Consumers.Clear();
         Order.Clear();
         Draws.Clear();

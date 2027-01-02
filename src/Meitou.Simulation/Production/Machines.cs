@@ -519,7 +519,21 @@ public sealed class Machine : IPowerDraw
     /// <summary>
     /// Characters working it this tick (derived; not saved, not hashed).
     /// </summary>
-    public int Operators { get; set; }
+    public int Operators
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value != 0) EmptyBedWorked?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// An empty skeleton bed must still override a worker count assigned independently of its sleepers, including a direct mod edit.
+    /// </summary>
+    internal Action? EmptyBedWorked { get; set; }
+
     /// <summary>
     /// The farm operators' effective Farming levels divided by 100, summed this tick for its panel. Derived; not saved or hashed.
     /// </summary>
@@ -546,7 +560,22 @@ public sealed class Machine : IPowerDraw
     /// <summary>
     /// The share of <see cref="Demand"/> the grid granted (see <see cref="Demand"/>).
     /// </summary>
-    public float Granted { get; set; }
+    public float Granted { get; set => SetBatteryValue(ref field, value); }
+
+    /// <summary>
+    /// The bank integrating this battery's last grant. Null outside a grid and on every other kind of machine.
+    /// </summary>
+    internal BatteryBank? Bank { get; set; }
+
+    /// <summary>
+    /// Wakes the grid's batteries on a change, including direct edits from code mods.
+    /// </summary>
+    void SetBatteryValue(ref float current, float value)
+    {
+        if (current != value) Bank?.Invalidate();
+        current = value;
+    }
+
     /// <summary>
     /// A generator's load (<c>vfunc_167</c>): the share of its output the grid uses; fuel burns at this rate.
     /// </summary>
@@ -554,7 +583,7 @@ public sealed class Machine : IPowerDraw
     /// <summary>
     /// A battery's store in seconds at its rate (the save's <c>batterycharge</c>).
     /// </summary>
-    public float Charge { get; set; }
+    public float Charge { get; set => SetBatteryValue(ref field, value); }
     /// <summary>
     /// A battery's town grid this tick (the town's power object, slot 0x268): whether there is one, and whether its batteries charged (+0x488) or
     /// drained (+0x484) overall, which the battery's header word reads (<c>FUN_140300b40</c>). Derived each tick; not saved, not hashed.
@@ -576,7 +605,7 @@ public sealed class Machine : IPowerDraw
     /// <summary>
     /// A battery's capacity now (data + research), for the view.
     /// </summary>
-    public float Store { get; set; }
+    public float Store { get; set => SetBatteryValue(ref field, value); }
     /// <summary>
     /// A generator's or battery's rated output (<c>UseableStuff::getMaxPower</c> <c>FUN_1402976a0</c>: <c>power output</c> + the research
     /// increase, no health), for its panel's bars. Derived each tick; not saved, not hashed.
@@ -650,7 +679,7 @@ public sealed class Machine : IPowerDraw
     /// Building health, a factor of its work (the exe's slot 109, <c>FUN_140296e00</c>): construction progress / target capped at 1 (1 for a rock or
     /// a target of 0), and the research production multiplier. Derived each tick; not saved, not hashed.
     /// </summary>
-    public float Health { get; set; } = 1;
+    public float Health { get; set => SetBatteryValue(ref field, value); } = 1;
     /// <summary>
     /// Building slot 59 (<c>isIndoors</c>) is set and it is not under the open sky: its record is <c>is interior furniture</c> and it stands in a
     /// building, not on an open roof (<c>BuildSite.Outside</c>; a farm's crop match reads slot 59 alone); and slot 164: it works now

@@ -344,6 +344,12 @@ public sealed class Fixture
     /// think gets a sleeper out of it (#1568), so a change publishes a new array and a reader keeps the one it took.
     /// </summary>
     CharacterId[] _occupants = [];
+
+    /// <summary>
+    /// Invalidates the power system's list of occupied skeleton beds on the first arrival and last departure.
+    /// </summary>
+    internal Action? BedUseChanged { get; set; }
+
     /// <summary>
     /// Serialises the changes to <see cref="_occupants"/> (two sleepers of one shared bed may leave it from different partitions).
     /// </summary>
@@ -618,7 +624,7 @@ public sealed class Fixture
         }
         set
         {
-            lock (_occupantsGate) Volatile.Write(ref _occupants, value.IsNone ? [] : [value]);
+            lock (_occupantsGate) SetOccupants(value.IsNone ? [] : [value]);
         }
     }
 
@@ -627,6 +633,16 @@ public sealed class Fixture
     /// holds up to <see cref="Capacity"/>. An entry may be stale (gone, or no longer held here): <see cref="FixtureRegistry.Holds"/> tells.
     /// </summary>
     public IReadOnlyList<CharacterId> Occupants => Volatile.Read(ref _occupants);
+
+    /// <summary>
+    /// Publishes an edit under the occupants lock. Only a change between empty and in use affects the set of powered beds to count.
+    /// </summary>
+    void SetOccupants(CharacterId[] next)
+    {
+        bool wasEmpty = _occupants.Length == 0;
+        Volatile.Write(ref _occupants, next);
+        if (wasEmpty != (next.Length == 0)) BedUseChanged?.Invoke();
+    }
 
     /// <summary>
     /// How many it holds at once: a bed's <c>max operators</c> (<see cref="BedData.Operators"/>, at least 1), 1 for anything else.
@@ -644,7 +660,7 @@ public sealed class Fixture
         {
             if (Array.IndexOf(_occupants, id) >= 0) return;
 
-            Volatile.Write(ref _occupants, [.. _occupants, id]);
+            SetOccupants([.. _occupants, id]);
         }
     }
 
@@ -657,7 +673,7 @@ public sealed class Fixture
         {
             if (Array.IndexOf(_occupants, id) < 0) return;
 
-            Volatile.Write(ref _occupants, Array.FindAll(_occupants, o => o != id));
+            SetOccupants(Array.FindAll(_occupants, o => o != id));
         }
     }
 
@@ -666,7 +682,7 @@ public sealed class Fixture
     /// </summary>
     internal void PruneOccupants(Predicate<CharacterId> stale)
     {
-        lock (_occupantsGate) Volatile.Write(ref _occupants, Array.FindAll(_occupants, o => !stale(o)));
+        lock (_occupantsGate) SetOccupants(Array.FindAll(_occupants, o => !stale(o)));
     }
     /// <summary>
     /// Cages: a torture rack (<see cref="Meitou.Data.World.TownBuildings.IsRack"/>); derived from the data.
