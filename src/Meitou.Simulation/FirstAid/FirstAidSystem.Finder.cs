@@ -63,7 +63,7 @@ public sealed partial class FirstAidSystem
     /// </summary>
     bool _sweeping;
     /// <summary>
-    /// The factions that own a cage, found once per sweep.
+    /// The factions that own a cage, found once per sweep or job round.
     /// </summary>
     readonly HashSet<int> _sweepCageFactions = [];
 
@@ -132,8 +132,7 @@ public sealed partial class FirstAidSystem
         ListNeedy(table);
         if (UseGrid) _patients.BuildCurrent(table, _sweepNeedy);
 
-        _sweepCageFactions.Clear();
-        foreach (var cage in world.Fixtures.Cages) _sweepCageFactions.Add(cage.Owner);
+        GatherCageOwners(world);
         _sweeping = true;
     }
 
@@ -714,7 +713,7 @@ public sealed partial class FirstAidSystem
     internal void BeginJobRound(World world)
     {
         _unplacedInLook = [.. UnplacedNow(world)];
-        _ = world.Fixtures.Cages;
+        GatherCageOwners(world);
     }
 
     /// <summary>
@@ -834,24 +833,27 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
-    /// Whether the medic's faction owns a cage (the sweep's set, else a look through the fixtures).
+    /// Gather current cage owners before starting a read-only batch of medic searches.
+    /// </summary>
+    void GatherCageOwners(World world)
+    {
+        _sweepCageFactions.Clear();
+        foreach (var cage in world.Fixtures.Cages) _sweepCageFactions.Add(cage.Owner);
+    }
+
+    /// <summary>
+    /// Parallel looks read the owner set gathered for their round. Serial retries read live ownership.
     /// </summary>
     bool OwnsCages(World world, CharacterCold cold)
     {
-        bool ownsCages = false;
-        if (_sweeping) ownsCages = _sweepCageFactions.Contains(cold.Faction);
-        else
-        {
-            foreach (var cage in world.Fixtures.Cages)
-            {
-                if (cage.Owner != cold.Faction) continue;
+        if (_sweeping || _unplacedInLook is not null) return _sweepCageFactions.Contains(cold.Faction);
 
-                ownsCages = true;
-                break;
-            }
+        foreach (var cage in world.Fixtures.Cages)
+        {
+            if (cage.Owner == cold.Faction) return true;
         }
 
-        return ownsCages;
+        return false;
     }
 
     /// <summary>

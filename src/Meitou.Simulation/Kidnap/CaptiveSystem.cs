@@ -912,8 +912,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     static IEnumerable<Fixture> CagesOf(World world, PopulationData data, int site)
     {
         if (!world.Fixtures.IsRegistered(site)) world.Fixtures.RegisterSite(world, data, site);
-        foreach (var f in world.Fixtures.Cages)
-            if (f.Site == site) yield return f;
+        foreach (var f in world.Fixtures.CagesBySite[site]) yield return f;
     }
 
     /// <summary>

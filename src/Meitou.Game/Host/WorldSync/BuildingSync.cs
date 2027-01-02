@@ -39,6 +39,41 @@ sealed class BuildingSync(GameHost host)
     long _buildingsRevision = -1;
 
     /// <summary>
+    /// Last immutable server list actually applied to the overlays. A send may skip any number of intermediate publishes.
+    /// </summary>
+    BlockList<BuildingSnapshot>? _appliedSites;
+
+    /// <summary>
+    /// Positions changed since the previous server diff, in registry order.
+    /// </summary>
+    readonly List<int> _changedSites = [];
+
+    /// <summary>
+    /// Nest buildings take precedence over a site of the same id.
+    /// </summary>
+    readonly HashSet<string> _nestIds = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Overlays that also depend on a level record or a prepared navigation placement outside the snapshot.
+    /// </summary>
+    readonly List<BuildingSnapshot> _external = [];
+
+    /// <summary>
+    /// Scratch for a full overlay comparison, reused across changes to camps and removals.
+    /// </summary>
+    readonly Dictionary<string, BuildingSnapshot> _currentSites = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Buildings leaving and entering navigation in this batch.
+    /// </summary>
+    readonly List<string> _navRemoves = [];
+
+    /// <summary>
+    /// Placements entering navigation, in snapshot order.
+    /// </summary>
+    readonly List<BuildingPlacement> _navAdds = [];
+
+    /// <summary>
     /// The world epoch and revision of <see cref="WorldSnapshot.MapFeatureEdits"/> last synchronized into <see cref="MapFeatureFile.Shared"/>.
     /// </summary>
     long _mapFeaturesWorld, _mapFeaturesRevision = -1;
@@ -123,7 +158,7 @@ sealed class BuildingSync(GameHost host)
         UpdateFogVolumes(snapshot);
         if (snapshot.VisibleBuildingsRevision != _buildingsRevision || !ReferenceEquals(snapshot.NestBuildings, _nestBuildings))
         {
-            DiffBuildings(snapshot);
+            DiffBuildings(snapshot, visual);
             _buildingsRevision = snapshot.VisibleBuildingsRevision;
             _nestBuildings = snapshot.NestBuildings;
         }
@@ -281,54 +316,125 @@ sealed class BuildingSync(GameHost host)
     /// changed one goes out and in again, a new one goes in; lamps and effects follow each one's completion. Navmesh changes are applied in one
     /// batch so unchanged pre-seeded buildings trigger no rebuild.
     /// </summary>
-    void DiffBuildings(WorldSnapshot snapshot)
+    void DiffBuildings(WorldSnapshot snapshot, bool visual)
     {
-        var current = new Dictionary<string, BuildingSnapshot>(StringComparer.Ordinal);
-        var navRemoves = new List<string>();
-        var navAdds = new List<BuildingPlacement>();
+        var sites = visual ? null : snapshot.Buildings as BlockList<BuildingSnapshot>;
+        _navRemoves.Clear();
+        _navAdds.Clear();
+        if (sites is not null && ReferenceEquals(snapshot.NestBuildings, _nestBuildings) && SelectChanges(sites))
+        {
+            foreach (int index in _changedSites) ShowSite(sites[index]);
+        }
+        else DiffAll(snapshot);
+
+        host.Nav?.UpdateRuntimeBuildings(_navRemoves, _navAdds);
+        _appliedSites = sites;
+    }
+
+    /// <summary>
+    /// The common server case only edits or appends sites. Removals, a hidden overlay or a nest collision need the full removal pass first.
+    /// </summary>
+    bool SelectChanges(BlockList<BuildingSnapshot> sites)
+    {
+        if (_appliedSites is not { } before || sites.Count < before.Count) return false;
+
+        foreach (var site in _external)
+        {
+            if (site.Hibernated || site.Stowed)
+            {
+                if (host.Nav?.Runtime.Contains(site.Id) == true) return false;
+            }
+            else if (!_nestIds.Contains(site.Id) && LevelRuin(site) == ShownBuildings.ContainsKey(site.Id)) return false;
+        }
+
+        BlockList<BuildingSnapshot>.CollectChanges(before, sites, _changedSites);
+        foreach (int index in _changedSites)
+        {
+            var site = sites[index];
+            if (index < before.Count && (before[index].Id != site.Id || External(before[index]))) return false;
+            if (External(site) || _nestIds.Contains(site.Id)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Hidden sites can retain a prepared nav placement, and some ruined buildings are already drawn by the level.
+    /// </summary>
+    static bool External(BuildingSnapshot site) =>
+        site.Hibernated || site.Stowed || site is { Destroyed: true, LevelPlacement: not null };
+
+    /// <summary>
+    /// A ruin already drawn by the level needs no overlay.
+    /// </summary>
+    bool LevelRuin(BuildingSnapshot site) =>
+        site.LevelPlacement is { } level && site.Destroyed && host.TownChanges.LevelDestroyed(level);
+
+    /// <summary>
+    /// Resolve precedence and removals before applying the snapshot's placements.
+    /// </summary>
+    void DiffAll(WorldSnapshot snapshot)
+    {
+        _currentSites.Clear();
+        _nestIds.Clear();
+        _external.Clear();
         foreach (var site in snapshot.Buildings)
         {
+            if (External(site)) _external.Add(site);
+
             // One hibernated off-map or stowed in a carrier's closed space stays out of the world overlays.
             if (site.Hibernated || site.Stowed)
             {
                 if (host.Nav is not null && host.Nav.Runtime.Contains(site.Id))
                 {
                     _navBuildings.Remove(site.Id);
-                    navRemoves.Add(site.Id);
+                    _navRemoves.Add(site.Id);
                 }
 
                 continue;
             }
 
-            if (site.LevelPlacement is not { } level || !site.Destroyed || !host.TownChanges.LevelDestroyed(level))
-                current[site.Id] = site;   // a ruin the level already draws as one needs no overlay
-        }
-        foreach (var site in snapshot.NestBuildings) current[site.Id] = site;   // the loaded nests' buildings, complete
-        foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray()) Hide(id, navRemoves);
-        foreach (var site in current.Values)
-        {
-            var placement = Placement(site);
-            if (ShownBuildings.TryGetValue(site.Id, out var shown) && shown.Record == site.Record && shown.Position == site.Position
-                    && shown.Rotation == site.Rotation && shown.Destroyed == site.Destroyed
-                    && shown.Parent == site.Parent && shown.Outside == site.Outside)
-            {
-                if (site.Complete && !shown.Complete) AddToNavmesh(site, placement, navAdds);   // newly complete
-                UpdateLamps(site);
-                UpdateEffects(site);
-                ShownBuildings[site.Id] = site;
-                continue;
-            }
-            if (shown is not null && _navBuildings.Remove(site.Id)) navRemoves.Add(site.Id);   // moved or changed: out, then in again
-            if (shown is not null && _litBuildings.Remove(site.Id)) host.ActiveLamps?.RemoveRuntime(site.Id);
-            if (shown is not null && _effectBuildings.Remove(site.Id)) host.ActiveEffects?.RemoveBuildingEffects(site.Id);
-            host.ObjectSpace?.AddRuntime(placement);
-            AddToNavmesh(site, placement, navAdds);
-            UpdateLamps(site);
-            UpdateEffects(site);
-            ShownBuildings[site.Id] = site;
+            if (!LevelRuin(site)) _currentSites[site.Id] = site;
         }
 
-        host.Nav?.UpdateRuntimeBuildings(navRemoves, navAdds);
+        foreach (var site in snapshot.NestBuildings)
+        {
+            _nestIds.Add(site.Id);
+            _currentSites[site.Id] = site;
+        }
+
+        foreach (string id in ShownBuildings.Keys)
+            if (!_currentSites.ContainsKey(id)) Hide(id, _navRemoves);
+
+        foreach (var site in _currentSites.Values) ShowSite(site);
+        _currentSites.Clear();
+    }
+
+    /// <summary>
+    /// Move or replace a placement only when its overlay changed. A newly completed site can now enter navigation.
+    /// </summary>
+    void ShowSite(BuildingSnapshot site)
+    {
+        if (ShownBuildings.TryGetValue(site.Id, out var shown) && shown.Record == site.Record && shown.Position == site.Position
+            && shown.Rotation == site.Rotation && shown.Destroyed == site.Destroyed
+            && shown.Parent == site.Parent && shown.Outside == site.Outside)
+        {
+            if (site.Complete && !shown.Complete) AddToNavmesh(site, Placement(site), _navAdds);
+        }
+        else
+        {
+            if (shown is not null && _navBuildings.Remove(site.Id)) _navRemoves.Add(site.Id);
+            if (shown is not null && _litBuildings.Remove(site.Id)) host.ActiveLamps?.RemoveRuntime(site.Id);
+            if (shown is not null && _effectBuildings.Remove(site.Id)) host.ActiveEffects?.RemoveBuildingEffects(site.Id);
+
+            var placement = Placement(site);
+            host.ObjectSpace?.AddRuntime(placement);
+            AddToNavmesh(site, placement, _navAdds);
+        }
+
+        UpdateLamps(site);
+        UpdateEffects(site);
+        ShownBuildings[site.Id] = site;
     }
 
     /// <summary>
@@ -505,6 +611,11 @@ sealed class BuildingSync(GameHost host)
         ShownBuildings.Clear();
         _constructionLook.Clear();
         _buildingsRevision = -1;
+        _appliedSites = null;
+        _nestIds.Clear();
+        _external.Clear();
+        _navAdds.Clear();
+        _navRemoves.Clear();
         _nestBuildings = null;
         _nestMeshes = null;
         _shownNestMeshes.Clear();

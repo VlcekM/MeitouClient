@@ -161,11 +161,10 @@ internal sealed class WardenGoals(LockSystem locks) : IRoundLook<WardenGoals.War
         var table = world.Characters;
         var at = table.Next[jailer].Position;
         int town = jc.Ai?.Squad.Ai?.Town ?? -1;
-        var cages = world.Fixtures.Cages;
-        var candidates = town >= 0 && ReferenceEquals(cages, _indexedCages) ? _townCages![town] : cages;
+        var candidates = town >= 0 ? world.Fixtures.CagesBySite[town] : world.Fixtures.Cages;
         foreach (var f in candidates)
         {
-            if (f.Owner != jc.Faction || town >= 0 && f.Site != town || FixtureRegistry.IsFree(table, f)) continue;
+            if (f.Owner != jc.Faction || FixtureRegistry.IsFree(table, f)) continue;
             if (!Data.World.WorldLayout.WithinOneZone(at.X, at.Z, f.Position.X, f.Position.Z) || f.Occupant == table.IdOf(jailer)) continue;
             if (!table.TryResolveNext(f.Occupant, out int p) || Served(world, jailer, jc, p) != f) continue;
             if (FreedByMate(world, jailer, jc, f.Occupant)) continue;
@@ -286,27 +285,11 @@ internal sealed class WardenGoals(LockSystem locks) : IRoundLook<WardenGoals.War
     readonly LookRound<WardenLook> _round = new(slotsPerJob: 2);
 
     /// <summary>
-    /// Registry list used for the last town index. A change to cage membership replaces the list.
-    /// </summary>
-    IReadOnlyList<Fixture>? _indexedCages;
-
-    /// <summary>
-    /// Cages in registry order grouped by immutable town site. Ownership and occupancy are read live.
-    /// </summary>
-    ILookup<int, Fixture>? _townCages;
-
-    /// <summary>
-    /// The round of the turns taken: the cage list made on the tick thread, the proposals on the workers, the grants in slot order.
+    /// Prepare the shared site index before launching the workers.
     /// </summary>
     void RunRound(World world)
     {
-        var cages = world.Fixtures.Cages;
-        if (!ReferenceEquals(cages, _indexedCages))
-        {
-            _townCages = cages.ToLookup(static f => f.Site);
-            _indexedCages = cages;
-        }
-
+        _ = world.Fixtures.CagesBySite;
         _round.Run(world, this);
     }
 

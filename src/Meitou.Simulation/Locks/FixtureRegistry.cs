@@ -161,6 +161,11 @@ public sealed partial class FixtureRegistry
     public IReadOnlyList<Fixture> Cages => _cageList ??= [.. _all.Where(f => f.Kind == FixtureKind.Cage)];
 
     /// <summary>
+    /// Wardens and captive searches share cages in registration order by immutable site. Read the owner and occupant live.
+    /// </summary>
+    internal ILookup<int, Fixture> CagesBySite => _cagesBySite ??= Cages.ToLookup(static f => f.Site);
+
+    /// <summary>
     /// Every door fixture, in registration order (the doors of <see cref="All"/>).
     /// </summary>
     internal IReadOnlyList<Fixture> DoorFixtures => _doorList ??= [.. _all.Where(f => f.Kind == FixtureKind.Door)];
@@ -655,6 +660,11 @@ public sealed partial class FixtureRegistry
     /// Every cage (null: build it again).
     /// </summary>
     List<Fixture>? _cageList;
+
+    /// <summary>
+    /// Grouped view of <see cref="Cages"/> until the next registry edit.
+    /// </summary>
+    ILookup<int, Fixture>? _cagesBySite;
 
     /// <summary>
     /// The ticks over which a server looks at every bed once (<see cref="HoldSleepers"/>).
@@ -2228,6 +2238,7 @@ public sealed partial class FixtureRegistry
         _bedsByCell = null;
         _bedsByZone = null;
         _cageList = null;
+        _cagesBySite = null;
         _doorList = null;
         _gateList = null;
         _rackList = null;

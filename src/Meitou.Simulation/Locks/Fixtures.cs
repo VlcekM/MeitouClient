@@ -346,9 +346,9 @@ public sealed class Fixture
     CharacterId[] _occupants = [];
 
     /// <summary>
-    /// Invalidates the power system's list of occupied skeleton beds on the first arrival and last departure.
+    /// The first arrival or last departure changes membership in the occupied bed or cage list.
     /// </summary>
-    internal Action? BedUseChanged { get; set; }
+    internal event Action? OccupancyChanged;
 
     /// <summary>
     /// Serialises the changes to <see cref="_occupants"/> (two sleepers of one shared bed may leave it from different partitions).
@@ -641,7 +641,7 @@ public sealed class Fixture
     {
         bool wasEmpty = _occupants.Length == 0;
         Volatile.Write(ref _occupants, next);
-        if (wasEmpty != (next.Length == 0)) BedUseChanged?.Invoke();
+        if (wasEmpty != (next.Length == 0)) OccupancyChanged?.Invoke();
     }
 
     /// <summary>

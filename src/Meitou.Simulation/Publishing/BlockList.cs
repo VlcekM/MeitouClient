@@ -41,6 +41,37 @@ internal sealed class BlockList<T> : IReadOnlyList<T> where T : class
     public T this[int index] => _blocks[index >> Shift][index & Mask];
 
     /// <summary>
+    /// Collect changed and appended positions in order against any earlier immutable publish. The caller handles a shortened tail.
+    /// </summary>
+    internal static void CollectChanges(IReadOnlyList<T> before, IReadOnlyList<T> current, List<int> changed)
+    {
+        changed.Clear();
+        if (ReferenceEquals(before, current)) return;
+
+        if (before is BlockList<T> old && current is BlockList<T> next)
+        {
+            for (int b = 0; b < next._blocks.Length; b++)
+            {
+                var block = next._blocks[b];
+                var previous = b < old._blocks.Length ? old._blocks[b] : [];
+                if (ReferenceEquals(previous, block)) continue;
+
+                for (int i = 0; i < block.Length; i++)
+                {
+                    if (i >= previous.Length || !ReferenceEquals(previous[i], block[i])) changed.Add((b << Shift) + i);
+                }
+            }
+
+            return;
+        }
+
+        for (int i = 0; i < current.Count; i++)
+        {
+            if (i >= before.Count || !ReferenceEquals(before[i], current[i])) changed.Add(i);
+        }
+    }
+
+    /// <summary>
     /// The list of <paramref name="items"/>, sharing the blocks of <paramref name="last"/> that hold the same: <paramref name="last"/> itself when
     /// all do.
     /// </summary>

@@ -300,6 +300,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     public const float UpgradeProgressCap = 50, DowngradeProgressCap = 80;
 
+    /// <summary>
+    /// Changes and pending expiry checks for the next real-time maintenance pass.
+    /// </summary>
+    readonly SiteDeadlines _deadlines = new();
 
     /// <summary>
     /// Whether the player may order work on a site (the build verb, <c>FUN_1407a6bc0</c>, Verified): its own (<paramref name="own"/>), and any
@@ -402,7 +406,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         List<BuildSite>? expired = null;
         HashSet<string>? parents = null;
         bool ruinSelected = false;
-        foreach (var site in world.Buildings.All)
+        foreach (var site in _deadlines.Take(world, now))
         {
             var deadline = SiteLifetime.Evaluate(world, site, Data(site.Record), now, gameHours);
             if (deadline.UnixSeconds != site.ExpiryUnixSeconds || deadline.GameHours != site.ExpiryGameHours)
@@ -412,10 +416,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 world.Buildings.Touch(site);
             }
 
-            bool dueUnix = deadline.UnixSeconds > 0 && deadline.UnixSeconds <= now;
-            bool dueHours = deadline.GameHours > 0 && deadline.GameHours <= gameHours;
-            if ((!dueUnix && !dueHours) || deadline.Abandoned && ruinSelected) continue;
-            if (site.Carried is not null || site.Hibernated) continue;
+            if (!_deadlines.Schedule(world, site, deadline, now) || deadline.Abandoned && ruinSelected) continue;
+
             if (Occupied(world, site) || RentalRefusal(world, site.Id) is not null) continue;
             parents ??= world.Buildings.All
                 .Select(child => child.Container)
@@ -2442,9 +2444,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     static void ResetSites(BuildingRegistry reg)
     {
-        foreach (var s in reg.All)
+        foreach (var s in reg.TakeWork())
         {
             s.BuilderCounter = 0;
+
             if (s.Dismantling)
             {
                 s.Dismantling = false;
@@ -2453,13 +2456,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             // Nothing ruins a destroyed building by itself (only a builder's or a delivery's first touch, Touch). A destroyed attached piece of a
             // standing wall follows its wall again (what the original does with it is Unknown).
-            if (s is { Destroyed: true, WallParent: { } wp } && reg.Find(wp) is { Destroyed: false } wall)
+            if (s is not { Destroyed: true, WallParent: { } wp }) continue;
+            if (reg.Find(wp) is not { Destroyed: false } wall)
             {
-                s.Destroyed = s.Ruined = false;
-                s.Complete = wall.Complete;
-                s.Progress = Share(wall, s);
-                reg.ChangedSite(s);
+                reg.NoteWork(s);
+                continue;
             }
+
+            s.Destroyed = s.Ruined = false;
+            s.Complete = wall.Complete;
+            s.Progress = Share(wall, s);
+            reg.ChangedSite(s);
         }
     }
 

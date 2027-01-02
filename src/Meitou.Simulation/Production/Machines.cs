@@ -378,8 +378,9 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public void MoveTo(System.Numerics.Vector3 position)
     {
+        int before = MachineRegistry.ZoneOf(this);
         _position = position;
-        Registry?.NoteMove();
+        Registry?.NoteMove(this, before);
     }
 
     /// <summary>
@@ -470,6 +471,20 @@ public sealed class Machine : IPowerDraw
                 if (InFillOrder(input, unstocked: true)) return true;
             return false;
         }
+    }
+
+    /// <summary>
+    /// The first active input of this record, optionally requiring a positive consumption rate. Missing inputs return -1.
+    /// </summary>
+    internal int InputIndex(string record, bool positiveRate = false)
+    {
+        for (int i = 0; i < Inputs.Length; i++)
+        {
+            var input = Inputs[i];
+            if (input.Takes(record) && (!positiveRate || input.Rate > 0)) return i;
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -947,6 +962,11 @@ public sealed class MachineRegistry
     long _publishedRevision = -1;
 
     /// <summary>
+    /// Machines that crossed zones or replaced a published entry, including id reuse between sends.
+    /// </summary>
+    readonly HashSet<Machine> _crossings = [];
+
+    /// <summary>
     /// Each machine's view as of the last publish, by place, for the workers of the next to compare theirs with (<see cref="MakeViews"/>).
     /// </summary>
     MachineSnapshot?[] _views = [];
@@ -1160,6 +1180,16 @@ public sealed class MachineRegistry
     internal long StoresRevision { get; private set; }
 
     /// <summary>
+    /// Membership of <see cref="Inventories"/>, including machines with inventory outside the storage finder.
+    /// </summary>
+    internal long InventoriesRevision { get; private set; }
+
+    /// <summary>
+    /// Machines that can supply ingredients or finished goods to a settlement stock count.
+    /// </summary>
+    internal long StockRevision { get; private set; }
+
+    /// <summary>
     /// Bumped whenever <see cref="Suppliers"/> membership changes.
     /// </summary>
     internal long SuppliersRevision { get; private set; }
@@ -1175,12 +1205,24 @@ public sealed class MachineRegistry
     internal long Moves { get; private set; }
 
     /// <summary>
-    /// Counts a machine's move.
+    /// Only crossings change zone membership without a structural registry edit.
     /// </summary>
-    internal void NoteMove()
+    internal long ZoneMoves { get; private set; }
+
+    /// <summary>
+    /// Count a move and wake the spatial publisher when the machine leaves its zone.
+    /// </summary>
+    internal void NoteMove(Machine machine, int previousZone)
     {
         Moves++;
         DropAreas();
+        if (ZoneOf(machine) == previousZone) return;
+
+        int index = machine.ListIndex;
+        if ((uint)index >= (uint)_all.Count || _all[index] != machine) return;
+
+        ZoneMoves++;
+        _crossings.Add(machine);
     }
 
     /// <summary>
@@ -1248,6 +1290,7 @@ public sealed class MachineRegistry
     {
         machine.ListIndex = _all.Count;
         machine.Registry = this;
+        if (machine.ListIndex < _published.Count) _crossings.Add(machine);
         _all.Add(machine);
         _bySite[machine.Site] = machine;
         AddToKinds(machine);
@@ -1275,6 +1318,8 @@ public sealed class MachineRegistry
             machine.ListIndex = at;
             _all[at] = machine;
         }
+        if (existing is not null) _crossings.Remove(existing);
+        if (machine.ListIndex < _published.Count) _crossings.Add(machine);
         _bySite[machine.Site] = machine;
         CollectKinds();
         BumpAllKindRevisions();
@@ -1289,6 +1334,7 @@ public sealed class MachineRegistry
     internal bool Remove(string site)
     {
         if (!_bySite.Remove(site, out var m)) return false;
+        _crossings.Remove(m);
         int at = m.ListIndex;
         m.ListIndex = -1;
         if ((uint)at < (uint)_all.Count && ReferenceEquals(_all[at], m))
@@ -1317,6 +1363,7 @@ public sealed class MachineRegistry
     {
         for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = -1;
         _all.Clear();
+        _crossings.Clear();
         ClearKinds();
         _bySite.Clear();
         BumpAllKindRevisions();
@@ -1333,6 +1380,8 @@ public sealed class MachineRegistry
     {
         if (m.Data.IsSeat) SeatsRevision++;
         if (m.IsStore) StoresRevision++;
+        if (m.Storage is not null) InventoriesRevision++;
+        if (CraftStock.CanHoldStock(m)) StockRevision++;
         if (m.IsSupplier) SuppliersRevision++;
         if (m.IsPutTarget) PutTargetsRevision++;
     }
@@ -1344,6 +1393,8 @@ public sealed class MachineRegistry
     {
         SeatsRevision++;
         StoresRevision++;
+        InventoriesRevision++;
+        StockRevision++;
         SuppliersRevision++;
         PutTargetsRevision++;
     }
@@ -1484,7 +1535,7 @@ public sealed class MachineRegistry
     /// </summary>
     void TakeView(int i, MachineSnapshot view)
     {
-        _viewChanged[i] = !ReferenceEquals(view, _views[i]) || i % _viewTurns == _viewTurn && ZoneOf(_all[i]) != _publishedZones[i];
+        _viewChanged[i] = !ReferenceEquals(view, _views[i]);
         _views[i] = view;
     }
 
@@ -1493,6 +1544,14 @@ public sealed class MachineRegistry
     /// </summary>
     void CollectChanges(int before)
     {
+        foreach (var machine in _crossings)
+        {
+            int i = machine.ListIndex;
+            if ((uint)i >= (uint)_all.Count || _all[i] != machine) continue;
+            if (ZoneOf(machine) != _publishedZones[i]) _viewChanged[i] = true;
+        }
+
+        _crossings.Clear();
         _viewChanges.Clear();
         var marked = _viewChanged.AsSpan(0, _all.Count);
         for (int i = marked.IndexOf(true); i >= 0; i = NextMark(marked, i))

@@ -16,6 +16,57 @@ namespace Meitou.Simulation.Production;
 internal sealed class HaulClaims
 {
     /// <summary>
+    /// Narrow repeated room checks in one read-only bill count to actual delivery trips. Keep load contents and the asking carrier live.
+    /// </summary>
+    internal sealed class Deliveries
+    {
+        /// <summary>
+        /// Living carriers in slot order.
+        /// </summary>
+        readonly List<CharacterCold> _carriers = [];
+
+        /// <summary>
+        /// Build on the first storage with room when full loads are enabled.
+        /// </summary>
+        bool _ready;
+
+        /// <summary>
+        /// Begin another independent read.
+        /// </summary>
+        internal void Reset()
+        {
+            _ready = false;
+            _carriers.Clear();
+        }
+
+        /// <summary>
+        /// Resolve which trips still go to this site, excluding the asking worker.
+        /// </summary>
+        internal IReadOnlyList<ItemInstance> To(World world, Machine store, CharacterCold by)
+        {
+            if (!_ready)
+            {
+                var table = world.Characters;
+                foreach (int i in table.Slots(ColdColumn.Operator))
+                {
+                    if (Delivering(table, i) is { } carrier) _carriers.Add(carrier);
+                }
+
+                _ready = true;
+            }
+
+            List<ItemInstance>? loads = null;
+            foreach (var carrier in _carriers)
+            {
+                if (carrier.HaulSite != store.Site || ReferenceEquals(carrier, by)) continue;
+                (loads ??= []).AddRange(ProductionSystem.HaulLoad(world, carrier, store));
+            }
+
+            return loads is null ? [] : loads;
+        }
+    }
+
+    /// <summary>
     /// The delivery loads by the storage or machine they go to, tagged by carrier, made once for a round of job checks (null: none is open, so each
     /// ask reads the trips).
     /// </summary>
@@ -102,7 +153,7 @@ internal sealed class HaulClaims
     /// The loads others bring to <paramref name="store"/>, as <paramref name="by"/> sees them: none with the setting off, and never
     /// <paramref name="by"/>'s own load.
     /// </summary>
-    public IReadOnlyList<ItemInstance> Loads(World world, Machine store, CharacterCold by)
+    public IReadOnlyList<ItemInstance> Loads(World world, Machine store, CharacterCold by, Deliveries? trips = null)
     {
         if (!world.FullHaulLoads) return [];
         if (_round is { } round)
@@ -117,6 +168,8 @@ internal sealed class HaulClaims
 
             return fromRound;
         }
+
+        if (trips is not null) return trips.To(world, store, by);
 
         var loads = new List<ItemInstance>();
         var table = world.Characters;

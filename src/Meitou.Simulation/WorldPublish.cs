@@ -679,7 +679,7 @@ public sealed partial class World
         var (led, independent) = FactionViews.Squads.Of(this, faction, census.PlayerSquads);
 
         return new FactionScan(led, independent,
-            PublishTutorialFacts(faction, population, scratch, ownSlots), SeatSelectionsOf(faction),
+            PublishTutorialFacts(faction, population, scratch, ownSlots), FactionViews.SeatSelectionsOf(faction),
             AllyMapPipsOf(faction, population, playerSlotsByFaction),
             Players.Coalitions.PingsVisibleToReadOnly(faction.Index, population?.Relations, Tick));
     }
@@ -739,29 +739,6 @@ public sealed partial class World
         }
 
         return pips is null ? [] : pips;
-    }
-
-    /// <summary>
-    /// The present seats playing <paramref name="faction"/> that select characters, each with a copy of its selection (<b>engine</b>, multiplayer:
-    /// the name tags name who selects a character). None in a game of one seat; never a server's seat 0, which no client plays but which keeps the
-    /// loaded save's selection. Runs on a worker in a send's capture (<see cref="ScanFaction"/>): reads only, no cache, no mod, no
-    /// <see cref="ParallelFor(int, Action{int})"/>.
-    /// </summary>
-    IReadOnlyList<SeatSelection> SeatSelectionsOf(PlayerFaction faction)
-    {
-        if (Players.Seats.Count < 2) return [];
-
-        List<SeatSelection>? selections = null;
-        foreach (var seat in Players.SeatsPlaying(faction))
-        {
-            if (seat.Away || seat.HideName || seat.Selection.Count == 0) continue;
-            if (seat.Id == 0 && Settings.Server is not null) continue;
-
-            selections ??= [];
-            selections.Add(new SeatSelection(seat.Id, [.. seat.Selection]) { PlayerName = seat.PlayerName });
-        }
-
-        return selections is null ? [] : FactionViews.KeepSeatSelections(faction.Index, selections);
     }
 
     /// <summary>
@@ -866,8 +843,12 @@ public sealed partial class World
         SeatCensus = census;
         _storageHolders ??= new(this);
         _ = ArrivalResultOf();
-        (_seatGrid ??= new SpatialGrid(SeatGridCell)).BuildPrevious(Characters);
-        SeatGrid = _seatGrid;
+        if (HasDialogue)
+        {
+            (_seatGrid ??= new SpatialGrid(SeatGridCell)).BuildPrevious(Characters);
+            SeatGrid = _seatGrid;
+        }
+
         if (Departures.Any && Players.Mode == PlayerMode.FreeClans) Departures.KeepJoined(this);
     }
 

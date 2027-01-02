@@ -556,7 +556,11 @@ public sealed class DecisionSystem
             // The input already contains only stepping, awake slots. Orders and jobs can have changed since the workers looked.
             foreach (int i in awake.Span)
             {
+                if (table.ColumnOf(ColdColumn.Order)[i] == 0 && table.ColumnOf(ColdColumn.OffTurn)[i] == 0 && !world.ThinkTurn(i, every))
+                    continue;
+
                 if (table.Cold(i) is not { } cold) continue;
+
                 if (Decides(cold) && Saving.OrderSave.Pending(cold)) Saving.OrderSave.Restore(world, i, cold);
                 if (!Concerns(cold)) continue;
 
@@ -707,6 +711,13 @@ public sealed class DecisionSystem
     /// <see cref="TurnAsks"/>).
     /// </summary>
     static bool Turn(World world, int slot, CharacterCold cold, int every) => world.ThinkTurn(slot, every) && TurnAsks(world, slot, cold);
+
+    /// <summary>
+    /// The non-order inputs of <see cref="Asked"/>. Keep player-side slots live for direct edits to the saved second list, and running
+    /// tasks for follow defence. A job list alone can only request a scheduled turn.
+    /// </summary>
+    internal static bool MayAskOffTurn(CharacterCold cold) =>
+        Decides(cold) || NeedsReplan(cold) || cold.Running is not null || cold.JobsWaitUntil != 0;
 
     /// <summary>
     /// Whether the chooser is asked for the character outside its think's turn, as the original's update replans: its replan bit or its mind's, an
@@ -965,6 +976,8 @@ public sealed class DecisionSystem
         var table = world.Characters;
         for (int i = 0; i < table.HighWater; i++)
         {
+            // A previous pick can give an order to a later slot. Read the current byte at the point that slot would start.
+            if (table.ColumnOf(ColdColumn.Order)[i] == 0 && RowOf(world, i) is not { Thought: true }) continue;
             if (!table.Next[i].Alive || !world.Steps(i) || table.Cold(i) is not { } cold) continue;
             if (Decides(cold) && cold.OrderWins) Hold(world, i);   // made a player character while its order held it
 

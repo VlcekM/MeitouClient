@@ -1672,12 +1672,30 @@ public sealed class AiMind
     /// The plan's step 93 Filling machine into the ditch target (rows 113, 114, 242) is due: the think sets it, <see cref="Kidnap.TownDutySystem"/>
     /// starts the errand and clears it (derived, not hashed).
     /// </summary>
-    public bool DitchRequest { get; set; }
+    public bool DitchRequest
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            PostChanged?.Invoke(ColdColumn.TownRequest);
+        }
+    }
     /// <summary>
     /// The plan's step 92 Collecting resource from a loose item or a storage (row 94's sources) is due: the think sets it,
     /// <see cref="Kidnap.TownDutySystem"/> starts the errand and clears it (derived, not hashed).
     /// </summary>
-    public bool FetchRequest { get; set; }
+    public bool FetchRequest
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            PostChanged?.Invoke(ColdColumn.TownRequest);
+        }
+    }
     /// <summary>
     /// The plan's step 69 Putting down is due: the think sets it, the AI's serial step has the carry system put the body down and clears it
     /// (derived, not hashed).
@@ -1971,7 +1989,16 @@ public sealed class AiMind
     /// mate, a new enemy sensed while it fights (<see cref="AggroSystem"/>), an alert near it, a mate's fight start, a duty's or a mod goal's end);
     /// cleared by that think. The original's replan request sets it too (<see cref="AskReplan"/>).
     /// </summary>
-    public bool Replan { get; set; }
+    public bool Replan
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            PostChanged?.Invoke(ColdColumn.OffTurn);
+        }
+    }
 
     /// <summary>
     /// The original's replan request is pending (<c>AITaskSytem</c> <c>+0x1b0</c>, set by its vfunc 3 <c>FUN_140506cf0</c>, <b>Verified</b>): the next

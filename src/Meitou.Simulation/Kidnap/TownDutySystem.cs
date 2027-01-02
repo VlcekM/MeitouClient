@@ -275,7 +275,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// A single pass finds both requests. Ditches still run first and both phases recheck the request before acting.
     /// </summary>
-    readonly SlotFinder _requests = new();
+    readonly List<int> _requests = [];
 
     /// <summary>
     /// The tick the bodies were last counted (-1: never).
@@ -362,12 +362,15 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         Goals.Look(world, every);
         if (ai is not null && !ai.TakeDitchOrFetchRequests()) return;
 
-        var requests = _requests.Find(world, ColdColumn.Mind, static (t, s) =>
+        _requests.Clear();
+        var table = world.Characters;
+        foreach (int slot in table.Slots(ColdColumn.TownRequest))
         {
-            return t.Next[s].Alive && t.Cold(s)?.Ai is { DitchRequest: true } or { FetchRequest: true };
-        });
-        StartRequestedDitches(world, requests);
-        StartRequestedFetches(world, requests);
+            if (table.Next[slot].Alive) _requests.Add(slot);
+        }
+
+        StartRequestedDitches(world, _requests);
+        StartRequestedFetches(world, _requests);
     }
 
     /// <summary>
@@ -765,7 +768,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         var census = _census.Find(world, CensusGate,
             static (table, slot) => CountsInCensus(table, slot) || CorpseCandidates.IsBody(table, slot));
-        _dead.Refresh(world, census);
+        _dead.Refresh(world.Characters, census, _occupiedCages.Read(world.Fixtures));
         _corpseView = _dead;
         if (_countedTick != world.Tick)
         {
@@ -882,6 +885,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     readonly Dictionary<CampaignTown, List<(Fixture Cage, CharacterCold Prisoner)>> _prisoners = [];
 
     /// <summary>
+    /// Nonempty cages in fixture order. The prisoner, town and claims are resolved afresh for each round or serial search.
+    /// </summary>
+    readonly OccupiedCages _occupiedCages = new();
+
+    /// <summary>
     /// Readies a server's look round of the town goals (<see cref="TownGoals.Look"/>, docs/simulation.md "Look rounds") on the tick thread, so the
     /// finders its workers call write nothing: the lift finders' census of the tick, the lock system, the shoo finder's senses and the status town's
     /// placed nests, and the prisoners guards can search.
@@ -904,7 +912,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         foreach (var list in _prisoners.Values) list.Clear();
 
-        foreach (var cage in world.Fixtures.Cages)
+        foreach (var cage in _occupiedCages.Read(world.Fixtures))
         {
             if (SearchablePrisoner(world.Characters, cage) is not { } prisoner) continue;
 
@@ -2617,7 +2625,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         // A serial look can register new cages or follow one that did. Read the live list.
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
-        foreach (var f in world.Fixtures.Cages)
+        foreach (var f in _occupiedCages.Read(world.Fixtures))
         {
             if (SearchablePrisoner(world.Characters, f) is not { } c) continue;
             if (world.Fixtures.TownOfFixture(world, f) != town) continue;

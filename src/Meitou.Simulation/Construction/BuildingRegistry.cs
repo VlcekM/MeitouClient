@@ -388,11 +388,36 @@ public sealed class BuildSite
     /// <summary>
     /// Builders that have applied work to this site this tick (the 0.75 falloff counter, reset each tick); not saved.
     /// </summary>
-    public int BuilderCounter { get; set; }
+    public int BuilderCounter
+    {
+        get;
+        set
+        {
+            bool started = field == 0 && value != 0;
+            field = value;
+            if (started) Worked?.Invoke(this);
+        }
+    }
+
+    /// <summary>
+    /// Notifies every registry sharing this site that its transient work fields need clearing next pass.
+    /// </summary>
+    internal event Action<BuildSite>? Worked;
+
     /// <summary>
     /// A builder has taken it apart this tick (derived; the snapshot's flag).
     /// </summary>
-    public bool Dismantling { get; set; }
+    public bool Dismantling
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+
+            field = value;
+            if (value) Worked?.Invoke(this);
+        }
+    }
     /// <summary>
     /// The site as last published (<see cref="SiteSnapshots"/>); null before. Derived: not saved, not hashed.
     /// </summary>
@@ -782,6 +807,26 @@ public sealed partial class BuildingRegistry
     internal SiteJournal Journal { get; } = new();
 
     /// <summary>
+    /// Sites that took work and destroyed attachments waiting for their wall. Collected in creation order like the builder pass.
+    /// </summary>
+    readonly OrderedSites _worked = new();
+
+    /// <summary>
+    /// A single set of handlers shared by all the sites in this registry.
+    /// </summary>
+    Action<BuildSite>? _noteWork;
+
+    /// <summary>
+    /// Shared change handler for site layout and appearance.
+    /// </summary>
+    Action<BuildSite, bool?>? _siteChanged;
+
+    /// <summary>
+    /// Shared handler for changes to ownership and use permissions.
+    /// </summary>
+    Action? _forgetOwners;
+
+    /// <summary>
     /// The next id number of each zone (see <see cref="Reserve"/>).
     /// </summary>
     readonly Dictionary<ZoneCoordinate, int> _counters = [];
@@ -896,6 +941,7 @@ public sealed partial class BuildingRegistry
     void SiteChanged(BuildSite site, bool? layout)
     {
         Journal.Note(site.Id);
+        if (site is { Destroyed: true, WallParent: not null }) NoteWork(site);
         if (layout is null) return;
 
         SiteEdits++;
@@ -906,6 +952,22 @@ public sealed partial class BuildingRegistry
         }
 
         Touch(site);
+    }
+
+    /// <summary>
+    /// Register a transient counter, a dismantle or a damaged wall piece once for the next reset.
+    /// </summary>
+    internal void NoteWork(BuildSite site) => _worked.Ids.Add(site.Id);
+
+    /// <summary>
+    /// Drain the current set before the reset. A piece still waiting for its parent can register itself again.
+    /// </summary>
+    internal List<BuildSite> TakeWork()
+    {
+        _worked.Sites.Clear();
+        _worked.Collect(this);
+        _worked.Ids.Clear();
+        return _worked.Sites;
     }
 
     /// <summary>
@@ -1144,8 +1206,12 @@ public sealed partial class BuildingRegistry
         site.Registry ??= this;
         _sites.Add(site);
         if (site.Hibernated) _hibernatedCount++;
-        site.AccessChanged += ForgetOwners;
-        site.FieldChanged += SiteChanged;
+        site.AccessChanged += _forgetOwners ??= ForgetOwners;
+        site.FieldChanged += _siteChanged ??= SiteChanged;
+        site.Worked += _noteWork ??= NoteWork;
+        if (site.BuilderCounter != 0 || site.Dismantling || site is { Destroyed: true, WallParent: not null })
+            NoteWork(site);
+
         if (_byOwner is { } groups) IndexOwner(groups, site);
 
         Reserve(site.Id);
@@ -1163,8 +1229,10 @@ public sealed partial class BuildingRegistry
         if (site.Registry == this) site.Registry = null;
         _sites.Remove(site);
         if (site.Hibernated) _hibernatedCount--;
-        site.AccessChanged -= ForgetOwners;
-        site.FieldChanged -= SiteChanged;
+        site.AccessChanged -= _forgetOwners;
+        site.FieldChanged -= _siteChanged;
+        site.Worked -= _noteWork;
+        _worked.Ids.Remove(site.Id);
         ForgetOwners();
 
         ChangedSite(site);
@@ -1366,9 +1434,15 @@ public sealed partial class BuildingRegistry
     /// object), so interior furniture and mounted turrets loaded without a town of their own (a battery bank or lamp in a shack, a turret on a wall)
     /// read the host building's.
     /// </summary>
-    internal BuildSite TownRoot(BuildSite site)
+    internal BuildSite TownRoot(BuildSite site, HashSet<string>? dependencies = null)
     {
-        for (int guard = 0; guard < 64 && site.Container is { } up && Find(up) is { } parent; guard++) site = parent;
+        for (int guard = 0; guard < 64 && site.Container is { } up; guard++)
+        {
+            dependencies?.Add(up);
+            if (Find(up) is not { } parent) break;
+            site = parent;
+        }
+
         return site;
     }
 

@@ -417,7 +417,7 @@ public sealed partial class ProductionSystem
     internal static bool Brings(World world, CharacterCold cold, Machine target, ItemInstance item)
     {
         bool taken = target.Storage is not null ? Keeps(target, item)
-            : Array.Exists(target.Inputs, input => input.Takes(item.Record));
+            : target.InputIndex(item.Record) >= 0;
         if (!taken) return false;
 
         if (cold.HaulTo is not null) return Ditching(cold) || HaulWants(world, target, item);
@@ -567,10 +567,12 @@ public sealed partial class ProductionSystem
     /// Whether <paramref name="store"/>, which has room for some of <paramref name="item"/>, still has it once the loads others are bringing it
     /// have arrived (<see cref="HaulClaims"/>). The job checks and the takes both ask this, so a job does not start for a take that moves nothing.
     /// </summary>
-    bool RoomLeft(World world, Machine store, ItemInstance item, CharacterCold by)
+    bool RoomLeft(World world, Machine store, ItemInstance item, CharacterCold by, HaulClaims.Deliveries? trips = null)
     {
-        if (!store.Data.IsStorage && !store.Data.IsFurnace) return InputRoom(store, item.Record) > Claimed(world, store, by, item.Record);
-        var loads = _claims.Loads(world, store, by);
+        if (!store.Data.IsStorage && !store.Data.IsFurnace)
+            return InputRoom(store, item.Record) > Claimed(world, store, by, item.Record, trips);
+
+        var loads = _claims.Loads(world, store, by, trips);
         if (loads.Count == 0) return true;
 
         return Fits(GridWithLoads(store, loads), item);
@@ -590,10 +592,10 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The units of <paramref name="record"/> others are bringing to <paramref name="store"/>.
     /// </summary>
-    int Claimed(World world, Machine store, CharacterCold by, string record)
+    int Claimed(World world, Machine store, CharacterCold by, string record, HaulClaims.Deliveries? trips = null)
     {
         int claimed = 0;
-        foreach (var load in _claims.Loads(world, store, by))
+        foreach (var load in _claims.Loads(world, store, by, trips))
         {
             if (load.Record == record) claimed += load.Quantity;
         }
@@ -983,11 +985,9 @@ public sealed partial class ProductionSystem
     /// a storage or a machine, so a miner's stone goes into a stone processor nearer than any storage (#1406). Measured from the operator's spot
     /// <paramref name="at"/>, as the finder measures from the character; without one (a job's look from afar) from the machine.
     /// </summary>
-    string? StorageFor(World world, BuildSite site, ItemInstance item, CharacterCold by, Vector3? at = null, Player.HaulReach? reach = null)
-    {
-        string? own = world.Machines.Find(site.Id)?.Data.Id;
-        return NearestStorage(world, site, at ?? site.Position, by, item.Record, s => TakesOutput(s, own, item) && RoomLeft(world, s, item, by), reach);
-    }
+    string? StorageFor(World world, BuildSite site, ItemInstance item, CharacterCold by, Vector3? at = null,
+        Player.HaulReach? reach = null, HaulClaims.Deliveries? trips = null) =>
+        NearestStorage(world, site, at ?? site.Position, by, item, reach, trips);
 
     /// <summary>
     /// A candidate of the per-item storage finder that takes <paramref name="item"/> (slot <c>0x4a0</c>, <b>Verified</b>): a function 2 storage that
@@ -1011,7 +1011,8 @@ public sealed partial class ProductionSystem
         if (!m.IsPutTarget) return false;
         if (m.Data.IsStorage) return m.Storage is not null && Keeps(m, item);
 
-        return m.Data.Id != own && m.Craft is not { NextCraft: null } && Array.Exists(m.Inputs, i => i.Rate > 0 && i.Takes(item.Record));
+        if (m.Data.Id == own || m.Craft is { NextCraft: null }) return false;
+        return m.InputIndex(item.Record, positiveRate: true) >= 0;
     }
 
     /// <summary>
@@ -1023,7 +1024,7 @@ public sealed partial class ProductionSystem
     {
         if (m.Craft is { NextCraft: null }) return false;
 
-        int at = Array.FindIndex(m.Inputs, i => i.Takes(record));
+        int at = m.InputIndex(record);
         return at >= 0 && m.Inputs[at].FillRoom > 0;
     }
 
@@ -1107,15 +1108,16 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The nearest complete building <paramref name="by"/> uses (<see cref="StoresFor"/>) within <see cref="InFinderRange"/> of <paramref name="at"/>,
-    /// other than the machine <paramref name="from"/>, that passes <paramref name="ok"/> and the storage filters for putting <paramref name="record"/>
+    /// other than the machine <paramref name="from"/>, that takes <paramref name="item"/> and passes the storage filters for putting it
     /// in (<see cref="IStorageFilter"/>; ties: the lower site id); of those, the one of the highest put priority (<see cref="IStoragePriority"/>,
     /// engine API), the nearest among equals. The original's per-item storage finder (<c>FUN_14059acd0</c>) measures from the character (#965: a
     /// storage 3000 or more away was missed). It walks the registry's put targets (<see cref="MachineRegistry.PutTargets"/>), which hold every
-    /// machine <paramref name="ok"/> passes (<see cref="TakesOutput"/>).
+    /// machine that can take it (<see cref="TakesOutput"/>). Stock checks with no hooks only need to find one eligible destination.
     /// </summary>
-    string? NearestStorage(World world, BuildSite from, Vector3 at, CharacterCold by, string record, Func<Machine, bool> ok,
-        Player.HaulReach? overrideReach = null)
+    string? NearestStorage(World world, BuildSite from, Vector3 at, CharacterCold by, ItemInstance item, Player.HaulReach? overrideReach,
+        HaulClaims.Deliveries? trips)
     {
+        string? own = world.Machines.Find(from.Id)?.Data.Id;
         string? best = null;
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
@@ -1129,10 +1131,12 @@ public sealed partial class ProductionSystem
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(s.Site, best) < 0;
             if (!nearer && !world.StorageMayOutrank(bestRank)) continue;
-            if (!InFinderRange(site.Position, at) || !ok(s)) continue;
+            if (!InFinderRange(site.Position, at) || !TakesOutput(s, own, item) || !RoomLeft(world, s, item, by, trips))
+                continue;
 
-            var rank = world.StorageRank(by, s.Site, StorageUse.Put, record);
+            var rank = world.StorageRank(by, s.Site, StorageUse.Put, item.Record);
             if (rank == StoragePriority.Forbidden || rank < bestRank || rank == bestRank && !nearer) continue;
+            if (trips is not null) return s.Site;
 
             (best, bestGap, bestRank) = (s.Site, gap, rank);
         }

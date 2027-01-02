@@ -145,7 +145,7 @@ internal static class FillDemand
     /// </summary>
     static int? InputWants(Machine m, string record)
     {
-        int at = Array.FindIndex(m.Inputs, i => i.Takes(record));
+        int at = m.InputIndex(record);
         if (at < 0) return 0;
 
         int room = m.Inputs[at].Recipe.Capacity - m.Inputs[at].Count;

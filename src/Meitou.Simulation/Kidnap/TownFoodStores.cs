@@ -40,7 +40,7 @@ internal sealed class TownFoodStores
     /// <summary>
     /// The world, machine set and building layout represented here.
     /// </summary>
-    TownMachineLayout _stamp;
+    readonly SettlementSites _layout = new();
 
     /// <summary>
     /// Complete building inventories in registry order with their own or their host's town number.
@@ -73,6 +73,11 @@ internal sealed class TownFoodStores
     ulong[] _hasFood = [];
 
     /// <summary>
+    /// Each worker flags changes to its own block. The ordered lists survive looks with the same food providers.
+    /// </summary>
+    bool[] _changed = [];
+
+    /// <summary>
     /// The workers' inventory check, reused across looks.
     /// </summary>
     Action<int>? _scan;
@@ -82,13 +87,18 @@ internal sealed class TownFoodStores
     /// </summary>
     internal void Prepare(World world)
     {
-        bool changed = !Current(world);
+        bool changed = _layout.NeedsIndex(world, world.Machines.InventoriesRevision);
         if (changed) Index(world);
 
         int blocks = (_eligible.Count + ColumnBits.Word - 1) / ColumnBits.Word;
-        if (_hasFood.Length < blocks) _hasFood = new ulong[Math.Max(blocks, _hasFood.Length * 2)];
+        if (_hasFood.Length < blocks)
+        {
+            _hasFood = new ulong[Math.Max(blocks, _hasFood.Length * 2)];
+            _changed = new bool[_hasFood.Length];
+        }
 
         world.ParallelFor(blocks, World.ParallelFromJobs, _scan ??= ScanBlock);
+        if (!changed && !_changed.AsSpan(0, blocks).Contains(true)) return;
 
         _all.Clear();
         _unassigned.Clear();
@@ -118,6 +128,7 @@ internal sealed class TownFoodStores
             if (TownDutySystem.HasFood(inventory, animal: true, race: null)) bits |= 1UL << (i - start);
         }
 
+        _changed[block] = bits != _hasFood[block];
         _hasFood[block] = bits;
     }
 
@@ -141,7 +152,7 @@ internal sealed class TownFoodStores
     /// <summary>
     /// A serial retry after a layout change must use the live machine list.
     /// </summary>
-    internal bool Current(World world) => _stamp == TownMachineLayout.Of(world);
+    internal bool Current(World world) => _layout.Current(world, world.Machines.InventoriesRevision);
 
     /// <summary>
     /// Candidates in registry order. Buildings with no explicit town can belong to any town by position.
@@ -169,12 +180,15 @@ internal sealed class TownFoodStores
     /// </summary>
     void Index(World world)
     {
+        _layout.Clear();
         _eligible.Clear();
         foreach (var list in _storage.Values) list.Clear();
 
         foreach (var m in world.Machines.Inventories)
         {
-            if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
+            var site = world.Buildings.Find(m.Site);
+            _layout.Watch(world.Buildings, m, site);
+            if (site is not { Complete: true }) continue;
 
             int town = TownLookup.MemberKey(world.Buildings, site);
             _eligible.Add(new Store(m, site, town));
@@ -186,7 +200,6 @@ internal sealed class TownFoodStores
         }
 
         TownMachineLayout.Prune(_storage, static list => list.Count == 0);
-        _stamp = TownMachineLayout.Of(world);
     }
 
     /// <summary>

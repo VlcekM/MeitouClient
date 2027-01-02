@@ -64,9 +64,9 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
     readonly Dictionary<int, IdleVote> _normalVotes = [];
 
     /// <summary>
-    /// Reusable set of human factions currently in combat, filled once per frame while any seat holds a non-forced 1x vote.
+    /// Factions with normal votes, dropping each one as soon as one of its members needs combat protection.
     /// </summary>
-    readonly HashSet<PlayerFaction> _fightingFactions = [];
+    readonly HashSet<PlayerFaction> _idleFactions = [];
 
     /// <summary>
     /// Reusable list of tracked seat ids pruned when they no longer hold a non-forced 1x vote.
@@ -181,21 +181,21 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
     /// </summary>
     void ReleaseIdleNormalVotes(World world, SimulationClock clock, double dt)
     {
-        if (!HasNormalVote(world.Players))
+        if (!CollectVoters(world.Players))
         {
             _normalVotes.Clear();
             return;
         }
 
         double step = clock.IsPaused || dt <= 0 ? 0 : Math.Min(dt, MaxTrackedFrameSeconds);
-        CollectFightingFactions(world);
+        ExcludeFightingFactions(world);
         PruneNormalVotes(world.Players);
 
         foreach (var (seat, request) in world.Players.ClockRequests())
         {
             if (!IsNormalVote(request)) continue;
 
-            if (_fightingFactions.Contains(seat.Faction))
+            if (!_idleFactions.Contains(seat.Faction))
             {
                 _normalVotes[seat.Id] = new(request, 0);
                 continue;
@@ -225,36 +225,53 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = fa
     /// <summary>
     /// Whether any present seat currently holds a vote that <see cref="IsNormalVote"/> matches.
     /// </summary>
-    static bool HasNormalVote(PlayerRoster players)
+    bool CollectVoters(PlayerRoster players)
     {
-        foreach (var (_, request) in players.ClockRequests())
+        _idleFactions.Clear();
+        foreach (var (seat, request) in players.ClockRequests())
         {
-            if (IsNormalVote(request)) return true;
+            if (IsNormalVote(request)) _idleFactions.Add(seat.Faction);
         }
 
-        return false;
+        return _idleFactions.Count != 0;
     }
 
     /// <summary>
-    /// Fills <see cref="_fightingFactions"/> with every human faction that has a living character actively in combat or under immediate melee
-    /// threat.
+    /// Only a faction with a normal vote needs a live check for combat or an immediate melee threat.
     /// </summary>
-    void CollectFightingFactions(World world)
+    void ExcludeFightingFactions(World world)
     {
-        _fightingFactions.Clear();
         var table = world.Characters;
+        var factions = table.FactionColumn;
+        var player = table.ColumnOf(ColdColumn.Player);
         var combat = world.SystemOf<CombatSystem>();
+        var players = world.Players;
 
-        for (int s = 0; s < table.HighWater; s++)
+        // A player without a mapped faction belongs to the first side. NPCs with a mapped faction count too.
+        bool fallback = _idleFactions.Contains(players.Factions[0]);
+        int first = int.MaxValue;
+        int last = int.MinValue;
+        foreach (var voter in _idleFactions)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { DiedTick: < 0, Medical: not { Dead: true } } cold) continue;
+            first = Math.Min(first, voter.Index);
+            last = Math.Max(last, voter.Index);
+        }
 
-            var faction = world.Players.OfCharacter(cold);
-            if (faction is null || _fightingFactions.Contains(faction)) continue;
+        for (int s = 0; s < factions.Length; s++)
+        {
+            int index = factions[s];
+            if ((index < first || index > last) && !(fallback && player[s] != 0)) continue;
+            if (players.OfCharacter(index, player[s] != 0) is not { } faction || !_idleFactions.Contains(faction))
+                continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { DiedTick: < 0, Medical: not { Dead: true } } cold)
+                continue;
 
             var id = table.IdOf(s);
-            if (CharacterFacts.InCombat(world, combat, id, s, cold) || (combat is not null && combat.ImmediateThreat(world, s)))
-                _fightingFactions.Add(faction);
+            if (!CharacterFacts.InCombat(world, combat, id, s, cold) && (combat is null || !combat.ImmediateThreat(world, s)))
+                continue;
+
+            _idleFactions.Remove(faction);
+            if (_idleFactions.Count == 0) break;
         }
     }
 

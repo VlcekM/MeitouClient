@@ -75,9 +75,10 @@ for five. A seat command other than view updates or a repeated publish bypasses 
 answers for 6–11 ticks across dialogue or money changes. Seats without a target reuse the sorted view of those nearby facts.
 Pointed and inspected NPCs still get fresh checks.
 
-**Faction parts**. **Observed** in `ReplicationCapture.Take`. A send prepares its seats together. `FactionCensus` reads each faction's squads
-from the registry index and counts living and capped heads in one pass over player characters. The same pass groups slots present in
-either state for the receiving factions' tutorials and their allies' map pins. Shopkeepers and sleepers are grouped once per publish.
+**Faction parts**. **Observed** in `ReplicationCapture.Take` and `FactionCensus.Batch`. A send prepares its seats together. The census
+groups player slots by faction until membership or the roster changes. It reads each faction's squads from the registry index, recounts
+living and capped heads and collects slots present in either state for tutorials and allies' map pins. Shopkeepers and sleepers
+are grouped once per publish. `FactionViewCache` shares a faction's visible seat selections until their values change.
 **Observed** in `OverlayMembers`. Each faction and seat part carries only its bucket's fields. The encoder reads those fields directly,
 reusing equal boxed scalars. The public `Views` accessor materializes a full snapshot on demand with the capture's tick and neutral defaults.
 **Observed** in `ReplicationParts.PrepareFactions` and `SquadViewCache`. Census scratch stays with the world.
@@ -100,6 +101,8 @@ from the journal and rechecks sites outside it. Missing history requires a full 
 `ShopCounterSites` shares distinct counter sites in building order between shop listings and signs until either registry changes.
 A faction reuses its choices until the groups or its relevant standings, treaties or coalitions change. Consecutive `MachinePicks`
 with the same positions tell the encoder which views changed. A skipped list falls back to comparing the whole selection.
+**Observed** in `FactionPartCache`. Shared machine snapshot blocks skip comparison. A zone crossing invalidates the zone index
+and marks the machine for publication in the next update.
 `MarketListingCache` refreshes settlements every 30 server ticks or on a shop or tracked funds change. A repeated tick also refreshes.
 `ShopStockIndex` checks only owners with an eligible counter, in building registry order. Research reuse follows
 [`RecordResearchInputs`](simulation.md#threading).
@@ -664,7 +667,12 @@ name. Without either, an interactive launch opens the title to ask for a name be
   an admin's Shift+click on a speed button forces it (`SetTimeScale.Forced`, which `CommandGate` clears from a connection that is no admin's): the clock follows it over every
   other vote, in either mode, until the admin Shift+clicks it again, clicks another speed plainly, logs out of admin, or leaves. Otherwise, in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
-  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed on` (default `off`), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds by default (`--release-normal-seconds`, 1-3600) while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). **Observed** in `LoadSpeedLimit`. The server steps down even a forced vote when the next lower speed already fills the tick budget.
+  slowest vote wins. Abstentions and withdrawn votes do not count. No voters or no players means 1x. Only an admin pauses
+  (`CommandGate` strips pause from other requests and keeps the speed). With `--release-normal-speed on` (default `off`), a seat's
+  non-forced 1x vote expires after 30 unpaused seconds by default (`--release-normal-seconds`, 1-3600). **Observed** in
+  `ServerClockPolicy`. Only factions with such a voter need combat checks. A living member in combat or under immediate melee threat
+  resets the faction's timers. Pausing freezes elapsed time.
+  **Observed** in `LoadSpeedLimit`. The server steps down even a forced vote when the next lower speed already fills the tick budget.
   At 30 Hz, 2x falls to 1x at 33.3 ms per step and 5x falls to 2x at 16.7 ms. These thresholds double at 15 Hz and triple at 10 Hz.
   A new vote or a cadence change reevaluates the requested speed immediately. Otherwise a change must hold for three unpaused seconds,
   with recovery below 80% of the threshold. The votes stay as cast (the buttons count them; the lit one is the speed that runs), and a player with no vote who pauses asks for the speed the votes set, not the held one. The operator's `speed` is not stepped down. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present

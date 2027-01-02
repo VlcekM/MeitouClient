@@ -55,7 +55,7 @@ sealed class PowerOccupants
         _stamp = stamp;
         _changed = false;
 
-        foreach (var bed in _watched) bed.BedUseChanged = null;
+        foreach (var bed in _watched) bed.OccupancyChanged -= _wake;
         foreach (var m in _empty) m.EmptyBedWorked = null;
         _watched.Clear();
         _empty.Clear();
@@ -84,7 +84,7 @@ sealed class PowerOccupants
             var bed = fixtures[i];
             if (bed.Kind != FixtureKind.Bed) continue;
 
-            bed.BedUseChanged = _wake;
+            bed.OccupancyChanged += _wake;
             _watched.Add(bed);
             if (bed.Occupants.Count > 0) occupied = true;
         }

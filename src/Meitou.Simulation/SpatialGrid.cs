@@ -50,6 +50,26 @@ public sealed class SpatialGrid
     int _count;
 
     /// <summary>
+    /// Large grids can retain the previous ordering of characters that stayed in their cell.
+    /// </summary>
+    const int LargeGrid = 64;
+
+    /// <summary>
+    /// Position of a slot in the last full-table ordering. An absent slot can have a stale position, checked against the slot there.
+    /// </summary>
+    int[] _place = [];
+
+    /// <summary>
+    /// Old places still occupied by the same slot and cell.
+    /// </summary>
+    bool[] _kept = [];
+
+    /// <summary>
+    /// New members and characters crossing a cell boundary, ordered by the same key as the full sort.
+    /// </summary>
+    readonly List<(long Cell, int Slot)> _insert = [];
+
+    /// <summary>
     /// A grid of cells <paramref name="cellSize"/> on a side.
     /// </summary>
     public SpatialGrid(float cellSize)
@@ -71,9 +91,9 @@ public sealed class SpatialGrid
     internal void Build(CharacterTable table)
     {
         var alive = table.PreviousAlive;
-        Reserve(alive.Length);
+        int before = BeginLiving(alive.Length);
         Collect(alive, table.PreviousX, table.PreviousZ);
-        SortByCellAndSlot(slotsAscending: true);
+        SortLiving(before);
         FillPositions(table.PreviousX, table.PreviousZ);
     }
 
@@ -93,7 +113,7 @@ public sealed class SpatialGrid
     /// </summary>
     void BuildLiving(ReadOnlySpan<CharacterHot> rows)
     {
-        Reserve(rows.Length);
+        int before = BeginLiving(rows.Length);
         _count = 0;
         for (int slot = 0; slot < rows.Length; slot++)
         {
@@ -105,7 +125,7 @@ public sealed class SpatialGrid
             _count++;
         }
 
-        SortByCellAndSlot(slotsAscending: true);
+        SortLiving(before);
         for (int k = 0; k < _count; k++)
         {
             var at = rows[_slots[k]].Position;
@@ -114,10 +134,93 @@ public sealed class SpatialGrid
     }
 
     /// <summary>
+    /// Keep a full grid's sorted entries in the radix scratch arrays while collecting the next set in slot order.
+    /// </summary>
+    int BeginLiving(int capacity)
+    {
+        if (_cells.Length < capacity || _place.Length < _cells.Length)
+        {
+            Reserve(capacity);
+            _place = new int[_cells.Length];
+            _kept = new bool[_cells.Length];
+            return 0;
+        }
+
+        if (_count < LargeGrid) return 0;
+
+        (_cells, _cellsTmp) = (_cellsTmp, _cells);
+        (_slots, _slotsTmp) = (_slotsTmp, _slots);
+        return _count;
+    }
+
+    /// <summary>
+    /// Merge sparse cell changes into the existing order. A first build or widespread change uses the full stable sort.
+    /// </summary>
+    void SortLiving(int before)
+    {
+        if (before == 0 || _count < LargeGrid || !MergeChanges(before)) SortByCellAndSlot(slotsAscending: true);
+        for (int k = 0; k < _count; k++) _place[_slots[k]] = k;
+    }
+
+    /// <summary>
+    /// Entries are just slot numbers and cell keys. Even a reused slot in the same cell gets its new exact coordinates after this merge.
+    /// </summary>
+    bool MergeChanges(int before)
+    {
+        Array.Clear(_kept, 0, before);
+        _insert.Clear();
+        for (int k = 0; k < _count; k++)
+        {
+            int slot = _slots[k];
+            int old = _place[slot];
+            if (old < before && _slotsTmp[old] == slot && _cellsTmp[old] == _cells[k])
+            {
+                _kept[old] = true;
+                continue;
+            }
+
+            // Limit the comparison sort to a small fraction of the full radix input. The original slot-ordered columns are still intact.
+            if (_insert.Count >= _count / 8) return false;
+            _insert.Add((_cells[k], slot));
+        }
+
+        _insert.Sort();
+        int next = 0;
+        int write = 0;
+        foreach (var entry in _insert)
+        {
+            while (next < before && (_cellsTmp[next] < entry.Cell || _cellsTmp[next] == entry.Cell && _slotsTmp[next] < entry.Slot))
+            {
+                if (_kept[next]) CopyKept(next, write++);
+                next++;
+            }
+
+            _cells[write] = entry.Cell;
+            _slots[write++] = entry.Slot;
+        }
+
+        for (; next < before; next++)
+            if (_kept[next]) CopyKept(next, write++);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Carry one unchanged place through to the new ordered columns.
+    /// </summary>
+    void CopyKept(int source, int destination)
+    {
+        _cells[destination] = _cellsTmp[source];
+        _slots[destination] = _slotsTmp[source];
+    }
+
+    /// <summary>
     /// Index a stable subset after movement for one slow-world search round. Only the supplied slots occupy storage.
     /// </summary>
     internal void BuildCurrent(CharacterTable table, IReadOnlyList<int> slots)
     {
+        // A subset is not indexed by the table's slot range. Only a new full build can establish that ordering again.
+        _place = [];
         Reserve(slots.Count);
         _count = slots.Count;
         var next = table.Next;
@@ -209,7 +312,7 @@ public sealed class SpatialGrid
     {
         if (_count <= 1) return;
 
-        if (slotsAscending && _count >= 64)
+        if (slotsAscending && _count >= LargeGrid)
         {
             RadixSortByCell();
             return;

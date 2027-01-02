@@ -2692,9 +2692,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         bodies.Clear();
         var next = table.Next;
+        var free = table.ColumnOf(ColdColumn.FreeBody);
         foreach (int s in UnconsciousSlots(table))
         {
-            if (!next[s].Alive || taken.Contains(s)) continue;
+            if (free[s] != (byte)BodyKind.Person || !next[s].Alive || taken.Contains(s)) continue;
             if (table.Cold(s) is { } other && RescueBody(other)) bodies.Add(s);
         }
     }
@@ -2704,7 +2705,36 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     static bool RescueBody(CharacterCold other) =>
         other is { Medical: { Unconscious: true, Dead: false }, InSomething: Locks.HeldState.None }
-        && other.Fighter is not { IsAnimal: true } && other.Appearance?.Animal is null && CanBeLifted(other);
+        && !Bodies.CharacterFacts.Animal(other) && CanBeLifted(other);
+
+    /// <summary>
+    /// Which finder might take a body if it is down.
+    /// </summary>
+    internal enum BodyKind : byte
+    {
+        /// <summary>
+        /// Already carried or in a fixture, including beds.
+        /// </summary>
+        Held,
+        /// <summary>
+        /// A rescue candidate.
+        /// </summary>
+        Person,
+        /// <summary>
+        /// A possible forage target. Looting checks the fighter's animal flag before falling back to appearance.
+        /// </summary>
+        Animal,
+    }
+
+    /// <summary>
+    /// A held body enters neither finder. Appearance and fighter changes can change the matching job independently of posture.
+    /// </summary>
+    internal static BodyKind FreeBodyOf(CharacterCold cold)
+    {
+        if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None) return BodyKind.Held;
+
+        return Bodies.CharacterFacts.Animal(cold) ? BodyKind.Animal : BodyKind.Person;
+    }
 
     /// <summary>
     /// Resolves <see cref="_beds"/> and warms <see cref="Locks.FixtureRegistry.PrepareBedSearches"/> on the tick thread before parallel rescue lookups.

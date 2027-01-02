@@ -63,13 +63,13 @@ internal sealed class FactionCensus
         }
 
         SquadManagement.SortOut(world, squads);
-        batch?.PrepareSlots(world);
-        CountHeads(world, counted, batch?.Slots);
+        if (batch is null) CountHeads(world, counted);
+        else batch.PrepareSlots(world);
     }
 
     /// <summary>
-    /// Per-world scratch for the tick thread and its joined view workers. No published view retains a census or slot list. Storage follows
-    /// the largest simultaneous batch, independent of how many factions have ever connected.
+    /// Per-world scratch for the tick thread and its joined view workers. No published view retains a census or slot list. Membership follows the
+    /// player slots in the current world, while the result rows follow the largest simultaneous batch.
     /// </summary>
     internal sealed class Batch(Dictionary<int, List<int>>? slots = null)
     {
@@ -87,6 +87,16 @@ internal sealed class FactionCensus
         /// The census by faction for this batch.
         /// </summary>
         readonly Dictionary<PlayerFaction, FactionCensus> _counted = [];
+
+        /// <summary>
+        /// All player slots in table order per faction. Suspended and dead characters stay indexed so they can be checked at read time.
+        /// </summary>
+        readonly Dictionary<PlayerFaction, List<int>> _players = [];
+
+        /// <summary>
+        /// NPC turnover, changing recipients and a different set of allies leave player membership intact.
+        /// </summary>
+        (long Epoch, long Players, int Roster) _membership;
 
         /// <summary>
         /// The squads to sort for each existing faction in this batch.
@@ -143,6 +153,49 @@ internal sealed class FactionCensus
 
                 foreach (int ally in relations.TacticalAlliesOf(faction.Index)) SlotsFor(ally);
             }
+
+            var table = world.Characters;
+            var membership = (world.Epoch, table.PlayerVersion, world.Players.Version);
+            if (_membership != membership)
+            {
+                GroupPlayers(world);
+                _membership = membership;
+            }
+
+            foreach (var (faction, members) in _players)
+            {
+                if (!Slots.TryGetValue(faction.Index, out var slots)) continue;
+
+                var census = _counted.GetValueOrDefault(faction);
+                foreach (int i in members)
+                {
+                    bool alive = table.Next[i].Alive;
+                    if (alive || table.Previous[i].Alive) slots.Add(i);
+                    census?.CountHead(world, alive, table.Cold(i)!);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Rebuild after a player joins, leaves, changes sides or the roster remaps a faction.
+        /// </summary>
+        void GroupPlayers(World world)
+        {
+            foreach (var list in _players.Values) list.Clear();
+
+            var table = world.Characters;
+            var factions = table.FactionColumn;
+            foreach (int i in table.Slots(ColdColumn.Player))
+            {
+                var faction = world.Players.OfOrFirst(factions[i]);
+                if (!_players.TryGetValue(faction, out var list)) _players.Add(faction, list = []);
+                list.Add(i);
+            }
+
+            foreach (var (faction, list) in _players)
+            {
+                if (list.Count == 0) _players.Remove(faction);
+            }
         }
 
         /// <summary>
@@ -162,24 +215,26 @@ internal sealed class FactionCensus
     }
 
     /// <summary>
-    /// Groups slots present in either state for the map and tutorial. Only living players in the current state count toward the census.
+    /// A one-off count outside a replication batch needs no persistent membership or ally lists.
     /// </summary>
-    static void CountHeads(World world, Dictionary<PlayerFaction, FactionCensus> counted, Dictionary<int, List<int>>? slots)
+    static void CountHeads(World world, Dictionary<PlayerFaction, FactionCensus> counted)
     {
         var table = world.Characters;
         foreach (int i in table.Slots(ColdColumn.Player))
         {
-            bool alive = table.Next[i].Alive;
-            if (!alive && (slots is null || !table.Previous[i].Alive)) continue;
-            if (table.Cold(i) is not { IsPlayer: true } cold) continue;
-
-            var faction = world.Players.OfOrFirst(cold);
-            if (slots is not null && slots.TryGetValue(faction.Index, out var list)) list.Add(i);
-
-            if (!SquadManagement.IsHead(alive, cold) || !counted.TryGetValue(faction, out var census)) continue;
-
-            census.Heads++;
-            if (SquadManagement.IsCapped(world, cold)) census.Capped++;
+            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true } cold) continue;
+            if (counted.TryGetValue(world.Players.OfOrFirst(cold), out var census)) census.CountHead(world, true, cold);
         }
+    }
+
+    /// <summary>
+    /// Life and a mod's exemption for the current squad can change without a membership change.
+    /// </summary>
+    void CountHead(World world, bool alive, CharacterCold cold)
+    {
+        if (!SquadManagement.IsHead(alive, cold)) return;
+
+        Heads++;
+        if (SquadManagement.IsCapped(world, cold)) Capped++;
     }
 }

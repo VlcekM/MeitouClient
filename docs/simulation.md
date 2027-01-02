@@ -195,6 +195,8 @@ After the first gate labels, changes coalesce for five extra seconds. A refresh 
 **Lookups that do not grow with the world** (both modes, same answers). A finder that only takes what stands in its character's town walks that town's
 containers, cages, stores and machines (`TownAreaIndex`, emptied when one is added, removed or moved). A wall's pieces are indexed by wall
 (`BuildingRegistry.PiecesOf`), and a tick's path requests go to the path threads together (`PathService.BeginBatch`).
+**Observed** in `FixtureRegistry.CagesBySite`. Wardens and captive searches share the town's cage list in registration order.
+Medic searches collect cage owners once per round. Serial retries read live ownership.
 
 **Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, both overload modes use these tiers.
 First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
@@ -726,6 +728,8 @@ visits the same ones in the same order less those with `dx * dx + dz * dz > radi
 It tests 64 entries of a run into a hit mask, eight a step with 256-bit vectors and four with 128-bit ones (each lane the scalar test's
 operations in its order, no fused multiply-add, so the mask is the same on every CPU), and visits the hits lowest first.
 Only visitors that turn those away themselves before changing anything are on it: the look's gather and the fight steering's nearest bodies.
+**Observed** in `SpatialGrid.SortLiving`. A full grid merges sparse cell changes into the previous order and rereads all exact positions.
+The first build, a preceding subset search and widespread changes use a full sort.
 Commands apply by tick and queue order. Simplification: the original drains a character's command deque from its head each frame; the head is accepted or refused by `FUN_1405d0db0` and a refusal blocks everything behind it and is retried every frame (`FUN_1405d2c30`:15-41, **Verified**), while Meitou's `CommandQueue.TakeDue` removes every due command and a consumer that does not apply one drops it. In-tick orders use serial `World.Defer`; deferred orders
 precede host orders for their due tick. No concurrent host enqueue may alter that ordering.
 Randomness: stateless `Rng.Hash(seed,entityKey,purpose,counter)`; changing purpose/salt changes rolls.
@@ -786,7 +790,9 @@ kidnap victim, patrol goal or front order, potential operator or gunner, mouth o
 to its slot when `Spawn` takes it (its values are copied in; an object initialiser runs before there is a slot) and unbound when `Remove` frees the
 slot (its bytes become 0); while bound, those properties' setters write the slot's byte, so a column always equals the records, whoever writes them,
 and a free slot reads 0. A setter writes only its own slot's byte, so the parallel phases may set their own characters' values. Not saved or hashed.
-**Observed** in `PatrolWaiting`. Between full passes, patrol slots resolve the current leader and draw points in squad ID order.
+**Observed** in `DecisionSystem`, `TownDutySystem` and `CarrySystem`. Setters flag off-turn decisions, orders due for a hold check,
+ditch or fetch requests and free bodies by kind. The finders check medical state and claims live. Occupancy changes refresh the occupied
+cage list in fixture order. Between full passes, `PatrolWaiting` resolves the current leader and draw points in squad ID order.
 Faction and squad have integer columns (`ColdColumns`). `(slot,generation)` IDs and the free list participate in hashes. Static typed data
 views are built over `GameRecord` once; missing fields use documented defaults. Population shares
 factories/database/relations and lazy body/combat/item assembly. Research owns original formulas.
@@ -3448,6 +3454,9 @@ first observation, including older saves; real-time ruin deadlines run through p
 inventory windows display a decay warning banner with the remaining countdown. GAMESTATE_BUILDING stores real-time Unix seconds in
 `meitou site expiry` (also reads `meitou campfire expiry`) and in-game hours (`double` `"R"`) in `meitou site expiry hours`. BuildingSnapshot sends
 `ExpiryUnixSeconds` (protocol 120) and `ExpiryGameHours` (protocol 134).
+**Observed** in `SiteDeadlines`. Each expiry pass merges changed sites, elapsed deadlines and retries in registry order.
+Unfinished plans with mutable material slots and blocked removals stay on the retry list. A roster change or lost history rebuilds the timers.
+**Observed** in `BuildingRegistry.TakeWork`. The construction reset visits sites that took work and broken attachments waiting for their wall.
 **Verified** by reading BUILDING headers in `gamedata.base` and `rebirth.mod`: Campfire is `16848-nodes_otto1.mod`, Camp Bed is `16845-nodes_otto1.mod`.
 
 Player construction contract (Faithful UI). Facts: [construction](game/buildings-production.md#construction),
@@ -3581,7 +3590,9 @@ asynchronous input).
 when it differs, diffs `Buildings` by id: added → render overlay (and navmesh if it qualifies), removed → out of both,
 newly complete → navmesh and lamps (lamps leave when it is no longer complete). Progress does not bump the revision; the scaffold reads `Progress/Target` each frame (rule in
 [construction look](game/buildings-production.md#construction-look)). An event queue would lose changes across dropped
-ticks and loads; the diff does not. Navmesh membership (engine reading of the Observed rebuild on placing):
+ticks and loads; the diff does not. **Observed** in `BuildingSync`. A server skips shared snapshot blocks for edits and appends.
+It checks the full list on removals, changed order or nests, and changes affecting hidden sites or level ruins.
+Navmesh membership (engine reading of the Observed rebuild on placing):
 `PathMode != 0` and (`Complete` or `BuildThreshold == 0`). Rebuilt zones that publish go into the host's next
 `RepathCommand` (with its zones, [long routes](game/pathfinding.md)).
 - Overlay type: `BuildingPlacement` (`StateId` null for new buildings, `WorldY` = absolute Y). Town repairs retain the
@@ -3739,7 +3750,8 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   output full. Benches listing fewer `consumes` than a recipe's ingredients get extra sections. A repeating queue puts
   each finished craft back at its end. Crafts no research lists are always available.
   **Engine**. For [crafting bills](game/buildings-production.md#meitou-crafting-bills), `CraftBillStocks` groups stock sources only for
-  settlements with bills. It reuses membership until the benches, machines, sites, layout or ownership change. Each refresh counts live
+  settlements with bills. **Observed** in `SettlementSites`. The grouping tracks source machines, benches, their sites and ancestors,
+  including unresolved ids. Unrelated site edits leave membership intact. Each refresh counts live
   quantities before any bench rebinds its inputs. Independent settlement jobs apply quantity differences to uncapped totals and rebuild
   when stack membership or order changes. Benches share published totals until a count changes.
   **Observed** in `CraftBillWork` and `CraftJob.UpdateStock`. Each slot reuses its destinations until a site, job, storage reach or

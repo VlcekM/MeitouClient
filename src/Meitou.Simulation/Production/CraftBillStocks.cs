@@ -25,7 +25,12 @@ sealed class CraftBillStocks(ProductionSystem production)
     readonly Dictionary<string, (Machine Machine, CraftStock Stock)> _machineAt = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The records any stock bill of the world makes, listed anew for each count.
+    /// Stock targets in registry and queue order. Edits can replace jobs directly without bumping a queue revision.
+    /// </summary>
+    readonly List<(Machine Bench, CraftJob Job)> _targets = [];
+
+    /// <summary>
+    /// The records any stock bill makes. Rebuilt on regroup or a change to the targets.
     /// </summary>
     readonly HashSet<string> _stocked = new(StringComparer.Ordinal);
 
@@ -44,6 +49,11 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// storage rule tells them apart.
     /// </summary>
     readonly Dictionary<(Machine Bench, string Record, int Faction, HaulReach? Reach), bool> _kept = [];
+
+    /// <summary>
+    /// Trips are stable only until the first bench rebinds. Even a second count in the same tick needs a fresh view.
+    /// </summary>
+    readonly HaulClaims.Deliveries _trips = new();
 
     /// <summary>
     /// Independent jobs, largest machine lists first so one large settlement does not start after the rest.
@@ -78,7 +88,7 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// <summary>
     /// The machine set, site sources, registered owners, towns and parents.
     /// </summary>
-    (long Epoch, long Machines, long Sites, long Layout, long RegisteredAccess) _stamp;
+    readonly SettlementSites _layout = new();
 
     /// <summary>
     /// Includes claims of worked rocks outside the registry, which can move between settlements without a layout change.
@@ -91,13 +101,16 @@ sealed class CraftBillStocks(ProductionSystem production)
     internal List<(Machine Bench, CraftStock Stock)> Count(World world, long sites)
     {
         var buildings = world.Buildings;
-        var stamp = (world.Epoch, world.Machines.Revision, sites, buildings.LayoutRevision, buildings.RegisteredAccessRevision);
         long access = buildings.AccessRevision;
-        if (_stamp != stamp || !SameBenches(world) || !production.PendingSitesUnchanged(world, _pending)
+
+        // The journal handles the registry part of SiteStamp. A change to a source outside it still needs a fresh grouping.
+        long sources = sites - buildings.Revision;
+        if (_layout.NeedsIndex(world, world.Machines.StockRevision, sources)
+            || !SameBenches(world) || !production.PendingSitesUnchanged(world, _pending)
             || _access != access && !SameRockGroups(world))
         {
             Group(world);
-            _stamp = stamp;
+            ListStocked();
         }
 
         _access = access;
@@ -113,7 +126,10 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// </summary>
     void CountCarried(World world)
     {
-        if (!ListStocked()) return;
+        foreach (var stock in _jobs) stock.Carried.Clear();
+        if (_stocked.Count == 0) return;
+
+        _trips.Reset();
 
         _kept.Clear();
         var table = world.Characters;
@@ -135,29 +151,24 @@ sealed class CraftBillStocks(ProductionSystem production)
     }
 
     /// <summary>
-    /// Clears the settlements' carried goods and lists what their stock bills make. False when there is no stock bill.
+    /// Rebuild the settlement and world filters after the list of active stock targets changes.
     /// </summary>
-    bool ListStocked()
+    void ListStocked()
     {
-        foreach (var stock in _jobs)
-        {
-            stock.Carried.Clear();
-            stock.Stocked.Clear();
-        }
-
+        foreach (var stock in _jobs) stock.Stocked.Clear();
         _stocked.Clear();
+        _targets.Clear();
         foreach (var (bench, stock) in _benches)
         {
             foreach (var job in bench.Craft!.Queue)
             {
                 if (job.Bill?.Settings.StockTarget is null) continue;
 
+                _targets.Add((bench, job));
                 stock.Stocked.Add(job.Option.Item);
                 _stocked.Add(job.Option.Item);
             }
         }
-
-        return _stocked.Count > 0;
     }
 
     /// <summary>
@@ -188,7 +199,7 @@ sealed class CraftBillStocks(ProductionSystem production)
 
         foreach (var (bench, stock, reach) in work.Benches)
         {
-            if (KeepsMade(world, cold, bench, item, reach)) return stock;
+            if (stock.Stocked.Contains(item.Record) && KeepsMade(world, cold, bench, item, reach)) return stock;
         }
 
         return null;
@@ -202,7 +213,12 @@ sealed class CraftBillStocks(ProductionSystem production)
         if (world.StorageHooks.Active) return production.KeepsMade(world, cold, bench, item, reach);
 
         var key = (bench, item.Record, cold.Faction, reach);
-        if (!_kept.TryGetValue(key, out bool keeps)) _kept.Add(key, keeps = production.KeepsMade(world, cold, bench, item, reach));
+        if (!_kept.TryGetValue(key, out bool keeps))
+        {
+            var trips = world.DitchItemFilters.Active ? null : _trips;
+            keeps = production.KeepsMade(world, cold, bench, item, reach, trips);
+            _kept.Add(key, keeps);
+        }
 
         return keeps;
     }
@@ -218,6 +234,8 @@ sealed class CraftBillStocks(ProductionSystem production)
     bool SameBenches(World world)
     {
         int index = 0;
+        int target = 0;
+        bool sameTargets = true;
         var stations = world.Machines.CraftStations;
         for (int i = 0; i < stations.Count; i++)
         {
@@ -226,9 +244,24 @@ sealed class CraftBillStocks(ProductionSystem production)
             if (index >= _benches.Count || _benches[index].Bench != machine) return false;
 
             index++;
+
+            if (!sameTargets) continue;
+            foreach (var job in machine.Craft!.Queue)
+            {
+                if (job.Bill?.Settings.StockTarget is null) continue;
+                if (target >= _targets.Count || _targets[target] != (machine, job))
+                {
+                    sameTargets = false;
+                    break;
+                }
+
+                target++;
+            }
         }
 
-        return index == _benches.Count;
+        if (index != _benches.Count) return false;
+        if (!sameTargets || target != _targets.Count) ListStocked();
+        return true;
     }
 
     /// <summary>
@@ -254,6 +287,7 @@ sealed class CraftBillStocks(ProductionSystem production)
     /// </summary>
     void Group(World world)
     {
+        _layout.Clear();
         _benches.Clear();
         _machineAt.Clear();
         foreach (var work in _work) work?.Clear();
@@ -293,6 +327,7 @@ sealed class CraftBillStocks(ProductionSystem production)
             if (!CraftStock.CanHoldStock(machine)) continue;
 
             var site = production.TrackedSite(world, machine, _pending);
+            _layout.Watch(world.Buildings, machine, site);
             var stock = _groups.GetValueOrDefault(SettlementOf(world, machine, site));
             if (site is not null && ProductionSystem.IsNatural(machine.Site)) _rocks.Add((machine, site, stock));
             if (stock is null) continue;

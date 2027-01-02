@@ -360,7 +360,7 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// </summary>
     void FrontChanged(bool wasPatrol)
     {
-        if (wasPatrol != PatrolFront) Bound?.PatrolOrderChanged();
+        Bound?.OrderChanged(wasPatrol != PatrolFront);
     }
 
     /// <summary>

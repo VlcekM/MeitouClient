@@ -70,6 +70,14 @@ enum ColdColumn
     /// </summary>
     Mind,
     /// <summary>
+    /// A mind waiting for a town ditch or fetch errand.
+    /// </summary>
+    TownRequest,
+    /// <summary>
+    /// Rescue or forage candidate before checking the medical posture and the live task claims.
+    /// </summary>
+    FreeBody,
+    /// <summary>
     /// <see cref="CharacterCold.SlaveState"/> itself.
     /// </summary>
     SlaveState,
@@ -181,6 +189,14 @@ enum ColdColumn
     /// Has a patrol goal or a patrol order at the front of the queue (<see cref="CharacterCold.Patrols"/>).
     /// </summary>
     Patrol,
+    /// <summary>
+    /// A queued or held order, or an NPC routine that may have to resume even without a new chooser row.
+    /// </summary>
+    Order,
+    /// <summary>
+    /// A possible off-turn decision independent of the order queue. The chooser also checks scheduled turns and <see cref="Order"/>.
+    /// </summary>
+    OffTurn,
     /// <summary>
     /// Character has a pending impulse, slide, remote or saved ragdoll, or active parts in <see cref="CharacterCold.RagdollView"/>. A proxy server
     /// has no limb bodies, so the last published parts keep the slot in the sweep until it can publish the recovery.
@@ -336,6 +352,8 @@ sealed class ColdColumns
         ColdColumn.Fleeing => Bit(cold.Fleeing),
         ColdColumn.Carried => Bit(!cold.CarriedBy.IsNone),
         ColdColumn.Mind => Bit(cold.Ai is not null),
+        ColdColumn.TownRequest => Bit(cold.Ai is { DitchRequest: true } or { FetchRequest: true }),
+        ColdColumn.FreeBody => (byte)Carrying.CarrySystem.FreeBodyOf(cold),
         ColdColumn.SlaveState => cold.SlaveState,
         ColdColumn.KidnapVictim => Bit(cold.KidnapVictim),
         ColdColumn.PickingLock => Bit(cold.PickingLock is not null),
@@ -367,6 +385,8 @@ sealed class ColdColumns
         ColdColumn.FollowMeDirty => 1,
         ColdColumn.Sneaking => Bit((cold.Orders & Player.CharacterOrders.Sneak) != 0),
         ColdColumn.Patrol => Bit(cold.Patrols),
+        ColdColumn.Order => Bit(Ai.OrderStep.HoldDue(cold)),
+        ColdColumn.OffTurn => Bit(Ai.DecisionSystem.MayAskOffTurn(cold)),
         ColdColumn.RagdollInput => Bit(cold.Blow is not null || cold.Strike is not null || cold.Launch is not null
             || cold.Slide != System.Numerics.Vector3.Zero || cold.Remote is not null || cold.Save?.Ragdoll is not null
             || cold.RagdollView is { Parts: not Ragdolls.RagdollPart.None }),

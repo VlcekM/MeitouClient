@@ -193,24 +193,15 @@ public sealed partial class ProductionSystem
     /// Whether <paramref name="cold"/> keeps <paramref name="item"/>, which a stock bill of its <paramref name="bench"/> makes, because no storage
     /// in the <paramref name="reach"/> of its job there takes it (<see cref="TakeToPack"/> put it in the bag for good).
     /// </summary>
-    internal bool KeepsMade(World world, CharacterCold cold, Machine bench, ItemInstance item, Player.HaulReach? reach) =>
+    internal bool KeepsMade(World world, CharacterCold cold, Machine bench, ItemInstance item, Player.HaulReach? reach,
+        HaulClaims.Deliveries? trips = null) =>
         bench.Craft is { } craft && StocksItem(craft, item.Record) && Site(world, bench.Site) is { } site
-            && StorageFor(world, site, item, cold, reach: reach) is null;
+            && StorageFor(world, site, item, cold, reach: reach, trips: trips) is null;
 
     /// <summary>
     /// Whether <paramref name="m"/> works with <paramref name="record"/> now: an input of it, at a crafting bench of the craft it is on.
     /// </summary>
-    internal static bool UsesUp(Machine m, string record)
-    {
-        if (m.Craft is { NextCraft: null }) return false;
-
-        foreach (var input in m.Inputs)
-        {
-            if (input.Takes(record)) return true;
-        }
-
-        return false;
-    }
+    internal static bool UsesUp(Machine m, string record) => m.Craft is not { NextCraft: null } && m.InputIndex(record) >= 0;
 
     /// <summary>
     /// Whether a bill of <paramref name="craft"/> keeps a stock of <paramref name="record"/>.

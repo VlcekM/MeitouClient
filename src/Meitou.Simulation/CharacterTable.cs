@@ -208,7 +208,7 @@ public sealed class CharacterCold
                 cols.SetByte(ColdColumn.StateDirty, _slot, 1);
             }
 
-            _table?.BumpSquadVersion();
+            _table?.BumpSquadVersion(players: IsPlayer);
         }
     }
 
@@ -220,10 +220,12 @@ public sealed class CharacterCold
         get;
         set
         {
+            bool animalChanged = (field?.Animal is null) != (value?.Animal is null);
             bool had = field is { Lights.Count: > 0 };
             bool has = value is { Lights.Count: > 0 };
             field = value;
             if (had != has) Mark(ColdColumn.CarriedLight);
+            if (animalChanged) Mark(ColdColumn.FreeBody);
         }
     }
 
@@ -531,7 +533,8 @@ public sealed class CharacterCold
             if (_isPlayer == value) return;
             _isPlayer = value;
             Mark(ColdColumn.Player);
-            _table?.BumpSquadVersion();
+            Mark(ColdColumn.OffTurn);
+            _table?.BumpSquadVersion(players: true);
         }
     }
 
@@ -555,9 +558,13 @@ public sealed class CharacterCold
     internal bool Patrols => Ai is { PatrolGoal: true } || OrderQueue.PatrolFront;
 
     /// <summary>
-    /// A change at the front of this character's order queue can start or end a patrol between the population system's full passes.
+    /// The order step follows a change of front immediately. Patrol membership changes only when the front changes kind.
     /// </summary>
-    internal void PatrolOrderChanged() => Mark(ColdColumn.Patrol);
+    internal void OrderChanged(bool patrolChanged)
+    {
+        Mark(ColdColumn.Order);
+        if (patrolChanged) Mark(ColdColumn.Patrol);
+    }
 
     /// <summary>
     /// The height a walk's goal was given at (a move order's clicked ground, a site's or fixture's floor, the character walked to), for the goal
@@ -1401,7 +1408,16 @@ public sealed class CharacterCold
     /// <summary>
     /// Weapon and worn armour (track F, docs/simulation.md "Combat").
     /// </summary>
-    public Fighter? Fighter { get; set; }
+    public Fighter? Fighter
+    {
+        get;
+        set
+        {
+            bool changed = field?.IsAnimal != value?.IsAnimal;
+            field = value;
+            if (changed) Mark(ColdColumn.FreeBody);
+        }
+    }
 
     /// <summary>
     /// The patient of the <see cref="CharacterTask.Treat"/> task (itself for self-treatment); meaningful only while the task is set
@@ -1471,6 +1487,7 @@ public sealed class CharacterCold
         {
             _carriedBy = value;
             Mark(ColdColumn.Carried);
+            Mark(ColdColumn.FreeBody);
         }
     }
 
@@ -1853,7 +1870,16 @@ public sealed class CharacterCold
     /// The tick until which the character's jobs wait after the inventory window it held closed (<see cref="Player.InventoryPause"/>); 0: none.
     /// Serial phases; not saved; hashed while set.
     /// </summary>
-    public long JobsWaitUntil { get; set; }
+    public long JobsWaitUntil
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Mark(ColdColumn.OffTurn);
+        }
+    }
 
     /// <summary>
     /// The rescue job (148 <c>FIND_AND_RESCUE_IF_THERES_BEDS</c>, NUM8) is in <see cref="Jobs"/>: an idle character picks up a downed member of its
@@ -2037,6 +2063,8 @@ public sealed class CharacterCold
 
             if (_ai is not null) _ai.PostChanged += Mark;
             Mark(ColdColumn.Mind);
+            Mark(ColdColumn.TownRequest);
+            Mark(ColdColumn.OffTurn);
             Mark(ColdColumn.Patrol);
             Mark(ColdColumn.Turret);
             Mark(ColdColumn.Operator);
@@ -2095,6 +2123,7 @@ public sealed class CharacterCold
             if (field == value) return;
             field = value;
             Mark(ColdColumn.Held);
+            Mark(ColdColumn.FreeBody);
             MarkStateDirty();
         }
     }
@@ -2850,6 +2879,7 @@ public sealed class CharacterCold
             if (Equals(field, value)) return;
             field = value;
             Mark(ColdColumn.FollowMeDirty);
+            Mark(ColdColumn.OffTurn);
         }
     }
 
@@ -2958,20 +2988,47 @@ public sealed class CharacterCold
     /// The replan bit (<see cref="DecisionSystem.Request(CharacterCold)"/>): set by a replan trigger, consumed by the decision step. Player
     /// characters, and NPCs while they hold an order; not saved (a load sets it); hashed while set.
     /// </summary>
-    public bool Replan { get; set; }
+    public bool Replan
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Mark(ColdColumn.OffTurn);
+        }
+    }
 
     /// <summary>
     /// An NPC's front order runs (the decision step's source 1 won, docs/simulation.md "Order queue"): its AI and the engine's reactions and duties
     /// leave it alone (<see cref="DecisionSystem.Ordered"/>). Set and cleared by the decision step and <see cref="PlayerOrders.Give"/> (serial
     /// phases); never set for a character the step decides. Not saved; hashed while set.
     /// </summary>
-    public bool OrderWins { get; internal set; }
+    public bool OrderWins
+    {
+        get;
+        internal set
+        {
+            if (field == value) return;
+            field = value;
+            Mark(ColdColumn.Order);
+        }
+    }
 
     /// <summary>
     /// The routine (wander or follow its leader) an NPC its AI does not fully run had when an order took it, taken up again once its order no
     /// longer holds it (<see cref="DecisionSystem.Hold"/>); <see cref="CharacterTask.Idle"/>: none. Serial phases; not saved; hashed while set.
     /// </summary>
-    public CharacterTask OrderRoutine { get; internal set; }
+    public CharacterTask OrderRoutine
+    {
+        get;
+        internal set
+        {
+            if (field == value) return;
+            field = value;
+            Mark(ColdColumn.Order);
+        }
+    }
 
     /// <summary>
     /// The receiver's second list (<c>+0x70</c>, count <c>+0x78</c>; docs/game/ai-tasks.md "Precedence" source 3): orders the chooser scores after
@@ -3146,6 +3203,11 @@ public sealed class CharacterTable
     internal long SquadVersion { get; private set; }
 
     /// <summary>
+    /// Player slot membership or faction changed, including a player leaving a slot reused by an NPC.
+    /// </summary>
+    internal long PlayerVersion { get; private set; }
+
+    /// <summary>
     /// Monotonic counter incremented whenever a bound character becomes dead.
     /// </summary>
     internal long Deaths => _coldColumns.Deaths;
@@ -3153,7 +3215,11 @@ public sealed class CharacterTable
     /// <summary>
     /// Advances <see cref="SquadVersion"/>.
     /// </summary>
-    internal void BumpSquadVersion() => SquadVersion++;
+    internal void BumpSquadVersion(bool players = false)
+    {
+        SquadVersion++;
+        if (players) PlayerVersion++;
+    }
 
     /// <summary>
     /// Highest <c>Race.VisionRangeMult</c> observed among characters in this table (at least 1), bounding witness neighbour grid queries.
@@ -3591,7 +3657,7 @@ public sealed class CharacterTable
         cold.Bind(this, _coldColumns, slot);
         Spawns++;
         LifecycleVersion++;
-        SquadVersion++;
+        BumpSquadVersion(players: cold.IsPlayer);
         var id = new CharacterId(slot, generation);
         cold.Id = id;
         if (!cold.LastingId.IsNone) IndexLasting(cold.LastingId, id);
@@ -3632,6 +3698,7 @@ public sealed class CharacterTable
         _columns.NextTask[slot] = HotColumns.DeadTask;
         if (!_inTick) _previous[slot].Alive = false;
         if (_cold[slot] is { LastingId.IsNone: false } lasting) _lasting?.Remove(lasting.LastingId);
+        BumpSquadVersion(players: _cold[slot]!.IsPlayer);
         _cold[slot]!.Id = CharacterId.None;
         _cold[slot]!.Unbind(this, _coldColumns);
         _coldColumns.Clear(slot);
@@ -3640,7 +3707,6 @@ public sealed class CharacterTable
         _free.Push(slot);
         Removals++;
         LifecycleVersion++;
-        SquadVersion++;
         return true;
     }
 

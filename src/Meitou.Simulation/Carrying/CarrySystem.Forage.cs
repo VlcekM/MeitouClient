@@ -98,8 +98,11 @@ public sealed partial class CarrySystem
     internal static void CollectForageBodies(CharacterTable table, HashSet<int> taken, List<int> bodies)
     {
         bodies.Clear();
+        var free = table.ColumnOf(ColdColumn.FreeBody);
         foreach (int s in ForageSlots(table))
-            if (ForageBody(table, taken, s)) bodies.Add(s);
+        {
+            if (free[s] == (byte)BodyKind.Animal && ForageBody(table, taken, s)) bodies.Add(s);
+        }
     }
 
     /// <summary>

@@ -439,42 +439,46 @@ internal sealed class FactionViewCache(World world)
     /// <summary>
     /// Last published seat selection views per faction index so unchanged selections keep the same list reference across sends.
     /// </summary>
-    readonly ConcurrentDictionary<int, IReadOnlyList<SeatSelection>> _seatSelections = [];
+    readonly ConcurrentDictionary<int, List<SeatSelection>> _seatSelections = [];
 
     /// <summary>
-    /// Reuses <paramref name="faction"/>'s previous seat selection list when <paramref name="fresh"/> holds identical entries.
+    /// Name tags use the present seats playing this faction. The server's seat zero retains a saved selection but no client plays it.
+    /// Copy on the first change only. Previous selections may still be read by a send worker.
     /// </summary>
-    public IReadOnlyList<SeatSelection> KeepSeatSelections(int faction, IReadOnlyList<SeatSelection> fresh)
+    internal IReadOnlyList<SeatSelection> SeatSelectionsOf(PlayerFaction faction)
     {
-        if (fresh.Count == 0)
+        if (world.Players.Seats.Count < 2) return [];
+
+        _seatSelections.TryGetValue(faction.Index, out var kept);
+        List<SeatSelection>? changed = null;
+        int count = 0;
+        foreach (var seat in world.Players.SeatsPlaying(faction))
         {
-            _seatSelections[faction] = [];
-            return [];
+            if (seat.Away || seat.HideName || seat.Selection.Count == 0) continue;
+            if (seat.Id == 0 && world.Settings.Server is not null) continue;
+
+            if (kept is not null && count < kept.Count && Matches(kept[count], seat))
+                changed?.Add(kept[count]);
+            else
+            {
+                changed ??= kept?.GetRange(0, count) ?? [];
+                changed.Add(new SeatSelection(seat.Id, [.. seat.Selection]) { PlayerName = seat.PlayerName });
+            }
+
+            count++;
         }
 
-        if (_seatSelections.TryGetValue(faction, out var kept) && SameSelections(kept, fresh)) return kept;
+        if (count == 0) return [];
+        if (changed is null && kept?.Count == count) return kept;
 
-        _seatSelections[faction] = fresh;
-        return fresh;
+        return _seatSelections[faction.Index] = changed ?? kept!.GetRange(0, count);
     }
 
     /// <summary>
-    /// Whether two seat selection lists hold identical seats, names and selected ids.
+    /// Selection order, name and seat all affect a name tag.
     /// </summary>
-    static bool SameSelections(IReadOnlyList<SeatSelection> a, IReadOnlyList<SeatSelection> b)
-    {
-        if (a.Count != b.Count) return false;
-
-        for (int i = 0; i < a.Count; i++)
-        {
-            var x = a[i];
-            var y = b[i];
-            if (x.Seat != y.Seat || !string.Equals(x.PlayerName, y.PlayerName, StringComparison.Ordinal) || !SameIds(x.Selected, y.Selected))
-                return false;
-        }
-
-        return true;
-    }
+    static bool Matches(SeatSelection previous, PlayerSeat seat) =>
+        previous.Seat == seat.Id && previous.PlayerName == seat.PlayerName && SameIds(previous.Selected, seat.Selection);
 
     /// <summary>
     /// Whether two character id lists match element for element.

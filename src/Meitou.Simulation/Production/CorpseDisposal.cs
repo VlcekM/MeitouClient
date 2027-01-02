@@ -363,7 +363,7 @@ public sealed class CorpseCandidates
         foreach (int s in table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.Dead))
             if (IsBody(table, s)) view._bodies.Add(s);
 
-        view.GatherCages(table, world);
+        view.GatherCages(table, world.Fixtures.Cages);
         return view;
     }
 
@@ -376,22 +376,22 @@ public sealed class CorpseCandidates
     /// <summary>
     /// Refill from the town duty census, preserving slot and cage order.
     /// </summary>
-    internal void Refresh(World world, IReadOnlyList<int> census)
+    internal void Refresh(CharacterTable table, IReadOnlyList<int> census, IReadOnlyList<Fixture> occupied)
     {
         _bodies.Clear();
         _cages.Clear();
         foreach (int slot in census)
-            if (IsBody(world.Characters, slot)) _bodies.Add(slot);
+            if (IsBody(table, slot)) _bodies.Add(slot);
 
-        GatherCages(world.Characters, world);
+        GatherCages(table, occupied);
     }
 
     /// <summary>
     /// Append the cages holding dead non-robots.
     /// </summary>
-    void GatherCages(CharacterTable table, World world)
+    void GatherCages(CharacterTable table, IReadOnlyList<Fixture> cages)
     {
-        foreach (var f in world.Fixtures.Cages)
+        foreach (var f in cages)
         {
             if (!table.TryResolveNext(f.Occupant, out int s) || table.Cold(s) is not { Medical.Dead: true, Race.IsRobot: false }) continue;
 
