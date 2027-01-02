@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace Meitou.Data.World;
 
@@ -31,6 +32,21 @@ public static class BuildingKey
         if (Keys.TryGetValue((zone, instanceId), out string? key)) return key;
 
         return Remember(zone, instanceId);
+    }
+
+    /// <summary>
+    /// The zone <paramref name="key"/> names; null for text that is no key (the id of a building a player placed).
+    /// </summary>
+    public static ZoneCoordinate? ZoneOf(ReadOnlySpan<char> key)
+    {
+        int colon = key.IndexOf(':');
+        int dot = colon > 0 ? key[..colon].IndexOf('.') : -1;
+        if (dot < 0) return null;
+
+        return int.TryParse(key[..dot], NumberStyles.None, CultureInfo.InvariantCulture, out int x)
+            && int.TryParse(key[(dot + 1)..colon], NumberStyles.None, CultureInfo.InvariantCulture, out int y)
+                ? new ZoneCoordinate(x, y)
+                : null;
     }
 
     /// <summary>

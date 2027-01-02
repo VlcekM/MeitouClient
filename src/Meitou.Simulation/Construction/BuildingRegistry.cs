@@ -398,7 +398,8 @@ public sealed class BuildSite
     /// </summary>
     internal SiteSnapshots.Kept? Published { get; set; }
     /// <summary>
-    /// The zone the site stands in (its position's). The one whose file lists it can be another (<see cref="FileZone"/>).
+    /// The zone the site stands in (its position's). The one whose file lists it can be another
+    /// (<see cref="TownLookup.FileZoneOf"/>).
     /// </summary>
     public ZoneCoordinate Zone => WorldLayout.ZoneOf(Position.X, Position.Z);
 
@@ -426,15 +427,11 @@ public sealed class BuildSite
     internal string LoadedKey => BuildingKey.Of(LoadedZone, Id);
 
     /// <summary>
-    /// The zone whose file a save lists the site in: the one that listed it in the loaded save while it still stands in the same zone (its handle
-    /// names that file's container, and so does everything that refers to it), else the zone it stands in.
+    /// The zone whose file lists a site that is in no building: the one that listed it in the loaded save while it still stands in the same zone (its
+    /// handle names that file's container, and so does everything that refers to it), else the zone it stands in. A save asks
+    /// <see cref="TownLookup.FileZoneOf"/>, which puts a site in a building with that building.
     /// </summary>
-    internal ZoneCoordinate FileZone => Listed is { } listed && listed.Stood == Zone ? listed.File : Zone;
-
-    /// <summary>
-    /// The site's <see cref="BuildingKey"/> in a save being written (<see cref="FileZone"/>).
-    /// </summary>
-    internal string FileKey => BuildingKey.Of(FileZone, Id);
+    internal ZoneCoordinate OwnFileZone => Listed is { } listed && listed.Stood == Zone ? listed.File : Zone;
 
     /// <summary>
     /// The materials are all delivered and built: <c>sum(min(delivered, required))</c>, what progress may reach (<b>Verified</b>,

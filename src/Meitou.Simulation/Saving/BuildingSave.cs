@@ -728,7 +728,7 @@ public static class BuildingSave
         // A level house's rebuild site keeps its null entry whoever owns it.
         var live = reg.All
             .Where(s => s.LevelPlacement is not null || !world.Players.IsOtherHuman(s.Owner))
-            .ToDictionary(s => s.Id, s => s.LevelPlacement is null ? s.FileZone : (ZoneCoordinate?)null, StringComparer.Ordinal);
+            .ToDictionary(s => s.Id, s => s.LevelPlacement is null ? TownLookup.FileZoneOf(world, s) : (ZoneCoordinate?)null, StringComparer.Ordinal);
         RemoveDismantled(game, playerFactionId, live);
         db ??= world.SystemOf<PopulationSystem>()?.Data.Db;
         var townHands = WriteTowns(game, world, playerFactionId, seed, db);
@@ -755,7 +755,7 @@ public static class BuildingSave
         {
             if (site.LevelPlacement is not null || world.Players.IsOtherHuman(site.Owner)) continue;
 
-            var home = site.FileZone;
+            var home = TownLookup.FileZoneOf(world, site);
             if (!byZone.TryGetValue(home, out var group))
             {
                 if (!game.Zones.TryGetValue(home, out var zone)) game.Zones[home] = zone = new SaveZone(home, new SaveFile());
@@ -840,7 +840,7 @@ public static class BuildingSave
         foreach (var site in reg.All)
         {
             if (site.LevelPlacement is not null) continue;
-            if (!states.TryGetValue(site.FileKey, out var state)) continue;
+            if (!states.TryGetValue(TownLookup.FileKeyOf(world, site), out var state)) continue;
 
             if (site.Parent is { } parent)
             {
@@ -848,7 +848,7 @@ public static class BuildingSave
                 state.Bools["is inside building"] = true;
                 string host = TownLookup.ParentKeyOf(world, site) ?? parent;
                 var built = reg.Find(host);
-                if (!states.TryGetValue(host, out var p) && built is not null) states.TryGetValue(built.FileKey, out p);
+                if (!states.TryGetValue(host, out var p) && built is not null) states.TryGetValue(TownLookup.FileKeyOf(world, built), out p);
                 var hostHand = p is not null && Hand.IsComplete(p, "handle") ? Hand.Read(p, "handle") : Hand.Null;
                 hostHand.Write(state, "isInsideBuilding");
                 float? parentY = built?.Position.Y ?? world.Fixtures.PropertyPosition(host)?.Y;
@@ -859,7 +859,7 @@ public static class BuildingSave
                     state.Floats["player furniture Y offset"] = offset;
 
                     // Zero means "use instance Y" to the original loader; keep that fallback parent-relative too.
-                    var instance = game.Zones[site.FileZone].BuildingList!.Instances.First(i => i.Id == site.Id);
+                    var instance = game.Zones[TownLookup.FileZoneOf(world, site)].BuildingList!.Instances.First(i => i.Id == site.Id);
                     instance.Position = instance.Position with { Y = offset };
                 }
 

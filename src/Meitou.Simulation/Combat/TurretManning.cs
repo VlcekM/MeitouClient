@@ -6,6 +6,7 @@ using Meitou.Data.Gameplay.Combat;
 using Meitou.Data.World;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Perception;
@@ -134,7 +135,7 @@ sealed class TurretManning
     {
         foreach (var t in _turrets.Values)
         {
-            string written = world.Buildings.Find(t.Key)?.FileKey ?? t.Key;
+            string written = world.Buildings.Find(t.Key) is { } site ? TownLookup.FileKeyOf(world, site) : t.Key;
             if (buildings.TryGetValue(written, out var state)) state.Ints[ShotsKey] = t.Loaded;
         }
     }
