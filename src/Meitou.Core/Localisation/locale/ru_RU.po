@@ -13840,6 +13840,10 @@ msgid "Owned city buildings"
 msgstr "Здания игроков в городах"
 
 msgctxt "admin"
+msgid "Nametags"
+msgstr "Имена"
+
+msgctxt "admin"
 msgid "Filter map markers by name"
 msgstr "Фильтр меток карты по имени"
 

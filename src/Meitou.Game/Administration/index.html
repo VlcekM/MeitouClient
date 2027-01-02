@@ -85,6 +85,7 @@ dialog input{width:100%;flex:auto}
 #layers label:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--olive);order:1}
 #layers label:has([data-layer=outposts]):before{background:#c98a4b}
 #layers label:has([data-layer=houses]):before{background:#7fa3c9}
+#layers label:has([data-layer=labels]):before{display:none}
 #places{align-self:start}
 #property{max-height:60vh}
 #world:has(.large) #property{max-height:260px}
@@ -140,6 +141,8 @@ dialog input{width:100%;flex:auto}
     color:#f3f1ee;font-size:12px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
 .pin:hover,.pin:focus{z-index:2}
 .pin:hover span,.pin:focus span{background:#59231a}
+#markers.no-labels .pin span{display:none;pointer-events:none}
+#markers.no-labels .pin:hover span,#markers.no-labels .pin:focus span{display:block}
 #legend{display:block;margin-top:8px}
 select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px solid #514539}
 #history h2{margin-bottom:4px}
@@ -566,6 +569,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <label data-tr><input type="checkbox" data-layer="players"> Players</label>
         <label data-tr><input type="checkbox" data-layer="outposts"> Player towns</label>
         <label data-tr><input type="checkbox" data-layer="houses"> Owned city buildings</label>
+        <label data-tr><input type="checkbox" data-layer="labels"> Nametags</label>
     </div>
     <input id="findDot" type="search" aria-label="Filter map markers by name" placeholder="Filter markers by name">
     <h2 data-tr>Player property</h2>
@@ -1560,7 +1564,9 @@ function draw() {
     const groups = filteredProperty(query);
     const players = shown("players") ? locations.filter(player => matchesDot(player.name, query)) : [];
     const pins = [...players.map(playerPin), ...groups.map(groupPin)];
-    find("#markers").replaceChildren(...pins);
+    const markers = find("#markers");
+    markers.classList.toggle("no-labels", !shown("labels"));
+    markers.replaceChildren(...pins);
     layoutLabels();
     render("#property", groups, propertyRow, tr("No matching property."));
 }
@@ -1600,7 +1606,7 @@ const clamp = (value, least, most) => Math.max(least, Math.min(most, value));
 // Each nameplate goes to the free spot nearest its pin (spots on a fine grid around it, nearest first, above before below), never over another
 // nameplate or pin, so a crowd's names pack around it. Every position is read before any is written, so the page lays out once.
 function layoutLabels() {
-    if (!active("world")) return;
+    if (!active("world") || !shown("labels")) return;
     const size = atlas.clientWidth;
     const pins = [...find("#markers").children].map(node => {
         const label = node.firstElementChild;

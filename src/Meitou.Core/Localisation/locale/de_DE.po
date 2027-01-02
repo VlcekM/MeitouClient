@@ -13832,6 +13832,10 @@ msgid "Owned city buildings"
 msgstr "Eigene Stadtgebäude"
 
 msgctxt "admin"
+msgid "Nametags"
+msgstr "Namensschilder"
+
+msgctxt "admin"
 msgid "Filter map markers by name"
 msgstr "Kartenmarkierungen nach Namen filtern"
 

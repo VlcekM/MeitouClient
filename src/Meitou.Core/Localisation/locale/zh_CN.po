@@ -14631,6 +14631,10 @@ msgid "Owned city buildings"
 msgstr "玩家拥有的城内建筑"
 
 msgctxt "admin"
+msgid "Nametags"
+msgstr "名称标签"
+
+msgctxt "admin"
 msgid "Filter map markers by name"
 msgstr "按名称筛选地图标记"
 

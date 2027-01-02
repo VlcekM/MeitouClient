@@ -13824,6 +13824,10 @@ msgid "Owned city buildings"
 msgstr "街で所有する建物"
 
 msgctxt "admin"
+msgid "Nametags"
+msgstr "名前タグ"
+
+msgctxt "admin"
 msgid "Filter map markers by name"
 msgstr "名前でマップマーカーを絞り込む"
 

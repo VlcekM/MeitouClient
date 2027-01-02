@@ -13824,6 +13824,10 @@ msgid "Owned city buildings"
 msgstr "도시 내 소유 건물"
 
 msgctxt "admin"
+msgid "Nametags"
+msgstr "이름표"
+
+msgctxt "admin"
 msgid "Filter map markers by name"
 msgstr "이름으로 지도 표시 필터링"
 
