@@ -447,6 +447,7 @@ sealed class GameLoop(GameHost host)
         _frameGenerationLoaded = _display.ActiveFrameGeneration;
         host.Streamline = _display.Streamline;
         host.Ngx = _display.Ngx;
+        DlssOffWhereUnsupported();   // known once the device is made, so before the world is built on it
         _window = _headless ? null : _display.Window!;
         _screen = _window is null || Mac is not null ? null : new GameScreen(_window, _display, host.Config, ChosenMonitor);
         return _display;
@@ -776,6 +777,7 @@ sealed class GameLoop(GameHost host)
         if (_panel is not null && !_lowEnd) ApplySavedSwitches(args);
         if (host.GameOptions.BenchmarkBaseline) _panel?.Tiers.ApplyBenchmarkBaseline();
         if (host.GameOptions.Benchmark is { } tier) ApplyBenchmarkTier(tier);
+        DlssOffWhereUnsupported();   // a saved DLSS: it was the start value where it cannot run too
         if (_panel is not null) Console.WriteLine(_panel.Tiers.StartLine());
     }
 
@@ -811,6 +813,17 @@ sealed class GameLoop(GameHost host)
         }
 
         if (!RunOnlySettings.SwitchesOnCommandLine(args)) _panel.Tiers.ApplySavedPreset(SliderOverridden);
+    }
+
+    /// <summary>
+    /// DLSS is the anti-aliasing's start value; on a GPU that cannot run it the choice becomes FSR or TAA, which ran in its place anyway
+    /// (<see cref="VendorUpscalers.TakeDlssOff"/>), and the log says so.
+    /// </summary>
+    void DlssOffWhereUnsupported()
+    {
+        if (VendorUpscalers.TakeDlssOff(host.WorldOptions.Post.Upscale, host.Streamline, host.Ngx) is not { } instead) return;
+
+        Console.WriteLine($"upscaler  DLSS cannot run on this GPU: the anti-aliasing is {instead.ToString().ToUpperInvariant()} instead");
     }
 
     /// <summary>

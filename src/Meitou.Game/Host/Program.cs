@@ -124,6 +124,7 @@ static class Program
         Rendering.Characters.ArmourClipFix.Enabled = config.FixArmourClipping;
         Data.Gameplay.ItemColours.ApplyMode(config.LocalGearDyeMode());
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
+        ChooseFirstPreset(args, game, rest, config);
         RestoreTextureQuality(args, game, world, config);
         Title.TitleSpots.PlaceTitle(game, world, install, config);
         return RunGame(install, game, rest, world, config, splash);
@@ -335,6 +336,43 @@ static class Program
         int overridden = levels.Issues.Count - levelProblems.Count;
         Console.WriteLine($"world levels: {overridden} records a later layer defines again (how layers replace placements; not problems)");
         return checkedDb.Issues.Count + levelProblems.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// On a first start (no graphics settings and no preset saved yet, <see cref="TakesFirstPreset"/>): takes the quality preset that suits this
+    /// computer (<see cref="HardwareProbe.ProbeInChild"/>) as the saved one, so <see cref="RestoreTextureQuality"/> sizes the textures for it and
+    /// the start applies it (Settings.QualityTiers.ApplySavedPreset), as a preset the launcher detected (docs/launcher.md "Graphics"). Saved
+    /// settings are kept. A probe that fails, or finds no GPU or a software renderer (a driver to install: its Low would stay once it is),
+    /// takes nothing: the start is as without it.
+    /// </summary>
+    static void ChooseFirstPreset(string[] args, GameOptions game, string[] rest, UserConfig config)
+    {
+        if (config.GraphicsPreset is not null || config.Graphics.Count > 0) return;
+        if (!TakesFirstPreset(args, game, rest)) return;
+
+        if (HardwareProbe.ProbeInChild() is not { } report)
+        {
+            Console.WriteLine("hardware  not detected (the probe did not finish): the quality preset stays the default");
+            return;
+        }
+
+        bool taken = report.Gpu.Length > 0 && !report.Software;
+        Console.WriteLine($"hardware  {report.Summary} ({(taken ? "first start: taken as the quality preset" : "not taken: the default stays")})");
+        if (taken) config.GraphicsPreset = report.Preset;
+    }
+
+    /// <summary>
+    /// Whether a first start takes the hardware's preset: a plain start, whose graphics are the saved settings' alone. Not a benchmark, a
+    /// listing, a timed picture, <c>--low-end</c> or a look the command line chose, and not one whose command line has a world option
+    /// (<paramref name="rest"/>: a graphics value the preset would set over, a picture, <c>--headless</c>, <c>--no-gpu</c>, <c>--gpu</c>), which
+    /// starts as it did before.
+    /// </summary>
+    static bool TakesFirstPreset(string[] args, GameOptions game, string[] rest)
+    {
+        if (game.Benchmark is not null || game.BenchmarkBaseline || game.PlayBench is not null || game.LowEnd) return false;
+        if (game.ListStarts || game.ShotAfter is not null || RunOnlySettings.SwitchesOnCommandLine(args)) return false;
+
+        return rest.Length == 0;
     }
 
     /// <summary>

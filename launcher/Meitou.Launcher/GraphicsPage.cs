@@ -213,6 +213,11 @@ public sealed partial class MainWindow
         }
 
         _game.ResetGraphics(_presets?.Key, _looks?.FaithfulKey, _looks?.PresetKey);
+
+        // The default preset is saved, not left out: a game with neither graphics nor a preset saved takes the hardware's at its next start
+        // (Program.ChooseFirstPreset), which is Detect's job here, not Reset's.
+        if (_presets is { Default.Length: > 0 } presets) _game.Set(presets.Key, presets.Default);
+
         SaveGame();
         ShowGraphics();
     }

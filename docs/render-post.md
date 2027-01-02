@@ -18,7 +18,11 @@ Do not clamp before HDR lighting/composite. Texture mip bias log2(render/display
 Motion uses previous camera/depth plus moving-object/grass paths; near/far depth reconstruction
 must use the corresponding projection. `sun-motion` adds clock-driven sky motion near the sun.
 Reset temporal histories after cuts, target resize or incompatible setting changes.
-DLSS (the default) where Streamline (Windows) or NGX (Linux) reports it unsupported runs FSR, then TAA. A failed DLSS call turns
+DLSS (the default) where Streamline (Windows) or NGX (Linux) reports it unsupported runs FSR, then TAA. The game takes it out of the
+setting there (`VendorUpscalers.TakeDlssOff`): once the device is made, before the world is built on it, and again after the saved
+settings, a DLSS choice becomes FSR where its library loads, else TAA, so the setting shows and saves what draws (log:
+`upscaler  DLSS cannot run on this GPU`). A choice of the command line (`--upscaler`, `--render-scale`, `--low-end`, a benchmark) stays
+and falls back while it runs. Metal has its own upscaler setting and is not concerned. A failed DLSS call turns
 DLSS off for the run and falls back to TAA. **Observed** (#2630): NGX can refuse every evaluation (0xbad00005) while
 `slEvaluateFeature` returns ok, only logging "[sl.dlss] NGX evaluate feature failed", and the unwritten output showed a stale picture
 under the interface; that log error counts as a failed call. TAA zeroes NaN/Inf

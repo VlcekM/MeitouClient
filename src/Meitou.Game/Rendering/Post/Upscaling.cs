@@ -109,7 +109,8 @@ public enum FrameGenerationMethod
 public sealed class UpscaleOptions
 {
     /// <summary>
-    /// DLSS by default (TAA runs instead where it is not available): the Meitou anti-aliasing (Off is the game's FXAA).
+    /// DLSS by default: the Meitou anti-aliasing (Off is the game's FXAA). On a GPU that cannot run DLSS the game makes it FSR or TAA at start
+    /// (VendorUpscalers.TakeDlssOff).
     /// </summary>
     public UpscalerKind Kind = UpscalerKind.Dlss;
     /// <summary>
