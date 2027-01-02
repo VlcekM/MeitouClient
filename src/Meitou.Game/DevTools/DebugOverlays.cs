@@ -241,7 +241,7 @@ sealed class DebugOverlays(GameHost host)
             _ => "hidden",
         };
         Console.WriteLine($"navmesh   {shown}");
-        host.Player.Notice($"Navmesh view: {shown}");
+        host.Player.ReplaceNotice($"Navmesh view: {shown}");
     }
 
     /// <summary>

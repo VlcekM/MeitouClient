@@ -909,6 +909,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public void Notice(string text, bool error = false, string? logText = null) => MessageRoller.QueueNotice(text, error, logText);
 
     /// <summary>
+    /// Shows a message on the message panel immediately, replacing whatever notice is currently fading or holding.
+    /// </summary>
+    internal void ReplaceNotice(string text, bool error = false, string? logText = null) => MessageRoller.ReplaceNotice(text, error, logText);
+
+    /// <summary>
     /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes. <paramref name="large"/>: a warning drawn bigger
     /// (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>

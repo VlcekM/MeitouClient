@@ -63,11 +63,35 @@ sealed class MessageRoller(PlayerInterface player)
     /// </summary>
     internal void QueueNotice(string text, bool error, string? logText, bool announcement = false)
     {
-        string line = Loc.Tr(text).ReplaceLineEndings(" ");
-        player.DialogueLog.LogMessage("", logText?.ReplaceLineEndings(" ") ?? line, MessageTone.System);
+        string line = LogNotice(text, logText);
         if (IsQueuedOrShown(line)) return;
 
         _noticeQueue.Enqueue((line, error, announcement ? AnnouncementHoldSeconds : NoticeHoldSeconds, announcement));
+    }
+
+    /// <summary>
+    /// Logs the message and shows its line immediately at full alpha, replacing any non-announcement notice currently on screen.
+    /// </summary>
+    internal void ReplaceNotice(string text, bool error = false, string? logText = null)
+    {
+        string line = LogNotice(text, logText);
+        if (_notice is { Announcement: true } active)
+            _noticeQueue.Enqueue((active.Text, active.Error, MathF.Max(_noticeHold, 1), true));
+
+        _notice = (line, error, false);
+        _noticeHold = NoticeHoldSeconds;
+        _noticeAlpha = 1;
+        _noticeAt = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Translates and logs a notice line in <see cref="DialogueLog"/>, returning the single-line text for the panel.
+    /// </summary>
+    string LogNotice(string text, string? logText)
+    {
+        string line = Loc.Tr(text).ReplaceLineEndings(" ");
+        player.DialogueLog.LogMessage("", logText?.ReplaceLineEndings(" ") ?? line, MessageTone.System);
+        return line;
     }
 
     /// <summary>
