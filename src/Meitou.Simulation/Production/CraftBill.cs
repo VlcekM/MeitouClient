@@ -93,6 +93,49 @@ public sealed record CraftBill(Guid Id, CraftBillSettings Settings, bool StockPa
     public bool Active => Settings.StockTarget is int target ? target > 0 && !StockPaused : Settings.Remaining > 0;
 
     /// <summary>
+    /// What a fixed bill makes each round while its bench repeats the queue (<see cref="CraftState.Repeat"/>): the count it was last given, kept as
+    /// <see cref="CraftBillSettings.Remaining"/> counts down. 0: it is not made again.
+    /// </summary>
+    public int Amount { get; init; } = Settings.Remaining;
+
+    /// <summary>
+    /// The bill back at its full <see cref="Amount"/> for the queue's next round, or null when it is not a finished fixed bill with an amount.
+    /// </summary>
+    internal CraftBill? NextRound() =>
+        Settings is { StockTarget: null, Remaining: 0 } && Amount > 0 ? this with { Settings = Settings with { Remaining = Amount } } : null;
+
+    /// <summary>
+    /// The bill with a player's <paramref name="settings"/>: a new fixed count is its new <see cref="Amount"/>, and a changed target or threshold
+    /// lifts the stock pause.
+    /// </summary>
+    internal CraftBill Edited(CraftBillSettings settings, bool preserveRemaining)
+    {
+        var next = settings.Normalize();
+        if (preserveRemaining) next = next with { Remaining = Settings.Remaining };
+        bool keepPause = next.StockTarget == Settings.StockTarget && next.ResumeAt == Settings.ResumeAt;
+        return this with
+        {
+            Settings = next,
+            StockPaused = keepPause && StockPaused,
+            Amount = preserveRemaining ? Amount : next.Remaining,
+        };
+    }
+
+    /// <summary>
+    /// The bill a quantity arrow moved by <paramref name="delta"/>: its stock target, or its remaining count and with it its
+    /// <see cref="Amount"/>, which a count taken to zero ends and a finished bill starts anew.
+    /// </summary>
+    internal CraftBill Adjusted(int delta)
+    {
+        int quantity = AdjustCraftBill.AdjustQuantity(Settings.StockTarget ?? Settings.Remaining, delta);
+        if (Settings.StockTarget.HasValue) return Edited(Settings with { StockTarget = quantity }, preserveRemaining: true);
+
+        bool underWay = quantity > 0 && Settings.Remaining > 0;
+        int amount = underWay ? Math.Max(quantity, AdjustCraftBill.AdjustQuantity(Amount, delta)) : quantity;
+        return Edited(Settings with { Remaining = quantity }, preserveRemaining: false) with { Amount = amount };
+    }
+
+    /// <summary>
     /// Updates the stock latch. A paused bill with a restart threshold stays paused until stock reaches that threshold.
     /// </summary>
     internal CraftBill WithStock(int stock)

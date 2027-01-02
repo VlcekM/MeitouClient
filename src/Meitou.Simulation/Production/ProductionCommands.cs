@@ -236,7 +236,7 @@ public sealed record MoveCraft(string Site, int From, int To, IReadOnlyList<stri
 }
 
 /// <summary>
-/// Sets a bench's repeat flag: a finished craft goes back to the end of the queue.
+/// Sets a bench's repeat flag: a finished craft goes back to the end of the queue, a fixed bill at its full count.
 /// </summary>
 public sealed record RepeatCrafts(string Site, bool Repeat) : SimCommand;
 

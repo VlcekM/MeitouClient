@@ -788,12 +788,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 case CancelCraft cancel: CancelCraft(world, cancel); break;
                 case MoveCraft moveCraft: MoveCraft(world, moveCraft); break;
                 case RepeatCrafts repeat:
-                    if (world.Machines.Find(repeat.Site)?.Craft is { } state)
-                    {
-                        state.Repeat = repeat.Repeat;
-                        world.Machines.Touch();
-                    }
-
+                    if (world.Machines.Find(repeat.Site) is { Craft: { } state } repeated) SetRepeat(world, repeated, state, repeat.Repeat);
                     break;
                 // The panel's power and battery buttons are the owner's alone (in multiplayer not another clan's, #2438).
                 case SetMachinePower set when world.Machines.Find(set.Site) is { } powered

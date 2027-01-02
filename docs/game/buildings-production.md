@@ -1261,6 +1261,10 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
 The Meitou Crafting overview queues one bill per recipe click. A fixed bill starts at one unit, decrements on successful production, and stays
 in its queue position at zero. A stock bill pauses at its target and resumes below the target, or at or below its optional unpause threshold.
 The bench works the first runnable row and shows its output and progress. When none can run, operators stop and haulers stop fetching inputs.
+With **Repeat Queue** ticked under the queue (the bench's own `repeat` flag, shared with the Faithful tab and the save), a fixed bill whose count is
+made goes to the end of the queue at its full count (`CraftBill.Amount`, the count last set; an arrow moves it with the count, and a count taken to
+zero ends the bill); ticking it starts the finished bills again. Engine choice: the original repeats each item of its one-item entries, so a bill
+repeats its whole count, and a stock bill is not moved.
 Stock counts use the selected bench's settlement and owner, including machine inputs, storage and
 finished output, indoors and out (a bench or storage in a building belongs to the building's outpost).
 An isolated bench uses its own premises. What its people carry of the goods its stock bills make counts too (`CraftBillStocks.StockOf`, #4316):

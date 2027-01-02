@@ -299,9 +299,33 @@ public sealed class CraftState
     /// </summary>
     internal long QueueRevision { get; set; }
     /// <summary>
-    /// Whether a finished craft is queued again (the save's <c>repeat</c>).
+    /// Whether a finished craft is queued again (the save's <c>repeat</c>); a fixed bill once its whole count is made.
     /// </summary>
     public bool Repeat { get; set; }
+
+    /// <summary>
+    /// Sets <see cref="Repeat"/>; turned on, it starts the bills already finished again.
+    /// </summary>
+    internal void SetRepeat(bool repeat)
+    {
+        Repeat = repeat;
+        if (!repeat) return;
+
+        foreach (var job in Queue) job.Bill = job.Bill?.NextRound() ?? job.Bill;
+    }
+
+    /// <summary>
+    /// With <see cref="Repeat"/> on, sends a fixed bill whose count is all made to the back of the queue for its next round.
+    /// </summary>
+    internal void RepeatFinished(CraftJob job)
+    {
+        if (!Repeat || job.Bill?.NextRound() is not { } again) return;
+
+        job.Bill = again;
+        Queue.Remove(job);
+        Queue.Add(job);
+        QueueRevision++;
+    }
     /// <summary>
     /// The finished items waiting in the bench's output.
     /// </summary>
@@ -851,6 +875,7 @@ public sealed class Machine : IPowerDraw
                     h.Add(Rng.StableHash(bill.Id.ToString("N")));
                     h.Add(Rng.StableHash(bill.Settings.Name));
                     h.Add(bill.Settings.Remaining);
+                    h.Add(bill.Amount);
                     h.Add(bill.Settings.StockTarget ?? -1);
                     h.Add(bill.Settings.ResumeAt ?? -1);
                     h.Add(bill.Settings.StockGrade);

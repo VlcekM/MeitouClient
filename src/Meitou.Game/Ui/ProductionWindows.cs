@@ -2139,10 +2139,16 @@ sealed class ProductionWindows(PlayerInterface player)
             player.Say(new QueueCraft(_craftStation, _craftFocus) { Tick = player.Session.CommandTick });
         }
         else if (e.Action.StartsWith("craft-focus:", StringComparison.Ordinal)) _craftFocus = e.Action[12..];
-        else if (e.Action.StartsWith("craft-cancel:", StringComparison.Ordinal) && _craftStation is not null)
+        else if (e.Action.StartsWith("craft-cancel:", StringComparison.Ordinal) && _craftStation is not null
+            && Machine(_craftStation)?.Craft is { } shown)
         {
             int cancelled = int.Parse(e.Action.AsSpan(13), CultureInfo.InvariantCulture);
-            player.Say(new CancelCraft(_craftStation, cancelled) { Tick = player.Session.CommandTick });
+            player.Say(new CancelCraft(_craftStation, cancelled)
+            {
+                BillId = shown.BillAt(cancelled)?.Id ?? Guid.Empty,
+                Tick = player.Session.CommandTick,
+                ExpectedRevision = shown.QueueRevision,
+            });
         }
     }
 

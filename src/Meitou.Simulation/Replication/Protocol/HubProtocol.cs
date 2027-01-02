@@ -1131,8 +1131,9 @@ public static class HubProtocol
     /// Version 176 publishes individual Hub pit assignments, queues and scores.
     /// Version 177 adds admin-granted custom chat titles (<see cref="Progression.ChatBadge.Custom"/>,
     /// <see cref="Progression.ProgressionView.CustomTitles"/>, <see cref="ChatLine.CustomTitle"/>).
+    /// Version 178 adds a crafting bill's count per round of a repeating queue (<see cref="Production.CraftBill.Amount"/>).
     /// </summary>
-    public const int Version = 177;
+    public const int Version = 178;
 
     /// <summary>
     /// A different player already uses this exact name on the dedicated server.

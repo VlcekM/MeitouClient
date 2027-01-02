@@ -639,7 +639,6 @@ sealed class ProductionEcho
                 int stock = CraftBillSettings.CountStock(craft.BaseStock, craft.GradedStock, option.Kind, item.Record, option.Level, bill.Settings);
                 bill = bill.WithStock(stock);
             }
-            craft = craft with { Repeat = false };
         }
 
         var smith = shown.Smiths.GetValueOrDefault(order.Site);
@@ -727,7 +726,9 @@ sealed class ProductionEcho
         if (machine?.Craft is not { } craft || craft.Repeat == repeat.Repeat) return false;
 
         var smith = shown.Smiths.GetValueOrDefault(repeat.Site);
-        _crafts[repeat.Site] = new CraftOverride(craft with { Repeat = repeat.Repeat }, smith, ping, now);
+        craft = craft with { Repeat = repeat.Repeat };
+        if (repeat.Repeat) craft = craft with { Bills = [.. craft.Bills.Select(bill => bill?.NextRound() ?? bill)] };
+        _crafts[repeat.Site] = new CraftOverride(craft, smith, ping, now);
         return true;
     }
 
