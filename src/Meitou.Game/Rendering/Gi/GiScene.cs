@@ -425,12 +425,12 @@ internal sealed unsafe class GiScene : IDisposable
     FrameSlot[]? _slots;
 
     /// <summary>
-    /// This frame's top-level instances.
+    /// This frame's top-level instances. The range reserved by <see cref="_instanceBlock"/> lives in <see cref="PreparedFoliage"/>.
     /// </summary>
     readonly List<InstanceRecord> _instances = [];
 
     /// <summary>
-    /// This frame's geometry records, indexed by the instances' custom index.
+    /// This frame's geometry records, indexed by the instances' custom index. The reserved foliage range lives in <see cref="_foliageRecords"/>.
     /// </summary>
     readonly List<GeometryRecord> _records = [];
 
@@ -622,20 +622,25 @@ internal sealed unsafe class GiScene : IDisposable
     readonly record struct FoliageBytes(int Start, int Length, long Stamp)
     {
         /// <summary>
-        /// Copies a whole scene buffer except for a block still in place in this particular destination.
+        /// A nonempty block reserves space in the scene lists without filling it. Copy those bytes straight from the prepared block only
+        /// when this destination needs them. During fades the scene lists hold the patched data and the block is empty.
         /// </summary>
-        public void Copy(ReadOnlySpan<byte> source, Span<byte> destination, ref FoliageBytes held)
+        public void Copy(ReadOnlySpan<byte> scene, ReadOnlySpan<byte> prepared, Span<byte> destination, ref FoliageBytes held)
         {
-            if (Length == 0 || this != held)
+            if (Length == 0)
             {
-                source.CopyTo(destination);
-                held = this;
-                return;
+                scene.CopyTo(destination);
+            }
+            else
+            {
+                scene[..Start].CopyTo(destination);
+                if (this != held) prepared[..Length].CopyTo(destination[Start..]);
+
+                int end = Start + Length;
+                scene[end..].CopyTo(destination[end..]);
             }
 
-            source[..Start].CopyTo(destination);
-            int end = Start + Length;
-            source[end..].CopyTo(destination[end..]);
+            held = this;
         }
     }
 
@@ -701,6 +706,7 @@ internal sealed unsafe class GiScene : IDisposable
         _device = ctx.Device;
         _scratch = new AccelerationStructureScratch(_device);
         _compaction = new StaticBlasQueries(ctx);
+        _foliageBuilds = new(FoliageEntryFor);
 
         // The fine grid follows the drawn ground's smooth surface at half its samples' spacing: the heightmap's 18-unit facets (resampled at 16)
         // cast saw-toothed shadow edges along ridges. The middle grid uses a 1-tile slack (4096 units) so full-zoom orbits stay inside without
@@ -747,7 +753,8 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// Uploads this frame's scene, preserving a slot's unchanged foliage unless the buffer has to grow.
     /// </summary>
-    void Upload(ref BufferAllocation buffer, ReadOnlySpan<byte> bytes, string name, FoliageBytes block, ref FoliageBytes held)
+    void Upload(ref BufferAllocation buffer, ReadOnlySpan<byte> bytes, string name, FoliageBytes block, ReadOnlySpan<byte> prepared,
+        ref FoliageBytes held)
     {
         if ((ulong)bytes.Length > buffer.Size)
         {
@@ -757,7 +764,7 @@ internal sealed unsafe class GiScene : IDisposable
             held = default;
         }
 
-        block.Copy(bytes, new Span<byte>(buffer.Mapped, bytes.Length), ref held);
+        block.Copy(bytes, prepared, new Span<byte>(buffer.Mapped, bytes.Length), ref held);
     }
 
     /// <summary>
@@ -801,7 +808,8 @@ internal sealed unsafe class GiScene : IDisposable
         GiDiagnostics.Lap(ref lap, GiDiag.CpuTop);
 
         var records = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_records));
-        Upload(ref slot.Records, records, "gi geometry records", _recordBlock, ref slot.RecordBlock);
+        var foliageRecords = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_foliageRecords));
+        Upload(ref slot.Records, records, "gi geometry records", _recordBlock, foliageRecords, ref slot.RecordBlock);
         CloseScene();
         Top = top;
         Records = new GpuBufferBinding(slot.Records.Handle, 0, (ulong)(Math.Max(_records.Count, 1) * GeometryRecord.Size));
@@ -1026,15 +1034,32 @@ internal sealed unsafe class GiScene : IDisposable
     /// Completed background foliage gather result installed into <see cref="_foliageBlock"/> on the render thread.
     /// </summary>
     sealed record FoliageGather(
-        string Reason,
         Vector3 Anchor,
         float GatherRange,
         bool Casters,
         float CasterAngle,
         ulong AppearStamp,
-        int Room,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> Big,
-        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> Small);
+        int Room);
+
+    /// <summary>
+    /// Only the worker touches the candidate lists until its result is installed. A fresh gather supersedes the old selection's deferred builds.
+    /// </summary>
+    void UpdateFoliageSelection(Vector3 eye, Vector3? focus, FoliageRenderer foliage, bool lazy, bool commit)
+    {
+        if (_foliageJob is { IsCompleted: false }) return;
+        if (_foliageJob is not null) InstallFoliage(foliage, _foliageJob.Result);
+
+        var anchor = FoliageAnchor(eye, focus, out float anchorGap);
+        if (FoliageStaleReason(anchor, foliage, lazy, commit) is { } stale)
+        {
+            StartFoliageGather(anchor, anchorGap, foliage, stale);
+            if (_foliageFrame < 0) InstallFoliage(foliage, _foliageJob!.Result);
+
+            return;
+        }
+
+        if (BuiltThisFrame < MeshBuildBudget && _foliageBuilds.Retry(_frame)) PackFoliage(foliage);
+    }
 
     /// <summary>
     /// The foliage's cached block (rebuilt asynchronously on a worker when stale), moved to this frame's origin, its records with this frame's
@@ -1044,30 +1069,16 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddFoliageBlock(Vector3 eye, Vector3? focus, FoliageRenderer foliage, bool lazy, bool commit)
     {
-        if (_foliageJob is { IsCompleted: true })
-        {
-            InstallFoliage(foliage, _foliageJob.Result);
-            _foliageJob = null;
-        }
+        UpdateFoliageSelection(eye, focus, foliage, lazy, commit);
 
-        var anchor = FoliageAnchor(eye, focus, out float anchorGap);
-        if (_foliageJob is null && FoliageStaleReason(anchor, foliage, lazy, commit) is { } stale)
-        {
-            StartFoliageGather(anchor, anchorGap, foliage, stale);
-            if (_foliageFrame < 0)
-            {
-                _foliageJob!.Wait();
-                InstallFoliage(foliage, _foliageJob.Result);
-                _foliageJob = null;
-            }
-        }
-
-        if (HasDisposedFoliage())
+        if (_foliageBuilds.HasDisposedMesh(includePending: false))
         {
             SunChanges.ClearFoliage();
             return;
         }
-        foreach (var entry in _foliageEntries) entry.LastUsed = _frame;
+
+        foreach (var entry in _foliageBuilds.Held) entry.LastUsed = _frame;
+
         int firstRecord = _records.Count;
         int recCount = _foliageRecords.Count;
         if (firstRecord + recCount > MaxRecords)
@@ -1096,17 +1107,22 @@ internal sealed unsafe class GiScene : IDisposable
         AppendFoliageInstances(start, count, firstRecord);
         AppendFoliageRecords(foliage, firstRecord, recCount);
 
-        if (Traced) NoteFoliage(start, count, firstRecord);
+        if (Traced) NoteFoliage(count);
         else SunChanges.ClearFoliage();
 
         if (Casters && FadeFoliage(start, count, firstRecord, foliage)) return;
 
-        _instanceBlock = new(start * InstanceRecord.Size, count * InstanceRecord.Size, _blockStamp);
-        _recordBlock = new(firstRecord * GeometryRecord.Size, recCount * GeometryRecord.Size, _blockStamp);
+        _instanceBlock = new(start * InstanceRecord.Size, count * InstanceRecord.Size, _instanceStamp);
+        _recordBlock = new(firstRecord * GeometryRecord.Size, recCount * GeometryRecord.Size, _recordStamp);
     }
 
     /// <summary>
-    /// Appends the foliage placements with their current origin, mesh addresses and geometry record offsets.
+    /// Prepared foliage placements for the reserved range of the scene's instance list.
+    /// </summary>
+    ReadOnlySpan<byte> PreparedFoliage => MemoryMarshal.AsBytes(_foliageReadyInstances.AsSpan());
+
+    /// <summary>
+    /// Reserve the placements and prepare their current origin, mesh addresses and geometry record offsets.
     /// </summary>
     void AppendFoliageInstances(int start, int count, int firstRecord)
     {
@@ -1117,10 +1133,8 @@ internal sealed unsafe class GiScene : IDisposable
             PrepareFoliageInstances(count, firstRecord);
             (_foliageReadyCount, _foliageReadyOrigin, _foliageReadyFirstRecord, _foliageReadyVersion, _foliageReadyCompact) =
                 (count, Origin, firstRecord, _foliageVersion, _foliageCompactionVersion);
-            _blockStamp++;
+            _instanceStamp++;
         }
-
-        _foliageReadyInstances.AsSpan(0, count).CopyTo(CollectionsMarshal.AsSpan(_instances)[start..]);
     }
 
     /// <summary>
@@ -1150,14 +1164,14 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// Applies current texture bindings and appends the block's records to the scene.
+    /// Applies current texture bindings and reserves space for the block's records in the scene.
     /// </summary>
     void AppendFoliageRecords(FoliageRenderer foliage, int firstRecord, int recCount)
     {
-        ulong texHash = RefreshFoliageTextures(foliage);
-        if (texHash != _foliageTexHash || !_foliageRecordsSynced)
+        ulong texHash = HashFoliageTextures(foliage);
+        if (texHash != _foliageTexHash)
         {
-            _blockStamp++;
+            _recordStamp++;
             var folRecs = CollectionsMarshal.AsSpan(_foliageRecords);
             var sources = CollectionsMarshal.AsSpan(_foliageSources);
             for (int k = 0; k < recCount; k++)
@@ -1166,11 +1180,9 @@ internal sealed unsafe class GiScene : IDisposable
                 (folRecs[k].Texture, folRecs[k].AlphaTexture) = mesh.Textures[part];
             }
             _foliageTexHash = texHash;
-            _foliageRecordsSynced = true;
         }
 
         CollectionsMarshal.SetCount(_records, firstRecord + recCount);
-        CollectionsMarshal.AsSpan(_foliageRecords).CopyTo(CollectionsMarshal.AsSpan(_records).Slice(firstRecord, recCount));
     }
 
     /// <summary>
@@ -1180,15 +1192,15 @@ internal sealed unsafe class GiScene : IDisposable
         Math.Min(blockCount, Math.Max(0, maxInstances - instanceCount - reserved));
 
     /// <summary>
-    /// Refreshes this frame's bindless textures once per unique mesh in <see cref="_foliageMeshes"/> and hashes their active indices so
-    /// <see cref="AddFoliageBlock"/> skips patching tens of thousands of unchanged records.
+    /// Hash the active texture indices once per mesh so an unchanged block skips patching thousands of records. A freshly packed block
+    /// already has current bindings.
     /// </summary>
-    ulong RefreshFoliageTextures(FoliageRenderer foliage)
+    ulong HashFoliageTextures(FoliageRenderer? refresh = null)
     {
         ulong hash = TracedSunCache.Seed;
-        foreach (var mesh in _foliageMeshes)
+        foreach (var mesh in _foliageBuilds.Meshes)
         {
-            foliage.RefreshRayTextures(mesh);
+            refresh?.RefreshRayTextures(mesh);
             var tex = mesh.Textures;
             for (int p = 0; p < tex.Length; p++)
             {
@@ -1210,6 +1222,9 @@ internal sealed unsafe class GiScene : IDisposable
 
         var instances = CollectionsMarshal.AsSpan(_instances);
         var records = CollectionsMarshal.AsSpan(_records);
+        _foliageReadyInstances.AsSpan(0, count).CopyTo(instances[start..]);
+        CollectionsMarshal.AsSpan(_foliageRecords).CopyTo(records[firstRecord..]);
+
         for (int i = 0; i < count; i++)
         {
             uint fade = GeometryRecord.Fade(foliage.AppearGain(_foliageAppeared[i], now));
@@ -1225,10 +1240,9 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// The <paramref name="count"/> foliage instances from <paramref name="start"/> on, whose records start at <paramref name="firstRecord"/>, among
-    /// the sun map's still solids.
+    /// The selected prefix of the prepared foliage block among the sun map's still solids, before any fades.
     /// </summary>
-    void NoteFoliage(int start, int count, int firstRecord)
+    void NoteFoliage(int count)
     {
         // Only recompute and diff the foliage sun-cache keys when the block version, origin, compaction, texture indices or count changed.
         var stamp = (_foliageVersion, Origin, _foliageTexHash ^ ((ulong)_foliageBlockCompactSeen * 0x9E3779B97F4A7C15UL), count);
@@ -1241,9 +1255,8 @@ internal sealed unsafe class GiScene : IDisposable
         // Pre-hash each unique foliage mesh's GeometryRecords once (~50 meshes) instead of hashing ~77k records per rebuild.
         _foliageRecordHashes.Clear();
         var keys = CollectionsMarshal.AsSpan(_foliageKeys);
-        var instSpan = CollectionsMarshal.AsSpan(_instances);
         var entrySpan = CollectionsMarshal.AsSpan(_foliageBlockEntries);
-        var recSpan = CollectionsMarshal.AsSpan(_records);
+        var recSpan = CollectionsMarshal.AsSpan(_foliageRecords);
         var blockSpan = CollectionsMarshal.AsSpan(_foliageBlock);
         int totalRecs = _foliageRecords.Count;
         for (int i = 0; i < count; i++)
@@ -1253,10 +1266,10 @@ internal sealed unsafe class GiScene : IDisposable
             {
                 int first = (int)(blockSpan[i].CustomIndexAndMask & 0xFFFFFF);
                 int end = i + 1 < blockSpan.Length ? (int)(blockSpan[i + 1].CustomIndexAndMask & 0xFFFFFF) : totalRecs;
-                recHash = TracedSunChanges.Key(TracedSunCache.Seed, recSpan.Slice(firstRecord + first, end - first));
+                recHash = TracedSunChanges.Key(TracedSunCache.Seed, recSpan[first..end]);
                 _foliageRecordHashes[entry] = recHash;
             }
-            var r = instSpan[start + i];
+            var r = _foliageReadyInstances[i];
             r.CustomIndexAndMask &= 0xFF000000;
             ulong placement = HashInstance(in r);
             keys[i] = (placement ^ recHash) * 1099511628211UL;
@@ -1445,11 +1458,14 @@ internal sealed unsafe class GiScene : IDisposable
     void BuildTop(FrameSlot slot, FrameSlot topSlot, AccelerationStructure top)
     {
         var bytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances));
-        bool equal = false, close = false;
-        if (ReuseTop && topSlot.BuiltTrace == TopFastTrace && topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
-            (equal, close) = CompareInstances(bytes, built.AsSpan(0, bytes.Length), TopRefitChanges);
+        int changed = TopRefitChanges + 1;
+        if (ReuseTop && topSlot.BuiltTrace == TopFastTrace && topSlot.BuiltBytes is not null && topSlot.BuiltLength == bytes.Length)
+            changed = CountChanged(bytes, topSlot, TopRefitChanges);
+
+        bool equal = changed == 0, close = changed <= TopRefitChanges;
         bool blasMoving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 });
         bool moving = blasMoving || MovingObjects > 0, same = equal && !blasMoving;
+
         bool refitTop = close && moving && topSlot.BuiltUpdatable && topSlot.Refits < TopRefits;
         NoteTop(topSlot, bytes, same, refitTop, close, moving);
         TopReused = same;
@@ -1473,7 +1489,7 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         MarkNow(cmd, "gi scene, top");
-        Upload(ref slot.Instances, bytes, "gi instances", _instanceBlock, ref slot.InstanceBlock);
+        Upload(ref slot.Instances, bytes, "gi instances", _instanceBlock, PreparedFoliage, ref slot.InstanceBlock);
         var info = new BufferDeviceAddressInfo { SType = StructureType.BufferDeviceAddressInfo, Buffer = slot.Instances.Buffer };
         ulong address = _device.Vk.GetBufferDeviceAddress(_device.Device, in info);
         var build = GiDiagnostics.Begin(_ctx, cmd);
@@ -1494,23 +1510,34 @@ internal sealed unsafe class GiScene : IDisposable
 
         GiDiagnostics.Set(GiDiag.TopInstances, _instances.Count);
         GiDiagnostics.Set(GiDiag.TopRefits, topSlot.Refits);
-        if (topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
-            GiDiagnostics.Set(GiDiag.TopChanged, CountChanged(bytes, built.AsSpan(0, bytes.Length)));
+        if (topSlot.BuiltBytes is not null && topSlot.BuiltLength == bytes.Length)
+            GiDiagnostics.Set(GiDiag.TopChanged, CountChanged(bytes, topSlot, int.MaxValue));
 
         GiDiagnostics.Note(GiDiagText.TopMode, same ? "reuse" : refit ? "refit" : "rebuild");
         if (!same && !refit) GiDiagnostics.Note(GiDiagText.TopReason, TopReason(topSlot, bytes.Length, close, moving));
     }
 
     /// <summary>
-    /// How many instances of <paramref name="now"/> differ from <paramref name="was"/> (the same length).
+    /// Compare against the last build, skipping identical foliage and reading changed foliage directly from the prepared placements.
+    /// All ranges begin and end on instance boundaries. Stop once a refit is ruled out unless diagnostics want the full count.
     /// </summary>
-    static int CountChanged(ReadOnlySpan<byte> now, ReadOnlySpan<byte> was)
+    int CountChanged(ReadOnlySpan<byte> now, FrameSlot slot, int limit)
     {
-        int changed = 0;
-        for (int at = 0; at < now.Length; at += InstanceRecord.Size)
-            if (!now.Slice(at, InstanceRecord.Size).SequenceEqual(was.Slice(at, InstanceRecord.Size))) changed++;
+        var was = slot.BuiltBytes.AsSpan(0, now.Length);
+        var block = _instanceBlock;
+        if (block.Length == 0) return CountDifferences(now, was, limit);
 
-        return changed;
+        int changed = CountDifferences(now[..block.Start], was[..block.Start], limit);
+        if (changed > limit) return changed;
+
+        int end = block.Start + block.Length;
+        if (block != slot.BuiltBlock)
+        {
+            changed += CountDifferences(PreparedFoliage[..block.Length], was[block.Start..end], limit - changed);
+            if (changed > limit) return changed;
+        }
+
+        return changed + CountDifferences(now[end..], was[end..], limit - changed);
     }
 
     /// <summary>
@@ -1527,25 +1554,21 @@ internal sealed unsafe class GiScene : IDisposable
         : "refit-cap";
 
     /// <summary>
-    /// Compares <paramref name="now"/> and <paramref name="was"/> in a single SIMD pass: <c>Equal</c> when byte-identical, <c>Close</c> when at
-    /// most <paramref name="limit"/> instances differ.
+    /// Count differing instances in equal-sized spans, skipping matching runs with a SIMD prefix comparison.
     /// </summary>
-    static (bool Equal, bool Close) CompareInstances(ReadOnlySpan<byte> now, ReadOnlySpan<byte> was, int limit)
+    static int CountDifferences(ReadOnlySpan<byte> now, ReadOnlySpan<byte> was, int limit)
     {
+        int changed = 0;
         int at = now.CommonPrefixLength(was);
-        if (at >= now.Length) return (true, true);
-
-        for (int differ = 1; differ <= limit; differ++)
+        while (at < now.Length)
         {
-            // Past the differing instance.
-            at = (at / InstanceRecord.Size + 1) * InstanceRecord.Size;
-            if (at >= now.Length) return (false, true);
+            if (++changed > limit) break;
 
+            at = (at / InstanceRecord.Size + 1) * InstanceRecord.Size;
             at += now[at..].CommonPrefixLength(was[at..]);
-            if (at >= now.Length) return (false, true);
         }
 
-        return (false, false);
+        return changed;
     }
 
     /// <summary>
@@ -1561,7 +1584,7 @@ internal sealed unsafe class GiScene : IDisposable
                 topSlot.BuiltBlock = default;
             }
 
-            _instanceBlock.Copy(bytes, topSlot.BuiltBytes, ref topSlot.BuiltBlock);
+            _instanceBlock.Copy(bytes, PreparedFoliage, topSlot.BuiltBytes, ref topSlot.BuiltBlock);
             topSlot.BuiltLength = bytes.Length;
         }
         else topSlot.BuiltBytes = null;
@@ -1976,9 +1999,9 @@ internal sealed unsafe class GiScene : IDisposable
     FoliageBytes _instanceBlock, _recordBlock;
 
     /// <summary>
-    /// Advanced whenever the prepared instance or record data changes.
+    /// Origin shifts and compactions change placements independently of texture bindings. Repacking changes both.
     /// </summary>
-    long _blockStamp;
+    long _instanceStamp, _recordStamp;
 
     /// <summary>
     /// The foliage block's instances: rebuilt now and then (the foliage does not move), not every frame (FoliageRenderer.RayInstances walks every
@@ -2033,9 +2056,14 @@ internal sealed unsafe class GiScene : IDisposable
     ulong _foliageAppearStamp;
 
     /// <summary>
-    /// Whether every foliage mesh of the block had its structure (false: rebuilt again soon).
+    /// Mesh builds deferred by the frame budget for the installed selection.
     /// </summary>
-    bool _foliageComplete;
+    readonly FoliageBuildQueue<MeshEntry> _foliageBuilds;
+
+    /// <summary>
+    /// Large foliage slots in the installed selection. The remaining small casters may also fill any unused slots.
+    /// </summary>
+    int _foliageRoom;
 
     /// <summary>
     /// Per foliage block instance, the bottom-level entry whose current compacted address <see cref="AddFoliageBlock"/> writes into the TLAS.
@@ -2043,29 +2071,12 @@ internal sealed unsafe class GiScene : IDisposable
     readonly List<MeshEntry> _foliageBlockEntries = [];
 
     /// <summary>
-    /// The unique foliage meshes referenced by <see cref="_foliageBlock"/>, checked each frame for buffer disposal without global invalidations.
-    /// </summary>
-    readonly HashSet<FoliageRayMesh> _foliageMeshes = [];
-
-    /// <summary>
-    /// The unique foliage mesh structures currently referenced by <see cref="_foliageBlock"/>, kept alive across frames so <see cref="Evict"/>
-    /// never drops them without requiring a periodic full foliage rebuild.
-    /// </summary>
-    readonly HashSet<MeshEntry> _foliageEntries = [];
-
-    /// <summary>
-    /// Per-rebuild cache mapping unique <see cref="FoliageRayMesh"/> instances to their resolved <see cref="MeshEntry"/> (avoids 30k+ dictionary
-    /// lookups and HashSet insertions per rebuild).
-    /// </summary>
-    readonly Dictionary<FoliageRayMesh, MeshEntry?> _foliageRebuildEntries = [];
-
-    /// <summary>
     /// Per-unique-mesh precomputed record hash for <see cref="NoteFoliage"/>.
     /// </summary>
     readonly Dictionary<MeshEntry, ulong> _foliageRecordHashes = [];
 
     /// <summary>
-    /// Ready-to-copy foliage instances already shifted to <see cref="_foliageReadyOrigin"/> and offset by <see cref="_foliageReadyFirstRecord"/>,
+    /// Foliage instances shifted to <see cref="_foliageReadyOrigin"/> and offset by <see cref="_foliageReadyFirstRecord"/>,
     /// eliminating the per-frame 30k-instance transform/offset patch loop when origin and record offset hold.
     /// </summary>
     InstanceRecord[] _foliageReadyInstances = [];
@@ -2091,15 +2102,9 @@ internal sealed unsafe class GiScene : IDisposable
     const float FoliageCasterRangeSq = 6200f * 6200f;
 
     /// <summary>
-    /// Last texture-index hash applied to <see cref="_foliageRecords"/>, and whether <see cref="_foliageRecords"/> already hold current bindless
-    /// texture indices.
+    /// Last texture-index hash applied to the block's geometry records.
     /// </summary>
     ulong _foliageTexHash;
-
-    /// <summary>
-    /// See <see cref="_foliageTexHash"/>.
-    /// </summary>
-    bool _foliageRecordsSynced;
 
     /// <summary>
     /// Incremented whenever a foliage BLAS compacts so <see cref="AddFoliageBlock"/> patches <see cref="_foliageBlock"/> addresses only then.
@@ -2164,29 +2169,9 @@ internal sealed unsafe class GiScene : IDisposable
         MathF.Min(casters ? MathF.Max(FoliageRange, range) : FoliageRange, MathF.Max(foliage.FarReach, FoliageRange));
 
     /// <summary>
-    /// Whether any GPU buffer backing a mesh in the current foliage block has been disposed.
-    /// </summary>
-    bool HasDisposedFoliage()
-    {
-        foreach (var mesh in _foliageMeshes)
-            if (!mesh.IsAlive) return true;
-        return false;
-    }
-
-    /// <summary>
-    /// Whether a structure the cached foliage block still names is no longer in <see cref="_meshes"/>.
-    /// </summary>
-    bool HasMissingFoliageStructures()
-    {
-        foreach (var mesh in _foliageMeshes)
-            if (!_meshes.ContainsKey(mesh.Key)) return true;
-        return false;
-    }
-
-    /// <summary>
     /// Why the foliage block is due again, null when it is not: on the first update or when <see cref="Casters"/> changed, when the clamped gather
     /// range or the caster angle changed significantly, on a commit (else when the eye moved past the hysteresis threshold), when a mesh in the block
-    /// was unloaded or its structure is gone, when new plants or levels came in within the block's range, or soon after a block that lacked meshes.
+    /// was unloaded or its structure is gone, or when new plants or levels came in within the block's range.
     /// </summary>
     string? FoliageStaleReason(Vector3 anchor, FoliageRenderer foliage, bool lazy, bool commit)
     {
@@ -2199,10 +2184,10 @@ internal sealed unsafe class GiScene : IDisposable
         float moveLimit = FoliageMoveLimitFor(_foliageRange);
         if ((!lazy || commit) && Vector3.DistanceSquared(anchor, _foliageEye) > moveLimit * moveLimit)
             return "moved";
-        if (HasDisposedFoliage()) return "disposed";
-        if (HasMissingFoliageStructures()) return "missing";
+        if (_foliageBuilds.HasDisposedMesh()) return "disposed";
+        if (_foliageBuilds.HasMissingStructure(_meshes)) return "missing";
         if (_frame - _foliageFrame >= AppearRebuildFrames && foliage.RayStamp(_foliageEye, _foliageRange) != _foliageAppearStamp) return "appeared";
-        return !_foliageComplete && _frame - _foliageFrame >= 2 ? "incomplete" : null;
+        return null;
     }
 
     /// <summary>
@@ -2216,7 +2201,7 @@ internal sealed unsafe class GiScene : IDisposable
         bool casters = Casters;
         float angle = CasterAngle;
         int room = Math.Max(0, MaxInstances - ObjectReserve - (casters ? SmallFoliageInstances : 0) - DynamicReserve);
-        bool sortTop = !_foliageComplete;
+        bool sortTop = _foliageFrame < 0 || _foliageBuilds.Pending;
         int extra = sortTop ? 2048 : 0;
         ulong stamp = foliage.RayStamp(anchor, gatherRange);
         float smallSlack = SmallFoliageSlackFor(gatherRange, anchorGap);
@@ -2237,7 +2222,7 @@ internal sealed unsafe class GiScene : IDisposable
             FoliageRayScene.RunGatherPair(groups, scratch, anchor, FoliageMinSize, minRadius,
                 casters ? angle : 0f, smallSlack, lod, bigInto, room + extra, smallInto,
                 casters ? room + SmallFoliageInstances + extra : 0, sortTop);
-            return new FoliageGather(reason, anchor, gatherRange, casters, angle, stamp, room, bigInto, smallInto);
+            return new FoliageGather(anchor, gatherRange, casters, angle, stamp, room);
         });
         GiDiagnostics.Lap(ref gather, GiDiag.CpuFoliageGather);
     }
@@ -2247,9 +2232,31 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void InstallFoliage(FoliageRenderer foliage, FoliageGather done)
     {
+        _foliageJob = null;
+        _foliageEye = done.Anchor;
+        _foliageFrame = _frame;
+        _foliageCasters = done.Casters;
+        _foliageRange = done.GatherRange;
+        _foliageAngle = done.CasterAngle;
+        _foliageAppearStamp = done.AppearStamp;
+        _foliageRoom = done.Room;
+        _foliageBuilds.Begin(_frame);
+
+        GiDiagnostics.Add(GiDiag.FoliageCandidates, _rayFoliage.Count);
+        GiDiagnostics.Add(GiDiag.FoliageSmallCandidates, _raySmallFoliage.Count);
+        PackFoliage(foliage);
+    }
+
+    /// <summary>
+    /// Pack the already selected candidates in priority order, retaining the original anchor and residency stamp across deferred builds.
+    /// </summary>
+    void PackFoliage(FoliageRenderer foliage)
+    {
         long gather = GiDiagnostics.Now();
+        _foliageOrigin = Origin;
+        _foliageNewest = 0;
         _foliageVersion++;
-        _foliageRecordsSynced = false;
+        _recordStamp++;
         _foliageBlockCompactSeen = _foliageCompactionVersion;
         _foliageBlock.Clear();
         _foliageBlockEntries.Clear();
@@ -2258,98 +2265,60 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageSpheres.Clear();
         _foliageCasterList.Clear();
         _foliageAppeared.Clear();
-        _foliageEntries.Clear();
-        _foliageMeshes.Clear();
-        _foliageRebuildEntries.Clear();
 
-        (_foliageOrigin, _foliageEye, _foliageFrame, _foliageComplete, _foliageCasters, _foliageRange, _foliageAngle, _foliageNewest, _foliageAppearStamp) =
-            (Origin, done.Anchor, _frame, true, done.Casters, done.GatherRange, done.CasterAngle, 0, done.AppearStamp);
-
-        var bigSpan = CollectionsMarshal.AsSpan(done.Big);
-        for (int i = 0; i < bigSpan.Length; i++)
-        {
-            if (_foliageBlock.Count >= done.Room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
-            ref readonly var item = ref bigSpan[i];
-            if (!item.Mesh.IsAlive) continue;
-            AddFoliage(foliage, item.Mesh, in item.Transform, item.Sphere, TracedSunShaders.Foliage, item.Appeared);
-        }
-
-        if (done.Casters)
-        {
-            var smallSpan = CollectionsMarshal.AsSpan(done.Small);
-            int smallRoom = done.Room + SmallFoliageInstances;
-            for (int i = 0; i < smallSpan.Length; i++)
-            {
-                if (_foliageBlock.Count >= smallRoom || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
-                ref readonly var item = ref smallSpan[i];
-                if (!item.Mesh.IsAlive) continue;
-                AddFoliage(foliage, item.Mesh, in item.Transform, item.Sphere, TracedSunShaders.SmallFoliage, item.Appeared);
-            }
-        }
+        PackFoliageGroup(foliage, _rayFoliage, TracedSunShaders.Foliage, _foliageRoom);
+        if (_foliageCasters)
+            PackFoliageGroup(foliage, _raySmallFoliage, TracedSunShaders.SmallFoliage, _foliageRoom + SmallFoliageInstances);
 
         FoliageInstances = _foliageBlock.Count;
         _foliageTexHash = HashFoliageTextures();
-        _foliageRecordsSynced = true;
-        GiDiagnostics.Add(GiDiag.FoliageCandidates, done.Big.Count);
-        GiDiagnostics.Add(GiDiag.FoliageSmallCandidates, done.Small.Count);
         GiDiagnostics.Lap(ref gather, GiDiag.CpuFoliageGather);
     }
 
     /// <summary>
-    /// Hashes the already-refreshed bindless texture indices of <see cref="_foliageMeshes"/>.
+    /// Append the ready placements up to the instance and geometry budgets. Texture bindings are shared by all placements of a mesh.
     /// </summary>
-    ulong HashFoliageTextures()
+    void PackFoliageGroup(FoliageRenderer foliage,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> candidates, byte mask, int room)
     {
-        ulong hash = TracedSunCache.Seed;
-        foreach (var mesh in _foliageMeshes)
+        foreach (ref readonly var item in CollectionsMarshal.AsSpan(candidates))
         {
-            var tex = mesh.Textures;
-            for (int p = 0; p < tex.Length; p++)
-                hash = (hash ^ ((ulong)tex[p].Diffuse | ((ulong)tex[p].Alpha << 32))) * 1099511628211UL;
+            if (_foliageBlock.Count >= room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
+
+            var entry = _foliageBuilds.Get(item.Mesh, out bool first);
+            if (entry is null) continue;
+
+            if (first)
+            {
+                entry.LastUsed = _frame;
+                foliage.RefreshRayTextures(item.Mesh);
+                var tex = item.Mesh.Textures;
+                for (int k = 0; k < entry.Records.Length; k++)
+                    (entry.Records[k].Texture, entry.Records[k].AlphaTexture) = tex[entry.Parts[k]];
+            }
+
+            AddFoliage(entry, item.Mesh, in item.Transform, item.Sphere, mask, item.Appeared);
         }
-        return hash;
     }
 
     /// <summary>
-    /// The foliage the probes leave out, for the sun alone: a bush casts a shadow as a tree does.
+    /// Add one placement of a ready mesh to the block.
     /// </summary>
-
-    /// <summary>
-    /// A foliage instance into the block, unless its structure is not built yet (the block is then incomplete).
-    /// </summary>
-    void AddFoliage(FoliageRenderer foliage, FoliageRayMesh mesh, in Matrix4x4 transform, Vector4 sphere, byte mask, long appeared)
+    void AddFoliage(MeshEntry entry, FoliageRayMesh mesh, in Matrix4x4 transform, Vector4 sphere, byte mask, long appeared)
     {
-        if (!_foliageRebuildEntries.TryGetValue(mesh, out var entry))
-        {
-            entry = FoliageEntryFor(mesh);
-            _foliageRebuildEntries[mesh] = entry;
-            if (entry is not null)
-            {
-                entry.LastUsed = _frame;
-                foliage.RefreshRayTextures(mesh);
-                var tex = mesh.Textures;
-                for (int k = 0; k < entry.Records.Length; k++)
-                    (entry.Records[k].Texture, entry.Records[k].AlphaTexture) = tex[entry.Parts[k]];
-                _foliageEntries.Add(entry);
-                _foliageMeshes.Add(mesh);
-            }
-        }
-        if (entry is null)
-        {
-            _foliageComplete = false;
-            return;
-        }
-
-        _foliageBlockEntries.Add(entry);
         var world = transform;
         world.M14 = 0;
+
         if (Vector3.DistanceSquared(world.Translation, _foliageEye) <= FoliageCasterRangeSq)
             _foliageCasterList.Add((CasterHash(entry.CasterIdentity, in world), world.Translation, 32));
+
         world.Translation -= _foliageOrigin;
+        _foliageBlockEntries.Add(entry);
         _foliageBlock.Add(InstanceRecord.Of(world, (uint)_foliageRecords.Count, mask, entry.Blas.Address));
         _foliageSpheres.Add(sphere);
         _foliageAppeared.Add(appeared);
         if (appeared > _foliageNewest) _foliageNewest = appeared;
+
         var entryRecs = entry.Records;
         var entryParts = entry.Parts;
         for (int k = 0; k < entryRecs.Length; k++)
@@ -2424,7 +2393,7 @@ internal sealed unsafe class GiScene : IDisposable
     {
         _stale.Clear();
         foreach (var (key, entry) in _meshes)
-            if (_frame - entry.LastUsed > KeepFrames && !_foliageEntries.Contains(entry)) _stale.Add(key);
+            if (_frame - entry.LastUsed > KeepFrames && !_foliageBuilds.Held.Contains(entry)) _stale.Add(key);
         foreach (var key in _stale) Drop(key, _meshes[key]);
     }
 
