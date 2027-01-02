@@ -239,8 +239,10 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         var food = Best(own.Items, race, animal);
         if (food is null && own.Backpack?.Contents is { } bag && Best(bag.Items, race, animal) is { } packed)
             (from, food) = (bag, packed);
-        if (food is null && world.Players.WithHuman(world, cold) && med.Hunger < ShareBelow && (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
-            (from, food) = FromMates(world, i, cold, race, animal);
+        if (food is null && world.Players.WithHuman(world, cold) &&
+            med.Hunger < (world.GenerousFoodSharing ? HungryBelow : ShareBelow) &&
+            (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
+            (from, food) = FromMates(world, i, cold, race, animal, world.GenerousFoodSharing);
         if (food is null || from is null) return;
         Eat(world, i, med, from, food);
     }
@@ -473,20 +475,27 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     }
 
     /// <summary>
-    /// A squad mate's backpack food within <see cref="ShareReach"/> the character would bite, the first mate in squad order; nulls when none.
+    /// A squad mate's food within <see cref="ShareReach"/> the character would bite, the first mate in squad order; nulls when none.
+    /// When <paramref name="generous"/> is on, also looks in the mate's main inventory, not only the worn backpack.
     /// </summary>
-    static (Inventory? From, ItemInstance? Food) FromMates(World world, int slot, CharacterCold cold, RaceData race, bool animal)
+    static (Inventory? From, ItemInstance? Food) FromMates(World world, int slot, CharacterCold cold, RaceData race, bool animal, bool generous)
     {
         if (cold.SquadId < 0 || world.Squads.Find(cold.SquadId) is not { } squad) return (null, null);
         var table = world.Characters;
         var here = table.Next[slot].Position;
         foreach (var m in squad.Members)
         {
-            if (!table.TryResolveNext(m, out int s) || table.Cold(s) is not { Inventory.Backpack.Contents: { } bag })
-                continue;
+            if (!table.TryResolveNext(m, out int s) || table.Cold(s) is not { } mateCold) continue;
             if (Vector3.DistanceSquared(table.Next[s].Position, here) > ShareReach * ShareReach) continue;
-            if (Best(bag.Items, race, animal, ownerDead: table.Cold(s)!.Medical?.Dead == true) is { } food)
+
+            // Backpack food is always shared; main inventory food only when generous sharing is on.
+            if (mateCold.Inventory is { Backpack.Contents: { } bag } &&
+                Best(bag.Items, race, animal, ownerDead: mateCold.Medical?.Dead == true) is { } food)
                 return (bag, food);
+
+            if (generous && mateCold.Inventory is { Items: { } items } &&
+                Best(items, race, animal, ownerDead: mateCold.Medical?.Dead == true) is { } mainFood)
+                return (mateCold.Inventory, mainFood);
         }
         return (null, null);
     }

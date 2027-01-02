@@ -1770,6 +1770,11 @@ sealed class GamePages(SettingsMenu menu)
                 + "pick them up.",
             Toggle: new("Animals eat severed limbs", () => menu.WorldConfig.AnimalsEatLimbs,
                 v => menu.SetWorldSwitch(WorldSwitch.AnimalsEatLimbs, v), Remaster: true, OnOff: true)));
+        result.Add(new("Generous food sharing",
+            "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the "
+                + "same as their own) instead of 225. Off: the game's rule.",
+            Toggle: new("Generous food sharing", () => menu.WorldConfig.GenerousFoodSharing,
+                v => menu.SetWorldSwitch(WorldSwitch.GenerousFoodSharing, v), Remaster: true, OnOff: true)));
         result.Add(new("Haulers carry full loads",
             "Faithful limits haulers to 5 items per trip from farms, mines and machines like vanilla. Meitou lets them carry as much as fits in "
                 + "their inventory and the target storage.",

@@ -1104,6 +1104,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool AnimalsEatLimbs { get; set; } = true;
     /// <summary>
+    /// Squad mates share food from the main inventory as well as the worn backpack, and start eating shared food below 250 hunger (the same as
+    /// their own) instead of 225 (Gameplay settings, Meitou; off: the game's rule).
+    /// </summary>
+    public bool GenerousFoodSharing { get; set; }
+    /// <summary>
     /// Keep player characters at their group's pace during combat, including retaliation and Attack Move (Advanced settings).
     /// </summary>
     public bool KeepGroupSpeedInCombat { get; set; } = true;
