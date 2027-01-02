@@ -242,16 +242,14 @@ public sealed class InteriorSave
     }
 
     /// <summary>
-    /// Where a loose-item slot's group entry stands: the slot's place, its height taken above the ground. The original's group adds its zone's
-    /// ground height to its own when it is made with no parent building (<c>FUN_1405534f0</c>, <c>FUN_1409b3710</c>, <b>Verified</b> by code),
-    /// and its saved groups stand that much under their slots (<b>Observed</b>, METARU); Meitou takes the terrain's height, at least the water
-    /// level (<b>Observed</b>: within 0.5 of the saved height for 4370 of the 5627 saved groups, within 2 for 5276; docs/formats/save.md "Zone
-    /// files"). A furniture entry keeps its world height.
+    /// Where a loose-item slot's group entry stands: the slot's place, its height taken above the building ground
+    /// (<see cref="IWalkability.BuildingGround"/>), which the original adds again when it makes the group (docs/formats/save.md "Zone files"). A
+    /// furniture entry keeps its world height.
     /// </summary>
     public static Vector3 GroupPosition(World world, TownItemSlot slot)
     {
         var at = slot.Position;
-        return at with { Y = at.Y - MathF.Max(world.Walkability.TerrainHeight(at.X, at.Z), WorldWater.Height) };
+        return at with { Y = at.Y - world.Walkability.BuildingGround(at.X, at.Z) };
     }
 
     /// <summary>

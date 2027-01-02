@@ -749,8 +749,8 @@ public static class BuildingSave
     static void WriteSites(SaveGame game, World world, string playerFactionId, ulong seed, IReadOnlyDictionary<int, Hand> townHands,
         GameDatabase? db)
     {
-        var byZone = new Dictionary<ZoneCoordinate, (SaveZone Zone, List<(BuildSite Site, float TerrainY)> Sites)>();
-        var groups = new List<(SaveZone Zone, List<(BuildSite Site, float TerrainY)> Sites)>();
+        var byZone = new Dictionary<ZoneCoordinate, (SaveZone Zone, List<(BuildSite Site, float GroundY)> Sites)>();
+        var groups = new List<(SaveZone Zone, List<(BuildSite Site, float GroundY)> Sites)>();
         foreach (var site in world.Buildings.All)
         {
             if (site.LevelPlacement is not null || world.Players.IsOtherHuman(site.Owner)) continue;
@@ -764,21 +764,21 @@ public static class BuildingSave
                 groups.Add(group);
             }
 
-            group.Sites.Add((site, world.Walkability.TerrainHeight(site.Position.X, site.Position.Z)));
+            group.Sites.Add((site, world.Walkability.BuildingGround(site.Position.X, site.Position.Z)));
         }
 
         void WriteZone(int i)
         {
             var (zone, sites) = groups[i];
             var records = new SiteRecords(zone);
-            foreach (var (site, terrainY) in sites)
+            foreach (var (site, groundY) in sites)
             {
                 var town = site.TownBuilt
                     ? Hand.NoTown
                     : site.Town == 0 && site.ForeignTown is { } kept
                         ? kept
                         : townHands.GetValueOrDefault(site.Town, Hand.Null);
-                WriteSite(records, site, terrainY, playerFactionId, seed, town, world, db);
+                WriteSite(records, site, groundY, playerFactionId, seed, town, world, db);
             }
         }
 
@@ -918,7 +918,7 @@ public static class BuildingSave
     /// <summary>
     /// Writes one site: its instance in the zone's building list, its state record and its keys.
     /// </summary>
-    static void WriteSite(SiteRecords records, BuildSite site, float terrainY, string playerFactionId, ulong seed, Hand town, World world,
+    static void WriteSite(SiteRecords records, BuildSite site, float groundY, string playerFactionId, ulong seed, Hand town, World world,
         GameDatabase? db)
     {
         var state = records.GetOrAddState(site.Id + StateSuffix);
@@ -926,8 +926,8 @@ public static class BuildingSave
         var at = site.Position;
         instance.Target = StockBuildings.WithoutFullSize(site.Record);
 
-        // Outdoor height above terrain; the parent pass supplies indoor height (docs/formats/save.md).
-        instance.Position = at with { Y = at.Y - terrainY };
+        // Outdoor height above the building ground or the building it is mounted on; the parent pass supplies indoor height (docs/formats/save.md).
+        instance.Position = at with { Y = at.Y - (MountHeight(world, site, state) ?? groundY) };
         instance.Rotation = site.Rotation;
         records.KeepInventoryStates(instance);
         instance.States.Add(state.StringId);
@@ -938,6 +938,18 @@ public static class BuildingSave
         WriteTownSiteKey(world, site, state);
         WriteSiteOwnerKey(world, site, state);
         WriteDoors(state, site, world.Fixtures, db);
+    }
+
+    /// <summary>
+    /// The world height of the player's building <paramref name="site"/> is mounted on, which the original counts the instance Y from while the
+    /// entry has a <c>mounted</c> handle (docs/formats/zones.md "Placement height"); null without one, or when that building is gone.
+    /// </summary>
+    static float? MountHeight(World world, BuildSite site, FcsRecord state)
+    {
+        if (site.MountedOn is null || !Hand.IsComplete(state, "mounted")) return null;
+        if (TownLookup.ContainerKeyOf(world, site) is not { } host) return null;
+
+        return world.Buildings.Find(host)?.Position.Y ?? world.Fixtures.PropertyPosition(host)?.Y;
     }
 
     /// <summary>

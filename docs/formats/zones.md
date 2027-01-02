@@ -185,6 +185,10 @@ zone file ([player outposts](save.md#player-outposts)); the buildings' `town` ha
 - Meitou: `WorldLevelData.Load(install)` stands each outdoor level building at `TerrainHeightmap.BuildingGroundAt` + its height above, one inside or
   mounted on another of its zone at that one's height + its height above (`PlacementHeights`); the height above is a nonzero `player furniture Y offset`,
   else the instance Y. A child whose parent is in another zone keeps its state's height; one under -1000 is left out.
+- Player buildings: **Verified** live (1.0.65), a building placed by the player, in the original or in Meitou, stands at building ground + instance Y; the
+  original's own saves have that height as `world Y pos` within 0.001. The full heightmap is up to 7.8 off it under a Longhouse on a slope. A turret
+  with a `mounted` handle stands at its host's height + instance Y; a building of another class (a wind generator) drops the handle and stands on the ground (edited copies of a save).
+  Meitou writes the instance Y from the same base (`IWalkability.BuildingGround`, `BuildingSave.MountHeight`).
 
 `0-townlist` GAMESTATE_TOWN_INSTANCE_LIST: target TOWN, absolute XYZ, unused zero quaternion,
 GAMESTATE_TOWN state `-S5e`. **Verified**304 targets resolve;224 town states listing zones contain

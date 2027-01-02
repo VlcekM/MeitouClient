@@ -185,6 +185,12 @@ public interface IWalkability
     float TerrainHeight(float x, float z) => GroundHeight(x, z);
 
     /// <summary>
+    /// The ground the original stands an outdoor building on at world X/Z, which a save's instance Y counts from (docs/formats/zones.md "Placement
+    /// height"): a coarser grid than <see cref="TerrainHeight"/>, and never under the water floor. Default: the terrain, at least that floor.
+    /// </summary>
+    float BuildingGround(float x, float z) => MathF.Max(TerrainHeight(x, z), TerrainHeightmap.BuildingGroundFloor);
+
+    /// <summary>
     /// What a character at height <paramref name="y"/> on the water stands on, as the original's water state reads it (docs/game/pathfinding.md
     /// "Water states"): a walkable floor or deck just under it (a building whose ground floor lies under the water level, #345), else the terrain
     /// under the water. Default: the terrain.

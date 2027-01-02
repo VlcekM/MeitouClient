@@ -122,7 +122,7 @@ Indoors, `player furniture Y offset` is child world Y minus the parent's origin 
 interiors). Zero makes the loader use raw instance Y as the parent-relative offset instead (**Observed**, eight authored placements
 crossing raw encodings and offsets on two floors). Nonzero offsets preserve placement independently of raw instance Y; zero with an
 absolute raw Y raises furniture by that absolute value. Meitou writes both indoor height fields parent-relative, outdoor instance Y
-terrain-relative, and reads absolute `world Y pos` back for its own buildings; the original never reads it ([placement height](zones.md#placement-height)). Native save output can have absolute indoor instance Y.
+relative to the building ground or the building it is mounted on, and reads absolute `world Y pos` back for its own buildings; the original never reads it ([placement height](zones.md#placement-height)). Native save output can have absolute indoor instance Y.
 **Observed**, native 1.0.68 load/save of eight placements written by Meitou: offsets 0, -1.5, 8 and 32 all retained their exact parent-relative heights.
 Its doors get the door keys of [locks](../game/locks.md#save-keys), each door's own `construction progress<i>` and `is complete<i>` among
 them: the original writes every door of every building, unfinished ones too (**Verified**, `FUN_140552320`; its quicksave of an unfinished
@@ -1059,9 +1059,11 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   have `resource mult` 1, `production amount` and one `consumption amount-<k>` per input section, a bench (10) also `num crafts`, `repeat`,
   `craft partial item size`; `usagenode_<k>` only while used. The house's state names each furniture entry by `internalbuildings-<k>`
   (`FUN_1405547f0`). An item slot's entry targets its ITEM_PLACEMENT_GROUP, with a state of that type under its own `<n>-zone<X>.<Y>-INGAME`
-  id (`is inside building`, `isInsideBuilding`, `floornum`, `respawn time`, `base data sid`) and no handle; its height is above the ground
-  (**Observed**, the 5627 groups against their layout slots), and a group made with no parent building adds its zone's ground height to its
-  own (`FUN_1405534f0`, `FUN_1409b3710`, **Verified** by code).
+  id (`is inside building`, `isInsideBuilding`, `floornum`, `respawn time`, `base data sid`) and no handle; its height is above the
+  [building ground](zones.md#placement-height) (**Verified**, 1.0.65: 1,462 groups the original saved in three towns, one of them over deep water,
+  against their layout slots, all within 0.01), and a group made with no parent building adds its zone's ground height to its own
+  (`FUN_1405534f0`, `FUN_1409b3710`, **Verified** by code). Over deep water the original loads its own saved groups lower, by the depth under the
+  level 100 (**Verified** live: 202 of 202, 18 to 79 units).
   The original keeps a loaded entry as it is saved (**Observed**, harness: a Meitou-written interior of 242 objects and 36 groups loaded and saved
   again came back with the same ids, handles and values, `usagenode_<k>` added).
 - Meitou (`Saving/InteriorSave`) writes a house's interior this way when one of its layout's cages holds a prisoner, one of its machines is

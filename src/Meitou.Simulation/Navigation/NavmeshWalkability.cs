@@ -176,6 +176,19 @@ public sealed partial class NavmeshWalkability : IWalkability
     public float TerrainHeight(float x, float z) => Ground(_world, x, z);
 
     /// <inheritdoc/>
+    public float BuildingGround(float x, float z)
+    {
+        // The cell of the original's grid: every other heightmap sample, which is what the route ground reads from an even sample on.
+        const float cell = 2 * WorldLayout.SampleSpacing;
+        var min = new Vector2(
+            MathF.Floor((x + WorldLayout.HalfWorldSize) / cell) * cell - WorldLayout.HalfWorldSize,
+            MathF.Floor((z + WorldLayout.HalfWorldSize) / cell) * cell - WorldLayout.HalfWorldSize);
+
+        float ground = RouteGround is { } read ? read(min, min + new Vector2(cell))(x, z) : TerrainHeight(x, z);
+        return MathF.Max(ground, TerrainHeightmap.BuildingGroundFloor);
+    }
+
+    /// <inheritdoc/>
     public bool AwaitsMesh(float x, float z) => !_world.Contains(WorldLayout.ZoneOf(x, z));
 
     /// <summary>
