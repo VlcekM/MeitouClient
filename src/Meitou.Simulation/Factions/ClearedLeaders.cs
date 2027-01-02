@@ -1,14 +1,14 @@
 namespace Meitou.Simulation.Factions;
 
 /// <summary>
-/// Leader changes between serial squad refreshes. Only ids are held so a retained squad cannot keep a registry or another squad alive.
+/// Leader changes between serial squad refreshes. Only ids and member lists are held so a retained squad cannot pin the registry.
 /// </summary>
 sealed class ClearedLeaders
 {
     /// <summary>
-    /// A squad may ask for a leader more than once or be given one before the next refresh.
+    /// Null for an explicit request. An empty squad waits on its public member list, which mods can edit without changing the roster stamp.
     /// </summary>
-    readonly HashSet<int> _pending = [];
+    readonly Dictionary<int, List<CharacterId>?> _pending = [];
 
     /// <summary>
     /// Detached in registry order so a squad without a successor can request another look during the refresh.
@@ -31,15 +31,22 @@ sealed class ClearedLeaders
     internal void Clear() => _pending.Clear();
 
     /// <summary>
-    /// The requests due now. Both this and <see cref="Clear"/> run after the workers have joined.
+    /// Leave an empty squad pending without sending another election request every refresh.
+    /// </summary>
+    internal void WaitForMember(Squad squad) => _pending[squad.Id] = squad.Members;
+
+    /// <summary>
+    /// The requests due now. The serial refresh takes them before electing anyone, after the workers have joined.
     /// </summary>
     internal List<int> Take()
     {
         _ready.Clear();
         if (_pending.Count == 0) return _ready;
 
-        _ready.AddRange(_pending);
-        _pending.Clear();
+        foreach (var (id, members) in _pending)
+            if (members is not { Count: 0 }) _ready.Add(id);
+
+        foreach (int id in _ready) _pending.Remove(id);
         _ready.Sort();
         return _ready;
     }
@@ -49,6 +56,6 @@ sealed class ClearedLeaders
     /// </summary>
     void Remember(int id)
     {
-        lock (_pending) _pending.Add(id);
+        lock (_pending) _pending[id] = null;
     }
 }

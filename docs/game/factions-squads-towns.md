@@ -60,7 +60,7 @@ lives, takes its first living member that is not an animal, else its first livin
 the leader's goals (a patrol), so the squad does not stand by the corpse. A player squad edited on the squads screen still makes its index 0 the leader.
 
 **Observed** in `SquadRegistry.Refresh`. Between roster changes, clearing a leader queues the squad for the next refresh in id order.
-A replacement leader cancels that election. A squad still without a successor stays due. Roster changes retain the full pass.
+A replacement leader cancels that election. Empty squads wait for a member, including direct edits to their lists. Roster changes retain the full pass.
 
 ## Unique characters
 

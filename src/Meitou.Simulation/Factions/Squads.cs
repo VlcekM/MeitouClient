@@ -812,7 +812,7 @@ public sealed class SquadRegistry
         if (stamp == _refreshStamp)
         {
             foreach (int id in _clearedLeaders.Take())
-                if (Find(id) is { Leader.IsNone: true } squad) squad.Leader = Successor(squad.Members, table);
+                if (Find(id) is { Leader.IsNone: true } squad) Elect(squad, table);
 
             return;
         }
@@ -835,8 +835,23 @@ public sealed class SquadRegistry
 
             if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
                 || squad.Faction != playerFaction && IsDead(table, slot) && HasLivingMember(squad.Members, table))
-                squad.Leader = Successor(squad.Members, table);
+                Elect(squad, table);
         }
+    }
+
+    /// <summary>
+    /// A squad without members cannot have a successor. Check just its member count until it fills or the roster changes.
+    /// </summary>
+    void Elect(Squad squad, CharacterTable table)
+    {
+        if (squad.Members.Count == 0)
+        {
+            if (squad.Leader != CharacterId.None) squad.Leader = CharacterId.None;
+            _clearedLeaders.WaitForMember(squad);
+            return;
+        }
+
+        squad.Leader = Successor(squad.Members, table);
     }
 
     /// <summary>
