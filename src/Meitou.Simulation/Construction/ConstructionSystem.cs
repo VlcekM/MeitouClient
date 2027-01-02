@@ -1558,6 +1558,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         int existing = ExistingTown(reg, site, faction);
         if (existing > 0) return existing;
 
+        // Only complete or already-started buildings create new outposts as player towns.
+        // An unstarted ghost doesn't claim land - it must be built first (#4945).
+        if (data.CreatesPlayerTown && !site.Complete && site.Progress <= 0) return 0;
+
         if (data.LinksTogether || !data.CreatesPlayerTown) return 0;
         string name = OutpostNaming.DefaultName(world, faction, seat);
         var town = reg.AddTown(site.Position + boundsSize, faction, name);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
