@@ -199,14 +199,15 @@ public sealed class Squad
         set
         {
             field = value;
-            if (value.IsNone) LeaderCleared = true;
+            if (value.IsNone) LeaderCleared?.Invoke(Id);
         }
     } = CharacterId.None;
 
     /// <summary>
-    /// Set when <see cref="Leader"/> is explicitly cleared to <see cref="CharacterId.None"/> so <see cref="SquadRegistry.Refresh"/> knows to re-elect.
+    /// Ask the registry to reconsider this squad at the next refresh, even if nobody entered or left it.
     /// </summary>
-    internal bool LeaderCleared;
+    internal event Action<int>? LeaderCleared;
+
     /// <summary>
     /// The cached backup leader (the original's <c>backupLeader</c> <c>+0xa8</c>, found by <see cref="PopulationSystem"/>'s effective-leader rule
     /// when the leader is down or held); the platoon's place follows the effective leader. Not saved; hashed while set.
@@ -754,12 +755,23 @@ public sealed class SquadRegistry
     (long Removals, long Deaths, long SquadVersion, long Structure, int PlayerFaction) _refreshStamp = (-1, -1, -1, -1, int.MinValue);
 
     /// <summary>
+    /// Squads to check between changes to the roster, in the same order as a full refresh.
+    /// </summary>
+    readonly ClearedLeaders _clearedLeaders = new();
+
+    /// <summary>
     /// Adds a squad, replacing one of the same id.
     /// </summary>
     public void Add(Squad squad)
     {
-        if (Find(squad.Id) is { } replaced) FactionChanged(replaced.Faction, null);
+        if (Find(squad.Id) is { } replaced)
+        {
+            replaced.LeaderCleared -= _clearedLeaders.Mark;
+            FactionChanged(replaced.Faction, null);
+        }
+
         _squads[squad.Id] = _byId[squad.Id] = squad;
+        squad.LeaderCleared += _clearedLeaders.Mark;
         FactionChanged(squad.Faction, squad);
         SquadsChanged();
     }
@@ -780,6 +792,7 @@ public sealed class SquadRegistry
     {
         if (!_byId.Remove(id, out var squad)) return false;
 
+        squad.LeaderCleared -= _clearedLeaders.Mark;
         _squads.Remove(id);
         _recentRemovals[(uint)_removals % _recentRemovals.Length] = id;
         _removals++;
@@ -796,26 +809,20 @@ public sealed class SquadRegistry
     public void Refresh(CharacterTable table, int playerFaction)
     {
         var stamp = (table.Removals, table.Deaths, table.SquadVersion, Structure: _structureVersion, PlayerFaction: playerFaction);
-        var all = Dense();
         if (stamp == _refreshStamp)
         {
-            for (int i = 0; i < all.Length; i++)
-            {
-                var squad = all[i];
-                if (!squad.LeaderCleared) continue;
-                squad.LeaderCleared = false;
-                if (squad.Leader.IsNone) squad.Leader = Successor(squad.Members, table);
-            }
+            foreach (int id in _clearedLeaders.Take())
+                if (Find(id) is { Leader.IsNone: true } squad) squad.Leader = Successor(squad.Members, table);
 
             return;
         }
 
         bool prune = stamp.Removals != _refreshStamp.Removals || stamp.Structure != _refreshStamp.Structure;
         _refreshStamp = stamp;
-        for (int i = 0; i < all.Length; i++)
+        _clearedLeaders.Clear();
+
+        foreach (var squad in Dense())
         {
-            var squad = all[i];
-            squad.LeaderCleared = false;
             if (prune)
             {
                 PruneRemoved(squad.Members, table);
@@ -825,6 +832,7 @@ public sealed class SquadRegistry
                     continue;
                 }
             }
+
             if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
                 || squad.Faction != playerFaction && IsDead(table, slot) && HasLivingMember(squad.Members, table))
                 squad.Leader = Successor(squad.Members, table);

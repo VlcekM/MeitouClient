@@ -59,6 +59,9 @@ A campaign's announcement is task 129 in the leader's AI package, and animals ge
 lives, takes its first living member that is not an animal, else its first living one (`SquadRegistry.Successor`, engine choice), who then acts
 the leader's goals (a patrol), so the squad does not stand by the corpse. A player squad edited on the squads screen still makes its index 0 the leader.
 
+**Observed** in `SquadRegistry.Refresh`. Between roster changes, clearing a leader queues the squad for the next refresh in id order.
+A replacement leader cancels that election. A squad still without a successor stays due. Roster changes retain the full pass.
+
 ## Unique characters
 
 **Data** (merged base files, throwaway survey): 155 of 639 CHARACTERs have `unique`; 13 of them have exactly one `unique replacement spawn`
