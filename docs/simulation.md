@@ -3916,8 +3916,10 @@ Facts: [Prospecting](game/ui-screens.md#prospecting), [Task_Prospecting](game/ai
   seat's last result (`World.ProspectedOf`): the prospector's name and science (raw stat), the spot (its position), the zone name and the crop coverages, and the five resource values from `ResourceField.Yield` at the spot. Another task (a move,
   an attack, a stop) or the character going down ends it with no report. The report is display only: nothing in the simulation reads it, the state hash does not see it, a save does not hold it. The snapshot carries it only to the seat that
   ordered the prospecting, so a co-op seat sharing the faction does not get the results window.
-- Map: the report carries `ProspectMap`, sampled once at the end (terrain height `IWalkability.TerrainHeight`, the field resources by `ResourceField.FieldYield` per cell with the spot's record, the rocks in range by `NodeYield`); the window colours it per checked row. The report also carries the wind of the spot's region at that moment (`World.Weather.At`, 0 without weather). The window's camera marker is drawn each frame at the camera's
-  target (the strategy camera's pivot) and turned by the level direction from the eye to it.
+- **Observed** in `ProductionSystem.PublishProspect` and `ProspectingPanel`. Local worlds include the map in the report. Servers send the exact science stat with the spot readings and wind.
+  The ordering client shows the readings immediately and samples the map on a worker using the replicated terrain and map patches. Both paths use `ProspectSampler` for ground heights
+  (`IWalkability.TerrainHeight`), field values (`ResourceField.FieldYield` with the spot's record) and nearby rocks (`NodeYield`). The window colours the selected resource and draws the
+  camera marker at the pivot, turned by the direction from the eye to it.
 - Animation: the `medic` clip (`AnimationSystem.HeldClip`). HUD goal text "Prospecting", floating progress bar "Prospecting" (`WorldPublish.ProspectBar`). **Not modelled:** the state field `+0x198`.
 - Engine choice: the nearest-to-pivot rule uses the selection (the original's iterates the player interface's list, **Observed**).
 

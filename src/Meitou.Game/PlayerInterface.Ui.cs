@@ -478,6 +478,7 @@ sealed partial class PlayerInterface
     /// </summary>
     public void DisposeUi()
     {
+        Prospecting.CancelMap();
         ReleaseFaithfulPainter();
         UiTextures?.Dispose();
         UiTextures = null;

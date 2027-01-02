@@ -3,6 +3,7 @@ using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Game.Ui;
@@ -16,9 +17,19 @@ sealed class ProspectingPanel(PlayerInterface player)
     #region State
 
     /// <summary>
-    /// The epoch of the world the last report belongs to (a new one only takes the baseline).
+    /// Local resource providers for remote reports, refreshed on each request.
     /// </summary>
-    long _prospectWorld;
+    internal Func<PopulationData?>? MapData { get; set; }
+
+    /// <summary>
+    /// The current map request. Only the game thread installs its result.
+    /// </summary>
+    ProspectMapJob? _mapJob;
+
+    /// <summary>
+    /// The session, world and seat of the last report. Two servers can have the same epoch.
+    /// </summary>
+    (Host.ClientSession? Session, long Epoch, int Seat) _prospectWorld;
 
     /// <summary>
     /// The serial of the last report seen.
@@ -113,23 +124,68 @@ sealed class ProspectingPanel(PlayerInterface player)
     /// </summary>
     internal void PollProspect()
     {
-        var snapshot = player.Session.CurrentSnapshot;
-        if (_prospectWorld != player.Session.Epoch)
+        var session = player.Session;
+        var snapshot = session.CurrentSnapshot;
+        var source = (session, session.Epoch, snapshot.Viewer.SeatId);
+        if (_prospectWorld != source)
         {
-            _prospectWorld = player.Session.Epoch;
+            CancelMap();
+            _prospectWorld = source;
             _prospectSerial = snapshot.Prospected?.Serial ?? 0;
             _prospectReport = null;
             _prospectMapDrawn = -1;
             player.FaithfulScreens.Close("prospect");
         }
 
-        if (snapshot.Prospected is not { } report || report.Serial == _prospectSerial) return;
+        if (snapshot.Prospected is not { } report || report.Serial == _prospectSerial)
+        {
+            if (_mapJob is not null) PollMap();
+            return;
+        }
 
+        CancelMap();
         _prospectSerial = report.Serial;
         _prospectReport = report;
         _prospectRow = 0;
+        _prospectMapDrawn = -1;
+        if (report.MapScience.HasValue) _mapJob = ProspectMapJob.Start(MapData?.Invoke(), session.Walkability, report);
+
         player.FaithfulScreens.Open("prospect");
         player.InterfaceSounds.Sound("Prospect_Results");
+    }
+
+    /// <summary>
+    /// Accept a completed map into the UI's own report, leaving the replicated snapshot intact.
+    /// </summary>
+    void PollMap()
+    {
+        if (_mapJob is not { } job) return;
+        if (_prospectReport is not { } report || !player.FaithfulScreens.IsOpen("prospect"))
+        {
+            CancelMap();
+            return;
+        }
+
+        if (!job.Sampling.IsCompleted) return;
+
+        CancelMap();
+        if (job.GroundChanged)
+        {
+            _mapJob = ProspectMapJob.Start(MapData?.Invoke(), player.Session.Walkability, report);
+            return;
+        }
+
+        if (job.Sampling.IsCompletedSuccessfully && job.Sampling.Result is { } map)
+            _prospectReport = report with { Map = map };
+    }
+
+    /// <summary>
+    /// Stop any work for a retired report without waiting for the worker.
+    /// </summary>
+    internal void CancelMap()
+    {
+        _mapJob?.Dispose();
+        _mapJob = null;
     }
 
     /// <summary>
@@ -234,14 +290,7 @@ sealed class ProspectingPanel(PlayerInterface player)
     void AddProspectMap(List<UiControl> controls, ProspectReport r)
     {
         int index = controls.FindIndex(c => c.Name == "Map");
-        if (index < 0 || r.Map is not { } map || player.UiTextures is not { } textures) return;
-
-        long drawn = r.Serial * 8 + _prospectRow;
-        if (drawn != _prospectMapDrawn || !textures.HasTexture(ProspectMapTexture))
-        {
-            textures.SetImage(ProspectMapTexture, DrawProspectMap(map, _prospectRow), srgb: false);
-            _prospectMapDrawn = drawn;
-        }
+        if (index < 0 || r.Map is not { } map || !EnsureMapTexture()) return;
 
         var box = controls[index];
         var textured = new Dictionary<string, string>(box.Properties) { ["ImageTexture"] = ProspectMapTexture };

@@ -42,6 +42,11 @@ public sealed record ProspectReport(long Serial, Vector3 Position, string Prospe
     IReadOnlyList<ProspectLine> Environment, IReadOnlyList<ProspectLine> Resources, ProspectMap? Map = null, float WindSpeed = 0)
 {
     /// <summary>
+    /// The unrounded science stat to sample the map on the receiving client. Null when the world made the map itself.
+    /// </summary>
+    public float? MapScience { get; init; }
+
+    /// <summary>
     /// The human faction the prospector plays for (<see cref="Player.PlayerRoster.OfOrFirst(CharacterCold?)"/>'s index; -1 unknown).
     /// </summary>
     public int Faction { get; init; } = -1;

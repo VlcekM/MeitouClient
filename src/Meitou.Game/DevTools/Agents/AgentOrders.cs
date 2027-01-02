@@ -2034,12 +2034,13 @@ sealed class AgentOrders(PlayerInterface player)
     }
 
     /// <summary>
-    /// The newest prospecting of this world as JSON (spot, zone, coverages, the iron and copper rocks nearest the spot with their yields); null when
-    /// none was made.
+    /// The world's newest prospecting or the replica's own report. The side in cells is zero until the map is ready.
     /// </summary>
     string? ControlResourcesJson(Vector2 near)
     {
-        if ((player.Session as Host.WorldSession)?.World.Prospected is not { } r) return null;
+        var r = player.Session is Host.WorldSession local ? local.World.Prospected : player.Prospecting.Report;
+        if (r is null) return null;
+
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
         {
@@ -2050,6 +2051,7 @@ sealed class AgentOrders(PlayerInterface player)
             w.WriteString("zone", r.Zone);
             w.WriteNumber("altitude", r.Altitude);
             w.WriteNumber("areaMetres", r.AreaMetres);
+            w.WriteNumber("mapSize", r.Map?.Size ?? 0);
             w.WriteStartObject("environment");
             foreach (var l in r.Environment) w.WriteNumber(l.Name, l.Percent);
             w.WriteEndObject();

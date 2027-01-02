@@ -203,7 +203,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `property-decline` | `property-decline [<seat>] <offer>` |
 | `property-offer` | `property-offer [<seat>] town:<number>\|house:<building key>\|plot:<number>:<site id> <faction index>` |
 | `property-offers` | `property-offers [<seat>]` |
-| `prospect` | `prospect` |
+| `prospect` | `prospect` (see `observe.resources`, with `mapSize` in cells per side, zero until the client finishes sampling) |
 | `putdown` | `putdown` |
 | `quickload` | `quickload [name [reset]]` |
 | `quicksave` | `quicksave [name]` |
