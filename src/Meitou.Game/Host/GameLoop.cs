@@ -123,6 +123,11 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     (bool? Look, bool Given) _savedLook;
 
+    /// <summary>
+    /// Whether <see cref="DlssOffWhereUnsupported"/> has already logged replacing DLSS on this run.
+    /// </summary>
+    bool _dlssOffLogged;
+
     // The cinematic camera and the squad tour; while either holds the drawn camera the rig's state is not applied.
     /// <summary>
     /// The cinematic camera.
@@ -817,12 +822,14 @@ sealed class GameLoop(GameHost host)
 
     /// <summary>
     /// DLSS is the anti-aliasing's start value; on a GPU that cannot run it the choice becomes FSR or TAA, which ran in its place anyway
-    /// (<see cref="VendorUpscalers.TakeDlssOff"/>), and the log says so.
+    /// (<see cref="VendorUpscalers.TakeDlssOff"/>), and the log says so once.
     /// </summary>
     void DlssOffWhereUnsupported()
     {
         if (VendorUpscalers.TakeDlssOff(host.WorldOptions.Post.Upscale, host.Streamline, host.Ngx) is not { } instead) return;
+        if (_dlssOffLogged) return;
 
+        _dlssOffLogged = true;
         Console.WriteLine($"upscaler  DLSS cannot run on this GPU: the anti-aliasing is {instead.ToString().ToUpperInvariant()} instead");
     }
 

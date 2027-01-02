@@ -216,7 +216,8 @@ public sealed partial class PopulationSystem
         foreach (var squad in world.Squads.Values)
         {
             if (squad.Town != town.Index || squad.HomeBuilding?.Key != home.Key || Belongs(squad.TemplateId)) continue;
-            if (_bosses.IsHome(world, squad) && !AllDead(world, squad)) return true;
+            if (_bosses.IsHome(world, squad) && (!AllDead(world, squad) || world.Platoons.Find(squad.PlatoonId) is { Regenerate: true }
+                || (squad.PlatoonId < 0 && KeptWiped(world, squad, town.Index)))) return true;
         }
 
         foreach (var p in world.Platoons.All)

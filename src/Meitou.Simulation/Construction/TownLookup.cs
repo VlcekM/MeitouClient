@@ -211,10 +211,21 @@ public static class TownLookup
     /// </summary>
     internal static ZoneCoordinate FileZoneOf(World world, BuildSite site)
     {
-        if (ParentKeyOf(world, site) is not { } host || host == site.Id) return site.OwnFileZone;
-        if (world.Buildings.Find(host) is { } built) return FileZoneOf(world, built);
+        const int maxDepth = 64;
+        var current = site;
+        for (int depth = 0; depth < maxDepth; depth++)
+        {
+            if (ParentKeyOf(world, current) is not { } host || host == current.Id) return current.OwnFileZone;
+            if (world.Buildings.Find(host) is { } built)
+            {
+                current = built;
+                continue;
+            }
 
-        return BuildingKey.ZoneOf(host) ?? site.OwnFileZone;
+            return BuildingKey.ZoneOf(host) ?? current.OwnFileZone;
+        }
+
+        return current.OwnFileZone;
     }
 
     /// <summary>

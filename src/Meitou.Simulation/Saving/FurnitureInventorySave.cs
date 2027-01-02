@@ -110,7 +110,7 @@ public static class FurnitureInventorySave
             if (buildings.GetValueOrDefault(b.Key) is not { } house || !Keeps(house.Ints) || !ContainerSave.Holds(house)) continue;
             if (world.Fixtures.OfBuilding(b.Key).Count > 0 || world.Fixtures.IsEmptied(b.Key) || world.Fixtures.IsRebuilt(b.Key)) continue;
 
-            pieces ??= new SavedPieces(game);
+            pieces ??= new SavedPieces(game, indexNests: false);
             foreach (var f in b.Fixtures) MoveContents(pieces, data, house, b.Key, f);
         }
     }

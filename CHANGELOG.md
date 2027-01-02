@@ -5,20 +5,6 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
-## Unreleased
-
-### Multiplayer
-
-- Added an optional Whisper tab to both HUDs, shown or hidden through Channels without changing existing whisper visibility.
-
-### Gameplay
-
-- With "Builders fetch all they need", builders share material demand and avoid fetching loads already carried or claimed by others.
-
-### Modding
-
-- Removed the endorsement for SavageBulldog's Nitoryu port; dxseba's port and original-mod compatibility remain.
-
 ## v0.62.1
 
 ### Multiplayer and dedicated servers

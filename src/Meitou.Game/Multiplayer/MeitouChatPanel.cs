@@ -974,8 +974,9 @@ internal sealed class MeitouChatPanel
         var renderer = canvas.Renderer;
         canvas.Well(r, 4f);
         float pad = 6f * canvas.Scale, y = r.Y + (r.Height - renderer.LineHeight(px)) * 0.5f;
-        string tag = ChatInk.Prefix(chat.Topic, chat.TopicLabel(chat.Topic));
-        renderer.DrawText(tag, r.X + pad, y, px, ChatRows.Ink(ChatInk.Tag(chat.Topic)));
+        var shownTopic = chat.ViewTopic == ChatTopic.Whisper ? ChatTopic.Whisper : chat.Topic;
+        string tag = ChatInk.Prefix(shownTopic, chat.TopicLabel(shownTopic));
+        renderer.DrawText(tag, r.X + pad, y, px, ChatRows.Ink(ChatInk.Tag(shownTopic)));
         float x = r.X + pad + renderer.MeasureText(tag, px);
         var field = new UiRect(x, r.Y, r.X + r.Width - pad - x, r.Height);
         if (chat.Draft.Length == 0)

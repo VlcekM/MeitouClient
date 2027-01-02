@@ -102,7 +102,7 @@ public static class JoinParser
     /// <paramref name="hostAndPort"/> with <paramref name="defaultPort"/> when it has no port (a bare host, or an IPv6 address, which gets its
     /// brackets).
     /// </summary>
-    static string WithDefaultPort(string hostAndPort, int defaultPort)
+    public static string WithDefaultPort(string hostAndPort, int defaultPort = DefaultServerPort)
     {
         string port = defaultPort.ToString(CultureInfo.InvariantCulture);
         if (hostAndPort.StartsWith('[')) return hostAndPort.EndsWith(']') ? $"{hostAndPort}:{port}" : hostAndPort;

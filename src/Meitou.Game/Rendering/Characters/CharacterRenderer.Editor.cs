@@ -42,6 +42,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             float need = OffscreenNeed(part, r.Distance, pixels, r.FieldOfView);
             foreach (var t in part.Material.Tex) t?.RequestOffscreen(need);
+            foreach (var t in part.Material.DecalTex) t?.RequestOffscreen(need);
         }
     }
 

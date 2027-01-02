@@ -1,4 +1,3 @@
-using System.Globalization;
 using Meitou.Join;
 using Meitou.Simulation.Replication.Transport;
 
@@ -70,27 +69,11 @@ public static class JoinInput
 
         int scheme = text.IndexOf("://", StringComparison.Ordinal);
         string prefix = scheme < 0 ? "" : text[..(scheme + 3)];
-        string address = prefix + WithPort(text[prefix.Length..]);
+        string address = prefix + JoinParser.WithDefaultPort(text[prefix.Length..], MultiplayerSettings.DefaultPort);
         if (!TransportAddress.TryParse(address, TransportKind.Udp, out var parsed) || parsed.Host.Length == 0) return false;
 
         request = new(["--connect", address], address);
         return true;
     }
 
-    /// <summary>
-    /// <paramref name="hostAndPort"/> with the default port when it has none (a bare host, or an IPv6 address, which gets its brackets).
-    /// </summary>
-    static string WithPort(string hostAndPort)
-    {
-        string port = MultiplayerSettings.DefaultPort.ToString(CultureInfo.InvariantCulture);
-        if (hostAndPort.StartsWith('[')) return hostAndPort.EndsWith(']') ? $"{hostAndPort}:{port}" : hostAndPort;
-
-        int colons = hostAndPort.Count(c => c == ':');
-        return colons switch
-        {
-            0 => $"{hostAndPort}:{port}",
-            1 => hostAndPort,
-            _ => $"[{hostAndPort}]:{port}",
-        };
-    }
 }

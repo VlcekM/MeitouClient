@@ -225,12 +225,16 @@ public sealed class ItemSlots
         var slotted = _all.Where(s => s.Site == site).Select(s => BuildingOf(s.Id)!).ToHashSet(StringComparer.Ordinal);
         var near = LooseNear(world, world.GroundItems.All, town.Buildings.SelectMany(b => b.ItemSlots).Select(s => s.Position));
         var residents = Crime.CrimeSystem.ResidentSquadsOf(world, town);
+        bool laidAny = false;
         foreach (var b in town.Buildings)
         {
             if (slotted.Contains(b.Key)) continue;
 
-            AddSlots(world, data, site, b, Crime.CrimeSystem.ResidentMark(world, residents.GetValueOrDefault(b.Key)).Faction, near);
+            if (AddSlots(world, data, site, b, Crime.CrimeSystem.ResidentMark(world, residents.GetValueOrDefault(b.Key)).Faction, near))
+                laidAny = true;
         }
+
+        if (laidAny) world.Saved?.ResolveOwners(world);
 
         DropOrphanedSlotItems(world, data, town);
         if (SimDiag)
@@ -354,25 +358,27 @@ public sealed class ItemSlots
     {
         if (b.ItemSlots.Count == 0 || _all.Any(s => s.Id.StartsWith(b.Key + "/item", StringComparison.Ordinal))) return;
 
-        AddSlots(world, data, site, b, ItemOwner(world, b.Key), world.GroundItems.All);
+        if (AddSlots(world, data, site, b, ItemOwner(world, b.Key), world.GroundItems.All)) world.Saved?.ResolveOwners(world);
     }
 
     /// <summary>
     /// <see cref="AddBuilding"/> for a building without slots yet; <paramref name="itemOwner"/>: the owner of its loose items
     /// (<see cref="ItemOwner"/>); <paramref name="items"/>: the ground items its slots may take, at least every loose one near it.
     /// </summary>
-    void AddSlots(World world, PopulationData data, int site, TownBuilding b, int itemOwner, IReadOnlyList<GroundItem> items)
+    bool AddSlots(World world, PopulationData data, int site, TownBuilding b, int itemOwner, IReadOnlyList<GroundItem> items)
     {
         if (b.ItemSlots.Count == 0 || world.Fixtures.IsEmptied(b.Key)   // a bought house has none (EmptyBuilding)
-            || world.Fixtures.IsDestroyed(b)) return;   // nor a ruin, whose interior's item groups went with it
+            || world.Fixtures.IsDestroyed(b)) return false;   // nor a ruin, whose interior's item groups went with it
 
         int townFaction = data.FactionOfSite(site);
         int owner = data.LevelOwnerOf(b, townFaction);
         owner = world.Fixtures.PropertyOwner(b.Key) ?? owner;
         List<GroundItem>? loose = null;
+        bool laidAny = false;
 
         // A house furnished anew has new item groups.
         var saved = world.Fixtures.IsRebuilt(b.Key) ? null : world.Fixtures.Saved?.GetValueOrDefault(b.Key);
+        bool keepSavedPlaces = saved is not null && FurnitureInventorySave.Keeps(saved.Ints);
         foreach (var s in b.ItemSlots)
         {
             if (Group(data.Db, s.GroupId) is not { } group) continue;
@@ -387,7 +393,7 @@ public sealed class ItemSlots
                 Zone = WorldLayout.ZoneOf(s.Position.X, s.Position.Z),
             };
 
-            var place = saved is null ? null : SavedPlaces?.Take(world, saved, s);
+            var place = keepSavedPlaces ? SavedPlaces?.Take(world, saved!, s) : null;
 
             // A slot saved empty waits until its saved hour and takes no item lying near it (that item is a neighbouring slot's).
             if (saved is not null && saved.Floats.TryGetValue(DueKey + s.Id[(b.Key.Length + 1)..], out float due))
@@ -403,6 +409,7 @@ public sealed class ItemSlots
             else if (place?.Item is { } held && GroundItemSave.Lay(world, data, held) is { } laid)
             {
                 FillSaved(world, slot, laid, itemOwner, b);
+                laidAny = true;
             }
             else if (place is not null)
             {
@@ -411,6 +418,8 @@ public sealed class ItemSlots
 
             _all.Add(slot);
         }
+
+        return laidAny;
     }
 
     /// <summary>

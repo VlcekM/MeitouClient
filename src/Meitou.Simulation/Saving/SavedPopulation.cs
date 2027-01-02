@@ -475,6 +475,7 @@ public sealed class SavedPopulation
         member.Gone = true;
         member.Cold = null;
         member.Live = CharacterId.None;
+        Spawned.Remove((member.Source.Handle.C, member.Source.Handle.I));
     }
 
     /// <summary>
@@ -1415,6 +1416,7 @@ internal static class SavedCharacters
 
                 m.Leader = squad is not null && squad.Leader == m.Live;
                 PopulationSystem.Detach(world, slot, cold, clearJobs: false);
+                world.Saved?.Spawned.Remove((m.Source.Handle.C, m.Source.Handle.I));
                 m.Cold = cold;
             }
             else

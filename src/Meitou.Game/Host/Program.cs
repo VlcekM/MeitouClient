@@ -369,7 +369,7 @@ static class Program
     /// </summary>
     static bool TakesFirstPreset(string[] args, GameOptions game, string[] rest)
     {
-        if (game.Benchmark is not null || game.BenchmarkBaseline || game.PlayBench is not null || game.LowEnd) return false;
+        if (game.Benchmark is not null || game.BenchmarkBaseline || game.PlayBench is not null || game.LowEnd || game.Sweep is not null) return false;
         if (game.ListStarts || game.ShotAfter is not null || RunOnlySettings.SwitchesOnCommandLine(args)) return false;
 
         return rest.Length == 0;

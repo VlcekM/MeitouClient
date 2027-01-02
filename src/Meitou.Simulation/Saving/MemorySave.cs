@@ -43,7 +43,15 @@ public static class MemorySave
     /// Writes <paramref name="data"/> over the platoon's keys (removing what was there; null or empty leaves none): an entry for each character of a
     /// played faction (<paramref name="played"/>) and each NPC squad as the original has them, and the NPCs one by one under Meitou's keys.
     /// </summary>
-    public static void Write(FcsRecord platoon, SquadMemoryData? data, Func<CharacterId, Hand?> handleOf, Func<Hand, bool> played)
+    public static void Write(FcsRecord platoon, SquadMemoryData? data, Func<CharacterId, Hand?> handleOf, Func<Hand, bool> played) =>
+        Write(platoon, data, handleOf, played, filterAbsent: null);
+
+    /// <summary>
+    /// <see cref="Write(FcsRecord, SquadMemoryData?, Func{CharacterId, Hand?}, Func{Hand, bool})"/> with an optional filter for
+    /// <see cref="SquadMemoryData.Absent"/> handles (e.g. clan-side visibility).
+    /// </summary>
+    internal static void Write(FcsRecord platoon, SquadMemoryData? data, Func<CharacterId, Hand?> handleOf, Func<Hand, bool> played,
+        Func<Hand, Hand?>? filterAbsent)
     {
         Clear(platoon);
         if (data is null) return;
@@ -52,7 +60,11 @@ public static class MemorySave
         foreach (var item in data.Entries)
             if (handleOf(item.Who) is { } hand) items.Add(new(hand, item.Time, item.Long, item.Short));
 
-        items.AddRange(data.Absent);
+        foreach (var item in data.Absent)
+        {
+            var hand = filterAbsent is null ? item.Who : filterAbsent(item.Who);
+            if (hand is { IsNull: false } visible) items.Add(item with { Who = visible });
+        }
 
         int n = 0;
         foreach (var known in items.GroupBy(i => played(i.Who) ? i.Who : SquadKey(i.Who))) WriteEntry(platoon, "", n++, Together(known.Key, known));

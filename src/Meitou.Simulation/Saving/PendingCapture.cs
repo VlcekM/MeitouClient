@@ -151,7 +151,7 @@ public sealed class PendingCapture
         foreach (var (record, data) in pass.Targets)
         {
             MemorySave.Write(record, data, id => pass.Handles.TryGetValue(id, out var hand) ? sides.Visible(record, hand) : null,
-                hand => played.Contains(hand.C));
+                hand => played.Contains(hand.C), hand => sides.Visible(record, hand));
             _extras.NoteMemory(record, data);
         }
 

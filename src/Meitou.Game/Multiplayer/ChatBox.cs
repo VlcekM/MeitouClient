@@ -962,7 +962,7 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     internal string PopupAction(bool isGlobal, ChatChannelView? custom) => PopupJoined(isGlobal, custom)
         ? isGlobal || custom is null ? Loc.Tr("Hide") : Loc.Tr("Leave")
-        : Loc.Tr("Join");
+        : !isGlobal && custom is null ? Loc.Tr("Show") : Loc.Tr("Join");
 
     /// <summary>
     /// Requests joining or leaving a channel from the popup list.

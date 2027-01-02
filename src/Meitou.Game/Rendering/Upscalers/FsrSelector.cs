@@ -49,15 +49,20 @@ internal sealed class FsrSelector : IUpscaler
     public string Name => _active?.Name ?? "fsr";
 
     /// <summary>
+    /// Whether either FSR upscaler library (FSR 4 or FSR 3.1) is present beside the executable or under <c>MEITOU_FFX_PATH</c>.
+    /// </summary>
+    internal static bool LibraryAvailable() =>
+        FfxApi.Candidates(FfxApi.Fsr4LibraryName)
+            .Concat(FfxApi.Candidates(FsrUpscaler.LibraryName))
+            .Any(File.Exists);
+
+    /// <summary>
     /// The selector, or null with the reason when neither FSR library is there.
     /// </summary>
     internal static FsrSelector? TryCreate(GpuContext ctx, out string? reason)
     {
-        string fsr4 = FfxApi.Fsr4LibraryName, fsr31 = FsrUpscaler.LibraryName;
-        bool any = FfxApi.Candidates(fsr4)
-            .Concat(FfxApi.Candidates(fsr31))
-            .Any(File.Exists);
-        reason = any ? null : $"neither {fsr4} nor {fsr31} found (set MEITOU_FFX_PATH or put them next to the executable)";
+        bool any = LibraryAvailable();
+        reason = any ? null : $"neither {FfxApi.Fsr4LibraryName} nor {FsrUpscaler.LibraryName} found (set MEITOU_FFX_PATH or put them next to the executable)";
         return any ? new FsrSelector(ctx) : null;
     }
 

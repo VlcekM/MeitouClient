@@ -399,6 +399,12 @@ public sealed class InteriorSave
     #region Camp cages
 
     /// <summary>
+    /// Forwarding overload kept for binary compatibility with v0.62.0 (<see cref="WriteCampCages"/>).
+    /// </summary>
+    public List<(FcsRecord State, int Nest)> WriteNestCages(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings,
+        ulong seed) => WriteCampCages(game, world, data, buildings, seed);
+
+    /// <summary>
     /// Writes each scattered cage of a nest or a town that holds somebody (<see cref="FixtureRegistry.HeldCampCages"/>) as an entry of its zone's
     /// building list, as the original does, and adds its state to <paramref name="buildings"/> under the cage's fixture id, for its prisoner to
     /// name. Returns the states of those on the ground with their camp: their <c>town</c> is written once the nests have their handles; one on a home

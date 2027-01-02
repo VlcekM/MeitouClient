@@ -3,7 +3,7 @@
 Proposal for [#4793](https://github.com/VlcekM/MeitouClient/issues/4793). Should dedicated servers be able to tie a lab's container refill to the return of its defenders?
 
 **Observed** in #4793 and reported at the Ancient Labs east of Shark, players can clear a lab once and camp there for repeated uncontested loot.
-**Verified** in [town recovery](../docs/simulation.md#town-recovery) and [loot respawn](../docs/simulation.md#loot-respawn), container refills work after a wipe and town recovery skips animal defenders.
+**Verified** in [town recovery](../docs/simulation.md#town-recovery) and [loot respawn](../docs/simulation.md#loot-respawn-meitou-only), container refills work after a wipe and town recovery skips animal defenders.
 
 ## Proposed server rule
 

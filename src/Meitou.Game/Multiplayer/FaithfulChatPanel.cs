@@ -845,8 +845,9 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
     static string TypingCaption(ChatBox chat)
     {
-        string label = chat.TopicLabel(chat.Topic);
-        string tag = PlayerInterface.Tag(ChatInk.Tag(chat.Topic)) + MyGuiColours.Literal(ChatInk.Prefix(chat.Topic, label));
+        var shownTopic = chat.ViewTopic == ChatTopic.Whisper ? ChatTopic.Whisper : chat.Topic;
+        string label = chat.TopicLabel(shownTopic);
+        string tag = PlayerInterface.Tag(ChatInk.Tag(shownTopic)) + MyGuiColours.Literal(ChatInk.Prefix(shownTopic, label));
         string draft = chat.Draft;
         if (draft.Length == 0) return tag + PlayerInterface.Tag(ChatInk.Hint) + "|" + MyGuiColours.Literal(ChatBox.Hint);
 

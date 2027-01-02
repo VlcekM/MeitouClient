@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meitou.Tests.Rendering;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
@@ -18,6 +19,7 @@ namespace Meitou.Tests.Vulkan;
 /// 2) the active High-tier fragment shaders stay within explicit SPIR-V instruction and texture-sample ceilings so uber-shader bloat is caught
 ///    when added rather than discovered later as register spills on Metal.
 /// </summary>
+[Collection(LookExtrasRegistryCollection.Name)]
 public class ShaderComplexityTests(ITestOutputHelper output)
 {
     /// <summary>

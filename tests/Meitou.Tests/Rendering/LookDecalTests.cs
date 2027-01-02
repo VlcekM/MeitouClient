@@ -140,7 +140,7 @@ public sealed class LookDecalShaderTests
         FragmentBindingBase = MetalShaderLayout.LegacyFragmentBase,
         UseDiskCache = false,
         UseMemoryCache = false,
-        HalfPrecision = true,
+        HalfPrecision = RelaxedToHalf.Available,
     });
 
     [Fact]

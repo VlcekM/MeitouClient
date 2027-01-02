@@ -28,8 +28,7 @@ internal static class PlacedItemSave
             .ToList();
         if (houses.Count == 0) return placed;
 
-        var zones = houses.Select(h => Hand.Read(buildings[h.Key], "handle").C).ToHashSet();
-        var places = new SavedPlaces(game.Zones.Values.Where(z => zones.Contains(z.ContainerId)));
+        var places = new SavedPlaces(game.Zones.Values);
         var owners = Owners(world);
         var changed = new List<Change>();
         foreach (var house in houses)

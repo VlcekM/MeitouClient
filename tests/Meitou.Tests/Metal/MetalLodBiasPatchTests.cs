@@ -2,6 +2,7 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Shaders;
 using Meitou.Game.Rendering.Metal;
+using Meitou.Tests.Rendering;
 using Silk.NET.SPIRV;
 #if MEITOU_METAL
 using Meitou.Game.Rendering.Characters;
@@ -19,6 +20,7 @@ namespace Meitou.Tests.Metal;
 /// Regression tests for <see cref="MetalLodBiasPatch"/> and <see cref="MslTranslator"/> discrete <c>[[buffer(29)]]</c> bindless LOD bias wiring.
 /// Cross-platform SPIR-V/MSL tests run on every OS; Metal library compilation runs under <c>MEITOU_METAL</c>.
 /// </summary>
+[Collection(LookExtrasRegistryCollection.Name)]
 public class MetalLodBiasPatchTests
 {
     /// <summary>

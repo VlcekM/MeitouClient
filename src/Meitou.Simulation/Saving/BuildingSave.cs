@@ -873,6 +873,20 @@ public static class BuildingSave
                 state.Floats["player furniture Y offset"] = 0;
                 Hand.Null.Write(state, "isInsideBuilding");
                 ClearMount(state, site);
+
+                if (site.MountedOn is { Length: > 0 } mounted && Hand.IsComplete(state, "mounted"))
+                {
+                    string host = TownLookup.HostKeyOf(world, site, mounted);
+                    var built = reg.Find(host);
+                    if (!states.TryGetValue(host, out var p) && built is not null) states.TryGetValue(TownLookup.FileKeyOf(world, built), out p);
+                    float? hostY = built?.Position.Y ?? world.Fixtures.PropertyPosition(host)?.Y;
+                    if (hostY is null && p is not null && p.Floats.TryGetValue("world Y pos", out float savedY)) hostY = savedY;
+                    if (hostY is { } y)
+                    {
+                        var instance = game.Zones[TownLookup.FileZoneOf(world, site)].BuildingList!.Instances.First(i => i.Id == site.Id);
+                        instance.Position = instance.Position with { Y = site.Position.Y - y };
+                    }
+                }
             }
         }
     }
@@ -926,8 +940,8 @@ public static class BuildingSave
         var at = site.Position;
         instance.Target = StockBuildings.WithoutFullSize(site.Record);
 
-        // Outdoor height above the building ground or the building it is mounted on; the parent pass supplies indoor height (docs/formats/save.md).
-        instance.Position = at with { Y = at.Y - (MountHeight(world, site, state) ?? groundY) };
+        // Outdoor height above the building ground; the parent pass supplies indoor and mounted heights (docs/formats/save.md).
+        instance.Position = at with { Y = at.Y - groundY };
         instance.Rotation = site.Rotation;
         records.KeepInventoryStates(instance);
         instance.States.Add(state.StringId);
@@ -938,18 +952,6 @@ public static class BuildingSave
         WriteTownSiteKey(world, site, state);
         WriteSiteOwnerKey(world, site, state);
         WriteDoors(state, site, world.Fixtures, db);
-    }
-
-    /// <summary>
-    /// The world height of the player's building <paramref name="site"/> is mounted on, which the original counts the instance Y from while the
-    /// entry has a <c>mounted</c> handle (docs/formats/zones.md "Placement height"); null without one, or when that building is gone.
-    /// </summary>
-    static float? MountHeight(World world, BuildSite site, FcsRecord state)
-    {
-        if (site.MountedOn is null || !Hand.IsComplete(state, "mounted")) return null;
-        if (TownLookup.ContainerKeyOf(world, site) is not { } host) return null;
-
-        return world.Buildings.Find(host)?.Position.Y ?? world.Fixtures.PropertyPosition(host)?.Y;
     }
 
     /// <summary>

@@ -547,7 +547,8 @@ internal sealed unsafe partial class CharacterRenderer
         ref var l = ref _live[index];
         var head = PosePortrait(in l);
         _portraitShown[request.Cell] = new ShownPortrait(request.Key, request.Serial, request.VerticalOffset, l.Asset, l.Radius, l.HiddenRegions,
-            l.ShownRegions, l.Asset.Parts.SelectMany(p => p.Material.Tex).Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
+            l.ShownRegions, l.Asset.Parts.SelectMany(p => p.Material.Tex.Concat(p.Material.DecalTex))
+                .Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
         _cellPictures[request.Cell] = request.Key;
         _portraitRefreshPending.Remove(request.Cell);
 
@@ -666,6 +667,19 @@ internal sealed unsafe partial class CharacterRenderer
                     break;
                 }
                 texture++;
+            }
+
+            if (!sharper)
+            {
+                foreach (var t in part.Material.DecalTex)
+                {
+                    if (texture >= shown.Textures.Length || Sharper(shown.Textures[texture], t, request, in l, part))
+                    {
+                        sharper = true;
+                        break;
+                    }
+                    texture++;
+                }
             }
 
             if (sharper) break;
@@ -794,6 +808,7 @@ internal sealed unsafe partial class CharacterRenderer
 
             float need = PortraitNeed(request, in l, part);
             foreach (var t in part.Material.Tex) t?.RequestOffscreen(need);
+            foreach (var t in part.Material.DecalTex) t?.RequestOffscreen(need);
         }
 
         return true;
@@ -811,6 +826,12 @@ internal sealed unsafe partial class CharacterRenderer
             bool shows = ShowsInPortrait(part, in l);
             float need = shows ? PortraitNeed(request, in l, part) : 0;
             foreach (var t in part.Material.Tex)
+            {
+                texture++;
+                if (!shows || t is null) continue;
+                if (!SharpEnough(shown is not null && texture < shown.Textures.Length ? shown.Textures[texture].Image : null, t, need)) return true;
+            }
+            foreach (var t in part.Material.DecalTex)
             {
                 texture++;
                 if (!shows || t is null) continue;

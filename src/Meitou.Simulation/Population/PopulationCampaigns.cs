@@ -2595,7 +2595,7 @@ public sealed partial class PopulationSystem : IStateHashed
         EndRaid(world, c, inst, now, RaidOutcome.Retreated);
         if (c.TerritorialTriggers || !m.CanQueue(world, c.Id, inst.Target, inst.Enemy, checkActive: false, mark: false)) return;
 
-        EnqueueCampaign(world, m, c, inst.Target, inst.Home, inst.Enemy, now, now + RetryHours(world, m, inst));
+        EnqueueCampaign(world, m, c, inst.Target, CampaignTown.None, inst.Enemy, now, now + RetryHours(world, m, inst));
     }
 
     /// <summary>

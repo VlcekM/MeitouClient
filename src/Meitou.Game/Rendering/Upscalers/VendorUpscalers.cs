@@ -80,7 +80,7 @@ public static class VendorUpscalers
         if (upscale.Explicit || DlssRuns(streamline, ngx)) return null;
         if (upscale.Kind != UpscalerKind.Dlss && upscale.Preferred != UpscalerKind.Dlss) return null;
 
-        var instead = FfxSwapchain.LibraryLoads(out _, out _) ? UpscalerKind.Fsr : UpscalerKind.Taa;
+        var instead = FsrSelector.LibraryAvailable() ? UpscalerKind.Fsr : UpscalerKind.Taa;
         if (upscale.Kind == UpscalerKind.Dlss) upscale.Kind = instead;
         if (upscale.Preferred == UpscalerKind.Dlss) upscale.Preferred = instead;
         return instead;

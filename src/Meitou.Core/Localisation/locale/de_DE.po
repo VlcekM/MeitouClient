@@ -6433,7 +6433,6 @@ msgstr "Eine Figur, die jemandem folgen soll, hört auf zu folgen und wehrt sich
 msgid "Dying only while bleeding"
 msgstr "Sterbend nur bei Blutung"
 
-#. machine-translated
 msgid "Only shows Dying on a downed character with negative blood while they are still bleeding. Once bleeding stops, shows the knockout timer instead."
 msgstr "Zeigt bei einer am Boden liegenden Figur mit negativem Blutwert nur dann „Im Sterben“ an, wenn sie noch blutet. Hat die Blutung aufgehört, steht dort stattdessen die Dauer der Bewusstlosigkeit."
 

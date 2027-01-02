@@ -77,6 +77,7 @@ public static partial class SaveGroundItems
 
         // The list gets its number before the kept records return, but only enters the file after the items.
         var writer = new ItemWriter(zone, items.Select(i => i.Item), kept);
+        writer.Taken.UnionWith(file.Records.Select(r => r.StringId));
         var list = new FcsRecord { Type = (int)FcsRecordType.InstanceCollection, Id = writer.NextNumber(), Name = "0", StringId = ListId };
         writer.Taken.UnionWith(AddKept(file, list, kept));
         foreach (var (position, rotation, item) in items) AddEntry(list, writer.Add(item), position, rotation);

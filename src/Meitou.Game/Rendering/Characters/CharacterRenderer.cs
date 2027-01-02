@@ -2713,6 +2713,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (part.Material.MipmapBias != 0) need *= MathF.Pow(2, part.Material.MipmapBias);
         foreach (var texture in part.Material.Tex)
             if (texture is not null && !texture.OfferShared(need)) _unloaded.Enqueue(texture);
+        foreach (var texture in part.Material.DecalTex)
+            if (texture is not null && !texture.OfferShared(need)) _unloaded.Enqueue(texture);
     }
 
     /// <summary>

@@ -87,10 +87,11 @@ public sealed partial class PopulationSystem
         _leftByCarriedNow.Clear();
         foreach (int slot in table.Slots(ColdColumn.Carried))
         {
-            if (table.Cold(slot) is { } cold && LeftByCarried(world, cold)) _leftByCarriedNow.Add(cold.SquadId);
+            if (table.Next[slot].Alive && table.Cold(slot) is { } cold && LeftByCarried(world, cold)) _leftByCarriedNow.Add(cold.SquadId);
         }
 
-        foreach (int id in _leftByCarried.Keys.Where(id => !_leftByCarriedNow.Contains(id)).ToList()) _leftByCarried.Remove(id);
+        if (_leftByCarried.Count > 0)
+            foreach (int id in _leftByCarried.Keys.Where(id => !_leftByCarriedNow.Contains(id)).ToList()) _leftByCarried.Remove(id);
 
         long grace = (long)Math.Ceiling(OutOfZoneSeconds / world.TickSeconds);
         foreach (int id in _leftByCarriedNow)
@@ -98,7 +99,7 @@ public sealed partial class PopulationSystem
             if (_leftByCarried.TryAdd(id, world.Tick) || world.Tick - _leftByCarried[id] < grace) continue;
 
             _leftByCarried.Remove(id);
-            SplitLeaving(world, id);
+            if (world.Squads.Find(id) is { Members.Count: > 1 } squad) SplitCaptives(world, squad, FromOf(world, squad), unloading: false);
         }
     }
 

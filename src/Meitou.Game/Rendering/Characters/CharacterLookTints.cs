@@ -72,8 +72,8 @@ internal static class CharacterLookTints
                 if (((t.vestCount >> (8u + i)) & 1u) == 0u) continue;
                 uint kind = t.tex[12u + i];
                 if (((kind & 15u) == 1u) != head) continue;
-                vec4 d = TEXG(t.tex[8u + i], at, vUvGx, vUvGy);
-                float w = d.a * uintBitsToFloat(t.tex[16u + i]);
+                HALF vec4 d = TEXG(t.tex[8u + i], at, vUvGx, vUvGy);
+                HALF float w = d.a * uintBitsToFloat(t.tex[16u + i]);
                 c = mix(c, (kind >> 4u) == 0u ? c * d.rgb : d.rgb, w);
             }
         }
