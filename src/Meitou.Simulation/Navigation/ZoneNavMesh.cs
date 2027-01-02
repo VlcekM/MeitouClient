@@ -783,6 +783,11 @@ public sealed class ZoneNavMesh
         int _link;
 
         /// <summary>
+        /// Upper bound on exits including extra links, each stored as an edge and polygon pair.
+        /// </summary>
+        internal readonly int MaxCount => neighbours.Length + links.Length / 2;
+
+        /// <summary>
         /// Gives the next edge with a polygon on its far side.
         /// </summary>
         internal bool Next(out int edge, out int to)

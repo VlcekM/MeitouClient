@@ -52,14 +52,29 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     int _entries;
 
     /// <summary>
-    /// Cached portals in consecutive runs per polygon.
+    /// Portal slots per page. Each polygon fits entirely on one page so its exits can be read as a span.
     /// </summary>
-    Portal[] _portals = [];
+    const int PageSize = 8192;
 
     /// <summary>
-    /// Used length of the portal buffer.
+    /// Pages in expansion order. Growing the cache never copies previously expanded polygons.
     /// </summary>
-    int _count;
+    readonly List<Portal[]> _pages = [];
+
+    /// <summary>
+    /// Current write page.
+    /// </summary>
+    int _page;
+
+    /// <summary>
+    /// Slots written in the current page.
+    /// </summary>
+    int _used;
+
+    /// <summary>
+    /// Logical portal offset, counting the unused tail of each completed page.
+    /// </summary>
+    int Offset => _page * PageSize + _used;
 
     /// <summary>
     /// The start of this search's node indices. Every previous search's indices fall below this.
@@ -86,7 +101,7 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     /// </summary>
     public void Begin()
     {
-        if (_entries >= RecycleAt || _count >= RecycleAt || _next > int.MaxValue / 2) Clear();
+        if (_entries >= RecycleAt || Offset >= RecycleAt || _next > int.MaxValue / 2) Clear();
 
         foreach (int slot in _reached) _visited[slot] = false;
         _reached.Clear();
@@ -118,20 +133,26 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     public ReadOnlySpan<Portal> Exits(NavRef face, ZoneNavMesh mesh)
     {
         ref var entry = ref _zones[face.Zone]![face.Polygon];
-        if (entry.First == 0)
+        if (entry.First != 0)
         {
-            entry.First = _count + 1;
-            var edges = mesh.EdgesOf(face.Polygon);
-            while (edges.Next(out int edge, out int to))
-                AddPortal(face, edge, new NavRef(face.Zone, to));
-
-            foreach (var link in query.World.LinksOf(face))
-                AddPortal(face, link.Edge, link.To);
-
-            entry.Count = _count - entry.First + 1;
+            int offset = entry.First - 1;
+            return _pages[offset / PageSize].AsSpan(offset % PageSize, entry.Count);
         }
 
-        return _portals.AsSpan(entry.First - 1, entry.Count);
+        var edges = mesh.EdgesOf(face.Polygon);
+        var links = query.World.LinksOf(face);
+        var page = Reserve(edges.MaxCount + links.Length);
+        int start = _used;
+        entry.First = Offset + 1;
+
+        while (edges.Next(out int edge, out int to))
+            AddPortal(page, face, edge, new NavRef(face.Zone, to));
+
+        foreach (var link in links) AddPortal(page, face, link.Edge, link.To);
+
+        entry.Count = _used - start;
+
+        return page.AsSpan(start, entry.Count);
     }
 
     /// <summary>
@@ -181,9 +202,8 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     public void Dispose()
     {
         Clear();
-        if (_portals.Length > 0) ArrayPool<Portal>.Shared.Return(_portals);
-
-        _portals = [];
+        foreach (var page in _pages) ArrayPool<Portal>.Shared.Return(page);
+        _pages.Clear();
     }
 
     /// <summary>
@@ -202,30 +222,38 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     /// <summary>
     /// Adds an exit under the closed-door gate filter, including its clearance for this pass's fixed footprint.
     /// </summary>
-    void AddPortal(NavRef from, int edge, NavRef to)
+    void AddPortal(Portal[] page, NavRef from, int edge, NavRef to)
     {
         var mesh = query.World.Mesh(to.Zone);
         if (!GateFaces.Passable(mesh, to.Polygon)) return;
         if (!query.TryPortal(from, edge, to, footprint, out var left, out var right, out bool narrow)) return;
 
-        if (_count == _portals.Length) Grow();
-
-        _portals[_count++] = new Portal(to, left, right, mesh.Areas[to.Polygon], narrow);
+        page[_used++] = new Portal(to, left, right, mesh.Areas[to.Polygon], narrow);
     }
 
     /// <summary>
-    /// Grows the portal buffer without retaining the old one.
+    /// Reserves a contiguous run before filtering exits. An unusually connected polygon can take a larger page on its own.
     /// </summary>
-    void Grow()
+    Portal[] Reserve(int maximum)
     {
-        var larger = ArrayPool<Portal>.Shared.Rent(Math.Max(1024, _count * 2));
-        if (_count > 0)
+        if (_used != 0 && (_used >= PageSize || maximum > PageSize - _used))
         {
-            _portals.CopyTo(larger, 0);
-            ArrayPool<Portal>.Shared.Return(_portals);
+            _page++;
+            _used = 0;
         }
 
-        _portals = larger;
+        if (_page == _pages.Count)
+        {
+            _pages.Add(ArrayPool<Portal>.Shared.Rent(Math.Max(PageSize, maximum)));
+        }
+        else if (_pages[_page].Length < maximum)
+        {
+            var previous = _pages[_page];
+            _pages[_page] = ArrayPool<Portal>.Shared.Rent(maximum);
+            ArrayPool<Portal>.Shared.Return(previous);
+        }
+
+        return _pages[_page];
     }
 
     /// <summary>
@@ -238,7 +266,8 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
 
         Array.Clear(_zones);
         _entries = 0;
-        _count = 0;
+        _page = 0;
+        _used = 0;
         _next = 1;
     }
 }
