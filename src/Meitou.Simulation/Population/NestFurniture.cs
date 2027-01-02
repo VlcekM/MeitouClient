@@ -35,10 +35,10 @@ public sealed record NestPiece(string Id, string Record, Vector3 Position, Quate
 }
 
 /// <summary>
-/// A nest's cage as a save keeps it (<see cref="Locks.FixtureRegistry.HeldNestCages"/>): its wild site, the piece, the owner faction (-1: none) and
-/// its lock.
+/// A camp's cage as a save keeps it (<see cref="Locks.FixtureRegistry.HeldCampCages"/>): its camp (a wild site, or
+/// <see cref="NestBuildings.TownCamp"/>), the piece, the owner faction (-1: none) and its lock.
 /// </summary>
-internal sealed record NestCage(int Site, NestPiece Piece, int Owner, Locks.LockState Lock);
+internal sealed record CampCage(int Camp, NestPiece Piece, int Owner, Locks.LockState Lock);
 
 /// <summary>
 /// The building surface the original's placement ray meets first over a resident nest's piece, and whether it is the nest's home.
@@ -330,7 +330,8 @@ public static partial class NestFurniture
 
     /// <summary>
     /// Keep a saved cage in place of the nearest generated one of its kind. Never replace a second saved cage or renumber other pieces.
-    /// If the scatter made too few, the remaining saved cages still stand so their prisoners have a fixture.
+    /// If the scatter made too few, the remaining saved cages still stand so their prisoners have a fixture. One at the generated cage's own spot
+    /// stays with that one's home, which the save names only for a cage standing on it.
     /// </summary>
     internal static void RestoreCage(NestLayout layout, NestPiece cage)
     {
@@ -347,7 +348,7 @@ public static partial class NestFurniture
         }
 
         if (nearest < 0) layout.Pieces.Add(cage);
-        else layout.Pieces[nearest] = cage;
+        else layout.Pieces[nearest] = best < 1 && cage.Home is null ? cage with { Home = layout.Pieces[nearest].Home } : cage;
     }
 
     /// <summary>
@@ -471,6 +472,11 @@ public sealed class NestBuildings
     /// The TOWN record a camp was stood up from (null: none standing).
     /// </summary>
     public string? RecordOf(int camp) => _camps.TryGetValue(camp, out var c) ? c.Record : null;
+
+    /// <summary>
+    /// The camps standing, nests' and towns', by camp key.
+    /// </summary>
+    internal IEnumerable<int> Camps => _camps.Keys;
 
     /// <summary>
     /// The nests standing (not the towns), by wild site, with where each stands.

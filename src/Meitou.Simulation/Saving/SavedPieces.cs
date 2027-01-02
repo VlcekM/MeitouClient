@@ -46,6 +46,16 @@ public sealed class SavedPieces
     internal IReadOnlyList<SavedPiece> OfNest(Hand nest) => _nestPieces.GetValueOrDefault((nest.C, nest.Cs)) ?? [];
 
     /// <summary>
+    /// The saved buildings a town scattered, its own and its homes' (<see cref="InteriorSave.IsScattered"/>): the poles that held somebody.
+    /// </summary>
+    readonly List<SavedPiece> _townPieces = [];
+
+    /// <summary>
+    /// The buildings saved with any town that scattered them.
+    /// </summary>
+    internal IReadOnlyList<SavedPiece> OfTowns => _townPieces;
+
+    /// <summary>
     /// Indexes every entry of the save's building lists that names a record.
     /// </summary>
     public SavedPieces(SaveGame save) : this(save, indexNests: true)
@@ -103,7 +113,11 @@ public sealed class SavedPieces
     void AddToNest(SavedPiece piece, FcsRecord state)
     {
         var town = Hand.Read(state, "town");
-        if (town.Type != (int)FcsRecordType.Nest) return;
+        if (town.Type != (int)FcsRecordType.Nest)
+        {
+            if (InteriorSave.IsScattered(state)) _townPieces.Add(piece);
+            return;
+        }
 
         var key = (town.C, town.Cs);
         if (!_nestPieces.TryGetValue(key, out var pieces)) _nestPieces[key] = pieces = [];

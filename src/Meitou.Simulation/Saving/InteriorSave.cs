@@ -20,7 +20,8 @@ namespace Meitou.Simulation.Saving;
 /// names), so nothing there can name a cage or hold a machine's state or a container's goods: a house with a prisoner in one of its cages, with a
 /// machine that is no longer as it was made (<see cref="MachineSave.Differs"/>) or with goods in a container (<see cref="Stocked"/>) is written
 /// whole, and the prisoner's <c>in what</c> names the cage's entry (<see cref="HeldSave"/>). The machine and furniture-inventory writers after it
-/// fill the new entries as they do the original's. A nest's cage that holds somebody gets an entry the same way (<see cref="WriteNestCages"/>).
+/// fill the new entries as they do the original's. A cage a nest or a town scattered gets an entry while it holds somebody
+/// (<see cref="WriteCampCages"/>).
 /// </summary>
 public sealed class InteriorSave
 {
@@ -37,9 +38,15 @@ public sealed class InteriorSave
     const int ContainerSerial = 11111;
 
     /// <summary>
-    /// The <c>flags</c> of a piece a nest scattered (<b>Observed</b>, 1.0.65, the entries of three occupied Prisoner Poles).
+    /// The bit of a building's <c>flags</c> for a piece a nest or a town scattered (Building <c>+0x241</c>); bit 0 is set beside it for one on a
+    /// destroyed home (<b>Observed</b>, 1.0.65, the entries of six occupied Prisoner Poles).
     /// </summary>
-    const int NestFlags = 4;
+    const int ScatteredFlag = 4;
+
+    /// <summary>
+    /// Whether a building's state is a piece that a nest or a town scattered: the original writes one only while it is a cage that holds somebody.
+    /// </summary>
+    internal static bool IsScattered(FcsRecord state) => (state.Ints.GetValueOrDefault("flags") & ScatteredFlag) != 0;
 
     /// <summary>
     /// The start of a house state's handles of the furniture inside it.
@@ -361,36 +368,57 @@ public sealed class InteriorSave
 
     #endregion
 
-    #region Nest cages
+    #region Camp cages
 
     /// <summary>
-    /// Writes each scattered nest cage that holds somebody (<see cref="FixtureRegistry.HeldNestCages"/>) as an entry of its zone's building list, as
-    /// the original does, and adds its state to <paramref name="buildings"/> under the cage's fixture id, for its prisoner to name. Returns the
-    /// states with their nest's wild site: their <c>town</c> is written once the nests have their handles. A cage in a zone with no file is left out.
+    /// Writes each scattered cage of a nest or a town that holds somebody (<see cref="FixtureRegistry.HeldCampCages"/>) as an entry of its zone's
+    /// building list, as the original does, and adds its state to <paramref name="buildings"/> under the cage's fixture id, for its prisoner to
+    /// name. Returns the states of those on the ground with their camp: their <c>town</c> is written once the nests have their handles; one on a home
+    /// names the home instead. A cage in a zone with no file, or on a home the save has no handle of, is left out.
     /// </summary>
-    public List<(FcsRecord State, int Nest)> WriteNestCages(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings,
+    public List<(FcsRecord State, int Camp)> WriteCampCages(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings,
         ulong seed)
     {
-        var written = new List<(FcsRecord State, int Nest)>();
-        foreach (var cage in world.Fixtures.HeldNestCages(world))
+        DropReplaced(game, world);
+        var written = new List<(FcsRecord State, int Camp)>();
+        foreach (var cage in world.Fixtures.HeldCampCages(world))
         {
             var at = cage.Piece.Position;
             if (!game.Zones.TryGetValue(WorldLayout.ZoneOf(at.X, at.Z), out var zone) || data.Db.Find(cage.Piece.Record) is not { } record) continue;
 
+            var home = cage.Piece is { OnHome: true, Home: { } key } ? buildings.GetValueOrDefault(key) : null;
+            if (cage.Piece.OnHome && (home is null || !Hand.IsComplete(home, "handle"))) continue;
+
             string? owner = cage.Owner >= 0 ? data.FactionRecord(cage.Owner).Id : null;
-            var state = AddNestCage(world, zone, data.Db, record, cage, owner, seed);
+            var state = AddCampCage(world, zone, data.Db, record, cage, owner, home, seed);
             buildings[cage.Piece.Id] = state;
-            written.Add((state, cage.Site));
+            if (home is null) written.Add((state, cage.Camp));
         }
 
         return written;
     }
 
     /// <summary>
-    /// Writes one nest cage's entry with its state and its lock under the zone's next handle; its height is the ground's, so the entry's is 0
-    /// (<b>Observed</b>, 1.0.65, three such entries). Returns the state.
+    /// Takes the entries of the cages a replaced town had scattered out of the save (<see cref="FixtureRegistry.DroppedCages"/>).
     /// </summary>
-    FcsRecord AddNestCage(World world, SaveZone zone, GameDatabase db, GameRecord record, NestCage cage, string? owner, ulong seed)
+    static void DropReplaced(SaveGame game, World world)
+    {
+        foreach (var piece in world.Fixtures.DroppedCages)
+        {
+            if (!game.Zones.TryGetValue(piece.Zone.Coordinate, out var zone) || zone.BuildingList is not { } list) continue;
+            if (list.Instances.Find(i => i.Id == piece.Instance.Id) is not { } entry) continue;
+
+            zone.File.Records.RemoveAll(r => entry.States.Contains(r.StringId));
+            list.Instances.Remove(entry);
+        }
+    }
+
+    /// <summary>
+    /// Writes one camp cage's entry with its state and its lock under the zone's next handle. One on the ground has the ground's height, so the
+    /// entry's is 0; one on a home (<paramref name="home"/>, that house's state) is a building inside it, at its own height and among the house's
+    /// <c>internalbuildings-&lt;k&gt;</c> (<b>Observed</b>, 1.0.65, five and one such entries). Returns the state.
+    /// </summary>
+    FcsRecord AddCampCage(World world, SaveZone zone, GameDatabase db, GameRecord record, CampCage cage, string? owner, FcsRecord? home, ulong seed)
     {
         var (piece, at) = (cage.Piece, cage.Piece.Position);
         var list = zone.BuildingList ?? BuildingSave.SiteRecords.AddBuildingList(zone.File);
@@ -399,15 +427,18 @@ public sealed class InteriorSave
         int slot = LastSlot(zone) + 1;
 
         var placed = new TownLayoutBuilding(piece.Id, piece.Record, Outdoors: true, at, piece.Rotation);
-        var state = EntryState(db, record, placed, new InteriorHouse(Hand.Null, at.Y, owner, true));
+        var parent = home is null ? Hand.Null : Hand.Read(home, "handle");
+        var state = EntryState(db, record, placed, new InteriorHouse(parent, home?.Floats.GetValueOrDefault("world Y pos", at.Y) ?? at.Y, owner, true));
         state.Id = SaveBuilder.NextNumber(zone.File);
         state.StringId = id + StateSuffix;
-        state.Bools["is inside building"] = false;
-        state.Ints["flags"] = NestFlags;
-        new Hand((int)FcsRecordType.Building, zone.ContainerId, ContainerSerial, slot, (int)Rng.Mix(Rng.StableHash(id) ^ seed)).Write(state, "handle");
+        state.Bools["is inside building"] = home is not null;
+        state.Ints["flags"] = piece is { OnHome: true, Outside: true } ? ScatteredFlag | 1 : ScatteredFlag;
+        var hand = new Hand((int)FcsRecordType.Building, zone.ContainerId, ContainerSerial, slot, (int)Rng.Mix(Rng.StableHash(id) ^ seed));
+        hand.Write(state, "handle");
+        if (home is not null) hand.Write(home, InternalPrefix + InternalCount(home).ToString(CultureInfo.InvariantCulture));
         FixtureRegistry.WriteLock(state, cage.Lock);
 
-        var instance = new FcsInstance { Id = id, Target = piece.Record, Position = at with { Y = 0 }, Rotation = piece.Rotation };
+        var instance = new FcsInstance { Id = id, Target = piece.Record, Position = home is null ? at with { Y = 0 } : at, Rotation = piece.Rotation };
         instance.States.Add(state.StringId);
         zone.File.Records.Add(state);
         list.Instances.Add(instance);

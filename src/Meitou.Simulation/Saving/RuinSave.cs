@@ -96,7 +96,7 @@ public static class RuinSave
     /// <summary>
     /// Removes the zone's building-list entries inside one of <paramref name="ruins"/> (<c>is inside building</c>, its <c>isInsideBuilding</c>
     /// handle): the entry, its INVENTORY_STATE with the items and its GAMESTATE_BUILDING. A site of <paramref name="placed"/> is no furniture of the
-    /// house and stays.
+    /// house and stays, and so does a cage the town scattered onto it, which holds somebody (<see cref="InteriorSave.WriteCampCages"/>).
     /// </summary>
     static void DropFurniture(SaveZone zone, HashSet<(int C, int I)> ruins, BuildingRegistry placed)
     {
@@ -138,8 +138,8 @@ public static class RuinSave
     /// Whether a building state stands inside one of <paramref name="ruins"/>.
     /// </summary>
     static bool InsideRuin(FcsRecord state, HashSet<(int C, int I)> ruins) =>
-        state.Bools.GetValueOrDefault("is inside building") && Hand.Read(state, "isInsideBuilding") is { IsNull: false } parent
-        && ruins.Contains((parent.C, parent.I));
+        state.Bools.GetValueOrDefault("is inside building") && !InteriorSave.IsScattered(state)
+        && Hand.Read(state, "isInsideBuilding") is { IsNull: false } parent && ruins.Contains((parent.C, parent.I));
 
     /// <summary>
     /// Takes <c>serialised interior</c> off each house a town override reset or furnished anew that stands with its interior layout placing objects,
@@ -165,14 +165,14 @@ public static class RuinSave
     }
 
     /// <summary>
-    /// The handles (container, slot) of the buildings some saved building stands inside.
+    /// The handles (container, slot) of the buildings some saved building stands inside; a cage scattered onto one is none of its interior.
     /// </summary>
     static HashSet<(int C, int I)> Parents(SaveGame game)
     {
         var parents = new HashSet<(int C, int I)>();
         foreach (var zone in game.Zones.Values)
         {
-            foreach (var state in zone.BuildingStates)
+            foreach (var state in zone.BuildingStates.Where(static s => !InteriorSave.IsScattered(s)))
             {
                 if (state.Bools.GetValueOrDefault("is inside building") && Hand.Read(state, "isInsideBuilding") is { IsNull: false } parent)
                     parents.Add((parent.C, parent.I));

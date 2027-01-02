@@ -1109,8 +1109,12 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   only when it is a cage (function 8) with a user (`FUN_140550120`, asked by `FUN_14036c9e0`), whoever it is. A load gives the pole its saved `locked` and `lock lvl` and puts
   the prisoner back (`FUN_140627b30`, or each frame until the pole stands, `FUN_140797ec0`) without locking it. **Observed**, 1.0.65: a player's character that got onto a
   scattered pole and a Dust Bandit put on one, each saved and loaded: held, locked, same level. Keys: `flags` 4, `is inside building` false, Y 0 with the ground's height as `world Y pos`.
-  Meitou writes the same entry for the cages of wild nests only, not of towns (`InteriorSave.WriteNestCages`), also while the nest is out of the world, and the
-  prisoner's `in what` names it.
+  **Observed**, 1.0.65, Deadhive Overrun, a player's character on a pole of the town's own scatter and on one that a home's nest scattered onto the home: 3 loads
+  each held, locked, same level; with the lock opened first, 3 loads held and open. A pole on the ground has the keys above and names the town by its `town` handle
+  (type 13). One on a home is saved as a building inside it: `is inside building` true, `isInsideBuilding` the home, its real Y, `player furniture Y offset` the
+  height above the home's `world Y pos`, `flags` 5, no `town`, and its handle is among the home's `internalbuildings-<k>`.
+  Meitou writes the same entries for the cages of wild nests and towns (`InteriorSave.WriteCampCages`), also while they are out of the world, and the
+  prisoner's `in what` names them. A town's come back at their saved height (`FixtureRegistry.AddSavedTownCages`), and go when the town is replaced.
   Meitou restores saved cages at terrain height when that nest loads at its saved centre, retaining their zone keys and lock states.
   Each takes the place of the closest generated cage of the same record (**engine choice**, `NestFurniture.RestoreCage`). If there
   are too few, the remaining saved cages still stand. An imported pole retained in a Meitou save after escape loads empty and unlocked.
