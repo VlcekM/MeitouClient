@@ -411,6 +411,74 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool HudDarkInventorySlots { get; set; }
 
+    /// <summary>Slot darkness percentage. Older settings use HudDarkInventorySlots.</summary>
+    [BenchmarkNeutral]
+    public int? SlotDarkness { get; set; }
+
+    /// <summary>Restore manually placed item windows.</summary>
+    [BenchmarkNeutral]
+    public bool RememberWindows { get; set; }
+
+    /// <summary>Save item window placements across sessions.</summary>
+    [BenchmarkNeutral]
+    public bool PersistWindows { get; set; }
+
+    /// <summary>Fractional top-left positions in the available viewport travel by screen.</summary>
+    [BenchmarkNeutral]
+    public Dictionary<string, float[]>? WindowPositions { get; set; }
+
+    /// <summary>Show the attack pointer over valid attack move ground.</summary>
+    [BenchmarkNeutral]
+    public bool AttackCursor { get; set; } = true;
+
+    /// <summary>Master switch. Earlier builds stored just the individual rules.</summary>
+    [BenchmarkNeutral]
+    public bool? ShowBuildingInteriors { get; set; }
+
+    /// <summary>Keep the earlier settings active until the master switch is explicitly changed.</summary>
+    [JsonIgnore]
+    internal bool InteriorViewsEnabled => ShowBuildingInteriors ?? (BuildInteriors || HoverInteriors || CameraInteriors);
+
+    /// <summary>Open the building at the strategy camera pivot.</summary>
+    [BenchmarkNeutral]
+    public bool CameraInteriors { get; set; }
+
+    /// <summary>Restrict the optional views to build mode without opening any additional rooms by itself.</summary>
+    [BenchmarkNeutral]
+    public bool InteriorsBuildOnly { get; set; }
+
+    /// <summary>Open owned ground floors in build mode.</summary>
+    [BenchmarkNeutral]
+    public bool BuildInteriors { get; set; }
+
+    /// <summary>Open the ground floor under the pointer.</summary>
+    [BenchmarkNeutral]
+    public bool HoverInteriors { get; set; }
+
+    /// <summary>Limit stat-driven changes to the drawn physique.</summary>
+    [BenchmarkNeutral]
+    public bool BodyMorphCap { get; set; }
+
+    /// <summary>Include player characters in the visual cap.</summary>
+    [BenchmarkNeutral]
+    public bool CapPlayerBody { get; set; } = true;
+
+    /// <summary>Shared maximum visual stat level.</summary>
+    [BenchmarkNeutral]
+    public int BodyMorphLimit { get; set; } = 100;
+
+    /// <summary>The external code mod supplies the appearance when loaded.</summary>
+    [JsonIgnore]
+    internal bool ExternalBodyCap { get; set; }
+
+    /// <summary>The drawing limit for a human character, or none when the port handles it.</summary>
+    internal int? VisualLimit(bool player) => BodyMorphCap && !ExternalBodyCap && (!player || CapPlayerBody)
+        ? Math.Clamp(BodyMorphLimit, 1, 1000) : null;
+
+    /// <summary>Normalized slot darkness, falling back to the original switch.</summary>
+    [JsonIgnore]
+    internal float InventoryDarkness => Math.Clamp(SlotDarkness ?? (HudDarkInventorySlots ? 100 : 0), 0, 100) / 100f;
+
     /// <summary>
     /// Whether inventory and container items display quality-colored borders with a subtle inward fade (default false).
     /// </summary>

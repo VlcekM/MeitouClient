@@ -20,6 +20,55 @@ namespace Meitou.Game.Settings;
 /// </summary>
 sealed class GamePages(SettingsMenu menu)
 {
+    /// <summary>Group the optional ground-floor rules without changing character-based visibility.</summary>
+    void InteriorRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Show building interiors", "Enable the selected ground-floor views without changing occupied buildings.",
+            Toggle: new("Show building interiors", () => menu.Config.InteriorViewsEnabled,
+                v => menu.Config.ShowBuildingInteriors = v, OnOff: true)));
+        if (!menu.Config.InteriorViewsEnabled) return;
+        result.Add(new("Build mode only", "Use the selected interior views only while building.",
+            Toggle: new("Build mode only", () => menu.Config.InteriorsBuildOnly,
+                v => menu.Config.InteriorsBuildOnly = v, OnOff: true), Depth: 1));
+        result.Add(new("Show all owned interiors in build mode", "Open your buildings on the ground floor while building.",
+            Toggle: new("Show all owned interiors in build mode", () => menu.Config.BuildInteriors,
+                v => menu.Config.BuildInteriors = v, OnOff: true), Depth: 1));
+        result.Add(new("Show interiors under cursor", "Reveal the ground floor under the cursor.",
+            Toggle: new("Show interiors under cursor", () => menu.Config.HoverInteriors,
+                v => menu.Config.HoverInteriors = v, OnOff: true), Depth: 1));
+        result.Add(new("Show interiors at camera focus", "Reveal the ground floor at the point the camera rotates around.",
+            Toggle: new("Show interiors at camera focus", () => menu.Config.CameraInteriors,
+                v => menu.Config.CameraInteriors = v, OnOff: true), Depth: 1));
+    }
+
+    /// <summary>Inventory placement and optional persistence.</summary>
+    void WindowRows(List<SettingsMenu.Entry> result)
+    {
+        var screens = menu.Player.FaithfulScreens;
+        result.Add(new("Remember window positions", "Restore inventory and trade windows where you moved them.",
+            Toggle: new("Remember window positions", () => menu.Config.RememberWindows,
+                v => screens.Remember(menu.Config, v, menu.Config.PersistWindows), OnOff: true)));
+        if (!menu.Config.RememberWindows) return;
+        result.Add(new("Remember across sessions", "Keep window positions after restarting the game.",
+            Toggle: new("Remember across sessions", () => menu.Config.PersistWindows,
+                v => screens.Remember(menu.Config, true, v), OnOff: true), Depth: 1));
+        result.Add(new("Reset window positions", "Clear all remembered window positions.", Run: menu.Player.InventoryLayout.ResetPositions, Depth: 1));
+    }
+
+    /// <summary>Local appearance controls for the Extras page.</summary>
+    void BodyRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Body Morph Cap", "Limit physique changes without affecting actual stats.",
+            Toggle: new("Body Morph Cap", () => menu.Config.BodyMorphCap, v => menu.Config.BodyMorphCap = v, OnOff: true)));
+        if (!menu.Config.BodyMorphCap) return;
+        result.Add(new("Apply to player characters", "Include player characters as well as NPCs.",
+            Toggle: new("Apply to player characters", () => menu.Config.CapPlayerBody,
+                v => menu.Config.CapPlayerBody = v, OnOff: true), Depth: 1));
+        result.Add(new("Body morph limit", "Maximum level for strength, smithing and muscle definition.",
+            Slider: new("Body morph limit", 1, 1000, () => menu.Config.BodyMorphLimit,
+                v => menu.Config.BodyMorphLimit = (int)MathF.Round(v), "0", Meitou: 100, Step: 1), Depth: 1));
+    }
+
     #region Fields
 
     /// <summary>
@@ -632,6 +681,7 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("No animations",
             "Disables UI sliding, fading, hover transitions, smooth list scrolling and pulsing alerts so everything updates instantly.",
             Toggle: new("No animations", () => menu.Config.NoAnimations, v => menu.Player.NoAnimations = menu.Config.NoAnimations = v, OnOff: true)));
+        WindowRows(result);
         result.Add(new("Settings window opacity", "How opaque the settings window is. Lower it to see the world behind it while tweaking settings.",
             Slider: menu.Window.OpacitySlider));
         AddNameTagRows(result);
@@ -658,6 +708,9 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show movement marker", "Shows the green marker on the ground where you ordered characters to move.",
             Toggle: new("Show movement marker", () => menu.Config.MovementMarker != false,
                 v => menu.Player.MovementMarker = (menu.Config.MovementMarker = v) == true, OnOff: true)));
+        result.Add(new("Attack move red cursor", "Show the attack cursor while aiming an attack move.",
+            Toggle: new("Attack move red cursor", () => menu.Config.AttackCursor,
+                v => menu.Config.AttackCursor = v, OnOff: true)));
         result.Add(new("Show rotation marker", "Shows the green pivot marker while rotating the camera.",
             Toggle: new("Show rotation marker", () => menu.Config.RotationMarker != false,
                 v => menu.Player.RotationMarker = (menu.Config.RotationMarker = v) == true, OnOff: true)));
@@ -665,6 +718,7 @@ sealed class GamePages(SettingsMenu menu)
             "Draws town boundaries as a white circle with a fading wall in build mode and when hovering the town panel.",
             Toggle: new("Show town limits", () => menu.Config.ShowTownLimits,
                 v => menu.Player.ShowTownLimits = menu.Config.ShowTownLimits = v, OnOff: true)));
+        InteriorRows(result);
         result.Add(new("Censorship", "Replaces strong language in dialogue with milder words.",
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
         result.Add(new("Discord Rich Presence", "Shows your current region, combat status, day and squad or player count on Discord.",
@@ -835,9 +889,9 @@ sealed class GamePages(SettingsMenu menu)
                 "0.00", Text: v => $"{v * 100:0}%", Meitou: 0.65f, Scale: 100, Step: 0.05f),
             Depth: 1));
 
-        result.Add(new("Dark inventory slots", "Uses darker recessed slot tiles in inventory and container windows.",
-            Toggle: new("Dark inventory slots", () => menu.Config.HudDarkInventorySlots,
-                v => menu.Config.HudDarkInventorySlots = v, OnOff: true),
+        result.Add(new("Inventory slot darkness", "Adjust the darkness of inventory and container slots.",
+            Slider: new("Inventory slot darkness", 0, 100, () => menu.Config.InventoryDarkness * 100,
+                v => menu.Config.SlotDarkness = (int)MathF.Round(v), "0", Text: v => $"{v:0}%", Meitou: 0, Step: 1),
             Depth: 1));
 
         result.Add(new("Item quality borders", "Adds a subtle coloured inner border to items based on weapon and armour quality.",
@@ -1539,6 +1593,7 @@ sealed class GamePages(SettingsMenu menu)
             "Fatal hits make characters explode in a shower of blood and flying bones, scattering their gear around the spot.",
             Toggle: new("luckyren Mode", () => menu.WorldConfig.LuckyrenMode, v => menu.SetWorldSwitch(WorldSwitch.Luckyren, v)),
             Picture: SettingsMenuArt.LuckyrenImage));
+        if (!menu.Config.ExternalBodyCap) BodyRows(result);
         HostRuledRows.Apply(result, menu.Player);
     }
 

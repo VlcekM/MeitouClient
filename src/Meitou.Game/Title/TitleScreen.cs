@@ -242,8 +242,11 @@ sealed class TitleScreen(GameHost host)
 
         // Its body from its saved stats and hunger, as the world publishes it (CharacterSnapshot.Build; FUN_140531820 skips robots).
         bool bodyFromStats = _savedAppearance is { Race: var race } && stats is not null && race.GetBool("is robot") != true;
+        float cap = host.Config.VisualLimit(player: true) ?? float.PositiveInfinity;
         _savedBuild = bodyFromStats
-            ? Data.Characters.CharacterShape.BuildFromStats(_savedAppearance!.Female, stats!, static (stats, s) => stats.Stored(s), hunger)
+            ? Data.Characters.CharacterShape.BuildFromStats(_savedAppearance!.Female, (Stats: stats!, Cap: cap),
+                static (input, s) => s is Data.Gameplay.Bodies.StatsEnumerated.Cooking or Data.Gameplay.Bodies.StatsEnumerated.Science
+                    ? input.Stats.Stored(s) : Math.Min(input.Stats.Stored(s), input.Cap), hunger)
             : null;
     }
 

@@ -249,6 +249,7 @@ sealed class GameMods(GameHost host)
 
         if (host.DataPhase?.Mods is { } prepared) StartPrepared(prepared, host.DataPhase.Enabled, db, data);
         else LoadMods(db, data);
+        host.Config.ExternalBodyCap = Mods?.Mods.Any(m => m.Manifest.Id == "dxseba.bodymorphcap") == true;
 
         // Every skill is added now: a weapon naming one that is not uses its category's, which the log says once (docs/modding.md "Weapon types").
         Simulation.Bodies.ModSkills.WarnUnknown(db);

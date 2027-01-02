@@ -95,6 +95,9 @@ public sealed partial class MyGuiScreenHost
         /// </summary>
         public bool Dragged;
 
+        /// <summary>Apply a remembered position after automatic placement or reopening.</summary>
+        public bool RestorePosition = true;
+
         /// <summary>
         /// The host's fixed top-left for the window before the offset (<see cref="UiBindings.WindowPosition"/>); null: centred.
         /// </summary>
@@ -711,7 +714,7 @@ public sealed partial class MyGuiScreenHost
     /// Window.cpp for the properties; Meitou's approximation for the move: the window keeps its distance from the edges its Right / Bottom / centre
     /// flags name, the left / top ones by default, a Stretch edge keeps both); Stretch roots with pixel positions grow by the viewport's change.
     /// </summary>
-    void PlaceRoots(Screen s, UiBindings b, int width, int height)
+    void PlaceRoots(string id, Screen s, UiBindings b, int width, int height)
     {
         var viewport = new Vector2(width, height);
 
@@ -748,6 +751,11 @@ public sealed partial class MyGuiScreenHost
             // A resize grip sizes the window after it was made (MyGUI's setCoord): its children align from the size it was made at.
             if (sized != made) b.MadeSizes[root.Name] = (made.X, made.Y);
             var origin = BaseOrigin(b, viewport, new(w, h));
+            if (first && _drag is null && (s.RestorePosition || s.Viewport != viewport || s.PlacedSize != new Vector2(w, h)))
+            {
+                RestorePosition(id, s, origin, Vector2.Max(Vector2.Zero, viewport - new Vector2(w, h)));
+                s.RestorePosition = false;
+            }
             var position = origin + s.Offset;
             var (x, y) = b.FitWindowToViewport || s.Dragged
                 ? OnScreen(s, viewport, new(w, h), position.X, position.Y)
@@ -819,6 +827,7 @@ public sealed partial class MyGuiScreenHost
         var was = _screens[d.Screen].Offset;
         MoveWindow(d, p);
         var moved = _screens[d.Screen].Offset - was;
+        _moved |= moved != Vector2.Zero;
         foreach (var (follower, leader) in _leaders)
         {
             if (leader != d.Screen) continue;

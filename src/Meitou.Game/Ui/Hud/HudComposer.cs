@@ -747,7 +747,7 @@ internal sealed class HudComposer : IDisposable
 
         bool drewSleigh = !EditOverlay.Active && SleighPanel.DrawNative(player, _canvas, baseScale);
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
-            Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
+            Config?.InventoryDarkness ?? 0, Config?.HudItemQualityBorders == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
             ModHost, ctx);

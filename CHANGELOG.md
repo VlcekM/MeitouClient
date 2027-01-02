@@ -5,6 +5,18 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## Unreleased
+
+### Interface
+
+- Attack move red cursor is on by default. Adjust Meitou inventory slot darkness from 0 to 100%.
+- Remember inventory, trade and container window positions for one session or across restarts, with a reset button.
+- Reveal interiors under the cursor or camera focus, optionally only while building. Build mode can also reveal all owned interiors.
+
+### Extras
+
+- Body Morph Cap limits how stats shape the body, with one slider and an option to include player characters.
+
 ## v0.63.0
 
 ### The Hub and Clans
