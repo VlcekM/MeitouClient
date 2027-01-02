@@ -186,7 +186,6 @@ public sealed class WorldStreamingHooksTests
             Point = new Vector3(300, 50, 400),
             TaskPoint = new Vector3(300, 50, 400),
             ArrivalGroup = 7,
-            RunGroup = 9,
             Seat = 2,
             MoveRoute = [1, 2, 3],
         });
@@ -252,7 +251,6 @@ public sealed class WorldStreamingHooksTests
         Assert.Equal(0, cold.PathRequest);
         Assert.Equal(new Vector3(-4308f, 50f, 400f), cold.OrderQueue.Front!.Point);
         Assert.Equal(7, cold.OrderQueue.Front.ArrivalGroup);
-        Assert.Equal(9, cold.OrderQueue.Front.RunGroup);
         Assert.Equal(2, cold.OrderQueue.Front.Seat);
         Assert.Null(cold.OrderQueue.Front.MoveRoute);
         Assert.Equal(new Vector3(-4598f, 50f, 20f), world.Characters.Previous[prevOnly.Slot].Position);

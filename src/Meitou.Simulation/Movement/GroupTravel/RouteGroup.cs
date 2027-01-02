@@ -15,11 +15,6 @@ sealed class RouteGroup(Vector3 goal, List<RouteGroup> squad, WayMemory memory)
     /// </summary>
     public bool GivenUp;
 
-    /// <summary>
-    /// The key of the running pace its members share when they come from a save, which keeps none; -1: their order's.
-    /// </summary>
-    public int RestoredPace = -1;
-
     #region Members
 
     /// <summary>

@@ -731,9 +731,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
 
         var routes = world.Settings.Server is not null && order.Seat > 0 ? order.Routes : null;
-        var squad = order.Points is not { Count: > 0 } && world.Players.SeatOf(order) is { } owner
-            ? SquadRoute.For(world, slots, owner)
-            : null;
+        var squad = order.Points is not { Count: > 0 } && world.Players.SeatOf(order) is not null ? SquadRoute.For(world, slots) : null;
 
         for (int k = 0; k < slots.Count; k++)
         {
@@ -1442,11 +1440,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (!toDoor && cold.OrderMove && cold.OrderQueue.Front is { SquadRoute: { } shared } order)
         {
             order.SquadRoute = null;
-            if (splice is null && roadWaypoints is null && shared.Register(next.Position, to, cold.EffectiveRoadPreference))
-            {
-                order.RunGroup = shared.RunGroup;
-                if (route is null) squad = shared;
-            }
+            if (splice is null && roadWaypoints is null && shared.Register(next.Position, to, cold.EffectiveRoadPreference) && route is null)
+                squad = shared;
         }
 
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, slot, cold), next.Position, to,
@@ -3516,8 +3511,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // Pursuit requests Free speed. Apply the group's cap after footwork without overriding a forced movement mode.
         bool groupedFight = n.Task == (byte)CharacterTask.Attack && cold.ModeOverride is null && GroupSpeeds.KeepsCombatPace(world, cold);
-        bool runningTogether = mode == SpeedMode.Free && cold.ModeOverride is null && GroupSpeeds.RunsTogether(cold);
-        if ((mode == SpeedMode.Group || groupedFight || runningTogether) && cold.SpeedOverride <= 0 && n.Task != (byte)CharacterTask.Follow)
+        if ((mode == SpeedMode.Group || groupedFight) && cold.SpeedOverride <= 0 && n.Task != (byte)CharacterTask.Follow)
             desired = MathF.Min(desired, _groupPace.Of(i, cold) ?? _groupSpeeds.Of(world, i, cold, p.Position));
 
         // A campaign member near its formation's destination keeps to the campaign leader's pace (215, Ai.MissionFormation); a travel step to the
