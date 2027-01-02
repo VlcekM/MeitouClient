@@ -3796,6 +3796,9 @@ msgstr "Giro"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "Gira un cuarto de vuelta el objeto del inventario que llevas en el ratón, o el que está bajo el puntero (requiere Rotación de objetos en la página Avanzado)."
 
+msgid "Pans the map or tech tree."
+msgstr "Desplaza el mapa o el árbol tecnológico."
+
 msgid "Turret gunners turn"
 msgstr "Los artilleros de torreta giran"
 
@@ -18081,6 +18084,9 @@ msgstr "XP del escuadrón: {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "Alternar modo repetición"
+
+msgid "Pan Map"
+msgstr "Desplazar mapa"
 
 msgid "The server could not be started."
 msgstr "No se pudo iniciar el servidor."

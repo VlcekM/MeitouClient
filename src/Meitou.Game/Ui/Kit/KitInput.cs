@@ -110,6 +110,16 @@ internal sealed class KitInput
     public bool MiddleDown { get; private set; }
 
     /// <summary>
+    /// Whether the fourth mouse button is currently held down on a kit widget.
+    /// </summary>
+    public bool Button4Down { get; private set; }
+
+    /// <summary>
+    /// Whether the fifth mouse button is currently held down on a kit widget.
+    /// </summary>
+    public bool Button5Down { get; private set; }
+
+    /// <summary>
     /// Whether Shift was held on the latest pointer event.
     /// </summary>
     public bool ShiftHeld { get; private set; }
@@ -246,6 +256,16 @@ internal sealed class KitInput
     public bool MiddleJustPressed => _middleJustPressed;
 
     /// <summary>
+    /// True when the latest fourth button press happened this frame.
+    /// </summary>
+    public bool Button4JustPressed => _button4JustPressed;
+
+    /// <summary>
+    /// True when the latest fifth button press happened this frame.
+    /// </summary>
+    public bool Button5JustPressed => _button5JustPressed;
+
+    /// <summary>
     /// Widget ID currently being inline-edited (0 if none).
     /// </summary>
     public ulong EditingId { get; private set; }
@@ -330,6 +350,10 @@ internal sealed class KitInput
     /// </summary>
     bool _middleJustPressed;
 
+    bool _button4JustPressed;
+
+    bool _button5JustPressed;
+
     /// <summary>
     /// Current animation clock passed in from <see cref="KitMotion.Time"/> (-1 before the first frame).
     /// </summary>
@@ -385,6 +409,8 @@ internal sealed class KitInput
         _rightJustPressed = false;
         _rightJustReleased = false;
         _middleJustPressed = false;
+        _button4JustPressed = false;
+        _button5JustPressed = false;
         ClickedId = 0;
         DoubleClickedId = 0;
         RightClickedId = 0;
@@ -392,6 +418,32 @@ internal sealed class KitInput
         PendingWheel = 0f;
         KeepFrameOwner();
     }
+
+    /// <summary>
+    /// Whether <paramref name="button"/> is currently held down on a kit widget.
+    /// </summary>
+    public bool ButtonDown(MouseButton button) => button switch
+    {
+        MouseButton.Left => LeftDown,
+        MouseButton.Right => RightDown,
+        MouseButton.Middle => MiddleDown,
+        MouseButton.Button4 => Button4Down,
+        MouseButton.Button5 => Button5Down,
+        _ => false
+    };
+
+    /// <summary>
+    /// Whether <paramref name="button"/> went down inside a kit widget this frame.
+    /// </summary>
+    public bool ButtonJustPressed(MouseButton button) => button switch
+    {
+        MouseButton.Left => _leftJustPressed,
+        MouseButton.Right => _rightJustPressed,
+        MouseButton.Middle => _middleJustPressed,
+        MouseButton.Button4 => _button4JustPressed,
+        MouseButton.Button5 => _button5JustPressed,
+        _ => false
+    };
 
     /// <summary>
     /// Registers an interactive dock or panel bounding box so <see cref="Contains"/> detects pointer hits.
@@ -575,6 +627,22 @@ internal sealed class KitInput
             return true;
         }
 
+        if (button == MouseButton.Button4)
+        {
+            Button4Down = true;
+            _button4JustPressed = true;
+            DragOrigin = p;
+            return true;
+        }
+
+        if (button == MouseButton.Button5)
+        {
+            Button5Down = true;
+            _button5JustPressed = true;
+            DragOrigin = p;
+            return true;
+        }
+
         return false;
     }
 
@@ -617,6 +685,18 @@ internal sealed class KitInput
         {
             MiddleDown = false;
             return true;
+        }
+
+        if (button == MouseButton.Button4 && Button4Down)
+        {
+            Button4Down = false;
+            return Contains(p);
+        }
+
+        if (button == MouseButton.Button5 && Button5Down)
+        {
+            Button5Down = false;
+            return Contains(p);
         }
 
         return false;

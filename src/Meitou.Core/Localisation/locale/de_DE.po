@@ -3790,6 +3790,9 @@ msgstr "Dreht sich"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "Dreht den Inventargegenstand an der Maus oder den unter dem Zeiger um eine Vierteldrehung (benötigt Gegenstände drehen auf der Seite Erweitert)."
 
+msgid "Pans the map or tech tree."
+msgstr "Schwenkt die Karte oder den Technologiebaum."
+
 msgid "Turret gunners turn"
 msgstr "Geschützschützen drehen sich"
 
@@ -18081,6 +18084,9 @@ msgstr "Trupp-EP: {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "Wiederholungsmodus umschalten"
+
+msgid "Pan Map"
+msgstr "Karte verschieben"
 
 msgid "The server could not be started."
 msgstr "Der Server konnte nicht gestartet werden."

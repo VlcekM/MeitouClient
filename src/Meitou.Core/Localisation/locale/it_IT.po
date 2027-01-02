@@ -3796,6 +3796,9 @@ msgstr "Rotazione"
 msgid "Rotates the held or hovered inventory item 90 degrees. Needs Item rotation turned on in Advanced settings."
 msgstr "Ruota di un quarto l'oggetto dell'inventario sul mouse, o quello sotto il puntatore (richiede Rotazione degli oggetti nella pagina Avanzate)."
 
+msgid "Pans the map or tech tree."
+msgstr "Sposta la mappa o l'albero tecnologico."
+
 msgid "Turret gunners turn"
 msgstr "I mitraglieri delle torrette ruotano"
 
@@ -18081,6 +18084,9 @@ msgstr "XP della squadra: {1}"
 
 msgid "Toggle Replay Mode"
 msgstr "Attiva/disattiva modalità replay"
+
+msgid "Pan Map"
+msgstr "Sposta mappa"
 
 msgid "The server could not be started."
 msgstr "Impossibile avviare il server."
