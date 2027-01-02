@@ -28,7 +28,7 @@ sealed class ClanProjects
     ProjectLedger? _state;
 
     /// <summary>
-    /// Active ring for this world's ledger.
+    /// Active pits for this world's ledger.
     /// </summary>
     internal ArenaDirector? Arena { get; private set; }
 
@@ -44,10 +44,18 @@ sealed class ClanProjects
     internal void ArenaCommand(World world, PopulationSystem population, SimCommand command)
     {
         if (Arena == null) return;
-        if (command is ArenaAdmin { Action: "cancel" } && Rules(world)?.Hub == true) Arena.Admin(world, "cancel");
-        else if (!Open(world)) return;
-        else if (command is ArenaAdmin admin) Arena.Admin(world, admin.Action);
-        else if (command is ArenaOrder order) Arena.Enter(world, population, _works.ArenaSite!, order);
+        bool accepted = command switch
+        {
+            ArenaAdmin { Action: "cancel" } when Rules(world)?.Hub == true => Arena.Admin(world, "cancel"),
+            ArenaAdmin admin when Open(world) => Arena.Admin(world, admin.Action),
+            ArenaOrder order when Open(world) => Arena.Enter(world, population, _works.ArenaSite!, order),
+            _ => false,
+        };
+
+        if (world.Players.SeatOf(command) is not { } seat) return;
+
+        int receipt = Math.Abs(seat.ArenaReply) % int.MaxValue + 1;
+        seat.ArenaReply = accepted ? receipt : -receipt;
     }
 
     /// <summary>
@@ -223,7 +231,7 @@ sealed class ClanProjects
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (order.Action == ProjectAction.Give)
         {
-            if (rules.Hub) _works.Give(world, population, _state, seat, order, now);
+            if (rules.Hub) _works.Give(world, population, _state, seat, order, now, Open(world) ? Arena?.Board : null);
             return;
         }
 
@@ -246,7 +254,9 @@ sealed class ClanProjects
 
         if (hub) _works.Step(world, population, state, rules!, now);
         if (hub && state.Tier >= HubArena.First) Arena ??= new(state.Arena);
-        Arena?.Publish(world, Open(world));
+        bool venue = Open(world);
+        Arena?.Configure(world, venue ? _works.ArenaSite : null, state.Tier);
+        Arena?.Publish(world, venue);
 
         foreach (var seat in world.Players.Seats)
             RefreshSeat(world, population.Data, state, seat, hub, titles, now);
@@ -277,6 +287,11 @@ sealed class ClanProjects
             member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)
         {
             Arena = Arena?.Board,
+            ArenaNumber = hub ? Arena?.Number(seat.MemberKey) ?? 0 : 0,
+            ArenaQueued = hub && Arena?.Queued(seat.MemberKey) == true,
+            ArenaFighting = hub && Arena?.InFight(seat.MemberKey) == true,
+            ArenaPit = hub ? Arena?.Location(seat.MemberKey) ?? 0 : 0,
+            ArenaReply = seat.ArenaReply,
             HouseWins = record?.House ?? 0,
             HouseWait = record == null ? 0 : (int)Math.Clamp(record.Retry - now, 0, 60),
             Awards = awards,

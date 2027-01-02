@@ -255,9 +255,9 @@ public sealed partial class CombatSystem
         var target = dc.Fighter!;
         float toughness = dc.Stats!.ScaledToughness;
         var sparring = world.Players.Sparring;
-        var ring = sparring.Ring;
+        var ring = sparring.RingFor(d);
         var ctx = MakeContext(world, d, dc) with { PullBlow = sparring.Opponent(a) == d, Arena = ring?.Opponent(a) == d };
-        if (!ctx.Arena && ring?.Opponent(d) != null) ring.Interrupted = true;
+        if (!ctx.Arena && ring != null) ring.Interrupted = true;
 
         var events = _hitEvents;   // Apply is serial, so one list serves every hit
         events.Clear();
@@ -539,7 +539,7 @@ public sealed partial class CombatSystem
     void Punch(World world, int a, CharacterCold ac, CharacterCold dc, CombatTechnique tech, int blow, int material, float xpScale = 1)
     {
         var f = ac.Fighter!;
-        if (!f.Unarmed || f.IsAnimal || ac.Race!.IsRobot || world.Players.Sparring.Ring?.Opponent(a) != null) return;
+        if (!f.Unarmed || f.IsAnimal || ac.Race!.IsRobot || world.Players.Sparring.RingFor(a) != null) return;
 
         int limb = tech.LimbOf(blow);
         if (limb is < 0 or > 3) return;

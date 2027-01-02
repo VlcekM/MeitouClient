@@ -8,7 +8,7 @@ static class ArenaDesk
     /// <summary>
     /// Only an inactive tournament can be replaced. A locked bracket never accepts new entries or rule changes.
     /// </summary>
-    internal static void Configure(ArenaBook book, string[] words, long now)
+    internal static bool Configure(ArenaBook book, string[] words, long now)
     {
         var series = book.Event;
         if (words is ["create", var size, var cats, .. var title] && series.Phase == "closed" && title.Length > 0
@@ -16,56 +16,62 @@ static class ArenaDesk
             && int.TryParse(cats, out int prize) && prize is >= 0 and <= 10000000)
         {
             string name = string.Join(' ', title);
-            if (name.Length <= 48 && !name.Any(char.IsControl)) book.Event = new() { Name = name, Capacity = limit, Prize = prize, Phase = "open" };
-            return;
+            if (name.Length > 48 || name.Any(char.IsControl)) return false;
+
+            book.Event = new() { Name = name, Capacity = limit, Prize = prize, Phase = "open" };
+            return true;
         }
 
-        if (series.Phase != "open") return;
+        if (series.Phase != "open") return false;
         switch (words)
         {
             case ["start"]:
                 series.Begin(book);
-                break;
+                return series.Locked;
             case ["schedule", var first, var last] when long.TryParse(first, out long start) && long.TryParse(last, out long deadline)
                 && start >= 0 && start <= 253402300799 && deadline >= 0 && deadline <= start:
                 series.Start = start;
                 series.Deadline = deadline;
-                break;
+                return true;
             case ["draw", "manual" or "random" or "seeded"]:
                 series.Draw = words[1];
-                break;
+                return true;
             case ["rules", ..]:
-                Rules(series, words);
-                break;
+                return Rules(series, words);
             case ["npc", var difficulty, var count] when series.Accepting(now) && int.TryParse(difficulty, out int level)
                 && level is >= 1 and <= 3 && int.TryParse(count, out int amount) && amount > 0 && amount <= series.Capacity - series.Roster.Count:
                 for (int i = 0; i < amount; i++) series.Roster.Add(House(book, level));
-                break;
+                return true;
             case ["remove", var number] when RosterIndex(series, number, out int remove):
                 series.Roster.RemoveAt(remove);
-                break;
+                return true;
             case ["swap", var a, var b] when RosterIndex(series, a, out int left) && RosterIndex(series, b, out int right):
                 var roster = series.Roster;
                 (roster[left], roster[right]) = (roster[right], roster[left]);
                 series.Draw = "manual";
-                break;
+                return true;
         }
+
+        return false;
     }
 
     /// <summary>
     /// Reject invalid fields as a unit, including a new clan cap that disqualifies an existing entrant.
     /// </summary>
-    static void Rules(ArenaSeries series, string[] words)
+    static bool Rules(ArenaSeries series, string[] words)
     {
-        if (words is not ["rules", var time, var cap, "melee" or "unarmed", "1" or "3"]) return;
-        if (!int.TryParse(time, out int seconds) || seconds is < 15 or > 1800) return;
-        if (!int.TryParse(cap, out int limit) || limit is < 0 or > 64) return;
-        if (limit > 0 && series.Roster.Where(e => e.House == 0).GroupBy(e => e.Clan).Any(g => g.Count() > limit)) return;
+        if (words is not ["rules", var time, var cap, "melee" or "unarmed", "1" or "3", ..]) return false;
+        if (words.Length > 6 || words.Length == 6 && words[5] is not ("manual" or "random" or "seeded")) return false;
+        if (!int.TryParse(time, out int seconds) || seconds is < 15 or > 1800) return false;
+        if (!int.TryParse(cap, out int limit) || limit is < 0 or > 64) return false;
+        if (limit > 0 && series.Roster.Where(e => e.House == 0).GroupBy(e => e.Clan).Any(g => g.Count() > limit)) return false;
 
         series.Seconds = seconds;
         series.ClanLimit = limit;
         series.Unarmed = words[3] == "unarmed";
         series.BestOfThree = words[4] == "3";
+        if (words.Length == 6) series.Draw = words[5];
+        return true;
     }
 
     /// <summary>
@@ -83,6 +89,6 @@ static class ArenaDesk
     internal static ArenaEntry House(ArenaBook book, int level)
     {
         int serial = ++book.Serial;
-        return new("", "", "NPC " + level + " · " + serial, serial, level);
+        return new("", "", "NPC " + level + " #" + serial, serial, level);
     }
 }

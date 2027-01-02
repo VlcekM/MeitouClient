@@ -1,5 +1,6 @@
 using System.Globalization;
 using Meitou.Data.Ui;
+using Meitou.Simulation.Progression;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -171,9 +172,13 @@ static class MultiplayerLayouts
         c.Append(ArenaInk("Count", 0.65, 0.087, 0.30, 0.045, "Right VCenter"));
         c.Append(ArenaInk("Purse", 0.65, 0.134, 0.30, 0.045, "Right VCenter"));
 
+        c.Append("""<Widget type="Widget" skin="PanelEmpty" position_real="0 0 1 1" name="PublicBoard">""");
         ArenaRows(c);
         ArenaActions(c);
-        c.Append(Label("Location", 0.03, 0.922, 0.74, 0.052, wrap: false));
+        c.Append("</Widget>");
+        ArenaEditor(c);
+        c.Append(Label("Location", 0.03, 0.922, 0.49, 0.052, wrap: false));
+        c.Append(Button("Hub", 0.53, 0.922, 0.286, 0.052));
         c.Append(Button("CloseButton", 0.826, 0.922, 0.144, 0.052));
         return MyGuiReader.ParseLayout(Window(0.76, 0.78, c.ToString()));
     }
@@ -198,9 +203,9 @@ static class MultiplayerLayouts
             double y = 0.298 + i * 0.059;
             c.Append(ArenaInk("Rank" + i, 0.039, y, 0.035, 0.056));
             c.Append(ArenaInk("Line" + i, 0.081, y, 0.556, 0.056, "Left VCenter"));
-            c.Append(ArenaInk("Left" + i, 0.081, y, 0.23, 0.056, "Left VCenter"));
-            c.Append(ArenaInk("Vs" + i, 0.316, y, 0.056, 0.056));
-            c.Append(ArenaInk("Right" + i, 0.377, y, 0.23, 0.056, "Right VCenter"));
+            c.Append(ArenaInk("Left" + i, 0.081, y, 0.213, 0.056, "Left VCenter"));
+            c.Append(ArenaInk("Vs" + i, 0.296, y, 0.096, 0.056));
+            c.Append(ArenaInk("Right" + i, 0.396, y, 0.211, 0.056, "Right VCenter"));
             c.Append(ArenaInk("Seed" + i, 0.614, y, 0.035, 0.056));
         }
 
@@ -215,28 +220,51 @@ static class MultiplayerLayouts
     /// </summary>
     static void ArenaActions(System.Text.StringBuilder c)
     {
-        c.Append(Label("Actions", 0.681, 0.213, 0.289, 0.056, "Center", wrap: false));
-        for (int i = 0; i < 7; i++) c.Append(Button("Play" + i, 0.681, 0.28 + i * 0.075, 0.289, 0.063));
+        int count = HubArena.MaxPits;
+        for (int i = 0; i < count; i++) c.Append(Button("Court" + i, 0.681 + i * 0.291 / count, 0.213, 0.291 / count - 0.003, 0.056));
+        c.Append(Button("ViewPit", 0.681, 0.273, 0.289, 0.053));
+        c.Append(Label("Actions", 0.681, 0.326, 0.289, 0.048, "Center", wrap: false));
+        for (int i = 0; i < 6; i++) c.Append(Button("Play" + i, 0.681, 0.378 + i * 0.071, 0.289, 0.063));
 
-        c.Append(Widget("Widget", "Kenshi_GenericTextBoxSkin", "Scorecard", 0.681, 0.277, 0.289, 0.275));
-        c.Append(ArenaInk("Clock", 0.7, 0.288, 0.25, 0.052, large: true));
+        c.Append(Widget("Widget", "Kenshi_GenericTextBoxSkin", "Scorecard", 0.681, 0.378, 0.289, 0.219));
+        c.Append(ArenaInk("Clock", 0.7, 0.382, 0.25, 0.048, large: true));
         for (int i = 0; i < 2; i++)
         {
-            double y = 0.346 + i * 0.092;
+            double y = 0.430 + i * 0.079;
             c.Append(ArenaInk("Fighter" + i, 0.697, y, 0.157, 0.054, "Left VCenter"));
             c.Append(ArenaInk("Value" + i, 0.855, y, 0.10, 0.054, "Right VCenter"));
             c.Append(Widget("Widget", "Kenshi_ProgressBarEmptySkin", "Track" + i, 0.697, y + 0.053, 0.257, 0.02));
             c.Append(Widget("Widget", "Kenshi_ProgressBarFilledSkin", "Hp" + i, 0.697, y + 0.053, 0.257, 0.02));
         }
 
-        for (int i = 0; i < 3; i++) c.Append(Button("Bout" + i, 0.681, 0.57 + i * 0.08, 0.289, 0.067));
+        for (int i = 0; i < 3; i++) c.Append(Button("Bout" + i, 0.681, 0.607 + i * 0.067, 0.289, 0.061));
         c.Append(Label("Rounds", 0.03, 0.829, 0.94, 0.066, "Center", wrap: false));
         c.Append(Label("Admin", 0.03, 0.817, 0.39, 0.038));
-        for (int i = 0; i < 3; i++) c.Append(Button("Ref" + i, 0.026 + i * 0.131, 0.86, 0.125, 0.056));
+        c.Append(Label("StartHint", 0.34, 0.811, 0.63, 0.048, "Right VCenter", wrap: false));
+        for (int i = 0; i < 7; i++) c.Append(Button("Ref" + i, 0.026 + i * 0.136, 0.86, 0.131, 0.056));
+    }
 
-        c.Append(Label("Syntax", 0.43, 0.817, 0.53, 0.038, wrap: false));
-        c.Append(Edit("ArenaCommand", 0.43, 0.86, 0.374, 0.056, 128));
-        c.Append(Button("Submit", 0.815, 0.86, 0.155, 0.056));
+    /// <summary>
+    /// A separate page prevents hidden text inputs from intercepting public board clicks.
+    /// </summary>
+    static void ArenaEditor(System.Text.StringBuilder c)
+    {
+        c.Append("""<Widget type="Widget" skin="PanelEmpty" position_real="0 0 1 1" name="Editor">""");
+        c.Append(Label("Operation", 0.10, 0.22, 0.8, 0.065, "Center", wrap: false));
+        for (int i = 0; i < ArenaForm.Rows; i++)
+        {
+            double y = 0.30 + i * 0.089;
+            c.Append(Label("Caption" + i, 0.08, y, 0.33, 0.07, wrap: false));
+            c.Append(Edit("Field" + i, 0.42, y, 0.50, 0.07, 100));
+            c.Append(Button("Less" + i, 0.42, y, 0.055, 0.07));
+            c.Append(Label("Choice" + i, 0.48, y, 0.38, 0.07, "Center", wrap: false));
+            c.Append(Button("More" + i, 0.865, y, 0.055, 0.07));
+        }
+
+        c.Append(Label("Hint", 0.08, 0.75, 0.84, 0.064, "Center", wrap: false));
+        c.Append(Button("Back", 0.08, 0.827, 0.24, 0.074));
+        c.Append(Button("Submit", 0.68, 0.827, 0.24, 0.074));
+        c.Append("</Widget>");
     }
 
     /// <summary>

@@ -6,7 +6,8 @@ namespace Meitou.Simulation.Progression;
 /// <summary>
 /// A ring in The Hub's north pass. The stands rise on a bank with two level approaches through the ends.
 /// </summary>
-sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Func<string, string, Vector3, Quaternion, bool> add)
+sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, int number,
+    Func<string, string, Vector3, Quaternion, bool> add)
 {
     #region Ground
 
@@ -16,14 +17,33 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
     internal const int First = 1, Stands = 3, Colosseum = 4;
 
     /// <summary>
-    /// Offset from the Hub marker in the north pass.
+    /// The main gate faces the Hub. Smaller courts follow the north pass around the ridge.
     /// </summary>
-    internal const int X = -1100, Z = -2560;
+    static readonly Vector2[] Offsets =
+    [
+        new(-1100, -2560), new(-550, -2740), new(-710, -3090), new(-355, -3070),
+        new(-1080, -3280), new(-735, -3450), new(-335, -3450), new(-145, -3780),
+    ];
 
     /// <summary>
-    /// Fighting area and outer limit of the earthworks.
+    /// Number of lots, including inactive ones that need clearing on downgrade.
     /// </summary>
-    internal const float Ring = 120, Shoulder = 370;
+    internal static int MaxPits => Offsets.Length;
+
+    /// <summary>
+    /// The last restoration opens the four outer courts.
+    /// </summary>
+    internal static int Count(int level) => level >= 5 ? Offsets.Length : Math.Max(0, level);
+
+    /// <summary>
+    /// Fighting radius shared by fences, sparring, the server and the two HUDs.
+    /// </summary>
+    internal static float Radius(int pit) => pit == 1 ? 120 : 92;
+
+    /// <summary>
+    /// Maximum reach of the grading and fixtures of a court.
+    /// </summary>
+    internal static float Shoulder(int pit) => pit == 1 ? 370 : 164;
 
     /// <summary>
     /// Private layers. A change of profile must expose the underlying land before sampling it again.
@@ -38,7 +58,17 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
     /// <summary>
     /// The public fighting circle follows the town marker, including one moved by a mod.
     /// </summary>
-    internal static Vector3 Centre(Vector3 site) => site + new Vector3(X, 0, Z);
+    internal static Vector3 Centre(Vector3 site, int pit) => site + new Vector3(Offsets[pit - 1].X, 0, Offsets[pit - 1].Y);
+
+    /// <summary>
+    /// One patch per satellite. Keep the two original names for existing settlements.
+    /// </summary>
+    static string Patch(int pit) => pit == 1 ? Flat : Flat + "-pit-" + pit;
+
+    /// <summary>
+    /// A blocked lot is absent from both matchmaking and the pit selector.
+    /// </summary>
+    internal static bool Placed(World world, int pit) => pit == 1 ? Open(world) : world.Terrain.Patches.Find(Patch(pit)) != null;
 
     /// <summary>
     /// A blocked or missing site cannot host a bout.
@@ -50,7 +80,7 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
     /// </summary>
     internal static void Close(World world)
     {
-        HubGround.Close(world, Flat);
+        for (int pit = 1; pit <= Offsets.Length; pit++) HubGround.Close(world, Patch(pit));
         HubGround.Close(world, Bank);
     }
 
@@ -59,15 +89,15 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
     /// </summary>
     internal void Lay(bool blocked)
     {
-        bool open = tier >= First && !blocked;
-        bool stands = tier >= Stands;
-        if (!open || stands) HubGround.Close(world, Flat);
-        if (!open || !stands) HubGround.Close(world, Bank);
+        bool open = number <= Count(tier) && !blocked;
+        bool stands = open && number == 1 && tier >= Stands;
+        if (!open || stands) HubGround.Close(world, Patch(number));
+        if (number == 1 && !stands) HubGround.Close(world, Bank);
         if (!open) return;
 
-        string key = stands ? Bank : Flat;
+        string key = stands ? Bank : Patch(number);
         var ground = new HubGround(world, swaps, key);
-        var margin = new Vector2(stands ? Shoulder : 234);
+        var margin = new Vector2(number == 1 && !stands ? 234 : Shoulder(number));
         float floor = ground.Height(_origin);
         ground.Open(_origin - margin, _origin + margin, Grade, Paint);
         if (world.Terrain.Patches.Find(key) is not { } patch) return;
@@ -77,6 +107,8 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
 
         var middle = centre with { Y = WorldLayout.RawToHeight(raw) };
         Rails(middle);
+        if (number != 1) return;
+
         if (!stands)
         {
             Camp(middle);
@@ -95,7 +127,7 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
             if (radius >= margin.X) return null;
 
             float target = floor + (stands ? Rise(radius, offset.X) : 0);
-            float blend = HubGround.Ease((margin.X - radius) / 70);
+            float blend = HubGround.Ease((margin.X - radius) / (number == 1 ? 70 : 55));
             return float.Lerp(ground.Height(at), target, blend);
         }
     }
@@ -111,12 +143,12 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
     /// </summary>
     void Paint(int x0, int z0, int width, int rows, byte[] alpha)
     {
-        RoadBrush.PaintDisc(new(0, centre, tier >= Stands ? 313 : 185), x0, z0, width, rows, alpha, erase: false);
+        RoadBrush.PaintDisc(new(0, centre, number != 1 ? 128 : tier >= Stands ? 313 : 185), x0, z0, width, rows, alpha, erase: false);
         var pixel = new Vector2(x0 + 0.5f, z0 + 0.5f) * RoadBrush.PixelSize - new Vector2(WorldLayout.HalfWorldSize);
         for (int i = 0; i < alpha.Length; i++)
         {
             var at = pixel + new Vector2(i % width, i / width) * RoadBrush.PixelSize;
-            float wear = HubGround.Ease((Ring + RoadBrush.PixelSize / 2 - Vector2.Distance(at, _origin)) / RoadBrush.PixelSize);
+            float wear = HubGround.Ease((Radius(number) + RoadBrush.PixelSize / 2 - Vector2.Distance(at, _origin)) / RoadBrush.PixelSize);
             alpha[i] = Math.Max(alpha[i], (byte)(255 * wear));
         }
     }
@@ -151,12 +183,14 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
     /// </summary>
     void Rails(Vector3 middle)
     {
-        for (int i = 0; i < 32; i++)
+        int half = number == 1 ? 16 : 12;
+        float radius = Radius(number);
+        for (int i = 0; i < half * 2; i++)
         {
-            int side = i % 16;
-            if (side is < 2 or > 14) continue;
+            int side = i % half;
+            if (side < 2 || side > half - 2) continue;
 
-            float angle = i * MathF.PI / 16;
+            float angle = i * MathF.PI / half;
             var outward = Radial(angle);
             var facing = Turn(angle + MathF.PI);
             string rail = (i % 5) switch
@@ -165,10 +199,12 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
                 3 => "18917-Newwworld.mod",
                 _ => "18916-Newwworld.mod",
             };
-            add("arena-rail-" + i, rail, middle + outward * Ring, facing);
+            add("arena-rail-" + i, rail, middle + outward * radius, facing);
 
-            if (side is 2 or 14) add("arena-light-" + i, HubStreets.Torch, middle + outward * 139, facing);
-            if (tier < Stands && side is 7 or 9) add("arena-bench-" + i, HubStreets.Bench, middle + outward * 147, facing);
+            if (side == 2 || side == half - 2)
+                add("arena-light-" + i, HubStreets.Torch, middle + outward * (radius + 19), facing);
+            if ((number != 1 || tier < Stands) && Math.Abs(side - half / 2) == 1)
+                add("arena-bench-" + i, HubStreets.Bench, middle + outward * (radius + (number == 1 ? 27 : 16)), facing);
         }
     }
 

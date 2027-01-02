@@ -6,7 +6,7 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// One page of the arena, including the same available actions, matchup order and referee permissions in both interfaces.
 /// </summary>
-sealed class ArenaBoard(ArenaView view, int tab, int offset)
+sealed class ArenaBoard(ArenaView view, ArenaPitView pit, int tab, int offset)
 {
     #region Event
 
@@ -14,8 +14,8 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     /// The Stephouse bar only opens at tier II. Point the first visitors to the pass itself.
     /// </summary>
     internal static string Location(ProgressionView? projects) => projects?.Tier == HubArena.First
-        ? Loc.Tr("Arena · The Hub's north pass")
-        : Loc.Tr("Arena · north of the Stephouse bar");
+        ? Loc.Tr("Arena / The Hub's north pass")
+        : Loc.Tr("Arena / north of the Stephouse bar");
 
     /// <summary>
     /// The public server snapshot. All names remain plain text until the paint boundary.
@@ -35,7 +35,7 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     /// <summary>
     /// First place payout.
     /// </summary>
-    internal string Purse => "c. " + HubWindow.Number(view.Prize);
+    internal string Purse => HubWindow.Cats(view.Prize);
 
     /// <summary>
     /// Number of elimination rounds, including a round with byes.
@@ -49,7 +49,7 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     {
         "open" => Loc.Tr("Open"),
         "running" => Loc.Tr("Round {1}", view.Round),
-        "paused" => Loc.Tr("Paused") + "  ·  " + Loc.Tr("Round {1}", view.Round),
+        "paused" => Loc.Tr("Paused") + "  /  " + Loc.Tr("Round {1}", view.Round),
         _ => Loc.Tr("Closed"),
     };
 
@@ -66,9 +66,9 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
             _ => Loc.Tr("Random"),
         };
 
-        return mode + "  ·  " + view.Seconds + " s  ·  " + draw + "  ·  " + (view.BestOfThree ? "BO3" : "BO1")
-            + (view.ClanLimit > 0 ? "   ·   " + Loc.Tr("Clan") + " ≤ " + view.ClanLimit : "")
-            + (view.Start > 0 ? "   ·   " + Time(view.Deadline) + " → " + Time(view.Start) + " UTC" : "");
+        return mode + "  /  " + view.Seconds + " s  /  " + draw + "  /  " + (view.BestOfThree ? "BO3" : "BO1")
+            + (view.ClanLimit > 0 ? "   /   " + Loc.Tr("Clan") + " ≤ " + view.ClanLimit : "")
+            + (view.Start > 0 ? "   /   " + Time(view.Deadline) + " → " + Time(view.Start) + " UTC" : "");
     }
 
     /// <summary>
@@ -77,14 +77,39 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     static string Time(long seconds) => seconds == 0 ? "—" : DateTimeOffset.FromUnixTimeSeconds(seconds).ToString("MM-dd HH:mm");
 
     /// <summary>
-    /// Temporary health applies only to a bout in the ring.
+    /// The court being watched and refereed.
     /// </summary>
-    internal bool Live => view.Left.Length > 0;
+    internal ArenaPitView Pit => pit;
 
     /// <summary>
-    /// The bout underway or the first pair called to the ring.
+    /// A court selector always shows the physical number, even with missing plots.
     /// </summary>
-    internal bool Called => Live || view.Pairs.Length >= 2;
+    internal static string Label(int number) => Loc.Tr("Pit {1}", number);
+
+    /// <summary>
+    /// Identify the selected pit's row independently of the order in which earlier bouts finished.
+    /// </summary>
+    internal bool Selected(int index) => Drawn && view.Pairs[index * 2] == pit.First;
+
+    /// <summary>
+    /// Show which court is calling this pair. Unassigned pairs wait their turn.
+    /// </summary>
+    internal string Versus(int index)
+    {
+        int first = view.Pairs[index * 2];
+        var assigned = view.Pits.FirstOrDefault(p => p.First == first);
+        return assigned == null ? "VS" : Label(assigned.Number);
+    }
+
+    /// <summary>
+    /// Temporary health applies only to a bout in the ring.
+    /// </summary>
+    internal bool Live => pit.Left.Length > 0;
+
+    /// <summary>
+    /// The bout underway or the pair called to this pit.
+    /// </summary>
+    internal bool Called => Live || pit.First > 0;
 
     /// <summary>
     /// Side of the live score or check-in card. A check belongs to the called pair only.
@@ -92,18 +117,18 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     internal (string Name, string Value, int Hp) Side(bool right)
     {
         if (Live)
-            return right ? (view.Right, view.RightHp.ToString(), view.RightHp) : (view.Left, view.LeftHp.ToString(), view.LeftHp);
+            return right ? (Display(pit.Right), pit.RightHp.ToString(), pit.RightHp) : (Display(pit.Left), pit.LeftHp.ToString(), pit.LeftHp);
 
         int side = right ? 1 : 0;
-        bool ready = (view.Ready & 1 << side) != 0;
-        return (Fighter(view.Pairs[side]), ready ? Loc.Tr("Ready") : Loc.Tr("Waiting"), ready ? 100 : 0);
+        bool ready = (pit.Ready & 1 << side) != 0;
+        return (Fighter(right ? pit.Second : pit.First), ready ? Loc.Tr("Ready") : Loc.Tr("Waiting"), ready ? 100 : 0);
     }
 
     /// <summary>
     /// Bout clock and best-of-three score.
     /// </summary>
-    internal string Clock => (Live ? view.Remaining + " s" : Loc.Tr("Waiting"))
-        + (view.LeftWins + view.RightWins > 0 ? "    " + view.LeftWins + " – " + view.RightWins : "");
+    internal string Clock => (Live ? pit.Remaining + " s" : Loc.Tr("Waiting"))
+        + (pit.First > 0 && view.LeftWins + view.RightWins > 0 ? "    " + view.LeftWins + " – " + view.RightWins : "");
 
     #endregion
 
@@ -113,6 +138,11 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     /// Numeric bracket slot labels, distinct from house fighter names.
     /// </summary>
     static string Seed(int n) => n > 0 ? "#" + n : "—";
+
+    /// <summary>
+    /// Older saves can include dotted labels in stored results, NPC names and champion records.
+    /// </summary>
+    internal static string Display(string text) => text.Replace(" · ", " / ", StringComparison.Ordinal);
 
     /// <summary>
     /// The same tab indices are used by both HUDs.
@@ -126,25 +156,45 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     internal int Tab => tab;
 
     /// <summary>
-    /// Show the registration list before seeding, and past results after the final.
+    /// Only a seeded draw shows pairs. Registration has its own Players tab.
     /// </summary>
     internal bool Drawn => tab == 0 && view.Pairs.Length >= 2;
 
     /// <summary>
-    /// Source for pages other than a live bracket.
-    /// </summary>
-    int List => tab == 0 ? (view.Phase == "open" ? 1 : 2) : tab;
-
-    /// <summary>
     /// Number of exposed rows before paging.
     /// </summary>
-    internal int Total => Drawn ? view.Pairs.Length / 2 : Entries.Length;
+    internal int Total => tab switch
+    {
+        0 => view.Pairs.Length / 2,
+        5 => pit.Waiting,
+        _ => Entries.Length,
+    };
+
+    /// <summary>
+    /// The public queue is grouped by physical pit. Only display the waiting players in the selected pit.
+    /// </summary>
+    int QueueStart
+    {
+        get
+        {
+            int start = 0;
+            foreach (var other in view.Pits)
+            {
+                if (other.Number == pit.Number) break;
+
+                start += other.Waiting;
+            }
+
+            return start;
+        }
+    }
 
     /// <summary>
     /// Unformatted rows in server order.
     /// </summary>
-    string[] Entries => List switch
+    string[] Entries => tab switch
     {
+        0 => [],
         1 => view.Roster,
         2 => view.Results,
         3 => view.Standings,
@@ -153,9 +203,16 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     };
 
     /// <summary>
+    /// Each empty page names the selected view.
+    /// </summary>
+    internal string Empty => tab == 0 && view.Phase == "open"
+        ? Loc.Tr("The bracket appears when the tournament starts")
+        : Tabs[tab] + "   /   " + Loc.Tr("No entries yet.").TrimEnd('.', '。');
+
+    /// <summary>
     /// Empty bracket doubles as the venue guide.
     /// </summary>
-    internal bool Guide => tab == 0 && Total == 0;
+    internal bool Guide => tab == 0 && view.Phase == "closed" && Total == 0;
 
     /// <summary>
     /// Keep a valid page when the active round advances.
@@ -170,7 +227,7 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     /// <summary>
     /// Roster numbers are one-based and stay stable throughout the draw.
     /// </summary>
-    string Fighter(int number) => number < 1 || number > view.Roster.Length ? "—" : view.Roster[number - 1];
+    string Fighter(int number) => number < 1 || number > view.Roster.Length ? "—" : Display(view.Roster[number - 1]);
 
     /// <summary>
     /// Names, seeds or standings for one row. Newest results come first.
@@ -179,8 +236,13 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     {
         if (!Drawn)
         {
-            int source = List == 2 ? Total - 1 - index : index;
-            return ((index + 1).ToString(), Entries[source], "", "");
+            int source = tab switch
+            {
+                2 => Total - 1 - index,
+                5 => QueueStart + index,
+                _ => index,
+            };
+            return ((index + 1).ToString(), Display(Entries[source]), "", "");
         }
 
         int a = view.Pairs[index * 2], b = view.Pairs[index * 2 + 1];
@@ -190,50 +252,78 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     /// <summary>
     /// Explain available modes before the first registration.
     /// </summary>
-    internal static (string Title, string Detail) Mode(int index) => index switch
+    internal static (string Title, string Detail) Mode(int index)
     {
-        0 => (Loc.Tr("Sparring"), Loc.Tr("Invite a nearby fighter to spar in the ring.")),
-        1 => (Loc.Tr("Ranked 1v1"), Loc.Tr("Queue for a duel or challenge an NPC.")),
-        _ => (Loc.Tr("Tournament"), Loc.Tr("Enter with one fighter and check in when called.")),
-    };
+        var (title, detail) = index switch
+        {
+            0 => (Loc.Tr("Sparring"), Loc.Tr("Invite a nearby fighter to spar in the ring.")),
+            1 => (Loc.Tr("Ranked 1v1"), Loc.Tr("Queue for a duel or challenge an NPC.")),
+            _ => (Loc.Tr("Tournament"), Loc.Tr("Enter with one fighter and check in when called.")),
+        };
+
+        return (title, detail.TrimEnd('.', '。'));
+    }
 
     #endregion
 
     #region Controls
 
     /// <summary>
-    /// Public actions in display order. Drop unavailable actions without leaving gaps.
+    /// The draw and registration deadline both close signups.
+    /// </summary>
+    bool Accepting
+    {
+        get
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            return view.Phase == "open" && view.Roster.Length < view.Capacity
+                && (view.Deadline == 0 || now < view.Deadline) && (view.Start == 0 || now < view.Start);
+        }
+    }
+
+    /// <summary>
+    /// Public actions belong to the viewer's account, even if a different fighter is selected.
     /// </summary>
     internal IEnumerable<(string Key, string Text)> Choices(ProgressionView projects)
     {
         bool casual = view.Phase is "closed" or "open";
-        bool before = view.Deadline == 0 || DateTimeOffset.UtcNow.ToUnixTimeSeconds() < view.Deadline;
-        if (view.Phase == "open" && view.Roster.Length < view.Capacity && before) yield return ("join", Loc.Tr("Join"));
-        if (view.Phase == "running" && !Live) yield return ("ready", Loc.Tr("Ready"));
-        if (casual) yield return ("queue", Loc.Tr("Ranked 1v1"));
-        if (casual && !Live)
+        int number = projects.ArenaNumber;
+        int side = number <= 0 || casual || pit.Second == 0 ? -1
+            : pit.First == number ? 0
+            : pit.Second == number ? 1
+            : -1;
+        if (Accepting && number == 0 && !projects.ArenaFighting) yield return ("join", Loc.Tr("Join tournament"));
+        if (view.Phase == "running" && !Live && side >= 0 && (pit.Ready & 1 << side) == 0)
+            yield return ("ready", Loc.Tr("Ready"));
+
+        if (casual && !projects.ArenaQueued && !projects.ArenaFighting)
+            yield return ("queue", Loc.Tr("Ranked 1v1") + (pit.Waiting == 0 ? "" : "   /   " + Loc.Tr("Queue") + " " + pit.Waiting));
+        if (casual && !Live && !projects.ArenaQueued && !projects.ArenaFighting)
         {
             yield return ("spar", Loc.Tr("Offer to spar"));
             for (int i = 1; i <= 3; i++)
             {
-                string prize = (projects.HouseWins & 1 << i) == 0 ? "c. " + HubWindow.Number(ArenaDirector.HousePrize(i)) : "✓";
+                string prize = (projects.HouseWins & 1 << i) == 0 ? HubWindow.Cats(ArenaDirector.HousePrize(i)) : Loc.Tr("Completed");
                 if (projects.HouseWait > 0) prize = projects.HouseWait + " s";
-                yield return (i.ToString(), "NPC " + i + "    ·    " + prize);
+                yield return (i.ToString(), "NPC " + i + "    /    " + prize);
             }
         }
 
-        yield return ("leave", Loc.Tr("Leave"));
+        if (projects.ArenaQueued) yield return ("unqueue", Loc.Tr("Leave queue"));
+        if (view.Phase == "open" && number > 0) yield return ("unregister", Loc.Tr("Leave tournament"));
+        if (projects.ArenaFighting && projects.ArenaPit == pit.Number || side >= 0) yield return ("leave", Loc.Tr("Concede"));
     }
 
     /// <summary>
-    /// Contextual command example for the referee field.
+    /// Keep the viewer's registration number visible after joining.
     /// </summary>
-    internal string Example => view.Phase switch
+    internal static string Membership(ProgressionView projects)
     {
-        "closed" => "create 64 25000 North Pass Open",
-        "open" => "rules 180 2 melee 3",
-        _ => "win 1 decision",
-    };
+        string entry = projects.ArenaNumber > 0 ? Loc.Tr("Registered") + " #" + projects.ArenaNumber : "";
+        if (!projects.ArenaQueued) return entry;
+
+        return entry.Length == 0 ? Loc.Tr("Queued") : entry + "   /   " + Loc.Tr("Queued");
+    }
 
     /// <summary>
     /// The referee row for the current phase.
@@ -242,16 +332,29 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     {
         if (view.Phase == "closed")
         {
-            yield return ("create", Loc.Tr("Create") + " 64");
+            yield return ("create", Loc.Tr("Create tournament"));
             yield break;
         }
 
-        if (view.Phase == "open") yield return ("start", Loc.Tr("Start"));
+        if (view.Phase == "open")
+        {
+            yield return ("start", Loc.Tr("Start"));
+            yield return ("rules", Loc.Tr("Rules"));
+            yield return ("schedule", Loc.Tr("Schedule"));
+            if (Accepting) yield return ("npc", Loc.Tr("Add NPCs"));
+            if (view.Roster.Length >= 2) yield return ("swap", Loc.Tr("Swap"));
+            if (view.Roster.Length > 0) yield return ("remove", Loc.Tr("Remove"));
+        }
         else
         {
             if (view.Phase == "running") yield return ("pause", Loc.Tr("Pause"));
             if (view.Phase == "paused") yield return ("resume", Loc.Tr("Resume"));
-            yield return ("replay", Loc.Tr("Replay"));
+            if (pit.First > 0 && pit.Second > 0)
+            {
+                yield return ("replay", Loc.Tr("Replay"));
+                yield return ("win", Loc.Tr("Award win"));
+                yield return ("dq", Loc.Tr("Disqualify"));
+            }
         }
 
         yield return ("cancel", Loc.Tr("Cancel"));

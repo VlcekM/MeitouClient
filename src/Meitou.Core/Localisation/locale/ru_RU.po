@@ -17237,11 +17237,98 @@ msgstr "Ближний бой"
 msgid "Bracket"
 msgstr "Сетка"
 
-msgid "Arena · The Hub's north pass"
-msgstr "Арена · северный перевал Хаба"
+msgid "{1} Cats"
+msgstr "{1} катов"
 
-msgid "Arena · north of the Stephouse bar"
-msgstr "Арена · к северу от бара в ступенчатом доме"
+msgid "Add NPCs"
+msgstr "Добавить НИП"
+
+msgid "Award win"
+msgstr "Присудить победу"
+
+msgid "Create tournament"
+msgstr "Создать турнир"
+
+msgid "Disqualify"
+msgstr "Дисквалификация"
+
+msgid "Join tournament"
+msgstr "Заявиться на турнир"
+
+msgid "Leave queue"
+msgstr "Покинуть очередь"
+
+msgid "Registered"
+msgstr "Заявка"
+
+msgid "Rules"
+msgstr "Правила"
+
+msgid "Schedule"
+msgstr "Расписание"
+
+msgid "Swap"
+msgstr "Поменять"
+
+msgid "Clan limit"
+msgstr "Лимит на клан"
+
+msgid "Combat"
+msgstr "Бой"
+
+msgid "Draw"
+msgstr "Жеребьёвка"
+
+msgid "Final"
+msgstr "Финал"
+
+msgid "Registration closes"
+msgstr "Конец регистрации"
+
+msgid "YYYY-MM-DD HH:MM UTC / Leave blank to disable"
+msgstr "ГГГГ-ММ-ДД ЧЧ:ММ UTC / Оставьте пустым для отключения"
+
+msgid "Add at least two fighters to start"
+msgstr "Для начала нужно хотя бы два бойца"
+
+msgid "Arena request declined"
+msgstr "Заявка на арену отклонена"
+
+msgid "Cancel tournament"
+msgstr "Отменить турнир"
+
+msgid "No response from server"
+msgstr "Сервер не отвечает"
+
+msgid "Select one fighter"
+msgstr "Выберите одного бойца"
+
+msgid "Check the fields"
+msgstr "Проверьте поля"
+
+msgid "Leave tournament"
+msgstr "Покинуть турнир"
+
+msgid "Concede"
+msgstr "Сдаться"
+
+msgid "The bracket appears when the tournament starts"
+msgstr "Сетка появится в начале турнира"
+
+msgid "Pit {1}"
+msgstr "Ринг {1}"
+
+msgid "View pit {1}"
+msgstr "Показать ринг {1}"
+
+msgid "Move your fighter into pit {1}"
+msgstr "Переместите бойца на ринг {1}"
+
+msgid "Arena / The Hub's north pass"
+msgstr "Арена / северный перевал Хаба"
+
+msgid "Arena / north of the Stephouse bar"
+msgstr "Арена / к северу от бара в ступенчатом доме"
 
 msgid "Ranked 1v1"
 msgstr "Рейтинговый бой"
@@ -17301,6 +17388,14 @@ msgid "Resume"
 msgstr "Продолжить"
 
 msgctxt "admin"
+msgid "Queue"
+msgstr "Очередь"
+
+msgctxt "admin"
+msgid "Pit {1}"
+msgstr "Ринг {1}"
+
+msgctxt "admin"
 msgid "Replay"
 msgstr "Повтор"
 
@@ -17319,11 +17414,11 @@ msgstr "Случайно"
 msgid "Seeded"
 msgstr "По рейтингу"
 
-msgid "{1} · Arena"
-msgstr "{1} · Арена"
+msgid "{1} / Arena pits {2}"
+msgstr "{1} / Ринги арены {2}"
 
-msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
-msgstr "Уровень {1} · Стража {2} · Дома {3} · Торговцы {4}"
+msgid "Tier {1} / Guards {2} / Homes {3} / Merchants {4}"
+msgstr "Уровень {1} / Стража {2} / Дома {3} / Торговцы {4}"
 
 msgid "Veteran"
 msgstr "Ветеран"

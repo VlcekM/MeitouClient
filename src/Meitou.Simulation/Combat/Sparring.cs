@@ -56,9 +56,20 @@ internal sealed class Sparring
     readonly List<CarryOffer> _active = [];
 
     /// <summary>
-    /// A separate referee owns the ring, the bout's life and the players' consent.
+    /// Official matches are disjoint. Only the serial referee changes the list.
     /// </summary>
-    internal Progression.ArenaFight? Ring { get; private set; }
+    readonly List<Progression.ArenaFight> _rings = [];
+
+    /// <summary>
+    /// Find a fighter's match without allocating in combat queries.
+    /// </summary>
+    internal Progression.ArenaFight? RingFor(int slot)
+    {
+        foreach (var fight in _rings)
+            if (fight.Opponent(slot) != null) return fight;
+
+        return null;
+    }
 
     /// <summary>
     /// Whether challenges are available in this world.
@@ -86,7 +97,7 @@ internal sealed class Sparring
     /// <summary>
     /// Whether a casual match already occupies the Hub ring.
     /// </summary>
-    internal bool InCircle(World world, System.Numerics.Vector3 centre)
+    internal bool InCircle(World world, System.Numerics.Vector3 centre, float radius)
     {
         foreach (var pair in _active)
         {
@@ -96,7 +107,7 @@ internal sealed class Sparring
         return false;
 
         bool Inside(CharacterId id) => world.Characters.TryResolveNext(id, out int slot)
-            && Progression.HubWorks.InRange(world.Characters.Next[slot].Position, centre, Progression.HubArena.Ring);
+            && Progression.HubWorks.InRange(world.Characters.Next[slot].Position, centre, radius);
     }
 
     /// <summary>
@@ -104,7 +115,8 @@ internal sealed class Sparring
     /// </summary>
     internal int? Opponent(int slot)
     {
-        if (Ring?.Opponent(slot) is { } opponent) return opponent;
+        foreach (var ring in _rings)
+            if (ring.Opponent(slot) is { } opponent) return opponent;
 
         foreach (var pair in _active)
         {
@@ -121,7 +133,7 @@ internal sealed class Sparring
     /// </summary>
     internal float XpFactor(World world, int a, int b) =>
         Opponent(a) != b ? 1 :
-        Ring?.Opponent(a) == b ? 0 :
+        RingFor(a) != null ? 0 :
         world.Settings.Server?.SparringXp ?? ServerScaling.DefaultSparringXp;
 
     /// <summary>
@@ -133,8 +145,10 @@ internal sealed class Sparring
         if (_offers.Pending.Count > 0) _offers.Expire(world.Tick, pair => !Valid(world, pair));
 
         FinishInterrupted(world, combat);
-        if (Ring is { Fighters: [var a, var b] })
+        foreach (var ring in _rings)
         {
+            var a = ring.Fighters[0];
+            var b = ring.Fighters[1];
             ResumeIfIdle(world, combat, a.Id, b.Id);
             ResumeIfIdle(world, combat, b.Id, a.Id);
         }
@@ -233,25 +247,27 @@ internal sealed class Sparring
     {
         var a = bout.Fighters[0].Id;
         var b = bout.Fighters[1].Id;
-        if (Ring is not null || a == b || Opponent(a.Slot) != null || Opponent(b.Slot) != null) return false;
+        if (a == b || Opponent(a.Slot) != null || Opponent(b.Slot) != null) return false;
 
-        Ring = bout;
+        _rings.Add(bout);
         if (StartOrders(world, combat, a, b)) return true;
 
-        EndRing(world, combat);
+        EndRing(world, combat, bout);
         return false;
     }
 
     /// <summary>
     /// Stop official attacks without removing unrelated orders.
     /// </summary>
-    internal void EndRing(World world, CombatSystem combat)
+    internal void EndRing(World world, CombatSystem combat, Progression.ArenaFight bout)
     {
-        if (Ring is not { Fighters: [var a, var b] }) return;
+        if (!_rings.Remove(bout)) return;
+
+        var a = bout.Fighters[0];
+        var b = bout.Fighters[1];
 
         StopSide(world, combat, a.Id, b.Id);
         StopSide(world, combat, b.Id, a.Id);
-        Ring = null;
     }
 
     /// <summary>

@@ -17221,11 +17221,98 @@ msgstr "近接"
 msgid "Bracket"
 msgstr "対戦表"
 
-msgid "Arena · The Hub's north pass"
-msgstr "闘技場 · ハブ北の峠"
+msgid "{1} Cats"
+msgstr "{1} キャット"
 
-msgid "Arena · north of the Stephouse bar"
-msgstr "闘技場 · ステップハウスの酒場の北"
+msgid "Add NPCs"
+msgstr "NPCを追加"
+
+msgid "Award win"
+msgstr "勝者を決定"
+
+msgid "Create tournament"
+msgstr "大会を作成"
+
+msgid "Disqualify"
+msgstr "失格にする"
+
+msgid "Join tournament"
+msgstr "大会に参加"
+
+msgid "Leave queue"
+msgstr "順番待ちをやめる"
+
+msgid "Registered"
+msgstr "参加登録済み"
+
+msgid "Rules"
+msgstr "ルール"
+
+msgid "Schedule"
+msgstr "日程"
+
+msgid "Swap"
+msgstr "入れ替え"
+
+msgid "Clan limit"
+msgstr "クランごとの上限"
+
+msgid "Combat"
+msgstr "戦闘"
+
+msgid "Draw"
+msgstr "組み合わせ"
+
+msgid "Final"
+msgstr "決勝"
+
+msgid "Registration closes"
+msgstr "受付終了"
+
+msgid "YYYY-MM-DD HH:MM UTC / Leave blank to disable"
+msgstr "年-月-日 時:分 UTC / 空欄で無効"
+
+msgid "Add at least two fighters to start"
+msgstr "開始には2人以上の選手が必要です"
+
+msgid "Arena request declined"
+msgstr "闘技場への申請が拒否されました"
+
+msgid "Cancel tournament"
+msgstr "大会を中止"
+
+msgid "No response from server"
+msgstr "サーバーから応答がありません"
+
+msgid "Select one fighter"
+msgstr "戦士を1人選択"
+
+msgid "Check the fields"
+msgstr "入力内容を確認してください"
+
+msgid "Leave tournament"
+msgstr "大会を辞退"
+
+msgid "Concede"
+msgstr "降参"
+
+msgid "The bracket appears when the tournament starts"
+msgstr "大会開始時に組み合わせが表示されます"
+
+msgid "Pit {1}"
+msgstr "第{1}闘技場"
+
+msgid "View pit {1}"
+msgstr "第{1}闘技場を見る"
+
+msgid "Move your fighter into pit {1}"
+msgstr "選手を第{1}闘技場に移動させてください"
+
+msgid "Arena / The Hub's north pass"
+msgstr "闘技場 / ハブ北の峠"
+
+msgid "Arena / north of the Stephouse bar"
+msgstr "闘技場 / ステップハウスの酒場の北"
 
 msgid "Ranked 1v1"
 msgstr "ランク戦 1対1"
@@ -17285,6 +17372,14 @@ msgid "Resume"
 msgstr "再開"
 
 msgctxt "admin"
+msgid "Queue"
+msgstr "キュー"
+
+msgctxt "admin"
+msgid "Pit {1}"
+msgstr "第{1}闘技場"
+
+msgctxt "admin"
 msgid "Replay"
 msgstr "リプレイ"
 
@@ -17303,11 +17398,11 @@ msgstr "ランダム"
 msgid "Seeded"
 msgstr "シード順"
 
-msgid "{1} · Arena"
-msgstr "{1} · 闘技場"
+msgid "{1} / Arena pits {2}"
+msgstr "{1} / 闘技場 {2}面"
 
-msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
-msgstr "段階 {1} · 衛兵 {2}人 · 住宅 {3}軒 · 商人 {4}人"
+msgid "Tier {1} / Guards {2} / Homes {3} / Merchants {4}"
+msgstr "段階 {1} / 衛兵 {2}人 / 住宅 {3}軒 / 商人 {4}人"
 
 msgid "Veteran"
 msgstr "古参兵"

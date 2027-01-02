@@ -17223,11 +17223,98 @@ msgstr "Mischia"
 msgid "Bracket"
 msgstr "Tabellone"
 
-msgid "Arena · The Hub's north pass"
-msgstr "Arena · passo a nord di The Hub"
+msgid "{1} Cats"
+msgstr "{1} Cats"
 
-msgid "Arena · north of the Stephouse bar"
-msgstr "Arena · a nord del bar Stephouse"
+msgid "Add NPCs"
+msgstr "Aggiungi PNG"
+
+msgid "Award win"
+msgstr "Assegna vittoria"
+
+msgid "Create tournament"
+msgstr "Crea torneo"
+
+msgid "Disqualify"
+msgstr "Squalifica"
+
+msgid "Join tournament"
+msgstr "Iscriviti al torneo"
+
+msgid "Leave queue"
+msgstr "Esci dalla coda"
+
+msgid "Registered"
+msgstr "Iscritto"
+
+msgid "Rules"
+msgstr "Regole"
+
+msgid "Schedule"
+msgstr "Orario"
+
+msgid "Swap"
+msgstr "Scambia"
+
+msgid "Clan limit"
+msgstr "Limite per clan"
+
+msgid "Combat"
+msgstr "Combattimento"
+
+msgid "Draw"
+msgstr "Sorteggio"
+
+msgid "Final"
+msgstr "Finale"
+
+msgid "Registration closes"
+msgstr "Chiusura iscrizioni"
+
+msgid "YYYY-MM-DD HH:MM UTC / Leave blank to disable"
+msgstr "AAAA-MM-GG HH:MM UTC / Lascia vuoto per disattivare"
+
+msgid "Add at least two fighters to start"
+msgstr "Servono almeno due combattenti per iniziare"
+
+msgid "Arena request declined"
+msgstr "Richiesta arena rifiutata"
+
+msgid "Cancel tournament"
+msgstr "Annulla torneo"
+
+msgid "No response from server"
+msgstr "Il server non risponde"
+
+msgid "Select one fighter"
+msgstr "Seleziona un combattente"
+
+msgid "Check the fields"
+msgstr "Controlla i campi"
+
+msgid "Leave tournament"
+msgstr "Lascia il torneo"
+
+msgid "Concede"
+msgstr "Arrenditi"
+
+msgid "The bracket appears when the tournament starts"
+msgstr "Il tabellone appare all'inizio del torneo"
+
+msgid "Pit {1}"
+msgstr "Fossa {1}"
+
+msgid "View pit {1}"
+msgstr "Vedi fossa {1}"
+
+msgid "Move your fighter into pit {1}"
+msgstr "Porta il tuo combattente nella fossa {1}"
+
+msgid "Arena / The Hub's north pass"
+msgstr "Arena / passo a nord di The Hub"
+
+msgid "Arena / north of the Stephouse bar"
+msgstr "Arena / a nord del bar Stephouse"
 
 msgid "Ranked 1v1"
 msgstr "Duello 1v1"
@@ -17287,6 +17374,14 @@ msgid "Resume"
 msgstr "Riprendi"
 
 msgctxt "admin"
+msgid "Queue"
+msgstr "Coda"
+
+msgctxt "admin"
+msgid "Pit {1}"
+msgstr "Fossa {1}"
+
+msgctxt "admin"
 msgid "Replay"
 msgstr "Replay"
 
@@ -17305,11 +17400,11 @@ msgstr "Casuale"
 msgid "Seeded"
 msgstr "Per classifica"
 
-msgid "{1} · Arena"
-msgstr "{1} · Arena"
+msgid "{1} / Arena pits {2}"
+msgstr "{1} / Fosse dell’arena {2}"
 
-msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
-msgstr "Livello {1} · Guardie {2} · Case {3} · Mercanti {4}"
+msgid "Tier {1} / Guards {2} / Homes {3} / Merchants {4}"
+msgstr "Livello {1} / Guardie {2} / Case {3} / Mercanti {4}"
 
 msgid "Veteran"
 msgstr "Veterano"

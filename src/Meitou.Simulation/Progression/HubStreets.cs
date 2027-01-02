@@ -193,15 +193,27 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     readonly List<TownBuilding> _displaced = [];
 
     /// <summary>
+    /// Only arena fixtures extend past the town boundary. Keep each court independent of obstructions on the other lots.
+    /// </summary>
+    void LayPit(int number)
+    {
+        var centre = HubArena.Centre(site.Position, number);
+        float extent = HubArena.Shoulder(number);
+        float reach = MathF.Max(site.Town.Radius, ConstructionSystem.DistanceXz(site.Position, centre) + extent);
+        string prefix = number == 1 ? "" : "pit-" + number + "-";
+        var court = new HubArena(world, swaps, centre, selected, number, (key, model, at, rotation) => Add(prefix + key, model, at, rotation, reach));
+        bool blocked = number > HubArena.Count(selected) || number > 1 && !HubArena.Open(world)
+            || Obstructed(centre, extent + 80, includeWalls: true);
+        court.Lay(blocked);
+    }
+
+    /// <summary>
     /// Restore the original wall when the gate closes, including on a direct return to tier zero.
     /// </summary>
     internal void Apply(PopulationData data)
     {
-        // The north pass extends beyond the tier I boundary. Give only arena fixtures the reach of the entire site.
-        var centre = HubArena.Centre(site.Position);
-        float reach = MathF.Max(site.Town.Radius, ConstructionSystem.DistanceXz(site.Position, centre) + HubArena.Shoulder);
-        var arena = new HubArena(world, swaps, centre, selected, (key, model, at, rotation) => Add(key, model, at, rotation, reach));
-        arena.Lay(selected >= HubArena.First && Obstructed(centre, HubArena.Shoulder + 80, includeWalls: true));
+        // Revisit closed courts too, so downgrades remove their cuts and furniture.
+        for (int pit = 1; pit <= HubArena.MaxPits; pit++) LayPit(pit);
 
         foreach (var (tier, road) in HubRoad.Streets)
         {

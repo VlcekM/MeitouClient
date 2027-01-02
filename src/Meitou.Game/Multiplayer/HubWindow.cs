@@ -83,7 +83,8 @@ sealed class HubWindow(PlayerInterface player)
     /// <summary>
     /// Use the same horizontal boundary as the server.
     /// </summary>
-    bool Inside(Vector3 position) => _hub.Radius > 0 && HubWorks.InRange(position, _hub.Centre, _hub.Radius);
+    bool Inside(Vector3 position) => _hub.Radius > 0
+        && HubWorks.InContributionRange(position, _hub.Centre, _hub.Radius, View?.Arena);
 
     /// <summary>
     /// The server checks control, freedom and inventory again before taking anything.
@@ -302,7 +303,7 @@ sealed class HubWindow(PlayerInterface player)
         PageButton(b, "Arena", Loc.Tr("Arena"), view.Arena != null);
         BindSummary(b, view, funding);
         var actor = funding ? player.Selected().FirstOrDefault(Carrier) : null;
-        if (actor is not null) b.Text["HubCarrier"] = actor.Name.Replace("#", "##") + "   ·   c." + Number(player.Viewer.Money);
+        if (actor is not null) b.Text["HubCarrier"] = actor.Name.Replace("#", "##") + "   /   " + Cats(player.Viewer.Money);
 
         if (!funding || _start >= view.Costs.Count) _start = 0;
         PageButton(b, "PreviousPage", Loc.Tr("Previous"), _start > 0);
@@ -336,7 +337,7 @@ sealed class HubWindow(PlayerInterface player)
         for (int row = 0; row < PageSize; row++)
         {
             int tier = row + 1;
-            if (tier <= view.Tier) b.Text["Milestone" + row] = Benefits(tier) + "   ·   " + Loc.Tr("Completed");
+            if (tier <= view.Tier) b.Text["Milestone" + row] = Benefits(tier) + "   /   " + Loc.Tr("Completed");
         }
     }
 
@@ -345,10 +346,10 @@ sealed class HubWindow(PlayerInterface player)
     /// </summary>
     internal static string Benefits(int tier)
     {
-        string benefits = Loc.Tr("Tier {1} · Guards {2} · Homes {3} · Merchants {4}",
+        string benefits = Loc.Tr("Tier {1} / Guards {2} / Homes {3} / Merchants {4}",
             tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), HubDistrict.Merchants(tier));
 
-        return tier == HubArena.First ? Loc.Tr("{1} · Arena", benefits) : benefits;
+        return tier >= HubArena.First ? Loc.Tr("{1} / Arena pits {2}", benefits, HubArena.Count(tier)) : benefits;
     }
 
     /// <summary>
@@ -361,6 +362,11 @@ sealed class HubWindow(PlayerInterface player)
     /// </summary>
     internal static string ResourceName(string id, string fallback) =>
         id == "cats" ? Loc.Tr("Cats") : Localisation.ShownText.Record(id, fallback);
+
+    /// <summary>
+    /// Show the full unit in narrow fonts that omit punctuation.
+    /// </summary>
+    internal static string Cats(long amount) => Loc.Tr("{1} Cats", Number(amount));
 
     /// <summary>
     /// Group large balances using the player's number format.

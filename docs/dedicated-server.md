@@ -310,13 +310,18 @@ in the north pass. The Stephouse bar opens just south of it at II. Fighters walk
 Open **Arena** from the Hub panel or use `/arena`. A blocked site or a server
 with sparring disabled cannot run bouts.
 
+**Observed** in `HubArena`, `ArenaDirector` and `ArenaBoard`. Tiers I–V provide up to 1, 2, 3, 4 and 8 pits respectively.
+Smaller pits extend along the north pass. Blocked lots drop out of the selector. Choose a number and **View pit** to move
+the camera. Each pit runs its own ranked queue and bout. A tournament fills available pits in parallel and advances
+winners in bracket order. On downgrade, unfinished pairings from removed pits return to the draw.
+
 - **Sparring** offers a normal invitation to the nearest eligible fighter in the ring. Server XP and injury rules apply.
   Right-click a specific player for the same invitation.
 - **Ranked 1v1** pairs two waiting players in the circle. An account's first PvP win pays 1,000 Cats.
 - **NPC I–III** offer a Dust Bandit, Mercenary or Samurai. First wins pay 500, 1,500 and 3,000 Cats respectively.
   The three choices share a one-minute cooldown. **Verified** template IDs in the base character records.
-- **Tournaments** take 2–64 entrants. Join with one controlled fighter. Select that same fighter in the ring and
-  press **Ready** when called. **Leave** withdraws before the draw or concedes the current bout.
+- **Tournaments** take 2–64 entrants. Join with one controlled fighter. Select that same fighter in the assigned pit and
+  press **Ready** when called. **Players** lists registered fighters.
   All purses are server awards paid to the recipient's clan. Entry is free.
 
 **Observed** in `ArenaDirector`, `ArenaSeries` and `Sparring`. Official bouts score armour-adjusted blows against
@@ -325,8 +330,14 @@ the rail loses. Higher remaining health wins on time. Ties and interruptions req
 The draw, results, champion titles and balances survive saves. A downgrade to tier 0 pauses a running tournament.
 **Verified** by resuming a tier I tournament after tier 0 and by reloading a two-player final mid-bout and collecting one purse.
 
-Admins use **F10 → Tools → Arena** or the web dashboard's **Hub** tab. In the desk's command box use the commands
-below, prefixed with `/arena ` in chat or `arena ` in RCON. Bare `arena` in RCON returns the public board.
+**Observed** in `HubWorks`, `ArenaWindow` and `ArenaDirector`. The contribution area includes the open arena and stands.
+**Hub contributions** returns to the bill. **Leave queue** and **Leave tournament** withdraw independently.
+**Concede** forfeits a called bout. The arena shows each account its own entry number and action feedback.
+
+Admins open **F10 → Tools → Arena**. Both HUDs offer tournament forms, roster controls and referee decisions.
+Scheduling uses UTC. Blank fields disable timers. Start requires two entrants and all pits free.
+The web dashboard also offers arena controls on **Hub**. Prefix the commands below with `/arena ` in chat
+or `arena ` in RCON. Bare `arena` in RCON returns the public board.
 
 | Command example | Effect |
 |---|---|
@@ -336,8 +347,9 @@ below, prefixed with `/arena ` in chat or `arena ` in RCON. Bare `arena` in RCON
 | `npc 2 4` | Add four level II fighters. House-only pairings resolve by weighted draw |
 | `draw seeded` | Seed by wins, or choose `random` or `manual` |
 | `swap 1 4`, `remove 2` | Swap roster positions for a manual draw, or remove an entrant before locking |
-| `start` | Lock the single-elimination draw and call the first pair. Odd fields get byes |
-| `pause`, `resume`, `replay` | Stop and re-call the current pairing without losing completed results |
+| `start` | Lock the single-elimination draw and call pairs to free pits. Odd fields get byes |
+| `pause`, `resume` | Stop or resume the whole tournament without losing completed results |
+| `replay 2` | Reset only the pairing in pit 2. Bare `replay` resets the first assigned pit |
 | `dq 4 absent`, `win 1 decision` | Disqualify or advance a called roster number with a recorded reason |
 | `cancel` | Close the event without awarding its prize |
 

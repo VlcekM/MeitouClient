@@ -12,49 +12,82 @@ static class FaithfulArena
     /// <summary>
     /// Keep Close usable even if the arena is removed while the board is open.
     /// </summary>
-    internal static void Bind(UiBindings b, ArenaBoard? board, ProgressionView? projects, bool admin)
+    internal static void Bind(UiBindings b, ArenaWindow window, ArenaBoard? board, ProgressionView? projects, bool admin)
     {
         Button(b, "CloseButton", "CloseButton", Loc.Tr("Close"));
         b.Text["lbTitle"] = "#eadcc6" + Loc.Tr("Arena");
-        b.Text["Location"] = ArenaBoard.Location(projects);
+        b.Text["Location"] = MyGuiColours.Literal(window.Status.Text);
         if (board == null || projects == null)
         {
-            b.Text["Empty"] = Loc.Tr("Disabled");
-            for (int i = 0; i < 6; i++) b.Hidden.Add("Page" + i);
-            HideScore(b);
-            b.Hidden.UnionWith(["ArenaCommand", "Submit", "PreviousPage", "NextPage"]);
-            Slots(b, "Play", 7, []);
-            Slots(b, "Bout", 3, []);
-            Slots(b, "Ref", 3, []);
+            b.Text["Heading"] = Loc.Tr("Disabled");
+            b.Hidden.UnionWith(["PublicBoard", "Editor", "Hub"]);
             return;
         }
 
+        Button(b, "Hub", "Hub", Loc.Tr("Hub contributions"));
         b.Text["Heading"] = MyGuiColours.Literal(board.Title);
         b.Text["Phase"] = board.Phase;
         b.Text["Rules"] = board.Rules();
         b.Text["Count"] = Loc.Tr("Players") + "      " + board.Count;
         b.Text["Purse"] = Loc.Tr("Prize") + "      " + board.Purse;
-        DrawPage(b, board);
-        Ring(b, board);
-        var choices = board.Choices(projects);
-        Slots(b, "Play", 7, board.Called ? [] : choices);
-        Slots(b, "Bout", 3, board.Called ? choices : []);
-        Slots(b, "Ref", 3, admin ? board.Referee() : []);
-        if (!admin)
+        if (window.Form is { } form)
         {
-            b.Hidden.UnionWith(["ArenaCommand", "Submit"]);
-            if (board.Rounds > 0)
-            {
-                var rounds = Enumerable.Range(1, board.Rounds)
-                    .Select(n => n == board.View.Round ? "[ " + Loc.Tr("Round {1}", n) + " ]" : Loc.Tr("Round {1}", n));
-                b.Text["Rounds"] = string.Join("      >      ", rounds);
-            }
+            b.Hidden.Add("PublicBoard");
+            Editor(b, form);
             return;
         }
 
-        b.Text["Admin"] = Loc.Tr("Admin");
-        b.Text["Syntax"] = Loc.Tr("Command") + "     " + board.Example;
+        b.Hidden.Add("Editor");
+        DrawPage(b, board);
+        b.Text["Actions"] = MyGuiColours.Literal(window.Caption(projects));
+        Ring(b, board);
+        var choices = board.Choices(projects);
+        Slots(b, "Play", 6, board.Called ? [] : choices);
+        Slots(b, "Bout", 3, board.Called ? choices : []);
+        Slots(b, "Ref", 7, admin ? board.Referee() : []);
+        if (admin)
+        {
+            b.Text["Admin"] = Loc.Tr("Admin") + (board.Pit.First > 0 ? "   /   " + ArenaBoard.Label(board.Pit.Number) : "");
+            if (board.View.Phase == "open" && board.View.Roster.Length < 2)
+                b.Text["StartHint"] = Loc.Tr("Add at least two fighters to start");
+        }
+        else if (board.Rounds > 0)
+        {
+            var rounds = Enumerable.Range(1, board.Rounds)
+                .Select(n => n == board.View.Round ? "[ " + Loc.Tr("Round {1}", n) + " ]" : Loc.Tr("Round {1}", n));
+            b.Text["Rounds"] = string.Join("      >      ", rounds);
+        }
+    }
+
+    /// <summary>
+    /// Only expose controls for the active operation. A selector and an edit never share the hit area.
+    /// </summary>
+    static void Editor(UiBindings b, ArenaForm form)
+    {
+        b.Text["Operation"] = form.Title;
+        for (int i = 0; i < ArenaForm.Rows; i++)
+        {
+            var field = i < form.Fields.Length ? form.Fields[i] : null;
+            if (field != null) b.Text["Caption" + i] = field.Label;
+            if (field?.Choice is { } choice)
+            {
+                b.Hidden.Add("Field" + i);
+                Button(b, "Less" + i, "Less" + i, "<");
+                Button(b, "More" + i, "More" + i, ">");
+                b.Text["Choice" + i] = MyGuiColours.Literal(choice);
+            }
+            else
+            {
+                b.Hidden.UnionWith(["Less" + i, "More" + i, "Choice" + i]);
+                if (field == null) b.Hidden.Add("Field" + i);
+            }
+        }
+
+        Button(b, "Back", "Back", Loc.Tr("Cancel"));
         Button(b, "Submit", "Submit", Loc.Tr("Apply"));
+        bool invalid = form.Command() == null;
+        if (invalid) b.Disabled.Add("Submit");
+        b.Text["Hint"] = form.Guidance(invalid);
     }
 
     /// <summary>
@@ -86,7 +119,7 @@ static class FaithfulArena
             return;
         }
 
-        if (board.Total == 0) b.Text["Empty"] = Loc.Tr("No entries yet.");
+        if (board.Total == 0) b.Text["Empty"] = board.Empty;
         else b.Text["Paging"] = board.Page;
         for (int i = 0; i < ArenaWindow.Rows && board.Start + i < board.Total; i++)
             Match(b, board, i);
@@ -106,7 +139,9 @@ static class FaithfulArena
         }
 
         b.Text["Left" + i] = MyGuiColours.Literal(left);
-        b.Text["Vs" + i] = board.Start + i == 0 ? "· VS ·" : "vs";
+        int index = board.Start + i;
+        string pit = board.Versus(index);
+        b.Text["Vs" + i] = board.Selected(index) ? "[ " + pit + " ]" : pit;
         b.Text["Right" + i] = MyGuiColours.Literal(right);
         b.Text["Seed" + i] = MyGuiColours.Literal(seed);
     }
@@ -116,7 +151,21 @@ static class FaithfulArena
     /// </summary>
     static void Ring(UiBindings b, ArenaBoard board)
     {
-        b.Text["Actions"] = Loc.Tr("Actions");
+        for (int i = 0; i < HubArena.MaxPits; i++)
+        {
+            string widget = "Court" + i;
+            if (i >= board.View.Pits.Length)
+            {
+                b.Hidden.Add(widget);
+                continue;
+            }
+
+            var pit = board.View.Pits[i];
+            string text = pit.Number == board.Pit.Number ? "[" + pit.Number + "]" : pit.Number.ToString();
+            Button(b, widget, "Pit" + pit.Number, text);
+        }
+
+        Button(b, "ViewPit", "ViewPit", Loc.Tr("View pit {1}", board.Pit.Number));
         if (!board.Called)
         {
             HideScore(b);
@@ -156,13 +205,12 @@ static class FaithfulArena
         FrontendScreens.Enable(b, widget);
         string ink = action switch
         {
-            "leave" or "cancel" => "#efad8d",
+            "leave" or "unregister" or "cancel" => "#efad8d",
             "join" or "ready" or "start" => "#d4df93",
             _ => "#eadcc6",
         };
 
-        // Painted button fonts lack the separator used in the standard body font.
-        b.Text[widget] = ink + label.Replace('·', '/');
+        b.Text[widget] = ink + label;
         b.Actions[widget] = action;
     }
 }

@@ -17223,11 +17223,98 @@ msgstr "Nahkampf"
 msgid "Bracket"
 msgstr "Turnierbaum"
 
-msgid "Arena · The Hub's north pass"
-msgstr "Arena · Nordpass von The Hub"
+msgid "{1} Cats"
+msgstr "{1} Cats"
 
-msgid "Arena · north of the Stephouse bar"
-msgstr "Arena · nördlich der Stephouse-Bar"
+msgid "Add NPCs"
+msgstr "NPCs hinzufügen"
+
+msgid "Award win"
+msgstr "Sieg vergeben"
+
+msgid "Create tournament"
+msgstr "Turnier erstellen"
+
+msgid "Disqualify"
+msgstr "Disqualifizieren"
+
+msgid "Join tournament"
+msgstr "Für Turnier anmelden"
+
+msgid "Leave queue"
+msgstr "Warteschlange verlassen"
+
+msgid "Registered"
+msgstr "Angemeldet"
+
+msgid "Rules"
+msgstr "Regeln"
+
+msgid "Schedule"
+msgstr "Zeitplan"
+
+msgid "Swap"
+msgstr "Tauschen"
+
+msgid "Clan limit"
+msgstr "Maximum pro Clan"
+
+msgid "Combat"
+msgstr "Kampf"
+
+msgid "Draw"
+msgstr "Auslosung"
+
+msgid "Final"
+msgstr "Finale"
+
+msgid "Registration closes"
+msgstr "Anmeldeschluss"
+
+msgid "YYYY-MM-DD HH:MM UTC / Leave blank to disable"
+msgstr "JJJJ-MM-TT HH:MM UTC / Zum Deaktivieren leer lassen"
+
+msgid "Add at least two fighters to start"
+msgstr "Zum Start sind mindestens zwei Kämpfer nötig"
+
+msgid "Arena request declined"
+msgstr "Arena-Anfrage abgelehnt"
+
+msgid "Cancel tournament"
+msgstr "Turnier absagen"
+
+msgid "No response from server"
+msgstr "Keine Antwort vom Server"
+
+msgid "Select one fighter"
+msgstr "Wähle einen Kämpfer"
+
+msgid "Check the fields"
+msgstr "Eingaben prüfen"
+
+msgid "Leave tournament"
+msgstr "Turnier verlassen"
+
+msgid "Concede"
+msgstr "Aufgeben"
+
+msgid "The bracket appears when the tournament starts"
+msgstr "Der Turnierbaum erscheint beim Start"
+
+msgid "Pit {1}"
+msgstr "Kampfring {1}"
+
+msgid "View pit {1}"
+msgstr "Kampfring {1} ansehen"
+
+msgid "Move your fighter into pit {1}"
+msgstr "Bring deinen Kämpfer in Kampfring {1}"
+
+msgid "Arena / The Hub's north pass"
+msgstr "Arena / Nordpass von The Hub"
+
+msgid "Arena / north of the Stephouse bar"
+msgstr "Arena / nördlich der Stephouse-Bar"
 
 msgid "Ranked 1v1"
 msgstr "Rangkampf 1v1"
@@ -17287,6 +17374,14 @@ msgid "Resume"
 msgstr "Fortsetzen"
 
 msgctxt "admin"
+msgid "Queue"
+msgstr "Warteschlange"
+
+msgctxt "admin"
+msgid "Pit {1}"
+msgstr "Kampfring {1}"
+
+msgctxt "admin"
 msgid "Replay"
 msgstr "Wiederholung"
 
@@ -17305,11 +17400,11 @@ msgstr "Zufällig"
 msgid "Seeded"
 msgstr "Gesetzt"
 
-msgid "{1} · Arena"
-msgstr "{1} · Arena"
+msgid "{1} / Arena pits {2}"
+msgstr "{1} / Kampfringe {2}"
 
-msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
-msgstr "Stufe {1} · Wachen {2} · Häuser {3} · Händler {4}"
+msgid "Tier {1} / Guards {2} / Homes {3} / Merchants {4}"
+msgstr "Stufe {1} / Wachen {2} / Häuser {3} / Händler {4}"
 
 msgid "Veteran"
 msgstr "Veteran"

@@ -143,6 +143,31 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     public ArenaView? Arena { get; init; }
 
     /// <summary>
+    /// Private one-based roster position, zero outside an active tournament.
+    /// </summary>
+    public int ArenaNumber { get; init; }
+
+    /// <summary>
+    /// This account is waiting for a ranked opponent.
+    /// </summary>
+    public bool ArenaQueued { get; init; }
+
+    /// <summary>
+    /// This account can concede the live bout.
+    /// </summary>
+    public bool ArenaFighting { get; init; }
+
+    /// <summary>
+    /// Assigned tournament, live match or ranked queue pit. Zero when unassigned.
+    /// </summary>
+    public int ArenaPit { get; init; }
+
+    /// <summary>
+    /// Latest arena request number for this seat, negative when declined.
+    /// </summary>
+    public int ArenaReply { get; init; }
+
+    /// <summary>
     /// House challenges this account has already won.
     /// </summary>
     public int HouseWins { get; init; }

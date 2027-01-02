@@ -2567,7 +2567,7 @@ public static partial class SaveCapture
             var table = _world.Characters;
             foreach (var squad in _world.Squads.All)
             {
-                if (_world.Projects.Arena?.Temporary(_world, squad.Leader) == true) continue;
+                if (_world.Projects.Arena?.Temporary(squad.Leader) == true) continue;
 
                 Platoon? roamer = null;
                 if (squad.PlatoonId >= 0)

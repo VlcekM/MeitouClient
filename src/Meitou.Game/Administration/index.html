@@ -507,7 +507,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 </section>
 <section id="hubArena" hidden>
     <div class="sectionHead"><h3 data-tr>Arena</h3><span id="arenaStatus"></span></div>
-    <p id="arenaLive"></p>
+    <div id="arenaLive"></div>
     <form id="arenaSetup" class="hubBadges">
         <label><span data-tr>Tournament</span> <input id="arenaName" maxlength="48" value="Hub Open" required></label>
         <label><span data-tr>Players</span> <input type="number" id="arenaLimit" min="2" max="64" value="64" required></label>
@@ -527,7 +527,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <input id="arenaInput" maxlength="128" placeholder="npc 1 4" required>
         <button data-tr>Apply</button>
     </form>
-    <small>draw random / seeded / manual · swap 1 2 · remove 1 · npc 1 4 · schedule START DEADLINE (UTC Unix) · dq 2 AFK · win 1 KO</small>
+    <small>draw random / seeded / manual / swap 1 2 / remove 1 / npc 1 4 / schedule START DEADLINE (UTC Unix) / dq 2 AFK / win 1 KO</small>
     <details><summary data-tr>Bracket</summary><pre id="arenaList"></pre></details>
 </section>
 <section id="hubBill">
@@ -2181,6 +2181,27 @@ arenaForm("#arenaSetup", v => ["create", v("Limit"), v("Cats"), v("Name")].join(
 arenaForm("#arenaRules", v => ["rules", v("Length"), v("Cap"), v("Mode"), v("Final")].join(" "));
 arenaForm("#arenaCommand", v => v("Input"));
 
+function arenaPit(pit, fighter) {
+    const row = document.createElement("div");
+    row.className = "hubBadges";
+    row.append(element("strong", tr("Pit {1}", pit.number)));
+    if (pit.left) {
+        const score = [pit.left, pit.leftHp, "×", pit.rightHp, pit.right, pit.remaining + " s"];
+        row.append(element("span", score.join(" ")));
+    } else if (pit.first) {
+        const side = (n, mask) => fighter(n) + (pit.ready & mask ? " ✓" : "");
+        row.append(element("span", side(pit.first, 1) + " × " + side(pit.second, 2)));
+    }
+    if (pit.second) {
+        const replay = element("button", tr("Replay"));
+        replay.onclick = () => run(["arena pit", pit.number, pit.first, pit.second, "replay"].join(" "));
+        row.append(replay);
+    } else if (pit.waiting || !pit.left) {
+        row.append(element("span", tr("Queue") + " " + pit.waiting));
+    }
+    return row;
+}
+
 function renderArena(a) {
     find("#hubArena").hidden = !a;
     if (!a) return;
@@ -2191,23 +2212,23 @@ function renderArena(a) {
     const phase = {open: tr("Open"), closed: tr("Closed"), running: tr("In progress"), paused: tr("Paused")};
     const event = [a.name, phase[a.phase], a.roster.length + "/" + a.capacity, "c." + num(a.prize), a.draw, a.seconds + " s"];
     if (a.start) event.push(new Date(a.start * 1000).toLocaleString());
-    find("#arenaStatus").textContent = event.filter(Boolean).join(" · ");
+    find("#arenaStatus").textContent = event.filter(Boolean).join(" / ");
 
     const fighter = n => n ? "#" + n + " " + a.roster[n - 1] : "—";
     const pairs = [];
     for (let i = 0; i < a.pairs.length; i += 2) pairs.push(fighter(a.pairs[i]) + " × " + fighter(a.pairs[i + 1]));
-    find("#arenaLive").textContent = a.left ? [a.left, a.leftHp, "×", a.rightHp, a.right, a.remaining + " s"].join(" ") : pairs[0] || "";
+    find("#arenaLive").replaceChildren(...a.pits.map(pit => arenaPit(pit, fighter)));
     const roster = a.roster.map((_, i) => fighter(i + 1));
     find("#arenaList").textContent = [...pairs, "", ...roster, "", ...a.results, "", ...a.champions].join("\n");
     const actions = [];
     for (const [command, label, visible] of [
         ["start", tr("Start"), open], ["pause", tr("Pause"), running], ["resume", tr("Resume"), paused],
-        ["replay", tr("Replay"), running || paused], ["cancel", tr("Cancel"), open || running || paused]
+        ["cancel", tr("Cancel"), open || running || paused]
     ]) {
         if (!visible) continue;
         const button = element("button", label);
         button.onclick = () => {
-            if (command !== "cancel" || confirm(label + " · " + a.name + "?")) run("arena " + command);
+            if (command !== "cancel" || confirm(label + " / " + a.name + "?")) run("arena " + command);
         };
         actions.push(button);
     }

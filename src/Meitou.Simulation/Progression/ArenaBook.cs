@@ -17,7 +17,19 @@ public sealed record ArenaAdmin(string Action) : SimCommand;
 /// </summary>
 public sealed record ArenaView(string Name, string Phase, int Capacity, int Prize, int Seconds, long Start, long Deadline, int ClanLimit,
     string Draw, bool Unarmed, bool BestOfThree, int Round, int LeftWins, int RightWins, string[] Roster, int[] Pairs, string[] Results,
-    string[] Standings, string[] Champions, string[] Queue, string Left, string Right, int LeftHp, int RightHp, int Remaining, int Ready);
+    string[] Standings, string[] Champions, string[] Queue, string Left, string Right, int LeftHp, int RightHp, int Remaining, int Ready)
+{
+    /// <summary>
+    /// Courts in physical order. The original score fields describe the main ring.
+    /// </summary>
+    public ArenaPitView[] Pits { get; init; } = [];
+}
+
+/// <summary>
+/// A numbered court with its called roster numbers, score and ranked queue depth. Zero roster numbers denote a non-tournament pit.
+/// </summary>
+public sealed record ArenaPitView(int Number, int First, int Second, string Left, string Right, int LeftHp, int RightHp,
+    int Remaining, int Ready, int Waiting);
 
 /// <summary>
 /// The server's tournament ledger. A live fight and a player's ready signal expire on restart.
@@ -178,7 +190,7 @@ sealed class ArenaSeries
     public List<int> Pairs { get; set; } = [];
 
     /// <summary>
-    /// Advancing contestants for the next round.
+    /// Winners in draw order. A zero reserves the place of a pairing still in progress.
     /// </summary>
     public List<int> Next { get; set; } = [];
 
@@ -243,10 +255,15 @@ sealed class ArenaSeries
     /// </summary>
     internal void Award(ArenaBook book, int winner, string reason, bool deciding = false)
     {
-        if (!Locked || Pairs.Count < 2 || winner <= 0 || winner != Pairs[0] && winner != Pairs[1]) return;
+        if (!Locked || winner <= 0) return;
+
+        int index = Pairs.IndexOf(winner);
+        if (index < 0) return;
+
+        int first = index & ~1;
 
         var entry = Roster[winner - 1];
-        Results.Add($"R{Round}  #{Pairs[0]} × #{Pairs[1]} → #{winner}  {reason}");
+        Results.Add($"R{Round}  #{Pairs[first]} × #{Pairs[first + 1]} → #{winner}  {reason}");
         bool final = Pairs.Count == 2 && Next.Count == 0;
         if (final && BestOfThree)
         {
@@ -256,8 +273,12 @@ sealed class ArenaSeries
             if (!deciding && Math.Max(LeftWins, RightWins) < 2) return;
         }
 
-        Next.Add(winner);
-        Pairs.RemoveRange(0, 2);
+        // Old saves already hold a prefix of winners. Fill the unresolved slots in bracket order, regardless of which pit finished first.
+        if (!Next.Contains(0)) Next.AddRange(Enumerable.Repeat(0, Pairs.Count / 2));
+        int destination = Next.IndexOf(0);
+        for (int i = 0; i < first; i += 2) destination = Next.IndexOf(0, destination + 1);
+        Next[destination] = winner;
+        Pairs.RemoveRange(first, 2);
         if (Pairs.Count > 0) return;
 
         if (final)
@@ -277,7 +298,7 @@ sealed class ArenaSeries
     void Champion(ArenaBook book, ArenaEntry entry)
     {
         Phase = "closed";
-        book.Champions.Insert(0, Name + " · " + entry.Name);
+        book.Champions.Insert(0, Name + " / " + entry.Name);
         if (book.Champions.Count > 20) book.Champions.RemoveAt(20);
         if (entry.House > 0) return;
 

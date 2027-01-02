@@ -272,7 +272,7 @@ internal sealed class MeitouHubWindow
         float labelH = MeitouServerPlate.LabelHeight * s;
         var cardR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Tiers"), area, s);
 
-        string meta = view.Tier + "/" + MaxTier + "   ·   " + Loc.Tr("Contributing clans {1}", view.Contributors);
+        string meta = view.Tier + "/" + MaxTier + "   /   " + Loc.Tr("Contributing clans {1}", view.Contributors);
         canvas.DrawRightText(meta, new UiRect(area.X, area.Y, area.Width - 2f * s, labelH), 11f * s, canvas.Tokens.GreyedBright);
 
         canvas.Well(cardR, canvas.Tokens.RadiusInner);
@@ -402,16 +402,12 @@ internal sealed class MeitouHubWindow
         canvas.Well(r, t.RadiusInner);
 
         float pad = 12f * s;
-        string moneyText = "c. " + HubWindow.Number(player.Viewer.Money);
+        string moneyText = HubWindow.Cats(player.Viewer.Money);
         float moneyPx = 12.5f * s;
         float moneyW = canvas.Renderer.MeasureText(moneyText, moneyPx);
         canvas.DrawRightText(moneyText, new UiRect(r.X, r.Y, r.Width - pad, r.Height), moneyPx, t.BrassLight);
 
-        float dotSz = 7f * s;
-        var dotCol = actor is not null ? t.Good : t.BrassLight with { W = 0.85f };
-        canvas.Renderer.Rect(new UiRect(r.X + pad, r.Y + (r.Height - dotSz) * 0.5f, dotSz, dotSz), dotCol, dotSz * 0.5f);
-
-        float textX = r.X + pad + dotSz + 8f * s;
+        float textX = r.X + pad;
         float textMaxW = MathF.Max(60f, r.X + r.Width - pad - moneyW - 14f * s - textX);
         float textPx = 12f * s;
         string carrierText = actor is not null

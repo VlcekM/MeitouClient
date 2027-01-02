@@ -339,14 +339,28 @@ sealed class HubWorks
         Construction.ConstructionSystem.DistanceXzSquared(point, centre) <= radius * radius;
 
     /// <summary>
+    /// The north pass extends beyond the town radius. Include the venue without enlarging the rest of the town.
+    /// </summary>
+    internal static bool InContributionRange(System.Numerics.Vector3 point, System.Numerics.Vector3 centre, float radius, ArenaView? arena)
+    {
+        if (InRange(point, centre, radius)) return true;
+        if (arena == null) return false;
+
+        foreach (var pit in arena.Pits)
+            if (InRange(point, HubArena.Centre(centre, pit.Number), HubArena.Shoulder(pit.Number))) return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// Recheck physical presence, ownership, bill and outstanding amount before consuming anything.
     /// </summary>
-    internal void Give(World world, PopulationSystem population, ProjectLedger state, PlayerSeat seat, ProjectOrder order, long now)
+    internal void Give(World world, PopulationSystem population, ProjectLedger state, PlayerSeat seat, ProjectOrder order, long now, ArenaView? arena)
     {
         if (_site is null || !Available || state.Due != 0 || order.Selection != state.Tier || order.Value <= 0) return;
         if (!population.TownLoaded(_site.Index) || !TryActor(world, seat, order.Actor, out int slot)) return;
 
-        if (!InRange(world.Characters.Next[slot].Position, _site.Position, _site.Town.Radius)) return;
+        if (!InContributionRange(world.Characters.Next[slot].Position, _site.Position, _site.Town.Radius, arena)) return;
 
         int index = Array.FindIndex(Costs, c => c.Id == order.Item);
         if (index < 0) return;

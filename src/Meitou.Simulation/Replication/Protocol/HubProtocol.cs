@@ -1117,8 +1117,10 @@ public static class HubProtocol
     /// Version 172 adds ticket context, conversations and workflow actions.
     /// Version 173 adds Hub arena orders, live scores and tournament administration.
     /// Version 174 sends the prospector's unrounded science to the ordering seat for local map sampling.
+    /// Version 175 adds private tournament registration, queue, fight and action feedback to the seat's progression snapshot.
+    /// Version 176 publishes individual Hub pit assignments, queues and scores.
     /// </summary>
-    public const int Version = 174;
+    public const int Version = 176;
 
     /// <summary>
     /// A different player already uses this exact name on the dedicated server.

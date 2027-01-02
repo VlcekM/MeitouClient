@@ -17225,11 +17225,98 @@ msgstr "Ближній бій"
 msgid "Bracket"
 msgstr "Сітка"
 
-msgid "Arena · The Hub's north pass"
-msgstr "Арена · північний перевал Хабу"
+msgid "{1} Cats"
+msgstr "{1} катів"
 
-msgid "Arena · north of the Stephouse bar"
-msgstr "Арена · на північ від бару в східчастому будинку"
+msgid "Add NPCs"
+msgstr "Додати НІП"
+
+msgid "Award win"
+msgstr "Присудити перемогу"
+
+msgid "Create tournament"
+msgstr "Створити турнір"
+
+msgid "Disqualify"
+msgstr "Дискваліфікувати"
+
+msgid "Join tournament"
+msgstr "Вступити в турнір"
+
+msgid "Leave queue"
+msgstr "Вийти з черги"
+
+msgid "Registered"
+msgstr "Заявка"
+
+msgid "Rules"
+msgstr "Правила"
+
+msgid "Schedule"
+msgstr "Розклад"
+
+msgid "Swap"
+msgstr "Поміняти"
+
+msgid "Clan limit"
+msgstr "Ліміт на клан"
+
+msgid "Combat"
+msgstr "Бій"
+
+msgid "Draw"
+msgstr "Жеребкування"
+
+msgid "Final"
+msgstr "Фінал"
+
+msgid "Registration closes"
+msgstr "Кінець реєстрації"
+
+msgid "YYYY-MM-DD HH:MM UTC / Leave blank to disable"
+msgstr "РРРР-ММ-ДД ГГ:ХХ UTC / Залиште порожнім, щоб вимкнути"
+
+msgid "Add at least two fighters to start"
+msgstr "Для початку потрібно принаймні два бійці"
+
+msgid "Arena request declined"
+msgstr "Запит арени відхилено"
+
+msgid "Cancel tournament"
+msgstr "Скасувати турнір"
+
+msgid "No response from server"
+msgstr "Сервер не відповідає"
+
+msgid "Select one fighter"
+msgstr "Виберіть одного бійця"
+
+msgid "Check the fields"
+msgstr "Перевірте поля"
+
+msgid "Leave tournament"
+msgstr "Вийти з турніру"
+
+msgid "Concede"
+msgstr "Здатися"
+
+msgid "The bracket appears when the tournament starts"
+msgstr "Сітка з’явиться на початку турніру"
+
+msgid "Pit {1}"
+msgstr "Ринг {1}"
+
+msgid "View pit {1}"
+msgstr "Показати ринг {1}"
+
+msgid "Move your fighter into pit {1}"
+msgstr "Перемістіть бійця на ринг {1}"
+
+msgid "Arena / The Hub's north pass"
+msgstr "Арена / північний перевал Хабу"
+
+msgid "Arena / north of the Stephouse bar"
+msgstr "Арена / на північ від бару в східчастому будинку"
 
 msgid "Ranked 1v1"
 msgstr "Рейтинговий бій"
@@ -17289,6 +17376,14 @@ msgid "Resume"
 msgstr "Продовжити"
 
 msgctxt "admin"
+msgid "Queue"
+msgstr "Черга"
+
+msgctxt "admin"
+msgid "Pit {1}"
+msgstr "Ринг {1}"
+
+msgctxt "admin"
 msgid "Replay"
 msgstr "Повтор"
 
@@ -17307,11 +17402,11 @@ msgstr "Випадково"
 msgid "Seeded"
 msgstr "За рейтингом"
 
-msgid "{1} · Arena"
-msgstr "{1} · Арена"
+msgid "{1} / Arena pits {2}"
+msgstr "{1} / Ринги арени {2}"
 
-msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
-msgstr "Рівень {1} · Вартові {2} · Будинки {3} · Торговці {4}"
+msgid "Tier {1} / Guards {2} / Homes {3} / Merchants {4}"
+msgstr "Рівень {1} / Вартові {2} / Будинки {3} / Торговці {4}"
 
 msgid "Veteran"
 msgstr "Ветеран"

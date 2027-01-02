@@ -91,6 +91,11 @@ public sealed class PlayerSeat
     public bool HideName { get; set; }
 
     /// <summary>
+    /// Runtime-only receipt for the last arena request, delivered with the next private progression snapshot.
+    /// </summary>
+    internal int ArenaReply { get; set; }
+
+    /// <summary>
     /// Server-published per-member progress.
     /// </summary>
     internal Progression.ProgressionView? Projects { get; set; }
@@ -147,6 +152,7 @@ public sealed class PlayerSeat
     {
         Faction = faction;
         Projects = null;
+        ArenaReply = 0;
         Starter = CharacterId.None;
         CreationMembers = null;
         OwnsFactionCreation = false;

@@ -18019,11 +18019,98 @@ msgstr "近战"
 msgid "Bracket"
 msgstr "对阵表"
 
-msgid "Arena · The Hub's north pass"
-msgstr "竞技场 · 枢纽城北部山口"
+msgid "{1} Cats"
+msgstr "{1} 开币"
 
-msgid "Arena · north of the Stephouse bar"
-msgstr "竞技场 · 阶梯屋酒吧以北"
+msgid "Add NPCs"
+msgstr "添加 NPC"
+
+msgid "Award win"
+msgstr "判胜"
+
+msgid "Create tournament"
+msgstr "创建锦标赛"
+
+msgid "Disqualify"
+msgstr "取消资格"
+
+msgid "Join tournament"
+msgstr "报名参赛"
+
+msgid "Leave queue"
+msgstr "退出队列"
+
+msgid "Registered"
+msgstr "已报名"
+
+msgid "Rules"
+msgstr "规则"
+
+msgid "Schedule"
+msgstr "日程"
+
+msgid "Swap"
+msgstr "交换"
+
+msgid "Clan limit"
+msgstr "每个氏族人数上限"
+
+msgid "Combat"
+msgstr "战斗"
+
+msgid "Draw"
+msgstr "对阵方式"
+
+msgid "Final"
+msgstr "决赛"
+
+msgid "Registration closes"
+msgstr "报名截止"
+
+msgid "YYYY-MM-DD HH:MM UTC / Leave blank to disable"
+msgstr "年-月-日 时:分 UTC / 留空即可禁用"
+
+msgid "Add at least two fighters to start"
+msgstr "至少需要两名选手才能开始"
+
+msgid "Arena request declined"
+msgstr "竞技场请求被拒绝"
+
+msgid "Cancel tournament"
+msgstr "取消锦标赛"
+
+msgid "No response from server"
+msgstr "服务器无响应"
+
+msgid "Select one fighter"
+msgstr "选择一名斗士"
+
+msgid "Check the fields"
+msgstr "请检查输入内容"
+
+msgid "Leave tournament"
+msgstr "退出锦标赛"
+
+msgid "Concede"
+msgstr "认输"
+
+msgid "The bracket appears when the tournament starts"
+msgstr "锦标赛开始后显示对阵表"
+
+msgid "Pit {1}"
+msgstr "{1}号擂台"
+
+msgid "View pit {1}"
+msgstr "查看{1}号擂台"
+
+msgid "Move your fighter into pit {1}"
+msgstr "请将你的选手移至{1}号擂台"
+
+msgid "Arena / The Hub's north pass"
+msgstr "竞技场 / 枢纽城北部山口"
+
+msgid "Arena / north of the Stephouse bar"
+msgstr "竞技场 / 阶梯屋酒吧以北"
 
 msgid "Ranked 1v1"
 msgstr "1对1排位赛"
@@ -18083,6 +18170,14 @@ msgid "Resume"
 msgstr "继续游戏"
 
 msgctxt "admin"
+msgid "Queue"
+msgstr "队列"
+
+msgctxt "admin"
+msgid "Pit {1}"
+msgstr "{1}号擂台"
+
+msgctxt "admin"
 msgid "Replay"
 msgstr "回放"
 
@@ -18101,11 +18196,11 @@ msgstr "随机"
 msgid "Seeded"
 msgstr "按排名"
 
-msgid "{1} · Arena"
-msgstr "{1} · 竞技场"
+msgid "{1} / Arena pits {2}"
+msgstr "{1} / 竞技场擂台 {2} 座"
 
-msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
-msgstr "等级 {1} · 守卫 {2} 人 · 住宅 {3} 栋 · 商人 {4} 人"
+msgid "Tier {1} / Guards {2} / Homes {3} / Merchants {4}"
+msgstr "等级 {1} / 守卫 {2} 人 / 住宅 {3} 栋 / 商人 {4} 人"
 
 msgid "Veteran"
 msgstr "老兵"

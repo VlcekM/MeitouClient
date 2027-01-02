@@ -14,19 +14,14 @@ sealed class MeitouArenaWindow
     #region Modal
 
     /// <summary>
-    /// Stable ids for the command field and modal buttons.
+    /// Stable ids for the form fields, independent of the selected tab.
     /// </summary>
-    static readonly ulong Command = KitMotion.Id(0x8B02u);
+    static readonly ulong[] Inputs = [.. Enumerable.Range(0, ArenaForm.Rows).Select(i => KitMotion.Id(0x8B02u, i))];
 
     /// <summary>
     /// The plate leaves a 996 by 590 logical body after padding.
     /// </summary>
     readonly MeitouServerPlate _plate = new(1024, 704, KitMotion.Id(0x8B00u), KitMotion.Id(0x8B01u));
-
-    /// <summary>
-    /// Contents of the referee's command field.
-    /// </summary>
-    string _command = "";
 
     /// <summary>
     /// Stop accepting text when permissions change, including during the plate's exit animation.
@@ -35,22 +30,20 @@ sealed class MeitouArenaWindow
     {
         var window = player.ArenaWindow;
         bool open = player.UiVisible && window.IsOpen;
-        if (!open || !player.Session.MayCheat)
-        {
-            if (canvas.Input.EditingId == Command) canvas.Input.CancelEdit();
-            _command = "";
-        }
+        var board = open ? window.Read() : null;
+        if ((!open || window.Form == null) && Inputs.Contains(canvas.Input.EditingId)) canvas.Input.CancelEdit();
 
         return _plate.Draw(canvas, player, width, height, open, Loc.Tr("Arena"),
-            (ArenaBoard.Location(player.Viewer.Projects), false), window.Close, (area, scale) =>
+            window.Status, window.Close, (area, scale) =>
             {
-                if (window.Read() is not { } board)
+                if (!open) return;
+                if (board == null)
                 {
                     canvas.DrawCenteredText(Loc.Tr("Disabled"), area, 15 * scale, canvas.Tokens.GreyedBright);
                     return;
                 }
 
-                new Panel(canvas, player, board, area, scale).Draw(ref _command);
+                new Panel(canvas, player, board, area, scale).Draw();
             });
     }
 
@@ -59,7 +52,7 @@ sealed class MeitouArenaWindow
     /// </summary>
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
-        if (input.EditingId == Command)
+        if (Inputs.Contains(input.EditingId))
         {
             if (key == Key.Escape) input.CancelEdit();
             else if (key == Key.Enter) input.CommitEdit();
@@ -70,7 +63,8 @@ sealed class MeitouArenaWindow
 
         if (key != Key.Escape) return false;
 
-        player.ArenaWindow.Close();
+        if (player.ArenaWindow.Form != null) player.ArenaWindow.Activate("Back");
+        else player.ArenaWindow.Close();
         return true;
     }
 
@@ -91,13 +85,19 @@ sealed class MeitouArenaWindow
         /// <summary>
         /// The summary stays put when paging the list or changing tabs.
         /// </summary>
-        internal void Draw(ref string command)
+        internal void Draw()
         {
             Header();
+            if (player.ArenaWindow.Form is { } form)
+            {
+                Editor(form);
+                return;
+            }
+
             Tabs();
             Board();
             Actions();
-            if (player.Session.MayCheat) Admin(ref command);
+            if (player.Session.MayCheat) Admin();
         }
 
         /// <summary>
@@ -142,6 +142,15 @@ sealed class MeitouArenaWindow
         }
 
         /// <summary>
+        /// Fit translated captions to their actual clickable area.
+        /// </summary>
+        float ButtonSize(string label, UiRect r)
+        {
+            float width = canvas.Renderer.MeasureText(label.ToUpperInvariant(), 12 * s) + label.Length * 0.6f * s;
+            return Math.Min(12, 12 * (r.Width - 10 * s) / Math.Max(1, width));
+        }
+
+        /// <summary>
         /// Native tab buttons share the same page selection as the Faithful layout.
         /// </summary>
         void Tabs()
@@ -150,8 +159,7 @@ sealed class MeitouArenaWindow
             {
                 var r = Box(i * 111, 92, 106, 36);
                 string tab = board.Tabs[i];
-                float width = canvas.Renderer.MeasureText(tab.ToUpperInvariant(), 12 * s) + tab.Length * 0.6f * s;
-                float size = Math.Min(12, 12 * (r.Width - 10 * s) / Math.Max(1, width));
+                float size = ButtonSize(tab, r);
                 bool clicked = board.Tab == i
                     ? canvas.PaperButton(KitMotion.Id(0x8B04u, i), r, tab, fontSize: size)
                     : canvas.ForgedButton(KitMotion.Id(0x8B04u, i), r, tab, fontSize: size);
@@ -179,7 +187,7 @@ sealed class MeitouArenaWindow
             int count = Math.Min(ArenaWindow.Rows, board.Total - board.Start);
             if (count == 0)
             {
-                Text(Loc.Tr("No entries yet."), Box(0, 138, 661, Bottom - 138), 16, t.GreyedBright, 0);
+                Text(board.Empty, Box(0, 138, 661, Bottom - 138), 16, t.GreyedBright, 0);
                 return;
             }
 
@@ -212,18 +220,18 @@ sealed class MeitouArenaWindow
         void Row(int index, float y, float h)
         {
             var t = canvas.Tokens;
-            bool first = board.Drawn && index == 0;
+            bool first = board.Selected(index);
             var (number, left, right, seed) = board.Row(index);
             var fill = t.Brass with { W = first ? 0.21f : 0.065f };
             var rim = first ? t.BrassLight with { W = 0.8f } : t.WellBorder;
             canvas.Renderer.Rect(Box(10, y, 641, h), fill, 4 * s, rim, 1);
 
             Text(number, Box(14, y, 42, h), 13, t.BrassLight, 0);
-            Text(left, Box(62, y, board.Drawn ? 236 : 574, h), 15, t.PaperLight);
+            Text(left, Box(62, y, board.Drawn ? 222 : 574, h), 15, t.PaperLight);
             if (!board.Drawn) return;
 
-            Text("VS", Box(304, y, 53, h), 12, first ? t.BrassLight : t.GreyedBright, 0);
-            Text(right, Box(363, y, 236, h), 15, t.PaperLight, 1);
+            Text(board.Versus(index), Box(286, y, 89, h), 12, first ? t.BrassLight : t.GreyedBright, 0);
+            Text(right, Box(377, y, 222, h), 15, t.PaperLight, 1);
             Text(seed, Box(605, y, 42, h), 13, t.BrassLight, 0);
         }
 
@@ -251,38 +259,69 @@ sealed class MeitouArenaWindow
         #region Ring and referee controls
 
         /// <summary>
+        /// Direct pit selection keeps the bracket and the personal assignment visible while watching another fight.
+        /// </summary>
+        void PitButtons()
+        {
+            var pits = board.View.Pits;
+            float width = 296f / pits.Length;
+            for (int i = 0; i < pits.Length; i++)
+            {
+                var pit = pits[i];
+                var rect = Box(690 + i * width, 104, width - 5, 31);
+                string name = ArenaBoard.Label(pit.Number);
+                string caption = pits.Length <= 3 ? name : pit.Number.ToString();
+                ulong id = KitMotion.Id(0x8B10u, pit.Number);
+                bool clicked = pit.Number == board.Pit.Number
+                    ? canvas.PaperButton(id, rect, caption, tooltip: name)
+                    : canvas.ForgedButton(id, rect, caption, tooltip: name);
+                if (clicked) player.ArenaWindow.Activate("Pit" + pit.Number);
+            }
+        }
+
+        /// <summary>
         /// Reserve the top of the right column for an active fight. Pack available actions immediately below.
         /// </summary>
         void Actions()
         {
             var t = canvas.Tokens;
             canvas.Well(Box(675, 92, 321, Bottom - 92), t.RadiusInner);
-            float y = 104;
+            PitButtons();
+            float y = 142;
             if (board.Called)
             {
                 Text(board.Clock, Box(690, y, 291, 32), 19, t.BrassLight, 0);
-                Fighter(false, y + 42);
-                Fighter(true, y + 110);
-                y += 190;
+                Fighter(false, y + 32);
+                Fighter(true, y + 87);
+                y += 143;
             }
 
-            MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Actions"), Box(690, y, 291, 20), s);
+            var projects = player.Viewer.Projects!;
+            Text(player.ArenaWindow.Caption(projects), Box(690, y, 291, 20), 13, t.BrassLight);
             y += 26;
             int slot = 0;
-            foreach (var (key, label) in board.Choices(player.Viewer.Projects!))
+            foreach (var (key, label) in board.Choices(projects))
             {
-                var r = Box(690, y, 291, 40);
+                var r = Box(690, y, 291, 37);
                 ulong id = KitMotion.Id(0x8B07u, key);
                 bool primary = key is "join" or "ready" || slot == 0 && key == "queue";
                 bool clicked = primary
                     ? canvas.PaperButton(id, r, label, fontSize: 14)
-                    : canvas.ForgedButton(id, r, label, danger: key == "leave", fontSize: 13);
+                    : canvas.ForgedButton(id, r, label, danger: key is "leave" or "unregister", fontSize: 13);
                 if (clicked) player.ArenaWindow.Activate(key);
                 slot++;
-                y += 49;
+                y += 43;
             }
 
-            if (board.Rounds > 0 && board.Called) Rounds();
+            if (board.Rounds > 0 && board.View.Pairs.Length > 0) Rounds();
+            var focus = Box(690, Bottom - 48, 124, 36);
+            var hub = Box(820, Bottom - 48, 161, 36);
+            string labelPit = Loc.Tr("View pit {1}", board.Pit.Number);
+            string labelHub = Loc.Tr("Hub contributions");
+            if (canvas.ForgedButton(KitMotion.Id(0x8B11u), focus, labelPit, fontSize: ButtonSize(labelPit, focus)))
+                player.ArenaWindow.Activate("ViewPit");
+            if (canvas.ForgedButton(KitMotion.Id(0x8B0Bu), hub, labelHub, fontSize: ButtonSize(labelHub, hub)))
+                player.ArenaWindow.Activate("Hub");
         }
 
         /// <summary>
@@ -293,7 +332,7 @@ sealed class MeitouArenaWindow
             var t = canvas.Tokens;
             float w = Math.Min(50, 291f / board.Rounds);
             float x = 835.5f - w * board.Rounds / 2;
-            float y = Bottom - 48;
+            float y = Bottom - 89;
             if (board.Rounds > 1)
                 canvas.Renderer.Rect(Box(x + w / 2, y + 14, w * (board.Rounds - 1), 2), t.PlateRim);
 
@@ -326,27 +365,72 @@ sealed class MeitouArenaWindow
         }
 
         /// <summary>
-        /// Referees can use quick controls or enter a full command.
+        /// Group only the operations available in this phase. Keep tournament cancellation separate at the far right.
         /// </summary>
-        void Admin(ref string command)
+        void Admin()
         {
             var t = canvas.Tokens;
             canvas.Well(Box(0, 514, 996, 76), t.RadiusInner);
-            MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Admin"), Box(12, 522, 400, 18), s);
+            string heading = Loc.Tr("Admin");
+            if (board.Pit.First > 0) heading += "   /   " + ArenaBoard.Label(board.Pit.Number);
+            MeitouServerPlate.DrawLabel(canvas, heading, Box(12, 522, 400, 18), s);
+            if (board.View.Phase == "open" && board.View.Roster.Length < 2)
+                Text(Loc.Tr("Add at least two fighters to start"), Box(196, 520, 786, 20), 13, t.BrassLight, 1);
+
             int i = 0;
             foreach (var (key, label) in board.Referee())
             {
-                var r = Box(12 + i * 121, 544, 114, 34);
-                if (canvas.ForgedButton(KitMotion.Id(0x8B09u, key), r, label, danger: key == "cancel"))
+                float x = key == "cancel" ? 852 : 12 + i * 140;
+                var r = Box(x, 544, key == "create" ? 300 : 132, 34);
+                float size = ButtonSize(label, r);
+                if (canvas.ForgedButton(KitMotion.Id(0x8B09u, key), r, label, danger: key == "cancel", fontSize: size))
                     player.ArenaWindow.Activate(key);
                 i++;
             }
+        }
 
-            MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Command"), Box(388, 522, 590, 18), s);
-            command = MeitouDialogWidgets.DrawTextInput(canvas, Command, Box(388, 544, 480, 34), command, board.Example, s);
-            bool invalid = command.Trim().Length is 0 or > 128;
-            if (canvas.PaperButton(KitMotion.Id(0x8B0Au), Box(878, 544, 106, 34), Loc.Tr("Apply"), disabled: invalid))
-                player.ArenaWindow.Submit(command);
+        /// <summary>
+        /// Keep the tournament summary visible while editing the settings or choosing a fighter.
+        /// </summary>
+        void Editor(ArenaForm form)
+        {
+            var t = canvas.Tokens;
+            canvas.Well(Box(0, 94, 996, 496), t.RadiusInner);
+            Text(form.Title, Box(70, 116, 856, 38), 22, t.PaperLight);
+            for (int i = 0; i < form.Fields.Length; i++) Field(form.Fields[i], i);
+
+            bool invalid = form.Command() == null;
+            Text(form.Guidance(invalid), Box(70, 476, 856, 34), 14, t.BrassLight);
+            if (canvas.ForgedButton(KitMotion.Id(0x8B0Cu), Box(70, 522, 184, 42), Loc.Tr("Cancel")))
+                player.ArenaWindow.Activate("Back");
+            if (canvas.PaperButton(KitMotion.Id(0x8B0Au), Box(704, 522, 222, 42), Loc.Tr("Apply"), disabled: invalid))
+                player.ArenaWindow.Activate("Submit");
+        }
+
+        /// <summary>
+        /// Use the kit's switches for short lists and a stepper for named roster slots.
+        /// </summary>
+        void Field(ArenaField field, int i)
+        {
+            float y = 172 + i * 60;
+            Text(field.Label, Box(70, y, 318, 44), 16, canvas.Tokens.BrassLight);
+            var r = Box(396, y, 530, 44);
+            if (field.Options is not { } options)
+            {
+                field.Value = MeitouDialogWidgets.DrawTextInput(canvas, Inputs[i], r, field.Value, "", s, 15);
+                return;
+            }
+
+            ulong id = KitMotion.Id(0x8B0Du, i);
+            if (options.Length is 2 or 3 && options.All(o => o.Length <= 15))
+            {
+                field.Value = canvas.SegmentedSwitch(id, r, options, field.Index).ToString();
+                return;
+            }
+
+            string choice = canvas.Renderer.FitText(options[field.Index], r.Width - 76 * s, 11 * s, 0.5f * s);
+            int step = canvas.StepperPill(id, r, choice, true, true, null, uppercase: false);
+            if (step != 0) field.Step(step);
         }
 
         #endregion
