@@ -60,8 +60,9 @@ foreach ($project in $projects) {
 Get-ChildItem $stage -Recurse -Include *.dbg, *.dwarf, *.dSYM | Remove-Item -Recurse -Force
 
 # The settings the launcher's Graphics page shows, under the names this build saves them (docs/launcher.md "Graphics"). The file is the same
-# for every runtime, so the host's own build writes it: the staged exe may be for another one.
-dotnet run --project (Join-Path $root "src/Meitou.Game/Meitou.Game.csproj") -c Release -p:MeitouLegacyMac=$legacy -- --settings-schema (Join-Path (Resolve-Path $stage) "settings-schema.json")
+# for every runtime, so the host's own build writes it: the staged exe may be for another one. It names the release the launcher checks code
+# mods against, so it takes the tag as the publish above does (without it every release named the one before it, #4921).
+dotnet run --project (Join-Path $root "src/Meitou.Game/Meitou.Game.csproj") -c Release -p:MeitouLegacyMac=$legacy -p:BuildGitTag=v$Version -- --settings-schema (Join-Path (Resolve-Path $stage) "settings-schema.json")
 if ($LASTEXITCODE -ne 0) { throw "writing settings-schema.json failed" }
 if (-not (Test-Path (Join-Path $stage "settings-schema.json"))) { throw "settings-schema.json missing from $stage" }
 foreach ($program in $game, "meitou-viewer", "meitou-tools") {

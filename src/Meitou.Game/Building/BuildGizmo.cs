@@ -69,7 +69,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public const float DefaultGridUnits = 10f;
 
     /// <summary>
-    /// Movement and rotation speed multiplier while precision mode is active (slows smoothly without snapping).
+    /// Speed multiplier of the keys, and of the pointer during a drag, while precision mode is active (slows smoothly without snapping).
     /// </summary>
     public const float PrecisionScale = 0.20f;
 
@@ -275,13 +275,51 @@ internal sealed class BuildGizmo(PlayerInterface player)
     Vector2 _dragLastMouse;
 
     /// <summary>
+    /// The pointer as the current drag follows it: it moves with the mouse, at <see cref="PrecisionScale"/> in precision mode, so that the target
+    /// follows it alike in both and switching precision in the middle of a drag moves nothing.
+    /// </summary>
+    Vector2 _dragPointer;
+
+    /// <summary>
+    /// The mouse position <see cref="_dragPointer"/> was last moved by.
+    /// </summary>
+    Vector2 _dragMouse;
+
+    /// <summary>
+    /// The host slows the pointer itself in precision mode (it locks the real one and draws it at the slowed place), so the mouse position arrives
+    /// slowed already. A host that does not leaves the pointer ahead of the target.
+    /// </summary>
+    internal bool PointerSlowed { get; set; }
+
+    /// <summary>
+    /// Slope of the target under the current drag or nudge: the share of the ground's slope it tilts by, as a held ghost's tilt factor; null while
+    /// its tilt does not come from the ground (<see cref="BuildMode.GizmoTilt"/>, the level editor) and it keeps the turn it has.
+    /// </summary>
+    float? _slope;
+
+    /// <summary>
+    /// The target's heading without its tilt as the current drag or nudge started, and a nudge's as it goes (radians).
+    /// </summary>
+    float _heading;
+
+    /// <summary>
+    /// The slope last set for the selected target, for level ground, where its tilt does not tell it; null since the selection changed.
+    /// </summary>
+    float? _selectedSlope;
+
+    /// <summary>
+    /// Slope change by Ctrl and the mouse since the last update.
+    /// </summary>
+    float _mouseTilt;
+
+    /// <summary>
     /// Unsnapped turn accumulated during the current rotation-ring drag (radians).
     /// </summary>
     float _dragRawAngle;
 
     /// <summary>
-    /// True while a keyboard nudge (+ - / &lt; &gt; / [ ]) is accumulating into <see cref="DragPosition"/> / <see cref="DragRotation"/> before
-    /// committing on key release.
+    /// True while a nudge by the keys (+ - / &lt; &gt; / [ ]) or by Ctrl with the mouse is accumulating into <see cref="DragPosition"/> /
+    /// <see cref="DragRotation"/> before committing on key release.
     /// </summary>
     bool _nudging;
 
@@ -484,6 +522,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
         HoverDeleteRect = null;
         ActiveAxis = GizmoAxis.None;
         DragDeltaUnits = 0f;
+        _selectedSlope = null;
+        _mouseTilt = 0f;
     }
 
     /// <summary>
@@ -514,6 +554,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
         SelectedSiteId = siteId;
         SelectedLevelKey = levelKey;
         ActiveAxis = GizmoAxis.None;
+        _selectedSlope = null;
+        _mouseTilt = 0f;
         player.InterfaceSounds.Sound("General_Click");
         return true;
     }
@@ -535,14 +577,30 @@ internal sealed class BuildGizmo(PlayerInterface player)
         UpdateHover(build, pointerOverUi);
         if (Dragging)
         {
-            UpdateAxisDrag(build, player.Mouse, IsPrecision(shiftHeld), IsGridSnap);
+            bool precision = IsPrecision(shiftHeld);
+            _dragPointer += (player.Mouse - _dragMouse) * (precision && !PointerSlowed ? PrecisionScale : 1f);
+            _dragMouse = player.Mouse;
+            UpdateAxisDrag(build, _dragPointer, precision, IsGridSnap);
             return;
         }
 
         // A nudge accumulates smoothly across frames (even while paused) and commits once on release, so Undo/Redo and the navmesh update run once.
-        bool nudged = HasSelection && dt > 0f && KeyboardNudge(build, dt, shiftHeld, rotateInput, heightInput, tiltInput);
-        if (_nudging && !nudged) CommitNudge(build);
+        // So does the mouse's slope change, until Ctrl is up.
+        bool nudged = HasSelection && dt > 0f && Nudge(build, dt, shiftHeld, rotateInput, heightInput, tiltInput);
+        if (_nudging && !nudged && !build.MouseAdjusts(player.CtrlHeld, player.AltHeld)) CommitNudge(build);
     }
+
+    /// <summary>
+    /// Whether the slope of the selected piece can be changed: it tilts with the ground, by a factor of its own (<see cref="BuildMode.GizmoTilt"/>),
+    /// outside the level editor, whose tilt is free.
+    /// </summary>
+    internal bool CanTilt(BuildMode build) => HasSelection && !player.LevelEditorPanel.LevelBuild && TargetInfo(build) is { } info
+        && !info.Data.GhostMatchesSlope && SlopeOf(build, info.Data, info.Parent, info.Position, info.Rotation) is not null;
+
+    /// <summary>
+    /// Ctrl with the mouse changes the selected piece's slope by <paramref name="change"/>, applied at the next update.
+    /// </summary>
+    internal void TiltWithMouse(float change) => _mouseTilt += change;
 
     /// <summary>
     /// Drops a selection whose target is gone (its queued ghost, placed site or session level building), and the level editor's state outside it.
@@ -608,10 +666,10 @@ internal sealed class BuildGizmo(PlayerInterface player)
     }
 
     /// <summary>
-    /// The keyboard's adjustments of the selected target when no live building is held: &lt; &gt; yaw, and in the level editor + - height and [ ]
-    /// tilt. Returns whether a key moved it this frame.
+    /// The adjustments of the selected target by the keys when no live building is held, and by Ctrl with the mouse: &lt; &gt; yaw, [ ] and the
+    /// mouse the slope, and in the level editor + - height and [ ] tilt. Returns whether one moved it this frame.
     /// </summary>
-    bool KeyboardNudge(BuildMode build, float dt, bool shiftHeld, float rotateInput, float heightInput, float tiltInput)
+    bool Nudge(BuildMode build, float dt, bool shiftHeld, float rotateInput, float heightInput, float tiltInput)
     {
         bool level = player.LevelEditorPanel.LevelBuild;
         float scale = IsPrecision(shiftHeld) ? PrecisionScale : 1f;
@@ -624,9 +682,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
         float pitch = level && MathF.Abs(tiltInput) > 0.01f
             ? tiltInput * BuildMode.RotateDegreesPerSecond * 0.5f * scale * (MathF.PI / 180f) * dt
             : 0f;
-        if (dy == 0f && yaw == 0f && pitch == 0f) return false;
+        float slope = _mouseTilt + (!level && MathF.Abs(tiltInput) > 0.01f ? tiltInput * BuildMode.TiltPerSecond * scale * dt : 0f);
+        _mouseTilt = 0f;
+        if (dy == 0f && yaw == 0f && pitch == 0f && slope == 0f) return false;
 
-        NudgeSelected(build, dy, yaw, pitch);
+        NudgeSelected(build, dy, yaw, pitch, slope);
         return true;
     }
 
@@ -666,7 +726,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
         DragAngleRadians = 0f;
         _dragRawAngle = 0f;
         _dragLastCursorAngle = null;
-        _dragLastMouse = mouse;
+        _dragLastMouse = _dragPointer = _dragMouse = mouse;
+        ReadSlope(build, info.Data, info.Parent, info.Position, info.Rotation);
         MoveLimitReached = false;
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
@@ -681,6 +742,66 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
         return true;
     }
+
+    /// <summary>
+    /// Takes the heading and the slope of a target turned by <paramref name="rotation"/> at <paramref name="position"/> apart, as a drag or nudge
+    /// starts: how much of the slope under it it has. On level ground that does not show: the one it was last given while selected, else the one a
+    /// new building takes.
+    /// </summary>
+    void ReadSlope(BuildMode build, BuildingBuildData data, string? parent, Vector3 position, Quaternion rotation)
+    {
+        _heading = HeadingAndTilt(rotation).Heading;
+        _slope = player.LevelEditorPanel.LevelBuild ? null : SlopeOf(build, data, parent, position, rotation);
+    }
+
+    /// <summary>
+    /// The share of the slope under it that a target has; null for one that keeps the turn it has: its turn does not come from the ground, or it
+    /// leans another way than the ground there does (<see cref="FreeLean"/>), as the level editor turns things.
+    /// </summary>
+    float? SlopeOf(BuildMode build, BuildingBuildData data, string? parent, Vector3 position, Quaternion rotation)
+    {
+        var (heading, tilt) = HeadingAndTilt(rotation);
+        if (build.GizmoSlope(data, position, heading, parent, SelectedSiteId) is not { } ground) return null;
+
+        float share = ground < LevelGround ? _selectedSlope ?? build.TiltFactor : Math.Clamp(tilt / ground, 0f, 1f);
+        if (build.GizmoTilt(data, position, heading, share, parent, SelectedSiteId) is not { } seated) return null;
+
+        float cos = Vector3.Dot(Vector3.Transform(Vector3.UnitY, seated), Vector3.Transform(Vector3.UnitY, Quaternion.Normalize(rotation)));
+        return tilt > FreeLean && cos < MathF.Cos(FreeLean) ? null : share;
+    }
+
+    /// <summary>
+    /// The slope (radians) below which a target's tilt does not tell its factor.
+    /// </summary>
+    const float LevelGround = 0.5f * MathF.PI / 180f;
+
+    /// <summary>
+    /// The lean (radians) away from the one the ground gives above which a target keeps its own (engine choice: a building of an original save can
+    /// be a little off).
+    /// </summary>
+    const float FreeLean = 3f * MathF.PI / 180f;
+
+    /// <summary>
+    /// A rotation as <see cref="BuildMode"/>'s ghosts have it, a turn about the vertical and then a tilt about a level axis, taken apart into the
+    /// two angles (radians).
+    /// </summary>
+    internal static (float Heading, float Tilt) HeadingAndTilt(Quaternion rotation)
+    {
+        var turn = Quaternion.Normalize(rotation);
+        var up = Vector3.Transform(Vector3.UnitY, turn);
+        var axis = Vector3.Cross(Vector3.UnitY, up);
+        float tilt = MathF.Atan2(axis.Length(), up.Y);
+        if (axis.LengthSquared() > 1e-10f)
+            turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), -tilt) * turn;
+        return (2f * MathF.Atan2(turn.Y, turn.W), tilt);
+    }
+
+    /// <summary>
+    /// The target's turn at <paramref name="position"/> with <paramref name="heading"/>, tilted to what is under it by its slope; null where it
+    /// keeps the turn it has.
+    /// </summary>
+    Quaternion? OnSlope(BuildMode build, BuildingBuildData data, string? parent, Vector3 position, float heading) =>
+        _slope is { } slope ? build.GizmoTilt(data, position, heading, slope, parent, SelectedSiteId) : null;
 
     /// <summary>
     /// Finishes or cancels the current axis drag, committing the new position to the queued ghost or sending <see cref="MoveBuilding"/>.
@@ -808,8 +929,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
     /// <summary>
     /// Updates <see cref="DragPosition"/> from the cursor ray projected onto <see cref="ActiveAxis"/> (or horizontal plane for
-    /// <see cref="GizmoAxis.XZ"/>): Precision slows smoothly without snapping, Grid Snap locks onto the visible grid increment, and the optional
-    /// half-building move limit clamps displacement from the building's original position.
+    /// <see cref="GizmoAxis.XZ"/>): Grid Snap locks onto the visible grid increment, and the optional half-building move limit clamps displacement
+    /// from the building's original position. A piece moved across the ground tilts to it as a new one does (<see cref="OnSlope"/>).
     /// </summary>
     void UpdateAxisDrag(BuildMode build, Vector2 mouse, bool precision, bool gridSnap)
     {
@@ -818,6 +939,12 @@ internal sealed class BuildGizmo(PlayerInterface player)
         if (IsRotationAxis(ActiveAxis))
         {
             UpdateRotationDrag(ActiveAxis, ray, mouse, info.BoundsSize, precision, gridSnap);
+            if (ActiveAxis == GizmoAxis.Yaw && DragAngleRadians != 0f
+                && OnSlope(build, info.Data, info.Parent, DragPosition, _heading + DragAngleRadians) is { } turned)
+            {
+                DragRotation = turned;
+            }
+
             JudgeDrag(build, info.Data, info.Parent, info.Floor);
             return;
         }
@@ -831,7 +958,6 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
             var deltaVec = planeHit - _dragStartPlaneHit;
             if (horizontalLocal) deltaVec = deltaVec with { Y = 0f };
-            if (precision) deltaVec *= PrecisionScale;
             if (gridSnap && LocalAxis)
             {
                 float step = GridStepFor(_dragOriginPos, precision);
@@ -847,7 +973,6 @@ internal sealed class BuildGizmo(PlayerInterface player)
             var axisDir = AxisVector(ActiveAxis);
             float param = ClosestParamOnAxis(_dragOriginPos, axisDir, ray.Origin, ray.Direction);
             float delta = param - _dragStartParam;
-            if (precision) delta *= PrecisionScale;
             if (gridSnap && LocalAxis) delta = BuildGrid.SnapAxis(delta, GridStepFor(_dragOriginPos, precision));
 
             next = _dragOriginPos + axisDir * delta;
@@ -875,6 +1000,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
         next = ClampToMoveLimit(build, next, info.Data, info.Parent, info.BoundsSize, out bool clamped);
         MoveLimitReached = clamped;
         var joined = JoinSocket(build, info.Data, info.Parent, info.Floor, info.BoundsSize, precision, ref next);
+        if (joined is null && horizontalLocal && ActiveAxis != GizmoAxis.Y)
+        {
+            bool moved = next.X != _dragOriginPos.X || next.Z != _dragOriginPos.Z;
+            DragRotation = moved ? OnSlope(build, info.Data, info.Parent, next, _heading) ?? _dragOriginRot : _dragOriginRot;
+        }
 
         DragDeltaVector = next - _dragOriginPos;
         DragDeltaUnits = ActiveAxis == GizmoAxis.XZ
@@ -909,7 +1039,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// <summary>
     /// Turns <see cref="DragRotation"/> about the active rotation axis (<see cref="GizmoAxis.Yaw"/> +Y, <see cref="GizmoAxis.Pitch"/> +X, or
     /// <see cref="GizmoAxis.Roll"/> +Z) by how far the cursor has swept round the pivot on that ring's plane (with a smooth horizontal mouse
-    /// fallback when viewing a vertical ring nearly edge-on): Precision slows the turn, Grid Snap locks it to 15° (5° with Precision).
+    /// fallback when viewing a vertical ring nearly edge-on): Grid Snap locks it to 15° (5° with Precision).
     /// </summary>
     void UpdateRotationDrag(GizmoAxis axis, (Vector3 Origin, Vector3 Direction) ray, Vector2 mouse, Vector3 boundsSize, bool precision,
         bool gridSnap)
@@ -926,8 +1056,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
                 float angle = MathF.Atan2(u, v);
                 if (_dragLastCursorAngle is { } prev)
                 {
-                    float step = BuildMode.WrapAngle(angle - prev);
-                    _dragRawAngle += precision ? step * PrecisionScale : step;
+                    _dragRawAngle += BuildMode.WrapAngle(angle - prev);
                 }
 
                 _dragLastCursorAngle = angle;
@@ -936,7 +1065,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         else
         {
             float dx = mouse.X - _dragLastMouse.X;
-            _dragRawAngle += dx * 0.008f * (precision ? PrecisionScale : 1f);
+            _dragRawAngle += dx * 0.008f;
             _dragLastCursorAngle = null;
         }
 
@@ -1099,7 +1228,8 @@ internal sealed class BuildGizmo(PlayerInterface player)
     {
         float ground = player.Ground(candidate.X, candidate.Z);
         float baseY = ActiveAxis == GizmoAxis.Y ? MathF.Min(_dragOriginPos.Y, candidate.Y) : _dragOriginPos.Y;
-        float probeY = MathF.Max(baseY, ground) + (ActiveAxis == GizmoAxis.Y ? 2f : 4f);
+        // A ceiling piece's probe starts at the piece: above it lies the floor of the next level (BuildMode.FloorProbe).
+        float probeY = data.CeilingPlacement ? baseY : MathF.Max(baseY, ground) + (ActiveAxis == GizmoAxis.Y ? 2f : 4f);
         var probe = new Vector3(candidate.X, probeY, candidate.Z);
         float reach = MathF.Max(24f, probeY - ground + 4f);
 
@@ -1167,20 +1297,27 @@ internal sealed class BuildGizmo(PlayerInterface player)
     }
 
     /// <summary>
-    /// Accumulates keyboard adjustments (height <paramref name="dy"/>, yaw <paramref name="yaw"/> about +Y, and pitch <paramref name="pitch"/>
-    /// about +X) into the live transform preview; committed once on key release via <see cref="CommitNudge"/>.
+    /// Accumulates adjustments (height <paramref name="dy"/>, yaw <paramref name="yaw"/> about +Y, pitch <paramref name="pitch"/> about +X, and
+    /// <paramref name="slope"/>, how much of the ground's slope it takes) into the live transform preview; committed once on key release via
+    /// <see cref="CommitNudge"/>.
     /// </summary>
-    void NudgeSelected(BuildMode build, float dy, float yaw, float pitch)
+    void NudgeSelected(BuildMode build, float dy, float yaw, float pitch, float slope)
     {
-        if (!player.LevelEditorPanel.LevelBuild && SelectedQueuedIndex < 0)
+        if (TargetInfo(build) is not { } info) return;
+        if (!_nudging)
         {
-            dy = 0f;
-            pitch = 0f;
-            if (yaw == 0f) return;
+            BeginNudge(build, info.Position, info.Rotation);
+            ReadSlope(build, info.Data, info.Parent, info.Position, info.Rotation);
         }
 
-        if (TargetInfo(build) is not { } info) return;
-        if (!_nudging) BeginNudge(build, info.Position, info.Rotation);
+        if (slope != 0f && _slope is { } had) _selectedSlope = _slope = Math.Clamp(had + slope, 0f, 1f);
+        _heading += yaw;
+        if (OnSlope(build, info.Data, info.Parent, DragPosition, _heading) is { } seated)
+        {
+            DragRotation = seated;
+            JudgeDrag(build, info.Data, info.Parent, info.Floor);
+            return;
+        }
 
         var frame = LocalAxis && DragRotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(DragRotation) : Quaternion.Identity;
         var turn = Quaternion.Identity;
@@ -1217,7 +1354,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// <summary>
     /// Finishes an active keyboard nudge gesture, committing once to the simulation/level editor with a single Undo/Redo entry.
     /// </summary>
-    void CommitNudge(BuildMode build)
+    internal void CommitNudge(BuildMode build)
     {
         if (!_nudging) return;
 
@@ -1232,6 +1369,12 @@ internal sealed class BuildGizmo(PlayerInterface player)
             _dragOriginGhost = null;
             DragFailure = PlacementFailure.None;
             DragRefusal = null;
+            return;
+        }
+
+        if (DragPosition == _dragOriginPos && DragRotation == _dragOriginRot)
+        {
+            _dragOriginGhost = null;
             return;
         }
 

@@ -476,17 +476,21 @@ internal sealed class InspectorDock
         // and the tooltip's Total (truncated), so a stat's level shows truncated as the stat rows do (23.6 reads 23, not 24). Swimming's value is
         // a speed, which the left column shows: here its trained level. The accuracy error is in degrees, not a level.
         float level = skill.Terms?.Total ?? skill.Swim?.Skill ?? skill.Value;
-        string value = skill.Accuracy is not null ? line.Value : ((int)level).ToString(CultureInfo.InvariantCulture);
-        DrawXpCell(canvas, id, r, HudPanels.WithoutColon(line.Label), value, progress, s, FormatTooltip(line.Tooltip, line.TooltipRows));
+        // Sneaking's value is changed by armour, injuries and load: the line's text carries the change ("2 (-1)"), or the number beside the trained
+        // level's bar would read as that level.
+        string value = skill.Accuracy is not null || skill.Base is not null ? line.Value : ((int)level).ToString(CultureInfo.InvariantCulture);
+        DrawXpCell(canvas, id, r, HudPanels.WithoutColon(line.Label), value, progress, s, FormatTooltip(line.Tooltip, line.TooltipRows),
+            ResolveLineColour(line.ValueColour, canvas.Tokens));
     }
 
     /// <summary>
     /// Draws a single XP rate cell with slim 5px Kenshi progress bar.
     /// </summary>
-    static void DrawXpCell(KitCanvas canvas, ulong id, UiRect r, string label, string value, float frac, float s, string? tooltip = null)
+    static void DrawXpCell(KitCanvas canvas, ulong id, UiRect r, string label, string value, float frac, float s, string? tooltip = null,
+        Vector4? valueColour = null)
     {
         var topR = new UiRect(r.X, r.Y, r.Width, 14f * s);
-        canvas.KeyValueRow(topR, label, value, fontSize: 12f, tooltip: tooltip);
+        canvas.KeyValueRow(topR, label, value, valueColour, fontSize: 12f, tooltip: tooltip);
         var barR = new UiRect(r.X, r.Y + 15f * s, r.Width, 5f * s);
         canvas.ProgressBar(id, barR, frac);
     }

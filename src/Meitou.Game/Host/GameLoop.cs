@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using Meitou.Game.Building;
 using Meitou.Game.DevTools;
 using Meitou.Game.DevTools.Benchmark;
 using Meitou.Game.Host.Cameras;
@@ -220,7 +221,8 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _lockOrbit;
     /// <summary>
-    /// The pointer's position while the orbit locks it (Linux); null when not locked.
+    /// The pointer's position while the orbit locks it, or a slowed gizmo drag (<see cref="HostInput.SlowGizmoDrag"/>), which moves it; null when
+    /// not locked.
     /// </summary>
     Vector2? _orbitAnchor;
     /// <summary>
@@ -1720,6 +1722,14 @@ sealed class GameLoop(GameHost host)
     void OnMouseMove(Silk.NET.Input.IMouse m, Vector2 p)
     {
         UpdateAltClickGrab(m, _altClickOver);
+        if (_lockOrbit && _windowFocused && _lastMouse is { } slowFrom && SlowsPointer())
+        {
+            var step = _orbitLocking ? Vector2.Zero : p - slowFrom;
+            if (_orbitAnchor is null) LockPointer(m);
+            else _lastMouse = p;
+            MoveSlowed(step * BuildGizmo.PrecisionScale);
+            return;
+        }
         if (_orbitAnchor is not null)
         {
             // Locked: p is GLFW's virtual position, only its movement counts, and not under a loading screen or the interface (as below).
@@ -1774,13 +1784,8 @@ sealed class GameLoop(GameHost host)
         {
             // Locked here, not with the cursor mode at the end of the frame: until then the pointer moves on, and GLFW counts that movement
             // twice (X11) or drops it (Wayland) when the lock starts. Movement is then measured from where GLFW's virtual position starts.
-            _orbitAnchor = _lastMouse;
-            _orbitLocking = true;
             host.Session.Input.SetMousePosition(_lastMouse!.Value.X, _lastMouse.Value.Y);
-            _cursorBeforeOrbit = _windowCursor;
-            _altClickGrab?.Update(false);
-            m.Cursor.CursorMode = _windowCursor = Silk.NET.Input.CursorMode.Disabled;
-            _lastMouse = m.Position;
+            LockPointer(m);
             return;
         }
         if (hold)
@@ -1789,6 +1794,39 @@ sealed class GameLoop(GameHost host)
             return;
         }
         _lastMouse = p;
+    }
+
+    /// <summary>
+    /// Locks the pointer where it last was (<see cref="_orbitAnchor"/>) until <see cref="ReleaseOrbitLock"/>.
+    /// </summary>
+    void LockPointer(Silk.NET.Input.IMouse m)
+    {
+        _orbitAnchor = _lastMouse;
+        _orbitLocking = true;
+        _cursorBeforeOrbit = _windowCursor;
+        _altClickGrab?.Update(false);
+        m.Cursor.CursorMode = _windowCursor = Silk.NET.Input.CursorMode.Disabled;
+        _lastMouse = m.Position;
+    }
+
+    /// <summary>
+    /// Whether the pointer is locked and moved here for a slowed gizmo drag. Not on Wayland, where no program can put it back down elsewhere: the
+    /// gizmo slows what it drags by itself there (<see cref="BuildGizmo.PointerSlowed"/>).
+    /// </summary>
+    bool SlowsPointer() => _window?.Native?.Wayland is null && host.Input.SlowGizmoDrag();
+
+    /// <summary>
+    /// Moves the locked pointer of a slowed gizmo drag by <paramref name="step"/>, within the window, and the drag with it.
+    /// </summary>
+    void MoveSlowed(Vector2 step)
+    {
+        var size = new Vector2(_window!.Size.X, _window.Size.Y);
+        var at = Vector2.Clamp(_orbitAnchor!.Value + step, Vector2.Zero, Vector2.Max(size - Vector2.One, Vector2.Zero));
+        _orbitAnchor = at;
+        host.Player.Build.Gizmo.PointerSlowed = true;
+        host.Session.Input.SetMousePosition(at.X, at.Y);
+        host.Input.SharedPointerMove(Pixels(at));
+        host.Player.MouseMove(Pixels(at));
     }
 
     // ---- a frame ----
@@ -2079,9 +2117,10 @@ sealed class GameLoop(GameHost host)
         StepControlPointer();
         // Rotation over (or focus/modal took the window): release the locked pointer back to its prior cursor mode before its position is read
         // (while still locked, GLFW reports its virtual position). The next move starts afresh.
-        if (_orbitAnchor is not null && (!host.Input.MouseLook() || !_windowFocused || _panel?.Modal == true || host.ReplaysDialog.IsOpen || host.Transitions.Covered))
+        bool slowed = _windowFocused && SlowsPointer();
+        if (_orbitAnchor is not null && (!slowed && !host.Input.MouseLook() || !_windowFocused || _panel?.Modal == true || host.ReplaysDialog.IsOpen || host.Transitions.Covered))
             ReleaseOrbitLock(pointerMouse);
-        host.Player.PointerPanel.Orbiting = _orbitAnchor is not null;
+        host.Player.PointerPanel.Orbiting = _orbitAnchor is not null && !slowed;
         var pointerAt = _headless ? host.DevConsoleHost.HeadlessMouse ?? Vector2.Zero : pointerMouse is null ? Vector2.Zero
             : Pixels(_orbitAnchor ?? pointerMouse.Position);
         host.DevConsoleHost.ConsolePointer = pointerAt;
@@ -2100,7 +2139,8 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Releases a locked orbit pointer back to its prior cursor mode and, on Windows, back onto the exact pixel where rotation started.
+    /// Releases a locked orbit pointer back to its prior cursor mode and, on Windows, back onto the exact pixel where rotation started. A
+    /// slowed gizmo drag's pointer has moved meanwhile, so it is put there on every system.
     /// </summary>
     void ReleaseOrbitLock(Silk.NET.Input.IMouse? pointerMouse)
     {
@@ -2108,10 +2148,12 @@ sealed class GameLoop(GameHost host)
 
         _orbitAnchor = null;
         _lastMouse = null;
+        bool moved = host.Player.Build.Gizmo.PointerSlowed;
+        host.Player.Build.Gizmo.PointerSlowed = false;
         if (pointerMouse is null) return;
 
         pointerMouse.Cursor.CursorMode = _windowCursor = _cursorBeforeOrbit;
-        if (OperatingSystem.IsWindows()) pointerMouse.Position = anchor;
+        if (moved || OperatingSystem.IsWindows()) pointerMouse.Position = anchor;
     }
 
     /// <summary>
@@ -2655,7 +2697,9 @@ sealed class GameLoop(GameHost host)
             _systemPointer.Standard(_window, pointerMouse.Cursor, standard);
         }
 
-        if (!host.Config.HardwareMouse && !freeLook) host.Player.PointerPanel.DrawPointer(pointerName, pointer.At, size.X, size.Y);
+        // A slowed gizmo drag's locked pointer moves, and the window system shows none for it.
+        bool slowed = lockedOrbit && host.Player.Build.Gizmo.PointerSlowed;
+        if ((!host.Config.HardwareMouse || slowed) && !freeLook) host.Player.PointerPanel.DrawPointer(pointerName, pointer.At, size.X, size.Y);
         else if (enhanced && !crosshair && !lockedOrbit) host.Player.PointerPanel.DrawPointerBeside(pointerName, LivePointer(pointer.At), size.X, size.Y);
     }
 

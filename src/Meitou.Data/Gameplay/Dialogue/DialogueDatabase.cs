@@ -65,6 +65,11 @@ public static class DialogueEvents
     public const int DefeatedSquad = 15;
 
     /// <summary>
+    /// 48 ENTER_BIOME: the area arrival banter's (<c>runCustomDialog</c> <c>FUN_140684d70</c> writes 0x30, <b>Verified</b>).
+    /// </summary>
+    public const int EnterBiome = 48;
+
+    /// <summary>
     /// 70 LOST_LEG: what a character cries when a leg is cut off.
     /// </summary>
     public const int LostLeg = 70;

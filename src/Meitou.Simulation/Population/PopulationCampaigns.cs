@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
@@ -1244,6 +1245,12 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 if (p.Origin != town.Index || !Free(world, p, m.Faction, c)) continue;
 
+                if (total > 0 && KeptMaimed(world, p))
+                {
+                    Despawn(world, p);   // a new squad takes its place below
+                    continue;
+                }
+
                 Join(world, inst, p, leads: false);
                 if (inst.Men > goal) return;
             }
@@ -1258,6 +1265,31 @@ public sealed partial class PopulationSystem : IStateHashed
 
             if (inst.Men > goal) return;
         }
+    }
+
+    /// <summary>
+    /// Whether a platoon out of the world that only a Meitou keep switch holds (<see cref="KeepRoamers"/>, <see cref="KeepWild"/>) has a living member
+    /// without a limb. The original destroyed the platoon as it left, so its campaigns meet such a squad only while it is loaded and make new ones
+    /// else; kept, the survivors of one raid would lead the next as they were left, since a limb does not grow back far away.
+    /// </summary>
+    bool KeptMaimed(World world, Platoon p)
+    {
+        if (p.State != PlatoonState.Unloaded || p.ModSpawned || OriginalKeeps(p)) return false;
+
+        bool maimed = p.Stored is { } stored ? stored.Members.Any(m => m.Cold.Medical is { Dead: false } body && LostLimb(body.LimbBits))
+            : p.Saved is { } saved && saved.Members.Any(m => !m.Gone && !m.IsDead && LostLimb(m.LimbBits));
+        return maimed && !DespawnVetoed(world, p);
+    }
+
+    /// <summary>
+    /// Whether a packed limb value (<see cref="SaveLimbs"/>) has a limb cut off or crushed with no prosthetic fitted.
+    /// </summary>
+    static bool LostLimb(int bits)
+    {
+        for (int slot = 0; slot < SaveLimbs.Slots; slot++)
+            if ((LimbState)SaveLimbs.StateOf(bits, slot) is LimbState.Stump or LimbState.Crushed) return true;
+
+        return false;
     }
 
     /// <summary>

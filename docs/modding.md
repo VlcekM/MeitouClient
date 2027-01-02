@@ -3661,6 +3661,7 @@ and name the move in the changelog.
 |---|---|---|
 | `BodyPartTemplate.PanelOrder` | `BodyPartTemplate.PartOrder` | no date |
 | `CharacterCold.BedCommitUntil` | `ImplicitCommitUntil` with `Running` | no date |
+| `FixtureRegistry.CanUseGathered` | `CanUse` | no date |
 | `InventoryCommands.SiteGridRefusal` | `SlotRefusal` with the receiving section | no date |
 | `PlayerSeat.HighlightRadius` | `HighlightReach` | no date |
 

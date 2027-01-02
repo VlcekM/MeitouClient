@@ -99,10 +99,11 @@ public sealed record AnimalData
     public float Scale(float age) => ScaleMin + (ScaleMax - ScaleMin) * age;
 
     /// <summary>
-    /// The age word of the animal buying window's Age row (slot 0x3a0, <c>FUN_1408882b0</c>, <b>Observed</b>): below 0.4 "Pup", below 0.6 "Teen", up
-    /// to 1.1 "Adult", above "Elder".
+    /// The age word of the animal buying window's Age row (slot 0x3a0, <c>FUN_1408882b0</c>, <b>Verified</b>): below 0.4 "Pup", below 0.6 "Teen", up
+    /// to 1.1 "Adult", above "Elder". Engine choice: <see cref="GrowUntil"/> itself is "Elder" too, as growth stops there. A tick's step is only a
+    /// few of a float's smallest steps, so many animals stop at exactly 1.1, where the original's longer updates nearly always pass it (#4864).
     /// </summary>
-    public static string AgeWord(float age) => age < 0.4f ? "Pup" : age < 0.6f ? "Teen" : age <= 1.1f ? "Adult" : "Elder";
+    public static string AgeWord(float age) => age < 0.4f ? "Pup" : age < 0.6f ? "Teen" : age < GrowUntil ? "Adult" : "Elder";
 
     /// <summary>
     /// The age set where one is picked by its word (the custom start's Age, the <c>animalage</c> console command), youngest first: an engine

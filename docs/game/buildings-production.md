@@ -531,7 +531,8 @@ shows the first failing message in this order (**Verified** unless marked):
   otherwise the down key tests the same against the down margin; the margins are those of the previous frame, after the nudge.
   Meitou's mouse controls reuse these limits: Ctrl + vertical movement changes the terrain tilt factor (0.005 per pixel), Alt changes height
   (0.25 units per pixel), upward increases, and Shift gives one-tenth speed. Alt wins when both are held. Both modifier keys work; the pointer
-  stays anchored over the held ghost, and camera orbit and highlighting give way there. Placement-rotation and gizmo drags keep their input;
+  stays anchored over the held ghost, and camera orbit and highlighting give way there. With no ghost held, Ctrl and the tilt keys turn the piece
+  the gizmo has selected, one that stands on the ground (`BuildGizmo`). Placement-rotation and gizmo drags keep their input;
   Meitou's precision toggle also slows mouse adjustment ([input](ui-input.md)).
 - **Commit** (`FUN_1404d5130`, `FUN_1404db5a0`, `FUN_1404d72a0`): a click queues the ghost (position relative to the
   parent building, or height above terrain, and floor) and spawns a new ghost. The floor is the collision group the cursor ray met (ghost
