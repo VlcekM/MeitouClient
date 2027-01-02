@@ -78,6 +78,84 @@ internal sealed class MeitouHubWindow
 
     #endregion
 
+    #region Town notice
+
+    /// <summary>
+    /// Height in logical pixels for the heading, ink rule and restoration details.
+    /// </summary>
+    internal const float BannerHeight = 58f;
+
+    /// <summary>
+    /// Print the town mark and restoration status on one clickable sheet, using the active UI skin's paper and ink.
+    /// </summary>
+    internal static bool DrawBanner(KitCanvas canvas, PlayerInterface player, ProgressionView view, UiRect bounds)
+    {
+        string title = Loc.Tr("Hub contributions");
+        string tier = Loc.Tr("Tier {1}", view.Tier + "/" + MaxTier);
+        string status = view.Tier >= MaxTier ? Loc.Tr("Completed")
+            : view.Due > 0 ? Loc.Tr("Under construction")
+            : Loc.Tr("Contributing clans {1}", view.Contributors);
+
+        float s = canvas.Scale;
+        var renderer = canvas.Renderer;
+        float width = bounds.Width - 26f * s;
+        float minTitle = renderer.MeasureBannerText(title, 15f * s, 0.4f * s, uppercase: false);
+        float minDetails = renderer.MeasureText(tier, 11f * s) + renderer.MeasureText(status, 11f * s) + 10f * s;
+        string? hint = minDetails > width ? status : null;
+
+        canvas.Input.RegisterHitArea(bounds);
+        var (clicked, face, ink) = canvas.PaperButtonFrame(KitMotion.Id(0x4B0Bu), bounds, tooltip: hint);
+        float left = face.X + 13f * s;
+        float right = face.X + face.Width - 13f * s;
+        float markWidth = 46f * s;
+        if (width - markWidth >= MathF.Max(minTitle, minDetails) && TownMark(canvas, player, face, ink)) left += markWidth;
+
+        // DrawBannerText reserves eight screen pixels at either end of its bounds.
+        var heading = new UiRect(left - 8f, face.Y + 6f * s, right - left + 16f, 24f * s);
+        renderer.DrawBannerText(title, heading, 20f * s, ink, 0.4f * s, shadow: false, uppercase: false);
+        float rule = face.Y + 31f * s;
+        renderer.Line(new(left, rule), new(right, rule), MathF.Max(1f, s), ink with { W = 0.42f });
+        BannerDetails(canvas, new(left, rule + s, right - left, 19f * s), ink, tier, hint == null ? status : null);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Use the same town silhouette as the Hub map shortcut. Leave the whole sheet to the type if the skin lacks the marker.
+    /// </summary>
+    static bool TownMark(KitCanvas canvas, PlayerInterface player, UiRect face, Vector4 ink)
+    {
+        if (player.UiTextures?.TryResolveImageSampled(player.UiResources, "Kenshi_MapMarkers", "Town", "Town") is not { } town)
+            return false;
+
+        float s = canvas.Scale;
+        var box = new UiRect(face.X + 11f * s, face.Y + 10f * s, 38f * s, 38f * s);
+        var mark = MeitouPanelHelpers.FitAspect(box, (int)town.Width, (int)town.Height);
+        canvas.Renderer.Texture(town.Sampled, mark, town.Uv, ink with { W = 0.88f });
+        return true;
+    }
+
+    /// <summary>
+    /// Keep the tier legible on a narrow dock. Long translations can use the full tooltip for the second entry.
+    /// </summary>
+    static void BannerDetails(KitCanvas canvas, UiRect row, Vector4 ink, string tier, string? status)
+    {
+        float s = canvas.Scale;
+        float size = 12f * s;
+        if (status == null)
+        {
+            canvas.DrawCenteredText(tier, row, size, ink);
+            return;
+        }
+
+        var renderer = canvas.Renderer;
+        if (renderer.MeasureText(tier, size) + renderer.MeasureText(status, size) > row.Width - 10f * s) size = 11f * s;
+
+        renderer.DrawText(tier, row.X, row.Y + (row.Height - renderer.LineHeight(size)) * 0.5f, size, ink);
+        canvas.DrawRightText(status, row, size, ink);
+    }
+
+    #endregion
+
     #region Entry points
 
     /// <summary>

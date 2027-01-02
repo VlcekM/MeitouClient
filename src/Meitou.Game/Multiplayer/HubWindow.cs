@@ -112,7 +112,7 @@ sealed class HubWindow(PlayerInterface player)
     internal bool CanSpendCats() => ClanSection.LeadsFaction(player.Session.CurrentSnapshot);
 
     /// <summary>
-    /// The HUD button's caption, with the town's tier.
+    /// The classic HUD's single-line caption, with the town's tier.
     /// </summary>
     string BannerCaption() => Loc.Tr("Hub contributions") + "   " + player.Viewer.Projects!.Tier + "/5";
 
@@ -129,37 +129,40 @@ sealed class HubWindow(PlayerInterface player)
                 $"""<MyGUI type="Layout"><Widget type="Button" skin="Kenshi_Button1" position_real="0.8 0.6 0.2 0.03" layer="Middle" name="{Banner}"/></MyGUI>"""),
             player.UiResources);
         var b = new UiBindings();
-        b.Positions[Banner] = ResolveBannerBounds(controls);
+        b.Positions[Banner] = ResolveBannerBounds(controls, BannerScale(), 36f);
         b.Text[Banner] = BannerCaption();
         b.Actions[Banner] = "meitou:" + OpenAction;
         return MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
     }
 
     /// <summary>
-    /// Draws the button with the Meitou HUD's docks, above the outpost card (or the command dock) so it never overlaps them and under every window.
+    /// Place the Meitou notice above the outpost card or command dock, under every window.
     /// </summary>
     internal void DrawBanner(KitCanvas canvas)
     {
-        if (!ShowBanner) return;
+        if (!ShowBanner || View is not { } view) return;
 
         float prevScale = canvas.Scale;
-        canvas.Scale = BannerScale();
-        var r = ResolveBannerBounds([]);
-        canvas.Input.RegisterHitArea(r);
-        string caption = canvas.Renderer.FitText(BannerCaption(), r.Width - 10f * canvas.Scale, 14f * canvas.Scale, 0.6f * canvas.Scale, uppercase: true);
-        if (canvas.PaperButton(KitMotion.Id(0x4B0Bu), r, caption, fontSize: 14f)) Open();
-        canvas.Scale = prevScale;
+        try
+        {
+            canvas.Scale = BannerScale();
+            var bounds = ResolveBannerBounds([], canvas.Scale, MeitouHubWindow.BannerHeight);
+            if (MeitouHubWindow.DrawBanner(canvas, player, view, bounds)) Open();
+        }
+        finally
+        {
+            canvas.Scale = prevScale;
+        }
     }
 
     /// <summary>
     /// Computes the non-overlapping screen rectangle for the Hub shortcut above the active right-edge dock or town panel.
     /// </summary>
-    UiRect ResolveBannerBounds(IReadOnlyList<UiControl> controls)
+    UiRect ResolveBannerBounds(IReadOnlyList<UiControl> controls, float s, float logicalHeight)
     {
-        float s = BannerScale();
         float gap = 8f * s;
         float margin = 8f * s;
-        float height = 36f * s;
+        float height = logicalHeight * s;
         float defaultW = MathF.Min(266f * s, player.Width * 0.4f);
 
         UiRect anchor = default;

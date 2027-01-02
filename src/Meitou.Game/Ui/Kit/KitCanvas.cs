@@ -286,6 +286,16 @@ internal sealed class KitCanvas
     public bool PaperButton(ulong id, UiRect r, string label, bool disabled = false, float fontSize = 12f,
         bool uppercase = true, string? tooltip = null)
     {
+        var (clicked, drawR, ink) = PaperButtonFrame(id, r, disabled, tooltip);
+        DrawCenteredText(label, drawR, fontSize * Scale, ink, uppercase ? 0.6f * Scale : 0f, uppercase);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Share the paper button's interaction and worn edge with notices that print their own content on the moving face.
+    /// </summary>
+    internal (bool Clicked, UiRect DrawRect, Vector4 Ink) PaperButtonFrame(ulong id, UiRect r, bool disabled = false, string? tooltip = null)
+    {
         var (hovered, pressed, clicked, _, _) = disabled
             ? (false, false, false, false, false)
             : Input.Interact(id, r, tooltip, focusable: true);
@@ -296,9 +306,8 @@ internal sealed class KitCanvas
 
         PaperCard(drawR, Tokens.RadiusButton, disabled ? 0.72f : (1f + 0.10f * hover), dropShadow: true);
         var ink = disabled ? Tokens.Secondary with { W = 0.78f } : Tokens.Secondary;
-        DrawCenteredText(label, drawR, fontSize * Scale, ink, uppercase ? 0.6f * Scale : 0f, uppercase);
         FocusRingIfFocused(id, drawR, Tokens.RadiusButton * Scale);
-        return clicked;
+        return (clicked, drawR, ink);
     }
 
     /// <summary>
