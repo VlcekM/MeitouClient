@@ -1549,7 +1549,7 @@ public sealed partial class PopulationSystem
         if (walk is not NavmeshWalkability nav) return at;
 
         var from = new Vector3(at.X, walk.TerrainHeight(at.X, at.Y), at.Y);
-        if (!nav.World.TryFindPolygon(from, NavQuery.StrandedStartReach, out _, out var point)) return at;
+        if (!nav.World.TryFindPolygon(from, NavQuery.StrandedNearReach, out _, out var point)) return at;
 
         var ground = new Vector2(point.X, point.Z);
         return WalkableSpots.GroundLevel(walk, ground) is null ? at : ground;

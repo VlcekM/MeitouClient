@@ -4034,10 +4034,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // Shoved into something that cuts a hole in the mesh (a market stall), it walks out along its path toward the surface the path starts
         // on, at its own height, also over a floor below the hole (a chest on an upper floor, #460). From the hole's edge, where it still stands,
         // only once a step there was refused and its path asked again: one merely pushed to the side of a table first gets a path round it.
+        // One stranded far off the mesh is in no hole: at its own height it would walk through the mountain it stands on (#4858).
         // A combat-steering fighter deep inside a hole steps out in any direction that reaches its floor within FloorSearch.
         bool inHole = !stands && !walk.IsOnSurface(p.Position.X, p.Position.Z, p.Position.Y);
         bool held = offSurface || cold.BlockedRepaths > 0;
-        bool escaping = inHole && held && (s.Steering
+        bool strandedFar = inHole && OffMeshLeg(n, cold) > Navigation.NavQuery.StrandedNearReach && OnTerrain(walk, p.Position);
+        bool escaping = inHole && held && !strandedFar && (s.Steering
             ? hasFloorNear && EscapesSteering(walk, p.Position, s.Dir)
             : EscapesToward(walk, n, cold, p.Position, x, z));
         if (escaping) y = p.Position.Y;
@@ -4148,12 +4150,19 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static bool LeavesStranding(IWalkability walk, in CharacterHot n, CharacterCold cold, Vector3 from, float x, float z)
     {
-        if (n.PathCursor != 0 || cold.Path.Length == 0 || !OnTerrain(walk, from)) return false;
+        return OffMeshLeg(n, cold) > Navigation.NavQuery.StartSnap && OnTerrain(walk, from)
+            && NearerPathPoint(n, cold, from, x, z) is { } point && walk.TryStand(point.X, point.Z, point.Y, out _);
+    }
+
+    /// <summary>
+    /// The length (X/Z) of the walker's path's first leg while it is on it, which for one off the mesh leads to the mesh; 0 past it or without a path.
+    /// </summary>
+    static float OffMeshLeg(in CharacterHot n, CharacterCold cold)
+    {
+        if (n.PathCursor != 0 || cold.Path.Length == 0) return 0;
 
         var first = cold.Path[0];
-        float leg = Vector2.Distance(new Vector2(cold.PathStart.X, cold.PathStart.Z), new Vector2(first.X, first.Z));
-        return leg > Navigation.NavQuery.StartSnap && NearerPathPoint(n, cold, from, x, z) is { } point
-            && walk.TryStand(point.X, point.Z, point.Y, out _);
+        return Vector2.Distance(new Vector2(cold.PathStart.X, cold.PathStart.Z), new Vector2(first.X, first.Z));
     }
 
     /// <summary>

@@ -1023,7 +1023,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         // A walker off the mesh (pushed beside a stair) can be nearest to a polygon it cannot step onto: the corner of the stair over it, whose
         // simplified height snaps to the walker's own ground. Its path then begins with a wall, so the next nearest starts are tried, the first whose
         // way the walker can step along taken (docs/game/pathfinding.md "Own builder").
-        if (skipClosedDoorStart || start.Zone < 0 || IsOnMesh(query.World, from) || path.Found && Steppable(from, path.Points)) return path;
+        if (skipClosedDoorStart || start.Zone < 0 || IsOnMesh(query.World, from) || path.Found && CanSetOut(from, path.Points)) return path;
         if (NextStart(query, from, to, agent, start) is { } next) return next;
 
         // In a hole under a raised floor (inside a hut's base, #780) every next start can be on the floor over it, out of its reach: the nearest
@@ -1037,8 +1037,25 @@ public sealed partial class NavmeshWalkability : IWalkability
     PathResult? LevelStart(NavQuery query, Vector3 from, Vector3 to, NavAgent agent)
     {
         var level = query.FindPath(from, to, agent, at => !AtHeight(query.World, at, from), out var levelStart);
-        return levelStart.Zone >= 0 && level.Found ? FromWalker(from, level) : null;
+        if (levelStart.Zone < 0 || !level.Found) return null;
+
+        // One far off is no way out of a hole: it can lie at the walker's height behind a whole mountain.
+        var points = FromWalker(from, level);
+        return StartsFar(points.Points) ? null : points;
     }
+
+    /// <summary>
+    /// Whether an off-mesh walker at <paramref name="from"/> can set out on the path: along surfaces it can step on (<see cref="Steppable"/>), or over
+    /// the bare terrain to a start far off (<see cref="StartsFar"/>).
+    /// </summary>
+    bool CanSetOut(Vector3 from, IReadOnlyList<Vector3> points) => StartsFar(points) || Steppable(from, points);
+
+    /// <summary>
+    /// Whether an off-mesh walker's path (<see cref="FromWalker"/>) first leads over more than <see cref="NavQuery.StrandedNearReach"/> without mesh:
+    /// it follows the terrain there at any slope (<see cref="MovementSystem"/>, leaving a stranding).
+    /// </summary>
+    static bool StartsFar(IReadOnlyList<Vector3> points) => points.Count > 1
+        && Vector2.Distance(new(points[0].X, points[0].Z), new(points[1].X, points[1].Z)) > NavQuery.StrandedNearReach;
 
     /// <summary>
     /// The path from the first of up to <see cref="OffMeshStarts"/> next-nearest start polygons after <paramref name="start"/> whose way the walker can
@@ -1063,7 +1080,7 @@ public sealed partial class NavmeshWalkability : IWalkability
             if (!other.Found) continue;
 
             var points = FromWalker(from, other);
-            if (Steppable(from, points.Points)) return points;
+            if (CanSetOut(from, points.Points)) return points;
         }
 
         return null;
