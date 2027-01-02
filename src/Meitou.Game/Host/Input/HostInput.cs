@@ -177,10 +177,16 @@ sealed class HostInput(GameHost host)
     internal bool MouseLook() => BuildMouseHeld() || OrbitHeld() || host.Session.Camera.IsFree && !host.PhotoLook && !host.Player.ModalOpen;
 
     /// <summary>
-    /// A building ghost takes Ctrl or Alt mouse movement before the camera; both physical keys of each modifier work.
+    /// A building ghost takes Ctrl or Alt mouse movement before the camera, the gizmo's selected piece Ctrl; both physical keys of each modifier work.
     /// </summary>
-    internal bool BuildMouseHeld() => !host.Transitions.Covered && !host.PhotoLook && host.Player.Build.MouseAdjustmentAvailable
-        && (Held(Key.LeftControl, Key.RightControl) || Held(Key.LeftAlt, Key.RightAlt));
+    internal bool BuildMouseHeld() => !host.Transitions.Covered && !host.PhotoLook
+        && host.Player.Build.MouseAdjusts(Held(Key.LeftControl, Key.RightControl), Held(Key.LeftAlt, Key.RightAlt));
+
+    /// <summary>
+    /// The build gizmo is dragging in precision mode: the pointer slows down with what it drags (<see cref="BuildGizmo.PrecisionScale"/>).
+    /// </summary>
+    internal bool SlowGizmoDrag() => !host.Transitions.Covered && host.Player.Build.Gizmo is { Dragging: true } gizmo
+        && gizmo.IsPrecision(Held(Key.LeftShift, Key.RightShift));
 
     /// <summary>
     /// Whether either physical key of a modifier is held.

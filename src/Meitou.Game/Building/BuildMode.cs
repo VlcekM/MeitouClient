@@ -857,15 +857,23 @@ sealed class BuildMode(PlayerInterface player)
     internal bool CanRedo => _redoStack.Count > 0;
 
     /// <summary>
-    /// The building floor a gizmo-dragged item at <paramref name="position"/> stands on: probed downward from just above it, only for furniture or
-    /// an already-parented item (a standalone building stays unparented), and never the dragged site itself.
+    /// Where the ray down to the floor of a placed piece starts above it, and how long it is (units). A ceiling piece hangs just below its ceiling
+    /// with the whole room under it: its ray starts at the piece itself, as above it lies the floor of the next level.
+    /// </summary>
+    internal static (float Above, float Reach) FloorProbe(BuildingBuildData building) =>
+        building.CeilingPlacement ? (0, FurnitureFloorReach) : (8, 24);
+
+    /// <summary>
+    /// The building floor a gizmo-dragged item at <paramref name="position"/> stands on, or hangs over from the ceiling: probed downward
+    /// (<see cref="FloorProbe"/>), only for furniture or an already-parented item (a standalone building stays unparented), and never the dragged
+    /// site itself.
     /// </summary>
     static GhostFloor? GizmoFloor(BuildServices host, BuildingBuildData building, string? currentParent, Vector3 position, string? ignoreSiteId)
     {
         if (!BuildGizmo.IsFurnitureRecord(building, currentParent)) return null;
 
-        var probe = position + new Vector3(0f, 8f, 0f);
-        var hit = host.Placement.FloorAlong(probe, -Vector3.UnitY, 24f)?.Floor;
+        var (above, reach) = FloorProbe(building);
+        var hit = host.Placement.FloorAlong(position with { Y = position.Y + above }, -Vector3.UnitY, reach)?.Floor;
         return hit is not null && !string.Equals(hit.Parent, ignoreSiteId, StringComparison.Ordinal) ? hit : null;
     }
 
@@ -1291,15 +1299,73 @@ sealed class BuildMode(PlayerInterface player)
     /// <see cref="PlacementCheck.SnappingGhost"/>), all the way for a building that matches the slope, else by the player's tilt factor, never more
     /// than its slope limit.
     /// </summary>
-    Quaternion GhostTilt(BuildServices host, BuildingBuildData building, bool level, Vector3? floorNormal, Vector2 at, (Vector2 Min, Vector2 Max) box)
+    Quaternion GhostTilt(BuildServices host, BuildingBuildData building, bool level, Vector3? floorNormal, Vector2 at, (Vector2 Min, Vector2 Max) box) =>
+        Tilted(host, building, level, floorNormal, at, box, _ghostYaw, _ghostTilt);
+
+    /// <summary>
+    /// <see cref="GhostTilt"/> for a building turned by <paramref name="yaw"/> with the tilt factor <paramref name="factor"/>.
+    /// </summary>
+    static Quaternion Tilted(BuildServices host, BuildingBuildData building, bool level, Vector3? floorNormal, Vector2 at,
+        (Vector2 Min, Vector2 Max) box, float yaw, float factor)
     {
-        var normal = level ? Vector3.UnitY : floorNormal ?? PlacementCheck.GroundNormal(host.Placement.Ground, at, _ghostYaw, box);
-        float angle = MathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (building.GhostMatchesSlope ? 1 : _ghostTilt);
+        var normal = NormalUnder(host, level, floorNormal, at, box, yaw);
+        float angle = MathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (building.GhostMatchesSlope ? 1 : factor);
         if (building.MaxSlope > 0) angle = MathF.Min(angle, building.MaxSlope * MathF.PI / 180);
 
         var axis = Vector3.Cross(Vector3.UnitY, normal);
         var tilt = axis.LengthSquared() < 1e-10f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle);
-        return tilt * Quaternion.CreateFromAxisAngle(Vector3.UnitY, _ghostYaw);
+        return tilt * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+    }
+
+    /// <summary>
+    /// The normal a ghost tilts to: that of the floor it stands on, else of the ground under its footprint box; straight up when level.
+    /// </summary>
+    static Vector3 NormalUnder(BuildServices host, bool level, Vector3? floorNormal, Vector2 at, (Vector2 Min, Vector2 Max) box, float yaw) =>
+        level ? Vector3.UnitY : floorNormal ?? PlacementCheck.GroundNormal(host.Placement.Ground, at, yaw, box);
+
+    /// <summary>
+    /// The tilt factor the next held building takes (the slope keys and Ctrl with the mouse change it).
+    /// </summary>
+    internal float TiltFactor => _ghostTilt;
+
+    /// <summary>
+    /// The turn of a piece the gizmo moves, at <paramref name="position"/> with its own <paramref name="yaw"/> and tilt factor: tilted to the floor
+    /// or ground under it, and level on a raised walkway, as a new ghost's (<see cref="GhostTilt"/>). Null for a piece whose turn does not come from
+    /// the ground: a wall piece, a snapping ghost, one that joins snap sockets, and anything on a carrier.
+    /// </summary>
+    internal Quaternion? GizmoTilt(BuildingBuildData building, Vector3 position, float yaw, float factor, string? currentParent, string? ignoreSiteId) =>
+        GizmoGround(building, position, currentParent, ignoreSiteId) is { } on
+            ? Tilted(on.Host, building, on.Level, on.FloorNormal, new Vector2(position.X, position.Z), on.Box, yaw, factor)
+            : null;
+
+    /// <summary>
+    /// How steep (radians) the floor or ground is that <see cref="GizmoTilt"/> tilts a piece to, whatever its slope limit; null where that is.
+    /// </summary>
+    internal float? GizmoSlope(BuildingBuildData building, Vector3 position, float yaw, string? currentParent, string? ignoreSiteId)
+    {
+        if (GizmoGround(building, position, currentParent, ignoreSiteId) is not { } on) return null;
+
+        var normal = NormalUnder(on.Host, on.Level, on.FloorNormal, new Vector2(position.X, position.Z), on.Box, yaw);
+        return MathF.Acos(Math.Clamp(normal.Y, -1, 1));
+    }
+
+    /// <summary>
+    /// What a piece the gizmo moves stands on at <paramref name="position"/>; null for one whose turn does not come from it (<see cref="GizmoTilt"/>).
+    /// </summary>
+    (BuildServices Host, bool Level, Vector3? FloorNormal, (Vector2 Min, Vector2 Max) Box)? GizmoGround(BuildingBuildData building, Vector3 position,
+        string? currentParent, string? ignoreSiteId)
+    {
+        if (Services is not { } host || building.LinksTogether || PlacementCheck.SnappingGhost(building) || JoinsSockets(building)
+            || FloorUnder(player.Session.CurrentSnapshot, position, player.Picking.CarrierHidden) is not null)
+        {
+            return null;
+        }
+
+        var on = GizmoFloor(host, building, currentParent, position, ignoreSiteId);
+        bool walkway = on is null && BuildGizmo.IsFurnitureRecord(building, currentParent)
+            && player.Picking.SurfaceMoveHit?.Invoke(position with { Y = position.Y + 8 }, -Vector3.UnitY, 24) is not null;
+        var box = host.Placement.Footprint(building.Id)?.Bounds ?? (new Vector2(-4), new Vector2(4));
+        return (host, walkway, on is null ? null : on.Normal ?? Vector3.UnitY, box);
     }
 
     /// <summary>
@@ -2058,19 +2124,23 @@ sealed class BuildMode(PlayerInterface player)
     #region Mouse
 
     /// <summary>
-    /// A held ghost over the world may take mouse movement for height or slope; windows, text fields and pointer captures keep their input.
+    /// Whether mouse movement over the world adjusts a building with the held modifiers: a held ghost's height (Alt) or slope (Ctrl), or the slope
+    /// of the gizmo's selected piece (Ctrl alone, over the gizmo's own handles too). Windows, text fields and pointer captures keep their input.
     /// </summary>
-    internal bool MouseAdjustmentAvailable => Active && Ghost is not null && !PlaceDragging && !Gizmo.Dragging
+    internal bool MouseAdjusts(bool ctrl, bool alt) => Active && !PlaceDragging && !Gizmo.Dragging
+        && (Ghost is not null ? ctrl || alt : ctrl && !alt && Gizmo.CanTilt(this))
         && player.UiVisible && !player.TitleOpen && !player.UiEditing
-        && !player.ModalOpen && !player.UiCapturesPointer && !player.OverHud(player.Mouse);
+        && !player.ModalOpen && !player.UiCapturesPointer
+        && (Ghost is null && Gizmo.HoveredAxis != GizmoAxis.None || !player.OverHud(player.Mouse));
 
     /// <summary>
-    /// Vertical mouse movement raises or lowers the ghost with Alt, or changes its terrain tilt factor with Ctrl. Up increases either value;
-    /// Shift slows both by the height keys' slow factor; Meitou's precision toggle also slows them. Alt takes precedence when both modifiers are held.
+    /// Vertical mouse movement raises or lowers the ghost with Alt, or changes its terrain tilt factor (or that of the gizmo's selected piece) with
+    /// Ctrl. Up increases either value; Shift slows both by the height keys' slow factor; Meitou's precision toggle also slows them. Alt takes
+    /// precedence when both modifiers are held.
     /// </summary>
     internal void MoveWithMouse(float dy, bool height, bool slow)
     {
-        if (!MouseAdjustmentAvailable) return;
+        if (!MouseAdjusts(!height, height)) return;
 
         bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(slow);
         float speedScale = slow ? SlowMove / MoveUnitsPerSecond
@@ -2078,6 +2148,7 @@ sealed class BuildMode(PlayerInterface player)
             : 1;
         float movement = -dy * speedScale;
         if (height) MoveGhost(movement * MouseLiftPerPixel);
+        else if (Ghost is null) Gizmo.TiltWithMouse(movement * MouseTiltPerPixel);
         else _ghostTilt = Math.Clamp(_ghostTilt + movement * MouseTiltPerPixel, 0, 1);
     }
 
@@ -2287,6 +2358,7 @@ sealed class BuildMode(PlayerInterface player)
         if (CancelPlaceDrag()) return;
         if (WallCancel()) return;
         if (Gizmo.Dragging) Gizmo.EndDrag(this, cancel: true);
+        else Gizmo.CommitNudge(this);   // one still going on is the last edit
 
         if (_undoStack.Count > 0)
         {
@@ -2312,6 +2384,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void BuildRedo()
     {
+        Gizmo.CommitNudge(this);   // an edit made since leaves nothing to redo
         if (_redoStack.Count == 0) return;
         if (Gizmo.Dragging) Gizmo.EndDrag(this, cancel: true);
 
@@ -2392,6 +2465,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void BuildConfirm()
     {
+        Gizmo.CommitNudge(this);
         if (player.LevelEditorPanel.LevelBuild)
         {
             player.LevelEditorPanel.LevelConfirm();
