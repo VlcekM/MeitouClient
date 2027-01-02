@@ -147,9 +147,11 @@ public sealed class PendingCapture
     {
         var pass = _pass;
         var sides = new ClanSides(Game, _clans.ClanIds);
+        var played = PlayedContainers();
         foreach (var (record, data) in pass.Targets)
         {
-            MemorySave.Write(record, data, id => pass.Handles.TryGetValue(id, out var hand) ? sides.Visible(record, hand) : null);
+            MemorySave.Write(record, data, id => pass.Handles.TryGetValue(id, out var hand) ? sides.Visible(record, hand) : null,
+                hand => played.Contains(hand.C));
             _extras.NoteMemory(record, data);
         }
 
@@ -184,6 +186,15 @@ public sealed class PendingCapture
         }
 
         WriteItemOwners(pass, sides);
+    }
+
+    /// <summary>
+    /// The containers of the player's and the clans' platoons, which their characters' handles name.
+    /// </summary>
+    HashSet<int> PlayedContainers()
+    {
+        string? player = Game.PlayerFaction?.Id;
+        return [.. Game.Platoons.Where(p => p.FactionId == player || _clans.ClanIds.Contains(p.FactionId)).Select(p => p.Handle.C)];
     }
 
     /// <summary>

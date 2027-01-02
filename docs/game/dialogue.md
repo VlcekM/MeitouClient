@@ -639,7 +639,7 @@ me, 5 captor, 6 friendly, 7 defeated my squad, 8 I beat his squad, 9 killed my f
   (`FUN_140671840`), while short-term tags are written per character (`FUN_140674300`); the squad's TEMP ALLY on any player character
   is one bool (`memory +0x28`), which is also what a TEMP ALLY query about a player character returns. Meitou (`SquadMemory`) keys an
   NPC per character, so a tag on one member covers only that member (in #2890's scene its sleeping pack stays down while the leader
-  fights), and the loader drops an original save's squad keys (no character has slot 0).
+  fights); a squad key of an original save is given to every member of that squad when the squad is made ([save](../formats/save.md#squad-memory)).
 - **Long-term write** (`FUN_140673930`, via `FUN_140673a20(self, other, tag)`): DA 19 and the end of an event-1 conversation (tag 0, so
   "met"; other events do not remember), DA 29 (5), the witness and relation deeds ([factions 3.5](factions-squads-towns.md#35-what-fires-relation-changes-observed-decompile)),
   event 13 (3 freed me, with short TEMP ALLY, unless the speaker squad holds captor: `FUN_140684990`, run before a line is chosen, only for a speaker that is awake), a cage put-in (`Task_PutInSomething`
