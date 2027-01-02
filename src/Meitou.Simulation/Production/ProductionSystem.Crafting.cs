@@ -91,7 +91,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The recipe of a bench option on the machine.
     /// </summary>
-    CraftRecipe RecipeOf(Machine m, CraftOption option) => m.Data.Craft!.Recipe(_db, _constants, option, m.Data.Inputs);
+    CraftRecipe RecipeOf(Machine m, CraftOption option) => m.Data.Craft!.Recipe(_db, _constants, option, m.Data.CraftConsumes);
 
     /// <summary>
     /// The research of the human faction that owns the machine's building, the first's for a machine of none.

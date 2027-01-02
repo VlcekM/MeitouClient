@@ -131,6 +131,11 @@ public sealed record MachineData
     public IReadOnlyList<RecipeInput> Inputs { get; init; } = [];
 
     /// <summary>
+    /// A crafting bench's raw <c>consumes</c> entries before <see cref="Inputs"/> adds sections for wider recipes; empty for other machines.
+    /// </summary>
+    public IReadOnlyList<RecipeInput> CraftConsumes { get; init; } = [];
+
+    /// <summary>
     /// The recipe's output (the first <c>produces</c> entry); null when it has none.
     /// </summary>
     public RecipeOutput? Output { get; init; }
@@ -538,6 +543,7 @@ public sealed record MachineData
         // (Verified, FUN_14029e460, FUN_14029e7b0, FUN_1402b9aa0; each operator then adds the divided rate).
         if (rawOperators > 1) rate /= rawOperators;
         var craft = function is not null ? CraftBench.From(db, function) : null;
+        IReadOnlyList<RecipeInput> craftConsumes = craft is null ? [] : [.. inputs];
         // A bench gets a section per ingredient of its widest recipe when it lists fewer (engine choice: the original's section count for such
         // benches is Unknown).
         if (craft is not null && !craft.OverridesIngredients) AddBenchSections(db, craft, inputs);
@@ -561,6 +567,7 @@ public sealed record MachineData
             HungerRate = function?.GetFloat("hunger rate", 1) ?? 1,
             Label = function?.GetString("string") ?? "",
             Inputs = inputs,
+            CraftConsumes = craftConsumes,
             Output = output,
             Farm = farm,
             Craft = craft,

@@ -1166,6 +1166,8 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   whatever the list's value, and a section whose item is Fabrics (`584-gamedata.base`, hard-coded) on a bench of 2 sections takes that x `fabrics
   amount`: armour with `ingredients` draws its own items, not the bench's. The tick (`FUN_1402b5a40`) takes amount x the item's material cost (item
   vfunc 102: a weapon's `material cost`, else 1) x per-item; Meitou folds the material cost into the per-item amount (`CraftBench.Recipe`).
+  That per-item amount uses the record's ingredients or the bench's raw `consumes`, not the widened physical sections: Meitou snapshots the raw list as
+  `MachineData.CraftConsumes` before `AddBenchSections` appends sections, so one recipe's added section is never charged as another's ingredient.
 - **Input sections** (**Verified**, constructor `FUN_1402b9aa0`): each made record draws its `ingredients`, or the bench's `consumes` when it has
   none or the bench overrides them; min(largest count, 2) sections (at least 1), stacking minimum 5. Only when every record draws that many and all
   the same items do the sections start with the first record's items at their footprints; otherwise they start empty, each as large as the largest
