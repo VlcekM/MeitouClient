@@ -159,10 +159,14 @@ sealed class ClanProjects
     /// </summary>
     internal void RestoreDistrict(World world, PopulationData data)
     {
-        if (_state is { Tier: > 0 } state && Rules(world)?.Hub == true) _works.Restore(world, data, state);
-        if (_works.Available) return;
+        if (_state is { } state && (state.Tier > 0 || state.Plots.Count > 0) && Rules(world)?.Hub == true)
+        {
+            _works.Restore(world, data, state);
+            if (_works.Available) return;
+        }
 
         HubArena.Close(world);
+        HubGround.Close(world, HubFoundations.PatchId);
         foreach (var path in HubRoad.Descents) path.Close(world);
         foreach (var (_, road) in HubRoad.Streets) road.Close(world);
     }

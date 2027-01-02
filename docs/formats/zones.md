@@ -64,6 +64,11 @@ Original part view distances differ from whole-object reach. Distant towns use s
 separate fade; Meitou extended reach is a selectable engine choice. Source/table expressions
 retain decoded part/layout/placement values and unknowns, not a blanket visual parity claim.
 
+**Verified** by transforming the base and stair mesh vertices with `WorldObjectLayout.Building` in the base game.
+The nine house models used in [Hub restoration](../dedicated-server.md#clans-progression) have plinths extending
+about 59 to 62 units below their origins. The L-House steps reach about 213 units along local +X. The Defensive Gate IV
+origin is at a wall joint, with the stairs extending about 229 units towards local -X and 189 towards +X.
+
 ## Placement keys
 
 **Verified** `LevelFileTests.Base_game_heights_match_the_heightmap`: zone indices X/Y map to

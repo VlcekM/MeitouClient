@@ -259,13 +259,16 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   the Hub marker for the final walls and their clearance. A nearer outpost cannot allow outdoor building or moves there.
   Existing bases stay in place and owners can still furnish their houses.
 - Each tier expands the live town radius by 10% of its original size and adds 40 sale plots on clear ground.
-  Graded lanes connect the ridge courts. The outer gates move with the town, with cliffs and the Stationhouse closing the perimeter.
+  Graded lanes connect the ridge courts. The outer gates move with the town. The western Watchtower stands in the basin wall.
   The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
   Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%
   of project housing, preserving existing deeds.
-- **Verified** by counting plots on a Clans server at each tier and loading a tier V save with 105 project homes.
-  The 200 plots include 113 Storm Houses, 33 Watchtowers, 24 L-Houses, 12 Bughouses, 8 Stephouses, 3 Longhouses,
-  3 Snailhouses, 3 Y-Houses and a Stationhouse. The earlier plot numbers stay reserved, even after demolition.
+- **Verified** by expanding every tier in the simulation with the base game and comparing collision hulls and base mesh vertices
+  against the graded heightmap. The 200 plots include 136 Storm Houses, 10 Watchtowers, 24 L-Houses, 12 Bughouses, 8 Stephouses,
+  3 Longhouses, 3 Snailhouses, 3 Y-Houses and a Stationhouse. Homes and public buildings clear the gates and their stairs.
+- **Observed** in `HubDistrict` and `HubFoundations`. A masked [terrain patch](game/terrain-patches.md) supports homes, halls and
+  project gates after road grading. Vacant town homes on earlier plots move on load. Purchased and furnished homes stay put.
+  Demolished homes keep their plot numbers.
 - **Verified** by reading the base game's squad and AI records and tracking 60 characters on a Clans server.
   Each tier adds four street lanterns with three independent walkers each. The server draws from the mixed civilian
   roster (`42067-rebirth.mod`) and uses the [town patrol](game/ai-tasks.md#town-goals) in `3382-gamedata.base`
@@ -289,7 +292,7 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 | Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
 |---|---:|---:|---:|---:|---:|---|
-| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, west gate L-House bar |
+| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, north square L-House bar |
 | II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar, arena |
 | III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar, arena stands and walls |
 | IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar, colosseum |
