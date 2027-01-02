@@ -270,6 +270,23 @@ internal sealed class GatherStats
 internal sealed class ZoneGeometry
 {
     /// <summary>
+    /// A geometry with its own triangle storage.
+    /// </summary>
+    public ZoneGeometry() : this(null)
+    {
+    }
+
+    /// <summary>
+    /// A worker may lend the three large lists until it finishes building the zone.
+    /// </summary>
+    internal ZoneGeometry(ZoneTriangleBuffer? buffer)
+    {
+        Vertices = buffer?.Vertices ?? [];
+        Indices = buffer?.Indices ?? [];
+        Areas = buffer?.Areas ?? [];
+    }
+
+    /// <summary>
     /// The zone the geometry was gathered for.
     /// </summary>
     public required ZoneCoordinate Zone { get; init; }
@@ -302,17 +319,17 @@ internal sealed class ZoneGeometry
     /// <summary>
     /// x, y, z per vertex.
     /// </summary>
-    public List<float> Vertices { get; } = [];
+    public List<float> Vertices { get; }
 
     /// <summary>
     /// Three vertex indices per triangle.
     /// </summary>
-    public List<int> Indices { get; } = [];
+    public List<int> Indices { get; }
 
     /// <summary>
     /// One <see cref="NavArea"/> per triangle.
     /// </summary>
-    public List<byte> Areas { get; } = [];
+    public List<byte> Areas { get; }
 
     /// <summary>
     /// Volumes that remove the walkable mesh inside them (interior hulls, foliage cutters, convex obstacles).

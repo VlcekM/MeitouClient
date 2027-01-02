@@ -191,6 +191,11 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
     #region Gathering
 
     /// <summary>
+    /// Only the sequential worker path borrows these lists. Ordinary gathers can outlive subsequent builds.
+    /// </summary>
+    readonly ZoneTriangleBuffer _triangles = new();
+
+    /// <summary>
     /// Milliseconds the last <see cref="Gather"/> spent per phase (debug).
     /// </summary>
     public (double Terrain, double Buildings, double Foliage) Phases { get; private set; }
@@ -200,17 +205,26 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
     /// key), so that it is not computed twice and the gather stands on the terrain patches the hash was taken with.
     /// </summary>
     public ZoneGeometry Gather(ZoneCoordinate zone, float margin = DefaultMargin, uint? buildingHash = null) =>
-        Gather(zone, serialFoliage: false, margin, buildingHash);
+        Gather(zone, serialFoliage: false, margin, buildingHash, null);
+
+    /// <summary>
+    /// The worker must finish its build before its next gather. Only the triangle lists are borrowed, never the mesh's terrain heights.
+    /// </summary>
+    internal ZoneGeometry GatherForBuild(ZoneCoordinate zone, uint buildingHash, bool serialFoliage)
+    {
+        _triangles.Reset();
+        return Gather(zone, serialFoliage, DefaultMargin, buildingHash, _triangles);
+    }
 
     /// <summary>
     /// A restricted background worker does the same placement on its own thread instead of dispatching another parallel loop.
     /// </summary>
-    internal ZoneGeometry Gather(ZoneCoordinate zone, bool serialFoliage, float margin = DefaultMargin, uint? buildingHash = null)
+    ZoneGeometry Gather(ZoneCoordinate zone, bool serialFoliage, float margin, uint? buildingHash, ZoneTriangleBuffer? buffer)
     {
         if (buildingHash is null) TakeTerrain();
 
         var (ox, oz) = WorldLayout.ZoneOrigin(zone);
-        var g = new ZoneGeometry
+        var g = new ZoneGeometry(buffer)
         {
             Zone = zone,
             ZoneMin = new((float)ox, (float)oz),

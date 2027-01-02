@@ -109,7 +109,7 @@ internal sealed class NavCacheRefresh(NavMeshService service, NavBuildQueue queu
         {
             if (!service.Cache.IsStale(zone, currentStamp.Value, out uint hash) || gatherer.BuildingHash(zone) != hash) return false;
 
-            var geometry = gatherer.Gather(zone, buildingHash: hash, serialFoliage: service.BackgroundBudget.Limited);
+            var geometry = gatherer.GatherForBuild(zone, hash, serialFoliage: service.BackgroundBudget.Limited);
             var settings = service.Settings with { Threads = 1 };
             var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _);
 

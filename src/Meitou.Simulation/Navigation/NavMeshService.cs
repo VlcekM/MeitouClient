@@ -586,7 +586,7 @@ internal sealed class NavMeshService : IDisposable
         if (cached is not null) return (cached, NavMeshOrigin.Cache);
 
         _queue.Enter(zone, NavBuildStep.Gathering);
-        var geometry = gatherer.Gather(zone, buildingHash: hash, serialFoliage: SerialBuild(zone));
+        var geometry = gatherer.GatherForBuild(zone, hash, serialFoliage: SerialBuild(zone));
 
         _queue.Enter(zone, NavBuildStep.Building);
         var mesh = BuildMesh(gatherer, geometry, zone);

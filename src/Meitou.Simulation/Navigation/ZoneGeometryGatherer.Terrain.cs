@@ -14,6 +14,11 @@ internal sealed partial class ZoneGeometryGatherer
     #region Terrain
 
     /// <summary>
+    /// Positions over the current height window. Triangles take their vertices by value.
+    /// </summary>
+    Vector3[] _terrainPoints = [];
+
+    /// <summary>
     /// The least y of the normal of a walkable terrain triangle.
     /// </summary>
     static readonly float TerrainWalkableNormalY = StrictMathF.Cos(TerrainSlopeDegrees * MathF.PI / 180);
@@ -47,7 +52,10 @@ internal sealed partial class ZoneGeometryGatherer
         int rows = (r1 - r0 + step - 1) / step + 1;
         var win = _map.ReadWindow(c0, r0, cols, rows, step);
 
-        var ground = new Vector3[cols * rows];
+        int count = cols * rows;
+        if (_terrainPoints.Length < count) _terrainPoints = new Vector3[count];
+
+        var ground = _terrainPoints;
         for (int j = 0; j < rows; j++)
             for (int i = 0; i < cols; i++)
                 ground[j * cols + i] = win.Position(i, j);
