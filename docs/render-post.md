@@ -636,8 +636,8 @@ Each writes its own target: the upscaler's output is the next frame's history. T
 
 It runs only in a whole view of a scene (`PostOptions.CameraEffectsHeld`, `ViewWindow`), in the free camera, on a camera the cinema holds, with its editor (F6) open
 or recording, or where a mod's [camera modifier](modding.md#camera-modifiers) asks for it (`PostOptions.CinematicView`, set per frame by the game), never over
-the title. "Camera effects in the strategy camera" (`CameraEffectsEverywhere`, off) adds that camera. Both backends run the depth of field, the vignette, the
-grain and photo mode's filter; the Metal loop never sets `CinematicView` (on by default), so there they run in every camera.
+the title. "Camera effects in the strategy camera" (`CameraEffectsEverywhere`, off) adds that camera. Both backends (`GameLoop`, `MetalGameLoop`) set `CinematicView`
+per frame and run the depth of field, the vignette, the grain and photo mode's filter.
 
 ## Letterbox
 
