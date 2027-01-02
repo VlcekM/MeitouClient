@@ -262,8 +262,7 @@ public sealed partial class MedicalState
     public bool Coma { get; private set; }
 
     /// <summary>
-    /// Knocked out or dead. Also written as save key <c>incapacitated</c>, which in the original is medical <c>+0x160</c> (a leg-collapse part down,
-    /// <b>Observed</b>; not matched).
+    /// Knocked out or dead. Not the save key <c>incapacitated</c>, which is the crippled flag (<see cref="SavedCrippled"/>).
     /// </summary>
     public bool Incapacitated => Unconscious || Dead;
 

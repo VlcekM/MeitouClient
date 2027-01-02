@@ -42,17 +42,18 @@ internal sealed class DeferredCharacterFields
 
     /// <summary>
     /// Writes a body's fields or just its extra limbs before the limb references, holding the rest for the server writer.
+    /// <paramref name="koPoint"/> is the character's KO point (<see cref="MedicalState.KoPoint"/>).
     /// </summary>
-    internal static void CaptureMedical(FcsRecord record, MedicalState medical, DeferredCharacterFields? deferred)
+    internal static void CaptureMedical(FcsRecord record, MedicalState medical, float koPoint, DeferredCharacterFields? deferred)
     {
         if (deferred is not null)
         {
-            deferred._medical.Add((record, medical.Vitals, medical.FreezeParts(record.Ints)));
+            deferred._medical.Add((record, medical.Vitals(koPoint), medical.FreezeParts(record.Ints)));
             return;
         }
 
         ReserveMedical(record);
-        medical.WriteSave(record.Floats, record.Bools, record.Strings, record.Ints);
+        medical.WriteSave(record.Floats, record.Bools, record.Strings, record.Ints, koPoint);
     }
 
     /// <summary>
