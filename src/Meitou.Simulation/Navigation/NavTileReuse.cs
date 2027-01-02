@@ -22,6 +22,18 @@ internal sealed class NavTileReuse
     public NavTileState? Previous { get; init; }
 
     /// <summary>
+    /// Sample buffers removed from the cache by <see cref="NavTileStates.Begin"/>. Each worker owns only its tile index.
+    /// A matching tile keeps its samples intact. A changed tile can overwrite them.
+    /// </summary>
+    internal HeightGrid?[]?[]? Retired { get; init; }
+
+    /// <summary>
+    /// After a cache miss the first grid of this tile owns the shared buffers of all its polygons.
+    /// </summary>
+    internal HeightGrid? Spare(int tile) =>
+        Retired is { } retired && tile < retired.Length && retired[tile] is { Length: > 0 } grids ? grids[0] : null;
+
+    /// <summary>
     /// What this build kept, set when its tiles are built.
     /// </summary>
     public NavTileState? Result { get; private set; }
@@ -42,7 +54,7 @@ internal sealed class NavTileReuse
     public bool TryTake(int tile, ulong key, out RcPolyMesh? mesh, out HeightGrid?[]? details)
     {
         (mesh, details) = (null, null);
-        if (Previous is not { } previous || previous.Keys[tile] != key) return false;
+        if (Previous is not { } previous || tile >= previous.Keys.Length || previous.Keys[tile] != key) return false;
 
         mesh = previous.Meshes[tile];
         details = previous.Details[tile];

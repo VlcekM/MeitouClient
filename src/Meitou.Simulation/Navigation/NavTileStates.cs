@@ -45,12 +45,19 @@ internal sealed class NavTileStates
     }
 
     /// <summary>
-    /// The state kept of <paramref name="zone"/>; null when none.
+    /// Give a rebuild exclusive ownership of the previous state. If there is none and the cache is full, take only the buffers
+    /// of the state this rebuild would evict. A second worker can never write the same buffers.
     /// </summary>
-    public NavTileState? Get(ZoneCoordinate zone)
+    public NavTileReuse? Begin(ZoneCoordinate zone)
     {
         lock (_gate)
-            return _states.TryGetValue(zone, out var entry) ? entry.State : null;
+        {
+            if (_capacity == 0) return null;
+
+            var previous = Forget(zone);
+            var buffers = previous ?? (_order.Count == _capacity ? Forget(_order.First!.Value) : null);
+            return new NavTileReuse { Previous = previous, Retired = buffers?.Details };
+        }
     }
 
     /// <summary>
@@ -87,12 +94,13 @@ internal sealed class NavTileStates
     }
 
     /// <summary>
-    /// Drops the zone's state if there is one. Under the gate.
+    /// Removes the zone's state if there is one and transfers it to the caller. Under the gate.
     /// </summary>
-    void Forget(ZoneCoordinate zone)
+    NavTileState? Forget(ZoneCoordinate zone)
     {
-        if (!_states.Remove(zone, out var entry)) return;
+        if (!_states.Remove(zone, out var entry)) return null;
 
         _order.Remove(entry.Node);
+        return entry.State;
     }
 }

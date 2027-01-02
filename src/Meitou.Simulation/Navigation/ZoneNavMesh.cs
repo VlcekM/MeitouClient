@@ -939,6 +939,18 @@ public sealed class HeightGrid
     }
 
     /// <summary>
+    /// An exclusively retired tile can lend its two arrays to a replacement. Bound spare capacity to the same factor of two
+    /// as the transient pool so a small tile cannot pin the buffers of a much larger predecessor.
+    /// </summary>
+    internal (float[] Values, bool[] Own)? ReuseBuffers(int length)
+    {
+        if (_values is not { } values || Own is not { } own || own.Length != values.Length) return null;
+        if (values.Length < length || values.Length - length > length) return null;
+
+        return (values, own);
+    }
+
+    /// <summary>
     /// Whether sample <paramref name="k"/> came from the polygon's own region.
     /// </summary>
     internal bool Owns(int k) => Own![_offset + k];

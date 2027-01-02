@@ -612,10 +612,9 @@ internal sealed class NavMeshService : IDisposable
     ZoneNavMesh BuildMesh(ZoneGeometryGatherer gatherer, ZoneGeometry geometry, ZoneCoordinate zone)
     {
         var settings = BuildSettings(zone);
-        if (_tileStates.Capacity == 0 || !_rebuilds.ContainsKey(zone))
+        if (!_rebuilds.ContainsKey(zone) || _tileStates.Begin(zone) is not { } reuse)
             return NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _);
 
-        var reuse = new NavTileReuse { Previous = _tileStates.Get(zone) };
         var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, settings, out _, reuse);
         if (reuse.Result is { } state) _tileStates.Put(zone, state);
 

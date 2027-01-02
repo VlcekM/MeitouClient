@@ -152,7 +152,9 @@ and kept them: **Observed** (#1352, heap dumps, a player save, vanilla, RTX 4070
 Navmesh tile workers share array size classes in `NavTilePool`. The idle array budget is 128 MiB plus 16 MiB per concurrent worker slot,
 capped at 384 MiB. The pool releases idle arrays and watershed scratch ten seconds after the last build. Tile contours borrow edge masks and
 raw points, with DotRecast handling holes. Each tile shares one pair of height and ownership buffers across polygons until packing.
-Incremental builds keep their samples with the tile instead of returning them to the pool. Server log lines starting with `navmesh   lookups`
+Incremental builds keep their samples with the tile. **Observed** in `NavTileStates.Begin`. A rebuild takes exclusive ownership of the
+previous or evicted state. Unchanged tiles keep their samples. Changed tiles can overwrite the retired buffers at the same index
+when their capacity fits between one and two times the required length. Server log lines starting with `navmesh   lookups`
 count disk outcomes and build starts by the first request for a zone in each nonempty ten-second interval.
 **Observed** A/B (same save, headless, then five `tp` hops to towns 40 s apart at speed 5): RSS after warm-up 5.7-5.8 to 4.7 GB, after the hops
 7.4 to 5.5 GB; warm-up GC counts and pauses about the same (70-71/31-32/11-12, 1.0 s vs 73/35/13, 1.4 s).

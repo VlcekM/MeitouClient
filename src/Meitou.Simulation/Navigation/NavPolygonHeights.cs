@@ -48,7 +48,7 @@ internal static class NavPolygonHeights
     /// which over a large polygon on a slope lies far off it. A polygon is planar only between its corners, so over stairs, ramps and humps it lay up
     /// to ~40 off the surface. Recast's own detail mesh gives the same heights at a hundred times the cost.
     /// </summary>
-    internal static HeightGrid?[] Sample(RcPolyMesh m, RcCompactHeightfield chf, int border, bool retain)
+    internal static HeightGrid?[] Sample(RcPolyMesh m, RcCompactHeightfield chf, int border, bool retain, HeightGrid? spare)
     {
         if (m.npolys == 0) return [];
 
@@ -60,10 +60,8 @@ internal static class NavPolygonHeights
             length = checked(length + box.Columns * box.Rows);
         }
 
-        // Rebuilds keep their tile state beyond packing. Only a one-shot build borrows its buffers.
-        float[] values = retain ? new float[length] : NavTilePool.Floats.Rent(length);
-        bool[] own = retain ? new bool[length] : NavTilePool.Bools.Rent(length);
-        if (!retain) own.AsSpan(0, length).Clear();
+        var (values, own) = Buffers(length, retain, spare);
+        own.AsSpan(0, length).Clear();
 
         var regions = new HashSet<int>();
         var queue = s_flood ??= new Queue<int>();
@@ -89,6 +87,16 @@ internal static class NavPolygonHeights
         }
 
         return grids;
+    }
+
+    /// <summary>
+    /// One-shot builds borrow temporary buffers. Rebuilds retain theirs beyond packing. Every height is written by <see cref="SampleCells"/>.
+    /// </summary>
+    static (float[] Values, bool[] Own) Buffers(int length, bool retain, HeightGrid? spare)
+    {
+        if (!retain) return (NavTilePool.Floats.Rent(length), NavTilePool.Bools.Rent(length));
+
+        return spare?.ReuseBuffers(length) ?? (GC.AllocateUninitializedArray<float>(length), GC.AllocateUninitializedArray<bool>(length));
     }
 
     /// <summary>

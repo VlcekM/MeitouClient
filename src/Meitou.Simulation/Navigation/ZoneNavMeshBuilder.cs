@@ -279,7 +279,7 @@ internal static class ZoneNavMeshBuilder
             int tx = tile % tilesPerSide, tz = tile / tilesPerSide;
             meshes[tile] = NavTileBuilder.BuildTile(g, s, verts, indices, areas, buckets.Triangles[tile], buckets.Carvers[tile],
                 buckets.Painters[tile], buckets.Solids[tile], buckets.MeshSolids[tile], ticks, g.ZoneMin.X + tx * tileWorld,
-                g.ZoneMin.Y + tz * tileWorld, tileWorld, reuse is not null, out details[tile]);
+                g.ZoneMin.Y + tz * tileWorld, tileWorld, reuse is not null, reuse?.Spare(tile), out details[tile]);
         });
 
         reuse?.Keep(keys!, meshes, details);
