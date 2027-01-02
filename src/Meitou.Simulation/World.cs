@@ -1104,6 +1104,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool AnimalsEatLimbs { get; set; } = true;
     /// <summary>
+    /// Factions allied with the player (relation 50 or more) do not start fights with characters hired by the player
+    /// (Advanced settings, a Faithful / Meitou switch; Faithful: hired characters are judged as members of their own
+    /// faction, so allied factions can attack them).
+    /// </summary>
+    public bool FriendlyFactionsSpareHires { get; set; } = true;
+    /// <summary>
     /// Wind and other no-fuel generators cover the load first, and fuel generators only burn fuel for what is left (Advanced settings; off: fuel
     /// burns in proportion to each generator's output, even when wind already covers the demand; <see cref="UserConfig.FuelGeneratorsCoverLoad"/>).
     /// </summary>

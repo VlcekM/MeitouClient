@@ -6469,6 +6469,12 @@ msgstr "I generatori di carburante coprono il carico"
 msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
 msgstr "La modalità Fedele brucia carburante in ogni generatore in funzione proporzionale alla sua produzione, anche quando il vento copre già la domanda. Meitou lascia al vento e ad altri generatori senza carburante di coprire prima il carico, quindi i generatori di carburante bruciano solo ciò che rimane."
 
+msgid "Friendly factions spare hires"
+msgstr "Le fazioni alleate risparmiano i mercenari"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "La modalità Fedele permette alle fazioni alleate al giocatore di attaccare i personaggi assunti dal giocatore, poiché sono giudicati come membri della propria fazione. Meitou fa sì che le fazioni alleate risparmino i mercenari."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Scaricato il {1}"

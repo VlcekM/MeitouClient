@@ -6472,6 +6472,12 @@ msgstr "Генераторы на топливе покрывают нагруз
 msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
 msgstr "Режим «Верный» сжигает топливо в каждом работающем генераторе пропорционально его выработке, даже когда ветер уже покрывает спрос. Meitou позволяет ветру и другим безтопливным генераторам покрывать нагрузку сначала, поэтому генераторы на топливе сжигают только то, что осталось."
 
+msgid "Friendly factions spare hires"
+msgstr "Дружественные фракции щадят наёмников"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "Режим «Верный» позволяет фракциям, союзным игроку, атаковать персонажей, нанятых игроком, так как они считаются членами своей фракции. Meitou заставляет союзные фракции щадить наёмников."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Загружен {1}"

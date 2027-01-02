@@ -6469,6 +6469,12 @@ msgstr "Les générateurs à carburant couvrent la charge"
 msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
 msgstr "Le mode Fidèle brûle du carburant dans chaque générateur en fonctionnement proportionnellement à sa production, même lorsque le vent couvre déjà la demande. Meitou laisse le vent et les autres générateurs sans carburant couvrir d'abord la charge, de sorte que les générateurs à carburant ne brûlent que ce qui reste."
 
+msgid "Friendly factions spare hires"
+msgstr "Les factions alliées épargnent les mercenaires"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "Le mode Fidèle permet aux factions alliées au joueur d'attaquer les personnages embauchés par le joueur, car ils sont jugés comme membres de leur propre faction. Meitou fait en sorte que les factions alliées épargnent les mercenaires."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Téléchargé le {1}"

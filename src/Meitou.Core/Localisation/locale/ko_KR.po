@@ -6466,6 +6466,12 @@ msgstr "연료 발전기가 부하를 커버"
 msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
 msgstr "페이스풀 모드는 풍력이 이미 수요를 커버하는 경우에도 모든 실행 중 발전기에 출력에 비례하여 연료를 태웁니다. Meitou는 풍력 및 기타 무연료 발전기가 먼저 부하를 커버하게 하여, 연료 발전기는 남은 것만 태우게 합니다."
 
+msgid "Friendly factions spare hires"
+msgstr "우호 세력, 고용된 용병을 살려둠"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "페이스풀 모드는 플레이어와 동맹을 맺은 파벌이 플레이어에게 고용된 캐릭터를 공격할 수 있게 합니다. 이들은 자신의 파벌 구성원으로 간주되기 때문입니다. Meitou는 동맹 파벌이 고용된 캐릭터를 살려두게 합니다."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "다운로드: {1}"

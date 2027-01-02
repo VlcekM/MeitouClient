@@ -7296,6 +7296,12 @@ msgstr "燃料发电机覆盖负载"
 msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
 msgstr "忠实模式在所有运行中的发电机按输出比例燃烧燃料，即使风力已覆盖需求。Meitou 让风力和其他无燃料发电机优先覆盖负载，因此燃料发电机只燃烧剩余部分。"
 
+msgid "Friendly factions spare hires"
+msgstr "友好派系豁免雇佣兵"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "忠实模式允许与玩家结盟的派系攻击玩家雇佣的角色，因为他们被视为自己派系的成员。Meitou 使结盟的派系豁免雇佣兵。"
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "下载于 {1}"

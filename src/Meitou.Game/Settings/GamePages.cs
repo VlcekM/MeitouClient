@@ -1775,6 +1775,11 @@ sealed class GamePages(SettingsMenu menu)
                 + "wind and other no-fuel generators cover the load first, so fuel generators only burn what is left.",
             Toggle: new("Fuel generators cover load", () => menu.WorldConfig.FuelGeneratorsCoverLoad,
                 v => menu.SetWorldSwitch(WorldSwitch.FuelGeneratorsCoverLoad, v), Remaster: true, OnOff: true)));
+        result.Add(new("Friendly factions spare hires",
+            "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own "
+                + "faction. Meitou makes allied factions spare hired characters.",
+            Toggle: new("Friendly factions spare hires", () => menu.WorldConfig.FriendlyFactionsSpareHires,
+                v => menu.SetWorldSwitch(WorldSwitch.FriendlyFactionsSpareHires, v), Remaster: true, OnOff: true)));
         result.Add(new("Haulers carry full loads",
             "Faithful limits haulers to 5 items per trip from farms, mines and machines like vanilla. Meitou lets them carry as much as fits in "
                 + "their inventory and the target storage.",
