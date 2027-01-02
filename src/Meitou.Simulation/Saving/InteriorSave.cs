@@ -62,14 +62,23 @@ public sealed class InteriorSave
     /// <summary>
     /// Writes the interior of each house that has none saved and holds a prisoner in one of its layout's cages, a changed machine
     /// (<see cref="ChangedMachines"/>) or goods in a container (<see cref="Stocked"/>), then adds each such cage's entry state to
-    /// <paramref name="buildings"/> under the cage's fixture id, its lock as it is now, and names it on the prisoners whose records the capture
-    /// leaves as read. After the buildings' own states, before the machines' and the furniture inventories'.
+    /// <paramref name="buildings"/> under the cage's fixture id, its lock as it is now. Last it names the cages and beds the save has now on the held
+    /// characters whose records the capture leaves as read. After the buildings' own states, before the machines' and the furniture inventories'.
     /// </summary>
     public void Write(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings, ulong seed)
     {
         FurnishSlots(game, world, data, buildings, seed);
 
         var waiting = PassedThrough(game, world);
+        WriteHouses(game, world, data, buildings, waiting, seed);
+        foreach (var held in waiting) NameHeld(world, held, buildings);
+    }
+
+    /// <summary>
+    /// The houses of <see cref="Write"/> with the states of their occupied cages, the <paramref name="waiting"/> prisoners' too.
+    /// </summary>
+    void WriteHouses(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings, List<FcsRecord> waiting, ulong seed)
+    {
         var cages = Pieces(data, OccupiedCages(world, waiting));
         var houses = cages
             .Concat(Pieces(data, ChangedMachines(world)))
@@ -85,12 +94,11 @@ public sealed class InteriorSave
 
         var saved = new SavedPieces(game, indexNests: false);
         foreach (var (house, cage) in cages) NameCage(world, house, cage, saved, buildings);
-        foreach (var prisoner in waiting) NamePrisoner(prisoner, buildings);
     }
 
     /// <summary>
-    /// The states of the prisoners in the platoons the capture leaves as the loaded save has them (not made since, <see cref="SavedPlatoon.Touched"/>)
-    /// whose cage only Meitou's keys name.
+    /// The states of the characters whose cage or bed only Meitou's keys name, in the platoons the capture leaves as the loaded save has them (not
+    /// made since, <see cref="SavedPlatoon.Touched"/>).
     /// </summary>
     static List<FcsRecord> PassedThrough(SaveGame game, World world)
     {
@@ -109,10 +117,10 @@ public sealed class InteriorSave
     }
 
     /// <summary>
-    /// Whether a character's state holds it imprisoned by Meitou's keys alone (the original's say free).
+    /// Whether a character's state holds it by Meitou's keys alone (the original's say free).
     /// </summary>
     static bool HeldUnnamed(FcsRecord state) =>
-        state.Ints.GetValueOrDefault(HeldSave.MeitouState) == (int)HeldState.Imprisoned
+        state.Ints.GetValueOrDefault(HeldSave.MeitouState) is (int)HeldState.Bed or (int)HeldState.Imprisoned
         && state.Ints.GetValueOrDefault("in something") == 0
         && state.Strings.GetValueOrDefault(HeldSave.MeitouWhat) is { Length: > 0 };
 
@@ -372,14 +380,16 @@ public sealed class InteriorSave
     }
 
     /// <summary>
-    /// Names the cage's entry on a prisoner's state that only Meitou's keys held, when the save has the entry.
+    /// Names the cage or bed on a held character's state that only Meitou's keys held, when the save has its entry (a layout cage's, or a building the
+    /// player placed).
     /// </summary>
-    static void NamePrisoner(FcsRecord prisoner, Dictionary<string, FcsRecord> buildings)
+    static void NameHeld(World world, FcsRecord held, Dictionary<string, FcsRecord> buildings)
     {
-        if (!buildings.TryGetValue(prisoner.Strings[HeldSave.MeitouWhat], out var cage)) return;
+        var hand = HeldSave.HandOf(world, held.Strings[HeldSave.MeitouWhat], buildings);
+        if (hand.IsNull) return;
 
-        prisoner.Ints["in something"] = (int)HeldState.Imprisoned;
-        Hand.Read(cage, "handle").Write(prisoner, "in what");
+        held.Ints["in something"] = held.Ints[HeldSave.MeitouState];
+        hand.Write(held, "in what");
     }
 
     /// <summary>
