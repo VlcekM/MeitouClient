@@ -33,7 +33,7 @@ internal sealed class MeitouInventoryWindows
     /// Renders all open inventory and container windows from <see cref="MyGuiScreenHost.LastFrame"/> in their exact Z-order onto
     /// <paramref name="canvas"/>; returns <see langword="true"/> if at least one window was drawn.
     /// </summary>
-    public bool Draw(KitCanvas canvas, PlayerInterface player, float baseScale, bool darkSlots = false, bool qualityBorders = false)
+    public bool Draw(KitCanvas canvas, PlayerInterface player, float baseScale, float darkSlots = 0, bool qualityBorders = false)
     {
         if (HudComposer.HardHidden(player)) return false;
 
@@ -72,7 +72,7 @@ internal sealed class MeitouInventoryWindows
     /// Renders one arranged inventory/container screen from its <paramref name="controls"/> using <see cref="KitCanvas"/>.
     /// </summary>
     static void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr, float s,
-        bool darkSlots, bool qualityBorders, string? hoveredItem)
+        float darkSlots, bool qualityBorders, string? hoveredItem)
     {
         var win = controls.FirstOrDefault(c => c.Type == "Window");
         if (win is null) return;
@@ -283,9 +283,9 @@ internal sealed class MeitouInventoryWindows
 
     /// <summary>
     /// Draws a vanilla-styled equipment slot or inventory grid using <c>Kenshi_InventorySlotSkin</c> cell tiles from <see cref="MeitouAtlas"/>
-    /// inside a recessed metallic frame, or the darker recessed grid style when <paramref name="darkSlots"/> is enabled.
+    /// inside a recessed metallic frame, blended toward the recessed grid as <paramref name="darkSlots"/> goes from zero to one.
     /// </summary>
-    static void DrawInventorySlot(KitCanvas canvas, UiControl c, float s, bool darkSlots)
+    static void DrawInventorySlot(KitCanvas canvas, UiControl c, float s, float darkSlots)
     {
         var r = c.Bounds;
         bool disabled = string.Equals(c.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase);
@@ -296,7 +296,7 @@ internal sealed class MeitouInventoryWindows
         bool hasDisabledSprite = disabled && atlas.InventorySlotDisabled.Valid
             && atlas.InventorySlotDisabled != atlas.InventorySlot;
         var slotSprite = hasDisabledSprite ? atlas.InventorySlotDisabled : atlas.InventorySlot;
-        bool useSprite = !darkSlots && atlas.HasAtlas && slotSprite.Valid;
+        bool useSprite = darkSlots < 1 && atlas.HasAtlas && slotSprite.Valid;
 
         if (TryParseTileSize(c.Properties, out float cw, out float ch) && cw >= 6f && ch >= 6f)
         {
@@ -307,12 +307,12 @@ internal sealed class MeitouInventoryWindows
             var tint = disabled && !hasDisabledSprite
                 ? new Vector4(0.86f, 0.52f, 0.48f, 0.96f)
                 : new Vector4(0.96f, 0.94f, 0.90f, 0.98f);
-            canvas.Renderer.Sprite(slotSprite, r, tint);
+            canvas.Renderer.Sprite(slotSprite, r, tint with { W = tint.W * (1 - darkSlots) });
         }
 
         // Crisp metallic outer border around every slot grid (warm rim on active slots, crimson on disabled slots).
         var outerRim = disabled ? canvas.Tokens.BadBright with { W = 0.58f }
-            : canvas.Tokens.PlateRim with { W = darkSlots ? 0.34f : 0.48f };
+            : canvas.Tokens.PlateRim with { W = 0.48f - 0.14f * darkSlots };
         canvas.Renderer.Rect(r, Vector4.Zero, 2f * s, outerRim, 1f);
 
         if (disabled && (!useSprite || !hasDisabledSprite))
@@ -329,7 +329,7 @@ internal sealed class MeitouInventoryWindows
     /// proportions instead of stretching), culling tiles and lines outside <paramref name="clip"/>.
     /// </summary>
     static void DrawTiledSlotGrid(KitCanvas canvas, UiRect r, UiRect? clip, float cw, float ch, Rendering.Ui.MeitouAtlas.AtlasRegion slotSprite,
-        bool useSprite, bool disabled, bool hasDisabledSprite, bool darkSlots, float s)
+        bool useSprite, bool disabled, bool hasDisabledSprite, float darkSlots, float s)
     {
         int cols = Math.Max(1, (int)MathF.Round(r.Width / cw));
         int rows = Math.Max(1, (int)MathF.Round(r.Height / ch));
@@ -359,14 +359,15 @@ internal sealed class MeitouInventoryWindows
                     float x = MathF.Round(r.X + col * cellW);
                     float xNext = MathF.Round(r.X + (col + 1) * cellW);
                     var cellR = new UiRect(x, y, MathF.Max(1f, xNext - x), MathF.Max(1f, yNext - y));
-                    canvas.Renderer.Sprite(slotSprite, cellR, tint);
+                    canvas.Renderer.Sprite(slotSprite, cellR, tint with { W = tint.W * (1 - darkSlots) });
                 }
             }
 
-            return;
+            if (darkSlots == 0) return;
         }
 
-        var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.28f } : canvas.Tokens.Main with { W = darkSlots ? 0.16f : 0.28f };
+        var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.28f } : canvas.Tokens.Main with { W = 0.28f - 0.12f * darkSlots };
+        if (useSprite) gridCol.W *= darkSlots;
         float lineW = MathF.Max(1f, MathF.Round(0.9f * s));
         var visible = clip is { } c ? r.Intersect(c) : r;
 

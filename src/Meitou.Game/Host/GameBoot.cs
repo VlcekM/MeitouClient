@@ -478,6 +478,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player = new PlayerInterface(host.Session, pickGround, host.Characters.DrawnPosition);
         host.Player.GameHotkeys.HostPanelClick = host.Input.KeyClick;
         host.Player.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
+        host.Player.FaithfulScreens.Preferences = host.Config;
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         ApplyPlayerConfig(host.Player, host.Config, () => host.Gpu?.Guard?.Active == true);
     }

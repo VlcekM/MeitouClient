@@ -8914,12 +8914,6 @@ msgstr "科技等级"
 msgid "Hold Shift while clicking to keep open"
 msgstr "按住 Shift 点击以保持打开"
 
-msgid "Dark inventory slots"
-msgstr "深色物品栏格子"
-
-msgid "Uses darker recessed slot tiles in inventory and container windows."
-msgstr "在物品栏和容器窗口中使用更深的凹陷格子样式。"
-
 msgid "Item quality borders"
 msgstr "物品品质边框"
 
@@ -19286,3 +19280,81 @@ msgstr "最大昏迷时长（分钟）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1倍速下的最大击晕计时上限（分钟，0：无上限）。恢复昏迷和失血昏迷仍按原规则生效。"
+
+msgid "Remember window positions"
+msgstr "记住窗口位置"
+
+msgid "Restore inventory and trade windows where you moved them."
+msgstr "在上次拖动的位置打开物品栏和交易窗口。"
+
+msgid "Remember across sessions"
+msgstr "重启后保留"
+
+msgid "Keep window positions after restarting the game."
+msgstr "重启游戏后保留窗口位置。"
+
+msgid "Reset window positions"
+msgstr "重置窗口位置"
+
+msgid "Clear all remembered window positions."
+msgstr "清除所有已记住的窗口位置。"
+
+msgid "Attack move red cursor"
+msgstr "红色攻击移动光标"
+
+msgid "Show the attack cursor while aiming an attack move."
+msgstr "选择攻击移动的目的地时显示攻击光标。"
+
+msgid "Show all owned interiors in build mode"
+msgstr "建造时显示己方所有建筑内部"
+
+msgid "Open your buildings on the ground floor while building."
+msgstr "在建造模式下显示己方建筑的一楼内部。"
+
+msgid "Show interiors under cursor"
+msgstr "悬停时显示室内"
+
+msgid "Reveal the ground floor under the cursor."
+msgstr "显示光标下方建筑的一楼内部。"
+
+msgid "Inventory slot darkness"
+msgstr "物品格暗度"
+
+msgid "Adjust the darkness of inventory and container slots."
+msgstr "调整物品栏和容器中格子的暗度。"
+
+msgid "Body Morph Cap"
+msgstr "限制体型变化"
+
+msgid "Limit physique changes without affecting actual stats."
+msgstr "限制体型变化，不影响实际属性。"
+
+msgid "Apply to player characters"
+msgstr "应用于玩家角色"
+
+msgid "Include player characters as well as NPCs."
+msgstr "除非玩家角色外，也对玩家角色生效。"
+
+msgid "Body morph limit"
+msgstr "体型变化上限"
+
+msgid "Maximum level for strength, smithing and muscle definition."
+msgstr "力量、锻造和肌肉线条所采用的最高等级。"
+
+msgid "Show building interiors"
+msgstr "显示建筑内部"
+
+msgid "Enable the selected ground-floor views without changing occupied buildings."
+msgstr "按所选条件显示一楼，不影响已有己方角色的建筑。"
+
+msgid "Show interiors at camera focus"
+msgstr "显示镜头焦点处的室内"
+
+msgid "Reveal the ground floor at the point the camera rotates around."
+msgstr "显示镜头旋转中心所在建筑的一楼。"
+
+msgid "Build mode only"
+msgstr "仅限建造模式"
+
+msgid "Use the selected interior views only while building."
+msgstr "仅在建造时使用所选的室内显示方式。"

@@ -8096,12 +8096,6 @@ msgstr "기술 레벨"
 msgid "Hold Shift while clicking to keep open"
 msgstr "Shift를 누른 채 클릭하면 열린 상태 유지"
 
-msgid "Dark inventory slots"
-msgstr "어두운 인벤토리 슬롯"
-
-msgid "Uses darker recessed slot tiles in inventory and container windows."
-msgstr "인벤토리 및 보관함 창에서 더 어두운 음각 슬롯 타일을 사용합니다."
-
 msgid "Item quality borders"
 msgstr "아이템 품질 테두리"
 
@@ -18704,3 +18698,81 @@ msgstr "최대 기절 시간(분)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "1배속 기준 기절 타이머의 최대 시간(분)(0: 제한 없음). 회복 혼수상태와 출혈 기절은 그대로 적용됩니다."
+
+msgid "Remember window positions"
+msgstr "창 위치 기억"
+
+msgid "Restore inventory and trade windows where you moved them."
+msgstr "소지품 창과 거래 창을 마지막으로 옮긴 위치에 엽니다."
+
+msgid "Remember across sessions"
+msgstr "재시작 후에도 기억"
+
+msgid "Keep window positions after restarting the game."
+msgstr "게임을 다시 시작해도 창 위치를 유지합니다."
+
+msgid "Reset window positions"
+msgstr "창 위치 초기화"
+
+msgid "Clear all remembered window positions."
+msgstr "기억한 모든 창 위치를 지웁니다."
+
+msgid "Attack move red cursor"
+msgstr "빨간 공격 이동 커서"
+
+msgid "Show the attack cursor while aiming an attack move."
+msgstr "공격 이동 목적지를 지정할 때 공격 커서를 표시합니다."
+
+msgid "Show all owned interiors in build mode"
+msgstr "건설 중 소유한 모든 건물의 실내 표시"
+
+msgid "Open your buildings on the ground floor while building."
+msgstr "건설 중에 소유한 건물의 1층을 표시합니다."
+
+msgid "Show interiors under cursor"
+msgstr "커서 아래 실내 표시"
+
+msgid "Reveal the ground floor under the cursor."
+msgstr "커서를 올린 건물의 1층을 표시합니다."
+
+msgid "Inventory slot darkness"
+msgstr "소지품 칸 어둡기"
+
+msgid "Adjust the darkness of inventory and container slots."
+msgstr "소지품과 보관함 칸의 어둡기를 조절합니다."
+
+msgid "Body Morph Cap"
+msgstr "체형 변화 제한"
+
+msgid "Limit physique changes without affecting actual stats."
+msgstr "실제 능력치는 그대로 두고 체형 변화만 제한합니다."
+
+msgid "Apply to player characters"
+msgstr "플레이어 캐릭터에도 적용"
+
+msgid "Include player characters as well as NPCs."
+msgstr "NPC와 플레이어 캐릭터 모두에 적용합니다."
+
+msgid "Body morph limit"
+msgstr "체형 변화 상한"
+
+msgid "Maximum level for strength, smithing and muscle definition."
+msgstr "힘, 대장 기술, 근육 선명도에 반영할 최대 레벨입니다."
+
+msgid "Show building interiors"
+msgstr "건물 내부 표시"
+
+msgid "Enable the selected ground-floor views without changing occupied buildings."
+msgstr "선택한 조건에 따라 1층을 표시합니다. 아군이 있는 건물은 그대로 표시합니다."
+
+msgid "Show interiors at camera focus"
+msgstr "카메라 초점의 실내 표시"
+
+msgid "Reveal the ground floor at the point the camera rotates around."
+msgstr "카메라 회전 중심에 있는 건물의 1층을 표시합니다."
+
+msgid "Build mode only"
+msgstr "건설 모드에서만"
+
+msgid "Use the selected interior views only while building."
+msgstr "건설 중에만 선택한 실내 표시 방식을 사용합니다."

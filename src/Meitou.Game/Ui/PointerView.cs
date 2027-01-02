@@ -123,7 +123,20 @@ sealed class PointerView(PlayerInterface player)
     /// order's pointer (<see cref="PlayerInterface.QuickOrder"/>: talk, attk, med, lift, search), with Ctrl lift and with Alt search over a downed
     /// character; over the interface, while dragging or with no selection, the arrow.
     /// </summary>
-    public string PointerName => Point().Name;
+    public string PointerName
+    {
+        get
+        {
+            var point = Point();
+            if (point.Tick < 0 || point.Name != "arrow" || point.Target is not null || !_groundPointer
+                || player.FaithfulScreens.Preferences?.AttackCursor != true || !player.AttackMoveHeld || player.OrderTakers().Count == 0)
+                return point.Name;
+            return player.Ray(player.Mouse) is { } ray && player.Picking.MoveHit(ray.Origin, ray.Direction) is not null ? "attk" : point.Name;
+        }
+    }
+
+    /// <summary>Whether the cached pick is unobstructed ground with a selection.</summary>
+    bool _groundPointer;
 
     /// <summary>
     /// The character under the cursor (within <see cref="OutlineReach"/> of the eye) for the hover outline and its colour: the one a right click
@@ -226,6 +239,7 @@ sealed class PointerView(PlayerInterface player)
         (BuildingSelection.SelectedBuilding Building, float T)? Building) Repick(WorldSnapshot snapshot)
     {
         _pointedItem = null;
+        _groundPointer = false;
         (string Name, CharacterId? Target) chosen = ChoosePointer();
         // The nearer of an item and a character ends the original's walk (FUN_140800250): a character behind the item gets no hover.
         if (chosen.Target is null && player.Picking.PickWhereAt(player.Mouse, _ => true) is { } body
@@ -299,6 +313,9 @@ sealed class PointerView(PlayerInterface player)
         // The nearest target, as the right click takes it (PickAt).
         switch (player.Picking.PickAt(player.Mouse).Kind)
         {
+            case WorldPicking.Picked.None:
+                _groundPointer = true;
+                break;
             case WorldPicking.Picked.Character when player.QuickOrder(player.Mouse) is { } order:
                 return (order.Pointer, order.Target);
             case WorldPicking.Picked.Character when OwnOccupiedCage() is { } held:

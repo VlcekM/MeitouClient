@@ -1601,6 +1601,13 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
 
 ## 6. Inventory, trade, dialogue, build
 
+Interface → **Remember window positions** restores manually dragged inventory, bag, loot, trade and machine windows in either HUD.
+Positions scale with available space. Pinned groups keep their automatic row layout. **Remember across sessions** saves placements
+to the local configuration. **Reset window positions** clears them and arranges open windows again. Both switches start off.
+
+The Meitou HUD's **Inventory slot darkness** blends from normal slots (0%) to recessed slots (100%). The old switch selects the
+corresponding endpoint until the slider is adjusted.
+
 - **Rotating an item** (Meitou, optional: Advanced → Item rotation, `UserConfig.RotateItems`, default off; the original has no rotation; after
   ErasmianFolly's GetRotatedIdiot mod): the Rotate item control (`InputAction.RotateItem`, default the middle button, which stays the camera's
   orbit anywhere else) turns the item on the mouse a quarter (`RotateHeld`), else the grid item under the pointer in a character's window, one of the

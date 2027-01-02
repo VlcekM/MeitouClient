@@ -209,7 +209,12 @@ sealed partial class InteriorView(GameHost host)
         _viewed.Clear();
         _furnished.Clear();
         OpenOccupied(objects, characters, filtered);
-        OpenForFurniture(objects);
+        // A furniture preview would otherwise reveal the whole town even when only cursor or camera views were requested.
+        var config = host.Config;
+        bool selective = ViewedFloorValue == 0 && config.InteriorViewsEnabled && config.InteriorsBuildOnly
+            && !config.BuildInteriors && (config.CameraInteriors || config.HoverInteriors);
+        if (!selective) OpenForFurniture(objects);
+        OpenGroundFloors(objects);
         OpenForEditor(objects);
         host.AgentInterior.ApplyForcedInteriorView(objects);
         HoldLeftOpen(objects);
@@ -537,6 +542,50 @@ sealed partial class InteriorView(GameHost host)
         if (_furnishIds.Count == 0) return;
 
         AddFurnishedInteriors(objects, centre, radius);
+    }
+
+    /// <summary>
+    /// The last hover ray and its result, refreshed periodically as buildings stream in and out.
+    /// </summary>
+    (Vector3 Origin, Vector3 Direction, long Stamp, string? Room) _hover;
+
+    /// <summary>
+    /// Optional ground-floor views use the same transient list as furniture, without starting an occupancy timer.
+    /// </summary>
+    void OpenGroundFloors(Rendering.Objects.IObjectSpace objects)
+    {
+        if (!host.Config.InteriorViewsEnabled || ViewedFloorValue != 0 || host.Player is not { } player) return;
+        if (host.Config.InteriorsBuildOnly && !player.Build.Active) return;
+        if (player.Build.Active && host.Config.BuildInteriors)
+        {
+            CollectOwnedIds(host.Session.CurrentSnapshot, Vector3.Zero, float.PositiveInfinity);
+            foreach (var id in _furnishIds)
+                if (objects.InteriorFor(id) is { } owned && InteriorFloors.TryAdd(owned.PlacementId, 0)) _furnished.Add(owned);
+        }
+
+        if (player.TitleOpen || player.LevelEditorPanel.Layout.OpenBuilding is not null) return;
+        if (host.Config.CameraInteriors && !host.Session.Camera.IsFree)
+        {
+            // The orbit pivot follows surfaces. Its height can be above the roof or below a raised ground floor.
+            var pivot = host.Session.Camera.Strategy.PivotXz;
+            if (objects.InteriorUnder(pivot.X, pivot.Y) is { } focus && objects.InteriorFor(focus.PlacementId) is not null
+                && InteriorFloors.TryAdd(focus.PlacementId, 0)) _furnished.Add(focus);
+        }
+
+        if (!host.Config.HoverInteriors || player.SettingsOpen || player.ModalOpen || player.Dragging
+            || player.ContextMenuWindow.ContextMenuOpen || player.UiCapturesPointer || player.UiVisible && player.PointerPanel.PointerOverUi
+            || player.Ray(player.Mouse) is not { } ray) return;
+
+        // Pick the floor independently of visible roofs, furniture and characters to avoid alternating open and closed hits.
+        if (_hover.Origin != ray.Origin || _hover.Direction != ray.Direction
+            || System.Diagnostics.Stopwatch.GetElapsedTime(_hover.Stamp).TotalMilliseconds > 100)
+        {
+            var (reach, _) = player.Picking.PickReach(ray.Origin, ray.Direction);
+            var hit = objects.FloorHit(ray.Origin, ray.Direction, 0, reach);
+            _hover = (ray.Origin, ray.Direction, System.Diagnostics.Stopwatch.GetTimestamp(), hit is { Floor: 0 } h ? h.Room.PlacementId : null);
+        }
+
+        if (_hover.Room is { } key && objects.InteriorFor(key) is { } room && InteriorFloors.TryAdd(room.PlacementId, 0)) _furnished.Add(room);
     }
 
     /// <summary>

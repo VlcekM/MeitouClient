@@ -259,6 +259,9 @@ and the notch on the stem are in `position.mesh` itself; on every ground move, f
 
 ### Attack move
 
+**Attack move red cursor** in Interface is on by default and shows the attack pointer over valid open ground while the key is held.
+It leaves targeting and other action pointers unchanged.
+
 Meitou only (Advanced → Attack move, `AttackMove`, default on; the original has none): a right click on open ground with the Attack move key held
 (`InputAction.AttackMove`, default X; Shift stays the queued move's) is the ground move with `MoveOrder.Attack` set, a formation drag's too; the
 marker is drawn red instead of green and the button does not steer. Each character that ends its walk within 100 of its point, conscious and

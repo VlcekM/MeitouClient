@@ -5,6 +5,7 @@ using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.World;
 using Meitou.Game.Editor;
 using Meitou.Game.Host.Photo;
@@ -26,6 +27,31 @@ namespace Meitou.Game.Host.WorldSync;
 /// </summary>
 sealed class CharacterFeed(GameHost host)
 {
+    /// <summary>Cap only the render instance. Bulk uses the largest contributor, so a shared cap also bounds the maximum.</summary>
+    BodyBuild? DrawnBuild(CharacterSnapshot c)
+    {
+        if (host.Config.VisualLimit(c.IsPlayer) is not { } cap || c.Build is not { } build
+            || c.Appearance is not { Animal: null } look) return c.Build;
+
+        float bulk = CharacterShape.MuscleFromStats(cap, cap, cap);
+        var inputs = c.DefinitionInputs;
+        if (inputs is null && c.StoredSkills is { Count: >= StatsInfo.Count } skills)
+            inputs = (skills[(int)StatsEnumerated.Swimming], skills[(int)StatsEnumerated.Athletics],
+                Math.Max(skills[(int)StatsEnumerated.Dexterity], skills[(int)StatsEnumerated.MartialArts]),
+                skills[(int)StatsEnumerated.Cooking] + skills[(int)StatsEnumerated.Science]);
+
+        // Public remote snapshots only carry the finished build. Bound it by the strongest possible capped definition.
+        var (swim, run, dex, penalty) = inputs ?? (cap, cap, cap, 0f);
+        float definition = CharacterShape.MuscleDefinitionFromStats(look.Female,
+            Math.Min(swim, cap), Math.Min(run, cap), Math.Min(dex, cap), Math.Min(dex, cap), penalty, 0);
+        return build with
+        {
+            Muscle = Math.Min(build.Muscle, bulk),
+            ShapeMuscle = Math.Min(build.ShapeMuscle, bulk),
+            Definition = Math.Min(build.Definition, definition),
+        };
+    }
+
     #region Snapshot index and positions
 
     /// <summary>
@@ -588,7 +614,7 @@ sealed class CharacterFeed(GameHost host)
             FullRateAnimation = fullRate,
             IsPlayer = c.IsPlayer,
             Bones = bones,
-            Build = c.Build,
+            Build = DrawnBuild(c),
             Rotation = rotation,
             Blood = c.BloodAmounts,
             HiddenRegions = c.HiddenRegions,
@@ -644,7 +670,7 @@ sealed class CharacterFeed(GameHost host)
         bool hidden = host.Interiors.HiddenIndoors.Contains(c.Id);
         var pos = EffectivePosition(c);
         var instance = new CharacterInstance(DrawKey(c.Id), look, pos, CharacterPoseBlending.DrawnYaw(c), [])
-            { Scale = c.Scale, Hidden = hidden, Build = c.Build, IsPlayer = c.IsPlayer, Character = c.Id };
+            { Scale = c.Scale, Hidden = hidden, Build = DrawnBuild(c), IsPlayer = c.IsPlayer, Character = c.Id };
         list.Distant.Add(instance);
         if (hatless is not null) HatLooks.ListHidden(list.Distant, in instance, hatless);
         if (heldPending is not null)

@@ -8099,12 +8099,6 @@ msgstr "Livelli tecnologici"
 msgid "Hold Shift while clicking to keep open"
 msgstr "Tieni premuto Maiusc mentre clicchi per tenere aperto"
 
-msgid "Dark inventory slots"
-msgstr "Slot inventario scuri"
-
-msgid "Uses darker recessed slot tiles in inventory and container windows."
-msgstr "Usa riquadri incassati più scuri nelle finestre di inventario e contenitori."
-
 msgid "Item quality borders"
 msgstr "Bordi qualità oggetti"
 
@@ -18712,3 +18706,81 @@ msgstr "Durata massima KO (minuti)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Timer massimo di incoscienza in minuti a velocità 1x (0: senza limite). Il coma di recupero e la perdita di sangue restano attivi."
+
+msgid "Remember window positions"
+msgstr "Ricorda posizioni finestre"
+
+msgid "Restore inventory and trade windows where you moved them."
+msgstr "Riapri inventario e commercio dove li hai spostati."
+
+msgid "Remember across sessions"
+msgstr "Ricorda tra le sessioni"
+
+msgid "Keep window positions after restarting the game."
+msgstr "Mantieni le posizioni al riavvio del gioco."
+
+msgid "Reset window positions"
+msgstr "Ripristina posizioni finestre"
+
+msgid "Clear all remembered window positions."
+msgstr "Cancella tutte le posizioni memorizzate."
+
+msgid "Attack move red cursor"
+msgstr "Cursore di attacco rosso"
+
+msgid "Show the attack cursor while aiming an attack move."
+msgstr "Mostra il cursore di attacco quando scegli dove avanzare attaccando."
+
+msgid "Show all owned interiors in build mode"
+msgstr "Mostra tutti gli interni di proprietà durante la costruzione"
+
+msgid "Open your buildings on the ground floor while building."
+msgstr "Mostra il piano terra dei tuoi edifici mentre costruisci."
+
+msgid "Show interiors under cursor"
+msgstr "Interni al passaggio del mouse"
+
+msgid "Reveal the ground floor under the cursor."
+msgstr "Mostra il piano terra sotto il cursore."
+
+msgid "Inventory slot darkness"
+msgstr "Oscuramento degli slot"
+
+msgid "Adjust the darkness of inventory and container slots."
+msgstr "Regola quanto scurire gli slot di inventario e contenitori."
+
+msgid "Body Morph Cap"
+msgstr "Limita i cambiamenti fisici"
+
+msgid "Limit physique changes without affecting actual stats."
+msgstr "Limita i cambiamenti del fisico senza alterare le statistiche."
+
+msgid "Apply to player characters"
+msgstr "Applica ai personaggi del giocatore"
+
+msgid "Include player characters as well as NPCs."
+msgstr "Includi i personaggi del giocatore oltre ai PNG."
+
+msgid "Body morph limit"
+msgstr "Limite del fisico"
+
+msgid "Maximum level for strength, smithing and muscle definition."
+msgstr "Livello massimo per forza, forgiatura e definizione muscolare."
+
+msgid "Show building interiors"
+msgstr "Mostra interni degli edifici"
+
+msgid "Enable the selected ground-floor views without changing occupied buildings."
+msgstr "Attiva le viste scelte senza modificare gli edifici occupati."
+
+msgid "Show interiors at camera focus"
+msgstr "Interni al centro di rotazione"
+
+msgid "Reveal the ground floor at the point the camera rotates around."
+msgstr "Mostra il piano terra nel punto attorno a cui ruota la telecamera."
+
+msgid "Build mode only"
+msgstr "Solo in modalità costruzione"
+
+msgid "Use the selected interior views only while building."
+msgstr "Usa le viste scelte solo durante la costruzione."

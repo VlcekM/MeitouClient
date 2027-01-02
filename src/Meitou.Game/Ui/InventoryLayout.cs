@@ -107,6 +107,19 @@ sealed class InventoryLayout(PlayerInterface player)
     }
 
     /// <summary>
+    /// Clear saved placements and lay out open groups with the same rules as on first opening.
+    /// </summary>
+    internal void ResetPositions()
+    {
+        var screens = player.FaithfulScreens;
+        screens.ResetPositions();
+        if (screens.IsOpen("trader")) player.TradeWindows.PlaceTradeWindows();
+        else if (!QueueInventoryRow()) PlaceWindowRow(opening: true);
+        foreach (string id in ProductionWindows.MachineScreens)
+            if (screens.IsOpen(id) && player.Production.LinkedScreen() != id) PlaceMachineWindow(id);
+    }
+
+    /// <summary>
     /// Places a newly opened independent character inventory after the other inventory windows, using another row when necessary. One that keeps its
     /// place comes back onto the screen if it was left off it.
     /// </summary>

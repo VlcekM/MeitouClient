@@ -404,6 +404,12 @@ Motion vectors (temporal upscalers): an instance with a door, turret joint or ro
 
 ## Closed interiors
 
+Interface → **Show building interiors** groups three optional floor 0 views. The cursor and strategy camera pivot can open separate
+buildings at once. **Build mode only** restricts those views to building without opening anything by itself. **Show all owned interiors
+in build mode** independently opens completed buildings you own while building. When restricted to build mode with cursor or focus alone,
+furniture previews no longer open every owned house in town on floor 0. Free camera has no orbit pivot.
+Turning the group off keeps the individual choices. Occupancy and its keep-open timer work independently.
+
 **Original** (**Verified** by code, Ghidra, unless marked):
 - A building with an `interior` list owns an interior object, open or closed.
 - **Opening.** `FUN_1407f7230` runs every frame. Each player character whose location is a non-destroyed building sets that interior's keep-open timer to 10. The timer falls by the game-time step (`FUN_14054a790`) only while the building is complete (its vtable slot 69 returns the building's is-complete byte `+0x160`, **Verified**; Meitou: a construction site is held open), and the interior closes below 0 (`FUN_14054b690`). A building just left shows every floor (floor 4) until then. The same pass also opens, while build mode's ghost (`DAT_14212de48` `+0x18`) has `is interior furniture` (its slot 6, `FUN_14042df90`, which reads `is node` too), the buildings the player's faction owns in the town nearest the cursor's ground point (`FUN_140928890`, within each town's radius; the town's list `vfunc 0x2d8`), and an object at PlayerInterface `+0x298` whose flags `+0xa1` and `+0xa2` are set; this branch writes no keep-open timer, and while `+0x298` is set or a ghost without `is interior furniture` is held, the characters' buildings are emptied from the set (**Verified**, decompile of `FUN_1407f7230`).

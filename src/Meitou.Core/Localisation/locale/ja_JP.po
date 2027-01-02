@@ -8096,12 +8096,6 @@ msgstr "技術レベル"
 msgid "Hold Shift while clicking to keep open"
 msgstr "Shiftを押しながらクリックで開いたまま"
 
-msgid "Dark inventory slots"
-msgstr "暗いインベントリスロット"
-
-msgid "Uses darker recessed slot tiles in inventory and container windows."
-msgstr "インベントリやコンテナのウィンドウで暗い凹みスロットタイルを使用します。"
-
 msgid "Item quality borders"
 msgstr "アイテム品質の枠線"
 
@@ -18704,3 +18698,81 @@ msgstr "最大気絶時間（分）"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "等速時の気絶タイマーの上限（分）（0：上限なし）。回復昏睡と失血による気絶は引き続き適用されます。"
+
+msgid "Remember window positions"
+msgstr "ウィンドウの位置を記憶"
+
+msgid "Restore inventory and trade windows where you moved them."
+msgstr "所持品や取引のウィンドウを前回移動した位置に開きます。"
+
+msgid "Remember across sessions"
+msgstr "再起動後も記憶"
+
+msgid "Keep window positions after restarting the game."
+msgstr "ゲームを再起動してもウィンドウの位置を保持します。"
+
+msgid "Reset window positions"
+msgstr "ウィンドウの位置をリセット"
+
+msgid "Clear all remembered window positions."
+msgstr "記憶したウィンドウの位置をすべて消去します。"
+
+msgid "Attack move red cursor"
+msgstr "赤い攻撃移動カーソル"
+
+msgid "Show the attack cursor while aiming an attack move."
+msgstr "攻撃移動の行き先を指定するときに攻撃カーソルを表示します。"
+
+msgid "Show all owned interiors in build mode"
+msgstr "建築中に自分の全建物の内部を表示"
+
+msgid "Open your buildings on the ground floor while building."
+msgstr "建築中に自分の建物の1階を表示します。"
+
+msgid "Show interiors under cursor"
+msgstr "カーソル下の屋内を表示"
+
+msgid "Reveal the ground floor under the cursor."
+msgstr "カーソルを合わせた建物の1階を表示します。"
+
+msgid "Inventory slot darkness"
+msgstr "所持品スロットの暗さ"
+
+msgid "Adjust the darkness of inventory and container slots."
+msgstr "所持品と収納容器のスロットの暗さを調整します。"
+
+msgid "Body Morph Cap"
+msgstr "体格変化の制限"
+
+msgid "Limit physique changes without affecting actual stats."
+msgstr "能力値を変えずに体格の変化を抑えます。"
+
+msgid "Apply to player characters"
+msgstr "プレイヤーキャラクターにも適用"
+
+msgid "Include player characters as well as NPCs."
+msgstr "NPCに加え、プレイヤーの仲間にも適用します。"
+
+msgid "Body morph limit"
+msgstr "体格変化の上限"
+
+msgid "Maximum level for strength, smithing and muscle definition."
+msgstr "筋力、鍛冶、筋肉の鮮明さに反映するレベルの上限です。"
+
+msgid "Show building interiors"
+msgstr "建物の内部を表示"
+
+msgid "Enable the selected ground-floor views without changing occupied buildings."
+msgstr "選択した条件で1階を表示します。仲間がいる建物の表示は変わりません。"
+
+msgid "Show interiors at camera focus"
+msgstr "カメラの注視点の屋内を表示"
+
+msgid "Reveal the ground floor at the point the camera rotates around."
+msgstr "カメラの回転中心にある建物の1階を表示します。"
+
+msgid "Build mode only"
+msgstr "建築モードのみ"
+
+msgid "Use the selected interior views only while building."
+msgstr "選択した室内表示を建築中だけ有効にします。"

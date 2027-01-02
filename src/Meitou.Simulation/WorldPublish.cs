@@ -1226,6 +1226,11 @@ public sealed partial class World
         s.Build = cold is { Stats: { } buildStats, Medical: { } fed, Race.IsRobot: false, Appearance: { Animal: null } look }
             ? ShapedBuild(cold, Data.Characters.CharacterShape.BuildFromStats(look.Female, buildStats, static (stats, s) => stats.Stored(s), fed.Hunger))
             : null;
+        s.DefinitionInputs = s.Build.HasValue && cold?.Stats is { } stats
+            ? (stats.Stored(StatsEnumerated.Swimming), stats.Stored(StatsEnumerated.Athletics),
+                Math.Max(stats.Stored(StatsEnumerated.Dexterity), stats.Stored(StatsEnumerated.MartialArts)),
+                stats.Stored(StatsEnumerated.Cooking) + stats.Stored(StatsEnumerated.Science))
+            : null;
         s.CarriedBy = cold?.CarriedBy ?? CharacterId.None;
         s.CarriedByConsent = cold?.CarriedByConsent ?? false;
         s.HeldBy = cold?.ModHold?.By ?? default;

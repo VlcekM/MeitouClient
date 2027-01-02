@@ -8077,12 +8077,6 @@ msgstr "Технологічні рівні"
 msgid "Hold Shift while clicking to keep open"
 msgstr "Утримуйте Shift під час кліку, щоб не закривати"
 
-msgid "Dark inventory slots"
-msgstr "Темні слоти інвентаря"
-
-msgid "Uses darker recessed slot tiles in inventory and container windows."
-msgstr "Темніші заглиблені плитки слотів у вікнах інвентаря й контейнерів."
-
 msgid "Item quality borders"
 msgstr "Рамки якості предметів"
 
@@ -18708,3 +18702,81 @@ msgstr "Макс. тривалість нокауту (хвилини)"
 
 msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
 msgstr "Максимальний таймер непритомності у хвилинах на швидкості 1x (0: без обмеження). Відновна кома та крововтрата й надалі діють."
+
+msgid "Remember window positions"
+msgstr "Запам’ятовувати положення вікон"
+
+msgid "Restore inventory and trade windows where you moved them."
+msgstr "Відкривати вікна інвентарю й торгівлі там, куди ви їх перемістили."
+
+msgid "Remember across sessions"
+msgstr "Зберігати між сеансами"
+
+msgid "Keep window positions after restarting the game."
+msgstr "Зберігати положення вікон після перезапуску гри."
+
+msgid "Reset window positions"
+msgstr "Скинути положення вікон"
+
+msgid "Clear all remembered window positions."
+msgstr "Забути всі збережені положення вікон."
+
+msgid "Attack move red cursor"
+msgstr "Червоний курсор атаки"
+
+msgid "Show the attack cursor while aiming an attack move."
+msgstr "Показувати курсор атаки під час вибору цілі для руху з атакою."
+
+msgid "Show all owned interiors in build mode"
+msgstr "Усі власні інтер’єри під час будівництва"
+
+msgid "Open your buildings on the ground floor while building."
+msgstr "Показувати перший поверх власних будівель у режимі будівництва."
+
+msgid "Show interiors under cursor"
+msgstr "Інтер’єри під курсором"
+
+msgid "Reveal the ground floor under the cursor."
+msgstr "Показувати перший поверх будівлі під курсором."
+
+msgid "Inventory slot darkness"
+msgstr "Затемнення комірок"
+
+msgid "Adjust the darkness of inventory and container slots."
+msgstr "Налаштувати затемнення комірок інвентарю та контейнерів."
+
+msgid "Body Morph Cap"
+msgstr "Обмеження статури"
+
+msgid "Limit physique changes without affecting actual stats."
+msgstr "Обмежити зміни статури без зміни характеристик."
+
+msgid "Apply to player characters"
+msgstr "Застосовувати до персонажів гравця"
+
+msgid "Include player characters as well as NPCs."
+msgstr "Враховувати також персонажів гравця, а не лише НІП."
+
+msgid "Body morph limit"
+msgstr "Межа зміни статури"
+
+msgid "Maximum level for strength, smithing and muscle definition."
+msgstr "Граничний рівень сили, ковальства й рельєфу м’язів."
+
+msgid "Show building interiors"
+msgstr "Показувати інтер’єри будівель"
+
+msgid "Enable the selected ground-floor views without changing occupied buildings."
+msgstr "Увімкнути вибрані види першого поверху без змін у зайнятих будівлях."
+
+msgid "Show interiors at camera focus"
+msgstr "Інтер’єри у фокусі камери"
+
+msgid "Reveal the ground floor at the point the camera rotates around."
+msgstr "Показувати перший поверх у точці обертання камери."
+
+msgid "Build mode only"
+msgstr "Лише під час будівництва"
+
+msgid "Use the selected interior views only while building."
+msgstr "Застосовувати вибрані види лише в режимі будівництва."

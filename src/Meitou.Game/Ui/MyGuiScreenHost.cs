@@ -322,7 +322,8 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
         }
 
         if (_keyButton?.Screen == id) _keyButton = null;
-        if (_drag?.Screen == id) _drag = null;
+        if (_drag?.Screen == id) (_drag, _moved) = (null, false);
+        _screens[id].RestorePosition = true;
         ForgetWidgets(id);
         _frame = _frame.Where(f => f.Id != id).ToArray();
     }
@@ -367,6 +368,7 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     {
         _screens[id].Offset = offset;
         _screens[id].Dragged = false;
+        _screens[id].RestorePosition = true;
     }
 
     /// <summary>
@@ -430,7 +432,7 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
             foreach (var t in s.Scroll) b.ScrollOffsets[t.Key] = t.Value;
             PushWidgetState(id, s, b);
             ApplyCaret(id, s, b);
-            PlaceRoots(s, b, width, height);
+            PlaceRoots(id, s, b, width, height);
             var controls = MyGuiPresentation.Arrange(s.Layout, width, height, b, resources.Layers).ToList();
             KeepCaretScroll(id, s, controls);
             PinChecked(s, controls);
@@ -772,6 +774,15 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     /// </summary>
     public void PointerUp()
     {
+        if (_drag is { } drag && _moved)
+        {
+            SavePosition(drag.Screen);
+            foreach (var (id, leader) in _leaders)
+                if (leader == drag.Screen && _open.Contains(id)) SavePosition(id);
+            if (Preferences is { RememberWindows: true, PersistWindows: true } config
+                && InventoryWindows.ItemScreens.Contains(drag.Screen)) config.Save();
+        }
+        _moved = false;
         _drag = null;
         _selecting = false;
         _selectingBounds = null;

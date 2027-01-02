@@ -360,6 +360,12 @@ placement (in its own frame, as the node offset is); in a bed only the feet lift
 
 ### Stat-driven body
 
+Extras → **Body Morph Cap** optionally limits the contribution of Strength, both smithing skills, Swimming, Athletics, Dexterity and
+Martial Arts to the drawn physique. The shared limit is 1–1000 (default 100). Players can be excluded. Cooking, Science and hunger
+are unchanged. The renderer uses the original stats for gameplay and the drawn shape for mouse picking. For remote characters without
+skill details, definition is bounded by the maximum possible at the chosen limit. The loaded `dxseba.bodymorphcap` port takes precedence
+and hides the native controls.
+
 **Verified** (decompilation): `FUN_14052bc70` sets three values on the human appearance (+0x1a0..+0x1a8) from the character's `CharStats`
 (offsets: [character-stats](game/character-stats.md#the-stat-list)) and hunger (`+0x4b8`, [ui-screens](game/ui-screens.md)):
 

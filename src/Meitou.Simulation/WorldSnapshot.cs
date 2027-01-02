@@ -804,6 +804,9 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public BodyBuild? Build { get; internal set; }
+
+    /// <summary>Local render inputs for characters without a detailed skills panel. Never replicated.</summary>
+    internal (float Swim, float Run, float Dexterity, float Penalty)? DefinitionInputs { get; set; }
     /// <summary>
     /// A selected character's bounties, one line per faction that wants it (empty for the others and for one nobody wants).
     /// </summary>

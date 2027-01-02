@@ -160,7 +160,7 @@ sealed class InventoryWindows(PlayerInterface player)
     /// <summary>
     /// The screens that show items: the held item goes back when none of them is open.
     /// </summary>
-    static readonly string[] ItemScreens = ["inventory", "bag", "limbs", "loot", "loot-bag", "trader", .. ProductionWindows.MachineScreens];
+    internal static readonly string[] ItemScreens = ["inventory", "bag", "limbs", "loot", "loot-bag", "trader", .. ProductionWindows.MachineScreens];
 
     /// <summary>
     /// The character the inventory window (and its bag and limbs) shows: the looter of the open loot or container window while selected, the
