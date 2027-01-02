@@ -517,7 +517,23 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
 
         var target = world.Characters.IdOf(t);
         if (HostilePlayer(world, talk, lc, target, tc)) talk.Say(world, slot, t, SeeEnemyPlayer);
-        else if (enemies == 0 || OtherClanEnemiesOnly(world, slot, tc)) talk.Say(world, slot, t, SeeNeutralSquad);
+        else if (enemies == 0 || OtherClanEnemiesOnly(world, slot, tc))
+        {
+            // Meitou: a faction allied with the player does not treat characters hired by
+            // the player as neutral squads to attack (#4942).
+            bool spareHire = false;
+            foreach (var seat in world.Players.Seats)
+            {
+                var ps = world.Players.ViewOf(seat);
+                if (ps.WithPlayer(world, tc) && Allied(lc.Faction, seat.Faction.Index))
+                {
+                    spareHire = true;
+                    break;
+                }
+            }
+            if (!spareHire && world.FriendlyFactionsSpareHires)
+                talk.Say(world, slot, t, SeeNeutralSquad);
+        }
     }
 
     /// <summary>

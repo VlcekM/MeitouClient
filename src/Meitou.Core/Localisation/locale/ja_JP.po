@@ -6454,6 +6454,24 @@ msgstr "動物が切断された手足を食べる"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"
 
+msgid "Generous food sharing"
+msgstr "寛大な食料共有"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "小隊の仲間は、装着したバックパックだけでなくメインインベントリから食料を共有し、満腹度250（自分自身と同じ）未満で共有された食料を食べ始めます。225ではなく。オフ：ゲームのルールです。"
+
+msgid "Fuel generators cover load"
+msgstr "燃料発電機が負荷をカバー"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "フェイスフルモードは、風力がすでに需要をカバーしている場合でも、すべての稼働中発電機に出力に比例して燃料を燃やします。Meitouでは、風力などの燃料を必要としない発電機がまず負荷をカバーし、燃料発電機は残りのみを燃やします。"
+
+msgid "Friendly factions spare hires"
+msgstr "友好派閥は傭兵を容赦する"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "フェイスフルモードは、プレイヤーによって雇われたキャラクターをプレイヤーに味方する派閥が攻撃できるようにします。それらは自派閥の一員と見なされるためです。Meitouは味方派閥が傭兵を容赦するようにします。"
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "ダウンロード: {1}"

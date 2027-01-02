@@ -1377,6 +1377,20 @@ sealed class UserConfig
     [WorldSetting]
     public bool AnimalsEatLimbs { get; set; } = true;
     /// <summary>
+    /// Wind and other no-fuel generators cover the load first, and fuel generators only burn fuel for what is left (Advanced settings, a Faithful /
+    /// Meitou switch; Faithful: fuel burns in proportion to each generator's output, even when wind already covers the demand;
+    /// <c>World.FuelGeneratorsCoverLoad</c>).
+    /// </summary>
+    [WorldSetting]
+    public bool FuelGeneratorsCoverLoad { get; set; } = true;
+    /// <summary>
+    /// Factions allied with the player (relation 50 or more) do not start fights with characters hired by the player
+    /// (Advanced settings, a Faithful / Meitou switch; Faithful: hired characters are judged as members of their own
+    /// faction, so allied factions can attack them; <c>World.FriendlyFactionsSpareHires</c>).
+    /// </summary>
+    [WorldSetting]
+    public bool FriendlyFactionsSpareHires { get; set; } = true;
+    /// <summary>
     /// Workers carry a full load of output to a storage (Advanced settings, a Faithful / Meitou switch; Faithful: 5 per trip, as the game does;
     /// <c>World.FullHaulLoads</c>).
     /// </summary>

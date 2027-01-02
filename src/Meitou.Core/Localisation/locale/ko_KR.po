@@ -6454,6 +6454,24 @@ msgstr "동물이 잘린 팔다리를 먹음"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "배고픈 동물은 다른 음식이 없을 때 근처에 떨어진 잘린 팔다리를 날고기처럼 먹습니다. 게임에서는 본독과 본야드 울프만 팔다리를 줍고, 다른 동물은 그대로 둡니다."
 
+msgid "Generous food sharing"
+msgstr "관대한 음식 공유"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "분대원은 메인 인벤토리와 착용 중인 배낭 모두에서 음식을 공유하며, 공유된 음식을 허기 250 이하 (자신의 경우와 동일) 에서 먹기 시작합니다. 225가 아닙니다. 해제: 게임 규칙."
+
+msgid "Fuel generators cover load"
+msgstr "연료 발전기가 부하를 커버"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "페이스풀 모드는 풍력이 이미 수요를 커버하는 경우에도 모든 실행 중 발전기에 출력에 비례하여 연료를 태웁니다. Meitou는 풍력 및 기타 무연료 발전기가 먼저 부하를 커버하게 하여, 연료 발전기는 남은 것만 태우게 합니다."
+
+msgid "Friendly factions spare hires"
+msgstr "우호 세력, 고용된 용병을 살려둠"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "페이스풀 모드는 플레이어와 동맹을 맺은 파벌이 플레이어에게 고용된 캐릭터를 공격할 수 있게 합니다. 이들은 자신의 파벌 구성원으로 간주되기 때문입니다. Meitou는 동맹 파벌이 고용된 캐릭터를 살려두게 합니다."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "다운로드: {1}"

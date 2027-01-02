@@ -6450,6 +6450,24 @@ msgstr "Tiere fressen abgetrennte Gliedmaßen"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "Deine hungrigen Tiere fressen eine abgetrennte Gliedmaße, die in ihrer Nähe liegt, wenn kein anderes Essen da ist, so wie sie rohes Fleisch fressen. Im Spiel heben nur Knochenhunde und Knochenhofwölfe Gliedmaßen auf, und deine anderen Tiere lassen sie liegen."
 
+msgid "Generous food sharing"
+msgstr "Großzügiges Essen teilen"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "Squad-Kameraden teilen Essen aus ihrem Hauptinventar sowie dem getragenen Rucksack und beginnen, geteiltes Essen unter 250 Hunger (wie ihr eigenes) statt 225 zu essen. Aus: die Spielregel."
+
+msgid "Fuel generators cover load"
+msgstr "Brennstoffgeneratoren decken die Last ab"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "Das Treue-Branchen verbrennt in jedem laufenden Generator Brennstoff im Verhältnis zu seiner Leistung, selbst wenn der Wind bereits die Nachfrage deckt. Meitou lässt Wind und andere brennstofffreie Generatoren zuerst die Last decken, sodass Brennstoffgeneratoren nur noch verbrennen, was übrig bleibt."
+
+msgid "Friendly factions spare hires"
+msgstr "Befreundete Fraktionen schonen Mietlinge"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "Der Treue-Modus erlaubt es mit dem Spieler verbündeten Fraktionen, vom Spieler angeheuerte Charaktere anzugreifen, da sie als Mitglieder ihrer eigenen Fraktion gewertet werden. Meitou lässt verbündete Fraktionen Mietlinge schonen."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Heruntergeladen am {1}"

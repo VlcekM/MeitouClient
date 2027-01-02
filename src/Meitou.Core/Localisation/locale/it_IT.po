@@ -6457,6 +6457,24 @@ msgstr "Gli animali mangiano gli arti mozzati"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "I tuoi animali affamati mangiano un arto mozzato che giace vicino a loro quando non c'è altro cibo, come mangiano la carne cruda. Nel gioco solo i cani d'osso e i lupi dell'ossario raccolgono gli arti, e gli altri tuoi animali li lasciano dove sono."
 
+msgid "Generous food sharing"
+msgstr "Condivisione del cibo generosa"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "I compagni di squadra condividono il cibo dal loro inventario principale oltre allo zaino indossato, e iniziano a mangiare cibo condiviso sotto i 250 di fame (come il proprio) invece di 225. Spento: la regola del gioco."
+
+msgid "Fuel generators cover load"
+msgstr "I generatori di carburante coprono il carico"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "La modalità Fedele brucia carburante in ogni generatore in funzione proporzionale alla sua produzione, anche quando il vento copre già la domanda. Meitou lascia al vento e ad altri generatori senza carburante di coprire prima il carico, quindi i generatori di carburante bruciano solo ciò che rimane."
+
+msgid "Friendly factions spare hires"
+msgstr "Le fazioni alleate risparmiano i mercenari"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "La modalità Fedele permette alle fazioni alleate al giocatore di attaccare i personaggi assunti dal giocatore, poiché sono giudicati come membri della propria fazione. Meitou fa sì che le fazioni alleate risparmino i mercenari."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Scaricato il {1}"

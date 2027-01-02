@@ -6884,6 +6884,24 @@ msgstr "Animais comem membros decepados"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "Seus animais famintos comem um membro decepado caído perto deles quando não há outra comida, como comem carne crua. No jogo, só cães de osso e lobos do ossuário pegam membros, e seus outros animais os deixam onde estão."
 
+msgid "Generous food sharing"
+msgstr "Compartilhamento de comida generoso"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "Os membros do esquadrão compartilham comida do inventário principal, bem como da mochila que usam, e começam a comer comida compartilhada abaixo de 250 de fome (como a própria) em vez de 225. Desligado: a regra do jogo."
+
+msgid "Fuel generators cover load"
+msgstr "Geradores de combustível cobrem a carga"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "O modo Fiel queima combustível em todos os geradores em execução proporcionalmente à sua produção, mesmo quando o vento já cobre a demanda. Meitou deixa que o vento e outros geradores sem combustível cubram primeiro a carga, então os geradores de combustível queimam apenas o que sobra."
+
+msgid "Friendly factions spare hires"
+msgstr "Facções amigas poupam mercenários"
+
+msgid "Faithful lets factions allied with the player attack characters hired by the player, since they are judged as members of their own faction. Meitou makes allied factions spare hired characters."
+msgstr "O modo Fiel permite que facções aliadas ao jogador ataquem personagens contratados pelo jogador, pois eles são julgados como membros de sua própria facção. Meitou faz com que facções aliadas poupem mercenários."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Baixado em {1}"
