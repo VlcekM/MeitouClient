@@ -6450,6 +6450,12 @@ msgstr "Tiere fressen abgetrennte Gliedmaßen"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "Deine hungrigen Tiere fressen eine abgetrennte Gliedmaße, die in ihrer Nähe liegt, wenn kein anderes Essen da ist, so wie sie rohes Fleisch fressen. Im Spiel heben nur Knochenhunde und Knochenhofwölfe Gliedmaßen auf, und deine anderen Tiere lassen sie liegen."
 
+msgid "Generous food sharing"
+msgstr "Großzügiges Essen teilen"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "Squad-Kameraden teilen Essen aus ihrem Hauptinventar sowie dem getragenen Rucksack und beginnen, geteiltes Essen unter 250 Hunger (wie ihr eigenes) statt 225 zu essen. Aus: die Spielregel."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Heruntergeladen am {1}"

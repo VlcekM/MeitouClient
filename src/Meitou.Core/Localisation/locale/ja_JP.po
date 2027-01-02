@@ -6454,6 +6454,12 @@ msgstr "動物が切断された手足を食べる"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"
 
+msgid "Generous food sharing"
+msgstr "寛大な食料共有"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "小隊の仲間は、装着したバックパックだけでなくメインインベントリから食料を共有し、満腹度250（自分自身と同じ）未満で共有された食料を食べ始めます。225ではなく。オフ：ゲームのルールです。"
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "ダウンロード: {1}"

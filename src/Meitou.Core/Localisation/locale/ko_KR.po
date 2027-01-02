@@ -6454,6 +6454,12 @@ msgstr "동물이 잘린 팔다리를 먹음"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "배고픈 동물은 다른 음식이 없을 때 근처에 떨어진 잘린 팔다리를 날고기처럼 먹습니다. 게임에서는 본독과 본야드 울프만 팔다리를 줍고, 다른 동물은 그대로 둡니다."
 
+msgid "Generous food sharing"
+msgstr "관대한 음식 공유"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "분대원은 메인 인벤토리와 착용 중인 배낭 모두에서 음식을 공유하며, 공유된 음식을 허기 250 이하 (자신의 경우와 동일) 에서 먹기 시작합니다. 225가 아닙니다. 해제: 게임 규칙."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "다운로드: {1}"

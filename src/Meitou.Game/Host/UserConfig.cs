@@ -1366,6 +1366,12 @@ sealed class UserConfig
     [WorldSetting]
     public bool AnimalsEatLimbs { get; set; } = true;
     /// <summary>
+    /// Squad mates share food from the main inventory as well as the worn backpack, and start eating shared food below 250 hunger (the same as
+    /// their own) instead of 225 (Gameplay settings, Meitou; off: the game's rule; <c>World.GenerousFoodSharing</c>).
+    /// </summary>
+    [WorldSetting]
+    public bool GenerousFoodSharing { get; set; }
+    /// <summary>
     /// Workers carry a full load of output to a storage (Advanced settings, a Faithful / Meitou switch; Faithful: 5 per trip, as the game does;
     /// <c>World.FullHaulLoads</c>).
     /// </summary>

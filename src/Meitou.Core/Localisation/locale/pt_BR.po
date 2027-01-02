@@ -6884,6 +6884,12 @@ msgstr "Animais comem membros decepados"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "Seus animais famintos comem um membro decepado caído perto deles quando não há outra comida, como comem carne crua. No jogo, só cães de osso e lobos do ossuário pegam membros, e seus outros animais os deixam onde estão."
 
+msgid "Generous food sharing"
+msgstr "Compartilhamento de comida generoso"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "Os companheiros de esquadrão compartilham comida do inventário principal, bem como da mochila que usam, e começam a comer comida compartida abaixo de 250 de fome (como a própria) em vez de 225. Desligado: a regra do jogo."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Baixado em {1}"
