@@ -13790,8 +13790,8 @@ msgstr "Não é possível declarar guerra a um clã sem jogadores online."
 msgid "Simulation downshift"
 msgstr "Redução da simulação"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "Reduz a simulação para 15 ticks por segundo de jogo sob carga alta: taxa de quadros mais estável em velocidades altas com multidões, mas passos de física, combate e IA mais grossos enquanto ativa."
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Reduz a simulação para 15 ou 10 ticks por segundo de jogo sob carga alta: taxa de quadros mais estável em velocidades altas com multidões, mas passos de física, combate e IA mais grossos enquanto ativa."
 
 msgid "Camera leash"
 msgstr "Limite de câmera"
@@ -15144,14 +15144,6 @@ msgid "Normal"
 msgstr "Normal"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "Retomar a frequência normal"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "Ativar modo lento"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "Restaurar atividade em segundo plano"
 
@@ -15184,8 +15176,8 @@ msgid "Background NPCs"
 msgstr "NPCs em segundo plano"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "As verificações rotineiras dos NPCs seguem o relógio do mundo, a 15 Hz no modo lento."
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "As verificações rotineiras dos NPCs seguem o relógio do mundo, a 15 ou 10 Hz no modo lento."
 
 msgctxt "admin"
 msgid "Reduced"

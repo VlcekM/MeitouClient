@@ -90,7 +90,7 @@ missing bot telemetry, paused simulation or mismatched count fails the stage.
 - `settings.json` records run parameters. Each stage has `windows.csv`, `summary.json` and `workload.jsonl`. Check `readySeconds`,
   `admissionAndWarmup` and measured `workload` separately. Per-role sends are attempts. Check fallbacks, observed movement and
   server counters to see what the workload actually exercised.
-- Check minimum speed and TPS alongside averages. The 1x budget is 66.67 ms at 15 Hz and 33.33 ms at 30 Hz.
+- Check minimum speed and TPS alongside averages. The 1x budget is 33.33 ms at 30 Hz, 66.67 ms at 15 Hz and 100 ms at 10 Hz.
   TPS uses rounded dashboard speed and budget. `simulationMs` covers simulation alone. Timestamp-matched `loopprof` adds
   step-weighted work including replication, completion gaps, process GC pauses and allocations. Work divides batch cost among
   steps. Gaps include sleep. Summary percentiles are the worst window percentiles. Older hosts may omit these fields.

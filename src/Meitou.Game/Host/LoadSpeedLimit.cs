@@ -41,7 +41,7 @@ sealed class LoadSpeedLimit
     /// <summary>
     /// The cadence at the last vote evaluation. A change gives the existing request a new budget immediately.
     /// </summary>
-    bool _slowshift;
+    int _clockStep;
 
     /// <summary>
     /// Whether the clock is held under the speed it was asked for.
@@ -66,9 +66,9 @@ sealed class LoadSpeedLimit
         if (_asked > 0 && clock.Speed != _held) Forget();
 
         double asked = _asked > 0 ? _asked : clock.Speed;
-        if (_slowshift != clock.Slowshift)
+        if (_clockStep != clock.ClockStep)
         {
-            _slowshift = clock.Slowshift;
+            _clockStep = clock.ClockStep;
             Forget();
             clock.SetSpeed(asked);
         }

@@ -11,8 +11,9 @@ crafting/research queues, squads, inventory, shops, building and town settings, 
 (`World.ApplyPausedInterfaceCommands`); orders only set tasks, nobody moves or fights until the next tick. Of the camera views, one a frame, the queue keeps
 only the last for a tick, so a pause does not pile them up (`CommandQueue.Enqueue`). A connected player's move
 order (without Shift) replaces the move that player gave just before it, when that one still waits for the same tick and names the same characters (engine choice, not for
-the host's own commands), so a fast clicker gives a server about one move a tick. Simulation: 1/30 s game time;
-accumulate `min(realDt, 0.05)*speed` (the original's cap before the speed multiplier, slows below 20 fps, [game loop](game/game-loop.md#frame-clocks), **Verified**
+the host's own commands), so a fast clicker gives a server about one move a tick.
+Simulation normally steps by 1/30 s of game time ([downshift](#server-scaling) under load).
+It accumulates `min(realDt, 0.05)*speed` (the original's cap before the speed multiplier, slows below 20 fps, [game loop](game/game-loop.md#frame-clocks), **Verified**
 `FUN_14082ac70`), speeds 0/1/2/5 (the 2 and 5 are Advanced settings, 1.5-4x and 5-20x in half steps). A safety budget of `ceil(2*speed)` ticks per frame stays above that cap (engine choice; a larger one let a heavy world snowball); excess is dropped and
 `AchievedSpeed` reports it. Control ticks precede simulation ticks; a speed change applies
 to the entire frame. `WorldSession` rejects unequal world/clock tick lengths, owns snapshots,
@@ -145,20 +146,22 @@ slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its s
 It is null in a single player's game, whose state hash and saves it leaves unchanged.
 `SendRate` (default 15) is the target number of updates per real second at every game speed ([replication](replication.md#transport-and-fan-out)).
 
-**Sustained load** (`ServerWorkload`, dedicated listener only). After 3 unpaused seconds over the 33.3 ms budget per tick
-(smoothed loop work including capture, excluding the limiter), the 1x loop runs at most one tick before servicing the hub. Up to 3 further
-owed ticks wait for the next frames (`SimulationClock.MaxBacklog`), and a dedicated server's loop sleeps only until its next tick is due
-(`HeadlessGameLoop.FramePeriod`), so short frames make up for long ones.
-[Slowshift](dedicated-server.md#server-config) switches the simulation and published clock to 15 Hz by default. Each step covers 1/15 game second.
-Tick numbers still advance by one. Fixed tick counts and deadlines already expressed in ticks therefore cover more game time at 15 Hz.
-Ages and deadlines of game hours are kept in `World.ClockTick` instead, which a 15 Hz step moves by two, so a change of the rate leaves
-them alone: corpses, bounties, shop restocks, the healing of stored squads, town and nest pools, a limb held in a mouth and status effects.
-With Slowshift off, the world keeps 30 Hz and only routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
+**Sustained load** (**Observed** in `ServerWorkload`, `WorldSession` and `HeadlessGameLoop`). Local **Simulation downshift** and automatic
+server [Slowshift](dedicated-server.md#server-config) step from 30 to 15 to 10 Hz. Local play measures simulation work. Dedicated servers
+include capture and exclude the frame limiter. At reduced rates the frame time cap scales with tick length. At 1x the loop runs at most
+one tick per frame and keeps up to three owed ticks (`SimulationClock.MaxBacklog`). A dedicated server sleeps only until the next tick is due.
+**Verified** in a crowded no-GPU session at the Hub. Under load at 20x the clock stepped from 30 to 15 to 10 Hz and recovered
+through 15 to 30 Hz at 1x. At 10 Hz, 200 manual steps advanced the clock 11 game minutes, the same as 600 steps after reloading at 30 Hz.
+
+Tick numbers still advance by one, so fixed tick counts cover more game time at reduced rates.
+`World.ClockTick` advances by two at 15 Hz or three at 10 Hz. Ages and deadlines in game hours therefore keep their duration for
+corpses, bounties, shop restocks, the healing of stored squads, town and nest pools, a limb held in a mouth and status effects.
+With Slowshift off, the server keeps 30 Hz and only routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
 (`ThinkTurn`, `RoutineTurn`). In both modes a pending NPC replan gets a step at the next classification, regardless of distance.
 The captive search consumes the commitment-end signal once, even when the next decision is several ticks away.
 
-**Observed** in `ServerWorkload.Track`. Three seconds below 80% of the original budget triggers a return to full cadence.
-If overload returns before three consecutive seconds within budget, the next attempt needs three seconds below 80% of the reduced cost
+**Observed** in `ServerWorkload.Track`. Each faster rate has its own recovery threshold, normally 80% of its budget.
+If overload returns before three consecutive seconds within budget, retrying that rate requires work below 80% of the cost
 at the last attempt. A stable return or a new world resets the threshold.
 
 **Work spread over ticks** (engine choice, server only). Each machine steps every fourth tick with the time of four, a quarter of them a tick
@@ -197,15 +200,15 @@ containers, cages, stores and machines (`TownAreaIndex`, emptied when one is add
 First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
 The admin counts use the same dormant marks and periods as the tick schedule.
 
-| 30 Hz ticks | Slowshift ticks (15 Hz) | Characters |
-| ---: | ---: | --- |
-| 1 | 1 | Active players, fighters and targets, carriers and passengers, direct interaction partners and anyone within 150 units of a led character |
-| 30 | 15 | Stationary NPC in bed |
-| 3 | 2 | Moving or pathing NPC within 1,500 units of a led character |
-| 10 | 5 | Stationary NPC idle or operating a machine with no path inside a loaded town |
-| 6 | 3 | Other NPC in camera reach or within 1,500 units of a led character |
-| 15 | 8 | Remaining middle tier |
-| 30 | 15 | Remaining far tier |
+| 30 Hz ticks | 15 Hz ticks | 10 Hz ticks | Characters |
+| ---: | ---: | ---: | --- |
+| 1 | 1 | 1 | Active players, fighters and targets, carriers and passengers, direct interaction partners and anyone within 150 units of a led character |
+| 30 | 15 | 10 | Stationary NPC in bed |
+| 3 | 2 | 1 | Moving or pathing NPC within 1,500 units of a led character |
+| 10 | 5 | 3 | Stationary NPC idle or operating a machine with no path inside a loaded town |
+| 6 | 3 | 2 | Other NPC in camera reach or within 1,500 units of a led character |
+| 15 | 8 | 5 | Remaining middle tier |
+| 30 | 15 | 10 | Remaining far tier |
 
 Sleeping player squads retain their normal wake rule. Configured distant periods longer than the busy minimum survive, capped at 255.
 A period of one disables skipping for that distant tier. The [replica](replication.md#responsiveness) smooths short movement gaps.

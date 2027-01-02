@@ -13374,8 +13374,8 @@ msgstr "Einem Clan ohne Spieler online kann kein Krieg erklärt werden."
 msgid "Simulation downshift"
 msgstr "Simulations-Herunterschaltung"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "Senkt die Simulation unter hoher Last auf 15 Ticks pro Spielsekunde: flüssigere Bildraten bei hoher Geschwindigkeit in Menschenmengen, aber gröbere Physik-, Kampf- und KI-Schritte, solange aktiv."
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Senkt die Simulation unter hoher Last auf 15 oder 10 Ticks pro Spielsekunde: flüssigere Bildraten bei hoher Geschwindigkeit in Menschenmengen, aber gröbere Physik-, Kampf- und KI-Schritte, solange aktiv."
 
 msgid "Camera leash"
 msgstr "Kamera-Leine"
@@ -14728,14 +14728,6 @@ msgid "Normal"
 msgstr "Normal"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "Normalen Takt fortsetzen"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "Verlangsamung aktivieren"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "Hintergrundarbeit wiederherstellen"
 
@@ -14768,8 +14760,8 @@ msgid "Background NPCs"
 msgstr "Hintergrund-NSCs"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "Regelmäßige NSC-Prüfungen folgen dem Welttakt, bei Verlangsamung also 15 Hz."
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "Regelmäßige NSC-Prüfungen folgen dem Welttakt, bei Verlangsamung also 15 oder 10 Hz."
 
 msgctxt "admin"
 msgid "Reduced"

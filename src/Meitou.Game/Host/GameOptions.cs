@@ -819,7 +819,7 @@ sealed class GameOptions
     public double? ReleaseNormalSeconds;
 
     /// <summary>
-    /// When to use the 15 Hz clock on a dedicated server. Omission selects automatic switching.
+    /// When to reduce the simulation rate on a dedicated server. Omission selects automatic switching.
     /// </summary>
     public SlowshiftMode? Slowshift;
 
@@ -1258,7 +1258,7 @@ sealed class GameOptions
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
-          --slowshift <on|off|always> dedicated server: use 15 ticks per game second under load (on, default), never (off) or always
+          --slowshift <on|off|always> dedicated server: automatic 30/15/10 Hz (on, default), fixed 30 Hz (off) or fixed 15 Hz (always)
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks under pressure on the 15 TPS budget (default on)
           --combat-data              dedicated server: record anonymous fights, knockouts, deaths and goods taken between players (docs/dedicated-server.md "Combat data")

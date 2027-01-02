@@ -155,9 +155,10 @@ On hybrid CPUs the tick gets a P-core, workers and send threads share the other 
 
 **Slowshift** defaults on. Set `"slowshift": false` or pass `--slowshift off` to keep 30 simulation steps per game second under load.
 Set `"slowshift": "always"` or pass `--slowshift always` to keep 15 steps per game second. Admission still slows under measured overload.
-In automatic mode the dedicated host targets 15 after three seconds above 33.3 ms of smoothed work per tick and tries 30 again after three seconds below 26.7 ms.
-Both marks are divided by the speed (16.7 and 13.3 ms at 2x), as twice the steps fall due there.
-Each 15 Hz step advances 1/15 game second. A standing 2x vote is reconsidered immediately and can run at up to 30 steps per real second.
+**Observed** in `ServerWorkload`. Automatic mode moves one rate at a time after three unpaused seconds beyond a threshold.
+At 1x, smoothed work per tick above 33.3 ms drops 30 to 15 Hz. Above 66.7 ms at 15 Hz it drops to 10 Hz.
+Recovery normally takes less than 53.3 ms of work per tick for 10 to 15 Hz and less than 26.7 ms for 15 to 30 Hz.
+Divide the thresholds by the speed above 1x. Each change immediately reconsiders standing speed votes.
 See [server scaling](simulation.md#server-scaling) for recovery after a failed attempt.
 
 **Adaptive send rate** defaults on. Under [pressure on the 15 TPS budget](replication.md#transport-and-fan-out) the server sends two updates every
@@ -471,7 +472,7 @@ against the configured send rate.
 **Chat characters / sample** shows the characters of the players' chat lines delivered in each window, and its heading the lines and
 characters in the shown history: a line counts once whatever its audience, a refused one not at all, the server's own lines (announcements,
 notices) not at all, and each Unicode code point is one character, spaces included, as translation services bill them.
-Amber shading marks slowshift. Each tick contributes its actual game duration (normally 33.3 ms, shifted 66.7 ms) to the window's
+Amber shading marks slowshift. Each tick contributes its actual game duration (normally 33.3 ms, shifted 66.7 or 100 ms) to the window's
 mean budget and to effective speed (game seconds advanced per real second). A window without ticks shows a gap and zero speed.
 `GET /api/load` takes `since` (Unix seconds, exclusive). Rows give window end, simulation ms or null, sends/s, clients, budget ms, effective speed,
 loop work ms, threshold ms, chat lines and chat characters. Loop work, threshold and `/api/live`'s `workload` are null while paused or

@@ -14177,8 +14177,8 @@ msgstr "无法向没有在线玩家的部族宣战。"
 msgid "Simulation downshift"
 msgstr "模拟降频"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "高负载时将模拟降至每游戏秒 15 刻：人群中倍速运行帧率更平稳，但生效期间物理、战斗和 AI 步进会变粗略。"
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "高负载时将模拟降至每游戏秒 15 或 10 刻：人群中倍速运行帧率更平稳，但生效期间物理、战斗和 AI 步进会变粗略。"
 
 msgid "Camera leash"
 msgstr "镜头范围限制"
@@ -15527,14 +15527,6 @@ msgid "Normal"
 msgstr "正常"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "恢复正常频率"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "进入降速模式"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "恢复后台任务"
 
@@ -15567,8 +15559,8 @@ msgid "Background NPCs"
 msgstr "后台 NPC"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "NPC 的常规检查跟随世界时钟，降速模式下为 15 Hz。"
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "NPC 的常规检查跟随世界时钟，降速模式下为 15 或 10 Hz。"
 
 msgctxt "admin"
 msgid "Reduced"

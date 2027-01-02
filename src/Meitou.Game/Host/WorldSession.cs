@@ -128,14 +128,8 @@ public sealed class WorldSession : ClientSession
             Discard(next);
             throw;
         }
-        var old = World;
-        // The replacement starts at its configured tick length even when the previous world was overloaded.
-        if (Simulation.Slowshift)
-        {
-            Simulation.Slowshift = false;
-            Simulation.MaxTicksPerFrame = SimulationClock.DefaultMaxTicksPerFrame;
-        }
 
+        var old = World;
         World = next;
         _epoch = SessionEpochs.Next();
         old.Terrain.PublishTo(null);
@@ -145,7 +139,7 @@ public sealed class WorldSession : ClientSession
         Camera.Bounds = null;
         // Ticks the old world ran ahead go with it, and so does its loading pause.
         (_aheadTicks, _held, _heldPrevious, _heldCurrent) = (0, false, null, null);
-        (_workloadDt, _workloadWork) = (0, 0);
+        ResetWorkload();
         (Simulation.LoadingHold, _zonesLoading) = (false, false);
         Discard(old);
         // The navmesh door table follows the new world: the old one's locked doors are forgotten, the new one's told.
@@ -361,7 +355,7 @@ public sealed class WorldSession : ClientSession
     bool _autoSlowshift;
 
     /// <summary>
-    /// Whether this session runs <see cref="ServerWorkload"/> slowshift (15 Hz under sustained simulation load) automatically; enabled for local
+    /// Whether this session runs <see cref="ServerWorkload"/> slowshift (15 or 10 Hz under sustained load) automatically; enabled for local
     /// interactive play when <see cref="UserConfig.Downshift"/> is on, off for dedicated servers (which own their own workload controller), benches
     /// and tests. Turning it off while slowshifted restores the normal tick rate immediately.
     /// </summary>
@@ -376,16 +370,7 @@ public sealed class WorldSession : ClientSession
             if (value) return;
 
             SettleAhead();
-            (_workloadDt, _workloadWork) = (0, 0);
-            if (!Simulation.Slowshift) return;
-
-            double tickBefore = Simulation.TickSeconds;
-            Simulation.Slowshift = false;
-            Simulation.MaxTicksPerFrame = SimulationClock.DefaultMaxTicksPerFrame;
-            Simulation.MaxBacklog = 0;
-            World.SetTickSeconds(World.Settings.TickSeconds);
-            World.ReduceBackgroundWork = false;
-            _owedPerFrame *= tickBefore / Simulation.TickSeconds;
+            ResetWorkload();
         }
     }
 
@@ -411,6 +396,24 @@ public sealed class WorldSession : ClientSession
     /// Folds a tick's wall time into <see cref="TickMs"/> (a tenth of the change each tick).
     /// </summary>
     void Measure(double ms) => _tickMs = _tickMs == 0 ? ms : _tickMs + (ms - _tickMs) * 0.1;
+
+    /// <summary>
+    /// Disabling automatic downshift or replacing the world discards pending load and restores the normal step and catch-up limits.
+    /// </summary>
+    void ResetWorkload()
+    {
+        (_workloadDt, _workloadWork) = (0, 0);
+        _workload = null;
+        if (!Simulation.Slowshift) return;
+
+        double tickBefore = Simulation.TickSeconds;
+        Simulation.ClockStep = 1;
+        Simulation.MaxTicksPerFrame = SimulationClock.DefaultMaxTicksPerFrame;
+        Simulation.MaxBacklog = 0;
+        World.SetTickSeconds(World.Settings.TickSeconds);
+        World.ReduceBackgroundWork = false;
+        _owedPerFrame *= tickBefore / Simulation.TickSeconds;
+    }
 
     /// <summary>
     /// Feeds real time to the simulation clock only and runs the ticks it owes; returns how many ran.

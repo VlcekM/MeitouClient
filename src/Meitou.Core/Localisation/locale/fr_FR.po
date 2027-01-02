@@ -13374,8 +13374,8 @@ msgstr "Impossible de déclarer la guerre à un clan sans joueur en ligne."
 msgid "Simulation downshift"
 msgstr "Ralentissement de la simulation"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "Abaisse la simulation à 15 ticks par seconde de jeu sous forte charge : fréquence d'images plus fluide à grande vitesse dans la foule, mais pas de physique, de combat et d'IA plus grossiers tant qu'elle est active."
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Abaisse la simulation à 15 ou 10 ticks par seconde de jeu sous forte charge : fréquence d'images plus fluide à grande vitesse dans la foule, mais pas de physique, de combat et d'IA plus grossiers tant qu'elle est active."
 
 msgid "Camera leash"
 msgstr "Laisse de caméra"
@@ -14728,14 +14728,6 @@ msgid "Normal"
 msgstr "Normal"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "Reprendre la cadence normale"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "Activer le mode ralenti"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "Rétablir l’activité de fond"
 
@@ -14768,8 +14760,8 @@ msgid "Background NPCs"
 msgstr "PNJ en arrière-plan"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "Les contrôles réguliers des PNJ suivent l’horloge du monde, à 15 Hz en mode ralenti."
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "Les contrôles réguliers des PNJ suivent l’horloge du monde, à 15 ou 10 Hz en mode ralenti."
 
 msgctxt "admin"
 msgid "Reduced"

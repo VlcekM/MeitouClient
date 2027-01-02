@@ -810,8 +810,8 @@ sealed class UserConfig
     /// </summary>
     public TickAheadMode TickAhead { get; set; } = TickAheadMode.Always;
     /// <summary>
-    /// Drops the local simulation rate to 15 ticks per game second under sustained load (Display settings, next to <see cref="TickAhead"/>): on by
-    /// default on Medium quality and below, off on High and above.
+    /// Drops the local simulation rate to 15 or 10 ticks per game second under sustained load (Display settings, next to <see cref="TickAhead"/>).
+    /// On by default on Medium quality and below, off on High and above.
     /// </summary>
     public bool Downshift { get; set; }
     /// <summary>

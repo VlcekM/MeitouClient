@@ -13378,8 +13378,8 @@ msgstr "Нельзя объявить войну клану, у которого
 msgid "Simulation downshift"
 msgstr "Понижение частоты симуляции"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "Снижает симуляцию до 15 тиков в игровую секунду при высокой нагрузке: более плавная частота кадров на ускорении в толпе, но более грубые шаги физики, боя и ИИ во время работы."
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Снижает симуляцию до 15 или 10 тиков в игровую секунду при высокой нагрузке: более плавная частота кадров на ускорении в толпе, но более грубые шаги физики, боя и ИИ во время работы."
 
 msgid "Camera leash"
 msgstr "Привязка камеры"
@@ -14736,14 +14736,6 @@ msgid "Normal"
 msgstr "Обычный"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "Вернуть обычную частоту"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "Включить замедление"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "Возобновить фоновые задачи"
 
@@ -14776,8 +14768,8 @@ msgid "Background NPCs"
 msgstr "Фоновые NPC"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "Регулярные проверки NPC следуют частоте мира, при замедлении — 15 Гц."
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "Регулярные проверки NPC следуют частоте мира, при замедлении — 15 или 10 Гц."
 
 msgctxt "admin"
 msgid "Reduced"

@@ -141,8 +141,8 @@ public sealed class ReplicaRagdolls : IDisposable
 
     /// <summary>
     /// Runs the game time the server made since the last frame, in the shadow world's own ticks (at most <see cref="MaxTicks"/> times the speed;
-    /// none while it is paused at the same tick). A loaded server's ticks are <paramref name="tickSeconds"/> long, twice the shadow world's under
-    /// Slowshift, so counting ticks alone would play the ragdolls at half speed.
+    /// none while it is paused at the same tick). A loaded server's ticks are <paramref name="tickSeconds"/> long. Under Slowshift one server
+    /// tick spans two or three shadow ticks, so counting ticks alone would slow the ragdolls.
     /// </summary>
     void StepTo(long tick, float tickSeconds)
     {

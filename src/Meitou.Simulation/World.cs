@@ -1614,7 +1614,7 @@ public sealed partial class World : IDisposable
     public long Tick { get; private set; }
 
     /// <summary>
-    /// The game time run so far in steps of the configured length (<see cref="WorldSettings.TickSeconds"/>): a tick under Slowshift counts as two.
+    /// The game time run so far in steps of the configured length (<see cref="WorldSettings.TickSeconds"/>): a Slowshift tick counts as two or three.
     /// Ages and deadlines of game hours are kept in it, so that a change of <see cref="TickSeconds"/> leaves them alone; <see cref="Tick"/> while
     /// the length never changed.
     /// </summary>

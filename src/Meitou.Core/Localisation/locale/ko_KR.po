@@ -13370,8 +13370,8 @@ msgstr "온라인 플레이어가 없는 클랜에는 전쟁을 선포할 수 �
 msgid "Simulation downshift"
 msgstr "시뮬레이션 감속"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "부하가 높을 때 시뮬레이션을 게임 내 초당 15틱으로 낮춥니다. 인파 속 고속 배속에서 프레임이 더 부드러워지지만, 작동 중에는 물리, 전투, AI 단계가 거칠어집니다."
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "부하가 높을 때 시뮬레이션을 게임 내 초당 15 또는 10틱으로 낮춥니다. 인파 속 고속 배속에서 프레임이 더 부드러워지지만, 작동 중에는 물리, 전투, AI 단계가 거칠어집니다."
 
 msgid "Camera leash"
 msgstr "카메라 범위 제한"
@@ -14720,14 +14720,6 @@ msgid "Normal"
 msgstr "정상"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "정상 주기 복귀"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "저속 모드 전환"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "백그라운드 작업 복원"
 
@@ -14760,8 +14752,8 @@ msgid "Background NPCs"
 msgstr "백그라운드 NPC"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "NPC의 정기 점검은 월드 시계를 따르며 저속 모드에서는 15Hz로 실행됩니다."
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "NPC의 정기 점검은 월드 시계를 따르며 저속 모드에서는 15 또는 10Hz로 실행됩니다."
 
 msgctxt "admin"
 msgid "Reduced"

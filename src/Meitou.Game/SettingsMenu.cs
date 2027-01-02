@@ -827,8 +827,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Simulation downshift row's hint.
     /// </summary>
     internal const string DownshiftHint =
-        "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, "
-            + "combat and AI steps while active.";
+        "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, "
+            + "but coarser physics, combat and AI steps while active.";
     /// <summary>
     /// The Frame generation row's hint, its state in place of {1}.
     /// </summary>

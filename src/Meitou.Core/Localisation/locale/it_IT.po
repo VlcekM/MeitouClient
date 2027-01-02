@@ -13374,8 +13374,8 @@ msgstr "Non è possibile dichiarare guerra a un clan senza giocatori online."
 msgid "Simulation downshift"
 msgstr "Riduzione della simulazione"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "Riduce la simulazione a 15 tick per secondo di gioco sotto carico elevato: frame rate più fluido ad alta velocità tra la folla, ma passi di fisica, combattimento e IA più grossolani mentre è attiva."
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Riduce la simulazione a 15 o 10 tick per secondo di gioco sotto carico elevato: frame rate più fluido ad alta velocità tra la folla, ma passi di fisica, combattimento e IA più grossolani mentre è attiva."
 
 msgid "Camera leash"
 msgstr "Limite telecamera"
@@ -14728,14 +14728,6 @@ msgid "Normal"
 msgstr "Normale"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "Ripristina la frequenza normale"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "Attiva la modalità rallentata"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "Ripristina l’attività in background"
 
@@ -14768,8 +14760,8 @@ msgid "Background NPCs"
 msgstr "PNG in background"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "I controlli ordinari dei PNG seguono l’orologio del mondo, a 15 Hz in modalità rallentata."
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "I controlli ordinari dei PNG seguono l’orologio del mondo, a 15 o 10 Hz in modalità rallentata."
 
 msgctxt "admin"
 msgid "Reduced"

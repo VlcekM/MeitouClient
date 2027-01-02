@@ -34,9 +34,9 @@ sealed class CadenceZones
     internal bool Busy { get; private set; }
 
     /// <summary>
-    /// Slowshift covers two normal ticks per step. Use its rate throughout this classification pass.
+    /// Normal ticks per world step throughout this classification pass.
     /// </summary>
-    bool _slowshift;
+    int _clockStep = 1;
 
     /// <summary>
     /// Periods at 30 Hz for NPCs normally kept at full speed by players and cameras.
@@ -57,8 +57,8 @@ sealed class CadenceZones
         if (world.Settings.Server is { } server)
         {
             int previous = LongestPeriod;
-            _slowshift = world.TickSeconds > world.Settings.TickSeconds;
-            Busy = (world.ReduceBackgroundWork || _slowshift) && server.FarTicks > 1;
+            _clockStep = world.ClockStep;
+            Busy = (world.ReduceBackgroundWork || _clockStep > 1) && server.FarTicks > 1;
             LongestPeriod = Period(server.FarTicks, 30);
             _middlePeriod = Math.Min(Period(server.MidTicks, 15), LongestPeriod);
 
@@ -87,9 +87,9 @@ sealed class CadenceZones
     }
 
     /// <summary>
-    /// Keep similar intervals in game time at 15 Hz, rounding a half tick up.
+    /// Round the normal interval to the nearest world step, with half steps rounded up.
     /// </summary>
-    int BusyPeriod(int ticks) => _slowshift ? (ticks + 1) / 2 : ticks;
+    int BusyPeriod(int ticks) => Math.Max(1, (ticks + _clockStep / 2) / _clockStep);
 
     #endregion
 

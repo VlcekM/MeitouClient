@@ -1,7 +1,7 @@
 namespace Meitou.Simulation.Session;
 
 /// <summary>
-/// The world's clock: how many simulation ticks a frame owes (docs/simulation.md "Time model", owner decisions 1 and 2). One tick is 1/30 s of GAME
+/// The world's clock: simulation ticks due per frame (docs/simulation.md "Time model", owner decisions 1 and 2). By default one tick is 1/30 s of game
 /// time at every speed, so the accumulator is fed <c>real dt x speed</c> and speeds 1, 2 and 5 run 30, 60 and 150 ticks per real second; a paused
 /// world runs none. Speeds are the game's {pause, 1, 2, 5} (Verified, docs/game/game-loop.md "Speed and pause"); the two fast ones are settings
 /// (<see cref="SetFastSpeeds"/>). The pause key stores the speed and sets 0, and resumes at the stored one (<see cref="PauseKey"/>); the HUD pause
@@ -27,7 +27,7 @@ public sealed class SimulationClock
     /// </summary>
     public const double MinFastestSpeed = 5, MaxFastestSpeed = 20;
     /// <summary>
-    /// Simulation ticks per game second (owner decision 2).
+    /// Normal simulation ticks per game second (owner decision 2).
     /// </summary>
     public const double TickRate = 30;
     /// <summary>
@@ -85,18 +85,23 @@ public sealed class SimulationClock
     public double TickSeconds => _steps.TickSeconds;
 
     /// <summary>
-    /// The dedicated server's overload step spans two normal ticks. Keep the same stall protection in units of ticks at both rates.
+    /// Keep the same stall protection in units of ticks at every cadence.
     /// </summary>
-    internal double FrameLimitSeconds => Slowshift ? MaxFrameSeconds * 2 : MaxFrameSeconds;
+    internal double FrameLimitSeconds => MaxFrameSeconds * ClockStep;
 
     /// <summary>
-    /// Only the dedicated host changes the simulation cadence. The control clock and speed votes stay independent.
+    /// Normal ticks per simulation step, independent of the control clock and speed votes.
     /// </summary>
-    internal bool Slowshift
+    internal int ClockStep
     {
-        get => _steps.TickRate < TickRate;
-        set => _steps.SetRate(value ? TickRate / 2 : TickRate);
+        get => (int)(TickRate / _steps.TickRate);
+        set => _steps.SetRate(TickRate / value);
     }
+
+    /// <summary>
+    /// Whether the simulation is running below its normal cadence.
+    /// </summary>
+    internal bool Slowshift => ClockStep > 1;
 
     /// <summary>
     /// Ticks over a frame's budget that wait for the next frames (<see cref="FixedStepClock.MaxBacklog"/>): the overloaded server's, which runs one

@@ -2840,16 +2840,17 @@ function showCadence(t, work) {
     box.hidden = !work || work.fixedCadence;
     if (box.hidden) return;
 
-    const {reduced, slowshiftEnabled, thresholdMs, settleSeconds, pendingSeconds} = work;
+    const {reduced, slowshiftEnabled, nextRate, thresholdMs, settleSeconds, pendingSeconds} = work;
     const mode = t.slowshift ? tr("Slowshift")
         : t.reducedBackground ? tr("Reduced background work")
         : tr("Normal");
     const action = slowshiftEnabled
-        ? (reduced ? tr("Resume normal cadence") : tr("Enter Slowshift"))
+        ? tr("{1} Hz", num(nextRate, 2))
         : (reduced ? tr("Restore background work") : tr("Reduce background work"));
     const threshold = rate(thresholdMs, 2);
     const duration = num(settleSeconds, 2);
-    const rule = reduced ? tr("{1} below {2} ms for {3} s", action, threshold, duration)
+    const recovering = slowshiftEnabled ? nextRate > t.targetRate : reduced;
+    const rule = recovering ? tr("{1} below {2} ms for {3} s", action, threshold, duration)
         : tr("{1} above {2} ms for {3} s", action, threshold, duration);
     const remaining = Math.ceil((settleSeconds - pendingSeconds) * 10) / 10;
 
@@ -2884,7 +2885,7 @@ function backgroundLabel() {
     const name = tr("Background NPCs");
     const label = element("span", name + " ");
     const content = [
-        element("b", tr("Normal")), " — ", tr("Routine NPC checks follow the world clock, including 15 Hz during Slowshift."),
+        element("b", tr("Normal")), " — ", tr("Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."),
         document.createElement("br"), element("b", tr("Reduced")), " — ",
         tr("With Slowshift disabled, sustained load slows routine NPC decisions and searches. Player actions and combat stay at 30 Hz.")
     ];

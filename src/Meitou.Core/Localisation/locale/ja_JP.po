@@ -13370,8 +13370,8 @@ msgstr "オンラインのプレイヤーがいないクランには宣戦布告
 msgid "Simulation downshift"
 msgstr "シミュレーション減速"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "高負荷時にシミュレーションをゲーム内1秒あたり15ティックに落とします。人混みでの倍速時にフレームレートが安定しますが、有効中は物理・戦闘・AIの更新が粗くなります。"
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "高負荷時にシミュレーションをゲーム内1秒あたり15または10ティックに落とします。人混みでの倍速時にフレームレートが安定しますが、有効中は物理・戦闘・AIの更新が粗くなります。"
 
 msgid "Camera leash"
 msgstr "カメラ範囲制限"
@@ -14720,14 +14720,6 @@ msgid "Normal"
 msgstr "通常"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "通常の更新頻度に復帰"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "低速モードに移行"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "バックグラウンド処理を復元"
 
@@ -14760,8 +14752,8 @@ msgid "Background NPCs"
 msgstr "バックグラウンドのNPC"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "NPCの定期チェックはワールドの時計に従い、低速モードでは15 Hzで行われます。"
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "NPCの定期チェックはワールドの時計に従い、低速モードでは15または10 Hzで行われます。"
 
 msgctxt "admin"
 msgid "Reduced"
