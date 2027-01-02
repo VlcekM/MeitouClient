@@ -1102,7 +1102,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     StartResult Start(World world, WarManager m, CampaignData c, CampaignTown target, CampaignTown home, double now)
     {
-        if (c.IsHostile && world.Offline.RaidBlocked(target.Owner(world, _data))) return StartResult.NoHome;
+        if (RaidBlocked(world, c, target)) return StartResult.NoHome;
         if (home.IsNone || !Exists(world, home)) home = NearestOwnTown(m.Faction, CentreOf(world, target));
         if (home.IsNone || !Exists(world, target)) return StartResult.NoHome;
 
@@ -1964,8 +1964,9 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     bool FinishRequest(World world, WarManager m, CampaignData c, CampaignRequest r, int index, double now)
     {
-        // FUN_1409cb310 tests the town's faction. In Clans a transferred outpost cannot take the old owner's requests with it.
-        if (!Exists(world, r.Target) || ChangedOwner(world, r.Target, r.Enemy)
+        // FUN_1409cb310 tests the town's faction. In Clans a transferred outpost cannot take the old owner's requests with it. An offline clan's town
+        // waits like one the player has left, even while a character that could not log off still stands in it (#4246).
+        if (!Exists(world, r.Target) || ChangedOwner(world, r.Target, r.Enemy) || RaidBlocked(world, c, r.Target)
             || OfPlayerFaction(world, r.Target) && (!c.IsHostile && AiSystem.Occupied(world, r.Target) || !TownActive(world, r.Target)))
         {
             if (FindTarget(world, m.Faction, c, r.Enemy, out var retarget, out _))
@@ -1994,6 +1995,11 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     bool ChangedOwner(World world, CampaignTown target, int enemy) =>
         world.Players.Mode == PlayerMode.FreeClans && world.Players.Of(enemy) is not null && target.Owner(world, _data) != enemy;
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a raid on a town whose faction is protected while offline (<see cref="OfflineProtection.RaidBlocked"/>).
+    /// </summary>
+    bool RaidBlocked(World world, CampaignData c, CampaignTown target) => c.IsHostile && world.Offline.RaidBlocked(target.Owner(world, _data));
 
     #endregion
 
@@ -2263,10 +2269,15 @@ public sealed partial class PopulationSystem : IStateHashed
         double hours = now - inst.PhaseStart;
         if (inst.Phase == 2) return RemoveEnded(world, inst, hours);
 
-        if (Exists(world, inst.Target) && ChangedOwner(world, inst.Target, inst.Enemy)
-            || c.IsHostile && world.Offline.RaidBlocked(inst.Target.Owner(world, _data)))
+        if (Exists(world, inst.Target) && ChangedOwner(world, inst.Target, inst.Enemy))
         {
             EndRaid(world, c, inst, now, RaidOutcome.Retreated);
+            return false;
+        }
+
+        if (RaidBlocked(world, c, inst.Target))
+        {
+            CallBack(world, m, c, inst, now);
             return false;
         }
 
@@ -2560,10 +2571,31 @@ public sealed partial class PopulationSystem : IStateHashed
         if (c.IsHostile && inst.Reached || inst.FoughtPlayer) FollowUp(world, m, c.LossTriggers, inst, now, 2);
         else if (c.IsHostile)
         {
-            ulong roll = Rng.Hash(world.Seed, (ulong)m.Faction << 32 | (uint)inst.Id, RngPurpose.Campaign, SeedSalts.CampaignRetry);
-            float delay = 40 + Rng.Float(roll) * 56;
+            float delay = RetryHours(world, m, inst);
             Queue(world, m, c, inst.Target, CampaignTown.None, inst.Enemy, delay, delay, now, callerFlag: true);
         }
+    }
+
+    /// <summary>
+    /// The game hours until a raid that did not get to its target is tried again: uniform[40, 96).
+    /// </summary>
+    static float RetryHours(World world, WarManager m, CampaignInstance inst)
+    {
+        ulong roll = Rng.Hash(world.Seed, (ulong)m.Faction << 32 | (uint)inst.Id, RngPurpose.Campaign, SeedSalts.CampaignRetry);
+        return 40 + Rng.Float(roll) * 56;
+    }
+
+    /// <summary>
+    /// A raid turns back because its target's faction went offline (<see cref="RaidBlocked"/>, Meitou, a server's world). One the faction rolls by
+    /// itself comes again with a later roll. Any other, such as a round of the crab tournament, was neither won nor lost and so has nothing left to
+    /// start it or the rounds after it: it is queued again like a raid that failed on its way (#4246), whatever follow-ups its faction has queued.
+    /// </summary>
+    void CallBack(World world, WarManager m, CampaignData c, CampaignInstance inst, double now)
+    {
+        EndRaid(world, c, inst, now, RaidOutcome.Retreated);
+        if (c.TerritorialTriggers || !m.CanQueue(world, c.Id, inst.Target, inst.Enemy, checkActive: false, mark: false)) return;
+
+        EnqueueCampaign(world, m, c, inst.Target, inst.Home, inst.Enemy, now, now + RetryHours(world, m, inst));
     }
 
     /// <summary>
