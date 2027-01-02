@@ -446,14 +446,14 @@ sealed class DebugResearchWindow(PlayerInterface player)
     {
         bool hasSearch = player.FaithfulScreens.GetText(DebugResearchLayout.Screen, DebugResearchLayout.SearchBox).Length > 0;
         b.Text[DebugResearchLayout.ClearButton] = "CLEAR";
-        Enable(b, DebugResearchLayout.ClearButton, DebugResearchLayout.ClearAction, hasSearch);
+        b.Enable(DebugResearchLayout.ClearButton, DebugResearchLayout.ClearAction, hasSearch);
 
         b.Text[DebugResearchLayout.FilterAllButton] = _filter == StatusFilter.All ? "[ALL]" : "ALL";
         b.Text[DebugResearchLayout.FilterUnlockedButton] = _filter == StatusFilter.Unlocked ? "[UNLOCKED]" : "UNLOCKED";
         b.Text[DebugResearchLayout.FilterLockedButton] = _filter == StatusFilter.Locked ? "[LOCKED]" : "LOCKED";
-        Enable(b, DebugResearchLayout.FilterAllButton, DebugResearchLayout.FilterAllAction, true);
-        Enable(b, DebugResearchLayout.FilterUnlockedButton, DebugResearchLayout.FilterUnlockedAction, known);
-        Enable(b, DebugResearchLayout.FilterLockedButton, DebugResearchLayout.FilterLockedAction, known);
+        b.Enable(DebugResearchLayout.FilterAllButton, DebugResearchLayout.FilterAllAction, true);
+        b.Enable(DebugResearchLayout.FilterUnlockedButton, DebugResearchLayout.FilterUnlockedAction, known);
+        b.Enable(DebugResearchLayout.FilterLockedButton, DebugResearchLayout.FilterLockedAction, known);
 
         if (!known)
         {
@@ -515,13 +515,13 @@ sealed class DebugResearchWindow(PlayerInterface player)
         b.Text[DebugResearchLayout.ForgetButton] = maxReps > 1 ? "FORGET (-1)" : "FORGET";
         bool canUnlock = tech is not null && _faction >= 0 && (!known || done < maxReps);
         bool canForget = tech is not null && _faction >= 0 && (!known || done > 0);
-        Enable(b, DebugResearchLayout.UnlockButton, DebugResearchLayout.UnlockAction, canUnlock);
-        Enable(b, DebugResearchLayout.ForgetButton, DebugResearchLayout.ForgetAction, canForget);
+        b.Enable(DebugResearchLayout.UnlockButton, DebugResearchLayout.UnlockAction, canUnlock);
+        b.Enable(DebugResearchLayout.ForgetButton, DebugResearchLayout.ForgetAction, canForget);
 
         b.Text[DebugResearchLayout.UnlockAllButton] = "UNLOCK ALL TECHS";
         b.Text[DebugResearchLayout.ResetAllButton] = "RESET ALL TECHS";
-        Enable(b, DebugResearchLayout.UnlockAllButton, DebugResearchLayout.UnlockAllAction, _faction >= 0 && _allTechs.Count > 0);
-        Enable(b, DebugResearchLayout.ResetAllButton, DebugResearchLayout.ResetAllAction, _faction >= 0 && (!known || counts.Count > 0));
+        b.Enable(DebugResearchLayout.UnlockAllButton, DebugResearchLayout.UnlockAllAction, _faction >= 0 && _allTechs.Count > 0);
+        b.Enable(DebugResearchLayout.ResetAllButton, DebugResearchLayout.ResetAllAction, _faction >= 0 && (!known || counts.Count > 0));
     }
 
     /// <summary>
@@ -566,21 +566,6 @@ sealed class DebugResearchWindow(PlayerInterface player)
 
         string tail = ids.Count > limit ? $" (+{ids.Count - limit} more)" : "";
         sb.AppendLine($"{label}: {string.Join(", ", names)}{tail}");
-    }
-
-    /// <summary>
-    /// Enables or disables a button widget in <paramref name="b"/>.
-    /// </summary>
-    static void Enable(UiBindings b, string name, string action, bool on)
-    {
-        if (!on)
-        {
-            b.Disabled.Add(name);
-            return;
-        }
-
-        b.Disabled.Remove(name);
-        b.Actions[name] = action;
     }
 
     #endregion

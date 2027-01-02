@@ -39,7 +39,13 @@ public static class WithheldResidents
         world.SystemOf<Carrying.CarrySystem>()?.DropForUnload(world, slot);
         var saved = SavedOf(world, squad, character);
         PopulationSystem.Detach(world, slot, cold, clearJobs: saved is null);
-        if (saved is not null) Leave(saved, cold, hot);
+        if (saved is not null)
+        {
+            // As its platoon leaving the world would leave it (SavedCharacters.Store), so a save writes it as it was.
+            saved.Cold = cold;
+            saved.Leader = false;
+            saved.KeepFrom(cold, hot);
+        }
 
         squad.Members.Remove(character);
         if (squad.Leader == character) squad.Leader = SquadRegistry.Successor(squad.Members, world.Characters);
@@ -157,24 +163,6 @@ public static class WithheldResidents
         if (squad.PlatoonId < 0 || world.Platoons.Find(squad.PlatoonId) is not { Saved: { } saved, Stored: null }) return null;
 
         return saved.Members.FirstOrDefault(m => m.Live == character);
-    }
-
-    /// <summary>
-    /// A save's member leaves the world as its platoon leaving would leave it (<see cref="SavedCharacters.Store"/>): its place, body, kit and
-    /// bounties kept, so a save writes it as it was and its platoon makes it again.
-    /// </summary>
-    static void Leave(SavedMember m, CharacterCold cold, CharacterHot hot)
-    {
-        m.Cold = cold;
-        m.Leader = false;
-        m.Position = hot.Position;
-        m.Yaw = hot.Yaw;
-        m.Stats = cold.Stats;
-        m.Medical = cold.Medical;
-        m.Inventory = cold.Inventory;
-        m.Look = cold.Appearance;
-        m.Bounties = cold.Bounties;
-        m.Live = CharacterId.None;
     }
 
     /// <summary>

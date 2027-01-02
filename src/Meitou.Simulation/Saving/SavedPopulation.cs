@@ -96,6 +96,25 @@ public sealed class SavedMember
     /// none. Its platoon is made without it, and it stays withheld. Not saved: a save writes it as a member.
     /// </summary>
     public string? WithheldBy { get; set; }
+
+    /// <summary>
+    /// The one way a member leaving the world is kept: its place, body, kit, look, race and bounties as they are on its live character, which it no
+    /// longer names.
+    /// </summary>
+    internal void KeepFrom(CharacterCold cold, in CharacterHot hot)
+    {
+        Position = hot.Position;
+        Yaw = hot.Yaw;
+        Stats = cold.Stats;
+        Medical = cold.Medical;
+        Inventory = cold.Inventory;
+        Look = cold.Appearance;
+        Race = cold.BaseRace;
+        Bounties = cold.Bounties;
+        if (cold.DiedTick >= 0 || cold.Medical is { Dead: true }) Dead = true;
+
+        Live = CharacterId.None;
+    }
 }
 
 /// <summary>
@@ -1403,17 +1422,7 @@ internal static class SavedCharacters
                 m.Cold = null;
             }
 
-            m.Position = hot.Position;
-            m.Yaw = hot.Yaw;
-            m.Stats = cold.Stats;
-            m.Medical = cold.Medical;
-            m.Inventory = cold.Inventory;
-            m.Look = cold.Appearance;
-            m.Race = cold.BaseRace;
-            m.Bounties = cold.Bounties;
-            if (cold.DiedTick >= 0 || cold.Medical is { Dead: true }) m.Dead = true;
-
-            m.Live = CharacterId.None;
+            m.KeepFrom(cold, hot);
         }
 
         sp.Anchor = anchor;

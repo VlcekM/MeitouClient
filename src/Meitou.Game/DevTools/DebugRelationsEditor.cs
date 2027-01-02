@@ -935,11 +935,11 @@ sealed class DebugRelationsEditor(PlayerInterface player)
         b.Text[DebugRelationsLayout.HelpText] =
             "Shift-click or Ctrl-click to select multiple factions, Ctrl+A to select all. Drag a slider or type -100 to 100 and press Enter.";
 
-        Enable(b, DebugRelationsLayout.SubjectClearButton, DebugRelationsLayout.SubjectClearAction,
+        b.Enable(DebugRelationsLayout.SubjectClearButton, DebugRelationsLayout.SubjectClearAction,
             player.FaithfulScreens.GetText(DebugRelationsLayout.Screen, DebugRelationsLayout.SubjectSearchBox).Length > 0);
-        Enable(b, DebugRelationsLayout.TargetClearButton, DebugRelationsLayout.TargetClearAction,
+        b.Enable(DebugRelationsLayout.TargetClearButton, DebugRelationsLayout.TargetClearAction,
             player.FaithfulScreens.GetText(DebugRelationsLayout.Screen, DebugRelationsLayout.TargetSearchBox).Length > 0);
-        Enable(b, DebugRelationsLayout.ApplyAllButton, DebugRelationsLayout.ApplyAllAction, validSubject);
+        b.Enable(DebugRelationsLayout.ApplyAllButton, DebugRelationsLayout.ApplyAllAction, validSubject);
 
         BindSubjects(b);
         BindTargets(b);
@@ -1086,21 +1086,6 @@ sealed class DebugRelationsEditor(PlayerInterface player)
             : towards <= FactionRelations.HostileThreshold ? "Hostile"
             : "Neutral";
         return MathF.Abs(towards - back) > 0.5f ? $"{standing} (back {Format(back)})" : standing;
-    }
-
-    /// <summary>
-    /// Enables or disables a Faithful button and binds its action when enabled.
-    /// </summary>
-    static void Enable(UiBindings b, string name, string action, bool on)
-    {
-        if (!on)
-        {
-            b.Disabled.Add(name);
-            return;
-        }
-
-        b.Disabled.Remove(name);
-        b.Actions[name] = action;
     }
 
     #endregion

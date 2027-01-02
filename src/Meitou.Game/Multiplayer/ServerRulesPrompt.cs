@@ -253,7 +253,7 @@ sealed class ServerRulesPrompt(PlayerInterface player)
             return;
         }
 
-        if (_leaving || IsOpen || !CanShow(connection)) return;
+        if (_leaving || IsOpen || !player.CanPrompt(connection)) return;
 
         if (_shown is not null && !ReadOnly)
         {
@@ -355,16 +355,6 @@ sealed class ServerRulesPrompt(PlayerInterface player)
         Typed = "";
     }
 
-    /// <summary>
-    /// Whether the prompt can open now: seated in a world that shows, out of the title, with no other modal or confirmation open.
-    /// </summary>
-    bool CanShow(ReplicaConnection connection) =>
-        connection is { State: LinkState.Seated, Latest: not null }
-        && player.UiVisible
-        && !player.TitleOpen
-        && !player.ModalOpen
-        && player.Frontend.PendingConfirmation is null;
-
     #endregion
 
     #region Faithful screen
@@ -442,16 +432,16 @@ sealed class ServerRulesPrompt(PlayerInterface player)
             b.Hidden.Add("CheckRuleButton");
             b.Hidden.Add(TypedBox);
             b.Hidden.Add("LeaveServerButton");
-            BindButton(b, "AcceptRulesButton", FrontendScreens.UpperCaption("Close"), enabled: true);
+            b.Button("AcceptRulesButton", FrontendScreens.UpperCaption("Close"), enabled: true);
             return;
         }
 
         string toggleCaption = IsChecked(_selectedRow) ? Loc.Tr("Uncheck") : Loc.Tr("Check");
-        BindButton(b, "CheckRuleButton", toggleCaption.ToUpperInvariant(), enabled: shown > 0);
+        b.Button("CheckRuleButton", toggleCaption.ToUpperInvariant(), enabled: shown > 0);
 
         if (!TimerComplete) b.Hidden.Add(TypedBox);
-        BindButton(b, "LeaveServerButton", Loc.Tr("Leave server").ToUpperInvariant(), enabled: true);
-        BindButton(b, "AcceptRulesButton", FrontendScreens.UpperCaption("Accept"), enabled: CanAccept);
+        b.Button("LeaveServerButton", Loc.Tr("Leave server").ToUpperInvariant(), enabled: true);
+        b.Button("AcceptRulesButton", FrontendScreens.UpperCaption("Accept"), enabled: CanAccept);
     }
 
     /// <summary>
@@ -475,23 +465,6 @@ sealed class ServerRulesPrompt(PlayerInterface player)
                 if (ReadOnly) CloseReadOnly();
                 else Confirm();
                 break;
-        }
-    }
-
-    /// <summary>
-    /// Enables or disables a Faithful button and writes its caption.
-    /// </summary>
-    static void BindButton(UiBindings b, string widget, string caption, bool enabled)
-    {
-        b.Text[widget] = caption;
-        if (enabled)
-        {
-            b.Disabled.Remove(widget);
-            b.Actions[widget] = widget;
-        }
-        else
-        {
-            b.Disabled.Add(widget);
         }
     }
 

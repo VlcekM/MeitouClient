@@ -93,7 +93,7 @@ sealed class MotdPrompt(PlayerInterface player)
             return;
         }
 
-        if (!CanShow(connection)) return;
+        if (!player.CanPrompt(connection)) return;
 
         var snapshot = connection.Latest!.Current;
         bool clans = snapshot.Viewer.Mode == PlayerMode.FreeClans;
@@ -207,16 +207,6 @@ sealed class MotdPrompt(PlayerInterface player)
         player.PlainMessageLinks(title, text, links);
     }
 
-    /// <summary>
-    /// Whether the prompt can open now: seated in a world that shows, with the interface up and no other modal open.
-    /// </summary>
-    bool CanShow(ReplicaConnection connection) =>
-        connection is { State: LinkState.Seated, Latest: not null }
-        && player.UiVisible
-        && !player.TitleOpen
-        && !player.ModalOpen
-        && player.Frontend.PendingConfirmation is null;
-
     #endregion
 
     #region Faithful screen
@@ -241,9 +231,9 @@ sealed class MotdPrompt(PlayerInterface player)
 
         b.Properties["SlideImage"] = new Dictionary<string, string> { ["ImageTexture"] = slide.TextureKey };
 
-        BindButton(b, "PrevButton", Loc.Tr("Previous"), enabled: index > 0);
-        BindButton(b, "NextButton", Loc.Tr("Next"), enabled: index + 1 < slides.Count);
-        BindButton(b, "CloseButton", Loc.Tr("Continue"), enabled: true);
+        b.Button("PrevButton", Loc.Tr("Previous"), enabled: index > 0);
+        b.Button("NextButton", Loc.Tr("Next"), enabled: index + 1 < slides.Count);
+        b.Button("CloseButton", Loc.Tr("Continue"), enabled: true);
         BindOptionalLink(b, "DiscordButton", DiscordLabel, _discordUrl);
         BindOptionalLink(b, "KofiButton", KofiLabel, _kofiUrl);
     }
@@ -275,7 +265,7 @@ sealed class MotdPrompt(PlayerInterface player)
         }
 
         b.Hidden.Remove(widget);
-        BindButton(b, widget, caption, enabled: true);
+        b.Button(widget, caption, enabled: true);
     }
 
     /// <summary>
@@ -283,23 +273,6 @@ sealed class MotdPrompt(PlayerInterface player)
     /// </summary>
     internal static string DefaultClansWelcome() =>
         Loc.Tr("Welcome to Clans mode. Each player leads their own faction in a shared world, with shared factions, permanent allies, temporary coalitions, player shops, a global market, and property renting.");
-
-    /// <summary>
-    /// Enables or disables a Faithful button and writes its caption.
-    /// </summary>
-    static void BindButton(UiBindings b, string widget, string caption, bool enabled)
-    {
-        b.Text[widget] = caption;
-        if (enabled)
-        {
-            b.Disabled.Remove(widget);
-            b.Actions[widget] = widget;
-        }
-        else
-        {
-            b.Disabled.Add(widget);
-        }
-    }
 
     #endregion
 }

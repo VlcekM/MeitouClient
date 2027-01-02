@@ -1071,11 +1071,7 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     internal static void Enable(UiBindings b, params string[] names)
     {
-        foreach (string name in names)
-        {
-            b.Disabled.Remove(name);
-            b.Actions[name] = name;
-        }
+        foreach (string name in names) b.Enable(name);
     }
 
     /// <summary>

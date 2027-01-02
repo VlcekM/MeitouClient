@@ -691,6 +691,14 @@ sealed class TitleScreen(GameHost host)
     void ResetSpot(string code)
     {
         TitleComposition.Spot = code;
+        DropStaging();
+    }
+
+    /// <summary>
+    /// Disposes the title's fight and drops the actors, weather, looks and composition staged for the spot.
+    /// </summary>
+    void DropStaging()
+    {
         TitleBattle?.Dispose();
         TitleBattle = null;
         _titleActors = null;
@@ -706,12 +714,7 @@ sealed class TitleScreen(GameHost host)
     {
         _titleParticles?.Dispose();
         _titleParticles = null;
-        TitleBattle?.Dispose();
-        TitleBattle = null;
-        _titleActors = null;
-        _spotWeather = null;
-        _titleAppearances = [];
-        _titleComposition = null;
+        DropStaging();
         _savedCharacterLoaded = false;
         _savedAppearance = null;
         _savedBuild = null;

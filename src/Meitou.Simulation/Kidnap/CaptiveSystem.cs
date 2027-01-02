@@ -751,6 +751,27 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         TaskStart.Walk(world, w, MovementSystem.FloorApproach(world, world.Characters.Next[c].Position), mode, RowOf(j.Kind), j.Source);
 
     /// <summary>
+    /// The one way a worker of a job on a slave lying free gets to it, at its own pace: null once it stands there, else what the job's step returns,
+    /// true while it walks and the job's end when the slave cannot be reached.
+    /// </summary>
+    bool? Approach(World world, CaptiveJob j, int w, int c, CharacterCold wc)
+    {
+        var table = world.Characters;
+        bool walking = table.Next[w].Task == (byte)CharacterTask.GoTo;
+        if (AtBody(world, j, w, c, walking))
+        {
+            TaskStart.Stand(table, w);
+            return null;
+        }
+
+        if (walking && HeadsForBody(world, w, c)) return true;
+        if (!walking && (Lost(j, IgnoreKey.Of(j.Captive)) || ++j.Walks > Settings.Walks)) return End(world, j, CaptiveEventKind.GaveUp);
+
+        WalkToBody(world, j, w, c, MoveStart.OwnOr(wc, SpeedMode.Walk));
+        return true;
+    }
+
+    /// <summary>
     /// Whether the walk the worker is on still ends at the body: at its own point, or at the floor point beside it that <see cref="WalkToBody"/>
     /// sent it to.
     /// </summary>
@@ -1422,18 +1443,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
 
         if (j.Phase == CaptivePhase.Walk)
         {
-            bool walking = n.Task == (byte)CharacterTask.GoTo;
-            if (!AtBody(world, j, w, c, walking))
-            {
-                if (walking && HeadsForBody(world, w, c)) return true;
-                if (!walking && Lost(j, IgnoreKey.Of(j.Captive))) return End(world, j, CaptiveEventKind.GaveUp);
-                if (!walking && ++j.Walks > Settings.Walks) return End(world, j, CaptiveEventKind.GaveUp);
+            if (Approach(world, j, w, c, wc) is { } step) return step;
 
-                WalkToBody(world, j, w, c, MoveStart.OwnOr(wc, SpeedMode.Walk));
-                return true;
-            }
-
-            TaskStart.Stand(table, w);
             j.Phase = CaptivePhase.Work;
             j.Time = 0;
             wc.ActionClip = ProcessClip;

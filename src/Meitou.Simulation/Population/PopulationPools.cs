@@ -797,17 +797,7 @@ public sealed partial class PopulationSystem
         int faction = wantedFaction is not null && _data.FactionIndex(wantedFaction) is >= 0 and var f ? f : townFaction;
         if (faction < 0 || _data.IsPlayerFaction(world, faction)) return CharacterId.None;
 
-        var next = world.Characters.PeekNextId();
-        ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
-        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
-        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
-        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
-        int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var customizers = CustomizersOf(world);
-        var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, site.Index, isPlayer: false, isAnimal,
-            options: null, customizers, world.Tick, out _);
-        var plan = new SquadPlan(template, [member], [], []);
-        var members = new List<BuiltMember> { new(member, look) };
+        var (plan, members, key) = OneMember(world, template, templateId, recordId, role, faction, site.Index);
         var built = TownUniqueBuilt(world, site, faction, plan, members, home, key);
 
         using var setup = world.BeginCharacterSetup();
@@ -1113,18 +1103,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role, TownSite? town, Vector3? near)
     {
-        var template = TemplateOf(squad);
-        var next = world.Characters.PeekNextId();
-        ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
-        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
-        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
-        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
-        int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var customizers = CustomizersOf(world);
-        var look = CreateLook(recordId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, squad.TemplateId, squad.Town,
-            isPlayer: false, isAnimal, options: null, customizers, world.Tick, out _);
-        var plan = new SquadPlan(template, [member], [], []);
-        var members = new List<BuiltMember> { new(member, look) };
+        var (plan, members, key) = OneMember(world, TemplateOf(squad), squad.TemplateId, recordId, role, squad.Faction, squad.Town);
 
         if (town is not null) return TownUniqueBuilt(world, town, squad.Faction, plan, members, squad.HomeBuilding, key);
 
@@ -1136,6 +1115,25 @@ public sealed partial class PopulationSystem
 
         var (at, nearY) = SpotIn(home, world.Seed, key);
         return new BuiltSquad(plan, at, squad.Faction, members, nearY, home);
+    }
+
+    /// <summary>
+    /// The one way to plan a single new town member of <paramref name="recordId"/>: its place in a squad of <paramref name="template"/>, its age and
+    /// its look, rolled from the slot it will take (<c>Key</c>, which its spot rolls from too).
+    /// </summary>
+    (SquadPlan Plan, List<BuiltMember> Members, ulong Key) OneMember(World world, SquadTemplate template, string? templateId, string recordId,
+        SquadRole role, int faction, int town)
+    {
+        var next = world.Characters.PeekNextId();
+        ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
+        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
+        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
+        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
+        int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
+        var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, town, isPlayer: false, isAnimal, options: null,
+            CustomizersOf(world), world.Tick, out _);
+
+        return (new SquadPlan(template, [member], [], []), [new(member, look)], key);
     }
 
     /// <summary>

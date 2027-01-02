@@ -305,18 +305,8 @@ public sealed partial class CaptiveSystem
 
         if (j.Phase == CaptivePhase.Walk)
         {
-            bool walking = table.Next[w].Task == (byte)CharacterTask.GoTo;
-            if (!AtBody(world, j, w, c, walking))
-            {
-                if (walking && HeadsForBody(world, w, c)) return true;
-                if (!walking && Lost(j, IgnoreKey.Of(j.Captive))) return End(world, j, CaptiveEventKind.GaveUp);
-                if (!walking && ++j.Walks > Settings.Walks) return End(world, j, CaptiveEventKind.GaveUp);
+            if (Approach(world, j, w, c, wc) is { } step) return step;
 
-                WalkToBody(world, j, w, c, MoveStart.OwnOr(wc, SpeedMode.Walk));
-                return true;
-            }
-
-            TaskStart.Stand(table, w);
             if (j.Kind == CaptiveJobKind.Carry) return Lift(world, j, w, cc);
             j.Phase = CaptivePhase.Work;
             j.Time = 0;
