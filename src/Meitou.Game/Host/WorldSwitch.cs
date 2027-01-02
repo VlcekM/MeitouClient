@@ -262,6 +262,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.AnimalsEatLimbs, (w, on) => w.AnimalsEatLimbs = on);
 
     /// <summary>
+    /// "Fuel generators only burn what wind can't cover" (<see cref="UserConfig.FuelGeneratorsCoverLoad"/>, <see cref="World.FuelGeneratorsCoverLoad"/>).
+    /// </summary>
+    internal static readonly WorldSwitch FuelGeneratorsCoverLoad = new(c => c.FuelGeneratorsCoverLoad, (c, on) => c.FuelGeneratorsCoverLoad = on,
+        w => w.FuelGeneratorsCoverLoad, (w, on) => w.FuelGeneratorsCoverLoad = on);
+
+    /// <summary>
     /// "Haulers carry full loads" (<see cref="UserConfig.FullHaulLoads"/>, <see cref="World.FullHaulLoads"/>).
     /// </summary>
     internal static readonly WorldSwitch FullHaulLoads = new(c => c.FullHaulLoads, (c, on) => c.FullHaulLoads = on,
@@ -333,7 +339,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, ProstheticLegKo, DogPlayLeash, LeftoverSkip, TownProtectsShops,
         RaidGate,
         CounterTalk,
-        AnimalsEatLimbs, KeepGroupSpeedInCombat,
+        AnimalsEatLimbs, FuelGeneratorsCoverLoad, KeepGroupSpeedInCombat,
         TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
         CarryUnstoredOutput, CopperDrills, StockBuildings, TraderBackpacksInShops, Luckyren,
     ];

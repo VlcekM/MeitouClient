@@ -1770,6 +1770,11 @@ sealed class GamePages(SettingsMenu menu)
                 + "pick them up.",
             Toggle: new("Animals eat severed limbs", () => menu.WorldConfig.AnimalsEatLimbs,
                 v => menu.SetWorldSwitch(WorldSwitch.AnimalsEatLimbs, v), Remaster: true, OnOff: true)));
+        result.Add(new("Fuel generators cover load",
+            "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets "
+                + "wind and other no-fuel generators cover the load first, so fuel generators only burn what is left.",
+            Toggle: new("Fuel generators cover load", () => menu.WorldConfig.FuelGeneratorsCoverLoad,
+                v => menu.SetWorldSwitch(WorldSwitch.FuelGeneratorsCoverLoad, v), Remaster: true, OnOff: true)));
         result.Add(new("Haulers carry full loads",
             "Faithful limits haulers to 5 items per trip from farms, mines and machines like vanilla. Meitou lets them carry as much as fits in "
                 + "their inventory and the target storage.",
