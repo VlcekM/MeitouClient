@@ -257,7 +257,7 @@ from the nearest characters as from the far ones, whose textures sit at the 512 
 Loading readiness includes used textures deferred by memory pressure, not just queued decodes/uploads, but not the governor's coarser
 replacements (`WorldTextureCache.AwaitedCount`: the finer image is drawn until one lands). Under the loading screen (`CharacterRenderer.Covered`)
 textures upload and appearances build for up to 16 ms a frame instead of the play budgets.
-A game's loading screen waits for every look within `LoadingReach` (3000) of the camera's focus, so those are built whatever the eye's draw reach
+A game's loading screen waits for requested portraits and every look within `LoadingReach` (3000) of the camera's focus, so those are built whatever the eye's draw reach
 and tiny-cull; building only the eye's reach left looks waited for but never built (the screen stayed up).
 Content the VRAM guard holds back is waited for until its pressure has lasted 5 s in all (`SceneTransitions.GuardWait`, engine choice), breaks
 left out: a pressure may end after 4 s and begin again with the next refused texture, so counted without a break the wait could go on for good.

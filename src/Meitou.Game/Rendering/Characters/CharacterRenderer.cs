@@ -436,13 +436,13 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     float _buildReach;
 
     /// <summary>
-    /// Whether an update seeing <paramref name="eye"/> and <paramref name="reach"/> builds <paramref name="c"/>'s look when it is missing: not
-    /// deferred (<see cref="LoadingFocus"/>), and a portrait's, wanted (<see cref="WantsAsset"/>) or one the loading screen waits for (any not
+    /// Whether an update seeing <paramref name="eye"/> and <paramref name="reach"/> builds <paramref name="c"/>'s look when it is missing:
+    /// a requested portrait even for a distant squad member, a wanted look (<see cref="WantsAsset"/>) or one the loading screen waits for (any not
     /// deferred while a focus is set: the eye's reach is not the focus's, and one waited for but never built held the screen up for good). The one
     /// rule of <see cref="AssetFor"/>, <see cref="UpdateDistant"/> and <see cref="PendingLoads"/>.
     /// </summary>
     bool BuildsLook(in CharacterInstance c, Vector3 eye, float reach) =>
-        !Deferred(c) && (LoadingFocus is not null || _portraitKeys.Contains(c.Key) || WantsAsset(c, eye, reach));
+        _portraitKeys.Contains(c.Key) || !Deferred(c) && (LoadingFocus is not null || WantsAsset(c, eye, reach));
 
     /// <summary>
     /// Current appearances still being prepared/uploaded (<see cref="LooksPending"/>), or textures still being loaded.
@@ -470,7 +470,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// While set (a game's loading screen): only the characters within <see cref="LoadingReach"/> of this point (x, z) are prepared and counted by
+    /// While set (a game's loading screen): portraits and characters within <see cref="LoadingReach"/> of this point (x, z) are prepared and counted by
     /// <see cref="ContentPending"/>; the rest wait until it is cleared. The original's loaded zones (the camera's 3 x 3 block) can hold hundreds of
     /// NPCs, and preparing every one of their meshes (their generated levels: up to seconds each) kept the screen up two minutes for a view that
     /// shows a few dozen.

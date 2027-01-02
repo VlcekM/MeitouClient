@@ -41,7 +41,10 @@ On Wayland the window is shown and its first configure taken before the first lo
 preserve world on failure. Gameplay warm-up waits for nearby population, terrain, scenery, character
 assets and used textures (including deferred loads), then <40ms frames for0.5s (max5s for frame pacing). Once the content was ready, a frame
 with a few things pending again (a part resolved the next frame, the title camera's drift) pauses that run instead of restarting it; a long frame still
-restarts it (`SceneTransitions.CoveredFrame`). **Observed** (655 mods): restarts held the menu about 1 s and a save 0.6 s longer.
+restarts it (`SceneTransitions.WarmView`). **Observed** (655 mods): restarts held the menu about 1 s and a save 0.6 s longer.
+**Observed** (`SceneTransitions.HeadlessView`): ordinary `--headless` skips the frame cap during scene loads and warm-up. Vulkan keeps
+the content checks, then draws the HUD while buildings and foliage fade in (0.5 s regardless of frame rate). Metal settles explicitly.
+Both dismiss the panels immediately. Play benchmarks and direct `--screenshot` captures keep their own timing.
 After 5s of continuous `VramGuard` pressure, content it holds back is no longer waited for (it cannot load until the use falls).
 While the guard acts (`Active`: pressure, or ranges not back at 1) and for 10 s after, the game shows a warning at the screen's top left
 edge (shifted right of the chat panel, or below it when horizontal room is tight, while chat is visible and would overlap) to lower Texture
@@ -158,7 +161,7 @@ finished refine, a mismatched load, and `UnloadImpostor`/teardown (after the `Ne
 **Observed** (swamp, 1920x1080, 3000-frame flight, 2026-10-21): traced large-object allocations after loading 6.0 to 1.8 GB (`ImpostorAtlas.Read`
 4.2 GB to 85 MB); 4 alternating pairs (both orders): allocated 4.9-5.0 to 4.0-4.1 GB, peak working set 5.4-6.4 to 4.9-5.8 GB (set while loading),
 0 MB native held at the end, gen2 counts 3-4 vs 3, p99 unchanged. Cancel on window close. Helpers/services dispose/join with their owning scene/session.
-After warm-up, loading panels ease off the left/right edges over 0.7s while the loading image fades to the live scene and UI (Faithful: hidden at once, as the original).
+In a window after warm-up, loading panels ease off the left/right edges over 0.7s while the loading image fades to the live scene and UI (Faithful: hidden at once, as the original).
 Input remains blocked through this reveal. A new game ends warm-up as soon as the characters the editor's scene draws are drawable (the shown one, and in the editor bar
 the seated others; `CharacterFeed.EditorDraws`), skips the sky arrival and opens the character editor first (`CharacterEditorHost`); once it closes, the loading screen returns and the world warms up as above. Sky loads dismiss only panels that were shown, keeping the sky flight visible.
 

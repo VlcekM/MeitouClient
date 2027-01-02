@@ -737,6 +737,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         (_startCovered, _startLoading) = (false, false);
         host.Transitions.BeginWarm();
+
+        // Exclude the first covered draw from the live clock when no panel animation follows it.
+        if (host.Transitions.HeadlessView) _last = _clock.Elapsed.TotalSeconds;
     }
 
     /// <summary>
@@ -3241,7 +3244,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void PollControl()
     {
-        if (_hud is null || _still) return;
+        if (_hud is null || _still || _startCovered && host.Transitions.HeadlessView) return;
         host.DevConsoleHost.PumpPendingSay();
         host.AgentChannel.PollControl();
         host.ScreenshotRequested = _hud.GateScreenshot(host.ScreenshotRequested);
@@ -3254,6 +3257,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     double FramePeriod()
     {
+        if (host.Transitions.UnpacedLoading) return 0;
+
         if (!_still && !_bench.Active && !_headless && _display.MacWindow.InBackground)
             return BackgroundPacing.Period(_display.VSync, _fpsLimit, _display.MacWindow.RefreshRate);
 

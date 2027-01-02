@@ -30,6 +30,9 @@ from the cache, not for queued reads or bakes (**Observed** cold cache, 1,174 mo
 pools10s idle. Prepare lazy frame globals outside rendering; warm programs/quad/pipelines safely.
 **Verified** pooled output MD5 for267 meshes and split tests; cold-cache validation named views.
 
+**Observed** (`FoliageRenderer.CanUploadAtlas`): new and refined atlases share a per-frame upload budget of 6 MiB and 2 ms in play,
+64 MiB and 16 ms under the loading cover, 64 MiB without a time cap during explicit settling. A started batch always uploads one slab.
+
 Atlas budget min(clamp(share*deviceBudget,48MB,cap),12%budget):discrete8%/1024MB,
 integrated5%/256MB, unknown192MB; pressure or ranges clamped*0.75; explicit --impostor-budget overrides (the "Impostor memory budget" row, 0 to 2048 MB, lowest position automatic; read at each scan).
 Nearest-first plan degrades far mips before excluding; lookahead 3 s, 0.5-level margin (`FarMipMargin`) plus upscaler bias, from group box

@@ -1801,7 +1801,12 @@ sealed class GameLoop(GameHost host)
         RepeatEditKey();
         double now = _frame.Elapsed.TotalSeconds, dt = now - _last;
         _last = now;
+        bool loading = host.Transitions.UnpacedLoading;
         double frameDt = BeginFrameTime(dt);
+
+        // A headless reveal can follow a slow upload or HUD build. None of that covered time belongs to the first live tick.
+        if (loading && !host.Transitions.Covered) (dt, frameDt) = (0, 0);
+
         AdvanceWorld(frameDt);
         MoveCamera(dt);
         host.AgentChannel.PollControl();
@@ -1851,6 +1856,8 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     double FramePeriod()
     {
+        if (host.Transitions.UnpacedLoading) return 0;
+
         if (Mac is { InBackground: true } mac && !Unpaced && !host.WorldOptions.HiddenWindow)
             return BackgroundPacing.Period(_display.VSync, _fpsLimit, mac.RefreshRate);
 
@@ -2439,9 +2446,11 @@ sealed class GameLoop(GameHost host)
     {
         // Hidden by F7, the cinema's clean picture and in recorded frames.
         bool revealing = host.Loader.Screen is { Exiting: true } && host.Transitions.ActiveSceneLoad is null && !host.Transitions.Warming && host.Transitions.SkyArrival is null;
-        // Bake/upload menu surfaces, fonts and pipelines behind the opaque cover, before timing the reveal.
-        bool warmTitleUi = host.Transitions.Warming && host.Player.TitleOpen && host.Transitions.SkyArrival is null;
-        bool ui = !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && (!covered || revealing || warmTitleUi);
+
+        // Bake menu surfaces, fonts and pipelines behind the opaque cover. Offscreen there is no animated reveal to prepare the HUD.
+        bool warmUi = host.Transitions.Warming && host.Transitions.SkyArrival is null
+            && (host.Player.TitleOpen || host.Transitions.HeadlessView && host.Transitions.MeasuresPace);
+        bool ui = !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && (!covered || revealing || warmUi);
         host.Player.UiVisible = ui && !host.GameOptions.NoPopulation;
         host.ScreenshotRequested = false;
 
