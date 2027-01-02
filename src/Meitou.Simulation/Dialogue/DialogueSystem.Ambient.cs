@@ -208,12 +208,11 @@ public sealed partial class DialogueSystem
     /// best of its lines (speakers resolved as in any choice) is said, the chain after it. <paramref name="now"/>: said this tick, else on the next
     /// bubble step. Returns whether a line was found. <paramref name="force"/> (a crowd trigger): the start is not refused for a character busy
     /// talking or caged; what it was saying is dropped without the end step (no counter), as the original overwrites the state (a character in the
-    /// open player conversation is still refused: engine choice). <paramref name="checkRoot"/>: the root itself must first pass the line check, its
-    /// <c>repetition limit</c> included, as the arrival banter's <c>scoreCustomDialog</c> (<c>FUN_14067e060</c>) runs it on the DIALOGUE.
-    /// <paramref name="side"/>: <see cref="Conversation.Side"/>. <paramref name="ended"/>: <see cref="DialogueEvent.EndedContract"/>.
+    /// open player conversation is still refused: engine choice). <paramref name="side"/>: <see cref="Conversation.Side"/>. <paramref
+    /// name="ended"/>: <see cref="DialogueEvent.EndedContract"/>.
     /// </summary>
     internal bool StartBubbles(
-        World world, CharacterId npc, CharacterId whom, DialogueNode root, int ev, bool now = true, bool force = false, bool checkRoot = false,
+        World world, CharacterId npc, CharacterId whom, DialogueNode root, int ev, bool now = true, bool force = false,
         PlayerFaction? side = null, string? ended = null)
     {
         if (!world.Characters.TryResolveNext(npc, out int n)) return false;
@@ -224,8 +223,7 @@ public sealed partial class DialogueSystem
         }
         else if (!Awake(world.Characters, n) || BubbleOf(npc)) return false;
         var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root, Side = side, EndedContract = ended };
-        IReadOnlyList<DialogueNode> from = checkRoot ? [root] : root.Children;
-        if (Pick(world, c, from) is not { } first) return false;
+        if (Pick(world, c, root.Children) is not { } first) return false;
 
         // An announcement cuts the camera to its speaker once a line of it is picked (FUN_140683f90, Verified).
         if (ev == DialogueEvents.Announcement) _cuts.Started(world, npc, side);
@@ -239,17 +237,18 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// The arrival banter's score of <paramref name="root"/> said by <paramref name="npc"/> to <paramref name="whom"/> (<c>scoreCustomDialog</c>
-    /// <c>FUN_14067e060</c>, docs/game/dialogue.md "Arrival banter"): -1 for a speaker that is not free or a root that fails the line check or has no
-    /// line; else the root's score plus the chosen line's plus the best score among that line's children (0 without any). The line is chosen by a
-    /// walk of its own, so <see cref="StartBubbles"/> may say another of equal standing, as the original walks again when it runs the dialogue.
+    /// The arrival banter's score of <paramref name="root"/> run by <paramref name="npc"/> (<c>scoreCustomDialog</c> <c>FUN_14067e060</c>,
+    /// docs/game/dialogue.md "Arrival banter", <b>Verified</b>): -1 for a speaker that is not free or a root that fails the line check (its
+    /// <c>repetition limit</c> included; run without a target) or has no line for the speaker as its own target; else the root's score plus the
+    /// chosen line's plus the best score among that line's children (0 without any). The line is chosen by a walk of its own, so
+    /// <see cref="StartBubbles"/> may say another of equal standing, as the original walks again when it runs the dialogue.
     /// </summary>
-    internal int ArrivalScore(World world, CharacterId npc, CharacterId whom, DialogueNode root)
+    internal int ArrivalScore(World world, CharacterId npc, DialogueNode root)
     {
         if (!world.Characters.TryResolveNext(npc, out int n) || !Awake(world.Characters, n) || BubbleOf(npc)) return -1;
 
-        var c = new Conversation { Npc = npc, Player = whom, Event = 0, DryRun = true };
-        if (Pick(world, c, [root]) is not { } picked) return -1;
+        var c = new Conversation { Npc = npc, Player = npc, Event = DialogueEvents.EnterBiome, Root = root, DryRun = true };
+        if (!Check(world, c, root, npc, CharacterId.None) || Pick(world, c, root.Children) is not { } picked) return -1;
 
         var line = picked.Line;
         int bestChild = line.Children.Count == 0 ? 0 : Math.Max(0, line.Children.Max(child => child.Score));
@@ -887,7 +886,8 @@ public sealed partial class DialogueSystem
     static void LogBubble(World world, Conversation c, DialogueNode line, CharacterId speaker, string text)
     {
         var to = speaker == c.Player ? c.Npc : c.Player;
-        world.DialogueLines.Line(world, "bubble", $"{EventLog.Who(world, speaker)} to {EventLog.Who(world, to)}: \"{text}\" "
+        string aimed = to == speaker ? "" : " to " + EventLog.Who(world, to);   // an arrival banter's owner is its own target
+        world.DialogueLines.Line(world, "bubble", $"{EventLog.Who(world, speaker)}{aimed}: \"{text}\" "
             + $"({DialogueLog.Event(c.Event)}, root {DialogueLog.Node(c.Root)}, line {DialogueLog.Node(line)}{DialogueLog.Effects(line)})");
     }
 

@@ -27,8 +27,9 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
     /// <summary>
     /// <c>PlayerInterface::triggerAreaArrivalDialogue</c> (<c>FUN_1407ffe40</c>, docs/game/dialogue.md "Arrival banter"): with the active squad of at
     /// least 2, its members awake, not carried, not in a bed or cage, not animals, not fighting, not in a town and on screen are the candidates;
-    /// nothing when a member senses an enemy; with 2 or more, the best-scoring dialogue of the group's <c>arrival dialog</c> is said between two of
-    /// them (<see cref="Best"/>).
+    /// nothing when a member senses an enemy; with 2 or more, the best-scoring dialogue of the group's <c>arrival dialog</c> is run by one of them
+    /// (<see cref="Best"/>). Its target is the speaker itself (<c>runCustomDialog</c> <c>FUN_140684d70</c>, <b>Verified</b>), so every other member
+    /// of the squad is free to be one of its interjectors.
     /// </summary>
     public void Arrive(World world, AreaArrival a)
     {
@@ -81,17 +82,16 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
         if (candidates.Count < 2) return false;
         if (Best(world, candidates, roots) is not { } best) return false;
 
-        return system.StartBubbles(world, best.Speaker, best.Partner, best.Root, 0, checkRoot: true);
+        return system.StartBubbles(world, best.Speaker, best.Speaker, best.Root, DialogueEvents.EnterBiome);
     }
 
     /// <summary>
     /// The banter to run (<c>FUN_1407ffe40</c> :160-200, <b>Verified</b>): every candidate (squad order) with every dialogue (data order) is scored
-    /// (<see cref="DialogueSystem.ArrivalScore"/>) and the first with the highest score above -1 wins. The partner is the first other candidate
-    /// the dialogue has a line with. Null: no candidate has a line.
+    /// (<see cref="DialogueSystem.ArrivalScore"/>) and the first with the highest score above -1 wins. Null: no candidate has a line.
     /// </summary>
-    (CharacterId Speaker, CharacterId Partner, DialogueNode Root)? Best(World world, List<CharacterId> candidates, List<DialogueNode> roots)
+    (CharacterId Speaker, DialogueNode Root)? Best(World world, List<CharacterId> candidates, List<DialogueNode> roots)
     {
-        (CharacterId, CharacterId, DialogueNode)? best = null;
+        (CharacterId, DialogueNode)? best = null;
         int bestScore = -1;
         foreach (var speaker in candidates)
         {
@@ -99,16 +99,8 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
             {
                 if (!MaySpeak(world, root, speaker)) continue;
 
-                foreach (var partner in candidates)
-                {
-                    if (partner == speaker) continue;
-
-                    int score = system.ArrivalScore(world, speaker, partner, root);
-                    if (score < 0) continue;
-
-                    if (score > bestScore) (best, bestScore) = ((speaker, partner, root), score);
-                    break;
-                }
+                int score = system.ArrivalScore(world, speaker, root);
+                if (score > bestScore) (best, bestScore) = ((speaker, root), score);
             }
         }
 
