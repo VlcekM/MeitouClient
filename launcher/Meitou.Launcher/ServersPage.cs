@@ -188,15 +188,29 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// Records the gateway <paramref name="entry"/> is joined through, before the game starts and reads it.
+    /// Records the gateway or verified IP mapping to <paramref name="entry"/>'s stable address, before the game starts and reads it.
     /// </summary>
     static void RememberGateway(ServerEntry entry)
     {
         var settings = GameSettings.Load();
-        if (entry.Gateway is not null) settings.SetMultiplayerGateway(entry.JoinEndpoint, entry.Endpoint);
-        else if (!settings.ClearMultiplayerGateway(entry.Endpoint)) return;
+        bool changed = false;
+        if (entry.JoinEndpoint != entry.Address)
+        {
+            settings.SetMultiplayerGateway(entry.JoinEndpoint, entry.Address);
+            changed = true;
+        }
+        else if (settings.ClearMultiplayerGateway(entry.Endpoint))
+        {
+            changed = true;
+        }
 
-        settings.Save(settings.Version ?? 1);
+        if (entry.Gateway is not null && entry.PublicHost is not null)
+        {
+            settings.SetMultiplayerGateway(entry.Endpoint, entry.Address);
+            changed = true;
+        }
+
+        if (changed) settings.Save(settings.Version ?? 1);
     }
 
     /// <summary>

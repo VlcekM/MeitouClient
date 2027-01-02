@@ -2470,7 +2470,8 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
   an answer in 3 s they join the verified IP. Only its operator decides where a name leads, so an address counts only when it is public, is no
   listed server's own and answers with the name, build and mods hash the directory lists. A gateway is asked once a run for all listings
   that lead there, on 8 ports at most, and the official server always keeps its verified IP. The lists the game keeps per server (ignored
-  players, voice mutes, channels) stay under the verified address (`MultiplayerSettings.Gateways`).
+  players, voice mutes, channels) stay under the server's stable address (`ServerEntry.Address`: `publicHost:port` when listed with DNS, else
+  the verified `host:port`, via `MultiplayerSettings.Gateways`), so browser joins and Continue/Recent joins share one key.
 - **Reading the list** (`ServerList.NewReadClient`). Several Russian providers cut a connection to Cloudflare off after about 16 KB
   ([Cloudflare](https://blog.cloudflare.com/russian-internet-users-are-unable-to-access-the-open-internet/)). The browsers ask for the list
   compressed and never reuse a connection. **Observed** (2026-12-29, 24 servers): the TLS handshake is 4.8 KB, the headers 0.7 KB, the list
