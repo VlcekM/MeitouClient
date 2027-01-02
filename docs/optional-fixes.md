@@ -505,3 +505,19 @@ original's behaviour), or is to get one.
 - **Verified** (original task analysis in [material delivery](game/buildings-production.md#material-delivery)): a building fetch takes up to two units.
 - **Fix** (`Builders fetch all they need`, `World.FetchAllFix`): active builders share outstanding demand, including carried loads and pending fetches;
   pickup is capped to that demand. Interrupted tasks release their derived claims. Off preserves the original two-unit building fetch.
+
+## Rocks over buildings (#4311)
+
+- **Original** (**Verified**, the [town and building tests](formats/foliage.md#records) of the mesh placer): a rock with `avoid towns` is left out
+  within the outpost's `no-foliage range` (1000) of its centre, and nothing tests for buildings. The centre is the mean of the houses and gates
+  ([outposts](game/buildings-production.md)), storages not counted, so a house built or dismantled can move it off a rock whose place has been built
+  on: the rock is placed over the building at the zone's next paging. Meitou places the zone again at once.
+- **Fix** (Fixes setting "Rocks stay out of buildings", `World.BuiltRocksFix`, on by default; on a server the server's, `WorldRules.BuiltRocksFix`):
+  `BuiltOverRocks` places the zones round each player building without towns and keeps the solid `avoid towns` copies the building stands in: the
+  rock's mesh reaches into the prism of the building's footprint or encloses its middle; a plant counts by its root. Resource rocks are left alone.
+  They join the outposts in the one list the drawn foliage, its sounds, the navmesh and the collision are placed with, and leave it when the building
+  goes. Sites count from their placing, buildings inside others and town houses do not. A load looks for those round
+  the player before it builds the first zones, so they need no second build. A rock that stands when a building is placed into it goes too.
+  **Observed** (new game, `Rock FSmoothBoulder05` at -8726, 39644, a Storage: Building Materials on its place, two Small Shacks that move the centre
+  from 447 to 1367 away): without the fix the boulder covers the storage in the picture and the navmesh; with it the place stays free, across a save
+  and a load and on a client whose own setting is off, and the boulder is back once the storage is dismantled.

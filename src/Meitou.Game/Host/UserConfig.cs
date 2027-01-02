@@ -1261,6 +1261,11 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixFogmenPoles { get; set; } = true;
     /// <summary>
+    /// The map's rocks stay out of the player's buildings (Fixes settings, <see cref="Simulation.World.BuiltRocksFix"/>).
+    /// </summary>
+    [WorldSetting]
+    public bool FixBuiltRocks { get; set; } = true;
+    /// <summary>
     /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
     /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
     /// </summary>

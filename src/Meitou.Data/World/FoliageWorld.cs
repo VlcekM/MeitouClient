@@ -118,6 +118,16 @@ public sealed class FoliageWorld : IDisposable
     public IReadOnlyList<FoliageTown> ExtraTowns { get; set; } = [];
 
     /// <summary>
+    /// Place as if there were no town at all, level or extra: every copy a town could keep away. Such layouts stay out of the layout cache.
+    /// </summary>
+    public bool WithoutTowns { get; init; }
+
+    /// <summary>
+    /// The <see cref="FoliageTown.BuiltOver"/> rocks of <see cref="ExtraTowns"/> in the zone being placed.
+    /// </summary>
+    readonly List<FoliageTown> _builtOver = [];
+
+    /// <summary>
     /// The <c>no-foliage range</c> of an outpost the player founded: its TOWN template's (<c>player_town_template</c>, 1000), 2000 without the
     /// record (the field's default).
     /// </summary>
@@ -214,17 +224,21 @@ public sealed class FoliageWorld : IDisposable
     }
 
     /// <summary>
-    /// The town nearest to (<paramref name="x"/>, <paramref name="z"/>); null when there is none.
+    /// The town nearest to (<paramref name="x"/>, <paramref name="z"/>), or the built-over rock there; null when there is none.
     /// </summary>
     FoliageTown? NearestTown(float x, float z)
     {
         var at = new Vector2(x, z);
+        foreach (var rock in _builtOver)
+            if (Vector2.DistanceSquared(rock.At, at) < rock.Range * rock.Range) return rock;
+
         FoliageTown? best = null;
         float bestDistance = float.MaxValue;
         foreach (var t in _towns!) Consider(t);
 
         var extra = ExtraTowns;
-        for (int i = 0; i < extra.Count; i++) Consider(extra[i]);
+        for (int i = 0; i < extra.Count; i++)
+            if (!extra[i].BuiltOver) Consider(extra[i]);
 
         return best;
 
@@ -252,7 +266,7 @@ public sealed class FoliageWorld : IDisposable
         Open();
         UseTowns(owned);
         var maps = Terrain?.Maps ?? GroundMaps.Empty;
-        bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
+        bool cached = Cacheable(zone, maps);
         var scratch = _instancesScratch ??= [];
         FoliageZone laid;
         if (cached && _cache?.TryLoadMeshes(zone, owned, scratch) is { } hit)
@@ -280,7 +294,7 @@ public sealed class FoliageWorld : IDisposable
         Open();
         UseTowns(owned);
         var maps = Terrain?.Maps ?? GroundMaps.Empty;
-        bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
+        bool cached = Cacheable(zone, maps);
         var placed = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit
             ? (hit.Zone, hit.Ground)
             : Place(zone, farOnly, maps, cached, owned);
@@ -300,7 +314,7 @@ public sealed class FoliageWorld : IDisposable
         Open();
         UseTowns(owned);
         var maps = Terrain?.Maps ?? GroundMaps.Empty;
-        bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
+        bool cached = Cacheable(zone, maps);
         bool filter = _floors!.Reaches(zone);
         if (cached && !filter && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
 
@@ -314,6 +328,12 @@ public sealed class FoliageWorld : IDisposable
         laid.Instances.TrimExcess();
         return grouped;
     }
+
+    /// <summary>
+    /// Whether the zone's layout is the one the layout cache's key stands for: no extra town or map patch reaches it.
+    /// </summary>
+    bool Cacheable(ZoneCoordinate zone, GroundMaps maps) =>
+        !WithoutTowns && !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
 
     /// <summary>
     /// Whether an extra town can change the zone's placement: it lies within the larger of its own range and the level towns' largest range of the
@@ -330,13 +350,32 @@ public sealed class FoliageWorld : IDisposable
         for (int i = 0; i < extra.Count; i++)
         {
             var t = extra[i];
-            float dx = MathF.Max(MathF.Max((float)x0 - t.At.X, t.At.X - (float)(x0 + WorldLayout.ZoneSize)), 0);
-            float dz = MathF.Max(MathF.Max((float)z0 - t.At.Y, t.At.Y - (float)(z0 + WorldLayout.ZoneSize)), 0);
-            float reach = MathF.Max(t.Range, _levelRange);
-            if (dx * dx + dz * dz <= reach * reach) return true;
+            if (Reaches(t, t.Reach(_levelRange), (float)x0, (float)z0)) return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="town"/> comes within <paramref name="reach"/> of the box of the zone whose corner is (<paramref name="x0"/>,
+    /// <paramref name="z0"/>).
+    /// </summary>
+    static bool Reaches(FoliageTown town, float reach, float x0, float z0)
+    {
+        float dx = MathF.Max(MathF.Max(x0 - town.At.X, town.At.X - (x0 + WorldLayout.ZoneSize)), 0);
+        float dz = MathF.Max(MathF.Max(z0 - town.At.Y, town.At.Y - (z0 + WorldLayout.ZoneSize)), 0);
+        return dx * dx + dz * dz <= reach * reach;
+    }
+
+    /// <summary>
+    /// Takes the built-over rocks in the zone out of <see cref="ExtraTowns"/>, so a copy is not compared with the whole world's.
+    /// </summary>
+    void UseBuiltOver(ZoneCoordinate zone)
+    {
+        _builtOver.Clear();
+        var (x0, z0) = WorldLayout.ZoneOrigin(zone);
+        foreach (var town in ExtraTowns)
+            if (town.BuiltOver && Reaches(town, town.Range, (float)x0, (float)z0)) _builtOver.Add(town);
     }
 
     /// <summary>
@@ -364,6 +403,7 @@ public sealed class FoliageWorld : IDisposable
         var overlayScratch = _overlayScratch ??= new byte[FoliageOverlay.Window * FoliageOverlay.Window * 4];
         var land = FoliageMapReach.ReachesBiomes(maps, zone) ? BiomeLand.Of(_install, _db, maps.Biome) : null;
         var (ox, oz) = maps.OriginWorld;
+        UseBuiltOver(zone);
         var input = new FoliageZoneInput
         {
             Zone = zone,
@@ -371,7 +411,7 @@ public sealed class FoliageWorld : IDisposable
             Overlay = new FoliageOverlay(zone, tile, maps.Paint, overlayScratch),
             Biomes = ZoneBiomes(zone, land),
             BiomeAt = land is null ? _biomes!.At : land.BiomeAt,
-            NearestTown = maps.ClearsBuildings(zone) ? null : NearestTown,
+            NearestTown = WithoutTowns || maps.ClearsBuildings(zone) ? null : NearestTown,
             OriginX = ox,
             OriginZ = oz,
         };

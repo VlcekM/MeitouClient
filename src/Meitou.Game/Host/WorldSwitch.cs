@@ -160,6 +160,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.FogmenPolesFix, (w, on) => w.FogmenPolesFix = on);
 
     /// <summary>
+    /// "Rocks stay out of buildings" (<see cref="UserConfig.FixBuiltRocks"/>, <see cref="World.BuiltRocksFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch BuiltRocks = new(c => c.FixBuiltRocks, (c, on) => c.FixBuiltRocks = on,
+        w => w.BuiltRocksFix, (w, on) => w.BuiltRocksFix = on);
+
+    /// <summary>
     /// "Freed prisoners always thank you" (<see cref="UserConfig.FixFreedThanks"/>, <see cref="World.FreedThanksFix"/>).
     /// </summary>
     internal static readonly WorldSwitch FreedThanks = new(c => c.FixFreedThanks, (c, on) => c.FixFreedThanks = on,
@@ -329,6 +335,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch, CaptiveLeader,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves, MedicsPerPatient,
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, RobotReply, FogmenPoles,
+        BuiltRocks,
         FreedThanks, RegenerateMembersOnly, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, FullBagStoreEat, LimbUnarmedDamage, ProstheticLegKo, DogPlayLeash, LeftoverSkip, TownProtectsShops,
         RaidGate,

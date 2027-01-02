@@ -13353,6 +13353,12 @@ msgstr "Общие шесты для пленных у туманников"
 msgid "Lets Fogmen use prisoner poles in any nest of their faction instead of carrying captives back and forth between nests."
 msgstr "Туманники могут использовать шесты для пленных в любом гнезде своей фракции. Иначе они могут бесконечно носить пленника туда и обратно между гнёздами."
 
+msgid "Rocks stay out of buildings"
+msgstr "Камни не появляются в постройках"
+
+msgid "Keeps the map's rocks away while one of your buildings stands on the spot. In vanilla a rock can come back over your storages when the outpost's centre moves."
+msgstr "Камни карты не появляются там, где стоит ваша постройка. В оригинале камень может вернуться поверх ваших хранилищ, когда центр аванпоста смещается."
+
 msgid "Hide robot replies from organics"
 msgstr "Скрывать реплики роботов для органиков"
 

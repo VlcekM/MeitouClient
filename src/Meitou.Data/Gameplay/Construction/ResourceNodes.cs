@@ -100,6 +100,39 @@ public sealed class RockShape(Vector3[] corners, Vector3 min, Vector3 max)
         Hull([.. corners.Select(c => Vector3.Transform(c, transform)).Select(c => new Vector2(c.X, c.Z))]);
 
     /// <summary>
+    /// Whether a triangle of the mesh as <paramref name="transform"/> places it reaches more than <paramref name="tolerance"/> into
+    /// <paramref name="prism"/>.
+    /// </summary>
+    public bool Cuts(Matrix4x4 transform, FootprintPrism prism, float tolerance)
+    {
+        for (int i = 0; i + 2 < corners.Length; i += 3)
+        {
+            var a = Vector3.Transform(corners[i], transform);
+            var b = Vector3.Transform(corners[i + 1], transform);
+            var c = Vector3.Transform(corners[i + 2], transform);
+            if (prism.Cuts(a, b, c, tolerance)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="point"/> is inside the mesh as <paramref name="transform"/> places it: the mesh is above it and on all four sides. Not
+    /// by counting crossings, as a boulder pile's shells overlap and have no bottom.
+    /// </summary>
+    public bool Encloses(Matrix4x4 transform, Vector3 point)
+    {
+        if (!Matrix4x4.Invert(transform, out var inverse)) return false;
+
+        var from = Vector3.Transform(point, inverse);
+        ReadOnlySpan<Vector3> ways = [Vector3.UnitY, Vector3.UnitX, -Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitZ];
+        foreach (var way in ways)
+            if (Hit(from, Vector3.TransformNormal(way, inverse)) is null) return false;
+
+        return true;
+    }
+
+    /// <summary>
     /// Whether <paramref name="p"/> lies inside the counter-clockwise <paramref name="hull"/> (never with fewer than three points).
     /// </summary>
     public static bool Inside(Vector2[] hull, Vector2 p)
@@ -167,6 +200,23 @@ public sealed class RockShape(Vector3[] corners, Vector3 min, Vector3 max)
         foreach (var c in corners) (min, max) = (Vector3.Min(min, c), Vector3.Max(max, c));
         return new RockShape(corners, min, max);
     }
+
+    /// <summary>
+    /// The shape of the mesh file <paramref name="findMesh"/> finds for <paramref name="meshPath"/> or its bare name; null without one that can be read.
+    /// </summary>
+    public static RockShape? Read(Func<string, string?> findMesh, string meshPath)
+    {
+        if ((findMesh(meshPath) ?? findMesh(Path.GetFileName(meshPath.Replace('\\', '/')))) is not { } path) return null;
+
+        try
+        {
+            return Of(OgreMeshReader.ReadFile(path));
+        }
+        catch (Exception e) when (e is IOException or OgreFormatException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>
@@ -231,18 +281,7 @@ public sealed class FoliageResourceNodes(FoliageWorld world, GameDatabase db, Fu
     {
         if (findMesh is null) return null;
         if (_meshBounds.TryGetValue(meshPath, out var known)) return known;
-        RockShape? shape = null;
-        if ((findMesh(meshPath) ?? findMesh(Path.GetFileName(meshPath.Replace('\\', '/')))) is { } path)
-        {
-            try
-            {
-                shape = RockShape.Of(OgreMeshReader.ReadFile(path));
-            }
-            catch (Exception e) when (e is IOException or OgreFormatException or NotSupportedException)
-            {
-            }
-        }
-        if (shape is null) return _meshBounds[meshPath] = null;
+        if (RockShape.Read(findMesh, meshPath) is not { } shape) return _meshBounds[meshPath] = null;
         // The longest half-extent of the bounds box, not its half-diagonal (a rock of 71 x 72 x 66 is 36 across, not 60: the diagonal made the radius
         // nearly twice the rock).
         var size = shape.Max - shape.Min;
