@@ -59,7 +59,8 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The queued campaigns of <paramref name="war"/> with the time until each starts; with <paramref name="clans"/> not those aimed at a human
-    /// faction other than <paramref name="player"/>.
+    /// faction other than <paramref name="player"/>. The value names the target town for the interface's own outpost panel (#4916); the Faction
+    /// tab prints the time alone, as the original does. A local raid's label names its target already.
     /// </summary>
     void AddQueuedEvents(World world, int player, bool clans, WarManager war, List<FactionInfoLine> lines)
     {
@@ -69,10 +70,14 @@ public sealed partial class PopulationSystem
 
             var queued = CampaignOf(request.CampaignId);
             string name = queued is null ? request.CampaignId : Shown(queued);
+            string target = Exists(world, request.Target) ? ShownNameOf(world, request.Target) : "";
             if (queued is not null && LocalRaid(world, queued, request.Target))
-                name = Loc.Tr("{1} ({2})", ShownNameOf(world, request.Target), name);
+            {
+                name = Loc.Tr("{1} ({2})", target, name);
+                target = "";
+            }
 
-            lines.Add(new(FactionInfoKind.Queued, name, "", request.Due - world.GameHours));
+            lines.Add(new(FactionInfoKind.Queued, name, target, request.Due - world.GameHours));
         }
     }
 }

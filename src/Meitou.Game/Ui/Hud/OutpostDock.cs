@@ -110,7 +110,8 @@ internal sealed class OutpostDock
     long _eventsEpoch = -1;
 
     /// <summary>
-    /// One active raid or queued campaign parsed from <see cref="FactionWindow.FactionInfo"/>.
+    /// One active raid or queued campaign parsed from <see cref="FactionWindow.FactionInfo"/>. Target: the name of the town it heads for, "" when
+    /// unknown or when its name has it already.
     /// </summary>
     readonly record struct OutpostEvent(string Name, string Faction, string Target, double Hours, bool Active);
 
@@ -360,7 +361,7 @@ internal sealed class OutpostDock
 
         DrawBody(canvas, player, town, own, showTradeVis, showAllyBuild, x, ref y, w, s);
         DrawModLines(canvas, modLines, x, ref y, w, s);
-        if (_events.Count > 0) DrawUpcomingEvents(canvas, x, y, w, s);
+        if (_events.Count > 0) DrawUpcomingEvents(canvas, town.Name, x, y, w, s);
 
         canvas.Renderer.PopOpacity();
         canvas.Renderer.PopClip();
@@ -581,14 +582,16 @@ internal sealed class OutpostDock
                     string detail = "";
                     if (i + 1 < lines.Count && lines[i + 1].Kind == FactionInfoKind.Detail)
                     {
+                        // "{faction}- {town}", the original's line
                         detail = lines[i + 1].Value;
+                        if (detail.IndexOf("- ", StringComparison.Ordinal) is >= 0 and var dash) detail = detail[(dash + 2)..];
                         i++;
                     }
 
                     target.Add(new(line.Label, faction, detail, double.NaN, Active: true));
                     break;
                 case FactionInfoKind.Queued:
-                    target.Add(new(line.Label, faction, "", line.Hours, Active: false));
+                    target.Add(new(line.Label, faction, line.Value, line.Hours, Active: false));
                     break;
             }
         }
@@ -600,7 +603,7 @@ internal sealed class OutpostDock
     static int CompareEvents(OutpostEvent a, OutpostEvent b)
     {
         if (a.Active != b.Active) return a.Active ? -1 : 1;
-        if (a.Active) return string.Compare(EventTitle(a), EventTitle(b), StringComparison.OrdinalIgnoreCase);
+        if (a.Active) return string.Compare(EventName(a), EventName(b), StringComparison.OrdinalIgnoreCase);
 
         bool aNan = double.IsNaN(a.Hours);
         bool bNan = double.IsNaN(b.Hours);
@@ -611,9 +614,16 @@ internal sealed class OutpostDock
     }
 
     /// <summary>
-    /// Returns the display title of <paramref name="ev"/>, falling back to its faction name when the campaign has no display name.
+    /// The row title of <paramref name="ev"/> on the card of the town named <paramref name="here"/>: its name, with the town it heads for when
+    /// that is another one (the list is the whole faction's).
     /// </summary>
-    static string EventTitle(OutpostEvent ev)
+    static string EventTitle(OutpostEvent ev, string here) =>
+        ev.Target.Length == 0 || ev.Target == here ? EventName(ev) : Loc.Tr("{1} ({2})", ev.Target, EventName(ev));
+
+    /// <summary>
+    /// Returns the display name of <paramref name="ev"/>, falling back to its faction name when the campaign has no display name.
+    /// </summary>
+    static string EventName(OutpostEvent ev)
     {
         if (!string.IsNullOrWhiteSpace(ev.Name)) return Loc.Tr(ev.Name);
         if (!string.IsNullOrWhiteSpace(ev.Faction)) return ev.Faction;
@@ -626,14 +636,15 @@ internal sealed class OutpostDock
     static string EventTooltip(OutpostEvent ev)
     {
         var tip = new StringBuilder();
-        tip.Append(TooltipRuntime.TitleTag).Append(EventTitle(ev));
+        tip.Append(TooltipRuntime.TitleTag).Append(EventName(ev));
         if (!string.IsNullOrWhiteSpace(ev.Faction))
             tip.Append('\n').Append(TooltipRuntime.MainTag).Append(Loc.Tr("Faction:")).Append('\t').Append(ev.Faction);
 
+        if (!string.IsNullOrWhiteSpace(ev.Target))
+            tip.Append('\n').Append(TooltipRuntime.MainTag).Append(Loc.Tr("Target")).Append('\t').Append(ev.Target);
+
         if (ev.Active)
         {
-            if (!string.IsNullOrWhiteSpace(ev.Target))
-                tip.Append('\n').Append(TooltipRuntime.MainTag).Append(Loc.Tr("Target")).Append('\t').Append(ev.Target);
             tip.Append('\n').Append(TooltipRuntime.GreyTag).Append(Loc.Tr("Active"));
         }
         else if (!double.IsNaN(ev.Hours))
@@ -647,7 +658,7 @@ internal sealed class OutpostDock
     /// <summary>
     /// Draws the Upcoming events section header and compact scrollable list of active raids and queued events with their countdown timers.
     /// </summary>
-    void DrawUpcomingEvents(KitCanvas canvas, float x, float y, float w, float s)
+    void DrawUpcomingEvents(KitCanvas canvas, string here, float x, float y, float w, float s)
     {
         y += EventsTopGap * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Upcoming events"), new UiRect(x, y, w, EventsHeaderHeight * s), s);
@@ -679,7 +690,7 @@ internal sealed class OutpostDock
         {
             var rowR = new UiRect(innerX, rowY, innerW, rowH);
             if (rowY + rowH >= innerClip.Y && rowY <= innerClip.Y + innerClip.Height)
-                DrawEventRow(canvas, _events[i], rowR, s);
+                DrawEventRow(canvas, _events[i], here, rowR, s);
 
             rowY += step;
         }
@@ -691,7 +702,7 @@ internal sealed class OutpostDock
     /// <summary>
     /// Draws a single active raid or queued event row with its label on the left and status/timer on the right.
     /// </summary>
-    static void DrawEventRow(KitCanvas canvas, OutpostEvent ev, UiRect rowR, float s)
+    static void DrawEventRow(KitCanvas canvas, OutpostEvent ev, string here, UiRect rowR, float s)
     {
         bool hovered = canvas.Input.Hovers(rowR);
         Vector4 fill;
@@ -723,7 +734,7 @@ internal sealed class OutpostDock
 
         float timerW = timer.Length > 0 ? canvas.Renderer.MeasureText(timer, px) : 0f;
         float maxLabelW = timerW > 0f ? MathF.Max(10f, rowR.Width - padX * 2f - timerW - 6f * s) : rowR.Width - padX * 2f;
-        string label = canvas.Renderer.FitText(EventTitle(ev), maxLabelW, px);
+        string label = canvas.Renderer.FitText(EventTitle(ev, here), maxLabelW, px);
 
         canvas.Renderer.DrawText(label, rowR.X + padX, ty, px, labelCol);
         if (timer.Length > 0)
