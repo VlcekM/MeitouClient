@@ -1065,6 +1065,11 @@ public sealed class PopulationData
     public TownSwaps? Swaps { get; set; }
 
     /// <summary>
+    /// Collision hulls for siting municipal buildings, shared by worlds using the same game data.
+    /// </summary>
+    internal Navigation.BuildingFootprints? Footprints { get; set; }
+
+    /// <summary>
     /// The buildings of town <paramref name="site"/> and those not made there (<see cref="TownSwaps"/>).
     /// </summary>
     internal TownStock StockOf(int site)

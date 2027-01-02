@@ -10,9 +10,20 @@ namespace Meitou.Simulation.Progression;
 sealed class HubGround(World world, TownSwaps swaps, string id)
 {
     /// <summary>
+    /// A road or arena must not bake the temporary grading of nearby lots into its own layer.
+    /// </summary>
+    readonly TerrainPatches _under = world.Terrain.Patches.Without(HubFoundations.PatchId);
+
+    /// <summary>
     /// Read the world's current patches even during load, before the shared ground reader has them.
     /// </summary>
-    internal float Height(Vector2 at) => world.Terrain.Ground?.Invoke(at.X, at.Y, world.Terrain.Patches) ?? swaps.GroundAt(at.X, at.Y);
+    internal float Height(Vector2 at) => Height(world, swaps, at.X, at.Y, _under);
+
+    /// <summary>
+    /// Read a specific terrain state before or after grading the district.
+    /// </summary>
+    internal static float Height(World world, TownSwaps swaps, float x, float z, TerrainPatches patches) =>
+        world.Terrain.Ground?.Invoke(x, z, patches) ?? swaps.GroundAt(x, z);
 
     /// <summary>
     /// A smooth falloff at both ends.
@@ -58,7 +69,7 @@ sealed class HubGround(World world, TownSwaps swaps, string id)
     /// <summary>
     /// Leave the original heightmap visible wherever the grade returns no height.
     /// </summary>
-    TerrainPatch Grade(Vector2 min, Vector2 max, Func<Vector2, float?> grade)
+    internal TerrainPatch Grade(Vector2 min, Vector2 max, Func<Vector2, float?> grade)
     {
         var (left, first) = WorldLayout.ToSample(min.X, min.Y);
         var (right, last) = WorldLayout.ToSample(max.X, max.Y);

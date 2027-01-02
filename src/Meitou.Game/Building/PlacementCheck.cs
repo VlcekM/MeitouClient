@@ -1294,35 +1294,7 @@ public static class PlacementCheck
     /// <summary>
     /// Whether two convex polygons overlap (the separating axis test on their edge normals).
     /// </summary>
-    public static bool Overlap(Vector2[] a, Vector2[] b)
-    {
-        foreach (var polygon in (Vector2[][])[a, b])
-            for (int i = 0; i < polygon.Length; i++)
-            {
-                var edge = polygon[(i + 1) % polygon.Length] - polygon[i];
-                var axis = new Vector2(-edge.Y, edge.X);
-                if (axis.LengthSquared() < 1e-9f) continue;
-                Project(a, axis, out float aMin, out float aMax);
-                Project(b, axis, out float bMin, out float bMax);
-                if (aMax <= bMin || bMax <= aMin) return false;
-            }
-        return true;
-    }
-
-    /// <summary>
-    /// The interval the polygon's vertices project to on <paramref name="axis"/>.
-    /// </summary>
-    static void Project(Vector2[] polygon, Vector2 axis, out float min, out float max)
-    {
-        min = float.MaxValue;
-        max = float.MinValue;
-        foreach (var p in polygon)
-        {
-            float d = Vector2.Dot(p, axis);
-            min = Math.Min(min, d);
-            max = Math.Max(max, d);
-        }
-    }
+    public static bool Overlap(Vector2[] a, Vector2[] b) => BuildingFootprint.Overlap(a, b);
 
     #endregion
 }
