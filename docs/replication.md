@@ -2109,9 +2109,15 @@ Seat command 309 requests a delivery,
 charter or style change. Only the current seat receives its `ProgressionView`. One byte after chat flags carries the server's emblem (low three bits)
 and color index. The HUD draws the icon before the unmodified name. Orange server, blue admin and yellow Meitou names retain priority.
 
-Admins grant or revoke any title (**Inquisitor**, **Noble**, **Unbroken**, **Veteran**, **Distinguished Veteran**) from
-F10 → Tools → `/titles...`, or with `/granttitle <title> <player>` and `/revoketitle <title> <player>` (and matching RCON commands).
-Commands accept `inquisitor`, `noble`, `unbroken`, `veteran`, or `distinguished-veteran` with a unique connected name or explicit player identity.
+Admins grant or revoke any built-in title (**Inquisitor**, **Noble**, **Unbroken**, **Veteran**, **Distinguished Veteran**) from
+F10 → Tools → `/titles...`, or grant/revoke built-in and custom titles with `/granttitle <title> <player> [#RRGGBB]` and
+`/revoketitle <title> <player>` (and matching RCON commands).
+Commands accept `inquisitor`, `noble`, `unbroken`, `veteran`, `distinguished-veteran`, or any quoted/unquoted custom title (prefix with `custom` to
+disambiguate a custom title matching a built-in key; optional `#RRGGBB` hex color on grant; up to 40 characters and 32 custom titles per identity)
+with a unique connected name or explicit player identity.
+Custom titles have no chat icon, apply their optional hex color to the sender's name (below server/admin/Meitou priority), and appear in the name
+hover tooltip and `/titles` picker. Protocol 177 carries custom title metadata on `ChatLine` (when badge ID is `ChatBadge.Custom = 6`) and
+`ProgressionView.CustomTitles`.
 The server checks admin rights, the Clans mode and `chatTitles`.
 Awards are free, bound to the identity in this world's save and independent of clan membership. Granting leaves the current
 selection alone; revoking clears any active lease or selection of that badge. `/titles` (or `/title`), or the compact insignia button on the chat

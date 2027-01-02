@@ -17424,8 +17424,8 @@ msgstr "Титул оновлено."
 msgid "A new title is available in /titles."
 msgstr "У меню /titles доступний новий титул."
 
-msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
-msgstr "/granttitle або /revoketitle <veteran|distinguished-veteran> <гравець>"
+msgid "/granttitle or /revoketitle <title> <player> [#RRGGBB]"
+msgstr "/granttitle або /revoketitle <титул> <гравець> [#RRGGBB]"
 
 msgid "Permanent"
 msgstr "Постійно"

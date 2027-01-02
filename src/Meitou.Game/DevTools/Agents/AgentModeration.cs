@@ -30,10 +30,12 @@ sealed class AgentModeration(GameHost host)
             "bans the identity (and its IP by default) for the minutes given (0: for good), written to the server's moderation file before the player "
             + "is disconnected", ControlBan);
         add("server-unban", "server-unban <identity>", "lifts the identity's ban", Request(HostRequestKind.Unban));
-        add("server-granttitle", "server-granttitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "award a permanent chat badge",
-            (args, con) => Carry(con, HostRequestKind.GrantTitle, string.Join(' ', args)));
-        add("server-revoketitle", "server-revoketitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "remove a permanent chat badge",
-            (args, con) => Carry(con, HostRequestKind.RevokeTitle, string.Join(' ', args)));
+        add("server-granttitle", "server-granttitle <badge|\"custom title\"> <player|identity> [#RRGGBB]",
+            "award a permanent built-in or custom chat title",
+            (args, con) => Carry(con, HostRequestKind.GrantTitle, QuoteArgs(args)));
+        add("server-revoketitle", "server-revoketitle <badge|\"custom title\"> <player|identity>",
+            "remove a permanent built-in or custom chat title",
+            (args, con) => Carry(con, HostRequestKind.RevokeTitle, QuoteArgs(args)));
         add("server-mute", "server-mute <identity> [duration|0]",
             "mutes the identity in text and voice chat (minutes, or Nm/Nh/Nd; 0 or omitted: permanent)", ControlMute);
         add("server-unmute", "server-unmute <identity>", "lifts the identity's mute", Request(HostRequestKind.Unmute));
@@ -230,6 +232,12 @@ sealed class AgentModeration(GameHost host)
         if (ban.UntilUtcTicks > 0) w.WriteString("until", new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc));
         w.WriteEndObject();
     }
+
+    /// <summary>
+    /// Joins console arguments, quoting any token that contains whitespace so multi-word titles and names stay intact.
+    /// </summary>
+    static string QuoteArgs(IReadOnlyList<string> args) =>
+        string.Join(' ', args.Select(a => a.Any(char.IsWhiteSpace) ? "\"" + a + "\"" : a));
 
     #endregion
 }

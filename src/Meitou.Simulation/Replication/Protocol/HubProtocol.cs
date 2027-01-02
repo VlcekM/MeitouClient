@@ -786,6 +786,16 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     public byte BadgeStyle { get; init; }
 
     /// <summary>
+    /// Admin-granted custom title name when <see cref="BadgeStyle"/> identifies <see cref="Progression.ChatBadge.Custom"/>.
+    /// </summary>
+    public string CustomTitle { get; init; } = "";
+
+    /// <summary>
+    /// Optional <c>#RRGGBB</c> hex color for <see cref="CustomTitle"/>, or empty for the unmodified name color.
+    /// </summary>
+    public string CustomColor { get; init; } = "";
+
+    /// <summary>
     /// Whether the sender had a Meitou-grade weapon in any of their characters' inventories when the hub delivered the line (when the server's
     /// Meitou chat highlight is on); the chat shows the name in yellow with a tooltip explaining why.
     /// </summary>
@@ -1119,8 +1129,10 @@ public static class HubProtocol
     /// Version 174 sends the prospector's unrounded science to the ordering seat for local map sampling.
     /// Version 175 adds private tournament registration, queue, fight and action feedback to the seat's progression snapshot.
     /// Version 176 publishes individual Hub pit assignments, queues and scores.
+    /// Version 177 adds admin-granted custom chat titles (<see cref="Progression.ChatBadge.Custom"/>,
+    /// <see cref="Progression.ProgressionView.CustomTitles"/>, <see cref="ChatLine.CustomTitle"/>).
     /// </summary>
-    public const int Version = 176;
+    public const int Version = 177;
 
     /// <summary>
     /// A different player already uses this exact name on the dedicated server.
@@ -1604,6 +1616,12 @@ public static class HubProtocol
         int flags = (line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0) | (line.MayTranslate ? 8 : 0);
         writer.WriteByte((byte)(flags | (line.PlainAdminName ? 16 : 0)));
         writer.WriteByte(line.BadgeStyle);
+        if (Progression.ChatBadge.Id(line.BadgeStyle) == Progression.ChatBadge.Custom)
+        {
+            writer.WriteString(Truncate(line.CustomTitle, Progression.ChatBadge.MaxCustomTitleChars));
+            writer.WriteString(Truncate(line.CustomColor, 7));
+        }
+
         writer.WriteCharacterId(line.Speaker);
         if (line.Channel == ChatChannel.Custom)
         {
@@ -1627,11 +1645,21 @@ public static class HubProtocol
         var channel = (ChatChannel)reader.ReadByte();
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
         byte flags = reader.ReadByte();
+        byte badgeStyle = reader.ReadByte();
+        string customTitle = "", customColor = "";
+        if (Progression.ChatBadge.Id(badgeStyle) == Progression.ChatBadge.Custom)
+        {
+            customTitle = Truncate(reader.ReadString() ?? "", Progression.ChatBadge.MaxCustomTitleChars);
+            customColor = Truncate(reader.ReadString() ?? "", 7);
+        }
+
         line = line with
         {
             IsAdmin = (flags & 1) != 0,
             PlainAdminName = (flags & 16) != 0,
-            BadgeStyle = reader.ReadByte(),
+            BadgeStyle = badgeStyle,
+            CustomTitle = customTitle,
+            CustomColor = customColor,
             HasMeitou = (flags & 2) != 0,
             IsAnnouncement = (flags & 4) != 0,
             MayTranslate = (flags & 8) != 0,

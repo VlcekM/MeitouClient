@@ -104,6 +104,11 @@ public sealed record ContributorRank(string Clan, long Amount);
 public sealed record ResourceLeaderboard(string Id, string Name, IReadOnlyList<ContributorRank> Ranks);
 
 /// <summary>
+/// One admin-granted custom chat title with an optional <c>#RRGGBB</c> hex color (empty for default name color).
+/// </summary>
+public sealed record CustomTitle(string Name, string Color);
+
+/// <summary>
 /// Independent paid terms. Only the selected badge can renew.
 /// </summary>
 public readonly record struct BadgeTerms(long Inquisitor, long Noble, long Unbroken)
@@ -186,6 +191,21 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     /// Permanent awards for the viewer's server identity.
     /// </summary>
     public int Awards { get; init; }
+
+    /// <summary>
+    /// Name of the currently selected custom title when <see cref="Leased"/> is <see cref="ChatBadge.Custom"/>, otherwise empty.
+    /// </summary>
+    public string CustomTitle { get; init; } = "";
+
+    /// <summary>
+    /// Optional <c>#RRGGBB</c> hex color of <see cref="CustomTitle"/>, or empty for the unmodified name color.
+    /// </summary>
+    public string CustomColor { get; init; } = "";
+
+    /// <summary>
+    /// All admin-granted custom titles held by the viewer's server identity.
+    /// </summary>
+    public IReadOnlyList<CustomTitle> CustomTitles { get; init; } = [];
 
     /// <summary>
     /// Delivery proof bits (<see cref="TitleProofs"/>) for the viewer's current clan membership.

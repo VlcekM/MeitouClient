@@ -35,6 +35,16 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public byte BadgeStyle { get; init; }
 
     /// <summary>
+    /// Admin-granted custom title name when <see cref="BadgeStyle"/> identifies <see cref="Simulation.Progression.ChatBadge.Custom"/>.
+    /// </summary>
+    public string CustomTitle { get; init; } = "";
+
+    /// <summary>
+    /// Optional <c>#RRGGBB</c> hex color for <see cref="CustomTitle"/>, or empty for the unmodified name color.
+    /// </summary>
+    public string CustomColor { get; init; } = "";
+
+    /// <summary>
     /// Whether the sender carried a Meitou-grade weapon when they said it (<see cref="ChatLine.HasMeitou"/>).
     /// </summary>
     public bool HasMeitou { get; init; }
@@ -190,7 +200,7 @@ sealed class ChatLog(Action<string> announce)
     /// <summary>
     /// Admin title syntax in help and rejected requests.
     /// </summary>
-    internal static string TitleUsage => Loc.Tr("/granttitle or /revoketitle <veteran|distinguished-veteran> <player>");
+    internal static string TitleUsage => Loc.Tr("/granttitle or /revoketitle <title> <player> [#RRGGBB]");
 
     /// <summary>
     /// The serial of the last server answer looked at by <see cref="TakeQuickAnswer"/>.
@@ -502,6 +512,8 @@ sealed class ChatLog(Action<string> announce)
         {
             IsAdmin = line.IsAdmin,
             BadgeStyle = line.BadgeStyle,
+            CustomTitle = line.CustomTitle,
+            CustomColor = line.CustomColor,
             PlainAdminName = line.PlainAdminName,
             HasMeitou = line.HasMeitou,
             IsServer = server,

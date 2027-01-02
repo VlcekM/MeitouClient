@@ -17422,8 +17422,8 @@ msgstr "Titre mis à jour."
 msgid "A new title is available in /titles."
 msgstr "Un nouveau titre est disponible dans /titles."
 
-msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
-msgstr "/granttitle ou /revoketitle <veteran|distinguished-veteran> <joueur>"
+msgid "/granttitle or /revoketitle <title> <player> [#RRGGBB]"
+msgstr "/granttitle ou /revoketitle <titre> <joueur> [#RRGGBB]"
 
 msgid "Town guards protect resident shops"
 msgstr "Les gardes protègent les boutiques locales"

@@ -17420,8 +17420,8 @@ msgstr "칭호를 변경했습니다."
 msgid "A new title is available in /titles."
 msgstr "/titles에서 새 칭호를 선택할 수 있습니다."
 
-msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
-msgstr "/granttitle 또는 /revoketitle <veteran|distinguished-veteran> <플레이어>"
+msgid "/granttitle or /revoketitle <title> <player> [#RRGGBB]"
+msgstr "/granttitle 또는 /revoketitle <칭호> <플레이어> [#RRGGBB]"
 
 msgid "Permanent"
 msgstr "상시"

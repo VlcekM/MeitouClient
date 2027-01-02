@@ -105,6 +105,76 @@ sealed class ClanProjects
     }
 
     /// <summary>
+    /// Grants, updates or revokes a custom title for <paramref name="identity"/>. Returns false on invalid input or full list.
+    /// </summary>
+    internal bool SetCustomTitle(string identity, string name, string color, bool grant)
+    {
+        string cleanName = ChatBadge.SanitizeCustomName(name);
+        if (cleanName.Length == 0) return false;
+
+        if (!grant)
+        {
+            if (_state is not { } state || !state.CustomTitles.TryGetValue(identity, out var owned)) return true;
+
+            owned.RemoveAll(t => string.Equals(t.Name, cleanName, StringComparison.OrdinalIgnoreCase));
+            if (owned.Count == 0) state.CustomTitles.Remove(identity);
+            ClearMemberCustomTitle(state, identity, cleanName);
+            return true;
+        }
+
+        string cleanColor = "";
+        if (color.Length > 0 && !ChatBadge.TryNormalizeHexColor(color, out cleanColor)) return false;
+
+        var ledger = _state ??= new();
+        if (!ledger.CustomTitles.TryGetValue(identity, out var list))
+            ledger.CustomTitles[identity] = list = [];
+
+        int existing = list.FindIndex(t => string.Equals(t.Name, cleanName, StringComparison.OrdinalIgnoreCase));
+        if (existing >= 0)
+        {
+            list[existing] = new CustomTitle(cleanName, cleanColor);
+            UpdateMemberCustomTitle(ledger, identity, cleanName);
+            return true;
+        }
+
+        if (list.Count >= ChatBadge.MaxCustomTitlesPerPlayer) return false;
+
+        list.Add(new CustomTitle(cleanName, cleanColor));
+        return true;
+    }
+
+    /// <summary>
+    /// Updates stored casing on any active charter wearing <paramref name="name"/> for <paramref name="identity"/>.
+    /// </summary>
+    static void UpdateMemberCustomTitle(ProjectLedger state, string identity, string name)
+    {
+        string suffix = "/" + identity;
+        foreach (var (key, member) in state.Members)
+        {
+            if (!key.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            if (member.Badge == ChatBadge.Custom && string.Equals(member.CustomTitle, name, StringComparison.OrdinalIgnoreCase))
+                member.CustomTitle = name;
+        }
+    }
+
+    /// <summary>
+    /// Clears selection of a revoked custom title for <paramref name="identity"/> across all clan charters.
+    /// </summary>
+    static void ClearMemberCustomTitle(ProjectLedger state, string identity, string name)
+    {
+        string suffix = "/" + identity;
+        foreach (var (key, member) in state.Members)
+        {
+            if (!key.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            if (member.Badge != ChatBadge.Custom || !string.Equals(member.CustomTitle, name, StringComparison.OrdinalIgnoreCase)) continue;
+
+            member.Badge = 0;
+            member.CustomTitle = "";
+            member.Renew = false;
+        }
+    }
+
+    /// <summary>
     /// Clears any active lease or selection of <paramref name="badge"/> for <paramref name="identity"/> when revoked.
     /// </summary>
     static void ClearMemberBadge(ProjectLedger state, string identity, int badge)
@@ -125,12 +195,21 @@ sealed class ClanProjects
     /// <summary>
     /// Current rights, checked on the server for every chat line including whispers.
     /// </summary>
-    internal byte Style(World world, PlayerSeat seat)
+    internal (byte Style, string CustomTitle, string CustomColor) ChatStyle(World world, PlayerSeat seat)
     {
-        if (!TitlesEnabled(world) || seat.Projects is not { Titles: true, Badge: > 0 } view) return 0;
-        bool active = ChatBadge.HasAward(_state!.Awards.GetValueOrDefault(seat.MemberKey), view.Badge)
+        if (!TitlesEnabled(world) || seat.Projects is not { Titles: true, Badge: > 0 } view || _state is null)
+            return (0, "", "");
+
+        if (view.Badge == ChatBadge.Custom)
+        {
+            return BadgeRentals.FindCustomTitle(_state, seat.MemberKey, view.CustomTitle) is { } custom
+                ? ((byte)ChatBadge.Custom, custom.Name, custom.Color)
+                : ((byte)0, "", "");
+        }
+
+        bool active = ChatBadge.HasAward(_state.Awards.GetValueOrDefault(seat.MemberKey), view.Badge)
             || (!ChatBadge.IsAward(view.Badge) && view.Until > DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        return active ? view.Style : (byte)0;
+        return active ? (view.Style, "", "") : ((byte)0, "", "");
     }
 
     /// <summary>
@@ -278,9 +357,15 @@ sealed class ClanProjects
         var record = hub ? Arena?.Pay(seat) : null;
         var member = titles ? Member(data, seat) : null;
         int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
-        bool pure = member is not null && BadgeRentals.Check(world, data, seat, member, awards, now, _previous);
+        IReadOnlyList<CustomTitle> customTitles = titles && state.CustomTitles.TryGetValue(seat.MemberKey, out var owned)
+            ? [.. owned]
+            : [];
+        CustomTitle? activeCustom = member is { Badge: ChatBadge.Custom }
+            ? BadgeRentals.FindCustomTitle(state, seat.MemberKey, member.CustomTitle)
+            : null;
+        bool pure = member is not null && BadgeRentals.Check(world, data, seat, member, awards, activeCustom, now, _previous);
         bool granted = member is { Badge: > 0 } && ChatBadge.HasAward(awards, member.Badge);
-        bool shown = member is { Hidden: false, Badge: > 0 } && (granted || member.Badge != ChatBadge.Inquisitor || pure);
+        bool shown = member is { Hidden: false, Badge: > 0 } && (activeCustom is not null || granted || member.Badge != ChatBadge.Inquisitor || pure);
         bool adminHub = hub && Rules(world)?.AdminHubTier == true && _works.Available;
         seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
             shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
@@ -295,6 +380,9 @@ sealed class ClanProjects
             HouseWins = record?.House ?? 0,
             HouseWait = record == null ? 0 : (int)Math.Clamp(record.Retry - now, 0, 60),
             Awards = awards,
+            CustomTitle = activeCustom?.Name ?? "",
+            CustomColor = activeCustom?.Color ?? "",
+            CustomTitles = customTitles,
             Proofs = member?.Proofs ?? 0,
             AdminHubTier = adminHub,
             Leaderboard = hub ? _works.Leaderboard : [],

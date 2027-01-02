@@ -44,12 +44,13 @@ sealed class TitlesWindow(PlayerInterface player)
     /// <summary>
     /// Optimistic toggle state overlaid on top of the live server snapshot until the server catches up or times out.
     /// </summary>
-    readonly record struct PendingToggle(int Badge, int Leased, int Ink, bool Renew, long UntilMs);
+    readonly record struct PendingToggle(int Badge, int Leased, int Ink, bool Renew, string CustomTitle, string CustomColor, long UntilMs);
 
     /// <summary>
     /// One selectable title currently available to wear or rent.
     /// </summary>
-    internal readonly record struct TitleOption(int Badge, string Label, string Detail, bool Active, bool Granted, bool Leased, string? InkColor);
+    internal readonly record struct TitleOption(int Badge, string Label, string Detail, bool Active, bool Granted, bool Leased, string? InkColor,
+        string CustomName = "");
 
     /// <summary>
     /// One requirement line under a faction title, marked done or remaining, with optional info tooltip, status counter or action button.
@@ -63,9 +64,14 @@ sealed class TitlesWindow(PlayerInterface player)
     internal readonly record struct TitleRequirement(int Badge, string Rate, bool AllDone, IReadOnlyList<RequirementStep> Steps);
 
     /// <summary>
-    /// Badge id bound to each visible Faithful option button on the last frame.
+    /// Target bound to each visible Faithful option button on the last frame (<c>Badge == -1</c> advances the page).
     /// </summary>
-    readonly Dictionary<string, int> _optionButtons = [];
+    readonly Dictionary<string, (int Badge, string CustomName)> _optionButtons = [];
+
+    /// <summary>
+    /// Current zero-based page of available titles in the Faithful layout when more than <see cref="MaxOptions"/> exist.
+    /// </summary>
+    int _faithfulPage;
 
     /// <summary>
     /// Optimistic overlay for free toggles while awaiting the once-per-second server snapshot.
@@ -99,14 +105,23 @@ sealed class TitlesWindow(PlayerInterface player)
             if (_pending is not { } pending) return server;
 
             bool matched = server.Badge == pending.Badge && server.Leased == pending.Leased
-                && server.Ink == pending.Ink && server.Renew == pending.Renew;
+                && server.Ink == pending.Ink && server.Renew == pending.Renew
+                && string.Equals(server.CustomTitle, pending.CustomTitle, StringComparison.OrdinalIgnoreCase);
             if (matched || Environment.TickCount64 >= pending.UntilMs)
             {
                 _pending = null;
                 return server;
             }
 
-            return server with { Badge = pending.Badge, Leased = pending.Leased, Ink = pending.Ink, Renew = pending.Renew };
+            return server with
+            {
+                Badge = pending.Badge,
+                Leased = pending.Leased,
+                Ink = pending.Ink,
+                Renew = pending.Renew,
+                CustomTitle = pending.CustomTitle,
+                CustomColor = pending.CustomColor,
+            };
         }
     }
 
@@ -161,8 +176,8 @@ sealed class TitlesWindow(PlayerInterface player)
     /// <summary>
     /// Stores a short-lived optimistic overlay for a zero-cost toggle.
     /// </summary>
-    void Predict(int badge, int leased, int ink, bool renew) =>
-        _pending = new(badge, leased, ink, renew, Environment.TickCount64 + PredictionTimeoutMs);
+    void Predict(int badge, int leased, int ink, bool renew, string customTitle = "", string customColor = "") =>
+        _pending = new(badge, leased, ink, renew, customTitle, customColor, Environment.TickCount64 + PredictionTimeoutMs);
 
     #endregion
 
@@ -191,6 +206,7 @@ sealed class TitlesWindow(PlayerInterface player)
         if (!IsOpen) return;
 
         _optionButtons.Clear();
+        _faithfulPage = 0;
         ClearPrediction();
         player.FaithfulScreens.Close(Screen);
         player.UpdateMenuPause();
@@ -236,6 +252,15 @@ sealed class TitlesWindow(PlayerInterface player)
                 : active ? ChatInk.BadgeInk(view.Style)
                 : null;
             list.Add(new(badge, ChatInk.Insignia(badge) + Name(badge), detail, active, granted, leased, ink));
+        }
+
+        foreach (var custom in view.CustomTitles)
+        {
+            bool active = view.Badge == ChatBadge.Custom
+                && string.Equals(view.CustomTitle, custom.Name, StringComparison.OrdinalIgnoreCase);
+            string detail = active ? Loc.Tr("Active") : Loc.Tr("Available");
+            string? ink = ChatInk.HexToMyGui(custom.Color);
+            list.Add(new(ChatBadge.Custom, custom.Name, detail, active, true, false, ink, custom.Name));
         }
 
         return list;
@@ -364,11 +389,21 @@ sealed class TitlesWindow(PlayerInterface player)
     #region Actions
 
     /// <summary>
-    /// Wears an awarded or already leased badge immediately, or opens a payment confirmation for a new 24-hour lease.
+    /// Wears an awarded, custom or already leased badge immediately, or opens a payment confirmation for a new 24-hour lease.
     /// </summary>
-    internal void SelectBadge(int badge)
+    internal void SelectBadge(int badge, string customName = "")
     {
         if (View is not { } view) return;
+
+        if (badge == ChatBadge.Custom)
+        {
+            var custom = view.CustomTitles.FirstOrDefault(t => string.Equals(t.Name, customName, StringComparison.OrdinalIgnoreCase));
+            if (custom is null) return;
+
+            Send(view, ProjectAction.Wear, ChatBadge.Custom, item: custom.Name);
+            Predict(ChatBadge.Custom, ChatBadge.Custom, view.Ink, false, custom.Name, custom.Color);
+            return;
+        }
 
         bool granted = ChatBadge.HasAward(view.Awards, badge);
         if (granted || view.Terms.End(badge) > 0)
@@ -461,7 +496,7 @@ sealed class TitlesWindow(PlayerInterface player)
         if (View is not { Leased: not 0 } view) return;
 
         Send(view, ProjectAction.Wear, 0);
-        Predict(0, view.Leased, view.Ink, false);
+        Predict(0, view.Leased, view.Ink, false, view.CustomTitle, view.CustomColor);
     }
 
     /// <summary>
@@ -525,10 +560,10 @@ sealed class TitlesWindow(PlayerInterface player)
     /// <summary>
     /// Sends the seat command with the quoted deadline so a stale dialog cannot double-charge.
     /// </summary>
-    void Send(ProgressionView view, ProjectAction action, int value, CharacterId actor = default)
+    void Send(ProgressionView view, ProjectAction action, int value, CharacterId actor = default, string item = "")
     {
         long quote = action == ProjectAction.Wear && value > 0 ? view.Terms.End(value) : view.Until;
-        player.Say(new ProjectOrder(action, value, view.Leased, "", actor, quote) { Tick = player.Session.CommandTick });
+        player.Say(new ProjectOrder(action, value, view.Leased, item, actor, quote) { Tick = player.Session.CommandTick });
     }
 
     #endregion
@@ -548,7 +583,11 @@ sealed class TitlesWindow(PlayerInterface player)
             && int.TryParse(e.Widget["TitleDeliver".Length..], CultureInfo.InvariantCulture, out int badge)
             && badge is >= 1 and <= 3)
             DeliverToLeader(badge);
-        else if (_optionButtons.TryGetValue(e.Widget, out int optBadge)) SelectBadge(optBadge);
+        else if (_optionButtons.TryGetValue(e.Widget, out var opt))
+        {
+            if (opt.Badge < 0) _faithfulPage++;
+            else SelectBadge(opt.Badge, opt.CustomName);
+        }
         else if (e.Widget.StartsWith("TitleColor", StringComparison.Ordinal)
             && int.TryParse(e.Widget["TitleColor".Length..], CultureInfo.InvariantCulture, out int ink)
             && ink is >= 0 and < ColorCount)
@@ -581,20 +620,35 @@ sealed class TitlesWindow(PlayerInterface player)
         if (options.Count == 0) b.Text["TitlesEmpty"] = Loc.Tr("No titles available yet.");
         else b.Hidden.Add("TitlesEmpty");
 
+        bool paged = options.Count > MaxOptions;
+        int pageSize = paged ? MaxOptions - 1 : MaxOptions;
+        int pages = paged ? (options.Count + pageSize - 1) / pageSize : 1;
+        _faithfulPage %= pages;
+        int start = _faithfulPage * pageSize;
+
         for (int i = 0; i < MaxOptions; i++)
         {
             string key = OptionButton(i);
-            if (i >= options.Count)
+            if (paged && i == MaxOptions - 1)
+            {
+                b.Text[key] = Loc.Tr("Next") + " (" + (_faithfulPage + 1) + "/" + pages + ")";
+                FrontendScreens.Enable(b, key);
+                _optionButtons[key] = (-1, "");
+                continue;
+            }
+
+            int idx = start + i;
+            if (idx >= options.Count)
             {
                 b.Hidden.Add(key);
                 continue;
             }
 
-            var opt = options[i];
+            var opt = options[idx];
             string caption = opt.Label + "  -  " + opt.Detail;
             b.Text[key] = opt.InkColor is { } ink ? PlayerInterface.Tag(ink) + MyGuiColours.Literal(caption) : caption;
             FrontendScreens.Enable(b, key);
-            _optionButtons[key] = opt.Badge;
+            _optionButtons[key] = (opt.Badge, opt.CustomName);
         }
     }
 

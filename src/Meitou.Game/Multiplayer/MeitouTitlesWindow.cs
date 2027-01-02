@@ -28,7 +28,8 @@ internal sealed class MeitouTitlesWindow
     /// Stable widget ids for <see cref="KitInput"/> (reserved <c>0x8FA</c> block).
     /// </summary>
     static readonly ulong IdClose = KitMotion.Id(0x8FA0u), IdCloseButton = KitMotion.Id(0x8FA1u), IdHide = KitMotion.Id(0x8FA2u),
-        IdRenew = KitMotion.Id(0x8FA3u), IdDonate = KitMotion.Id(0x8FA4u), IdReqScroll = KitMotion.Id(0x8FA5u);
+        IdRenew = KitMotion.Id(0x8FA3u), IdDonate = KitMotion.Id(0x8FA4u), IdReqScroll = KitMotion.Id(0x8FA5u),
+        IdOptScroll = KitMotion.Id(0x8FA6u);
 
     /// <summary>
     /// Widget id scopes for available title rows, name-color chips and leader-delivery buttons.
@@ -84,7 +85,7 @@ internal sealed class MeitouTitlesWindow
         float optionsInnerH = options.Count == 0
             ? 44f * s
             : options.Count * OptionRowHeight * s + Math.Max(0, options.Count - 1) * OptionGap * s;
-        float optionsWellH = optionsInnerH + WellPad * 2f * s;
+        float optionsWellH = MathF.Min(optionsInnerH + WellPad * 2f * s, 216f * s);
         float controlsH = (hasColors ? (ControlHeight + 8f) * s : 0f) + (hasActions ? (ControlHeight + 8f) * s : 0f);
         float topSectionH = MeitouServerPlate.LabelHeight * s + optionsWellH + controlsH;
 
@@ -112,15 +113,25 @@ internal sealed class MeitouTitlesWindow
         }
         else
         {
-            float y = wellR.Y + WellPad * s;
-            float rowW = wellR.Width - WellPad * 2f * s;
+            float pad = WellPad * s;
             float rowH = OptionRowHeight * s;
+            float totalH = options.Count * rowH + Math.Max(0, options.Count - 1) * OptionGap * s;
+            float viewH = wellR.Height - pad * 2f;
+            bool scrolls = totalH > viewH + 0.5f;
+            float scroll = scrolls ? canvas.Input.Scroll(IdOptScroll, wellR, totalH, viewH, barPadY: 4f * s, barHitW: 12f * s) : 0f;
+            float rowW = wellR.Width - pad * 2f - (scrolls ? 10f * s : 0f);
+
+            canvas.Renderer.PushClip(new UiRect(wellR.X + 2f, wellR.Y + 2f, wellR.Width - 4f, wellR.Height - 4f));
+            float y = wellR.Y + pad - scroll;
             for (int i = 0; i < options.Count; i++)
             {
-                var rowR = new UiRect(wellR.X + WellPad * s, y, rowW, rowH);
+                var rowR = new UiRect(wellR.X + pad, y, rowW, rowH);
                 DrawOptionRow(canvas, window, options[i], i, rowR, s);
                 y += rowH + OptionGap * s;
             }
+
+            canvas.Renderer.PopClip();
+            if (scrolls) canvas.Scrollbar(IdOptScroll, wellR, totalH, viewH, insetRight: 3f, padY: 4f);
         }
 
         float curY = wellR.Y + wellR.Height + 8f * s;
@@ -166,7 +177,7 @@ internal sealed class MeitouTitlesWindow
         string detailText = opt.Active ? "✓  " + opt.Detail : opt.Detail;
         canvas.DrawRightText(detailText, new UiRect(r.X, r.Y, r.Width - pad, r.Height), detailPx, detailCol);
 
-        if (clicked) window.SelectBadge(opt.Badge);
+        if (clicked) window.SelectBadge(opt.Badge, opt.CustomName);
     }
 
     /// <summary>

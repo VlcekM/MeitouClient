@@ -103,14 +103,46 @@ static class BadgeRentals
     }
 
     /// <summary>
+    /// Finds a custom title owned by <paramref name="identity"/> by case-insensitive name.
+    /// </summary>
+    internal static CustomTitle? FindCustomTitle(ProjectLedger state, string identity, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !state.CustomTitles.TryGetValue(identity, out var list)) return null;
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (string.Equals(list[i].Name, name, StringComparison.OrdinalIgnoreCase)) return list[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// No catch-up payments after absence or downtime. Losing eligibility cancels consent without erasing the proof.
     /// </summary>
-    internal static bool Check(World world, PopulationData data, PlayerSeat seat, Charter member, int awards, long now, long previous)
+    internal static bool Check(World world, PopulationData data, PlayerSeat seat, Charter member, int awards, CustomTitle? activeCustom,
+        long now, long previous)
     {
         bool pure = Pure(world, data, seat);
         if (!Leadership.Leads(seat) || member.Badge == ChatBadge.Inquisitor && !pure) member.Renew = false;
         long until = member.Until;
         member.Terms = member.Terms.Advance(now);
+        if (member.Badge == ChatBadge.Custom)
+        {
+            member.Renew = false;
+            if (activeCustom is null)
+            {
+                member.Badge = 0;
+                member.CustomTitle = "";
+            }
+            else
+            {
+                member.CustomTitle = activeCustom.Name;
+            }
+
+            return pure;
+        }
+
         bool granted = ChatBadge.HasAward(awards, member.Badge);
         if (ChatBadge.IsAward(member.Badge) || granted)
         {
@@ -157,9 +189,17 @@ static class BadgeRentals
                 member.Hidden = true;
                 member.Renew = false;
                 break;
+            case ProjectAction.Wear when order.Value == ChatBadge.Custom
+                && FindCustomTitle(state, seat.MemberKey, order.Item) is { } custom:
+                member.Renew = false;
+                member.Badge = ChatBadge.Custom;
+                member.CustomTitle = custom.Name;
+                member.Hidden = false;
+                break;
             case ProjectAction.Wear when ChatBadge.HasAward(state.Awards.GetValueOrDefault(seat.MemberKey), order.Value):
                 member.Renew = false;
                 member.Badge = order.Value;
+                member.CustomTitle = "";
                 if (member.Ink == 0 && !ChatBadge.IsAward(order.Value)) member.Ink = order.Value;
                 member.Hidden = false;
                 break;
@@ -184,6 +224,7 @@ static class BadgeRentals
         {
             if (member.Badge != order.Value) member.Renew = false;
             member.Badge = order.Value;
+            member.CustomTitle = "";
             member.Hidden = false;
             return;
         }
@@ -218,6 +259,7 @@ static class BadgeRentals
         seat.Faction.Money -= price;
         member.Renew = false;
         member.Badge = order.Value;
+        member.CustomTitle = "";
         if (member.Ink == 0) member.Ink = order.Value;
         member.Hidden = false;
         member.Terms = member.Terms.Paid(member.Badge, now + 86400);

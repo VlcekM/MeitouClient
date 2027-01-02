@@ -543,9 +543,10 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             rightEdge -= titlesW;
             b.LocalPositions[TitlesButton] = new UiRect(rightEdge, pad, titlesW, tabH);
             bool hasBadge = titlesView.Badge != 0;
-            string glyph = ChatInk.Insignia(hasBadge ? titlesView.Badge : ChatBadge.Veteran).Trim();
+            string glyph = ChatInk.Insignia(hasBadge && titlesView.Badge != ChatBadge.Custom ? titlesView.Badge : ChatBadge.Veteran).Trim();
             b.Text[TitlesButton] = hasBadge
-                ? PlayerInterface.Tag(ChatInk.BadgeInk(ChatBadge.Style(titlesView.Badge, titlesView.Ink))) + MyGuiColours.Literal(glyph)
+                ? PlayerInterface.Tag(ChatInk.BadgeInk(ChatBadge.Style(titlesView.Badge, titlesView.Ink), titlesView.CustomColor))
+                    + MyGuiColours.Literal(glyph)
                 : MyGuiColours.Literal(glyph);
             b.Properties[TitlesButton] = TabProperties(player.TitlesWindow.IsOpen, 0f, false);
             rightEdge -= gap;

@@ -38,6 +38,11 @@ sealed class ChatBox(PlayerInterface player)
     int _awards;
 
     /// <summary>
+    /// Custom title names already seen for this connection so newly granted titles trigger one notice.
+    /// </summary>
+    readonly HashSet<string> _customTitles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Where the caret is in the draft (a UTF-16 index, never inside a surrogate pair).
     /// </summary>
     int _caret;
@@ -333,7 +338,7 @@ sealed class ChatBox(PlayerInterface player)
         if (ViewTopic is { } view && !IsTopicAvailable(view)) SetViewTopic(null);
 
         Log.Poll(connection);
-        ShowAwards(player.Viewer.Projects?.Awards ?? 0);
+        ShowAwards(player.Viewer.Projects);
         int arrived = Log.Received - before;
         if (arrived > 0)
         {
@@ -363,12 +368,29 @@ sealed class ChatBox(PlayerInterface player)
     /// <summary>
     /// Tell the recipient how to equip an award. The selected badge stays their choice.
     /// </summary>
-    void ShowAwards(int awards)
+    void ShowAwards(Simulation.Progression.ProgressionView? projects)
     {
-        if (_awards == awards) return;
-
-        if ((awards & ~_awards) != 0) Log.Notice(Loc.Tr("A new title is available in /titles."));
+        int awards = projects?.Awards ?? 0;
+        bool added = (awards & ~_awards) != 0;
         _awards = awards;
+
+        var custom = projects?.CustomTitles;
+        if (custom is { Count: > 0 })
+        {
+            foreach (var title in custom)
+            {
+                if (!_customTitles.Contains(title.Name)) added = true;
+            }
+
+            _customTitles.Clear();
+            foreach (var title in custom) _customTitles.Add(title.Name);
+        }
+        else
+        {
+            _customTitles.Clear();
+        }
+
+        if (added) Log.Notice(Loc.Tr("A new title is available in /titles."));
     }
 
     /// <summary>
@@ -379,6 +401,7 @@ sealed class ChatBox(PlayerInterface player)
         _roster = new(ChatServerFlags.GlobalJoined, []);
         _optOutsSyncedConnection = null;
         _awards = 0;
+        _customTitles.Clear();
         _joinedCustom.Clear();
         _globalWasJoined = true;
         _sawHiddenCustom = false;

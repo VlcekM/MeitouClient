@@ -18218,8 +18218,8 @@ msgstr "头衔已更新。"
 msgid "A new title is available in /titles."
 msgstr "可在 /titles 中选择新头衔。"
 
-msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
-msgstr "/granttitle 或 /revoketitle <veteran|distinguished-veteran> <玩家>"
+msgid "/granttitle or /revoketitle <title> <player> [#RRGGBB]"
+msgstr "/granttitle 或 /revoketitle <称号> <玩家> [#RRGGBB]"
 
 msgid "Permanent"
 msgstr "长期"

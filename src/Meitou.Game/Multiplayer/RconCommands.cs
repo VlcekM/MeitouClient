@@ -48,8 +48,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "ban a player by identity and IP for N minutes (0: permanent)"),
         ("unban", "unban <player|identity|ip>", "lift an active ban"),
         ("warn", "warn <player|identity> <reason...>", "warn a player: shown now or at their next join until they type 'I understand'"),
-        ("granttitle", "granttitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "award a permanent chat badge"),
-        ("revoketitle", "revoketitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "remove a permanent chat badge"),
+        ("granttitle", "granttitle <badge|\"custom title\"> <player|identity> [#RRGGBB]", "award a permanent built-in or custom chat title"),
+        ("revoketitle", "revoketitle <badge|\"custom title\"> <player|identity>", "remove a permanent built-in or custom chat title"),
         ("mute", "mute <player|identity> [duration|0]",
             "mute a player in text and voice chat (minutes, or Nm/Nh/Nd; 0 or omitted: permanent)"),
         ("unmute", "unmute <player|identity>", "unmute a player in chat"),
@@ -141,6 +141,12 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             case "channels":
                 reply(Channels(rest));
                 return;
+            case "granttitle":
+                reply(Award(rest, HostRequestKind.GrantTitle));
+                return;
+            case "revoketitle":
+                reply(Award(rest, HostRequestKind.RevokeTitle));
+                return;
             case "save":
                 BeginSave(Unquote(rest), reply, stopAfter: false);
                 return;
@@ -172,8 +178,6 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "saves" => Saves(args),
             "import" => Import(args),
             "kick" => ModerateTarget(args, HostRequestKind.Kick, "kick <player|identity>"),
-            "granttitle" => Award(args, HostRequestKind.GrantTitle),
-            "revoketitle" => Award(args, HostRequestKind.RevokeTitle),
             "mute" => Mute(args),
             "unmute" => ModerateTarget(args, HostRequestKind.Unmute, "unmute <player|identity>"),
             "grantadmin" => ModerateTarget(args, HostRequestKind.GrantAdmin, "grantadmin <player|identity>"),
@@ -550,11 +554,11 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// The hub checks the title and resolves a player name or identity for every administration path.
     /// </summary>
-    string Award(List<string> args, HostRequestKind kind)
+    string Award(string rest, HostRequestKind kind)
     {
         if (Hub() is not { } hub) return "error: server hub is not running";
 
-        var result = hub.Moderate(kind, string.Join(' ', args));
+        var result = hub.Moderate(kind, rest);
         return result == HostResult.Ok ? "done" : $"error: {result}";
     }
 

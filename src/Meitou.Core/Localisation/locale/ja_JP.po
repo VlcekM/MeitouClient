@@ -17420,8 +17420,8 @@ msgstr "称号を更新しました。"
 msgid "A new title is available in /titles."
 msgstr "/titles で新しい称号を選べます。"
 
-msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
-msgstr "/granttitle または /revoketitle <veteran|distinguished-veteran> <プレイヤー>"
+msgid "/granttitle or /revoketitle <title> <player> [#RRGGBB]"
+msgstr "/granttitle または /revoketitle <称号> <プレイヤー> [#RRGGBB]"
 
 msgid "Permanent"
 msgstr "常設"

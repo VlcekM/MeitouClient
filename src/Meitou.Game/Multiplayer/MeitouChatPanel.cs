@@ -402,7 +402,7 @@ internal sealed class MeitouChatPanel
         bool active = titles.IsOpen;
         bool hasBadge = view.Badge != 0;
         byte style = ChatBadge.Style(view.Badge, view.Ink);
-        var badgeInk = hasBadge ? ChatRows.Ink(ChatInk.BadgeInk(style)) : tokens.GreyedBright;
+        var badgeInk = hasBadge ? ChatRows.Ink(ChatInk.BadgeInk(style, view.CustomColor)) : tokens.GreyedBright;
         var fill = active
             ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.25f) with { W = 0.92f }
             : hovered
@@ -410,7 +410,7 @@ internal sealed class MeitouChatPanel
                 : tokens.WellFill with { W = 0.65f };
         var rim = active || hovered ? tokens.BrassLight with { W = 0.80f } : tokens.PlateRim with { W = 0.50f };
         var ink = hasBadge ? badgeInk : hovered || active ? tokens.PaperLight : tokens.GreyedBright;
-        string glyph = ChatInk.Insignia(hasBadge ? view.Badge : ChatBadge.Veteran).Trim();
+        string glyph = ChatInk.Insignia(hasBadge && view.Badge != ChatBadge.Custom ? view.Badge : ChatBadge.Veteran).Trim();
 
         canvas.Renderer.Rect(btnR, fill, 3f * s, rim);
         canvas.DrawCenteredText(glyph, btnR, (TabFontSize + 1f) * s, ink);

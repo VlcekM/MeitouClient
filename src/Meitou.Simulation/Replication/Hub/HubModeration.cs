@@ -244,23 +244,98 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
 
     /// <summary>
     /// Only resolve unambiguous connected names or an explicit player identity. Never persist an award under a display name.
+    /// Supports both built-in badges and custom admin titles (<c>[custom] "&lt;title&gt;" &lt;player|identity&gt; [#RRGGBB]</c>).
     /// </summary>
     static HostResult Award(World world, IReadOnlyList<HubClient> clients, ModerationActor actor, string text, bool grant)
     {
         if (!world.Projects.TitlesEnabled(world)) return HostResult.BadText;
-        var parts = text.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length != 2) return HostResult.BadText;
+        if (TokenizeQuoted(text) is not { Count: >= 2 } tokens) return HostResult.BadText;
 
-        int badge = ChatBadge.ParseKey(parts[0]);
-        if (badge == 0) return HostResult.BadText;
+        bool explicitCustom = !tokens[0].Quoted && tokens[0].Value.Equals("custom", StringComparison.OrdinalIgnoreCase);
+        if (explicitCustom)
+        {
+            tokens.RemoveAt(0);
+            if (tokens.Count < 2) return HostResult.BadText;
+        }
 
-        string? identity = JoinProof.IsIdentity(parts[1]) ? parts[1] : HubChat.FindSeatedByName(clients, parts[1])?.PlayerId;
-        if (identity is null || !JoinProof.IsIdentity(identity)) return HostResult.NoSuchPlayer;
+        string color = "";
+        if (grant && tokens.Count >= 3 && !tokens[^1].Quoted && tokens[^1].Value.StartsWith('#'))
+        {
+            if (!ChatBadge.TryNormalizeHexColor(tokens[^1].Value, out color)) return HostResult.BadText;
+            tokens.RemoveAt(tokens.Count - 1);
+        }
 
-        world.Projects.SetAward(identity, badge, grant);
+        if (!explicitCustom && !tokens[0].Quoted && color.Length == 0 && ChatBadge.ParseKey(tokens[0].Value) is > 0 and var badge)
+        {
+            string target = JoinTokens(tokens, 1);
+            string? id = ResolveAwardIdentity(clients, target);
+            if (id is null) return HostResult.NoSuchPlayer;
+
+            world.Projects.SetAward(id, badge, grant);
+            string verb = grant ? "granted" : "revoked";
+            Console.WriteLine($"hub       {actor.Name} {verb} {tokens[0].Value} for {JoinProof.Short(id)}");
+            return HostResult.Ok;
+        }
+
+        string titleName = ChatBadge.SanitizeCustomName(tokens[0].Value);
+        if (titleName.Length == 0) return HostResult.BadText;
+
+        string customTarget = JoinTokens(tokens, 1);
+        string? identity = ResolveAwardIdentity(clients, customTarget);
+        if (identity is null) return HostResult.NoSuchPlayer;
+        if (!world.Projects.SetCustomTitle(identity, titleName, color, grant)) return HostResult.BadText;
+
         string action = grant ? "granted" : "revoked";
-        Console.WriteLine($"hub       {actor.Name} {action} {parts[0]} for {JoinProof.Short(identity)}");
+        string suffix = color.Length > 0 ? $" ({color})" : "";
+        Console.WriteLine($"hub       {actor.Name} {action} custom title \"{titleName}\"{suffix} for {JoinProof.Short(identity)}");
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Resolves an explicit player identity or an unambiguous connected player name.
+    /// </summary>
+    static string? ResolveAwardIdentity(IReadOnlyList<HubClient> clients, string target)
+    {
+        string? identity = JoinProof.IsIdentity(target) ? target : HubChat.FindSeatedByName(clients, target)?.PlayerId;
+        return identity is not null && JoinProof.IsIdentity(identity) ? identity : null;
+    }
+
+    /// <summary>
+    /// Joins parsed tokens starting at <paramref name="start"/> with single spaces.
+    /// </summary>
+    static string JoinTokens(List<(string Value, bool Quoted)> tokens, int start) =>
+        string.Join(' ', tokens.Skip(start).Select(t => t.Value));
+
+    /// <summary>
+    /// Splits <paramref name="text"/> on whitespace while keeping double-quoted segments together; returns null on an unclosed quote.
+    /// </summary>
+    static List<(string Value, bool Quoted)>? TokenizeQuoted(string text)
+    {
+        var result = new List<(string Value, bool Quoted)>();
+        int i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+            if (i >= text.Length) break;
+
+            if (text[i] == '"')
+            {
+                int start = ++i;
+                while (i < text.Length && text[i] != '"') i++;
+                if (i >= text.Length) return null;
+
+                result.Add((text[start..i], true));
+                i++;
+            }
+            else
+            {
+                int start = i;
+                while (i < text.Length && !char.IsWhiteSpace(text[i])) i++;
+                result.Add((text[start..i], false));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

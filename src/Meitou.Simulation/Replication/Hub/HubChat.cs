@@ -72,11 +72,14 @@ sealed class HubChat(HubSettings settings, HubModeration moderation, HubStats st
             ? new List<HubClient> { client, whisperTarget! }
             : Audience(world, seat, clients, channel, speaker, custom);
         bool hasMeitou = settings.MeitouChatHighlight && CarriesMeitou(world, seat);
+        var (badgeStyle, customTitle, customColor) = world.Projects.ChatStyle(world, seat);
         var message = new ChatLine(channel, seat.Name, TagOf(identity), line)
         {
             Speaker = speaker?.Id ?? CharacterId.None,
             IsAdmin = client.IsAdmin,
-            BadgeStyle = world.Projects.Style(world, seat),
+            BadgeStyle = badgeStyle,
+            CustomTitle = customTitle,
+            CustomColor = customColor,
             PlainAdminName = client.IsAdmin && !client.BlueAdminName,
             HasMeitou = hasMeitou,
             CustomChannelId = custom?.Id ?? 0,

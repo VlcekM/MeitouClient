@@ -49,15 +49,23 @@ static class ChatInk
     public static string NameOf(ChatEntry entry) => entry.IsServer ? ServerName
         : entry.IsAdmin && !entry.PlainAdminName ? AdminTag
         : entry.HasMeitou ? MeitouHolder
-        : BadgeInk(entry.BadgeStyle);
+        : BadgeInk(entry.BadgeStyle, entry.CustomColor);
 
     /// <summary>
-    /// Only approved player colors. Zero keeps the unmodified name color.
+    /// Converts a <c>#RRGGBB</c> hex color into a MyGUI <c>"r g b"</c> string, or null when empty or invalid.
     /// </summary>
-    internal static string BadgeInk(byte style) => ChatBadge.Id(style) switch
+    internal static string? HexToMyGui(string? hex) => ChatBadge.TryParseHexColor(hex, out float r, out float g, out float b)
+        ? string.Create(CultureInfo.InvariantCulture, $"{r:0.###} {g:0.###} {b:0.###}")
+        : null;
+
+    /// <summary>
+    /// Approved player colors or an admin-assigned custom hex color. Zero keeps the unmodified name color.
+    /// </summary>
+    internal static string BadgeInk(byte style, string? customColor = null) => ChatBadge.Id(style) switch
     {
         ChatBadge.Veteran => "0.44 0.87 0.95",
         ChatBadge.Distinguished => "1 0.69 0.36",
+        ChatBadge.Custom => HexToMyGui(customColor) ?? Name,
         _ => RentalInk(ChatBadge.Ink(style)),
     };
 
@@ -89,7 +97,8 @@ static class ChatInk
         string? meitou = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
         string? who = admin is not null && meitou is not null ? admin + "\n" + meitou : admin ?? meitou;
         int badge = ChatBadge.Id(entry.BadgeStyle);
-        if (badge is > 0 and <= ChatBadge.Distinguished && !entry.IsServer && !(entry.IsOwn && entry.Channel == ChatChannel.Whisper))
+        bool hasTitle = badge is > 0 and <= ChatBadge.Distinguished || (badge == ChatBadge.Custom && entry.CustomTitle.Length > 0);
+        if (hasTitle && !entry.IsServer && !(entry.IsOwn && entry.Channel == ChatChannel.Whisper))
         {
             string title = BadgeTooltip(entry, badge);
             who = who is null ? title : who + "\n" + title;
@@ -105,7 +114,7 @@ static class ChatInk
     /// </summary>
     static string BadgeTooltip(ChatEntry entry, int badge)
     {
-        string title = TitlesWindow.Name(badge);
+        string title = badge == ChatBadge.Custom ? entry.CustomTitle : TitlesWindow.Name(badge);
         bool award = ChatBadge.IsAward(badge);
         string reason = award ? Loc.Tr("Awarded by a server admin.") : Loc.Tr("Rented faction title.");
         if (entry.IsAdmin && !entry.PlainAdminName || entry.HasMeitou || NameOf(entry) == Name) return title + "\n" + reason;
