@@ -11,6 +11,13 @@ sealed class ArenaBoard(ArenaView view, int tab, int offset)
     #region Event
 
     /// <summary>
+    /// The Stephouse bar only opens at tier II. Point the first visitors to the pass itself.
+    /// </summary>
+    internal static string Location(ProgressionView? projects) => projects?.Tier == HubArena.First
+        ? Loc.Tr("Arena · The Hub's north pass")
+        : Loc.Tr("Arena · north of the Stephouse bar");
+
+    /// <summary>
     /// The public server snapshot. All names remain plain text until the paint boundary.
     /// </summary>
     internal ArenaView View => view;

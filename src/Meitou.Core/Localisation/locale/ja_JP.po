@@ -17205,6 +17205,9 @@ msgstr "近接"
 msgid "Bracket"
 msgstr "対戦表"
 
+msgid "Arena · The Hub's north pass"
+msgstr "闘技場 · ハブ北の峠"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "闘技場 · ステップハウスの酒場の北"
 

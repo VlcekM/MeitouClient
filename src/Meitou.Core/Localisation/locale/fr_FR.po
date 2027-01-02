@@ -17207,6 +17207,9 @@ msgstr "Corps à corps"
 msgid "Bracket"
 msgstr "Tableau"
 
+msgid "Arena · The Hub's north pass"
+msgstr "Arène · col nord du Hub"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "Arène · au nord du bar Stephouse"
 

@@ -17614,6 +17614,9 @@ msgstr "Corpo a corpo"
 msgid "Bracket"
 msgstr "Chave"
 
+msgid "Arena · The Hub's north pass"
+msgstr "Arena · passagem norte do Hub"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "Arena · ao norte do bar Stephouse"
 

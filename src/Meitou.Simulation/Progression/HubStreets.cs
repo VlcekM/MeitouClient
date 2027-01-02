@@ -197,8 +197,10 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// </summary>
     internal void Apply(PopulationData data)
     {
-        var centre = Point(HubArena.X, HubArena.Z);
-        var arena = new HubArena(world, swaps, centre, selected, Add);
+        // The north pass extends beyond the tier I boundary. Give only arena fixtures the reach of the entire site.
+        var centre = HubArena.Centre(site.Position);
+        float reach = MathF.Max(site.Town.Radius, ConstructionSystem.DistanceXz(site.Position, centre) + HubArena.Shoulder);
+        var arena = new HubArena(world, swaps, centre, selected, (key, model, at, rotation) => Add(key, model, at, rotation, reach));
         arena.Lay(selected >= HubArena.First && Obstructed(centre, HubArena.Shoulder + 80, includeWalls: true));
 
         foreach (var (tier, road) in HubRoad.Streets)
@@ -516,7 +518,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// <summary>
     /// Resolve a new public placement for the shared town overlay. The resident allocator must leave it alone.
     /// </summary>
-    bool Add(string key, string model, Vector3 at, Quaternion rotation)
+    bool Add(string key, string model, Vector3 at, Quaternion rotation, float? reach = null)
     {
         string id = HubDistrict.Prefix + key;
         if (_existing.TryGetValue(id, out var old) && Math.Abs(old.Position.Y - at.Y) < 0.1f)
@@ -527,7 +529,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
 
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
         var placement = new BuildingPlacement(zone, id, model, new(at.X, 0, at.Z), rotation, null, at.Y);
-        if (swaps.Addition(site.InstanceId, placement, site.Town.Radius) is not { } building) return false;
+        if (swaps.Addition(site.InstanceId, placement, reach ?? site.Town.Radius) is not { } building) return false;
         if (old is not null) _replaced.Add(id);
         _wanted.Add(id);
         additions.Add(building with { CanHouse = false });

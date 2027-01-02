@@ -4,7 +4,7 @@ using Meitou.Data.World;
 namespace Meitou.Simulation.Progression;
 
 /// <summary>
-/// A ring north of the Stephouse bar. The stands rise on a bank with two level approaches through the ends.
+/// A ring in The Hub's north pass. The stands rise on a bank with two level approaches through the ends.
 /// </summary>
 sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Func<string, string, Vector3, Quaternion, bool> add)
 {
@@ -13,7 +13,7 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
     /// <summary>
     /// The ring, spectator terraces and covered galleries open in successive tiers.
     /// </summary>
-    internal const int First = 2, Stands = 3, Colosseum = 4;
+    internal const int First = 1, Stands = 3, Colosseum = 4;
 
     /// <summary>
     /// Offset from the Hub marker in the north pass.
@@ -82,7 +82,6 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
             Camp(middle);
             return;
         }
-
 
         Seats(middle, 150, 8);
         Seats(middle, 184, 11);
@@ -169,7 +168,7 @@ sealed class HubArena(World world, TownSwaps swaps, Vector3 centre, int tier, Fu
             add("arena-rail-" + i, rail, middle + outward * Ring, facing);
 
             if (side is 2 or 14) add("arena-light-" + i, HubStreets.Torch, middle + outward * 139, facing);
-            if (tier == First && side is 7 or 9) add("arena-bench-" + i, HubStreets.Bench, middle + outward * 147, facing);
+            if (tier < Stands && side is 7 or 9) add("arena-bench-" + i, HubStreets.Bench, middle + outward * 147, facing);
         }
     }
 

@@ -277,10 +277,10 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
   At tier III the valley market uses the hillside as its eastern boundary. Tiers IV and V open two hilltop gates
   for torch-lined paths to the market and the lower street. Dropping below IV restores the old wall and removes
   the paths' [terrain](game/terrain-patches.md) and [road paint](game/map-patches.md) patches.
-- **Verified** by cycling tiers I–V on a local Clans server. The [arena](#hub-arena) opens at II with a 24 m circle,
-  26 rails, two market tents and four benches. III adds makeshift walls, shade covers and 38 benches in total.
+- **Verified** by cycling tiers 0–V on a local Clans server. The [arena](#hub-arena) opens at I with a 24 m circle,
+  26 rails, two market tents and four benches. II keeps this layout. III adds makeshift walls, shade covers and 38 benches in total.
   IV and V have 64 benches, plated walls, quarry scaffolds and patched awnings. Downgrades remove the additions
-  and restore the original slope below II.
+  and restore the original slope at tier 0. The ring extends beyond the tier I boundary without increasing the town radius.
 - Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
   Tiers III–V also broaden the next shop restock.
 - **Verified** against the game’s squad records and `interiors.level`, then by trading and checking stock across
@@ -292,8 +292,8 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 | Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
 |---|---:|---:|---:|---:|---:|---|
-| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, north square L-House bar |
-| II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar, arena |
+| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, north square L-House bar, arena |
+| II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar |
 | III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar, arena stands and walls |
 | IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar, colosseum |
 | V | 300 | 60 | 200 | 12 | 50,000 | Mechanical shop, lower basin ranger shop, eastern Snailhouse bar |
@@ -306,7 +306,7 @@ CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 ### Hub arena
 
 **Verified** on a local Clans server with restoration. The ring is 110 m west and 256 m north of the town marker,
-just beyond the Stephouse bar. Fighters walked both open approaches to the centre at IV.
+in the north pass. The Stephouse bar opens just south of it at II. Fighters walked both open approaches to the centre at IV.
 Open **Arena** from the Hub panel or use `/arena`. A blocked site or a server
 with sparring disabled cannot run bouts.
 
@@ -322,8 +322,8 @@ with sparring disabled cannot run bouts.
 **Observed** in `ArenaDirector`, `ArenaSeries` and `Sparring`. Official bouts score armour-adjusted blows against
 100 temporary points per fighter. Existing wounds and unrelated world damage still apply. Five seconds outside
 the rail loses. Higher remaining health wins on time. Ties and interruptions require a fresh check-in.
-The draw, results, champion titles and balances survive saves. A downgrade below II pauses a running tournament.
-**Verified** by reloading a two-player final mid-bout, checking in again and collecting one purse.
+The draw, results, champion titles and balances survive saves. A downgrade to tier 0 pauses a running tournament.
+**Verified** by resuming a tier I tournament after tier 0 and by reloading a two-player final mid-bout and collecting one purse.
 
 Admins use **F10 → Tools → Arena** or the web dashboard's **Hub** tab. In the desk's command box use the commands
 below, prefixed with `/arena ` in chat or `arena ` in RCON. Bare `arena` in RCON returns the public board.

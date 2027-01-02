@@ -17207,6 +17207,9 @@ msgstr "Cuerpo a cuerpo"
 msgid "Bracket"
 msgstr "Cuadro"
 
+msgid "Arena · The Hub's north pass"
+msgstr "Arena · paso norte de El Nexo"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "Arena · al norte del bar Stephouse"
 

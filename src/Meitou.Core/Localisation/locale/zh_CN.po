@@ -18003,6 +18003,9 @@ msgstr "近战"
 msgid "Bracket"
 msgstr "对阵表"
 
+msgid "Arena · The Hub's north pass"
+msgstr "竞技场 · 枢纽城北部山口"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "竞技场 · 阶梯屋酒吧以北"
 

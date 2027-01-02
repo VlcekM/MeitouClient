@@ -17205,6 +17205,9 @@ msgstr "근접전"
 msgid "Bracket"
 msgstr "대진표"
 
+msgid "Arena · The Hub's north pass"
+msgstr "경기장 · 허브 북쪽 고개"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "투기장 · 스텝하우스 술집 북쪽"
 

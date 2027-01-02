@@ -42,7 +42,7 @@ sealed class MeitouArenaWindow
         }
 
         return _plate.Draw(canvas, player, width, height, open, Loc.Tr("Arena"),
-            (Loc.Tr("Arena · north of the Stephouse bar"), false), window.Close, (area, scale) =>
+            (ArenaBoard.Location(player.Viewer.Projects), false), window.Close, (area, scale) =>
             {
                 if (window.Read() is not { } board)
                 {

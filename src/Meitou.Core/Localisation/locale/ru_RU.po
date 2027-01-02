@@ -17221,6 +17221,9 @@ msgstr "Ближний бой"
 msgid "Bracket"
 msgstr "Сетка"
 
+msgid "Arena · The Hub's north pass"
+msgstr "Арена · северный перевал Хаба"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "Арена · к северу от бара в ступенчатом доме"
 

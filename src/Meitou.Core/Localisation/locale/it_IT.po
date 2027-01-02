@@ -17207,6 +17207,9 @@ msgstr "Mischia"
 msgid "Bracket"
 msgstr "Tabellone"
 
+msgid "Arena · The Hub's north pass"
+msgstr "Arena · passo a nord di The Hub"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "Arena · a nord del bar Stephouse"
 

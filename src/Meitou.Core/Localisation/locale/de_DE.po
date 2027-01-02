@@ -17208,6 +17208,9 @@ msgstr "Nahkampf"
 msgid "Bracket"
 msgstr "Turnierbaum"
 
+msgid "Arena · The Hub's north pass"
+msgstr "Arena · Nordpass von The Hub"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "Arena · nördlich der Stephouse-Bar"
 

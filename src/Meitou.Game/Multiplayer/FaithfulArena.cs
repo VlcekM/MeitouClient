@@ -16,7 +16,7 @@ static class FaithfulArena
     {
         Button(b, "CloseButton", "CloseButton", Loc.Tr("Close"));
         b.Text["lbTitle"] = "#eadcc6" + Loc.Tr("Arena");
-        b.Text["Location"] = Loc.Tr("Arena · north of the Stephouse bar");
+        b.Text["Location"] = ArenaBoard.Location(projects);
         if (board == null || projects == null)
         {
             b.Text["Empty"] = Loc.Tr("Disabled");

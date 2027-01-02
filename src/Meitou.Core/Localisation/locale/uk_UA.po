@@ -17209,6 +17209,9 @@ msgstr "Ближній бій"
 msgid "Bracket"
 msgstr "Сітка"
 
+msgid "Arena · The Hub's north pass"
+msgstr "Арена · північний перевал Хабу"
+
 msgid "Arena · north of the Stephouse bar"
 msgstr "Арена · на північ від бару в східчастому будинку"
 
