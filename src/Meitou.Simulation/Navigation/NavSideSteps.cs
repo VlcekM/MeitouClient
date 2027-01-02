@@ -70,10 +70,14 @@ internal static class NavSideSteps
     /// </summary>
     static void AddSideSteps(RcCompactHeightfield chf, HeightWindow? terrain, List<StepLink> steps, int x, int z, int i)
     {
+        if (chf.areas[i] == NavArea.Null) return;
+
+        // A step from the terrain keeps both links. Test the shared end once before walking either pair of slopes.
+        if (terrain is not null && NearTerrain(chf, terrain, x, z, i)) return;
+
         for (int d = 1; d <= 2; d++)
         {
-            if (Neighbour(chf, x, z, i, d) is not { } j || !IsSideStep(chf, x, z, i, d, j) || OnTerrain(chf, terrain, x, z, i, d, j))
-                continue;
+            if (Neighbour(chf, x, z, i, d) is not { } j || !IsSideStep(chf, terrain, x, z, i, d, j)) continue;
 
             steps.Add(new StepLink(i, d, j, RcRecast.GetCon(chf.spans[i], d), RcRecast.GetCon(chf.spans[j], (d + 2) % 4)));
         }
@@ -113,9 +117,9 @@ internal static class NavSideSteps
     /// alike: a step the surfaces' own slopes do not explain, or two surfaces crossing at one height, such as a stair ramp rising past the side of a
     /// ledge (Stephouse, whose outer steps passed its wall top).
     /// </summary>
-    static bool IsSideStep(RcCompactHeightfield chf, int x, int z, int i, int d, int j)
+    static bool IsSideStep(RcCompactHeightfield chf, HeightWindow? terrain, int x, int z, int i, int d, int j)
     {
-        if (chf.areas[i] == NavArea.Null || chf.areas[j] == NavArea.Null) return false;
+        if (chf.areas[j] == NavArea.Null) return false;
 
         float jump = (chf.spans[j].y - chf.spans[i].y) * chf.ch;
         int nx = x + RcRecast.GetDirOffsetX(d);
@@ -126,7 +130,9 @@ internal static class NavSideSteps
         if (SlopeAlong(chf, x, z, i, d) is not { } here || SlopeAlong(chf, nx, nz, j, d) is not { } there) return false;
 
         float cos = (1 + here * there) / MathF.Sqrt((1 + here * here) * (1 + there * there));
-        return cos < StepEdgeAlignment;
+
+        // Either end on the terrain keeps Recast's link, including steps onto rocks, features and slabs.
+        return cos < StepEdgeAlignment && (terrain is null || !NearTerrain(chf, terrain, nx, nz, j));
     }
 
     /// <summary>
@@ -134,8 +140,8 @@ internal static class NavSideSteps
     /// </summary>
     static float ExpectedRise(RcCompactHeightfield chf, int x, int z, int i, int d, int nx, int nz, int j)
     {
-        float? before = Rise(chf, x, z, i, (d + 2) % 4) is { } b ? -b : null;
-        float? after = Rise(chf, nx, nz, j, d);
+        float? before = Rise(chf, x, z, i, (d + 2) % 4, out _) is { } b ? -b : null;
+        float? after = Rise(chf, nx, nz, j, d, out _);
         return (before, after) switch
         {
             ({ } p, { } q) => (p + q) / 2,
@@ -143,18 +149,6 @@ internal static class NavSideSteps
             (null, { } q) => q,
             _ => 0,
         };
-    }
-
-    /// <summary>
-    /// Whether either span of a link stands on the terrain: steps onto rocks, features and slabs from the ground keep Recast's links.
-    /// </summary>
-    static bool OnTerrain(RcCompactHeightfield chf, HeightWindow? terrain, int x, int z, int i, int d, int j)
-    {
-        if (terrain is null) return false;
-
-        int nx = x + RcRecast.GetDirOffsetX(d);
-        int nz = z + RcRecast.GetDirOffsetY(d);
-        return NearTerrain(chf, terrain, x, z, i) || NearTerrain(chf, terrain, nx, nz, j);
     }
 
     /// <summary>
@@ -173,9 +167,10 @@ internal static class NavSideSteps
     /// The rise (units) from span <paramref name="i"/> to its walkable neighbour in direction <paramref name="d"/> on the same surface; null when it
     /// has none, or only one a step away.
     /// </summary>
-    static float? Rise(RcCompactHeightfield chf, int x, int z, int i, int d)
+    static float? Rise(RcCompactHeightfield chf, int x, int z, int i, int d, out int n)
     {
-        if (Neighbour(chf, x, z, i, d) is not { } n || chf.areas[n] == NavArea.Null) return null;
+        n = Neighbour(chf, x, z, i, d) ?? -1;
+        if (n < 0 || chf.areas[n] == NavArea.Null) return null;
 
         float rise = (chf.spans[n].y - chf.spans[i].y) * chf.ch;
         return MathF.Abs(rise) < StepJump ? rise : null;
@@ -202,7 +197,7 @@ internal static class NavSideSteps
     {
         int cells = 0;
         float rise = 0;
-        while (cells < SlopeReachCells && Rise(chf, x, z, i, d) is { } r && Neighbour(chf, x, z, i, d) is { } n)
+        while (cells < SlopeReachCells && Rise(chf, x, z, i, d, out int n) is { } r)
         {
             (x, z, i) = (x + RcRecast.GetDirOffsetX(d), z + RcRecast.GetDirOffsetY(d), n);
             rise += r;

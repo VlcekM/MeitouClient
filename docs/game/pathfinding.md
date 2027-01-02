@@ -595,6 +595,10 @@ leaning wall rises per cell by more than the margin, although each cell has the 
 Sho-Battai's Longhouse `43.11:5565-Newwworld-INGAME` ramp under its upper floor, Black Scratch's bar `50.33:324-` and Squin's Watchtower
 `18.35:29-rebirth-INGAME` (placed rolled 12°, as the original's tile `18.35` has it too, its walls leaning over the spiral ramp) keep their upper storeys
 with the rule and lose them with Recast's default (issues #139, #142, #147).
+
+**Observed** in `SurfaceClipper` and `NavSideSteps.Find`. Each surface build reuses polygon buffers across triangles in clipping order.
+The side-step pass skips both outgoing slope checks when their shared span is on terrain.
+
 <a id="side-steps"></a>**Side steps** (engine choice, `NavSideSteps.Find`): Recast joins any two neighbouring cells within the climb, so a flat ledge
 beside a stair ramp joined the ramp where the ramp rose to within 5 of it. Before the regions are built a link is cut when it is a step (the height jumps 3+
 beyond what both surfaces' own slopes explain), the two surfaces rise along its edge at more than ~37° to each other (each slope over 3+ cells of its own
