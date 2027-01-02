@@ -47,7 +47,13 @@ static partial class WorldFrame
     /// objects. The game data is <paramref name="preloaded"/>, else read by <paramref name="loadData"/> (the game's, with the code mods' data phase),
     /// else read here. Null when no town matches.
     /// </summary>
-    public static WorldScene? Load(GameInstall install, WorldOptions o, GameDatabase? preloaded = null, Func<GameDatabase>? loadData = null)
+    public static WorldScene? Load(GameInstall install, WorldOptions o, GameDatabase? preloaded = null, Func<GameDatabase>? loadData = null) =>
+        Load(install, o, preloaded, loadData, null);
+
+    /// <summary>
+    /// A new game already read the levels to locate its starting town. Hand them to the object loader once, before any placement edits.
+    /// </summary>
+    internal static WorldScene? Load(GameInstall install, WorldOptions o, GameDatabase? preloaded, Func<GameDatabase>? loadData, WorldLevelData? levels)
     {
         var watch = Stopwatch.StartNew();
         var map = TerrainHeightmap.Open(install);
@@ -93,7 +99,7 @@ static partial class WorldFrame
             Database = db,
         };
         if (db is not null) scene.Clock = SkyClock.FromDatabase(db);
-        if (!o.NoObjects && db is not null) scene.Objects = WorldObjects.Load(install, db, map, x0, z0, x1, z1);
+        if (!o.NoObjects && db is not null) scene.Objects = WorldObjects.Load(install, db, levels);
         Console.WriteLine($"loaded in {watch.ElapsedMilliseconds} ms");
         return scene;
     }

@@ -39,12 +39,18 @@ Windows full screen on AMD shows the window before creating the first swapchain,
 RX 5500 XT): four startup crashes in `vkQueuePresentKHR` during the initial loading frames.
 On Wayland the window is shown and its first configure taken before the first loading frame is presented: a buffer attached before the shell role makes the compositor drop the client (**Verified** natively on KDE Wayland, GLFW 3.4). Full screen at start shows the window before going full screen there: GLFW ignores showing a full-screen window, and on Wayland (unlike X11) going full screen while hidden never maps it (**Verified** KDE Plasma, GLFW 3.4, PR #77). Scene transitions draw loading between stages, wait on asynchronous results, and
 preserve world on failure. Gameplay warm-up waits for nearby population, terrain, scenery, character
-assets and used textures (including deferred loads), then <40ms frames for0.5s (max5s for frame pacing). Once the content was ready, a frame
+assets and used textures, then <40 ms frames for 0.5 s (max 5 s for frame pacing). Once the content was ready, a frame
 with a few things pending again (a part resolved the next frame, the title camera's drift) pauses that run instead of restarting it; a long frame still
 restarts it (`SceneTransitions.WarmView`). **Observed** (655 mods): restarts held the menu about 1 s and a save 0.6 s longer.
-**Observed** (`SceneTransitions.HeadlessView`): ordinary `--headless` skips the frame cap during scene loads and warm-up. Vulkan keeps
-the content checks, then draws the HUD while buildings and foliage fade in (0.5 s regardless of frame rate). Metal settles explicitly.
-Both dismiss the panels immediately. Play benchmarks and direct `--screenshot` captures keep their own timing.
+**Observed** in `Program.PrepareNewGame` and `WorldObjects.Load`, a `--new-game` start passes its world levels to the scene
+after picking the town, before building swaps. In `WorldTextureCache` the two-second recent-use window starts at first demand for
+a deferred texture. Registering an unused map leaves it out of the loading count.
+
+**Observed** in `SceneTransitions`, ordinary `--headless` skips the frame cap during scene loads and warm-up. Vulkan checks content,
+then draws the HUD while scenery fades in (0.5 s). Metal settles explicitly. Both dismiss the panels immediately.
+Standalone `--headless --screenshot-after` runs show scenery immediately and skip instant replay buffering. Vulkan still warms the HUD and
+checks content again after a normal draw. Commands (`--exec`), a control port or replay playback keep the ordinary behavior.
+Play benchmarks and direct `--screenshot` captures keep their own timing.
 After 5s of continuous `VramGuard` pressure, content it holds back is no longer waited for (it cannot load until the use falls).
 While the guard acts (`Active`: pressure, or ranges not back at 1) and for 10 s after, the game shows a warning at the screen's top left
 edge (shifted right of the chat panel, or below it when horizontal room is tight, while chat is visible and would overlap) to lower Texture

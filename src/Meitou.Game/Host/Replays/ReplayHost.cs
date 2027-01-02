@@ -190,6 +190,9 @@ sealed class ReplayHost(GameHost host) : IDisposable
         bool titleOrLoading = host.TitleScreen.TitleVisible || host.Transitions.Covered || host.Transitions.ActiveSceneLoad is not null;
         if (InReplay || titleOrLoading) return;
 
+        // A timed screenshot exits without consuming the instant replay. Keep explicit file recordings and the user's preference intact.
+        if (host.Transitions.CaptureOnly && !IsRecording) return;
+
         SyncBufferConfig();
 
         if (host.Session is WorldSession local)

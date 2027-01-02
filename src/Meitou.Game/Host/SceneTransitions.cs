@@ -184,6 +184,11 @@ sealed class SceneTransitions(GameHost host)
     internal bool HeadlessView => host.WorldOptions is { Headless: true, NoGpu: false, Screenshot: null } && host.GameOptions.PlayBench is null;
 
     /// <summary>
+    /// A standalone timed screenshot exits after saving. Commands, live control and replay playback can need ordinary gameplay and recording.
+    /// </summary>
+    internal bool CaptureOnly => HeadlessView && host.GameOptions is { ShotAfter: not null, Exec: null, ControlPort: null, Replay: null };
+
+    /// <summary>
     /// The offscreen loop takes completed streaming work once per frame. Leave the play cap alone and omit its waits only while loading.
     /// </summary>
     internal bool UnpacedLoading => HeadlessView && (Warming || ActiveSceneLoad is not null);
@@ -297,6 +302,13 @@ sealed class SceneTransitions(GameHost host)
     /// </summary>
     internal void BeginWarm()
     {
+        // A standalone capture wants the fully visible scenery even on the first frame after streaming.
+        if (CaptureOnly)
+        {
+            if (host.Gpu?.Objects is { } objects) objects.AppearFade = 0;
+            if (host.Gpu?.Foliage is { } foliage) foliage.AppearFade = 0;
+        }
+
         if (host.ActiveCharacters is { } characters) characters.LoadingFocus = null;   // an earlier warm-up cut short may have left it
         if (host.Loader.Screen is null)
         {
@@ -423,7 +435,7 @@ sealed class SceneTransitions(GameHost host)
             // Once the content was ready, a few things coming into range (the title's drifting camera, a part resolved the next frame) pause the run:
             // restarting it held the cover up to a second more each time. A long frame restarts the smooth run, as when ready, but never the pacing
             // limit: where every frame is long, a texture sharpened now and then would keep the cover up for minutes.
-            // Offscreen the last part to arrive needs its fade even when its frame was short.
+            // Offscreen the last part to arrive needs a fresh HUD draw and, where enabled, its fade.
             if (!_warmContentReady || HeadlessView || seconds >= SmoothFrame)
                 (SmoothSeconds, MeasuresPace) = (0, false);
 
@@ -456,17 +468,21 @@ sealed class SceneTransitions(GameHost host)
     }
 
     /// <summary>
-    /// A window waits for a smooth run, bounded on slow GPUs. Offscreen the last streamed objects and foliage still need their fade-in,
-    /// and the HUD a draw before the first capture. The frame that first found the content ready may itself have taken seconds.
+    /// A window waits for a smooth run, bounded on slow GPUs. Offscreen the first ready frame draws the HUD and requests portraits.
+    /// A standalone capture also draws one frame with the normal passes before revealing. Other offscreen runs wait for the scenery fade.
     /// </summary>
     bool ViewSettled(double seconds)
     {
         if (_warmContentReady || !HeadlessView) ReadySeconds += seconds;
 
+        // The first ready draw still warms extra passes. A positive duration means a normal draw followed it (GameLoop.Frame).
+        bool normalFrame = SmoothSeconds > 0;
         bool countFrame = !HeadlessView || MeasuresPace;
         (_warmContentReady, MeasuresPace) = (true, true);
 
         if (countFrame) SmoothSeconds = HeadlessView || seconds < SmoothFrame ? SmoothSeconds + seconds : 0;
+
+        if (CaptureOnly) return normalFrame || ReadySeconds >= WarmLimit;
 
         return SmoothSeconds >= SettleTime || ReadySeconds >= WarmLimit;
     }

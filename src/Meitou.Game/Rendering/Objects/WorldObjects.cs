@@ -154,10 +154,16 @@ sealed class WorldObjects : IDisposable
     /// Reads the world's placement data once. The region arguments are not used: objects are laid out per zone around the camera
     /// by <see cref="BuildZone"/>.
     /// </summary>
-    public static WorldObjects Load(GameInstall install, GameDatabase db, TerrainHeightmap map, double x0, double z0, double x1, double z1)
+    public static WorldObjects Load(GameInstall install, GameDatabase db, TerrainHeightmap map, double x0, double z0, double x1, double z1) =>
+        Load(install, db, null);
+
+    /// <summary>
+    /// Uses the new game's placements with interiors when available. Swaps and ruins modify this scene's own copy.
+    /// </summary>
+    internal static WorldObjects Load(GameInstall install, GameDatabase db, WorldLevelData? levels)
     {
         var watch = Stopwatch.StartNew();
-        var levels = WorldLevelData.Load(install, includeInteriors: true);
+        levels ??= WorldLevelData.Load(install, includeInteriors: true);
         WorldFrame.LogIssues("world levels", levels.Problems());
 
         var objects = new WorldObjects
