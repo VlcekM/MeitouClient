@@ -90,7 +90,7 @@ public sealed record HubSettings
     /// <summary>
     /// The default dedicated-server login admission rate, in players per second (<c>--join-rate</c>).
     /// </summary>
-    public const double DefaultJoinRate = 2.0;
+    public const double DefaultJoinRate = 6.0;
 
     /// <summary>
     /// The highest <see cref="JoinRate"/> a server is given (<c>--join-rate</c>).

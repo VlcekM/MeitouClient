@@ -21,7 +21,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// <summary>
     /// The capped admission rate (players per second) used while the server is under sustained tick load.
     /// </summary>
-    const double BusyJoinRate = 0.5;
+    const double BusyJoinRate = 2.0;
 
     /// <summary>
     /// How often a queued client is re-sent its <see cref="QueueStatus"/> even when its position has not changed.
@@ -34,9 +34,14 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     bool _modeSet;
 
     /// <summary>
-    /// The clock when the last queued client was admitted to <see cref="ClientPhase.Joining"/> (0: none yet).
+    /// The clock when <see cref="StepQueue"/> last refilled <see cref="_admitTokens"/> (0: none yet).
     /// </summary>
-    long _lastAdmitAt;
+    long _lastQueueTick;
+
+    /// <summary>
+    /// Fractional login admission slots accumulated at the active join rate.
+    /// </summary>
+    double _admitTokens;
 
     /// <summary>
     /// Reusable list of queued clients for <see cref="StepQueue"/> so idle frames allocate nothing.
@@ -114,12 +119,11 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         bool shifted = world.Settings.Server?.FixedSlowshift != true && world.TickSeconds > world.Settings.TickSeconds;
         bool busy = overloaded || world.ReduceBackgroundWork || shifted;
         double rate = settings.JoinRate > 0 ? (busy ? Math.Min(settings.JoinRate, BusyJoinRate) : settings.JoinRate) : 0;
-        double interval = rate > 0 ? 1.0 / rate : 0;
-        bool rateReady = interval <= 0 || _lastAdmitAt == 0 || Stopwatch.GetElapsedTime(_lastAdmitAt, now).TotalSeconds >= interval;
-        bool serverFull = false;
+        if (rate > 0) RefillAdmitTokens(rate, now);
 
+        bool serverFull = false;
         int firstWaiting = 0;
-        while (firstWaiting < _queued.Count && rateReady)
+        while (firstWaiting < _queued.Count && (rate <= 0 || _admitTokens >= 1.0))
         {
             var client = _queued[firstWaiting];
             string memberId = client.MemberId ?? world.Players.Logins.Resolve(world.Players, client.PlayerId!, client.KeyId);
@@ -137,9 +141,9 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             }
 
             AdmitFromQueue(client, now);
-            _lastAdmitAt = now;
+            if (rate > 0) _admitTokens -= 1.0;
+
             firstWaiting++;
-            if (interval > 0) break;
         }
 
         int total = _queued.Count - firstWaiting;
@@ -157,6 +161,25 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
                 replies.QueueStatus(client, status);
             }
         }
+    }
+
+    /// <summary>
+    /// Refills <see cref="_admitTokens"/> from elapsed time at <paramref name="rate"/> players per second, keeping a small burst cap so low-rate
+    /// server frames sustain the configured rate without dumping a large backlog after idle periods.
+    /// </summary>
+    void RefillAdmitTokens(double rate, long now)
+    {
+        if (_lastQueueTick == 0)
+        {
+            _lastQueueTick = now;
+            _admitTokens = 1.0;
+            return;
+        }
+
+        double elapsed = Stopwatch.GetElapsedTime(_lastQueueTick, now).TotalSeconds;
+        _lastQueueTick = now;
+        double cap = Math.Max(1.0, rate * 0.25);
+        _admitTokens = Math.Min(cap, _admitTokens + elapsed * rate);
     }
 
     /// <summary>
