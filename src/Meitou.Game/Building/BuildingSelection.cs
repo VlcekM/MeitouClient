@@ -661,7 +661,8 @@ sealed class BuildingSelection(PlayerInterface player)
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
         if (playerSite && ShopSignPicker.SpotOf(player, focus.Instance) is not null)
             stats.Add(new("", Loc.Tr("Shop sign"), Tooltip: SignTip, Action: "meitou:building-sign", ButtonWidth: 0.5f));
-        if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
+        if (playerSite && site is { Complete: true } && (player.UiMode == Data.Ui.UiMode.Meitou || snapshot.Rules.StorageLevelsApply))
+            AddPriorityLines(focus, stats);
         var header = HeaderLine(site, detail, rock, mine, inspected, worldInfo.Name, worldInfo.Owner);
         return (header, [.. state], [.. stats], status, bad, [.. extended]);
     }
@@ -961,7 +962,8 @@ sealed class BuildingSelection(PlayerInterface player)
 
     /// <summary>
     /// A complete storage of the player's: its Put priority and Take priority buttons (<see cref="Simulation.Items.StoragePriority"/>), a click
-    /// raising the level, Shift+click lowering it (each wraps). Meitou's setting, not in the original: the Meitou UI only.
+    /// raising the level, Shift+click lowering it (each wraps). Meitou's setting, not in the original: the Meitou UI only, and under the
+    /// Faithful UI on a server, where the levels count for every player (<see cref="GameHost.StorageLevelsCount"/>).
     /// </summary>
     void AddPriorityLines(SelectedBuilding focus, List<PlayerInterface.HudLine> stats)
     {

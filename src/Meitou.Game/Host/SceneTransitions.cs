@@ -554,7 +554,7 @@ sealed class SceneTransitions(GameHost host)
         SendCamera();
         host.LocalSession.World.GameHours = host.Session.Clock.TotalHours;
         host.LocalSession.World.Daytime = host.Session.Clock.IsDaytime;
-        host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
+        host.Session.StorageLevelsApply = host.StorageLevelsCount;
         host.LocalSession.World.StorageLevelsApply = host.Session.StorageLevelsApply;
         RunCoveredTick();
         ForgetShownWorld();

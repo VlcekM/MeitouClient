@@ -1710,8 +1710,8 @@ public sealed partial class World : IDisposable
 
     /// <summary>
     /// Meitou: whether the storages' own put and take levels (<see cref="Production.Machine.PutPriority"/>, <see cref="Production.Machine.TakePriority"/>)
-    /// count; the game sets it from the UI mode (Meitou: yes, Faithful: no, the levels kept but ignored), true headless. Mods' priority systems
-    /// count either way. An input like <see cref="Daytime"/>: not hashed, not saved.
+    /// count; the game sets it from the UI mode (Meitou: yes, Faithful: no, the levels kept but ignored), true headless and on a server, whatever
+    /// the host's UI. Mods' priority systems count either way. An input like <see cref="Daytime"/>: not hashed, not saved.
     /// </summary>
     public bool StorageLevelsApply { get; set; } = true;
 

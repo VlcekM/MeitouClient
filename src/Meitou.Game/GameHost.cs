@@ -466,6 +466,12 @@ sealed partial class GameHost(
     /// The world of a session that has one; null on a replica. For the host's own bookkeeping (the profiler, the logs) that a replica simply lacks.
     /// </summary>
     internal World? LocalWorld => (Session as WorldSession)?.World;
+
+    /// <summary>
+    /// Whether the storages' own put and take levels count (<see cref="Simulation.World.StorageLevelsApply"/>): the Meitou UI's setting, so by this
+    /// game's UI mode; always on a server, whose players each have a UI of their own.
+    /// </summary>
+    internal bool StorageLevelsCount => GameOptions.Listen is not null || Player.UiMode == Data.Ui.UiMode.Meitou;
     /// <summary>
     /// The action log the session's worlds follow characters with (log_actions.txt; <c>--action-log</c>, F10 "Action log").
     /// </summary>
