@@ -167,10 +167,11 @@ public sealed class ReplicaAnimations
         if (steps > 0)
         {
             bool inCombat = c.InCombat && !intent.Has(AnimationIntentFlags.Approaching);
+            bool held = current.Rules.Christmas.Aboard(c.Id) || !c.HeldBy.IsNone || c.DrawnPose is not null || intent.HeldClip >= 0;
             for (int k = 0; k < steps; k++)
             {
                 long stepTick = current.Tick - steps + 1 + k;
-                float speed = current.Rules.Christmas.Aboard(c.Id)
+                float speed = held
                     ? a.SeatedSpeed()
                     : SpeedFor(a, velocity, c.Yaw, inCombat, intent.Has(AnimationIntentFlags.Strafing), tickSeconds);
                 _animations.StepRemote(a, shadow.Cold, c, intent, speed, tickSeconds, current.Rules.Seed, Rng.Key(c.Id), stepTick,
