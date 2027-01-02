@@ -170,7 +170,7 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
   (medical +0x160) is set only by the medical tick, so nobody is crippled before their first one; being part of S, it reaches the mover through the periodic updates ([speed](pathfinding.md#speed-and-orders); Meitou: `Speed.Run`'s `CrawlSpeed`, `MedicalState.Crippled`, `TopSpeedDelay`; a waker's, [below](#staying-low)).
 - The get-up task (65, `FUN_14033ca10` / `FUN_140334a20`, **Verified**) of a character with posture > 0 ends at
   once and sets posture 1 (voluntary crawl), which the medical tick does not turn back into 2. The planner's
-  `isTargetDown` (`FUN_14099a5a0`, **Verified**) counts as down: no target, carried, unconscious, dead, in a bed or cage, or posture ≥ 2 (a non-character target is up); `iAmProne` is posture ≠ 0. Meitou: `ProductionSystem.TargetDown` (Staying close).
+  `isTargetDown` (`FUN_14099a5a0`, **Verified**) counts as down: no target, carried, unconscious, dead, in a bed or cage, or posture ≥ 2 (a non-character target is up); `iAmProne` is posture ≠ 0. An attack order on somebody awake in a bed runs all the same ([attack orders](ai-tasks.md#attack-orders-on-somebody-in-a-bed)). Meitou: `ProductionSystem.TargetDown` (Staying close).
 - Meitou: `HealthPart.LegDown`, `MedicalState.Crawling` (KO point cached each medical tick), `AnimationSystem.Crawl`
   (engine choices: `crawl use` replaces the medic clip; crawl legs weighed at no less than −100). The ×0.5
   sight factor for a crawler ([perception](perception.md)) is not applied to crawlers who are not sneaking.
