@@ -1799,7 +1799,7 @@ public sealed partial class ProductionSystem
         else charged = ChargeFromSurplus(world, grid.Batteries, supply);
 
         grid.Power = new(generated, demand, charged, drained, 0, 0);
-        SetGridLoads(grid);
+        SetGridLoads(world, grid);
     }
 
     /// <summary>
@@ -1858,10 +1858,32 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Applies this town's grants and final load before the tick thread burns fuel.
     /// </summary>
-    static void SetGridLoads(PowerGrid grid)
+    static void SetGridLoads(World world, PowerGrid grid)
     {
         float generated = grid.Power.Generated;
         float load = grid.Power.Charging + grid.Power.Demand;
+
+        // Meitou: wind and other no-fuel generators cover the load first; fuel generators only burn what is left.
+        // Faithful: all generators share the load in proportion to their output.
+        bool generousFuel = world.FuelGeneratorsCoverLoad;
+        float noFuelGenerated = 0, fuelGenerated = 0;
+        if (generousFuel)
+        {
+            for (int i = 0; i < grid.Machines.Count; i++)
+            {
+                var m = grid.Machines[i];
+                if (!m.Data.IsGenerator) continue;
+                var input = grid.Grants.At(i);
+                float rated = input.Rate;
+                if (rated <= 0) continue;
+                // A generator with inputs burns fuel; one without (wind, solar) does not.
+                if (m.Inputs.Length > 0) fuelGenerated += m.Demand;
+                else noFuelGenerated += m.Demand;
+            }
+        }
+
+        float fuelLoad = generousFuel ? MathF.Max(0, load - noFuelGenerated) : load;
+
         for (int i = 0; i < grid.Machines.Count; i++)
         {
             var m = grid.Machines[i];
@@ -1872,7 +1894,18 @@ public sealed partial class ProductionSystem
                 // The load (GeneratorBuilding::vfunc_167): output / rated x (charging + consumer demand) / all generators' output, at most 1.
                 m.Granted = 0;
                 float rated = input.Rate;
-                m.Usage = generated > 0 && rated > 0 ? MathF.Min(1, m.Demand / rated * load / generated) : 0;
+
+                if (generousFuel && m.Inputs.Length > 0)
+                {
+                    // Fuel generator: only burn what no-fuel generators cannot cover.
+                    m.Usage = fuelGenerated > 0 && rated > 0
+                        ? MathF.Min(1, m.Demand / rated * fuelLoad / fuelGenerated) : 0;
+                }
+                else
+                {
+                    m.Usage = generated > 0 && rated > 0
+                        ? MathF.Min(1, m.Demand / rated * load / generated) : 0;
+                }
             }
 
             grid.Grants.Remember(i, m);

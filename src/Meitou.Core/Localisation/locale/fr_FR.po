@@ -6457,6 +6457,18 @@ msgstr "Les animaux mangent les membres tranchés"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "Vos animaux affamés mangent un membre tranché qui traîne près d'eux quand il n'y a pas d'autre nourriture, comme ils mangent de la viande crue. Dans le jeu, seuls les chiens d'os et les loups des ossuaires ramassent les membres, et vos autres animaux les laissent où ils sont."
 
+msgid "Generous food sharing"
+msgstr "Partage de nourriture généreux"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "Les compagnons d'escouade partagent de la nourriture de leur inventaire principal ainsi que de leur sac à dos porté, et commencent à manger de la nourriture partagée en dessous de 250 de faim (comme la leur) au lieu de 225. Désactivé : la règle du jeu."
+
+msgid "Fuel generators cover load"
+msgstr "Les générateurs à carburant couvrent la charge"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "Le mode Fidèle brûle du carburant dans chaque générateur en fonctionnement proportionnellement à sa production, même lorsque le vent couvre déjà la demande. Meitou laisse le vent et les autres générateurs sans carburant couvrir d'abord la charge, de sorte que les générateurs à carburant ne brûlent que ce qui reste."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Téléchargé le {1}"

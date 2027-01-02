@@ -1104,6 +1104,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool AnimalsEatLimbs { get; set; } = true;
     /// <summary>
+    /// Wind and other no-fuel generators cover the load first, and fuel generators only burn fuel for what is left (Advanced settings; off: fuel
+    /// burns in proportion to each generator's output, even when wind already covers the demand; <see cref="UserConfig.FuelGeneratorsCoverLoad"/>).
+    /// </summary>
+    public bool FuelGeneratorsCoverLoad { get; set; } = true;
+    /// <summary>
     /// Keep player characters at their group's pace during combat, including retaliation and Attack Move (Advanced settings).
     /// </summary>
     public bool KeepGroupSpeedInCombat { get; set; } = true;

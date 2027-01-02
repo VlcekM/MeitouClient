@@ -6457,6 +6457,18 @@ msgstr "Los animales comen miembros cortados"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "Tus animales hambrientos se comen un miembro cortado que esté cerca cuando no hay otra comida, igual que comen carne cruda. En el juego solo los perros óseos y los lobos del osario recogen miembros, y tus demás animales los dejan donde están."
 
+msgid "Generous food sharing"
+msgstr "Compartir comida generosamente"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "Los compañeros de escuadrón comparten comida de su inventario principal además de la mochila que llevan puesta, y empiezan a comer comida compartida con menos de 250 de hambre (como la suya propia) en lugar de 225. Apagado: la regla del juego."
+
+msgid "Fuel generators cover load"
+msgstr "Los generadores de combustible cubren la carga"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "El modo fiel quema combustible en cada generador en funcionamiento proporcional a su producción, incluso cuando el viento ya cubre la demanda. Meitou deja que el viento y otros generadores sin combustible cubran primero la carga, así que los generadores de combustible solo queman lo que queda."
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "Descargado el {1}"

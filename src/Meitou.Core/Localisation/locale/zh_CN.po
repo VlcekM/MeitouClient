@@ -7284,6 +7284,18 @@ msgstr "动物吃断肢"
 msgid "Lets all of your hungry animals eat nearby severed limbs when no other food is around. In vanilla only bonedogs and boneyard wolves pick them up."
 msgstr "没有其他食物时，你饥饿的动物会像吃生肉一样吃掉附近地上的断肢。在游戏中只有骨犬和骨场狼会捡起断肢，你的其他动物会把它们留在原地。"
 
+msgid "Generous food sharing"
+msgstr "宽松食物共享"
+
+msgid "Squad mates share food from their main inventory as well as their worn backpack, and start eating shared food below 250 hunger (the same as their own) instead of 225. Off: the game's rule."
+msgstr "小队成员从主背包和穿着的背包共享食物，并在饥饿低于250（与自身相同）而不是225时开始吃共享食物。关闭：游戏规则。"
+
+msgid "Fuel generators cover load"
+msgstr "燃料发电机覆盖负载"
+
+msgid "Faithful burns fuel in every running generator in proportion to its output, even when wind already covers the demand. Meitou lets wind and other no-fuel generators cover the load first, so fuel generators only burn what is left."
+msgstr "忠实模式在所有运行中的发电机按输出比例燃烧燃料，即使风力已覆盖需求。Meitou 让风力和其他无燃料发电机优先覆盖负载，因此燃料发电机只燃烧剩余部分。"
+
 #. machine-translated
 msgid "Downloaded {1}"
 msgstr "下载于 {1}"
