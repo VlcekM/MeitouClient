@@ -11,6 +11,7 @@ using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Trading;
 using SquadMemoryData = Meitou.Simulation.Dialogue.SquadMemoryData;
 using FreshMember = (Meitou.Simulation.CharacterCold Cold, System.Numerics.Vector3 Position, float Yaw, Meitou.Simulation.CharacterId Id, bool Leader);
 
@@ -296,7 +297,7 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The factions' state and the towns' knowledge, pools, artifacts, replacements and levels.
+    /// The factions' state and the towns' knowledge, pools, artifacts, replacements, levels and market factors.
     /// </summary>
     static void WriteFactionsAndTowns(SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, PopulationSystem? population)
     {
@@ -313,6 +314,7 @@ public static partial class SaveCapture
 
         WriteTownReplacements(game, data, population);
         population?.WriteTownLevels(game);
+        world.SystemOf<TradeSystem>()?.Market(world).WriteFactors(game);
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Economy;
+using Meitou.Data.Save;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
 
@@ -33,8 +34,8 @@ public readonly record struct Trader(int Site, int Faction, float BuyMult = 1, b
 /// <c>sell</c> flag set when the player sells.</item>
 /// <item><b>Trader factor</b> (<see cref="TraderFactor"/>): <c>buy mult</c> x the culture price, halved for an item stolen from the player's faction
 /// (as read, section 6).</item>
-/// <item><b>Market factor</b> (<see cref="MarketFactor"/>): the random per-town factor of the <c>all trade goods</c> items, rolled for every town
-/// from the world seed (section 7.2).</item>
+/// <item><b>Market factor</b> (<see cref="MarketFactor"/>): the per-town factor of the <c>all trade goods</c> items, as the loaded save has it, else
+/// rolled from the world seed (section 7.2).</item>
 /// </list>
 /// </summary>
 public sealed class Market
@@ -71,9 +72,13 @@ public sealed class Market
     /// </summary>
     readonly TradeCulture?[] _factionCultures;
     /// <summary>
-    /// The towns' market factors, rolled on first use.
+    /// The towns' market factors, made on first use.
     /// </summary>
     Lazy<MarketFactors> _factors;
+    /// <summary>
+    /// The town states of the loaded save by instance id (null: none), whose market factors stand.
+    /// </summary>
+    readonly IReadOnlyDictionary<string, FcsRecord>? _saved;
 
     /// <summary>
     /// The CONSTANTS the prices read.
@@ -87,9 +92,18 @@ public sealed class Market
     /// <summary>
     /// Prices for <paramref name="data"/>'s items, towns and factions; the market factors are rolled from <paramref name="seed"/> when first read.
     /// </summary>
-    public Market(PopulationData data, ulong seed)
+    public Market(PopulationData data, ulong seed) : this(data, seed, null)
+    {
+    }
+
+    /// <summary>
+    /// The same, with the market factors that the town states of a loaded save hold (<paramref name="saved"/>, by instance id) in place of the rolled
+    /// ones.
+    /// </summary>
+    internal Market(PopulationData data, ulong seed, IReadOnlyDictionary<string, FcsRecord>? saved)
     {
         this._data = data;
+        _saved = saved;
         Constants = PriceConstants.FromDatabase(data.Db);
         _siteCultures = SiteCultures();
         _factionCultures = [.. data.Factions.Select(f => TradeCulture.From(data.Db, f.TradeCulture))];
@@ -111,9 +125,20 @@ public sealed class Market
     TradeCulture?[] SiteCultures() => [.. _data.Sites.Select(s => TradeCulture.From(_data.Db, s.Town.TradeCulture))];
 
     /// <summary>
-    /// The market factors of <paramref name="seed"/>, rolled on first use.
+    /// The market factors of <paramref name="seed"/> under the loaded save's, made on first use.
     /// </summary>
-    Lazy<MarketFactors> Factors(ulong seed) => new(() => MarketFactors.Roll(_data, Constants.TradeProfitMargins, seed));
+    Lazy<MarketFactors> Factors(ulong seed) => new(() =>
+    {
+        var factors = MarketFactors.Roll(_data, Constants.TradeProfitMargins, seed);
+        if (_saved is not null) factors.Load(_data, _saved);
+
+        return factors;
+    });
+
+    /// <summary>
+    /// Writes the market factors into the town states of <paramref name="game"/> (<see cref="MarketFactors.Write"/>).
+    /// </summary>
+    internal void WriteFactors(SaveGame game) => _factors.Value.Write(_data, game);
 
     /// <summary>
     /// The culture of a town (null: none, or no such town).
@@ -288,11 +313,20 @@ public sealed class Market
 /// 1 + m), m = <c>trade profit margins</c>, then capped to p + w and raised to at least p - w for every town set up before (p its factor, w = d /
 /// 1,000,000 x m x 10, d the x-z distance). Engine choices where the original is <b>Unknown</b>: towns are set up in the order of the placed sites
 /// and a town meets only the ones before it (the original's global list and its order are not decoded); the towns of type Nest, NestMarker,
-/// PointOfInterest and Null have no factors (which TOWN records make a <c>Town</c> object is not decoded); the rolls come from the world seed, not
-/// the C <c>rand()</c>, so they are the same for every load of a world (the original saves them as the town key <c>trade goods</c>, not done here).
+/// PointOfInterest and Null have none rolled (which TOWN records make a <c>Town</c> object is not decoded); the rolls come from the world seed, not
+/// the C <c>rand()</c>. A town's factors are saved in its state and a loaded state's stand (<see cref="Load"/>, <see cref="Write"/>).
 /// </summary>
 sealed class MarketFactors
 {
+    /// <summary>
+    /// The GAMESTATE_TOWN list of a town's factors: one reference per item, value 0 the factor x <see cref="SaveScale"/>, truncated.
+    /// </summary>
+    const string SaveKey = "trade goods";
+    /// <summary>
+    /// What a factor is multiplied by in the save.
+    /// </summary>
+    const float SaveScale = 10_000;
+
     /// <summary>
     /// The position of each <c>all trade goods</c> item in a town's factor list, by record id.
     /// </summary>
@@ -316,6 +350,57 @@ sealed class MarketFactors
     /// </summary>
     public float Of(int site, string record) =>
         (uint)site < (uint)_bySite.Length && _bySite[site] is { } f && _itemIndex.TryGetValue(record, out int i) ? f[i] : 1;
+
+    /// <summary>
+    /// Takes the factors that the town states <paramref name="saved"/> (by instance id) hold. A town without a list, as in an older Meitou save, and an
+    /// item its list lacks keep the rolled ones (engine choice).
+    /// </summary>
+    public void Load(PopulationData data, IReadOnlyDictionary<string, FcsRecord> saved)
+    {
+        foreach (var site in data.Sites)
+        {
+            if (site.InstanceId.Length == 0 || !saved.TryGetValue(site.InstanceId, out var state)) continue;
+            if (!state.References.TryGetValue(SaveKey, out var goods)) continue;
+
+            var factors = _bySite[site.Index] ??= NoFactors();
+            foreach (var g in goods)
+            {
+                if (_itemIndex.TryGetValue(g.TargetStringId, out int i)) factors[i] = g.Value0 / SaveScale;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A town's list with factor 1 for every item.
+    /// </summary>
+    float[] NoFactors()
+    {
+        var factors = new float[_itemIndex.Count];
+        Array.Fill(factors, 1);
+        return factors;
+    }
+
+    /// <summary>
+    /// Writes the factors into the town states of <paramref name="game"/> that have none yet. A state that came with a list keeps it as it is: writing
+    /// a loaded factor again could truncate it one step lower each time.
+    /// </summary>
+    public void Write(PopulationData data, SaveGame game)
+    {
+        var sites = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var site in data.Sites)
+        {
+            if (site.InstanceId.Length > 0) sites.TryAdd(site.InstanceId, site.Index);
+        }
+
+        foreach (var town in game.Towns)
+        {
+            if (town.IsNest || !sites.TryGetValue(town.Instance, out int site) || _bySite[site] is not { } factors) continue;
+            if (town.Record.References.ContainsKey(SaveKey)) continue;
+
+            town.Record.References[SaveKey] =
+                [.. _itemIndex.Select(item => new FcsReference(item.Key, (int)(factors[item.Value] * SaveScale), 0, 0))];
+        }
+    }
 
     /// <summary>
     /// Whether a town of <paramref name="type"/> has market factors (not a nest, nest marker, point of interest or null town).
