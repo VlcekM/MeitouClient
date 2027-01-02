@@ -2622,10 +2622,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// A builder's or a delivery's touch (Building slot 70, <c>FUN_1405595a0</c>, from the build event and the add-materials task): a destroyed
     /// building is ruined (<see cref="Ruin"/>) and is no longer destroyed; a purchased town ruin gets its shell back; attached wall pieces follow.
+    /// One of a faction frozen while its players are away stays as it is.
     /// </summary>
     void Touch(World world, BuildSite site)
     {
-        if (!site.Destroyed) return;
+        if (!site.Destroyed || world.Offline.Frozen(site.Owner)) return;
         Ruin(world, site);
         site.Destroyed = false;
         if (site.LevelPlacement is not null)
