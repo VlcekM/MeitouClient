@@ -31,9 +31,31 @@ public sealed class ModMeshes
     readonly string _owner;
 
     /// <summary>
+    /// The full keys (<see cref="_owner"/> and the mod's key) last made, so a key the mod keeps (an ore rock, a cave part) does not build its
+    /// string again every frame. Bounded: a mod drawing a new key every frame only pays its own key's string.
+    /// </summary>
+    readonly Dictionary<string, string> _keys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// How many full keys one mod's facade keeps.
+    /// </summary>
+    const int KeyCacheLimit = 4096;
+
+    /// <summary>
     /// The facade of mod <paramref name="owner"/> over <paramref name="host"/>.
     /// </summary>
     internal ModMeshes(ModMeshHost host, string owner) => (_host, _owner) = (host, owner);
+
+    /// <summary>
+    /// The full key of a mod's <paramref name="key"/>: its mod id, a slash and the key.
+    /// </summary>
+    string Key(string key)
+    {
+        if (_keys.TryGetValue(key, out var full)) return full;
+        full = _owner + "/" + key;
+        if (_keys.Count < KeyCacheLimit) _keys[key] = full;
+        return full;
+    }
 
     /// <summary>
     /// Draws <paramref name="meshes"/> under <paramref name="key"/> (the mod's own) this frame, blended toward <paramref name="tint"/> (a colour, 0
@@ -43,7 +65,8 @@ public sealed class ModMeshes
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(meshes);
-        _host.Draw(_owner + "/" + key, meshes, tint, null);
+        if (!_host.Drawing) return;
+        _host.Draw(Key(key), meshes, tint, null);
     }
 
     /// <summary>
@@ -55,7 +78,8 @@ public sealed class ModMeshes
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(meshes);
-        _host.Draw(_owner + "/" + key, meshes, tint, carrier);
+        if (!_host.Drawing) return;
+        _host.Draw(Key(key), meshes, tint, carrier);
     }
 
     /// <summary>
@@ -65,6 +89,7 @@ public sealed class ModMeshes
     public void Lamps(IReadOnlyList<WorldLight> lamps)
     {
         ArgumentNullException.ThrowIfNull(lamps);
+        if (!_host.Drawing) return;
         _host.Lamps(lamps);
     }
 
@@ -77,7 +102,7 @@ public sealed class ModMeshes
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(record);
-        return _host.DrawBuilding(_owner + "/" + key, record, transform, turret, null);
+        return _host.DrawBuilding(Key(key), record, transform, turret, null);
     }
 
     /// <summary>
@@ -88,7 +113,7 @@ public sealed class ModMeshes
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(record);
-        return _host.DrawBuilding(_owner + "/" + key, record, transform, turret, carrier);
+        return _host.DrawBuilding(Key(key), record, transform, turret, carrier);
     }
 
     /// <summary>
@@ -101,7 +126,7 @@ public sealed class ModMeshes
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(angles);
-        return _host.DrawBuilding(_owner + "/" + key, record, transform, null, null, null, angles);
+        return _host.DrawBuilding(Key(key), record, transform, null, null, null, angles);
     }
 
     /// <summary>
@@ -113,7 +138,7 @@ public sealed class ModMeshes
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(angles);
-        return _host.DrawBuilding(_owner + "/" + key, record, transform, null, carrier, null, angles);
+        return _host.DrawBuilding(Key(key), record, transform, null, carrier, null, angles);
     }
 
     /// <summary>
@@ -126,7 +151,7 @@ public sealed class ModMeshes
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(site);
-        return _host.DrawBuilding(_owner + "/" + key, record, transform, turret, carrier, site);
+        return _host.DrawBuilding(Key(key), record, transform, turret, carrier, site);
     }
 }
 
@@ -140,6 +165,12 @@ sealed class ModMeshHost
     /// The host drawing them (set when the mods' frames first run; null before: nothing is drawn).
     /// </summary>
     internal Game.GameHost? Host { get; set; }
+
+    /// <summary>
+    /// Whether the host draws anything (<see cref="Game.GameHost.Gpu"/>): without a GPU (headless, <c>--no-gpu</c>) the mods' meshes and lamps
+    /// are not drawn and their calls do nothing.
+    /// </summary>
+    internal bool Drawing => Host?.Gpu is not null;
 
     /// <summary>
     /// A key's meshes as made: what they were made from and the placed meshes, with a building's joints apart.
@@ -161,6 +192,12 @@ sealed class ModMeshHost
         /// IReadOnlyList{float})"/>); null for a building that is no turret.
         /// </summary>
         public TurretPose? Aimed { get; init; }
+
+        /// <summary>
+        /// Whether these are plain moving meshes (<see cref="ModMeshes.Draw(string, IReadOnlyList{ModMesh}, Vector3?)"/>): their meshes are
+        /// compared with the draw's by their files, not by the made building's record.
+        /// </summary>
+        public bool Plain { get; init; }
     }
 
     /// <summary>
@@ -180,11 +217,15 @@ sealed class ModMeshHost
     /// <summary>
     /// The keys drawn this frame.
     /// </summary>
-    readonly HashSet<string> _drawn = new(StringComparer.Ordinal);
+    HashSet<string> _drawn = new(StringComparer.Ordinal);
     /// <summary>
     /// The keys drawn last frame.
     /// </summary>
-    readonly HashSet<string> _before = new(StringComparer.Ordinal);
+    HashSet<string> _before = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Loose pieces of a dropped key found for removal, reused.
+    /// </summary>
+    readonly List<(string Key, int Part)> _staleIds = [];
     /// <summary>
     /// The loose pieces' ids by key and part, kept for their motion.
     /// </summary>
@@ -199,14 +240,24 @@ sealed class ModMeshHost
     /// </summary>
     internal void Draw(string key, IReadOnlyList<ModMesh> meshes, Vector3? tint, CarrierId? carrier = null)
     {
-        string source = string.Join('|', meshes.Select(m => m.Mesh));
-        if (Host is null) return;
-        if (!_made.TryGetValue(key, out var made) || made.Source != source) _made[key] = made = Plain(key, meshes);
+        if (Host?.Gpu is null) return;
+        if (!_made.TryGetValue(key, out var made) || !SameMeshes(made, meshes)) _made[key] = made = Plain(key, meshes);
 
         _transforms.Clear();
-        foreach (var m in meshes) _transforms.Add(m.Transform);
+        for (int i = 0; i < meshes.Count; i++) _transforms.Add(meshes[i].Transform);
 
         Show(key, made, tint is { } colour ? FarmPlants.PackTint(colour) : 0, carrier);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="made"/> is these plain meshes: the same files in the same order.
+    /// </summary>
+    static bool SameMeshes(Made made, IReadOnlyList<ModMesh> meshes)
+    {
+        if (!made.Plain || made.Meshes.Length != meshes.Count) return false;
+        for (int i = 0; i < meshes.Count; i++)
+            if (!string.Equals(made.Meshes[i].MeshPath, meshes[i].Mesh, StringComparison.Ordinal)) return false;
+        return true;
     }
 
     /// <summary>
@@ -286,7 +337,7 @@ sealed class ModMeshHost
     /// </summary>
     internal void Lamps(IReadOnlyList<WorldLight> lamps)
     {
-        if (Host is not null) _lamps.AddRange(lamps);
+        if (Host?.Gpu is not null) _lamps.AddRange(lamps);
     }
 
     /// <summary>
@@ -294,7 +345,14 @@ sealed class ModMeshHost
     /// </summary>
     void PublishLamps()
     {
-        if (Host?.Gpu is not { } gpu || (_lamps.Count == 0 && !_lit)) return;
+        if (Host?.Gpu is not { } gpu)
+        {
+            _lamps.Clear();
+            _lit = false;
+            return;
+        }
+
+        if (_lamps.Count == 0 && !_lit) return;
 
         gpu.ModLamps = _lamps.Count == 0 ? [] : [.. _lamps];
         _lit = _lamps.Count > 0;
@@ -315,11 +373,16 @@ sealed class ModMeshHost
             if (_drawn.Contains(key)) continue;
 
             _made.Remove(key);
-            foreach (var part in _ids.Keys.Where(k => k.Key == key).ToArray()) _ids.Remove(part);
+            if (_ids.Count == 0) continue;
+
+            _staleIds.Clear();
+            foreach (var part in _ids.Keys)
+                if (part.Key == key) _staleIds.Add(part);
+            foreach (var part in _staleIds) _ids.Remove(part);
         }
 
-        _before.Clear();
-        _before.UnionWith(_drawn);
+        // Swap the two sets (last frame's becomes this frame's, this frame's is cleared for the next) instead of copying _drawn into _before.
+        (_before, _drawn) = (_drawn, _before);
         _drawn.Clear();
     }
 
@@ -377,7 +440,7 @@ sealed class ModMeshHost
             placed[i] = new PlacedMesh(meshes[i].Mesh, Matrix4x4.Identity, record, record, key + "." + i, PlacedKind.Item) { Moving = true };
         }
 
-        return new Made(string.Join('|', meshes.Select(m => m.Mesh)), placed, new IReadOnlyList<TurnJoint>?[placed.Length]);
+        return new Made("", placed, new IReadOnlyList<TurnJoint>?[placed.Length]) { Plain = true };
     }
 
     /// <summary>

@@ -1461,8 +1461,9 @@ public sealed record WorldSnapshot(
     /// </summary>
     public T? Extra<T>() where T : class
     {
-        foreach (var extra in Extras)
-            if (extra is T found) return found;
+        var extras = Extras;
+        for (int i = 0; i < extras.Count; i++)
+            if (extras[i] is T found) return found;
 
         return null;
     }
